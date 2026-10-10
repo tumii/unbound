@@ -1,4 +1,4 @@
-// PLAN-reload-and-flag-reach: reloadMotion (weapon_progress.hpp), the shotgun break
+// reloadMotion (weapon_progress.hpp), the shotgun break
 // (shotgunBreakRad, weaponPartPoses' break_rad), the pistol magazine (pistolMagazinePose) and the
 // left hand's k_reload hold in humanArmPoses. Timers are read symbolically from the weapon tables,
 // never as millisecond figures.
@@ -113,6 +113,7 @@ WeaponAim levelAim(PlayerState const& state, double yaw_deg) {
 
 // --- reloadMotion ---
 
+// ISSUE 26-10-01-13 Body-motion and gun-roll test gaps
 TEST(ReloadMotionTest, APistolReloadingInTheCurrentSlotRunsWithTheElapsedShareOfItsReload) {
     for (double const p : {0.0, 0.25, 0.5, 0.99}) {
         std::optional<ReloadMotion> const motion =
@@ -387,8 +388,8 @@ TEST(PistolMagazinePoseTest, IsAbsentOutsideARunningPistolReloadAndOnceSeated) {
     EXPECT_FALSE(pistolMagazinePose(switching, levelAim(switching, 0.0), k_now).has_value());
 }
 
-// Criterion 3 (with D32, D34): from 0.2 to 0.8 the magazine rides just ahead of the closed left
-// hand (PLAN-human-hands: `b + t + e` along the hand's forward from the palm centre), and the palm
+// From 0.2 to 0.8 the magazine rides just ahead of the closed left
+// hand (`b + t + e` along the hand's forward from the palm centre), and the palm
 // is on the named point where its wrist is within the arm's reach, else the wrist is at full reach
 // toward the point's wrist.
 TEST(PistolMagazinePoseTest, RidesInTheLeftHandOnTheScheduleClampedToReachOnEverySuit) {
@@ -452,7 +453,7 @@ TEST(PistolMagazinePoseTest, SlidesOutOfTheGripBeforeTheHandTakesIt) {
 }
 
 // The slide is monotonic: the magazine moves further below the grip as p grows toward 0.2, and
-// covers at least the plan's out distance (D >= k_pistol_magazine_out_mm) by the end of it.
+// covers at least the out distance (D >= k_pistol_magazine_out_mm) by the end of it.
 TEST(PistolMagazinePoseTest, SlideDepthGrowsWithProgressAndReachesTheOutDistance) {
     for (suit::SuitType const suit : k_suits) {
         Length last = -1.0 * mm;
@@ -528,7 +529,7 @@ TEST(HumanArmPosesReloadTest, TheLeftHandHoldsKReloadExactlyWhileAReloadPlays) {
     }
 }
 
-// Criteria 3 and 5 (with D32): in [0.2, 0.8) the left palm is on the magazine / breech where its
+// In [0.2, 0.8) the left palm is on the magazine / breech where its
 // wrist (`wrist_to_palm` behind it along the gun's forward) is within reach, else that wrist is at
 // full reach toward it, on every suit at level aim; the hand points along the gun, back up.
 TEST(HumanArmPosesReloadTest, InTheMiddleWindowTheLeftHandIsOnTheTargetClampedToReach) {
@@ -593,7 +594,7 @@ TEST(HumanArmPosesReloadTest, TheReloadingHandTurnsAtMostThePromisedAngleFromThe
     }
 }
 
-// PLAN-body-motion (decision D15 2): the reload clamp is measured from the posed left shoulder, so
+// The reload clamp is measured from the posed left shoulder, so
 // under a moved body the reloading wrist stays within the arm's reach of that shoulder.
 TEST(HumanArmPosesReloadTest, UnderABodyMotionTheReloadingWristIsWithinReachOfThePosedShoulder) {
     std::array<BodyMotion, 3> const motions = {

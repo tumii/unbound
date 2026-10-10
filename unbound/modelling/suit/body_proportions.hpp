@@ -7,7 +7,7 @@
 #include "unbound/modelling/frame_offset.hpp"
 
 // The integer-mm proportions a suit's skeleton and mannequin are built from, and the landmarks
-// derived from them (PLAN-mannequin-skeleton). Data leaf: the skeleton (skeleton.hpp) and the body
+// derived from them. Data leaf: the skeleton (skeleton.hpp) and the body
 // parts (body.hpp) build on it.
 namespace unbound {
 inline namespace modelling {
@@ -48,7 +48,7 @@ struct TorsoBlock {
 ///   `pelvis` the torso blocks; `*_joint_radius` the joint balls; `upper_arm_radius` ..
 ///   `shin_radius` the limb capsules; `hand_half` the hand ellipsoid's semi-axes; `foot_half` the
 ///   foot box (centre `foot_forward` forward, edges rounded by `foot_rounding`).
-///   The backpack (PLAN-thruster-orbs) is a slim rounded slab, a trapezoid in the back view,
+///   The backpack is a slim rounded slab, a trapezoid in the back view,
 ///   never inflated: its bottom face at `backpack_bottom_up` (on the inner mains), its top face at
 ///   `yoke_bottom_up`; `backpack_top_half_right` its top face's half width (the widest),
 ///   `backpack_bottom_half_right` its bottom face's (narrower), `backpack_half_forward` half its
@@ -88,8 +88,7 @@ struct BodyProportions {
     TorsoBlock pelvis;
     MilliMeterI32 shoulder_joint_radius;
     /// The core elbow ball: the widest capsule end on the elbow plus 6 mm,
-    /// `max(upper_arm_radius.end, forearm_radius.start) + 6` (static_asserted on the suit table;
-    /// PLAN-joint-limits).
+    /// `max(upper_arm_radius.end, forearm_radius.start) + 6` (static_asserted on the suit table).
     MilliMeterI32 elbow_joint_radius;
     TaperedRadius upper_arm_radius;
     TaperedRadius forearm_radius;
@@ -120,9 +119,7 @@ struct BodyLandmarks {
     MilliMeterI32 head_front;
     /// The drawn lower back: `-(max(abdomen.half_forward, pelvis.half_forward) + inflation / 2)`.
     /// Unlike the envelope landmarks it adds half the `inflation`, as the drawn torso does
-    /// (`drawnInflation`, PLAN-mannequin-skeleton round 3), so the pack's front face lies on the
-    /// drawn back (PLAN-thruster-orbs; orchestrator-accepted deviation from the plan's full
-    /// `inflation`).
+    /// (`drawnInflation`), so the pack's front face lies on the drawn back.
     MilliMeterI32 waist_back;
     MilliMeterI32 backpack_forward;
     MilliMeterI32 backpack_bottom;

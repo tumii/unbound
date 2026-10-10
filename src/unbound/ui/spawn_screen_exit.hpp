@@ -5,12 +5,12 @@
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
 
-// PLAN-spawn-loop-and-death-camera: what M and Escape do on the spawn screen. With a team, a
+// What M and Escape do on the spawn screen. With a team, a
 // loadout and a spot they close it; without them they refuse ("nag"): the prompt says what is
 // owed and the player's own spawn zones blink for a moment. Pure, renderer-free.
 namespace unbound::ui {
 
-/// \brief How long a refused exit nags (prompt and blinking zones), developer S3.
+/// \brief How long a refused exit nags (prompt and blinking zones).
 inline constexpr std::int64_t k_spawn_exit_nag_ns = 2'000'000'000;
 /// \brief Half the period of the own spawn zones' blink during the nag (engineering: the death
 ///   prompt's rate).
@@ -35,9 +35,9 @@ struct SpawnScreenExitInputs {
     bool body_waiting = false;  ///< a held or in-flight re-spawn exists for the spot
 };
 
-/// \brief What `key` does on the spawn screen (developer playtest 2026-10-01, S3).
+/// \brief What `key` does on the spawn screen.
 /// \detail In order: `watching` -> `k_return`; not `funnel_complete` or not `has_spot` ->
-///   `k_refuse`; `alive` -> `k_confirm` for `k_map` (M commits the re-pick, as today) and
+///   `k_refuse`; `alive` -> `k_confirm` for `k_map` (M commits the re-pick) and
 ///   `k_return` for `k_escape`; dead with `body_waiting` -> `k_return`; dead without ->
 ///   `k_confirm`. Pure.
 [[nodiscard]] constexpr SpawnScreenExit spawnScreenExit(SpawnScreenExitInputs const& in,

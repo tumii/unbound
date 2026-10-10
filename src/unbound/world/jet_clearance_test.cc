@@ -7,7 +7,7 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 
-// clearanceAlong's contract (PLAN-jetpack-blast, Phase A): march from start_mm along a unit
+// clearanceAlong's contract: march from start_mm along a unit
 // direction, probe_mm then in step_mm strides out to range_mm, and report the first sample (map
 // terrain, a region, or a structure) that reads solid. Terrain/region cases use the shared
 // world-doctrine fixtures (testing/map_fixtures.hpp); structure cases build their own tiny map.

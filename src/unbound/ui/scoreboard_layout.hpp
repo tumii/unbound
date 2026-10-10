@@ -127,6 +127,7 @@ inline constexpr std::array<ScoreboardColumn, 8> k_scoreboard_columns{{
 /// \detail `player_index` (valid iff kind == k_player) indexes the caller's
 ///   original `rows` vector -- the draw call reads name/stats from there rather
 ///   than a second copy. `totals` is valid iff kind == k_total.
+/// \todo ISSUE 26-07-09-01 Decide: bots appear on the scoreboard
 struct ScoreboardRow {
     ScoreboardRowKind kind = ScoreboardRowKind::k_header;
     std::size_t player_index = 0;

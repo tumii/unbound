@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <optional>
 
-// follow_announcement.hpp (PLAN-respawn-flow): when a follow switch starts the name announcement,
+// follow_announcement.hpp: when a follow switch starts the name announcement,
 // how long it lasts and how it fades. Times are relative to the header's hold and fade constants.
 namespace unbound::ui {
 namespace {

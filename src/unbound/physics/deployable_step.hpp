@@ -52,6 +52,8 @@ namespace unbound {
 /// \detail No ground within range, or a start sample already solid (the spot is inside a wall),
 ///   places it at the placer's own feet height. Deployables are not ground (map solids only).
 ///   Pure; int-mm result.
+/// \todo ISSUE 26-10-01-06 No feedback for a refused deployable placement
+/// \todo ISSUE 26-10-01-19 Marker/turret test and script nits
 [[nodiscard]] Vec3Point<ExactLength> deployPlacement(PlayerState const& placer,
                                                      Vec3Point<ExactLength> aim_target,
                                                      std::uint16_t view_yaw, GameMap const& map,
@@ -60,19 +62,16 @@ namespace unbound {
 /// \brief The DeployableState a placement of `kind` by `placer` becomes, at `center` with `id`.
 /// \pre `kind != k_box`; `id != 0`.
 /// \detail `owner` is always the placer; `team_id` is the placer's team for every kind EXCEPT
-///   `k_mine`, which is always 0 (team-less: damageable and triggerable by anyone, PLAN-night5-
-///   mines-neutral -- closes the friendly-fire loophole where a teammate could not clear a mine in
-///   your own base). `yaw`/`aim_yaw` = `yaw` (the placer's view yaw); mine: hitpoints 1, no
-///   shield, payload = `weapon::payload(placer.arm.weapon)`,
-///   `mine_arm_remaining_ns = k_mine_arm_delay_ns`, `mine_armed = false` (PLAN-mine-behaviour: a
-///   placed mine is inert for `k_mine_arm_delay_ns`, see `stepMine`), `mine_hovers = false` (a
-///   placed mine is always a ground mine, PLAN-night6-hover-mine-model); protector:
-///   Protector::hitpoints / Protector::shield; marker: hitpoints and hitpoints_max =
-///   Marker::hitpoints, shield and shield_max = Marker::shield, `aim_pitch` 0, `aim_yaw_rate` 0,
-///   `marked_agent` empty. No kind carries a lifetime any more
-///   (2026-09-07 developer finding: a mine "should stay alive until destroyed") -- a mine is pruned
-///   only by damage, a chain-reaction blast, leaving the map's play bounds, or
-///   `GameServer::resetAgent`'s own detonate-on-switch. The play-bounds cull is stepWorld's: on
+///   `k_mine`, which is always 0 (team-less: damageable and triggerable by anyone, so a teammate
+///   can clear a mine in your own base). `yaw`/`aim_yaw` = `yaw` (the placer's view yaw); mine:
+///   hitpoints 1, no shield, payload = `weapon::payload(placer.arm.weapon)`, `mine_arm_remaining_ns
+///   = k_mine_arm_delay_ns`, `mine_armed = false` (a placed mine is inert for
+///   `k_mine_arm_delay_ns`, see `stepMine`), `mine_hovers = false` (a placed mine is always a
+///   ground mine); protector: Protector::hitpoints / Protector::shield; marker: hitpoints and
+///   hitpoints_max = Marker::hitpoints, shield and shield_max = Marker::shield, `aim_pitch` 0,
+///   `aim_yaw_rate` 0, `marked_agent` empty. No kind carries a lifetime -- a mine stays alive until
+///   destroyed; it is pruned only by damage, a chain-reaction blast, leaving the map's play bounds,
+///   or `GameServer::resetAgent`'s own detonate-on-switch. The play-bounds cull is stepWorld's: on
 ///   the same tick a live deployable's centre x/y fails `boundsContain(effectivePlayBounds(map),
 ///   ...)` (so a circle play area culls by the circle, not its bounding square), its hitpoints go
 ///   to 0 without a blast and a `DeployableDestroyedEvent` with killer 0 is emitted. Pure.
@@ -82,11 +81,11 @@ namespace unbound {
 
 /// \brief The mine deployable a settling hover-mine projectile becomes: centre = its position
 ///   (mid-air allowed), owner/payload copied, `team_id = 0` regardless of the
-///   projectile's own `owner_team` (team-less, PLAN-night5-mines-neutral, same rule as
+///   projectile's own `owner_team` (team-less, same rule as
 ///   `placedDeployable`'s `k_mine` case), yaw 0, mine numbers as placedDeployable (no lifetime,
 ///   see its own doc; `mine_arm_remaining_ns`/`mine_armed` seeded the same inert-for-
 ///   `k_mine_arm_delay_ns` way), payload = `projectilePayload(projectile)`, `mine_hovers =
-///   contactRule(projectile, projectile.spawn_timestamp).hovers` (PLAN-night6-hover-mine-model)
+///   contactRule(projectile, projectile.spawn_timestamp).hovers`
 ///   -- always `true` under this function's own `\pre` (only a hovering round ever settles into
 ///   a deployable), derived rather than hardcoded so a future hovering behavior inherits the
 ///   two-disc render without a second call site to update.
@@ -107,23 +106,22 @@ namespace unbound {
 [[nodiscard]] std::int32_t mineSurfaceDistanceMm(Vec3Point<ExactLength> const& mine_center,
                                                  PlayerState const& agent);
 
-/// \brief One mine tick (PLAN-mine-behaviour, PLAN-mine-nearest-surface): `next` with the arming
-///   timer/alert advanced, `detonate` when it must explode this tick.
+/// \brief One mine tick: `next` with the arming timer/alert advanced, `detonate` when it must
+///   explode this tick.
 /// \pre `mine.kind == k_mine`; `dt > 0`.
 /// \detail No friend-or-foe: every agent with `armor > 0` and `spawn_hold_remaining_ns == 0`
-///   counts -- the placer, their teammates and every enemy alike (2026-09-19 developer decision,
-///   closing ISSUES "Debt critic" mines-team-owned-vs-CSV). `ds` = the smallest
+///   counts -- the placer, their teammates and every enemy alike. `ds` = the smallest
 ///   `mineSurfaceDistanceMm(mine.center, agent)` over the qualifying agents, int mm, ties toward
 ///   the lower agent index (or none with no such agent at all). Only this single nearest agent is
 ///   tracked: while agent A stays nearest and does not retreat, another agent B passing farther
 ///   out than A neither alerts nor detonates the mine, even if B approaches and leaves again
-///   (2026-09-19 developer decision -- a nearer stationary agent does mask a farther agent's
-///   fly-by; accepted, no per-agent state). Rules in order:
+///   (a nearer stationary agent does mask a farther agent's fly-by; there is no per-agent
+///   state). Rules in order:
 ///   1) Unarmed (`!mine.mine_armed`): `next.mine_arm_remaining_ns = max(0, mine.
 ///      mine_arm_remaining_ns - dt)`; `next.mine_alert = false`, `next.mine_nearest_mm = 0`; once
 ///      the countdown reaches 0 this tick, `next.mine_armed = true` and `next.mine_armed_at =
-///      now`. Never detonates (an unarmed mine is inert even on contact -- CSV "explodes on
-///      contact" applies to an armed mine, which is what this becomes once the timer expires;
+///      now`. Never detonates (an unarmed mine is inert even on contact -- a mine explodes on
+///      contact only once armed, which it becomes when the timer expires;
 ///      damage still destroys it through the ordinary damage path regardless of arming).
 ///   2) Armed, no such agent at all: `next.mine_alert = false`, `next.mine_nearest_mm = 0`, no
 ///      detonation.
@@ -141,12 +139,11 @@ namespace unbound {
 ///   5) Armed, otherwise: `next.mine_alert = ds <= capture radius` (`grenade blast radius *
 ///      k_mine_arm_fraction_percent / 100`), `next.mine_nearest_mm = next.mine_alert ? ds : 0`.
 ///      Never detonates. A mine with nothing ever nearby simply never detonates -- it has no
-///      lifetime of its own (2026-09-07 developer finding). Damage from ANY agent, teammate or
+///      lifetime of its own. Damage from ANY agent, teammate or
 ///      not, can still destroy the mine through the ordinary damage path regardless of this
 ///      function's own arming/contact state: `placedDeployable`/`mineFromProjectile` stamp every
 ///      mine's `team_id = 0`, so `physics_world.hpp`'s `damageLands(source_team, 0, friendly_fire)`
-///      always lands (PLAN-night5-mines-neutral -- a mine is team-less, not just friend-or-foe-
-///      free on contact). Pure.
+///      always lands (a mine is team-less, not just friend-or-foe-free on contact). Pure.
 struct MineTick {
     DeployableState next;
     bool detonate = false;
@@ -177,10 +174,9 @@ namespace detail {
 
 /// \brief Whether agent `agent` is hostile to deployable `d` -- the same owner/team rule as the
 ///   projectile overload (`detail::hostileToDeployableByOwnerTeam`), applied to
-///   `PlayerState::agent_id`/`team_id` instead of a projectile's `owner`/`owner_team`. No longer
-///   read by `stepMine` (PLAN-mine-behaviour: a mine has no friend-or-foe of its own any more) --
-///   read by `stepMarker`'s target and mark rules, and kept for any other deployable that wants
-///   an owner/team check.
+///   `PlayerState::agent_id`/`team_id` instead of a projectile's `owner`/`owner_team`. Not read by
+///   `stepMine` (a mine has no friend-or-foe of its own); read by `stepMarker`'s target and mark
+///   rules, and kept for any other deployable that wants an owner/team check.
 [[nodiscard]] constexpr bool hostileToDeployable(PlayerState const& agent,
                                                  DeployableState const& d) {
     return detail::hostileToDeployableByOwnerTeam(agent.agent_id, agent.team_id, d);
@@ -235,6 +231,7 @@ struct ProtectorTick {
     DeployableState next;
     std::optional<ProjectileState> round;
 };
+/// \todo ISSUE 26-09-08-00 Turret round leaves along the lead solution, barrel shows current yaw
 [[nodiscard]] ProtectorTick stepProtector(DeployableState const& turret,
                                           std::vector<ProjectileState> const& projectiles,
                                           TickPoint now, NanosecondI64 dt);
@@ -311,6 +308,7 @@ struct YawStep {
 ///      mark needs the beam to actually rest on an enemy: not while still turning onto it, and not
 ///      through a teammate standing in the way.
 ///   Every other field is copied. Pure.
+/// \todo ISSUE 26-09-28-08 Marker contract gaps: basis vs protector, dead agent blocking beam
 [[nodiscard]] DeployableState stepMarker(DeployableState const& turret,
                                          std::vector<PlayerState> const& agents, GameMap const& map,
                                          NanosecondI64 dt);

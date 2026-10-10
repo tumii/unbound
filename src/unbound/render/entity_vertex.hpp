@@ -5,8 +5,8 @@
 #include <vector>
 
 // The vertex every entity-shader draw reads (shaders/entity.vert, locations 0..2) and the
-// standalone mesh built from it (PLAN-suit-mesh-pipeline). Data leaf, no deps: the suit mesh
-// builders produce it, `EntityRenderer` and `SpawnZoneRenderer` upload it.
+// standalone mesh built from it. Data leaf, no deps: the suit mesh builders produce it,
+// `EntityRenderer` and `SpawnZoneRenderer` upload it.
 namespace unbound::render3d {
 
 /// \brief Which palette entry a mesh vertex takes its colour from.

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Generates every classic map's small procedural sky equirectangular (docs/plans/
-PLAN-classic-maps-t1-ta.md): Raindance/Riverdance get a uniform rainy grey with a slightly darker
+"""Generates every classic map's small procedural sky equirectangular:
+Raindance/Riverdance get a uniform rainy grey with a slightly darker
 zenith, Katabatic a cold blue-black icy winter night sky (near-black zenith, a deep blue horizon
 band), and the rest a table-driven two-colour vertical gradient picked for the map's vibe (SKIES
 below). dangerous_crossing_t2 is not in SKIES: it keeps its fetched Poly Haven photo (see

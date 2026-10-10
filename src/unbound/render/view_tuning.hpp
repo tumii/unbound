@@ -11,8 +11,8 @@
 // main loop can name it without a cycle.
 namespace unbound::render {
 
-// Free-camera tuning (FrameScene::camera_override: the F5 fly and the spectator
-// cameras, PLAN-spectator-cameras; their speeds live in the graphics config).
+// Free-camera tuning (FrameScene::camera_override: the fly and the spectator cameras, their speeds
+// live in the graphics config).
 constexpr double k_free_camera_far_mm = 3'000'000.0;  // FrameScene::camera_override's far plane
 
 // Gameplay chase-camera tuning: the camera sits OFF the slice plane,
@@ -27,6 +27,7 @@ constexpr double k_free_camera_far_mm = 3'000'000.0;  // FrameScene::camera_over
 //     clamped to [min, max].
 constexpr double k_chase_distance_default_mm = 6'000.0;  // 6 m off the slice
 constexpr double k_chase_distance_min_mm = 2'000.0;      // 2 m (closest dolly)
+/// \todo ISSUE 26-09-03-15 Scene viewer: top camera, distance clamp, camera offset
 constexpr double k_chase_distance_max_mm = 20'000.0;     // 20 m (furthest dolly)
 constexpr double k_chase_dolly_step = 1.15;              // per wheel notch (matches 2D zoom step)
 constexpr double k_chase_height_mm = 1'800.0;     // camera height above the ego's feet anchor
@@ -88,7 +89,7 @@ constexpr double k_map_preview_z_offset_mm = 1'000.0;  // lift markers ~1 m so t
 // (render/hud_common.hpp's drawSpawnDragArrow, both backends) is translucent (alpha 160/255).
 constexpr SDL_FColor k_map_spawn_marker_color{1.0f, 0.863f, 0.235f, 1.0f};
 constexpr SDL_FColor k_map_dir_line_color{1.0f, 0.863f, 0.235f, 0.627f};
-// Neither spawn marker is a depth-tested 3D sphere any more: the remembered/
+// Neither spawn marker is a depth-tested 3D sphere: the remembered/
 // selected one is render/hud_overlays_3d.cpp's drawSpawnMarker3d (ring + heading
 // arrow, PRIMARY fill / SECONDARY ring + name), and the live in-progress pick
 // (render/renderer3d_impl.cpp's drawMapSelectPreviewOverlay) draws this dot +
@@ -102,8 +103,7 @@ constexpr SDL_FColor k_map_dir_line_color{1.0f, 0.863f, 0.235f, 0.627f};
 // through the shell for the whole countdown, standing in for the live body
 // that does not exist in the world yet. Radius and center are DERIVED from
 // the suit's own capsule (render/suit_render.hpp's capsuleCenterUpMm /
-// spawnGhostShellRadiusMm), never a hardcoded radius -- see ISSUES.md "Spawn
-// sphere must ENCLOSE the capsule, not sit next to it". A first-person
+// spawnGhostShellRadiusMm), never a hardcoded radius. A first-person
 // preview puts the camera inside the shell; render/entity_renderer.hpp's
 // ghost-shell pipeline (cull NONE) is what keeps it from rasterizing to
 // nothing in that case.
@@ -124,18 +124,18 @@ constexpr float k_spawn_preview_capsule_alpha = 0.6f;
 constexpr float k_loadout_panel_margin_px = 16.0f;
 
 // The join funnel's fixed dialog column (main.cpp's Loadout panel + join
-// prompt, ISSUES.md's ship-gating playtest 2026-08-09): both live at a FIXED
+// prompt): both live at a FIXED
 // width in the top-right corner, stacked with k_loadout_panel_margin_px as
 // the gap between them, instead of the prompt floating over the map. The map
 // overview (both backends' makeBirdsEyeCamera/makeMapSelectCamera) shrinks and
 // re-centers into what's left of the window so the column never overlaps it.
 constexpr float k_funnel_dialog_width_px = 320.0f;
+/// \todo ISSUE 26-09-21-00 Bird's-eye camera shifts the world 176 px left while connecting
 constexpr float k_funnel_dialog_reserved_width_px =
     k_funnel_dialog_width_px + 2.0f * k_loadout_panel_margin_px;
 
 // The team/loadout steps' prompt draws centred just above the viewport's own centre instead of in
-// the dialog column (PLAN-minimap-again): this is the gap between the prompt window's bottom edge
-// and that centre point.
+// the dialog column: this is the gap between the prompt window's bottom edge and that centre point.
 constexpr float k_join_prompt_centre_gap_px = 24.0f;
 
 // Top-left corner margin shared by the always-visible ping/fps readout
@@ -143,9 +143,9 @@ constexpr float k_join_prompt_centre_gap_px = 24.0f;
 // number so the three never drift out of alignment.
 constexpr float k_hud_corner_margin_px = 12.0f;
 
-// PLAN-ctf-hud: drawMatchHud's own top-centre window (front label, spectator strip, banner --
-// the scores/phase clock moved to the `score` HUD element) sits below the default `score`
-// element's own resolved rect (offset 8 + height 56 + an 8px gap).
+// drawMatchHud's own top-centre window (front label, spectator strip, banner; the scores/phase
+// clock are the `score` HUD element) sits below the default `score` element's own resolved
+// rect (offset 8 + height 56 + an 8px gap).
 constexpr float k_match_hud_top_px = 72.0f;
 
 // Chat overlay (top-left, stacked under the fps/ping readout so it never
@@ -157,8 +157,8 @@ constexpr double k_chat_line_hold_s = 12.0;
 constexpr double k_chat_line_fade_s = 3.0;
 constexpr float k_chat_panel_width_px = 520.0f;
 
-// Chase/third-person spring arm (render/camera_arm.hpp's resolveSpringArm,
-// ISSUES.md "Third-person / chase camera clips through terrain"): shortens
+// Chase/third-person spring arm (render/camera_arm.hpp's resolveSpringArm):
+// shortens
 // the dolly-controlled arm toward the ego when solid volume blocks the line
 // of sight, so a hill or cave ceiling never cuts the view.
 //   * Clearance keeps the eye from grazing a surface once stopped -- bigger

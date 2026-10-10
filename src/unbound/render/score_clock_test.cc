@@ -4,7 +4,7 @@
 
 #include "gtest/gtest.h"
 
-// PLAN-ctf-overtime: the score element's phase row text, from render/score_clock.hpp only.
+// The score element's phase row text, from render/score_clock.hpp only.
 namespace unbound {
 namespace {
 

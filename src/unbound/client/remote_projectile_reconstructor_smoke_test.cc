@@ -17,12 +17,12 @@
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
 
-// PLAN-rail-beam-visibility smoke test: the whole production pipeline for a remote railgun shot --
+// Smoke test: the whole production pipeline for a remote railgun shot --
 // GameServer fires it, k_game_events over a reliable stream carries it across a LATENCY-BEARING
 // LoopbackLink exactly like a real session, and RemoteProjectileReconstructor -- fed only the
 // decoded events, the same way app/session.cpp's client thread feeds it -- must still surface a
-// k_rail_slug round at some point despite the delay. This is the plan's whole point: before it, a
-// remote railgun shot showed no beam at all on a joined client.
+// k_rail_slug round at some point despite the delay. A remote railgun shot must show a beam
+// on a joined client.
 namespace unbound {
 namespace {
 
@@ -31,7 +31,7 @@ TEST(RemoteProjectileReconstructorSmoke,
     GameMap const map = makeFlatMap();
     GameServer server(map, Slice{}, 64);
 
-    // A remote shooter wielding the railgun on its arm slot (arm-exclusive, PLAN-arm-alternatives)
+    // A remote shooter wielding the railgun on its arm slot (arm-exclusive)
     // -- current_slot/arm_item set directly at spawn, same construction the physics layer's own
     // fixture uses (render/visuals_test.cc's BeamSegmentTest), no loadout-switch tick needed.
     PlayerState shooter = makeAgent(0.0, 5000.0);

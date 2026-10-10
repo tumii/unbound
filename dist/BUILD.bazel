@@ -4,7 +4,7 @@ load("@rules_python//python:defs.bzl", "py_test")
 
 package(default_visibility = ["//visibility:private"])
 
-# PLAN-win5-portable-zip: every baked map, flattened -- platform/paths.cpp's
+# Every baked map, flattened -- platform/paths.cpp's
 # resolveRuntimePath looks for "maps/<name>.fpsmap" relative to the
 # executable, and each fpsmap already sits directly in the maps/ package (no
 # per-map subdirectory), so stripping to the file's own package does the
@@ -70,7 +70,7 @@ pkg_files(
 )
 
 # `bazel build //dist:unbound_windows_zip` on the Windows build PC
-# (PLAN-win5-portable-zip; the build and first run are PLAN-win6): unzip
+# produces the portable zip: unzip
 # anywhere writable, double-click unbound.exe -- see README.txt.
 pkg_zip(
     name = "unbound_windows_zip",
@@ -103,6 +103,6 @@ py_test(
     legacy_create_init = False,
     main = "layout_test.py",
     # rules_pkg's zip builder tool is not exercised on Windows here; the real
-    # Windows zip is PLAN-win6's job on the build PC.
+    # Windows zip is built on the build PC.
     target_compatible_with = ["@platforms//os:linux"],
 )

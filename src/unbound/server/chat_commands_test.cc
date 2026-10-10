@@ -125,7 +125,7 @@ TEST(RunChatCommandTest, UniqueMapMatchRepliesChangingMap) {
     EXPECT_EQ(reply.lines[0], "changing map to testbed");
 }
 
-// --- PLAN-server-commands: shared helpers -------------------------------------------------
+// --- Shared helpers -------------------------------------------------
 
 ChatCommand cmd(std::string name, std::vector<std::string> args = {}) {
     ChatCommand c;
@@ -691,7 +691,7 @@ TEST(HandleChatOrCommandTest, WhitespaceOnlyTextIsRefused) {
     EXPECT_TRUE(server.recentChat().empty());
 }
 
-// --- "record" (PLAN-replay-recording) -----------------------------------------------------------
+// --- "record" -----------------------------------------------------------
 
 ChatCommand recordCommand(std::vector<std::string> args = {}) {
     ChatCommand c;

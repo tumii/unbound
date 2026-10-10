@@ -492,8 +492,8 @@ TEST(UdpSessionTest, StrangerDatagramsCannotStealTheSession) {
     EXPECT_TRUE(host.clientIds().empty());
 }
 
-// The forged-Hello slot-exhaustion fix (ISSUES.md, "Forged-Hello session
-// hijack"): a stranger's Hello-shaped datagram that carries no admission
+// The forged-Hello slot-exhaustion fix (forged-Hello session
+// hijack): a stranger's Hello-shaped datagram that carries no admission
 // token, or the wrong one, must never open a peer slot -- not even
 // transiently -- while a legitimate client, which learns the real token from
 // the server's own out-of-band challenge reply and attaches it automatically,

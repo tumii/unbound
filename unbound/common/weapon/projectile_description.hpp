@@ -18,6 +18,7 @@ struct ProjectileDescription {
     std::string_view name;          ///< lowercase snake_case, as spelled in config files
     std::string_view display_name;  ///< what a player reads
     std::optional<Color> color;     ///< base color with an explosive payload; none: payload decides
+    /// \todo ISSUE 26-09-28-15 Remaining floats in //unbound/common
     MilliMeterF64 radius = 0.0 * mm;
     KilogramF64 mass = 0.0 * kg;
     double restitution = 0.0;  ///< bounce energy kept, [0, 1]
@@ -26,9 +27,9 @@ struct ProjectileDescription {
     bool beam = false;  ///< drawn as one muzzle-to-end segment instead of a sampled trail
     /// Whether a hit by this body on an airborne opponent can be a midair (read through
     /// weapon::countsMidair): true for bodies a shooter must lead (ball, disc, bolt, grenade, mine,
-    /// mortar shell), false for bodies too fast to need a lead (the bullet, the rail slug: the
-    /// draft's "bullet-type weapons ... or the railgun") and for bodies that never hit an agent
-    /// directly (none, grapple hook, flag). A new body is false until its row says otherwise.
+    /// mortar shell), false for bodies too fast to need a lead (the bullet, the rail slug) and for
+    /// bodies that never hit an agent directly (none, grapple hook, flag). A new body is false
+    /// until its row says otherwise.
     bool midair = false;
 };
 

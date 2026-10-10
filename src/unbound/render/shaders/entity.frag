@@ -8,29 +8,24 @@
 // signals and must stay readable at range (the terrain behind them still
 // fogs, which reads as depth all the same).
 //
-// PLAN-add-glow: a per-draw emissive term. glow.x is the emissive peak
-// before alpha; the emissive colour is the draw's hue normalised to its
-// brightest channel, so a dark effect colour glows as strongly as a bright
-// one. With glow.x == 0 the output is exactly the lit colour of before.
-// glow.yzw, when non-zero, is the camera-to-object direction scaled by a
-// rim exponent: the emissive term is then weighted by
-// pow(1 - |dot(n, view_dir)|, exponent), so a shell glows at its silhouette
-// rather than over the face that covers the body.
+// A per-draw emissive term. glow.x is the emissive peak before alpha; the emissive colour is the
+// draw's hue normalised to its brightest channel, so a dark effect colour glows as strongly as a
+// bright one. With glow.x == 0 the output is exactly the lit colour. glow.yzw, when
+// non-zero, is the camera-to-object direction scaled by a rim exponent: the emissive term is then
+// weighted by pow(1 - |dot(n, view_dir)|, exponent), so a shell glows at its silhouette rather than
+// over the face that covers the body.
 //
-// PLAN-suit-mesh-pipeline: the colour is a four-entry palette indexed by the
-// vertex tone (clamped to 0..3), and the emissive term is weighted per tone
-// by tone_glow. A one-colour draw pushes four equal entries and tone_glow
-// (1, 1, 1, 1), so its output is exactly the one-colour shader's of before.
+// The colour is a four-entry palette indexed by the vertex tone (clamped to 0..3), and the emissive
+// term is weighted per tone by tone_glow. A one-colour draw pushes four equal entries and tone_glow
+// (1, 1, 1, 1), so its output is exactly the one-colour shader's.
 //
-// PLAN-suit-shading: the lighting is per draw. light = (ambient_ground,
-// ambient_sky, diffuse, shininess); the ambient blends from ground to sky
-// with n.z, and tone_specular adds a highlight around the half vector of the
-// light and view (the unit centre-to-camera direction of the draw, zero when
-// unknown: no highlight). The lit colour is capped at 1 before the emissive
-// term, so only emissive faces bloom. render/entity_lighting.hpp
-// entityLitColor is the written definition of this formula. With the flat
-// set (0.65, 0.65, 0.35, 1) and no highlight the output is the shader's of
-// before for every colour within [0, 1].
+// The lighting is per draw. light = (ambient_ground, ambient_sky, diffuse, shininess); the ambient
+// blends from ground to sky with n.z, and tone_specular adds a highlight around the half vector of
+// the light and view (the unit centre-to-camera direction of the draw, zero when unknown: no
+// highlight). The lit colour is capped at 1 before the emissive term, so only emissive faces bloom.
+// render/entity_lighting.hpp entityLitColor is the written definition of this formula. With the
+// flat set (0.65, 0.65, 0.35, 1) and no highlight the output equals the unlit-plus-key-light
+// shader's for every colour within [0, 1].
 //
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader):
 // fragment uniform buffers live in set = 3. Pushed per-draw via

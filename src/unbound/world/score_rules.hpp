@@ -23,8 +23,7 @@ struct ScoreWeights {
 
 /// \brief The score weights for `scoring`: `k_captures` (ctf, roughball) rewards the objective
 ///   (1000/capture, 100/return, 10/kill); every other kind uses the tdm-style formula (100/kill,
-///   1 per 100 damage) -- developer decision 2026-09-15, "the tdm formula everywhere that is not
-///   ctf". Pure, constexpr.
+///   1 per 100 damage). Pure, constexpr.
 [[nodiscard]] constexpr ScoreWeights scoreWeightsFor(ScoringKind scoring) {
     if (scoring == ScoringKind::k_captures) return ScoreWeights{10, 0, 1000, 100};
     return ScoreWeights{100, 1, 0, 0};

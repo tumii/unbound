@@ -17,8 +17,8 @@
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 
-// PLAN-landing-and-dash-balance: resolveLandingVelocity / resolveLandingWallVelocity against their
-// Doxygen, and step()'s landing relations (acceptance 3 and 4) through stepWorld on flatFloor.
+// resolveLandingVelocity / resolveLandingWallVelocity against their
+// Doxygen, and step()'s landing relations through stepWorld on flatFloor.
 // No post-landing speed or hitpoint amount is pinned; k_landing_lethal_speed appears only as a
 // multiple.
 namespace unbound {

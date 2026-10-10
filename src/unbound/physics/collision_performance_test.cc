@@ -73,6 +73,7 @@ Vec3Point<ExactLength> toPoint(Vec3<Length> const& v) {
 // time budget (k_physics_tick, 100Hz) with a soft EXPECT (not a fatal
 // ASSERT) -- a failure here is a "this scale needs more collision-perf
 // work" warning, not a crash in the test runner.
+// ISSUE 26-09-19-08 Make slow and flaky tests cheap and load-independent
 TEST(CollisionPerformanceTest, BallVsBallResolutionFitsTickBudgetAt1024Projectiles) {
     constexpr int k_projectile_count = 1024;
     std::vector<Vec3<Length>> const starts =

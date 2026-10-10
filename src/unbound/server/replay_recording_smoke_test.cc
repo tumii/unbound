@@ -26,7 +26,7 @@
 #include "src/unbound/world/chat.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
-// PLAN-replay-recording smoke: a GameHost with two bots and one joiner over LoopbackLink, recorded
+// Smoke test: a GameHost with two bots and one joiner over LoopbackLink, recorded
 // by a server RecordingSession fed the way the dedicated server feeds it (record feed on, then per
 // tick: poll, tick, serverTick with the state, the applied input and the feed).
 namespace unbound {

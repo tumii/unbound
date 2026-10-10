@@ -14,8 +14,6 @@ inline namespace common {
 namespace weapon {
 
 /// @brief All projectiles and their properties, indexed by \ref ProjectileType
-/// @details bodies and colors mirrored from src/unbound/physics/projectile_properties.hpp and
-///          unbound/common/weapon/projectile_palette.hpp
 inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>(  //
     {
         {//
@@ -71,8 +69,8 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .air_drag = 1e-6 / mm,
          .midair = true},
         {//
-         // a grenade body flying without gravity and with the mine's heavy drag (src:
-         // PLAN-mine-behaviour) until it settles
+         // a grenade body flying without gravity and with the mine's heavy drag
+         // until it settles
          .type = ProjectileType::k_mine,
          .name = "mine",
          .display_name = "Mine",
@@ -83,6 +81,7 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .air_drag = 1e-3 / mm,
          .affected_by_gravity = false,
          .midair = true},
+        // ISSUE 26-09-20-20 Mortar shell self-splash question and unarmed per-tick hits
         {//
          .type = ProjectileType::k_mortar_shell,
          .name = "mortar",
@@ -93,6 +92,7 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .restitution = 0.15,
          .air_drag = 4.5e-6 / mm,
          .midair = true},
+        // ISSUE 26-09-07-02 Fix railgun colour and model readability
         {//
          .type = ProjectileType::k_rail_slug,
          .name = "rail_slug",
@@ -112,9 +112,8 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .color = Color{255, 51, 204, 255},
          .radius = 50.0 * mm},
         {//
-         // radius: src physics/flag.hpp k_flag_pole_radius_mm. 10 kg (developer 2026-09-26,
-         // PLAN-flag-hit-volume-and-mass), double drag and no bounce: PLAN-flag-physics-2. No
-         // color: the team decides.
+         // radius: the flag pole's radius. 10 kg, double drag and no bounce. No color: the team
+         // decides.
          .type = ProjectileType::k_flag,
          .name = "flag",
          .display_name = "Flag",

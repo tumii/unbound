@@ -26,12 +26,11 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/flag.hpp"
 
-// PLAN-grapple-physics: physics/grapple_step.hpp's kernel (grappleMaxLength, tetherImpulse), the
-// per-tick pass applyGrappleTethers, and the end-to-end stepWorld scenarios named in the plan's
-// own Test contract. Never pins the k_grapple_* tuning constants' own magnitudes (the plan's
-// "Never test" list) -- every assertion below is a relation (direction, momentum conservation,
-// monotonicity, a documented boundary) rather than a retunable number; where a constant is named
-// symbolically (e.g.
+// physics/grapple_step.hpp's kernel (grappleMaxLength, tetherImpulse), the
+// per-tick pass applyGrappleTethers, and the end-to-end stepWorld scenarios. Never pins the
+// k_grapple_* tuning constants' own magnitudes -- every assertion below is a relation (direction,
+// momentum conservation, monotonicity, a documented boundary) rather than a retunable number; where
+// a constant is named symbolically (e.g.
 // `extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->full_stretch_force`) it is because
 // the property under test is the FORMULA that uses it, not the number itself.
 namespace unbound {
@@ -209,8 +208,7 @@ TEST(GrappleMaxLengthTest, LargeRestUsesThePercentageNotTheFloor) {
     EXPECT_QUANTITY_NEAR(24.0 * m, grappleMaxLength(20.0 * m), 1e-6 * m);
 }
 
-// 5 m rest: 20% == 1 m == the floor exactly -- max = 6 m, the boundary the plan's own test
-// contract names.
+// 5 m rest: 20% == 1 m == the floor exactly -- max = 6 m, the boundary.
 TEST(GrappleMaxLengthTest, FiveMetreRestIsTheExactBoundaryWhereBothTermsAgree) {
     EXPECT_QUANTITY_NEAR(6.0 * m, grappleMaxLength(5.0 * m), 1e-6 * m);
 }
@@ -272,7 +270,7 @@ TEST(TetherImpulseTest, ExactlyAtRestYieldsZero) {
 
 // Spring, world anchor: at the exact midpoint of the stretch band, the force is exactly half of
 // extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->full_stretch_force (the linear-in-L
-// shape of F(L) named by the plan's acceptance criteria) and the immovable anchor receives nothing.
+// shape of F(L)) and the immovable anchor receives nothing.
 TEST(TetherImpulseTest, SpringWorldAnchorAtHalfStretchPullsTheOwnerByHalfTheFullForce) {
     KilogramF64 const mass = suit::describe(suit::SuitType::k_light).mass;
     Length const rest = 1.0 * m;
@@ -352,7 +350,7 @@ TEST(TetherImpulseTest, HardStopWorldAnchorZeroesTheRadialVelocityLeavingTangent
 }
 
 // Past max with zero velocity: the correction pulls inward by at least the pure Baumgarte bias
-// term (the plan's own "do not pin the sum with the spring exactly; assert >= and direction").
+// term (the sum is not pinned with the spring exactly; assert >= and direction).
 TEST(TetherImpulseTest, PastMaxWithNoVelocityPullsInwardAtLeastThePureBias) {
     KilogramF64 const mass = suit::describe(suit::SuitType::k_light).mass;
     Length const rest = 1.0 * m;
@@ -421,7 +419,7 @@ TEST(TetherImpulseTest, ApproachingPairAtExactlyMaxReceivesOnlyTheSpringTerm) {
 
 // --- updateGrappleBends ---
 //
-// PLAN-grapple-rope's own Test contract (a)-(f). Every fixture sweeps a straight line at a shared
+// Every fixture sweeps a straight line at a shared
 // z (kWrapZMm) along +x, so a box centered on that line produces a face-on contact whose bend
 // point is exact to within a millimetre (the box's own face plus one hook radius), not just a
 // resolution-bounded estimate.
@@ -739,7 +737,7 @@ TEST(ApplyGrappleTethersTest, HookedFlagSlackStaysDropped) {
     EXPECT_EQ(world.flags[0].phase, FlagPhase::k_dropped);
 }
 
-// PLAN-flag-as-projectile: a pull on a flag goes through its flag projectile.
+// A pull on a flag goes through its flag projectile.
 
 WorldState stretchedFlagWorld(FlagPhase phase) {
     WorldState world;
@@ -882,7 +880,7 @@ TEST(ApplyGrappleTethersTest, TwoAgentsHookingEachOtherBothTrackTheOthersAnchorA
     EXPECT_LT(world.agents[1].body.velocity.x, 0 * mm / s) << "pulled toward the other, -x";
 }
 
-// PLAN-grapple-rope Test contract (a): with one bend present, the pull is owner-centre to
+// With one bend present, the pull is owner-centre to
 // bends[0] (an immovable end), and the far end (a hooked agent, here) receives no impulse this
 // tick while bent.
 TEST(ApplyGrappleTethersTest, BentRopePullsTowardTheBendAndLeavesTheFarEndAgentUntouched) {
@@ -922,7 +920,7 @@ TEST(ApplyGrappleTethersTest, BentRopePullsTowardTheBendAndLeavesTheFarEndAgentU
     EXPECT_QUANTITY_EQ(0.0 * mm / s, target_after.body.velocity.z);
 }
 
-// PLAN-grapple-rope Test contract (b): with an 8m rest and a 5m tail (the bend-to-far-end
+// With an 8m rest and a 5m tail (the bend-to-far-end
 // distance), the owner segment's own rest is 3m -- asserted via the slack/spring boundary (2.9m
 // separation: no impulse; 3.5m: an impulse) rather than pinning the 3m figure as a raw number.
 PlayerState restSplitOwner(double owner_distance_from_bend_mm) {
@@ -972,7 +970,7 @@ TEST(ApplyGrappleTethersTest, RestSplitAtSpringSeparationYieldsAnImpulseTowardTh
     EXPECT_LT(world.agents[0].body.velocity.x, 0 * mm / s) << "must be pulled toward the bend (-x)";
 }
 
-// --- stepWorld smoke (the plan's own "Test contract" scenarios (1)-(4)) ---
+// --- stepWorld smoke ---
 
 TEST(StepWorldGrappleSmokeTest, ReleaseOnABoxAttachesAKWorldTargetAtRoughlyTwentyMeters) {
     GameMap const map = bigFlatMapWithBox(21000.0, 1000.0, 900.0);  // near face at 20 m
@@ -1002,8 +1000,8 @@ TEST(StepWorldGrappleSmokeTest, ReleaseOnABoxAttachesAKWorldTargetAtRoughlyTwent
 }
 
 // A light suit given a tangential push around a k_world anchor stays inside the hard stop's
-// radius (horizontal distance -- the plan's own way of sidestepping gravity's vertical sag, see
-// the Test contract) and never reverses its sense of rotation around the anchor.
+// radius (horizontal distance -- sidesteps gravity's vertical sag) and never reverses its sense of
+// rotation around the anchor.
 TEST(StepWorldGrappleSmokeTest,
      TangentialSpeedPastAWorldAnchorStaysWithinMaxLengthAndNeverReversesRotation) {
     GameMap const map = bigFlatMapWithBox(6000.0, 1000.0, 900.0);  // near face at 5 m
@@ -1136,7 +1134,7 @@ TEST(StepWorldGrappleSmokeTest, MissIntoOpenAirLeavesTheTargetNoneAndHorizontalV
     EXPECT_QUANTITY_EQ(velocity_before_release.y, after.body.velocity.y);
 }
 
-// Regression for the art-critic's screenshot finding (scene tether_up): an agent tethered to a
+// Regression (scene tether_up): an agent tethered to a
 // k_world anchor at its own height, 4 m away -- the cord's rest length equal to that cast
 // distance, so at attach it sits exactly on the slack/spring boundary (tetherImpulse's own
 // \detail: "Slack, L <= rest: zeros"). Holding jet straight up must make it rise -- the spring

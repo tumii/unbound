@@ -63,6 +63,8 @@ inline constexpr double k_limb_straight_sine = 0.02;
 namespace detail {
 
 /// \brief The length (mm for a segment) below which a limb segment has no usable direction.
+/// \todo ISSUE 26-09-30-20 Reorganise animation tests and document limb tolerances
+/// \todo ISSUE 26-10-01-14 Limb roll snap and roll-bound tests
 inline constexpr double k_limb_degenerate_length = 1e-9;
 
 /// \brief The distance below which two unit directions of a limb count as the same (the rest

@@ -8,13 +8,13 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/render/camera_pose.hpp"
 
-// PLAN-spawn-loop-and-death-camera: the death zoom-out -- after a suicide or a crater the camera
+// The death zoom-out -- after a suicide or a crater the camera
 // starts behind and above the death place and glides to the spectator top view
 // (ui::topViewPose), then holds there until the player respawns. Pure, SDL-free; angles follow
 // render/camera_pose.hpp (yaw 0 along +x, positive pitch up), positions are world mm.
 namespace unbound::ui {
 
-/// \brief How long the zoom-out glides from its start pose to the top view (developer, S2).
+/// \brief How long the zoom-out glides from its start pose to the top view.
 inline constexpr std::int64_t k_death_zoom_ns = 4'000'000'000;
 /// \brief How far behind the death place the zoom-out starts, horizontally (engineering).
 inline constexpr double k_death_zoom_back_mm = 6000.0;

@@ -5,8 +5,7 @@
 
 // The drawn disc's world pose: pure, a function of the projectile's own state alone (like
 // physics/weapon_pose.hpp's poses), so both the sim (radius) and the 3D renderer (radius, axis,
-// thickness) agree from the identical input. See
-// docs/plans/PLAN-visual-fidelity-weapons-arm.md's Design section ("Disc axis").
+// thickness) agree from the identical input.
 namespace unbound::render {
 
 /// \brief A drawn disc: centre (the projectile's current position -- the caller substitutes its
@@ -23,6 +22,7 @@ struct DiscPose {
 ///   (up . v_hat))`; `radius_mm = discDrawRadius(p.weapon)`, `half_thickness_mm =
 ///   k_disc_half_thickness_fraction * radius_mm`. Pure; defined for every `p` (kind is not
 ///   checked -- the caller only asks for `isDiscLikeProjectile` kinds: `k_disc`).
+/// \todo ISSUE 26-09-07-08 Fix disc bead streak and trail art
 [[nodiscard]] DiscPose discPose(unbound::ProjectileState const& p);
 
 /// The halo plate's radius, in drawn disc radii. Engineering.
@@ -32,10 +32,10 @@ inline constexpr double k_disc_halo_half_thickness_fraction = 0.25;
 /// The halo plate's alpha (before the round's own fade). Engineering.
 inline constexpr float k_disc_halo_alpha = 0.4f;
 /// The flying disc body's RGB scale against its round colour, so the centre reads darker than
-///   the bright halo rim even for a white shuriken (art critic, fix round 2). Engineering.
+///   the bright halo rim even for a white shuriken. Engineering.
 inline constexpr float k_disc_body_shade = 0.55f;
-/// The alpha scale of a disc's tracer streak, so the trail stays subordinate to the plate (art
-///   critic, fix round 2). Engineering.
+/// The alpha scale of a disc's tracer streak, so the trail stays subordinate to the plate.
+///   Engineering.
 inline constexpr float k_disc_tracer_alpha_scale = 0.3f;
 
 /// \brief The glowing plate drawn around a flying disc: `disc`'s centre and axis, radius

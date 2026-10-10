@@ -37,6 +37,7 @@ Vec3<ExactSpeed> toExactSpeedVecMm(double x_mm_s, double y_mm_s, double z_mm_s) 
 
 /// \brief The flag body's radius as the exact offset from the pole base to the projectile centre,
 ///   rounded to mm.
+// ISSUE 26-09-15-08 Flag step/blast tests and duplicated pole offset
 Vec3<ExactLength> flagCentreOffset() {
     double const radius_mm =
         weapon::describe(weapon::ProjectileType::k_flag).radius.numerical_value_in(mm);

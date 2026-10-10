@@ -54,6 +54,7 @@ inline Vec3d normalized(Vec3d const& a) {
 /// along direction; physics re-constrains the player to the line every tick,
 /// since slope and normal effects from the asymmetric 3D terrain would
 /// otherwise drift the player off the ideal line the 2D renderer draws along.
+/// \todo ISSUE 26-09-30-08 Slice and circle clamp edge cases
 struct Slice {
     Vec3d origin{0.0, 0.0, 0.0};
     Vec3d direction{1.0, 0.0, 0.0};

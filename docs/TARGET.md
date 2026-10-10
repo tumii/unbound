@@ -23,7 +23,7 @@ Key Features:
   The same core compiles into a native multithreaded client and a headless dedicated server.
   A server can run unattended; clients discover and join it.
 - **Immutable DNA was provided in form of csvs.** 
-  See [here](../csvs/).
+  See [here](../guidance/).
 
 ## Deployment shape
 

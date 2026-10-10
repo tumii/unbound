@@ -28,7 +28,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
 
-// Playtest fixup after PLAN-laser-ballistic-aim: which agents' large weapons are drawn tilted
+// Which agents' large weapons are drawn tilted
 // (ballisticTilts), the once-per-tick cache, and the crosshair's launch elevation.
 namespace unbound::app {
 namespace {

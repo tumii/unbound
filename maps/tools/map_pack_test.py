@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for maps/tools/map_pack.py -- PLAN-map-editor-web.md's Test contract."""
+"""Tests for maps/tools/map_pack.py."""
 import io
 import json
 import os
@@ -21,6 +21,7 @@ def _chunk(tag, data):
     return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
 
 
+# ISSUE 26-09-12-03 map_pack_test smoke test too weak and reads private symbol
 def _png(width, height, bit_depth, fill=0):
     """A minimal single-IDAT grayscale PNG, bit_depth 8 or 16, every sample `fill`."""
     ihdr = struct.pack(">IIBBBBB", width, height, bit_depth, 0, 0, 0, 0)
@@ -308,7 +309,7 @@ class MainTest(unittest.TestCase):
 
 
 class TestbedSmokeTest(unittest.TestCase):
-    """PLAN-map-editor-web.md's Test contract smoke scenario: pack_dir over a real map source."""
+    """Smoke scenario: pack_dir over a real map source."""
 
     def test_testbed_round_trips_clean(self):
         source_dir = os.path.join("maps", "testbed_source")

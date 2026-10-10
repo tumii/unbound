@@ -11,7 +11,7 @@
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 
-// PLAN-unify-force-damage test contract for the momentum-to-hitpoints conversion: relations only,
+// Test contract for the momentum-to-hitpoints conversion: relations only,
 // never the value of κ, the penetration factor or a row's impulse.
 namespace unbound {
 namespace {
@@ -132,7 +132,7 @@ TEST(WeaponTableTest, EveryRowWithAHitImpulseLaunchesRounds) {
     }
 }
 
-// -- meleeHitArmorDamage (PLAN-unify-force-damage step 4) -----------------------------------------
+// -- meleeHitArmorDamage -----------------------------------------
 
 TEST(MeleeHitArmorDamageTest, EqualsRoundedPenetratingHitpointsOfTheMeleeImpulse) {
     for (WeaponType const t : {WeaponType::k_melee, WeaponType::k_shock_lance}) {

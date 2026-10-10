@@ -32,6 +32,7 @@ void drawModalDim();
 ///   `AppMode::k_connecting`, followed by `connectHintLines(progress, port)` (one line per
 ///   entry, empty once `progress.connected`).
 /// \pre window_width > 0 && window_height > 0.
+/// \todo ISSUE 26-09-21-03 Connecting box: checklist reads as a claim, width jump, no dim
 void drawConnectingBox(std::string const& host, std::uint16_t port, int window_width,
                        int window_height, ConnectProgress const& progress);
 
@@ -47,7 +48,7 @@ struct FunnelPanelActions {
 
 /// \brief Submits the map-select "Loadout" panel: heading, the team block, a separator, the
 ///   nine saved loadouts, a separator and a full-width "Settings" button
-///   (PLAN-spawn-loop-and-death-camera: `actions.open_settings`, the settings menu stays reachable
+///   (`actions.open_settings`: the settings menu stays reachable
 ///   while Escape only nags on the spawn screen).
 /// \detail Team block: when `funnel.team_count > 0` first one wide `Auto (F5)` button (248 px,
 ///   tinted while `funnel.auto_pending`); then a two-column table (120 px each): column 1 holds

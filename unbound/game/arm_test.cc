@@ -29,11 +29,11 @@ TEST(ArmItemNameTest, DiffersFromTheArmWeaponsOwnCatalogueName) {
 
 TEST(ArmItemNameTest, IsNeverEmpty) { EXPECT_FALSE(armItemName(ArmItem::k_grenade).empty()); }
 
-// PLAN-flag: the HUD arm row reads "Flag" with one full pip while carrying (armCapacity(_,
+// The HUD arm row reads "Flag" with one full pip while carrying (armCapacity(_,
 // k_flag) == 1 makes that "one full pip").
 TEST(ArmItemNameTest, FlagIsNamedFlag) { EXPECT_EQ(armItemName(ArmItem::k_flag), "Flag"); }
 
-// --- PLAN-arm-alternatives: armSpinupNs/armFireCooldownNs/armUsesThrowKey/armCapacity/
+// --- armSpinupNs/armFireCooldownNs/armUsesThrowKey/armCapacity/
 // armReloadNs, across all four ArmItem values. ---
 
 TEST(ArmSpinupNsTest, GrenadeAndProtectorSpinUpTheSharedArmSpinup) {
@@ -89,8 +89,8 @@ TEST(ArmReloadNsTest, WeaponAndGrappleShareTheirOwnDedicatedThirtySecondReload) 
     EXPECT_NE(armReloadNs(ArmItem::k_weapon), armReloadNs(ArmItem::k_grenade));
 }
 
-// --- PLAN-flag: the flag's own six-table row (armCapacity/armReloadNs/armSpinupNs/
-// armFireCooldownNs/armPlaces/armCarriesMines/armUsesThrowKey), per the plan's Design section. ---
+// --- the flag's own six-table row (armCapacity/armReloadNs/armSpinupNs/
+// armFireCooldownNs/armPlaces/armCarriesMines/armUsesThrowKey) ---
 
 TEST(ArmCapacityTest, FlagCapacityIsExactlyOneOnEverySuit) {
     for (suit::SuitType const suit :
@@ -132,7 +132,7 @@ TEST(ArmCarriesMinesTest, FlagNeverCarriesMinesRegardlessOfTheCarriedGrenadeChas
                                                                 weapon::PayloadType::k_explosive)));
 }
 
-// --- armCarriesMines (PLAN-protector-arm-mines-findings finding 4): true exactly for a grenade
+// --- armCarriesMines: true exactly for a grenade
 // arm item whose chassis is k_mine or k_ground_mine -- the pouch items that outlive their own
 // throw as DeployableKind::k_mine deployables. ---
 
@@ -173,7 +173,7 @@ TEST(ArmCarriesMinesTest, PayloadDoesNotAffectTheResult) {
         weapon::armThrowWeapon(weapon::ImpactBehavior::k_bouncy, weapon::PayloadType::k_impulse)));
 }
 
-// --- PLAN-arm-aim-aids: the marker turret arm item, and the per-unit slot cost of placed turrets
+// --- the marker turret arm item, and the per-unit slot cost of placed turrets
 // ---
 
 constexpr std::array k_suits{suit::SuitType::k_light, suit::SuitType::k_medium,
@@ -242,7 +242,7 @@ TEST(ArmPlacesTest, TheMarkerPlacesWhateverTheArmWeapon) {
     EXPECT_FALSE(armCarriesMines(ArmItem::k_marker_turret, weapon::WeaponType::k_marker));
 }
 
-// --- armPlacedKind (PLAN-utility-arm-rig) ---
+// --- armPlacedKind ---
 
 TEST(ArmPlacedKindTest, TurretItemsPlaceTheirTurretAndEveryOtherItemAMine) {
     EXPECT_EQ(armPlacedKind(ArmItem::k_protector_turret), DeployableKind::k_protector_turret);
@@ -250,7 +250,7 @@ TEST(ArmPlacedKindTest, TurretItemsPlaceTheirTurretAndEveryOtherItemAMine) {
     EXPECT_EQ(armPlacedKind(ArmItem::k_grenade), DeployableKind::k_mine);
 }
 
-// --- PLAN-grenade-pouch-persists: carriedArmPouch, the pouch a respawn starts with. Reload
+// --- carriedArmPouch, the pouch a respawn starts with. Reload
 // times and capacities are read from armReloadNs/armCapacity, never written as literals. ---
 
 constexpr suit::SuitType k_pouch_suit = suit::SuitType::k_heavy;
@@ -319,6 +319,7 @@ TEST(CarriedArmPouchTest, ChangeToASmallerCapacityClampsToFull) {
     EXPECT_EQ(got, (ArmPouch{marker_cap, 0 * ns}));
 }
 
+// ISSUE 26-09-29-14 Pouch Doxygen, test gaps and ArmPouch placement
 TEST(CarriedArmPouchTest, ChangeToALargerCapacityKeepsTheCountAndTheRunningRefill) {
     ASSERT_GT(grenadeCap(), armCapacity(k_pouch_suit, ArmItem::k_marker_turret));
     NanosecondI64 const left = grenadeReload() / 2;

@@ -139,7 +139,7 @@ TEST(CastMarkerLaserTest, TwoCallsWithEqualInputsAreEqual) {
     expectPointNear(a.end, b.end, 0.0 * mm);
 }
 
-// PLAN-arm-aim-aids: castMarkerLaser is castLaserRay with the shooter excluded and the marker
+// CastMarkerLaser is castLaserRay with the shooter excluded and the marker
 // laser's own solid step, on this file's own inputs.
 TEST(CastMarkerLaserTest, EqualsCastLaserRayExcludingTheShooterWithTheMarkerStep) {
     GameMap walled = flatFloor();

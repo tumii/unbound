@@ -1,19 +1,17 @@
 #!/usr/bin/env bash
-# PLAN-shock-payload-flag-drop: a kinetic-grenade direct-hit smoke scene built on
-# trace_a_two_agents.sh's own two-agent pattern (scene_trace, not scene_viewer -- no GPU needed).
-# Agent 1 (light, team 2, `flag=1` -- carries a freshly-seeded team-1 flag) stands still at
-# x=4000mm; the ego (light, team 1, `--grenade impact:kinetic` -- the arm's own grenade, impact
-# chassis so it detonates on its first contact) aims at agent 1 from tick 0 and charges/releases
-# the arm's throw (`throw_hold:600` -- past the arm's k_arm_spinup_ns of 500ms, so releasing at
-# 600ms launches immediately). The thrown grenade (41.6 m/s) covers the 4m gap and lands a direct
-# hit on agent 1 at tick 76 (760ms): `event damage 0 1 1 projectile` lands (the direct-hit kinetic-
-# energy formula, floored at 1) and `event flag dropped 1 1 0` fires (agent 1, flag team 1, no
-# acting team) -- the kinetic payload's direct hit forces the carried flag out "conced" along the
-# hit direction (`k_flag_conc_speed_mm_s`, physics/flag.hpp), plus the carrier's own velocity
-# after the SAME tick's `event explosion` (PLAN-flag-as-projectile: the forced drop launches the
-# flag projectile after every blast of the tick, so the blast pushes the carrier, not the flag).
-# The measured positions of the PLAN-shock-payload-flag-drop trace predate PLAN-flag-as-projectile
-# and are not re-measured here. Run `bazel build
+# A kinetic-grenade direct-hit smoke scene built on trace_a_two_agents.sh's own two-agent pattern
+# (scene_trace, not scene_viewer -- no GPU needed). Agent 1 (light, team 2, `flag=1` -- carries a
+# freshly-seeded team-1 flag) stands still at x=4000mm; the ego (light, team 1, `--grenade
+# impact:kinetic` -- the arm's own grenade, impact chassis so it detonates on its first contact)
+# aims at agent 1 from tick 0 and charges/releases the arm's throw (`throw_hold:600` -- past the
+# arm's k_arm_spinup_ns of 500ms, so releasing at 600ms launches immediately). The thrown grenade
+# (41.6 m/s) covers the 4m gap and lands a direct hit on agent 1 at tick 76 (760ms): `event damage 0
+# 1 1 projectile` lands (the direct-hit kinetic-energy formula, floored at 1) and `event flag
+# dropped 1 1 0` fires (agent 1, flag team 1, no acting team) -- the kinetic payload's direct hit
+# forces the carried flag out "conced" along the hit direction (`k_flag_conc_speed_mm_s`,
+# physics/flag.hpp), plus the carrier's own velocity after the SAME tick's `event explosion` (the
+# forced drop launches the flag projectile after every blast of the tick, so the blast pushes the
+# carrier, not the flag). Run `bazel build
 # //tools/scene_viewer` first; this only runs the already-built binary.
 #
 # `--trace -` and `--verify-determinism` cannot share one invocation (parseSceneArgs rejects it --

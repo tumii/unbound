@@ -1,8 +1,7 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
-# Pure argv -> SceneScript parsing and script -> PlayerInputState translation
-# (PLAN-weapon-models.md's Phase A design section): no SDL, no stepWorld, no
-# filesystem access, so it is unit-testable without a GPU.
+# Pure argv -> SceneScript parsing and script -> PlayerInputState translation: no SDL, no stepWorld,
+# no filesystem access, so it is unit-testable without a GPU.
 cc_library(
     name = "scene_script",
     srcs = ["scene_script.cpp"],
@@ -34,10 +33,10 @@ cc_test(
 )
 
 # The shared world-building/stepping/trace-formatting library behind both scene_viewer (pixels)
-# and scene_trace (a plain-text state trace, no GPU) -- PLAN-scene-trajectories. testonly because
+# and scene_trace (a plain-text state trace, no GPU). Testonly because
 # resolveLoadout/buildSceneSetup pull in app:session, itself already testonly-adjacent via
-# scene_viewer's own pre-existing deps; never linked into a shipped binary. Never links render:*,
-# SDL or net directly.
+# scene_viewer's own deps; never linked into a shipped binary. Never links render:*, SDL or net
+# directly.
 cc_library(
     name = "scene_runner",
     srcs = ["scene_runner.cpp"],
@@ -59,8 +58,8 @@ cc_library(
     ],
 )
 
-# PLAN-scene-trajectories' own Test contract for the runner library: buildSceneSetup,
-# sceneInputsForTick, appendTrace, firstDivergingTick/firstDivergingSignature, lastSceneTick.
+# Test contract for the runner library: buildSceneSetup, sceneInputsForTick, appendTrace,
+# firstDivergingTick/firstDivergingSignature, lastSceneTick.
 cc_test(
     name = "scene_runner_test",
     srcs = ["scene_runner_test.cc"],
@@ -83,7 +82,7 @@ cc_test(
     ],
 )
 
-# PLAN-trajectory-preview's smoke: the scene runner, the laser on a jetting agent and its tube.
+# Smoke: the scene runner, the laser on a jetting agent and its tube.
 cc_test(
     name = "preview_smoke_test",
     srcs = ["preview_smoke_test.cc"],
@@ -101,8 +100,8 @@ cc_test(
     ],
 )
 
-# PLAN-death-debris: scene_viewer's shot-only frame sequence for death_debris_a_blast_kill.sh fed
-# into a DebrisField, without a GPU.
+# Scene_viewer's shot-only frame sequence for death_debris_a_blast_kill.sh fed into a DebrisField,
+# without a GPU.
 cc_test(
     name = "death_debris_scene_test",
     srcs = ["death_debris_scene_test.cc"],
@@ -123,7 +122,7 @@ cc_test(
 # suit, a chosen camera), steps stepWorld through the scripted commands, and
 # writes a screenshot at every scripted time. testonly because its flat-map
 # option depends on testing:map_fixtures; never linked into a shipped
-# binary. Never links net/serve -- see the plan's Phase A design section.
+# binary. Never links net/serve.
 cc_binary(
     name = "scene_viewer",
     srcs = ["scene_viewer.cpp"],
@@ -174,10 +173,10 @@ cc_binary(
     ],
 )
 
-# The sandbox-runnable half of PLAN-scene-trajectories: everything scene_viewer.cpp does except
-# rendering -- parses the same grammar, builds the scene through :scene_runner, steps it, and
-# writes a plain-text trace and/or checks --verify-determinism, then exits. Never links render:*,
-# SDL or net -- unlike :scene_viewer, this binary needs no GPU/display at all.
+# The sandbox-runnable half of scene_viewer: everything scene_viewer.cpp does except rendering --
+# parses the same grammar, builds the scene through :scene_runner, steps it, and writes a plain-text
+# trace and/or checks --verify-determinism, then exits. Never links render:*, SDL or net -- unlike
+# :scene_viewer, this binary needs no GPU/display at all.
 cc_binary(
     name = "scene_trace",
     srcs = ["scene_trace.cpp"],
@@ -195,10 +194,10 @@ cc_binary(
     ],
 )
 
-# PLAN-scene-trajectories' own smoke test: the checked-in two-agent scene
-# (tools/scene_viewer/scenes/trace_a_two_agents.sh's own args), built and stepped through the
-# same :scene_runner library the scene_trace binary above wraps -- no GPU/display needed, so this
-# runs as an ordinary cc_test in the sandbox rather than spawning the binary.
+# Smoke test: the checked-in two-agent scene (tools/scene_viewer/scenes/trace_a_two_agents.sh's own
+# args), built and stepped through the same :scene_runner library the scene_trace binary above wraps
+# -- no GPU/display needed, so this runs as an ordinary cc_test in the sandbox rather than spawning
+# the binary.
 cc_test(
     name = "scene_trace_test",
     srcs = ["scene_trace_test.cc"],
@@ -218,10 +217,9 @@ cc_test(
     ],
 )
 
-# End-to-end smoke test (PLAN-weapon-models.md's Phase A Test contract): spawns
-# :scene_viewer via runfiles (no shell), the same pattern as
-# tools/shaders:embed_test. Skips rather than fails when the sandbox has no
-# GPU/display (the binary's own documented exit code 3).
+# End-to-end smoke test: spawns :scene_viewer via runfiles (no shell), the same pattern as
+# tools/shaders:embed_test. Skips rather than fails when the sandbox has no GPU/display (the
+# binary's own documented exit code 3).
 cc_test(
     name = "scene_viewer_smoke_test",
     srcs = ["scene_viewer_smoke_test.cc"],

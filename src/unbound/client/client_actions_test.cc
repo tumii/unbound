@@ -19,7 +19,7 @@
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/loadout.hpp"
 
-// PLAN-client-actions: GameClient's authored-action side -- predict's stamped controls and seqs,
+// GameClient's authored-action side -- predict's stamped controls and seqs,
 // remotes that never act, applyVerdicts, the apply-mode replay rule of applySnapshot, and
 // setAgentLoadout.
 namespace unbound {

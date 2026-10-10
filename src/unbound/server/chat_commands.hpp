@@ -107,6 +107,7 @@ struct PlayerResolution {
 ///   - anything else, including "": "unknown command /<name>".
 ///   Exactly one of: a non-empty `lines` with no command (a refusal), or a non-empty `lines`
 ///   with a command.
+/// \todo ISSUE 26-09-15-15 Chat /map admin rights and stale overview after /map
 [[nodiscard]] CommandReply runChatCommand(ChatCommand const& command,
                                           CommandContext const& context);
 

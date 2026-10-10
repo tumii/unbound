@@ -60,6 +60,7 @@ static_assert(sizeof(StructureFragUniforms) == 80);
 [[nodiscard]] std::vector<StructureBatch> mergeStructureBatches(
     std::vector<StructureBatch> const& batches);
 
+/// \todo ISSUE 26-09-13-02 Fix structure outline, thin-structure and grid style issues
 class StructureRenderer {
    public:
     /// \brief Builds the structure mesh from `map`, uploads it, and creates the pipeline matching

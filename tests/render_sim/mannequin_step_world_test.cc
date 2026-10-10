@@ -1,8 +1,8 @@
-// PLAN-mannequin-skeleton smoke: three agents, one per suit, stepped by stepWorld through a walk, a
+// Three agents, one per suit, stepped by stepWorld through a walk, a
 // ski and looks at +89 and -89 degrees. Every frame the posed mannequin has its 30 finite parts and
 // its finite eye orbs on both seats, the mesh-mode draws have their documented count and finite
-// frames (PLAN-anatomy-mesh), and the core mannequin under the target motion (arms at rest) does
-// not clip itself (bodySelfOverlaps, the A6 check, on the states the simulation actually produces).
+// frames, and the core mannequin under the target motion (arms at rest) does
+// not clip itself (bodySelfOverlaps, on the states the simulation actually produces).
 #include <gtest/gtest.h>
 
 #include <array>

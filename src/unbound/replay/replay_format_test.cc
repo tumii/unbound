@@ -6,7 +6,7 @@
 #include <optional>
 #include <string>
 
-// replay_format.hpp's name/parse contract (PLAN-replay-recording).
+// replay_format.hpp's name/parse contract.
 namespace unbound::replay {
 namespace {
 

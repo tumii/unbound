@@ -120,7 +120,7 @@ struct ScoreboardBlockFrame {
     ImU32 color;
 };
 
-// The header label for one scoreboard column, in the exact word the plan pins.
+// The header label for one scoreboard column, in the exact word the column uses.
 char const* scoreboardColumnLabel(ui::ScoreboardColumnId id) {
     switch (id) {
         case ui::ScoreboardColumnId::k_kills:
@@ -143,10 +143,9 @@ char const* scoreboardColumnLabel(ui::ScoreboardColumnId id) {
     return "";
 }
 
-// A departed row's text color (PLAN-prenet-identity-and-blast): clearly below the HUD's 165
-// inactive-caption grey, still readable on the scoreboard's dark panel; below teamColor's own
-// hues, so a departed row never reads as a live one even inside a team block. No strike-through,
-// no suffix -- the color alone marks it.
+// A departed row's text color: clearly below the HUD's 165 inactive-caption grey, still readable on
+// the scoreboard's dark panel; below teamColor's own hues, so a departed row never reads as a live
+// one even inside a team block. No strike-through, no suffix -- the color alone marks it.
 constexpr ImU32 k_scoreboard_absent_text_color = IM_COL32(120, 120, 120, 255);
 
 // One column's cell text for `value` -- top speed reads as m/s to one decimal, every other
@@ -197,9 +196,8 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, unbound::ModeKin
     // ONE shared table for every block: SizingFixedFit (spelled out here so
     // this does not silently depend on the host window's own AlwaysAutoResize
     // default) sizes each column once across ALL rows, so no block's columns
-    // can drift from another's -- the "single large table" the plan asks for.
-    // No ImGuiTableFlags_Borders: the only frame drawn is the per-block
-    // AddRect below, around that block's own row span.
+    // can drift from another's -- the "single large table". No ImGuiTableFlags_Borders: the only
+    // frame drawn is the per-block AddRect below, around that block's own row span.
     int const column_count = 1 + static_cast<int>(columns.size());
     if (ImGui::BeginTable("scores", column_count,
                           ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
@@ -293,10 +291,9 @@ namespace {
 /// \brief The top-centre "Match" strip window: the slice-wars front label and the spectator
 ///   queue line, auto-sized under the `score` element.
 void drawMatchStrip(unbound::MatchHudView const& match, int window_width) {
-    // Top CENTRE, below the default `score` HUD element (PLAN-ctf-hud moved the team
-    // scores/phase clock there): the top-left corner belongs to the fps/ping readout and the
-    // chat stack under it, the bottom-left to the ego status bars, and the top-right to the
-    // map-select loadout panel.
+    // Top CENTRE, below the default `score` HUD element (which draws the team scores/phase clock):
+    // the top-left corner belongs to the fps/ping readout and the chat stack under it, the
+    // bottom-left to the ego status bars, and the top-right to the map-select loadout panel.
     ImGui::SetNextWindowPos(
         ImVec2(static_cast<float>(window_width) * 0.5f, unbound::render::k_match_hud_top_px),
         ImGuiCond_Always, ImVec2(0.5f, 0.0f));
@@ -308,8 +305,8 @@ void drawMatchStrip(unbound::MatchHudView const& match, int window_width) {
     // Slice wars' own readout, empty (drawn nothing) in every other mode.
     if (!match.front_label.empty()) ImGui::TextUnformatted(match.front_label.c_str());
     // Spectator strip: where you stand on the ladder and who is promoted next.
-    // (The CSV's full spectator bar -- hotkeys for players/places/flags plus
-    // mini stats -- is tracked in ISSUES.md, not built here.)
+    // (A full spectator bar -- hotkeys for players/places/flags plus mini stats -- is tracked in
+    // ISSUE 26-08-04-02, not built here.)
     if (match.spectating) {
         if (match.queue_position > 0) {
             ImGui::Text("in queue: #%d", match.queue_position);

@@ -11,9 +11,9 @@ load("//tools/shaders:shader.bzl", "glsl_shader")
 # This package is the seam for "rendering is replaceable": it holds the
 # *interface* (data today; an abstract Renderer facade can join it later),
 # never any SDL/ImGui/GPU implementation.
-# A round that existed and is gone (PLAN-tracer-visibility): the app's RoundLedger fills it, both
-# renderers draw its whole path. A data leaf so :visuals (mergeEndedRound) and :api (FrameScene)
-# both name it without depending on each other.
+# A round that existed and is gone: the app's RoundLedger fills it, both renderers draw its whole
+# path. A data leaf so :visuals (mergeEndedRound) and :api (FrameScene) both name it without
+# depending on each other.
 cc_library(
     name = "ended_round",
     hdrs = ["ended_round.hpp"],
@@ -24,8 +24,8 @@ cc_library(
     ],
 )
 
-# How suits are drawn (PLAN-suit-body-model): SuitModel and its config tokens. No deps, so
-# tools/scene_viewer's pure script parser can name it without pulling in render:api.
+# How suits are drawn: SuitModel and its config tokens. No deps, so tools/scene_viewer's pure script
+# parser can name it without pulling in render:api.
 cc_library(
     name = "suit_model",
     hdrs = ["suit_model.hpp"],
@@ -73,8 +73,8 @@ cc_library(
     ],
 )
 
-# PLAN-spectator-hud: one resolved spectator player-list row, a data leaf so HudState (render:api)
-# can point at rows that ui:spectator_rows builds without render reaching ui.
+# One resolved spectator player-list row, a data leaf so HudState (render:api) can point at rows
+# that ui:spectator_rows builds without render reaching ui.
 cc_library(
     name = "spectator_row",
     hdrs = ["spectator_row.hpp"],
@@ -85,8 +85,8 @@ cc_library(
     ],
 )
 
-# PLAN-spectator-hud: the spectator HUD's rectangles and click hit-test, pure (no ImGui); :hud draws
-# from the same functions.
+# The spectator HUD's rectangles and click hit-test, pure (no ImGui); :hud draws from the same
+# functions.
 cc_library(
     name = "spectator_hud_geometry",
     srcs = ["spectator_hud_geometry.cpp"],
@@ -113,8 +113,8 @@ cc_test(
     ],
 )
 
-# The display unit a speed reading is drawn in (PLAN-hud-polish): SpeedUnit plus its config-token
-# and km/h conversions. A dependency-free leaf so :api (HudState) can depend on it directly.
+# The display unit a speed reading is drawn in: SpeedUnit plus its config-token and km/h
+# conversions. A dependency-free leaf so :api (HudState) can depend on it directly.
 cc_library(
     name = "speed_unit",
     hdrs = ["speed_unit.hpp"],
@@ -131,10 +131,10 @@ cc_test(
     ],
 )
 
-# The HUD-as-data grammar (PLAN-hud-layout): the element token language, its parser/serializer and
-# the anchor+pivot+offset -> screen-rect resolver. Pure (no ImGui, no SDL) -- lives here rather than
-# in `app` because view_state.hpp's HudState (in :api, right above) holds a parsed HudLayout, and
-# render:api may never depend on `app` (see docs/MAP.md).
+# The HUD-as-data grammar: the element token language, its parser/serializer and the
+# anchor+pivot+offset -> screen-rect resolver. Pure (no ImGui, no SDL) -- lives here rather than in
+# `app` because view_state.hpp's HudState (in :api, right above) holds a parsed HudLayout, and
+# render:api may never depend on `app`.
 cc_library(
     name = "hud_layout",
     srcs = ["hud_layout.cpp"],
@@ -158,10 +158,10 @@ cc_test(
     ],
 )
 
-# The one row shape every HUD bar draws with (PLAN-hud-polish): plain data, no algorithm, so both
-# render/hud.cpp's drawers and render/hud_layout.cpp's defaultHudLines() can depend on it without
-# an include cycle (hud_bar_values depends on hud_layout, so hud_layout itself cannot depend on
-# hud_bar_values -- this leaf sits below both instead).
+# The one row shape every HUD bar draws with: plain data, no algorithm, so both render/hud.cpp's
+# drawers and render/hud_layout.cpp's defaultHudLines() can depend on it without an include cycle
+# (hud_bar_values depends on hud_layout, so hud_layout itself cannot depend on hud_bar_values --
+# this leaf sits below both instead).
 cc_library(
     name = "hud_row_geometry",
     hdrs = ["hud_row_geometry.hpp"],
@@ -197,9 +197,8 @@ cc_test(
     ],
 )
 
-# PLAN-ctf-hud: pure heading-tick/target layout for the `compass` HUD element, no ImGui/SDL;
-# render/hud.cpp's drawCompassElement is the one drawer. compass_layout_test is added by the
-# tester, per the plan's test contract.
+# Pure heading-tick/target layout for the `compass` HUD element, no ImGui/SDL; render/hud.cpp's
+# drawCompassElement is the one drawer.
 cc_library(
     name = "compass_layout",
     srcs = ["compass_layout.cpp"],
@@ -217,10 +216,8 @@ cc_test(
     ],
 )
 
-# A `bar` element's reading (PLAN-hud-editor): pure fraction/label helpers over PlayerState, no
-# ImGui/SDL, extracted out of hud.cpp so the split status bars are testable without a GPU.
-# hud_bar_values_test (testing hudBarFraction/hudBarLabel/armFillFraction from this header) is
-# added by the tester, per the plan's test contract.
+# A `bar` element's reading: pure fraction/label helpers over PlayerState, no ImGui/SDL, kept
+# apart from hud.cpp so the split status bars are testable without a GPU.
 cc_library(
     name = "hud_bar_values",
     srcs = ["hud_bar_values.cpp"],
@@ -241,8 +238,8 @@ cc_library(
     ],
 )
 
-# One key-cap drawer shared by the `keymap` HUD element and the tutorial checklist panel
-# (PLAN-tutorial-map): the drawing primitive plus the pure free/slice cap-layout tables.
+# One key-cap drawer shared by the `keymap` HUD element and the tutorial checklist panel: the
+# drawing primitive plus the pure free/slice cap-layout tables.
 cc_library(
     name = "keycaps",
     srcs = ["keycaps.cpp"],
@@ -287,9 +284,7 @@ cc_test(
     ],
 )
 
-# PLAN-night4-weapon-pips-pistol-magazine: a magazine/shotgun weapon row's pip fill fractions, pure
-# over PlayerState, no ImGui/SDL -- weaponRowPipFillsTest is added by the tester per the plan's test
-# contract.
+# A magazine/shotgun weapon row's pip fill fractions, pure over PlayerState, no ImGui/SDL.
 cc_library(
     name = "weapon_pips",
     srcs = ["weapon_pips.cpp"],
@@ -478,11 +473,10 @@ cc_test(
     ],
 )
 
-# The drawn disc's world pose (PLAN-visual-fidelity-weapons-arm): pure, a function of the
-# projectile's own state alone, so both the sim (radius) and the 3D renderer (radius, axis,
-# thickness) agree. Standard-library only -- no SDL -- exercised entirely by gtest. Also carries
-# the drawn bolt's own pose (bolt_pose.hpp/.cpp, PLAN-impaler) -- the same shape, small enough to
-# share this target rather than a leaf of its own.
+# The drawn disc's world pose: pure, a function of the projectile's own state alone, so both the sim
+# (radius) and the 3D renderer (radius, axis, thickness) agree. Standard-library only -- no SDL --
+# exercised entirely by gtest. Also carries the drawn bolt's own pose (bolt_pose.hpp/.cpp) -- the
+# same shape, small enough to share this target rather than a leaf of its own.
 cc_library(
     name = "disc_pose",
     visibility = ["//visibility:public"],
@@ -527,11 +521,11 @@ cc_test(
     ],
 )
 
-# The hover mine's two-disc pose (PLAN-night6-hover-mine-model): pure function of (snapshot time,
-# entity id) alone -- unlike disc_pose/bolt_pose above, it takes no physics::ProjectileState (no
-# `//src/unbound/physics` dependency at all), so both render backends derive whatever geometry
-# they each need (3D: two rotated cylinder axes; 2D: a single spin-cue line) from the same two
-# angles. Standard-library only -- exercised entirely by gtest.
+# The hover mine's two-disc pose: pure function of (snapshot time, entity id) alone -- unlike
+# disc_pose/bolt_pose above, it takes no physics::ProjectileState (no `//src/unbound/physics`
+# dependency at all), so both render backends derive whatever geometry they each need (3D: two
+# rotated cylinder axes; 2D: a single spin-cue line) from the same two angles. Standard-library only
+# -- exercised entirely by gtest.
 cc_library(
     name = "hover_mine_pose",
     srcs = ["hover_mine_pose.cpp"],
@@ -549,9 +543,9 @@ cc_test(
     ],
 )
 
-# The fading trail of slabs a melee swing leaves behind (PLAN-weapon-models-2): pure, a function
-# of PlayerState alone, so both render backends draw the identical trail from the identical
-# state. The public header (melee_trail.hpp) declares no SDL type; the tuning constants it reads
+# The fading trail of slabs a melee swing leaves behind: pure, a function of PlayerState alone, so
+# both render backends draw the identical trail from the identical state. The public header
+# (melee_trail.hpp) declares no SDL type; the tuning constants it reads
 # (render/entity_visual_tuning.hpp) are a .cpp-local implementation detail.
 cc_library(
     name = "melee_trail",
@@ -585,7 +579,7 @@ cc_test(
     ],
 )
 
-# PLAN-utility-arm-mesh: armMeshDraws' order, matching, frames, fallbacks and A3's pose set.
+# armMeshDraws' order, matching, frames, fallbacks and A3's pose set.
 cc_test(
     name = "arm_mesh_draws_test",
     srcs = ["arm_mesh_draws_test.cc"],
@@ -634,9 +628,9 @@ cc_test(
     ],
 )
 
-# Moved from net/net_session_test.cc (ISSUES.md "Weapon-models-2 leftovers" (d)): net/ tests
-# should not depend on render/, and the original test's server/client/link plumbing would have
-# pulled physics:sim into a render/ test -- something no render/ target may reach even test-only
+# Lives here rather than in net/: net/ tests should not
+# depend on render/, and a net/ test's server/client/link plumbing would have pulled physics:sim
+# into a render/ test -- something no render/ target may reach even test-only
 # (scripts/check_structural_deps.sh's assertion 5). Depends only on physics:types (weaponBoxPoses'
 # own package) and sync:serialization (the wire codec under test), no net/server/client/:sim.
 cc_test(
@@ -686,9 +680,9 @@ cc_test(
     ],
 )
 
-# The hurt ring's pure geometry/timing/colour-choice leaf (PLAN-hurt-ring): core only, no ImGui,
-# so the numbers behind the peripheral damage-direction cue are unit-testable without a GPU.
-# render/hud.cpp draws on top of these.
+# The hurt ring's pure geometry/timing/colour-choice leaf: core only, no ImGui, so the numbers
+# behind the peripheral damage-direction cue are unit-testable without a GPU. render/hud.cpp draws
+# on top of these.
 cc_library(
     name = "hurt_ring",
     visibility = ["//visibility:public"],
@@ -707,10 +701,10 @@ cc_test(
     ],
 )
 
-# The shield flash's pure timing/alpha leaf (PLAN-night9-shield-flash): physics:types + core only,
-# no ImGui, so the fade curve behind "the shield shows only at the instant it blocks a hit" is
-# unit-testable without a GPU. renderer.cpp (2D) and suit_render.cpp/renderer3d_impl.cpp (3D) draw
-# the shell/border on top of this.
+# The shield flash's pure timing/alpha leaf: physics:types + core only, no ImGui, so the fade curve
+# behind "the shield shows only at the instant it blocks a hit" is unit-testable without a GPU.
+# renderer.cpp (2D) and suit_render.cpp/renderer3d_impl.cpp (3D) draw the shell/border on top of
+# this.
 cc_library(
     name = "shield_flash",
     visibility = ["//visibility:public"],
@@ -765,13 +759,12 @@ cc_test(
     ],
 )
 
-# Pure overcharge-blink gate (PLAN-overcharge-visuals): the caller's isOvercharged(state) plus the
-# shield-regen blink's OPPOSITE half-period, so a suit that is both regenerating shield and
-# overcharged alternates blue/cyan instead of the two colours ever lighting the same frame.
-# :visuals (the shared blink-period constant) plus core and //unbound/common only, so both renderer
-# backends and the HUD can depend on it without pulling in the 3D mesh/GPU leaves suit_render
-# carries. //unbound/common:projectile_palette is the k_shock_hue source k_overcharge_color
-# derives from (PLAN-night2-color-redesign).
+# Pure overcharge-blink gate: the caller's isOvercharged(state) plus the shield-regen blink's
+# OPPOSITE half-period, so a suit that is both regenerating shield and overcharged alternates
+# blue/cyan instead of the two colours ever lighting the same frame. :visuals (the shared
+# blink-period constant) plus core and //unbound/common only, so both renderer backends and the HUD
+# can depend on it without pulling in the 3D mesh/GPU leaves suit_render carries.
+# //unbound/common:projectile_palette is the k_shock_hue source k_overcharge_color derives from.
 cc_library(
     name = "overcharge_visual",
     visibility = ["//visibility:public"],
@@ -916,9 +909,8 @@ cc_test(
     ],
 )
 
-# Shared tuning for the play-area boundary grid (PLAN-out-of-bounds-grid): distance-fade constants
-# and line/glow widths, read by both render backends and the 3D shader's host-side uniform packer.
-# Header-only, no deps.
+# Shared tuning for the play-area boundary grid: distance-fade constants and line/glow widths, read
+# by both render backends and the 3D shader's host-side uniform packer. Header-only, no deps.
 cc_library(
     name = "bounds_grid_tuning",
     hdrs = ["bounds_grid_tuning.hpp"],
@@ -989,16 +981,15 @@ cc_test(
     ],
 )
 
-# The ski dish's tuning constants (PLAN-ego-view-polish): header-only data, so the entity renderer
-# sizes its cap mesh without depending on physics or world.
+# The ski dish's tuning constants: header-only data, so the entity renderer sizes its cap mesh
+# without depending on physics or world.
 cc_library(
     name = "ski_dish_tuning",
     hdrs = ["ski_dish_tuning.hpp"],
     visibility = ["//visibility:public"],
 )
 
-# The contact shadow under a mesh suit (PLAN-suit-shading): pure, render -> core,
-# physics:types, world, common:suit.
+# The contact shadow under a mesh suit: pure, render -> core, physics:types, world, common:suit.
 cc_library(
     name = "contact_shadow",
     srcs = ["contact_shadow.cpp"],
@@ -1013,7 +1004,7 @@ cc_library(
     ],
 )
 
-# PLAN-suit-shading test contract: contactShadow over the map fixtures, relations only.
+# contactShadow over the map fixtures, relations only.
 cc_test(
     name = "contact_shadow_test",
     srcs = ["contact_shadow_test.cc"],
@@ -1029,8 +1020,8 @@ cc_test(
     ],
 )
 
-# The ski dish pose (PLAN-ego-view-polish): pure pose math under a skiing agent, shared by the 3D
-# and 2D backends. render -> physics:types, world, common:suit.
+# The ski dish pose: pure pose math under a skiing agent, shared by the 3D and 2D backends. render
+# -> physics:types, world, common:suit.
 cc_library(
     name = "ski_dish",
     srcs = ["ski_dish.cpp"],
@@ -1063,9 +1054,9 @@ cc_test(
     ],
 )
 
-# Death debris (PLAN-death-debris): a vanished suit's body parts as loose pieces against the
-# static map, and the per-renderer memory that notices the vanished suit. No SDL runtime; the
-# SDL_FColor it names comes with bodyPartTone (:entity_visual_tuning).
+# Death debris: a vanished suit's body parts as loose pieces against the static map, and the
+# per-renderer memory that notices the vanished suit. No SDL runtime; the SDL_FColor it names comes
+# with bodyPartTone (:entity_visual_tuning).
 cc_library(
     name = "debris",
     srcs = ["debris.cpp"],
@@ -1107,8 +1098,8 @@ cc_test(
     ],
 )
 
-# PLAN-compact-pods: the loft builders (LoftRing, buildLoft, buildFacetedLoft), moved out of
-# suit_mesh so the thruster mounts can use them without a cycle.
+# The loft builders (LoftRing, buildLoft, buildFacetedLoft), kept out of suit_mesh so the thruster
+# mounts can use them without a cycle.
 cc_library(
     name = "loft_mesh",
     srcs = ["loft_mesh.cpp"],
@@ -1119,7 +1110,7 @@ cc_library(
     ],
 )
 
-# PLAN-compact-pods: the thruster mounts as meshes (pans, tubes, yokes, arm sockets).
+# The thruster mounts as meshes (pans, tubes, yokes, arm sockets).
 cc_library(
     name = "mount_mesh",
     srcs = ["mount_mesh.cpp"],
@@ -1152,8 +1143,8 @@ cc_test(
     ],
 )
 
-# Generated suit meshes (PLAN-suit-mesh-pipeline): the faceted-solid builder and one mesh per body
-# part of a suit (lofts from :loft_mesh). Pure, no SDL.
+# Generated suit meshes: the faceted-solid builder and one mesh per body part of a suit (lofts from
+# :loft_mesh). Pure, no SDL.
 cc_library(
     name = "suit_mesh",
     srcs = ["suit_mesh.cpp"],
@@ -1180,7 +1171,7 @@ cc_library(
     ],
 )
 
-# PLAN-suit-mesh-pipeline test contract: the builders and every suit's meshes, relations only.
+# The builders and every suit's meshes, relations only.
 cc_test(
     name = "suit_mesh_test",
     srcs = ["suit_mesh_test.cc"],
@@ -1359,9 +1350,8 @@ cc_test(
     ],
 )
 
-# The 3D render path's GPU device owner (docs/PLAN-3d-render.md, item 0c):
-# owns the SDL_GPUDevice, claims the window, and drives the ImGui SDLGPU3
-# backend for a clear-color-plus-HUD frame.
+# The 3D render path's GPU device owner (item 0c): owns the SDL_GPUDevice, claims the window, and
+# drives the ImGui SDLGPU3 backend for a clear-color-plus-HUD frame.
 cc_library(
     name = "gpu_context",
     srcs = ["gpu_context.cpp"],
@@ -1377,8 +1367,8 @@ cc_library(
     ],
 )
 
-# Bloom shaders (PLAN-add-glow): a vertex-buffer-free fullscreen triangle, the 13-tap
-# bright-pass/downsample, the additive 3x3 tent upsample and the scene-plus-bloom composite.
+# Bloom shaders: a vertex-buffer-free fullscreen triangle, the 13-tap bright-pass/downsample, the
+# additive 3x3 tent upsample and the scene-plus-bloom composite.
 glsl_shader(
     name = "fullscreen_vert",
     spv = "shaders/fullscreen.vert.spv",
@@ -1403,8 +1393,8 @@ glsl_shader(
     visibility = ["//visibility:public"],
 )
 
-# The bloom chain (PLAN-add-glow): HDR scene target format, bright-pass/downsample, upsample and
-# composite passes. GpuContext owns one; it does not depend on :gpu_context.
+# The bloom chain: HDR scene target format, bright-pass/downsample, upsample and composite passes.
+# GpuContext owns one; it does not depend on :gpu_context.
 cc_library(
     name = "bloom_renderer",
     srcs = ["bloom_renderer.cpp"],
@@ -1490,8 +1480,8 @@ cc_library(
     ],
 )
 
-# Terrain shaders (docs/PLAN-3d-render.md, item 1c): MVP transform + height/
-# slope palette with distance fog, matching the 2D birds-eye view.
+# Terrain shaders (item 1c): MVP transform + height/ slope palette with distance fog, matching the
+# 2D birds-eye view.
 glsl_shader(
     name = "terrain_vert",
     spv = "shaders/terrain.vert.spv",
@@ -1504,8 +1494,8 @@ glsl_shader(
     visibility = ["//visibility:public"],
 )
 
-# Terrain draw pass (docs/PLAN-3d-render.md, item 1c): uploads the mesh once,
-# owns the graphics pipeline, and records per-chunk indexed draws.
+# Terrain draw pass (item 1c): uploads the mesh once, owns the graphics pipeline, and records
+# per-chunk indexed draws.
 cc_library(
     name = "terrain_renderer",
     srcs = ["terrain_renderer.cpp"],
@@ -1576,8 +1566,8 @@ cc_test(
     ],
 )
 
-# Play-area boundary grid fragment shader (PLAN-out-of-bounds-grid): a yellow 1m grid on each
-# vertical face, faded by distance from the fade focus, glowing near it. Reuses terrain.vert.
+# Play-area boundary grid fragment shader: a yellow 1m grid on each vertical face, faded by distance
+# from the fade focus, glowing near it. Reuses terrain.vert.
 glsl_shader(
     name = "bounds_grid_frag",
     spv = "shaders/bounds_grid.frag.spv",
@@ -1633,17 +1623,16 @@ cc_library(
     ],
 )
 
-# The one std140 uniform layout every entity-shader draw pass pushes (PLAN-prenet-visual-fixes):
-# header-only, no deps, so entity_renderer.cpp and spawn_zone_renderer.cpp share it instead of each
-# keeping its own private copy (the divergence that caused the spawn-zone-collapse bug this plan
-# fixed).
+# The one std140 uniform layout every entity-shader draw pass pushes: header-only, no deps, so
+# entity_renderer.cpp and spawn_zone_renderer.cpp share it instead of each keeping its own private
+# copy (the divergence that caused the spawn-zone-collapse bug this plan fixed).
 cc_library(
     name = "entity_shader_uniforms",
     hdrs = ["entity_shader_uniforms.hpp"],
     visibility = ["//visibility:public"],
 )
 
-# PLAN-suit-mesh-pipeline: the fragment block's layout and the one-colour helper.
+# The fragment block's layout and the one-colour helper.
 cc_test(
     name = "entity_shader_uniforms_test",
     srcs = ["entity_shader_uniforms_test.cc"],
@@ -1655,7 +1644,7 @@ cc_test(
     ],
 )
 
-# PLAN-suit-shading: entityLitColor, the C++ statement of entity.frag's lighting formula. Pure.
+# entityLitColor, the C++ statement of entity.frag's lighting formula. Pure.
 cc_library(
     name = "entity_lighting",
     srcs = ["entity_lighting.cpp"],
@@ -1664,7 +1653,7 @@ cc_library(
     deps = [":entity_shader_uniforms"],
 )
 
-# PLAN-suit-shading test contract: entityLitColor and the two lighting sets, relations only.
+# entityLitColor and the two lighting sets, relations only.
 cc_test(
     name = "entity_lighting_test",
     srcs = ["entity_lighting_test.cc"],
@@ -1676,16 +1665,16 @@ cc_test(
     ],
 )
 
-# The entity-shader vertex (position, normal, tone) and the standalone mesh built from it
-# (PLAN-suit-mesh-pipeline). Header-only data leaf, no deps.
+# The entity-shader vertex (position, normal, tone) and the standalone mesh built from it.
+# Header-only data leaf, no deps.
 cc_library(
     name = "entity_vertex",
     hdrs = ["entity_vertex.hpp"],
     visibility = ["//visibility:public"],
 )
 
-# PLAN-mannequin-skeleton: the mid-detail mannequin's part meshes (mannequinTone,
-# buildMannequinPartMesh, buildMannequinMeshes), surface nets of bodyPartOutsideMm. Pure.
+# The mid-detail mannequin's part meshes (mannequinTone, buildMannequinPartMesh,
+# buildMannequinMeshes), surface nets of bodyPartOutsideMm. Pure.
 cc_library(
     name = "mannequin_mesh",
     srcs = ["mannequin_mesh.cpp"],
@@ -1703,7 +1692,7 @@ cc_library(
     ],
 )
 
-# PLAN-anatomy-mesh: the high-detail suit's anatomy undersuit meshes.
+# The high-detail suit's anatomy undersuit meshes.
 cc_library(
     name = "anatomy_mesh",
     srcs = ["anatomy_mesh.cpp"],
@@ -1723,7 +1712,7 @@ cc_library(
     ],
 )
 
-# PLAN-utility-arm-mesh: the mesh-mode arm segments, balls and chamfered blocks, per suit. Pure.
+# The mesh-mode arm segments, balls and chamfered blocks, per suit. Pure.
 cc_library(
     name = "arm_mesh",
     srcs = ["arm_mesh.cpp"],
@@ -1742,7 +1731,7 @@ cc_library(
     ],
 )
 
-# PLAN-utility-arm-mesh: the arm mesh builders and the per-suit arm mesh set.
+# The arm mesh builders and the per-suit arm mesh set.
 cc_test(
     name = "arm_mesh_test",
     srcs = ["arm_mesh_test.cc"],
@@ -1759,7 +1748,7 @@ cc_test(
     ],
 )
 
-# PLAN-anatomy-mesh: the undersuit, helmet shell and hand meshes.
+# The undersuit, helmet shell and hand meshes.
 cc_test(
     name = "anatomy_mesh_test",
     size = "medium",
@@ -1780,7 +1769,7 @@ cc_test(
     ],
 )
 
-# PLAN-mannequin-skeleton: mannequinTone, buildMannequinPartMesh and buildMannequinMeshes.
+# mannequinTone, buildMannequinPartMesh and buildMannequinMeshes.
 cc_test(
     name = "mannequin_mesh_test",
     size = "medium",
@@ -1798,8 +1787,8 @@ cc_test(
     ],
 )
 
-# Surface nets (PLAN-thruster-housings): the zero set of a signed-distance function on a regular
-# grid as an entity mesh. Pure; render:mannequin_mesh meshes the mannequin parts with it.
+# Surface nets: the zero set of a signed-distance function on a regular grid as an entity mesh.
+# Pure; render:mannequin_mesh meshes the mannequin parts with it.
 cc_library(
     name = "surface_nets",
     srcs = ["surface_nets.cpp"],
@@ -1808,7 +1797,7 @@ cc_library(
     deps = [":entity_vertex"],
 )
 
-# PLAN-thruster-housings: buildSurfaceNets on analytic solids (sphere, box, two spheres).
+# buildSurfaceNets on analytic solids (sphere, box, two spheres).
 cc_test(
     name = "surface_nets_test",
     srcs = ["surface_nets_test.cc"],
@@ -1820,15 +1809,14 @@ cc_test(
     ],
 )
 
-# Glow tuning (PLAN-add-glow): the bloom chain's constants and each glowing element's level.
-# Header-only, no deps.
+# Glow tuning: the bloom chain's constants and each glowing element's level. Header-only, no deps.
 cc_library(
     name = "glow_tuning",
     hdrs = ["glow_tuning.hpp"],
     visibility = ["//visibility:public"],
 )
 
-# Pure glow math (PLAN-add-glow): glowPeak, glowForAlpha, glowStrength, bloomMipChain.
+# Pure glow math: glowPeak, glowForAlpha, glowStrength, bloomMipChain.
 cc_library(
     name = "glow",
     srcs = ["glow.cpp"],
@@ -1837,9 +1825,8 @@ cc_library(
     deps = [":glow_tuning"],
 )
 
-# Entity shaders (docs/PLAN-3d-render.md, item 2b): per-draw MVP + model
-# transform, flat RGBA color lit by the same directional key light as the
-# terrain (alpha feeds the translucent pass).
+# Entity shaders (item 2b): per-draw MVP + model transform, flat RGBA color lit by the same
+# directional key light as the terrain (alpha feeds the translucent pass).
 glsl_shader(
     name = "entity_vert",
     spv = "shaders/entity.vert.spv",
@@ -1852,9 +1839,8 @@ glsl_shader(
     visibility = ["//visibility:public"],
 )
 
-# Entity draw pass (docs/PLAN-3d-render.md, item 2b): uploads the shared
-# per-suit capsule + unit sphere meshes once, owns the opaque/translucent
-# pipelines, and records per-entity draws (translucents depth-sorted).
+# Entity draw pass (item 2b): uploads the shared per-suit capsule + unit sphere meshes once, owns
+# the opaque/translucent pipelines, and records per-entity draws (translucents depth-sorted).
 cc_library(
     name = "entity_renderer",
     srcs = ["entity_renderer.cpp"],
@@ -1873,10 +1859,9 @@ cc_library(
     ],
 )
 
-# Pure ray/heightfield picking (docs/PLAN-3d-render.md, item 3b): raymarches a
-# screen ray against the map heightfield so the 3D respawn view can turn a mouse
-# pixel into a spawn point on the terrain. Standard-library + world only -- no
-# SDL, no mp-units, no I/O -- exercised entirely by gtest.
+# Pure ray/heightfield picking (item 3b): raymarches a screen ray against the map heightfield so the
+# 3D respawn view can turn a mouse pixel into a spawn point on the terrain. Standard-library + world
+# only -- no SDL, no mp-units, no I/O -- exercised entirely by gtest.
 cc_library(
     name = "heightfield_pick",
     srcs = ["heightfield_pick.cpp"],
@@ -1930,9 +1915,8 @@ cc_test(
     ],
 )
 
-# Pure camera math (docs/PLAN-3d-render.md, item 1b): view/projection matrices,
-# picking rays, and screen projection. Standard-library only -- no SDL, no
-# mp-units, no I/O -- so it is exercised entirely by gtest.
+# Pure camera math (item 1b): view/projection matrices, picking rays, and screen projection.
+# Standard-library only -- no SDL, no mp-units, no I/O -- so it is exercised entirely by gtest.
 cc_library(
     name = "camera3d",
     srcs = ["camera3d.cpp"],
@@ -1950,10 +1934,10 @@ cc_test(
     ],
 )
 
-# Pure field-of-view math (PLAN-add-fov): range normalisation, key/wheel command application, the
-# render-side glide toward a target FOV, and the horizontal -> vertical FOV conversion. Standard-
-# library only -- no SDL, no mp-units, no I/O -- so it is exercised entirely by gtest. Not folded
-# into :view_tuning (that's plain data) or :common (the 2D backend never reads it).
+# Pure field-of-view math: range normalisation, key/wheel command application, the render-side glide
+# toward a target FOV, and the horizontal -> vertical FOV conversion. Standard-library only -- no
+# SDL, no mp-units, no I/O -- so it is exercised entirely by gtest. Not folded into :view_tuning
+# (that's plain data) or :common (the 2D backend never reads it).
 cc_library(
     name = "fov",
     srcs = ["fov.cpp"],
@@ -2164,8 +2148,8 @@ cc_test(
     ],
 )
 
-# Shader-toolchain proof (docs/PLAN-3d-render.md, item 0a): a trivial
-# vertex/fragment pair compiled to SPIR-V and embedded as C++ headers.
+# Shader-toolchain proof (item 0a): a trivial vertex/fragment pair compiled to SPIR-V and embedded
+# as C++ headers.
 
 glsl_shader(
     name = "basic_vert",
@@ -2191,7 +2175,7 @@ cc_test(
 )
 
 # The score element's phase row text ("live" clock, overtime, intermission, round prefix):
-# pure strings, no ImGui, so it is testable apart from render:hud (PLAN-ctf-overtime).
+# pure strings, no ImGui, so it is testable apart from render:hud.
 cc_library(
     name = "score_clock",
     srcs = ["score_clock.cpp"],

@@ -27,7 +27,6 @@ struct Fuse {
 
 /// @brief \ref Fuse of every fused weapon (grenades, the ex-tip impaler, the mortar); everything
 ///        else triggers on contact or runs out its lifetime
-/// @details read per projectile by src/unbound/physics/projectile.hpp's contactRule
 inline constexpr std::array k_fuse_extensions = std::to_array<ExtensionEntry<WeaponType, Fuse>>(  //
     {
         {//

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# PLAN-deep-plates, criteria 4, 5 and 10 (standing): each suit alone, standing, with the default
-# suit model (mesh), shot from the front, the side, the back and three-quarter (the suit turned
-# 45 degrees by a look at 0 ms, shot with the front camera) at 1280x720 and 1920x1080, 3.5 m away.
+# Standing: each suit alone, standing, with the default suit model (mesh), shot from the front, the
+# side, the back and three-quarter (the suit turned 45 degrees by a look at 0 ms, shot with the
+# front camera) at 1280x720 and 1920x1080, 3.5 m away.
 # Output: <out>/<suit>_<size>/<view>/.
 # Correct: the light a slim dark figure with a breastplate of two chevrons, shoulder caps, plates
 # on the outer forearms and the front of the shins, bare undersuit on upper arms, thighs and

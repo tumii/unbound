@@ -132,7 +132,7 @@ TEST(GameConfigTest, OverridesParse) {
     EXPECT_EQ(config.bind_ski_down.primary, "Down");
 }
 
-// PLAN-kill-cam: the kill-cam is on by default and can be turned off; SPAWN NOW's binding parses
+// The kill-cam is on by default and can be turned off; SPAWN NOW's binding parses
 // and survives a serialize round trip.
 TEST(GameConfigTest, KillCamDefaultsOnAndParsesOff) {
     EXPECT_TRUE(GameConfig{}.kill_cam);
@@ -209,7 +209,7 @@ TEST(GameConfigTest, ViewModeParsesAndDefaults) {
     EXPECT_EQ(warnings.size(), 1u);
 }
 
-// PLAN-night3-fullscreen: window_mode defaults to borderless (a fresh install fills the screen
+// window_mode defaults to borderless (a fresh install fills the screen
 // instead of dropping a small captured-mouse window onto a large desktop) and parses all three
 // documented tokens.
 TEST(GameConfigTest, WindowModeParsesAllThreeValuesAndDefaultsToBorderless) {
@@ -242,7 +242,7 @@ TEST(GameConfigTest, WindowModeRoundTripsThroughTheGraphicsDomainForEachValue) {
     }
 }
 
-// PLAN-suit-body-model, PLAN-deep-plates: suit_model defaults to the generated meshes, parses the
+// suit_model defaults to the generated meshes, parses the
 // body and capsule tokens and rejects anything else like the other EnumFields.
 TEST(GameConfigTest, SuitModelDefaultsToMeshAndParsesBodyAndCapsule) {
     std::vector<std::string> warnings;
@@ -274,7 +274,7 @@ TEST(GameConfigTest, SuitModelRoundTripsThroughTheGraphicsDomain) {
     }
 }
 
-// PLAN-body-motion: body_motion defaults to on, parses both tokens, rejects another word and
+// body_motion defaults to on, parses both tokens, rejects another word and
 // round-trips through the graphics domain.
 TEST(GameConfigTest, BodyMotionDefaultsToOnAndParsesOff) {
     std::vector<std::string> warnings;
@@ -305,7 +305,7 @@ TEST(GameConfigTest, BodyMotionRoundTripsThroughTheGraphicsDomain) {
     }
 }
 
-// PLAN-death-debris: death_debris defaults to on, parses both tokens, rejects another word and
+// death_debris defaults to on, parses both tokens, rejects another word and
 // round-trips through the graphics domain.
 TEST(GameConfigTest, DeathDebrisDefaultsToOnAndParsesOff) {
     std::vector<std::string> warnings;
@@ -347,7 +347,7 @@ TEST(GameConfigTest, ToggleViewBindingParsesAndDefaults) {
     EXPECT_TRUE(warnings.empty());
 }
 
-// PLAN-arm-weapon: the arm's throw binding, default F, independent of
+// The arm's throw binding, default F, independent of
 // bind_fire.
 TEST(GameConfigTest, BindThrowDefaultsToFAndParsesAnOverride) {
     std::vector<std::string> warnings;
@@ -360,7 +360,7 @@ TEST(GameConfigTest, BindThrowDefaultsToFAndParsesAnOverride) {
     EXPECT_TRUE(warnings.empty());
 }
 
-// PLAN-melee-slot: the melee (E, "always ready") binding, default E,
+// The melee (E, "always ready") binding, default E,
 // independent of bind_fire/bind_throw.
 TEST(GameConfigTest, BindMeleeDefaultsToEAndParsesAnOverride) {
     std::vector<std::string> warnings;
@@ -373,7 +373,7 @@ TEST(GameConfigTest, BindMeleeDefaultsToEAndParsesAnOverride) {
     EXPECT_TRUE(warnings.empty());
 }
 
-// PLAN-trajectory-preview: the trajectory preview (C) and marker laser (V) bindings, both held
+// The trajectory preview (C) and marker laser (V) bindings, both held
 // keys by default.
 TEST(GameConfigTest, PreviewBindingsAndTogglesDefaultAndParse) {
     std::vector<std::string> warnings;
@@ -413,7 +413,7 @@ TEST(GameConfigTest, PreviewBindingsAndTogglesRoundTripThroughSerialize) {
     EXPECT_TRUE(round.marker_laser_toggle);
 }
 
-// PLAN-dev-time-scale: the four time-scale bindings default to the keypad operators, no
+// The four time-scale bindings default to the keypad operators, no
 // secondary, are input-domain descriptors and round-trip through the input domain.
 TEST(GameConfigTest, TimeScaleBindingsDefaultToTheKeypadOperators) {
     GameConfig const defaults;
@@ -456,7 +456,7 @@ TEST(GameConfigTest, TimeScaleBindingsRoundTripThroughTheInputDomain) {
     EXPECT_EQ(result.config.bind_time_pause.secondary, "End");
 }
 
-// PLAN-numpad-loadouts-and-flag-unearth: bind_loadout_1..9 default to Keypad 1..9, no secondary,
+// bind_loadout_1..9 default to Keypad 1..9, no secondary,
 // are input-domain binding fields and parse an override.
 std::array<GameConfig::Binding GameConfig::*, 9> const k_loadout_bindings = {
     &GameConfig::bind_loadout_1, &GameConfig::bind_loadout_2, &GameConfig::bind_loadout_3,
@@ -495,7 +495,7 @@ TEST(GameConfigTest, LoadoutPickBindingParsesAnOverride) {
     EXPECT_EQ(config.bind_loadout_4.primary, "Keypad 4") << "the others keep their defaults";
 }
 
-// PLAN-impaler: the manual magazine reload binding, default R, independent of
+// The manual magazine reload binding, default R, independent of
 // bind_fire/bind_throw/bind_melee.
 TEST(GameConfigTest, BindReloadDefaultsToRAndParsesAnOverride) {
     std::vector<std::string> warnings;
@@ -508,7 +508,7 @@ TEST(GameConfigTest, BindReloadDefaultsToRAndParsesAnOverride) {
     EXPECT_TRUE(warnings.empty());
 }
 
-// PLAN-overcharge-state: dash_while_carrying, default false, parses 0/1 and round-trips through
+// dash_while_carrying, default false, parses 0/1 and round-trips through
 // the input domain.
 TEST(GameConfigTest, DashWhileCarryingDefaultsToFalseAndParsesTrueAndFalse) {
     std::vector<std::string> warnings;
@@ -545,11 +545,11 @@ TEST(GameConfigTest, ToggleSliceViewBindingParsesAndDefaults) {
     EXPECT_TRUE(warnings.empty());
 }
 
-// -- Weapon slot bindings (PLAN-housekeep-config-files) ------------------
+// -- Weapon slot bindings ------------------
 
 // Acceptance criteria: GameConfig{} defaults -- slot_1..4 = 1/Delete,
 // 2/End, 3/PageDown, 4/Insert; melee and arm unbound; next/prev unbound too
-// (PLAN-add-fov: the wheel is handed back to the renderer/FOV by default,
+// (the wheel is handed back to the renderer/FOV by default,
 // see fov_test.cc's smoke case for what a bound wheel still does).
 TEST(GameConfigTest, WeaponSlotBindingsDefaultPerDesign) {
     GameConfig const defaults;
@@ -584,7 +584,7 @@ TEST(GameConfigTest, WeaponSlotBindingsParseOverrides) {
     EXPECT_EQ(config.bind_weapon_next.primary, "Mouse Wheel Up");
 }
 
-// -- Field of view (PLAN-add-fov) ----------------------------------------
+// -- Field of view ----------------------------------------
 
 TEST(GameConfigTest, FovDefaultsMatchTheHeaderConstantsAndBindings) {
     GameConfig const defaults;
@@ -621,7 +621,7 @@ TEST(GameConfigTest, FovDegParsesAtTheHardBoundsAndWarnsJustOutsideThem) {
     EXPECT_EQ(warnings.size(), 1u);
 }
 
-// PLAN-add-glow: glow_percent is an integer in [0, 200], default 100; out-of-range or
+// glow_percent is an integer in [0, 200], default 100; out-of-range or
 // non-integer values keep the default and warn.
 TEST(GameConfigTest, GlowPercentDefaultsTo100AndParsesItsBounds) {
     EXPECT_EQ(GameConfig{}.glow_percent, 100);
@@ -651,7 +651,7 @@ TEST(GameConfigTest, GlowPercentRoundTripsThroughSerializeGameConfig) {
     }
 }
 
-// PLAN-ski-board-visuals: first_person_tilt_percent is an integer in [0, 100]; out-of-range or
+// first_person_tilt_percent is an integer in [0, 100]; out-of-range or
 // non-integer values keep the default and warn.
 TEST(GameConfigTest, FirstPersonTiltPercentParsesItsBounds) {
     std::vector<std::string> warnings;
@@ -758,10 +758,9 @@ TEST(GameConfigTest, DescriptorTableHasRenamedWeaponSlotKeysNotTheOldOnes) {
 }
 
 // Acceptance criteria: "parsing a line bind_weapon_1 = 1 yields the
-// unknown-key warning" -- the pre-rename key is just another unknown key now,
-// a soft warning that leaves the (renamed) field at its default, never a hard
-// error and never silently adopted by a same-named field that no longer
-// exists.
+// unknown-key warning" -- a stale key is just another unknown key, a soft
+// warning that leaves the field at its default, never a hard error and never
+// silently adopted by a same-named field.
 TEST(GameConfigTest, StaleBindWeapon1KeyWarnsAsUnknown) {
     GameConfig const defaults;
     std::vector<std::string> warnings;
@@ -772,7 +771,7 @@ TEST(GameConfigTest, StaleBindWeapon1KeyWarnsAsUnknown) {
     EXPECT_EQ(config.bind_weapon_slot_1.secondary, defaults.bind_weapon_slot_1.secondary);
 }
 
-// PLAN-fov-sensitivity-and-spawn-key: bind_spawn_now is gone; a leftover line in an old
+// bind_spawn_now is gone; a leftover line in an old
 // file is just another unknown key (soft warning, nothing else changes).
 TEST(GameConfigTest, LeftoverBindSpawnNowWarnsAsUnknown) {
     std::vector<std::string> warnings;
@@ -828,7 +827,7 @@ TEST(GameConfigTest, PlayerUidParsesAsOpaqueTextAndConvertsToItsWireValue) {
     EXPECT_EQ(parsePlayerUid("deadbeefcafef00d1"), 0u);  // 17 chars, too long
 }
 
-// -- Hidden fields (PLAN-tutorial-key-setup) ----------------------------------
+// -- Hidden fields ----------------------------------
 
 TEST(GameConfigTest, PlayerUidIsTheOnlyHiddenDescriptor) {
     int hidden_count = 0;
@@ -870,7 +869,7 @@ TEST(GameConfigTest, HiddenPlayerUidStillSerializesAndParsesInThePlayerDomain) {
     EXPECT_EQ(result.config.player_uid, "0123456789abcdef");
 }
 
-// -- Advanced fields (PLAN-advanced-options) ---------------------------------
+// -- Advanced fields ---------------------------------
 
 // The 25 keys FieldDescriptor::advanced's own doc lists ("exactly these 25 keys, no others").
 TEST(GameConfigTest, ExactlyTheListedKeysAreAdvanced) {
@@ -976,7 +975,7 @@ TEST(GameConfigTest, AdvancedFieldsStillRoundTripThroughTheirDomainFiles) {
         << server_text;
 }
 
-// -- generatePlayerUid (now exported, PLAN-tutorial-key-setup) ----------------
+// -- generatePlayerUid ----------------
 
 TEST(GameConfigTest, GeneratePlayerUidIsSixteenLowercaseHexDigitsAndVariesBetweenCalls) {
     std::string const a = generatePlayerUid();
@@ -1013,7 +1012,7 @@ TEST(GameConfigTest, MissingFileYieldsDefaultsWithANote) {
     ASSERT_EQ(warnings.size(), 1u);
 }
 
-// -- Per-domain named configs (Phase 1) --------------------------------
+// -- Per-domain named configs --------------------------------
 
 std::string tempPath(char const* name) {
     char const* tmp = std::getenv("TEST_TMPDIR");
@@ -1136,7 +1135,7 @@ TEST(GameConfigTest, DomainParseStillWarnsAndDefaultsOnGenuinelyUnknownKey) {
     ASSERT_EQ(result.warnings.size(), 1u);
 }
 
-// -- Loadouts domain (PLAN-loadout-screen) -----------------------------
+// -- Loadouts domain -----------------------------
 
 TEST(GameConfigTest, LoadoutSuitFieldParses) {
     std::vector<std::string> warnings;
@@ -1188,8 +1187,8 @@ TEST(GameConfigTest, LoadoutsDomainRejectsCrossDomainKeyAsHardError) {
     EXPECT_TRUE(result.warnings.empty());
 }
 
-// -- canonicalLoadoutKey / the read-only loadout weapon-slot key aliases (PLAN-loadout-free-slots
-// fix round 1) --------------------------------------------------------
+// -- canonicalLoadoutKey / the read-only loadout weapon-slot key aliases
+// --------------------------------------------------------
 
 TEST(CanonicalLoadoutKeyTest, ResolvesAllFourOldSuffixesToTheNewNumberedKeysOnTwoDifferentNs) {
     EXPECT_EQ(canonicalLoadoutKey("loadout_1_sidearm"), "loadout_1_weapon_1");
@@ -1214,7 +1213,7 @@ TEST(CanonicalLoadoutKeyTest, EmptyForAnOrdinaryKeyAndForTheNewKeysThemselves) {
     EXPECT_TRUE(canonicalLoadoutKey("loadout_1_weapon_4").empty());
 }
 
-// A personal .loadouts.cfg written before this plan, naming only the old keys, keeps its own
+// A personal .loadouts.cfg naming only the old keys, keeps its own
 // picks: no "unknown key" warning, and every numbered position field is filled from the old key's
 // own value.
 TEST(GameConfigTest, LoadoutsDomainParsesOldSidearmSmallMediumLargeKeysWithNoUnknownKeyWarning) {
@@ -1331,7 +1330,7 @@ TEST(GameConfigTest, SerializedLoadoutsDomainNeverContainsAnOldLoadoutWeaponSlot
     }
 }
 
-// -- HUD domain (PLAN-hud-layout) --------------------------------------
+// -- HUD domain --------------------------------------
 
 // hud_element_3 = "type=fps anchor=top-left offset=8,28" (the plan's own test-contract example)
 // survives a domain serialize -> parse round trip untouched.
@@ -1372,7 +1371,7 @@ TEST(GameConfigTest, HudDomainRoundTripsItsSeededDefaults) {
     EXPECT_EQ(serializeGameConfigDomain(ConfigSection::k_hud, result.config), text);
 }
 
-// game_config.hpp cannot depend on `render` (a world-only leaf, see docs/MAP.md), so
+// game_config.hpp cannot depend on `render` (a world-only leaf), so
 // GameConfig::hud_element_1..64's literal defaults are a SEPARATE, independently-written copy of
 // render::defaultHudLines()'s text (see game_config.hpp's own comment above hud_element_1). This is
 // the one place both sides are checked against each other line for line -- if they ever drift, a
@@ -1805,7 +1804,7 @@ TEST(GameConfigTest, ModeRulesFromConfigApplyOverridesOverThePreset) {
     EXPECT_EQ(tdm.time_limit_s, rulesFor(ModeKind::k_tdm).time_limit_s);  // untouched by config
 }
 
-// PLAN-slice-wars: the new mode name is one more EnumField choice like any other, and
+// The new mode name is one more EnumField choice like any other, and
 // modeRulesFromConfig maps it to the new ModeKind -- every other known mode must keep parsing
 // too, so adding the choice never drops one of its neighbours.
 TEST(GameConfigTest, GameModeAcceptsSliceWarsAndEveryOtherKnownMode) {
@@ -1823,7 +1822,7 @@ TEST(GameConfigTest, GameModeAcceptsSliceWarsAndEveryOtherKnownMode) {
     EXPECT_EQ(modeRulesFromConfig(config).kind, ModeKind::k_slice_wars);
 }
 
-// -- flag_return_s (PLAN-flag) ------------------------------------------------
+// -- flag_return_s ------------------------------------------------
 
 TEST(GameConfigTest, FlagReturnSDefaultsToSixty) { EXPECT_EQ(GameConfig{}.flag_return_s, 60); }
 
@@ -1882,7 +1881,7 @@ TEST(GameConfigTest, ModeRulesFromConfigFlagReturnSZeroKeepsThePresetNonZeroOver
     EXPECT_EQ(modeRulesFromConfig(config).flag_return_s, 45u);
 }
 
-// -- ctf_overtime_min (PLAN-ctf-overtime) ------------------------------------
+// -- ctf_overtime_min ------------------------------------
 
 TEST(GameConfigTest, CtfOvertimeMinDefaultMatchesTheCtfPreset) {
     EXPECT_EQ(GameConfig{}.ctf_overtime_min, rulesFor(ModeKind::k_ctf).overtime_min);
@@ -1942,7 +1941,7 @@ TEST(GameConfigTest, ModeRulesFromConfigAppliesCtfOvertimeMinToCtfOnlyZeroInclud
     }
 }
 
-// -- tutorial_completed (PLAN-tutorial-map) ----------------------------------
+// -- tutorial_completed ----------------------------------
 
 TEST(GameConfigTest, TutorialCompletedDefaultsToZero) {
     EXPECT_EQ(GameConfig{}.tutorial_completed, 0);
@@ -1984,7 +1983,7 @@ TEST(GameConfigTest, TutorialCompletedSerializesInThePlayerDomainOnly) {
     }
 }
 
-// -- speed_unit (PLAN-hud-polish) --------------------------------------------
+// -- speed_unit --------------------------------------------
 
 TEST(GameConfigTest, SpeedUnitDefaultsToKmh) { EXPECT_EQ(GameConfig{}.speed_unit, "kmh"); }
 
@@ -2026,7 +2025,7 @@ TEST(GameConfigTest, SpeedUnitSerializesInThePlayerDomainOnly) {
     }
 }
 
-// -- Crosshair file (PLAN-hud-crosshair-file) --------------------------------
+// -- Crosshair file --------------------------------
 
 // game_config.hpp cannot depend on `render` (see the same reasoning as
 // SeededHudDefaultsMatchDefaultHudLinesLineForLine above), so defaultCrosshairFileText() is a
@@ -2073,7 +2072,7 @@ TEST(GameConfigTest, DiscoverCrosshairNamesFindsOnlyGrammarValidCrosshairFiles) 
     EXPECT_EQ(discoverCrosshairNames(dir), (std::vector<std::string>{"a", "default"}));
 }
 
-// -- loadGameConfigNamedSet (PLAN-tutorial-course-zones) ---------------
+// -- loadGameConfigNamedSet ---------------
 
 GameConfig namedSetCustomConfig() {
     GameConfig custom;
@@ -2192,7 +2191,7 @@ TEST(LoadGameConfigNamedSetTest, WritesNothingAndIgnoresActiveCfg) {
     EXPECT_EQ(snapshotDir(dir), before);
 }
 
-// PLAN-server-commands: the game_mode EnumField's choices are exactly modeName over every kind,
+// The game_mode EnumField's choices are exactly modeName over every kind,
 // in enum order, and each name maps back to its own preset when no override is set.
 TEST(GameConfigTest, GameModeChoicesAreEveryModeNameInEnumOrder) {
     std::vector<std::string_view> expected;
@@ -2227,7 +2226,7 @@ TEST(GameConfigTest, ModeRulesFromConfigWithEachNameGivesThatPreset) {
     }
 }
 
-// -- PLAN-ego-view-polish: third-person port keys and direct view bindings ----------------------
+// -- Third-person port keys and direct view bindings ----------------------
 
 TEST(GameConfigTest, ThirdPersonPortKeysRoundTripThroughTheGraphicsDomain) {
     GameConfig custom;
@@ -2302,7 +2301,7 @@ TEST(GameConfigTest, DirectViewBindingsDefaultUnboundAndRoundTripThroughTheInput
     EXPECT_EQ(result.config.bind_view_third_3.primary, "F8");
 }
 
-// -- PLAN-config-default-guard -----------------------------------------------------------------
+// -- The default guard -----------------------------------------------------------------
 
 TEST(ProtectedConfigNameTest, OnlyTheExactWordDefaultIsProtected) {
     EXPECT_TRUE(isProtectedConfigName(k_protected_config_name));

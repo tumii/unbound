@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# PLAN-suit-shading, criteria 1, 2, 3 and 10 (what must not change): at 1280x720 and 1920x1080,
-# once with `--suit-model mesh` and once with `--suit-model body`.
+# What must not change: at 1280x720 and 1920x1080, once with `--suit-model mesh` and once with
+# `--suit-model body`.
 # - fight: the heavy ego (team 1, medium disc launcher) and a light suit (agent 1, team 2, small
 #   chaingun) 8 m ahead at x = 8 m fire at each other -- the ego a disc at 600 ms, the light a
 #   chaingun burst from 300 ms -- shot every 50 ms from 600 to 1600 ms from the side at 12 m:
@@ -9,11 +9,11 @@
 # - spawn_zone: the join screen over testbed (bird's-eye camera, the map's spawn zones), shot at
 #   0 ms. Output: <out>/spawn_zone_<model>_<size>/.
 # Correct: every projectile, tracer, explosion, trail, shell, the thruster glow and flames, the
-# spawn zones look exactly as on main (render the same script there to compare); with mesh only
-# the suits themselves (and the dark disc under their feet) differ. Wrong: a projectile, an
-# explosion or a spawn zone that changed brightness or colour, a spawn zone missing or collapsed.
-# Extra arguments after the output directory go to the scene viewer. Run
-# `bazel build //tools/scene_viewer //maps:all` first; this only runs the already-built binaries.
+# spawn zones look the same in both models; with mesh only the suits themselves (and the dark disc
+# under their feet) differ. Wrong: a projectile, an explosion or a spawn zone that changed
+# brightness or colour, a spawn zone missing or collapsed. Extra arguments after the output
+# directory go to the scene viewer. Run `bazel build //tools/scene_viewer //maps:all` first; this
+# only runs the already-built binaries.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

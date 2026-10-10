@@ -12,30 +12,29 @@ namespace weapon {
 
 /// @brief The grapple's cast and rope; its cast cooldown is \ref WeaponDescription::cooldown, the
 ///        drawn line's life \ref WeaponDescription::lifetime, the hook radius
-///        \ref ProjectileType::k_grapple_hook's radius (see src physics/grapple.hpp,
-///        grapple_step.hpp)
+///        \ref ProjectileType::k_grapple_hook's radius
 struct Grapple {
-    /// refill of one pouch shot; draft "reload characteristics are as railgun" (30 s)
+    /// refill of one pouch shot, as the railgun (30 s)
     NanosecondI64 pouch_reload = 0 * ns;
-    /// cast reach; engineering choice, decision 2: "a miss still draws the line to its full 40m
-    /// range"
+    /// cast reach; engineering choice: a miss still draws the line to its full 40 m
+    /// range
     MilliMeterF64 range = 0.0 * mm;
-    /// a ground cast's hook runs back to the hand this long; PLAN-grapple-rope, engineering
+    /// a ground cast's hook runs back to the hand this long; engineering
     /// choice: readable, shorter than the 1.5 s cast cooldown
     NanosecondI64 retract = 0 * ns;
-    /// a missed cord flies off this fast; PLAN-grapple-rope, engineering choice: leaves the 40 m
+    /// a missed cord flies off this fast; engineering choice: leaves the 40 m
     /// range in ~1.3 s
     MilliMeterPerSecondI32 flyoff_speed = 0 * mm / s;
-    /// marching step of the cast's ground-clearance check; PLAN-grapple-rope, engineering choice
+    /// marching step of the cast's ground-clearance check; engineering choice
     /// matching the jet ground-effect cast's step
     MilliMeterF64 ground_step = 0.0 * mm;
-    /// stretch allowance as a fraction of the rest length; developer decision 2026-09-13 ("+20 %,
-    /// at least +1 m")
+    /// stretch allowance as a fraction of the rest length: +20 %,
+    /// at least +1 m
     double stretch_ratio = 0.0;
     /// the stretch allowance is at least this long; see \ref stretch_ratio
     MilliMeterF64 min_stretch = 0.0 * mm;
-    /// band pull at full stretch; developer decision 2026-09-13 (3g on a light suit, 1g on a
-    /// medium, 0.43g on a heavy, masses from the armors CSV)
+    /// band pull at full stretch: 3g on a light suit, 1g on a
+    /// medium, 0.43g on a heavy
     NewtonF64 full_stretch_force = 0.0 * N;
     /// Baumgarte fraction of the over-length removed per tick at the hard stop; engineering
     /// choice (10 cm over corrects at 2 m/s)

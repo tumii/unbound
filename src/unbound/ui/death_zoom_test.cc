@@ -9,7 +9,7 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/render/camera_pose.hpp"
 
-// death_zoom.hpp (PLAN-spawn-loop-and-death-camera): the zoom-out's start pose and its glide to
+// death_zoom.hpp: the zoom-out's start pose and its glide to
 // the top view.
 namespace unbound::ui {
 namespace {

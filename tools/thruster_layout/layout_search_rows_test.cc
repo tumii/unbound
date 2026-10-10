@@ -1,6 +1,6 @@
-// PLAN-compact-pods A1 for the medium and heavy: their pasted rows (`.thrusters`, the two pack
-// bottom fields, `k_thruster_mount_rows`) are `searchThrusterLayout`'s output without hand edit,
-// and the search's keys are its candidate's recount. The light's lives in layout_search_test.cc.
+// The pasted rows of the medium and heavy (`.thrusters`, the two pack bottom fields,
+// `k_thruster_mount_rows`) are `searchThrusterLayout`'s output without hand edit, and the search's
+// keys are its candidate's recount. The light's lives in layout_search_test.cc.
 
 #include <gtest/gtest.h>
 

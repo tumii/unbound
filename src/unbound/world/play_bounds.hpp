@@ -36,7 +36,7 @@ struct PlayBoundsMm {
 
 /// \brief How the play-area boundary is drawn: the grid line colour (alpha = line strength) and
 ///   the line spacing on the vertical faces, both on the tangent and on z.
-/// \detail Defaults are the developer's request: bright yellow (1, 0.85, 0, 1) at 1 m. Read by
+/// \detail Defaults: bright yellow (1, 0.85, 0, 1) at 1 m. Read by
 ///   render only; the sim never sees it.
 struct BoundsStyle {
     LayerRgba color{1.0f, 0.85f, 0.0f, 1.0f};

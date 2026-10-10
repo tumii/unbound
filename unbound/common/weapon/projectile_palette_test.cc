@@ -10,7 +10,7 @@
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 
-// PLAN-night2-color-redesign's own Test contract:
+// Test contract:
 //   - payloadHue: every payload is its row's colour or opaque white; the three arm-throw payloads
 //     are distinct from each other; payloadHue(k_shock) == k_shock_hue.
 //   - projectileDisplayHue: grenade kind x each payload -> payloadHue; every other kind x any

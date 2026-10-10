@@ -4,7 +4,7 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 # nothing in //src (scripts/check_structural_deps.sh assertion 7) and depends
 # only on //unbound/common.
 package(default_visibility = [
-    "//src:__subpackages__",  # legacy tree, migrating into //unbound
+    "//src:__subpackages__",  # the src tree
     "//tests:__subpackages__",
     "//tools:__subpackages__",
     "//unbound:__subpackages__",
@@ -142,7 +142,7 @@ cc_library(
     ],
 )
 
-# PLAN-weapons-rating-baseline: weapon_rating.hpp's own Test contract -- the size/profile
+# weapon_rating.hpp's own Test contract -- the size/profile
 # factor tables, nominalShotDamage/nominalDps against the tables they read, ratingApplies' exempt
 # set, and the rating test itself (every ratingApplies row within k_rating_tolerance of targetDps).
 cc_test(
@@ -242,7 +242,7 @@ cc_library(
     ],
 )
 
-# PLAN-loadout-screen-v2: loadout_stats.hpp's own Test contract (moved from app/, then physics/).
+# loadout_stats.hpp's own Test contract.
 cc_test(
     name = "loadout_stats_test",
     srcs = ["loadout_stats_test.cc"],

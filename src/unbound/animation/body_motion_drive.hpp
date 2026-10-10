@@ -17,7 +17,7 @@
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
-// What drives a suit's `BodyMotion` (PLAN-body-motion): the target motion an agent's state calls
+// What drives a suit's `BodyMotion`: the target motion an agent's state calls
 // for (head and torso following the look, the lean into the flight, the ski crouch), its smoothing
 // over presentation time, and the per-agent memory a renderer keeps of it. Presentation only; no
 // simulation code reads it. Header-only.
@@ -33,22 +33,20 @@
 //   A. Standing (grounded, not skiing), view pitches -89 to +89 degrees: every gun is clear.
 //   B. Skiing, view pitches -45 to +45 degrees: every gun is clear.
 //   A and B hold as well with `body.structure_supported` set and any horizontal
-//   `body.ski_normal` (orchestrator decision D22), and so does D for them. A ski lock leans the
+//   `body.ski_normal`, and so does D for them. A ski lock leans the
 //   body `k_ski_lock_body_lean` away from its face and rolls the feet `k_ski_lock_foot_lean` so
-//   their soles face it (P1, developer 2026-10-01; mirrored 2026-10-03,
-//   PLAN-ski-lock-lean-and-laser-range). The held gun stays on the shot line, so while
+//   their soles face it. The held gun stays on the shot line, so while
 //   `body.ski_locked` promises B and D are not made: a hand may leave its grip and a gun may enter
 //   the body. A suit riding a face is skiing (the ski field), so it neither leans (it is grounded
-//   within the layer) nor strides, and B covers it (orchestrator decision D25). A suit standing on
-//   a walkable structure top strides as on terrain (`walksOnFoot`, D31); A, D and E cover such a
+//   within the layer) nor strides, and B covers it. A suit standing on
+//   a walkable structure top strides as on terrain (`walksOnFoot`); A, D and E cover such a
 //   walker exactly as on terrain (its motion is the terrain walker's). C. Airborne at any
 //   horizontal velocity, view pitches -45 to +45 degrees: every gun is clear. D. In A, B and C the
 //   right hand reaches the grip of every gun but the ball launcher (a
-//      development tool that never blocks, developer decision D9, outside `firingWeaponPose`'s
-//      reach contract too). D (and the reach half of E) is measured, not promised, on every suit
-//      (PLAN-mannequin-skeleton D2; on every suit since PLAN-look-pitch, run log O17: the torso no
-//      longer bends forward looking up and the hand-held guns stand further out at steep downward
-//      looks, `lookSteepStandoff`; to be re-solved by PLAN-held-arm-reach). Measured at the
+//      development tool that never blocks, outside `firingWeaponPose`'s reach contract too). D (and
+//      the reach half of E) is measured, not promised, on every suit
+//      (the torso does not bend forward looking up and the hand-held guns stand further out at
+//      steep downward looks, `lookSteepStandoff`). Measured at the
 //      promises' pitches (5-degree grid and the ends, view yaws 0 and 125): standing (A, also
 //      attached and for walkers at every pitch) the right hand falls short by up to 113.7 mm
 //      (light), 110.4 mm (medium), both the side-arm thumper at +85, and 129.0 mm (heavy, the
@@ -57,51 +55,51 @@
 //      at +45. A, B, C and E's clearance still hold on every suit.
 //   E. Walking (the walking state of `bodyMotionTarget`) at any speed and travel direction, at
 //      every `stride_phase` of the motion, view pitches -45 to +45 degrees: every gun is clear and
-//      the right hand reaches the grip of every gun but the ball launcher
-//      (PLAN-stride-and-surface-lean). A walker is also standing, so A and D cover it at every
-//      view pitch from -89 to +89 degrees (orchestrator decision D25); `walkLookScale` takes the
+//      the right hand reaches the grip of every gun but the ball launcher.
+//      A walker is also standing, so A and D cover it at every
+//      view pitch from -89 to +89 degrees; `walkLookScale` takes the
 //      stride and `walkDrop` away at steep looks for that.
-//   F. The drawn body stays at the hit capsule (PLAN-ski-board-visuals): under the lock target
+//   F. The drawn body stays at the hit capsule: under the lock target
 //      (`bodyMotionTarget` of a `body.ski_locked` state), for every suit, view yaw, view pitch
 //      -45 to +45 degrees and any horizontal `body.ski_normal`, both `bodySoleFrame(...).origin`
 //      and the head bone's origin of `torsoSkeletonPose` lie within the suit's capsule radius of
 //      the capsule axis: their horizontal distance from `body.position` is below
 //      `describe(suit).radius`.
-//   G. The lock's board does not reach the face (PLAN-ski-lock-lean-and-laser-range): for every
+//   G. The lock's board does not reach the face: for every
 //      suit, `shoulder_up * sin(k_ski_lock_body_lean) + radius * cos(k_ski_lock_foot_lean) <=
 //      radius + k_ski_layer` (`shoulder_up` of `suitGeometry(suit).body_proportions`, `radius` of
 //      `describe(suit)`): the sole origin, which the body leaning away moves toward the face by
 //      the first term, plus the board's wall-side half width stay within the ski layer distance
 //      the capsule rides at.
-//   H. The view ray clears the drawn body (PLAN-look-pitch A4): standing, every hand-held gun,
+//   H. The view ray clears the drawn body: standing, every hand-held gun,
 //      view yaws 0, 37 and 200 degrees, every whole view pitch and both quarter turns, the target
 //      10 m and 1 km out, the ray from `eyePoint(state)` along the view sampled every 5 mm to 3 m
 //      lies outside every part of `posedBodyPartPoses` but `k_head` (the helmet the eye sits in):
-//      since the eye rests in the helmet's front (developer decision O18) it is outside the neck
+//      since the eye rests in the helmet's front it is outside the neck
 //      and the jaw on every suit, and the backpack and feet stay out of the view. Measured, not
-//      promised (O18, to be solved by PLAN-held-arm-reach and segment 4, PLAN-high-base-short-arm):
+//      promised:
 //      the holding right arm crosses the ray at steep downward looks, the forearm at -90..-52
 //      (light, up to 4.7 mm deep), -90..-48 (medium, 4.8 mm) and -90..-48 degrees (heavy, 4.8
 //      mm), the elbow at -90..-81 (medium, 2.9 mm) and between -90 and -66 (heavy, 3.3 mm), the
 //      upper arm at -90 (light, 3.2 mm), -90..-86 (medium, 2.5 mm) and -90..-70 (heavy, 3.6 mm).
 //      The shoulder joints count as arm parts here too (measured, not promised, with the rest of
 //      the arm); the ray did not enter them in the measurement.
-//      The left (steadying) arm likewise (developer O18, "arm in view: demote, fix later"): the
+//      The left (steadying) arm likewise: the
 //      left forearm and the left-hand item cover the crosshair at looks of -60 degrees and below
-//      on the light and the medium (already so on main, worse with the eye forward), and on the
+//      on the light and the medium, and on the
 //      heavy too. Measured standing with the first small and medium class gun, view yaws 0, 37 and
 //      200: light chaingun S at -90 only, 14.4 mm deep (elbow); medium chaingun S -89..-65, 29.2 mm
 //      (forearm); medium chaingun M -88..-79, 5.4 mm; heavy chaingun S -89..-59, 62.7 mm (forearm),
 //      73.7 mm (elbow) at -89; heavy chaingun M -88..-64, 36.9 mm (forearm), 47.7 mm (elbow) at
-//      -89. To be solved by PLAN-held-arm-reach and segment 4 (PLAN-high-base-short-arm).
-// E and A/D for walkers were verified by a throwaway probe in PLAN-stride-and-surface-lean fix
-// round 2: every suit and hand-held gun, speeds 2 mm/s above `k_walk_min_speed` and 3 times the
+//      -89.
+// E and A/D for walkers, measured: every suit and hand-held gun, speeds 2 mm/s above
+// `k_walk_min_speed` and 3 times the
 // leg-limited speed, 8 travel directions 45 degrees apart, phases in 1/16 steps, view pitches at
 // 1-degree steps from -89 to +89. Worst right-hand margin 2.1 mm (the light suit's side-arm
 // thumper at +71, where the walker's stride and drop are 0, as standing); within -45 to +45 it is
 // 30.0 mm. No gun enters the body except at -88 degrees, where the medium suit's chaingun M enters
 // it by 2.7 mm: the walker there has scale 0 and is the standing body, which has that clash
-// already (promise A is not met at -88 by standing either; an open defect, not of this plan).
+// already (promise A is not met at -88 by standing either).
 // The attached extension of A, B and D is why the body does not lean onto a face it stands
 // against with `body.structure_supported` (a ski lock is exempt from B and D and leans, above): a
 // whole-degree lean of the body toward the face (root pitch and roll along the face's outward
@@ -110,10 +108,9 @@
 // light suit's right hand misses the grip of its side-arm thumper by 1.1 mm skiing at +45 with
 // the face behind; 17 to 20 degrees miss the light pistol by up to 3.4 mm, 14 to 16 put the light
 // pistol up to 27.6 mm into the body standing at -89 with the face ahead), so the largest value
-// that keeps them is 0 and the lean was removed (PLAN-stride-and-surface-lean, D22).
-// A to D were verified at 1-degree steps (24 barrel spins, the posed body of this header's
-// constants and animation/body_motion.hpp's `k_waist_abdomen_share`) by a throwaway probe during
-// PLAN-body-motion fix round 1.
+// that keeps them is 0.
+// A to D hold at 1-degree steps (24 barrel spins, the posed body of this header's
+// constants and animation/body_motion.hpp's `k_waist_abdomen_share`).
 namespace unbound {
 
 /// \brief One degree in radians.
@@ -123,6 +120,7 @@ inline constexpr double k_body_motion_degree = std::numbers::pi / 180.0;
 ///   Engineering; bounded by promise C (file comment), which holds with it (so does D, the
 ///   right hand's reach, for every gun but the ball launcher; the light suit's ball launcher
 ///   misses at +45 with full sideways velocity). No lower value was needed.
+/// \todo ISSUE 26-10-01-12 Body motion and stride taste
 inline constexpr double k_air_lean_max = 15.0 * k_body_motion_degree;
 
 /// \brief The horizontal speed at which the flight lean reaches `k_air_lean_max` (20 m/s, 72
@@ -137,20 +135,22 @@ inline constexpr std::int64_t k_body_motion_time_constant_ns = 120'000'000;
 ///   snaps to the target. Engineering.
 inline constexpr std::int64_t k_body_motion_snap_ns = 1'000'000'000;
 
-/// \brief The largest ski crouch drop as a percentage of the suit height (developer, 2026-09-30:
-///   "at most about 8 % of the suit height").
+/// \brief The largest ski crouch drop as a percentage of the suit height (at most about 8 %
+///   of the suit height).
+/// \todo ISSUE 26-10-03-05 Ski knees vs guns and deep dip
 inline constexpr int k_crouch_drop_cap_percent = 8;
 
 /// \brief The knee-bend drop of a skiing `suit`.
 /// \pre `suit` valid.
 /// \detail Greater than 0, strictly increasing light < medium < heavy, and at most
 ///   `describe(suit).height * k_crouch_drop_cap_percent / 100`: light 55 mm, medium 80 mm, heavy
-///   85 mm, half the drops PLAN-body-motion found as the largest 10 mm multiples that keep
-///   promises B and D (developer, 2026-10-01, PLAN-ski-and-attach-remodel: the ski field already
+///   85 mm, half the largest 10 mm multiples that keep
+///   promises B and D (the ski field already
 ///   holds the skier `k_ski_layer` above the surface). Promises B and D (file comment: skiing at
 ///   view pitches -45 to +45 degrees every gun is clear of the posed body and the right hand
 ///   reaches the grip of every gun but the ball launcher; under the drop the ball launcher's grip
 ///   may be out of reach at upward looks on every suit) hold at these drops.
+/// \todo ISSUE 26-10-01-13 Body-motion and gun-roll test gaps
 [[nodiscard]] constexpr Length crouchDrop(suit::SuitType suit) {
     switch (suit) {
         case suit::SuitType::k_light:
@@ -164,15 +164,15 @@ inline constexpr int k_crouch_drop_cap_percent = 8;
     return 85.0 * mm;
 }
 
-/// \brief How far a ski lock leans the body away from its face, radians (7 degrees; developer
-///   2026-10-03: "the board shall be at the wall, not the body"). The largest whole degree that
+/// \brief How far a ski lock leans the body away from its face, radians (7 degrees: the board
+///   is at the wall, not the body). The largest whole degree that
 ///   keeps promise G (file comment) for every suit; the drawn sole stays within the capsule
 ///   radius of its axis (promise F). The lock is exempt from promises B and D (file comment).
 inline constexpr double k_ski_lock_body_lean = 7.0 * k_body_motion_degree;
 
 /// \brief How far a ski lock rolls the feet and the board from world up, radians, so the sole faces
 ///   the face it is locked onto
-///   (45 degrees; developer 2026-10-01, P1: "more foot lean than body lean"). It is
+///   (45 degrees, more foot lean than body lean). It is
 ///   physics/constants.hpp's `k_ski_lock_board_lean`, the lean the sim's lock minimum height is
 ///   derived from.
 inline constexpr double k_ski_lock_foot_lean = k_ski_lock_board_lean;
@@ -198,7 +198,7 @@ inline constexpr double k_ski_lock_foot_lean = k_ski_lock_board_lean;
 }
 
 /// \brief The largest foot lift (`BodyMotion::foot_lift`) a skier's knees absorb, as a share of
-///   the suit's leg (`restLegLength`): engineering, PLAN-ski-board-visuals round 3. On top of
+///   the suit's leg (`restLegLength`): engineering. On top of
 ///   `crouchDrop` it leaves the hip-to-ankle distance above half the leg, a deep crouch that still
 ///   reads as standing.
 inline constexpr double k_ski_foot_lift_leg_share = 0.25;
@@ -211,7 +211,7 @@ inline constexpr double k_ski_foot_lift_leg_share = 0.25;
 }
 
 /// \brief The horizontal speed above which a grounded suit off its skis steps (0.3 m/s); below
-///   it the legs rest. Engineering (PLAN-stride-and-surface-lean), a first value.
+///   it the legs rest. Engineering, a first value.
 inline constexpr Speed k_walk_min_speed = 0.3 * m / s;
 
 /// \brief The largest half step as a share of the suit's leg (hip to ankle at rest): a long
@@ -226,16 +226,16 @@ inline constexpr std::int64_t k_step_half_time_ns = 150'000'000;
 inline constexpr double k_step_lift_leg_share = 1.0 / 8.0;
 
 /// \brief The steepest downward look, in radians, at which a walker takes its full stride and
-///   `walkDrop` (`walkLookScale`; 83 degrees). Found with `k_walk_zero_look_down` by search (fix
-///   round 2): the largest share of the full stride and drop that keeps promise A for every
+///   `walkDrop` (`walkLookScale`; 83 degrees). Found with `k_walk_zero_look_down` by search:
+///   the largest share of the full stride and drop that keeps promise A for every
 ///   walker is 1 down to -84 degrees, 0.88 at -85, 0.5 at -86 and 0.12 at -87 (the stride's legs
 ///   and the lowered body meet the heavy suit's chaingun M and the light's ball launcher); the
 ///   taper from 83 to 87 stays under that.
 inline constexpr double k_walk_full_look_down = 83.0 * k_body_motion_degree;
 
 /// \brief The steepest upward look, in radians, at which a walker takes its full stride and
-///   `walkDrop` (`walkLookScale`; 50 degrees). Found with `k_walk_zero_look_up` by search (fix
-///   round 2): `walkDrop` lowers the right shoulder, and the largest share of it that keeps
+///   `walkDrop` (`walkLookScale`; 50 degrees). Found with `k_walk_zero_look_up` by search:
+///   `walkDrop` lowers the right shoulder, and the largest share of it that keeps
 ///   promise D (the light suit's right hand on the grip of its side-arm thumper) is 1 up to +52
 ///   degrees, 0.76 at +55, 0.38 at +60, 0.14 at +65 and 0.04 at +70 to +72; the taper from 50
 ///   to 62 stays under that.
@@ -266,7 +266,7 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
     return 1.0;
 }
 
-/// \brief The knee-bend drop of a walking `suit` (PLAN-stride-and-surface-lean fix round 1).
+/// \brief The knee-bend drop of a walking `suit`.
 /// \pre `suit` valid.
 /// \detail A multiple of 10 mm: the smallest such value for which every stance target of the
 ///   longest stride `bodyMotionTarget` produces (half step `restLegLength(suit) *
@@ -296,8 +296,8 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 /// \detail True exactly when `body.grounded` is set, `body.skiing` is not, and the horizontal
 ///   speed `|(v.x, v.y)|` of `body.velocity` exceeds `k_walk_min_speed`. A suit on a walkable
 ///   structure top (`body.structure_supported`: roof, platform, crate, deployable) walks exactly
-///   as on terrain (orchestrator decision D31); a suit riding a steeper face is skiing and does
-///   not (D25). `body.ski_normal` plays no part. Pure.
+///   as on terrain; a suit riding a steeper face is skiing and does
+///   not. `body.ski_normal` plays no part. Pure.
 [[nodiscard]] inline bool walksOnFoot(PlayerState const& state) {
     if (!state.body.grounded || state.body.skiing) return false;
     double const speed =
@@ -385,8 +385,8 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///     head pitches as physics/look_rig.hpp's `lookPose` schedules, the head's world pitch being
 ///     `theta` on the follow range (`applyLookPose`).
 ///   - Walking (`walksOnFoot(state)` and `k = walkLookScale(theta) > 0`: on foot on terrain or on
-///     a walkable structure top, never riding a steep structure face or a shaft wall, orchestrator
-///     decisions D25 and D31): with `leg = restLegLength(state.suit_type)`, `s = |(v.x, v.y)|`, `d`
+///     a walkable structure top, never riding a steep structure face or a shaft wall): with `leg =
+///     restLegLength(state.suit_type)`, `s = |(v.x, v.y)|`, `d`
 ///     the unit horizontal velocity, `c = dot(d, h.right)` and `A = untaperedHalfStep(state, aim) *
 ///     k` (that is `min(leg * k_step_half_leg_share, s * k_step_half_time_ns * 1e-9 s/ns) * k /
 ///     sqrt(1 + 3 c^2)`): `stride_forward = A * dot(d, h.horizontal)`, `stride_right = A * c`,

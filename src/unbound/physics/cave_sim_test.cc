@@ -1,4 +1,4 @@
-// The playtest regressions, driven against the real maps/cave.fpsmap rather
+// The cave regressions, driven against the real maps/cave.fpsmap rather
 // than a stand-in: the geometric fundamentals behind them are pinned on the
 // fixtures (testing/map_fixtures.hpp, volume_contact_test.cc), and these are
 // the shipped map's own confirmation that the two meet.
@@ -88,7 +88,7 @@ bool feetInsideSolid(GameMap const& map, double x_mm, double y_mm, double z_mm) 
     return insideSolid(map, x_mm * mm, y_mm * mm, z_mm * mm, k_ground_epsilon_mm * mm);
 }
 
-// The playtest report: jetting up an exit shaft and away over the mountain, the
+// Jetting up an exit shaft and away over the mountain, the
 // moment the body's plan-view position left the opening it was dropped the whole
 // thickness of the slab, into the cavern below. Every shaft, every height the
 // shaft reaches, every heading, every speed -- the body ends each tick in open
@@ -148,7 +148,7 @@ TEST(CavePlaytest, TheMountainTopBearsABodyLandedOnIt) {
 }
 
 // The showcase divider: its top is a floor, over its whole 1.2 m width and its
-// whole length. Landing off its centreline used to eject the body sideways off
+// whole length. Landing off its centreline must not eject the body sideways off
 // the edge and drop it to the cavern floor.
 TEST(CavePlaytest, TheHalfHeightDividerTopIsWalkableAcrossItsWidth) {
     GameMap const& map = cave();
@@ -177,8 +177,8 @@ bool overAnyShaft(double x_mm, double y_mm) {
     return false;
 }
 
-// The playtest report: rounds tunnelled out of the cavern where its floor and
-// ceiling converge, the rim that blocks the ego fine. Every kind, every speed,
+// Rounds must not tunnel out of the cavern where its floor and
+// ceiling converge (the rim blocks the ego fine). Every kind, every speed,
 // every heading: a round fired at the rim stays inside the mountain -- it is
 // stopped or detonates against the closing rock, is never buried in it, and
 // never ends a tick out on the mountain's outer surface.

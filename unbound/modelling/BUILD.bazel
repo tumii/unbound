@@ -1,6 +1,6 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
-# The geometric facts of suits and weapons as integer data (PLAN-modelling-firing-positions):
+# The geometric facts of suits and weapons as integer data:
 # weapon envelopes and parts, suit thrusters, arm, firing and idle positions. Depends only on
 # //unbound/common; reaches nothing in //src or //unbound/game
 # (scripts/check_structural_deps.sh assertion 8).
@@ -58,7 +58,7 @@ cc_library(
     ],
 )
 
-# PLAN-mannequin-skeleton: the one solid definition of a body part (bodyPartOutsideMm), read by
+# The one solid definition of a body part (bodyPartOutsideMm), read by
 # the mannequin meshes, the thruster clearance and the no-clip check.
 cc_library(
     name = "body_solid",
@@ -110,7 +110,7 @@ cc_test(
     ],
 )
 
-# PLAN-mannequin-skeleton: bodyPartOutsideMm, the one solid definition of a body part.
+# bodyPartOutsideMm, the one solid definition of a body part.
 cc_test(
     name = "body_solid_test",
     srcs = ["suit/body_solid_test.cc"],
@@ -123,7 +123,7 @@ cc_test(
     ],
 )
 
-# PLAN-skeleton-joint-tree: the bone tree, the rest joints and bodyPartBones.
+# The bone tree, the rest joints and bodyPartBones.
 cc_test(
     name = "skeleton_test",
     srcs = ["suit/skeleton_test.cc"],
@@ -137,7 +137,7 @@ cc_test(
     ],
 )
 
-# PLAN-human-hands: buildHand and suitHand.
+# buildHand and suitHand.
 cc_test(
     name = "hand_test",
     srcs = ["suit/hand_test.cc"],
@@ -191,7 +191,7 @@ cc_test(
     ],
 )
 
-# PLAN-thruster-orbs: the 26 jet directions and thrusterForbiddenMask.
+# The 26 jet directions and thrusterForbiddenMask.
 cc_test(
     name = "thruster_field_test",
     srcs = ["suit/thruster_field_test.cc"],
@@ -203,7 +203,7 @@ cc_test(
     ],
 )
 
-# PLAN-compact-pods: thrusterMountKind and the pan and strut row rule.
+# thrusterMountKind and the pan and strut row rule.
 cc_test(
     name = "thruster_mount_test",
     srcs = ["suit/thruster_mount_test.cc"],
@@ -230,7 +230,7 @@ cc_test(
     ],
 )
 
-# PLAN-anatomy-mesh: the host rule, the muscle seat rule, the undersuit and the helmet shell.
+# The host rule, the muscle seat rule, the undersuit and the helmet shell.
 cc_test(
     name = "anatomy_test",
     srcs = ["suit/anatomy_test.cc"],
@@ -246,7 +246,7 @@ cc_test(
     ],
 )
 
-# PLAN-anatomy-mesh: the muscle table, the mesh-mode host parts and the undersuit solid.
+# The muscle table, the mesh-mode host parts and the undersuit solid.
 cc_library(
     name = "anatomy",
     srcs = ["suit/anatomy.cpp"],

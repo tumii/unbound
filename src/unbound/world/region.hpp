@@ -73,6 +73,8 @@ struct PlanShape {
 /// \detail Flat POD -- no pointers, no variant; a polygon's vertices live
 /// outside the record, indexed by [first_point, first_point + point_count)
 /// into GameMap::region_points.
+/// \todo ISSUE 26-08-03-01 Region boundary limits: vertical walls, top climb, re-probe
+/// \todo ISSUE 26-08-03-04 Region freeform path and straight-segment height resampling
 struct Region {
     RegionShape shape = RegionShape::k_circle;
     RegionSign sign = RegionSign::k_void;

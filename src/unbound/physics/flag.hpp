@@ -32,6 +32,7 @@ namespace unbound {
 ///   projectile). `holder` is meaningful only while `k_carried` (0 is a valid id: the host's own
 ///   ego); `velocity` while `k_flying` (its projectile's); a `k_dropped` flag's `velocity` is zero;
 ///   `return_remaining_ns` only while `k_flying`/`k_dropped`.
+/// \todo ISSUE 26-09-13-07 Flag physics header docs and include hygiene
 struct FlagState {
     std::uint8_t team_id = 1;
     FlagPhase phase = FlagPhase::k_home;
@@ -66,8 +67,8 @@ struct FlagState {
 ///   moves as one body of `suit_mass + m`, the flag contributing inertia against the suit's own
 ///   non-gravity velocity change and its own quadratic air drag:
 ///   `-(m / (suit_mass + m)) * (dv_non_gravity + c * |velocity| * velocity * dt)`, with `m` and `c`
-///   the `k_flag` body's mass and air drag (`weapon::describe(ProjectileType::k_flag)`,
-///   PLAN-flag-carrier-load, one mass everywhere since PLAN-flag-as-projectile).
+///   the `k_flag` body's mass and air drag (`weapon::describe(ProjectileType::k_flag)`;
+///   one mass everywhere).
 /// \pre `suit_mass > 0`; `dt > 0`.
 /// \detail `velocity` is the carrier's velocity at the start of the tick; `dv_non_gravity` is the
 ///   suit's own velocity change this tick with gravity's own `g * dt` removed whenever the

@@ -11,13 +11,13 @@ inline namespace common {
 namespace weapon {
 
 /// @brief A weapon that must spin up before it fires: \c time of continuous fire level until the
-///        first round may leave (weapons CSV, "spinup")
+///        first round may leave
 struct Spinup {
     NanosecondI64 time = 0 * ns;
 };
 
 /// @brief \ref Spinup of every spin-up weapon: the three chainguns
-/// @details numbers from the weapons CSV rows "spinup 0.25[s]" / "0.5[s]" / "0.75[s]"
+/// @details 0.25 s / 0.5 s / 0.75 s for S / M / L
 inline constexpr std::array k_spinup_extensions =
     std::to_array<ExtensionEntry<WeaponType, Spinup>>(  //
         {

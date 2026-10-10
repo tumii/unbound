@@ -23,7 +23,7 @@
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 
-// The keyframe rig of arm_rig.hpp (PLAN-utility-arm-rig): keyframe directions, forward
+// The keyframe rig of arm_rig.hpp: keyframe directions, forward
 // kinematics, the per-segment slerp blend and the two-segment weapon-arm helpers. Relations only;
 // the hang angle and the lengths are read from suitGeometry, never assumed.
 namespace unbound {
@@ -72,7 +72,7 @@ PlayerState stateOf(suit::SuitType suit) {
 }
 
 // The chest frame of the upright body facing `aim`'s heading (the rest chest's axes): what
-// armForward and blendArmJoints read in place of the aim since PLAN-movable-rig.
+// armForward and blendArmJoints read in place of the aim.
 BoneFrame headingChest(Vec3<double> const& aim) {
     detail::HeadingBasis const h = detail::headingBasis(aim);
     return BoneFrame{
@@ -180,7 +180,7 @@ TEST(ArmKeyframeDirectionsTest, IdleLeansTheFirstSegmentBackAndHangsTheThirdStra
     }
 }
 
-// PLAN-utility-arm-layout Design §3: the hanging weapon arm's segments are the row's hang angles
+// the hanging weapon arm's segments are the row's hang angles
 // back from straight up in the vertical plane through the root, the third direction the hanging
 // gun's axis, straight up, on both sides.
 TEST(ArmKeyframeDirectionsTest, WeaponIdleFollowsTheRowsHangAnglesAndPointsTheGunUp) {
@@ -351,7 +351,7 @@ TEST(HangingWeaponPoseTest, IsTheHangingBoxOnTheIdleWeaponArmsEffectorMuzzleUp) 
     }
 }
 
-// --- railHangSlide, hangingWeaponBox (PLAN-utility-arm-layout) ---
+// --- railHangSlide, hangingWeaponBox ---
 
 WeaponPart const k_railgun_rail =
     *weaponRail(weapon::WeaponType::k_railgun, weapon::WeaponCategoryType::k_arm);

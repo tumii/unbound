@@ -7,14 +7,14 @@
 #include "unbound/common/color.hpp"
 #include "unbound/common/weapon/projectile_palette.hpp"
 
-// overchargeBlinkOn (PLAN-overcharge-visuals): the caller's overcharged flag gated to the odd
-// half-period of the shield-regen blink's own clock, so the two indicators are never lit on the
-// same tick.
+// overchargeBlinkOn: the caller's overcharged flag gated to the odd half-period of the shield-regen
+// blink's own clock, so the two indicators are never lit on the same tick.
 
 namespace unbound::render {
 namespace {
 
 // k_overcharge_color's own doc: exactly k_shock_hue, never a second literal.
+// ISSUE 26-09-20-14 Define overcharge same-tick rule and fix visual test tautology
 TEST(OverchargeColorTest, IsTheSharedShockHue) { EXPECT_EQ(k_overcharge_color, k_shock_hue); }
 
 TEST(OverchargeVisualTest, NotOverchargedIsAlwaysFalseRegardlessOfTimestamp) {

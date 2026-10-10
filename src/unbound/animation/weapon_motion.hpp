@@ -116,6 +116,7 @@ struct WeaponPartPoses {
 ///   same gun on two carriers differs at most in that last part. `count` is `max(1,
 ///   weaponParts(type).size()) + (either engaged ? 1 : 0)`, at most `k_weapon_part_max + 1`.
 /// \pre `envelope`'s axes are unit and mutually orthogonal (as `weaponBoxPoses` yields).
+/// \todo ISSUE 26-09-19-01 Fix held weapon and pose art defects
 [[nodiscard]] inline WeaponPartPoses weaponPartPoses(WeaponBoxPose const& envelope,
                                                      weapon::WeaponType type, double spin_rad,
                                                      double fold, double break_rad,
@@ -231,14 +232,14 @@ struct WeaponPartPoses {
 ///   the suit's `upper_arm_length + forearm_length`, `e = |k_pistol_magazine_half_extents|` (the
 ///   box's half diagonal), `(a, b, c) = suitHand(suit).palm_half`, `t` the hand's digit half
 ///   thickness, `grip_span = suitHand(suit).grip_span`, `S = triggerGripPoint(G, k_pistol)` and `O
-///   = detail::pistolMagazineCenter(G, 0.2)` (the plan's out point):
+///   = detail::pistolMagazineCenter(G, 0.2)` (the out point):
 ///   - for `p < 0.2`: when `|O - L.shoulder| <= R`, `S - G.up * (D * p / 0.2)` with `D =
 ///     max(k_pistol_magazine_out_mm, 2 * grip_span - k_weapon_trigger_half_extents.up + e)`
 ///     (sliding out of the grip to a point whose box is wholly below `2 * grip_span` under the
 ///     gun's bottom face, where the right hand gripping the pistol no longer reaches); otherwise
 ///     `nullopt` (the magazine appears in the hand at 0.2);
 ///   - for `0.2 <= p < 0.8`: `palmCenter(suit, L) + L.hand_forward * (b + t + e)` (just ahead of
-///     the closed left hand; the hand holds `k_reload` on the plan's target where reachable, else
+///     the closed left hand; the hand holds `k_reload` on the target where reachable, else
 ///     at the arm's reach toward it, and the magazine vanishes into the grip at 0.8).
 ///   Promise: while it rides in the left hand (`0.2 <= p < 0.8`) no point of the magazine box
 ///   lies strictly inside a box of the left hand (`humanHandPoses`): the hand is `k_fist` (the
@@ -250,8 +251,8 @@ struct WeaponPartPoses {
 ///   `now >= *state.slots.switched_at` when set; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion. The magazine rides on the held gun (`G`, unchanged by `motion`)
 ///   or in the left hand of `humanArmPoses` with `motion`.
 [[nodiscard]] inline std::optional<WeaponBoxPose> pistolMagazinePose(
@@ -324,7 +325,7 @@ struct WeaponPartPoses {
     return angle >= k_full_turn ? 0.0 : angle;
 }
 
-/// \brief Crossbow spin angle in radians for the weapon in `slot` (PLAN-impaler, Design "Spin"):
+/// \brief Crossbow spin angle in radians for the weapon in `slot` (Design "Spin"):
 ///   0 for a non-crossbow weapon (`crossbowLimbCount(w) <= 0`) or a full magazine (`fired == 0`
 ///   below). Otherwise, with `step = 2*pi / limbs` and `fired = magazineRounds(spec.type) -
 ///   state.slots.magazine_rounds[slot]`: while `state.slots.magazine_reload_remaining[slot] > 0`
@@ -337,6 +338,7 @@ struct WeaponPartPoses {
 ///   along `forward` (right-hand rotation about `forward`), matching `weaponPartPoses`' own `roll`
 ///   convention. Pure.
 /// \pre `slot < k_inventory_slot_count`.
+/// \todo ISSUE 26-09-16-03 Impaler model reads poorly (limb spin, silhouette)
 [[nodiscard]] inline double crossbowSpinAngle(PlayerState const& state, InventorySlot slot) {
     std::size_t const i = static_cast<std::size_t>(slot);
     weapon::WeaponType const weapon = state.loadout.weapons[i];
@@ -432,7 +434,7 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   hanging muzzle up from the large arm's claws (`armReadyPose(state, aim, -1, weapon, 0,
 ///   motion).gun`, the ready path's hang end: exactly `hangingWeaponPose(state, aim.frame, -1,
 ///   weapon, motion)`, the claw anchor on the hanging arm's effector, `carrierArmPoses`; the slot's
-///   weapon, medium guns included, PLAN-utility-arm-layout, PLAN-arm-weapon-ready). Any other class
+///   weapon, medium guns included). Any other class
 ///   (`k_arm`, `k_none`, `k_count`: only on a loadout `capacityHolds` rejects) rests as `k_small`.
 ///   `half_extents` are `weaponFoldedHalfExtents` of the slot's weapon (the folded impaler, the 200
 ///   mm strapped melee weapon, every other weapon its `weaponBoxHalfExtents`), and every placement
@@ -455,8 +457,8 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   `n` is replaced by `normalize(cross(a, u))`, negated when its dot with `s*h.right`
 ///   is negative (the elbow's bend-plane normal on the arm's outer side). So `dot(n, u) <= 0`
 ///   always. `forward = a` for the sidearm (muzzle toward the hand) and `forward = -a` for the
-///   melee weapon (the blade points back along the forearm, its tip past the elbow; orchestrator
-///   decision 2026-09-28, so the strapped sword stays out of the chest, the face and the
+///   melee weapon (the blade points back along the forearm, its tip past the elbow, so the strapped
+///   sword stays out of the chest, the face and the
 ///   first-person view), `right = s*n`, `up = cross(right, forward)`, `center = C +
 ///   n*(r_f + x + k_forearm_rest_gap_mm)` (`r_f = forearm_radius.start + inflation` of the
 ///   suit's body proportions) with `C = (E + W)/2` for the sidearm and `C = W +
@@ -469,19 +471,20 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///
 ///   Motion. `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion. For a settled state (no switch in progress) the small, medium and large rests are `C`
 ///   of their zero-motion boxes (centre and axes), `C` the rigid map that takes the rest chest
 ///   frame onto the posed one; the forearm rests follow the forearms of `humanArmPoses` with
 ///   `motion`.
 ///
-///   Clearance contract of the forearm rests (orchestrator decision 2026-09-28): at view pitches
+///   Clearance contract of the forearm rests: at view pitches
 ///   -45..+45 deg a sidearm or melee rest box has no point strictly inside any part of
 ///   `posedBodyPartPoses(state, aim, now)` except its own forearm, elbow and hand, and
 ///   except every part that the own posed forearm capsule itself enters at that pose; the own upper
 ///   arm is not excluded. The small, medium and large rests depend on `aim.frame` only through its
 ///   heading; the forearm rests follow the posed forearm (a switch that moves the arm moves them).
+/// \todo ISSUE 26-09-16-02 Fix stowed/drawn weapon placement and trigger boxes
 [[nodiscard]] inline WeaponBoxPose idleWeaponPose(PlayerState const& state, WeaponAim const& aim,
                                                   TickPoint now, InventorySlot slot,
                                                   BodyMotion const& motion = {}) {
@@ -549,7 +552,7 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   k_melee_pivot_below_eye_mm)`, the half angle of `meleeOf(w).half_angle_cos`; left end at 0,
 ///   right end at 1); `rear = meleeHandPoint(state, progress)`; `forward = unit(tip - rear)`;
 ///   `center = (tip + rear)/2`; `half_extents = (x, y, |tip - rear|/2)` with x/y from
-///   `weaponBoxHalfExtents` of the melee slot's occupant (PLAN-night8-shock-lance: the shock lance
+///   `weaponBoxHalfExtents` of the melee slot's occupant (the shock lance
 ///   shares the blade's own box); `up` = `meleeSwingNormal(swing_yaw, swing_pitch)` minus its
 ///   `forward` component, normalised (if shorter than 1e-6: `detail::aimBasis(forward).up`);
 ///   `right = cross(forward, up)`. The tip is on the sim's `resolveMeleeHits` range for every
@@ -592,6 +595,7 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   `k_melee_folded_length` long from the hand, its length is non-decreasing in progress while
 ///   `full` is, and at `progress >= k_melee_extend_fraction` the result is exactly `P` (tip on the
 ///   sim's `resolveMeleeHits` range).
+/// \todo ISSUE 26-09-30-10 Movable body rig: measure from posed body, tests
 [[nodiscard]] inline WeaponBoxPose meleeBladePose(PlayerState const& state, double progress) {
     WeaponBoxPose pose = meleeBladeReachPose(state, progress);
     double const extension = std::min(1.0, progress / k_melee_extend_fraction);
@@ -606,7 +610,7 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 }
 
 /// \brief Every box to draw for `state` this frame, indexed by `InventorySlot`; `nullopt` for a
-///   slot holding `k_none` and, always, for `InventorySlot::k_arm` (PLAN-weapon-presentation: the
+///   slot holding `k_none` and, always, for `InventorySlot::k_arm` (the
 ///   arm-slot weapon's box is `arm_pose.hpp`'s `armWeaponBoxPose`, hand-attached rather than
 ///   mount-based -- callers draw it separately, the same way they draw the arm itself).
 /// \detail Per other occupied slot, with every idle pose `idleWeaponPose(state, aim, now, slot,
@@ -620,14 +624,14 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   heldWeaponPose(state, aim), t)`; `slots.previous` (when it differs from `slots.current`, is
 ///   occupied and `t_out < 1`) -> `blendWeaponPose(firingWeaponPose(state, aim, previous), idle,
 ///   t_out)`; every other slot -> its idle pose. A slot of the large carrier (`carrierClass`
-///   `k_large`; PLAN-arm-weapon-ready) instead follows the large arm's ready path:
+///   `k_large`) instead follows the large arm's ready path:
 ///   `armReadyPose(state, aim, -1, w, tau, motion).gun` (arm_ready_pose.hpp, `w` the slot's weapon)
 ///   with `tau = t` as the current slot (exactly `heldWeaponPose(state, aim)` from `t = 1`), `tau
 ///   = 1 - t_out` as the just-left previous slot (`t_out < 1`) and `tau = 0` (its idle pose, the
 ///   hang) otherwise; the path's clearance is measured, not met; see `armReadyViolations` of
 ///   animation/arm_layout.hpp.
-///   A pair-carried slot (`carrierClass` `k_small` or `k_medium`; the same rule for both,
-///   PLAN-utility-arm-layout D8) swings past the right hip instead, with `K(key) =
+///   A pair-carried slot (`carrierClass` `k_small` or `k_medium`; the same rule for both)
+///   swings past the right hip instead, with `K(key) =
 ///   swingKeyframe(state, aim, slot, key, motion)` (`S` = `k_stow`, its idle pose; `H` =
 ///   `k_hand_over`, muzzle down beside the right hip; `M` = `k_front_turned`, `B` = `k_hand_back`,
 ///   `V` = `k_hip_up`) and `blend = blendWeaponPose`: current (equip, `G = heldWeaponPose(state,
@@ -653,8 +657,8 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   `k_inventory_slot_count`; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion. The held and firing poses and the melee blade are world-referenced and unchanged by
 ///   `motion`; each end of a switch blend is computed in its own frame and the blend is unchanged.
 ///   For a settled state (no switch in progress) the box of every pair-carried or large-carried

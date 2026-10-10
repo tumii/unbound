@@ -136,9 +136,8 @@ TEST(UpdateThirdPersonCameraTest, NegativePositionPitchRaisesTheCameraAboveTheTa
     EXPECT_DOUBLE_EQ(raised_camera.pitch, view_pitch);
 }
 
-// PLAN-add-fov: projection (including FOV) is the renderer's own
-// responsibility, not this module's -- each update*Camera function must leave
-// vertical_fov exactly as it found it.
+// Projection (including FOV) is the renderer's own responsibility, not this module's -- each
+// update*Camera function must leave vertical_fov exactly as it found it.
 TEST(UpdateChaseCameraTest, LeavesVerticalFovUntouched) {
     GameMap const map = makeFlatGroundMap();
     render3d::Camera3D camera;
@@ -165,8 +164,8 @@ TEST(UpdateFirstPersonCameraTest, LeavesVerticalFovUntouched) {
 }
 
 TEST(MakeMapSelectCameraTest, MapOriginProjectsLeftOfScreenCenterByHalfTheReservedStrip) {
-    // The funnel's fixed dialog column (main.cpp) reserves a right-hand strip
-    // (ISSUES.md, ship-gating playtest 2026-08-09): the map-select camera must
+    // The funnel's fixed dialog column (main.cpp) reserves a right-hand strip:
+    // the map-select camera must
     // re-center left of true screen-center by half of it, the 3D counterpart of
     // renderer.cpp's makeBirdsEyeCamera shifting its own origin_screen_x.
     GameMap const map = makeSquareTestMap();
@@ -199,8 +198,8 @@ TEST(MakeMapSelectCameraTest, StaysOrthographicAndStraightDown) {
     EXPECT_LT(basis.forward.z, 0.0);
 }
 
-// The north-up pin every overview drawer's convention depends on (PLAN-minimap-again): world +y
-// must project to screen UP and world +x to screen RIGHT on the map-select camera.
+// The north-up pin every overview drawer's convention depends on: world +y must project to screen
+// UP and world +x to screen RIGHT on the map-select camera.
 TEST(MakeMapSelectCameraTest, IsNorthUp) {
     GameMap const map = makeSquareTestMap();
     render3d::Camera3D const cam = makeMapSelectCamera(map, 900);
@@ -286,10 +285,9 @@ INSTANTIATE_TEST_SUITE_P(VariousWindowsAndMaps, OrthoHalfHeightFitsTest,
                              std::make_tuple(20.0, 20.0, 3840.0 - 352.0, 2160.0)));
 
 TEST(OrthoHalfHeightMmToFitTest, MatchesTheDiagonalOnlyFormulaWhenWidthIsNotTheBinder) {
-    // A wide window with nothing reserved: the width axis was already covered
-    // by the diagonal-only formula this function replaces (its own original
-    // "any reasonable aspect ratio" claim), so the result must be EXACTLY that
-    // formula -- no incidental resize for the common case.
+    // A wide window with nothing reserved: the width axis is already covered by the diagonal-only
+    // formula, so the result must be EXACTLY that formula -- no incidental resize for the common
+    // case.
     double const map_width_m = 800.0;
     double const map_depth_m = 800.0;
     double const window_width_px = 1600.0;
@@ -345,7 +343,7 @@ TEST(MakeMapSelectCameraTest, WithWindowWidthTheMapsOwnEdgesLandInsideTheUsableS
     }
 }
 
-// -- updateThirdPersonCamera: height_mm and side_mm (PLAN-ego-view-polish) ------------------------
+// -- updateThirdPersonCamera: height_mm and side_mm ------------------------
 
 // The pivot is the feet lifted height_mm; the eye is dolly_distance_mm behind along the heading
 // and side_mm along the heading's right (sin yaw, -cos yaw, 0); orientation (yaw, view_pitch).
@@ -454,7 +452,7 @@ TEST(UpdateThirdPersonCameraTest, DefaultPortsCentreRayMissesEverySuitCapsule) {
     }
 }
 
-// --- firstPersonTiltRad (PLAN-ski-board-visuals) ---------------------------
+// --- firstPersonTiltRad ---------------------------
 
 TEST(FirstPersonTiltRadTest, IsTheClampedPercentOfTheBoardRollKeepingItsSign) {
     for (double const roll : {0.6, -0.6}) {
@@ -485,7 +483,7 @@ TEST(UpdateFirstPersonCameraTest, PlacesTheCameraRollFree) {
     EXPECT_EQ(cam.roll, 0.0);
 }
 
-// --- firstPersonEyeOffsetMm (PLAN-look-pitch) ---
+// --- firstPersonEyeOffsetMm ---
 
 constexpr std::array<suit::SuitType, 3> k_eye_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};

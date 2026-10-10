@@ -21,8 +21,8 @@ namespace unbound {
 
 /// \brief The mirror axis (edge) or mirror point (corner) of the authored
 /// image.
-/// \detail k_none is the whole authored extent; Phase 1 adds the
-/// reflections.
+/// \detail k_none is the whole authored extent; the other
+/// values reflect it.
 enum class MirrorMode : std::uint8_t {
     k_none = 0,
     k_n,
@@ -51,8 +51,7 @@ struct LayerSource {
 
 /// \brief One structure record's placement flags, parallel to
 /// ManifestSpec::structures.
-/// \detail Applied by Phase 1 (both are inert -- and validated to their
-/// defaults -- in the current phase).
+/// \detail Applied by bakeMap.
 struct StructurePlacement {
     bool ground_relative = false;         // center z is an offset from terrain at (x, y)
     bool mirror = true;                   // false opts this structure out of mirror copying
@@ -79,7 +78,7 @@ struct ZonePlacement {
 };
 
 /// \brief One objective record's placement flag, parallel to
-/// ManifestSpec::objectives (PLAN-flag).
+/// ManifestSpec::objectives.
 struct ObjectivePlacement {
     bool ground_relative = false;  // z_mm is an offset from terrain at (x, y), like a structure's
 };
@@ -109,7 +108,7 @@ struct ManifestSpec {
     std::vector<MapZone> zones;  // "zones": named capturable areas, never mirror-expanded
     std::vector<SpawnZone> spawn_zones;
     std::vector<ZonePlacement> zone_placements;  // one per spawn zone, same order
-    std::vector<MapObjective> objectives;        // PLAN-flag: initialFlags reads k_flag_stand ones
+    std::vector<MapObjective> objectives;        // initialFlags reads k_flag_stand ones
     std::vector<ObjectivePlacement> objective_placements;  // one per objective, same order
     std::vector<RegionPoint> region_points;  // shared pool, polygon footprints index into it
     std::optional<SkyboxSource> skybox;      // absent = no skybox
@@ -190,7 +189,8 @@ struct LayerImage {
 /// readNumber's message (`structure.<key>: expected a number`, e.g. `structure.bottom_radius_mm:
 /// expected a number`), as does a non-number play-area radius (`manifest.play_bounds.radius_mm:
 /// expected a number`). An unknown kind fails with
-/// `structure.kind: unknown value "<v>" (expected box|wedge|arc|frustum|sphere)`. Both new kinds
+/// `structure.kind: unknown value "<v>" (expected box|wedge|arc|frustum|sphere)`. Sphere and
+/// frustum
 /// accept ground_relative, mirror, the three colour keys and yaw_deg (stored, ignored by the
 /// shape) like every kind.
 ManifestSpec parseManifest(std::string const& json_text);
@@ -284,7 +284,7 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// copies the flat structure list (absolute z).
 /// \detail `images[i]` pairs with `spec.layers[i]`. `kind_masks[i]`
 /// (optional, empty = none) marks that layer's holes -- every vertical
-/// face is a region's boundary now (world/region.hpp), never baked from
+/// face is a region's boundary (world/region.hpp), never baked from
 /// the mask. Places spec.regions (mirrored per the active seams, like
 /// structures) onto the map, validates them, and builds the region index
 /// against the final (mirrored) extent. `skybox_image`, when set, pairs
@@ -362,6 +362,7 @@ QuantizedLayer quantizeLayer(MapLayer const& layer);
 ///   only when non-zero, `"kind"` as `"capture"` or `"course"`, and `"z_span_mm"` `[min, max]`
 ///   only when set; each linked spawn zone emits `"zone"` (its `zone_index`) alongside its
 ///   `"team"`, and every spawn zone emits `"z_span_mm"` only when set.
+/// \todo ISSUE 26-07-31-04 Map compiler: layer-0 placement, zone mirror, z rounding, polygon rule
 std::string serializeManifest(ManifestSpec const& spec);
 
 /// \brief Write a 16-bit grayscale PNG from a layer image -- the inverse

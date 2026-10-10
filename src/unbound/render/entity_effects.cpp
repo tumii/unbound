@@ -82,6 +82,7 @@ unbound::Vec3<double> rotateAboutUnitAxis(unbound::Vec3<double> const& v,
 /// \brief The wrist laser box `wristLaserBox(state, aim, now, motion)` as one oriented box in
 ///   `color`.
 /// \pre as `humanArmPoses` (`aim.frame` unit).
+/// \todo ISSUE 26-09-30-09 Wrist laser box mount, clearance and nits
 void addWristLaserBox(unbound::render3d::EntityRenderer& entity_renderer,
                       unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                       unbound::TickPoint now, SDL_FColor color, unbound::BodyMotion const& motion) {
@@ -140,6 +141,7 @@ void addWeaponPart(unbound::render3d::EntityRenderer& entity_renderer,
 }
 
 /// \brief A posed gripper: the hub sphere and each digit box via `addOrientedBox`, all in `color`.
+/// \todo ISSUE 26-09-30-01 Fix gripper, hand and held-item art
 void addGripper(unbound::render3d::EntityRenderer& entity_renderer,
                 unbound::GripperPose const& gripper, SDL_FColor color) {
     entity_renderer.addSphere(toRenderVec3(gripper.hub_center),
@@ -467,6 +469,7 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
         auto const slot = static_cast<unbound::InventorySlot>(i);
         double const spin_rad =
             unbound::chaingunSpinAngle(state, slot, now) + unbound::crossbowSpinAngle(state, slot);
+        // ISSUE 26-09-28-10 Weapon switch blend and hand-over clearance
         double const fold = 1.0 - unbound::weaponOpenFraction(state, now, slot);
         unbound::WeaponPartPoses const parts = unbound::weaponPartPoses(
             *poses[i], weapon, spin_rad, fold, unbound::shotgunBreakRad(state, slot, now),
@@ -743,11 +746,10 @@ void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
     SDL_FColor color = k_grapple_line_color;
     color.a = static_cast<float>(color.a * rope.alpha);
 
-    // Same per-segment treatment the old single hand->anchor line used (art critic finding,
-    // PLAN-grapple-physics review round 1), now applied to each leg of the polyline in turn: a
-    // first-person view's eye sits right next to the rope's own near end, so drawing a segment
-    // from there shows the cylinder end-on -- an opaque wedge filling much of the frame regardless
-    // of radius.
+    // Per-segment treatment applied to each leg of
+    // the polyline in turn: a first-person view's eye sits right next to the rope's own near end,
+    // so drawing a segment from there shows the cylinder end-on -- an opaque wedge filling much of
+    // the frame regardless of radius.
     for (std::size_t i = 0; i + 1 < rope.points_mm.size(); ++i) {
         unbound::render3d::Vec3 near_point = toRenderVec3(rope.points_mm[i]);
         unbound::render3d::Vec3 const far_point = toRenderVec3(rope.points_mm[i + 1]);
@@ -801,7 +803,7 @@ void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
         // placement/validity rules, alpha-blended and depth-sorted with the other translucent
         // draws), same convention as addThrusters' idle-outlet shells. The attached
         // (alpha == 1, opaque colour) and k_retracting (alpha == 1 too) legs keep calling
-        // addOrientedCylinder exactly as before -- byte-identical.
+        // addOrientedCylinder unchanged -- byte-identical.
         if (color.a < 1.0f) {
             entity_renderer.addTranslucentOrientedCylinder(midpoint, dir, radius_mm, length * 0.5,
                                                            color);

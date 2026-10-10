@@ -36,6 +36,7 @@ struct DigitGeometry {
 ///   hand's `forward`. `palm_half` is the palm box's half extents `(right, forward, up)`. `digits`
 ///   is indexed by `Digit`. `grip_span` is how far a closed hand reaches from the palm centre
 ///   toward its thumb side.
+/// \todo ISSUE 26-09-30-01 Fix gripper, hand and held-item art
 struct HandGeometry {
     MilliMeterI32 wrist_to_palm;
     FrameOffsetMm palm_half;

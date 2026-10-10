@@ -19,7 +19,7 @@ namespace {
 
 using Point = std::array<double, 3>;
 
-/// \brief The neck end radius share of the helmet's half width (PLAN-anatomy-mesh, planner 7/10):
+/// \brief The neck end radius share of the helmet's half width:
 ///   the heavy's neck narrows visibly under its helmet.
 constexpr I32 k_neck_end_numerator = 7;
 constexpr I32 k_neck_end_denominator = 10;
@@ -227,6 +227,7 @@ std::vector<MuscleSolid> const& cachedMuscleSolids(suit::SuitType suit) {
 
 }  // namespace
 
+// ISSUE 26-10-06-01 Decide and fix anatomy proportions and readability
 BodyPart anatomyHost(suit::SuitType suit, std::size_t part_index) {
     BodyPart part = suitCoreBody(suit)[part_index];
     BodyProportions const& p = suitGeometry(suit).body_proportions;

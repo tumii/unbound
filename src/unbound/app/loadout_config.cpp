@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "src/unbound/config/game_config_fields.hpp"
+// ISSUE 26-09-03-08 Render include and BUILD dep hygiene after the header extraction
 #include "src/unbound/physics/weapon.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
@@ -162,9 +163,10 @@ std::string weaponConfigName(weapon::WeaponType weapon) {
 
 // The four config-facing numbered weapon positions paired with the config key suffix
 // installLoadoutChoices writes into, in the order Loadout::weapons indexes them.
-// PLAN-loadout-free-slots: a position carries no size of its own, so every position offers the
+// A position carries no size of its own, so every position offers the
 // SAME choice list (every non-melee table row) -- filtering by what actually fits happens in the
 // loadout screen (weaponFitsLoadout) and nowhere in this schema.
+// ISSUE 26-09-02-03 App dead code and publishWorld/main.cpp nits
 constexpr std::array<InventorySlot, 4> k_weapon_slots = {
     InventorySlot::k_weapon_1, InventorySlot::k_weapon_2, InventorySlot::k_weapon_3,
     InventorySlot::k_weapon_4};
@@ -179,7 +181,7 @@ void installLoadoutChoices() {
     for (int i = 1; i <= 9; ++i) {
         setEnumFieldChoices("loadout_" + std::to_string(i) + "_suit", suit_choices);
     }
-    // PLAN-night8-shock-lance: the melee slot's own choice list -- every row whose own catalogue
+    // The melee slot's own choice list -- every row whose own catalogue
     // category IS melee, EXCLUDING an arm throwable (`weapon::isArmThrowable`)/`k_none` (both also
     // carry the neutral `weapon::WeaponCategoryType::k_melee` filler value on their own row,
     // without being real melee-slot occupants -- see their own rows' comments in weapon_table.hpp),
@@ -206,10 +208,10 @@ void installLoadoutChoices() {
             setEnumFieldChoices("loadout_" + std::to_string(i) + suffix, position_choices);
         }
     }
-    // The arm weapon (PLAN-arm-alternatives): the arm slot has no suit dependency
+    // The arm weapon: the arm slot has no suit dependency
     // (suitHasSlot(suit, k_arm) is true for every suit) and its own fixed capacity (sidearm or
-    // small category, or an arm_only row like the railgun) -- unchanged by PLAN-loadout-free-
-    // slots, which only touches the four numbered positions above.
+    // small category, or an arm_only row like the railgun) -- independent of the four
+    // numbered positions above.
     std::vector<std::string_view> arm_weapon_choices = {"none"};
     for (weapon::WeaponDescription const& row : weapon::k_weapons) {
         if (row.category == weapon::WeaponCategoryType::k_melee ||

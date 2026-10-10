@@ -22,8 +22,8 @@
 #include "unbound/game/shield.hpp"
 
 // hudBarFraction/hudBarLabel/armFillFraction: the `bar` element's reading, pure over PlayerState,
-// exercised without ImGui/a GPU per the plan's test contract. Suit maxima are always read from
-// suit.hpp's own accessors (never a literal number), per "do not test which suit has which max".
+// exercised without ImGui/a GPU. Suit maxima are always read from suit.hpp's own accessors (never a
+// literal number): which suit has which max is not tested here.
 namespace unbound::render {
 namespace {
 
@@ -214,9 +214,9 @@ TEST(HudBarFractionTest, ChargingTakesPrecedenceOverANonzeroCooldown) {
     EXPECT_NEAR(hudBarFraction(HudBarStat::k_arm, state), 0.5f, 1e-6f);
 }
 
-// PLAN-arm-alternatives: the reload drain reads armFireCooldownNs(snap.arm_item), not always
-// weapon::describe(an arm throwable).cooldown -- the grapple's own 1.5s cycle is a different value
-// from the grenade/protector throw's own cooldown every case above measures against.
+// The reload drain reads armFireCooldownNs(snap.arm_item), not always weapon::describe(an arm
+// throwable).cooldown -- the grapple's own 1.5s cycle is a different value from the
+// grenade/protector throw's own cooldown every case above measures against.
 TEST(HudBarFractionTest, GrappleCooldownReadsTheGrapplesOwnFireCooldownNotTheArmThrowsReload) {
     ASSERT_NE(weapon::describe(weapon::WeaponType::k_grapple).cooldown,
               weapon::describe(weapon::k_default_arm_throw).cooldown)
@@ -264,9 +264,8 @@ TEST(HudBarValueTextTest, EnergyReadsEnergyOverSuitsEnergyMax) {
               "500/" + std::to_string(suit::describe(suit::SuitType::k_heavy).energy));
 }
 
-// PLAN-overcharge-visuals: overcharge no longer adds an " OC" text suffix (the yellow
-// drawOverchargePulse overlay on the bar itself is the cue now) -- the reading is identical
-// overcharged or not.
+// Overcharge adds no " OC" text suffix (the yellow drawOverchargePulse overlay on the bar itself is
+// the cue) -- the reading is identical overcharged or not.
 TEST(HudBarValueTextTest, EnergyTextIsUnaffectedByOvercharge) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_heavy;
@@ -449,7 +448,7 @@ TEST(ArmFillFractionTest, GrappleCooldownAtAQuarterOfItsOwnFireCooldownIsThreeQu
     EXPECT_NEAR(armFillFraction(state), 0.75f, 1e-6f);
 }
 
-// -- weaponRowFill / weaponRowMagazineText (PLAN-impaler) ---------------------
+// -- weaponRowFill / weaponRowMagazineText ---------------------
 
 TEST(WeaponRowFillTest, MagazineWeaponReloadingAtHalfIsOneHalf) {
     PlayerState state;
@@ -480,8 +479,8 @@ TEST(WeaponRowFillTest, MagazineWeaponMidBurstWithNoReloadRunningIsStillOne) {
     EXPECT_NEAR(weaponRowFill(state, slot), 1.0f, 1e-6f);
 }
 
-// PLAN-night4-weapon-pips-pistol-magazine: the pistol gained a magazine, so k_chaingun_s (still a
-// plain cooldown weapon) is the non-magazine exemplar here instead.
+// The pistol has a magazine, so k_chaingun_s (a plain cooldown weapon) is the non-magazine
+// exemplar here.
 TEST(WeaponRowFillTest, NonMagazineWeaponReadsTheOrdinaryCooldownFraction) {
     PlayerState state;
     std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
@@ -499,8 +498,8 @@ TEST(WeaponRowFillTest, NonMagazineWeaponAtZeroCooldownIsOne) {
     EXPECT_NEAR(weaponRowFill(state, slot), 1.0f, 1e-6f);
 }
 
-// PLAN-weapon-readiness: the current chaingun's spin is not part of its bar (it is the grey
-// not-ready overlay); the bar reads the cooldown rule whatever the spin.
+// The current chaingun's spin is not part of its bar (it is the grey not-ready overlay); the bar
+// reads the cooldown rule whatever the spin.
 
 TEST(WeaponRowFillTest, CurrentChaingunHalfSpunReadsItsCooldownFill) {
     PlayerState state;
@@ -563,7 +562,7 @@ TEST(WeaponRowFillTest, ChaingunMidSpinWithNoCooldownIsOne) {
     EXPECT_FLOAT_EQ(weaponRowFill(state, slot), 1.0f);
 }
 
-// -- weaponRowReadiness (PLAN-weapon-readiness) --------------------------------
+// -- weaponRowReadiness --------------------------------
 
 constexpr std::uint8_t k_readiness_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
 constexpr TickPoint k_readiness_t0 = tickFromNanos(1'000'000'000);
@@ -622,7 +621,7 @@ TEST(WeaponRowReadinessTest, AnOrdinaryDrawMidSwitchHasNoOverlay) {
     EXPECT_FALSE(weaponRowReadiness(state, k_readiness_slot).has_value());
 }
 
-// -- armRowReadiness (PLAN-weapon-readiness) -----------------------------------
+// -- armRowReadiness -----------------------------------
 
 PlayerState armSlotRailgun(bool current) {
     PlayerState state;
@@ -702,8 +701,8 @@ TEST(WeaponRowMagazineTextTest, MagazineWeaponReadsRoundsOverMagazine) {
               "2/" + std::to_string(magazineRounds(weapon::WeaponType::k_impaler_m)));
 }
 
-// PLAN-night4-weapon-pips-pistol-magazine: the pistol gained a magazine, so k_chaingun_s (still a
-// plain cooldown weapon) is the non-magazine exemplar here instead.
+// The pistol has a magazine, so k_chaingun_s (a plain cooldown weapon) is the non-magazine
+// exemplar here.
 TEST(WeaponRowMagazineTextTest, NonMagazineWeaponIsEmpty) {
     PlayerState state;
     std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);

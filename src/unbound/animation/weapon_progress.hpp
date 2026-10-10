@@ -13,7 +13,7 @@
 #include "unbound/game/loadout.hpp"
 
 // How far the slot swap and the melee swing have run, for the drawn weapon and the posed arms
-// (PLAN-held-weapon-poses split them out of weapon_motion.hpp so the arm pose reads them without
+// (split out of weapon_motion.hpp so the arm pose reads them without
 // the weapon motion). Pure, a function of state (plus a caller-supplied time) alone.
 namespace unbound {
 
@@ -41,9 +41,9 @@ namespace unbound {
 ///   `state.slots.switched_at` is empty; otherwise `clamp((now - switched_at) / d, 0, 1)` with `d =
 ///   k_robot_arm_draw_duration` when `carrierClass(state.suit_type, state.loadout.weapons,
 ///   slots.previous)` is `k_arm` or `k_large` (a robot-carried gun's stow is its 400 ms ready
-///   played backwards, PLAN-arm-weapon-ready R6), else `d =
-///   suit::describe(state.suit_type).slot_switch_duration` (developer playtest 2026-10-01:
-///   "stowing the actual weapon is played with normal speed"). Presentation only.
+///   played backwards), else `d =
+///   suit::describe(state.suit_type).slot_switch_duration` (stowing the actual weapon is played
+///   with normal speed). Presentation only.
 /// \detail Equals `slotSwitchProgress` whenever both slots' durations agree (in particular a
 ///   direct switch between the heavy's large slot and the arm slot, which run in lockstep); ahead
 ///   of it for a hand-held put-away during a draw to a robot-carried slot, behind it for a switch
@@ -79,7 +79,7 @@ namespace unbound {
     return std::clamp(progress, 0.0, 1.0);
 }
 
-/// \brief Which placeholder reload animation plays (PLAN-reload-and-flag-reach): the pistol's
+/// \brief Which placeholder reload animation plays: the pistol's
 ///   magazine change or the shotgun's break after every shot.
 enum class ReloadKind : std::uint8_t { k_pistol_magazine, k_shotgun_break };
 

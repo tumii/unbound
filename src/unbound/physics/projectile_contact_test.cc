@@ -1,4 +1,4 @@
-// PLAN-weapon-behavior-everywhere: contactRule, the per-motion rules of stepProjectile, sticky
+// contactRule, the per-motion rules of stepProjectile, sticky
 // attach in resolveProjectileCollisions, carryAttachedProjectiles and isProjectileExpired, each
 // against its header contract. Every fuse boundary is read from the weapon's own weapon::Fuse row
 // (or weapon::describe), never written as a literal.
@@ -681,7 +681,7 @@ TEST(ImpalerExSmokeTest, RoundRidesTheWalkingTargetAndExplodesOnceAFuseLaterAtIt
     (void)max_step_mm;
 }
 
-// The plan's kill path: the target, on 1 armor, is killed by a second shot while the first round
+// The kill path: the target, on 1 armor, is killed by a second shot while the first round
 // rides on it. stepWorld: killed in T by a projectile -> carried in T, pruned at the end of T;
 // in T+1 held and then detached at T's position; flies from T+2.
 TEST(ImpalerExSmokeTest, RoundFallsFreeWhenItsTargetDiesAndStillExplodesOneFuseAfterAttaching) {
@@ -911,8 +911,6 @@ TEST(StickyCrossingTest, StickyGrenadeCrossingAnAgentIntoAWallAttachesToTheAgent
     expectCrossingRoundAttaches(WeaponType::k_grenade_sticky_explosive);
 }
 
-// --- review round 1 additions ---
-
 TEST(ContactRuleTest, LooseRoundWithARunningCountdownIsNeverHardFuseDue) {
     WeaponType const w = WeaponType::k_grenade_sticky_explosive;
     std::int64_t const hard = nanos(fuseOf(w).hard_fuse);
@@ -1002,7 +1000,7 @@ TEST(ExplosionNonFreeRoundsTest, BlastDoesNotPushALooseRoundWithARunningCountdow
     EXPECT_QUANTITY_EQ(loose.velocity.z, rounds[0].velocity.z);
 }
 
-// --- PLAN-flag-as-projectile: the k_landing flag round (k_flag_throw) ---
+// --- the k_landing flag round (k_flag_throw) ---
 
 namespace {
 
@@ -1136,8 +1134,8 @@ TEST(ResolveProjectileCollisionsBehaviorTest, BulletCrossingAFreeFlagRoundPushes
     EXPECT_EQ(rounds[0].motion, ProjectileMotion::k_free);
 }
 
-// AC4: a blast pushes a free flag round by applyExplosionForce's documented linear falloff (at the
-// nearest point of its hit volume, PLAN-flag-blast-push) over
+// A blast pushes a free flag round by applyExplosionForce's documented linear falloff (at the
+// nearest point of its hit volume) over
 // the k_flag body mass, scaled by k_flag_impulse_scale and not capped -- even a push of tens of
 // m/s.
 TEST(ExplosionNonFreeRoundsTest, BlastPushesAFlyingFlagRoundScaledUncapped) {
@@ -1183,7 +1181,7 @@ TEST(ResolveProjectileCollisionsBehaviorTest, BulletCrossingARestingFlagRoundLea
     EXPECT_FALSE(rounds[0].should_despawn);
 }
 
-// --- PLAN-mortar-arming: Fuse::arm_delay, ContactRule::armed, the unarmed agent bounce ---
+// --- Fuse::arm_delay, ContactRule::armed, the unarmed agent bounce ---
 // Every boundary is read from the mortar's own weapon::Fuse row.
 
 TEST(ContactRuleTest, MortarIsUnarmedBeforeItsArmDelayAndBouncesWithoutProximityOrHardFuse) {
@@ -1244,7 +1242,7 @@ TEST(ContactRuleTest, WeaponsWithoutAnArmDelayAreArmedAtLaunch) {
         << "no Fuse: armed";
 }
 
-// Test contract (a): an unarmed shell touching an agent damages it, bounces off and flies on.
+// An unarmed shell touching an agent damages it, bounces off and flies on.
 TEST(ResolveProjectileCollisionsBehaviorTest, UnarmedMortarHitsAnAgentThenBouncesOffWithoutABlast) {
     PlayerState const before = standingAgent(2);
     std::vector<PlayerState> agents = {before};
@@ -1269,7 +1267,7 @@ TEST(ResolveProjectileCollisionsBehaviorTest, UnarmedMortarHitsAnAgentThenBounce
     EXPECT_GT(p.position.x, before.body.position.x) << "pushed out on the side it came from";
 }
 
-// --- PLAN-unify-force-damage: bouncing contacts and zero-impulse penetrating hits ---------------
+// --- bouncing contacts and zero-impulse penetrating hits ---------------
 
 namespace {
 
@@ -1345,7 +1343,7 @@ TEST(ResolveProjectileCollisionsBehaviorTest,
     }
 }
 
-// Test contract (b): the same contact once armed (inside the bounce window) is a blast.
+// The same contact once armed (inside the bounce window) is a blast.
 TEST(ResolveProjectileCollisionsBehaviorTest, ArmedMortarInsideItsWindowExplodesOnAnAgent) {
     WeaponType const w = WeaponType::k_mortar;
     TickPoint const now = at(nanos(fuseOf(w).arm_delay));
@@ -1360,7 +1358,7 @@ TEST(ResolveProjectileCollisionsBehaviorTest, ArmedMortarInsideItsWindowExplodes
     EXPECT_TRUE(rounds[0].should_despawn);
 }
 
-// Test contract (c) and AC1: a surface contact bounces the shell until its bounce window ends,
+// A surface contact bounces the shell until its bounce window ends,
 // armed or not, and despawns (blasts) it from then on.
 TEST(StepProjectileBehaviorTest, MortarBouncesOffTheFloorUntilItsWindowThenDespawns) {
     GameMap const map = flatFloor();
@@ -1375,8 +1373,8 @@ TEST(StepProjectileBehaviorTest, MortarBouncesOffTheFloorUntilItsWindowThenDespa
     EXPECT_TRUE(stepProjectile(fallingOntoFloor(w), map, at(window)).should_despawn);
 }
 
-// AC4: the mortar row's restitution is 0.75x the value it replaced (projectile.hpp's MortarShell
-// states the earlier value, 0.2); the entity class and the table agree.
+// The mortar row's restitution is 0.75x 0.2 (projectile.hpp's MortarShell); the entity class
+// and the table agree.
 TEST(MortarShellTest, RestitutionIsThreeQuartersOfTheEarlierValueInBothPlaces) {
     constexpr double k_earlier_restitution = 0.2;
     double const table = weapon::describe(weapon::ProjectileType::k_mortar_shell).restitution;

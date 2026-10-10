@@ -17,16 +17,14 @@ namespace unbound {
 inline namespace game {
 
 /// \brief Time the suit's arm (weapon.hpp's ArmThrow) needs to spin up before a throw can
-///   launch -- see physics_world.hpp's stepArm. Backlog: "needs spinup of .5s".
+///   launch.
 inline constexpr NanosecondI64 k_arm_spinup_ns = 500'000'000 * ns;  // 0.5s
 
 /// \brief Time to refill one missing grenade in the pouch, sequential -- see step()'s own
-///   per-tick refill rule (physics_world.cpp): n missing grenades take n * this. Draft
-///   (PLAN-weapons-balance).
+///   per-tick refill rule (physics_world.cpp): n missing grenades take n * this.
 inline constexpr NanosecondI64 k_grenade_reload_ns = 10'000'000'000 * ns;  // 10s
 
-/// \brief Refill time of one railgun pouch shot (`ArmItem::k_weapon`) -- draft "a shot takes 30s
-///   to regenerate".
+/// \brief Refill time of one railgun pouch shot (`ArmItem::k_weapon`).
 inline constexpr NanosecondI64 k_railgun_reload_ns = 30'000'000'000 * ns;  // 30s
 
 /// \brief Throw swing (windup pose -> release) and return (release -> idle) durations after a
@@ -73,11 +71,11 @@ static_assert(extension<weapon::Marker>(weapon::WeaponType::k_marker)->pouch_rel
 }
 
 /// \brief How many of `item` a `suit` carries when full: `suit::describe(suit).grenades` for
-///   `k_grenade` (3/4/5), `k_weapon` and `k_grapple` (draft: railgun/grapple carry "3/4/5" shots,
+///   `k_grenade` (3/4/5), `k_weapon` and `k_grapple` (railgun/grapple carry 3/4/5 shots,
 ///   the same pouch-sized ladder as grenades); for a placed turret (`k_protector_turret`,
 ///   `k_marker_turret`) `suit::describe(suit).grenades / grenade_slots_per_unit` of its extension
 ///   (`weapon::Protector`, `weapon::Marker`), rounded down (marker 1/2/2, protector 0/0/1 for
-///   light/medium/heavy; developer 2026-09-28: deployables cost grenade slots per unit); 1 for
+///   light/medium/heavy; deployables cost grenade slots per unit); 1 for
 ///   `k_flag` (a carrier holds exactly one flag).
 /// \pre `suit` is a valid suit (`suit < suit::SuitType::k_count`, see suit::describe).
 [[nodiscard]] constexpr std::uint8_t armCapacity(suit::SuitType suit, ArmItem item) {
@@ -127,11 +125,10 @@ static_assert(extension<weapon::Marker>(weapon::WeaponType::k_marker)->pouch_rel
 }
 
 /// \brief Spin-up before the arm launches `item`: `k_arm_spinup_ns` (0.5s) for a grenade, the
-///   protector, the marker, the flag (CSV "throw the flag like a grenade") and the grapple
-///   (developer playtest 2026-10-01: the grapple deploys over 0.5 s; a shorter tap launches when
-///   the charge reaches it, stepArm); 0 for `k_weapon` (fires through the hand-weapon path, not
-///   `stepArm`, so this value is unread for it; its deploy is the arm slot's draw,
-///   `k_robot_arm_draw_duration`). Pure, constexpr.
+///   protector, the marker, the flag and the grapple
+///   (the grapple deploys over 0.5 s; a shorter tap launches when the charge reaches it); 0 for
+///   `k_weapon` (fires through the hand-weapon path, not `stepArm`, so this value is unread for it;
+///   its deploy is the arm slot's draw, `k_robot_arm_draw_duration`). Pure, constexpr.
 [[nodiscard]] constexpr NanosecondI64 armSpinupNs(ArmItem item) {
     switch (item) {
         case ArmItem::k_grenade:
@@ -150,7 +147,7 @@ static_assert(extension<weapon::Marker>(weapon::WeaponType::k_marker)->pouch_rel
 /// throwable).cooldown`
 ///   for a grenade, the protector or the marker,
 ///   `weapon::describe(weapon::WeaponType::k_flag_throw).cooldown` for the flag,
-///   `weapon::describe(weapon::WeaponType::k_grapple).cooldown` (1.5s, draft "as railgun") for the
+///   `weapon::describe(weapon::WeaponType::k_grapple).cooldown` (1.5s) for the
 ///   grapple, 0 for `k_weapon` (the arm weapon reloads through
 ///   `PlayerState::slots.cooldown_remaining[k_arm]` like any other weapon slot, not this value --
 ///   unread for it, documented rather than left undefined).
@@ -208,8 +205,8 @@ static_assert(extension<weapon::Marker>(weapon::WeaponType::k_marker)->pouch_rel
 
 /// \brief True when `item == k_grenade` and `arm_weapon`'s behavior is `k_hover` (a mine that
 ///   settles mid-air/on contact) or `k_placed` (a ground mine, placed directly) -- either way the
-///   pouch's items become `DeployableKind::k_mine` deployables that outlive their own throw
-///   (2026-09-07 developer finding), unlike every other throwable. False for every other `item`,
+///   pouch's items become `DeployableKind::k_mine` deployables that outlive their own throw,
+///   unlike every other throwable. False for every other `item`,
 ///   `k_flag` included.
 [[nodiscard]] constexpr bool armCarriesMines(ArmItem item, weapon::WeaponType arm_weapon) {
     return item == ArmItem::k_grenade &&
@@ -218,6 +215,7 @@ static_assert(extension<weapon::Marker>(weapon::WeaponType::k_marker)->pouch_rel
 }
 
 /// \brief An arm pouch: how many items are ready and the running refill's remaining time.
+/// \todo ISSUE 26-09-29-14 Pouch Doxygen, test gaps and ArmPouch placement
 struct ArmPouch {
     std::uint8_t items_ready = 0;
     NanosecondI64 refill_remaining = 0 * ns;
@@ -238,6 +236,7 @@ struct ArmPouch {
 ///   with a longer reload) still has to finish first. `r <= 0` (an item without reload) gives
 ///   `{cap, 0}`. Pure, integer arithmetic on ns.
 /// \pre `dead_for >= 0`; `suit` valid.
+/// \todo ISSUE 26-09-29-06 carriedArmPouch Doxygen overstates the refill rule of step()
 [[nodiscard]] constexpr ArmPouch carriedArmPouch(ArmPouch last, NanosecondI64 dead_for,
                                                  suit::SuitType suit, ArmItem new_item) {
     std::uint8_t const cap = armCapacity(suit, new_item);

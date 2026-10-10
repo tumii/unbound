@@ -36,12 +36,12 @@
 #include "unbound/modelling/suit/muscle.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
-// PLAN-suit-mesh-pipeline smoke: every suit's generated meshes, placed by the posed parts' frames
+// Every suit's generated meshes, placed by the posed parts' frames
 // of an agent stepped through stepWorld (running, jetting, skiing, looking up and down), stay
 // within the armour's reach (armorReach) of the posed primitives, the shin's and the forearm's
-// capsule extended past their near joint by armorOvershoot (PLAN-plate-redesign-first-pass,
-// PLAN-plate-redesign-second-pass); the anatomy base of a `hasAnatomy` kind is held to the posed
-// drawn part instead, within one surface-nets cell (PLAN-anatomy-mesh P2). Lives outside //src so
+// capsule extended past their near joint by armorOvershoot ); the anatomy base of a `hasAnatomy`
+// kind is held to the posed
+// drawn part instead, within one surface-nets cell. Lives outside //src so
 // no render target depends on the simulation kernel.
 namespace unbound {
 namespace {
@@ -98,11 +98,10 @@ double outside(PlayerState const& state, BodyPartPose const& p, Vec3<double> con
                                        p.end_radius.numerical_value_in(mm));
 }
 
-// The kinds whose mesh still keeps buildSuitMeshes' envelope clause on the PLAN-mannequin-skeleton
-// core layer; the others are measured, not promised (D2; the slim pack: PLAN-thruster-orbs,
-// restored in step 4) and their worst excess is logged.
+// The kinds whose mesh still keeps buildSuitMeshes' envelope clause on the mannequin
+// core layer; the others are measured, not promised, and their worst excess is logged.
 // Whether armour vertex `v` of part `i` lies inside the integrated pack (the light harness's
-// buried ends, PLAN-compact-pods A8: inside the chest envelope or inside the pack).
+// buried ends: inside the chest envelope or inside the pack).
 bool insideIntegratedPack(suit::SuitType suit, std::size_t i, render3d::EntityVertex const& v) {
     BodyPart const& part = suitCoreBody(suit)[i];
     FrameOffsetMm const joint =
@@ -115,8 +114,8 @@ bool insideIntegratedPack(suit::SuitType suit, std::size_t i, render3d::EntityVe
                v.position[1] + static_cast<double>(joint.up.numerical_value_in(mm))) <= 0.5;
 }
 
-// How far a base vertex `v` of part `i` (kind `kind`) lies off its documented solid (PLAN-compact-
-// pods): the chest base off `chestBaseOutsideMm`'s surface; a shin base vertex off the drawn shin
+// How far a base vertex `v` of part `i` (kind `kind`) lies off its documented solid: the chest base
+// off `chestBaseOutsideMm`'s surface; a shin base vertex off the drawn shin
 // or its side's ankle mounts, whichever is nearer; every other anatomy base off the drawn part
 // (`drawn`, its posed value).
 double baseValue(suit::SuitType suit, std::size_t i, BodyPartKind kind,
@@ -250,7 +249,7 @@ TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWh
     }
 }
 
-// PLAN-body-proportions smoke: a standing medium and heavy agent stepped through stepWorld for one
+// A standing medium and heavy agent stepped through stepWorld for one
 // second; the body-mode (buildMannequinMeshes) and mesh-mode (buildSuitMeshes base) torso meshes
 // are non-empty, and the telescoped abdomen is drawn: placed by the posed abdomen's frame and read
 // in the posed chest's frame, its highest vertex reaches the abdomen's top face,

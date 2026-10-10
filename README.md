@@ -14,14 +14,14 @@ This README is a hub. The living documentation is under [`docs/`](docs/):
   its public headers, and the allowed dependency direction. Read this first.
 - **[docs/TARGET.md](docs/TARGET.md)** — the target picture (end state). The
   north star; changed only with explicit confirmation.
-- **[docs/STATUS.md](docs/STATUS.md)** — the status quo: what exists and how to
-  build/run it.
-- **[docs/ISSUES.md](docs/ISSUES.md)** — open known issues and smaller TODOs.
+- **[docs/STATUS.md](docs/STATUS.md)** — the cold-start handover: what each
+  feature does, where it lives, the invariants that bite. Current state only.
+- **[docs/issues/](docs/issues/)** — one file per open issue or TODO.
 - **[docs/GUIDELINES.md](docs/GUIDELINES.md)** — coding guidelines.
 - **[docs/KEYS.md](docs/KEYS.md)** — every key the game reads, and whether it
   is rebindable.
-- **[docs/PLAYTEST.md](docs/PLAYTEST.md)** — the standing checklist of what a
-  human still has to confirm, with exact steps.
+- **[docs/PLAYTEST.md](docs/PLAYTEST.md)** — the checklist of what a
+  human still has to confirm, by step ID, with exact steps.
 - **[docs/ORCHESTRATION.md](docs/ORCHESTRATION.md)** — how the agent loop
   (planner, orchestrator, coder, tester, reviewer) is run, and who owns which
   file.
@@ -29,7 +29,7 @@ This README is a hub. The living documentation is under [`docs/`](docs/):
 Rough feature drafts live in `docs/backlog/` (human-owned); refined,
 implementable plans in `docs/plans/PLAN-*.md` (shape: `PLAN-TEMPLATE.md`).
 
-Design write-ups (game-design source of truth) live in [`csvs/`](csvs/).
+Design write-ups (game-design source of truth) and accepted deviations from them live in [`guidance/`](guidance/).
 
 ## Quick start
 

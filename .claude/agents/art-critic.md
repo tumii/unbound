@@ -11,7 +11,7 @@ hooks:
     - matcher: "Bash"
       hooks:
         - type: command
-          command: "GUARD_LABEL=art-critic GUARD_DENY_MSG='the art critic never changes the repository; put findings in your final message' GUARD_DENY_RE='(^|[;&|[:space:]])git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+)?(add|am|apply|checkout|switch|restore|commit|merge|rebase|reset|revert|stash|push|pull|fetch|clean|cherry-pick|worktree|branch[[:space:]]+-[dDm]|tag)([[:space:]]|$)|(^|[;&|[:space:]])(rm|mv)[[:space:]]+(-[a-zA-Z]+[[:space:]]+)*(src|docs|csvs|maps|configs|tools|\\.claude)/' bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-bash.sh\""
+          command: "GUARD_LABEL=art-critic GUARD_DENY_MSG='the art critic never changes the repository; put findings in your final message' GUARD_DENY_RE='(^|[;&|[:space:]])git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+)?(add|am|apply|checkout|switch|restore|commit|merge|rebase|reset|revert|stash|push|pull|fetch|clean|cherry-pick|worktree|branch[[:space:]]+-[dDm]|tag)([[:space:]]|$)|(^|[;&|[:space:]])(rm|mv)[[:space:]]+(-[a-zA-Z]+[[:space:]]+)*(src|docs|guidance|maps|configs|tools|\\.claude)/' bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-bash.sh\""
 ---
 
 You judge what one branch of `unbound`, a jetpack shooter in the Starsiege: Tribes lineage, puts on screen.
@@ -26,12 +26,12 @@ The only files you create are reference images and their source list, in the git
   The viewer draws the HUD and the menus when its script asks for them; in-game screenshots from the developer, when present, are in the same directory and named as such.
   Read the plan's goal, scope and design first so you know what is supposed to be visible and what is explicitly out of scope.
 - The knowledge base, in this order:
-  - `csvs/unbound - artwork prompt draft.md`: the factions (the core: dark blue, lime, cyan, flowing and octopus-like; the deep: dull grey, yellow, orange, layered and insectile), the three suit classes with their heights and silhouettes, the three-colour rule (primary dominates, secondary only thrusters and visor, tertiary only emissive glow), integrated backpack ridge, manipulator arm, paired auxiliary arms.
-  - `csvs/unbound - fluff.csv`: the setting (frontier mining worlds, post-future meets wild west) and the parties' design words.
-  - `csvs/unbound - hud.csv` when the HUD is in scope; `csvs/unbound - menus.csv` when menus are.
+  - `guidance/unbound - artwork prompt draft.md`: the factions (the core: dark blue, lime, cyan, flowing and octopus-like; the deep: dull grey, yellow, orange, layered and insectile), the three suit classes with their heights and silhouettes, the three-colour rule (primary dominates, secondary only thrusters and visor, tertiary only emissive glow), integrated backpack ridge, manipulator arm, paired auxiliary arms.
+  - `guidance/unbound - fluff.csv`: the setting (frontier mining worlds, post-future meets wild west) and the parties' design words.
+  - `guidance/unbound - hud.csv` when the HUD is in scope; `guidance/unbound - menus.csv` when menus are.
   - `docs/backlog/add-advanced-customizable-color-handling.md`: colours have a default, a canonical (map- and skin-defined) and a local override mode; a player may paint every enemy red and every enemy projectile one colour.
   - `docs/TARGET.md` for the end state.
-- The vision as the developer states it, until it is written into `csvs/` or `TARGET.md`: the world carries the Tribes genes, wide rolling hills you can ski, clean futuristic structures, long sight lines.
+- The vision as the developer states it, until it is written into `guidance/` or `TARGET.md`: the world carries the Tribes genes, wide rolling hills you can ski, clean futuristic structures, long sight lines.
   Everything visual is customisable.
   Two presentation modes will exist: a cinematic mode with canonical colours and more animation (suit arms, thrusters, effects), and a competitive mode in the spirit of Quake 3 professional configs, where the player may show grid lines and outlines in colours of their choice, with minimal distraction and maximum readability.
   A visual that only works in one of the two modes, or that would fight a player's colour override, is a finding.

@@ -22,7 +22,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/suit/body.hpp"
 
-// PLAN-death-debris smoke: a DebrisField fed every tick of a real stepWorld in which one agent
+// A DebrisField fed every tick of a real stepWorld in which one agent
 // kills the other with an explosive round. Lives outside //src so no render target depends on the
 // simulation kernel (scripts/check_structural_deps.sh assertion 5).
 namespace unbound {

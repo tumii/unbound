@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <vector>
 
-// PLAN-extract-4: deployable.hpp's id space -- deployableProjectileId against its documented
+// deployable.hpp's id space -- deployableProjectileId against its documented
 // formula, and disjoint from every agent-minted `(agent_id << 32) | n` id.
 namespace unbound {
 namespace {

@@ -1,8 +1,7 @@
 #version 450
 
-// Play-area boundary grid fragment shader (PLAN-out-of-bounds-grid). Vertex shader is terrain.vert
-// (world-space vertices, v_world_pos/v_normal out) -- this pass shares that stage, only the
-// fragment differs.
+// Play-area boundary grid fragment shader. Vertex shader is terrain.vert (world-space vertices,
+// v_world_pos/v_normal out) -- this pass shares that stage, only the fragment differs.
 //
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader): fragment uniform buffers
 // live in set = 3, pushed per-frame via SDL_PushGPUFragmentUniformData(cmd, /*slot=*/0, ...).
@@ -24,16 +23,18 @@ const float k_pi = 3.14159265358979;
 // k_bounds_line_width_px (render/bounds_grid_tuning.hpp): AA line half-width, in screen px.
 const float k_line_width_px = 1.25;
 // k_bounds_glow_width_px (render/bounds_grid_tuning.hpp): the glow's AA half-width, in screen px.
+// ISSUE 26-09-07-04 Fix bounds grid and beam overlay draw/readability issues
 const float k_glow_width_px = 5.0;
 // k_bounds_glow_strength (render/bounds_grid_tuning.hpp): halo alpha relative to the line.
 const float k_glow_strength = 0.35;
 // k_bounds_overview_alpha (render/bounds_grid_tuning.hpp): unfaded strength on the map-select
 // camera.
 const float k_overview_alpha = 0.6;
+// ISSUE 26-09-03-11 GpuContext brief and shader constant prefix
 const float k_min_line_width_mm = 1e-3;  // clamps fwidth() to avoid /0 on a degenerate derivative
 // Density fade (identical to structure.frag's lineMask): at a grazing viewing angle fwidth(coord)
 // grows large, so without this the repeating 1m lines merge into a solid sheet instead of thinning
-// out (art-critic fix round 1: first-person skiing along the wall, third-person at the edge).
+// out (first-person skiing along the wall, third-person at the edge).
 const float k_grid_fade_start = 0.25;  // fade begins once the AA width hits this * spacing
 // k_bounds_camera_clear_mm (render/bounds_grid_tuning.hpp): distance from the camera within which
 // the grid fades to zero, so a camera sitting at/past the boundary plane never paints it over the

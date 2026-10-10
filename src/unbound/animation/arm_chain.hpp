@@ -34,7 +34,7 @@ inline constexpr MilliMeterF64 k_arm_chain_target_tolerance_mm = 0.5 * mm;
 inline constexpr std::size_t k_chain_max_segments = 5;
 
 /// \brief `solveChain`'s pass cap (one pass is a backward and a forward FABRIK sweep). Sized by a
-///   throwaway probe (2026-09-28, 800 000 random chains of 1..5 segments with random hints): 64
+///   throwaway probe (800 000 random chains of 1..5 segments with random hints): 64
 ///   passes left the effector up to 54 mm off targets inside the documented class, 1024 passes
 ///   with the two-bone finish left none; a converged solve stops after a few passes.
 inline constexpr int k_chain_max_iterations = 1024;
@@ -81,7 +81,7 @@ struct TwoBonePosture {
 };
 
 /// \brief How close to full reach (`first + second`) a `solveTwoBone` target counts as at full
-///   reach. Engineering (PLAN-human-proportions): a target a caller clamped onto the reach sphere
+///   reach. Engineering: a target a caller clamped onto the reach sphere
 ///   lands within rounding (about 1e-13 mm) of it on either side; without the band the elbow's
 ///   offset from the shoulder line would be the square root of that rounding noise.
 inline constexpr MilliMeterF64 k_two_bone_full_reach_tolerance_mm = 1e-6 * mm;
@@ -105,6 +105,7 @@ inline constexpr MilliMeterF64 k_two_bone_full_reach_tolerance_mm = 1e-6 * mm;
 ///   orthogonal to `target - root`, `dot(joint - root, n) >= 0`. If `bend_hint` is parallel to
 ///   `target - root`, any unit vector orthogonal to it is used (deterministic: the cross product
 ///   with world +z, or with world +x if that is shorter than 1e-9). Pure, deterministic.
+/// \todo ISSUE 26-09-30-14 Skeleton/solveTwoBone robustness, untested branches, nits
 [[nodiscard]] TwoBonePosture solveTwoBone(Vec3<Length> const& root, Vec3<Length> const& target,
                                           Length first, Length second,
                                           Vec3<double> const& bend_hint);

@@ -22,7 +22,7 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "unbound/common/suit/suits.hpp"
 
-// PLAN-ski-and-attach-remodel's smoke test: a light skis down a ramp off its lip beside a plumb
+// Smoke test: a light skis down a ramp off its lip beside a plumb
 // wall, presses the side key toward the wall through KeyMapper in k_side mode (its EgoContext
 // built by egoContextFrom with skiLockFaceNear, as the app does), holds the lock for 2 s and
 // jumps, all through stepWorld.

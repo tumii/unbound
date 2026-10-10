@@ -12,7 +12,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
 
-// PLAN-jetpack-blast Phase A's step()-level contract: the thrust-vectoring branch's thrust is
+// The step()-level contract: the thrust-vectoring branch's thrust is
 // scaled by jetGroundEffectGain(debug.jet_clearance_mm); hover, the energy drain and every other
 // branch are unaffected; a dash stamps PlayerState::body.last_dash_at.
 namespace unbound {
@@ -53,7 +53,7 @@ double magnitude(Vec3d const& v) { return std::sqrt(dot(v, v)); }
 
 }  // namespace
 
-// --- jetGroundEffectGain: pure function, per the plan's Test contract. ---
+// --- jetGroundEffectGain: pure function. ---
 
 TEST(JetGroundEffectGainTest, ContactGivesExactlyDoubleGain) {
     EXPECT_DOUBLE_EQ(jetGroundEffectGain(0.0), 2.0);
@@ -104,9 +104,9 @@ TEST(JetGroundEffectStepTest, GroundedThrustVectoringDoublesThrustAndReportsZero
     EXPECT_NEAR(magnitude(next_step.debug.thrust_accel), 2.0 * pre_plan_mag, pre_plan_mag * 1e-6);
 }
 
-// Regression guard (docs/ISSUES.md "Scene viewer: jet input never moves the agent"): free heading
-// (as tools/scene_viewer always runs), forward-only used to hit the hover branch's old guard
-// (blind to dir_f) -- energy drained but no horizontal thrust ever applied. step()'s dispatch now
+// Regression guard: free heading
+// (as tools/scene_viewer always runs), forward-only must not hit the hover branch's guard
+// (blind to dir_f), which drains energy but applies no horizontal thrust. step()'s dispatch
 // hovers only when the EFFECTIVE walk_direction is zero, so forward-only here reaches
 // thrust-vectoring instead.
 TEST(JetGroundEffectStepTest, ForwardOnlyJetReachesThrustVectoringNotHover) {
@@ -189,7 +189,7 @@ TEST(JetGroundEffectStepTest, FiveMetresClearanceIsBeyondCastRangeAndGetsExactly
     EXPECT_NEAR(magnitude(next_step.debug.thrust_accel), pre_plan_mag, pre_plan_mag * 1e-6);
 }
 
-// Regression guard for the plan's explicit exclusion ("Gain on hover ... hover cancels gravity
+// Regression guard for the hover exclusion ("Gain on hover ... hover cancels gravity
 // exactly; doubling it near ground would launch a hovering player"): jet-only input with no
 // direction held is the hover branch, not thrust vectoring, even close to the ground.
 TEST(JetGroundEffectStepTest, HoverNearGroundStillExactlyCancelsGravity) {
@@ -313,7 +313,7 @@ TEST(DashFlashActiveTest, EmptyStampIsInactive) {
     EXPECT_FALSE(dashFlashActive(state, k_step_now));
 }
 
-// --- Smoke: the plan's own end-to-end scenario, through stepWorld like the app does. ---
+// --- Smoke: the end-to-end scenario, through stepWorld like the app does. ---
 
 TEST(JetGroundEffectSmokeTest, GroundEffectLiftsAJettingAgentHigherThanTheSameJetOutOfRange) {
     GameMap const map = makeFlatGroundMap();

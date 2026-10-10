@@ -26,10 +26,9 @@ inline constexpr MilliMeterF64 k_melee_pivot_below_eye_mm = 400.0 * mm;
 ///   (`ArmGeometry::segment_radius`, //unbound/modelling:suit) -- stands proud of the segment
 ///   cylinders (both render backends draw every cylinder from joint centre to joint centre, so the
 ///   sphere covers the segment's start) without reading as much thicker than the arm itself.
-///   Developer's 2026-09-15 decision
-///   ("joints shall not be much thicker than the segments... the spheres are stand-ins, don't
-///   over-invest") dropped this from 1.75 (originally sized to clear the back-mounted weapon stack)
-///   into the 1.0-1.2 range.
+///   The joints are not much thicker than the segments (the spheres are stand-ins): the scale is
+///   in the 1.0-1.2 range.
+/// \todo ISSUE 26-09-07-07 Fix arm joint, cap and hand sphere art
 inline constexpr double k_arm_root_joint_radius_scale = 1.1;
 
 /// \brief The elbow joint's drawn sphere radius, as a multiple of the segment radius
@@ -42,9 +41,8 @@ inline constexpr double k_arm_elbow_joint_radius_scale = k_arm_root_joint_radius
 
 /// \brief How far a point on an arm segment may sit inside the suit's body (every `suitBody` part
 ///   except the backpack the arm is mounted on, grown by `segment_radius`) before `armPose` is
-///   considered to be clipping it. The developer's 2026-09-15 decision ("slight clipping ... is
-///   accepted") allowed 60 mm against the capsule, which over-approximated the suit. Against the
-///   body (PLAN-suit-body-model) no dip needs absorbing: for grenade, protector and flag, every
+///   considered to be clipping it. Slight clipping is accepted, but against the
+///   body no dip needs absorbing: for grenade, protector and flag, every
 ///   suit, phase and progress at the four cardinal aims, every segment point clears those parts by
 ///   at least `segment_radius`, so the tolerance is 0.
 inline constexpr MilliMeterF64 k_arm_body_clip_tolerance_mm = 0.0 * mm;

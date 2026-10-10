@@ -294,7 +294,7 @@ TEST(LookEyeOffsetTest, IsContinuousAndConstantBeyondTheCap) {
     }
 }
 
-// A5: the eye stays inside the hit capsule's radius at every look.
+// The eye stays inside the hit capsule's radius at every look.
 TEST(LookEyeOffsetTest, TheEyeStaysInsideTheCapsuleRadius) {
     for (suit::SuitType const suit : k_suits) {
         MilliMeterF64 const radius{suit::describe(suit).radius};
@@ -357,7 +357,7 @@ TEST(LookSteepStandoffTest, HandHeldMountsKeepTheRestUpAndNeverStandCloserDown) 
     }
 }
 
-// A9: at the vertical downward aim the hand-held firing point stands at least the clearance in
+// At the vertical downward aim the hand-held firing point stands at least the clearance in
 // front of the bent head and the bent chest, recomputed from the documented terms.
 TEST(LookSteepStandoffTest, AtAVerticalDownAimTheFiringPointClearsTheBentHeadAndChest) {
     LookPose const bent = lookPose(-k_cap);

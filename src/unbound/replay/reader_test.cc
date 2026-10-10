@@ -21,8 +21,8 @@
 #include "src/unbound/world/chat.hpp"
 #include "unbound/common/units.hpp"
 
-// reader.hpp: ReplayReader's world access across segments, its message indexes and the viewer rule
-// (PLAN-replay-playback "Reading"), over files built record by record.
+// reader.hpp: ReplayReader's world access across segments, its message indexes and the viewer rule,
+// over files built record by record.
 namespace unbound::replay {
 namespace {
 
@@ -324,7 +324,7 @@ TEST(ReplayReaderTest, AFileWithoutViewerRecordsHasNoViewer) {
     EXPECT_EQ(reader.viewerAt(at(timeOf(11))), std::nullopt);
 }
 
-// --- append (PLAN-live-spooling) ----------------------------------------------------------------
+// --- Append ----------------------------------------------------------------
 
 // threeSegments with an orphan delta first, then messages and viewers interleaved: every index
 // the reader keeps has entries on both sides of any split point.

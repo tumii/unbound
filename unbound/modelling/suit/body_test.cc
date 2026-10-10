@@ -379,7 +379,7 @@ TEST(BodyTest, LegSegmentsStartAndEndAtTheirJoints) {
 
 /// Odd spans included: the hand-made row with the chest joint raised 1 mm changes the parity of
 /// the chest's and the abdomen's spans. The abdomen and the pelvis reach their rounding into the
-/// block above (the telescoping torso, PLAN-body-proportions).
+/// block above (the telescoping torso).
 TEST(BodyTest, TorsoBlocksSpanTheirJointHeights) {
     BodyProportions odd = handMadeProportions();
     odd.chest_joint_up += 1 * mm;
@@ -556,7 +556,7 @@ TEST(SuitBodyTest, BackpackSitsBehindTheChest) {
     }
 }
 
-// --- PLAN-suit-pack-and-arms: the tapered backpack ---
+// --- The tapered backpack ---
 
 TEST(BodyTest, BackpackRearIsTheBackpacksRearFacePlane) {
     BodyProportions const p = handMadeProportions();
@@ -571,7 +571,7 @@ TEST(BodyTest, BackpackRearIsTheBackpacksRearFacePlane) {
     }
 }
 
-// PLAN-thruster-orbs Design §Pack: the slim rounded slab, identical in the core and drawn layers.
+// The slim rounded slab, identical in the core and drawn layers.
 TEST(BodyTest, TheBackpackIsTheRoundedSlabFromItsBottomUpToTheYokeTaperedToItsBottomHalfWidth) {
     std::vector<std::pair<std::string, BodyProportions>> rows = {
         {"hand-made", handMadeProportions()}};
@@ -681,7 +681,7 @@ TEST(BackpackHalfRightAtTest, IsConstantForAnUntaperedPack) {
     }
 }
 
-// --- PLAN-mannequin-skeleton: bodyLandmarks, inflatedPart, buildEyeOrbs ---
+// --- bodyLandmarks, inflatedPart, buildEyeOrbs ---
 
 TEST(BodyLandmarksTest, EveryFieldIsItsDocumentedExpression) {
     std::vector<BodyProportions> rows = {handMadeProportions()};
@@ -881,7 +881,7 @@ TEST(SuitEyeOrbsTest, IsBuildEyeOrbsOfTheRowsProportionsOnTheDrawnHelmet) {
     }
 }
 
-// PLAN-anatomy-mesh: the row's shape for every count class (2, the maximum, the suits' own) and
+// The row's shape for every count class (2, the maximum, the suits' own) and
 // both seat-inflation classes (0 and positive).
 std::vector<std::size_t> eyeCountClasses() {
     std::vector<std::size_t> counts = {2, k_eye_orb_max};
@@ -1032,7 +1032,7 @@ TEST(BodyTest, EveryJointSphereSitsOnItsBonesJoint) {
     }
 }
 
-// PLAN-joint-limits: the core elbow ball is the widest capsule end on the elbow plus 6 mm.
+// The core elbow ball is the widest capsule end on the elbow plus 6 mm.
 TEST(BodyTest, TheElbowBallIsTheWidestCapsuleEndPlus6Mm) {
     for (suit::SuitType const t : k_suit_types) {
         BodyProportions const& p = suitGeometry(t).body_proportions;

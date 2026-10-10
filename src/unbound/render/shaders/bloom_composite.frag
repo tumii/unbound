@@ -1,13 +1,11 @@
 #version 450
 
-// Bloom composite (PLAN-add-glow): writes clamp(scene + bloom * gain, 0, 1)
-// with alpha 1 into the output target (swapchain or screenshot texture).
-// The scene is read texel-exact at this pixel (gl_FragCoord, origin upper
-// left like texture row 0), so a pixel without bloom leaves the HDR scene
-// value unchanged apart from the clamp. The bloom is the half-resolution
-// level 0, sampled bilinearly at v_uv. gain = glow strength *
-// k_bloom_intensity / chain length; 0 (with a black bloom texture) when bloom
-// is off.
+// Bloom composite: writes clamp(scene + bloom * gain, 0, 1) with alpha 1 into the output target
+// (swapchain or screenshot texture). The scene is read texel-exact at this pixel (gl_FragCoord,
+// origin upper left like texture row 0), so a pixel without bloom leaves the HDR scene value
+// unchanged apart from the clamp. The bloom is the half-resolution level 0, sampled bilinearly at
+// v_uv. gain = glow strength * k_bloom_intensity / chain length; 0 (with a black bloom texture)
+// when bloom is off.
 //
 // SDL_GPU SPIR-V binding convention: fragment samplers in set = 2, fragment
 // uniforms in set = 3.

@@ -6,8 +6,8 @@
 
 #include "src/unbound/render/entity_vertex.hpp"
 
-// PLAN-suit-mesh-pipeline: the std140 fragment block and the vertex as the headers state them,
-// and the one-colour helper every non-mesh draw pushes.
+// The std140 fragment block and the vertex as the headers state them, and the one-colour helper
+// every non-mesh draw pushes.
 namespace unbound::render3d {
 namespace {
 
@@ -15,7 +15,7 @@ static_assert(sizeof(EntityFragUniforms) == 144);
 static_assert(offsetof(EntityFragUniforms, palette) == 0);
 static_assert(offsetof(EntityFragUniforms, glow) == 64);
 static_assert(offsetof(EntityFragUniforms, tone_glow) == 80);
-// std140: five vec4 after the vec4[4] palette (PLAN-suit-shading).
+// std140: five vec4 after the vec4[4] palette.
 static_assert(offsetof(EntityFragUniforms, light) == 96);
 static_assert(offsetof(EntityFragUniforms, tone_specular) == 112);
 static_assert(offsetof(EntityFragUniforms, view) == 128);

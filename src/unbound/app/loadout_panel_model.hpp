@@ -10,8 +10,7 @@
 
 // The loadout screen's right column, as plain text lines a renderer (app/loadout_screen.cpp's
 // ImGui window, or the browser panel's own JSON-driven DOM) draws verbatim -- pure, no ImGui,
-// every number read through physics/loadout_stats.hpp, never re-derived here. PLAN-loadout-
-// screen-v2, PLAN-loadout-weapon-cards.
+// every number read through unbound/game/loadout_stats.hpp, never re-derived here.
 namespace unbound::app {
 
 /// \brief Whether a stat line's delta is an improvement for the player.

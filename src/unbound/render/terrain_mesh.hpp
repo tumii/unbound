@@ -37,8 +37,7 @@
 //   -z axis at the x/y plane with x right, y "up" in the 2D sense). Each
 //   grid cell (the quad between four adjacent samples) becomes two
 //   triangles, split on Torque's least-deviation diagonal (world/
-//   terrain_square.hpp `terrainSquareSplit45`; docs/ISSUES.md "Tribes 2
-//   terrain is faceted") rather than a fixed corner -- vertices are true
+//   terrain_square.hpp `terrainSquareSplit45`) rather than a fixed corner -- vertices are true
 //   heightfield sample points, never a flat cell. The geometric face normal
 //   (cross product of the first two edges in index order) points the same
 //   way as the stored vertex normals for ordinary up-facing terrain, for

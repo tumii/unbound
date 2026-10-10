@@ -7,7 +7,7 @@
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/physics/state.hpp"
 
-// The no-clip check of a posed mannequin (PLAN-mannequin-skeleton): which non-adjacent parts of one
+// The no-clip check of a posed mannequin: which non-adjacent parts of one
 // suit share interior volume on a world lattice. Presentation only; no simulation code reads it.
 namespace unbound {
 
@@ -30,6 +30,7 @@ struct PartOverlap {
 ///   region of lattice points is skipped only when `bodyPartOutsideMm`'s lower-bound property
 ///   proves that no point of it lies inside one of the two parts, so the result is the same as
 ///   testing every lattice point.
+/// \todo ISSUE 26-10-05-05 Mannequin and compact-pod body test/doc nits
 [[nodiscard]] std::vector<PartOverlap> bodySelfOverlaps(PlayerState const& state,
                                                         SkeletonPose const& pose, BodyLayer layer,
                                                         double lattice_mm);

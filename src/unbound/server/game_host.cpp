@@ -141,7 +141,7 @@ void GameHost::spawnPromoted(std::uint64_t agent_id) {
     // respawnLocal, e.g. a fresh --host straight into duel) there is no
     // legitimate spot to replay -- inventing a suit/point here would spawn the
     // entrant outside its own funnel pick, exactly the invariant "joining
-    // always lands you in the funnel" (ISSUES.md) exists to guarantee. Leave
+    // always lands you in the funnel" exists to guarantee. Leave
     // it bodyless: its team is already real, so the moment it actually sends a
     // SpawnRequest, resetAgent's spectator gate is open and the ordinary path
     // spawns it.
@@ -478,6 +478,7 @@ void GameHost::onHello(PeerId peer) {
         // leaving it Helloing into silence. 0 = no limit.
         int const limit = m_server_info_base.max_players;
         if (limit > 0 && occupiedSlots() >= limit) {
+            // ISSUE 26-08-04-01 Join refusal (server full) is console-only
             m_link->sendTo(peer, encodeJoinRefused(JoinRefusalReason::k_server_full));
             m_link->disconnect(peer);
             return;
@@ -537,6 +538,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
     // while the cases below are still reading/writing it.
     std::optional<PeerId> stale_uid_twin;
     switch (type) {
+        // ISSUE 26-08-04-11 Join funnel: spawner id, spawn refusal and duel entry pick
         case MessageType::k_spawn_request: {
             SpawnRequestData request = decodeSpawnRequest(datagram);
             // A client-supplied loadout is untrusted: repair it (rather than discard it) whenever
@@ -564,7 +566,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                 m_server.map(), team, m_server.zoneOwners(), static_cast<double>(request.x_mm),
                 static_cast<double>(request.y_mm), reservationsExcept(joiner->agent_id),
                 m_reservation_mm, m_server.state().constraint.plane);
-            // This message IS the reservation announcement (PLAN-spawn-funnel): record it
+            // This message IS the reservation announcement: record it
             // regardless of reserve_only, and broadcast the updated set.
             joiner->spawn_marker = SpawnMarkerData{
                 static_cast<std::int64_t>(point.x_mm), static_cast<std::int64_t>(point.y_mm),
@@ -697,6 +699,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             // or a body not held until release, changes nothing.
             if (joiner->agent_id) (void)m_server.releaseSpawnHold(*joiner->agent_id);
             break;
+        // ISSUE 26-08-03-06 Chat rate limit and mute/backlog
         case MessageType::k_chat: {
             // A joiner's line (reliable). The SERVER decides the scope's
             // recipients and owns the sanitized text -- the client's own bytes
@@ -951,7 +954,7 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     }
     m_server.tick(timing_out, debug_out);
     ++m_ticks_since_start;
-    // Loadouts no longer ride snapshots (only the Welcome carries them): every change this tick
+    // Loadouts do not ride snapshots (only the Welcome carries them): every change this tick
     // goes to every joiner reliably, at most 255 rows per k_agent_loadouts message.
     std::vector<AgentLoadoutEntryData> const& loadout_changes = m_server.loadoutChanges();
     for (std::size_t first = 0; first < loadout_changes.size(); first += 255) {
@@ -1015,8 +1018,8 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
             // events of its own (the host reads its own straight from events()).
             // One marker per tick is enough; carried reliably, so a dropped
             // datagram costs no flash. `amount > 0` excludes a zero-amount event
-            // (a flag-forcing shock hit on an empty-energy target, PLAN-shock-
-            // payload-flag-drop fix round 2) from flashing a hit marker for a hit
+            // (a flag-forcing shock hit on an empty-energy target) from flashing a hit marker for a
+            // hit
             // that dealt no damage.
             if (std::optional<HitConfirmData> const confirm =
                     hitConfirmFor(m_server.events(), *joiner.agent_id)) {
@@ -1037,8 +1040,8 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         // including a bodiless spectator (no agent_id yet, e.g. one that chose
         // to watch before ever spawning): it has no shots of its own, but this
         // is the only channel it has for reconstructing OTHER agents'
-        // projectiles/explosions client-side. Gating this on agent_id left such
-        // a spectator's stream empty forever (playtest 2026-08-10).
+        // projectiles/explosions client-side. Gating this on agent_id would leave such
+        // a spectator's stream empty forever.
         joiner.pending_events.insert(joiner.pending_events.end(), tick_events.begin(),
                                      tick_events.end());
     }

@@ -1,5 +1,6 @@
 package(default_visibility = ["//visibility:public"])
 
+# ISSUE 26-09-07-12 default_config_files_test reads working-tree configs
 filegroup(
     name = "default_cfgs",
     srcs = glob(["default.*.cfg"]),

@@ -188,10 +188,10 @@ std::variant<SceneAction, std::string> parseOneAction(std::string_view spec, std
     return action;
 }
 
-// Splits an optional leading "<agent-index>:" prefix off `spec` (PLAN-scene-trajectories) --
-// recognized iff every character before the first ':' is a decimal digit, since every action name
-// (fire, switch, aim_at, ...) is alphabetic and never starts with one. Returns {0, spec} verbatim
-// when there is no such prefix (including no ':' at all, e.g. plain "jump").
+// Splits an optional leading "<agent-index>:" prefix off `spec` -- recognized iff every character
+// before the first ':' is a decimal digit, since every action name (fire, switch, aim_at,...) is
+// alphabetic and never starts with one. Returns {0, spec} verbatim when there is no such prefix
+// (including no ':' at all, e.g. plain "jump").
 std::pair<int, std::string_view> splitAgentPrefix(std::string_view spec) {
     std::size_t const colon = spec.find(':');
     if (colon == std::string_view::npos) return {0, spec};
@@ -235,8 +235,8 @@ std::variant<std::vector<SceneAction>, std::string> parseDoValue(std::string_vie
     return actions;
 }
 
-// Parses one `--agent <k=v>[,<k=v>...]` value into a SceneAgentSpec (PLAN-scene-trajectories); see
-// scene_script.hpp's own grammar doc on SceneScript::agents/parseSceneArgs.
+// Parses one `--agent <k=v>[,<k=v>...]` value into a SceneAgentSpec; see scene_script.hpp's own
+// grammar doc on SceneScript::agents/parseSceneArgs.
 std::variant<SceneAgentSpec, std::string> parseAgentSpec(std::string_view value) {
     SceneAgentSpec spec;
     for (std::string_view pair : splitOnChar(value, ',')) {
@@ -333,7 +333,7 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
     SceneScript script;
     bool third_port_given = false;
     bool have_out = false;
-    // PLAN-scene-trajectories: agents[0] (the ego) is assembled from these plus the existing
+    // Agents[0] (the ego) is assembled from these plus the existing
     // suit/loadout/weapons/arm-item/ego-team fields only after the whole argv has been scanned
     // (--spawn-xy may appear before or after any other flag); agents[1..] are collected here in
     // argv order as each --agent is seen.

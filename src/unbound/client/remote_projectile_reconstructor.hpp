@@ -17,7 +17,7 @@ namespace unbound {
 /// \brief How long a finished beam-kind round (`isBeamProjectile`) stays in `projectiles()` at its
 ///   final, frozen state after it ends, so a renderer that only samples the latest reconstructed
 ///   frame is never left with zero sightings of a shot whose own flight resolved within a single
-///   tick (PLAN-rail-beam-visibility, engineering value: more than a few frames at any realistic
+///   tick (engineering value: more than a few frames at any realistic
 ///   client frame rate).
 inline constexpr NanosecondI64 k_remote_beam_linger = 200'000'000 * ns;
 
@@ -25,6 +25,8 @@ inline constexpr NanosecondI64 k_remote_beam_linger = 200'000'000 * ns;
 ///   from reliable fire events instead of sampling their positions from 20 Hz snapshots.
 /// \detail Gives full-rate, sub-tick-correct remote projectiles for presentation/effect-timing
 ///   ONLY -- damage/death stay server-authoritative.
+/// \todo ISSUE 26-09-21-01 A remote player's thrown grenade body has no payload colour
+/// \todo ISSUE 26-09-26-08 Remote thrown flag, trail timing and short-lived remote rounds
 class RemoteProjectileReconstructor {
    public:
     /// `local_agent_id` -- skip own shots (those are predicted by GameClient).
@@ -52,7 +54,7 @@ class RemoteProjectileReconstructor {
     ///   `k_attached` before its first step, so the first catch-up tick of the next `step` carries
     ///   it from the muzzle onto the agent. A `k_attach` for an untracked id, or for a tracked
     ///   round whose weapon does not stick (only a malformed peer sends that), is ignored.
-    /// \detail SPAWN-TICK CONVENTION (PLAN-prenet-visual-fixes review round 1): the `k_fire` case
+    /// \detail SPAWN-TICK CONVENTION: the `k_fire` case
     ///   seeds the tracked round's own state directly off the wire event (`prev_position ==
     ///   position == e.position`, the muzzle, zero steps taken) but records its `stepped_to` as ONE
     ///   TICK BEFORE `e.tick`, not `e.tick` itself -- so `step`'s own catch-up loop's first
@@ -65,7 +67,7 @@ class RemoteProjectileReconstructor {
     ///   `render/visuals.hpp`'s `beamMuzzleFromFlight` relies on for a REMOTE round specifically
     ///   (its own `\pre` names this class as the guarantor). Do not seed `stepped_to = e.tick`
     ///   directly: that skips the round's own spawn-tick step and desyncs the two conventions by
-    ///   exactly one tick (the bug this note documents having been fixed).
+    ///   exactly one tick.
     /// \detail A `k_bounce` event (record-only, never sent by a well-formed peer) is ignored.
     void ingest(std::vector<NetGameEvent> const& events, MovementConstraint const& constraint);
 

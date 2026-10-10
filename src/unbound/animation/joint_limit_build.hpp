@@ -12,7 +12,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/modelling/suit/body.hpp"
 
-// How a suit's joint-limit table is built (PLAN-joint-limits Design §Occupancy and §The tree): the
+// How a suit's joint-limit table is built: the
 // rigorous movement bound of a tree node, the envelope field of the trunk parts that move with the
 // trunk angles, and the tree generator. Used by the generator binary (`joint_limit_gen`) and tests
 // only; nothing in the game links it.
@@ -109,7 +109,7 @@ enum class LimbSolidLevel : U8 { k_upper, k_lower };
 [[nodiscard]] std::array<double, 2> limbLengthSlackMm(suit::SuitType suit, LimbKind kind);
 
 /// \brief A grid of lower bounds on the distance to `kind`'s moving trunk parts over the whole
-///   trunk range (PLAN-joint-limits Design §Occupancy). `origin_mm` is node `(0, 0, 0)` in parent
+///   trunk range. `origin_mm` is node `(0, 0, 0)` in parent
 ///   coordinates, `count` the nodes per axis, spaced `k_envelope_cell_mm`; `values` row-major with
 ///   `x` fastest. `torso_pitch`, `head_pitch`: the ranges it covers (degrees).
 struct EnvelopeField {
@@ -155,7 +155,7 @@ struct EnvelopeField {
 /// \brief The threshold (degrees) on a node's `beta_max = min(180, angle(u0, u_c) + s_u)` (the
 ///   angle from the roll reference `u0` to the node's centre `u_c`, plus the node's `u` spread
 ///   `s_u`) at or above which `buildLimbLimitTree` does not bound the node's roll: an engineering
-///   margin before the reference's singular antipode at 180 (PLAN-joint-limits-roll Design §2).
+///   margin before the reference's singular antipode at 180.
 inline constexpr double k_roll_bound_cutoff_deg = 179.0;
 
 /// \brief The tree of `kind` for `suit` with splits down to `max_depth` (`k_max_depth` for the
@@ -191,7 +191,7 @@ inline constexpr double k_roll_bound_cutoff_deg = 179.0;
 ///   centre `u`. The roll is unbounded (the roll rule decides nothing: the node is neither blocked
 ///   nor allowed by it, so it splits, and is blocked at `max_depth`) when `e >= sin φ_min`, the
 ///   centre is straight (`ψ_c` absent) or `β_max >= k_roll_bound_cutoff_deg`.
-///   Roll bound derivation (PLAN-joint-limits-roll Design §2). `ψ` is the angle about `u` from
+///   Roll bound derivation. `ψ` is the angle about `u` from
 ///   `n_ref(u) = R_{u0->u}(right)` to the hinge `n = unit(cross(u, v))`. Moving from the centre
 ///   `(u_c, v_c)` to `(u, v)` in the node: (a) carry `v_c` with `u` by the shortest-arc
 ///   rotation from `u_c` to `u` (angle `δ <= s_u`, which keeps the hinge's angle about `u`
@@ -225,7 +225,7 @@ inline constexpr double k_roll_bound_cutoff_deg = 179.0;
 /// \brief The suit's table: `buildLimbLimitTree` of the arm and the leg at `k_max_depth`, the
 ///   trunk ranges `k_torso_pitch_range` and `k_head_pitch_range`. Deterministic.
 /// \pre `suit` valid.
-/// \detail The guarantee (PLAN-joint-limits J1): for every pose whose limb directions lie in an
+/// \detail The guarantee: for every pose whose limb directions lie in an
 ///   allowed leaf, whose trunk angles lie in the ranges (`torsoSkeletonPose`-consistent), whose
 ///   shoulders and hips sit at their rest offsets on the parent and whose segments are within
 ///   `limbLengthSlackMm` of the rest lengths, no core limb solid overlaps a core trunk solid it is

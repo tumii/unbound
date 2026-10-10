@@ -86,6 +86,7 @@ struct AgentBody {
     /// Whether the ski field acted this tick and still has a surface at the end of it
     /// (physics_world.hpp's step(), ski field step 12); the renderer draws a ski dish under the
     /// feet for it. Its value at tick start tells step() whether the field was already engaged.
+    /// \todo ISSUE 26-09-28-09 Ski dish follows start-of-tick body.skiing, not end-of-tick grounded
     bool skiing = false;
     /// Presentation: `ski_heading` while `skiing` with a directional command (a direction key or
     /// a lock), the zero vector otherwise (not skiing, or skiing omnidirectionally). Quantized like
@@ -118,7 +119,7 @@ struct AgentBody {
     /// `k_jump_min_interval` (physics/suit.hpp) the tick a jump actually fires, decayed by dt
     /// every tick otherwise (including while airborne or held). `step()`'s jump gate additionally
     /// requires this at or below 0, so a `jump_pressed` press while it is still running is
-    /// silently ignored, not queued (PLAN-night10-ski-jump-exploit fix round 2).
+    /// silently ignored, not queued.
     NanosecondI64 jump_cooldown_remaining = 0 * ns;
     /// The tick the last dash impulse was applied (the dash flame's start, see
     /// physics/jet_ground_effect.hpp's `dashFlashActive`); empty until the first dash of a life.
@@ -132,12 +133,12 @@ struct AgentVitals {
     /// Energy pool units, see constants.hpp. Value-initialised to 0: the spawn factories
     /// (app/session.hpp's makeSpawnState/makeSpawnStateOnSurface) set the suit's own maximum.
     std::int32_t energy{};
-    /// Armor hitpoints -- never regenerates (per "csvs/unbound - numbers - armors.csv": armor-regen
-    /// is explicitly 0 for every suit). Damage hits `shield` first; only the overflow reaches this.
-    /// Value-initialised to 0 like `energy`; the spawn factories set the suit's own maximum.
+    /// Armor hitpoints -- never regenerates (armor-regen is 0 for every suit). Damage hits `shield`
+    /// first; only the overflow reaches this. Value-initialised to 0 like `energy`; the spawn
+    /// factories set the suit's own maximum.
     std::int32_t armor{};
-    /// Shield hitpoints -- genuinely suit-independent (the same CSV row gives 500 for all three
-    /// suits, unlike energy/armor). Regen is gated by `last_damage`: see
+    /// Shield hitpoints -- genuinely suit-independent (500 for all three suits, unlike
+    /// energy/armor). Regen is gated by `last_damage`: see
     /// shieldRegenRateHpPerSecond (physics_world.hpp).
     std::int32_t shield = k_shield_max_hitpoints;
     /// The last tick any damage (shield or armor) was taken, or nullopt if never -- gates shield
@@ -175,7 +176,7 @@ struct AgentVitals {
     NanosecondI64 spawn_hold_remaining_ns = 0 * ns;
     /// While true, the spawn hold never counts below one tick: a body whose hold is > 0 stays held
     /// until `GameServer::releaseSpawnHold` clears this (see physics_world.hpp step's held-body
-    /// rule; PLAN-kill-cam). Carried unchanged by step(); inert on a body whose hold is already 0.
+    /// rule). Carried unchanged by step(); inert on a body whose hold is already 0.
     /// Stamped by the server's player-requested respawn paths, never by first spawns or bots.
     bool hold_until_release = false;
 };
@@ -194,6 +195,7 @@ struct AgentSlots {
     /// The tick `current` last changed; empty until the first change of a life. Starts both the
     /// switch gate (see `cooldown_remaining`) and the swap animation (animation/weapon_motion.hpp
     /// `slotSwitchProgress`).
+    /// \todo ISSUE 26-09-29-15 Fix slot-switch progress and suit-table comments
     std::optional<TickPoint> switched_at;
     /// Each slot's fire cooldown. The *equipped* slot's entry recovers at full speed each tick,
     /// the others at half speed ("passive reload"), regardless of whether that slot is even
@@ -208,12 +210,12 @@ struct AgentSlots {
     /// `k_robot_arm_draw_duration` when s is the occupied arm slot or the large carrier's slot, the
     /// suit's duration otherwise (game/loadout.hpp).
     std::array<NanosecondI64, k_inventory_slot_count> cooldown_remaining{};
-    /// PLAN-impaler: rounds left in each slot's magazine -- 0 for a slot whose weapon isn't a
+    /// Rounds left in each slot's magazine -- 0 for a slot whose weapon isn't a
     /// magazine weapon (`magazineRounds(weapons[i]) == 0`), stamped to `magazineRounds(weapons[i])`
     /// at spawn and on a loadout change. See `physics/physics_world.hpp`'s `stepMagazine` for the
     /// per-tick rule.
     std::array<std::uint8_t, k_inventory_slot_count> magazine_rounds{};
-    /// PLAN-impaler: time left until each slot's magazine is fully reloaded, 0 = not currently
+    /// Time left until each slot's magazine is fully reloaded, 0 = not currently
     /// reloading (and meaningless while `magazineRounds(weapons[i]) == 0`, which stays 0
     /// forever).
     std::array<NanosecondI64, k_inventory_slot_count> magazine_reload_remaining{};
@@ -244,7 +246,7 @@ struct AgentArm {
     /// protector or the weapon the arm fires. Set once at spawn, never changed by `step()`; what
     /// `spawnThrownProjectile` throws, what a placed ground mine carries, and what a flag release
     /// restores `item` from (`armItemForWeapon(weapon)`). Legal (what the wire decoder accepts):
-    /// `fitsArmSlot(weapon)` (physics/loadout.hpp) and `item` is either `k_flag` or
+    /// `fitsArmSlot(weapon)` (unbound/game/loadout.hpp) and `item` is either `k_flag` or
     /// `armItemForWeapon(weapon)` -- so an arm that throws (`k_grenade`) always holds an arm
     /// throwable, whose body is never `k_none`.
     weapon::WeaponType weapon = weapon::k_default_arm_throw;
@@ -268,7 +270,7 @@ struct AgentArm {
     NanosecondI64 refill_remaining_ns = 0 * ns;
 };
 
-/// \brief The grappling hook's cord (PLAN-grapple-physics, PLAN-grapple-rope).
+/// \brief The grappling hook's cord.
 struct AgentGrapple {
     /// What the cord is attached to: `k_none` (no cord; `remaining_ns` alone may still draw the
     /// 1 s miss line), `k_world` (a structure or deployable: the fixed point `anchor`, immovable),
@@ -289,7 +291,7 @@ struct AgentGrapple {
     /// it in either case (`grappleCordVisible`).
     Vec3Point<ExactLength> anchor;
     /// Time the post-miss cord stays drawn: set by stepWorld's cast to
-    /// `weapon::describe(k_grapple).lifetime` (1s, PLAN-grapple-rope: also the k_flying_off
+    /// `weapon::describe(k_grapple).lifetime` (1s, also the k_flying_off
     /// duration) on a `k_miss` cast, to `Grapple::retract` (400ms) on a `k_ground` cast, 0 on a
     /// `k_attached` cast, decayed by dt to 0 every tick in step() otherwise -- reaching 0 clears
     /// `miss` to `k_none`.
@@ -405,6 +407,7 @@ struct PlayerState {
 ///   POST-step (`next`) state instead -- so a carrier is dropped, and can neither grab nor return,
 ///   starting the very tick it becomes overcharged, one tick sooner than `step()`'s own prev-based
 ///   gates. Pure.
+/// \todo ISSUE 26-09-07-18 Developer decisions: sidearm slots, grenade refill, own mines, throw
 [[nodiscard]] constexpr bool isOvercharged(PlayerState const& state) {
     return state.vitals.overcharge_remaining_ns > 0 * ns;
 }

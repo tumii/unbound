@@ -20,8 +20,8 @@
 #include "src/unbound/replay/reader.hpp"
 #include "src/unbound/world/chat.hpp"
 
-// The view helpers every session thread main shares (PLAN-replay-playback: moved out of
-// session.cpp unchanged so the replay thread builds its SessionView the same way), plus
+// The view helpers every session thread main shares (so the replay thread builds its
+// SessionView the same way), plus
 // applyViewMessage for the view-only messages a recorded stream carries.
 namespace unbound {
 
@@ -52,6 +52,7 @@ void pushMatchEvent(MatchEventData const& event, std::int64_t now_ns,
 /// \brief The render-side match view of the broadcast `state`: its fields copied, `round_based`
 ///   from the mode's rules, `events` = `events`, the local agent and team as given, and the phase
 ///   deadline re-expressed as `phase_remaining_ns` = phase_ends_ns - world_ns (0 once passed).
+/// \todo ISSUE 26-09-28-23 CTF overtime test gaps and stale client overtime state
 [[nodiscard]] MatchViewState makeMatchView(MatchStateData const& state, std::int64_t world_ns,
                                            std::uint64_t local_agent_id, std::uint8_t local_team,
                                            std::deque<MatchEventTag> const& events);
@@ -91,8 +92,8 @@ void applyViewMessage(std::vector<std::byte> const& datagram, std::int64_t stamp
 ///   from (longer than either one's on-screen life).
 inline constexpr std::int64_t k_one_shot_window_ns = 30'000'000'000;
 
-/// \brief R2's per-iteration publish-from-a-reader (PLAN-replay-playback steps 2-6, extracted by
-///   PLAN-live-spooling), shared by runReplayThread and the live threads' spooled state.
+/// \brief The per-iteration publish-from-a-reader, shared by runReplayThread and the live threads'
+///   spooled state.
 /// \detail Remembers, between calls, the previously published world and position, the last
 ///   world tick fed to the trails, the loops' per-agent velocities and whether decoding is failing.
 ///   Not thread-safe; one per publishing thread.
@@ -166,8 +167,9 @@ class SpoolPublisher {
     std::optional<bool> m_forward;
 };
 
-/// \brief The kill-cam part of a spooled state (PLAN-kill-cam): where it ends on its own and
+/// \brief The kill-cam part of a spooled state: where it ends on its own and
 ///   whether the player has interacted with it.
+/// \todo ISSUE 26-09-30-37 Spooling untested paths and unmeasured tick cost
 struct KillCamSpool {
     /// The recording time the kill-cam ends at without interaction (death + k_killcam_tail_ns).
     NanosecondI64 end{};
@@ -176,9 +178,10 @@ struct KillCamSpool {
     bool interacted = false;
 };
 
-/// \brief A live thread's spooling state (PLAN-live-spooling "Live and spooled"): live when
+/// \brief A live thread's spooling state: live when
 ///   `clock` is empty, spooled (showing the rewind buffer at the clock's position) otherwise;
-///   a spooled state with `killcam` set is a kill-cam (PLAN-kill-cam).
+///   a spooled state with `killcam` set is a kill-cam.
+/// \todo ISSUE 26-09-30-24 Replay playback and recording API/doc nits
 struct SpoolState {
     std::optional<replay::PlaybackClock> clock;
     /// Set only together with `clock`.
@@ -190,8 +193,8 @@ struct SpoolState {
 };
 
 /// \brief A kill-cam over the live buffer [start, head] for a death at recording time
-///   `death_time` that replays `lead` before it (PLAN-kill-cam "Entering";
-///   PLAN-spawn-loop-and-death-camera: `lead` is `app::killCamLead` of the respawn delay).
+///   `death_time` that replays `lead` before it (`lead` is `app::killCamLead` of the respawn
+///   delay).
 /// \detail A spooled state that replays `[max(start, death_time - lead), death_time +
 ///   k_killcam_tail_ns]`: its clock spans [start, head] at max(start, death_time - lead)
 ///   (clamped to head), 100 %, playing, with `killcam = {death_time + k_killcam_tail_ns, not
@@ -246,6 +249,7 @@ struct SpoolState {
 ///   (`jumps()` >= 1); the caller treats entering the spooled state as a jump anyway. Returning
 ///   to live drops the clock.
 /// \pre start <= head; wall >= 0.
+/// \todo ISSUE 26-09-30-36 Kill-cam thread paths untested
 [[nodiscard]] SpoolState nextSpoolState(SpoolState state,
                                         std::optional<PlaybackCommand> const& command,
                                         bool watching, NanosecondI64 start, NanosecondI64 head,

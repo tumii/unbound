@@ -1,6 +1,6 @@
 /* Editor.model: bundle <-> in-memory model, the manifest grammar
  * (map_compile_lib.cpp's parseManifest/serializeManifest), world<->grid
- * mapping and validation (PLAN-map-editor-web.md). Pure data/logic --
+ * mapping and validation. Pure data/logic --
  * png.js/zip.js do the byte-level I/O this file calls into; views.js and
  * editor.js are the only DOM code. Classic script: attaches Editor.model.
  */

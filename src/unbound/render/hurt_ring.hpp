@@ -6,12 +6,11 @@
 
 #include "src/unbound/core/units.hpp"
 
-// The HUD rings around the crosshair (PLAN-hurt-ring, PLAN-hud-ring-split): an overcharge ring
-// glowing just inside a shared border while the agent is overcharged, and a hurt ring flashing
-// just outside it on every damage tick, brighter and reaching further out toward the bearing the
-// damage came from. Pure geometry/timing/alpha leaf -- deps core only, no ImGui --
-// so the numbers behind both cues are unit-testable without a GPU; render/hud.cpp does the actual
-// ImGui draw on top of these.
+// The HUD rings around the crosshair: an overcharge ring glowing just inside a shared border while
+// the agent is overcharged, and a hurt ring flashing just outside it on every damage tick, brighter
+// and reaching further out toward the bearing the damage came from. Pure geometry/timing/alpha leaf
+// -- deps core only, no ImGui -- so the numbers behind both cues are unit-testable without a GPU;
+// render/hud.cpp does the actual ImGui draw on top of these.
 namespace unbound::render {
 
 /// The ring's alpha multiplier outside the direction arc (and, via hurtArcWeight, at its feathered
@@ -36,11 +35,11 @@ inline constexpr NanosecondI64 k_hurt_ring_duration_ns = 400'000'000 * ns;
 /// direction-dependent scaling.
 inline constexpr float k_hurt_ring_peak_alpha = 0.6f;
 
-/// The former single ring's inner radius as a fraction of the viewport height; `ringLayout`
-/// derives the border and the ring width from it.
+/// The hurt ring's inner radius as a fraction of the viewport height; `ringLayout` derives the
+/// border and the ring width from it.
 inline constexpr float k_hurt_ring_inner_fraction = 1.0f / 6.0f;
 
-/// The former single ring's outer radius as a fraction of the viewport height (see `ringLayout`).
+/// The hurt ring's outer radius as a fraction of the viewport height (see `ringLayout`).
 inline constexpr float k_hurt_ring_outer_fraction = 1.0f / 4.0f;
 
 /// \brief The hurt ring's overall alpha at tick `now` for an agent last damaged at `last_damage`
@@ -102,12 +101,13 @@ namespace detail {
     return static_cast<float>(1.0 - t * (1.0 - k_hurt_ring_base_alpha_scale));
 }
 
-/// The overcharge ring's steady alpha at the border (before the radial shape): 10 % below the
-/// former single ring's 0.6 (developer decision, PLAN-hud-ring-split).
+/// The overcharge ring's steady alpha at the border (before the radial shape): 10 % below
+/// `k_hurt_ring_peak_alpha`.
+/// \todo ISSUE 26-09-20-09 Hurt ring and overcharge ring legibility, colour roles, cleanup
 inline constexpr float k_overcharge_ring_alpha = 0.54f;
 
-/// The shared border between the two rings as a multiple of the former single ring's middle
-/// radius (`(k_hurt_ring_inner_fraction + k_hurt_ring_outer_fraction) / 2` of the height).
+/// The shared border between the two rings as a multiple of the hurt ring's middle radius
+/// (`(k_hurt_ring_inner_fraction + k_hurt_ring_outer_fraction) / 2` of the height).
 inline constexpr float k_ring_border_scale = 1.1f;
 
 /// How much further out the hurt ring reaches on its direction arc, as a multiple of the ring

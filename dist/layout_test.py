@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""dist/BUILD.bazel's :layout_test -- PLAN-win5-portable-zip's Test contract.
+"""dist/BUILD.bazel's :layout_test -- the portable zip's layout test.
 
 Opens the Linux-buildable :data_zip and checks its entry list is exactly:
 unbound/README.txt, unbound/unbound.portable, one unbound/maps/<name>.fpsmap

@@ -439,15 +439,14 @@ ArmTick stepArm(NanosecondI64 charge, NanosecondI64 cooldown, bool held, bool re
     } else {
         next_charge = next_charge + dt;
     }
-    // PLAN-arm-alternatives fix round 1: `next_charge > 0` is required in addition to `>= spinup`
+    // `next_charge > 0` is required in addition to `>= spinup`
     // -- for a positive spinup (grenade/protector) this changes nothing (charge is always > 0
-    // once it reaches a positive spinup), but for a ZERO spinup (`armSpinupNs(k_weapon)`; the
-    // grapple's before PLAN-weapon-readiness) `0 >= 0` used to be trivially true on every tick
-    // charge was still 0, launching
-    // every tick `!held` held regardless of whether the arm was ever committed at all (k_weapon's
-    // `held` is permanently false, so this fired every single tick the moment the arm slot
-    // existed -- the whole grenade pouch launched itself with no input). Charge only ever becomes
-    // positive via a genuine held tick (the commit branch above), so this now requires the same
+    // once it reaches a positive spinup), but for a ZERO spinup (`armSpinupNs(k_weapon)`) `0 >= 0`
+    // is trivially true on every tick charge is still 0, which would launch
+    // every tick `!held` holds regardless of whether the arm was ever committed at all (k_weapon's
+    // `held` is permanently false, so this would fire every single tick the moment the arm slot
+    // exists -- the whole grenade pouch launching itself with no input). Charge only ever becomes
+    // positive via a genuine held tick (the commit branch above), so this requires the same
     // held-then-released edge the positive-spinup case already needed.
     bool const launch = next_charge > 0 * ns && next_charge >= spinup && !held && !release_locked;
     if (launch) {
@@ -615,6 +614,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, 
     return step(prev, input, now, map, constraint, map.structures);
 }
 
+// ISSUE 26-09-20-15 Comment hygiene: physics inline comments
 AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint now,
                GameMap const& map, MovementConstraint const& constraint,
                std::span<StructurePrimitive const> solids, std::uint8_t live_owned_placed_count) {
@@ -811,7 +811,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     }
     bool const dash_triggered = !dashes.empty();
 
-    // Overcharge gate (PLAN-overcharge-state): read once, from `prev`, so this whole tick is
+    // Overcharge gate: read once, from `prev`, so this whole tick is
     // wholly overcharged or not (see PlayerState::isOvercharged). Used below to freeze regen,
     // deaden the arm, and refuse arm-slot weapon fire.
     bool const overcharged = isOvercharged(prev);
@@ -838,6 +838,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
 
     Vec3<Acceleration> accel = gravity_accel_for_mode;
     bool const jet_hovers = !walk_direction_engaged && dir_z == 0.0;
+    // ISSUE 26-09-03-03 Jet blast knockback and ground-effect boost
     if (jetting) {
         if (jet_hovers) {
             thrust_accel =
@@ -874,7 +875,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
             accel = accel + thrust_accel;
         }
     } else if (grounded) {
-        // PLAN-night10-ski-jump-exploit fix round 2: a press while the cooldown is still running is
+        // A press while the cooldown is still running is
         // ignored outright (not queued/buffered), the same shape as the melee/arm cooldown gates
         // elsewhere in this function.
         jump_rising_edge = input.intents.jump_pressed && jumpGate(true, decayed_jump_cooldown);
@@ -921,20 +922,17 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
 
     // jumpImpulse reads `new_v` (the velocity the impulse is about to land on) so its directional
     // component tops the body up to k_run_top_speed along walk_direction rather than adding on
-    // top of it every time -- ski + direction + jump-spam used to mint unbounded forward speed by
-    // stacking the old unconditional add on every rising edge (PLAN-night10-ski-jump-exploit). That
-    // alone left a second, independent source open: the ground-landing impact resolution
+    // top of it every time -- an unconditional add on every rising edge would let ski + direction +
+    // jump-spam mint unbounded forward speed. That
+    // alone leaves a second, independent source open: the ground-landing impact resolution
     // (resolveLandingVelocity, below) redirects some of a fall's own energy into extra horizontal
     // speed on every landing, and while skiing at speed that gain isn't taken back by ski friction
     // (deliberately near-zero) or leg drive (zero once already past k_run_top_speed) -- only air
     // drag does, over however long the body is exposed to it. A body that re-jumps the instant it
-    // regrounds is airborne again before drag (or the 30 s acceptance window) can catch up, so it
-    // still compounded across repeated hops (fix round 2, developer decision 2026-09-21) --
-    // jump_rising_edge above now additionally requires the cooldown at/below 0, and a trigger
-    // restarts it at k_jump_min_interval, which is chosen ABOVE one hop's own ~940 ms hang
-    // time specifically so consecutive hops take measurably longer and spend measurably more of
-    // that longer cycle under drag -- see suit.hpp's own doc for why no smaller, hang-time-safe
-    // value closes this with today's simple (uncharged) jump.
+    // regrounds is airborne again before drag can catch up, so the gain
+    // compounds across repeated hops -- so jump_rising_edge above additionally requires the
+    // cooldown at/below 0, and a trigger restarts it at k_jump_min_interval, so consecutive hops
+    // take longer and spend more of that longer cycle under drag (see suit.hpp's own doc).
     std::vector<AgentAction> jumps;
     NanosecondI64 new_jump_cooldown =
         jump_rising_edge ? k_jump_min_interval : decayed_jump_cooldown;
@@ -973,7 +971,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         new_v = new_v + dash_dir * dashImpulse(prev.suit_type, dash_dir.z);
     }
 
-    // Carried-flag load (PLAN-flag-carrier-load): the flag's own inertia and air drag act on its
+    // Carried-flag load: the flag's own inertia and air drag act on its
     // carrier as one external correction, after every other velocity contribution this tick
     // (thrust/run/ski/jump/dash) and before position integration. Gravity's own contribution to
     // `new_v - prev_v` must never be shared (it accelerates both masses alike), so it is excluded
@@ -982,6 +980,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     if (prev.arm.item == ArmItem::k_flag) {
         Vec3<Speed> const dv = new_v - prev_v;
         Vec3<Speed> const gravity_dv = gravity_accel * k_physics_tick;
+        // ISSUE 26-09-02-02 Jet gravity gating: record it once, document it, test it
         double const gravity_carried = jetting && jet_hovers ? 0.0 : 1.0 - gravity_bearing;
         Vec3<Speed> const dv_non_gravity = dv - gravity_dv * gravity_carried;
         NanosecondI64 const tick_dt = k_physics_tick_ns * ns;
@@ -1351,9 +1350,9 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // itself (a slot holding k_none can't be switched to); the inventory's contents were already
     // validated against the equipped suit at spawn time (see loadout.hpp's validateLoadout), so
     // step() need not re-check suit fit every tick.
-    // Swap bookkeeping (PLAN-weapon-models-2): a genuine slot change records the slot just left
+    // Swap bookkeeping: a genuine slot change records the slot just left
     // and stamps its tick as the start of the swap animation and of the switch gate
-    // (PLAN-modelling-firing-positions, applied after the passive reload below); otherwise both
+    //; otherwise both
     // carry. Applied switches chain: each is gated against the slot the previous one left.
     std::uint8_t new_current_slot = prev.slots.current;
     std::uint8_t new_previous_slot = prev.slots.previous;
@@ -1393,7 +1392,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // swing independent of current_slot/slot_cooldown_remaining -- resolveMeleeHits
     // (world_step.cpp) resolves its arc against the other agents on the tick it commits. The blade
     // has no energy cost (`melee_spec.energy_cost == 0`, so `prev.vitals.energy >=
-    // melee_spec.energy_cost` is trivially true); the shock lance (PLAN-night8-shock-lance) does --
+    // melee_spec.energy_cost` is trivially true); the shock lance does --
     // a press with less energy currently banked than `energy_cost` is ignored outright (no swing,
     // no cooldown), same as an arm press during cooldown. While the swing is out (including the
     // commit tick) it locks the hand weapon's fire rule and the arm's launch below.
@@ -1447,7 +1446,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     }
     bool const melee_commits = swings > 0;
     bool const melee_locks_other_weapons = new_melee_swing > 0 * ns;
-    // PLAN-night8-shock-lance: the wielder pays `energy_cost` once per committed swing, hit or
+    // The wielder pays `energy_cost` once per committed swing, hit or
     // miss (0 for the blade, a no-op) -- applied on top of this same tick's regen/drain, clamped
     // back into range the same way every other energy change on this tick already is.
     for (int swing = 0; swing < swings && melee_spec.energy_cost > 0; ++swing) {
@@ -1475,7 +1474,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
             std::max<NanosecondI64>(new_cooldowns[new_current_slot], switch_remaining);
     }
 
-    // Magazine rule (PLAN-impaler): every slot's magazine timer decays and, where the start rule
+    // Magazine rule: every slot's magazine timer decays and, where the start rule
     // fires, a fresh reload begins -- computed from `prev`'s own rounds/timer BEFORE this tick's
     // fire decision, so a reload that starts this tick already blocks a fire this tick (rule 2's
     // `can_fire` folds straight into the fire gate below) and a fire that empties the magazine
@@ -1535,14 +1534,14 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // single-shot weapon doesn't auto-repeat). Resets that slot's own cooldown entry immediately
     // so the next tick's decay starts from a full cooldown, not zero. Locked out entirely while a
     // melee swing is out -- a fire_pressed spent committing (or arriving during) that swing is
-    // lost, not queued, same as firing on cooldown today. PLAN-arm-alternatives: the railgun
+    // lost, not queued, same as firing on cooldown. The railgun
     // (`InventorySlot::k_arm` equipped with `weapon::WeaponType::k_railgun`, only reachable when
     // `arm_item == ArmItem::k_weapon`, validateLoadout's own invariant) additionally needs
     // `prev.arm.items_ready > 0` -- the pouch below is its ammo -- and a fire decrements it
-    // (`new_items_ready` isn't computed until the refill block below runs). PLAN-impaler: a
+    // (`new_items_ready` isn't computed until the refill block below runs). A
     // magazine weapon additionally needs `magazine_ticks[new_current_slot].can_fire` (rounds > 0
     // and no reload running, computed above from `prev`'s own values) -- `{0, 0, true}` for every
-    // non-magazine row leaves this a no-op for them. PLAN-overcharge-state: while overcharged the
+    // non-magazine row leaves this a no-op for them. While overcharged the
     // arm-slot weapon (the railgun, InventorySlot::k_arm) never fires -- refused like an
     // empty-cooldown press, so `new_cooldowns[k_arm]` is left untouched below, exactly as any
     // other refused press already leaves it.
@@ -1615,6 +1614,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         --new_magazine_rounds[new_current_slot];
     }
 
+    // ISSUE 26-09-07-18 Developer decisions: sidearm slots, grenade refill, own mines, throw
     // Grenade pouch refill: sequential, one slot at a time -- a tick where the pouch is short and
     // no refill is currently running (timer == 0) starts a fresh armReloadNs(prev.arm.item)
     // countdown; otherwise the running countdown just decays, granting one item back and
@@ -1625,9 +1625,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // pouch (capacity 1, 50s reload) refills exactly like a grenade pouch of size 1 would. The
     // pouch of a mine loadout (`armCarriesMines`) or a marker loadout instead refills toward
     // `armCapacity` minus `live_owned_placed_count` -- a placed item still live on
-    // the field counts against the carry capacity exactly like an unspent pouch slot (2026-09-07
-    // developer finding), so the pouch stops regenerating once carried + placed reaches the
-    // loadout's own cap.
+    // the field counts against the carry capacity exactly like an unspent pouch slot, so the pouch
+    // stops regenerating once carried + placed reaches the loadout's own cap.
     std::uint8_t new_items_ready = prev.arm.items_ready;
     NanosecondI64 new_refill_remaining = prev.arm.refill_remaining_ns;
     std::uint8_t const full_capacity = armCapacity(prev.suit_type, prev.arm.item);
@@ -1660,28 +1659,28 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // release once fully charged, per stepArm, so a hand weapon fired via the block above never
     // pauses while the arm charges/throws. `release_locked` is melee_locks_other_weapons: while a
     // melee swing is out, the charge keeps counting but cannot release, so a release mid-swing
-    // launches on the first tick after instead (this is the melee-throws-grenade fix: E never
+    // launches on the first tick after instead (E never
     // sets `held`, only `release_locked`, so a melee-only swing with no throw_held press never
     // commits a charge at all). `arm.items_ready` gates the COMMIT (an empty pouch never even
-    // starts charging); the launch itself decrements it just below. PLAN-arm-alternatives:
+    // starts charging); the launch itself decrements it just below.
     // `armUsesThrowKey(prev.arm.item)` is false for `k_weapon` (F only selects the arm slot; the
     // arm weapon fires through the ordinary fire path above, never stepArm), so `arm_held` is
     // always false and this never charges/launches for it. `armSpinupNs`/`armFireCooldownNs`
     // (weapon.hpp) read `prev.arm.item` the same way `armCapacity`/`armReloadNs` do above --
     // 0.5s/300ms for a grenade or the protector, 0.5s/1.5s for the grapple (a tap casts once the
-    // charge reaches the spin-up, PLAN-weapon-readiness). PLAN-grapple-physics: while a grapple
+    // charge reaches the spin-up). While a grapple
     // is attached (`prev.grapple.target != k_none`), a `throw_held` tick CUTS the cord instead of
     // charging a new cast -- consumed here (`arm_held` forced false) so the same held press can
     // never also commit a fresh cast; the tether fields/arm charge/cooldown are reset in `out`
     // below, and `arm.items_ready` is left untouched (no launch happens on a cut tick, so the
     // ordinary decrement below never fires).
-    // PLAN-overcharge-state: while overcharged the arm is inert -- an attached cord is cut exactly
+    // While overcharged the arm is inert -- an attached cord is cut exactly
     // like an explicit throw_held cut (`grapple_attached` alone is enough, no press needed), and
     // `arm_held` is forced false so no fresh commit ever starts. Any charge already in progress is
     // cancelled outright (not merely paused): `arm_charge_input` feeds stepArm a charge of 0 while
     // overcharged, so with `held` also false it can neither keep counting nor spuriously launch on
     // release -- the tick overcharge ends, the arm starts a genuinely fresh charge, never resumes
-    // the old one.
+    // the cancelled one.
     bool const grapple_attached = grappleCutGate(prev);
     bool cut_requested = input.intents.throw_held;
     NanosecondI64 cut_lag = 0 * ns;
@@ -1752,16 +1751,15 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // The thrown object itself spawns not on the COMMIT tick (arm_tick.launch, which still gates
     // the arm.items_ready decrement above and the grapple cast below) but on the tick the arm's own
     // visible throw swing finishes (arm_pose.hpp's ArmPhase::k_throw reaching progress 1, hand at
-    // throwOrigin/release_hand) -- 2026-09-07 art-critic fix round 1: "the grenade currently leaves
-    // ~250ms before the swing plays; the release must coincide with the arm reaching the top of
-    // the over-the-shoulder swing". `armMotion`'s own `k_throw` window is
+    // throwOrigin/release_hand), so the release coincides with the arm reaching the top of
+    // the over-the-shoulder swing. `armMotion`'s own `k_throw` window is
     // `[reload - k_arm_throw_swing_ns, reload)` of `arm.cooldown_remaining` counting down from
     // `reload`, so `arm_release_threshold` is `arm.cooldown_remaining`'s value at that window's own
     // close; catching the tick `cooldown` crosses it (strictly above before, at-or-below after)
     // finds that instant exactly once per throw, the same "did we cross this tick" idiom
     // `stepArm`'s own `launch` edge uses. Never true for the grapple (no throw-swing curve or
     // thrown projectile of its own -- see `arm_launches_grapple` above).
-    // PLAN-overcharge-state: a release this tick is ITSELF suppressed while overcharged, even
+    // A release this tick is ITSELF suppressed while overcharged, even
     // though the charge that earned it committed (and paid its pouch slot) on some earlier,
     // not-yet-overcharged tick -- isOvercharged's own doc lists "no grenade/mine/deployable
     // throw" without exempting a throw already mid-swing, and for a flag specifically this is
@@ -1874,7 +1872,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     out.grapple.remaining_ns =
         grapple_cut ? fromNanos(0)
                     : std::max<NanosecondI64>(0 * ns, prev.grapple.remaining_ns - tick_dt);
-    // PLAN-grapple-rope: the bend list is part of the tether, so an F-cut clears it exactly like
+    // The bend list is part of the tether, so an F-cut clears it exactly like
     // the other tether fields above (applyGrappleTethers's own third-bend cut clears it the same
     // way, see grapple_step.cpp's detach()); otherwise it carries forward unchanged for
     // applyGrappleTethers (world_step.cpp, after this agent loop) to wrap/unwrap in place.

@@ -1,4 +1,4 @@
-// thruster_layout_check.hpp (PLAN-compact-pods Design §Compactness, §Fired flames, §Keys): the
+// thruster_layout_check.hpp: the
 // distance helpers, the gap bounds, the capsule poke, the 9-pose check set and its scenes, the
 // fired-flame hits, the stow fit, the coverage exemption and deficit, and the keys on the rows and
 // on hand-moved candidates, from the header's Doxygen.
@@ -320,8 +320,8 @@ TEST(ThrusterFiredFlameHitsTest, MountKindsArePanThroughHarness) {
     }
 }
 
-// The shoulder strut is raised until no fired shoulder flame meets the orb's own strut or yoke
-// (developer 2026-10-06): on the rows no shoulder flame meets its own strut or yoke.
+// The shoulder strut is raised until no fired shoulder flame meets the orb's own strut or yoke:
+// on the rows no shoulder flame meets its own strut or yoke.
 TEST(ThrusterFiredFlameHitsTest, NoShoulderFlameMeetsItsOwnStrutOrYokeOnTheRows) {
     for (suit::SuitType const suit : k_suits) {
         std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
@@ -400,7 +400,7 @@ TEST(ThrusterLayoutKeysTest, TheRowsHaveNoExcessOnTheLightAndMedium) {
         std::size_t mounts = 0;
         for (FiredFlameHit const& x : rowHits(suit)) mounts += isMountObstacle(x.kind) ? 1 : 0;
         EXPECT_EQ(k.mount_hits, mounts) << suit::name(suit);
-        if (suit == suit::SuitType::k_heavy) continue;  // residual heavy excess: D34, measured
+        if (suit == suit::SuitType::k_heavy) continue;  // residual heavy excess, measured
         EXPECT_EQ(k.excess, 0) << suit::name(suit);
     }
 }
@@ -605,8 +605,7 @@ TEST(ThrusterExcessTermsTest, AMainTwinRaisedAboveItsCapCostsTheOverrunInItsMain
 }
 
 // On the light and medium rows every term is 0. On the heavy rows the only non-zero term is the
-// shoulder twin's `mount_stow` (orchestrator D34, measured: the heavy's stows are deferred to
-// PLAN-high-base-short-arm).
+// shoulder twin's `mount_stow` (measured: the heavy's stows are deferred).
 TEST(ThrusterExcessTermsTest, OnTheRowsOnlyTheHeavyShouldersMountStowIsNonZero) {
     for (suit::SuitType const suit : k_suits) {
         SCOPED_TRACE(suit::name(suit));

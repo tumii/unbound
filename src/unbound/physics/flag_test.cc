@@ -14,8 +14,8 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/flag.hpp"
 
-// PLAN-flag: physics/flag.hpp's data plus its pure predicates -- initialFlags,
-// armCanHandleFlag, flagTouches, flagIndexHeldBy. See the plan's Test contract.
+// physics/flag.hpp's data plus its pure predicates -- initialFlags,
+// armCanHandleFlag, flagTouches, flagIndexHeldBy.
 namespace unbound {
 namespace {
 
@@ -102,7 +102,7 @@ TEST(FlagTouchesTest, IgnoresPhase) {
 
 // --- flagThrowSpeed ---
 
-// PLAN-flag-physics-2: flagThrowSpeed's own contract is a specific formula over two OTHER
+// flagThrowSpeed's own contract is a specific formula over two OTHER
 // tables (the arm-throw weapon spec and the grenade's own physics row), computed independently
 // here rather than by calling flagThrowSpeed() itself for the expected value.
 TEST(FlagThrowSpeedTest, EqualsTheArmThrowEnergyFormulaFromTheWeaponAndProjectileTables) {
@@ -118,8 +118,8 @@ TEST(FlagThrowSpeedTest, EqualsTheArmThrowEnergyFormulaFromTheWeaponAndProjectil
 }
 
 // --- flagCarryVelocityCorrection ---
-// PLAN-flag-carrier-load: the flag's own contribution to its carrier's velocity change. See the
-// plan's Test contract -- compared against the formula with the named constants, not literals.
+// The flag's own contribution to its carrier's velocity change.
+// Compared against the formula with the named constants, not literals.
 
 TEST(FlagCarryVelocityCorrectionTest, ZeroVelocityAndZeroDvNonGravityGivesZero) {
     Vec3<Speed> const zero{};
@@ -284,7 +284,7 @@ TEST(FlagIndexHeldByTest, ADroppedFlagWithAStaleHolderFieldIsNotCounted) {
     EXPECT_EQ(flagIndexHeldBy(flags, 7), std::nullopt);
 }
 
-// --- flagHandleable (PLAN-utility-arm-rig): phase x same/other team x team 0 ---
+// --- flagHandleable: phase x same/other team x team 0 ---
 
 TEST(FlagHandleableTest, FollowsTheGrabOrReturnRuleOverEveryPhaseAndTeam) {
     struct Case {

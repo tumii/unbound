@@ -26,6 +26,7 @@ struct StereoGain {
 ///   taper to exactly 0 at 150 m (nothing pops at the cutoff); pan is the source bearing projected
 ///   onto the listener's right vector (+1 right, -1 left, 0 straight ahead/behind/above). Pure and
 ///   total (a source coincident with the listener gives gain 1, pan 0).
+/// \todo ISSUE 26-07-09-03 Sound design follow-ups: samples and occlusion
 [[nodiscard]] Spatialization spatialize(ListenerPose const& listener, SoundVec3 const& source);
 
 /// \brief Equal-power pan law: maps a Spatialization to per-channel gains so total power is

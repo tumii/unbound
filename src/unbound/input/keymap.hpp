@@ -33,10 +33,13 @@ enum class InputAction : std::uint8_t {
     k_jet,
     k_ski_down,
     k_up_jump,
+    /// \todo ISSUE 26-09-02-05 Keymap contracts without tests: up-jump-jet no body, v5 blob
     k_up_jump_jet,
     k_fire,
     k_throw,
+    /// \todo ISSUE 26-09-03-19 Melee and grenade usable as equip slot or direct-use
     k_melee_attack,
+    /// \todo ISSUE 26-09-03-12 Slot key ordering and weapon wheel notch counting
     k_weapon_slot_1,
     k_weapon_slot_2,
     k_weapon_slot_3,
@@ -46,7 +49,7 @@ enum class InputAction : std::uint8_t {
     k_weapon_next,
     k_weapon_prev,
     k_weapon_last,
-    /// PLAN-impaler: manual magazine reload -- `KeyMapper::map`'s rising edge feeds
+    /// Manual magazine reload -- `KeyMapper::map`'s rising edge feeds
     /// `PlayerInputState::reload_pressed`.
     k_reload,
     k_fov_hold_in,
@@ -56,10 +59,10 @@ enum class InputAction : std::uint8_t {
     k_fov_set_min,
     k_fov_set_max,
     k_fov_reset,
-    /// PLAN-trajectory-preview: the own trajectory tube's key (hold, or toggle with
+    /// The own trajectory tube's key (hold, or toggle with
     /// `trajectory_preview_toggle`); a shell key, never read by KeyMapper::map.
     k_trajectory_preview,
-    /// PLAN-trajectory-preview: the marker laser's key (hold, or toggle with
+    /// The marker laser's key (hold, or toggle with
     /// `marker_laser_toggle`); a shell key, never read by KeyMapper::map.
     k_marker_laser,
     k_count,
@@ -89,7 +92,7 @@ struct KeymapSettings {
     AttachMode attach_mode = AttachMode::k_side;
     NanosecondI64 dash_double_tap_window = 300'000'000 * ns;
     /// Whether a dash is issued while the ego carries the flag (a dash overcharges the carrier and
-    /// so drops it, PLAN-overcharge-state) -- false (the default) suppresses `dash_pressed`
+    /// so drops it) -- false (the default) suppresses `dash_pressed`
     /// entirely while `ego.arm_item == ArmItem::k_flag`.
     bool dash_while_carrying = false;
 };
@@ -108,7 +111,7 @@ struct EgoContext {
     std::array<weapon::WeaponType, k_inventory_slot_count> weapons = k_all_melee_weapons;
     /// The ego's own equipped slot (PlayerState::slots.current).
     std::uint8_t current_slot = 0;
-    /// The ego's own arm item (PlayerState::arm.item) -- PLAN-arm-alternatives: when this is
+    /// The ego's own arm item (PlayerState::arm.item): when this is
     /// `ArmItem::k_weapon`, F/k_weapon_slot_arm select the arm slot instead of throwing.
     ArmItem arm_item = ArmItem::k_grenade;
     suit::SuitType suit_type = suit::SuitType::k_light;
@@ -136,12 +139,12 @@ struct MouseLookAngles {
 ///   `thrust_z` is `+1` for up-only, `-1` for down-only, `0` for neither or both. `jump_pressed`,
 ///   `fire_pressed` and `dash_pressed` are rising edges of the expanded jump/fire/jet signals; a
 ///   dash fires when the jet signal rises again within `dash_double_tap_window` of its previous
-///   rise -- EXCEPT (PLAN-overcharge-state) when `!settings.dash_while_carrying &&
+///   rise -- EXCEPT when `!settings.dash_while_carrying &&
 ///   ego.arm_item == ArmItem::k_flag`, where a would-be dash never sets `dash_pressed` at all (a
 ///   dash overcharges its carrier, which drops the flag): the double-tap is simply consumed, not
 ///   deferred -- `m_last_jet_rise` still advances to `now` exactly as it would otherwise, so the
 ///   ordinary double-tap window rule (a later press outside the window behaves as a fresh first
-///   tap) is unaffected once the flag is no longer held. In `k_hold` and `k_toggle`, attach
+///   tap) is unaffected once the flag is not held. In `k_hold` and `k_toggle`, attach
 ///   engages by `k_attach`, by `k_ski`/`k_ski_down` when `attach_with_ski`, or by a movement
 ///   direction (rotated by `view`'s yaw) into `ego.facing_face_normal` when
 ///   `attach_with_direction`; `attach_mode` selects between reporting that engage level directly
@@ -160,7 +163,7 @@ struct MouseLookAngles {
 ///   `fire_pressed`/`select_slot` -- the direct-use melee shortcut (physics_world.hpp's step()
 ///   also treats a `fire_pressed` edge as a melee request when the melee slot is equipped, so this
 ///   is the ADDITIONAL always-ready key, not the only way to swing). `reload_pressed` is the rising
-///   edge of `k_reload` (PLAN-impaler), independent of every other action. `intents.select_slot`
+///   edge of `k_reload`, independent of every other action. `intents.select_slot`
 ///   is an EDGE: set only on the tick a slot-select key, the arm weapon-select or a cycle key
 ///   resolves, empty on every other tick, including while such a key stays held. It follows
 ///   `k_weapon_slot_1..4`'s rising edge via `nthWeaponSlot(ego.weapons, n)` (n = 1..4) -- no
@@ -169,7 +172,7 @@ struct MouseLookAngles {
 ///   empty), `k_weapon_next`/`k_weapon_prev` cycling (against `ego.current_slot`) to the
 ///   next/previous slot `ego.weapons` has occupied (wrapping, skipping empty slots -- this can
 ///   land on the arm slot too, when it holds a weapon), `k_weapon_last` recalling the slot
-///   equipped just before the most recent change to `ego.current_slot`. PLAN-arm-alternatives: with
+///   equipped just before the most recent change to `ego.current_slot`. With
 ///   `bool const arm_is_weapon = ego.arm_item == ArmItem::k_weapon &&
 ///   ego.weapons[InventorySlot::k_arm]
 ///   != weapon::WeaponType::k_none`, a rising edge of EITHER `k_throw` or `k_weapon_slot_arm`
@@ -182,7 +185,7 @@ struct MouseLookAngles {
 ///   still-held throw key reads `throw_held == true` on the very next `map()` after a `reset()`.
 ///   `controls.aim_target` is always present: `aim_world_target` rounded to the nearest
 ///   millimetre; `view_yaw`/`view_pitch` are
-///   `view` quantized the same way the SDL sampler used to. Pure with respect to its arguments and
+///   `view` quantized the way the SDL sampler quantizes it. Pure with respect to its arguments and
 ///   its own state; never reads devices, clocks or config.
 class KeyMapper {
    public:

@@ -12,7 +12,7 @@
 #include "src/unbound/render/view_state.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
-// PLAN-session-view: the session/render seam's own pure derivations -- the scoreboard join, the
+// The session/render seam's own pure derivations -- the scoreboard join, the
 // chat overlay's per-line colour/alpha, and the announce/eventlog feed composition -- moved out of
 // main.cpp so they are unit-tested without SDL. Every function here reads the SAME roster/bot-
 // naming rule (bot_<suit> from `others`, then `bot_suit_memory`, else "agent <id>") that
@@ -21,8 +21,8 @@
 namespace unbound::ui {
 
 /// \brief Mirrors render/view_tuning.hpp's k_chat_line_hold_s/k_chat_line_fade_s by value (ui may
-///   not depend on render:view_tuning -- see docs/MAP.md, the same precedent ui/event_log.hpp's own
-///   k_event_log_hold_s/k_event_log_fade_s already sets).
+///   not depend on render:view_tuning, the same precedent ui/event_log.hpp's own
+///   k_event_log_hold_s/k_event_log_fade_s sets).
 inline constexpr double k_chat_line_hold_s = 12.0;
 inline constexpr double k_chat_line_fade_s = 3.0;
 

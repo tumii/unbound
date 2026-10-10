@@ -1,4 +1,4 @@
-// PLAN-mannequin-skeleton: bodyPartOutsideMm (body_solid.hpp) against its Doxygen, per shape:
+// bodyPartOutsideMm (body_solid.hpp) against its Doxygen, per shape:
 // inside, on the surface at a documented surface point, just outside and far outside; the exact
 // distance of the sphere, capsule and box; the ellipsoid's lower-bound property; the conic
 // capsule's interpolated radius; the degenerate capsule; the tapered box; and the mirror

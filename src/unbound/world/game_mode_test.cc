@@ -45,7 +45,7 @@ TEST(GameModeTest, SpectatorTeamIsDistinctFromEveryValidTeamId) {
     }
 }
 
-// PLAN-slice-wars: duel's ladder with a moving front, but score_limit 0 -- a banked round never
+// duel's ladder with a moving front, but score_limit 0 -- a banked round never
 // trips the match-over check on its own; only a capture ends the match (server/slice_wars.hpp).
 TEST(GameModeTest, SliceWarsIsDuelsLadderWithScoreLimitZero) {
     ModeRules const rules = rulesFor(ModeKind::k_slice_wars);
@@ -64,7 +64,7 @@ TEST(GameModeTest, MaxTeamsCoversEveryPreset) {
     }
 }
 
-// PLAN-server-commands: modeName / modeKindFromName.
+// modeName / modeKindFromName.
 TEST(ModeNameTest, EveryKindRoundTripsThroughItsName) {
     for (ModeKind const kind : k_all_mode_kinds) {
         std::optional<ModeKind> const back = modeKindFromName(modeName(kind));

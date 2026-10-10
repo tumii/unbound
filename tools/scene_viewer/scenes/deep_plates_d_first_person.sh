@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# PLAN-deep-plates, criterion 10 and playtest step 5 (first person): each suit in first person with
-# the default suit model (mesh), holding its small gun (chaingun_s, switch:2), at 1280x720 and
-# 1920x1080. Output: <out>/<suit>_<size>_<pose>/.
+# First person: each suit in first person with the default suit model (mesh), holding its small gun
+# (chaingun_s, switch:2), at 1280x720 and 1920x1080. Output: <out>/<suit>_<size>_<pose>/.
 # - level: a level look, shot at 400 ms.
 # - look_down: the look lowered to -60 degrees at 500 ms, shots at 450 and 900 ms: the forearms
 #   come into view below the gun.

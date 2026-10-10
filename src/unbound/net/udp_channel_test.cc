@@ -106,7 +106,7 @@ TEST(UdpChannelTest, PreservesMessageBoundaries) {
 }
 
 // With a latch filter set, admission also requires the per-session token
-// (ISSUES.md, "Forged-Hello session hijack"): a raw Hello with no trailer
+// a raw Hello with no trailer
 // never opens a slot, but the server answers with a challenge that lets the
 // SAME sender complete the round trip and be admitted on its very next try --
 // exactly what a real client's channel does automatically via send()/receive().
@@ -163,8 +163,8 @@ TEST(UdpChannelTest, LatchedHelloWithoutTokenIsChallengedNotAdmitted) {
 // must not admit a datagram sourced from a DIFFERENT address B, even though
 // the bytes are identical. Without this, one round trip from a reachable
 // address would hand out a token good for admitting spoofed traffic from
-// anywhere -- the exact slot-exhaustion shape ISSUES.md's "Forged-Hello
-// session hijack" describes. Uses two raw sockets (distinct loopback ports,
+// anywhere -- the exact slot-exhaustion shape of the forged-Hello
+// session hijack. Uses two raw sockets (distinct loopback ports,
 // the dimension a same-machine test can vary) instead of UdpChannel on the
 // attacking side, so the test can read the raw challenge bytes and replay
 // them verbatim from a different source.
@@ -270,8 +270,8 @@ TEST(UdpChannelTest, IsIpv4LiteralRejectsEveryOtherClass) {
     EXPECT_FALSE(UdpChannel::isIpv4Literal("1.2.3.4 "));
 }
 
-// The Windows resilience fix's regression guard (PLAN-win1-net-connect-diagnostics): sending
-// toward a peer whose port has since closed must not stop receive() from also returning a live
+// Regression guard for Windows: sending
+// toward a peer whose port has closed must not stop receive() from also returning a live
 // datagram queued behind it. On Linux the connection-reset error this guards against cannot even
 // be provoked -- UdpChannel's socket is never connect()ed, and POSIX only ever reports
 // ECONNREFUSED on a connect()ed UDP socket -- so this is the baseline that keeps passing here and

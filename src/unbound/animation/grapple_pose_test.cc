@@ -11,7 +11,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "unbound/common/weapon/grapple.hpp"
 
-// PLAN-grapple-rope's own Test contract for grappleRopeGeometry (a)-(d): the polyline/alpha
+// The test contract for grappleRopeGeometry: the polyline/alpha
 // grappleRopeGeometry's own \detail promises for each of the cord's presentation states. Every
 // point here is compared as a raw mm double (points_mm is deliberately untyped Vec3<double>, not
 // an mp-units quantity) -- never the Grapple::flyoff_speed / Grapple::retract / grapple row

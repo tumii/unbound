@@ -39,7 +39,7 @@ PlayerState freshAgent() {
 
 // makeFlatMap (a flat, in-memory 2x2 heightfield -- ground at z=0, up-normal
 // everywhere, so the test needs no map asset on disk) comes from
-// testing/net_test_util.hpp, byte-identical to what used to be defined here.
+// testing/net_test_util.hpp.
 
 PlayerState makeAgent(std::uint64_t agent_id, double x_mm, double y_mm, double z_mm,
                       suit::SuitType suit) {
@@ -217,12 +217,12 @@ TEST(ReplayTest, MultiAgentWorldReSimulatesIdentically) {
     EXPECT_LT(toMillimeters(a.agents.front().body.position.z), 5000);
 }
 
-// PLAN-arm-alternatives: a railgun-armed agent (equipping and firing the arm slot on a duty cycle)
+// A railgun-armed agent (equipping and firing the arm slot on a duty cycle)
 // and a grapple-armed agent (throw held/released on a duty cycle) replay bit-for-bit identically,
 // including the fields the general signature()/appendAgent() above do not themselves fingerprint
 // (current_slot, arm.items_ready, arm_item, grapple.anchor/grapple.remaining_ns/grapple.target/
 // grapple.target_id/grapple.rest_length_mm). The grapple aims at the railgunner's own capsule
-// centre (PLAN-grapple-physics), so the throw_held duty cycle repeatedly attaches a k_agent tether
+// centre, so the throw_held duty cycle repeatedly attaches a k_agent tether
 // and cuts it again -- exercising applyGrappleTethers' pull and step()'s cut rule, not just a
 // miss-line timer, under the same replay-determinism check.
 TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
@@ -237,7 +237,7 @@ TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
 
     PlayerState grappler = makeAgent(1, 2000.0, 0.0, 5000.0, suit::SuitType::k_light);
     grappler.arm.item = ArmItem::k_grapple;
-    // Reviewer finding (round 1): with both agents at rest, the horizontal separation never
+    // With both agents at rest, the horizontal separation never
     // changes (the vertical free-fall is synchronized), so the tether stays exactly at its own
     // rest length -- slack -- for the whole attached window, and tetherImpulse's spring/hard-stop
     // arithmetic (the actual determinism risk this fixture exists to cover) never runs. A steady
@@ -266,7 +266,7 @@ TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
         grapple_in.controls.tick = railgun_in.controls.tick;
         grapple_in.intents.throw_held = (t % 60) < 30;  // pressed then released periodically
         // The railgunner's own capsule centre (light suit, 1800mm tall, feet at z=5000) -- a hit,
-        // not a miss, so a tether actually forms (PLAN-grapple-physics).
+        // not a miss, so a tether actually forms.
         grapple_in.controls.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5900 * mm};
         wi.agent_inputs.push_back(grapple_in);
 
@@ -306,7 +306,7 @@ TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
     }
 }
 
-// PLAN-spawn-funnel: a held agent (spawn_hold_remaining_ns > 0) replays bit-for-bit exactly like
+// A held agent (spawn_hold_remaining_ns > 0) replays bit-for-bit exactly like
 // any other -- the freeze itself is deterministic sim state (folded into signature() above via
 // appendAgent), not an out-of-band special case. Spans the hold's own boundary and runs on well
 // past it, so both the held and the live halves of the trajectory are covered.
@@ -390,7 +390,7 @@ TEST(ReplayTest, StepWorldEmitsFireAndExplosionEvents) {
 // as the clamped default: cos/sin of the quantized view_yaw are pure functions
 // of the input, rounded into fixed-point at the tick boundary like everything
 // else, so the same input stream yields a bit-identical trajectory twice. This
-// is the Phase-1 acceptance for the mode that OPENS the sim.
+// is the baseline for the mode that OPENS the sim.
 std::vector<WorldInput> makeUnclampedInputScript(int ticks, std::size_t agent_count) {
     std::vector<WorldInput> out;
     out.reserve(ticks);
@@ -499,10 +499,10 @@ TEST(ReplayTest, StructuresWorldReSimulatesIdentically) {
     }
 }
 
-// PLAN-grapple-physics: a k_world tether (a real box structure, not another agent) replays
-// bit-for-bit too -- the plan's own Test contract asks for a box scenario alongside the k_agent
-// one above (ArmAlternativesWorldReSimulatesIdentically). A tangential initial velocity (not
-// input-driven, same reviewer-round-1 reasoning as that fixture) keeps stretching the cord past
+// A k_world tether (a real box structure, not another agent) replays
+// bit-for-bit too, alongside the k_agent
+// scenario above (ArmAlternativesWorldReSimulatesIdentically). A tangential initial velocity (not
+// input-driven, same reasoning as that fixture) keeps stretching the cord past
 // its rest length instead of sitting slack at it, so the spring/hard-stop arithmetic actually
 // runs every tick this replays.
 TEST(ReplayTest, GrappleWorldAnchorReSimulatesIdentically) {
@@ -568,7 +568,7 @@ TEST(ReplayTest, GrappleWorldAnchorReSimulatesIdentically) {
 }
 
 // Appends grapple.target/grapple.bend_count/grapple.bends to signature() -- shared by the two
-// PLAN-grapple-rope replay pins below (wrap/unwrap and the three-pillar cut).
+// replay pins below (wrap/unwrap and the three-pillar cut).
 std::vector<std::int64_t> bendSignature(WorldState const& w) {
     std::vector<std::int64_t> sig = signature(w);
     for (PlayerState const& a : w.agents) {
@@ -583,10 +583,10 @@ std::vector<std::int64_t> bendSignature(WorldState const& w) {
     return sig;
 }
 
-// PLAN-grapple-rope: a k_world tether wraps around a pillar as the owner drifts across the
-// straight owner->anchor line's own shadow of it, then unwraps again once clear -- the plan's own
+// A k_world tether wraps around a pillar as the owner drifts across the
+// straight owner->anchor line's own shadow of it, then unwraps again once clear -- the
 // "wrap then unwrap sequence" replay pin. The owner floats clear of the ground (z=5000, same
-// reviewer-round-1 reasoning as GrappleWorldAnchorReSimulatesIdentically above) and carries a
+// reasoning as GrappleWorldAnchorReSimulatesIdentically above) and carries a
 // steady lateral drift (not input-driven) that sweeps the owner->anchor line across the pillar.
 TEST(ReplayTest, GrappleWrapThenUnwrapAroundAPillarReSimulatesIdentically) {
     GameMap map = makeFlatMap();
@@ -644,7 +644,7 @@ TEST(ReplayTest, GrappleWrapThenUnwrapAroundAPillarReSimulatesIdentically) {
     }
 }
 
-// PLAN-grapple-rope: three pillars collinear with a k_world anchor, all straddled at once as the
+// Three pillars collinear with a k_world anchor, all straddled at once as the
 // owner's drift carries the owner->anchor line across every one of their shadows together --
 // updateGrappleBends latches the nearest-to-the-anchor pillar first, then the next nearer one
 // (pushing the first to bends[1]), then a third bend attempt cuts the cord exactly like an F-cut.
@@ -708,7 +708,7 @@ TEST(ReplayTest, GrappleThreePillarsCutsTheCordReSimulatesIdentically) {
 
 // A deployable sitting where the falling grenade's own splash (and the
 // forward bot's own path) reaches it: replaying deployable damage/destruction
-// (this plan's own new state, folded into signature() above via
+// (folded into signature() above via
 // id/center/hitpoints/shield) must be exactly as deterministic as everything
 // else stepWorld touches.
 TEST(ReplayTest, DeployablesWorldReSimulatesIdentically) {
@@ -750,7 +750,7 @@ TEST(ReplayTest, DeployablesWorldReSimulatesIdentically) {
 // projectiles never reach must not perturb the trajectory at all. Running the
 // exact same script on the terrain-only map and on a copy carrying a distant,
 // untouched box must yield an identical trajectory every tick -- the guard that
-// Phase 1 changed the sim only where a body actually contacts a structure.
+// the sim changes only where a body actually contacts a structure.
 TEST(ReplayTest, DistantStructureLeavesTrajectoryByteIdentical) {
     GameMap const terrain_only = makeFlatMap();
     GameMap with_distant = makeFlatMap();
@@ -822,7 +822,7 @@ TEST(ReplayTest, MultiLayerWorldReSimulatesIdentically) {
 
 // Terrain-only behavior is preserved byte-for-byte: layers no body ever reaches
 // must not perturb the trajectory at all -- the same guard the distant-structure
-// test makes for Phase 1 structures.
+// test makes for structures.
 TEST(ReplayTest, UnreachableLayersLeaveTrajectoryByteIdentical) {
     GameMap const terrain_only = makeFlatMap();
     GameMap with_distant = makeFlatMap();
@@ -983,7 +983,7 @@ TEST(ReplayTest, StepWorldEmitsDespawnEvents) {
         << "an exploding kind (grenade) should produce both a despawn and an explosion";
 }
 
-// PLAN-arm-weapon: the arm's own fields (arm.charge_ns/arm.cooldown_remaining/
+// The arm's own fields (arm.charge_ns/arm.cooldown_remaining/
 // arm_item) and the thrown rounds are as pure a function of (prev, input,
 // map) as the rest of step(), so a recorded throw_held duty cycle re-simulates
 // bit-identically too.
@@ -1031,7 +1031,7 @@ TEST(ReplayTest, ArmFieldsReplayIdentically) {
     }
 }
 
-// PLAN-night7-melee-pitch: melee swings latched at a varying (yaw, pitch) replay bit-for-bit --
+// Melee swings latched at a varying (yaw, pitch) replay bit-for-bit --
 // the new swing-plane trig (meleeSwingDirection/meleeSwingNormal, the tilted arc/thickness tests
 // and the 3D knockback) is exactly the kind of new floating-point surface this file exists to
 // guard. The target sits exactly on tick 0's own aim ray (melee_pressed is already true and the
@@ -1097,7 +1097,7 @@ TEST(ReplayTest, MeleeSwingsWithVaryingPitchReSimulateIdentically) {
     }
 }
 
-// PLAN-inventory-system: a shotgun volley's multi-pellet spawn (world_step.cpp's
+// A shotgun volley's multi-pellet spawn (world_step.cpp's
 // own fire loop, one call per weapon::describe(...).firing.pellets) must be exactly as
 // reproducible as a single-projectile weapon -- replaying the identical
 // (initial, input) pair twice must yield byte-identical pellet ids and
@@ -1139,7 +1139,7 @@ TEST(ReplayTest, ShotgunVolleyReplaysWithIdenticalProjectileIdsAndPositions) {
     }
 }
 
-// PLAN-deployables: a world with a protector-placing heavy, a ground_mine-placing light, a
+// A world with a protector-placing heavy, a ground_mine-placing light, a
 // pre-existing settled mine near a third agent's path, and a projectile the eventual turret may
 // track -- the whole new tick order (placement, protector pass, mine conversion, mine pass,
 // bounds, mine chain explosions) must replay bit-for-bit exactly like every other stepWorld path.

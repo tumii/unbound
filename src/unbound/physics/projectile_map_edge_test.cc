@@ -1,4 +1,4 @@
-// PLAN-projectile-map-edge: the map edge is not a surface for any round but a k_landing one. A
+// The map edge is not a surface for any round but a k_landing one. A
 // round that leaves the map rectangle is stamped (ProjectileState::left_map_at), flies on under
 // gravity and drag only, touches nothing, and expires silently k_out_of_map_fade later.
 

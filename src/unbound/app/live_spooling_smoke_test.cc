@@ -23,7 +23,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 
-// PLAN-live-spooling smoke: a GameHost with two bots feeds a client-role RecordingSession with a
+// Live-spooling smoke: a GameHost with two bots feeds a client-role RecordingSession with a
 // live buffer (the host world as the presented world); nextSpoolState and a SpoolPublisher are
 // stepped by hand with one physics tick of wall time per iteration, as a live thread does.
 namespace unbound {

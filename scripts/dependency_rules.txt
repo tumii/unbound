@@ -1,31 +1,23 @@
 # Allow-list for scripts/dependency-graph.sh --check.
 #
-# One allowed edge per line, `lhs -> rhs`; `#` starts a comment; blank lines
-# ignored. `lhs -> *` is a shorthand for "any out-edge from lhs" and is
-# reserved for `app`, the shell (PLAN-housekeep-architecture's "app has no
-# in-edges" rule -- nothing may depend on app, so app's own out-edges don't
-# need enumerating one by one). `* -> rhs` is the mirror image, "any in-edge
-# of rhs", and is reserved for `core`.
+# One allowed edge per line, `lhs -> rhs`; `#` starts a comment; blank lines ignored. `lhs -> *` is
+# a shorthand for "any out-edge from lhs" and is reserved for `app`, the shell (nothing may depend
+# on app, so app's own out-edges don't need enumerating one by one). `* -> rhs` is the mirror image,
+# "any in-edge of rhs", and is reserved for `core`.
 #
-# `render` is kept at *target* granularity (`render:api`,
-# `render:backend_2d`, `render:backend_3d`, plus every individual :common/
-# :backend_3d member) -- everywhere else is package-level. See docs/MAP.md
-# and PLAN-housekeep-architecture's Design section for the target picture
-# this file encodes (render3d no longer exists as a package: everything
-# that was under it lives here as `render:<target>`).
+# `render` is kept at *target* granularity (`render:api`, `render:backend_2d`, `render:backend_3d`,
+# plus every individual :common/:backend_3d member) -- everywhere else is package-level.
 
 app -> *
-# core is the leaf of units, ticks and math every package may read (developer decision
-# 2026-09-30). //unbound/common, game and modelling still reach nothing in //src:
-# scripts/check_structural_deps.sh assertions 6-8.
+# core is the leaf of units, ticks and math every package may read. //unbound/common, game and
+# modelling still reach nothing in //src: scripts/check_structural_deps.sh assertions 6-8.
 * -> core
-# PLAN-dev-time-scale: app:frame_scene advances the drawn agents' animation timers with
-# animation:sub_tick. animation never reaches app or render.
+# app:frame_scene advances the drawn agents' animation timers with animation:sub_tick. animation
+# never reaches app or render.
 app -> animation
 
 audio -> sync
-# PLAN-unify-force-damage AC12: audio -> //unbound/game:damage, the explosion
-# sound's loudness reads blastCentreHitpoints.
+# audio -> //unbound/game:damage: the explosion sound's loudness reads blastCentreHitpoints.
 audio -> game
 
 client -> game
@@ -35,27 +27,25 @@ client -> world
 
 config -> world
 
-# //unbound/game: the game rules over the //unbound/common tables
-# (PLAN-extract-0-game-package). Reaches nothing in //src
+# //unbound/game: the game rules over the //unbound/common tables. Reaches nothing in //src
 # (scripts/check_structural_deps.sh assertion 7).
 game -> common
 
-# PLAN-modelling-firing-positions
-# //unbound/modelling: the geometric facts of suits and weapons as integer data. Reaches nothing
-# in //src or //unbound/game (scripts/check_structural_deps.sh assertion 8).
+# //unbound/modelling: the geometric facts of suits and weapons as integer data. Reaches nothing in
+# //src or //unbound/game (scripts/check_structural_deps.sh assertion 8).
 modelling -> common
 physics -> modelling
 animation -> modelling
 render:entity_effects -> modelling
-# PLAN-weapon-models: the drawn round sizes (round_size.hpp) moved into modelling; the live-round
-# draw (visuals' projectileHeadRenderRadiusMm, disc_pose, both backends' disc radius) reads them.
+# The drawn round sizes (round_size.hpp) live in modelling; the live-round draw (visuals'
+# projectileHeadRenderRadiusMm, disc_pose, both backends' disc radius) reads them.
 render:visuals -> modelling
 render:disc_pose -> modelling
 render:backend_2d -> modelling
 render:backend_3d -> modelling
-# PLAN-weapon-models: the deployable model (addDeployableModel) moved from the 3D backend into
-# entity_effects, with the protector's numbers (weapon::Protector) and the hover mine's disc pose
-# it reads; the held grenade reads the same disc pose.
+# The deployable model (addDeployableModel) lives in entity_effects, with the protector's numbers
+# (weapon::Protector) and the hover mine's disc pose it reads; the held grenade reads the same disc
+# pose.
 render:entity_effects -> common
 render:entity_effects -> render:hover_mine_pose
 
@@ -70,7 +60,7 @@ net -> world
 
 # The renderer-free top-down read of a world (agents/shots/blasts) that a HUD
 # minimap, a spawn map or a browser watch view draws -- its own package
-# rather than part of physics (docs/ISSUES.md "Refactor / architecture"), on
+# rather than part of physics, on
 # the forward path to a standalone map-editor deliverable.
 overview -> physics
 overview -> world
@@ -78,7 +68,7 @@ overview -> world
 physics -> game
 physics -> world
 
-# PLAN-trajectory-preview: the headless path and marker-laser previews over step().
+# The headless path and marker-laser previews over step().
 preview -> common
 preview -> physics
 preview -> world
@@ -96,8 +86,8 @@ render:backend_2d -> physics
 render:backend_2d -> render:api
 render:backend_2d -> render:bounds_grid_tuning
 render:backend_2d -> render:map_view
-# PLAN-visual-fidelity-weapons-arm: the 2D arm reuses the 3D addArm's own darken constant
-# (k_arm_darken_scale) instead of duplicating the literal.
+# The 2D arm reuses the 3D addArm's own darken constant (k_arm_darken_scale) instead of duplicating
+# the literal.
 render:backend_2d -> render:entity_visual_tuning
 render:backend_2d -> render:hover_mine_pose
 render:backend_2d -> render:hud
@@ -107,18 +97,16 @@ render:backend_2d -> render:minimap_layout
 render:backend_2d -> render:shield_flash
 render:backend_2d -> render:shield_regen
 render:backend_2d -> render:spawn_zone_mesh
-# suit_render is one of :common's shared tuning leaves (docs/MAP.md) -- PLAN-spawn-funnel is the
-# first thing in this backend that needs its spawnGhostShellRadiusMm/capsuleCenterUpMm (the
-# materialising shell circle), same as :backend_3d already does.
+# suit_render is one of :common's shared tuning leaves -- this backend needs its
+# spawnGhostShellRadiusMm/capsuleCenterUpMm (the materialising shell circle), same as :backend_3d.
 render:backend_2d -> render:suit_model
 render:backend_2d -> render:suit_render
 render:backend_2d -> render:view_tuning
 render:backend_2d -> render:visuals
 render:backend_2d -> world
 
-# render:backend_3d -> ui is a known deviation from the plan's target
-# picture (the backends should reach ui only through render:api):
-# it needs ui:projectile_tracer. Flagged here rather than silently allowed.
+# render:backend_3d -> ui is a known exception to the rule that the backends reach ui only through
+# render:api: it needs ui:projectile_tracer.
 render:backend_3d -> physics
 render:backend_3d -> render:api
 render:backend_3d -> render:bounds_grid_renderer
@@ -129,8 +117,7 @@ render:backend_3d -> render:entity_effects
 render:backend_3d -> render:entity_renderer
 render:backend_3d -> render:entity_visual_tuning
 render:backend_3d -> render:fov
-# PLAN-add-glow: glowStrength for renderFrame, glowForAlpha and the level constants at the
-# glowing draw sites.
+# glowStrength for renderFrame, glowForAlpha and the level constants at the glowing draw sites.
 render:backend_3d -> render:glow
 render:backend_3d -> render:glow_tuning
 render:backend_3d -> render:gpu_context
@@ -154,8 +141,8 @@ render:backend_3d -> render:visuals
 render:backend_3d -> ui
 render:backend_3d -> world
 
-# PLAN-drop-map: the circle wall and ring tessellate with bounds_grid_tuning's
-# k_bounds_circle_segments (a header-only leaf with no deps of its own).
+# The circle wall and ring tessellate with bounds_grid_tuning's k_bounds_circle_segments (a
+# header-only leaf with no deps of its own).
 render:bounds_grid_mesh -> render:bounds_grid_tuning
 render:bounds_grid_mesh -> render:terrain_mesh
 render:bounds_grid_mesh -> world
@@ -172,14 +159,14 @@ render:camera_arm -> world
 
 render:disc_pose -> physics
 
-# PLAN-trajectory-preview: addTrajectoryTube/addMarkerBeam draw render:api's TrajectoryTube and
-# MarkerBeam (render:api is below every 3D member; it depends on none of them).
+# addTrajectoryTube/addMarkerBeam draw render:api's TrajectoryTube and MarkerBeam (render:api is
+# below every 3D member; it depends on none of them).
 render:entity_effects -> render:api
 render:entity_effects -> physics
 render:entity_effects -> render:camera3d
 render:entity_effects -> render:entity_renderer
 render:entity_effects -> render:entity_visual_tuning
-# PLAN-add-glow: glowForAlpha and the level constants at the thruster and ski dish draws.
+# glowForAlpha and the level constants at the thruster and ski dish draws.
 render:entity_effects -> render:glow
 render:entity_effects -> render:glow_tuning
 render:entity_effects -> render:melee_trail
@@ -188,7 +175,7 @@ render:entity_effects -> render:suit_render
 render:entity_effects -> render:visuals
 render:entity_effects -> world
 
-# PLAN-suit-shading: entityLitColor, the written definition of entity.frag's lighting.
+# entityLitColor, the written definition of entity.frag's lighting.
 render:entity_lighting -> render:entity_shader_uniforms
 
 render:entity_renderer -> render:camera3d
@@ -202,9 +189,9 @@ render:entity_renderer -> render:terrain_mesh
 render:entity_visual_tuning -> render:visuals
 render:entity_visual_tuning -> modelling
 
-# PLAN-add-glow: the pure glow helpers read their tuning leaf. The bloom chain reads the chain
-# sizes and the threshold, and embeds its four shaders; GpuContext owns the bloom chain and scales
-# the composite by k_bloom_intensity.
+# The pure glow helpers read their tuning leaf. The bloom chain reads the chain sizes and the
+# threshold, and embeds its four shaders; GpuContext owns the bloom chain and scales the composite
+# by k_bloom_intensity.
 render:glow -> render:glow_tuning
 render:bloom_renderer -> render:glow
 render:bloom_renderer -> render:glow_tuning
@@ -238,21 +225,19 @@ render:hud_bar_values -> physics
 render:hud_bar_values -> render:hud_layout
 render:hud_bar_values -> render:speed_unit
 
-# PLAN-night4-weapon-pips-pistol-magazine: a pure leaf over PlayerState/WeaponSpec, no ImGui,
-# mirroring render:hud_bar_values' own edge.
+# A pure leaf over PlayerState/WeaponSpec, no ImGui, mirroring render:hud_bar_values' own edge.
 render:weapon_pips -> physics
 
-# PLAN-hud-crosshair-file: the crosshair selector grammar names WeaponType/ProjectileKind token
-# helpers (weaponFamilyToken, projectileKindToken, ...). PLAN-extract-1-weapon-tables-to-common:
-# they now come from //unbound/common:weapon's weapon_table.hpp, not from physics.
+# The crosshair selector grammar names WeaponType/ProjectileKind token helpers (weaponFamilyToken,
+# projectileKindToken, ...). They come from //unbound/common:weapon's weapon_table.hpp, not from
+# physics.
 render:hud_layout -> common
 render:hud_layout -> render:hud_row_geometry
 
 render:minimap_layout -> overview
 render:minimap_layout -> render:hud_layout
 
-# PLAN-tutorial-map: one key-cap drawer shared by the ordinary keymap HUD element and the
-# tutorial checklist panel.
+# One key-cap drawer shared by the ordinary keymap HUD element and the tutorial checklist panel.
 render:keycaps -> render:api
 render:keycaps -> render:hud_layout
 
@@ -276,8 +261,7 @@ render:hud_overlays_3d -> render:visuals
 render:hud_overlays_3d -> ui
 render:hud_overlays_3d -> world
 
-# PLAN-extract-1-weapon-tables-to-common: the melee trail reads meleeOf/melee rows from
-# //unbound/common:weapon's melee_table.hpp.
+# The melee trail reads meleeOf/melee rows from //unbound/common:weapon's melee_table.hpp.
 render:melee_trail -> common
 render:melee_trail -> physics
 render:melee_trail -> render:entity_visual_tuning
@@ -321,9 +305,8 @@ render:structure_renderer -> render:structure_vert
 render:structure_renderer -> render:terrain_mesh
 render:structure_renderer -> world
 
-# render:suit_render -> render:camera3d/render:entity_renderer: fine now
-# that render3d's content lives in this same package (the deviation this
-# used to be, before this step's merge, is gone).
+# render:suit_render -> render:camera3d/render:entity_renderer: fine, both live in this same
+# package.
 render:suit_render -> physics
 render:suit_render -> render:camera3d
 render:suit_render -> render:entity_renderer
@@ -348,8 +331,7 @@ render:view_cameras -> world
 
 render:visuals -> physics
 render:visuals -> world
-# PLAN-tracer-visibility: EndedRound, the data leaf both :api (FrameScene) and :visuals
-# (mergeEndedRound) name
+# EndedRound, the data leaf both :api (FrameScene) and :visuals (mergeEndedRound) name
 render:ended_round -> common
 render:api -> render:ended_round
 render:visuals -> render:ended_round
@@ -359,10 +341,10 @@ serve -> net
 serve -> overview
 serve -> platform
 # the config server validates crosshair files with the same parser the game uses; hud_layout is a
-# data leaf (orchestrator, 2026-09-12)
+# data leaf
 serve -> render:hud_layout
 serve -> world
-# PLAN-replay-browser: the configure panel's replays tab lists and previews recordings.
+# The configure panel's replays tab lists and previews recordings.
 serve -> replay
 
 server -> game
@@ -385,25 +367,24 @@ core -> common
 physics -> common
 # world uses common's suit definitions
 world -> common
-# PLAN-weapon-common-cleanup: the targets that name weapon::ProjectileType (or read
-# the projectile table) depend on //unbound/common:weapon directly instead of
-# through physics:types' re-export
+# The targets that name weapon::ProjectileType (or read the projectile table) depend on
+# //unbound/common:weapon directly instead of through physics:types' re-export
 audio -> common
 net -> common
 overview -> common
 render:hud -> common
 render:visuals -> common
 tools/scene_viewer -> common
-# PLAN-weapon-behavior-everywhere: the remote projectile reconstructor reads a sticky
-# weapon's weapon::Fuse (fuse_after_impact) when a k_attach event arrives
+# The remote projectile reconstructor reads a sticky weapon's weapon::Fuse (fuse_after_impact) when
+# a k_attach event arrives
 client -> common
-# PLAN-arm-item-extensions: the protector's numbers (weapon::Protector) are read by the 3D
-# turret draw, the slice-wars turret spawn and the deployable decode guard
+# The protector's numbers (weapon::Protector) are read by the 3D turret draw, the slice-wars turret
+# spawn and the deployable decode guard
 render:backend_3d -> common
 server -> common
 sync -> common
-# PLAN-suit-common-table: the targets that name suit::SuitType (or read the suit table) depend on
-# //unbound/common:suit directly instead of through physics:types' old suit.hpp
+# The targets that name suit::SuitType (or read the suit table) depend on //unbound/common:suit
+# directly instead of through physics:types
 input -> common
 render:api -> common
 render:backend_2d -> common
@@ -419,9 +400,8 @@ ui -> common
 testing -> physics
 testing -> world
 
-# tools/scene_viewer (PLAN-weapon-models.md's Phase A): the agent-facing dev
-# tool that boots the 3D renderer on a scripted scene. testonly (depends on
-# testing:map_fixtures for its flat-map option); never linked into a shipped
+# tools/scene_viewer: the agent-facing dev tool that boots the 3D renderer on a scripted scene.
+# testonly (depends on testing:map_fixtures for its flat-map option); never linked into a shipped
 # binary, so this is its own package rather than folded into `app`.
 tools/scene_viewer -> app
 tools/scene_viewer -> config
@@ -432,11 +412,10 @@ tools/scene_viewer -> render:api
 tools/scene_viewer -> render:backend_3d
 tools/scene_viewer -> render:hud_common
 tools/scene_viewer -> render:hud_layout
-# pre-existing direct deps in tools/scene_viewer/BUILD.bazel that the old
-# pattern-only graph query hid (it dropped real edges):
+# direct deps in tools/scene_viewer/BUILD.bazel:
 tools/scene_viewer -> render:speed_unit
 tools/scene_viewer -> render:suit_model
-# PLAN-add-glow: --glow-percent's upper bound is k_glow_percent_max.
+# --glow-percent's upper bound is k_glow_percent_max.
 tools/scene_viewer -> render:glow_tuning
 tools/scene_viewer -> render:visuals
 tools/scene_viewer -> render:view_tuning
@@ -444,29 +423,27 @@ tools/scene_viewer -> testing
 tools/scene_viewer -> ui
 tools/scene_viewer -> world
 
-# ui -> audio is a known deviation from the plan's target picture (ui should
-# depend on core, world, physics:types, render:api only): ui:spectate
-# includes audio/sound_types.hpp (data only) for ListenerPose. Flagged here rather than
-# silently allowed.
+# ui -> audio is a known exception to the rule that ui depends on core, world, physics:types,
+# render:api only: ui:spectate includes audio/sound_types.hpp (data only) for ListenerPose.
 ui -> audio
 
-# ui:projectile_tracer needs render:camera3d (camera3d.hpp's Vec3) -- a known
-# follow-up (the plan's target picture is ui -> render:api only; splitting
-# Vec3/Vec4 out of camera3d.hpp into an api-level leaf is future work, see
-# the coder's handover).
+# ISSUE 26-09-03-08 Render include and BUILD dep hygiene after the header extraction
+# ui:projectile_tracer needs render:camera3d (camera3d.hpp's Vec3) -- a known follow-up (otherwise
+# ui reaches render:api only; splitting Vec3/Vec4 out of camera3d.hpp into an api-level leaf is
+# future work).
 ui -> render:camera3d
 
 ui -> game
 ui -> physics
 ui -> render:api
 # ui:event_log formats a flag grab's speed through render:speed_unit's SpeedUnit/speedInUnit/
-# speedUnitCaption -- a dependency-free leaf (PLAN-scoreboard-event-log), not a deviation.
+# speedUnitCaption -- a dependency-free leaf, not a deviation.
 ui -> render:speed_unit
 ui -> world
 
 
-# PLAN-extract-2: arm items, arm rules, shock and shield constants moved to //unbound/game;
-# these modules read them from there.
+# Arm items, arm rules, shock and shield constants live in //unbound/game; these modules read them
+# from there.
 input -> game
 render:backend_2d -> game
 render:hud -> game
@@ -477,36 +454,35 @@ serve -> game
 sync -> game
 testing -> game
 
-# PLAN-extract-3: the loadout rules (InventorySlot, k_inventory_slot_count, Loadout) moved to
-# //unbound/game:loadout; these modules read them from there.
+# The loadout rules (InventorySlot, k_inventory_slot_count, Loadout) live in //unbound/game:loadout;
+# these modules read them from there.
 render:entity_effects -> game
 render:melee_trail -> game
 render:weapon_pips -> game
 tools/scene_viewer -> game
 
-# PLAN-extract-4: flag and deployable definitions (FlagPhase, DeployableKind, the flag and mine
-# constants) moved to //unbound/game:flag and //unbound/game:deployable; these modules read them
-# from there.
+# Flag and deployable definitions (FlagPhase, DeployableKind, the flag and mine constants) live in
+# //unbound/game:flag and //unbound/game:deployable; these modules read them from there.
 render:backend_3d -> game
 
-# PLAN-extract-5: the arm, held-flag and grapple-rope presentation poses moved to
-# //src/unbound/animation; animation reads physics:types, core, //unbound/common and //unbound/game, and
-# these render targets read the poses from there.
+# The arm, held-flag and grapple-rope presentation poses live in //src/unbound/animation; animation
+# reads physics:types, core, //unbound/common and //unbound/game, and these render targets read the
+# poses from there.
 animation -> common
 animation -> game
 animation -> physics
 render:backend_2d -> animation
 render:backend_3d -> animation
 render:entity_effects -> animation
-# PLAN-ski-board-visuals round 3: the ski disc's ground lift is capped by the knee range the
-# body can absorb (animation/body_motion_drive.hpp maxSkiFootLift).
+# The ski disc's ground lift is capped by the knee range the body can absorb
+# (animation/body_motion_drive.hpp maxSkiFootLift).
 render:ski_dish -> animation
-# PLAN-extract-6: the drawn-weapon poses and sizes moved to //src/unbound/animation:weapon. The melee
-# trail reads meleeSwingProgress/meleeBladePose (animation/weapon_motion.hpp).
+# The drawn-weapon poses and sizes live in //src/unbound/animation:weapon. The melee trail reads
+# meleeSwingProgress/meleeBladePose (animation/weapon_motion.hpp).
 render:melee_trail -> animation
 
-# PLAN-ego-view-polish: the ski dish pose leaf (render -> physics:types, world, common:suit) and
-# its tuning data leaf, used by both backends' entity drawing.
+# The ski dish pose leaf (render -> physics:types, world, common:suit) and its tuning data leaf,
+# used by both backends' entity drawing.
 render:backend_2d -> render:ski_dish
 render:entity_effects -> render:ski_dish
 render:entity_renderer -> render:ski_dish_tuning
@@ -515,28 +491,28 @@ render:ski_dish -> physics
 render:ski_dish -> render:ski_dish_tuning
 render:ski_dish -> world
 
-# PLAN-suit-shading: the contact shadow under a mesh suit (render -> core, physics:types, world,
-# common:suit), drawn by the 3D backend.
+# The contact shadow under a mesh suit (render -> core, physics:types, world, common:suit), drawn by
+# the 3D backend.
 render:backend_3d -> render:contact_shadow
 render:contact_shadow -> common
 render:contact_shadow -> core
 render:contact_shadow -> physics
 render:contact_shadow -> world
 
-# PLAN-replay-recording: //src/unbound/replay, the replay file format, recorder and recording
-# session. replay reads common, physics:types, sync and net; server names replay::Fidelity
-# (replay:format) in GameHost and RecordCommand. replay never reaches server, client, app or render.
+# //src/unbound/replay, the replay file format, recorder and recording session. replay reads common,
+# physics:types, sync and net; server names replay::Fidelity (replay:format) in GameHost and
+# RecordCommand. replay never reaches server, client, app or render.
 replay -> common
 replay -> sync
 replay -> net
 replay -> physics
 server -> replay
 
-# PLAN-spectator-hud: the spectator player-list row is a render data leaf (HudState points at the
-# rows ui:spectator_rows builds); the shared draw/hit geometry is render:spectator_hud_geometry.
+# The spectator player-list row is a render data leaf (HudState points at the rows ui:spectator_rows
+# builds); the shared draw/hit geometry is render:spectator_hud_geometry.
 render:spectator_row -> common
 render:api -> render:spectator_row
-# spectatorHudHit reads HudState (render:api) per the plan's API sketch.
+# spectatorHudHit reads HudState (render:api).
 render:spectator_hud_geometry -> render:api
 render:spectator_hud_geometry -> render:hud_layout
 render:spectator_hud_geometry -> render:speed_unit
@@ -544,9 +520,8 @@ render:spectator_hud_geometry -> render:spectator_row
 render:hud -> render:spectator_hud_geometry
 ui -> render:spectator_row
 
-# The overcharge blink and the HUD rings (PLAN-overcharge-visuals, PLAN-hurt-ring, both
-# 2026-09-20). Both leaves take values, not a PlayerState; :overcharge_visual reads the shock
-# colour from //unbound/common:projectile_palette (PLAN-move-projectile-palette-narrow-overcharge).
+# The overcharge blink and the HUD rings. Both leaves take values, not a
+# PlayerState; :overcharge_visual reads the shock colour from //unbound/common:projectile_palette.
 render:hud -> render:hud_overlay_tuning
 render:hud -> render:hurt_ring
 render:hud -> render:overcharge_visual
@@ -557,8 +532,8 @@ render:overcharge_visual -> common
 render:hud_overlay_tuning -> common
 render:entity_visual_tuning -> common
 
-# Death debris (PLAN-death-debris): a vanished suit's parts as loose pieces against the static map.
-# :debris reads physics:types only, never physics:sim (check_structural_deps.sh assertion 5).
+# Death debris: a vanished suit's parts as loose pieces against the static map. :debris reads
+# physics:types only, never physics:sim (check_structural_deps.sh assertion 5).
 render:debris -> common
 render:debris -> physics
 render:debris -> world
@@ -568,18 +543,18 @@ render:debris -> render:api
 render:entity_effects -> render:debris
 render:backend_2d -> render:debris
 render:backend_3d -> render:debris
-# PLAN-suit-mesh-pipeline: the generated suit meshes (loft and faceted builders over the modelling
-# body), built once by the 3D backend and uploaded through the entity vertex.
+# The generated suit meshes (loft and faceted builders over the modelling body), built once by the
+# 3D backend and uploaded through the entity vertex.
 render:suit_mesh -> common
 render:suit_mesh -> modelling
 render:suit_mesh -> render:entity_vertex
-# PLAN-thruster-orbs: the shin scale mail's keep-outs read k_thruster_idle_axis (animation:thruster_firing).
+# The shin scale mail's keep-outs read k_thruster_idle_axis (animation:thruster_firing).
 render:suit_mesh -> animation
 render:backend_3d -> render:suit_mesh
-# PLAN-deep-plates, PLAN-thruster-pods: addThrusters places the pod outlets (thrusterPodOutlet).
+# addThrusters places the pod outlets (thrusterPodOutlet).
 render:entity_effects -> render:suit_mesh
-# PLAN-mannequin-skeleton: the mid-detail mannequin's part meshes (surface nets of the modelling
-# part solid), built once by the 3D backend; mesh mode draws its stand-in kinds with them.
+# The mid-detail mannequin's part meshes (surface nets of the modelling part solid), built once by
+# the 3D backend; mesh mode draws its stand-in kinds with them.
 render:mannequin_mesh -> common
 render:mannequin_mesh -> modelling
 render:mannequin_mesh -> render:entity_vertex
@@ -587,8 +562,8 @@ render:mannequin_mesh -> render:surface_nets
 render:backend_3d -> render:mannequin_mesh
 render:suit_mesh -> render:mannequin_mesh
 render:surface_nets -> render:entity_vertex
-# PLAN-anatomy-mesh: the high-detail suit's anatomy undersuit meshes (surface nets of the modelling
-# undersuit solid); buildSuitMeshes builds its bases with them.
+# The high-detail suit's anatomy undersuit meshes (surface nets of the modelling undersuit solid);
+# buildSuitMeshes builds its bases with them.
 render:anatomy_mesh -> animation
 render:anatomy_mesh -> common
 render:anatomy_mesh -> modelling
@@ -597,19 +572,19 @@ render:anatomy_mesh -> render:mannequin_mesh
 render:anatomy_mesh -> render:surface_nets
 render:suit_mesh -> render:anatomy_mesh
 render:backend_3d -> render:anatomy_mesh
-# PLAN-utility-arm-mesh: the mesh-mode utility arm and large arm (segments, balls, chamfered
-# blocks) from the arm and gripper geometry; entity_effects draws them, the 3D backend uploads them.
+# The mesh-mode utility arm and large arm (segments, balls, chamfered blocks) from the arm and
+# gripper geometry; entity_effects draws them, the 3D backend uploads them.
 render:arm_mesh -> animation
 render:arm_mesh -> common
 render:arm_mesh -> modelling
 render:arm_mesh -> render:entity_vertex
 render:arm_mesh -> render:suit_mesh
-# PLAN-compact-pods: the loft builders moved into their own leaf; suit and arm meshes loft with it.
+# The loft builders live in their own leaf; suit and arm meshes loft with it.
 render:loft_mesh -> render:entity_vertex
 render:suit_mesh -> render:loft_mesh
 render:arm_mesh -> render:loft_mesh
-# PLAN-compact-pods: the mount meshes from animation's mount solids; the suit meshes and the
-# effects (yoke draws) use them.
+# The mount meshes from animation's mount solids; the suit meshes and the effects (yoke draws) use
+# them.
 render:mount_mesh -> animation
 render:mount_mesh -> common
 render:mount_mesh -> modelling
@@ -622,17 +597,17 @@ render:backend_3d -> render:mount_mesh
 render:backend_3d -> render:arm_mesh
 render:entity_effects -> render:arm_mesh
 
-# PLAN-thruster-layout: the thruster layout search tool (tools sit above every module): it reads
-# the suit rows and relations (modelling, common), the strict-field check (animation) and the
-# render's flame length (render:entity_visual_tuning). Never linked into a shipped binary.
+# The thruster layout search tool (tools sit above every module): it reads the suit rows and
+# relations (modelling, common), the strict-field check (animation) and the render's flame length
+# (render:entity_visual_tuning). Never linked into a shipped binary.
 tools/thruster_layout -> animation
 tools/thruster_layout -> common
 tools/thruster_layout -> modelling
 tools/thruster_layout -> render:entity_visual_tuning
 
-# PLAN-utility-arm-layout: the weapon-arm layout search tool (tools sit above every module): it
-# reads the suit rows (modelling, common), the layout model and the strict-field check
-# (animation). Never linked into a shipped binary.
+# The weapon-arm layout search tool (tools sit above every module): it reads the suit rows
+# (modelling, common), the layout model and the strict-field check (animation). Never linked into a
+# shipped binary.
 tools/arm_layout -> animation
 tools/arm_layout -> common
 tools/arm_layout -> modelling

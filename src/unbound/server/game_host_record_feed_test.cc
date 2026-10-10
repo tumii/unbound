@@ -24,7 +24,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 
-// PLAN-replay-recording: GameHost's record feed (setRecordFeed / takeRecordFeed) and
+// GameHost's record feed (setRecordFeed / takeRecordFeed) and
 // lastAppliedInput, over the loopback link.
 namespace unbound {
 namespace {

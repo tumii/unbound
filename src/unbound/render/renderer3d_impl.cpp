@@ -78,8 +78,8 @@
 // The 3D (SDL_GPU) backend behind the render:api Renderer seam: the star/
 // terrain/structure/entity passes, the gameplay/mouselook/fly/map cameras, the
 // 3D HUD overlays, and the sub-tick projectile streaks -- everything the shell
-// used to drive inline. Owns the GpuContext (which also cycles the ImGui
-// SDLGPU3 + platform backends in its ctor/dtor).
+// delegates to it. Owns the GpuContext (which also cycles the ImGui SDLGPU3 + platform backends in
+// its ctor/dtor).
 
 namespace unbound {
 namespace {
@@ -106,19 +106,19 @@ static_assert(
         suit::describe(suit::SuitType::k_medium).radius,
     "the protector shield shell reuses the medium suit's own capsule mesh -- see its call site");
 
-// A tutorial checkpoint's own translucent alpha (PLAN-tutorial-3d-parcours): never solid, so it
-// never reads as a spawn zone (opaque) or a deployable's own hitpoint tint.
+// A tutorial checkpoint's own translucent alpha: never solid, so it never reads as a spawn zone
+// (opaque) or a deployable's own hitpoint tint.
 constexpr float k_course_marker_alpha = 0.28f;
 
-// The flag stand's pole/T-bar colour (PLAN-flag): the deployable grey at full hitpoints -- only
-// the patch itself carries the team hue.
+// The flag stand's pole/T-bar colour: the deployable grey at full hitpoints -- only the patch
+// itself carries the team hue.
 constexpr SDL_FColor k_flag_stand_color = deployableColor(1.0);
 
 // unbound::Vec3<double> (the flag pose layer's own untyped vector) -> render3d::Vec3.
 Vec3 toVec3(unbound::Vec3<double> const& v) { return Vec3{v.x, v.y, v.z}; }
 
-/// \brief An agent's own translucent shield shell colour at `state`'s own timestamp
-///   (PLAN-night9-shield-flash), or `std::nullopt` while it has nothing to show.
+/// \brief An agent's own translucent shield shell colour at `state`'s own timestamp, or
+///   `std::nullopt` while it has nothing to show.
 /// \detail `render::k_shield_shell_color`'s rgb and alpha, the shell's existing 3D-only
 ///   translucency, scaled by `render::shieldFlashAlpha(state) / render::k_shield_flash_peak_alpha`
 ///   -- 0 (nullopt) when the shield hasn't blocked anything in the last
@@ -134,22 +134,22 @@ Vec3 toVec3(unbound::Vec3<double> const& v) { return Vec3{v.x, v.y, v.z}; }
     return color;
 }
 
-/// \brief The shield flash shell's per-draw glow (PLAN-add-glow): `k_glow_shield_flash` at the
-///   shell's peak alpha, `render::k_shield_shell_color.a` (the alpha agentShieldShellColor draws
-///   the shell at while the flash is at its own peak), so the halo has the level's size at the
-///   flash peak and fades with the flash.
+/// \brief The shield flash shell's per-draw glow: `k_glow_shield_flash` at the shell's peak alpha,
+///   `render::k_shield_shell_color.a` (the alpha agentShieldShellColor draws the shell at while the
+///   flash is at its own peak), so the halo has the level's size at the flash peak and fades with
+///   the flash.
 [[nodiscard]] float shieldFlashGlow() {
     return render::glowForAlpha(render::k_glow_shield_flash, render::k_shield_shell_color.a);
 }
 
-/// \brief The overcharge rim's per-draw glow (PLAN-add-glow): `k_glow_overcharge_rim` at the rim's
-///   nominal alpha `render::k_overcharge_outline_alpha`.
+/// \brief The overcharge rim's per-draw glow: `k_glow_overcharge_rim` at the rim's nominal alpha
+///   `render::k_overcharge_outline_alpha`.
 [[nodiscard]] float overchargeRimGlow() {
     return render::glowForAlpha(render::k_glow_overcharge_rim, render::k_overcharge_outline_alpha);
 }
 
-/// \brief Every suit's generated meshes (PLAN-suit-mesh-pipeline) in one list for the
-///   `EntityRenderer`, and the table that finds each part's mesh in it.
+/// \brief Every suit's generated meshes in one list for the `EntityRenderer`, and the table that
+///   finds each part's mesh in it.
 struct SuitMeshUpload {
     std::vector<render3d::EntityMeshData> meshes;
     render::SuitMeshTable table;
@@ -164,7 +164,7 @@ struct SuitMeshUpload {
 ///   `table.base_mesh[s][i]`, `table.armor_mesh[s][i]` (empty for a part without armour),
 ///   `table.mannequin_mesh[s][i]` and `table.pod_mesh[s]` are their indices in `meshes`;
 ///   `table.clearance[s]` is `buildThrusterClearance(suit, k_thruster_flame_length_mm)`; then per
-///   `k_yoked` pair `q` (PLAN-compact-pods) its `buildYokeMesh` (`table.yoke_mesh[s][q]`).
+///   `k_yoked` pair `q` its `buildYokeMesh` (`table.yoke_mesh[s][q]`).
 [[nodiscard]] SuitMeshUpload buildSuitMeshUpload() {
     SuitMeshUpload upload;
     for (suit::SuitType const suit :
@@ -443,8 +443,8 @@ class Renderer3d final : public Renderer {
 
         bool const map_select = !playing;
         // A follow camera outranks the view mode: a spectator's own view_mode has no body to
-        // frame. There is no separate spawn-preview camera any more: confirming a pick spawns
-        // immediately in the player's own last view, held body and all (PLAN-spawn-funnel).
+        // frame. There is no separate spawn-preview camera: confirming a pick spawns
+        // immediately in the player's own last view, held body and all.
         Camera3D const& cam = map_select                      ? m_map_camera
                               : s.camera_override.has_value() ? m_override
                               : s.follow_active ? (s.follow_first_person ? m_first : m_third)
@@ -465,16 +465,16 @@ class Renderer3d final : public Renderer {
         // --- ImGui HUD overlays (composited over the world below) ---
         if (hud.show_debug_panel) drawPlayerDebugPanel(hud);
         // The three scene gates drawHudLayout reads (HudState::gameplay_hud/::aim_hud/::world_hud):
-        // gameplay_hud/aim_hud are the same conditions status bars/weapons/the speed bar and the
-        // crosshair used to draw under individually, before they became layout elements. aim_hud is
-        // the crosshair's own gate (the drawAttachIndicator3d condition below), which unlike
-        // gameplay_hud needs the ego's own body; crosshair_hud widens it to a first-person follow,
-        // where the crosshair shows the followed player's aim. world_hud is the minimap's own gate,
-        // wider than gameplay_hud: a free-flying spectator has no body yet still watches the world.
-        // `hud` is `const&`, so a local copy carries them in -- see view_state.hpp's HudState for
-        // what each one means. All three are additionally ANDed with `!hud.modal_open`: with a
-        // modal window up (settings/loadout/connecting), the gameplay HUD hides under it rather
-        // than draw through it (see HudState::modal_open's own doc).
+        // gameplay_hud/aim_hud are the conditions the status bars/weapons/the speed bar and the
+        // crosshair draw under. aim_hud is the crosshair's own gate (the drawAttachIndicator3d
+        // condition below), which unlike gameplay_hud needs the ego's own body; crosshair_hud
+        // widens it to a first-person follow, where the crosshair shows the followed player's aim.
+        // world_hud is the minimap's own gate, wider than gameplay_hud: a free-flying spectator has
+        // no body yet still watches the world. `hud` is `const&`, so a local copy carries them in
+        // -- see view_state.hpp's HudState for what each one means. All three are additionally
+        // ANDed with `!hud.modal_open`: with a modal window up (settings/loadout/connecting), the
+        // gameplay HUD hides under it rather than draw through it (see HudState::modal_open's own
+        // doc).
         HudState hud_for_layout = hud;
         hud_for_layout.gameplay_hud =
             !hud.modal_open && playing && (s.ego_has_body || s.follow_active);
@@ -536,9 +536,9 @@ class Renderer3d final : public Renderer {
             if (s.view_mode != ViewMode::k_first && s.ego_has_body) {
                 render::drawNameplate3d(cam, m_width, m_height, snapshot, s.ego_name.c_str());
             }
-            // PLAN-ctf-hud: world-anchored CAPTURE/RETURN markers, gated like the nameplates
-            // above. A bodiless spectator reads as agent 0 on k_spectator_team (flagHighlights'
-            // own rule (a): every off-stand flag gets a marker, never a return one).
+            // World-anchored CAPTURE/RETURN markers, gated like the nameplates above. A bodiless
+            // spectator reads as agent 0 on k_spectator_team (flagHighlights' own rule (a): every
+            // off-stand flag gets a marker, never a return one).
             std::uint64_t const flag_viewer_agent_id = s.ego_has_body ? s.ego.agent_id : 0;
             std::uint8_t const flag_viewer_team = s.ego_has_body ? s.ego.team_id : k_spectator_team;
             for (ui::FlagHighlight const& highlight :
@@ -582,16 +582,17 @@ class Renderer3d final : public Renderer {
     }
 
    private:
-    /// \brief Resolves this frame's body motion of every drawn suit into `m_body_motion_hold`
-    ///   (PLAN-body-motion): when `s.body_motion`, `resolveBodyMotion` at `s.pose_ns` once for the
-    ///   ego (when `s.ego_has_body`, with `egoAim(s)`) and once for every `s.agents` entry (with
-    ///   `agentAim`); otherwise the hold is emptied, so `motionOf` gives every suit the zero
-    ///   motion. First, for the same suits whatever `s.body_motion`, the frame's ski disc
-    ///   (`resolveSkiDish` over `m_ski_dish_hold` at `s.pose_ns`) goes to `m_ski_dish_draws`,
-    ///   so the board's lift is known before any suit is posed. Without `s.body_motion` the feet
-    ///   cannot follow a lift, so every stored disc is lowered back by its `lift_mm` and its
-    ///   `lift_mm` set to 0 (the lens keeps its top at the feet; the fitted radii stay).
+    /// \brief Resolves this frame's body motion of every drawn suit into `m_body_motion_hold`: when
+    ///   `s.body_motion`, `resolveBodyMotion` at `s.pose_ns` once for the ego (when
+    ///   `s.ego_has_body`, with `egoAim(s)`) and once for every `s.agents` entry (with `agentAim`);
+    ///   otherwise the hold is emptied, so `motionOf` gives every suit the zero motion. First, for
+    ///   the same suits whatever `s.body_motion`, the frame's ski disc (`resolveSkiDish` over
+    ///   `m_ski_dish_hold` at `s.pose_ns`) goes to `m_ski_dish_draws`, so the board's lift is known
+    ///   before any suit is posed. Without `s.body_motion` the feet cannot follow a lift, so every
+    ///   stored disc is lowered back by its `lift_mm` and its `lift_mm` set to 0 (the lens keeps
+    ///   its top at the feet; the fitted radii stay).
     /// \pre `drawFrame` has refreshed `m_ego_look_aim` for `s`.
+    /// \todo ISSUE 26-07-19-03 Fix ski dish geometry and terrain lift
     void resolveBodyMotions(FrameScene const& s) {
         m_ski_dish_draws.clear();
         unbound::TickPoint const dish_tick = unbound::tickFromNanos(s.pose_ns);
@@ -621,7 +622,7 @@ class Renderer3d final : public Renderer {
         }
     }
 
-    /// \brief Advances `m_debris` to this frame and draws its pieces (PLAN-death-debris).
+    /// \brief Advances `m_debris` to this frame and draws its pieces.
     /// \detail When `s.death_debris` and `s.suit_model` is `k_body` or `k_mesh`: the suits of
     ///   this frame (the ego when `s.ego_has_body`, with `ego_aim` and the ego colours; every
     ///   `s.agents` entry with the aim, team-tinted colour and effect colour it is drawn with;
@@ -678,9 +679,8 @@ class Renderer3d final : public Renderer {
 
     /// \brief The motion the ego is drawn with this frame: `motionOf(s.ego.agent_id)`, and in first
     ///   person with `s.body_motion` on, that with its look fields replaced by `applyLookPose(·,
-    ///   s.look_view_pitch)` (PLAN-look-pitch A11: the frame's own pitch, unsmoothed, so the
-    ///   first-person arms and guns never lag the camera; third person and every remote agent keep
-    ///   the smoothed motion).
+    ///   s.look_view_pitch)` (the frame's own pitch, unsmoothed, so the first-person arms and guns
+    ///   never lag the camera; third person and every remote agent keep the smoothed motion).
     [[nodiscard]] BodyMotion egoMotion(FrameScene const& s) const {
         BodyMotion const motion = motionOf(s.ego.agent_id);
         if (!s.body_motion || s.view_mode != ViewMode::k_first) return motion;
@@ -694,8 +694,8 @@ class Renderer3d final : public Renderer {
         return it->second;
     }
 
-    /// \brief Where `state`'s ski disc stands when its body leans (PLAN-ski-board-visuals): the
-    ///   origin and `up` of `bodySoleFrame(state, aim.frame, motion)` when `s.body_motion` and
+    /// \brief Where `state`'s ski disc stands when its body leans: the origin and `up` of
+    ///   `bodySoleFrame(state, aim.frame, motion)` when `s.body_motion` and
     ///   `state.body.ski_locked`, else nullopt (the disc keeps its cushion pose).
     [[nodiscard]] static std::optional<render::SkiDiscLean> skiDiscLeanOf(
         FrameScene const& s, PlayerState const& state, WeaponAim const& aim,
@@ -795,12 +795,12 @@ class Renderer3d final : public Renderer {
     }
 
     // One beam-kind round's (the railgun's slug) own drawn segment, both endpoints purely in world
-    // mm (`render/visuals.hpp`'s `beamSegment`, 2026-09-08 art-critic fix round 3): `muzzle` is
-    // fixed the tick the round is first seen (see updateBeamTrail's own doc) and never moves again;
-    // `start`/`end` are rebuilt from it every tick this round is live (and once more, frozen, the
-    // tick it despawns) rather than drawing straight to the round's own recorded `position` --
-    // entirely independent of the general per-kind trail deque (m_projectile_trails), which a
-    // beam-kind round never enters at all.
+    // mm (`render/visuals.hpp`'s `beamSegment`): `muzzle` is fixed the tick the round is first seen
+    // (see updateBeamTrail's own doc) and never moves again; `start`/`end` are rebuilt from it
+    // every tick this round is live (and once more, frozen, the tick it despawns) rather than
+    // drawing straight to the round's own recorded `position` -- entirely independent of the
+    // general per-kind trail deque (m_projectile_trails), which a beam-kind round never enters at
+    // all.
     struct BeamCache {
         unbound::Vec3<Length> muzzle{};
         Vec3 start{};
@@ -809,6 +809,7 @@ class Renderer3d final : public Renderer {
         weapon::ProjectileType kind = weapon::ProjectileType::k_rail_slug;
     };
 
+    // ISSUE 26-09-07-11 armPose/updateTrails comment blocks and missing \brief on angle helpers
     void updateTrails(FrameScene const& s) {
         if (s.round_epoch != m_round_epoch) {
             m_projectile_trails.clear();
@@ -870,26 +871,24 @@ class Renderer3d final : public Renderer {
     ///   `render/visuals.hpp`'s `beamSegment(muzzle, p.position, p.velocity)`.
     /// \detail `render/visuals.hpp`'s `beamMuzzleFromFlight(p.prev_position, p.velocity, age_ns)`
     ///   recovers the muzzle purely from the round's own recorded flight -- exact for a
-    ///   freshly-fired LOCAL round (age 0: `prev_position` IS the muzzle) and, unlike the
-    ///   firer-pose reconstruction this replaced (2026-09-07 art-critic fix round 1's
-    ///   `beamMuzzlePoint`), independent of whether the firer is still on the field or has moved
-    ///   since firing. `p` here may equally be a LOCAL round (from `WorldState::projectiles`) or a
-    ///   RECONSTRUCTED REMOTE one (`client/remote_projectile_reconstructor.hpp`'s own output,
-    ///   folded into the same `FrameScene::projectiles` upstream): both obey the one spawn-tick
-    ///   convention `beamMuzzleFromFlight`'s own `\pre` names, the remote case by construction of
+    ///   freshly-fired LOCAL round (age 0: `prev_position` IS the muzzle) and, unlike a firer-pose
+    ///   reconstruction (`beamMuzzlePoint`), independent of whether the firer is still on the field
+    ///   or has moved since firing. `p` here may equally be a LOCAL round (from
+    ///   `WorldState::projectiles`) or a RECONSTRUCTED REMOTE one
+    ///   (`client/remote_projectile_reconstructor.hpp`'s own output, folded into the same
+    ///   `FrameScene::projectiles` upstream): both obey the one spawn-tick convention
+    ///   `beamMuzzleFromFlight`'s own `\pre` names, the remote case by construction of
     ///   `RemoteProjectileReconstructor::ingest` (see that class's own doc for how), so this call
-    ///   needs no kind of remote-vs-local branch here. 2026-09-08 art-critic fix round 3:
-    ///   `beamSegment` itself, not this cache, is what now guarantees the
-    ///   DRAWN direction is always exactly `normalize(p.velocity)` -- rebuilding `end` from `muzzle
-    ///   + direction * distance` every tick instead of drawing straight to `p.position` means a
-    ///   round whose own collision resolution left its recorded position off the true fired line
-    ///   (round 2's own finding: `projectile.cpp`'s map-edge wall clamp used to clip one axis while
-    ///   leaving the other two at their full, unclamped travel, which a "nigh-hitscan" round could
-    ///   overshoot far enough to bend the segment noticeably -- fixed at the source, but this stays
-    ///   defensive) never shows up as a drawn pitch/drift error, only ever as a (correct) length
-    ///   one. Every later tick this same round is still live (a miss flying its own full lifetime)
-    ///   only grows `end` further along that same fixed direction; the muzzle, once set, never
-    ///   moves again.
+    ///   needs no kind of remote-vs-local branch here. `beamSegment` itself, not this cache,
+    ///   guarantees the DRAWN direction is always exactly `normalize(p.velocity)` -- rebuilding
+    ///   `end` from `muzzle + direction * distance` every tick instead of drawing straight to
+    ///   `p.position` means a round whose own collision resolution left its recorded position off
+    ///   the true fired line (e.g. a map-edge wall clamp that clips one axis and leaves the other
+    ///   two at their full travel, which a "nigh-hitscan" round could overshoot far enough to bend
+    ///   the segment noticeably) never shows up as a drawn pitch/drift error, only ever as a
+    ///   (correct) length one. Every later tick this same round is still live (a miss flying its
+    ///   own full lifetime) only grows `end` further along that same fixed direction; the muzzle,
+    ///   once set, never moves again.
     void updateBeamTrail(FrameScene const& s, ProjectileState const& p) {
         auto [it, inserted] = m_beam_trails.try_emplace(p.id);
         BeamCache& cache = it->second;
@@ -927,8 +926,7 @@ class Renderer3d final : public Renderer {
     }
 
     /// \brief Seeds a just-first-seen projectile's (empty) trail so its streak always starts at
-    ///   the true muzzle rather than only from the tick a viewer first draws it (2026-09-07
-    ///   developer finding "render projectile trails FROM THE MUZZLE").
+    ///   the true muzzle rather than only from the tick a viewer first draws it.
     /// \detail `p.prev_position` is the round's own pre-step position for whichever tick this is
     ///   the first one rendered on -- exactly the muzzle for a freshly-fired LOCAL round
     ///   (spawnFiredProjectile/spawnThrownProjectile place a round AT the muzzle, then step()
@@ -1012,8 +1010,8 @@ class Renderer3d final : public Renderer {
     // so an upper terrain slab on a multi-layer map can never bury it -- the
     // same depth-test-exempt reasoning that already covers the zone overlay
     // (spawn_zone_renderer.cpp's "no depth test/write" pipeline), applied here
-    // to the marker instead of the paint. Was previously a depth-tested
-    // `m_entity` sphere (ISSUES.md, ship-gating playtest 2026-08-09).
+    // to the marker instead of the paint.
+    // ISSUE 26-09-21-02 Fix 3D picker zone fill and visual taste leftovers
     void drawMapSelectPreviewOverlay(FrameScene const& s, Camera3D const& cam) {
         if (!s.have_live_pick) return;
         Vec3 const origin = groundLift(s.live_pick_point);
@@ -1069,9 +1067,7 @@ class Renderer3d final : public Renderer {
     // a whole map is viewed from, a real blast radius is well under that floor almost always
     // anyway. Agent discs read at `render::overviewAgentRadiusPx`'s readable floor only (this
     // camera's perspective gives no single mm -> px ratio either, so the true-occupancy term
-    // there -- `view.pixels_per_mm` left at its default 0 -- never contributes): they no longer
-    // read at the flat views' fixed 3.5/4.5/5.5 px-at-scale-1 table, which PLAN-minimap-symbols
-    // deleted.
+    // there -- `view.pixels_per_mm` left at its default 0 -- never contributes).
     void drawOverviewSymbols3d(HudState const& hud_state, Camera3D const& cam) {
         if (hud_state.overview == nullptr) return;
         OverviewFrame const& frame = *hud_state.overview;
@@ -1156,9 +1152,9 @@ class Renderer3d final : public Renderer {
         if (viewer != nullptr) draw_agent(*viewer);
     }
 
-    /// \brief Lights the entity draws recorded from now on as suit-owned (PLAN-suit-shading):
-    ///   `k_suit_lighting` when `model` is `k_mesh`; nothing changes for `k_body` and `k_capsule`,
-    ///   whose suits stay flat.
+    /// \brief Lights the entity draws recorded from now on as suit-owned: `k_suit_lighting` when
+    ///   `model` is `k_mesh`; nothing changes for `k_body` and `k_capsule`, whose suits stay flat.
+    /// \todo ISSUE 26-10-01-04 Fix thruster pod lighting and tone
     void beginSuitLighting(render::SuitModel model) {
         if (model == render::SuitModel::k_mesh) m_entity->setLighting(render3d::k_suit_lighting);
     }
@@ -1167,11 +1163,11 @@ class Renderer3d final : public Renderer {
     ///   every draw that is not suit-owned.
     void endSuitLighting() { m_entity->setLighting(render3d::k_flat_entity_lighting); }
 
-    /// \brief Draws `state`'s contact shadow (render/contact_shadow.hpp, PLAN-suit-shading) when
-    ///   `model` is `k_mesh`: a black translucent cylinder of the shadow's radius and alpha, 2 mm
-    ///   thick about a vertical axis through its centre, with the lighting current at the call
-    ///   (the caller keeps it flat) and no glow. Nothing for `k_body` and `k_capsule`, or when
-    ///   `contactShadow` is `nullopt`.
+    /// \brief Draws `state`'s contact shadow (render/contact_shadow.hpp) when `model` is `k_mesh`:
+    ///   a black translucent cylinder of the shadow's radius and alpha, 2 mm thick about a vertical
+    ///   axis through its centre, with the lighting current at the call (the caller keeps it flat)
+    ///   and no glow. Nothing for `k_body` and `k_capsule`, or when `contactShadow` is `nullopt`.
+    /// \todo ISSUE 26-09-07-06 Fix contact shadow under suits
     void addContactShadow(PlayerState const& state, render::SuitModel model) {
         if (model != render::SuitModel::k_mesh) return;
         std::optional<render::ContactShadow> const shadow = render::contactShadow(state, *m_map);
@@ -1184,8 +1180,8 @@ class Renderer3d final : public Renderer {
     }
 
     // The materialising shell: a translucent capsule at `feet` plus an enclosing ghost sphere
-    // (render/suit_render.hpp), sized/centered from `suit` -- never a fixed guess (ISSUES.md
-    // "Spawn sphere must ENCLOSE the capsule, not sit next to it"). `capsule_color`/`shell_color`
+    // (render/suit_render.hpp), sized/centered from `suit` -- never a fixed guess.
+    // `capsule_color`/`shell_color`
     // are the agent's own body/effect colors, alpha already the caller's to set.
     void addSpawnHoldShell(suit::SuitType suit, Vec3 const& feet, SDL_FColor capsule_color,
                            SDL_FColor shell_color, bool draw_capsule) {
@@ -1208,9 +1204,9 @@ class Renderer3d final : public Renderer {
         // The pose time (FrameScene::pose_ns): the clock every sim-timed agent cue below reads.
         unbound::TickPoint const frame_tick = unbound::tickFromNanos(s.pose_ns);
         double const aspect = static_cast<double>(m_width) / static_cast<double>(m_height);
-        // The grapple cord's own screen-space width bound (entity_effects.cpp's addGrappleLine,
-        // PLAN-grapple-physics review round 1) needs pixels-per-radian to convert its target
-        // pixel width into a world-space radius at any distance.
+        // The grapple cord's own screen-space width bound (entity_effects.cpp's addGrappleLine)
+        // needs pixels-per-radian to convert its target pixel width into a world-space radius at
+        // any distance.
         double const grapple_line_viewport_px_per_radian =
             static_cast<double>(m_height) / cam.vertical_fov;
         render3d::Mat4 const view = render3d::viewMatrix(cam);
@@ -1260,13 +1256,12 @@ class Renderer3d final : public Renderer {
                     SDL_FColor shell_color = k_shield_border_color;
                     shell_color.a = k_deployable_shield_shell_alpha;
                     if (deployable.kind == DeployableKind::k_protector_turret) {
-                        // 2026-09-07 developer playtest ("reuse the suit's drawer, we do not see
-                        // the shield in the ground anyway"): the previous cylinder + full-sphere
-                        // pair double-drew the dome's lower hemisphere, showing as a visible orb
-                        // bulge at the tower/dome seam. The medium suit's capsule mesh (see the
-                        // static_assert above) is ONE seamless shell reproducing the tower+dome
-                        // silhouette exactly, anchored so its top pole lands on the dome's own
-                        // top; its excess length below that sinks well underground, never seen.
+                        // Reuses the suit's drawer: a cylinder + full-sphere pair would double-draw
+                        // the dome's lower hemisphere, showing as a visible orb bulge at the
+                        // tower/dome seam. The medium suit's capsule mesh (see the static_assert
+                        // above) is ONE seamless shell reproducing the tower+dome silhouette
+                        // exactly, anchored so its top pole lands on the dome's own top; its excess
+                        // length below that sinks well underground, never seen.
                         double const capsule_top_mm = center.z + render::k_protector_dome_radius_mm;
                         double const capsule_feet_z_mm =
                             capsule_top_mm -
@@ -1283,8 +1278,8 @@ class Renderer3d final : public Renderer {
                     }
                 }
             }
-            // Flag stands (PLAN-flag): static map data, drawn every tick alongside the flags
-            // themselves -- a disc plus a smaller socket cylinder centred on it.
+            // Flag stands: static map data, drawn every tick alongside the flags themselves -- a
+            // disc plus a smaller socket cylinder centred on it.
             for (MapObjective const& stand : s.flag_stands) {
                 Vec3 const base{stand.x_mm, stand.y_mm, stand.z_mm};
                 Vec3 const up{0.0, 0.0, 1.0};
@@ -1297,10 +1292,11 @@ class Renderer3d final : public Renderer {
                                               toMillimetersF64(k_flag_socket_height_mm) * 0.5,
                                               k_flag_stand_color);
             }
-            // The flags themselves (PLAN-flag): home/dropped/flying draw at the pole base
-            // (flagPoseAt); a carried one draws at its holder's held pose (heldFlagPose), ego
-            // included -- in first person the patch is what the player sees. A holder not found
-            // among the drawn agents (a stale snapshot mid-transition) skips that one flag.
+            // ISSUE 26-09-15-00 Fix flag banner, patch and wall clipping
+            // The flags themselves: home/dropped/flying draw at the pole base (flagPoseAt); a
+            // carried one draws at its holder's held pose (heldFlagPose), ego included -- in first
+            // person the patch is what the player sees. A holder not found among the drawn agents
+            // (a stale snapshot mid-transition) skips that one flag.
             for (FlagState const& flag : s.flags) {
                 FlagPose pose;
                 if (flag.phase == FlagPhase::k_carried) {
@@ -1340,12 +1336,12 @@ class Renderer3d final : public Renderer {
                 m_entity->addOrientedBox(toVec3(pose.patch_center), patch_half_extents, tbar_axis,
                                          toVec3(pose.patch_normal), up, patch_color);
             }
-            // The tutorial parcours' own active checkpoint (PLAN-tutorial-3d-parcours): a
-            // translucent, world-axis-aligned box. addOrientedBox/addTranslucentOrientedBox pair
-            // half_extents_mm's (x, y, z) with (right, up, forward) respectively -- with a
-            // world-axis basis (forward = world X, right = world Y, up = world Z) that means the
-            // half extent along world X must be passed as .z (paired with forward), world Y as .x
-            // (paired with right) and world Z as .y (paired with up).
+            // The tutorial parcours' own active checkpoint: a translucent, world-axis-aligned box.
+            // addOrientedBox/addTranslucentOrientedBox pair half_extents_mm's (x, y, z) with
+            // (right, up, forward) respectively -- with a world-axis basis (forward = world X,
+            // right = world Y, up = world Z) that means the half extent along world X must be
+            // passed as .z (paired with forward), world Y as .x (paired with right) and world Z as
+            // .y (paired with up).
             for (CourseMarker const& marker : s.course_markers) {
                 Vec3 const marker_center{marker.center_mm.x, marker.center_mm.y,
                                          marker.center_mm.z};
@@ -1423,12 +1419,13 @@ class Renderer3d final : public Renderer {
                 }
             }
             // A spectator (or a dead/unspawned ego) has no capsule to draw. A held ego is still a
-            // live body (PLAN-spawn-funnel: the body exists in the world from the moment of
-            // confirm) -- it draws exactly like any other, plus the materialising overlay below.
+            // live body (the body exists in the world from the moment of confirm) -- it draws
+            // exactly like any other, plus the materialising overlay below.
             WeaponAim const ego_aim = egoAim(s);
             BodyMotion const ego_motion = egoMotion(s);
             if (s.view_mode != ViewMode::k_first && s.ego_has_body) {
                 beginSuitLighting(s.suit_model);
+                // ISSUE 26-07-20-00 Tilt capsule to half the attachment angle when wall-attached
                 render::addSuitBody(*m_entity, s.ego, ego_aim, frame_tick, s.suit_model,
                                     m_suit_meshes, player_color, player_armor_color,
                                     player_effect_color, ego_motion, s.mesh_armor);
@@ -1450,6 +1447,7 @@ class Renderer3d final : public Renderer {
                 render::addSkiDish(*m_entity, skiDishDrawOf(s.ego.agent_id), *m_map,
                                    player_effect_color,
                                    skiDiscLeanOf(s, s.ego, ego_aim, ego_motion));
+                // ISSUE 26-09-28-02 Ego thrusters use look_heading_yaw instead of the aim frame
                 render::addThrusters(*m_entity, *m_map, s.ego,
                                      agentDebugOf(s.agent_debug, s.ego.agent_id), frame_tick,
                                      ego_aim, player_color, player_armor_color, player_effect_color,
@@ -1462,26 +1460,32 @@ class Renderer3d final : public Renderer {
             }
             render::pruneSkiDishHold(m_ski_dish_hold);
             updateDebris(s, ego_aim, player_color, player_armor_color, player_effect_color);
+            // ISSUE 26-09-28-03 Reduce first-person viewmodel and overlay clutter
             // The ego's own held/holstered boxes draw in every view mode, including first person
-            // (the held box sits inside the frustum by construction, PLAN-weapon-models.md) --
-            // unlike the capsule body above, which the first-person view hides.
+            // (the held box sits inside the frustum by construction) -- unlike the capsule body
+            // above, which the first-person view hides.
             if (s.ego_has_body) {
                 beginSuitLighting(s.suit_model);
+                // ISSUE 26-09-28-01 Chaingun L and shoulder weapons block first-person view
                 render::addWeaponBoxes(*m_entity, s.ego, ego_aim, frame_tick, weaponColor,
                                        ego_motion);
                 if (s.view_mode == ViewMode::k_first &&
                     s.suit_model != render::SuitModel::k_capsule) {
+                    // ISSUE 26-09-07-00 Polish ego first-person beam, ports and arms
                     render::addFirstPersonArms(*m_entity, s.ego, ego_aim, frame_tick, s.suit_model,
                                                m_suit_meshes, player_color, player_armor_color,
                                                player_effect_color, ego_motion, s.mesh_armor);
                 }
+                // ISSUE 26-10-03-04 Arm-slot pose and HUD art defects
                 render::addArmWeaponBox(*m_entity, s.ego, ego_aim, frame_tick, weaponColor,
                                         ego_motion);
+                // ISSUE 26-09-19-01 Fix held weapon and pose art defects
                 render::addArm(*m_entity, s.ego, ego_aim, frame_tick, s.flags, player_color,
                                player_effect_color, ego_motion, s.suit_model, m_suit_meshes,
                                player_armor_color);
                 endSuitLighting();
                 render::addHeldPlaceable(*m_entity, s.ego, ego_aim, frame_tick, ego_motion);
+                // ISSUE 26-09-20-01 Throw-swing animation plays while overcharge suppresses throw
                 render::addHeldThrowable(*m_entity, s.ego, ego_aim, frame_tick, colorForProjectile,
                                          ego_motion);
                 beginSuitLighting(s.suit_model);
@@ -1489,6 +1493,7 @@ class Renderer3d final : public Renderer {
                                        ego_motion, s.suit_model, m_suit_meshes, player_armor_color,
                                        player_effect_color);
                 endSuitLighting();
+                // ISSUE 26-09-13-01 Fix grapple cord visibility, origin and colour
                 render::addGrappleLine(*m_entity, s.ego, ego_aim, cam.position,
                                        grapple_line_viewport_px_per_radian);
                 // In first person the own capsule (and its translucent overlay) stays hidden as
@@ -1514,9 +1519,9 @@ class Renderer3d final : public Renderer {
             drawProjectiles(s, cam.position, grapple_line_viewport_px_per_radian);
             drawExplosions(s);
         }
-        // Map-select's own live-pick preview is screen-space now (drawn earlier
-        // by drawMapSelectPreviewOverlay, alongside the other spawn markers) --
-        // see that function's comment for why.
+        // Map-select's own live-pick preview is screen-space (drawn earlier by
+        // drawMapSelectPreviewOverlay, alongside the other spawn markers) -- see that function's
+        // comment for why.
 
         std::vector<std::uint8_t> screenshot_buf;
         bool const want_screenshot = m_screenshot_requested;
@@ -1549,9 +1554,9 @@ class Renderer3d final : public Renderer {
     ///   world mm, in every camera through this same call -- no eye-frame transform), full bright
     ///   at the fire tick and fading to nothing over its own `trailWindowNsForProjectile` --
     ///   instead of the general dotted streak `drawProjectiles` otherwise builds, which reads as an
-    ///   invisible smudge along the railgun slug's long, perfectly straight near-hitscan path
-    ///   (2026-09-07 developer finding, "draw the shot as one cylinder"). A no-op once its own
-    ///   alpha has reached 0 or its two endpoints coincide.
+    ///   invisible smudge along the railgun slug's long, perfectly straight near-hitscan path. A
+    ///   no-op once its own alpha has reached 0 or its two endpoints coincide.
+    /// \todo ISSUE 26-09-07-04 Fix bounds grid and beam overlay draw/readability issues
     void drawBeamTrail(BeamCache const& cache, std::int64_t sim_now_ns) {
         std::int64_t const age_ns = sim_now_ns - cache.spawn_ns;
         float const alpha = beamTrailAlpha(cache.kind, age_ns);
@@ -1577,12 +1582,14 @@ class Renderer3d final : public Renderer {
     ///   shared kind with shotgun pellets and the protector turret's own rounds) submits contiguous
     ///   truncated cones (`ui::buildTracerCones`, `addTranslucentOrientedCone`'s 6-argument
     ///   overload) instead of the general translucent sphere streak (`ui::buildTracerStreak`,
-    ///   `addTranslucentSphere`) every other kind still draws -- PLAN-chaingun-tracer. Every alpha
-    ///   is multiplied by `fade` (the round's `outOfMapFade`, 1 inside the map). Every cone end and
-    ///   streak sample is widened to at least `k_projectile_trail_min_px` on screen at its own
-    ///   distance from `camera_pos_mm` (`viewport_px_per_radian` converts pixels to angle). A
-    ///   disc-like kind's tracer glows at `k_glow_disc_tracer` with every alpha also scaled by
+    ///   `addTranslucentSphere`) every other kind still draws. Every alpha is multiplied by `fade`
+    ///   (the round's `outOfMapFade`, 1 inside the map). Every cone end and streak sample is
+    ///   widened to at least `k_projectile_trail_min_px` on screen at its own distance from
+    ///   `camera_pos_mm` (`viewport_px_per_radian` converts pixels to angle). A disc-like kind's
+    ///   tracer glows at `k_glow_disc_tracer` with every alpha also scaled by
     ///   `k_disc_tracer_alpha_scale`; every other kind's at `k_glow_projectile_tracer`.
+    /// \todo ISSUE 26-09-07-01 Fix tracer readability (thickness, contrast, defects)
+    /// \todo ISSUE 26-09-19-09 Projectile, tracer and rail-beam doc/test nits
     void drawTracer(std::vector<ui::TracerPathPoint> const& path_head_first,
                     weapon::ProjectileType kind, double radius_mm, std::int64_t sim_now_ns,
                     SDL_FColor const& color, float fade, Vec3 const& camera_pos_mm,
@@ -1634,6 +1641,7 @@ class Renderer3d final : public Renderer {
     ///   halo plate (`discHaloPose` of the floored disc, alpha `k_disc_halo_alpha` times the
     ///   round's fade, glow `k_glow_disc_halo`); every other head glows at
     ///   `k_glow_projectile_head`.
+    /// \todo ISSUE 26-09-29-00 Feed grapple and projectile heads through sub-tick hold
     void drawProjectiles(FrameScene const& s, Vec3 const& camera_pos_mm,
                          double viewport_px_per_radian) {
         // Sub-tick head interpolation: `frac` glides the head across the tick the
@@ -1658,6 +1666,7 @@ class Renderer3d final : public Renderer {
                 continue;
             }
             bool const is_disc = isDiscLikeProjectile(projectileBody(p));
+            // ISSUE 26-09-19-00 Fix hover mine readability and animation
             bool const is_hover_mine = projectileBehavior(p) == weapon::ImpactBehavior::k_hover;
             double const radius_mm =
                 is_disc ? MilliMeterF64{discDrawRadius(p.weapon)}.numerical_value_in(mm)
@@ -1695,6 +1704,7 @@ class Renderer3d final : public Renderer {
                 }
             };
             if (is_disc) {
+                // ISSUE 26-09-07-08 Fix disc bead streak and trail art
                 render::DiscPose disc = render::discPose(p);
                 disc.radius_mm = std::max(disc.radius_mm, head_floor_mm);
                 Vec3 const axis{disc.axis.x, disc.axis.y, disc.axis.z};
@@ -1711,17 +1721,17 @@ class Renderer3d final : public Renderer {
                     head, axis, halo.radius_mm, halo.half_thickness_mm, halo_color,
                     render::glowForAlpha(render::k_glow_disc_halo, render::k_disc_halo_alpha));
             } else if (render::isBoltProjectile(projectileBody(p))) {
+                // ISSUE 26-09-16-00 Fix impaler bolt, trail, viewmodel and blast visuals
                 render::BoltPose const bolt = render::boltPose(p);
                 Vec3 const axis{bolt.axis.x, bolt.axis.y, bolt.axis.z};
                 add_cylinder(head, axis, std::max(bolt.radius_mm, head_floor_mm),
                              bolt.half_length_mm, color, head_glow);
             } else if (is_hover_mine) {
-                // PLAN-night6-hover-mine-model: a thrown k_mine-chassis grenade draws the SAME
-                // two-disc figure (same k_mine_radius_mm/half_thickness the settled deployable
-                // uses, not the grenade's own head radius above -- so nothing jumps in size the
-                // instant it settles) at the same payload colour as the settled mine (no blink
-                // state in flight). The tracer streak above is unaffected
-                // ("Its trail stays as is").
+                // A thrown k_mine-chassis grenade draws the SAME two-disc figure (same
+                // k_mine_radius_mm/half_thickness the settled deployable uses, not the grenade's
+                // own head radius above -- so nothing jumps in size the instant it settles) at the
+                // same payload colour as the settled mine (no blink state in flight). The tracer
+                // streak above is unaffected ("Its trail stays as is").
                 render::HoverMinePose const pose = render::hoverMinePose(sim_now_ns, p.id);
                 render::HoverMineDiscAxes const axes = render::hoverMineDiscAxes(pose);
                 double const mine_radius_mm = toMillimetersF64(k_mine_radius_mm);
@@ -1781,6 +1791,7 @@ class Renderer3d final : public Renderer {
         }
     }
 
+    // ISSUE 26-09-20-03 Fix overcharge flood, mortar trail ellipses, kill feed clip, blast cover
     void drawExplosions(FrameScene const& s) {
         for (Explosion const& explosion : s.explosions) {
             std::int64_t const age_ns = s.snapshot_ns - toNanos(explosion.spawn_timestamp);

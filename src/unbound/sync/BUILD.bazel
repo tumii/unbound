@@ -1,6 +1,7 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 cc_library(
+    # ISSUE 26-07-29-00 Enable layering_check (fmt module layering, missing BUILD deps)
     name = "sync",
     hdrs = ["snapshot_buffer.hpp"],
     visibility = ["//visibility:public"],

@@ -39,6 +39,7 @@ inline constexpr int k_heightfield_refine_iterations = 20;
 ///   spawn pick from a camera buried under the terrain is degenerate; clamping to the origin is
 ///   well-defined and keeps callers branch-free. A ray pointing away from (or never reaching) the
 ///   terrain returns `hit == false`.
+/// \todo ISSUE 26-07-31-00 Fix aim and pick raymarch (layer 0, lag, double march)
 [[nodiscard]] HeightfieldHit intersectRayWithHeightfield(Ray const& ray, GameMap const& map,
                                                          double max_distance_mm, double step_mm);
 

@@ -1,5 +1,5 @@
-/* Editor.zip: minimal zip reader/writer for the browser map editor
- * (PLAN-map-editor-web.md). Supports stored (0) and deflate (8) entries only
+/* Editor.zip: minimal zip reader/writer for the browser map editor.
+ * Supports stored (0) and deflate (8) entries only
  * -- the same subset maps/tools/map_pack.py produces and requires. Deflate
  * here is RAW DEFLATE (RFC 1951, zip's own framing), unlike png.js's
  * zlib-wrapped stream. Classic script: attaches Editor.zip, no exports.

@@ -3,11 +3,13 @@
 C++20, Bazel (bzlmod), clang-21, SDL3 + Dear ImGui.
 A 2D/3D prototype of a jetpack shooter with a deterministic fixed-point simulation and server-authoritative netcode.
 Run everything from the repo root.
+Code comments and knowledge docs describe the project as it is, never its history (no plan names, dates, hashes, attributions); git holds history.
 
 ```sh
 bazel build //...          # both binaries, all maps
 tools/run_tests.sh         # the safety net: bazel test //... (248 targets), then //:smoke
 python3 scripts/unused_deps.py --check   # unused first-party deps (part of the merge gate)
+python3 scripts/check_docs_refs.py --check   # no history in code or knowledge docs (part of the merge gate); --orphans lists issues no code links to
 ./play                     # client; --host / --connect IP / --serve / --configure
 ```
 
@@ -19,16 +21,20 @@ Never `git push` on main.
 | Read this | When |
 |---|---|
 | `docs/MAP.md` | First. One screen per module: purpose, key headers, allowed dependency direction. |
+| `docs/STATUS.md` | Read second, whole; under 45 KB; current state only. |
 | `docs/GUIDELINES.md` | Before writing or reviewing any code. The coding contract and simulation invariants. |
 | `docs/TARGET.md` | To know the end state. Human-owned; changes only on the developer's word. |
-| `docs/STATUS.md` | Per section, when a plan or finding points at it. Long; do not read it whole. |
-| `docs/ISSUES.md` | Open defects and small TODOs, by theme. |
-| `docs/PLAYTEST.md` | What a human still has to confirm, with exact steps. |
+| `docs/issues/` | One file per open defect or TODO. `ls` it, `grep -l` by area or path, `grep -rn 'ISSUE <id>'` for the code locus. Never read all. |
+| `docs/PLAYTEST.md` | What a human still has to confirm, as steps `P-<AREA>-<NN>`. |
 | `docs/KEYS.md` | Every key the game reads. |
 | `docs/backlog/` | Human-owned rough drafts waiting for a plan. Agents never write here. |
 | `docs/plans/PLAN-*.md` | Refined, implementable plans. `PLAN-TEMPLATE.md` is the shape. |
 | `docs/ORCHESTRATION.md` | How the agent loop is run and who owns which file. |
-| `csvs/` | The game-design source of truth. Human-owned. |
+| `guidance/` | The game-design source of truth (CSVs). Human-owned. `deviation-*.md`: accepted deviations of the game from a CSV row. |
+
+Issue files: `docs/issues/<sev>-<YY-MM-DD>-<NN>-<slug>.md`, sev crit|high|low|nit; the ID `<YY-MM-DD>-<NN>` omits the severity.
+Code links an issue with `/// \todo ISSUE <id> <title>` (Doxygen), `// ISSUE <id> ...` or `# ISSUE <id> ...`; closing an issue deletes the file and every link.
+Format and rubric in `docs/ORCHESTRATION.md`.
 
 ## The agent loop
 

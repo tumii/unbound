@@ -7,7 +7,7 @@
 
 // render/keycaps.hpp's pure data functions: keymapCaps' two layouts (cell positions, action
 // labels, key names, lit state) and keymapGrid. drawKeycaps itself is ImGui drawing code and is
-// out of scope (the plan's test contract excludes ImGui output).
+// out of scope.
 namespace unbound::render {
 namespace {
 
@@ -32,7 +32,7 @@ Keycap const* findAt(std::vector<Keycap> const& caps, int col, int row) {
     return nullptr;
 }
 
-// -- k_free: PLAN-ctf-hud's 5x2, three-group layout ---------------------------------------------
+// -- k_free: the 5x2, three-group layout ---------------------------------------------
 //   Up            Forward              Jet
 //   Down   Left   Back      Right      Attach
 
@@ -131,8 +131,8 @@ TEST(KeymapCapsTest, SliceSetLabelsAndKeyNamesMatchTheDocumentedCells) {
     EXPECT_EQ(right->key_name, labels.move_right);
     EXPECT_EQ(jet->label, "JET");
     EXPECT_EQ(jet->key_name, labels.jet);
-    // PLAN-ctf-hud: JET alone splits off into its own visual group; every other slice cap stays
-    // in the default group.
+    // JET alone splits off into its own visual group; every other slice cap stays in the default
+    // group.
     EXPECT_EQ(jet->group, 1);
     EXPECT_EQ(up->group, 0);
     EXPECT_EQ(left->group, 0);
@@ -160,7 +160,7 @@ TEST(KeymapGridTest, FreeIsFiveColumnsSliceIsFourColumnsBothTwoRows) {
     EXPECT_EQ(keymapGrid(HudKeySet::k_slice), (std::pair<int, int>{4, 2}));
 }
 
-// -- resolveKeySet (PLAN-improve-first-half-of-tutorial) --------------------------------------
+// -- resolveKeySet --------------------------------------
 
 TEST(ResolveKeySetTest, FreeStaysFreeRegardlessOfSliceView) {
     EXPECT_EQ(resolveKeySet(HudKeySet::k_free, true), HudKeySet::k_free);

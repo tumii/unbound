@@ -8,7 +8,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/camera_pose.hpp"
 
-// The spectator's camera controller (PLAN-spectator-cameras): a graceful free fly, a bounded
+// The spectator's camera controller: a graceful free fly, a bounded
 // fly-to glide, and the mode machine that live spectators, replays and (through FreeFly alone) the
 // player's F5 debug fly share. Pure and SDL-free: the shell samples keys and mouse into FlyInput,
 // computes the follow camera's destination pose with render/view_cameras.hpp and hands the result
@@ -16,18 +16,18 @@
 // render3d::Camera3D conventions (render/camera_pose.hpp); positions are world mm, speeds m/s.
 namespace unbound::ui {
 
-/// \brief Seconds free fly takes to reach its target speed from rest, and to stop (developer).
+/// \brief Seconds free fly takes to reach its target speed from rest, and to stop.
 inline constexpr double k_fly_ramp_s = 0.5;
-/// \brief Fly-to arrival distance in mm (developer).
+/// \brief Fly-to arrival distance in mm.
 inline constexpr double k_flyto_arrive_mm = 500.0;
-/// \brief Fly-to arrival angle tolerance in radians, 2 degrees (developer).
+/// \brief Fly-to arrival angle tolerance in radians, 2 degrees.
 inline constexpr double k_flyto_arrive_rad = 0.034906585039886591;
 /// \brief Factor one wheel notch multiplies the free-fly base speed by (engineering: about ten
 ///   notches span 5..60 m/s).
 inline constexpr double k_fly_wheel_factor = 1.25;
-/// \brief Lowest free-fly base speed the wheel (or the tuning) can set, m/s (developer).
+/// \brief Lowest free-fly base speed the wheel (or the tuning) can set, m/s.
 inline constexpr double k_fly_base_min_mps = 5.0;
-/// \brief Highest free-fly base speed the wheel (or the tuning) can set, m/s (developer).
+/// \brief Highest free-fly base speed the wheel (or the tuning) can set, m/s.
 inline constexpr double k_fly_base_max_mps = 60.0;
 /// \brief How far from a click ray an agent's capsule centre may lie and still be picked, mm
 ///   (engineering: about a capsule plus the aim slop of a click on a small figure).
@@ -35,7 +35,7 @@ inline constexpr double k_pick_radius_mm = 2000.0;
 /// \brief Extra room around the map in the top view (engineering: 5 %).
 inline constexpr double k_top_view_margin = 1.05;
 
-/// \brief The live-tunable camera numbers (graphics config `spectator_*`, PLAN-spectator-cameras).
+/// \brief The live-tunable camera numbers (graphics config `spectator_*`).
 struct CameraTuning {
     double fly_speed_mps = 15.0;
     double fly_boost = 4.0;
@@ -164,11 +164,13 @@ struct SpectatorFrame {
     double look_pitch_rad = 0.0;
 };
 
-/// \brief The spectator's camera mode machine (the mode table in PLAN-spectator-cameras).
+/// \brief The spectator's camera mode machine.
 /// \detail Modes: k_free_fly (FreeFly from the current pose), k_top (the fixed top-view pose),
 ///   k_follow (the follow camera on `target()` in `followView()`), k_flying_to (a FlyTo glide
 ///   toward the top-view pose or toward `target()`'s destination pose). `target()` names the agent
 ///   followed, flown to, or awaited.
+/// \todo ISSUE 26-08-04-02 2D backend gaps: spectator camera and marker beams
+/// \todo ISSUE 26-09-30-25 Spectator camera/HUD split, dead field and contract docs
 class SpectatorCamera {
    public:
     /// \brief Starts in k_free_fly at `start`, no target, view k_first, not awaiting.

@@ -9,7 +9,7 @@
 
 // Data leaf: the 26 jet directions of the movement CSV ("'direction' is the linear combination of
 // x,y and z-axis, meaning you can jet/dash in 26 different directions") and, per thruster role,
-// which of them the draft forbids (PLAN-thruster-orbs Design §Forbidden grid directions). The
+// which of them the draft forbids. The
 // firing rule over them is animation/thruster_firing.hpp.
 namespace unbound {
 inline namespace modelling {
@@ -45,7 +45,7 @@ inline constexpr std::array<JetDirection, k_jet_direction_count> k_jet_direction
 /// \brief Bit `k` set iff `k_jet_directions[k] = (o, f, u)` is forbidden for `role`: all mains
 ///   `u == 1 || f == 1 || (o,f,u) == (-1,0,0)`; `k_shoulder` `(o,f,u) == (-1,0,0) || (f == 1 &&
 ///   (u == -1 || o == -1))` or the inward family `(o,f,u)` in {(-1,0,-1), (-1,-1,-1), (-1,-1,0),
-///   (-1,0,1)} (developer 2026-10-06, PLAN-compact-pods: the shoulder strut runs down and inward,
+///   (-1,0,1)} (the shoulder strut runs down and inward,
 ///   so the shoulder never fires along it); `k_hip` `(o,f,u) == (-1,0,0) || (f == 1 && (u != 0 || o
 ///   == -1))`; `k_ankle_outer` `u == 1 || (o,f,u) == (-1,0,0) || (f == 1 && o == -1)`;
 ///   `k_ankle_inner` `u == 1 || f == 1 || (f == 0 && u == 0)`. Bits 26..31 are zero. Pure.
@@ -78,7 +78,7 @@ inline constexpr std::array<JetDirection, k_jet_direction_count> k_jet_direction
     return mask;
 }
 
-/// \brief A wanted exhaust within this angle of a forbidden jet direction is forbidden (planner):
+/// \brief A wanted exhaust within this angle of a forbidden jet direction is forbidden:
 ///   below the 35.26° minimum angle between two distinct jet directions, so no allowed jet
 ///   direction lies inside any forbidden cone. It is above half that angle, so two cones may
 ///   overlap and a direction between an allowed and a forbidden jet direction may be forbidden

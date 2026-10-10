@@ -121,6 +121,7 @@ def parseIncludes(text: str) -> set[str]:
     return set(INCLUDE_LINE.findall(text))
 
 
+# ISSUE 26-09-29-16 Close unused_deps.py allowlist and blind spots
 def parseAllow(text: str) -> set[tuple[str, str]]:
     r"""\brief Parses the allowlist into a `set[tuple[str, str]]` of (target, dep) pairs, both
       sides whitespace-stripped; the set is the `allow` argument of `unused_deps`.

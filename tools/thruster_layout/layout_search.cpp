@@ -27,8 +27,8 @@ constexpr double k_gradient_step_mm = 0.5;
 /// \brief The descent's step sizes (mm), smallest first.
 constexpr std::array<I32, 5> k_steps{5, 10, 20, 40, 80};
 
-/// \brief The final descent's step sizes (mm): the 1 mm step added (developer 2026-10-06, so a
-///   twin can reach a relation's boundary off the 5 mm lattice of its start).
+/// \brief The final descent's step sizes (mm): the 1 mm step lets a twin reach a relation's
+///   boundary off the 5 mm lattice of its start.
 constexpr std::array<I32, 6> k_final_steps{1, 5, 10, 20, 40, 80};
 
 /// \brief The flame length every key is evaluated with.
@@ -62,7 +62,7 @@ struct State {
     ThrusterLayoutKeys keys;
 };
 
-/// \brief Start s2 of Design §The search.
+/// \brief Start s2 of the search.
 ThrusterLayout pulledIn(suit::SuitType type, ThrusterLayout layout) {
     double const r = mmOf(layout.pod_radius);
     double const pull_keep = std::floor(r / 2.0);
@@ -108,12 +108,12 @@ ThrusterLayout pulledIn(suit::SuitType type, ThrusterLayout layout) {
 constexpr I32 k_shoulder_scan_step_mm = 2;
 constexpr I32 k_shoulder_scan_back_mm = 300;
 
-/// \brief Start s3 of Design §The search (orchestrator decision D34): `layout` with its shoulder
-///   twin moved to the point of least `thrusterOrbGapMm` that keeps the relations (pack following),
-///   scanned on a 2 mm grid over R4's box (`right + r` within `r` of the shoulder edge, `forward`
-///   from just behind the back to 300 mm further back) at the shoulder's rest heights (`up` from
-///   `ceil(thrusterShoulderRestUpMm)` up to `k_shoulder_rest_margin_mm` above it); ties to the
-///   first point in scan order (right, forward, up ascending, forward from the back outward).
+/// \brief Start s3 of the search: `layout` with its shoulder twin moved to the point of least
+///   `thrusterOrbGapMm` that keeps the relations (pack following), scanned on a 2 mm grid over R4's
+///   box (`right + r` within `r` of the shoulder edge, `forward` from just behind the back to 300
+///   mm further back) at the shoulder's rest heights (`up` from `ceil(thrusterShoulderRestUpMm)` up
+///   to `k_shoulder_rest_margin_mm` above it); ties to the first point in scan order (right,
+///   forward, up ascending, forward from the back outward).
 ThrusterLayout shoulderSeeded(suit::SuitType type, ThrusterLayout layout) {
     BodyProportions const& p = rowBody(type);
     std::size_t q = 0;
@@ -153,8 +153,8 @@ ThrusterCandidate withStruts(suit::SuitType type, ThrusterCandidate c) {
     return c;
 }
 
-/// \brief The greedy descent from `start` over the step sizes `steps` (Design §The search), pans
-///   all zero, shoulder struts set per candidate.
+/// \brief The greedy descent from `start` over the step sizes `steps`, pans all zero, shoulder
+///   struts set per candidate.
 State descend(suit::SuitType type, State start, std::span<I32 const> steps) {
     State current = start;
     while (true) {
@@ -187,9 +187,9 @@ State descend(suit::SuitType type, State start, std::span<I32 const> steps) {
     }
 }
 
-/// \brief The pan growth of Design §The search on `state`: each pan-only pair's largest pan that
-///   adds no mount hit and no excess (a larger pan only adds hits and samples, so the accepted
-///   sizes form a range from `k_pan_min_deg` up and a bisection finds its end).
+/// \brief The pan growth on `state`: each pan-only pair's largest pan that adds no mount hit and no
+///   excess (a larger pan only adds hits and samples, so the accepted sizes form a range from
+///   `k_pan_min_deg` up and a bisection finds its end).
 State growPans(suit::SuitType type, State state) {
     bool changed = true;
     while (changed) {

@@ -39,6 +39,7 @@ struct PredictedTick {
 /// \detail Every other agent is predicted with default controls and an empty action list between
 ///   snapshots, so a remote never fires, switches or dashes in prediction. Headless (no SDL) so
 ///   it's unit-testable and the app can wrap it.
+/// \todo ISSUE 26-09-02-07 Unified simulation buffer and future positioning (design note)
 class GameClient {
    public:
     /// \brief Constructs from the server's initial state.
@@ -66,6 +67,8 @@ class GameClient {
     ///   nextActionSeq(), which advances by their number. Logs the stamped controls and the
     ///   actions and returns them. `debug_out`, if non-null, receives the predicted tick's
     ///   per-agent debug samples (see stepWorld's `debug_out`).
+    /// \todo ISSUE 26-07-03-02 Predict own shots client-side and roll back rejected placements
+    /// \todo ISSUE 26-09-26-12 One input reused for two predict steps doubles an edge
     [[nodiscard]] PredictedTick predict(PlayerInputState local_input,
                                         std::vector<AgentDebugSample>* debug_out = nullptr);
 

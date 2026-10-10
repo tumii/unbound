@@ -278,7 +278,7 @@ TEST(KeyMapperDashTest, ANarrowerCustomWindowRejectsA200MsGap) {
 }
 
 // --------------------------------------------------------------------------
-// PLAN-overcharge-state: dash_while_carrying -- with the setting off (default) and
+// dash_while_carrying -- with the setting off (default) and
 // ego.arm_item == k_flag, a would-be dash never sets dash_pressed at all; the double-tap is
 // consumed, not deferred.
 // --------------------------------------------------------------------------
@@ -344,7 +344,7 @@ TEST(KeyMapperDashWhileCarryingTest,
     PlayerInputState const second = mapAt(mapper, pressed, ego, settings, 250);
     mapAt(mapper, ActionLevels{}, ego, settings, 300);
 
-    ego.arm_item = ArmItem::k_grenade;  // the flag is no longer held
+    ego.arm_item = ArmItem::k_grenade;  // the flag is not held
     // 150ms after the suppressed press's own rise (250) -- within ITS window, but more than
     // 300ms after the very first press (0), so only a correctly-advanced rise time dashes here.
     PlayerInputState const third = mapAt(mapper, pressed, ego, settings, 400);
@@ -748,10 +748,10 @@ TEST(KeyMapperWeaponsTest, SlotArmChangesNothing) {
 }
 
 // --------------------------------------------------------------------------
-// PLAN-arm-alternatives: with the arm a weapon slot (ego.arm_item == k_weapon and the arm slot
+// With the arm a weapon slot (ego.arm_item == k_weapon and the arm slot
 // occupied), F (k_throw) and k_weapon_slot_arm both select InventorySlot::k_arm instead of
-// driving throw_held; with the utility arm (any other arm_item), both keep behaving exactly as
-// before.
+// driving throw_held; with the utility arm (any other arm_item), both keep their usual
+// behaviour.
 // --------------------------------------------------------------------------
 
 EgoContext armWeaponEgo() {
@@ -991,7 +991,7 @@ TEST(KeyMapperDeterminismTest, TheSameSequenceOnTwoFreshMappersProducesIdentical
 }
 
 // --------------------------------------------------------------------------
-// PLAN-arm-weapon: throw_held is levels[k_throw] passed straight through,
+// throw_held is levels[k_throw] passed straight through,
 // with no edge of its own -- the sim's arm charge (PlayerState, see
 // physics_world.hpp's stepArm) is the edge detector.
 // --------------------------------------------------------------------------
@@ -1023,7 +1023,7 @@ TEST(KeyMapperThrowTest, ResetDoesNotSuppressAStillHeldThrowKey) {
 }
 
 // --------------------------------------------------------------------------
-// PLAN-melee-slot: k_melee_attack's rising edge -- melee_pressed is edge-
+// k_melee_attack's rising edge -- melee_pressed is edge-
 // detected the same way jump/fire are, independent of fire_pressed/
 // select_slot (the ADDITIONAL direct-use shortcut; step()'s own commit rule
 // separately treats a fire_pressed edge as a melee request when the melee
@@ -1041,7 +1041,7 @@ TEST(KeyMapperMeleeTest, MeleeAttackHeldThreeFramesPressesOnlyOnTheFirst) {
 }
 
 // --------------------------------------------------------------------------
-// PLAN-impaler: k_reload's rising edge -- reload_pressed is edge-detected the same way melee_
+// k_reload's rising edge -- reload_pressed is edge-detected the same way melee_
 // attack/jump/fire are, independent of every other action.
 // --------------------------------------------------------------------------
 
@@ -1080,7 +1080,7 @@ TEST(KeyMapperReloadTest, ResetSuppressesAFreshEdgeUntilReleasedAndRepressed) {
 }
 
 // --------------------------------------------------------------------------
-// PLAN-add-fov: the k_fov_* actions are VIEW commands (consumed by
+// The k_fov_* actions are VIEW commands (consumed by
 // app/fov_input.hpp), never read by KeyMapper::map -- the enum's own \detail.
 // --------------------------------------------------------------------------
 

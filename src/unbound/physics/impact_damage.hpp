@@ -8,10 +8,10 @@
 #include "src/unbound/core/vec3.hpp"
 #include "unbound/game/damage.hpp"
 
-// Impact damage. Landings (PLAN-landing-and-dash-balance): an agent's surface contact removes the
+// Impact damage. Landings: an agent's surface contact removes the
 // share `s^4` of its kinetic energy (`s` the approach sine), and a tick's removed energy becomes
 // armor damage through landingHitpoints, quadratic in that energy and relative to the suit's own
-// armor. Crashes between two agents (PLAN-unify-force-damage): the normal impulse becomes armor
+// armor. Crashes between two agents: the normal impulse becomes armor
 // damage through the blunt-contact constant of unbound/game/damage.hpp. The restitution is a
 // parameter so constants.hpp is not needed here.
 
@@ -22,8 +22,7 @@ namespace unbound {
 inline constexpr Speed k_impact_safe_speed = 15.0 * m / s;
 
 /// \brief The scale of landingHitpoints: a removed squared speed of exactly
-///   `k_landing_lethal_speed^2` demands exactly a full armor (developer 2026-10-03; the old
-///   straight lethal speed, 52.4 m/s, rounded).
+///   `k_landing_lethal_speed^2` demands exactly a full armor.
 /// \detail A straight (head-on) landing at this speed keeps its bounce, so it removes
 ///   `(1 - k_impact_bounce_fraction^2)` of `k_landing_lethal_speed^2` and demands slightly less
 ///   than a full armor (floored); a straight landing 1 % faster demands at least a full armor.
@@ -49,6 +48,8 @@ inline constexpr Speed k_landing_lethal_speed = 53.0 * m / s;
 ///   with the same `removed` lose the same share of their own armor (before the floor). No dead
 ///   zone and no upper clamp: `removed > k_landing_lethal_speed^2` gives more than `armor`, and
 ///   `applyArmorDamage` removes at most the armor left. Pure.
+/// \todo ISSUE 26-10-01-09 Decide: surface impact and dash armor cost
+/// \todo ISSUE 26-10-03-02 landingHitpoints no-cost promise and overflow
 [[nodiscard]] inline std::int32_t landingHitpoints(std::int32_t armor, SpeedSquaredF64 removed) {
     if (removed <= SpeedSquaredF64{}) return 0;
     double const share = (removed / (k_landing_lethal_speed * k_landing_lethal_speed))

@@ -38,7 +38,7 @@
 #include "unbound/game/flag.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
-// The utility arm (PLAN-utility-arm-rig): a phase/progress readout from PlayerState alone
+// The utility arm: a phase/progress readout from PlayerState alone
 // (armMotion) and the world-space pose that phase implies (armPose), posed from the named
 // keyframes of animation/arm_rig.hpp by forward kinematics and per-segment slerp blends -- idle,
 // the throw's windup, release and follow-through, the flag reach, pull-in and carry, the held
@@ -61,12 +61,14 @@ struct ArmMotion {
 ///   `clamp(charge / k_arm_spinup_ns, 0, 1)` (charge wins if a cooldown is also positive); else
 ///   `arm.cooldown_remaining > 0` -> with `reload = armFireCooldownNs(state.arm.item)` (weapon.hpp
 ///   -- `weapon::describe(an arm throwable).cooldown` for a grenade/protector, the grapple's
-///   own 1.5s cycle for `k_grapple`; PLAN-arm-alternatives) and `elapsed = reload -
+///   own 1.5s cycle for `k_grapple`) and `elapsed = reload -
 ///   arm.cooldown_remaining`: `k_throw` (`elapsed / k_arm_throw_swing_ns`) while `elapsed <
 ///   swing`, `k_return` (`(elapsed - swing) / k_arm_throw_return_ns`) while `elapsed < swing +
 ///   return`, else `k_idle`; else `k_idle`. For `state.arm.item == ArmItem::k_weapon` the arm is
 ///   never charging/cooling (the arm weapon fires through the ordinary hand-weapon path, never
 ///   `stepArm`), so this always reads `k_idle`. Pure.
+/// \todo ISSUE 26-09-20-01 Throw-swing animation plays while overcharge suppresses the throw
+/// \todo ISSUE 26-09-20-12 Throw swing animation plays or pops incorrectly
 [[nodiscard]] inline ArmMotion armMotion(PlayerState const& state) {
     if (state.arm.charge_ns > 0 * ns) {
         double const progress = std::clamp(static_cast<double>(toNanos(state.arm.charge_ns)) /
@@ -101,8 +103,8 @@ struct ArmPose {
     Length segment_radius{};
 };
 
-/// \brief How far past the grab radius (horizontal) the arm starts reaching for a flag (draft "1
-///   meter before", extended by another metre in PLAN-reload-and-flag-reach; presentation only,
+/// \brief How far past the grab radius (horizontal) the arm starts reaching for a flag
+/// (presentation only,
 ///   the grab radius is unchanged).
 inline constexpr MilliMeterF64 k_flag_reach_lead_mm = 2000.0 * mm;
 
@@ -112,7 +114,7 @@ inline constexpr MilliMeterF64 k_flag_swing_clearance_mm = 100.0 * mm;
 
 /// \brief The width of the lateral band left of the body's mid-plane over which the pull-in's
 ///   side blends from right to left (`flagPullInGrip`), so the path is continuous in the
-///   puller's position and heading. Engineering (fix round 1).
+///   puller's position and heading. Engineering.
 inline constexpr MilliMeterF64 k_flag_swing_side_blend_mm = 200.0 * mm;
 
 /// \brief How long the arm takes to pull a just-grabbed flag into the carry pose. Engineering:
@@ -122,8 +124,7 @@ inline constexpr NanosecondI64 k_flag_pull_in_ns = 300'000'000 * ns;
 
 /// \brief The share of the throw's `k_return` phase (`k_arm_throw_return_ns`) the forearm spends
 ///   swinging from the release down into the follow-through, chosen so the follow-through lasts as
-///   long as the swing itself (`k_arm_throw_swing_ns`). Engineering (PLAN-utility-arm-rig fix round
-///   1: the release moved to the end of `k_throw`).
+///   long as the swing itself (`k_arm_throw_swing_ns`). Engineering.
 inline constexpr double k_arm_follow_through_share = 0.3;
 
 static_assert(toNanos(k_arm_throw_swing_ns) % k_physics_tick_ns == 0,
@@ -133,7 +134,7 @@ static_assert(toNanos(k_arm_throw_swing_ns) % k_physics_tick_ns == 0,
 /// \brief The share of the throw's `k_return` phase by which the arm has swung back from the
 ///   follow-through to the fling-ready pose over the right shoulder (the rest of the phase takes
 ///   it to idle). Engineering, as `k_arm_follow_through_share`; passing the fling-ready pose keeps
-///   segment 3 out of the head (criterion 5).
+///   segment 3 out of the head.
 inline constexpr double k_arm_return_fling_share = 0.65;
 
 // unbound::detail rather than a nested pose detail: the helper names are shared with the other
@@ -209,6 +210,7 @@ struct FlagReach {
 
 /// \brief The first flag of `flags` that `state` carries (`phase == k_carried`, `holder ==
 ///   state.agent_id`); `nullptr` when none.
+/// \todo ISSUE 26-09-15-09 Carrier, gripper and utility arm rig nits
 [[nodiscard]] inline FlagState const* carriedFlag(PlayerState const& state,
                                                   std::span<FlagState const> flags) {
     for (FlagState const& flag : flags) {
@@ -227,7 +229,7 @@ struct FlagReach {
     return grappleBoxAt(grappleMuzzlePoint(state, aim.frame), aim);
 }
 
-/// \brief The arm slot's ready progress at `now` (PLAN-arm-weapon-ready Design §2 "Wiring"):
+/// \brief The arm slot's ready progress at `now`:
 ///   `slotSwitchProgress(state, now)` while the arm slot is current; `1 - slotStowProgress(state,
 ///   now)` while it is the just-left previous slot (`slots.previous == k_arm`, `previous !=
 ///   current`) with `slotStowProgress(state, now) < 1`; 0 otherwise. Pure.
@@ -272,7 +274,7 @@ struct FlagReach {
 ///   - `W1 = P(σ R_c, f R_c, z_c)` (beside the body, as far forward as the flag up to `R_c`; equal
 ///     to `W2` for a flag at least `R_c` behind the feet), `W2 = P(σ R_c, -R_c, z_c)` (beside the
 ///     body, behind).
-///   Continuity (fix round 1): every waypoint is a continuous function of `feet` and `aim.frame`
+///   Continuity: every waypoint is a continuous function of `feet` and `aim.frame`
 ///   and the arc-length parametrisation is continuous (a zero-length leg contributes nothing), so
 ///   the grip moves continuously however the puller moves or turns during the pull-in; the side
 ///   never jumps. What it cannot do: `PlayerState` and `FlagState` hold no heading or position of
@@ -282,17 +284,16 @@ struct FlagReach {
 ///   Clearance: with `|σ| = 1` the leg `W1 -> W2` runs at exactly `R_c` to the side, `100 mm`
 ///   (`k_flag_swing_clearance_mm`) outside `radius + k_flag_pole_radius_mm` horizontally. The
 ///   chord `W2 -> G1` clears `radius + k_flag_pole_radius_mm` for a level aim on every suit
-///   (criterion 8: the carry grip is behind the back; smallest measured margin 6.3 mm, on the
-///   heavy, with the PLAN-human-proportions bodies; on the PLAN-thruster-orbs slim pack measured,
-///   not promised on the heavy, still after PLAN-utility-arm-layout: the grip comes 90.1 mm inside
-///   it); for a
-///   pitched aim
+///   (the carry grip is behind the back; smallest measured margin 6.3 mm, on the
+///   heavy; on the slim pack measured, not promised on the heavy: the grip comes 90.1 mm inside
+///   it); for a pitched aim
 ///   `G1` follows the carry keyframe and the chord is not guaranteed to clear. The first leg (from
 ///   where the flag stood) and any `|σ| < 1` path (the blend band) carry no clearance promise.
-///   `motion` (PLAN-body-motion): `G0`, `W1` and `W2` are world-referenced (a path around the
+///   `motion`: `G0`, `W1` and `W2` are world-referenced (a path around the
 ///   capsule) and do not depend on it; only the end `G1` is body-attached, so the pull-in ends on
 ///   the moved carry hand and hands over to `armPose` without a step. With the zero motion `G1` is
 ///   the upright carry hand and every statement above holds as written.
+/// \todo ISSUE 26-09-30-10 Movable body rig: measure from posed body, tests
 [[nodiscard]] inline std::optional<Vec3<Length>> flagPullInGrip(PlayerState const& state,
                                                                 WeaponAim const& aim, TickPoint now,
                                                                 FlagState const& flag,
@@ -363,7 +364,7 @@ struct FlagReach {
 /// \detail So the launcher is ready from the tick the charge reaches the spin-up (the only ticks
 ///   a cast can happen on) for as long as the cord holds, swings back over the last
 ///   `Grapple::retract` of a miss line or ground retract, and is back in the hang the frame after
-///   a cord ends without a drawn remainder (a cut; developer W2: the one-frame snap is accepted).
+///   a cord ends without a drawn remainder (a cut; the one-frame snap is accepted).
 ///   Read only for `arm.item == k_grapple`, but defined for every state. Pure.
 [[nodiscard]] inline double grappleReadyWeight(PlayerState const& state) {
     if (state.arm.charge_ns > 0 * ns) {
@@ -383,12 +384,12 @@ struct FlagReach {
 }
 
 /// \brief The arm-held weapon box: `armReadyPose(state, aim, +1, w, tau, motion).gun`
-///   (arm_ready_pose.hpp, PLAN-arm-weapon-ready), the arm driving the gun along the ready path.
+///   (arm_ready_pose.hpp), the arm driving the gun along the ready path.
 ///   `k_weapon`: `w` the arm-slot weapon and `tau = detail::armSlotReadyProgress(state, now)`
 ///   (`slotSwitchProgress` while the arm slot is current, `1 - slotStowProgress` while it is the
 ///   just-left previous slot with `slotStowProgress < 1`, 0 otherwise; both over
-///   `k_robot_arm_draw_duration`, so the stow is the ready played backwards). `k_grapple`
-///   (developer W2, PLAN-weapon-readiness): `w = k_grapple` and `tau = grappleReadyWeight(state)`.
+///   `k_robot_arm_draw_duration`, so the stow is the ready played backwards). `k_grapple`:
+///   `w = k_grapple` and `tau = grappleReadyWeight(state)`.
 ///   So the box is exactly the hang (`hangingWeaponPose(state, aim.frame, +1, w, motion)`, muzzle
 ///   up from the claws) at `tau == 0` and exactly the held pose at `tau == 1`: `firingWeaponPose(
 ///   state, aim, k_arm)` for `k_weapon`, for `k_grapple` the launcher's firing pose
@@ -436,7 +437,7 @@ struct FlagReach {
 ///
 ///   `state.arm.item == k_weapon` (arm slot occupied, weapon `w`) or `k_grapple` (`w =
 ///   k_grapple`): `segment_count 2`, the joints of `armReadyPose(state, aim, +1, w, tau,
-///   motion).joint` (arm_ready_pose.hpp, PLAN-arm-weapon-ready), `tau` as on `armWeaponBoxPose`
+///   motion).joint` (arm_ready_pose.hpp), `tau` as on `armWeaponBoxPose`
 ///   (`detail::armSlotReadyProgress(state, now)`, or `grappleReadyWeight(state)` for the
 ///   grapple), so the arm and `armWeaponBoxPose`'s gun are one ready pose. At `tau == 0` the arm is
 ///   exactly the hang's forward kinematics `armForward(R, Q, armKeyframeDirections(k_weapon_idle,
@@ -477,10 +478,10 @@ struct FlagReach {
 ///     and by the triangle inequality in the `forward`-`up` plane `|throwOrigin - R| <= sqrt(x^2 +
 ///     (|o_fu| + |r_fu|)^2)` with `o_fu`, `r_fu` the `forward`-`up` parts: about sqrt(356^2 + (428
 ///     + 284)^2) = 796 mm on the light, sqrt(516^2 + (578 + 320)^2) = 1036 mm on the medium and
-///     sqrt(516^2 + (530 + 367)^2) = 1035 mm on the heavy (PLAN-utility-arm-layout rows), under `l1
+///     sqrt(516^2 + (530 + 367)^2) = 1035 mm on the heavy, under `l1
 ///     + l2 + l3` (1020, 1300 and 1300 mm) for every aim; measured with the eye on the capsule
-///     axis, before the eye moved into the helmet's front, developer decision O18, which adds its
-///     83 to 87 mm to `r`); at a level aim whose heading is the view yaw (the eye then lies on the
+///     axis, the eye in the helmet's front adds 83 to 87 mm to `r`); at a level aim whose heading
+///     is the view yaw (the eye then lies on the
 ///     aim's vertical plane, `eyePointForLook`) it equals `FK(k_release_level)` within 0.5 mm per
 ///     joint (the release offset is rounded to whole mm).
 ///     `follow`: release's first two segments, the third with the same horizontal direction as
@@ -495,7 +496,7 @@ struct FlagReach {
 ///   `via(A, B, t)` passes through the fling-ready pose: `blend(A, FK(k_fling_ready), 2t)` for `t <
 ///   1/2`, `blend(FK(k_fling_ready), B, 2t - 1)` from `t = 1/2` on -- the arm swings back over the
 ///   right shoulder between a front pose and the idle, because the direct per-segment slerp sweeps
-///   segment 3 through the head (engineering, PLAN-utility-arm-rig criterion 5).
+///   segment 3 through the head (engineering).
 ///   Reach weight (the `k_idle` phase of an `armCanHandleFlag` item only): over `flags` with
 ///   `flagHandleable(f, state.team_id)`, `|f.position.z - state.body.position.z| <=
 ///   k_flag_grab_half_height_mm` and horizontal distance `d` from `state.body.position` (the point
@@ -503,19 +504,19 @@ struct FlagReach {
 ///   smallest `d` (lower index on ties); `w = clamp((k_flag_grab_radius_mm + k_flag_reach_lead_mm
 ///   - d) / k_flag_reach_lead_mm, 0, 1)`; no candidate gives exactly `FK(k_idle)`. Pure,
 ///   deterministic.
-///   Body clearance (PLAN-utility-arm-rig criterion 5, checked 2026-09-29 at every 1 % of every
+///   Body clearance (checked at every 1 % of every
 ///   phase): for grenade, protector and flag arms with `flags` empty, at yaws 0/90/180/270 degrees
 ///   and pitch 0, every point of every segment axis stays outside every `suitBody` part except the
 ///   backpack (the arm's mount), each grown by `segment_radius`, on every suit, except these parts,
-///   measured, not promised on the slim pack (PLAN-thruster-orbs; still after
-///   PLAN-utility-arm-layout: the root on the pack's top rear edge lies within `segment_radius` of
+///   measured, not promised on the slim pack (the
+///   root on the pack's top rear edge lies within `segment_radius` of
 ///   the chest on every suit): the yoke and the chest on every suit (up to 26.05 and 14.98 mm deep
 ///   on the light, 33.64 and 10.95 mm on the medium, 26.44 and 9.29 mm on the heavy, measured
-///   2026-10-06 on the PLAN-utility-arm-layout rows) and the head on the light (5.09 mm).
+///   on the searched layout rows) and the head on the light (5.09 mm).
 ///   Motion. `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion. In the idle phase with nothing reached for (no flag carried or reached for, a `k_idle`
 ///   arm), every joint is `C` of its zero-motion point, `C` the rigid map that takes the rest chest
 ///   frame onto the posed one; at `k_return` progress 0 of a throw the hand is on `throwOrigin`
@@ -523,6 +524,9 @@ struct FlagReach {
 ///   l1 + l2 + l3`). `throwOrigin` and the follow-through direction are world-referenced; the flag
 ///   pull-in grip is `flagPullInGrip(state, aim, now, flag, motion)` (its path world-referenced,
 ///   its end on the moved carry hand).
+/// \todo ISSUE 26-09-07-11 armPose/updateTrails comment blocks and missing \brief on angle helpers
+/// \todo ISSUE 26-09-15-06 Idle arm and hang pose interpenetrate stowed guns
+/// \todo ISSUE 26-10-06-04 Utility arm and body proportion measured residuals
 [[nodiscard]] inline ArmPose armPose(PlayerState const& state, WeaponAim const& aim, TickPoint now,
                                      std::span<FlagState const> flags,
                                      BodyMotion const& motion = {}) {
@@ -666,20 +670,20 @@ struct FlagReach {
 ///   along its top, hanging below the hand; early in the windup, while the hand is still behind
 ///   or above the eye, `e` exceeds 90 degrees and the box extends from the hand away from the eye
 ///   (backward and up), out of the first-person view. Pure.
-/// \detail View frame (PLAN-utility-arm-rig criterion 11, checked 2026-09-29 at level aim and full
+/// \detail View frame (checked at level aim and full
 ///   windup): the hand projects inside the 90 x 16:9 first-person frame on the light and heavy
 ///   (vertical/depth about 0.37 and 0.48 against 0.5625, measured with the eye at its rest point
-///   in the helmet's front, PLAN-look-pitch, developer decision O18). On the medium this is
+///   in the helmet's front). On the medium this is
 ///   measured, not promised: the hand sits just above the frame (vertical/depth 0.58 against
-///   0.5625) since the eye moved forward; segment 4 (PLAN-high-base-short-arm) re-lays the arm.
+///   0.5625) because the eye sits forward.
 ///   At every windup progress the eye is outside the box and no point
 ///   of the box lies inside the suit's posed body (`posedBodyPartPoses`), for the protector, the
-///   marker and the ground mine on every suit (the heavy restored by PLAN-utility-arm-layout). The
+///   marker and the ground mine on every suit (the heavy included). The
 ///   ground mine then covers at most about a fifth of the frame; the 1 m protector covers most of
-///   it (accepted by the plan). Motion. `motion`: the body's motion; body-attached points and
+///   it (accepted). Motion. `motion`: the body's motion; body-attached points and
 ///   directions follow `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip
-///   keys), world-referenced ones do not. With the zero motion the result is what the function
-///   returned before this parameter existed; every reach and clearance statement above is for the
+///   keys), world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the
 ///   zero motion. The sight line from the eye, `h` and world up are world-referenced, so the result
 ///   differs from its zero-motion result only through the hand of `armPose` it reads.
 /// \pre `aim.frame` unit; every field of `motion` finite.
@@ -717,8 +721,8 @@ struct FlagReach {
 /// \pre `aim.frame` unit; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion.
 [[nodiscard]] inline std::optional<DeployableState> heldDeployableState(
     PlayerState const& state, WeaponAim const& aim, TickPoint now, BodyMotion const& motion = {}) {
@@ -762,8 +766,8 @@ struct FlagReach {
 /// \pre `aim.frame` unit; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion.
 [[nodiscard]] inline std::optional<Vec3<Length>> heldThrowableCenter(
     PlayerState const& state, WeaponAim const& aim, TickPoint now, BodyMotion const& motion = {}) {

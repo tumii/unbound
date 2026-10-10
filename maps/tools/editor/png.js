@@ -1,5 +1,5 @@
-/* Editor.png: grayscale PNG decode/encode for the browser map editor
- * (PLAN-map-editor-web.md). Stdlib-only: the Compression Streams API
+/* Editor.png: grayscale PNG decode/encode for the browser map editor.
+ * Stdlib-only: the Compression Streams API
  * (CompressionStream/DecompressionStream 'deflate', i.e. zlib-wrapped
  * DEFLATE -- PNG's own IDAT framing) does the (de)compression; everything
  * else (chunk framing, scanline filtering, CRC32) is hand-rolled so the
@@ -13,6 +13,7 @@
 
   /** \brief CRC32 (zlib polynomial) of `bytes`, the same algorithm PNG chunks and zip entries
    *   both use. Pure. */
+  // ISSUE 26-09-12-02 Map editor JS: shared CRC32, Z-fit caching, pollBake
   function crc32(bytes) {
     var crc = 0xffffffff;
     for (var i = 0; i < bytes.length; i += 1) {

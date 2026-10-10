@@ -40,6 +40,7 @@ namespace {
 
 }  // namespace
 
+// ISSUE 26-09-21-02 Fix 3D picker zone fill and visual taste leftovers
 std::vector<SpawnZoneFill> buildSpawnZoneFills(GameMap const& map, double arc_length_mm,
                                                int radial_rings, double lift_mm) {
     int const rings = std::max(1, radial_rings);

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# PLAN-weapon-arm-rails, art-critic scene: the heavy's grapple launcher is charged (throw held
-# for 600 ms from 300) and cast. Correct: the launcher swings on its three legs as before but
-# rolls steadily, shows a rail along its underside, and the arm's claws ride it; the elbow does
-# not flip. Known (Doxygen of armPose): the arm cuts into the launcher mid-swing (up to about 13 mm
-# on the heavy), and at level aim the drawn launcher is out of the heavy arm's reach.
-# Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
+# The heavy's grapple launcher is charged (throw held for 600 ms from 300) and cast. Correct: the
+# launcher swings on its three legs as before but rolls steadily, shows a rail along its underside,
+# and the arm's claws ride it; the elbow does not flip. Known (Doxygen of armPose): the arm cuts
+# into the launcher mid-swing (up to about 13 mm on the heavy), and at level aim the drawn launcher
+# is out of the heavy arm's reach. Run `bazel build //tools/scene_viewer` first; this only runs the
+# already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

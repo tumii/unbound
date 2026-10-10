@@ -96,7 +96,7 @@ struct FrameSceneInput {
     std::uint64_t round_epoch = 0;
     std::vector<Explosion> explosions;
     std::vector<DeployableState> deployables;
-    /// PLAN-flag: the sim's own flags, copied straight through like `deployables`.
+    /// The sim's own flags, copied straight through like `deployables`.
     std::vector<FlagState> flags;
     /// Every agent's force breakdown of the current tick, copied straight through (see
     /// `FrameScene::agent_debug`).
@@ -134,6 +134,7 @@ struct FrameSceneInput {
 ///   position` is unchanged for every `agent_frac`, so the drawn eye-to-target geometry, and with
 ///   it `weaponAimOf`'s frame, is rigid within a tick); an unset `aim_target` stays unset. Pure.
 /// \pre `0 <= input.pose_frac <= 1`.
+/// \todo ISSUE 26-09-28-07 Close mesh-mode test gaps and code nits
 [[nodiscard]] FrameScene buildFrameScene(FrameSceneInput const& input);
 
 }  // namespace unbound::app

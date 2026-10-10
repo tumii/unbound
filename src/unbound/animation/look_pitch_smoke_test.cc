@@ -1,4 +1,4 @@
-// PLAN-look-pitch smoke scenario, through the entry points the app uses: for each suit, a grounded,
+// Smoke scenario, through the entry points the app uses: for each suit, a grounded,
 // still agent on a flat floor holding a pistol on its side-arm carrier looks 89 degrees down. The
 // first-person eye is the sim eye, the drawn head carries it, the view ray clears the drawn body
 // (but the helmet and the holding right arm, promise H) and the pistol, the pistol clears the

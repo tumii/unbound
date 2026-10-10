@@ -7,7 +7,7 @@
 
 #include "src/unbound/world/structure_primitive.hpp"
 
-// structureFootprint's contract (PLAN-minimap-again): box/wedge corners are the yawed rectangle
+// structureFootprint's contract: box/wedge corners are the yawed rectangle
 // about the centre with top_z = centre_z + half_z; the arc's conservative footprint is R_out x
 // length/2 with top_z following -cos(theta)'s single peak at theta = pi.
 namespace unbound {

@@ -210,9 +210,8 @@ void SpawnZoneRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
     // only to rotate the normal).
     std::memcpy(vert_uniforms.normal_matrix, k_identity, sizeof(vert_uniforms.normal_matrix));
     // Every zone fill is an ordinary flat mesh, not a tracer's truncated-cone segment: the no-op
-    // radial scale (PLAN-prenet-visual-fixes -- the previous 128-byte VertUniforms had no field
-    // here at all, so this uniform block read as zero-initialized past its own end and every
-    // zone's in_position.xy collapsed onto 0).
+    // radial scale (a missing field would read as zero-initialized past the block's end and
+    // collapse every zone's in_position.xy onto 0).
     std::memcpy(vert_uniforms.radius_range, k_entity_unit_radius_range,
                 sizeof(vert_uniforms.radius_range));
 

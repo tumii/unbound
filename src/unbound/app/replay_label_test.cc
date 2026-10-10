@@ -5,7 +5,7 @@
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 
-// replay_label.hpp: the REC/SAVED label text (PLAN-replay-recording).
+// replay_label.hpp: the REC/SAVED label text.
 namespace unbound::app {
 namespace {
 
@@ -31,7 +31,7 @@ TEST(ReplayLabelTest, SavedWinsOverRec) {
     EXPECT_EQ(replayLabel(status, true), "SAVED 19700101-000000-cave-server-high.ubreplay");
 }
 
-// --- playbackLabel (PLAN-replay-playback) -------------------------------------------------------
+// --- playbackLabel -------------------------------------------------------
 
 constexpr std::int64_t k_s = 1'000'000'000;
 
@@ -79,7 +79,7 @@ TEST(PlaybackLabelTest, NegativePercentAndPaused) {
     EXPECT_EQ(playbackLabel(view), "REPLAY 1:05 / 12:00  -25 %  PAUSED");
 }
 
-// --- playbackLabel over a live buffer (PLAN-live-spooling) --------------------------------------
+// --- playbackLabel over a live buffer --------------------------------------
 
 PlaybackView liveView(std::int64_t behind_ns) {
     PlaybackView view = activeView(0, 300);

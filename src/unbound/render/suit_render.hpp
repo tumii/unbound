@@ -32,8 +32,7 @@ namespace unbound::render {
 [[nodiscard]] double capsuleCenterUpMm(unbound::suit::SuitType suit_type);
 
 /// \brief Radius of the sphere, centered at `capsuleCenterUpMm()` above the feet, that encloses
-///   this suit's own capsule (ISSUES.md "Spawn sphere must ENCLOSE the capsule, not sit next to
-///   it").
+///   this suit's own capsule.
 /// \detail A capsule's tightest bounding sphere about its own center reaches exactly its pole tip,
 ///   i.e. `capsuleCenterUpMm()` itself -- scaled by `margin_scale` (>1) so the shell clears the
 ///   capsule surface with daylight instead of grazing it.
@@ -62,10 +61,10 @@ namespace unbound::render {
 ///   shield shell: solid while a shield remains; while `shieldRegenerating` (shield_regen.hpp)
 ///   says the shield is regenerating it blinks keyed on `now` instead. `shield_max <= 0` (no
 ///   shield at all) is always false.
-/// \detail Deployables keep this always-on-or-blinking shell deliberately (PLAN-night9-shield-
-///   flash's scope: only a suit's shield became flash-on-block; a deployable's shell must stay
-///   recognisable before its first hit). An agent's own shield shell no longer uses this overload
-///   -- see `render::shieldFlashAlpha` (render/shield_flash.hpp) instead.
+/// \detail Deployables keep this always-on-or-blinking shell deliberately (only a suit's shield
+///   flashes on a block; a deployable's shell must stay recognisable before its first hit). An
+///   agent's own shield shell does not use this overload -- see `render::shieldFlashAlpha`
+///   (render/shield_flash.hpp) instead.
 [[nodiscard]] bool shieldDrawBorder(std::int32_t shield, std::int32_t shield_max,
                                     std::optional<unbound::TickPoint> last_damage,
                                     unbound::TickPoint now);

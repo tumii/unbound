@@ -7,10 +7,10 @@
 #include <numbers>
 #include <vector>
 
-// hoverMinePose's own \detail (PLAN-night6-hover-mine-model): a pure function of (sim time, entity
-// id) -- both angles always land in [0, 2*pi), each periodic in its own period, phase-shifted by
-// id, t_ns < 0 treated as 0, deterministic. The test contract explicitly forbids pinning the two
-// period constants by value or any mesh contents -- nothing here asserts a literal for either.
+// hoverMinePose's own \detail: a pure function of (sim time, entity id) -- both angles always land
+// in [0, 2*pi), each periodic in its own period, phase-shifted by id, t_ns < 0 treated as 0,
+// deterministic. The test contract explicitly forbids pinning the two period constants by value or
+// any mesh contents -- nothing here asserts a literal for either.
 namespace unbound::render {
 namespace {
 

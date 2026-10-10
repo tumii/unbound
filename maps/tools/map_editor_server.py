@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Serves the browser map editor (maps/tools/editor/) over HTTP so it can list, open,
-save-in-place and bake the maps under maps/*_source/ (PLAN-map-editor-launcher.md).
+save-in-place and bake the maps under maps/*_source/.
 Pure stdlib (argparse, http.server, json, os, re, subprocess, threading,
 webbrowser, urllib.parse); imports map_pack from its own directory.
 
@@ -188,7 +188,7 @@ class BakeJob:
     """One background bake at a time. start(name, cwd) runs bake_command(name)
     with stdout+stderr captured in a daemon thread and returns True, or returns
     False without starting when a bake is running. status() is the JSON-able dict
-    documented in the plan's HTTP table ({"state": "idle"} / "running" / "done"
+    documented in the HTTP API ({"state": "idle"} / "running" / "done"
     with exitCode and tail = last tail_lines lines). Constructor takes
     runner=subprocess.run for tests to inject a fake and tail_lines=20. When the
     runner itself raises (bazel missing from PATH, an injected runner failing),
@@ -338,7 +338,7 @@ def handle_request(maps_dir, editor_dir, bake_job, repo_root, method, path, body
 
 
 def _log_error_line(method, path, status, body):
-    """Emits the one stdout line the plan asks for on an error response to a
+    """Emits the one stdout line emitted on an error response to a
     /maps/* request, extracting the 'error' field from a JSON body when present."""
     if status < 400 or not path.startswith("/maps/"):
         return

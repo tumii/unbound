@@ -16,7 +16,7 @@
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_mount.hpp"
 
-// The mesh-mode thruster mounts (PLAN-compact-pods Design §Mounts): every orb's strut and Y-yoke
+// The mesh-mode thruster mounts: every orb's strut and Y-yoke
 // or pan and boss, the arm sockets and the chest-and-pack solid, as exact solids in the body frame
 // at rest (`(right, forward, up)`, mm, origin at the feet), for the table's layout or a candidate
 // layout of `tools/thruster_layout`. Mounts are drawn only in mesh mode and are no obstacles of the
@@ -78,8 +78,8 @@ struct ThrusterMount {
     std::span<BodyPart const> parts, std::span<ThrusterGeometry const> pods, std::size_t index,
     MilliMeterF64 length);
 
-/// \brief The mounts of candidate `c` on `suit`, one per pod in `derivedThrusters(c.layout)` order
-///   (PLAN-compact-pods Design §Mounts), with hosts from `buildBody(c.body)`, pan sizes
+/// \brief The mounts of candidate `c` on `suit`, one per pod in `derivedThrusters(c.layout)` order,
+///   with hosts from `buildBody(c.body)`, pan sizes
 ///   `c.mounts` and flame length `length` (the drawn flame, render's `k_thruster_flame_length_mm`,
 ///   which animation cannot name).
 /// \pre `c.layout` has the role set and radius of `suit`'s row; every twin `right > 0`;
@@ -92,7 +92,7 @@ struct ThrusterMount {
 ///   buildBody(c.body), derivedThrusters(c.layout) (its first thrusterEntries), i, length)`:
 ///   - `k_yoked` (`thrusterMountKind(role)`): no pan (`pan_deg`, `pan_inner_mm`,
 ///     `pan_thickness_mm` 0); `R_f = r + g1 + w_f`, `w_s = k_mount_strut_share * r`.
-///     - `k_shoulder` (developer 2026-10-06: down and inward, raised toward horizontal inward until
+///     - `k_shoulder` (down and inward, raised toward horizontal inward until
 ///       no fired shoulder flame meets it): the ray from `c_i` along `d_k = unit(-cos φ, 0.05 k,
 ///       -sin φ)`, `φ = c.mounts.strut_deg[q]` degrees below horizontal inward in the back view,
 ///       sampled every 1 mm from `R_f + w_f` (the fork apex, so the anchor never sits on the
@@ -122,6 +122,9 @@ struct ThrusterMount {
 ///   `connector_radius_mm` (1e-6) of the chosen `E` point; a shoulder anchor `w_s` past the ray's
 ///   first point in its host; a pan-only anchor 2 mm inside its host
 ///   along its nearest-point direction (1e-3). Pure, deterministic.
+/// \todo ISSUE 26-09-29-04 Fix thruster pod, strut and back layout
+/// \todo ISSUE 26-10-01-15 Thruster pods/flames pass through arms and guns
+/// \todo ISSUE 26-10-05-01 Thruster/pack/carrier measured residuals
 [[nodiscard]] std::vector<ThrusterMount> thrusterMounts(suit::SuitType suit,
                                                         ThrusterCandidate const& c,
                                                         MilliMeterF64 length);

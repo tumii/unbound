@@ -1,4 +1,4 @@
-// PLAN-joint-limits A4 on the baked tables ("src/unbound/animation/joint_limits_<suit>.jlt",
+// A4 on the baked tables ("src/unbound/animation/joint_limits_<suit>.jlt",
 // :joint_limit_tables); A1, A5, A6, A7 and the smoke are in joint_limits_scenarios_test.cc.
 //   A4 (asserted): poses inside random allowed leaves, at random trunk angles in range, with a
 //   random hand (foot) orientation, have no overlap between a limb part and a non-adjacent trunk

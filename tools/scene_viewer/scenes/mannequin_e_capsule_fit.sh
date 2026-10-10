@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# PLAN-mannequin-skeleton: the drawn body against the simulation's capsule -- mannequin_a_lineup.sh
-# once with `--suit-model capsule` and once with `--suit-model body`, so the two lineups can be
-# compared frame for frame. Output: <out>/capsule/ and <out>/body/, each as mannequin_a_lineup.sh
-# lays it out. Correct: the drawn helmet top at the capsule's top and the soles at its bottom (the
-# inflated mannequin is exactly 1.8, 2.0 and 2.2 m tall); the body inside the capsule's width but
-# for the forearms and hands. Wrong: the body visibly taller or shorter than its capsule, or wider
-# at the shoulders. Run `bazel build //tools/scene_viewer` first; this only runs the
-# already-built binary.
+# The drawn body against the simulation's capsule -- mannequin_a_lineup.sh once with `--suit-model
+# capsule` and once with `--suit-model body`, so the two lineups can be compared frame for frame.
+# Output: <out>/capsule/ and <out>/body/, each as mannequin_a_lineup.sh lays it out. Correct: the
+# drawn helmet top at the capsule's top and the soles at its bottom (the inflated mannequin is
+# exactly 1.8, 2.0 and 2.2 m tall); the body inside the capsule's width but for the forearms and
+# hands. Wrong: the body visibly taller or shorter than its capsule, or wider at the shoulders. Run
+# `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

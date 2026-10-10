@@ -16,7 +16,7 @@
 namespace unbound {
 
 /// \brief The followed player's name announcement's text size, as a multiple of the HUD font
-///   (PLAN-respawn-flow: "large"; the KILLCAM label is 1.5x).
+///   ("large"; the KILLCAM label is 1.5x).
 inline constexpr float k_follow_announce_font_scale = 2.5f;
 
 /// \brief Fill fraction per arm pip (HUD `weapons` element's arm row), indices
@@ -63,7 +63,7 @@ void drawPlayerDebugPanel(HudState const& hud_state);
 ///   `hud_state.crosshair_hud` (`aim_hud`, or a first-person follow of another player) -- the
 ///   caller (each backend's drawFrame) fills gameplay_hud/aim_hud/crosshair_hud/world_hud/
 ///   slice_view from its FrameScene, reproducing
-///   the old per-panel/crosshair scene-state gates HudState alone cannot express. A `panel` with a
+///   the per-panel/crosshair scene-state gates HudState alone cannot express. A `panel` with a
 ///   non-empty `group` additionally draws only when at least one other enabled, gated element of
 ///   that group would draw this frame (so `status_box` hides once its three bars are all hidden).
 ///   A `keymap` element's `set=auto` resolves to `set=slice` while `hud_state.slice_view` is true,
@@ -87,35 +87,32 @@ void drawPlayerDebugPanel(HudState const& hud_state);
 ///   `announce` requires `hud_state.gameplay_hud` and draws `hud_state.announcements` (newest
 ///   first) stacked downward from the element's own anchor, each line's colour by
 ///   `AnnouncementTone` (its own `HudElement::color` is ignored) with a 1px black halo.
-///   PLAN-spectator-hud: `player_list` requires `hud_state.world_hud && hud_state.spectator_rows
-///   != nullptr` and draws its `bg`, its `border` (in the list's own team hue when `team_border`,
-///   `k_no_team_hue` for team 0), a title band "TEAM <n>" (team 0: "PLAYERS"), then the rows of
-///   `render::shownListRows(*spectator_rows, team, render::playerListCapacity(rect, font))`
-///   laid out by `render::playerListRows`; when rows are cut off, "+<hidden count>" draws
-///   right-aligned in the title band (suit glyph
-///   in the team hue, clipped name, health/shield/energy bars in the `bar` element's natural
-///   colours, the row's `weapon_badge` and `render::spectatorSpeedText` in `hud_state.speed_unit`
-///   through `drawMonospaced`, a skull when dead or the carried flag's pennant centred in the
-///   status cell; a dead row leaves the speed blank); a dead row draws at half alpha, the followed
-///   row gets a 1 px white outline. `timeline`, `transport` and `speed_dial` require
-///   `hud_state.world_hud && hud_state.playback != nullptr && hud_state.playback->active`: the
-///   timeline's track, played part and handle
+///   `player_list` requires `hud_state.world_hud && hud_state.spectator_rows != nullptr` and draws
+///   its `bg`, its `border` (in the list's own team hue when `team_border`, `k_no_team_hue` for
+///   team 0), a title band "TEAM <n>" (team 0: "PLAYERS"), then the rows of
+///   `render::shownListRows(*spectator_rows, team, render::playerListCapacity(rect, font))` laid
+///   out by `render::playerListRows`; when rows are cut off, "+<hidden count>" draws right-aligned
+///   in the title band (suit glyph in the team hue, clipped name, health/shield/energy bars in the
+///   `bar` element's natural colours, the row's `weapon_badge` and `render::spectatorSpeedText` in
+///   `hud_state.speed_unit` through `drawMonospaced`, a skull when dead or the carried flag's
+///   pennant centred in the status cell; a dead row leaves the speed blank); a dead row draws at
+///   half alpha, the followed row gets a 1 px white outline. `timeline`, `transport` and
+///   `speed_dial` require `hud_state.world_hud && hud_state.playback != nullptr &&
+///   hud_state.playback->active`: the timeline's track, played part and handle
 ///   (`render::timelineLayout`) with `render::playbackClockText` of the position left of the rect
 ///   and of the duration right of it; the five transport buttons ("-30", "-5", play triangle while
-///   paused or pause bars while playing, "+5", "+30"); the speed dial's "-", "<percent> %", "+".
-///   A `team_border=1` panel/minimap/score/compass draws its border in `teamColor(hud_state.
-///   local_team)` (`k_no_team_hue` when teamless) instead of `color`.
-///   A null `hud_state.layout` draws no element. Then, whatever the layout and with no element
-///   gate, when `hud_state.death_prompt` is set and `visible` (PLAN-spawn-loop-and-death-camera):
-///   in its rect, centred, two lit key caps naming `respawn_key` and `map_key`, each followed by
-///   its label ("Respawn", "Spawn select"), and `timer_text` (when non-empty) centred under them.
-///   Last, whatever the layout, when
-///   `hud_state.follow_announcement` is set with `alpha > 0` and a non-empty `name`
-///   (PLAN-respawn-flow): its `name`,
+///   paused or pause bars while playing, "+5", "+30"); the speed dial's "-", "<percent> %", "+". A
+///   `team_border=1` panel/minimap/score/compass draws its border in `teamColor(hud_state.
+///   local_team)` (`k_no_team_hue` when teamless) instead of `color`. A null `hud_state.layout`
+///   draws no element. Then, whatever the layout and with no element gate, when
+///   `hud_state.death_prompt` is set and `visible`: in its rect, centred, two lit key caps naming
+///   `respawn_key` and `map_key`, each followed by its label ("Respawn", "Spawn select"), and
+///   `timer_text` (when non-empty) centred under them. Last, whatever the layout, when
+///   `hud_state.follow_announcement` is set with `alpha > 0` and a non-empty `name`: its `name`,
 ///   centred horizontally on the viewport, its text's vertical centre at
 ///   `followAnnouncementCentreY(*layout, w, h)` (`h / 4` without a layout),
-///   `k_follow_announce_font_scale` times the HUD font, white at that alpha with a 1 px black
-///   halo, on top of every element; no element gate (gameplay or spectator) applies to it.
+///   `k_follow_announce_font_scale` times the HUD font, white at that alpha with a 1 px black halo,
+///   on top of every element; no element gate (gameplay or spectator) applies to it.
 /// \pre window_width > 0 && window_height > 0 (resolveHudRect's own precondition; forwarded here
 ///   unchanged for every element that draws).
 void drawHudLayout(HudState const& hud_state, int window_width, int window_height);
@@ -157,6 +154,7 @@ void drawHudLayout(HudState const& hud_state, int window_width, int window_heigh
 ///   ego's own facing, and with neither the OverviewAgent's velocity-derived heading (a followed
 ///   remote, which has no view yaw on the wire) -- the map-select screen has no override and always
 ///   uses the velocity-derived heading.
+/// \todo ISSUE 26-09-13-04 Fix minimap glyph, symbol and shot rendering
 void drawOverviewAgentSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px, float scale,
                              suit::SuitType suit, std::uint8_t team_id, bool is_viewer,
                              float heading_dx, float heading_dy);

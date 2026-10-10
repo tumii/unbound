@@ -25,7 +25,7 @@
 namespace unbound {
 namespace {
 
-// --- PLAN-thruster-pods test contract ---
+// --- thruster pods test contract ---
 
 constexpr std::array<suit::SuitType, 3> k_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
@@ -38,6 +38,7 @@ void expectDirNear(Vec3<double> const& expected, Vec3<double> const& actual, dou
 
 // --- thrusterFlameRadiusMm ---
 
+// ISSUE 26-10-01-16 Thruster aim slew, raised mains, test gaps
 TEST(ThrusterFlameRadiusTest, IsTheOutletShareOfThePodRadiusAtTheOutletAndNarrowerThanTheBall) {
     for (int const r : {20, 35, 45}) {
         double const outlet = k_pod_outlet_radius_share * r;
@@ -170,7 +171,7 @@ TEST(ThrusterClearanceCellTest, EveryCentreIsUnitAndRoundTripsToItsCell) {
     }
 }
 
-// --- PLAN-plate-redesign-second-pass round 1: the odd grid ---
+// --- the odd grid ---
 
 // The cell of `c`'s centre with x negated.
 std::size_t mirrorCell(std::size_t c) {
@@ -253,7 +254,7 @@ TEST(BuildThrusterClearanceTest, IsDeterministic) {
     EXPECT_EQ(again.clear, first.clear);
 }
 
-// --- buildThrusterClearance(parts, pods, length) (PLAN-compact-pods) ---
+// --- buildThrusterClearance(parts, pods, length) ---
 
 TEST(BuildThrusterClearanceOverloadTest, EqualsTheSuitOverloadBitForBit) {
     for (suit::SuitType const suit : k_suits) {
@@ -297,7 +298,7 @@ TEST(BuildThrusterClearanceOverloadTest, CoversOnlyThePassedPods) {
     for (std::size_t i = 2; i < k_max_thrusters; ++i) EXPECT_TRUE(t.clear[i].none()) << i;
 }
 
-// --- PLAN-thruster-orbs test contract ---
+// --- thruster orbs test contract ---
 
 constexpr std::array<ThrusterRole, 8> k_roles = {
     ThrusterRole::k_main_lower,       ThrusterRole::k_main_upper, ThrusterRole::k_main_lower_outer,
@@ -852,7 +853,6 @@ TEST(ThrusterFiringTest, TheFallbackPicksLeastCoverageThenLargestShareThenRightF
     EXPECT_GT(ties, 0);
 }
 
-/// \brief Acceptance criterion A4.
 TEST(ThrusterFiringTest, TheLightUpAndBackFiresAllFourOrbsShouldersForwardMainsDown) {
     suit::SuitType const suit = suit::SuitType::k_light;
     std::vector<ThrusterPodInput> const pods = restInputs(suit);

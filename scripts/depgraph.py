@@ -78,7 +78,7 @@ def pkgOf(label: str, granular: frozenset[str] = GRANULAR_PACKAGES) -> str:
     \pre No `//unbound/<p>` package collapses to the same name as a `//src/unbound/<p>` package
       (`findNameCollisions` detects a violation; this function would silently merge them).
     \detail Every `//src/unbound/render` sub-target keeps `render:<target>` granularity (the
-      intra-package layering the housekeep plan enforces); every other `//src/unbound` package
+      intra-package layering the rules file enforces); every other `//src/unbound` package
       collapses to its bare name (`granular` applies to `//src/unbound` labels only).
       A `//unbound/<path>:<target>` label collapses to `<path>` (e.g. `//unbound/common:x` ->
       `common`, `//unbound/common/sub:x` -> `common/sub`).
@@ -346,6 +346,7 @@ def computeRanks(nodes: list[str], edges: set[tuple[str, str]]) -> dict[str, int
     return rank
 
 
+# ISSUE 26-09-03-10 Harden structural-deps check and dependency graph rendering
 def writeFallbackSvg(edges: set[tuple[str, str]], path: Path) -> None:
     r"""\brief Writes `edges` as a self-contained SVG, used when `dot` isn't on PATH.
     \detail A plain rank-layered box-and-arrow layout (computeRanks), not graphviz's algorithm,
@@ -418,6 +419,7 @@ def runBazelQuery(root: Path) -> str:
     return result.stdout
 
 
+# ISSUE 26-09-25-02 depgraph.py main lacks docstring; exit 2 untested
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")

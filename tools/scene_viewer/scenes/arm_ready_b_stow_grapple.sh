@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# PLAN-arm-weapon-ready, art-critic scene: the stow and the grapple ready, mid detail
-# (--suit-model body), 1280x720, from the side, every suit. The stow: the arm-slot railgun drawn
-# at 0 (slot 5) and put away at 600 (slot 1), shot at 600, 680, 760, 840, 920 and 1000 ms across
-# its 400 ms; level aim. The grapple: the launcher readied by holding the grapple key from 100 ms
-# for 800 ms, shot at 100 and at five evenly spaced times up to the launcher's 500 ms spin-up
-# (armSpinupNs(k_grapple)): 200, 300, 400, 500 and 600 ms. Loadouts as arm_layout_a_hang.sh.
+# The stow and the grapple ready, mid detail (--suit-model body), 1280x720, from the side, every
+# suit. The stow: the arm-slot railgun drawn at 0 (slot 5) and put away at 600 (slot 1), shot at
+# 600, 680, 760, 840, 920 and 1000 ms across its 400 ms; level aim. The grapple: the launcher
+# readied by holding the grapple key from 100 ms for 800 ms, shot at 100 and at five evenly spaced
+# times up to the launcher's 500 ms spin-up (armSpinupNs(k_grapple)): 200, 300, 400, 500 and 600 ms.
+# Loadouts as arm_layout_a_hang.sh.
 # Output: <out>/<suit>/stow/ and <out>/<suit>/grapple/.
 # Correct: the stow is the ready played backwards: the gun tips back over the shoulder and slides
 # down the claws into its hang; the launcher readies along the same kind of path.

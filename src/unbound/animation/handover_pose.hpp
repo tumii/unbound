@@ -19,7 +19,7 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
-// The switch path of a pair-carried gun (PLAN-weapon-stow-and-equip): its stow across the back and
+// The switch path of a pair-carried gun: its stow across the back and
 // the keyframes of its swing around the hips into the hands and back, and the box blend every
 // switch path is built from. Shared by the drawn weapon boxes (:weapon), the human arms
 // (:human_arm) and the carrier pairs (:carrier_arm). Presentation only; pure, header-only.
@@ -54,12 +54,12 @@ namespace unbound {
     return WeaponBoxPose{center, forward, right, up, to.half_extents};
 }
 
-/// \brief The named boxes of a pair-carried gun's switch path (PLAN-weapon-stow-and-equip,
-///   PLAN-utility-arm-layout D4): `k_stow` lying flat across the back, `k_hand_over` muzzle down
+/// \brief The named boxes of a pair-carried gun's switch path: `k_stow` lying flat across the back,
+/// `k_hand_over` muzzle down
 ///   beside the right hip where the right hand takes it, `k_front_turned` turned to point across
 ///   to the left, `k_hand_back` pointing back beside the left flank where the carrier takes it
 ///   back, `k_hip_up` pointing up beside the left hip (the left-flank return). The medium
-///   carrier's keys equal the small carrier's except `k_stow` (D8).
+///   carrier's keys equal the small carrier's except `k_stow`.
 enum class SwingKey : std::uint8_t { k_stow, k_hand_over, k_front_turned, k_hand_back, k_hip_up };
 
 namespace detail {
@@ -157,8 +157,8 @@ namespace detail {
 /// \brief Whether the current slot's carrier needs the human hand on `side` (`k_left` or
 ///   `k_right`) before half its switch, i.e. gives that hand a target other than its ready wrist
 ///   for some `t < 1/2` (animation/human_arm_pose.hpp `humanArmPoses`): the right hand for a
-///   `k_small` or `k_medium` carrier (it reaches for the hand-over key beside the right hip,
-///   PLAN-utility-arm-layout D8) or a `k_side_arm` carrier (it draws the side arm); the left hand
+///   `k_small` or `k_medium` carrier (it reaches for the hand-over key beside the right hip)
+///   or a `k_side_arm` carrier (it draws the side arm); the left hand
 ///   for a `k_large` or `k_arm` carrier (the laser arm); neither for `k_melee`, `k_none` or
 ///   `k_count`. A melee swing in flight is not counted. Pure.
 /// \pre `state.slots.current < k_inventory_slot_count`; `side` is `k_left` or `k_right`.
@@ -179,8 +179,8 @@ namespace detail {
 ///   (`currentSlotNeedsHand(state, k_left)`: a `k_large` or `k_arm` carrier), whose flank the
 ///   unequip path otherwise hands the gun back on. Then the gun runs its own equip path backwards
 ///   (`unequipSwingPose`) through the hand-over key beside the right hip, held by the right hand,
-///   which the current slot never needs as well. The same rule for both pair classes
-///   (PLAN-utility-arm-layout D8). Independent of the switch progress. Pure.
+///   which the current slot never needs as well. The same rule for both pair classes.
+///   Independent of the switch progress. Pure.
 /// \pre `slot`, `state.slots.current`, `state.slots.previous` < `k_inventory_slot_count`.
 [[nodiscard]] inline bool returnsBesideOwnFlank(PlayerState const& state, InventorySlot slot) {
     using Category = weapon::WeaponCategoryType;
@@ -207,8 +207,8 @@ namespace detail {
 ///     across the lower pack pointing left, rolled so its top face lies on the plane `k_stow_gap`
 ///     behind the pack's rear face and its grip and trigger box face back, away from the pack; its
 ///     lower side (the `right` extent is vertical) `s` above the stow floor (`G.stow_floor_up`,
-///     the top of the highest main orb or the pack's bottom, capped 1 mm below the pack's top,
-///     PLAN-compact-pods C6), so the small pair's first segment, rooted on the stow floor at the
+///     the top of the highest main orb or the pack's bottom, capped 1 mm below the pack's top),
+///     so the small pair's first segment, rooted on the stow floor at the
 ///     pack's side edge, runs under it and every main orb whose top lies below the cap lies below
 ///     it. Raising the floor by `d` translates the box by `U*d`.
 ///   - `k_stow`, medium carrier: `{R, -F, -U; P(0, L.backpack_rear - k_stow_gap, L.backpack_top -
@@ -217,51 +217,52 @@ namespace detail {
 ///     on the plane `k_stow_gap` behind the pack, its top side `k_medium_stow_drop` below the
 ///     pack's top; not the small stow's mirror image, because only the small stow is rolled
 ///     grip-back (`ArmGeometry` explains why).
-///   - `k_hand_over` (PLAN-utility-arm-layout D4): `{-U, F, R; P(A) + R*x - U*(2 g.forward / 3) +
+///   - `k_hand_over`: `{-U, F, R; P(A) + R*x - U*(2 g.forward / 3) +
 ///     F*(g.up + k_weapon_trigger_half_extents.up)}` (`2 g.forward / 3` in integer mm, truncating,
 ///     as `weaponTriggerBox`): muzzle down beside the right hip, its top face forward so the grip
 ///     and the trigger box face back, its right face outward; its inner (`-right`) face lies on
 ///     the plane `right = A.right` (`derivedSwing`'s, outside the drawn hip ball) and the centre of
 ///     its trigger box (`weaponTriggerBox(weapon, c)`) lies at `forward = A.forward`
-///     (`k_handover_lead` ahead of the hip joints), `up = A.up` (their height). Rest clearance
-///     (PLAN-utility-arm-layout A10): at rest (zero motion, level aim) no point of any part of
+///     (`k_handover_lead` ahead of the hip joints), `up = A.up` (their height). Rest clearance:
+///     at rest (zero motion, level aim) no point of any part of
 ///     `weaponPartPoses(K(k_hand_over), w, 0, 1, 0, c)` (folded, its trigger box included) lies
 ///     inside a part of `bodyPartPoses(state, aim.frame)` other than the human arm kinds
 ///     (`k_upper_arm`, `k_elbow_joint`, `k_forearm`, `k_hand`), for every gun `w` of the stow set
 ///     (`armLayoutStows` of animation/arm_layout.hpp: side arm and small on the small carrier,
 ///     side arm, small and medium on the medium carrier, the ball launcher excepted) on every
-///     suit; measured 2026-10-06 on a 9 x 9 x 9 grid per part, the nearest part is the drawn right
+///     suit; measured on a 9 x 9 x 9 grid per part, the nearest part is the drawn right
 ///     hip ball, 24.4, 34.3 and 44.3 mm clear on the light, medium and heavy (the pistol).
 ///   - `k_front_turned`: `{-R, U, F; P(K) - R*z}` with `K = mirroredAcrossRight(derivedHandBack(
-///     G.body_proportions))` (the former hand-over anchor beside the left flank, kept until step
-///     5): turned to point left, its rear face at `K`.
+///     G.body_proportions))` (the hand-over anchor beside the left flank):
+///     turned to point left, its rear face at `K`.
 ///   - `k_hand_back`: `{-F, U, -R; P(K) - R*x}`: pointing back beside the left flank, its inner
 ///   face
 ///     on the plane through `K`.
 ///   - `k_hip_up`: `{U, -R, -F; P(mirroredAcrossRight(G.swing)) - R*y}`: pointing up beside the
 ///   left
 ///     hip, top face outward, its bottom face on the mirrored swing plane.
-///   Every key but `k_stow` is the same construction for both carriers (PLAN-utility-arm-layout
-///   D8: medium guns follow the small-carrier switch rules). Both stows lie on the mirror plane
+///   Every key but `k_stow` is the same construction for both carriers
+///   (medium guns follow the small-carrier switch rules). Both stows lie on the mirror plane
 ///   (centre `right == 0`). When the two stowed guns are together taller than the pack less
 ///   `k_medium_stow_drop` and `s` (`2 x_small + 2 x_medium > (L.backpack_top - G.stow_floor_up)
 ///   - k_medium_stow_drop - s`) they overlap by the excess: accepted here (on the
-///   PLAN-thruster-orbs slim pack up to 199 mm for a disc launcher S under a disc launcher M on the
+///   slim pack up to 199 mm for a disc launcher S under a disc launcher M on the
 ///   medium, 183 mm on the heavy; the ball launcher, a 310 mm cube, overlaps any medium stow); the
-///   thruster layout keeps the stows of `armLayoutStows` apart (PLAN-compact-pods C6). Axes unit,
+///   thruster layout keeps the stows of `armLayoutStows` apart. Axes unit,
 ///   orthogonal, `up == cross(right, forward)`. Depends on `aim.frame` through its heading only.
 ///   Pure.
 /// \pre `aim.frame` unit; `slot` is `k_weapon_1..4`, occupied, and carried by `k_small` or
 ///   `k_medium`; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion. Every key is body-attached: with `C` the rigid map that takes the rest chest frame
 ///   onto the posed one (`C(x) = T.chest.origin + boneDirection(T.chest, the rest chest's axes
 ///   applied inversely to x - R.chest.origin)`, `R = restSkeletonPose(state, aim.frame)`) and `V`
 ///   likewise for the pelvis, `k_stow`, `k_front_turned` and `k_hand_back` are `C` of their
 ///   zero-motion boxes (centre and axes) and `k_hand_over` and `k_hip_up` are `V` of theirs.
+/// \todo ISSUE 26-09-20-12 Throw swing animation plays or pops incorrectly
 [[nodiscard]] inline WeaponBoxPose swingKeyframe(PlayerState const& state, WeaponAim const& aim,
                                                  InventorySlot slot, SwingKey key,
                                                  BodyMotion const& motion = {}) {
@@ -272,8 +273,8 @@ namespace detail {
 }
 
 /// \brief The box of the just-left pair-carried slot `slot` at stow progress `t` (its unequip;
-///   callers pass `slotStowProgress`), the same rule for the small and the medium carrier
-///   (PLAN-utility-arm-layout D8), with `K(key) = swingKeyframe(state, aim, slot, key, motion)`,
+///   callers pass `slotStowProgress`), the same rule for the small and the medium carrier,
+///   with `K(key) = swingKeyframe(state, aim, slot, key, motion)`,
 ///   `G' = firingWeaponPose(state, aim, slot)` (world-referenced, unchanged by `motion`) and
 ///   `blend = blendWeaponPose`: when `returnsBesideOwnFlank(state, slot)`, its equip path
 ///   backwards through the hand-over key beside the right hip: `blend(G', K(k_hand_over), 2t)`
@@ -281,7 +282,7 @@ namespace detail {
 ///   unequip path: `blend(G', K(k_front_turned), 4t)` for `t <= 1/4`, `blend(K(k_front_turned),
 ///   K(k_hand_back), 4t - 1)` for `1/4 < t <= 1/2`, `blend(K(k_hand_back), K(k_hip_up), 4t - 2)`
 ///   for `1/2 < t <= 3/4`, `blend(K(k_hip_up), K(k_stow), 4t - 3)` after. Side-arm draw
-///   (PLAN-weapon-readiness round 1: no hand holds the gun, its pair carries it close to the body
+///   (no hand holds the gun, its pair carries it close to the body
 ///   from the first frame): when `carrierClass` of `state.slots.current` is `k_side_arm`, with `a
 ///   = slotSwitchDuration(suit, weapons, current) / suit::describe(suit).slot_switch_duration`
 ///   (the side-arm draw's share of the stow), the equip path backwards compressed so the gun
@@ -293,8 +294,8 @@ namespace detail {
 ///   field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion. Each end of every blend is computed in its own frame and the blend is unchanged.
 [[nodiscard]] inline WeaponBoxPose unequipSwingPose(PlayerState const& state, WeaponAim const& aim,
                                                     InventorySlot slot, double t,

@@ -3,8 +3,8 @@ load("@rules_cc//cc:defs.bzl", "cc_test")
 # Render helpers checked against a real stepWorld tick. Kept outside //src so no render target
 # depends on //src/unbound/physics:sim (scripts/check_structural_deps.sh assertion 5).
 
-# PLAN-thruster-orbs: the thrusterPodPoses stepWorld smoke (one jetting agent per suit) and the
-# PLAN-thruster-layout B2 (strict fields) and B3 (firing coverage) as assertions.
+# The thrusterPodPoses stepWorld smoke (one jetting agent per suit) and the
+# strict-field and firing-coverage checks as assertions.
 cc_test(
     name = "thruster_orbs_step_world_test",
     size = "medium",
@@ -48,7 +48,7 @@ cc_test(
     ],
 )
 
-# PLAN-suit-mesh-pipeline smoke: every suit's generated meshes stay inside the posed parts of an
+# Every suit's generated meshes stay inside the posed parts of an
 # agent stepped by stepWorld.
 cc_test(
     name = "suit_mesh_step_world_test",
@@ -76,7 +76,7 @@ cc_test(
     ],
 )
 
-# PLAN-mannequin-skeleton smoke: three suits stepped by stepWorld through a walk, a ski and steep
+# Three suits stepped by stepWorld through a walk, a ski and steep
 # looks; the posed mannequin and its eye orbs stay finite and the core does not clip itself.
 cc_test(
     name = "mannequin_step_world_test",
@@ -101,7 +101,7 @@ cc_test(
     ],
 )
 
-# PLAN-utility-arm-mesh smoke: every suit draws its arm gun (the heavy also its large slot), looks
+# Every suit draws its arm gun (the heavy also its large slot), looks
 # from -89 to +89 and stows through stepWorld; armMeshDraws never falls back.
 cc_test(
     name = "arm_mesh_step_world_test",
@@ -123,7 +123,7 @@ cc_test(
     ],
 )
 
-# PLAN-suit-shading smoke: the contact shadow under an agent stepped by stepWorld jetting above the
+# The contact shadow under an agent stepped by stepWorld jetting above the
 # shadow range and landing.
 cc_test(
     name = "contact_shadow_step_world_test",
@@ -141,7 +141,7 @@ cc_test(
     ],
 )
 
-# PLAN-death-debris smoke: a DebrisField fed by a real stepWorld explosive kill.
+# A DebrisField fed by a real stepWorld explosive kill.
 cc_test(
     name = "debris_step_world_test",
     srcs = ["debris_step_world_test.cc"],

@@ -37,7 +37,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
-// PLAN-client-actions Phase 2: the decide path and the apply path of stepWorld agree (the
+// The decide path and the apply path of stepWorld agree (the
 // equivalence property world_state.hpp's stepWorld promises), the apply path gates in-time
 // actions and back-dates late ones, and checkAuthoredActions/spawnFromBasis judge and spawn
 // the way the headers document.
@@ -659,7 +659,7 @@ TEST(LateApplyTest, ALateDashImpulsesAtTheProducedTickAndStampsTheActionTick) {
         }
 }
 
-// --- PLAN-dash-gravity-loss: an upward dash adds dashImpulse(suit, up) along its direction ---
+// --- an upward dash adds dashImpulse(suit, up) along its direction ---
 
 // The author high above the floor, at rest and airborne with full energy.
 WorldState airborneAuthor(suit::SuitType suit) {
@@ -925,7 +925,7 @@ TEST(CheckAuthoredActionsTest, AShotsOriginMayLieExactlyAtTheToleranceButNotAMil
     EXPECT_EQ(judgeOne(j.before, j, beyond, map), ActionRejectReason::k_implausible_origin);
 }
 
-// PLAN-arm-aim-aids: an authored marker placement is judged against placementLaunchBasis for the
+// An authored marker placement is judged against placementLaunchBasis for the
 // marker (checkAuthoredActions/stepAuthored: "placementLaunchBasis ... for a throw by the arm item
 // it holds"), so the decided placement passes, a shifted origin is refused, and the placed
 // turret sits at that basis's origin.
@@ -1176,7 +1176,7 @@ TEST(SpawnFromBasisTest, ADegenerateAimLaunchesLikeTheDecidePath) {
         << "an aim point on the origin still launches along the fallback direction";
 }
 
-// --- Several actions of a kind landing on one tick (reviewer M6) ---
+// --- Several actions of a kind landing on one tick ---
 
 // The chaingun in k_weapon_2 equipped and spun up: the author's first shot at tick 1 and a second
 // shot the decide path fires as soon as the cooldown allows, with the world just before each.
@@ -1254,7 +1254,7 @@ TEST(LateApplyTest, ALateFireAndAnInTimeFireLandingOnOneTickBothSpawn) {
     EXPECT_NE(findRound(next, in_time->first_projectile_id), nullptr);
 }
 
-// PLAN-weapon-warmup: an in-time k_fire of a chaingun is admitted only on the tick the author's
+// An in-time k_fire of a chaingun is admitted only on the tick the author's
 // server-side spin reaches the spin-up; the same action against an unspun chaingun is refused.
 TEST(SpinGateTest, AnInTimeChaingunFireNeedsTheServerSideSpinUp) {
     GameMap const map = flatFloor();
@@ -1462,7 +1462,7 @@ TEST(StepWorldDebugOutTest, ADeadAgentHasNoSample) {
     }
 }
 
-// --- The weapon switch gate (PLAN-modelling-firing-positions; step()'s and
+// --- The weapon switch gate (step()'s and
 // AgentSlots::cooldown_remaining's Doxygen). N is derived from the suit's slot_switch_duration. ---
 
 std::int64_t switchTicks(suit::SuitType suit) {
@@ -1499,7 +1499,7 @@ PlayerInputState switchTo(std::uint8_t slot, PlayerInputState in = aimUp()) {
 
 // loneAuthor with an automatic weapon without spin-up (the small impaler) in k_weapon_2 instead of
 // the chaingun, so the first fire after a switch is the switch gate's alone (a chaingun's spin
-// restarts from 0 on a switch, PLAN-weapon-warmup).
+// restarts from 0 on a switch).
 WorldState switchAuthor(suit::SuitType suit) {
     WorldState w = loneAuthor(suit);
     putInSlot(w.agents[0], InventorySlot::k_weapon_2, WeaponType::k_impaler_s);
@@ -1582,7 +1582,7 @@ TEST(SwitchGateTest, AnInTimeAuthoredFireInsideTheWindowIsRefusedAndAtNIsAdmitte
     }
 }
 
-// PLAN-grenade-dps-and-sidearm-swap: the gate runs on the destination's slotSwitchDuration. A
+// The gate runs on the destination's slotSwitchDuration. A
 // pistol on the side-arm carrier (k_weapon_1) and a small weapon on the small carrier
 // (k_weapon_2); a switch to either with fire held first fires on the first tick at or after
 // switched_at + slotSwitchDuration(suit, weapons, destination), the side arm strictly sooner.
@@ -1632,7 +1632,7 @@ TEST(SwitchGateTest, ASwitchToTheSideArmOrASmallWeaponFirstFiresAtItsOwnSlotSwit
     }
 }
 
-// PLAN-weapon-readiness: the occupied arm slot's draw is k_robot_arm_draw_duration. A switch from
+// The occupied arm slot's draw is k_robot_arm_draw_duration. A switch from
 // the small weapon to an arm-slot railgun or an arm-slot pistol with fire held first fires on the
 // first tick at or after switched_at + k_robot_arm_draw_duration, every suit.
 WorldState armSlotAuthor(suit::SuitType suit, WeaponType arm_weapon) {
@@ -1927,7 +1927,7 @@ TEST(SwitchGateSmokeTest, AHeavysLargeWeaponFiresNTicksAfterTheSwitchFromTheLeft
                                                   light_before.loadout.weapons)));
 }
 
-// PLAN-laser-ballistic-aim: a heavy's mortar shot whose laser rests on the floor is decided
+// A heavy's mortar shot whose laser rests on the floor is decided
 // toward ballisticAimTarget (world_state.hpp); replayed as an authored k_fire from the same prior
 // state it passes checkAuthoredActions and spawns the identical round.
 TEST(CheckAuthoredActionsTest, ABallisticallyLiftedMortarShotAppliesExactlyAsDecided) {

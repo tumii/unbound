@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# PLAN-jetpack-blast Phase B, playtest step 4 shot B: jet straight up. Since PLAN-thruster-orbs
-# every orb whose field allows straight down fires exactly down (thrusterFiring); the others stay
-# dark, their dishes turned the same way.
-# Run `bazel build //tools/scene_viewer` first.
+# Shot B: jet straight up. Every orb whose field allows straight down fires exactly down
+# (thrusterFiring); the others stay dark, their dishes turned the same way. Run `bazel build
+# //tools/scene_viewer` first.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

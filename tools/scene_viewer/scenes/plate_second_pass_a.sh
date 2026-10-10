@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# PLAN-plate-redesign-second-pass, criterion 14 and playtest steps 1-3: every suit with the default
-# suit model (mesh), at 1280x720 and 1920x1080.
+# Every suit with the default suit model (mesh), at 1280x720 and 1920x1080.
 # - standing: 3.5 m away from the front, the side, the back and three-quarter (the suit turned 45
 #   degrees by a look at 0 ms, shot with the front camera at 400 ms; the others at 100 ms).
 #   Output: <out>/<suit>_<size>/<view>/.

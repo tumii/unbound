@@ -25,16 +25,16 @@
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 
-// The keyframe rig of the utility arm (PLAN-utility-arm-rig): named keyframes as per-segment unit
+// The keyframe rig of the utility arm: named keyframes as per-segment unit
 // directions in the chest frame (the heading frame while the body is upright), forward kinematics,
 // the per-segment slerp blend, and the root, lengths, rail anchor and hanging gun of the
 // two-segment weapon arm shared by the utility arm (side +1: the arm-slot gun, the grapple
-// launcher) and the heavy's large carrier arm (side -1, the utility arm's mirror twin,
-// PLAN-utility-arm-layout D2); the arm's drawn rail rule is rail_arm.hpp. Presentation only; no
+// launcher) and the heavy's large carrier arm (side -1, the utility arm's mirror twin);
+// the arm's drawn rail rule is rail_arm.hpp. Presentation only; no
 // simulation code reads it. Pure, header-only.
 namespace unbound {
 
-/// \brief The named utility-arm keyframes (PLAN-utility-arm-rig, Design table).
+/// \brief The named utility-arm keyframes.
 enum class ArmKeyframe : std::uint8_t {
     k_idle,
     k_fling_ready,
@@ -52,30 +52,30 @@ struct ArmDirections {
 };
 
 /// \brief The throw keyframes' side tilt: segments 1 and 2 of `k_release_level` lean this far
-///   right of vertical. Re-derived 2026-09-29 for the 200/200/400 arm (PLAN-suit-pack-and-arms;
-///   developer 2026-09-28 had 20 degrees with 250/250/500): with `k_arm_release_lean_deg` the
+///   right of vertical. Derived for the 200/200/400 arm: with `k_arm_release_lean_deg` the
 ///   smallest 5-degree tilt, over 20..40, for which the throw swing and return keep every arm
 ///   segment (grown by its radius) off the body on every suit and the release point
-///   (then `k_arm_release_offset`, now `derivedArmReleaseOffset(l)` of modelling's
+///   (`derivedArmReleaseOffset(l)` of modelling's
 ///   suit_geometry.hpp, which hard-codes these two angles) lies outside the thrower's capsule for
 ///   level and steep upward aims.
+/// \todo ISSUE 26-09-15-09 Carrier, gripper and utility arm rig nits
 inline constexpr double k_arm_throw_tilt_deg = 35.0;
 
 /// \brief How far segments 1 and 2 of `k_release_level` lean forward (toward the aim) out of
-///   the vertical plane through `right`. Re-derived with `k_arm_throw_tilt_deg` (2026-09-29): the
+///   the vertical plane through `right`. Derived with `k_arm_throw_tilt_deg`: the
 ///   smallest 5-degree lean that, at tilt 35 degrees, keeps the heavy's steep-upward throw point
 ///   outside its capsule.
 inline constexpr double k_arm_release_lean_deg = 10.0;
 
-/// \brief How far below the release direction segment 3 ends the throw swing (developer
-///   2026-09-28, "animation goes until" the 30-degree-down pose).
+/// \brief How far below the release direction segment 3 ends the throw swing (the
+///   30-degree-down pose).
 inline constexpr double k_arm_follow_through_deg = 30.0;
 
 /// \brief `k_hold_in_view`'s three segment directions as (polar angle from straight up, azimuth
-///   from forward toward right) in degrees, root to hand. Engineering (re-derived 2026-09-29 for
-///   the 200/200/400 arm, PLAN-suit-pack-and-arms, by a throwaway grid search; segment 2's polar
-///   re-derived 2026-10-06 for the PLAN-utility-arm-layout arms, `l` 310 and 450 mm on the light
-///   and medium, by a throwaway grid probe over the 5-degree polars of segments 1 and 2, segment 3
+///   from forward toward right) in degrees, root to hand. Engineering (derived for
+///   the 200/200/400 arm by a grid search; segment 2's polar
+///   derived for the arms with `l` 310 and 450 mm on the light
+///   and medium, by a grid probe over the 5-degree polars of segments 1 and 2, segment 3
 ///   level and the azimuths kept: of the pairs that keep the hand in the frame on both suits the
 ///   smallest change, 30 -> 50 degrees): the arm climbs right of the head and segment 3 comes
 ///   forward level past its right side, so at level aim the hand is inside the 90 x 16:9
@@ -92,8 +92,8 @@ inline constexpr std::array<double, 3> k_arm_hold_in_view_azimuth_deg{70.0, 10.0
 
 /// \brief `k_hold_in_view`'s azimuths (degrees, root to hand) for an arm rooted right of the
 ///   centre plane (`suitGeometry(suit).arm.root.right > 0`, the heavy since its utility root
-///   mirrors the large arm's, developer playtest 2026-09-30). Re-derived 2026-09-30 by a throwaway
-///   grid search: with the root already far right the first segment climbs less to the right and
+///   mirrors the large arm's). Derived by a grid search: with the root already far right the first
+///   segment climbs less to the right and
 ///   segment 3 comes in further, so at level aim and full windup the hand stays inside the
 ///   90 x 16:9 first-person frame (horizontal/depth about 0.62, vertical/depth about 0.46 on the
 ///   heavy) while the held deployable stays out of the posed body at every windup progress and
@@ -147,7 +147,7 @@ namespace detail {
 ///     `k_arm_hold_in_view_azimuth_deg[i]` (70°, 10°, -10°) on a suit whose
 ///     `suitGeometry(suit).arm.root.right` is 0, `k_arm_hold_in_view_off_centre_azimuth_deg[i]`
 ///     (30°, 10°, -30°) on a suit whose utility root is right of centre (the heavy).
-///   - `k_weapon_idle` (the hanging weapon arm, PLAN-utility-arm-layout): `(0, -sin a1, cos a1)`,
+///   - `k_weapon_idle` (the hanging weapon arm): `(0, -sin a1, cos a1)`,
 ///     `(0, -sin a2, cos a2)` with `a1 = suitGeometry(suit).arm.hang.segment1_back`, `a2 =
 ///     .segment2_back` (0 straight up, 90 straight back, 180 straight down), and in `segment[2]`
 ///     the hanging gun's axis `(0, 0, 1)` (muzzle up) on both sides. Every `x` is 0, so the side
@@ -283,8 +283,8 @@ namespace detail {
 ///   `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim_frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion. The root rides on the chest: for every `motion` it is `C` of its zero-motion result,
 ///   `C` the rigid map that takes the rest chest frame onto the posed one. Pure.
 [[nodiscard]] inline Vec3<Length> weaponArmRoot(PlayerState const& state,
@@ -361,6 +361,7 @@ namespace detail {
 ///   orthogonal, `up == cross(right, forward)`. Rigid in `chest`: turning `chest` and `effector`
 ///   together turns the box with them. Pure.
 /// \pre `chest` axes unit and orthogonal; `half_extents` all > 0; `rail` a `weaponRail` result.
+/// \todo ISSUE 26-09-28-18 State human arm pose promises and re-measure rig numbers
 [[nodiscard]] inline WeaponBoxPose hangingWeaponBox(Vec3<Length> const& effector,
                                                     BoneFrame const& chest,
                                                     Vec3<Length> const& half_extents,
@@ -380,7 +381,7 @@ namespace detail {
 ///   armKeyframeDirections(k_weapon_idle, suit, side), detail::weaponArmSegmentLengths(suit),
 ///   2)[2]`, `h = weaponFrameVec(k_grapple_launcher_half_extents)` for `k_grapple`, else
 ///   `weaponFrameVec(weaponFoldedHalfExtents(type))`, and `rail = *weaponRail(type, side > 0 ?
-///   k_arm : k_large)`. Muzzle up on both sides (PLAN-utility-arm-layout, Design §3). Depends on
+///   k_arm : k_large)`. Muzzle up on both sides. Depends on
 ///   `aim_frame` through its heading only. Pure.
 /// \pre as `weaponArmRoot`; `weaponRail(type, side > 0 ? k_arm : k_large)` engaged; every field
 ///   of `motion` finite.

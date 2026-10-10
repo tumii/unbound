@@ -227,10 +227,10 @@ TEST(SerializationTest, SupportAndSkiStateSurviveASnapshot) {
     EXPECT_NE(restored.agents.front().body.ski_locked, restored.agents.back().body.ski_locked);
 }
 
-// PLAN-ego-view-polish: body.ski_axis rides the wire (the ski_normal codec), so a client
+// body.ski_axis rides the wire (the ski_normal codec), so a client
 // draws a remote agent's ski ellipse along its steer axis. On-grid values round-trip exactly,
 // the zero axis stays zero.
-// PLAN-ski-and-attach-remodel: the ski heading, the lock and the lock-drain remainder are
+// The ski heading, the lock and the lock-drain remainder are
 // authoritative state step() reads next tick; on-grid headings round-trip exactly, zero stays zero.
 TEST(SerializationTest, SkiHeadingLockAndDrainSurviveASnapshot) {
     for (Vec3<double> const heading : {Vec3<double>{0.6, -0.8, 0.0}, Vec3<double>{0.0, 0.0, 0.0},
@@ -255,7 +255,7 @@ TEST(SerializationTest, SkiHeadingLockAndDrainSurviveASnapshot) {
     }
 }
 
-// PLAN-ski-board-visuals: ski_preparing and ski_lock_assisting ride the wire so every viewer
+// ski_preparing and ski_lock_assisting ride the wire so every viewer
 // poses the body and draws the steadying jets; each round-trips independently of the other.
 TEST(SerializationTest, SkiPreparingAndLockAssistingSurviveASnapshotIndependently) {
     for (bool const preparing : {false, true}) {
@@ -455,7 +455,7 @@ TEST(SerializationTest, WorldInputRoundTrips) {
 
 // The single-input wire pair (serializePlayerInput/deserializePlayerInput,
 // used for the per-connection input message) round-trips every command field
-// PLAN-keymapping added, including the negative thrust_z branch.
+// including the negative thrust_z branch.
 TEST(SerializationTest, PlayerInputStateRoundTripsEveryCommandField) {
     PlayerInputState in;
     in.controls.tick = tickFromNanos(555'000'000);
@@ -499,7 +499,7 @@ TEST(SerializationTest, PlayerInputStateRoundTripsEveryCommandField) {
     EXPECT_EQ(out.controls.view_pitch, in.controls.view_pitch);
 }
 
-// PLAN-wrist-laser: the V laser is one control bit on the input wire; both values survive the
+// The V laser is one control bit on the input wire; both values survive the
 // single-input pair and the world-input pair.
 TEST(SerializationTest, LaserHeldRoundTripsBothValues) {
     for (bool const held : {false, true}) {
@@ -520,7 +520,7 @@ TEST(SerializationTest, LaserHeldRoundTripsBothValues) {
     }
 }
 
-// PLAN-wrist-laser: AgentLook::laser_on rides the snapshot so every viewer draws the laser; both
+// AgentLook::laser_on rides the snapshot so every viewer draws the laser; both
 // values survive a full snapshot, per agent.
 TEST(SerializationTest, LaserOnRoundTripsInAFullSnapshot) {
     for (bool const on : {false, true}) {
@@ -536,7 +536,7 @@ TEST(SerializationTest, LaserOnRoundTripsInAFullSnapshot) {
     }
 }
 
-// Playtest fixup large-laser dumb fire: AgentLook::large_laser_off rides the snapshot (format 56),
+// AgentLook::large_laser_off rides the snapshot,
 // independently of laser_on, in a full and a delta snapshot.
 TEST(SerializationTest, LargeLaserOffRoundTripsInAFullSnapshot) {
     for (bool const off : {false, true}) {
@@ -571,7 +571,7 @@ TEST(SerializationTest, LargeLaserOffRoundTripsInADeltaSnapshot) {
     }
 }
 
-// PLAN-kill-cam: vitals.hold_until_release rides the snapshot; both values survive, per agent.
+// vitals.hold_until_release rides the snapshot; both values survive, per agent.
 TEST(SerializationTest, HoldUntilReleaseRoundTripsBothValues) {
     for (bool const on : {false, true}) {
         WorldState original = makeVariedWorld();
@@ -586,7 +586,7 @@ TEST(SerializationTest, HoldUntilReleaseRoundTripsBothValues) {
     }
 }
 
-// PLAN-kill-cam: the flag is a u8 of 0 or 1; any other value rejects the snapshot. The byte is
+// The flag is a u8 of 0 or 1; any other value rejects the snapshot. The byte is
 // found by diffing two snapshots that differ only in the first agent's flag.
 TEST(SerializationTest, HoldUntilReleaseByteOtherThanZeroOrOneIsRejected) {
     WorldState off = makeVariedWorld();
@@ -612,7 +612,7 @@ TEST(SerializationTest, HoldUntilReleaseByteOtherThanZeroOrOneIsRejected) {
     }
 }
 
-// PLAN-weapon-warmup (format 58): the spin and the laser warm-up ride the snapshot, per agent.
+// The spin and the laser warm-up ride the snapshot, per agent.
 TEST(SerializationTest, SpinAndLaserWarmupRoundTrip) {
     for (bool const rising : {false, true}) {
         WorldState original = makeVariedWorld();
@@ -759,8 +759,7 @@ TEST(SerializationTest, MovementConstraintRoundTripsFreeHeading) {
     EXPECT_FALSE(got.clamped());
 }
 
-// --- PLAN-arm-weapon: the arm's PlayerState/PlayerInputState fields, wire
-// format v7. ---
+// --- The arm's PlayerState/PlayerInputState fields. ---
 
 TEST(SerializationTest, ArmFieldsRoundTrip) {
     WorldState world = makeVariedWorld();
@@ -804,10 +803,9 @@ TEST(SerializationTest, WeaponByteAcceptsArmThrowAndRejectsOnePastIt) {
                  std::runtime_error);
 }
 
-// PLAN-shuriken-launcher: k_none (the last legal weapon::WeaponType byte,
+// k_none (the last legal weapon::WeaponType byte,
 // toUnderlying(weapon::WeaponType::k_count) - 1) still round-trips and
-// toUnderlying(weapon::WeaponType::k_count) itself (one past it, grown from 18 to 21 by the three
-// new shuriken launcher rows) is still rejected.
+// toUnderlying(weapon::WeaponType::k_count) itself (one past it) is still rejected.
 TEST(SerializationTest, WeaponByteAcceptsKNoneAndRejectsKWeaponTypeCount) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
@@ -850,7 +848,7 @@ TEST(SerializationTest, LoadoutWithShurikenLauncherLRoundTrips) {
         weapon::WeaponType::k_shuriken_launcher_l);
 }
 
-// PLAN-night8-shock-lance: k_shock_lance (inserted directly before an arm throwable, growing
+// k_shock_lance (inserted directly before an arm throwable, growing
 // toUnderlying(weapon::WeaponType::k_count) 27 -> 28) round-trips both as a plain weapon byte and
 // as the melee slot's own occupant.
 TEST(SerializationTest, WeaponByteAcceptsShockLance) {
@@ -888,7 +886,7 @@ TEST(SerializationTest, CurrentSlotAtOrPastInventoryCountThrows) {
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
-// PLAN-weapon-models-2: slots.previous/slots.switched_at drive the swap animation and ride the
+// slots.previous/slots.switched_at drive the swap animation and ride the
 // wire like slots.current -- slots.previous indexes weapons[]/slots.cooldown_remaining[]
 // downstream the same way, so it gets the same range check.
 TEST(SerializationTest, SlotSwitchFieldsSurviveASnapshot) {
@@ -924,8 +922,8 @@ TEST(SerializationTest, PreviousSlotAtOrPastInventoryCountThrows) {
 // rejects being forged one past it. That is exactly the signature
 // k_arm_item_count's own wire-decode range check (arm_item.hpp's own
 // Doxygen) leaves.
-// --- PLAN-melee-slot: the swing state fields on PlayerState + melee_pressed on
-// PlayerInputState, wire format v9. ---
+// --- The swing state fields on PlayerState + melee_pressed on
+// PlayerInputState. ---
 
 TEST(SerializationTest, MeleeFieldsRoundTrip) {
     WorldState world = makeVariedWorld();
@@ -942,8 +940,7 @@ TEST(SerializationTest, MeleeFieldsRoundTrip) {
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-night7-melee-pitch: PlayerState::melee.swing_pitch, wire format v35 -- k_snapshot_format_
-// version's own doc comment: "range-checked like view_pitch via the same checkedViewPitch".
+// PlayerState::melee.swing_pitch, range-checked like view_pitch via the same checkedViewPitch.
 // ---------------------------------------------------------------------------
 
 TEST(SerializationTest, MeleeSwingPitchRoundTrips) {
@@ -1032,7 +1029,7 @@ TEST(SerializationTest, ArmItemAcceptsGrenadeAndRejectsOnePastIt) {
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-weapons-balance: PlayerState's grenade pouch fields, and the new
+// PlayerState's grenade pouch fields, and the
 // weapon::ImpactBehavior/weapon::PayloadType/ProjectileMotion wire-decode range checks
 // (weapon::ImpactBehavior::k_count/
 // weapon::PayloadType::k_count/k_projectile_motion_count).
@@ -1073,7 +1070,7 @@ TEST(SerializationTest, ProjectileGrenadeFieldsRoundTrip) {
     EXPECT_EQ(toNanos(restored.projectiles[0].armed_remaining_ns), 1'500'000'000);
 }
 
-// PLAN-projectile-map-edge: ProjectileState::left_map_at rides the wire, empty and set alike.
+// ProjectileState::left_map_at rides the wire, empty and set alike.
 TEST(SerializationTest, ProjectileLeftMapAtRoundTripsWithAndWithoutAValue) {
     WorldState world = makeVariedWorld();
     ASSERT_GE(world.projectiles.size(), 2u);
@@ -1088,7 +1085,7 @@ TEST(SerializationTest, ProjectileLeftMapAtRoundTripsWithAndWithoutAValue) {
     EXPECT_EQ(signature(restored), signature(world));
 }
 
-// A buffer cut anywhere, the new field's presence byte and tick included, is rejected rather than
+// A buffer cut anywhere, the field's presence byte and tick included, is rejected rather than
 // decoded short.
 TEST(SerializationTest, TruncationInsideProjectileLeftMapAtThrows) {
     WorldState world = makeVariedWorld();
@@ -1114,10 +1111,9 @@ TEST(SerializationTest, ProjectileWeaponByteAcceptsArmThrowAndRejectsOnePastIt) 
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
-// PLAN/fix (ISSUES.md "A dead firer's splash ignores friendly fire"): ProjectileState::owner_team
+// PLAN/fix (a dead firer's splash ignores friendly fire): ProjectileState::owner_team
 // rides the wire under the same value space as PlayerState::team_id (its own field comment: "The
-// firer's PlayerState::team_id") -- a numbered team and the spectator sentinel alike round-trip,
-// wire format v16.
+// firer's PlayerState::team_id") -- a numbered team and the spectator sentinel alike round-trip.
 TEST(SerializationTest, ProjectileOwnerTeamRoundTrips) {
     WorldState world = makeVariedWorld();
     ASSERT_GE(world.projectiles.size(), 2u);
@@ -1151,7 +1147,7 @@ TEST(SerializationTest, ProjectileMotionByteAcceptsHoverAndRejectsOnePastIt) {
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
-// PLAN-weapon-behavior-everywhere (format 43): an attached round's motion, agent and offset ride
+// An attached round's motion, agent and offset ride
 // the snapshot.
 TEST(SerializationTest, AttachedProjectileRoundTrips) {
     WorldState world = makeVariedWorld();
@@ -1201,7 +1197,7 @@ TEST(SerializationTest, ExplosionSourceWeaponRoundTrips) {
     EXPECT_EQ(restored.explosions[0].source_weapon, weapon::WeaponType::k_grenade_bouncy_impulse);
 }
 
-// PLAN-shock-payload-flag-drop: wire 29 -- weapon::PayloadType::k_shock round-trips on every
+// Wire 29 -- weapon::PayloadType::k_shock round-trips on every
 // carrier (PlayerState::arm.weapon, ProjectileState::weapon, DeployableState::payload), plus
 // PlayerState::vitals.overcharge_remaining_ns.
 
@@ -1235,7 +1231,7 @@ TEST(SerializationTest, PlayerOverchargeRemainingNsRoundTrips) {
     EXPECT_EQ(toNanos(restored.agents[0].vitals.overcharge_remaining_ns), 1'750'000'000);
 }
 
-// PLAN-hurt-ring: PlayerState::vitals.last_damage_yaw rides right after last_damage.
+// PlayerState::vitals.last_damage_yaw rides right after last_damage.
 TEST(SerializationTest, PlayerLastDamageYawRoundTrips) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
@@ -1260,8 +1256,8 @@ TEST(SerializationTest, PlayerLastDamageYawIsZeroWhenLastDamageIsUnset) {
     EXPECT_EQ(restored.agents[1].vitals.last_damage_yaw, 0);
 }
 
-// PLAN-night9-shield-flash: PlayerState::vitals.last_shield_block rides right after last_damage_yaw
-// (format v37) -- the set branch.
+// PlayerState::vitals.last_shield_block rides right after last_damage_yaw
+// -- the set branch.
 TEST(SerializationTest, PlayerLastShieldBlockRoundTrips) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
@@ -1285,8 +1281,8 @@ TEST(SerializationTest, PlayerLastShieldBlockRoundTripsWhenUnset) {
     EXPECT_FALSE(restored.agents[1].vitals.last_shield_block.has_value());
 }
 
-// PLAN-night10-ski-jump-exploit fix round 2: PlayerState::body.jump_cooldown_remaining rides right
-// after the dash-flash countdown (format v38), range-checked non-negative like
+// PlayerState::body.jump_cooldown_remaining rides right
+// after the dash-flash countdown, range-checked non-negative like
 // spawn_hold_remaining_ns/overcharge_remaining_ns (deserializeWorldState's own doc).
 TEST(SerializationTest, PlayerJumpCooldownRemainingRoundTrips) {
     WorldState world = makeVariedWorld();
@@ -1326,8 +1322,8 @@ TEST(SerializationTest, ExplosionSourceWeaponByteAtOrPastCountThrows) {
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-deployables: WorldState::deployables, `k_deployables` section
-// (0b100), format version 11.
+// WorldState::deployables, `k_deployables` section
+// (0b100).
 // ---------------------------------------------------------------------------
 
 namespace {
@@ -1506,7 +1502,7 @@ TEST(SerializationTest, ShieldAboveShieldMaxThrows) {
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-spawn-funnel: PlayerState::vitals.spawn_hold_remaining_ns, wire format v15.
+// PlayerState::vitals.spawn_hold_remaining_ns.
 // ---------------------------------------------------------------------------
 
 TEST(SerializationTest, SpawnHoldRoundTrips) {
@@ -1537,7 +1533,7 @@ TEST(SerializationTest, NegativeShieldThrows) {
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-visual-fidelity-weapons-arm: PlayerState::look.view_yaw/view_pitch, wire format v17.
+// PlayerState::look.view_yaw/view_pitch.
 // ---------------------------------------------------------------------------
 
 TEST(SerializationTest, ViewAnglesSurviveASnapshot) {
@@ -1577,16 +1573,11 @@ TEST(SerializationTest, ViewPitchAtTheQuarterTurnBoundsSurvives) {
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-deployables: DeployableKind and the mine/protector per-kind fields,
-// WorldState::next_deployable_id, wire format v18. Bumped to v19 (2026-09-07 developer playtest)
-// for DeployableState::aim_yaw_rate, the protector's turn-rate-limited yaw's own carried rate.
-// Bumped to v21 (PLAN-protector-arm-mines-findings finding 2) for DeployableState::burst_remaining,
-// the protector's rounds-owed-at-the-last-hittable-point counter. Bumped to v22
-// (PLAN-arm-alternatives, landing after burst_remaining) for the sixth (arm) inventory slot and
-// PlayerState::grapple.anchor/grapple.remaining_ns. Bumped to v23
-// (PLAN-protector-arm-mines-findings finding 4) for the removal of
-// DeployableState::lifetime_remaining_ns (a mine no longer carries a lifetime). Bumped to v24
-// (PLAN-flag) for WorldState::flags/flag_return_ns and PlayerState::stowed_arm_item.
+// DeployableKind and the mine/protector per-kind fields,
+// WorldState::next_deployable_id, DeployableState::aim_yaw_rate (the protector's turn-rate-limited
+// yaw's own carried rate), DeployableState::burst_remaining (the protector's
+// rounds-owed-at-the-last-hittable-point counter), the sixth (arm) inventory slot,
+// PlayerState::grapple.anchor/grapple.remaining_ns, and WorldState::flags/flag_return_ns.
 // ---------------------------------------------------------------------------
 
 // The exact version number is not the contract (it is bumped on every wire-layout change); what
@@ -1610,8 +1601,8 @@ TEST(SerializationTest, NextDeployableIdBelowOneThrows) {
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
-// The Test contract's own fixture: a mine (armed, nearest 1234, PLAN-mine-behaviour's own
-// arm-timer/alert fields, PLAN-night6-hover-mine-model's own mine_hovers) and a protector (aim,
+// The Test contract's own fixture: a mine (armed, nearest 1234, the
+// arm-timer/alert fields, mine_hovers) and a protector (aim,
 // cooldown, rounds_fired 7, burst_remaining 2) round-trip every one of their per-kind fields.
 TEST(SerializationTest, MineAndProtectorPerKindFieldsRoundTrip) {
     WorldState world = makeVariedWorld();
@@ -1690,7 +1681,7 @@ TEST(SerializationTest, DeployablePayloadByteAcceptsKineticAndRejectsOnePastIt) 
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
-// PLAN-shock-payload-flag-drop: a mine's own blast payload round-trips k_shock too, not just
+// A mine's own blast payload round-trips k_shock too, not just
 // k_impulse (the pre-existing case above).
 TEST(SerializationTest, DeployablePayloadRoundTripsShock) {
     WorldState world = makeVariedWorld();
@@ -1714,8 +1705,8 @@ TEST(SerializationTest, DeployableMineNearestMmNegativeThrows) {
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
-// Wire v30 (k_snapshot_format_version's own doc comment): "mine_alert range-checked like
-// mine_armed". A C++ `bool` can only ever be true/false, so the only way to observe the wire's own
+// mine_alert is range-checked like
+// mine_armed. A C++ `bool` can only ever be true/false, so the only way to observe the wire's own
 // range check is to locate `mine_alert`'s own byte by diffing two otherwise-identical encodings
 // that differ in nothing but that one field -- guaranteed to be exactly one byte apart per this
 // module's own "little-endian, fixed-width encoding" doc comment (serialization.hpp) -- and forge
@@ -1751,8 +1742,8 @@ TEST(SerializationTest, DeployableMineAlertByteRejectsAnythingOtherThanZeroOrOne
     EXPECT_THROW((void)deserializeWorldState(garbage), std::runtime_error);
 }
 
-// Wire v34 (k_snapshot_format_version's own doc comment): "mine_hovers ... range-checked 0/1 like
-// mine_alert". Same technique as DeployableMineAlertByteRejectsAnythingOtherThanZeroOrOne above:
+// mine_hovers is range-checked 0/1 like
+// mine_alert. Same technique as DeployableMineAlertByteRejectsAnythingOtherThanZeroOrOne above:
 // locate mine_hovers's own byte by diffing two otherwise-identical encodings that differ in
 // nothing but that one field, then forge a value neither 0 nor 1 there.
 TEST(SerializationTest, DeployableMineHoversByteRejectsAnythingOtherThanZeroOrOne) {
@@ -1841,7 +1832,7 @@ TEST(SerializationTest, DeployableBurstRemainingAtTheDocumentedCapRoundTrips) {
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-arm-aim-aids (v51): the marker turret kind, `marked_agent` (u8 presence 0/1, then the u64
+// The marker turret kind, `marked_agent` (u8 presence 0/1, then the u64
 // id), and the aim_yaw_rate bound of twice the deployable's own kind's turn-rate limit.
 // ---------------------------------------------------------------------------
 
@@ -1900,7 +1891,7 @@ TEST(SerializationTest, MarkedAgentPresenceByteRejectsAnythingOtherThanZeroOrOne
     EXPECT_THROW((void)deserializeWorldState(garbage), std::runtime_error);
 }
 
-// PLAN-marker-turret-fixes (v57): `tracked_agent` rides every deployable after `marked_agent`,
+// `tracked_agent` rides every deployable after `marked_agent`,
 // independently of it.
 TEST(SerializationTest, TrackedAgentSetAndEmptyRoundTripIndependentlyOfMarkedAgent) {
     WorldState world = makeVariedWorld();
@@ -1994,9 +1985,9 @@ TEST(SerializationTest, AimYawRateBoundIsTwiceTheOwnKindsTurnRateLimit) {
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-arm-alternatives: the sixth (arm) inventory slot, PlayerState's
+// The sixth (arm) inventory slot, PlayerState's
 // grapple.anchor/grapple.remaining_ns, and the k_rail_slug/k_railgun/k_grapple
-// wire-decode range checks, format version 22.
+// wire-decode range checks.
 // ---------------------------------------------------------------------------
 
 TEST(SerializationTest, ArmSlotWeaponCurrentSlotAndGrappleFieldsRoundTrip) {
@@ -2042,9 +2033,8 @@ TEST(SerializationTest, ArmItemAcceptsGrappleAndRejectsKArmItemCount) {
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-flag: WorldState::flags/flag_return_ns (an unconditional, post-deployables section every
-// snapshot carries regardless of SnapshotSections) and PlayerState::stowed_arm_item, wire format
-// v24.
+// WorldState::flags/flag_return_ns (an unconditional, post-deployables section every
+// snapshot carries regardless of SnapshotSections) and its return countdown.
 // ---------------------------------------------------------------------------
 
 namespace {
@@ -2192,7 +2182,7 @@ TEST(SerializationTest, FlagReturnRemainingNegativeThrows) {
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
-// PLAN-utility-arm-rig (format 53): a flag's grabbed_at (u8 presence 0/1, then the tick) and
+// A flag's grabbed_at (u8 presence 0/1, then the tick) and
 // grabbed_from ride the wire; a presence byte other than 0 or 1 is rejected.
 TEST(SerializationTest, FlagGrabFieldsRoundTripWithAndWithoutGrabbedAt) {
     EXPECT_GE(k_snapshot_format_version, 53);
@@ -2237,7 +2227,7 @@ TEST(SerializationTest, FlagGrabbedAtPresenceByteRejectsAnythingOtherThanZeroOrO
     EXPECT_THROW((void)deserializeWorldState(forged), std::runtime_error);
 }
 
-// PLAN-flag-as-projectile (format 44): a flying flag and its flag projectile round-trip, and so
+// A flying flag and its flag projectile round-trip, and so
 // does `launches`; a k_flag_throw projectile whose id is not a flag id is rejected.
 namespace {
 
@@ -2299,9 +2289,9 @@ TEST(SerializationTest, AFlagThrowProjectileWithANonFlagIdThrows) {
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-grapple-physics: PlayerState::grapple.target/grapple.target_id/
-// grapple.rest_length_mm, wire format v25 -- landing right after
-// grapple.remaining_ns (serialization.hpp's own doc comment).
+// PlayerState::grapple.target/grapple.target_id/
+// grapple.rest_length_mm -- landing right after
+// grapple.remaining_ns.
 // ---------------------------------------------------------------------------
 
 TEST(SerializationTest, GrappleTetherFieldsRoundTripForAnAgentTarget) {
@@ -2355,9 +2345,8 @@ TEST(SerializationTest, NegativeGrappleRestLengthThrows) {
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-grapple-rope: PlayerState::grapple.bend_count/grapple.bends/grapple.miss/
-// grapple.cast_origin, wire format v26 -- landing right after grapple.rest_length_mm
-// (serialization.hpp's own doc comment).
+// PlayerState::grapple.bend_count/grapple.bends/grapple.miss/
+// grapple.cast_origin -- landing right after grapple.rest_length_mm.
 // ---------------------------------------------------------------------------
 
 TEST(SerializationTest, GrappleBendFieldsRoundTrip) {
@@ -2417,9 +2406,9 @@ TEST(SerializationTest, GrappleMissAcceptsRetractingAndRejectsKGrappleMissKindCo
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-impaler: PlayerState::slots.magazine_rounds/magazine_reload_remaining, PlayerInputState::
-// reload_pressed, the two new weapon::ProjectileType values (k_bolt/the ex-tip bolt), and the six
-// new weapon::WeaponType rows, wire format v28.
+// PlayerState::slots.magazine_rounds/magazine_reload_remaining, PlayerInputState::
+// reload_pressed, the weapon::ProjectileType values (k_bolt/the ex-tip bolt), and the
+// impaler weapon::WeaponType rows.
 // ---------------------------------------------------------------------------
 
 TEST(SerializationTest, MagazineFieldsRoundTrip) {
@@ -2460,7 +2449,7 @@ TEST(SerializationTest, BoltExProjectileWeaponRoundTrips) {
 }
 
 // A loadout carrying a k_impaler_l in the large slot round-trips
-// (toUnderlying(weapon::WeaponType::k_count) grew from 21 to 27 for the six new impaler rows).
+// (an impaler row inside toUnderlying(weapon::WeaponType::k_count)).
 TEST(SerializationTest, LoadoutWithImpalerLRoundTrips) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
@@ -2474,7 +2463,7 @@ TEST(SerializationTest, LoadoutWithImpalerLRoundTrips) {
         weapon::WeaponType::k_impaler_l);
 }
 
-// --- PLAN-projectile-weapon-identity: the weapon is a projectile's, an agent's arm's and a blast's
+// --- The weapon is a projectile's, an agent's arm's and a blast's
 // whole identity on the wire (deserializeWorldState's own range checks). ---
 
 // One projectile of every weapon that fires a body, one agent per legal arm weapon (fitsArmSlot,
@@ -2583,7 +2572,7 @@ TEST(SerializationTest, ExplosionWhoseSourceWeaponHasNoExplosionRowIsRejected) {
     }
 }
 
-// --- PLAN-client-actions: the k_loadouts section and the controls codec ---
+// --- The k_loadouts section and the controls codec ---
 
 TEST(SerializationTest, FullDoesNotIncludeTheLoadoutsSection) {
     EXPECT_FALSE(hasSection(SnapshotSections::k_full, SnapshotSections::k_loadouts));
@@ -2687,8 +2676,8 @@ TEST(SerializationTest, AControlsBatchRejectsAViewPitchPastAQuarterTurn) {
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-weapon-muzzle-alignment: the aim point on the wire, format v49 (k_snapshot_format_version's
-// own doc comment): a presence byte (0 none, 1 present, anything else rejected) then the point.
+// The aim point on the wire: a presence byte (0 none, 1 present, anything else rejected) then the
+// point.
 // ---------------------------------------------------------------------------
 
 TEST(SerializationTest, FormatVersionIsAtLeast49AtTheVersionOffset) {

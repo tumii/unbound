@@ -45,22 +45,21 @@ struct LayerSurface {
 /// uses.
 /// \detail Within a cell, height and normal are linearly interpolated on
 /// Torque's two-triangle-per-square rule (world/terrain_square.hpp
-/// `terrainSquareSplit45`/`terrainSquareWeights`; docs/ISSUES.md "Tribes 2
-/// terrain is faceted"): the cell's least-deviation diagonal picks which of
-/// its two triangles (x_mm, y_mm) falls in, and the result is the linear
+/// `terrainSquareSplit45`/`terrainSquareWeights`): the cell's least-deviation diagonal picks
+/// which of its two triangles (x_mm, y_mm) falls in, and the result is the linear
 /// blend of that triangle's three corners -- never a smooth bilinear blend
 /// of all four, and never a single flat cell height.
 ///
-/// Heights are total (no NO-SURFACE hole in the new doctrine), so this is
+/// Heights are total (there is no NO-SURFACE hole), so this is
 /// always defined for a valid layer index; an out-of-range index or an
 /// empty grid returns the degenerate default (0 height, +z normal) rather
 /// than a nullopt, since there is no such layer to have an opinion.
 ///
-/// A legacy baked layer can still carry a NaN height (the retired hole
+/// A legacy baked layer can still carry a NaN height (the hole
 /// sentinel); a query in the triangle touching that corner still yields NaN
 /// here (the corner has nonzero weight), but a query in the OTHER triangle
-/// of the same cell (not touching it) now comes back finite -- narrower than
-/// the old bilinear blend's "any query in a cell touching a hole is NaN",
+/// of the same cell (not touching it) comes back finite -- narrower than
+/// a bilinear blend's "any query in a cell touching a hole is NaN",
 /// since only 3 of a cell's 4 corners ever contribute to one query. This
 /// function does not filter a genuine NaN result: solidIntervals and
 /// bearingFace, the only callers that build solid geometry from it, treat a
@@ -241,8 +240,8 @@ struct BearingFace {
     double normal_z = 1.0;
 };
 
-/// \brief Footprint-aware support selection (the volume doctrine's decision
-/// 3): WHICH face bears the body is decided by the footprint, the
+/// \brief Footprint-aware support selection (the volume doctrine):
+/// WHICH face bears the body is decided by the footprint, the
 /// HEIGHT/normal reported is always the CENTER sample of that one face.
 /// \detail Per-column rule (applied at each sample point): a body whose z
 /// lies strictly INSIDE a solid interval -- above its lower bound, more
@@ -262,8 +261,8 @@ struct BearingFace {
 /// z + `rest_tolerance_mm`, "the top of the interval the body is resting
 /// on or fallen onto". A column of unbounded rock (no interval has an
 /// upper bound at all) has no support face and reports none. The
-/// footprint samples alone reproduce the old bearing-layer hint's effect
-/// without a hint: a body walking uphill has its trailing footprint
+/// footprint samples alone reproduce a bearing-layer hint's effect
+/// without needing one: a body walking uphill has its trailing footprint
 /// samples still at or below the rising surface, so the surface keeps
 /// qualifying.
 ///
@@ -283,9 +282,8 @@ struct BearingFace {
 /// those 9 samples is currently resting on/embedded in it. `prev_face`,
 /// the face already bearing the body last tick, is preferred when it is
 /// among the qualifying set AND its height at the disc's centre is no
-/// LOWER than the centre sample's own pick (continuity across the tick,
-/// replacing the old `bearing_layer` parameter -- same purpose, never
-/// serialized); otherwise the center sample's own pick is used. This is
+/// LOWER than the centre sample's own pick (continuity across the tick;
+/// `prev_face` is never serialized); otherwise the center sample's own pick is used. This is
 /// what makes support continuous while any part of a capsule overhangs a
 /// rim, and a clean stop the instant every sample clears the solid: the
 /// qualifying set changes, prev_face falls out of it, and the center pick
@@ -327,6 +325,7 @@ BearingFace bearingFace(GameMap const& map, FootprintDisc const& disc, MilliMete
 ///   <= half_width is inside); k_polygon is HALF-OPEN (even-odd crossing test): points on a
 ///   left/bottom edge usually count as inside, points on a right/top edge as outside, and a vertex
 ///   may go either way -- callers that need edges included use pointInOrOnPlanShape.
+/// \todo ISSUE 26-07-31-04 Map compiler: layer-0 placement, zone mirror, z rounding, polygon rule
 [[nodiscard]] bool pointInPlanShape(GameMap const& map, PlanShape const& shape, double x_mm,
                                     double y_mm);
 
@@ -372,6 +371,7 @@ struct BoundaryLoopVertex {
 /// so this returns an EMPTY vector in that case rather than a loop with a
 /// placeholder height -- callers should treat empty as "nothing to draw
 /// for this region", not an error.
+/// \todo ISSUE 26-08-03-04 Region freeform path and straight-segment height resampling
 [[nodiscard]] std::vector<BoundaryLoopVertex> regionBoundaryLoop(GameMap const& map,
                                                                  Region const& region,
                                                                  double arc_length_mm);

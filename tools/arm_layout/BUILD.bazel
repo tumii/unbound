@@ -1,8 +1,8 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
-# PLAN-utility-arm-layout: the deterministic search for every suit's weapon-arm layout (segment
-# length, arm-gun firing offset, fire hint, hang, idle tilt, the heavy's root and pack top width)
-# and its hand-held mounts, against animation:arm_layout. Tool only; nothing in the game links it.
+# The deterministic search for every suit's weapon-arm layout (segment length, arm-gun firing
+# offset, fire hint, hang, idle tilt, the heavy's root and pack top width) and its hand-held mounts,
+# against animation:arm_layout. Tool only; nothing in the game links it.
 cc_library(
     name = "layout_search",
     srcs = ["layout_search.cpp"],
@@ -34,8 +34,8 @@ cc_binary(
     ],
 )
 
-# PLAN-utility-arm-layout test contract: the scores' formulas and the light search run
-# (deterministic, recounted, admissible).
+# Test contract: the scores' formulas and the light search run (deterministic, recounted,
+# admissible).
 cc_test(
     name = "layout_search_test",
     size = "large",

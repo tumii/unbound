@@ -1,5 +1,5 @@
-// mount_mesh.hpp (PLAN-compact-pods S5): the pan, tube, yoke and arm-socket meshes against the
-// exact solids of animation/thruster_mount.hpp, from the header's Doxygen.
+// mount_mesh.hpp: the pan, tube, yoke and arm-socket meshes against the exact solids of
+// animation/thruster_mount.hpp, from the header's Doxygen.
 
 #include "src/unbound/render/mount_mesh.hpp"
 

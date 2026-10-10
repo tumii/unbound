@@ -14,7 +14,7 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 
-// The ready and stow of every robot-carried gun (PLAN-arm-weapon-ready): the arm drives the gun.
+// The ready and stow of every robot-carried gun: the arm drives the gun.
 // Between the hang (muzzle up from the claws, arm_rig.hpp) and the drawn pose (the claws at the
 // middle of the comfortable reach on the held gun's rail, rail_arm.hpp) the claws follow a
 // quadratic Bezier through a body-attached via, the gun pitches over about the chest's right axis
@@ -25,7 +25,7 @@
 // arm_pose.hpp, weapon_motion.hpp or carrier_arm_pose.hpp (they build on it).
 namespace unbound {
 
-/// \brief The ease every ready quantity follows (PLAN-arm-weapon-ready R2): `3 t^2 - 2 t^3` for
+/// \brief The ease every ready quantity follows: `3 t^2 - 2 t^3` for
 ///   `t = clamp(tau, 0, 1)`. 0 at 0, 1/2 at 1/2, 1 at 1, zero slope at both ends, monotone, peak
 ///   slope 1.5 at 1/2. Pure.
 [[nodiscard]] constexpr double armReadyEase(double tau) {
@@ -43,7 +43,7 @@ struct ArmReadyPose {
     Vec3<double> hint{};
 };
 
-/// \brief The ready pose at progress `tau` (PLAN-arm-weapon-ready Design §2 "Pure core").
+/// \brief The ready pose at progress `tau`.
 /// \pre `chest` orthonormal (right-handed: `cross(right, forward) == up`); `l > 0`; `hang_joints`
 ///   an exact two-segment chain from `root` (`hang_joints[0] == root`, both segments `l`, relative
 ///   1e-9) whose elbow is off its chord; `hang_box`'s claw anchor at `hang_slide` on `rail` is
@@ -63,19 +63,20 @@ struct ArmReadyPose {
 ///     - `slide = hang_slide + (drawn_slide - hang_slide) * s`;
 ///     - gun axes: `theta` the angle of `held.forward` from `chest.up` toward `chest.forward`,
 ///       `atan2(dot(held.forward, chest.forward), dot(held.forward, chest.up))` taken in (-90,
-///       270] degrees (orchestrator amendment D20: 360 degrees added to a value at or below -90,
-///       so the gun always turns forward over the top; the plain `atan2` range gave about -178
+///       270] degrees (360 degrees added to a value at or below -90,
+///       so the gun always turns forward over the top; the plain `atan2` range would give about
+///       -178
 ///       instead of +182 for a held gun leaning a degree or two backward at a steep downward aim,
-///       which pitched the gun backward behind the head and pack and jumped by about 356 degrees
-///       where the aim crossed about -87 degrees; the cut at -90, a held gun pointing straight
+///       which pitches the gun backward behind the head and pack and jumps by about 356 degrees
+///       where the aim crosses about -87 degrees; the cut at -90, a held gun pointing straight
 ///       back, is never reached by a drawn gun, so `theta` is continuous in the aim), `Rp(phi)` the
 ///       right-hand rotation about `-chest.right` by `phi` (it turns `chest.up` toward
 ///       `chest.forward`), `M = Rp(theta)` applied to `hang_box`'s axes, `D` the rotation taking
 ///       `M`'s axes onto `held`'s as a unit quaternion with `w >= 0` (angle at most 180 degrees),
 ///       `L = Rp(-theta) D Rp(theta)` the same remainder in the hang's own frame (its axis
 ///       `Rp(-theta)` of `D`'s, so it travels with the pitch: a roll about the held barrel stays a
-///       roll about the barrel all the way; orchestrator amendment D20, applying `D^s` after the
-///       pitch instead yawed a half-pitched barrel sideways about the final barrel direction),
+///       roll about the barrel all the way; applying `D^s` after the
+///       pitch instead would yaw a half-pitched barrel sideways about the final barrel direction),
 ///       `L^s` the rotation about `L`'s axis by `s` times its angle (identity when the angle is
 ///       below 1e-12); the axes are `Rp(theta s)` applied after `L^s` to `hang_box`'s axes (at `s
 ///       = 1` exactly `D Rp(theta)`, `held`'s axes up to rounding), re-orthonormalised as `forward
@@ -85,9 +86,9 @@ struct ArmReadyPose {
 ///       pitches by exactly that angle eased (no roll);
 ///     - `gun.half_extents = held.half_extents`, and the centre such that `railClawAnchor(gun,
 ///       rail, slide) == P` within 1e-9 mm;
-///     - elbow hint (orchestrator amendment D19, replacing the plan's `slerpUnit(h0, fire_hint, s,
-///       chest.right)`: that hint, near up on the light, turned the elbow forward into the back of
-///       the head while the effector rose behind the root) over two legs through `via_hint`: `h =
+///     - elbow hint (not `slerpUnit(h0, fire_hint, s, chest.right)`: that hint, near up on the
+///       light, turns the elbow forward into the back of the head while the effector rises behind
+///       the root) over two legs through `via_hint`: `h =
 ///       slerpUnit(h0, via_hint, 2 s, chest.right)` for `s < 1/2`, `h = slerpUnit(via_hint,
 ///       fire_hint, 2 s - 1, chest.right)` from `s = 1/2` on (exactly `via_hint` at `s = 1/2`),
 ///       with `h0` the unit part of `hang_joints[1] - root` orthogonal to `E0 - root`;
@@ -111,7 +112,7 @@ struct ArmReadyPose {
 namespace detail {
 
 /// \brief The body-frame offset of the ready path's via for `ready` at aim elevation
-///   `elevation_deg` on `side` (Design §2): with `e = clamp(elevation_deg, -89, 89)`, each
+///   `elevation_deg` on `side`: with `e = clamp(elevation_deg, -89, 89)`, each
 ///   component of `ready.via_level + ready.via_pitch * (e / 89)` rounded to whole mm (half away
 ///   from zero, `std::round`), mirrored (`mirroredAcrossRight`) for side -1. Pure.
 /// \pre `elevation_deg` finite; `side` +1 or -1.
@@ -120,7 +121,7 @@ namespace detail {
 
 }  // namespace detail
 
-/// \brief The world via of the ready path of `state`'s suit on `side` for `aim` (Design §2): with
+/// \brief The world via of the ready path of `state`'s suit on `side` for `aim`: with
 ///   `e` the aim frame's elevation in degrees (`asin(aim.frame.z)`) and `o =
 ///   detail::armReadyViaOffset(suitGeometry(suit).arm.ready, e, side)` (the components of
 ///   `via_level + via_pitch * (e / 89)` with `e` clamped to [-89, 89], rounded to whole mm half
@@ -131,7 +132,7 @@ namespace detail {
 [[nodiscard]] Vec3<Length> armReadyVia(PlayerState const& state, WeaponAim const& aim, double side,
                                        BodyMotion const& motion = {});
 
-/// \brief The ready pose of gun `type` on `side` of `state` at `tau` (Design §2 "Runtime"):
+/// \brief The ready pose of gun `type` on `side` of `state` at `tau`:
 ///   `armReadySolve(Q, R, l, J, B0, g0, B1, g1, rail, V, hv, h1, tau)` with, for `T =
 ///   torsoSkeletonPose(state, aim.frame, motion)`: `Q` its chest bone; `R = weaponArmRoot(state,
 ///   aim.frame, side, motion)`; `l` the weapon-arm segment length

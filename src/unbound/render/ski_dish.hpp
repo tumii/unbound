@@ -10,17 +10,17 @@
 #include "src/unbound/render/ski_dish_tuning.hpp"
 #include "src/unbound/world/map_data.hpp"
 
-// The ski dish (PLAN-ego-view-polish), a lens since PLAN-ski-board-visuals: the translucent disc
-// of two mirrored spherical caps drawn under a skiing agent, spanning the ski cushion, round while
-// skiing omnidirectionally and a long ellipse along the steer axis while skiing directionally. Pure
-// pose math shared by the 3D and 2D backends; no SDL, no GPU.
+// The ski dish, a lens: the translucent disc of two mirrored spherical caps drawn under a skiing
+// agent, spanning the ski cushion, round while skiing omnidirectionally and a long ellipse along
+// the steer axis while skiing directionally. Pure pose math shared by the 3D and 2D backends; no
+// SDL, no GPU.
 namespace unbound::render {
 
-/// \brief A ski disc in world mm: a lens of two mirrored caps sharing one rim (the old dish name
-///   is kept). `bottom_mm` is the lower cap's lowest point, `up` the lens axis, `height_mm` the
-///   whole thickness: the top (upper cap's highest point) is `bottom_mm + up * height_mm` and the
-///   shared rim lies in the plane through `bottom_mm + up * height_mm / 2` perpendicular to `up`,
-///   an ellipse of `long_radius_mm` along `long_axis` and `short_radius_mm` across it.
+/// \brief A ski disc in world mm: a lens of two mirrored caps sharing one rim. `bottom_mm` is the
+///   lower cap's lowest point, `up` the lens axis, `height_mm` the whole thickness: the top (upper
+///   cap's highest point) is `bottom_mm + up * height_mm` and the shared rim lies in the plane
+///   through `bottom_mm + up * height_mm / 2` perpendicular to `up`, an ellipse of `long_radius_mm`
+///   along `long_axis` and `short_radius_mm` across it.
 struct SkiDishPose {
     Vec3d bottom_mm;  ///< the lower cap's lowest point
     Vec3d up;         ///< unit, the lens axis
@@ -52,6 +52,7 @@ struct SkiDishPose {
 ///     feet (1e-9 mm) and the lens hangs below them along `-up`.
 ///   - There is no terrain lift: on concave terrain the lens may cut the surface.
 ///   Pure.
+/// \todo ISSUE 26-10-03-01 Fix ski dish and lens art defects
 [[nodiscard]] std::optional<SkiDishPose> skiDishPose(PlayerState const& state, GameMap const& map);
 
 /// \brief The blendable part of a dish: its long axis (unit, in the dish plane) and radii.
@@ -154,8 +155,7 @@ struct SkiDiscLean {
 [[nodiscard]] SkiDishPose skiDiscOverGround(SkiDishPose const& pose, GameMap const& map);
 
 /// \brief How far `pose` must be raised along world z so its lower cap clears the layer-0
-///   terrain by `k_ski_disc_surface_gap_mm` (PLAN-ski-board-visuals round 3: the board is lifted
-///   over a dip, developer 2026-10-03).
+///   terrain by `k_ski_disc_surface_gap_mm` (the board is lifted over a dip).
 /// \pre `pose` a skiDishPose result.
 /// \detail Samples the lower cap (the unit cap of `k_ski_dish_mesh_height` scaled to half the
 ///   thickness, lowest point at `bottom_mm`, axis `up`): its lowest point and, for each ring
@@ -166,11 +166,12 @@ struct SkiDiscLean {
 ///   `sampleGround(point).height + k_ski_disc_surface_gap_mm - point.z` over the 17 samples,
 ///   floored at 0. Between samples the terrain may still touch the lens. Structures are not
 ///   consulted. Pure.
+/// \todo ISSUE 26-07-19-03 Fix ski dish geometry and terrain lift
 [[nodiscard]] double skiDiscRequiredLiftMm(SkiDishPose const& pose, GameMap const& map);
 
-/// \brief The lens the ground calls for (orchestrator decisions D10, D11; round 3): `pose` lifted
-///   over a dip by up to `max_lift_mm`, then thinned (skiDiscOverGround) and, only where the
-///   lift alone cannot clear, both radii shrunk together.
+/// \brief The lens the ground calls for: `pose` lifted over a dip by up to `max_lift_mm`, then
+///   thinned (skiDiscOverGround) and, only where the lift alone cannot clear, both radii shrunk
+///   together.
 /// \pre `pose` a skiDishPose result; `max_lift_mm >= 0`.
 /// \detail With `top0` the top of `pose`: when `|top0.z - sampleGround(top0).height| >
 ///   k_ski_dish_ground_tolerance_mm`, returns `skiDiscOverGround(pose, map)` (which is then
@@ -187,7 +188,7 @@ struct SkiDiscLean {
 ///   up to `max_lift_mm`); the radii shrink, ratio kept, only when the capped lift leaves a rim
 ///   point buried, never below `s_min` (for a skiDishPose result the short radius is a capsule
 ///   radius, at least `k_ski_disc_min_radius_mm`, so `s_min <= 1`). With `max_lift_mm == 0` this is
-///   the D11 rule with no lift. On flat or convex ground every rim point is at least as high above
+///   the rule without a lift. On flat or convex ground every rim point is at least as high above
 ///   the ground as `c`, so `s = 1`. Structures are not consulted. Pure.
 [[nodiscard]] SkiDishPose skiDiscGroundFit(SkiDishPose const& pose, GameMap const& map,
                                            double max_lift_mm);

@@ -13,10 +13,8 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/damage.hpp"
 
-// PLAN-unify-force-damage's crash relations for impact_damage.hpp (rewritten from
-// PLAN-physical-damage's energy suite; the surface-impact suite went with surfaceImpactSpeed in
-// PLAN-landing-and-dash-balance). k_impact_safe_speed and the blunt constant appear only through
-// the header's own definitions; no hitpoint amount is pinned.
+// The crash relations for impact_damage.hpp. k_impact_safe_speed and the blunt constant appear only
+// through the header's own definitions; no hitpoint amount is pinned.
 namespace unbound {
 namespace {
 
@@ -135,7 +133,7 @@ TEST(ImpactHitpointsTest, SameSpeedChangeGivesHitpointsInMassRatio) {
     }
 }
 
-// --- PLAN-landing-and-dash-balance: landingKeptEnergyFraction, landingHitpoints ---
+// --- landingKeptEnergyFraction, landingHitpoints ---
 
 TEST(LandingKeptEnergyFractionTest, GrazingKeepsAllAndHeadOnKeepsNothing) {
     EXPECT_DOUBLE_EQ(landingKeptEnergyFraction(0.0), 1.0);

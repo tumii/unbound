@@ -14,8 +14,8 @@
 // force widget, and the attach-indicator arrow. Screen-pixel geometry and
 // ImU32 colors, kept apart from the drawing code (hud_overlays.cpp) as a data
 // leaf. Colors/sizes shared with the 2D path live in render/visuals.hpp. The
-// center crosshair's constants moved into render/hud_layout.hpp's
-// defaultHudLines (it is a HUD layout element now, not a fixed overlay).
+// center crosshair's constants live in render/hud_layout.hpp's
+// defaultHudLines (it is a HUD layout element, not a fixed overlay).
 namespace unbound::render {
 
 // Hit-confirmation marker: an X (diagonal arms), distinct from the + crosshair,
@@ -42,6 +42,7 @@ constexpr Color k_hurt_ring_color{static_cast<U8>((k_hitmarker_color >> IM_COL32
 // -- both are pure rendering-quality knobs, no pure function depends on either, chosen generous
 // enough that the mesh's own linear interpolation between samples reads as a smooth gradient
 // rather than countable steps.
+/// \todo ISSUE 26-09-20-09 Hurt ring and overcharge ring legibility, colour roles, cleanup
 constexpr int k_hurt_ring_radial_rows = 16;
 constexpr int k_hurt_ring_angular_segments = 96;
 
@@ -142,10 +143,10 @@ constexpr int k_scoreboard_name_row_bg_alpha = 60;
 // Total row's background highlight, distinct from the RowBg zebra striping.
 constexpr ImU32 k_scoreboard_total_row_bg_color = IM_COL32(255, 255, 255, 30);
 
-// The "not ready" veil over a weapon or arm row (PLAN-weapon-readiness: developer "grayed out
-// overlay over selected weapon"): a chaingun spinning up, an arm charging toward its spin-up, an
-// arm-slot weapon deploying. Engineering: grey enough to read as greyed out, translucent enough
-// that the row's text and bar stay readable through it.
+// The "not ready" veil over a weapon or arm row ("grayed out overlay over selected weapon"): a
+// chaingun spinning up, an arm charging toward its spin-up, an arm-slot weapon deploying.
+// Engineering: grey enough to read as greyed out, translucent enough that the row's text and bar
+// stay readable through it.
 constexpr ImU32 k_not_ready_overlay_color = IM_COL32(70, 70, 70, 170);
 
 }  // namespace unbound::render

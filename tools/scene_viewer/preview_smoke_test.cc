@@ -1,5 +1,5 @@
-// PLAN-trajectory-preview's smoke test: the scene runner steps a scripted world, the laser picks
-// a jetting agent, and that agent's real path over the next second stays inside its tube.
+// Smoke test: the scene runner steps a scripted world, the laser picks a jetting agent, and that
+// agent's real path over the next second stays inside its tube.
 
 #include <gtest/gtest.h>
 

@@ -33,6 +33,7 @@ void sleepUnlessStopped(std::stop_token const& stop_token, std::chrono::millisec
 /// \brief Half of \p granted_lease_seconds, or half of the requested k_lease_seconds when the
 ///   gateway granted a permanent (0) lease, floored at k_min_renew_period -- the renewal period
 ///   for one request/renew cycle.
+/// \todo ISSUE 26-09-21-07 Net/app test gaps and flaky assumptions
 std::chrono::milliseconds renewPeriodFor(std::uint32_t granted_lease_seconds) {
     std::uint32_t const lease =
         granted_lease_seconds != 0 ? granted_lease_seconds : k_lease_seconds;

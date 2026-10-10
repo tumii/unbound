@@ -149,8 +149,8 @@ struct HumanArmPoses {
 };
 
 /// \brief The switch progress at which the right hand passes an outgoing pair-carried gun to the
-///   left hand (`humanArmPoses`). Engineering (fix round 3, 2026-09-29, measured with a throwaway
-///   probe): the right hand reaches the outgoing gun's grip for every progress up to 0.08 and the
+///   left hand (`humanArmPoses`). Engineering (measured): the right hand reaches the outgoing gun's
+///   grip for every progress up to 0.08 and the
 ///   left hand from 0.08 on, on every suit at pitches -45..+45 (on the heavy the left hand cannot
 ///   reach a gun still in the firing pose).
 inline constexpr double k_outgoing_hand_pass = 1.0 / 12.0;
@@ -163,6 +163,7 @@ inline constexpr double k_laser_reach_fraction = 49.0 / 50.0;
 
 /// \brief How far (mm, along the segment) beyond either end of the steadying edge a reachable
 ///   point still counts as that end (`leftSteadyPoint`), absorbing floating-point rounding.
+/// \todo ISSUE 26-09-28-19 Human arm and hand pose test/doc nits
 inline constexpr double k_steady_end_tolerance_mm = 1e-6;
 
 /// \brief `arm.wrist + arm.hand_forward * suitHand(suit).wrist_to_palm`: the palm centre of `arm`.
@@ -389,12 +390,12 @@ struct HandTarget {
 
 /// \brief How far the pistol's magazine slides out of the grip, along the pistol's `-up`: twice
 ///   the magazine's `k_pistol_magazine_half_extents.up` plus 20 mm, so the out magazine is wholly
-///   below the grip. Engineering (PLAN-reload-and-flag-reach).
+///   below the grip. Engineering.
 inline constexpr MilliMeterF64 k_pistol_magazine_out_mm =
     (2.0 * MilliMeterF64{k_pistol_magazine_half_extents.up}) + (20.0 * mm);
 
 /// \brief How far the left hand drops (world `-z`) with the old magazine and brings the new one up
-///   from. Engineering (PLAN-reload-and-flag-reach).
+///   from. Engineering.
 inline constexpr MilliMeterF64 k_pistol_magazine_drop_mm = 150.0 * mm;
 
 /// \brief The reload progress by which the left hand has reached its reload target (both
@@ -416,7 +417,7 @@ inline constexpr double k_shotgun_break_close_from = 0.75;
 
 namespace detail {
 
-/// \brief The shotgun break's open share at progress `p` (PLAN-reload-and-flag-reach), with `a =
+/// \brief The shotgun break's open share at progress `p`, with `a =
 ///   k_shotgun_break_open_at` (0.25) and `c = k_shotgun_break_close_from` (0.75): `p / a` on
 ///   `[0, a)`, `1` on `[a, c)`, `(1 - p) / (1 - c)` on `[c, 1]`; `p` is clamped to `[0, 1]`
 ///   first. In `[0, 1]`.
@@ -552,8 +553,9 @@ namespace detail {
 ///   within reach.
 ///   `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, s, motion)` (chest, or pelvis for the hip keys), world-referenced
-///   ones do not (the target is world-referenced). With the zero motion the result is what the
-///   function returned before this parameter existed; every reach and clearance statement above
+///   ones do not (the target is world-referenced). With the zero motion the result is the unmoved
+///   pose;
+///   every reach and clearance statement above
 ///   is for the zero motion.
 [[nodiscard]] inline Vec3<Length> meleeHandPoint(PlayerState const& state, double progress,
                                                  BodyMotion const& motion = {}) {
@@ -583,8 +585,8 @@ namespace detail {
 ///   yields); below, `heading.right` stands for `K.right` and `up` in a hint for `K.up` (the
 ///   heading's `right` and world up with the zero motion); the ready pose is `T`'s arm bones
 ///   (`k_ready` below); "left shoulder" in the `k_steady`, `k_laser` and `k_reload` targets is the
-///   left upper-arm origin of `T`, the posed shoulder the arm reaches from (PLAN-body-motion,
-///   developer decision D15 2; with the zero motion the rest shoulder); `levelUp(f, side)` is world
+///   left upper-arm origin of `T`, the posed shoulder the arm reaches from
+///   (with the zero motion the rest shoulder); `levelUp(f, side)` is world
 ///   up made orthogonal to `f` and normalised, or, when that is shorter than 1e-6, `side` made
 ///   orthogonal to `f` and normalised; `s = +1` for the right hand and `-1` for the left. `c_class
 ///   = carrierClass(state.suit_type, state.loadout.weapons, current)`, `weapon =
@@ -599,7 +601,7 @@ namespace detail {
 ///   (left arm), its `hand_forward = f'`, `hand_up` = `u` made orthogonal to `f'` and normalised
 ///   (`levelUp(f', heading.right)` when that is shorter than 1e-6) and `grip` the target's, where
 ///   `f'` is `f` except at the inner reach:
-///   Inner reach (orchestrator decision D10, 2026-09-30). With `r_in = |upper_arm_length -
+///   Inner reach. With `r_in = |upper_arm_length -
 ///   forearm_length|`: when `|P - f * o - shoulder| < r_in` (the wrist would fall inside the
 ///   arm's inner reach, where the two-bone solve folds), `f' =
 ///   detail::innerReachForward(shoulder, P, f, o, r_in)`: `f` turned in the plane of `f` and `P -
@@ -607,16 +609,16 @@ namespace detail {
 ///   exactly `r_in` from the shoulder. The palm stays on `P` (on the grip). Everywhere else `f' =
 ///   f`, so every table value below stands. Promise: for the light and the heavy suit, every
 ///   carrier and pitch in [-45, 45] degrees the angle between `f'` and `f` is at most 15.5
-///   degrees; on the medium it is measured, not promised (PLAN-mannequin-skeleton D2: up to 18.6
+///   degrees; on the medium it is measured, not promised (up to 18.6
 ///   degrees, a hand holding the default loadout's outgoing slot-3 gun during the switch to slot
 ///   2 at pitch 45).
-///   Measurement, not a promise (throwaway probe of 2026-09-30 on that day's suit and hand tables,
+///   Measurement, not a promise (on the current suit and hand tables,
 ///   which are first values to be retuned; every suit, its default loadout plus the railgun in the
 ///   arm slot, every pair of outgoing and incoming slots, pitch -45..45 in 5-degree steps, switch
 ///   progress in steps of 1/96, laser on and off, every reload and melee progress of the settled
-///   slots): the turn happened only on a `k_grip` hand during a switch (`0 < t < 1`) at pitches of
+///   slots): the turn happens only on a `k_grip` hand during a switch (`0 < t < 1`) at pitches of
 ///   30 degrees and more, never at a settled hold, in a reload or in a melee swing; the largest
-///   angle was 15.49 degrees (the heavy's right hand holding its outgoing disc launcher M at pitch
+///   angle is 15.49 degrees (the heavy's right hand holding its outgoing disc launcher M at pitch
 ///   45, `t` about 0.094), 2.94 on the medium and 0 on the light. Per hold:
 ///   - `k_ready`: `P = ready wrist + f * o`, `f = unit(ready wrist - ready elbow)`, `u` = `K.up`
 ///     made orthogonal to `f` and normalised (`K.right` when shorter than 1e-6; `levelUp(f,
@@ -628,7 +630,7 @@ namespace detail {
 ///     unequip pose): `grip(X, w, side)` = `P = gripPalmPoint(X, w, suit, side)`, `f = X.forward`,
 ///     `u = X.right * s`, `k_trigger` for the right hand and `k_fist` for the left. The back of
 ///     the hand faces outward and the thumb is on top.
-///   - `k_steady` on `B` (fix round 1, 2026-09-30, art critic: the whole hand under the fore-end
+///   - `k_steady` on `B` (the whole hand under the fore-end
 ///     and behind the muzzle, the thumb along the gun's side): `P = W + f * o` with `W =
 ///     leftSteadyPoint(B', left shoulder, R * k_steady_reach_fraction)` and `B'` = `B` with
 ///     `center - B.up * c - B.forward * (o + 2/3 z - m) + B.right * (a - t)`, where `z =
@@ -645,7 +647,7 @@ namespace detail {
 ///     centre is `m` ahead of `B`'s centre: the fingertips at or behind `B`'s front face when
 ///     `min(2/3 z, z - e) >= k_t + e_t + b`, and in every case the steadying hand's rearmost plane
 ///     (`m - b`) at or ahead of the settled right hand's foremost plane (`k_t + e_t`), so the two
-///     hands do not overlap; when the two limits conflict (the heavy's 200 mm guns on today's
+///     hands do not overlap; when the two limits conflict (the heavy's 200 mm guns on the current
 ///     tables) the second wins and the fingertips pass the front face by `k_t + e_t + b + e - z`.
 ///   - `k_laser`: `P = W + f * o` with `W = left shoulder + aim.frame * R *
 ///     k_laser_reach_fraction`; `f = aim.frame`, `u = levelUp(f, heading.right)`, `k_fist`.
@@ -653,7 +655,8 @@ namespace detail {
 ///     motion)`; `f =
 ///     detail::meleeHandDirection(state, q)` (the swing direction of that progress); `u =
 ///     levelUp(f, heading.right)`, `k_fist`.
-///   - `k_reload` at reload progress `p` on `G = firingWeaponPose(state, aim, current)`: the plan
+///   - `k_reload` at reload progress `p` on `G = firingWeaponPose(state, aim, current)`: the
+///   planned
 ///     point `X(p)`, `f = G.forward`, `u = -G.up`, `k_fist`; the wrist `X(p) - f * o` is clamped
 ///     to reach (`detail::clampedToReach(left shoulder, ., R)`) and `P` is that clamped wrist plus
 ///     `f * o`.
@@ -676,14 +679,14 @@ namespace detail {
 ///   `k_small` or `k_medium`), whose carrier pair swings the gun to the right hand at the hand-over
 ///   key `H = swingKeyframe(state, aim, current, k_hand_over)` beside the right hip; with `C =
 ///   blendWeaponPose(H, B, 2t - 1)` the gun carried from `H` to the firing pose, the same rule for
-///   both classes (PLAN-utility-arm-layout D8: medium guns follow the small-carrier switch rules;
+///   both classes (medium guns follow the small-carrier switch rules;
 ///   there is no left-hand catch): the right target (`k_grip`) is `blend(ready_T, grip(H, weapon,
 ///   right), 2t)` while `t <= 1/2` (its wrist target on `grip(H)` at `t = 1/2`; whether the wrist
-///   reaches it is measured, not promised, PLAN-utility-arm-layout D4; step 5) and `grip(C, weapon,
+///   reaches it is measured, not promised) and `grip(C, weapon,
 ///   right)` after; a `k_steady` or `k_laser` left target `T` is the ready target while `t <= 1/2`
 ///   and `blend(ready_T, T, 2t - 1)` after, keeping its hold (a `k_laser` arm rests at the ready
 ///   pose's target for the first half of the switch, then swings up to point).
-///   The outgoing gun (fix round 3, orchestrator decision 2026-09-29: no frame leaves a
+///   The outgoing gun (no frame leaves a
 ///   pair-carried gun without a holder): every `t` in this rule and its sub-rules is `t_out =
 ///   slotStowProgress(state, now)` (the put-away over the suit's `slot_switch_duration`, equal to
 ///   `t` unless the current slot is the side-arm carrier's or the arm slot); the incoming targets
@@ -694,7 +697,7 @@ namespace detail {
 ///   `T_left` and holds of the rules above (the incoming slot's):
 ///   - The gun is handed back at `t = 1/2` beside its own flank (the right hip, when
 ///     `returnsBesideOwnFlank`: the incoming slot needs the left hand) or else beside the left
-///     flank; the same for a small and a medium gun (PLAN-utility-arm-layout D8). The hand on that
+///     flank; the same for a small and a medium gun. The hand on that
 ///     flank holds it until `t = 1/2`; the incoming slot never needs that hand before `1/2`.
 ///   - Right hand holding (the gun beside its own flank): `k_grip` on `g(t, right)` for `t < 1/2`.
 ///   - Left hand holding (the gun beside the left flank): the left hand cannot reach a gun still
@@ -708,8 +711,8 @@ namespace detail {
 ///     arrival `e` 1/2 for the right hand toward an incoming small or medium gun's hand-over key, 1
 ///     otherwise; it holds its incoming hold, or `k_grip` while that is `k_ready`.
 ///   From `t = 1/2` the gun's pair holds it (`carrierArmPoses`).
-///   Side-arm draw (developer playtest 2026-10-01, "the side-arm hand lets go of the weapon
-///   immediately"): when `c_class` is `k_side_arm`, none of the outgoing-gun rules apply at any
+///   Side-arm draw (the side-arm hand lets go of the weapon
+///   immediately): when `c_class` is `k_side_arm`, none of the outgoing-gun rules apply at any
 ///   `t_out`: no human hand holds the outgoing gun (its pair does from `t_out = 0`,
 ///   `carrierArmPoses`), and both hands follow the incoming slot's rules (the right `k_grip` on the
 ///   side arm blending in over `t`, the left `k_ready` or `k_laser`).
@@ -718,11 +721,11 @@ namespace detail {
 ///   switch), the left arm holds `k_reload` with target `blend(N, K(p), p / 0.2)` for `p < 0.2`,
 ///   `K(p)` for `0.2 <= p < 0.8` and `blend(K(p), N, (p - 0.8) / 0.2)` for `p >= 0.8`, where `N`
 ///   is the left target the rules above give (the ready target for the side-arm pistol), `K(p)`
-///   the `k_reload` target of the plan point `X(p)`: for `k_pistol_magazine` `X(p) =
+///   the `k_reload` target of the planned point `X(p)`: for `k_pistol_magazine` `X(p) =
 ///   detail::pistolMagazineCenter(G, p)` (the magazine's centre, `pistolMagazinePose`), or
 ///   `triggerGripPoint(G, k_pistol)` (seated) from `p = 0.8` on; for `k_shotgun_break` `X(p) =
 ///   detail::shotgunBreechPoint(G, detail::shotgunBreakShare(p) * detail::shotgunBreakMaxRad())`
-///   (the centre of the broken barrels' rear faces, `shotgunBreakRad`). The palm is on the plan
+///   (the centre of the broken barrels' rear faces, `shotgunBreakRad`). The palm is on the planned
 ///   point where its wrist is within reach, else the wrist is at the arm's full reach toward
 ///   `X(p) - f * o` (the magazine sticks out of that fist, `pistolMagazinePose`). When `N`'s hold
 ///   was `k_ready`, the reload arm bends toward `detail::readyElbowHint(ready left arm)` instead
@@ -770,39 +773,47 @@ namespace detail {
 ///
 ///   Motion. `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion. For every `motion`: the shoulders are `T`'s upper-arm origins; a `k_ready` arm is
 ///   `T`'s arm bones (shoulder, elbow and wrist on the upper-arm, forearm and hand origins); every
 ///   `grip` palm target on `B` or on a blend toward it is unchanged by `motion`; the steady check
 ///   and the point `leftSteadyPoint` picks on the steadying edge, the reload clamp and the laser
-///   wrist target `W` are measured from `T`'s left shoulder and so follow it (PLAN-body-motion,
-///   decision D15 2); the hand-over key and the unequip poses the hands grip are `swingKeyframe`
+///   wrist target `W` are measured from `T`'s left shoulder and so follow it); the hand-over key
+///   and the unequip poses the hands grip are `swingKeyframe`
 ///   and `unequipSwingPose` with `motion`.
 ///
-///   Steadying ranges (PLAN-body-motion, developer decision D15 3; measured, not derived). With
+///   Steadying ranges (measured, not derived). With
 ///   the standing motion `bodyMotionTarget(state, aim)` of animation/body_motion_drive.hpp
 ///   (`body.grounded` set, not skiing), a settled hold (`slotSwitchProgress(state, now) == 1`, no
 ///   reload, no melee swing, the laser not shown), the target 10 m out on the view ray and
 ///   `state.look.view_yaw` the view's yaw, the left hand of a small- or medium-carried gun holds
 ///   `k_steady` at every view pitch in the gun's range below and may take its non-steadying pose
 ///   (`k_ready`) outside it (the hand lets go at steep pitch rather than stretch off the gun).
-///   Pitches below -87 degrees are not covered (the held gun's roll there is out of scope, D15 4).
-///   Measured at 0.05-degree steps on the tables of 2026-09-30, in degrees, the same on the small
+///   Pitches below -87 degrees are not covered (the held gun's roll there is out of scope).
+///   Measured at 0.05-degree steps, in degrees, the same on the small
 ///   and the medium carrier:
 ///   - light: every gun [-87, 89] except the ball launcher [-87, 55].
 ///   - medium: every gun [-87, 89] except the ball launcher [-87, 42].
 ///   - heavy: pistol [-87, 53], shotgun [-87, 57], thumper [-87, 47], ball launcher [-49, 28],
 ///     chaingun S [-87, 67], chaingun M [-87, 60], grenade launcher S [-87, 72]; every other gun
 ///     [-87, 89].
-///   (Re-measured in PLAN-body-motion fix round 1 with the waist bend and the 15-degree downward
-///   torso share.) On the PLAN-mannequin-skeleton body these ranges are measured, not promised
-///   (D2): over the ranges above, at whole-degree pitches and two view yaws, the left hand is off
+///   (Measured with the waist bend and the 15-degree downward torso share.) On the mannequin body
+///   these ranges are measured, not promised: over the ranges above, at whole-degree pitches and
+///   two view yaws, the left hand is off
 ///   `k_steady` at 254 pitches on the light, 1464 on the medium and 1364 on the heavy, first the
-///   pistol at +74, +57 and -87 (since PLAN-look-pitch the torso leans back looking up and the
+///   pistol at +74, +57 and -87 (the torso leans back looking up and the
 ///   hand-held guns stand out further at steep downward looks, `lookSteepStandoff`, and the left
 ///   hand lets go there).
 ///   Pure.
+/// \todo ISSUE 26-09-30-10 Movable body rig: measure from posed body, tests
+/// \todo ISSUE 26-09-20-11 Melee blade art and hand/latch issues
+/// \todo ISSUE 26-09-28-11 Heavy left steadying hand never holds or lets go
+/// \todo ISSUE 26-09-28-12 Held weapon box vs chest and forearm; insets
+/// \todo ISSUE 26-09-30-11 Steep-aim and heavy first-person art oddities
+/// \todo ISSUE 26-09-30-12 Heavy's right elbow sweeps ~70 degrees while unequipping disc launcher M
+/// \todo ISSUE 26-09-30-13 Promises with thin margins (reach, proportions, body motion)
+/// \todo ISSUE 26-10-06-02 Held arm in view ray and reach
 [[nodiscard]] inline HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim,
                                                  TickPoint now, BodyMotion const& motion = {}) {
     using Category = weapon::WeaponCategoryType;
@@ -1042,9 +1053,11 @@ namespace detail {
 ///   translating `state.body.position` translates it.
 ///   `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion. The box follows the left hand of `humanArmPoses` with `motion`. Pure.
+/// \todo ISSUE 26-09-30-00 Fix wrist laser and turret beam glow, lag and nits
+/// \todo ISSUE 26-09-30-09 Wrist laser box mount, clearance and nits
 [[nodiscard]] inline WeaponBoxPose wristLaserBox(PlayerState const& state, WeaponAim const& aim,
                                                  TickPoint now, BodyMotion const& motion = {}) {
     HumanArmPose const left = humanArmPoses(state, aim, now, motion).left;
@@ -1075,8 +1088,8 @@ namespace detail {
 /// \pre as `humanArmPoses`.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion.
 [[nodiscard]] inline Vec3<Length> wristLaserPoint(PlayerState const& state, WeaponAim const& aim,
                                                   TickPoint now, BodyMotion const& motion = {}) {

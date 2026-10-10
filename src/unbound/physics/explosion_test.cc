@@ -195,7 +195,7 @@ TEST(ApplyExplosionForceTest, EgoDamageHitsShieldBeforeArmor) {
     EXPECT_EQ(ego.vitals.last_damage, explosion.spawn_timestamp);
 }
 
-// PLAN-hurt-ring: a landing blast records last_damage_yaw toward the blast centre -- here the
+// A landing blast records last_damage_yaw toward the blast centre -- here the
 // blast sits west (-x) of the victim.
 TEST(ApplyExplosionForceTest, LandedBlastRecordsLastDamageYawTowardTheBlastCentre) {
     Explosion explosion;
@@ -215,7 +215,7 @@ TEST(ApplyExplosionForceTest, LandedBlastRecordsLastDamageYawTowardTheBlastCentr
     EXPECT_LE(std::abs(diff), 1);
 }
 
-// PLAN-hurt-ring: a blast landing exactly at the victim's own position (a self-splash at the
+// A blast landing exactly at the victim's own position (a self-splash at the
 // feet) has zero horizontal offset -- last_damage is still set, but last_damage_yaw is left at
 // its previous value rather than snapping to an arbitrary bearing.
 TEST(ApplyExplosionForceTest, SelfSplashAtTheFeetLeavesLastDamageYawUnchanged) {
@@ -256,7 +256,7 @@ TEST(ApplyExplosionForceTest, VelocityChangeAtTheCentreIsPeakImpulseOverMassForE
     }
 }
 
-// --- Shock payload (PLAN-shock-payload-flag-drop): the damage rule switches to an
+// --- Shock payload: the damage rule switches to an
 // energy-proportional hit and the target's overcharge is raised, per explosion.hpp's own \detail
 // on applyExplosionForce. ---
 
@@ -332,7 +332,7 @@ TEST(ApplyExplosionForceTest, ShockBlastOverchargesEvenAZeroEnergyTargetWithZero
     EXPECT_EQ(ego.vitals.overcharge_remaining_ns, k_overcharge_ns);
 }
 
-// PLAN-hurt-ring: recordDamageDirection may only be called after an applyDamage that returned
+// recordDamageDirection may only be called after an applyDamage that returned
 // > 0 (its own \pre) -- a zero-energy target's shock hit removes 0 hitpoints (applyDamage's own
 // no-op-below-a-positive-request rule), so despite landing well off-centre (a real bearing, not
 // the zero-offset guard) neither last_damage nor last_damage_yaw is touched, even though the same
@@ -451,7 +451,7 @@ TEST(FriendlyFireTest, TeamZeroIsUnaffected) {
               k_shield_max_hitpoints - 200);
 }
 
-// Regression for ISSUES.md "A dead firer's splash ignores friendly fire": `source_team` is read
+// Regression: a dead firer's splash must still honour friendly fire. `source_team` is read
 // straight off the exploding ProjectileState's own `owner_team` (explosion.hpp's own doc comment),
 // NOT looked up from `source_owner` against `agents` -- so a blast whose firer has already been
 // pruned from `agents` entirely (not merely present-but-different-team) must still spare a
@@ -674,7 +674,7 @@ TEST(FriendlyFireTest, SelfDamageStillLandsWithFriendlyFireOff) {
               k_shield_max_hitpoints - 200);
 }
 
-// PLAN-flag-blast-push regression: a blast at patch height 0.3 m beside the patch's +x face of a
+// Regression: a blast at patch height 0.3 m beside the patch's +x face of a
 // free flag pushes it away (-x), not down toward its pole base.
 TEST(ApplyExplosionForceTest, BlastBesideAFlyingFlagsPatchPushesItAwayNotDown) {
     constexpr MomentumF64 k_peak_impulse = 1'000'000.0 * kg * mm / s;
@@ -705,7 +705,7 @@ TEST(ApplyExplosionForceTest, BlastBesideAFlyingFlagsPatchPushesItAwayNotDown) {
     EXPECT_LT(std::abs(v.z), 0.25 * horizontal);
 }
 
-// --- PLAN-unify-force-damage: one falloff, per-suit relations (AC4, AC5) ----------------------
+// --- one falloff, per-suit relations ----------------------
 
 namespace {
 
@@ -773,7 +773,7 @@ TEST(ExplosionFalloffTest, FullToHalfTheRadiusLinearToTheRadiusZeroBeyond) {
     }
 }
 
-// AC4 for an explosive row: at each falloff band every suit's velocity changes by f·P/mass and
+// For an explosive row: at each falloff band every suit's velocity changes by f·P/mass and
 // loses llround(f·blastCentreHitpoints); two suits at the same distance lose equal hitpoints.
 TEST(ApplyExplosionForceTest, EverySuitGetsFalloffTimesPushOverMassAndCentreHitpoints) {
     weapon::WeaponType const w = weapon::WeaponType::k_disc_launcher_m;

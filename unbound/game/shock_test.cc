@@ -2,8 +2,8 @@
 
 #include <gtest/gtest.h>
 
-// PLAN-shock-payload-flag-drop's own Test contract for shockHitpoints: "1000/1.0 -> 250;
-// 1000/0.5 -> 125; 0 -> 0; negative energy -> 0; rounding half away from zero". These are the
+// Test contract for shockHitpoints: 1000/1.0 -> 250;
+// 1000/0.5 -> 125; 0 -> 0; negative energy -> 0; rounding half away from zero. These are the
 // documented quantization rule itself (shockHitpoints' own \detail), not a private tuning value,
 // so the literal outputs are pinned directly -- unlike explosion_test.cc/projectile_test.cc, which
 // call shockHitpoints() rather than repeat these numbers.

@@ -47,6 +47,7 @@ Length distanceToCapsuleAxis(Vec3<Length> const& point, Vec3<Length> const& bott
 
 /// \brief The signed shortest angular distance from `from_rad` to `to_rad`, in (-pi, pi] -- the
 ///   turn `turnYawLimited` needs to know which way (and how far) is the short way around.
+/// \todo ISSUE 26-09-07-11 armPose/updateTrails comment blocks and missing brief on angle helpers
 double wrappedAngleDelta(double from_rad, double to_rad) {
     double const two_pi = 2.0 * std::numbers::pi_v<double>;
     double delta = std::fmod(to_rad - from_rad, two_pi);
@@ -299,7 +300,7 @@ MineTick stepMine(DeployableState const& mine, std::vector<PlayerState> const& a
         // agent that isn't touching (its own, smaller, suit radius) must never mask a farther
         // agent that IS touching (its own, larger, suit radius) -- "an armed mine detonates on
         // contact" is a per-agent test, not a function of the single tracked nearest distance.
-        // Mathematically identical to the old axis-distance <= suitRadius + k_mine_radius_mm test,
+        // Mathematically identical to an axis-distance <= suitRadius + k_mine_radius_mm test,
         // since mineSurfaceDistanceMm only subtracts that same suit radius before clamping at 0.
         if (static_cast<double>(surface_mm) <= toMillimetersF64(k_mine_radius_mm)) contact = true;
     }

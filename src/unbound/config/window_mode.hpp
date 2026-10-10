@@ -4,7 +4,7 @@
 #include <optional>
 #include <string_view>
 
-// The window's display mode (PLAN-night3-fullscreen): the `graphics` config's `window_mode`
+// The window's display mode: the `graphics` config's `window_mode`
 // field and the key that cycles it (F11 / Alt+Enter, app/main.cpp). A leaf header with no
 // dependencies at all, so `config` (via the token string) and `app` (via the enum, applying it
 // to a live SDL_Window* in app/window_mode_apply.hpp) can each reach the concept from their own

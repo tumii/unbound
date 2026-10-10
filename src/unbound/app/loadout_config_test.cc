@@ -26,7 +26,7 @@
 #include "unbound/game/arm.hpp"
 #include "unbound/game/loadout.hpp"
 
-// The config <-> physics/loadout.hpp bridge: installLoadoutChoices fills the loadouts domain's
+// The config <-> unbound/game/loadout.hpp bridge: installLoadoutChoices fills the loadouts domain's
 // enum choices from the game's own tables, and loadoutFromConfig/loadoutToConfig/loadoutName
 // round-trip a config's plain-string fields against the sim's Loadout. See
 // game_config_fields.hpp's setEnumFieldChoices for why the choice lists are process-global,
@@ -65,9 +65,8 @@ TEST(InstallLoadoutChoicesTest, SuitChoicesAreLightMediumHeavy) {
     EXPECT_EQ(choicesFor("loadout_1_suit"), expected);
 }
 
-// PLAN-loadout-free-slots: a position carries no size of its own, so its choices are "none" plus
-// EVERY table row (melee/arm_throw/none excluded), in table declaration order -- not just the
-// rows that used to fit the old "sidearm" slot's own category.
+// A position carries no size of its own, so its choices are "none" plus
+// EVERY table row (melee/arm_throw/none excluded), in table declaration order.
 TEST(InstallLoadoutChoicesTest, Weapon1ChoicesAreNoneAndEveryTableRowInOrder) {
     installLoadoutChoices();
     std::vector<std::string_view> const& weapon_1 = choicesFor("loadout_1_weapon_1");
@@ -80,7 +79,7 @@ TEST(InstallLoadoutChoicesTest, Weapon1ChoicesAreNoneAndEveryTableRowInOrder) {
     EXPECT_FALSE(contains(weapon_1, "arm_throw"));
 }
 
-// The four numbered positions carry no size of their own any more (PLAN-loadout-free-slots) -- what
+// The four numbered positions carry no size of their own -- what
 // actually fits is a per-suit capacity, applied at the loadout screen (weaponFitsLoadout), not in
 // this schema -- so every position offers the exact same choice list.
 TEST(InstallLoadoutChoicesTest, AllFourPositionsShareTheSameChoiceList) {
@@ -116,9 +115,9 @@ TEST(InstallLoadoutChoicesTest, CallingTwiceLeavesTheChoicesUnchanged) {
 // (game_config.hpp's own doc comment: "unlike the suit/weapon-slot fields, their choices are the
 // fixed literal tokens... config stays physics-free without needing installLoadoutChoices for
 // these three") -- present without ever calling installLoadoutChoices.
-// PLAN-arm-alternatives: the arm weapon's own choices are "none" plus every row that is arm_only
-// or whose own category is sidearm/small (the arm slot's own fixed capacity, unchanged by
-// PLAN-loadout-free-slots) -- the railgun (arm_only), plus every sidearm/small weapon, but never
+// The arm weapon's own choices are "none" plus every row that is arm_only
+// or whose own category is sidearm/small (the arm slot's own fixed capacity)
+// -- the railgun (arm_only), plus every sidearm/small weapon, but never
 // a medium-or-larger one.
 TEST(InstallLoadoutChoicesTest,
      ArmWeaponChoicesIncludeRailgunPistolAndChaingunSNotChaingunMOrMortar) {
@@ -132,7 +131,7 @@ TEST(InstallLoadoutChoicesTest,
     EXPECT_FALSE(contains(arm_weapon, "mortar"));
 }
 
-// PLAN-night8-shock-lance: installLoadoutChoices' own \detail -- "melee choices are every
+// installLoadoutChoices' own \detail -- "melee choices are every
 // weapon::k_weapons row whose own catalogue category IS melee, in table order (today: melee,
 // shock_lance) -- no none entry, the melee slot may never sit empty".
 TEST(InstallLoadoutChoicesTest, MeleeChoicesAreMeleeThenShockLanceWithNoNoneEntry) {
@@ -176,7 +175,7 @@ TEST(LoadoutFromConfigTest, UnrecognizedGrenadeTokensReadAsTheDefaults) {
     EXPECT_EQ(weapon::payload(armWeapon(loadout)), weapon::PayloadType::k_explosive);
 }
 
-// PLAN-deployables: loadout_N_arm_item, mapped through armItemFromToken then sanitizeLoadout --
+// loadout_N_arm_item, mapped through armItemFromToken then sanitizeLoadout --
 // a heavy has enough grenade slots for "protector" to survive sanitation.
 TEST(LoadoutFromConfigTest, ReadsTheProtectorArmItemTokenOnAnEligibleSuit) {
     GameConfig config;
@@ -229,7 +228,7 @@ TEST(LoadoutFromConfigTest, MapsEveryConfiguredSlotWithMeleeAlwaysMelee) {
     EXPECT_TRUE(validateLoadout(loadout));
 }
 
-// PLAN-night8-shock-lance: loadoutFromConfig's own \detail -- the melee field's token maps through
+// loadoutFromConfig's own \detail -- the melee field's token maps through
 // weapon::name the same way the four hand-slot fields do.
 TEST(LoadoutFromConfigTest, ReadsTheMeleeTokenShockLance) {
     GameConfig config;
@@ -329,9 +328,9 @@ TEST(LoadoutToConfigTest, RoundTripsANonDefaultGrenadeChassisAndPayload) {
     EXPECT_EQ(weapon::payload(armWeapon(round)), weapon::PayloadType::k_impulse);
 }
 
-// PLAN-loadout-free-slots: a heavy carrying the mortar in its FIRST numbered position (not the
+// A heavy carrying the mortar in its FIRST numbered position (not the
 // default loadout's fourth) round-trips through loadoutToConfig/loadoutFromConfig by position,
-// same as any other arrangement -- a position carries no size of its own any more.
+// same as any other arrangement -- a position carries no size of its own.
 TEST(LoadoutToConfigTest, RoundTripsAHeavyWithTheMortarInSlotOneNotItsDefaultSlot) {
     GameConfig config;
     Loadout original;
@@ -351,7 +350,7 @@ TEST(LoadoutToConfigTest, RoundTripsAHeavyWithTheMortarInSlotOneNotItsDefaultSlo
     }
 }
 
-// PLAN-night8-shock-lance: the melee field round-trips through loadoutToConfig/loadoutFromConfig
+// The melee field round-trips through loadoutToConfig/loadoutFromConfig
 // the same way the four hand-slot weapon fields do -- per loadoutToConfig's own doc comment.
 TEST(LoadoutToConfigTest, RoundTripsTheShockLanceMeleeField) {
     GameConfig config;
@@ -395,7 +394,7 @@ TEST(LoadoutFromConfigTest, ReadsTheMarkerArmItemToken) {
     EXPECT_EQ(armItem(loadoutFromConfig(config, 2)), ArmItem::k_marker_turret);
 }
 
-// PLAN-arm-alternatives: loadout_N_arm_weapon round-trips through loadoutFromConfig/
+// loadout_N_arm_weapon round-trips through loadoutFromConfig/
 // loadoutToConfig the same way the four hand-slot weapon fields do.
 TEST(LoadoutFromConfigTest, ArmItemWeaponWithArmWeaponRailgunRoundTrips) {
     GameConfig config;
@@ -452,7 +451,7 @@ TEST(LoadoutNameTest, NonEmptyNameFieldIsReturnedVerbatim) {
     EXPECT_EQ(loadoutName(config, 7), "Ambusher");
 }
 
-// --- Smoke: PLAN-loadout-screen's designated end-to-end scenario ---
+// --- Smoke: the designated end-to-end scenario ---
 
 // A joiner whose CONFIG selects loadout 3 (the seeded heavy default, a mortar
 // in the large slot) spawns, over a real client/server/link session, as heavy
@@ -509,7 +508,7 @@ TEST(LoadoutConfigNetSmokeTest, JoinerConfigSelectingLoadoutThreeSpawnsHeavyWith
     EXPECT_TRUE(found) << "the joiner's agent never showed up in the host's world";
 }
 
-// PLAN-arm-alternatives smoke: two joiners over a real host/client/link session. The first spawns
+// Two joiners over a real host/client/link session. The first spawns
 // with {arm_item: weapon, arm weapon: railgun}, equips the arm slot (select_slot 5) and fires --
 // the resulting k_rail_slug must show up both on the host's own authoritative world and on that
 // same client's received snapshot (the wire round trip, not just local prediction). The second
@@ -586,8 +585,8 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
 
         PlayerInputState grapple_in;
         grapple_in.controls.tick = railgun_in.controls.tick;
-        // Upward and away: the original straight-down aim (z=900) now lands a k_ground cast under
-        // PLAN-grapple-rope's own ground-outcome check (its own
+        // Upward and away: a straight-down aim (z=900) lands a k_ground cast under
+        // the grapple's own ground-outcome check (its own
         // Grapple::retract timer) since the flat
         // map's floor sits at z=0 -- this test is only about the cast reaching the host on the
         // release tick, so it aims somewhere the flat floor can never intercept regardless of the

@@ -19,8 +19,7 @@ inline namespace common {
 // view the step/collision kernel reads from those two.
 
 /// \brief What a projectile's firing weapon decides about its end: lifetime backstop and
-///   explosion yield (its contact behavior is physics/projectile.hpp's `contactRule`). A view onto
-///   the weapon's own data
+///   explosion yield. A view onto the weapon's own data
 ///   (`yieldPropertiesForWeapon`), not a table of its own.
 /// \detail `lifetime` is `weapon::k_infinite_lifetime` for a body that stays until removed (a
 ///   mine), see `isProjectileExpired`. `explosion_explosive_damage` is the explosion's
@@ -79,10 +78,8 @@ struct ProjectileYieldProperties {
 /// \brief Whether `kind` is drawn and reconstructed as a beam (one straight muzzle-to-end
 ///   segment) rather than a chain of discrete samples: true only for the railgun's near-hitscan
 ///   slug, `k_rail_slug`; false for every other `weapon::ProjectileType`.
-/// \detail The one place this kind list is spelled out (PLAN-rail-beam-visibility) -- both
-///   `render/visuals.hpp`'s `isBeamTrailProjectile` (drawing) and
-///   `client/remote_projectile_reconstructor.cpp` (a remote beam round's own linger past its
-///   despawn) forward to this instead of restating the switch.
+/// \detail The one place this kind list is spelled out; drawing and a remote beam round's linger
+///   past its despawn forward to this instead of restating the switch.
 [[nodiscard]] constexpr bool isBeamProjectile(weapon::ProjectileType kind) {
     return weapon::describe(kind).beam;
 }

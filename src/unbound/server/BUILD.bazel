@@ -27,8 +27,8 @@ cc_library(
     ],
 )
 
-# CTF overtime rules: pure verdicts over a score table and the carried flags
-# (PLAN-ctf-overtime); GameServer carries the resulting OvertimeKind across ticks.
+# CTF overtime rules: pure verdicts over a score table and the carried flags;
+# GameServer carries the resulting OvertimeKind across ticks.
 cc_library(
     name = "overtime",
     srcs = ["overtime.cpp"],
@@ -51,7 +51,7 @@ cc_test(
 # Team-aware spawn placement over the map's authored spawn zones -- the
 # algorithm half of world/spawn_zone.hpp, server-side and never in the sim.
 # Reservation-based: the caller's own reservation table plus a configured
-# separation distance is the whole clearance rule (PLAN-spawn-funnel) -- no
+# Separation distance is the whole clearance rule -- no
 # physics/weapon-table dependency any more, the spawn hold in
 # PlayerState::spawn_hold_remaining_ns is what protects a fresh spawn instead.
 cc_library(
@@ -98,7 +98,7 @@ cc_test(
     ],
 )
 
-# The chat-command result types (PLAN-server-commands): the ServerCommand variant the parser
+# The chat-command result types: the ServerCommand variant the parser
 # produces and the session thread executes, and the CommandPlayer view it resolves names over.
 cc_library(
     name = "server_command",
@@ -212,8 +212,8 @@ cc_library(
     ],
 )
 
-# PLAN-server-commands: GameHost's command queue and kick/force/addBot entry points, plus the
-# plan's end-to-end smoke, over the loopback link.
+# GameHost's command queue and kick/force/addBot entry points, plus the
+# end-to-end smoke, over the loopback link.
 cc_test(
     name = "game_host_commands_test",
     srcs = ["game_host_commands_test.cc"],
@@ -259,7 +259,7 @@ cc_test(
     ],
 )
 
-# PLAN-client-actions: authored agents (queueActions, verdicts, counters) and loadoutChanges.
+# Authored agents (queueActions, verdicts, counters) and loadoutChanges.
 cc_test(
     name = "authored_agent_test",
     srcs = ["authored_agent_test.cc"],
@@ -325,7 +325,7 @@ cc_test(
     ],
 )
 
-# PLAN-add-midair smoke: GameServer's events, k_kill value and stats, the feed line and hit cues.
+# Smoke test: GameServer's events, k_kill value and stats, the feed line and hit cues.
 cc_test(
     name = "midair_smoke_test",
     srcs = ["midair_smoke_test.cc"],

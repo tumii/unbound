@@ -134,7 +134,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // worldSolids's own doc: map structures first, then one entry per deployable, in order).
     next.deployables = prev.deployables;
     next.next_deployable_id = prev.next_deployable_id;
-    // Flags carry forward unchanged before the flag pass below (PLAN-flag), same convention as
+    // Flags carry forward unchanged before the flag pass below, same convention as
     // deployables above.
     next.flags = prev.flags;
     next.flag_return_ns = prev.flag_return_ns;
@@ -157,6 +157,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         std::uint8_t const live_owned_placed_count =
             livePlacedCountForArm(next.deployables, prev.agents[i].agent_id,
                                   prev.agents[i].arm.item, prev.agents[i].arm.weapon);
+        // ISSUE 26-09-26-10 Late-action ordering and fallbacks in step()
         std::vector<AgentAction> const* const authored_list =
             std::get_if<std::vector<AgentAction>>(&in.decisions);
         AgentStep step_result =
@@ -220,6 +221,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // its own first stepProjectile on the tick it was created.
     for (std::size_t i = 0; i < next.agents.size(); ++i) {
         PlayerState& agent = next.agents[i];
+        // ISSUE 26-09-28-24 Late-fire switch gating, chaingun spin during switch, throw arm
         for (AgentAction& fire_action : outputs[i].actions) {
             if (fire_action.kind != ActionKind::k_fire) continue;
             AgentAction* const fire = &fire_action;
@@ -333,19 +335,17 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         }
     }
 
-    // The grapple's own cast (PLAN-arm-alternatives, extended by PLAN-grapple-physics with a hit
-    // kind/target and the rest length the tether pass below reads, and by PLAN-grapple-rope with
+    // The grapple's own cast (a hit kind/target, the rest length the tether pass below reads, and
     // the k_ground/k_miss outcome split), beside the throw loop above: independent of it
     // (AgentStepOutput::grapple_launched, set by step() on an ArmItem::k_grapple launch, never
     // AgentStepOutput::throw_released), no projectile, no event, no force of its own here -- just
     // the attachment state and the post-cast presentation (grapple.remaining_ns/grapple.miss/
     // grapple.cast_origin) both renderers draw from. `origin` is `grappleMuzzlePoint`
-    // (physics/weapon_pose.hpp, PLAN-weapon-presentation) -- the arm-slot launcher's own muzzle, a
+    // -- the arm-slot launcher's own muzzle, a
     // pure function of `state`/`aim_dir` alone, not the drawn hand (physics/arm_pose.hpp's
-    // armPose is presentation only: PLAN-arm-kinematics found stepWorld reading the hand here,
-    // which made a purely cosmetic arm retune also move where a grapple cast originates -- fixed
-    // by routing through a stable, sim-side muzzle point instead, same idea `throwOrigin` already
-    // gave the throw loop above) -- at a first approximation of the aim (the agent's own view
+    // armPose is presentation only: a stable, sim-side muzzle point keeps a cosmetic arm retune
+    // from moving where a grapple cast originates, same idea `throwOrigin` gives the throw loop
+    // above) -- at a first approximation of the aim (the agent's own view
     // angles), refined to the
     // direction that actually passes through `aim_target` from that origin -- the same "correct
     // the muzzle offset" idea projectile.cpp's spawn path uses, falling back to the view-angle
@@ -353,7 +353,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // never happens while already attached (step()'s cut rule consumes the throw_held press
     // first), so this never overwrites a live tether mid-flight. `k_attached` sets the rest
     // length and clears any stale miss presentation; `k_ground`/`k_miss` each set their own
-    // retract/flyoff timer, miss kind and cast origin (PLAN-grapple-rope's grappleRopeGeometry
+    // retract/flyoff timer, miss kind and cast origin (grappleRopeGeometry
     // reads the latter for the k_flying_off polyline).
     for (std::size_t i = 0; i < next.agents.size(); ++i) {
         PlayerState& agent = next.agents[i];
@@ -426,7 +426,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         next.projectiles.push_back(round);
     }
 
-    // The marker pass (PLAN-arm-aim-aids): every alive marker turret picks the closest visible
+    // The marker pass: every alive marker turret picks the closest visible
     // hostile agent in range from this tick's post-step agents, turns toward it and marks whichever
     // hostile agent its beam rests on.
     for (DeployableState& marker : next.deployables) {
@@ -497,7 +497,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     resolveAgentCollisions(&next.agents, prev.agents, next.tick, damage_out, next.friendly_fire);
     std::int64_t const collision_resolve_us = microsSince(collision_start);
 
-    // The grapple tether pass (PLAN-grapple-physics, wrap/unwrap added by PLAN-grapple-rope):
+    // The grapple tether pass:
     // after resolveAgentCollisions so it sees this tick's final positions, before the mine pass --
     // velocity-only, so the next tick's step() integrates and resolves collisions as usual (the
     // positional drift of a velocity-level rope constraint is removed by the hard-stop's
@@ -632,7 +632,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // A deployable drained to 0 hitpoints is pruned; the killer is the source of the LAST
     // DeployableDamageEvent this tick naming it, or 0 if none landed this tick (e.g. it was
     // already at 0 from an earlier tick's rounding, though applyDeployableDamage floors at 0 so
-    // that cannot actually happen today -- kept for symmetry with the agent death attribution
+    // that cannot actually happen -- kept for symmetry with the agent death attribution
     // above). Skips any id already named in events_out->deployable_destroyed this tick -- the
     // protector cap-replacement pass and the bounds pass each push their own event immediately,
     // ahead of every later pass this tick, so this loop must not double-report them.
@@ -661,8 +661,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     }
     std::erase_if(next.deployables, [](DeployableState const& d) { return d.hitpoints <= 0; });
 
-    // The flag pass (PLAN-flag, PLAN-flag-as-projectile): the forced drops of this tick's direct
-    // hits (PLAN-shock-payload-flag-drop) and the overcharge drops (PLAN-overcharge-state) launch
+    // The flag pass: the forced drops of this tick's direct
+    // hits and the overcharge drops launch
     // their flag projectiles after every blast of the tick, so none of them pushes a flag it has
     // just freed; advanceFlags then mirrors/plants flying flags, drops the flags of dead carriers
     // and runs the return timers; unearthPlantedFlags lets this tick's blasts free planted flags;
@@ -686,7 +686,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // self/environment kill). All damage flows through applyDamage's events,
     // so every armor<=0 death this tick has at least one -- with real (> 0)
     // amount: a zero-amount event (a flag-forcing shock hit on an empty-energy
-    // target, PLAN-shock-payload-flag-drop fix round 2) never removed any armor, so it
+    // target) never removed any armor, so it
     // must never win attribution over a real hit that actually did.
     if (events_out != nullptr) {
         for (PlayerState const& agent : next.agents) {

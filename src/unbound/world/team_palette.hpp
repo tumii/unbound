@@ -15,6 +15,7 @@ namespace unbound {
 
 /// \brief One team hue as linear RGB in [0, 1], SDL-free so the dedicated server and the browser
 ///   panel can name the same colour the renderers draw.
+/// \todo ISSUE 26-09-30-19 Palette/Hue cleanup and colour doc nits
 struct TeamHue {
     float r = 1.0f;
     float g = 1.0f;

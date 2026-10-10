@@ -8,9 +8,9 @@
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
 
-// The mid-detail mannequin (PLAN-mannequin-skeleton): every body part as one rigid mesh in its
-// bone's frame, meshed from its exact solid (`bodyPartOutsideMm`, body_solid.hpp) by surface nets.
-// Pure; the 3D backend builds the meshes once at start-up (`SuitMeshTable::mannequin_mesh`).
+// The mid-detail mannequin: every body part as one rigid mesh in its bone's frame, meshed from its
+// exact solid (`bodyPartOutsideMm`, body_solid.hpp) by surface nets. Pure; the 3D backend builds
+// the meshes once at start-up (`SuitMeshTable::mannequin_mesh`).
 namespace unbound::render3d {
 
 /// \brief How many cells a mannequin part's smallest radius of curvature spans
@@ -24,9 +24,8 @@ inline constexpr double k_mannequin_cell_min_mm = 4.0;
 inline constexpr double k_mannequin_cell_max_mm = 32.0;
 
 /// \brief The smallest cell edge (mm) of the `k_backpack` mannequin mesh (`mannequinCellMm`):
-///   the slim pack's rounding (PLAN-thruster-orbs) would otherwise mesh it at 4 to 5.4 mm cells and
-///   put the light and medium over `k_mannequin_suit_triangle_max` (developer decision 2026-10-05:
-///   a floor of about 8 mm on the pack only).
+///   the slim pack's rounding would otherwise mesh it at 4 to 5.4 mm cells and put the light and
+///   medium over `k_mannequin_suit_triangle_max` (a floor of about 8 mm on the pack only).
 inline constexpr double k_mannequin_pack_cell_min_mm = 8.0;
 
 /// \brief The triangle budget of one suit's mannequin: the 30 meshes of

@@ -4,7 +4,7 @@
 
 #include "src/unbound/config/window_mode.hpp"
 
-// Applies a WindowMode (config/window_mode.hpp) to a live SDL_Window* (PLAN-night3-fullscreen).
+// Applies a WindowMode (config/window_mode.hpp) to a live SDL_Window*.
 // The one SDL-dependent, shell-only piece of the feature -- config stays SDL-free, this is
 // where the enum meets the real window.
 namespace unbound::app {

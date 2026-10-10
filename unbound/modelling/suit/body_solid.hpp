@@ -7,7 +7,7 @@
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
 
-// The one solid definition of a body part (PLAN-mannequin-skeleton P2): how far a body-frame point
+// The one solid definition of a body part: how far a body-frame point
 // lies outside a `BodyPart`. Meshing, the thruster clearance and the no-clip check all read it.
 // Double arithmetic, header-only.
 namespace unbound {

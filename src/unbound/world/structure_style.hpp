@@ -8,7 +8,7 @@ namespace unbound {
 ///   height palette by its alpha, a structure-local grid colour (structure.frag grids each
 ///   structure's own local x/y/z, not world x/y) whose alpha is the line strength, and a
 ///   crease-edge outline colour whose alpha is the line strength (0 = no outline).
-/// \detail Defaults are the developer's request: bright grey fill (0.80, alpha 1 -- the height
+/// \detail Defaults: bright grey fill (0.80, alpha 1 -- the height
 ///   palette is fully replaced) and a barely-darker grey grid (0.744, alpha 1 -- about 7% darker
 ///   than the fill, so the two are "very small" apart up close and the grid's own distance fade
 ///   (structure.frag's k_grid_fade_start) makes it disappear well before it could wash a distant

@@ -1,7 +1,6 @@
-// layout_search.hpp (PLAN-utility-arm-layout Design §5): firingScore and hangScore against their
-// documented formulas on hand-made layouts, and the light search run: deterministic, its counts
-// the recounts of the predicates on its result, admissible, and no worse than the row it starts
-// from. Never pins a searched value.
+// layout_search.hpp: firingScore and hangScore against their documented formulas on hand-made
+// layouts, and the light search run: deterministic, its counts the recounts of the predicates on
+// its result, admissible, and no worse than the row it starts from. Never pins a searched value.
 
 #include "tools/arm_layout/layout_search.hpp"
 
@@ -123,7 +122,7 @@ TEST(HangScoreTest, IsTheDocumentedFormulaOnHandMadeLayouts) {
     }
 }
 
-/// \brief The light run, searched once for the whole suite (the plan requires it in the test).
+/// \brief The light run, searched once for the whole suite.
 class LightSearchTest : public ::testing::Test {
    protected:
     static ArmSearchResult const& result() {
@@ -209,7 +208,7 @@ TEST_F(LightSearchTest, ResultIsAdmissible) {
     EXPECT_LT(std::llabs(mmOf(sidearm.right)), radius);
 }
 
-// --- the ready stage (PLAN-arm-weapon-ready Design §4) ---
+// --- the ready stage ---
 
 double pathMm(ArmLayout const& layout, suit::SuitType type, weapon::WeaponType w, double side,
               double pitch, bool gun) {
@@ -257,7 +256,7 @@ TEST(ReadyScoreTest, AViaFarOffThePathScoresHigher) {
     EXPECT_GT(readyScore(k_light, far), readyScore(k_light, row));
 }
 
-/// \brief The light ready run, searched once for the whole suite (the plan requires it).
+/// \brief The light ready run, searched once for the whole suite.
 class LightReadySearchTest : public ::testing::Test {
    protected:
     static ArmReadySearchResult const& result() {

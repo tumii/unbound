@@ -33,7 +33,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
 
-// PLAN-laser-ballistic-aim: the pure elevation solve (ballisticFlight, ballisticLaunchDirection),
+// The pure elevation solve (ballisticFlight, ballisticLaunchDirection),
 // the rule that picks which shots get it (ballisticAimApplies), the lifted aim point
 // (ballisticAimTarget), and stepWorld's decide path launching toward it.
 namespace unbound {
@@ -74,7 +74,7 @@ bool samePoint(Vec3Point<ExactLength> const& a, Vec3Point<ExactLength> const& b)
     return a.x == b.x && a.y == b.y && a.z == b.z;
 }
 
-// The closed-form low-arc elevation of a drag-free point mass (the test contract's formula).
+// The closed-form low-arc elevation of a drag-free point mass.
 double closedFormLowArc(double v_mm_s, double d_mm, double h_mm) {
     double const g = k_gravity.numerical_value_in(mm / (s * s));
     double const v2 = v_mm_s * v_mm_s;
@@ -590,7 +590,7 @@ TEST(BallisticAimTargetTest, ALaserOnAnAgentAimsAtTheEntryPointWithoutTheRadiusL
     EXPECT_LT(std::abs(to_entry.height_error_mm), std::abs(to_lifted.height_error_mm));
 }
 
-// --- ballisticMark: the laser's reach (PLAN-ski-lock-lean-and-laser-range) ---
+// --- ballisticMark: the laser's reach ---
 
 // A flat floor 2 km across, for marks hundreds of metres out.
 GameMap kilometreFlatFloor() {
@@ -611,7 +611,7 @@ TEST(BallisticMarkTest, AFloorMarkSevenHundredMetresOutIsWithinTheLaserRangeAndI
     std::vector<PlayerState> const agents{p};
     LaserRayHit const hit = laserOf(agents, map, p);
     ASSERT_TRUE(hit.solid);
-    // Beyond the old few-hundred-metre range, within k_marker_laser_range_mm.
+    // Beyond a few-hundred-metre range, within k_marker_laser_range_mm.
     double const ahead_mm = horizontalMm(hit.end - asLength(p.body.position));
     EXPECT_GT(ahead_mm, 600'000.0);
     EXPECT_LT(ahead_mm, k_marker_laser_range_mm);
@@ -799,7 +799,7 @@ TEST(BallisticAimWorldTest, AFreeHeadingFloorLaserLaunchesTowardTheLiftedAimPoin
     EXPECT_TRUE(samePoint(shot->action.basis.aim_target, lifted));
 }
 
-// --- playtest fixup large-laser dumb fire: the latch, ballisticLaunch, and stepWorld ---
+// --- Large-laser dumb fire: the latch, ballisticLaunch, and stepWorld ---
 
 TEST(BallisticAimAppliesTest, TheDumbFireLatchSwitchesItOff) {
     for (WeaponType const w : k_large_gravity) {
@@ -810,7 +810,7 @@ TEST(BallisticAimAppliesTest, TheDumbFireLatchSwitchesItOff) {
     }
 }
 
-// PLAN-weapon-warmup: the lob needs a warm laser; one tick short of the warm-up is still dumb.
+// The lob needs a warm laser; one tick short of the warm-up is still dumb.
 TEST(BallisticAimAppliesTest, AnUnwarmedLaserSwitchesItOff) {
     for (WeaponType const w : k_large_gravity) {
         PlayerState p = heavyWith(w);
@@ -962,7 +962,7 @@ PlayerState shooterIn(WorldState const& w) {
     return PlayerState{};
 }
 
-// The developer's scenario: a laser-key tap on the large carrier switches its laser off, and the
+// A laser-key tap on the large carrier switches its laser off, and the
 // next shot is dumb-fired along the crosshair; a second tap brings the ballistic aim back.
 TEST(BallisticAimWorldTest, ALaserTapOnTheLargeCarrierMakesTheNextShotFireAlongTheCrosshair) {
     GameMap const map = wideFlatFloor();

@@ -32,6 +32,7 @@ namespace unbound {
 ///   on it, and `step()` spins a spin-up weapon while it is held (`AgentSlots::spin_ns`). On the
 ///   wire every tick, so the server spins an authoring client's weapon exactly as its prediction
 ///   did.
+/// \todo ISSUE 26-09-02-02 Jet gravity gating: record it once, document it, test it
 struct PlayerControls {
     TickPoint tick = tickFromNanos(0);
     bool move_left = false;
@@ -65,6 +66,7 @@ struct PlayerControls {
 ///   only on the tick a slot key or cycle key resolved to a slot, empty otherwise; step()
 ///   switches when it names an occupied slot other than the current one. The aim point is a
 ///   control (`PlayerControls::aim_target`).
+/// \todo ISSUE 26-09-21-06 Document jump level, ski hover band and state.hpp nits
 struct PlayerIntents {
     bool jump_pressed = false;
     bool dash_pressed = false;

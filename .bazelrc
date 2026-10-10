@@ -17,6 +17,7 @@ build:linux --copt=-ffp-contract=off
 # It detects the best available clang (preferring clang-21, then falling
 # back to any older clang, then the system default) and writes the choice
 # to .bazelrc.local, which is try-import'd below and overrides this line.
+# ISSUE 26-09-03-07 Hermetic toolchain and first-build network dependency
 build:linux --repo_env=CC=/usr/lib/llvm21/bin/clang-21
 build:linux --disk_cache=~/.cache/bazel/disk_cache
 
@@ -32,14 +33,13 @@ build:linux --disk_cache=~/.cache/bazel/disk_cache
 # --windows_enable_symlinks, the Windows disk cache) go in
 # %USERPROFILE%\.bazelrc, written by tools/windows/setup.ps1, not here.
 #
-# `build:windows --compiler=clang-cl` used to be enough to select clang-cl,
-# but it stopped choosing a toolchain once Bazel's C++ rules moved to
-# platform-based toolchain resolution: --compiler does not participate in
-# that resolution. The working spelling is an execution platform carrying
+# `build:windows --compiler=clang-cl` does not select clang-cl: Bazel's C++ rules use
+# platform-based toolchain resolution, in which --compiler does not participate.
+# The working spelling is an execution platform carrying
 # the clang-cl constraint (//:x64_windows_clang, root BUILD.bazel) plus
 # --extra_toolchains naming the toolchain that @local_config_cc (generated
-# by MODULE.bazel's cc_configure_extension) registers for it. Do not revert
-# to --compiler=clang-cl (8ac26bc).
+# by MODULE.bazel's cc_configure_extension) registers for it. Do not use
+# --compiler=clang-cl.
 build:windows --extra_toolchains=@local_config_cc//:cc-toolchain-x64_windows-clang-cl
 build:windows --extra_execution_platforms=//:x64_windows_clang
 build:windows --cxxopt=/std:c++20
@@ -54,7 +54,7 @@ build:windows --copt=/clang:-ffp-contract=off
 build:windows --copt=/D_USE_MATH_DEFINES
 build:windows --host_copt=/D_USE_MATH_DEFINES
 build:windows --enable_runfiles
-# Portable zip (PLAN-win5-portable-zip): static MSVC runtime, so the target PC needs no
+# Portable zip: static MSVC runtime, so the target PC needs no
 # VC++ redistributable installed to run an unzipped unbound.exe. SDL3 stays a DLL with a
 # C API and is unaffected. If a prebuilt dependency forces /MD and the link reports
 # LNK2038 "RuntimeLibrary mismatch", that is a real conflict to resolve, not something to

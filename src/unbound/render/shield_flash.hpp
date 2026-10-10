@@ -5,15 +5,15 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/state.hpp"
 
-// The shield flash (PLAN-night9-shield-flash): a suit's shield shell is invisible until it blocks
-// a shot, then flashes and fades over 600 ms -- feedback for "that hit went into shield" without
-// permanently advertising a full shield the way the old always-on border did. Pure timing/alpha
-// leaf -- deps physics:types + core only, no ImGui -- so the curve is unit-testable without a GPU;
-// both renderer backends draw the shell/border on top of this. Deployable shields are NOT this
-// module's concern: they keep their own permanent shell + regen blink (render/shield_regen.hpp).
+// The shield flash: a suit's shield shell is invisible until it blocks a shot, then flashes and
+// fades over 600 ms -- feedback for "that hit went into shield" without permanently advertising a
+// full shield the way an always-on border would. Pure timing/alpha leaf -- deps physics:types +
+// core only, no ImGui -- so the curve is unit-testable without a GPU; both renderer backends draw
+// the shell/border on top of this. Deployable shields are NOT this module's concern: they keep
+// their own permanent shell + regen blink (render/shield_regen.hpp).
 namespace unbound::render {
 
-/// How long a block stays visible (developer 2026-09-20).
+/// How long a block stays visible.
 inline constexpr NanosecondI64 k_shield_flash_duration_ns = 3'200'000'000 * ns;
 
 /// Decay constant (ns) for `alpha = peak * exp(-age / tau)`: `duration / 4`, so 1.8 % of peak is

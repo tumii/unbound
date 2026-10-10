@@ -21,14 +21,14 @@ struct TimedMessage {
 };
 
 /// \brief Random access over one decoded replay: worlds at any recording time, the convergent
-///   state and one-shot messages around it, and the viewer (PLAN-replay-playback "Reading").
+///   state and one-shot messages around it, and the viewer.
 /// \detail Owns the whole decoded file. A world record is rebuildable when a k_world_key precedes
 ///   or is it in file order (a k_world_delta before the first key is an orphan, as ChainDecoder
 ///   counts it, and is ignored). A segment is one k_world_key and the deltas after it up to the
 ///   next key; `worldAt` decodes whole segments on demand and keeps the decoded worlds of the two
 ///   segments it touched last. Input, own-controls records are ignored. A k_message whose
 ///   datagram `messageType` rejects is in neither the convergent nor the one-shot index. Records
-///   may be appended later (`append`, PLAN-live-spooling's growing live buffer); every query then
+///   may be appended later (`append`, the growing live buffer); every query then
 ///   answers exactly as a reader constructed from all records at once would. Not thread-safe.
 class ReplayReader {
    public:

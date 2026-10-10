@@ -9,7 +9,7 @@
 #include "src/unbound/physics/deployable.hpp"
 #include "unbound/game/deployable.hpp"
 
-// A rising-edge detector over mine deployables (PLAN-mine-behaviour): turns a mine's own
+// A rising-edge detector over mine deployables: turns a mine's own
 // authoritative `mine_armed`/`mine_alert` flags into the two sound cues session.cpp's producers
 // push, without ever re-playing them for a state that merely holds. Pure leaf (no SDL, no audio
 // device) so it works identically whether fed from the host/local authoritative world each tick

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# PLAN-scene-trajectories: the checked-in two-agent scene every later plan's smoke scene builds
-# on. Agent 1 (medium, team 2) stands still at x=6000mm; agent 0 (light, team 1, chaingun S
-# loaded in the small slot) aims at agent 1 from tick 0, switches to the small slot, and holds
-# fire from 50ms for 800ms -- a simple two-agent damage exchange proving the runner steps N
-# agents deterministically, with no GPU needed (scene_trace, not scene_viewer). Run
-# `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
+# The checked-in two-agent scene every later smoke scene builds on. Agent 1 (medium, team 2) stands
+# still at x=6000mm; agent 0 (light, team 1, chaingun S loaded in the small slot) aims at agent 1
+# from tick 0, switches to the small slot, and holds fire from 50ms for 800ms -- a simple two-agent
+# damage exchange proving the runner steps N agents deterministically, with no GPU needed
+# (scene_trace, not scene_viewer). Run `bazel build //tools/scene_viewer` first; this only runs the
+# already-built binary.
 #
 # `--trace -` and `--verify-determinism` cannot share one invocation (parseSceneArgs rejects it
 # -- the two runs would otherwise interleave their trace text on stdout), so this script

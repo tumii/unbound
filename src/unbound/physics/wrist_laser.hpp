@@ -9,8 +9,7 @@
 
 namespace unbound {
 
-/// \brief How long the wrist laser must be wanted before it is on (developer playtest
-///   2026-10-01, "add time for laser start (100ms)"): ten 10 ms ticks.
+/// \brief How long the wrist laser must be wanted before it is on (ten 10 ms ticks).
 inline constexpr NanosecondI64 k_laser_warmup_ns = 100'000'000 * ns;
 
 /// \brief Whether `state`'s current slot is occupied and carried by the large carrier:

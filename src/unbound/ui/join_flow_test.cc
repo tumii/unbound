@@ -208,8 +208,7 @@ TEST(JoinFlowTest, AdoptServerTeamDestroysTheBodyOnASwitchLikeAManualPick) {
 // looks at ITS OWN screen, not just the map screen -- the funnel's prompt
 // promises "F1-F4 to join in whenever you want" and that promise must hold
 // even though the app's render mode reads "playing" for the spectator
-// cameras' unrelated sake (the exact collision that left F1-F4 dead: main.cpp
-// used to gate the keys on the render mode alone).
+// cameras' unrelated sake (the keys are not gated on the render mode alone).
 TEST(JoinFlowTest, FunnelInputAnswersOnTheMapScreenAndWhileWatching) {
     JoinFunnel funnel;
     funnel.team_count = 2;
@@ -226,8 +225,8 @@ TEST(JoinFlowTest, FunnelInputAnswersOnTheMapScreenAndWhileWatching) {
 // bind_map (M) never discards; it preserves the body it finds, EXACTLY when
 // there is one to preserve. Bodiless (watching, a step still owed, or a
 // re-spawn waiting) has nothing an edit could protect, so M is a plain
-// reopen -- this is the fact that used to get
-// mis-derived as "app_mode == k_playing", which is also true while watching.
+// reopen -- this is not derivable from
+// "app_mode == k_playing", which is also true while watching.
 TEST(JoinFlowTest, TheMapKeyPreservesOnlyWhenThereIsABodyToPreserve) {
     FunnelReopen const alive = mapKeyReopen(/*has_body=*/true);
     EXPECT_FALSE(alive.discard_body);
@@ -240,8 +239,8 @@ TEST(JoinFlowTest, TheMapKeyPreservesOnlyWhenThereIsABodyToPreserve) {
 
 // The spectator camera set belongs to a deliberate watch alone. A funnel step
 // still owed is bodiless too, but must land on the map screen instead --
-// this is the single fact that used to be flattened into one is_spectator
-// bool (see session.hpp's LocalPlayerView / ui/bodiless_kind.hpp).
+// this is a distinct fact from is_spectator
+// (see session.hpp's LocalPlayerView / ui/bodiless_kind.hpp).
 TEST(JoinFlowTest, SpectatorCamerasBelongToADeliberateWatchAlone) {
     EXPECT_TRUE(usesSpectatorCameras(/*has_body=*/false, BodilessKind::k_watching));
     EXPECT_FALSE(usesSpectatorCameras(/*has_body=*/false, BodilessKind::k_owed));
@@ -249,7 +248,7 @@ TEST(JoinFlowTest, SpectatorCamerasBelongToADeliberateWatchAlone) {
         << "a body makes the question moot";
 }
 
-// --- PLAN-server-commands: adoptForcedTeam / resetFunnelForMode ------------------------------
+// --- adoptForcedTeam / resetFunnelForMode ------------------------------
 
 JoinFunnel playingOn(std::uint8_t team) {
     JoinFunnel funnel;

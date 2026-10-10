@@ -19,8 +19,8 @@
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 
-// The two-segment weapon arm that clamps the rail of every robot-carried gun
-// (PLAN-weapon-arm-rails, PLAN-utility-arm-layout): the arm slot's gun and the grapple launcher on
+// The two-segment weapon arm that clamps the rail of every robot-carried gun:
+// the arm slot's gun and the grapple launcher on
 // the utility root (side +1), any gun on the heavy's large arm (side -1). The claws slide along the
 // rail to a comfortably reachable point (the drawn slide is the middle of the comfortable reach),
 // the arm eases out near full stretch instead of snapping straight, and the elbow bends toward the
@@ -32,7 +32,7 @@ namespace unbound {
 ///   arm out instead of snapping it straight: the claws are held exactly on the rail up to `(1 -
 ///   k_rail_arm_soft_reach_band) * (l1 + l2)` from the root and come off it by at most `band * (l1
 ///   + l2) / e` (7.4 mm for the 200/200 arm) while the claw anchor is within full reach.
-///   Engineering (PLAN-weapon-arm-rails, developer 2026-10-04: a soft reach near full stretch).
+///   Engineering (a soft reach near full stretch).
 inline constexpr double k_rail_arm_soft_reach_band = 0.05;
 
 /// \brief A weapon arm on a rail: the posed chain (`segment_count` 2), the slide its claws sit at,
@@ -103,6 +103,7 @@ struct RailReach {
 ///   root` (the slide, the soft target and the hint are all continuous; the soft target meets
 ///   `a(slide)` where `d == c`). Pure, deterministic: two calls with the same arguments give
 ///   identical bits.
+/// \todo ISSUE 26-10-04-00 Rail arm: gun path, no-snap, test nits
 [[nodiscard]] inline RailArmPose railArmSolve(Vec3<Length> const& root, Length l1, Length l2,
                                               Vec3<double> const& hint, WeaponBoxPose const& box,
                                               WeaponPart const& rail, Length preferred) {
@@ -141,7 +142,7 @@ struct RailReach {
 ///   midpoint `(I.low + I.high) / 2` when `I` is engaged; else `clamp(dot(root -
 ///   railClawAnchor(box, rail, 0), box.forward), -L, L)` (`L = railSlideLimit(rail)`, the slide
 ///   nearest the root). Continuous in `box` and `root` wherever `I` stays engaged (it keeps the arm
-///   off full stretch, PLAN-utility-arm-layout L7). Pure.
+///   off full stretch). Pure.
 /// \pre as `railReachInterval`.
 [[nodiscard]] inline Length railReachSlide(Vec3<Length> const& root, Length comfort,
                                            WeaponBoxPose const& box, WeaponPart const& rail) {
@@ -180,6 +181,7 @@ struct RailReach {
 ///   root-to-target chord. `motion`: the root and `Q` follow `torsoSkeletonPose(state, aim_frame,
 ///   motion)`; `box` and `preferred` are the caller's and are not moved by it. Pure,
 ///   deterministic.
+/// \todo ISSUE 26-09-28-16 Heavy impaler holds
 [[nodiscard]] inline RailArmPose railArmPose(PlayerState const& state,
                                              Vec3<double> const& aim_frame, double side,
                                              WeaponBoxPose const& box, WeaponPart const& rail,

@@ -19,7 +19,7 @@
 #include "unbound/common/weapon/grapple.hpp"
 #include "unbound/game/flag.hpp"
 
-// grappleCast's own \detail (PLAN-arm-alternatives): a sphere of
+// grappleCast's own \detail: a sphere of
 // weapon::describe(weapon::ProjectileType::k_grapple_hook).radius swept from origin along dir for
 // range_mm against solids (map structures + deployables -- carrying no distinction at this layer)
 // and every agent but self; the nearest hit wins, else the full range end. Terrain/regions are
@@ -31,12 +31,10 @@
 // swept-sphere-vs-capsule primitive picks its substep count from the swept displacement and the
 // combined radius (collision.hpp's chooseSweepSubstepCount), capped for cost -- over a full 40 m
 // sweep against a suit-sized capsule that cap makes the reported hit position only accurate to
-// within a multi-metre band (verified directly against sweptSphereCapsuleOverlap), which the plan's
-// own "Not verified by the planner: the exact ... substep resolution" already flags as unpinned. A
-// shorter range keeps this test meaningful (a tight, real assertion on WHERE the hit landed)
-// without pinning that unpinned resolution; the "miss" cases (self excluded, nothing in the way,
-// terrain ignored) are exact regardless of range and use the real production constant. See
-// docs/plans/PLAN-arm-alternatives.md's Test contract.
+// within a multi-metre band (verified directly against sweptSphereCapsuleOverlap), which is left
+// unpinned. A shorter range keeps this test meaningful (a tight, real assertion on WHERE the hit
+// landed) without pinning that unpinned resolution; the "miss" cases (self excluded, nothing in the
+// way, terrain ignored) are exact regardless of range and use the real production constant.
 namespace unbound {
 namespace {
 
@@ -47,7 +45,7 @@ Vec3<double> const k_k_dir_plus_x{1.0, 0.0, 0.0};
 MilliMeterF64 const k_k_short_range = 12000.0 * mm;  // see the file's own top comment
 
 // A flat floor at z = 0, well below every horizontal cast in this file (k_k_origin sits at z =
-// 1000mm) -- PLAN-grapple-rope's own ground-outcome check (clearanceAlong) never fires for a
+// 1000mm) -- the ground-outcome check (clearanceAlong) never fires for a
 // level ray at this height, so this map is a drop-in "no terrain in the way" fixture for every
 // existing horizontal-cast test below.
 GameMap const k_k_flat_map = flatFloor();
@@ -99,7 +97,7 @@ TEST(GrappleCastTest, HitsAStructureAheadNearItsNearFace) {
 }
 
 // (b) An agent ahead, a structure well behind it -- the nearer agent wins; the anchor is the
-// agent's own capsule CENTRE (PLAN-grapple-physics: the cord pulls at the centre of mass, not the
+// agent's own capsule CENTRE (the cord pulls at the centre of mass, not the
 // surface point), so the expected x is exact rather than a sweep-resolution-bounded estimate.
 TEST(GrappleCastTest, HitsTheNearerAgentAheadOfAFartherStructure) {
     std::vector<StructurePrimitive> const solids = {makeBox(20500.0, 500.0, 1000.0, 1000.0)};
@@ -159,7 +157,7 @@ TEST(GrappleCastTest, NothingInThePathReturnsTheFullRangeEnd) {
     EXPECT_NEAR(toMillimeters(anchor.z), 1000.0, 1.0);
 }
 
-// (e) PLAN-grapple-rope: terrain now counts as "ground" -- aiming straight down at open terrain
+// (e) Terrain counts as "ground" -- aiming straight down at open terrain
 // (nothing in solids/agents) stops at the ground (a k_ground outcome, kind stays k_none) instead
 // of reaching the range end.
 TEST(GrappleCastTest, AimingDownAtOpenGroundStopsAtTheGroundAsAGroundHit) {
@@ -202,7 +200,7 @@ TEST(GrappleCastTest, ANearerSolidWinsOverAFartherOneRegardlessOfSpanOrder) {
     EXPECT_LT(toMillimeters(anchor.x), 20000.0) << "the nearer solid must win over the farther one";
 }
 
-// --- PLAN-grapple-physics: flag targets (grappleCast's \detail, extended for a k_dropped/
+// --- flag targets (grappleCast's \detail, extended for a k_dropped/
 // k_flying flag's pole capsule; a k_home/k_carried flag is never hit). ---
 
 // A dropped flag's pole (an upright capsule from its position to +k_flag_pole_height_mm, radius
@@ -296,9 +294,8 @@ TEST(GrappleCastTest, AFlagCloserThanAnAgentYieldsTheFlag) {
     EXPECT_EQ(hit.target_id, 0u);
 }
 
-// --- PLAN-grapple-rope: GrappleCastOutcome (grappleCast's own \detail: d_solid <= d_ground ->
-// k_attached, else a clearanceAlong hit before range -> k_ground, else k_miss). Test contract
-// (a)-(d). ---
+// --- GrappleCastOutcome (grappleCast's own \detail: d_solid <= d_ground ->
+// k_attached, else a clearanceAlong hit before range -> k_ground, else k_miss). ---
 
 // (a) A shallow (30 deg) downward aim over flat, solid-free terrain: the march finds the ground
 // well before the range end -- k_ground, not k_miss, and not tunneling through to some other z.

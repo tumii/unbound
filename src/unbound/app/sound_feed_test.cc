@@ -23,7 +23,7 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 
-// PLAN-sound-design-pass: the pure event/world -> sound mapping of every session path.
+// The pure event/world -> sound mapping of every session path.
 namespace unbound {
 namespace {
 
@@ -565,7 +565,7 @@ TEST(AuthoritativeHitSoundsTest, SelfZeroAndOthersHitsAreIgnored) {
     EXPECT_TRUE(authoritativeHitSounds(events, 1, k_now, k_epoch).empty());
 }
 
-// PLAN-add-midair: the confirmation cue follows HitConfirmData::midair.
+// The confirmation cue follows HitConfirmData::midair.
 TEST(HitConfirmSoundEventTest, MidairPlaysTheKaTchingElseTheConfirmation) {
     SoundEvent const plain = hitConfirmSoundEvent(HitConfirmData{2, false}, k_now + 7, k_epoch);
     SoundEvent const midair = hitConfirmSoundEvent(HitConfirmData{2, true}, k_now + 7, k_epoch);

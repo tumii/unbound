@@ -14,9 +14,9 @@
 
 // The session/render seam's own small data leaves: what the session layer (app/session.hpp)
 // publishes about the roster, the match, chat and spawn markers, expressed with no dependency on
-// `app` so `ui` may name these types too (docs/MAP.md: `ui` -> `render:api`, never `app`). Split
-// out of app/session.hpp by PLAN-session-view so `ui/session_derivations.hpp` can take them as
-// plain parameters. SDL-free, like the rest of `render:api`.
+// `app` so `ui` may name these types too (`ui` -> `render:api`, never `app`), so
+// `ui/session_derivations.hpp` can take them as plain parameters. SDL-free, like the rest of
+// `render:api`.
 
 namespace unbound {
 
@@ -54,7 +54,7 @@ struct PlayerScore {
     std::uint8_t team_id = 0;  // 0 = no team; survives death, unlike the body's own
     // The server's own scoreboard name for this row (GameServer::nameOf, ridden by ScoreEntryData
     // on a networked client); empty when the source has none (local play's own builders, or a
-    // server that never named this row), in which case ui::scoreRowsFrom falls back to its old
+    // server that never named this row), in which case ui::scoreRowsFrom falls back to its
     // roster/bot-naming chain. Trailing so every existing positional initializer still compiles.
     std::string name;
     // GameServer::isPresent for this row (ridden by ScoreEntryData::present); true by default so
@@ -134,10 +134,10 @@ struct SessionInfo {
 /// \brief One other player's reserved spawn, published to the render thread (the spawn-
 ///   markers buffer) so the map-select overlay can draw everyone's markers and, for a
 ///   same-side one, its exclusion ring.
-/// \detail Unlike the old marker channel, the LOCAL player's own row is INCLUDED (main.cpp no
-///   longer filters it out) -- the map screen draws its own exclusion ring too. `team_id` is
-///   what a receiving screen compares against its own picking team (server/spawn_select.hpp's
-///   sameSide) to decide whether to draw that ring at all.
+/// \detail The LOCAL player's own row is INCLUDED (main.cpp does not filter it out) -- the map
+///   screen draws its own exclusion ring too. `team_id` is what a receiving screen compares against
+///   its own picking team (server/spawn_select.hpp's sameSide) to decide whether to draw that ring
+///   at all.
 struct SpawnMarkerTag {
     std::uint64_t agent_id = 0;
     std::uint8_t team_id = 0;

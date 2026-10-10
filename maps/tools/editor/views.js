@@ -1,5 +1,5 @@
 /* Editor.views: plan / x-section / y-section canvas drawing for the browser
- * map editor (PLAN-map-editor-web.md). The only DOM/canvas code besides
+ * map editor. The only DOM/canvas code besides
  * editor.js; editor.js owns pointer-event wiring, undo and the property
  * panel, and calls into here once per frame plus for coordinate mapping.
  * Classic script: attaches Editor.views.
@@ -8,7 +8,7 @@
   "use strict";
 
   // world/team_palette.hpp's teamHue: 1 red, 2 blue, 3 gold, 4 green. Team 0
-  // is white in the editor (not the game's neutral slate) per this plan's Design.
+  // is white in the editor (not the game's neutral slate).
   var TEAM_COLORS = {
     0: "rgb(255,255,255)",
     1: "rgb(242,77,64)",

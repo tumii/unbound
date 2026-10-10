@@ -2,13 +2,13 @@
 """Generates the slice-wars valley map: a single-layer terrain (a 16-bit
 grayscale PNG heightmap) plus a JSON manifest declaring the five slice zones,
 their linked spawn zones, the two flag stands and the two defending hills --
-the map PLAN-slice-wars.md's `slice_wars` mode is built for.
+the map the `slice_wars` mode is built for.
 
 North (+y) is team 1's end, south (-y) team 2's. The valley floor rises
 quadratically from the centre line to both rims (x = +-60m); a hill sits at
 each end (NW for team 1, SE for team 2). The hill's top is a LEVEL plateau at
-an absolute height (not floor + height -- that tilted the plateau with the
-rising valley floor underneath it, art-critic round 1 finding), carrying the
+an absolute height (not floor + height, which would tilt the plateau with the
+rising valley floor underneath it), carrying the
 flag stand, blending back into the valley floor by its own outer radius.
 
 Run from anywhere: python3 maps/slice_valley_source/gen_slice_valley.py
@@ -19,6 +19,7 @@ import os
 import struct
 import zlib
 
+# ISSUE 26-09-13-09 Slice-wars map: featureless sight line, dark low-contrast grid, no play bounds
 W = 61
 H = 151
 CELL_MM = 2000
@@ -28,9 +29,9 @@ CY = (H - 1) / 2.0
 VALLEY_RIM_HEIGHT_MM = 20000.0
 HALF_WIDTH_MM = (W - 1) * CELL_MM / 2.0  # 60000
 
-# The hill's plateau is an ABSOLUTE clamp, never floor(x) + a height (developer
-# 2026-09-13 fix round 1: that summed form let the rising valley floor tilt the
-# "flat" top into a 21 degree ramp near the rim). Flat over FLAT_RADIUS_MM
+# The hill's plateau is an ABSOLUTE clamp, never floor(x) + a height (that summed form
+# lets the rising valley floor tilt the "flat" top into a 21 degree ramp near the rim). Flat over
+# FLAT_RADIUS_MM
 # around the stand (comfortably past the stand's own 1.5m disc and the
 # protector's 3m offset), blending via the same smoothstep down to the
 # underlying floor by OUTER_RADIUS_MM -- surfaceMm's `max(floor, hill)` is

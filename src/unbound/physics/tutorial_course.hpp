@@ -17,7 +17,7 @@
 #include "unbound/game/loadout.hpp"
 
 // The tutorial course as a phase table plus the names of the map zones it reacts to
-// (PLAN-tutorial-course-zones). Every place the course cares about -- targets, respawn anchors,
+//. Every place the course cares about -- targets, respawn anchors,
 // entrances to fill with blocks, the valley, the boss's spot -- is a named `k_course` zone (or a
 // spawn zone linked to one) in maps/tutorial_source/tutorial.json, so the map maker reshapes the
 // course in the editor without touching code. This header carries no world coordinate.
@@ -84,9 +84,7 @@ inline constexpr std::uint64_t k_boss_agent_id = 100;
 inline constexpr std::uint64_t k_tutor_agent_id = 101;
 
 /// \brief The speed k_p_speed demands inside its zone: 25 m/s (90 km/h) -- comfortably past a
-///   light suit's 10 m/s run, reached by skiing the drop into it (`csvs/unbound - movement.csv`:
-///   "jets are powerful but not overly economic, meaning you have to use terrain for good
-///   speeds/heights").
+///   light suit's 10 m/s run, reached by skiing the drop into it.
 inline constexpr double k_speed_gate_min_mm_s = 25000.0;
 
 /// \brief The name of the course zone whose linked spawn zone is the course's first respawn anchor.
@@ -160,7 +158,7 @@ enum class BlockKind : std::uint8_t { k_plain, k_shielded };
 inline constexpr double k_block_half_thickness_mm = 1000.0;
 /// \brief A shielded block's hitpoints (current and max).
 inline constexpr std::int32_t k_shielded_block_hitpoints = 60;
-/// \brief A shielded block's shield (current and max): the suits' 500 in the armors CSV.
+/// \brief A shielded block's shield (current and max): the suits' 500.
 inline constexpr std::int32_t k_shielded_block_shield = 500;
 
 /// \brief The deployables that fill blocker group `group` inside `box` (x/y) and `span` (z).

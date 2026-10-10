@@ -8,9 +8,8 @@
 namespace unbound {
 namespace {
 
-// PLAN-rail-beam-visibility: isBeamProjectile is the one place the beam-kind list is spelled out
-// -- both render/visuals.hpp's isBeamTrailProjectile and the remote reconstructor's own linger
-// forward to it. True only for k_rail_slug, false for every other weapon::ProjectileType.
+// isBeamProjectile is the one place the beam-kind list is spelled out. True only for k_rail_slug,
+// false for every other weapon::ProjectileType.
 TEST(IsBeamProjectileTest, TrueOnlyForTheRailSlugAcrossEveryProjectileKind) {
     for (std::size_t i = 0; i < toUnderlying(weapon::ProjectileType::k_count); ++i) {
         auto const kind = static_cast<weapon::ProjectileType>(i);

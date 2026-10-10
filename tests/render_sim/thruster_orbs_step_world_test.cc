@@ -42,8 +42,8 @@
 #include "unbound/modelling/suit/thruster_field.hpp"
 #include "unbound/modelling/suit/thruster_mount.hpp"
 
-// PLAN-thruster-orbs: the stepWorld smoke of thrusterPodPoses (one jetting agent per suit for 2 s
-// with changing directions); PLAN-thruster-layout B2 (strict fields) and B3 (coverage) as
+// The stepWorld smoke of thrusterPodPoses (one jetting agent per suit for 2 s
+// with changing directions); the strict-field and coverage checks as
 // assertions, with the one accepted light coverage case logged. Lives outside //src so no render
 // target depends on the simulation kernel.
 namespace unbound {
@@ -142,7 +142,7 @@ TEST(ThrusterOrbsStepWorldTest, EveryFrameHasTheSuitsOrbsWithUnitAxesAndNoFlameW
                 dark_lit_frames);
 }
 
-// --- PLAN-thruster-layout B2 and B3 ---
+// --- Strict fields and coverage ---
 
 char const* roleName(ThrusterRole role) {
     switch (role) {
@@ -166,10 +166,11 @@ char const* roleName(ThrusterRole role) {
     return "?";
 }
 
-/// \brief B2 / A5 (PLAN-thruster-layout, PLAN-compact-pods): no orb's flame along a jet direction
+/// \brief No orb's flame along a jet direction
 ///   its role allows meets the body (arms excluded), the pack or another orb, at rest. Asserted on
-///   the light, whose searched rows reach it; measured on the medium and heavy (PLAN-compact-pods
-///   C2, §Demotion (b): compactness wins over the strict field; logged per entry).
+///   the light, whose searched rows reach it; measured on the medium and heavy (compactness wins
+///   over the strict field; logged
+///   per entry).
 TEST(ThrusterLayoutFieldTest, EveryAllowedJetDirectionIsStrictlyClearOnEverySuit) {
     for (suit::SuitType const suit : k_suits) {
         std::vector<FieldViolation> const v = suitThrusterFieldViolations(suit, k_flame);
@@ -193,11 +194,11 @@ TEST(ThrusterLayoutFieldTest, EveryAllowedJetDirectionIsStrictlyClearOnEverySuit
     }
 }
 
-/// \brief B3 / A4 (PLAN-thruster-layout, PLAN-compact-pods): every world exhaust of the 26 jet
+/// \brief Every world exhaust of the 26 jet
 ///   directions fires at least `k_thruster_min_firing` orbs in every pose of `thrusterCheckPoses()`
 ///   on every suit, except the design exemption `coverageExempt` (the world-forward exhaust while
-///   leaning back: "shoulder thrusters tilt the body back, then the mains fire down-forward",
-///   developer 2026-10-06), which is logged.
+///   leaning back: "shoulder thrusters tilt the body back, then the mains fire down-forward"),
+///   which is logged.
 TEST(ThrusterLayoutCoverageTest, EveryExhaustFiresAtLeastTheMinimumInEveryPose) {
     for (suit::SuitType const suit : k_suits) {
         for (ThrusterCheckPose const& pose : thrusterCheckPoses()) {
@@ -230,7 +231,7 @@ TEST(ThrusterLayoutCoverageTest, EveryExhaustFiresAtLeastTheMinimumInEveryPose) 
     }
 }
 
-// --- PLAN-compact-pods A2, A3, A5, A6 on the rows ---
+// --- The rows ---
 
 char const* sideName(ThrusterSide side) { return side == ThrusterSide::k_left ? "left" : "right"; }
 
@@ -240,7 +241,7 @@ Vec3<double> centreMm(ThrusterGeometry const& g) {
     return {toMm(g.center.right), toMm(g.center.forward), toMm(g.center.up)};
 }
 
-/// \brief A2 C1: every orb of the rows lies within its gap bounds and inside the hit capsule, and
+/// \brief Every orb of the rows lies within its gap bounds and inside the hit capsule, and
 ///   every shoulder orb rests on its joint, on every suit.
 TEST(CompactPodsRowsTest, EveryOrbIsWithinItsGapBoundsAndInsideTheCapsule) {
     for (suit::SuitType const suit : k_suits) {
@@ -268,7 +269,7 @@ TEST(CompactPodsRowsTest, EveryOrbIsWithinItsGapBoundsAndInsideTheCapsule) {
     }
 }
 
-/// \brief A2 C5: no orb ball and no yoke bound enters a stow solid, on every suit.
+/// \brief No orb ball and no yoke bound enters a stow solid, on every suit.
 TEST(CompactPodsRowsTest, NoOrbBallOrYokeBoundEntersAStow) {
     for (suit::SuitType const suit : k_suits) {
         std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
@@ -293,8 +294,8 @@ TEST(CompactPodsRowsTest, NoOrbBallOrYokeBoundEntersAStow) {
     }
 }
 
-/// \brief A2 C6: on the medium every main orb's top lies at or below the stow floor and the small
-///   stow fits under the medium stow; measured on the heavy (its stows are deferred, D34).
+/// \brief On the medium every main orb's top lies at or below the stow floor and the small
+///   stow fits under the medium stow; measured on the heavy (its stows are deferred).
 TEST(CompactPodsRowsTest, TheMainClusterLiesUnderTheStowFloorOnTheMedium) {
     for (suit::SuitType const suit : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         MilliMeterI32 const floor = suitGeometry(suit).stow_floor_up;
@@ -309,7 +310,7 @@ TEST(CompactPodsRowsTest, TheMainClusterLiesUnderTheStowFloorOnTheMedium) {
             out << suit::name(suit) << " " << roleName(g.role) << " " << sideName(g.side)
                 << " top above the stow floor";
             if (suit == suit::SuitType::k_heavy) {
-                std::printf("[measured] %s (D34)\n", out.str().c_str());
+                std::printf("[measured] %s\n", out.str().c_str());
             } else {
                 ADD_FAILURE() << out.str();
             }
@@ -320,7 +321,7 @@ TEST(CompactPodsRowsTest, TheMainClusterLiesUnderTheStowFloorOnTheMedium) {
         0);
     ThrusterCandidate const heavy = suitThrusterCandidate(suit::SuitType::k_heavy);
     std::printf(
-        "[measured] heavy stow fit %lld, excess %lld (deferred stows, D34)\n",
+        "[measured] heavy stow fit %lld, excess %lld (deferred stows)\n",
         static_cast<long long>(stowFitDepthMm(suit::SuitType::k_heavy, heavy)),
         static_cast<long long>(thrusterLayoutExcess(suit::SuitType::k_heavy, heavy, k_flame)));
 }
@@ -347,11 +348,10 @@ char const* obstacleName(FiredObstacle k) {
     return "?";
 }
 
-/// \brief A3 (mount hits) and A5 (fired-flame body and stow hits) on the rows: asserted where the
+/// \brief Mount hits and fired-flame body and stow hits on the rows: asserted where the
 ///   pasted rows reach them (the body hits on every suit, the medium's mount hits, and on every
-///   suit a shoulder's own strut and yoke, developer 2026-10-06); measured and logged per entry
-///   elsewhere (orchestrator D34: the light's and heavy's remaining mount hits; the stow hits on
-///   every suit, PLAN-compact-pods C2).
+///   suit a shoulder's own strut and yoke); measured and logged per entry
+///   elsewhere (the light's and heavy's remaining mount hits; the stow hits on every suit).
 TEST(CompactPodsRowsTest, FiredFlamesMeetNoMountAndTheFieldHitsAreLogged) {
     std::vector<ThrusterCheckPose> const poses = thrusterCheckPoses();
     for (suit::SuitType const suit : k_suits) {
@@ -379,7 +379,7 @@ TEST(CompactPodsRowsTest, FiredFlamesMeetNoMountAndTheFieldHitsAreLogged) {
     }
 }
 
-/// \brief A6: the check's firing is what is drawn: `thrusterCheckFiring` of the table's candidate
+/// \brief The check's firing is what is drawn: `thrusterCheckFiring` of the table's candidate
 ///   equals `thrusterPodPoses`' centres, axes and firing flags in every pose and exhaust.
 TEST(CompactPodsRowsTest, TheChecksFiringIsTheDrawnFiring) {
     for (suit::SuitType const suit : k_suits) {
@@ -411,7 +411,7 @@ TEST(CompactPodsRowsTest, TheChecksFiringIsTheDrawnFiring) {
     }
 }
 
-// --- thrusterYokeDraws (PLAN-compact-pods A9) ---
+// --- thrusterYokeDraws ---
 
 void expectYokeDrawsFollowTheirPods(PlayerState const& state, PlayerDebugInfo const& debug,
                                     WeaponAim const& aim, BodyMotion const& motion) {
@@ -466,7 +466,7 @@ TEST(ThrusterYokeDrawsTest, OnePerYokedPodOnItsPosedMountAxisAndPivot) {
 using FrameCheck = std::function<void(PlayerState const&, PlayerDebugInfo const&, WeaponAim const&,
                                       BodyMotion const&, int)>;
 
-/// \brief The smoke scenario (PLAN-compact-pods A9): one agent per suit jets in each of the nine
+/// \brief The smoke scenario: one agent per suit jets in each of the nine
 ///   horizontal input directions at view pitch 0, -89 and +89 through `stepWorld`, then lands;
 ///   `check` sees every agent in every frame. Returns the final world.
 WorldState jetEveryWayThenLand(FrameCheck const& check) {
@@ -633,9 +633,9 @@ std::vector<std::string> flamesNearMounts(PlayerState const& state, PlayerDebugI
     return out;
 }
 
-/// \brief Smoke (PLAN-compact-pods test contract): in the A9 scenario no firing orb's flame comes
+/// \brief Smoke: in the jet-every-way scenario no firing orb's flame comes
 ///   within `f_j + m` of a posed mount solid. Asserted on the medium, whose rows reach it at the
-///   check poses; measured on the light and heavy (orchestrator D34: their remaining mount hits).
+///   check poses; measured on the light and heavy (their remaining mount hits).
 TEST(ThrusterMountsStepWorldTest, NoFiringFlameComesNearAPosedMountSolid) {
     std::array<std::size_t, 3> near{};
     std::array<std::size_t, 3> frames{};
@@ -657,7 +657,7 @@ TEST(ThrusterMountsStepWorldTest, NoFiringFlameComesNearAPosedMountSolid) {
     }
 }
 
-/// \brief Smoke (A9): in the same scenario every frame's yoke draws are finite and orthonormal and
+/// \brief Smoke: in the same scenario every frame's yoke draws are finite and orthonormal and
 ///   follow their pods.
 TEST(ThrusterYokeDrawsStepWorldTest, EveryFramesYokeDrawsAreFiniteAndOrthonormal) {
     std::size_t draws_seen = 0;

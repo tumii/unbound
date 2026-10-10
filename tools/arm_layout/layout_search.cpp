@@ -30,12 +30,11 @@ namespace {
 
 using Firing = std::array<FrameOffsetMm, static_cast<std::size_t>(FiringMount::k_count)>;
 
-/// \brief The thruster flame length the heavy pack's widening is checked with (PLAN-thruster-layout
-///   B2).
+/// \brief The thruster flame length the heavy pack's widening is checked with.
 constexpr MilliMeterF64 k_pack_check_flame_mm = 3000.0 * mm;
 
-/// \brief The hang grid's engineering cap on evaluated candidates (2000 in the plan, raised by
-///   orchestrator decision D16 so every arm-clear candidate is scanned).
+/// \brief The hang grid's engineering cap on evaluated candidates (high enough that every arm-clear
+///   candidate is scanned).
 constexpr std::size_t k_hang_candidate_cap = 200000;
 
 /// \brief `v` in whole mm.
@@ -92,8 +91,8 @@ I64 l1(FrameOffsetMm a, FrameOffsetMm b) {
            std::abs(mmOf(a.up - b.up));
 }
 
-/// \brief The component moves of Design §5: each of right, forward, up by -5, +5, -10, +10, -20,
-///   +20, -40, +40 mm.
+/// \brief The component moves: each of right, forward, up by -5, +5, -10, +10, -20, +20, -40, +40
+///   mm.
 std::vector<FrameOffsetMm> offsetMoves(FrameOffsetMm o) {
     std::vector<FrameOffsetMm> moves;
     for (int component = 0; component < 3; ++component) {
@@ -135,7 +134,7 @@ ArmLayout withState(ArmLayout layout, FiringState const& s) {
     return layout;
 }
 
-/// \brief The firing descent of Design §5 from the four starts on `base` (its body and root).
+/// \brief The firing descent from the four starts on `base` (its body and root).
 FiringState firingDescent(suit::SuitType type, ArmLayout const& base,
                           std::optional<FrameOffsetMm> floor) {
     BodyProportions const& p = base.body;
@@ -223,7 +222,7 @@ bool isArmKind(ArmViolationKind kind) {
            kind == ArmViolationKind::k_arm_stow;
 }
 
-/// \brief The hang grid of Design §5 on `base` (its `l` fixed).
+/// \brief The hang grid on `base` (its `l` fixed).
 ArmHang hangGrid(suit::SuitType type, ArmLayout const& base) {
     struct Candidate {
         I64 score;
@@ -268,7 +267,7 @@ ArmHang hangGrid(suit::SuitType type, ArmLayout const& base) {
     return fewest.has_value() ? fewest->second : base.hang;
 }
 
-/// \brief The smallest idle tilt of Design §5 for `base`.
+/// \brief The smallest idle tilt for `base`.
 DegreeI32 idleTilt(suit::SuitType type, ArmLayout base) {
     std::optional<std::pair<std::size_t, DegreeI32>> fewest;
     for (I32 tilt = 0; tilt <= 45; tilt += 5) {
@@ -287,8 +286,8 @@ struct ArmCandidate {
     I64 cost;
 };
 
-/// \brief The firing descent, hang grid and idle tilt of Design §5 on `base`, with the violation
-///   total and the cost `score_f + score_h + root_cost`.
+/// \brief The firing descent, hang grid and idle tilt on `base`, with the violation total and the
+///   cost `score_f + score_h + root_cost`.
 ArmCandidate searchArm(suit::SuitType type, ArmLayout base, std::optional<FrameOffsetMm> floor,
                        I64 root_cost) {
     FiringState const firing = firingDescent(type, base, floor);
@@ -301,7 +300,7 @@ ArmCandidate searchArm(suit::SuitType type, ArmLayout base, std::optional<FrameO
     return {layout, violations, firingScore(type, layout) + hangScore(type, layout) + root_cost};
 }
 
-/// \brief The hand-mount descent of Design §5.
+/// \brief The hand-mount descent.
 std::pair<FrameOffsetMm, FrameOffsetMm> handMounts(suit::SuitType type, BodyProportions const& body,
                                                    std::optional<Firing> const& previous) {
     FrameOffsetMm const row_hand = firingOffset(type, FiringMount::k_hand);
@@ -452,7 +451,7 @@ std::array<DegreeI32*, 4> readyHintComponents(ArmReadyPath& ready) {
             &ready.large_via_hint.azimuth};
 }
 
-/// \brief The ready descent of Design §4 from `start` on `base`.
+/// \brief The ready descent from `start` on `base`.
 ArmReadySearchResult readyDescent(suit::SuitType type, ArmLayout const& base,
                                   ArmReadyPath const& start, std::size_t start_index) {
     ArmLayout layout = base;

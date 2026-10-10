@@ -23,8 +23,8 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
-// PLAN-utility-arm-mesh step 1: the arm segment, ball and chamfered-block builders and the per-suit
-// arm mesh set, against the formulas and relations arm_mesh.hpp documents.
+// The arm segment, ball and chamfered-block builders and the per-suit arm mesh set, against the
+// formulas and relations arm_mesh.hpp documents.
 namespace unbound::render3d {
 namespace {
 

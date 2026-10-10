@@ -130,7 +130,7 @@ TEST(ScoreboardLayoutTest, NoTeamGroupInsideATeamedBoardStillGetsANameRow) {
     EXPECT_EQ(blocks[0].rows[0].kind, ScoreboardRowKind::k_team_name);
 }
 
-// -- captures/returns columns (PLAN-ctf-hud) -----------------------------------------------
+// -- captures/returns columns -----------------------------------------------
 
 TEST(ScoreboardLayoutTest, HasEightColumnsIncludingCapturesReturnsAndScoreLast) {
     EXPECT_EQ(k_scoreboard_columns.size(), 8u);
@@ -163,7 +163,7 @@ TEST(ScoreboardLayoutTest, SinglePlayerTotalEqualsThatPlayersRow) {
     EXPECT_EQ(totals.top_speed_mm_s, 12000);
 }
 
-// PLAN-scoreboard-event-log: `score` aggregates the same way as kills/deaths/damage -- a sum over
+// `score` aggregates the same way as kills/deaths/damage -- a sum over
 // the block's own player rows, per k_scoreboard_columns' own ScoreboardAggregate::k_sum entry for
 // k_score -- not a second tally kept beside the rows it totals.
 TEST(ScoreboardLayoutTest, ScoreSumsIntoTheBlocksTotal) {
@@ -178,7 +178,7 @@ TEST(ScoreboardLayoutTest, ScoreSumsIntoTheBlocksTotal) {
     EXPECT_EQ(blocks.back().rows.back().totals.score, 450);
 }
 
-// -- visibleScoreboardColumns (PLAN-scoreboard-event-log) --------------------------------------
+// -- visibleScoreboardColumns --------------------------------------
 
 TEST(VisibleScoreboardColumnsTest, CtfShowsAllEightColumnsEndingWithScore) {
     std::vector<ScoreboardColumn> const columns = visibleScoreboardColumns(ModeKind::k_ctf);
@@ -214,7 +214,7 @@ TEST(VisibleScoreboardColumnsTest, NonCtfModesOmitCapturesAndReturnsButKeepScore
     }
 }
 
-// -- scoreRowBefore (PLAN-scoreboard-event-log) -------------------------------------------------
+// -- scoreRowBefore -------------------------------------------------
 
 TEST(ScoreRowBeforeTest, OrdersByScoreThenKillsThenDamageThenNameAscending) {
     unbound::ScoreRow high_score = makeRow("a", 0, 5, 0, 100, 0, 0);
@@ -251,7 +251,7 @@ TEST(ScoreRowBeforeTest, OrdersByScoreThenKillsThenDamageThenNameAscending) {
     EXPECT_FALSE(scoreRowBefore(alice, alice));
 }
 
-// PLAN-prenet-identity-and-blast: present rows sort before absent ones, ahead of every other key.
+// present rows sort before absent ones, ahead of every other key.
 TEST(ScoreRowBeforeTest, AbsentRowSortsAfterAPresentRowRegardlessOfScore) {
     unbound::ScoreRow present_low = makeRow("present", 0, 0, 0, 0, 0, 0);
     present_low.score = 1;
@@ -275,7 +275,7 @@ TEST(ScoreRowBeforeTest, AbsentRowSortsAfterAPresentRowRegardlessOfScore) {
         << "among absent rows, the old order (score desc) still holds";
 }
 
-// PLAN-prenet-identity-and-blast: with input sorted by scoreRowBefore, a block's absent rows sit
+// with input sorted by scoreRowBefore, a block's absent rows sit
 // between its last present row and its total, and the total still includes them.
 TEST(ScoreboardLayoutTest, AbsentRowsSitBetweenTheLastPresentRowAndTheTotal) {
     unbound::ScoreRow present_row = makeRow("alice", 1, 5, 0, 100, 0, 8000);

@@ -25,7 +25,7 @@ namespace unbound::app {
 ///   `hud_element_64` at index 63) -- what `render::parseHudLayout` takes. Pure.
 [[nodiscard]] std::array<std::string, 64> hudLinesFromConfig(GameConfig const& config);
 
-/// \brief The spectator layout's 64 lines (PLAN-spectator-hud), off `config` in order
+/// \brief The spectator layout's 64 lines off `config` in order
 ///   (`spectator_element_1` at index 0 .. `spectator_element_64` at index 63). Pure.
 [[nodiscard]] std::array<std::string, 64> spectatorHudLinesFromConfig(GameConfig const& config);
 

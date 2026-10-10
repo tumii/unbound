@@ -128,6 +128,7 @@ class Renderer2d final : public Renderer {
         m_last_projectile_trail_tick_ns = -1;
     }
 
+    // ISSUE 26-08-04-02 2D backend gaps: spectator camera and marker beams
     void drawFrame(FrameScene const& s, HudState const& hud) override {
         // Re-derived every frame from the whole-map fit and the current zoom/pan state, so both
         // drawSpawnMarkers and drawBirdsEyeView below (and the NEXT call to pickSpawnWorld) agree
@@ -156,16 +157,15 @@ class Renderer2d final : public Renderer {
         // --- ImGui HUD overlays (composited over the world below) ---
         if (hud.show_debug_panel) drawPlayerDebugPanel(hud);
         // The three scene gates drawHudLayout reads (HudState::gameplay_hud/::aim_hud/::world_hud):
-        // gameplay_hud is the condition status bars/weapons/the speed bar used to draw under here
-        // before they became layout elements; aim_hud needs the ego's own body (a spectator
-        // following a player gets no crosshair) and nothing more, because the 2D side view has no
-        // mouselook view mode, free-fly or spawn-preview camera to narrow it by
-        // (renderer3d_impl.cpp does); world_hud is the minimap's own gate, wider than gameplay_hud
-        // (a free-flying spectator has no body yet still watches the world). `hud` is `const&`, so
-        // a local copy carries them in.
-        // All three are additionally ANDed with `!hud.modal_open`: with a modal window up
-        // (settings/loadout/connecting), the gameplay HUD hides under it rather than draw through
-        // it (see HudState::modal_open's own doc).
+        // gameplay_hud is the condition the status bars/weapons/the speed bar draw under; aim_hud
+        // needs the ego's own body (a spectator following a player gets no crosshair) and nothing
+        // more, because the 2D side view has no mouselook view mode, free-fly or spawn-preview
+        // camera to narrow it by (renderer3d_impl.cpp does); world_hud is the minimap's own gate,
+        // wider than gameplay_hud (a free-flying spectator has no body yet still watches the
+        // world). `hud` is `const&`, so a local copy carries them in. All three are additionally
+        // ANDed with `!hud.modal_open`: with a modal window up (settings/loadout/connecting), the
+        // gameplay HUD hides under it rather than draw through it (see HudState::modal_open's own
+        // doc).
         HudState hud_for_layout = hud;
         hud_for_layout.gameplay_hud =
             !hud.modal_open && playing && (s.ego_has_body || s.follow_active);
@@ -226,6 +226,7 @@ class Renderer2d final : public Renderer {
             // PlayerControls::aim_target is built from -- so it tracks the mouse instead of
             // trailing the movement heading.
             if (s.ego_has_body) {
+                // ISSUE 26-07-20-00 Tilt capsule to half the attachment angle when wall-attached
                 drawPlayer(m_renderer, m_camera, s.slice, *m_map, snapshot, ego_aim,
                            tickFromNanos(s.pose_ns), s.flags, m_ski_dish_hold, player_color,
                            s.ego_name.c_str(), player_effect_color);
@@ -317,8 +318,7 @@ class Renderer2d final : public Renderer {
     }
 
     /// \brief Seeds a just-first-seen projectile's (empty) trail so its streak always starts at
-    ///   the true muzzle rather than only from the tick a viewer first draws it (2026-09-07
-    ///   developer finding "render projectile trails FROM THE MUZZLE").
+    ///   the true muzzle rather than only from the tick a viewer first draws it.
     /// \detail `p.prev_position` is the round's own pre-step position for whichever tick this is
     ///   the first one rendered on -- exactly the muzzle for a freshly-fired LOCAL round
     ///   (spawnFiredProjectile/spawnThrownProjectile place a round AT the muzzle, then step()
@@ -353,6 +353,7 @@ class Renderer2d final : public Renderer {
         trail.push_back(TrailEntry{now_ns - k_physics_tick_ns, prev, p.weapon});
     }
 
+    // ISSUE 26-08-04-04 Complete spawn-screen overview, markers and re-pick flow
     void drawSpawnMarkers(FrameScene const& s) {
         // Birds-eye is north-up: world (x, y) maps to screen through overviewToScreen (world +y
         // is screen UP), the same mapping drawBirdsEyeView uses for every other overlay.
@@ -381,8 +382,8 @@ class Renderer2d final : public Renderer {
                 draw_list->AddCircle(ImVec2(cx, cy), radius_px, ring_col);
             }
         }
-        // The live pick's heading arrow (PLAN-spawn-loop-and-death-camera), from the crosshair
-        // drawBirdsEyeView draws at the pick to the cursor.
+        // The live pick's heading arrow, from the crosshair drawBirdsEyeView draws at the pick to
+        // the cursor.
         if (s.have_live_pick) {
             render::OverviewScreenPoint const pick =
                 render::overviewToScreen(view, s.live_pick_point.x, s.live_pick_point.y);

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# PLAN-weapon-arm-rails, art-critic scene: the heavy draws the mortar on the large arm (switch to
-# slot 4 at 300 after the shotgun at 0), then the arm-slot railgun at 1200. Correct: both arms clamp
-# their gun's rail in the claws, the large arm mirrored on the left; the mortar's own path is the
-# one from before; neither elbow flips; the mortar's rail stays clear of the large arm. Wrong: the
-# mortar's path changed; an elbow jumps; claws far off a rail at level aim.
-# Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
+# The heavy draws the mortar on the large arm (switch to slot 4 at 300 after the shotgun at 0), then
+# the arm-slot railgun at 1200. Correct: both arms clamp their gun's rail in the claws, the large
+# arm mirrored on the left; the mortar's own path is the one from before; neither elbow flips; the
+# mortar's rail stays clear of the large arm. Wrong: the mortar's path changed; an elbow jumps;
+# claws far off a rail at level aim. Run `bazel build //tools/scene_viewer` first; this only runs
+# the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

@@ -68,7 +68,7 @@ int main(int argc, char** argv) {
     }
     std::printf("[server] map '%s'\n", map_path.c_str());
 
-    // Same refusal as main.cpp's --host/--serve paths (PLAN-slice-wars): this binary always
+    // Same refusal as main.cpp's --host/--serve paths: this binary always
     // hosts, so a slice_wars config on a map missing the mode's four-rule layout
     // (server/slice_wars.hpp's sliceWarsLayoutError) must be caught here too, not just there.
     unbound::ModeRules const mode_rules = unbound::modeRulesFromConfig(config);

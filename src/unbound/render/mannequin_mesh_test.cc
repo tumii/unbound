@@ -1,9 +1,9 @@
-// PLAN-mannequin-skeleton: the mid-detail mannequin meshes (mannequin_mesh.hpp) against their
-// Doxygen. mannequinTone per kind; buildMannequinPartMesh for one part of each shape: closed,
-// outward-wound, every vertex within one cell of the solid's surface with its normal outward, the
-// documented tone, deterministic, a left part the mirror of its right twin; buildMannequinMeshes
-// in part order. No vertex count and no cell size literal is pinned (the resolution is a tuning
-// value); the cell is read from the header's own rule.
+// The mid-detail mannequin meshes (mannequin_mesh.hpp) against their Doxygen. mannequinTone per
+// kind; buildMannequinPartMesh for one part of each shape: closed, outward-wound, every vertex
+// within one cell of the solid's surface with its normal outward, the documented tone,
+// deterministic, a left part the mirror of its right twin; buildMannequinMeshes in part order. No
+// vertex count and no cell size literal is pinned (the resolution is a tuning value); the cell is
+// read from the header's own rule.
 #include "src/unbound/render/mannequin_mesh.hpp"
 
 #include <gtest/gtest.h>
@@ -413,10 +413,9 @@ TEST(MannequinCellMmTest, IsClampedToTheNamedBounds) {
     }
 }
 
-/// \brief PLAN-thruster-orbs: a `k_backpack` part's cell is at least
-///   the larger of the plain rule's cell and `k_mannequin_pack_cell_min_mm` (shown below on alone
-///   would mesh it finer (the same box as another kind stays below the floor); every suit's pack
-///   keeps the floor.
+/// \brief A `k_backpack` part's cell is at least the larger of the plain rule's cell and
+///   `k_mannequin_pack_cell_min_mm` (shown below on alone would mesh it finer (the same box as
+///   another kind stays below the floor); every suit's pack keeps the floor.
 TEST(MannequinCellMmTest, APacksCellIsAtLeastThePackFloorEvenWithASmallRounding) {
     for (int const rounding : {2, 5, 10, 20, 60}) {
         BodyPart chest = madePart(BodyPartShape::k_box);

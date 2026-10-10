@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# PLAN-night2-color-redesign: every drawn k_grenade projectile (body, trail, explosion flash)
-# takes its payload's hue instead of a flat orange. The ego (heavy, team 1) fires a launcher round
-# (kinetic, orange -- night1 made every fired grenade round kinetic) at 100ms; agent 1 throws an
-# impact/kinetic grenade (orange), agent 2 an impact/shock grenade (cyan) -- both held past their
-# own arm spinup (throw_hold:600) so they leave the hand at 0ms. side, distance 9000, --at
-# 150,700,740,800 (art-critic fix round 1: `--camera back` hides the thrown/fired grenades behind
-# the ego's own body, so both variants now use side, only the frame size differs): 150ms, the
-# fired launcher round in flight (orange); 700/740/800ms, the two thrown grenades in flight and
-# their explosions (kinetic orange, shock cyan) close enough together in time to land in the same
-# handful of frames. Wrong: any grenade body/trail/blast reading the old flat orange regardless of
-# payload; the shock grenade/blast not reading cyan; the kinetic grenade/blast not reading orange.
-# Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
+# Every drawn k_grenade projectile (body, trail, explosion flash) takes its payload's hue instead of
+# a flat orange. The ego (heavy, team 1) fires a launcher round (kinetic, orange; every fired
+# grenade round is kinetic) at 100ms; agent 1 throws an impact/kinetic grenade (orange), agent 2 an
+# impact/shock grenade (cyan) -- both held past their own arm spinup (throw_hold:600) so they leave
+# the hand at 0ms. side, distance 9000, --at 150,700,740,800 (`--camera back` would hide the
+# thrown/fired grenades behind the ego's own body, so both variants use side, only the frame size
+# differs): 150ms, the fired launcher round in flight (orange); 700/740/800ms, the two thrown
+# grenades in flight and their explosions (kinetic orange, shock cyan) close enough together in time
+# to land in the same handful of frames. Wrong: any grenade body/trail/blast reading a flat orange
+# regardless of payload; the shock grenade/blast not reading cyan; the kinetic grenade/blast not
+# reading orange. Run `bazel build //tools/scene_viewer` first; this only runs the already-built
+# binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

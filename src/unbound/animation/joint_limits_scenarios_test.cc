@@ -1,11 +1,11 @@
-// PLAN-joint-limits A1, A5, A6, A7 and the smoke test, on the baked tables
+// A1, A5, A6, A7 and the smoke test, on the baked tables
 // ("src/unbound/animation/joint_limits_<suit>.jlt", :joint_limit_tables).
 //   A1: rebuilding a suit's table gives the baked bytes.
 //   A5 (asserted): the rest pose of every suit is all_ok.
 //   A6 (asserted): clampToJointLimits of random poses is all_ok and idempotent and keeps allowed
 //   parts bit for bit.
-//   A7 (measured, not asserted): the all_ok share of the driven set (PLAN-mannequin-skeleton's,
-//   arms at rest, and its held set: the largest gun of each carrier class the suit has, and the
+//   A7 (measured, not asserted): the all_ok share of the driven set (arms at rest, and its held
+//   set: the largest gun of each carrier class the suit has, and the
 //   pistol, as body_no_clip_test.cc builds it) per suit, limb and state family.
 //   Smoke: stepWorld walking, skiing, looking at +-89 degrees with a gun drawn; every frame's pose
 //   checks and clamps finitely to all_ok.
@@ -155,6 +155,8 @@ SkeletonPose withLimb(suit::SuitType suit, SkeletonPose pose, Limb limb, LimbDir
 
 // --- A1 ---
 
+// ISSUE 26-10-05-06 Joint limits constants, helpers and smoke nits
+// ISSUE 26-10-06-02 Held arm in view ray and reach
 TEST(JointLimitsBakeTest, RebuildingTheLightTableGivesTheBakedBytes) {
     std::vector<std::byte> const rebuilt =
         serializeJointLimitTable(buildJointLimitTable(suit::SuitType::k_light));
@@ -224,7 +226,7 @@ TEST(JointLimitsClampTest, RandomPosesClampToAllOkIdempotentlyOnTheBakedTables) 
     }
 }
 
-// --- A7: the driven set (PLAN-mannequin-skeleton's, as body_no_clip_test.cc builds it) ---
+// --- A7: the driven set (as body_no_clip_test.cc builds it) ---
 
 enum class Family : std::uint8_t { k_standing, k_walking, k_skiing, k_airborne, k_crouch, k_count };
 constexpr std::array<char const*, 5> k_family_names = {"standing", "walking", "skiing", "airborne",

@@ -123,7 +123,7 @@ TEST(SolveTwoBoneTest, TargetsWithinTheFullReachBandGiveTheSameStraightLimbWithN
     }
 }
 
-// Just inside the band's lower edge the limb is no longer forced straight: the effector is on the
+// Just inside the band's lower edge the limb is not forced straight: the effector is on the
 // target and the joint bends toward the hint.
 TEST(SolveTwoBoneTest, JustBelowTheFullReachBandTheLimbBendsTowardTheHint) {
     Vec3<double> const dir = normalized(Vec3<double>{0.6, -0.3, 0.2});

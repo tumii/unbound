@@ -1,5 +1,5 @@
 // Scratch-directory generator for manually verifying the skybox bake/render
-// path (PLAN-classic-maps.md's engine half) without any real Tribes 2 or
+// path without any real Tribes 2 or
 // Poly Haven asset: writes a tiny flat 16-bit heightmap PNG, the labelled
 // equirect from equirect_fixture.hpp, and a manifest referencing both, all
 // to the directory named by argv[1]. Never writes under maps/<name>_source/

@@ -32,10 +32,10 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
-// The grippers every robotic arm ends in, posed in world space (PLAN-robot-grippers): the utility
+// The grippers every robotic arm ends in, posed in world space: the utility
 // arm's three-digit hand (or, around the rail of the arm-slot gun or the grapple launcher, the
-// static claw set, PLAN-weapon-arm-rails), the heavy's large arm's three-digit hand (or, around the
-// rail of any gun it carries, the claws, PLAN-large-weapon-rail) and the two-jaw clamp of every
+// static claw set), the heavy's large arm's three-digit hand (or, around the
+// rail of any gun it carries, the claws) and the two-jaw clamp of every
 // small and medium carrier pair member, each on its arm's effector and opened or closed by what
 // the arm is doing. The grasp point is the arm's effector, so no arm or held-thing pose changes.
 // Presentation only; no simulation code reads it. Pure. Nothing in animation includes this header.
@@ -254,8 +254,8 @@ struct GripperAxes {
 ///   arm's last segment, `grasp_offset` short of its end.
 ///   `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion. The gripper follows the arm; a gripper with no hold axis on a chest-riding arm (the
 ///   arm's last segment `C` of its zero-motion segment, e.g. the idle arm with nothing reached
 ///   for) is `C` of its zero-motion pose (hub centre and every box's centre and axes), `C` the
@@ -306,7 +306,7 @@ struct CarrierGripperPoses {
 ///   arm.carrier)`. With `B` the `weaponBoxPoses(state, aim, now, motion)` box of the carrier's
 ///   slot (the first numbered slot whose `carrierClass` is the arm's carrier, as
 ///   `carrierArmPoses` documents): the large arm whenever that slot is occupied and `B` exists
-///   (every gun on it, PLAN-weapon-arm-rails, no longer only `k_large`): `railClawPose(railClaw(
+///   (every gun on it, not only `k_large`): `railClawPose(railClaw(
 ///   k_utility_arm_segment_radius, k_weapon_rail_half_section), joint[n], B)`, at rest, during
 ///   the draw and drawn alike (the claws never change shape; `grip` is `k_closed`); the large arm
 ///   with an empty slot: `k_cradle`, no axis; a pair member that is `holding`: `k_closed`, axis
@@ -317,8 +317,8 @@ struct CarrierGripperPoses {
 ///   `detail::headingBasis(aim.frame).right` with the zero motion).
 ///   `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion. The grippers follow the arms; a gripper with no hold axis on a chest-riding arm (a
 ///   folded pair member, or the large arm with its slot empty: every joint `C` of its zero-motion
 ///   point) is `C` of its zero-motion pose (hub centre and

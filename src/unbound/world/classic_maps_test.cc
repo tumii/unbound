@@ -1,8 +1,8 @@
-// PLAN-classic-maps-t1-ta.md's Test contract for the converted Tribes 2
+// Test contract for the converted Tribes 2
 // terrain imports: the acceptance geometry every converted map must meet
 // (two flag stands, two spawn zones inside the map and over terrain, flags
-// on opposite halves of the base axis at a base-to-base distance the CSV's
-// "30 s no-boost" travel time supports, a pedestal under each flag, every
+// on opposite halves of the base axis at a base-to-base distance a
+// 30 s no-boost travel time supports, a pedestal under each flag, every
 // structure a well-formed box inside the map), plus the skybox face size and
 // the baked cell pitch. Loads the actual baked //maps:*_fpsmap products, not
 // an in-test rebuild -- unlike cave_map_test.cc/testbed_map_test.cc there is
@@ -133,14 +133,13 @@ TEST_P(ClassicMapsTest, FlagsAreSouthAndNorth) {
     double const dx_mm = team2->x_mm - team1->x_mm;
     double const dy_mm = team2->y_mm - team1->y_mm;
     double const dist_mm = std::hypot(dx_mm, dy_mm);
-    // csvs/unbound - gametypes.csv "maps: are always symmetrical, approximate
-    // dimensions by traveltime base2base: 30[s] (no-boost)": real 400-2100 m
-    // covers every measured map (Katabatic 1060 m, Riverdance 1000 m, DC
+    // Maps are symmetrical, with approximate dimensions by base-to-base travel time (30 s,
+    // no-boost): real 400-2100 m covers every measured map (Katabatic 1060 m, Riverdance 1000 m, DC
     // 600 m, Raindance 850 m) and every stub's band-fraction placement.
     EXPECT_GE(dist_mm, 400.0 * 1000.0);
     EXPECT_LE(dist_mm, 2100.0 * 1000.0);
 
-    // PLAN-improve-maps-again: every two-base map is baked with team 1 south
+    // Every two-base map is baked with team 1 south
     // (-y) and team 2 north (+y), so the north-up minimap and the map screen
     // agree on every map.
     EXPECT_LT(team1->y_mm, 0.0) << "expected team 1 south of the map centre";
@@ -199,7 +198,7 @@ TEST_P(ClassicMapsTest, EveryStructureIsWellFormedAndInsideTheMap) {
 }
 
 TEST_P(ClassicMapsTest, SpawnZonesSitBehindTheirFlag) {
-    // PLAN-improve-maps-again's spawn_boxes contract: every vertex of a
+    // The spawn_boxes contract: every vertex of a
     // team's zone is at least SPAWN_BOX_MIN_BEHIND_M (50 m) south of its own
     // flag (team 1) or north of it (team 2), and within SPAWN_BOX_ACROSS_
     // FRACTION * L (0.25 L, +1 mm slack) of the flag's cross-axis position.
@@ -217,11 +216,10 @@ TEST_P(ClassicMapsTest, SpawnZonesSitBehindTheirFlag) {
     double const dist_mm = std::hypot(team2->x_mm - team1->x_mm, team2->y_mm - team1->y_mm);
     double const across_mm = 0.25 * dist_mm + 1.0;
     constexpr double k_min_behind_mm = 50000.0;
-    // PLAN-flag moved dangerous_crossing_t2's flag stands off the pad boxes (this contract's
-    // original zero-to-a-few-millimetre margin was tuned against those) into the tunnels at each
-    // base building's own centre, without moving the spawn zones (the plan keeps them as
-    // authored) -- a few metres of slack keeps the contract's real intent (roughly behind, roughly
-    // aligned) while tolerating that small, deliberate shift; still tight enough to catch a real
+    // dangerous_crossing_t2's flag stands sit in the tunnels at each base building's own centre,
+    // off the pad boxes, while the spawn zones stay as authored -- a few metres of slack keeps
+    // the contract's real intent (roughly behind, roughly aligned) while tolerating that small,
+    // deliberate offset; still tight enough to catch a real
     // regression on any map.
     constexpr double k_margin_slack_mm = 2000.0;
 
@@ -249,9 +247,8 @@ TEST_P(ClassicMapsTest, LayerZeroIsStyled) {
 TEST_P(ClassicMapsTest, HasTheExpectedCellPitchAndAReasonableExtent) {
     GameMap const map = loadMap(mapPath(GetParam()));
     // The T2/T1 routes' 8 m native grid and the T:A route's 4 m native grid
-    // both ship at --upsample 2 (2026-09-04 fix: the T:A maps were baked
-    // without it, giving an unsmoothed, faceted terrain next to the T2/T1
-    // maps' Catmull-Rom-smoothed one) -- so a "_ta" map's final cell pitch is
+    // both ship at --upsample 2 (Catmull-Rom-smoothed terrain) -- so a "_ta" map's final cell pitch
+    // is
     // 2.0 m and every other classic map's is 4.0 m.
     std::string const& name = GetParam();
     bool const is_ta = name.size() >= 3 && name.compare(name.size() - 3, 3, "_ta") == 0;
@@ -268,16 +265,16 @@ TEST_P(ClassicMapsTest, HasMoreStructuresThanJustThePedestals) {
     // The four real Tribes 2 missions keep base-block interiors beyond the
     // two flag pedestals (towers, pads, buildings); the T1 maps reuse their
     // T2 twin's own interiors; the T:A stub-mission maps get a fallback
-    // building per base (PLAN-improve-maps-again step 7's "PLACEMENT.md
+    // building per base (the "PLACEMENT.md
     // missing or empty" rule) plus, on arx_novena_ta, the aqueduct arc.
     GameMap const map = loadMap(mapPath(GetParam()));
     EXPECT_GT(map.structures.size(), 2u);
 }
 
 TEST_P(ClassicMapsTest, ArxNovenaHasAtLeastOneAqueductArcAsAPointSymmetricPair) {
-    // PLAN-improve-maps-again fix round 1: arx_novena_ta's PLACEMENT.md gives two 180-degree
-    // partner aqueducts (a1/a2), not one -- "exactly one arc" loosened to "at least one arc, each
-    // with a point-symmetric partner" (opposite centre, yaw rotated by pi, matching radius/length).
+    // arx_novena_ta's PLACEMENT.md gives two 180-degree partner aqueducts (a1/a2): at least one
+    // arc, each with a point-symmetric partner (opposite centre, yaw rotated by pi, matching
+    // radius/length).
     GameMap const map = loadMap(mapPath(GetParam()));
     std::vector<StructurePrimitive const*> arcs;
     for (StructurePrimitive const& structure : map.structures) {
@@ -310,11 +307,11 @@ TEST_P(ClassicMapsTest, ArxNovenaHasAtLeastOneAqueductArcAsAPointSymmetricPair) 
     }
 }
 
-// "dangerous_crossing_t2 bases are built wrong" (developer 2026-09-13): each base is the
+// dangerous_crossing_t2's bases: each base is the
 // original 16m x 16m x 24m block volume, tunnelled 5m x 5m through it 2m below the top, running
 // SIDE TO SIDE along the block's own local y -- modelled as four boxes (a bottom slab, a ceiling
 // cap, and two walls flanking the opening), with the flag stand on the tunnel floor. Checks
-// relations only (never the block's own pinned position/extents, which the developer retunes by
+// relations only (never the block's own pinned position/extents, which are retuned by
 // hand): the opening exists, the stand sits above the slab and below the cap, inside the block's
 // own footprint, and the opening's own walls run along local y rather than local x.
 TEST(DangerousCrossingT2BasesTest, EachBaseIsFourBoxesWithASideToSideOpeningAndTheFlagOnItsFloor) {
@@ -392,11 +389,10 @@ TEST(DangerousCrossingT2BasesTest, EachBaseIsFourBoxesWithASideToSideOpeningAndT
                                          << ": the two flanking walls should sit on opposite "
                                             "sides";
 
-        // 2026-09-13 fix (ad23133, "dangerous_crossing_t2 red base malformed"): each wall box
-        // is `ground_relative`, independently sampling terrain height at its OWN (x, y) --
-        // team 1's steeper local slope had left its two walls ~0.95 m below and ~2.35 m above
-        // the base/roof's own frame (team 2's own equivalent slope error is ~50-60 mm,
-        // "invisible" per the fix's own commit message). The tolerance below sits comfortably
+        // Each wall box is `ground_relative`, independently sampling terrain height at its OWN
+        // (x, y) -- team 1's steeper local slope can leave its two walls ~0.95 m below and
+        // ~2.35 m above the base/roof's own frame if that is mishandled (team 2's own equivalent
+        // slope error is ~50-60 mm, invisible). The tolerance below sits comfortably
         // above that known, accepted per-map terrain noise yet far below the ~1-2 m the actual
         // defect produced, so it holds both teams to the same relation without pinning either
         // wall's own baked number: level with each other, and reaching the full tunnel height

@@ -10,7 +10,7 @@
 
 namespace unbound::app {
 
-/// \brief The label under the time-scale label (PLAN-replay-recording): "SAVED <status.last_saved>"
+/// \brief The label under the time-scale label: "SAVED <status.last_saved>"
 ///   when `show_saved`; otherwise "REC low" / "REC high" while `status.recording` is set;
 ///   otherwise "". Pure.
 [[nodiscard]] inline std::string replayLabel(replay::Status const& status, bool show_saved) {
@@ -19,7 +19,7 @@ namespace unbound::app {
     return {};
 }
 
-/// \brief The replay playback label (PLAN-replay-playback, PLAN-live-spooling).
+/// \brief The replay playback label.
 /// \detail "" when `!view.active`. A file replay (`!view.live`): "REPLAY <position> / <end>
 ///   <percent> %" with position and end as "m:ss" of (position_ns - start_ns) and
 ///   (end_ns - start_ns). A live buffer at live (`view.live && view.at_live`): "LIVE" alone (no

@@ -11,7 +11,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 
-// The grappling hook's own cast (PLAN-arm-alternatives, extended by PLAN-grapple-physics with a
+// The grappling hook's own cast (with a
 // hit kind and flag targets): a pure function of state + map solids, with no physics effect of
 // its own -- the pull itself lives in grapple_step.hpp. Lives in `:sim` (like deployable_step.hpp)
 // since it calls the swept collision kernel (surface_contact.hpp/collision.hpp).
@@ -39,13 +39,13 @@ struct GrappleHit {
 ///   capsule from `flag.position` to `flag.position + (0,0,k_flag_pole_height_mm)` of radius
 ///   `Grapple::flag_hit_radius`; `k_home`/`k_carried` flags are never hit) and, via `map`, terrain
 ///   and region walls
-///   (`world/jet_clearance.hpp`'s `clearanceAlong`, PLAN-grapple-rope).
+///.
 /// \pre `dir` is a unit vector; `range_mm > 0`.
 /// \detail Let `d_solid` be the nearest attach candidate's own distance along `dir` (solids beat
 ///   agents beat flags on an exact tie, lower index first within each; infinite if none) and
 ///   `d_ground` be `clearanceAlong(map, origin, dir, range_mm, Grapple::ground_step, 0)`'s own
-///   distance (infinite if it found nothing). `d_solid <= d_ground`: `outcome = k_attached`, same
-///   `anchor`/`kind`/`target_id` rules as before (a `k_world` anchor is the sweep's contact point
+///   distance (infinite if it found nothing). `d_solid <= d_ground`: `outcome = k_attached`, with
+///   `anchor`/`kind`/`target_id` set as follows (a `k_world` anchor is the sweep's contact point
 ///   rounded to int mm; a `k_agent`/`k_flag` anchor is the body's centre/pole midpoint at cast
 ///   time). Else, `d_ground < range_mm`: `outcome = k_ground`, `anchor = origin + dir * d_ground`
 ///   (rounded int mm), `kind = k_none`. Else: `outcome = k_miss`, `anchor = origin + dir *
@@ -53,6 +53,7 @@ struct GrappleHit {
 ///   holds for it within the march's own sample spacing, so a structure hit always wins its own
 ///   tie against the ground. The sweep against `solids`/agents/flags is split into fixed ~1 m
 ///   segments (nearest first) so its own hit resolution does not degrade with `range_mm`. Pure.
+/// \todo ISSUE 26-09-26-03 State grapple/turret invariants and tidy constants
 [[nodiscard]] GrappleHit grappleCast(Vec3Point<ExactLength> const& origin, Vec3<double> const& dir,
                                      MilliMeterF64 range_mm, GameMap const& map,
                                      std::span<StructurePrimitive const> solids,

@@ -5,9 +5,9 @@
 
 #include "src/unbound/render/entity_vertex.hpp"
 
-// A deterministic surface-nets mesher (PLAN-thruster-housings): the zero set of a signed-distance
-// function sampled on a regular grid, as an `EntityMeshData`. Pure; the mannequin meshes
-// (render/mannequin_mesh.hpp) use it at start-up.
+// A deterministic surface-nets mesher: the zero set of a signed-distance function sampled on a
+// regular grid, as an `EntityMeshData`. Pure; the mannequin meshes (render/mannequin_mesh.hpp) use
+// it at start-up.
 namespace unbound::render3d {
 
 /// \brief The sampling grid: `cells[a]` cells of edge `cell_mm` along axis `a` from `min_mm`;
@@ -34,6 +34,7 @@ struct SurfaceNetsGrid {
 ///   has exactly two triangles where the surface passes through each cell as one sheet (true at a
 ///   cell edge well below the solid's thinnest feature). Deterministic: the same `sdf` and grid
 ///   give the same vertices and indices.
+/// \todo ISSUE 26-10-05-00 Fix joint ball patches and pod bridging
 [[nodiscard]] EntityMeshData buildSurfaceNets(
     std::function<double(std::array<double, 3>)> const& sdf, SurfaceNetsGrid const& grid,
     MeshTone tone);

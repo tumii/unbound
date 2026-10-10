@@ -112,7 +112,7 @@ TEST(ScoreRowsFromTest, SpectatorRowsAreDropped) {
     EXPECT_EQ(rows[0].score, 1);
 }
 
-// PLAN-prenet-identity-and-blast: a non-empty server-owned PlayerScore::name wins over a roster
+// A non-empty server-owned PlayerScore::name wins over a roster
 // entry for the same id (the roster/bot-naming chain is only the fallback for an empty name).
 TEST(ScoreRowsFromTest, ServerNameWinsOverARosterNameForTheSameId) {
     std::vector<PlayerScore> const stats = {
@@ -313,7 +313,7 @@ TEST(EventLogFromTest, CapsAtMaxVisibleLines) {
     EXPECT_EQ(log.size(), k_event_log_max_visible);
 }
 
-// PLAN-event-feed-polish: a kill line's weapon segment (ui::TextSegment::tint == k_weapon)
+// A kill line's weapon segment (ui::TextSegment::tint == k_weapon)
 // resolves to weaponHue(tint_value)'s own r, g, b bytes, not the line's own tone colour.
 TEST(EventLogFromTest, AKillLinesWeaponSegmentResolvesToTheWeaponsColour) {
     MatchEventData event;

@@ -13,8 +13,8 @@
 
 // The 3D path's ImGui-foreground-draw-list HUD overlays: the perspective-anchored
 // nameplate/health bar, the attach-indicator arrow, the corner debug force widget + at-ego ground
-// normal, and the Tab scoreboard. The center crosshair moved to the HUD layout (render/hud.cpp's
-// drawHudLayout, render/hud_layout.hpp's default `line` elements) -- both backends draw it now, not
+// normal, and the Tab scoreboard. The center crosshair belongs to the HUD layout (render/hud.cpp's
+// drawHudLayout, render/hud_layout.hpp's default `line` elements) -- both backends draw it, not
 // just this one. No GPU work -- drawn between ImGui::NewFrame() and ImGui::Render() each frame. All
 // read snapshots, never the sim.
 namespace unbound::render {
@@ -57,10 +57,9 @@ void drawDebugVectors3d(unbound::render3d::Camera3D const& camera, int viewport_
                         unbound::PlayerState const& state, unbound::PlayerDebugInfo const& debug,
                         HudLayout const* layout);
 
-/// \brief Draws a world-anchored flag marker (PLAN-ctf-hud): four box corners around the
-///   projected segment `base_mm`..`top_mm` (half-width `max(12 px, 0.35 x projected height)`) in
-///   `color`, `label` centred above with a 1 px dark halo. Draws nothing when either point
-///   projects `behind`.
+/// \brief Draws a world-anchored flag marker: four box corners around the projected segment
+///   `base_mm`..`top_mm` (half-width `max(12 px, 0.35 x projected height)`) in `color`, `label`
+///   centred above with a 1 px dark halo. Draws nothing when either point projects `behind`.
 void drawFlagMarker3d(unbound::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
                       unbound::render3d::Vec3 const& base_mm, unbound::render3d::Vec3 const& top_mm,
                       SDL_FColor color, char const* label);

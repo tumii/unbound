@@ -26,6 +26,7 @@ Review render, HUD and map code as code (dependency direction, units, determinis
 - The plan (path in your task) and the merge base (normally `main`).
   Start from `git diff <base>...HEAD --stat`, then read the full diff of every changed file, then the surrounding code the diff depends on.
 - `docs/GUIDELINES.md` (the contract you review against), `docs/MAP.md` (module ownership and allowed dependency direction), and the `docs/STATUS.md` section the plan points at, if any.
+- Code carries no history (plan names, dates, hashes, attributions, CSV references) and links open issues as `ISSUE <id>`; a finding that is deferred work is reported as such so the orchestrator files it as an issue file.
 
 # What to check
 

@@ -325,13 +325,12 @@ TEST(OverviewSuitGlyphTest, LightDotScalesWithRadiusPxAboveItsOwnFloor) {
     EXPECT_FALSE(glyph.disc_grown);
 }
 
-// Art round 2 BLOCKER (PLAN-minimap-symbols, orchestrator override of the plan's original "light
-// is never grown" Design): below k_overview_light_dot_min_px's own crossover radius (~6.67 px --
-// k_overview_light_dot_min_px / (k_overview_glyph_extent / 2)), a light dot sized by the naive
-// `k_overview_glyph_extent * radius_px / 2` formula alone would render under 2 px radius, too
-// small to fill solid -- the disc (and so the dot inside it) grows to hold a dot of exactly
-// k_overview_light_dot_min_px instead, the same "grow the disc rather than shrink the glyph"
-// pattern medium/heavy already use for their own legibility floors.
+// Below k_overview_light_dot_min_px's own crossover radius (~6.67 px -- k_overview_light_dot_min_px
+// / (k_overview_glyph_extent / 2)), a light dot sized by the naive `k_overview_glyph_extent *
+// radius_px / 2` formula alone would render under 2 px radius, too small to fill solid -- the disc
+// (and so the dot inside it) grows to hold a dot of exactly k_overview_light_dot_min_px instead,
+// the same "grow the disc rather than shrink the glyph" pattern medium/heavy already use for their
+// own legibility floors.
 
 TEST(OverviewSuitGlyphTest, LightBelowItsOwnFloorGrowsTheDiscToKeepTheDotAtLeastTheMinimum) {
     OverviewSuitGlyph const glyph = overviewSuitGlyph(suit::SuitType::k_light, 2.625f, 0.75f);
@@ -392,9 +391,9 @@ TEST(OverviewSuitGlyphTest, ScaleDoublesThicknessesNotExtents) {
     EXPECT_FLOAT_EQ(at_two.segments[0].from.x, at_one.segments[0].from.x);
 }
 
-// Art round 1 BLOCKER B3/S1: at a radius/scale below the shipped minimap's own floor, medium/heavy
-// bars must still clear their documented screen-space minimums, growing the disc rather than
-// shrinking below them. Light has its own floor to the same effect -- see the
+// At a radius/scale below the shipped minimap's own floor, medium/heavy bars must still clear their
+// documented screen-space minimums, growing the disc rather than shrinking below them. Light has
+// its own floor to the same effect -- see the
 // LightBelowItsOwnFloorGrowsTheDiscToKeepTheDotAtLeastTheMinimum test above.
 
 TEST(OverviewSuitGlyphTest, HeavyAtTheSmallestShippedSizeKeepsBothBarsAtLeastTwoPxThickAndApart) {
@@ -430,10 +429,10 @@ TEST(OverviewGlyphRingPxTest, GrownDiscClampsTheRingToTheMinimum) {
                     k_overview_glyph_min_ring_px);
 }
 
-// Art round 2 BLOCKER: the light suit's own grown-disc case (its dot floored, see
+// The light suit's own grown-disc case (its dot floored, see
 // OverviewSuitGlyphTest.LightBelowItsOwnFloorGrowsTheDiscToKeepTheDotAtLeastTheMinimum) must thin
 // its ring exactly the same way medium/heavy already do, so the ring drawn at the shipped 180 px
-// minimap's readable-em floor does not overdraw the now-larger dot.
+// minimap's readable-em floor does not overdraw the larger dot.
 TEST(OverviewGlyphRingPxTest, LightGrownDiscClampsTheRingToTheMinimum) {
     OverviewSuitGlyph const glyph = overviewSuitGlyph(suit::SuitType::k_light, 3.25f, 1.0f);
     ASSERT_TRUE(glyph.disc_grown);

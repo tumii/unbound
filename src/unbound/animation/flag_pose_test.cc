@@ -21,7 +21,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/arm.hpp"
 
-// animation/flag_pose.hpp's carried-flag geometry (heldFlagPose, PLAN-utility-arm-rig) and the
+// animation/flag_pose.hpp's carried-flag geometry (heldFlagPose) and the
 // patch projection. The standing pose (flagPoseAt) is tested next to its header in
 // physics/flag_standing_pose_test.cc.
 namespace unbound {
@@ -225,7 +225,7 @@ TEST(FlagGripPointTest, IsThePatchPlusTheGripGapDownThePoleFromItsTop) {
     }
 }
 
-// --- projectedPatchFraction (PLAN-weapon-presentation) ---
+// --- projectedPatchFraction ---
 
 // A synthetic patch straight ahead (yaw/pitch 0, aim +x), sized and placed so its four corners
 // project to exactly (+-0.5, +-0.5) in normalized device space: with fov_h_deg = 90 (tan(45) == 1)
@@ -256,7 +256,7 @@ TEST(ProjectedPatchFractionTest, PatchEntirelyBehindTheCameraYieldsZero) {
     EXPECT_DOUBLE_EQ(fraction, 0.0);
 }
 
-// PLAN-utility-arm-rig criterion 10: the carried idle flag (behind the head, patch above the
+// the carried idle flag (behind the head, patch above the
 // hand) covers none of a 90-degree, 16:9 first-person frame at pitches -45..+45 degrees, on
 // every suit.
 TEST(ProjectedPatchFractionTest, TheCarriedIdleFlagIsOutOfTheFirstPersonFrame) {

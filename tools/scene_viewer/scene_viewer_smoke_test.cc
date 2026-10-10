@@ -1,10 +1,8 @@
-// End-to-end smoke test for //tools/scene_viewer:scene_viewer (PLAN-weapon-models.md's
-// Phase A Test contract): the binary is spawned directly (no shell), matching
-// tools/shaders:embed_test's pattern. This sandbox has no GPU/display, so the
-// binary's own documented "no device" exit code (3) is expected here and the
-// test skips rather than fails -- see the binary's documented exit-code
-// contract (0 success, 2 bad argument, 3 GPU/window failure) in
-// PLAN-weapon-models.md's Phase A design section.
+// End-to-end smoke test for //tools/scene_viewer:scene_viewer: the binary is spawned directly (no
+// shell), matching tools/shaders:embed_test's pattern. This sandbox has no GPU/display, so the
+// binary's own documented "no device" exit code (3) is expected here and the test skips rather than
+// fails -- see the binary's documented exit-code contract (0 success, 2 bad argument, 3 GPU/window
+// failure).
 
 #include <fcntl.h>
 #include <spawn.h>
@@ -52,7 +50,7 @@ std::string sceneViewerBinaryPath() {
 // //maps:testbed_fpsmap's runfile path -- a `.fpsmap` file rather than a bare map name, since
 // scene_viewer's own runtime-path resolution (resolveRuntimePath) is not guaranteed to find
 // `maps/testbed.fpsmap` relative to whatever cwd this test spawns the child with; `--map` accepts
-// either form (see PLAN-scene-viewer-hud-menus's test contract).
+// either form.
 std::string testbedMapPath() {
     if (runfiles() == nullptr) return {};
     std::string const path = runfiles()->Rlocation("unbound/maps/testbed.fpsmap");
@@ -62,7 +60,7 @@ std::string testbedMapPath() {
     return path;
 }
 
-// PLAN-minimap-again's own smoke scenario: a real classic map with authored flag stands
+// Smoke scenario: a real classic map with authored flag stands
 // (//maps:dangerous_crossing_t2_fpsmap), and a real hilly map with structures
 // (//maps:rolling_hills_fpsmap) -- both real .fpsmap runfiles, same resolution rule as
 // testbedMapPath() above.
@@ -132,9 +130,9 @@ int runSceneViewer(std::vector<std::string> const& args,
 }
 
 // Same as runSceneViewer, but redirects the child's stdout to a temp file and returns its
-// contents through `captured_stdout` -- PLAN-hud-crosshair-file's smoke scenario asserts on the
-// `[crosshair] ...` log lines scene_viewer.cpp prints, which the plain posix_spawn above (no file
-// actions, inherits this test binary's own stdout) cannot observe.
+// contents through `captured_stdout` -- the crosshair smoke scenarios assert on the `[crosshair]
+// ...` log lines scene_viewer.cpp prints, which the plain posix_spawn above (no file actions,
+// inherits this test binary's own stdout) cannot observe.
 int runSceneViewerCapturingStdout(std::vector<std::string> const& args,
                                   std::string* captured_stdout,
                                   std::vector<std::string> const& extra_env = {}) {
@@ -223,9 +221,8 @@ TEST(SceneViewerSmokeTest, WritesANonEmptyScreenshotAtTheScriptedTick) {
         << shot << " does not start with the PNG signature";
 }
 
-// Acceptance criteria A: "two runs of the same script produce byte-identical
-// PNGs" -- the determinism the fixed `--at` times and tick stepping (no wall
-// clock in the scene) are supposed to buy. Same GPU-less skip as above.
+// Two runs of the same script produce byte-identical PNGs -- the determinism the fixed `--at` times
+// and tick stepping (no wall clock in the scene) are supposed to buy. Same GPU-less skip as above.
 TEST(SceneViewerSmokeTest, TwoRunsOfTheSameScriptAreByteIdentical) {
     std::string const out_a = testing::TempDir() + "/scene_viewer_smoke_a";
     std::string const out_b = testing::TempDir() + "/scene_viewer_smoke_b";
@@ -259,8 +256,8 @@ TEST(SceneViewerSmokeTest, UnknownCameraExitsWithArgumentError) {
     EXPECT_EQ(runSceneViewer({"--out", out_dir, "--camera", "sideways"}), 2);
 }
 
-// PLAN-scene-viewer-hud-menus: an unknown --menu value is a parse error, caught before SDL init
-// (like --camera above) -- no GPU/window needed, must not be skipped.
+// An unknown --menu value is a parse error, caught before SDL init (like --camera above) -- no
+// GPU/window needed, must not be skipped.
 TEST(SceneViewerSmokeTest, UnknownMenuExitsWithArgumentError) {
     std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_menu_bogus";
     EXPECT_EQ(runSceneViewer({"--out", out_dir, "--menu", "bogus", "--at", "0"}), 2);
@@ -274,9 +271,9 @@ TEST(SceneViewerSmokeTest, NonexistentHudFileExitsWithArgumentError) {
     EXPECT_EQ(runSceneViewer({"--out", out_dir, "--hud", missing_hud, "--at", "0"}), 2);
 }
 
-// The acceptance criteria's own map-select scenario, on the real testbed map: bird's-eye camera,
-// spawn zones, the funnel panel, the join prompt and the disabled spawn button, over the default
-// HUD layout. Needs a GPU/display like the other screenshot tests above.
+// The map-select scenario, on the real testbed map: bird's-eye camera, spawn zones, the funnel
+// panel, the join prompt and the disabled spawn button, over the default HUD layout. Needs a
+// GPU/display like the other screenshot tests above.
 TEST(SceneViewerSmokeTest, HudDefaultAndMapSelectOnTestbedWritesAScreenshot) {
     std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_map_select";
     std::filesystem::remove_all(out_dir);
@@ -302,8 +299,7 @@ TEST(SceneViewerSmokeTest, HudDefaultAndMapSelectOnTestbedWritesAScreenshot) {
         << shot << " does not start with the PNG signature";
 }
 
-// PLAN-ego-view-polish: the scene viewer renders the right-shoulder third-person port on the
-// testbed map without error (the art critic judges the picture).
+// The scene viewer renders the right-shoulder third-person port on the testbed map without error.
 TEST(SceneViewerSmokeTest, ThirdPersonPortThreeOnTestbedWritesAScreenshot) {
     std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_third_port";
     std::filesystem::remove_all(out_dir);
@@ -322,8 +318,8 @@ TEST(SceneViewerSmokeTest, ThirdPersonPortThreeOnTestbedWritesAScreenshot) {
     EXPECT_GT(std::filesystem::file_size(shot), 0u);
 }
 
-// PLAN-add-glow: a jetting ego renders headless at glow 0 and at the maximum 200, each writing a
-// non-empty PNG of the requested size (pixel values are not compared).
+// A jetting ego renders headless at glow 0 and at the maximum 200, each writing a non-empty PNG of
+// the requested size (pixel values are not compared).
 TEST(SceneViewerSmokeTest, JettingEgoAtGlowZeroAndMaximumWritesScreenshotsOfTheRequestedSize) {
     std::string const map_path = testbedMapPath();
     ASSERT_FALSE(map_path.empty());
@@ -360,15 +356,11 @@ TEST(SceneViewerSmokeTest, ThirdPortWithoutCameraThirdExitsWithArgumentError) {
     EXPECT_EQ(runSceneViewer({"--out", out_dir, "--third-port", "2", "--at", "0"}), 2);
 }
 
-// PLAN-minimap-again's own smoke scenario, first half: the map-select screen over a real classic
-// map with authored flag stands (dangerous_crossing_t2) and --flags seeding a carried/home flag
-// pair on top of the map's own two stands -- exercises the bird's-eye/3D map-select overview's
-// flag pennants and structure footprints together (see overview/overview_structures.hpp,
-// render/minimap_layout.hpp's overviewFlagSymbol) end to end through the same entry point the game
-// uses (--menu map-select). No CLI facility exists yet to seed additional bots of other suits into
-// a scene_viewer scene (tools/scene_viewer/scene_script.hpp has no such option), so this only
-// covers the flags/structures half of the plan's own "two bots of different suits" smoke line --
-// see the tester's report.
+// Smoke scenario, first half: the map-select screen over a real classic map with authored flag
+// stands (dangerous_crossing_t2) and --flags seeding a carried/home flag pair on top of the map's
+// own two stands -- exercises the bird's-eye/3D map-select overview's flag pennants and structure
+// footprints together (see overview/overview_structures.hpp, render/minimap_layout.hpp's
+// overviewFlagSymbol) end to end through the same entry point the game uses (--menu map-select).
 TEST(SceneViewerSmokeTest, MapSelectOnDangerousCrossingT2WithFlagsWritesAScreenshot) {
     std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_map_select_flags";
     std::filesystem::remove_all(out_dir);
@@ -394,10 +386,10 @@ TEST(SceneViewerSmokeTest, MapSelectOnDangerousCrossingT2WithFlagsWritesAScreens
         << shot << " does not start with the PNG signature";
 }
 
-// PLAN-minimap-again's own smoke scenario, second half: the ordinary (non-menu) default HUD over
-// a real hilly map with structures (rolling_hills) -- exercises the HUD minimap element's
-// structure-footprint draw (render/hud.cpp's drawMinimapElement, overview/
-// overview_structures.hpp) through the same entry point the game uses.
+// Smoke scenario, second half: the ordinary (non-menu) default HUD over a real hilly map with
+// structures (rolling_hills) -- exercises the HUD minimap element's structure-footprint draw
+// (render/hud.cpp's drawMinimapElement, overview/overview_structures.hpp) through the same entry
+// point the game uses.
 TEST(SceneViewerSmokeTest, HudDefaultOnRollingHillsWritesAScreenshot) {
     std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_rolling_hills";
     std::filesystem::remove_all(out_dir);
@@ -423,7 +415,7 @@ TEST(SceneViewerSmokeTest, HudDefaultOnRollingHillsWritesAScreenshot) {
         << shot << " does not start with the PNG signature";
 }
 
-// PLAN-deployables: --deployables (the protector + mine scene_viewer.cpp seeds near the agent, per
+// --deployables (the protector + mine scene_viewer.cpp seeds near the agent, per
 // tools/scene_viewer/scenes/deployables.sh) writes a screenshot like any other scripted scene.
 TEST(SceneViewerSmokeTest, DeployablesFlagWritesANonEmptyScreenshot) {
     std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_deployables";
@@ -447,7 +439,7 @@ TEST(SceneViewerSmokeTest, DeployablesFlagWritesANonEmptyScreenshot) {
         << shot << " does not start with the PNG signature";
 }
 
-// PLAN-flag: --flags (the stand + carried-flag scene scene_viewer.cpp seeds, per
+// --flags (the stand + carried-flag scene scene_viewer.cpp seeds, per
 // tools/scene_viewer/scenes/flag_a_stand_third_person.sh) writes a screenshot like any other
 // scripted scene.
 TEST(SceneViewerSmokeTest, FlagsFlagWritesANonEmptyScreenshot) {
@@ -472,10 +464,10 @@ TEST(SceneViewerSmokeTest, FlagsFlagWritesANonEmptyScreenshot) {
         << shot << " does not start with the PNG signature";
 }
 
-// Determinism (acceptance criteria: two runs of a ui_*.sh script are byte-identical), exercised
-// through --hud default --menu config the way ui_b_config_menu.sh does, with UNBOUND_CONFIG_DIR
-// pointed at one fresh, shared, empty directory for both runs so the config menu's own file
-// listing (openConfigMenu reads config_dir) is identical across them.
+// Determinism (two runs of a ui_*.sh script are byte-identical), exercised through --hud default
+// --menu config the way ui_b_config_menu.sh does, with UNBOUND_CONFIG_DIR pointed at one fresh,
+// shared, empty directory for both runs so the config menu's own file listing (openConfigMenu reads
+// config_dir) is identical across them.
 TEST(SceneViewerSmokeTest, HudDefaultAndConfigMenuAreDeterministicAcrossTwoRuns) {
     std::string const out_a = testing::TempDir() + "/scene_viewer_smoke_menu_a";
     std::string const out_b = testing::TempDir() + "/scene_viewer_smoke_menu_b";
@@ -509,10 +501,10 @@ TEST(SceneViewerSmokeTest, HudDefaultAndConfigMenuAreDeterministicAcrossTwoRuns)
     EXPECT_EQ(bytes_a, bytes_b);
 }
 
-// PLAN-hud-crosshair-file's smoke scenario, first half: the default HUD layout's one `crosshair`
-// element resolves the shipped default crosshair set with no reported error, for a body actually
-// holding a weapon (the light suit's default loadout carries a disc launcher in its small slot;
-// `switch:2@0` selects it on tick 0), on the flat test-fixture plane (no `--map` given).
+// Crosshair smoke scenario, first half: the default HUD layout's one `crosshair` element resolves
+// the shipped default crosshair set with no reported error, for a body actually holding a weapon
+// (the light suit's default loadout carries a disc launcher in its small slot; `switch:2@0` selects
+// it on tick 0), on the flat test-fixture plane (no `--map` given).
 TEST(SceneViewerSmokeTest, HudDefaultOnTheFlatMapWithADiscLauncherLogsNoCrosshairError) {
     std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_crosshair_default";
     std::filesystem::remove_all(out_dir);
@@ -534,12 +526,11 @@ TEST(SceneViewerSmokeTest, HudDefaultOnTheFlatMapWithADiscLauncherLogsNoCrosshai
     EXPECT_EQ(captured_stdout.find("[crosshair]"), std::string::npos) << captured_stdout;
 }
 
-// PLAN-hud-crosshair-file's smoke scenario, second half: a `--hud <file>` whose one `crosshair`
-// element names a crosshair file that doesn't exist (unlike "default", which falls back silently
-// to the embedded text) logs `[crosshair] cannot read` and the run still exits 0 -- this is a
-// runtime log about the CROSSHAIR file the layout names, distinct from
-// NonexistentHudFileExitsWithArgumentError above (which is about the `--hud` FILE itself being
-// unreadable, a pre-SDL argument error).
+// Crosshair smoke scenario, second half: a `--hud <file>` whose one `crosshair` element names a
+// crosshair file that doesn't exist (unlike "default", which falls back silently to the embedded
+// text) logs `[crosshair] cannot read` and the run still exits 0 -- this is a runtime log about the
+// CROSSHAIR file the layout names, distinct from NonexistentHudFileExitsWithArgumentError above
+// (which is about the `--hud` FILE itself being unreadable, a pre-SDL argument error).
 TEST(SceneViewerSmokeTest, HudWithAMissingCrosshairFileLogsCannotReadAndStillExitsZero) {
     std::array<std::string, 64> lines = unbound::render::defaultHudLines();
     std::string const k_default_file_token = "file=default";
