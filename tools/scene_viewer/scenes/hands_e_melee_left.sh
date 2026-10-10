@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# ISSUE 26-09-28-19 Human arm and hand pose test/doc nits
 # A medium suit draws its sword (switch:0 at 0 ms; the spawn slot is a gun) and swings it once the
 # 150 ms switch is over (fire@300), seen from the top. The blade starts at the left hand, which
 # carries it through the 250 ms arc from the left end toward the right end; its tip reaches exactly

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# ISSUE 26-09-08-02 Scene viewer: multi-box staging, floor size, box artifact
 # The wall lock: each suit stands beside a 2 m box (`--box` ahead along +x, `--box-yaw 90`, its near
 # face about 200 mm beyond the suit's capsule), looks along the face (+y, the face on the right),
 # taps forward for 60 ms, holds ski and attach from 0 ms, jets up off the floor (light 150 ms,
@@ -16,7 +17,7 @@
 #   the shin pods in frame), open_side (`--camera back --distance 4500`: from the open floor
 #   looking at the wall, the whole suit and the board in frame), front and side (fixed orbit
 #   cameras). The front, side and open_side cameras pose the pods on a torso turned to the fixed
-#   camera heading, not the body's (ISSUES body-motion (f)): their flames are NOT evidence for the
+#   camera heading, not the body's: their flames are NOT evidence for the
 #   steadying jets; judge the jets on third and third_wide only.
 #   Correct: the body hangs slightly (about 7 degrees) out from the wall and stays over its hit
 #   capsule; the feet roll much further onto a lens board rolled 45 degrees with its sole against

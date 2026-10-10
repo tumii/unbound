@@ -43,6 +43,7 @@ TEST(PackFollowingInnerMainsTest, SeatsThePackOnTheInnerMainsAndKeepsEveryOtherF
 
 // --- searchThrusterLayout, light ---
 
+// ISSUE 26-10-05-07 Thruster orbs, layout search and arm-ready nits
 class LightSearchTest : public ::testing::Test {
    protected:
     static void SetUpTestSuite() { result = searchThrusterLayout(suit::SuitType::k_light); }

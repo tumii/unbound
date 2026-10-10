@@ -4,6 +4,7 @@ load("@rules_python//python:defs.bzl", "py_test")
 # Pure stdlib, like maps/*_source/gen_*.py; no bazel data dep on real Tribes 2
 # files (those are fetched into the gitignored maps/classic_import/, see
 # README.md, and never enter the Bazel graph).
+# ISSUE 26-09-04-03 Pillow cases in ter_to_source_test.py skip under Bazel py_test
 py_test(
     name = "ter_to_source_test",
     srcs = [

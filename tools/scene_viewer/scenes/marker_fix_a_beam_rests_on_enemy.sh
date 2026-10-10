@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# ISSUE 26-10-01-19 Marker/turret test and script nits
 # The ego (team 1) places a marker (throw@100) with a standing enemy (team 2) at x=6000, y=2000 on
 # the 16 m flat floor, seen from the side. Frames: 90 (before the placement), 300, 1500, 2500, 2510,
 # 2600. Correct: from 1500 on the beam runs from the emitter ball to the enemy, and its end is

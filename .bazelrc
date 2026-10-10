@@ -17,6 +17,7 @@ build:linux --copt=-ffp-contract=off
 # It detects the best available clang (preferring clang-21, then falling
 # back to any older clang, then the system default) and writes the choice
 # to .bazelrc.local, which is try-import'd below and overrides this line.
+# ISSUE 26-09-03-07 Hermetic toolchain and first-build network dependency
 build:linux --repo_env=CC=/usr/lib/llvm21/bin/clang-21
 build:linux --disk_cache=~/.cache/bazel/disk_cache
 

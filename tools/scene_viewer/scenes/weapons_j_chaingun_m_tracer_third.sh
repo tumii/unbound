@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# ISSUE 26-09-16-07 Weapon scene scripts: re-aim, retime and add shots
 # Companion to weapons_i_chaingun_m_tracer_side.sh -- same sustained chaingun M burst, third-person
 # (over-the-shoulder) camera instead of the fixed side orbit, so the cone tracer's own look is
 # checked from the angle the real game actually plays from. Wrong: dots/beads instead of a solid

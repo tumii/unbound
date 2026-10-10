@@ -2,7 +2,7 @@
 # Chaingun L rounds alternate between the ring top of the left and of the right barrel cluster, and
 # the box does not move between shots. Seen from above (--camera top) so both clusters and the
 # rounds' paths are in frame. Timing: the heavy spawns already holding chaingun L (switch:4@0 is a
-# no-op, see ISSUES "Modelling-firing-positions leftovers" (c)), fire_hold starts at 100 ms and the
+# no-op), fire_hold starts at 100 ms and the
 # first round leaves on the 110 ms tick; chaingun L's fire cooldown is 40 ms, so rounds leave at 110
 # + 40 k ms: 310 ms (spawn count 5, the suit's right cluster) and 350 ms (count 6, left cluster) are
 # two consecutive shots, and 390 ms (count 7, right) follows. Frames every 10 ms from 300 to 360 ms.

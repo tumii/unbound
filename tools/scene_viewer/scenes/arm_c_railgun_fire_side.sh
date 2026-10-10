@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# ISSUE 26-09-19-09 Projectile, tracer and rail-beam doc/test nits
 # The arm-slot railgun's right-shoulder mount and its fire streak, from a fixed side orbit (--camera
 # side/--distance, not the mouselook third-person camera) wide enough to frame both the suit and a
 # 40m box the slug flies toward, so the trail's own length/fade actually reads (the box itself is

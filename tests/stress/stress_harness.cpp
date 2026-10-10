@@ -143,6 +143,7 @@ int main(int argc, char** argv) {
     std::vector<unbound::StressClient> clients;
     clients.reserve(args.num_clients);
 
+    // ISSUE 26-09-26-05 Hand-written suit lists should read suit::k_suits
     unbound::suit::SuitType const suits[] = {unbound::suit::SuitType::k_light,
                                              unbound::suit::SuitType::k_medium,
                                              unbound::suit::SuitType::k_heavy};

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# ISSUE 26-09-16-07 Weapon scene scripts: re-aim, retime and add shots
 # The shuriken L round in flight, from a fixed side profile (--camera side, not the top-down the
 # disc's own weapons_d_disc_l_flight.sh used) -- unlike the disc, what matters here is the STRAIGHT,
 # level trajectory (no gravity drop, no bounce), which a side view shows directly (the flat

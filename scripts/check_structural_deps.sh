@@ -21,6 +21,7 @@ fail() {
     exit 1
 }
 
+# ISSUE 26-09-03-10 Harden structural-deps check and dependency graph rendering
 # 1. render3d/render_api are not packages -- every label lives in //src/unbound/render.
 out=$(bazel query 'kind(rule, //src/unbound/render3d/... + //src/unbound/render_api/...)' 2>/dev/null || true)
 if [ -n "$out" ]; then

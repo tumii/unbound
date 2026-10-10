@@ -118,8 +118,7 @@ def main():
     # (currently 6000mm, the mortar's blast radius -- the largest of the three
     # explosive kinds in physics/projectile.hpp): a zone whose radius is at or
     # below that clearance leaves selectSpawn's search zero room to relocate a
-    # duelist away from a camping enemy (see docs/ISSUES.md's spawn/despawn
-    # loop), so a zone should clear it with real margin wherever the map's own geometry allows.
+    # duelist away from a camping enemy, so a zone should clear it with real margin wherever the map's own geometry allows.
     #
     # That geometry is NOT symmetric, so neither is the sizing. The walkable
     # disk is RIM_INNER (17 cells = 34000mm) radius; side_wall_x = 15000mm

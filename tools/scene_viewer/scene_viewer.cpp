@@ -69,6 +69,7 @@ using unbound::tools::SceneCamera;
 using unbound::tools::SceneMenu;
 using unbound::tools::SceneScript;
 
+// ISSUE 26-09-03-13 Scene viewer: debug panel, depth line, config reads, trace
 constexpr std::int64_t k_tick_ms = unbound::k_physics_tick_ns / 1'000'000;
 // The HUD's fps/ping readout has no measured frame time or network round
 // trip in a scripted run -- these are an engineering choice (readable,
@@ -78,7 +79,7 @@ constexpr double k_scripted_ping_ms = 25.0;
 
 // The map to render: the flat test-fixture plane (a single solid floor at
 // z = 0, no slab or shaft, so ground shots and the default spawn point never
-// land in a pit -- see ISSUES.md "scene_viewer usability batch" (n)), a real
+// land in a pit), a real
 // shipped map resolved the way the game resolves `config.map_path`, or --
 // when `--map` names a ".fpsmap" file directly -- that exact path, loaded
 // as-is (no maps/ prefix, no resolveRuntimePath): a scratch bake outside
@@ -99,6 +100,7 @@ constexpr double k_scripted_ping_ms = 25.0;
 
 // The map's own flag-stand objectives, mirroring app/main.cpp's own flagStandObjectives -- static
 // map data, resolved once at load.
+// ISSUE 26-09-13-08 Single-source helpers duplicated between main.cpp and scene_viewer
 [[nodiscard]] std::vector<unbound::MapObjective> flagStandObjectives(unbound::GameMap const& map) {
     std::vector<unbound::MapObjective> stands;
     for (unbound::MapObjective const& objective : map.objectives) {
@@ -261,8 +263,7 @@ struct HudLayoutResolution {
 // `camera_position_pitch` instead of following it, since
 // FrameScene::look_heading_yaw/look_view_pitch alone would otherwise drive
 // the camera position AND the held-item aim direction together, so every
-// fixed yaw produced the same camera-relative framing (see ISSUES.md
-// "scene_viewer: what the first pictures showed" (h)). `camera_yaw` values
+// fixed yaw produced the same camera-relative framing. `camera_yaw` values
 // are chosen relative to `fixed_yaw`'s 0, and name the CAMERA's own look direction, not the
 // side it stands on: `updateThirdPersonCamera` places the camera at `pivot - heading *
 // distance` and points it along `heading` (built from `camera_yaw`) -- the camera always
@@ -274,7 +275,7 @@ struct HudLayoutResolution {
 // close to -pi/2 -- the third-person arm is otherwise horizontal-only (view_cameras.hpp), so a
 // merely steep LOOK pitch at the ordinary camera height still clips into any tall geometry between
 // the ordinary camera position and straight up; lifting the arm itself gives a genuine overhead
-// vantage instead (see ISSUES.md (i)/(l)'s "known limit (b)" and its round-1 follow-up). first/
+// vantage instead. first/
 // third instead read the yaw/pitch the script's own `look` actions resolved to, tick by tick --
 // "the app's own cameras" -- and never set `camera_yaw`/ `camera_position_pitch` (nullopt keeps the
 // camera following that same scripted look, exactly like the real game).
@@ -605,8 +606,7 @@ int main(int argc, char** argv) {
     // `.png` through GpuContext's offscreen screenshot path), and asking SDL
     // to show one hangs forever under XWayland with the hermetic x11-only
     // SDL build -- X11_ShowWindow blocks in xcb_wait_for_event for a
-    // MapNotify the compositor never sends for this window. See ISSUES.md
-    // "scene_viewer hangs in SDL_CreateWindow on the developer's box".
+    // MapNotify the compositor never sends for this window.
     SDL_Window* window =
         SDL_CreateWindow("scene_viewer", script.width, script.height, SDL_WINDOW_HIDDEN);
     if (window == nullptr) {

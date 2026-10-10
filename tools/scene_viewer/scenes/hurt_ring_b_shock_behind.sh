@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# ISSUE 26-09-13-10 Scene pictures missing for beam, tether, shock, disc, aim frame
 # Agent 2 stands behind the ego (world -x) and throws a shock grenade that lands a direct hit plus
 # its own splash on the ego at 760ms, overcharging it. 770ms: a bright YELLOW (not red) arc at the
 # BOTTOM of the ring. 900ms: the same yellow arc, clearly fainter. 1200ms: no ring at all -- the

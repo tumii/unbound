@@ -25,6 +25,9 @@ namespace unbound::tools {
 /// \detail `k_front`/`k_side`/`k_back`/`k_top` orbit the agent at a script-fixed yaw/pitch and the
 ///   CLI's `--distance` (ignoring any scripted `look` actions); `k_first`/`k_third` are the game's
 ///   own mouselook cameras, driven by the scripted `look` actions instead.
+/// \todo ISSUE 26-09-03-14 Scene viewer: real side, back and profile cameras
+/// \todo ISSUE 26-09-03-15 Scene viewer: top camera, distance clamp, camera offset
+/// \todo ISSUE 26-09-03-16 scene_viewer heavy first-person switch shows no held box
 enum class SceneCamera { k_front, k_side, k_back, k_top, k_first, k_third };
 
 /// \brief Which of the game's screens `--menu` puts on top of the scene.
@@ -152,6 +155,7 @@ struct SceneScript {
     /// Screenshot times (render-loop ms since tick 0), ascending, deduplicated by `parseSceneArgs`.
     /// `0` names the state after tick 0 -- the sim's first tick, stepped like every other -- not
     /// the untouched spawn pose (see `inputForTick`).
+    /// \todo ISSUE 26-09-19-12 Scene viewer: render every tick, reject off-tick times
     std::vector<std::int64_t> shots_ms;
     std::vector<SceneAction> actions;
 
@@ -218,6 +222,7 @@ struct SceneScript {
     std::string hud_source;
     /// `--menu config|loadout|map-select|connecting`: which screen (if any) draws on top of the
     /// scene this run. See `SceneMenu`.
+    /// \todo ISSUE 26-09-15-12 Scene viewer: scoreboard, connect, advanced menu, death states
     SceneMenu menu = SceneMenu::k_none;
     /// `--menu-focus melee|weapon_1|weapon_2|weapon_3|weapon_4|arm`: with `--menu loadout`, the
     /// loadout screen's own `LoadoutScreen::focused_slot` -- which weapon card the right column
@@ -239,6 +244,8 @@ struct SceneScript {
     /// `--weapons` did or didn't set in the arm slot (e.g. `--arm-item weapon` with no
     /// railgun/pistol/... token in the sixth `--weapons` slot repairs to the railgun). Defaults to
     /// `ArmItem::k_grenade`, the loadout's own default arm.
+    /// \todo ISSUE 26-09-03-18 Scene viewer: thrown flag is re-grabbed on landing
+    /// \todo ISSUE 26-09-07-16 Scene pictures: railgun back stack, protector arm, thruster
     ArmItem arm_item = ArmItem::k_grenade;
     /// `--grenade <chassis>:<payload>`, read through `armThrowFromNames`: replaces the EGO's
     /// loadout's own arm throwable (its `--loadout`'s default or saved value) after
@@ -247,9 +254,11 @@ struct SceneScript {
     /// kinetic/shock-payload smoke scene needs the EGO itself to throw a specific chassis/payload
     /// rather than accept `defaultLoadout`'s always-{bouncy, explosive}. `nullopt` (the default)
     /// leaves the loadout's own throwable untouched.
+    /// \todo ISSUE 26-09-16-09 Scene grammar: yaw, tokens, dash, aim, marker arm
     std::optional<weapon::WeaponType> grenade;
     /// `--deployables`: scene_viewer.cpp seeds a protector and a mine near the agent (off by
     /// default -- most scenes have no use for either).
+    /// \todo ISSUE 26-09-07-17 Deployable scenes: camera range and cosmetic fixtures
     bool deployables = false;
     /// `--flags`: scene_viewer.cpp seeds a team-2 home flag on a stand 4m ahead of the spawn and
     /// makes the agent (forced to `ego_team`) carry a second team-2 flag (`arm_item = k_flag`; a
@@ -294,6 +303,7 @@ struct SceneScript {
     /// (the agent's default +x facing, view_yaw 0, unless a scripted `look` action turns it), this
     /// many mm out, resting on the ground -- an aim target for e.g. the grapple's own scenes.
     /// `nullopt` (the default) seeds nothing.
+    /// \todo ISSUE 26-09-08-02 Scene viewer: multi-box staging, floor size, box artifact
     std::optional<double> box_ahead_mm;
     /// `--box-yaw <deg>`: yaws the `--box` structure this many degrees about its own centre (no
     /// effect without `--box`) -- lets a scene put a non-axis-aligned box in front of the camera to
@@ -315,6 +325,7 @@ struct SceneScript {
     /// `--trace <path>|-`: `""` (the default) writes no trace; `"-"` writes it to stdout; anything
     /// else is a filesystem path (parent directories created by the writer, never here). See
     /// `scene_runner.hpp`'s `appendTrace` for the format.
+    /// \todo ISSUE 26-09-03-13 Scene viewer: debug panel, depth line, config reads, trace
     std::string trace_path;
     /// `--until <ms>`: the last simulated tick's time when no `--at` is given. See
     /// `scene_runner.hpp`'s `lastSceneTick` for how it combines with `shots_ms`/ `actions`.
@@ -326,6 +337,7 @@ struct SceneScript {
     /// `--predict <i>`: every frame draws `agents[i]`'s trajectory tube predicted from its scripted
     ///   controls at the current tick (`sceneInputsForTick`), i.e. "if these keys stay held from
     ///   now". `nullopt` (the default) draws no path tube.
+    /// \todo ISSUE 26-09-16-08 Scene runner ignores or mis-latches per-agent settings
     std::optional<int> predict_agent;
     /// `--laser`: the ego holds its wrist laser for the whole run (`sceneInputsForTick`), so after
     ///   the 100 ms warm-up the beam is drawn, the left arm points, and the lasered agent's tube

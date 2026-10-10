@@ -24,7 +24,7 @@ point it at a real fetched equirect JPG (see README.md's Skybox section).
 --upsample <factor> (default 1, today's behaviour) bakes a smoother terrain
 mesh by Catmull-Rom-resampling the source 256x256/8 m grid to a
 (256-1)*factor+1/(8/factor m) grid before cropping -- see upsample_grid's
-docstring, and docs/ISSUES.md "Tribes 2 terrain is faceted".
+docstring.
 
 Usage:
     python3 maps/tools/ter_to_source.py --mis Katabatic.mis --ter Katabatic.ter \\
@@ -73,16 +73,14 @@ BRIDGE_HALF_MM = [30000.0, 6000.0, 750.0]
 FLAG_SELF_CHECK_TOLERANCE_M = 2.0
 SKYBOX_FACE_SIZE = 512
 
-# Height decode for the --heightmap-png route (ISSUES "Tribes 2 terrain is
-# faceted"): the pack's green channel alone, at an UNMEASURED
+# Height decode for the --heightmap-png route: the pack's green channel alone, at an UNMEASURED
 # metres-per-unit scale -- the pack normalises height per map, and there is
 # no .mis/.ter for this route to read a true scale from (see
 # read_heightmap_png's docstring). Chosen to give a plausible Tribes 2
 # elevation range -- a seed, not a measurement.
 HEIGHTMAP_PNG_METRES_PER_UNIT = (20.0 * 256.0 / 255.0 + 1.0) / TER_HEIGHT_UNITS_PER_METER
 
-# --heightmap-png route (a .mis-less heightmap-only pack; ISSUES "Classic-maps
-# engine-half leftovers" (d)): a stand-in for the real mission's own SW-corner
+# --heightmap-png route (a .mis-less heightmap-only pack): a stand-in for the real mission's own SW-corner
 # origin and MissionArea, since neither exists for this input. The origin
 # matches the T2 convention this same map's true TerrainBlock.position would
 # most likely have used (Katabatic's own, is "typically -1024 -1024 0"); the mission area is the full grid's own
@@ -554,8 +552,7 @@ def parse_mis(text):
                    area_m=area_m, flags=flags, interiors=interiors)
 
 
-# --- Upsample (bake-time smooth heightfield refinement, docs/ISSUES.md
-# "Tribes 2 terrain is faceted": real smoothness through upscaling rather
+# --- Upsample (bake-time smooth heightfield refinement: real smoothness through upscaling rather
 # than smooth vertex normals) -----------------
 
 
@@ -1041,6 +1038,7 @@ def _self_check_flags(mission, grid, origin_m, cell_m=CELL_M,
     return True
 
 
+# ISSUE 26-09-04-04 ter_to_source.py: PNG16 input and upsample test
 def main(argv=None):
     """CLI. Exit 0 on success, 2 on any usage/validation/self-check error
     (message on stderr). Route selection: exactly one of --mis+--ter,

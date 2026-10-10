@@ -36,6 +36,7 @@ python3 tools/gen_compile_commands.py >/dev/null
 # Non-fatal: a file clang-tidy can't find compile flags for (e.g. just
 # added and not yet in compile_commands.json) shouldn't block the
 # commit, just skip auto-fixing that file.
+# ISSUE 26-09-04-02 Fix clang-tidy fix-it naming and mp-units include path
 clang-tidy -p . --config-file=.clang-tidy --fix "${files[@]}" || true
 
 if [ "$#" -eq 0 ]; then

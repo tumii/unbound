@@ -13,6 +13,7 @@
 
   /** \brief CRC32 (zlib polynomial) of `bytes`, the same algorithm PNG chunks and zip entries
    *   both use. Pure. */
+  // ISSUE 26-09-12-02 Map editor JS: shared CRC32, Z-fit caching, pollBake
   function crc32(bytes) {
     var crc = 0xffffffff;
     for (var i = 0; i < bytes.length; i += 1) {

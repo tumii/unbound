@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import ter_to_source as m
 
+# ISSUE 26-09-04-03 Pillow cases in ter_to_source_test.py skip under Bazel py_test
 try:
     from PIL import Image
     _HAVE_PIL = True

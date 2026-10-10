@@ -63,6 +63,7 @@ struct SearchResult {
 ///   `candidate.body == packFollowingInnerMains(B, candidate.layout)`; `keys ==
 ///   searchKeys(type, candidate)`; `keys` are not above s1's keys with an all-zero pan row;
 ///   `thrusterMountRowHolds(candidate.mounts, type)`. Deterministic.
+/// \todo ISSUE 26-10-05-08 Search tool result differs from the baked layout rows
 [[nodiscard]] SearchResult searchThrusterLayout(suit::SuitType type);
 
 }  // namespace unbound::tools

@@ -21,6 +21,7 @@ def _chunk(tag, data):
     return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
 
 
+# ISSUE 26-09-12-03 map_pack_test smoke test too weak and reads private symbol
 def _png(width, height, bit_depth, fill=0):
     """A minimal single-IDAT grayscale PNG, bit_depth 8 or 16, every sample `fill`."""
     ihdr = struct.pack(">IIBBBBB", width, height, bit_depth, 0, 0, 0, 0)

@@ -80,6 +80,7 @@ try {
     if ($Package) {
         Write-Host ""
         Write-Host "Building the portable zip ..."
+        # ISSUE 26-09-21-08 Windows-only code never compiled or run
         Invoke-Bazel build //dist:unbound_windows_zip | Tee-Object -FilePath $logPath -Append
         if ($LASTEXITCODE -ne 0) {
             Fail "bazel build //dist:unbound_windows_zip exited $LASTEXITCODE - send $logPath"

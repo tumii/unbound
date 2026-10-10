@@ -53,10 +53,12 @@ struct StressClientMetrics {
 
 // The weapon defaultLoadout(suit) carries in its small inventory slot -- every suit has one, so
 // this is what a StressClient always fires.
+// ISSUE 26-10-01-18 Stress harness gives the light client chaingun_s, defaultLoadout has a disc
 weapon::WeaponType weaponForSuit(suit::SuitType suit);
 // Read from weapon_table.hpp's own catalogue -- never a duplicated number.
 int fireCooldownTicks(weapon::WeaponType weapon);
 
+// ISSUE 26-09-26-11 Client generation-drop and duplicate-Welcome logic untestable
 class StressClient {
    public:
     explicit StressClient(StressClientConfig config);

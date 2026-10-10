@@ -30,6 +30,7 @@ bazel_dep(name = "googletest", version = "1.17.0.bcr.2", repo_name = "googletest
 
 # The portable Windows zip's packaging rules: pkg_files/pkg_filegroup/
 # pkg_zip build //dist:unbound_windows_zip from the same file lists on every OS.
+# ISSUE 26-09-03-07 Hermetic toolchain and first-build network dependency
 bazel_dep(name = "rules_pkg", version = "1.1.0")
 
 # {fmt} backs mp-units' text formatting (MP_UNITS_API_STD_FORMAT=0 in

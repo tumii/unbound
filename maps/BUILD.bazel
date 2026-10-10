@@ -24,6 +24,7 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
+# ISSUE 26-09-13-11 Floating or buried structures and minimap terrain glitches
 genrule(
     name = "rolling_hills_fpsmap_gen",
     srcs = glob(["rolling_hills_source/**"]),
@@ -43,6 +44,7 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
+# ISSUE 26-09-13-11 Floating or buried structures and minimap terrain glitches
 genrule(
     name = "dangerous_crossing_t2_fpsmap_gen",
     srcs = glob(["dangerous_crossing_t2_source/**"]),
@@ -70,6 +72,7 @@ genrule(
 # Tribes 1 homonyms of two of the T2 imports above, converted from the T1
 # heightmap pack with the T2 Classic-mod port's mission for flags/bases (see
 # maps/tools/README.md).
+# ISSUE 26-09-06-02 Decide and verify classic map terrain orientation
 genrule(
     name = "raindance_t1_fpsmap_gen",
     srcs = glob(["raindance_t1_source/**"]),
@@ -88,6 +91,7 @@ genrule(
 
 # Tribes: Ascend homonyms, converted from the T:A .r16 landscape pack (no
 # mission data exists; stub missions). See maps/tools/README.md.
+# ISSUE 26-09-06-03 Classic ta maps: terrain sources and test calibration
 genrule(
     name = "katabatic_ta_fpsmap_gen",
     srcs = glob(["katabatic_ta_source/**"]),
@@ -96,6 +100,7 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
+# ISSUE 26-09-06-03 Classic ta maps: terrain sources and test calibration
 genrule(
     name = "raindance_ta_fpsmap_gen",
     srcs = glob(["raindance_ta_source/**"]),
@@ -112,6 +117,7 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
+# ISSUE 26-09-06-01 Classic ports: sloped bridge deck and aqueduct arches
 genrule(
     name = "arx_novena_ta_fpsmap_gen",
     srcs = glob(["arx_novena_ta_source/**"]),
@@ -152,6 +158,7 @@ filegroup(
 # plus the step/building/kicker/corridor/arena structures and the course zones
 # the tutorial director reads (physics/tutorial_course.hpp names them).
 # maps/tutorial_source/tutorial.json is the source, edited in the map editor.
+# ISSUE 26-08-03-05 Tutorial map and parcours layout fixes
 genrule(
     name = "tutorial_fpsmap_gen",
     srcs = glob(["tutorial_source/**"]),
@@ -319,6 +326,7 @@ filegroup(
 # Every baked map, as `data` for a binary that must be able to load any of
 # them by name (config.map_path, --map) without a maps/ directory checked
 # into the run tree -- see the file header note above.
+# ISSUE 26-09-15-13 Map created in the editor cannot be baked until BUILD edited by hand
 filegroup(
     name = "all_fpsmaps",
     srcs = [":all"],

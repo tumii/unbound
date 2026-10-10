@@ -19,6 +19,7 @@ import os
 import struct
 import zlib
 
+# ISSUE 26-09-13-09 Slice-wars map: featureless sight line, dark low-contrast grid, no play bounds
 W = 61
 H = 151
 CELL_MM = 2000

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# ISSUE 26-09-19-04 Decide: idle railgun tip sits above the capsule top; texts say it should not
 # Side-camera companion to arm_e_railgun_back_idle.sh: the same idle railgun in profile -- hanging
 # down and back behind the pack from the two-segment arm's end, tilted back by the suit's idle hang
 # angle. Wrong: the railgun poking out to the side, a gap at the grip, the railgun inside the pack

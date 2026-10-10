@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# ISSUE 26-09-07-17 Deployable scenes: camera range and cosmetic fixtures
 # The two deployable kinds rendered at once -- a protector turret (tower + dome + aimed barrel) and
 # a mine (a flat disc), both placed near the agent, over the default HUD. A fixed back camera well
 # clear of the agent (--distance 9000) so both offset props (+3000/-1500 and +2000/+1500 from the

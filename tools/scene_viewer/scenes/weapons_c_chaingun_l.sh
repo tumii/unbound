@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# ISSUE 26-09-07-09 Chaingun barrels one flat colour; spin check unfalsifiable
 # Chaingun L is two clusters of four barrels side by side in one block (a pair of two 4-barrel
 # chainguns in one chassis); two ticks 40ms apart (well past the 150ms slot-switch animation, one
 # fire_cooldown into sustained fire) show each cluster's ring rotated by a full step (360/4 = 90

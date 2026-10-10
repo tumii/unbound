@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# ISSUE 26-09-07-16 Scene pictures: railgun back stack, protector arm, thruster
+# ISSUE 26-09-19-04 Decide: idle railgun tip sits above the capsule top; texts say it should not
 # The arm-slot railgun idling while the arm slot is NOT equipped (no --do, the melee slot stays
 # current): it hangs down and back from the two-segment weapon arm (up from the pack top, then
 # straight back), gripped at the rear end of its bottom face, top face away from the pack, at the
