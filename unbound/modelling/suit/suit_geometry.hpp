@@ -895,9 +895,9 @@ inline constexpr std::array
 ///     box half width and
 ///     `|forward|` plus the radius, half extent or deeper box half depth are both `<= radius`); the
 ///     elbow is below the shoulder and the hand forward of the elbow; the backpack's front face is
-///     at or behind the drawn chest's back face plus 25 mm (the pack sits on the drawn lower back,
-///     which the side-profile line puts up to 21 mm in front of the chest's top depth on the
-///     shipped rows).
+///     at or behind the drawn chest's back face plus 25 mm (its front face is `waist_back`, the
+///     drawn back at the abdomen's top depth, which the side-profile line puts up to 21 mm in front
+///     of the chest's top depth on the shipped rows).
 ///   - Skeleton: the clauses documented on `suitSkeleton`.
 ///   - Attachments: `arm.root == (arm.root.right, backpack_rear, backpack_top)`
 ///     (`derivedArmRoot`); the large arm's root is `mirroredAcrossRight(arm.root)` (the twin);

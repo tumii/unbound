@@ -600,9 +600,9 @@ TEST(BodyTest, TheBackpackIsTheRoundedSlabFromItsBottomUpToTheYokeTaperedToItsBo
     }
 }
 
-// The slab's faces: its bottom on `backpack_bottom_up`, its front on the drawn lower back
-// (`waist_back`), its top at most at `yoke_bottom_up` (the half height truncates), narrower at the
-// bottom than at the top, rounded but thinner than deep enough to hold its rounding.
+// The slab's faces: its bottom on `backpack_bottom_up`, its front on `waist_back`, its top at most
+// at `yoke_bottom_up` (the half height truncates), narrower at the bottom than at the top, rounded
+// but thinner than deep enough to hold its rounding.
 TEST(SuitBodyTest, ThePacksFacesSitOnItsLandmarks) {
     for (suit::SuitType const t : k_suit_types) {
         BodyProportions const& p = suitGeometry(t).body_proportions;
