@@ -216,8 +216,8 @@ cc_test(
     ],
 )
 
-# A `bar` element's reading: pure fraction/label helpers over PlayerState, no ImGui/SDL, extracted
-# out of hud.cpp so the split status bars are testable without a GPU.
+# A `bar` element's reading: pure fraction/label helpers over PlayerState, no ImGui/SDL, kept
+# apart from hud.cpp so the split status bars are testable without a GPU.
 cc_library(
     name = "hud_bar_values",
     srcs = ["hud_bar_values.cpp"],
