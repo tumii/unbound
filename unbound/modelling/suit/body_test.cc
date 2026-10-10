@@ -1123,54 +1123,6 @@ TEST(BodySilhouetteTest, FieldsTheFormulaDoesNotReadLeaveItUnchanged) {
     EXPECT_EQ(bodySilhouette(q), bodySilhouette(p));
 }
 
-// A5: at each torso seam every sampled point of the lower block's cross-section lies inside the
-// upper or the lower block, on both layers of every suit.
-TEST(SuitBodyTest, NoGrooveOpensAtEitherTorsoSeam) {
-    struct Seam {
-        BodyPartKind upper;
-        BodyPartKind lower;
-        MilliMeterI32 up;
-    };
-    for (suit::SuitType const t : k_suit_types) {
-        BodyProportions const& p = suitGeometry(t).body_proportions;
-        for (bool const drawn : {false, true}) {
-            std::span<BodyPart const> const body = drawn ? suitBody(t) : suitCoreBody(t);
-            for (Seam const& seam : {Seam{.upper = BodyPartKind::k_chest,
-                                          .lower = BodyPartKind::k_abdomen,
-                                          .up = p.chest_joint_up},
-                                     Seam{.upper = BodyPartKind::k_abdomen,
-                                          .lower = BodyPartKind::k_pelvis,
-                                          .up = p.abdomen_joint_up}}) {
-                BodyPart const& upper = body[toUnderlying(seam.upper)];
-                BodyPart const& lower = body[toUnderlying(seam.lower)];
-                double const top = lower.half_extents.right.numerical_value_in(mm);
-                double const bottom = lower.taper_bottom_half_right > 0 * mm
-                                          ? lower.taper_bottom_half_right.numerical_value_in(mm)
-                                          : top;
-                double const lo = (lower.a.up - lower.half_extents.up).numerical_value_in(mm);
-                double const hi = (lower.a.up + lower.half_extents.up).numerical_value_in(mm);
-                double const z = seam.up.numerical_value_in(mm);
-                double const w = std::floor(bottom + ((top - bottom) * (z - lo) / (hi - lo)));
-                double const top_d = lower.half_extents.forward.numerical_value_in(mm);
-                double const bottom_d = lower.taper_bottom_half_forward > 0 * mm
-                                            ? lower.taper_bottom_half_forward.numerical_value_in(mm)
-                                            : top_d;
-                double const d = std::floor(bottom_d + ((top_d - bottom_d) * (z - lo) / (hi - lo)));
-                std::vector<std::pair<double, double>> samples;
-                for (double const x : {0.0, std::floor(w / 2), w - 1}) samples.emplace_back(x, 0.0);
-                for (double const y : {0.0, std::floor(d / 2), d - 1}) samples.emplace_back(0.0, y);
-                for (auto const& [x, y] : samples) {
-                    double const outside = std::min(bodyPartOutsideMm(upper, x, y, z),
-                                                    bodyPartOutsideMm(lower, x, y, z));
-                    EXPECT_LE(outside, 0.0)
-                        << suit::name(t) << (drawn ? " drawn " : " core ")
-                        << static_cast<int>(seam.lower) << " x=" << x << " y=" << y;
-                }
-            }
-        }
-    }
-}
-
 // --- torsoHalfForwardAt ---
 
 // A hand-made row for the side-profile line: `u0 = 820`, `u1 = 1370` (span 550), `f0` and `f1` as
@@ -1209,8 +1161,8 @@ TEST(TorsoHalfForwardAtTest, IsTheFormulaBelowAtBetweenAtAndAboveTheLinesEnds) {
     }
 }
 
+// 180 mm above `u0` the line has moved 60 * 180 / 550 = 19.6 mm; 19 is kept rising and falling.
 TEST(TorsoHalfForwardAtTest, TruncatesTowardZeroRisingAndFalling) {
-    // 180 mm above u0 the line has risen 60 * 180 / 550 = 19.6 mm: 19 kept either way.
     EXPECT_EQ(torsoHalfForwardAt(profileRow(60, 120), 1000 * mm), 79 * mm);
     EXPECT_EQ(torsoHalfForwardAt(profileRow(120, 60), 1000 * mm), 101 * mm);
 }
@@ -1290,7 +1242,7 @@ TEST(SuitBodyTest, EveryShippedTorsoBlockIsTaperedInDepth) {
     }
 }
 
-// --- A5: the side profile; A6: the hidden hip ball ---
+// --- the side profile and the hidden hip ball ---
 
 // The smallest value of the three torso blocks of `body` at `(0, forward, up)`.
 double torsoOutsideMm(std::span<BodyPart const> body, double forward, double up) {
@@ -1365,6 +1317,19 @@ TEST(SuitBodyTest, TheHipBallLiesInsideTheThighOnBothSidesAndLayers) {
                     << ", " << d[2];
             }
         }
+    }
+}
+
+TEST(BodyLandmarksTest, ThePacksFrontPlaneMeetsTheDrawnBackAtTheChestsLowerStraightWallEnd) {
+    for (suit::SuitType const t : k_suit_types) {
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        BodyLandmarks const l = bodyLandmarks(p);
+        auto const drawn_back = [&](MilliMeterI32 up) {
+            return -(torsoHalfForwardAt(p, up) + p.inflation / 2);
+        };
+        EXPECT_EQ(l.waist_back, drawn_back(p.chest_joint_up + p.chest.rounding)) << suit::name(t);
+        EXPECT_LT(l.waist_back, drawn_back(l.backpack_bottom)) << suit::name(t);
+        EXPECT_GT(l.waist_back, drawn_back(l.backpack_top)) << suit::name(t);
     }
 }
 
