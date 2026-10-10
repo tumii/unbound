@@ -16,6 +16,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <vector>
 
 #include "src/unbound/animation/arm_layout.hpp"
@@ -177,6 +178,76 @@ TEST(StowFitDepthTest, IsZeroOnASuitWithoutBothCarriers) {
         suit::WeaponCapacity const cap = suit::describe(suit).capacity;
         if (cap.small > 0 && cap.medium > 0) continue;
         EXPECT_EQ(stowFitDepthMm(suit), 0) << suit::name(suit);
+    }
+}
+
+// --- suitThrusterStowViolations ---
+
+/// \brief The documented sampling recomputed through the public pieces.
+std::vector<FieldViolation> recomputedStowViolations(suit::SuitType suit, double length) {
+    std::vector<WeaponBoxPose> solids;
+    for (ArmLayoutStow const& stow : armLayoutStowsAt(suit, suitGeometry(suit).stow_floor_up)) {
+        for (std::size_t j = 0; j < stow.solid_count; ++j) solids.push_back(stow.solids[j]);
+    }
+    std::vector<FieldViolation> out;
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    for (std::size_t i = 0; i < pods.size(); ++i) {
+        ThrusterGeometry const& pod = pods[i];
+        double const r = toMm(pod.radius);
+        Vec3<double> const c{toMm(pod.center.right), toMm(pod.center.forward), toMm(pod.center.up)};
+        U32 const mask = thrusterForbiddenMask(suit, pod.role);
+        double const limit = (k_pod_outlet_radius_share * r) + k_thruster_clearance_margin_mm;
+        for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+            if (((mask >> k) & 1U) != 0) continue;
+            Vec3<double> const d = thrusterJetDirection(k, pod.side);
+            for (std::size_t j = 0; j < solids.size(); ++j) {
+                bool hit = false;
+                double a = 0.0;
+                while (true) {
+                    Vec3<double> const pm = c + (d * ((k_pod_outlet_depth_share * r) + a));
+                    if (weaponBoxOutsideMm(solids[j], pm) < limit) hit = true;
+                    if (hit || a >= length) break;
+                    a = std::min(a + 10.0, length);
+                }
+                if (hit) out.push_back({i, k, FieldObstacleKind::k_stow, j});
+            }
+        }
+    }
+    return out;
+}
+
+TEST(SuitThrusterStowViolationsTest, IsTheDocumentedSamplingOverTheRowsStows) {
+    for (suit::SuitType const suit : k_suits) {
+        for (double const length : {0.0, 250.0, 3000.0}) {
+            std::vector<FieldViolation> const got = suitThrusterStowViolations(suit, length * mm);
+            EXPECT_EQ(got, recomputedStowViolations(suit, length))
+                << suit::name(suit) << " length " << length;
+        }
+    }
+}
+
+TEST(SuitThrusterStowViolationsTest, IsSortedAndDeterministic) {
+    auto const key = [](FieldViolation const& v) {
+        return std::tuple{v.pod, v.direction, v.obstacle};
+    };
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<FieldViolation> const v = suitThrusterStowViolations(suit, k_len);
+        EXPECT_EQ(v, suitThrusterStowViolations(suit, k_len)) << suit::name(suit);
+        for (std::size_t i = 1; i < v.size(); ++i) {
+            EXPECT_LT(key(v[i - 1]), key(v[i])) << suit::name(suit) << " " << i;
+        }
+        for (FieldViolation const& f : v) EXPECT_EQ(f.kind, FieldObstacleKind::k_stow);
+    }
+}
+
+TEST(SuitThrusterStowViolationsTest, ALongerFlameNeverMeetsFewerStows) {
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<FieldViolation> const shorter = suitThrusterStowViolations(suit, 250.0 * mm);
+        std::vector<FieldViolation> const longer = suitThrusterStowViolations(suit, k_len);
+        for (FieldViolation const& f : shorter) {
+            EXPECT_NE(std::find(longer.begin(), longer.end(), f), longer.end())
+                << suit::name(suit) << " pod " << f.pod << " direction " << f.direction;
+        }
     }
 }
 
