@@ -8,6 +8,16 @@ Owner of the plan: planner + developer. Coder, tester and reviewer read it; the 
 
 Everything below is written for a coder who starts cold, never sees the planning conversation, and must not need to ask. Decide; do not list options.
 
+## Amendment (PLAN-thruster-relocation, developer 2026-10-10)
+
+PLAN-thruster-relocation runs before this plan. The orbs are no longer searched rows: `derivedThrusterLayout(type, body_proportions)` places them by rule, so they follow this plan's body changes with nothing to paste. The pack's bottom fields no longer follow the mains. There are no mount rows and no `tools/thruster_layout`. Where this block and the text below disagree, this block wins:
+- Precondition: PLAN-thruster-relocation is merged too.
+- B5 and S8 cover `tools/arm_layout` only. Nothing is re-searched or pasted for the orbs or the pack bottom fields. The pack fields are literals that this plan's Design §Rows sets or keeps.
+- Step 6 ("Pod re-search") becomes "Pod check": run `bazel test //unbound/modelling/... //src/unbound/animation/... //tests/render_sim/...` on the new body. PLAN-thruster-relocation's A1-A9 must hold as merged. If one fails, apply stop condition 1, reworded as "an A1-A9 criterion of PLAN-thruster-relocation fails on the new body"; report the violations and do not tune a rule.
+- Family (a) of the step 7 / A9 wording reads "PLAN-thruster-relocation's A1-A9" instead of "compact-pods row assertions R8-R10, mount hits, coverage, reproduction".
+- The "Consequences" bullets about hip orbs, ankle orbs and their pans read: waist and foot orbs move with the body by rule; no pans.
+- Playtest step 3 runs PLAN-thruster-relocation's Playtest step 1 scripts instead of compact-pods' expectations.
+
 Runs after PLAN-body-proportions (`3c97737`), PLAN-look-pitch, PLAN-compact-pods and PLAN-high-base-short-arm are all on `main`. The coder checks this before step 1. Names below follow those plans; where merged code differs in a name, use the merged name and say so in the report.
 
 The developer's findings (O16, quoted from ISSUES "Body-proportions leftovers" (a)):

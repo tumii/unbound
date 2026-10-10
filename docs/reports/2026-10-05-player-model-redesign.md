@@ -1,6 +1,6 @@
 # Run log 2026-10-05: player-model redesign
 
-Next: D36, O23
+Next: D37, O25
 
 Source: `docs/backlog/remodelling-prompt.md` (five steps). The developer refines each step with the planner, one step at a time, and the planner is reset between steps. The orchestrator holds the big picture, hands each step to the planner, and runs the resulting plans one subagent at a time.
 Steps handed to the planner:
@@ -52,6 +52,7 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
   - The medium's full-windup utility-arm hand is 0.58 against the 0.5625 frame edge since the eye moved forward; D2 (heavy 0.567) is the precedent.
   - The left steadying hand lets go ten times as often: 254 / 1464 / 1364 pitches against 14 / 150 / 170.
   Both go to segment 4 and PLAN-held-arm-reach. Reported to the developer: under the O17 limits (neck 49, bend 25) the head follows the look only to -74; below it the eyes still swivel up to 15 deg (documented).
+- D36 (PLAN-thruster-relocation): the Test contract's "every coordinate a multiple of 5 except the foot pods' right" does not hold for `up` (belt-height mains are `abdomen_joint_up - R`); the coder documents the true grid property on `derivedThrusterLayout` and the tester pins that.
 
 ## Open points (O)
 
@@ -97,6 +98,8 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
 - O20 [ANSWERED 2026-10-06] (PLAN-compact-pods, stop 2 again): no shoulder strut direction (5° scan, even the thinnest knob) stays out of the shoulder's own fired flames; at φ ≈ 25° below horizontal-inward only the inward family hits. Developer: forbid (-1,0,-1), (-1,-1,-1), (-1,-1,0), (-1,0,+1) for the shoulder role, next to the existing (-1,0,0). Coverage stays asserted (stop 3 guards it).
 - O21 [ANSWERED 2026-10-06] (PLAN-compact-pods, stop 3 coverage): inside the 70 mm shoulder bound no orb fires world-forward (0,1,0) in 7–8 of 9 poses; the drawn shoulder joint blocks the flame (arms and guns are not obstacles). Raised just clear of the joint (gap about 76 / 101 / 125 mm) only the lean-back poses (root_pitch−, stand_view+89) still lack it; full coverage needs about 103 / 148 / 122 mm. Developer: the orbs rest on the joint (bound derived from the joint, R4 kept), and the lean-back gap is design, not a finding: the shoulders tilt the body back, then the mains brake down-forward (exempt in coverage, forward-down still asserted).
 - O22 [ANSWERED 2026-10-10] (queue): the developer planned PLAN-thruster-relocation (one Ø80 pod, rule-placed orbs, stalks instead of mounts) and ordered it first in the queue; PLAN-body-flow, PLAN-high-base-short-arm and PLAN-armor-refit carry amendment blocks for it. Order: thruster-relocation, body-flow, high-base-short-arm, armor-refit.
+- O23 [ANSWERED 2026-10-10] (PLAN-thruster-relocation, stop 1, A2): the heavy waist's straight-down exhaust passed 20 mm from the `k_foot_outer` centre (needs 65). Options: V1 waist rule clears the foot twin (waist to forward -70), V2 foot_outer to forward -70. Developer: V2 (foot_outer at (270, -70, 180)).
+- O24 [ANSWERED 2026-10-10] (PLAN-thruster-relocation, stop 2, A4): with belt-height mains the unchanged `derivedStowFloor` seats the small stow 6 mm into the medium's `k_main_upper` ball; moving the orb cannot fix it (down breaks D5, up adds stow-field hits). Same cause: `carrier_arm_pose_test` medium carrier 3 enters slot 3's rest box by 6 mm. Developer: both measured on the medium (and ball-vs-stow on the heavy), asserted on the light; the step 5 stow re-lay owns them.
 
 ## Plans
 

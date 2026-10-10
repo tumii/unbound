@@ -16,6 +16,18 @@ The draft, quoted (4b, the parts this plan delivers):
 - "- heavy: shall get a set of heavy armor plates in addition to medium, postponed once more until medium and light are done." The heavy keeps the medium's armour layout.
 - Step 1: the inflation gives "room for the armor/suit meshes keeping a similar visual mass in both modes".
 
+## Amendment (PLAN-thruster-relocation, developer 2026-10-10)
+
+PLAN-thruster-relocation runs before this plan. It deletes `ThrusterMount`, `thrusterMounts`, `mountOutsideMm`, the pans, bosses, struts and yokes, `thrusterMountKind` and the mount rows. Each orb gets a stalk instead: `ThrusterStalk`/`thrusterStalks(suit)` in `animation/thruster_mount.hpp`, a tube of radius `stalk.radius_mm` from the orb centre to its anchor. Where this block and the text below disagree, this block wins:
+- Precondition: PLAN-thruster-relocation is merged too.
+- Design §Keep-outs (E6):
+  - every pod `q` keeps out the ball of radius `ρ_q = r_q + 6 + t` (the "`pan_deg == 0`" case, now every pod);
+  - the `mountOutsideMm` term is replaced by every stalk sampled every 2 mm as spheres of radius `stalk.radius_mm + 1`;
+  - the arm-socket term is unchanged.
+- The same replacement applies to the "connector" keep-out spheres (Design ~l.266). `armorKeepOutMm`'s Doxygen reads "orbs, stalks and sockets".
+- "mounts", "struts", "pans" and "forks" in Goal, Scope, the acceptance wording and the Playtest "Wrong" line read "stalks". R5 measures fired flames as before, over the relocated orbs.
+- Current-state references to compact-pods' mount API are void. `render:armor_fit` keeps its edge to `animation:thruster_mount` for `thrusterStalks` and `armSockets`.
+
 Runs after PLAN-body-proportions (`3c97737`), PLAN-look-pitch, PLAN-compact-pods, PLAN-high-base-short-arm and PLAN-body-flow are all on `main`. The coder checks this before step 1. Names below follow those plans' API sketches. Where merged code uses a different name, use the merged name and say so in the report.
 
 ## Developer decisions
