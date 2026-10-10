@@ -392,11 +392,12 @@ struct SuitPartMeshes {
 ///     `taper_bottom_half_right` at the bottom face, continuous, without integer truncation; for
 ///     `k_shin` and `k_forearm` the capsule from `a - armorOvershoot(suit, kind) u` to `b`, `u` the
 ///     unit direction `a -> b`). On the mannequin core layer this envelope is measured, not
-///     promised for `k_abdomen` (10.0 mm, light), `k_upper_arm` (up to 2.6 mm), `k_forearm` (up to
-///     18.3 mm), `k_thigh` (up to 16.3 mm), `k_shin` (up to 6.4 mm) and `k_foot` (up to 10.4 mm):
-///     the limb lofts taper by `k_limb_taper` rather than to the conic capsule's end radius, the
-///     boot ignores the box's rounding. `k_backpack` has no envelope: its slot holds the mounts,
-///     which stand off the pack;
+///     promised for `k_chest` (up to 9.8 mm, heavy: its rings keep the untapered depth while the
+///     chest thins toward its bottom face), `k_abdomen` (10.0 mm, light), `k_upper_arm` (up to 2.6
+///     mm), `k_forearm` (up to 18.3 mm), `k_thigh` (up to 16.3 mm), `k_shin` (up to 6.4 mm) and
+///     `k_foot` (up to 10.4 mm): the limb lofts taper by `k_limb_taper` rather than to the conic
+///     capsule's end radius, the boot ignores the box's rounding. `k_backpack` has no envelope: its
+///     slot holds the mounts, which stand off the pack;
 ///   - every plate (chevron, surface chevron, scale, hull, tube facet, boot, brow, cheek, crest) is
 ///     hard-edged; the joint spheres, the helmet dome, the chest base and the mounts are smooth
 ///     (vertices shared between neighbouring triangles);

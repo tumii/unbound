@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <span>
+#include <utility>
 
 #include "unbound/common/enum.hpp"
 #include "unbound/common/units.hpp"
@@ -91,9 +92,27 @@ struct MusclePlacement {
     double reference;
 };
 
-/// \brief The anchor and semi-axes of `spec` on the right (or centre) host `host`
-///   (`muscleSolids`' reference sizes).
-MusclePlacement placementOn(MuscleSpec const& spec, BodyPart const& host) {
+/// \brief The joint span `(lo, hi)` (body frame `up`, mm) of the torso host `kind` on `p`: chest
+///   `chest_joint_up .. shoulder_up`, abdomen `abdomen_joint_up .. chest_joint_up`, pelvis
+///   `crotch_up .. abdomen_joint_up`.
+/// \pre `kind` is `k_chest`, `k_abdomen` or `k_pelvis`.
+std::pair<double, double> torsoJointSpan(BodyPartKind kind, BodyProportions const& p) {
+    switch (kind) {
+        case BodyPartKind::k_chest:
+            return {mmOf(p.chest_joint_up), mmOf(p.shoulder_up)};
+        case BodyPartKind::k_abdomen:
+            return {mmOf(p.abdomen_joint_up), mmOf(p.chest_joint_up)};
+        default:
+            break;
+    }
+    return {mmOf(p.crotch_up), mmOf(p.abdomen_joint_up)};
+}
+
+/// \brief The anchor and semi-axes of `spec` on the right (or centre) host `host` of a suit with
+///   proportions `p` (`muscleSolids`' reference sizes).
+/// \pre a box `host` is a torso block (`k_chest`, `k_abdomen`, `k_pelvis`).
+MusclePlacement placementOn(MuscleSpec const& spec, BodyPart const& host,
+                            BodyProportions const& p) {
     auto const percent = [](double share, double size) { return share * size / 100.0; };
     Point const a = pointOf(host.a);
     if (host.shape == BodyPartShape::k_capsule) {
@@ -119,19 +138,23 @@ MusclePlacement placementOn(MuscleSpec const& spec, BodyPart const& host) {
                 .semi = semi,
                 .reference = std::max({length, mmOf(host.radius), mmOf(host.end_radius)})};
     }
-    Point half = pointOf(host.half_extents);
-    if (host.kind == BodyPartKind::k_pelvis && host.taper_bottom_half_right > 0 * mm) {
-        double const share = (1.0 + (spec.anchor_percent[2] / 100.0)) / 2.0;
-        half[0] = mmOf(host.taper_bottom_half_right) +
-                  ((half[0] - mmOf(host.taper_bottom_half_right)) * share);
-    }
-    Point anchor{};
-    Point semi{};
-    for (std::size_t axis = 0; axis < 3; ++axis) {
-        anchor[axis] = a[axis] + percent(spec.anchor_percent[axis], half[axis]);
-        semi[axis] = percent(spec.semi_percent[axis], half[axis]);
-    }
-    return {.anchor = anchor, .semi = semi, .reference = std::max({half[0], half[1], half[2]})};
+    Point const half = pointOf(host.half_extents);
+    double const tapered_right = mmOf(host.taper_bottom_half_right);
+    double const tapered_forward = mmOf(host.taper_bottom_half_forward);
+    double const bottom_right = tapered_right > 0.0 ? tapered_right : half[0];
+    double const bottom_forward = tapered_forward > 0.0 ? tapered_forward : half[1];
+    auto const [low, high] = torsoJointSpan(host.kind, p);
+    double const span_center = (low + high) / 2.0;
+    double const span_half = (high - low) / 2.0;
+    double const anchor_up = span_center + (spec.anchor_percent[2] / 100.0 * span_half);
+    double const share = (anchor_up - (a[2] - half[2])) / (2.0 * half[2]);
+    double const width = bottom_right + ((half[0] - bottom_right) * share);
+    double const depth = bottom_forward + ((half[1] - bottom_forward) * share);
+    return {.anchor = {a[0] + percent(spec.anchor_percent[0], width),
+                       a[1] + percent(spec.anchor_percent[1], depth), anchor_up},
+            .semi = {percent(spec.semi_percent[0], width), percent(spec.semi_percent[1], depth),
+                     percent(spec.semi_percent[2], span_half)},
+            .reference = std::max({half[0], half[1], half[2], tapered_right, tapered_forward})};
 }
 
 /// \brief The smallest `t >= 0` with `outsideAt(host, anchor + n t) >= target`, by bisection to
@@ -162,7 +185,7 @@ double seatDistance(BodyPart const& host, Point const& anchor, Point const& n, d
 MuscleSolid seatedSolid(suit::SuitType suit, MuscleSpec const& spec, std::size_t host_index,
                         BodySide side) {
     BodyPart const host = anatomyHost(suit, host_index);
-    MusclePlacement const place = placementOn(spec, host);
+    MusclePlacement const place = placementOn(spec, host, suitGeometry(suit).body_proportions);
     Point const n = seatAxis(spec.seat);
     double const inflation =
         mmOf(drawnInflation(host.kind, suitGeometry(suit).body_proportions.inflation));

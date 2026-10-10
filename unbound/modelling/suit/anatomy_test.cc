@@ -469,11 +469,19 @@ TEST(HelmetShellOutsideMmTest, EveryMeshOpticIsSeatedOnTheShell) {
 }
 
 /// \brief The `k_pelvis` host's documented right reference at `anchor_up` percent: its half width
-///   at the anchor's height, linear from the bottom face to the top face (real arithmetic).
-double pelvisRightReference(BodyPart const& host, double anchor_up) {
+///   at the anchor's height `u_A = c + anchor_up / 100 * s` on the pelvis joint span `crotch_up ..
+///   abdomen_joint_up` (`c` its centre, `s` its half length), linear from the box's bottom face to
+///   its top face (real arithmetic).
+double pelvisRightReference(suit::SuitType suit, BodyPart const& host, double anchor_up) {
+    BodyProportions const& p = suitGeometry(suit).body_proportions;
+    double const low = mmOf(p.crotch_up);
+    double const high = mmOf(p.abdomen_joint_up);
+    double const anchor_height = ((low + high) / 2.0) + (anchor_up / 100.0 * (high - low) / 2.0);
     double const top = mmOf(host.half_extents.right);
     double const bottom = mmOf(host.taper_bottom_half_right);
-    return bottom + ((top - bottom) * (1.0 + (anchor_up / 100.0)) / 2.0);
+    double const box_bottom = mmOf(host.a.up - host.half_extents.up);
+    return bottom +
+           ((top - bottom) * (anchor_height - box_bottom) / (2.0 * mmOf(host.half_extents.up)));
 }
 
 // A pelvis muscle's right semi-axis and, unless it
@@ -489,7 +497,7 @@ TEST(MuscleSolidsTest, PelvisMusclesUseThePelvisHalfWidthAtTheirAnchorHeight) {
             SCOPED_TRACE(static_cast<int>(s.muscle));
             BodyPart const host = anatomyHost(suit, s.host_index);
             ASSERT_GT(host.taper_bottom_half_right, 0 * mm);
-            double const w = pelvisRightReference(host, spec.anchor_percent[2]);
+            double const w = pelvisRightReference(suit, host, spec.anchor_percent[2]);
             EXPECT_LE(w, mmOf(host.half_extents.right));
             double const semi = std::max(1.0, spec.semi_percent[0] * w / 100.0);
             EXPECT_NEAR(mmOf(s.solid.half_extents.right), semi, 0.5 + 1e-9);
@@ -497,6 +505,72 @@ TEST(MuscleSolidsTest, PelvisMusclesUseThePelvisHalfWidthAtTheirAnchorHeight) {
                 double const anchor_right =
                     mmOf(host.a.right) + (spec.anchor_percent[0] * w / 100.0);
                 EXPECT_NEAR(mmOf(s.solid.a.right), anchor_right, 0.5 + 1e-9);
+            }
+            ++checked;
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// A torso host's documented joint span `[lo, hi]` (mm).
+std::array<double, 2> jointSpan(suit::SuitType suit, BodyPartKind kind) {
+    BodyProportions const& p = suitGeometry(suit).body_proportions;
+    switch (kind) {
+        case BodyPartKind::k_chest:
+            return {mmOf(p.chest_joint_up), mmOf(p.shoulder_up)};
+        case BodyPartKind::k_abdomen:
+            return {mmOf(p.abdomen_joint_up), mmOf(p.chest_joint_up)};
+        default:
+            break;
+    }
+    return {mmOf(p.crotch_up), mmOf(p.abdomen_joint_up)};
+}
+
+// A torso host box's half size at height `u`: linear from `bottom` (or `top` when 0) at its bottom
+// face to `top` at its top face (real arithmetic).
+double sizeAt(BodyPart const& host, MilliMeterI32 top, MilliMeterI32 bottom, double u) {
+    double const t = mmOf(top);
+    double const b = bottom > 0 * mm ? mmOf(bottom) : t;
+    double const low = mmOf(host.a.up - host.half_extents.up);
+    return b + ((t - b) * (u - low) / (2.0 * mmOf(host.half_extents.up)));
+}
+
+// Every torso muscle (chest, abdomen, pelvis host) sits on its host's joint span: a horizontally
+// seated solid's centre is at the anchor height of the span, its vertical semi-axis is its percent
+// of the span's half length and its vertical extent lies inside the span within 1 mm; its right
+// (seated out) or forward (seated front or back) semi-axis is its percent of the host's half width
+// or half depth at the anchor height.
+TEST(MuscleSolidsTest, TorsoMusclesSitOnTheirJointSpanAndFollowBothTapers) {
+    int checked = 0;
+    for (suit::SuitType const suit : k_suit_types) {
+        SCOPED_TRACE(suit::name(suit));
+        for (MuscleSolid const& s : muscleSolids(suit)) {
+            MuscleSpec const& spec = k_muscle_specs[toUnderlying(s.muscle)];
+            if (!isCentreHost(spec.host) || s.side == BodySide::k_left) continue;
+            SCOPED_TRACE(static_cast<int>(s.muscle));
+            BodyPart const host = anatomyHost(suit, s.host_index);
+            auto const [lo, hi] = jointSpan(suit, spec.host);
+            double const c = (lo + hi) / 2.0;
+            double const half = (hi - lo) / 2.0;
+            double const u_a = c + (spec.anchor_percent[2] / 100.0 * half);
+            double const centre_up = mmOf(s.solid.a.up);
+            double const semi_up = mmOf(s.solid.half_extents.up);
+            EXPECT_NEAR(semi_up, std::max(1.0, spec.semi_percent[2] * half / 100.0), 0.5 + 1e-9);
+            EXPECT_GE(centre_up - semi_up, lo - 1.0);
+            EXPECT_LE(centre_up + semi_up, hi + 1.0);
+            int const axis = seatAxis(spec.seat);
+            if (axis != 2) EXPECT_NEAR(centre_up, u_a, 0.5 + 1e-9);
+            double const w =
+                sizeAt(host, host.half_extents.right, host.taper_bottom_half_right, u_a);
+            double const d =
+                sizeAt(host, host.half_extents.forward, host.taper_bottom_half_forward, u_a);
+            if (spec.seat == SeatDirection::k_out) {
+                EXPECT_NEAR(mmOf(s.solid.half_extents.right),
+                            std::max(1.0, spec.semi_percent[0] * w / 100.0), 0.5 + 1e-9);
+            }
+            if (spec.seat == SeatDirection::k_front || spec.seat == SeatDirection::k_back) {
+                EXPECT_NEAR(mmOf(s.solid.half_extents.forward),
+                            std::max(1.0, spec.semi_percent[1] * d / 100.0), 0.5 + 1e-9);
             }
             ++checked;
         }

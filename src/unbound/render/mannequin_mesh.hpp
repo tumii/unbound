@@ -68,8 +68,9 @@ inline constexpr std::size_t k_mannequin_suit_triangle_max = 60000;
 ///   part's smallest radius of curvature (mm): a sphere's `radius`; a capsule's (plain or conic)
 ///   `min(radius, end_radius)`; an ellipsoid's `s^2 / l` with `s` and `l` its smallest and
 ///   largest semi-axis; a box's `rounding`, or, for a box with `rounding == 0` (sharp edges no cell
-///   resolves), its smallest half size, the bottom half width `taper_bottom_half_right` included
-///   when positive. A taper otherwise does not count: the faces stay flat, and a rounded box's
+///   resolves), its smallest half size, the bottom half width `taper_bottom_half_right` and the
+///   bottom half depth `taper_bottom_half_forward` included when positive. A taper otherwise does
+///   not count: the faces stay flat, and a rounded box's
 ///   curvature is its rounding whatever its taper. For a `k_backpack` part the cell is the
 ///   larger of that rule's cell and `k_mannequin_pack_cell_min_mm`. Pure, deterministic.
 /// \pre `part` well formed as `bodyPartOutsideMm` requires.

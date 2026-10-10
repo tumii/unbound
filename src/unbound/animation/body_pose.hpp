@@ -33,8 +33,9 @@ enum class BodyLayer : U8 { k_drawn, k_core };
 ///   forward). `radius`: a sphere's, a capsule's at `a`; zero for a box or an
 ///   ellipsoid. `end_radius`: a capsule's at `b`; zero otherwise. A sphere's, ellipsoid's or box's
 ///   `b` is the feet (`bodyPoint` of the zero offset, see `bodyPartPoses`); `box` is default
-///   (zero) for every shape but a box or an ellipsoid. `taper_bottom_half_right` and `rounding`:
-///   the part's own (`BodyPart`), as lengths, for a box; zero otherwise. `index`: the part's index
+///   (zero) for every shape but a box or an ellipsoid. `taper_bottom_half_right`, `rounding` and
+///   `taper_bottom_half_forward`: the part's own (`BodyPart`), as lengths, for a box; zero
+///   otherwise. `index`: the part's index
 ///   in its layer (`suitBody` or `suitCoreBody`). `frame_*`: the posed frame of the part's bone,
 ///   in which the part's generated mesh is rigid.
 struct BodyPartPose {
@@ -55,6 +56,9 @@ struct BodyPartPose {
     Vec3<double> frame_right{};
     Vec3<double> frame_forward{};
     Vec3<double> frame_up{};
+    /// A box's `taper_bottom_half_forward` (`BodyPart`), as a length; zero for every other shape
+    /// and for a box untapered in depth.
+    Length taper_bottom_half_forward{};
 };
 
 /// \brief `count` valid entries of `parts`, in `suitBody` order.
@@ -89,8 +93,9 @@ namespace detail {
 ///   - sphere, ellipsoid or box: `b` is the feet, `state.body.position` (unchanged legacy field).
 ///   - box or ellipsoid: `box.center = a`, `box.right = F.right`, `box.forward = F.forward`,
 ///     `box.up = F.up`, `box.half_extents = weaponFrameVec(part.half_extents)`; a box also copies
-///     `taper_bottom_half_right` and `rounding`. Every other shape leaves `box` default and both
-///     zero, and so does an ellipsoid for the two box-only fields.
+///     `taper_bottom_half_right`, `rounding` and `taper_bottom_half_forward`. Every other shape
+///     leaves `box` default and the three zero, and so does an ellipsoid for the three box-only
+///     fields.
 ///   - every shape: `frame_origin = F.origin`, `frame_right = F.right`, `frame_forward =
 ///     F.forward`, `frame_up = F.up`.
 ///   `count == k_body_part_max`. The two layers give the same kinds, sides, shapes, indices,
@@ -131,6 +136,7 @@ namespace detail {
         if (part.shape == BodyPartShape::k_box) {
             placed.taper_bottom_half_right = MilliMeterF64{part.taper_bottom_half_right};
             placed.rounding = MilliMeterF64{part.rounding};
+            placed.taper_bottom_half_forward = MilliMeterF64{part.taper_bottom_half_forward};
         }
         placed.frame_origin = frame.origin;
         placed.frame_right = frame.right;
@@ -180,8 +186,8 @@ namespace detail {
 ///   own, `kind`/`side`/`shape` are copied. A box or ellipsoid gets `box.center = a`,
 ///   `box.forward = heading.horizontal`, `box.right = heading.right`, `box.up = world up (0, 0,
 ///   1)`, `box.half_extents = weaponFrameVec(part.half_extents)`; a box also copies
-///   `taper_bottom_half_right` and `rounding`; every other shape leaves `box` default, and every
-///   shape but a box leaves `taper_bottom_half_right` and `rounding` zero. `count ==
+///   `taper_bottom_half_right`, `rounding` and `taper_bottom_half_forward`; every other shape
+///   leaves `box` default, and every shape but a box leaves those three zero. `count ==
 ///   k_body_part_max`, in `suitBody` order. Pitch-invariant (only the heading matters; a
 ///   near-vertical `aim_dir` takes `headingBasis`'s fallback and stays finite). Rigid: rotating the
 ///   heading by an angle rotates every point about the vertical line through the feet by that

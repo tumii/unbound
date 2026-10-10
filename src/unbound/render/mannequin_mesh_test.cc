@@ -397,6 +397,20 @@ TEST(MannequinCellMmTest, ASharpBoxTakesItsSmallestHalfSizeTaperIncludedWhenPosi
     EXPECT_DOUBLE_EQ(mannequinCellMm(b), clampedCell(60));
 }
 
+TEST(MannequinCellMmTest, ASharpBoxCountsAPositiveBottomHalfDepthARoundedOneDoesNot) {
+    BodyPart b = madePart(BodyPartShape::k_box);
+    b.half_extents = halves(150, 60, 90);
+    b.taper_bottom_half_forward = 25 * mm;
+    EXPECT_DOUBLE_EQ(mannequinCellMm(b), clampedCell(25));
+    b.taper_bottom_half_forward = 200 * mm;
+    EXPECT_DOUBLE_EQ(mannequinCellMm(b), clampedCell(60));
+    b.taper_bottom_half_right = 30 * mm;
+    b.taper_bottom_half_forward = 25 * mm;
+    EXPECT_DOUBLE_EQ(mannequinCellMm(b), clampedCell(25));
+    b.rounding = 12 * mm;
+    EXPECT_DOUBLE_EQ(mannequinCellMm(b), clampedCell(12));
+}
+
 TEST(MannequinCellMmTest, IsClampedToTheNamedBounds) {
     BodyPart tiny = madePart(BodyPartShape::k_sphere);
     tiny.radius = 1 * mm;

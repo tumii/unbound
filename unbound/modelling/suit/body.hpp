@@ -24,8 +24,9 @@ inline namespace modelling {
 ///   `k_sphere`: centre `a`, `radius`. `k_ellipsoid`: centre `a`, semi-axes `half_extents` along
 ///   the frame axes. `k_capsule`: convex hull of sphere(`a`, `radius`) and sphere(`b`,
 ///   `end_radius`). `k_box`: rounded box centred on `a`, `half_extents.right` its top face's half
-///   width, `taper_bottom_half_right` its bottom face's (0: equal to the top; may be wider), edges
-///   rounded by `rounding`.
+///   width, `taper_bottom_half_right` its bottom face's (0: equal to the top; may be wider),
+///   `half_extents.forward` its top face's half depth, `taper_bottom_half_forward` its bottom
+///   face's half depth (0: equal to the top's), edges rounded by `rounding`.
 enum class BodyPartShape : U8 { k_sphere, k_ellipsoid, k_capsule, k_box };
 
 /// \brief What a body part is: the eight centre parts (`k_head` .. `k_backpack`), then the eleven
@@ -61,7 +62,8 @@ enum class BodySide : U8 { k_center, k_left, k_right };
 ///   sphere, ellipsoid or box centre, or capsule axis start. `b`: capsule axis end. `radius`:
 ///   sphere; capsule at `a`. `end_radius`: capsule at `b` (equal to `radius` for a plain capsule).
 ///   `half_extents`: ellipsoid semi-axes; box half extents (outer sizes, axis-aligned in the body
-///   frame). `taper_bottom_half_right`, `rounding`: box only (see `BodyPartShape::k_box`).
+///   frame). `taper_bottom_half_right`, `rounding`, `taper_bottom_half_forward`: box only (see
+///   `BodyPartShape::k_box`).
 struct BodyPart {
     BodyPartKind kind;
     BodySide side;
@@ -73,6 +75,9 @@ struct BodyPart {
     FrameOffsetMm half_extents;
     MilliMeterI32 taper_bottom_half_right{};
     MilliMeterI32 rounding{};
+    /// The bottom face's half depth of a box (0: equal to `half_extents.forward`; may differ from
+    /// it either way). Box only; 0 for every other shape.
+    MilliMeterI32 taper_bottom_half_forward{};
     constexpr bool operator==(BodyPart const&) const = default;
 };
 
@@ -168,11 +173,10 @@ struct BodyPartBones {
 ///   one, or the reverse; and, beyond the bone rule, for `k_chest` with `k_pelvis` (either order).
 ///   Symmetric; true for every part with itself. Siblings (two bones with the same parent) are not
 ///   adjacent: the two thighs, a thigh and the abdomen, the head and the chest are not.
-/// \detail The chest-pelvis exception: the telescoped pelvis reaches `pelvis.rounding` into the
-///   abdomen's span (`buildCoreBody`), so at full forward torso pitch the chest's lower edge meets
-///   the
-///   pelvis's rounded top; that contact is a structural relation of the torso, on every suit, not
-///   a self-clip, and no bound on its depth is promised.
+/// \detail The chest-pelvis exception: the telescoped pelvis reaches `abdomen.rounding +
+///   pelvis.rounding` into the abdomen's span (`buildCoreBody`), so at full forward torso pitch the
+///   chest's lower edge meets the pelvis's rounded top; that contact is a structural relation of
+///   the torso, on every suit, not a self-clip, and no bound on its depth is promised.
 /// \pre each `(kind, side)` valid as for `bodyPartBones`.
 [[nodiscard]] constexpr bool partsAdjacent(BodyPartKind first_kind, BodySide first_side,
                                            BodyPartKind second_kind, BodySide second_side) {
@@ -192,9 +196,9 @@ struct BodyPartBones {
 
 /// \brief `part` grown by `delta`: sphere `radius + delta`; ellipsoid every semi-axis `+ delta`;
 ///   capsule `radius` and `end_radius` `+ delta`; box every half extent, `rounding` and a positive
-///   `taper_bottom_half_right` `+ delta` (0 stays 0). `a`, `b`, kind, side, shape unchanged. With
-///   `bodyPartOutsideMm` (body_solid.hpp) the grown solid is the original's Minkowski sum with a
-///   ball of radius `delta` for the sphere, capsule and box.
+///   `taper_bottom_half_right` and `taper_bottom_half_forward` `+ delta` (0 stays 0). `a`, `b`,
+///   kind, side, shape unchanged. With `bodyPartOutsideMm` (body_solid.hpp) the grown solid is the
+///   original's Minkowski sum with a ball of radius `delta` for the sphere, capsule and box.
 /// \pre `delta >= 0`.
 [[nodiscard]] constexpr BodyPart inflatedPart(BodyPart part, MilliMeterI32 delta) {
     switch (part.shape) {
@@ -216,6 +220,7 @@ struct BodyPartBones {
                                  .up = part.half_extents.up + delta};
             part.rounding += delta;
             if (part.taper_bottom_half_right > 0 * mm) part.taper_bottom_half_right += delta;
+            if (part.taper_bottom_half_forward > 0 * mm) part.taper_bottom_half_forward += delta;
             break;
     }
     return part;
@@ -347,7 +352,8 @@ namespace detail {
                     .end_radius = 0 * mm,
                     .half_extents = {},
                     .taper_bottom_half_right = 0 * mm,
-                    .rounding = 0 * mm};
+                    .rounding = 0 * mm,
+                    .taper_bottom_half_forward = 0 * mm};
 }
 
 /// \brief An ellipsoid part.
@@ -362,7 +368,8 @@ namespace detail {
                     .end_radius = 0 * mm,
                     .half_extents = semi_axes,
                     .taper_bottom_half_right = 0 * mm,
-                    .rounding = 0 * mm};
+                    .rounding = 0 * mm,
+                    .taper_bottom_half_forward = 0 * mm};
 }
 
 /// \brief A (conic) capsule part along `a`-`b`, `radii.start` at `a`, `radii.end` at `b`.
@@ -377,7 +384,8 @@ namespace detail {
                     .end_radius = radii.end,
                     .half_extents = {},
                     .taper_bottom_half_right = 0 * mm,
-                    .rounding = 0 * mm};
+                    .rounding = 0 * mm,
+                    .taper_bottom_half_forward = 0 * mm};
 }
 
 /// \brief A rounded (tapered) box part.
@@ -393,22 +401,26 @@ namespace detail {
                     .end_radius = 0 * mm,
                     .half_extents = half_extents,
                     .taper_bottom_half_right = bottom_half_right,
-                    .rounding = rounding};
+                    .rounding = rounding,
+                    .taper_bottom_half_forward = 0 * mm};
 }
 
 /// \brief The torso block `block` spanning the heights `bottom_up` .. `top_up` on the centre
 ///   line: centre `(0, 0, (bottom_up + top_up) / 2)`, half extents `(top_half_right,
 ///   half_forward, (top_up - bottom_up + 1) / 2)` (rounded up), bottom half width
-///   `bottom_half_right`, its rounding. `buildCoreBody` passes tops that reach into the block above
-///   (a telescoping torso), so neighbouring blocks overlap.
+///   `bottom_half_right`, bottom half depth `bottom_half_forward` (the part's
+///   `taper_bottom_half_forward`), its rounding. `buildCoreBody` passes tops that reach into the
+///   block above (a telescoping torso), so neighbouring blocks overlap.
 [[nodiscard]] constexpr BodyPart torsoBox(BodyPartKind kind, TorsoBlock const& block,
                                           MilliMeterI32 bottom_up, MilliMeterI32 top_up) {
-    return bodyBox(kind, BodySide::k_center,
-                   {.right = 0 * mm, .forward = 0 * mm, .up = (bottom_up + top_up) / 2},
-                   {.right = block.top_half_right,
-                    .forward = block.half_forward,
-                    .up = (top_up - bottom_up + 1 * mm) / 2},
-                   block.bottom_half_right, block.rounding);
+    BodyPart part = bodyBox(kind, BodySide::k_center,
+                            {.right = 0 * mm, .forward = 0 * mm, .up = (bottom_up + top_up) / 2},
+                            {.right = block.top_half_right,
+                             .forward = block.half_forward,
+                             .up = (top_up - bottom_up + 1 * mm) / 2},
+                            block.bottom_half_right, block.rounding);
+    part.taper_bottom_half_forward = block.bottom_half_forward;
+    return part;
 }
 
 /// \brief `part` moved to the left side: `side = k_left`, `a` and `b` `mirroredAcrossRight`,
@@ -467,22 +479,20 @@ inline namespace modelling {
 ///   - yoke: box at `(0, yoke_forward, yoke_bottom_up + yoke_half.up)`, half `yoke_half`, bottom
 ///     half width `yoke_bottom_half_right` (wider than its top), rounding `yoke_rounding`.
 ///   - chest: the torso block `chest` spanning `chest_joint_up .. shoulder_up`; abdomen: `abdomen`
-///     spanning `abdomen_joint_up .. chest_joint_up + abdomen.rounding`; pelvis: `pelvis` spanning
-///     `crotch_up .. abdomen_joint_up + pelvis.rounding`. Each as `torsoBox`: centre `(0, 0,
-///     (bottom + top) / 2)`, half `(top_half_right, half_forward, (top - bottom + 1) / 2)`, bottom
-///     half width `bottom_half_right`, its rounding. So the abdomen reaches `abdomen.rounding` into
-///     the chest and the pelvis `pelvis.rounding` into the abdomen (a telescoping torso). With the
-///     table's clauses P1 and P3 (`k_suit_geometries`), at each seam height (`chest_joint_up`,
-///     `abdomen_joint_up`) every point on the two horizontal axes, `(x, 0, seam)` with `|x| <= w -
-///     1` and `(0, y, seam)` with `|y| <= d - 1`, lies inside the union of the two blocks. Here `w`
-///     is the lower block's half width at the seam (its taper interpolated linearly between its
-///     bottom and top faces) and `d` its `half_forward`. Off the axes the blocks' rounded vertical
-///     edges cut the corners: `(w - 1, d - 1, seam)` is not promised (it lies 15 to 34 mm outside
-///     on the shipped rows). The seam is not groove-free either: the lower block's straight wall
-///     ends at the seam, where its own rounded top edge begins, so just above the seam the union's
-///     front and back fall back by a measured residual (core 1.5 to 2.3 mm at the chest seam, 5.4
-///     to 6.0 mm at the abdomen seam; drawn 0 to 0.6 and 3.7 to 4.2 mm; none across the width),
-///     measured, not promised.
+///     spanning `abdomen_joint_up .. chest_joint_up + chest.rounding + abdomen.rounding`; pelvis:
+///     `pelvis` spanning `crotch_up .. abdomen_joint_up + abdomen.rounding + pelvis.rounding`.
+///     Each as `torsoBox`: centre `(0, 0, (bottom + top) / 2)`, half `(top_half_right,
+///     half_forward, (top - bottom + 1) / 2)`, bottom half width `bottom_half_right`, bottom half
+///     depth `bottom_half_forward`, its rounding. So each lower block's straight wall reaches the
+///     upper block's straight wall (a telescoping torso). With the table's clauses P1, P3 and P5
+///     (`k_suit_geometries`), for every height `u` in `[crotch_up + pelvis.rounding, shoulder_up -
+///     chest.rounding]` the union of the three blocks' fronts on the mirror plane lies within
+///     1.5 mm of `torsoHalfForwardAt(p, u)`: the point `(0, ±(torsoHalfForwardAt(p, u) - 1.5),
+///     u)` is inside at least one block and `(0, ±(torsoHalfForwardAt(p, u) + 1.5), u)` inside
+///     none. In the drawn layer (`buildBody`) the same holds with `torsoHalfForwardAt(p, u) +
+///     inflation / 2`. No groove and no ledge on the front or back. Across the width the seams
+///     keep measured lips (the abdomen 5 to 11 mm inside the chest's bottom edge per side; the
+///     pelvis's V inside the abdomen's bottom edge), not promised.
 ///   - backpack: box at `(0, L.backpack_forward, L.backpack_center_up)` (`L = bodyLandmarks(p)`),
 ///     half `(backpack_top_half_right, backpack_half_forward, (L.backpack_top - L.backpack_bottom)
 ///     / 2)`, bottom half width `backpack_bottom_half_right`, rounding `backpack_rounding`.
@@ -491,12 +501,13 @@ inline namespace modelling {
 ///     `j[forearm]`, `elbow_joint_radius`; forearm: capsule `j[forearm]` to `j[hand]`,
 ///     `forearm_radius.start` to `.end`; hand: ellipsoid at `j[hand] + (0,
 ///     buildHand(p).wrist_to_palm, 0)`, semi-axes `hand_half`.
-///   - hip joint: sphere at `j[thigh]`, `hip_joint_radius`; thigh: capsule `j[thigh]` to `j[shin]`,
-///     `thigh_radius`; knee joint: sphere at `j[shin]`, `knee_joint_radius`; shin: capsule
-///     `j[shin]` to `j[foot]`, `shin_radius`; ankle joint: sphere at `j[foot]`,
-///     `ankle_joint_radius`; foot: box at `(hip_half_width, foot_forward, δ + foot_half.up)`, half
-///     `foot_half`, bottom half width 0 (untapered), rounding `foot_rounding` (its bottom on the
-///     core sole, `up == δ`).
+///   - hip joint: sphere at `j[thigh]`, `hip_joint_radius`, which the table keeps below
+///     `thigh_radius.start` (P6): the ball lies inside the thigh capsule in both layers and is not
+///     seen; thigh: capsule `j[thigh]` to `j[shin]`, `thigh_radius`; knee joint: sphere at
+///     `j[shin]`, `knee_joint_radius`; shin: capsule `j[shin]` to `j[foot]`, `shin_radius`; ankle
+///     joint: sphere at `j[foot]`, `ankle_joint_radius`; foot: box at `(hip_half_width,
+///     foot_forward, δ + foot_half.up)`, half `foot_half`, bottom half width 0 (untapered),
+///     rounding `foot_rounding` (its bottom on the core sole, `up == δ`).
 ///   So every capsule has `a == j[bones.bone]` and `b == j[bones.end_bone]` and every `k_*_joint`
 ///   sphere `a == j[bones.bone]` (`bones = bodyPartBones(kind, side)`); unused fields are zero.
 [[nodiscard]] constexpr std::array<BodyPart, k_body_part_max> buildCoreBody(
@@ -519,9 +530,9 @@ inline namespace modelling {
         p.yoke_half, p.yoke_bottom_half_right, p.yoke_rounding);
     body[4] = detail::torsoBox(BodyPartKind::k_chest, p.chest, p.chest_joint_up, p.shoulder_up);
     body[5] = detail::torsoBox(BodyPartKind::k_abdomen, p.abdomen, p.abdomen_joint_up,
-                               p.chest_joint_up + p.abdomen.rounding);
+                               p.chest_joint_up + p.chest.rounding + p.abdomen.rounding);
     body[6] = detail::torsoBox(BodyPartKind::k_pelvis, p.pelvis, p.crotch_up,
-                               p.abdomen_joint_up + p.pelvis.rounding);
+                               p.abdomen_joint_up + p.abdomen.rounding + p.pelvis.rounding);
     body[7] = detail::bodyBox(
         BodyPartKind::k_backpack, c,
         {.right = 0 * mm, .forward = land.backpack_forward, .up = land.backpack_center_up},

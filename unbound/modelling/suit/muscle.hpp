@@ -42,8 +42,9 @@ enum class SeatDirection : U8 { k_out, k_in, k_front, k_back, k_up, k_down };
 /// \brief One muscle's placement, the same for every suit, in percents of its host's reference
 ///   sizes: `anchor_percent` and `semi_percent` as `(right,
 ///   forward, up)`; on a capsule host `anchor_percent[2]` is the position along the segment from
-///   its first joint; on the tapered `k_pelvis` host the right reference is its half width at the
-///   anchor's height (`muscleSolids`). `proud_percent`: how far the muscle's apex stands out of its
+///   its first joint; on a torso host (`k_chest`, `k_abdomen`, `k_pelvis`) the right and forward
+///   references are its half width and half depth at the anchor's height, the up reference its
+///   joint span (`muscleSolids`). `proud_percent`: how far the muscle's apex stands out of its
 ///   host, in percent of `muscleReliefPercent` of the host's `drawnInflation`; `blend_percent`: the
 ///   smooth union's blend width in percent of the host's `drawnInflation`.
 struct MuscleSpec {
