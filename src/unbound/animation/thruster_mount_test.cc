@@ -13,6 +13,7 @@
 #include <numbers>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 #include "src/unbound/animation/thruster_firing.hpp"
@@ -197,6 +198,73 @@ TEST(ChestBaseOutsideTest, IsASmoothUnionBelowTheMinimumByAtMostAQuarterBlend) {
             }
         }
         EXPECT_GT(inside, 0) << suit::name(suit);
+    }
+}
+
+// --- thrusterStalks ---
+
+TEST(ThrusterStalksTest, OnePerOrbInTableOrderFromItsCentreWithTheRadiusShare) {
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        std::vector<ThrusterStalk> const stalks = thrusterStalks(suit);
+        ASSERT_EQ(stalks.size(), pods.size()) << suit::name(suit);
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            EXPECT_EQ(stalks[i].pod, i) << suit::name(suit);
+            expectNear(toV3(pods[i].center), stalks[i].from, 1e-9, "from");
+            EXPECT_DOUBLE_EQ(stalks[i].radius_mm,
+                             k_thruster_stalk_radius_share * toMm(pods[i].radius))
+                << suit::name(suit) << " " << i;
+        }
+    }
+}
+
+TEST(ThrusterStalksTest, AnchorsFollowTheRole) {
+    for (suit::SuitType const suit : k_suits) {
+        BodyProportions const& p = suitGeometry(suit).body_proportions;
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        std::vector<ThrusterStalk> const stalks = thrusterStalks(suit);
+        ASSERT_EQ(stalks.size(), pods.size());
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            ThrusterGeometry const& pod = pods[i];
+            double const sigma = pod.center.right < 0 * mm ? -1.0 : 1.0;
+            double const up = toMm(pod.center.up);
+            V3 expected{};
+            switch (pod.role) {
+                case ThrusterRole::k_shoulder:
+                    expected = {sigma * toMm(p.shoulder_half_width), 0.0, toMm(p.shoulder_up)};
+                    break;
+                case ThrusterRole::k_foot_rear:
+                case ThrusterRole::k_foot_outer:
+                    expected = {sigma * toMm(p.hip_half_width), 0.0, up};
+                    break;
+                default:
+                    expected = {0.0, 0.0, up};
+                    break;
+            }
+            SCOPED_TRACE(std::string(suit::name(suit)) + " pod " + std::to_string(i));
+            expectNear(expected, stalks[i].to, 1e-9, "to");
+        }
+    }
+}
+
+TEST(ThrusterStalksTest, EveryAnchorLiesStrictlyInsideTheDrawnBody) {
+    for (suit::SuitType const suit : k_suits) {
+        for (ThrusterStalk const& s : thrusterStalks(suit)) {
+            double best = std::numeric_limits<double>::infinity();
+            for (BodyPart const& part : suitBody(suit)) best = std::min(best, outside(part, s.to));
+            EXPECT_LT(best, 0.0) << suit::name(suit) << " pod " << s.pod;
+        }
+    }
+}
+
+TEST(ThrusterStalksTest, MirrorPairsGiveMirroredStalks) {
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<ThrusterStalk> const stalks = thrusterStalks(suit);
+        for (std::size_t q = 0; q + 1 < stalks.size(); q += 2) {
+            expectNear(mirror(stalks[q + 1].from), stalks[q].from, 1e-9, "from");
+            expectNear(mirror(stalks[q + 1].to), stalks[q].to, 1e-9, "to");
+            EXPECT_EQ(stalks[q].radius_mm, stalks[q + 1].radius_mm) << suit::name(suit);
+        }
     }
 }
 
