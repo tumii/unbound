@@ -801,7 +801,7 @@ inline constexpr std::array
                                       .half_forward = 160 * mm,
                                       .rounding = 55 * mm,
                                       .bottom_half_forward = 139 * mm},
-                            .abdomen = {.top_half_right = 200 * mm,
+                            .abdomen = {.top_half_right = 190 * mm,
                                         .bottom_half_right = 190 * mm,
                                         .half_forward = 139 * mm,
                                         .rounding = 50 * mm,
@@ -895,8 +895,9 @@ inline constexpr std::array
 ///     box half width and
 ///     `|forward|` plus the radius, half extent or deeper box half depth are both `<= radius`); the
 ///     elbow is below the shoulder and the hand forward of the elbow; the backpack's front face is
-///     at `waist_back` (`bodyLandmarks`): on the drawn back at the pack's bottom face, inside the
-///     torso above it.
+///     at or behind the drawn chest's back face plus 25 mm (the pack sits on the drawn lower back,
+///     which the side-profile line puts up to 21 mm in front of the chest's top depth on the
+///     shipped rows).
 ///   - Skeleton: the clauses documented on `suitSkeleton`.
 ///   - Attachments: `arm.root == (arm.root.right, backpack_rear, backpack_top)`
 ///     (`derivedArmRoot`); the large arm's root is `mirroredAcrossRight(arm.root)` (the twin);
@@ -985,9 +986,10 @@ inline constexpr std::array
 ///   one straight side-profile line (`torsoHalfForwardAt`, P1, P5) from the chest's top depth down
 ///   to the thigh's start radius, the hip ball is hidden in the thigh (P6), the heavy's knee and
 ///   calf are heavier (`thigh_radius` {108, 90}, `shin_radius` {90, 58}, `ankle_joint_radius` 64,
-///   P7, P8) and its `pelvis.bottom_half_right` is 65 (P2 with the wider thigh);
-///   the eye height is the
-///   mannequin's (`eye_up`); the hand firing position is a fixed table, kept by
+///   P7, P8), its `pelvis.bottom_half_right` is 65 (P2 with the wider thigh) and its
+///   `abdomen.top_half_right` 190 (the telescoped abdomen reaches past the chest joint, and at 200
+///   the rest upper arm came within 17.6 mm of it, which the joint-limit table blocks); the eye
+///   height is the mannequin's (`eye_up`); the hand firing position is a fixed table, kept by
 ///   `//tools/arm_layout:search`'s hand-mount descent (no hand-held gun clips the core body at any
 ///   pitch of `k_arm_layout_pitches`, `handMountViolations`); the right-shoulder (arm-gun)
 ///   position is that search's output, anchored on the fixed hand table and the reference pack
@@ -1106,8 +1108,8 @@ struct SilhouetteTarget {
 ///   `k_suit_geometries`):
 ///   - the drawn head top is exactly `describe(t).height` and the drawn foot bottom at `up == 0`;
 ///   - every part except forearms and hands lies within `describe(t).radius` of the vertical axis;
-///   - the backpack's front face lies on the drawn back at its bottom face (`waist_back`) and
-///     inside the torso above it;
+///   - the backpack lies behind the chest (its front face at most 25 mm in front of the drawn
+///     chest's back face);
 ///   - the silhouette meets `silhouetteTarget(t)` (`bodySilhouette`; static_asserted).
 ///   The suit's thruster orbs float free of the body (`suitThrusters`: the bottom-row mains behind
 ///   the pack with their tops at belt height, the shoulder orbs behind and beside the shoulders,
@@ -1666,8 +1668,10 @@ namespace detail {
           part_of(BodyPartKind::k_elbow_joint).a.forward)) {
         return false;
     }
+    BodyPart const& chest = body[toUnderlying(BodyPartKind::k_chest)];
     BodyPart const& backpack = body[toUnderlying(BodyPartKind::k_backpack)];
-    return backpack.a.forward + backpack.half_extents.forward == bodyLandmarks(p).waist_back;
+    return backpack.a.forward + backpack.half_extents.forward <=
+           chest.a.forward - chest.half_extents.forward + 25 * mm;
 }
 /// \brief Whether `carrier` is present exactly when `count > 0`, with `segments` segments, and a
 ///   present carrier's radius is > 0 and < its segment length.

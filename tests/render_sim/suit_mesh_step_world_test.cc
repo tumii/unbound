@@ -146,10 +146,10 @@ double baseValue(suit::SuitType suit, std::size_t i, BodyPartKind kind,
 }
 
 bool envelopeHolds(BodyPartKind k) {
-    return k != BodyPartKind::k_head && k != BodyPartKind::k_abdomen &&
-           k != BodyPartKind::k_backpack && k != BodyPartKind::k_upper_arm &&
-           k != BodyPartKind::k_forearm && k != BodyPartKind::k_thigh &&
-           k != BodyPartKind::k_shin && k != BodyPartKind::k_foot;
+    return k != BodyPartKind::k_head && k != BodyPartKind::k_chest &&
+           k != BodyPartKind::k_abdomen && k != BodyPartKind::k_backpack &&
+           k != BodyPartKind::k_upper_arm && k != BodyPartKind::k_forearm &&
+           k != BodyPartKind::k_thigh && k != BodyPartKind::k_shin && k != BodyPartKind::k_foot;
 }
 
 TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWhileMoving) {

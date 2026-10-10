@@ -140,10 +140,9 @@ struct BodyLandmarks {
     FrameOffsetMm head_center;
     MilliMeterI32 head_reach;
     MilliMeterI32 head_front;
-    /// The drawn back at the pack's bottom face: `-(torsoHalfForwardAt(p, backpack_bottom_up) +
-    /// inflation / 2)`. Unlike the envelope landmarks it adds half the `inflation`, as the drawn
-    /// torso does (`drawnInflation`), so the pack's front face touches the drawn back at its
-    /// bottom edge and lies inside the torso above it (the back slants backward going up).
+    /// The drawn lower back: `-(max(abdomen.half_forward, pelvis.half_forward) + inflation / 2)`.
+    /// Unlike the envelope landmarks it adds half the `inflation`, as the drawn torso does
+    /// (`drawnInflation`), so the pack's front face lies on the drawn lower back.
     MilliMeterI32 waist_back;
     MilliMeterI32 backpack_forward;
     MilliMeterI32 backpack_bottom;
@@ -159,20 +158,18 @@ struct BodyLandmarks {
 ///   helmet_forward, inflation + stature - helmet_half.up)`; `head_reach = max(helmet_half.right,
 ///   helmet_half.forward, helmet_half.up) + inflation`; `head_front = helmet_forward +
 ///   helmet_half.forward + inflation` (the drawn helmet, fully inflated); `waist_back =
-///   -(torsoHalfForwardAt(p, backpack_bottom_up) + inflation / 2)` (the drawn back at the pack's
-///   bottom face: the torso blocks grow by half the `inflation`, `drawnInflation`, so the pack's
-///   front face touches the drawn back at its bottom edge and lies inside the torso above it, the
-///   back slanting backward going up); `backpack_bottom =
+///   -(max(abdomen.half_forward, pelvis.half_forward) + inflation / 2)` (the drawn lower back: the
+///   abdomen and pelvis grow by half the `inflation`, `drawnInflation`); `backpack_bottom =
 ///   backpack_bottom_up`; `backpack_top = yoke_bottom_up`; `backpack_center_up = backpack_bottom +
 ///   (backpack_top - backpack_bottom) / 2`; `backpack_forward = waist_back -
-///   backpack_half_forward` (the backpack's depth centre, its front face on `waist_back`);
+///   backpack_half_forward` (the backpack's depth centre, its front face on the drawn lower back);
 ///   `backpack_rear = backpack_forward - backpack_half_forward` (the backpack's rear face plane).
 ///   Pure integer arithmetic (`/` truncates toward zero).
 [[nodiscard]] constexpr BodyLandmarks bodyLandmarks(BodyProportions const& p) {
     MilliMeterI32 const chest_center_up = (p.chest_joint_up + p.shoulder_up) / 2;
     MilliMeterI32 const chest_front = p.chest.half_forward + p.inflation;
     MilliMeterI32 const waist_back =
-        -(torsoHalfForwardAt(p, p.backpack_bottom_up) + (p.inflation / 2));
+        -(std::max(p.abdomen.half_forward, p.pelvis.half_forward) + (p.inflation / 2));
     MilliMeterI32 const backpack_bottom = p.backpack_bottom_up;
     MilliMeterI32 const backpack_top = p.yoke_bottom_up;
     MilliMeterI32 const backpack_forward = waist_back - p.backpack_half_forward;
