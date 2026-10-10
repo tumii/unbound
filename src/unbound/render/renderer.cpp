@@ -483,9 +483,8 @@ void drawSegmentRect(SDL_Renderer* renderer, Camera const& camera, double from_s
 // --- Per-capsule health/shield readout (drawn above each agent) ---
 
 // Blue capsule border: a slightly larger capsule drawn behind the body, visible only while
-// render::shieldFlashAlpha(state) > 0 (PLAN-night9-shield-flash) -- up to 600ms after the shield
-// last blocked damage, at that alpha. Color is shared with the 3D shield shell
-// (render/visuals.hpp).
+// render::shieldFlashAlpha(state) > 0 -- up to 600ms after the shield last blocked damage, at that
+// alpha. Color is shared with the 3D shield shell (render/visuals.hpp).
 constexpr double k_capsule_border_px = 3.0;
 
 // Health + shield bars, in screen pixels. Width follows the capsule's on-screen
@@ -922,8 +921,7 @@ void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
 // World-space height (mm) the deployable's own hitpoint bar floats above its box top.
 constexpr double k_deployable_bar_height_above_top_mm = 300.0;
 
-/// \brief PLAN-night6-hover-mine-model: the half-length (mm) of the 2D side view's own "spin cue"
-///   for the vertical disc.
+/// \brief The half-length (mm) of the 2D side view's own "spin cue" for the vertical disc.
 /// \detail Rather than draw a second ellipse, a single line through the mine/grenade's own centre
 ///   pulses as the disc's own face normal (world +x rotated `vertical_yaw_rad` about world +z, the
 ///   SAME direction the 3D renderer's own vertical disc axis uses, renderer3d_impl.cpp's
@@ -983,13 +981,12 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
 
         double const center_s = (span->first + span->second) * 0.5;
 
-        // PLAN-night2-color-redesign: the payload core marking, drawn ON TOP of the body -- reads
-        // even while the body itself is mid-flash/blink (fill_color above), since the core's own
-        // colour never changes with arm/alert state. A ground mine keeps the original inset plate
-        // at k_mine_core_radius_scale of its own footprint; a settled hover mine (mine_hovers,
-        // PLAN-night6-hover-mine-model) shows the vertical disc's own spin cue instead (see
-        // hoverMineSpinLineHalfLengthMm's own doc), matching the two-disc figure it shows while
-        // still flying (drawProjectiles' own is_hover_mine branch, below).
+        // The payload core marking, drawn ON TOP of the body -- reads even while the body itself is
+        // mid-flash/blink (fill_color above), since the core's own colour never changes with
+        // arm/alert state. A ground mine keeps the original inset plate at k_mine_core_radius_scale
+        // of its own footprint; a settled hover mine (mine_hovers) shows the vertical disc's own
+        // spin cue instead (see hoverMineSpinLineHalfLengthMm's own doc), matching the two-disc
+        // figure it shows while still flying (drawProjectiles' own is_hover_mine branch, below).
         if (d.kind == DeployableKind::k_mine && d.mine_hovers) {
             render::HoverMinePose const pose = render::hoverMinePose(toNanos(now), d.id);
             drawHoverMineSpinLine(renderer, camera, slice, center_s, solid.center_z_mm,
@@ -1018,8 +1015,8 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
     }
 }
 
-// The flag stand/pole's own colour (PLAN-flag): the deployable grey at full hitpoints -- only the
-// patch itself carries the team hue. Matches renderer3d_impl.cpp's own k_flag_stand_color.
+// The flag stand/pole's own colour: the deployable grey at full hitpoints -- only the patch itself
+// carries the team hue. Matches renderer3d_impl.cpp's own k_flag_stand_color.
 constexpr SDL_FColor k_flag_stand_color = deployableColor(1.0);
 
 namespace {
@@ -1166,11 +1163,11 @@ void drawSkiDishProfile(SDL_Renderer* renderer, Camera const& camera, double cen
                        indices.data(), static_cast<int>(indices.size()));
 }
 
-/// \brief The ski disc's 2D lens profile (PLAN-ski-board-visuals): two mirrored caps of half
-///   the lens thickness each, drawn with drawSkiDishProfile. The lower cap is anchored at the
-///   lens bottom (the feet moved by `-(up_along, up_z) * height_mm` in the slice's (along, z)
-///   plane) with the profile's axis; the upper cap is anchored at the feet with the axis negated.
-///   Both at `alpha` unchanged: in 2D the halves do not overlap.
+/// \brief The ski disc's 2D lens profile: two mirrored caps of half the lens thickness each, drawn
+///   with drawSkiDishProfile. The lower cap is anchored at the lens bottom (the feet moved by
+///   `-(up_along, up_z) * height_mm` in the slice's (along, z) plane) with the profile's axis; the
+///   upper cap is anchored at the feet with the axis negated. Both at `alpha` unchanged: in 2D the
+///   halves do not overlap.
 void drawSkiDiscLensProfile(SDL_Renderer* renderer, Camera const& camera, double center_s,
                             double base_z, render::SkiDishProfile const& profile,
                             SDL_FColor effect_color, float alpha) {
@@ -1183,11 +1180,10 @@ void drawSkiDiscLensProfile(SDL_Renderer* renderer, Camera const& camera, double
     drawSkiDishProfile(renderer, camera, center_s, base_z, half, effect_color, alpha);
 }
 
-// One weapon box (PLAN-weapon-models.md's Phase B), drawn as a filled quad spanning its (forward,
-// up) face -- the box's length x height silhouette -- honestly projected into the slice view the
-// same way drawMeleeSwing projects the blade and trail slabs. The box's WIDTH (half_extents.x,
-// along `right`) has no representation in a 2D side view and is dropped, same as drawCapsule
-// already drops any out-of-slice spread.
+// One weapon box, drawn as a filled quad spanning its (forward, up) face -- the box's length x
+// height silhouette -- honestly projected into the slice view the same way drawMeleeSwing projects
+// the blade and trail slabs. The box's WIDTH (half_extents.x, along `right`) has no representation
+// in a 2D side view and is dropped, same as drawCapsule already drops any out-of-slice spread.
 void drawWeaponBoxRect(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                        WeaponBoxPose const& pose, SDL_FColor color) {
     double const cx = pose.center.x.numerical_value_in(mm);
@@ -1250,10 +1246,12 @@ void drawWeaponPartRect(SDL_Renderer* renderer, Camera const& camera, Slice cons
 // magazine (pistolMagazinePose) during a pistol reload in the pistol's colour; every part
 // (cylinders included) draws through the same drawWeaponBoxRect projection (drawWeaponPartRect: a
 // frustum as its bounding box), using its own half_extents.y/.z as the rect's bounding box. Colour
-// is `weaponColor` (PLAN-night8-shock-lance), not the plain `weaponColor`: identical to it for
-// every weapon but `k_shock_lance` (which only a melee slot can ever hold), where it reads cyan
-// instead of the fallback red `weaponColor` would otherwise give a row whose own `kind` is the
-// neutral placeholder `k_ball`.
+// is `weaponColor`, not the plain `weaponColor`: identical to it for every weapon but
+// `k_shock_lance` (which only a melee slot can ever hold), where it reads cyan instead of the
+// fallback red `weaponColor` would otherwise give a row whose own `kind` is the neutral placeholder
+// `k_ball`.
+// ISSUE 26-09-29-03 Fix weapon model shapes and code nits
+// ISSUE 26-09-30-02 Heavy suit art: 50 m silhouette and first-person coverage
 void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                      PlayerState const& state, WeaponAim const& aim, TickPoint now,
                      BodyMotion const& motion) {
@@ -1286,10 +1284,10 @@ void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& 
 // addMeleeSwing, from state alone (so a joined client draws a remote swing identically) via the
 // same drawWeaponBoxRect projection drawWeaponBoxes uses. The blade slab itself is not drawn here
 // -- drawWeaponBoxes' weaponBoxPoses already puts it at meleeBladePose for the melee slot while
-// the swing is below progress 1, so drawing it again here would submit it twice. PLAN-night8-
-// shock-lance: while the melee slot holds the shock lance, the trail draws in `weaponColor`
-// (cyan) instead of the wielder's own `effect_color` -- the blade's trail keeps personalizing to
-// the wielder, the lance's announces the payload instead.
+// the swing is below progress 1, so drawing it again here would submit it twice. While the melee
+// slot holds the shock lance, the trail draws in `weaponColor` (cyan) instead of the wielder's own
+// `effect_color` -- the blade's trail keeps personalizing to the wielder, the lance's announces the
+// payload instead.
 void drawMeleeSwing(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                     PlayerState const& state, SDL_FColor effect_color) {
     std::optional<double> const progress = meleeSwingProgress(state);
@@ -1375,15 +1373,14 @@ void drawHeldPlaceable(SDL_Renderer* renderer, Camera const& camera, Slice const
     drawWeaponBoxRect(renderer, camera, slice, *pose, deployableColor(1.0));
 }
 
-// The arm-held item's own box (2D, PLAN-weapon-presentation). ArmItem::k_weapon:
-// animation/arm_pose.hpp's armWeaponBoxPose(state, aim, now, motion) expanded through
-// weaponPartPoses on the k_arm carrier (so the gun ends in its rail, PLAN-weapon-arm-rails)
-// (weaponBoxPoses itself skips InventorySlot::k_arm, so this is the arm-slot weapon's only draw
-// call); draws nothing while the arm slot is empty. ArmItem::k_grapple (fix round 2; since
-// PLAN-weapon-readiness the launcher hangs at rest and swings to the firing position over its
-// spin-up): the same armWeaponBoxPose expanded through weaponPartPoses(pose, k_grapple, 0, 0, 0,
-// k_arm) (the launcher's envelope plus its rail), drawn in k_grapple_line_color (the cord's own
-// colour). Draws nothing for any other arm_item.
+// The arm-held item's own box (2D). ArmItem::k_weapon: animation/arm_pose.hpp's
+// armWeaponBoxPose(state, aim, now, motion) expanded through weaponPartPoses on the k_arm carrier
+// (so the gun ends in its rail) (weaponBoxPoses itself skips InventorySlot::k_arm, so this is the
+// arm-slot weapon's only draw call); draws nothing while the arm slot is empty. ArmItem::k_grapple
+// (the launcher hangs at rest and swings to the firing position over its spin-up): the same
+// armWeaponBoxPose expanded through weaponPartPoses(pose, k_grapple, 0, 0, 0, k_arm) (the
+// launcher's envelope plus its rail), drawn in k_grapple_line_color (the cord's own colour). Draws
+// nothing for any other arm_item.
 void drawArmWeaponBox(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                       PlayerState const& state, WeaponAim const& aim, TickPoint now,
                       BodyMotion const& motion) {
@@ -1409,14 +1406,14 @@ void drawArmWeaponBox(SDL_Renderer* renderer, Camera const& camera, Slice const&
     }
 }
 
-// The grapple cord (2D, PLAN-arm-alternatives; polyline/fade added by PLAN-grapple-rope): draws
-// physics/grapple_pose.hpp's grappleRopeGeometry(state, grappleMuzzlePoint(state, aim.frame)) --
-// PLAN-weapon-presentation moved the rope's player end from the drawn hand to the launcher's own
-// muzzle, the same point the sim casts from -- as a chain of line segments, each pair of
-// consecutive points projected the same way drawArm's segments are (sliceCoordinate for the
-// horizontal axis, z as-is), in k_grapple_line_color with the rope's own alpha applied -- the same
-// geometry the 3D backend's addGrappleLine draws (as cylinders instead of lines); a rope's anchor
-// leg follows a hooked agent/flag every tick, so it stays attached to it, not a fixed cast point.
+// The grapple cord (2D, polyline/fade): draws physics/grapple_pose.hpp's grappleRopeGeometry(state,
+// grappleMuzzlePoint(state, aim.frame)) -- the rope's player end is the launcher's own muzzle, the
+// same point the sim casts from -- as a chain of line segments, each pair of consecutive points
+// projected the same way drawArm's segments are (sliceCoordinate for the horizontal axis, z as-is),
+// in k_grapple_line_color with the rope's own alpha applied -- the same geometry the 3D backend's
+// addGrappleLine draws (as cylinders instead of lines); a rope's anchor leg follows a hooked
+// agent/flag every tick, so it stays attached to it, not a fixed cast point.
+// ISSUE 26-09-16-04 Grapple grip reach and cord anchor
 void drawGrappleLine(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                      PlayerState const& state, WeaponAim const& aim) {
     Vec3<Length> const muzzle = grappleMuzzlePoint(state, aim.frame);
@@ -1455,8 +1452,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
 
     // Materialising: a filled translucent circle in the effect colour behind the capsule sprite,
     // centered/sized exactly like the 3D backend's ghost shell (render/suit_render.hpp) -- the
-    // spawn orb read straight off the state, no separate preview/marker path any more
-    // (PLAN-spawn-funnel).
+    // spawn orb read straight off the state, no separate preview/marker path.
     if (toNanos(state.vitals.spawn_hold_remaining_ns) > 0) {
         double const shell_center_z = base_z + render::capsuleCenterUpMm(state.suit_type);
         double const shell_radius_mm = render::spawnGhostShellRadiusMm(
@@ -1473,9 +1469,9 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
     }
 
     // Blue shield border: invisible until the shield blocks damage, then flashes at peak and
-    // fades over 600 ms (render::shieldFlashAlpha, PLAN-night9-shield-flash) -- nothing drawn
-    // while merely holding or regenerating a shield. Drawn as a slightly larger capsule behind
-    // the body so it reads as an outline ring.
+    // fades over 600 ms (render::shieldFlashAlpha) -- nothing drawn while merely holding or
+    // regenerating a shield. Drawn as a slightly larger capsule behind the body so it reads as an
+    // outline ring.
     float const shield_flash_alpha = render::shieldFlashAlpha(state, now);
     if (shield_flash_alpha > 0.0f) {
         double const border_mm = k_capsule_border_px / camera.pixels_per_mm;
@@ -1485,11 +1481,12 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
                     height_mm + 2.0 * border_mm, border_color);
     }
 
-    // Cyan overcharge border (PLAN-night2-color-redesign: k_overcharge_color derives from
-    // k_shock_hue, no yellow remains): a separate outline pass, drawn regardless of the shield
-    // border above -- the shield border is now gated purely on shieldFlashAlpha (PLAN-night9-
-    // shield-flash), unrelated to overchargeBlinkOn's own blink clock, so the two can draw on the
-    // same tick or not entirely independently of one another.
+    // ISSUE 26-09-20-07 Make overcharge HUD cues consistent (arm row, 2D border)
+    // Cyan overcharge border (k_overcharge_color derives from k_shock_hue, no yellow remains): a
+    // separate outline pass, drawn regardless of the shield border above -- the shield border is
+    // gated purely on shieldFlashAlpha, unrelated to overchargeBlinkOn's own
+    // blink clock, so the two can draw on the same tick or not entirely independently of one
+    // another.
     if (render::overchargeBlinkOn(isOvercharged(state), now)) {
         double const overcharge_border_mm = k_capsule_border_px / camera.pixels_per_mm;
         SDL_FColor const overcharge_border_color = opaqueSdlColor(render::k_overcharge_color);
@@ -1678,10 +1675,10 @@ void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& 
         double const s =
             sliceCoordinate(slice, static_cast<double>(p.position.x.numerical_value_in(mm)),
                             static_cast<double>(p.position.y.numerical_value_in(mm)));
-        // PLAN-night6-hover-mine-model: a thrown k_mine-chassis grenade reads as the SAME object
-        // it becomes once it settles -- its payload-coloured body plus the vertical disc's own spin
-        // cue, drawn at k_mine_radius_mm rather than this kind's
-        // own head radius so nothing jumps in size the instant it settles.
+        // A thrown k_mine-chassis grenade reads as the SAME object it becomes once it settles --
+        // its payload-coloured body plus the vertical disc's own spin cue, drawn at
+        // k_mine_radius_mm rather than this kind's own head radius so nothing jumps in size the
+        // instant it settles.
         bool const is_hover_mine = projectileBehavior(p) == weapon::ImpactBehavior::k_hover;
         double const radius_mm =
             is_hover_mine
@@ -1741,7 +1738,7 @@ BirdsEyeCamera makeBirdsEyeCamera(GameMap const& map, int window_width, int wind
     // The funnel's fixed dialog column (main.cpp's Loadout panel + join
     // prompt, view_tuning.hpp) reserves a right-hand strip: fit and center the
     // map in what's left instead of the full window, so the column never
-    // overlaps it (ISSUES.md, ship-gating playtest 2026-08-09). The 3D
+    // overlaps it. The 3D
     // counterpart is render/view_cameras.cpp's makeMapSelectCamera.
     double const reserved_px = static_cast<double>(render::k_funnel_dialog_reserved_width_px);
     double const usable_width = window_width - reserved_px - 2.0 * margin_px;

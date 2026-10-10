@@ -62,6 +62,7 @@
 namespace unbound::render3d {
 
 /// \brief A world-space 3D point or displacement in millimetres (untyped, see header note).
+/// \todo ISSUE 26-09-03-08 Render include and BUILD dep hygiene after the header extraction
 struct Vec3 {
     double x = 0.0;
     double y = 0.0;

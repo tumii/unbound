@@ -39,6 +39,7 @@ namespace unbound {
 ///   vectors, either handedness -- see `EntityRenderer::addOrientedBox`) plus its half extents
 ///   along that basis (`half_extents.x` along `right` = half width, `.y` along `up` = half
 ///   height, `.z` along `forward` = half length).
+/// \todo ISSUE 26-09-03-21 Weapon geometry, pose and sidearm test/doc nits
 struct WeaponBoxPose {
     Vec3<Length> center;
     Vec3<double> forward;
@@ -100,7 +101,7 @@ struct HeadingBasis {
 /// \pre `aim_dir` is a unit vector.
 /// \detail `horizontal` falls back to world +x when `aim_dir`'s horizontal component is
 ///   degenerate (e.g. a purely vertical `aim_dir`) -- the same fallback `holsteredWeaponPose`
-///   used to apply directly.
+///   applies.
 inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
     Vec3<double> const horizontal_raw{aim_dir.x, aim_dir.y, 0.0};
     Vec3<double> const horizontal = dot(horizontal_raw, horizontal_raw) > 1e-12
@@ -143,7 +144,7 @@ inline AimBasis aimBasis(Vec3<double> const& aim_dir, Vec3<double> const& headin
 
 /// \brief The wielder's horizontal left at yaw \p yaw_rad: perpendicular to both the horizontal
 ///   heading `(cos yaw, sin yaw, 0)` and world up, unit length, independent of pitch -- the melee
-///   swing plane's in-plane "sideways" axis (PLAN-night7-melee-pitch).
+///   swing plane's in-plane "sideways" axis.
 [[nodiscard]] inline Vec3<double> meleeSwingLeft(double yaw_rad) {
     return {-std::sin(yaw_rad), std::cos(yaw_rad), 0.0};
 }
@@ -170,7 +171,7 @@ inline AimBasis aimBasis(Vec3<double> const& aim_dir, Vec3<double> const& headin
 /// \detail The swing plane contains the latched aim direction `f = aimDirFromYawPitch(yaw_rad,
 ///   pitch_rad)` and the wielder's horizontal left vector `l = detail::meleeSwingLeft(yaw_rad)`;
 ///   the result is `cos(sweep_rad) * f + sin(sweep_rad) * l`. With `pitch_rad == 0` this is
-///   exactly the old horizontal fan: `(cos(yaw_rad + sweep_rad), sin(yaw_rad + sweep_rad), 0)`.
+///   exactly the horizontal fan: `(cos(yaw_rad + sweep_rad), sin(yaw_rad + sweep_rad), 0)`.
 ///   `f` and `l` are always orthonormal (their dot product is 0 for every yaw/pitch pair), so the
 ///   result is unit length for every input, including `pitch_rad == +/-pi/2`.
 [[nodiscard]] inline Vec3<double> meleeSwingDirection(double yaw_rad, double pitch_rad,
@@ -196,7 +197,7 @@ inline AimBasis aimBasis(Vec3<double> const& aim_dir, Vec3<double> const& headin
 /// \pre `state.suit_type` valid; `yaw`, `pitch` finite.
 /// \detail At `pitch == 0` the eye's rest point within rounding (`Length` is metres): `feet + h *
 ///   e.forward + (0, 0, eyeHeightMm(state.suit_type))` with `e = eyeRestPoint(body proportions)`
-///   (in the helmet just behind the optics, developer decision O18). Only `state.suit_type` and
+///   (in the helmet just behind the optics). Only `state.suit_type` and
 ///   `state.body.position` are read (not `state.look`). Translating `state.body.position`
 ///   translates the result; changing `yaw` turns it about the vertical through the feet. Pure.
 [[nodiscard]] inline Vec3<Length> eyePointForLook(PlayerState const& state, double yaw,
@@ -360,6 +361,7 @@ namespace detail {
 ///   look angles move it. Translating `state.body.position` and `target` by the same vector leaves
 ///   `frame` unchanged (up to floating-point rounding) and moves `target` by that vector, as for
 ///   `weaponAim`.
+/// \todo ISSUE 26-09-29-07 Renderer aim wiring has no unit seam; weaponAimForLook placement
 [[nodiscard]] inline WeaponAim weaponAimForLook(PlayerState state, Vec3<Length> const& target,
                                                 double heading_yaw_rad, double view_pitch_rad) {
     state.look.view_yaw = yawToQuantum(heading_yaw_rad);
@@ -470,39 +472,39 @@ namespace detail {
 /// \detail For a level aim (`aim_dir.z == 0`) the standoff term is zero: every mount gives exactly
 ///   the point it gave without it (for the aim `(1, 0, 0)`: `feet + (o.forward, -o.right, o.up +
 ///   e)`: the non-throw offsets are laid out from the rest eye height on the capsule axis, while
-///   the eye itself rests `eyeRestPoint(...).forward` ahead of it, developer decision O18; the
+///   the eye itself rests `eyeRestPoint(...).forward` ahead of it; the
 ///   throw offset is relative to the eye, `derivedThrowOffset`).
-///   The standoff term (PLAN-steep-aim-standoff, developer 2026-09-30: a hand-held gun swings out
+///   The standoff term (a hand-held gun swings out
 ///   in front of the body as the aim steepens) is zero with zero slope at level, `S / 4` at 30
 ///   degrees, `S / 2` at 45 degrees and `S` at a vertical aim; the blend factor is the plain square
-///   of `aim_dir.z` and `k_steep_aim_margin` is its initial 20 mm (no fallback of the plan was
-///   needed). The point is continuous in `aim_dir`, including through level (where `S` switches
-///   between `T.up` and `T.down` while its factor is zero), wherever `b` and `h` are (every aim
-///   with a horizontal part longer than 1e-6).
-///   With `F` the result and `Q = F - h.horizontal * S * aim_dir.z^2`: for every non-throw mount
-///   `Q` turns about the horizontal line through both shoulder joint centres
-///   (`(+-shoulder_half_width, 0, shoulder_up)` in the body frame): for two aims of the same yaw
-///   whose `|aim_dir.z| <= k_weapon_pose_near_vertical_dot` (pitches within about +-87 degrees,
-///   where `b.right` is horizontal), the distance from either shoulder joint centre to `Q` is the
-///   same (the mount without its standoff turns about the shoulder line). For the mounts with a
-///   zero standoff (`k_left_shoulder`, `k_right_shoulder`) `F == Q` exactly, the point they gave
-///   before the standoff existed. `k_throw` has no standoff and is rigid about the eye (`|result -
-///   eye| == |o|`).
-///   At the vertical aim `(0, 0, -1)` the point lies `lift + T.down` in front of the capsule axis
-///   along `h.horizontal`, and at `(0, 0, 1)` `T.up - lift`, with `lift = o.up + e - s` (the
+///   of `aim_dir.z` and `k_steep_aim_margin` is 20 mm. The point is continuous in `aim_dir`,
+///   including through level (where `S` switches between `T.up` and `T.down` while its factor is
+///   zero), wherever `b` and `h` are (every aim with a horizontal part longer than 1e-6). With `F`
+///   the result and `Q = F - h.horizontal * S * aim_dir.z^2`: for every non-throw mount `Q` turns
+///   about the horizontal line through both shoulder joint centres (`(+-shoulder_half_width, 0,
+///   shoulder_up)` in the body frame): for two aims of the same yaw whose `|aim_dir.z| <=
+///   k_weapon_pose_near_vertical_dot` (pitches within about +-87 degrees, where `b.right` is
+///   horizontal), the distance from either shoulder joint centre to `Q` is the same (the mount
+///   without its standoff turns about the shoulder line). For the mounts with a zero standoff
+///   (`k_left_shoulder`, `k_right_shoulder`) `F == Q` exactly, the point they gave before the
+///   standoff existed. `k_throw` has no standoff and is rigid about the eye (`|result - eye| ==
+///   |o|`). At the vertical aim `(0, 0, -1)` the point lies `lift + T.down` in front of the capsule
+///   axis along `h.horizontal`, and at `(0, 0, 1)` `T.up - lift`, with `lift = o.up + e - s` (the
 ///   heading being `headingBasis`'s fallback, world +x, there); for the hand and sidearm mounts
 ///   that is at least `L.chest_front + clear` and `max(L.chest_front, L.head_front) + clear`
 ///   (`clear = steepAimClear(h)` of `lookSteepStandoff`, `L = bodyLandmarks(body_proportions)`),
 ///   and at `(0, 0, -1)` also at least `max(F_head, F_chest) + clear` (`lookSteepStandoff`'s
 ///   forward reach of the bent head and chest). `k_throw` moves with `eyePoint(state)`, which
-///   follows the committed look (`eyePointForLook`); the other mounts read only the rest eye
-///   height `e`.
-///   Translating `state.body.position` translates the result by the same vector. `b.right` is
+///   follows the committed look (`eyePointForLook`); the other mounts read only the rest eye height
+///   `e`. Translating `state.body.position` translates the result by the same vector. `b.right` is
 ///   horizontal and the heading's right for every aim with a horizontal part (including aims
 ///   steeper than about 87 degrees, e.g. the 89 degree aim-frame cap), so the point turns with the
 ///   aim's yaw alike at every yaw (rotating the aim about the vertical rotates the point about the
 ///   vertical through the feet); for the vertical aims `(0, 0, +-1)` `b.right` is world -y (the
 ///   `headingBasis` fallback heading +x) and the result is finite.
+/// \todo ISSUE 26-09-28-01 Chaingun L and shoulder weapons block first-person view
+/// \todo ISSUE 26-09-28-12 Held weapon box vs chest and forearm; insets
+/// \todo ISSUE 26-09-16-11 Round spawn point and aim offset
 [[nodiscard]] inline Vec3<Length> firingPoint(PlayerState const& state, Vec3<double> const& aim_dir,
                                               FiringMount mount) {
     FrameOffsetMm const offset = firingOffset(state.suit_type, mount);
@@ -534,8 +536,7 @@ namespace detail {
 ///     == F` (the anchor sits on the firing position).
 ///   Hence the box does not depend on which muzzle fires next, and for a single-muzzle weapon the
 ///   round of `muzzlePoint` flies exactly along `forward`.
-///   Clearance contract (developer 2026-09-28; hand-held classes at every pitch since
-///   PLAN-steep-aim-standoff, 2026-09-30): for every suit and every carrier class `c` of
+///   Clearance contract: for every suit and every carrier class `c` of
 ///   `k_side_arm`, `k_small` and `k_medium` that suit has (per `suit::describe(suit).capacity`),
 ///   every weapon `w` whose category ranks `<= c`, held at the mount `firingMount(c)` -- in a
 ///   loadout where `carrierClass` returns `c` for `w`'s slot -- at every view pitch in [-89, +89]
@@ -547,10 +548,10 @@ namespace detail {
 ///   `k_elbow_joint`, `k_forearm` and `k_hand`) -- each part's solid as `bodyPartOutsideMm`
 ///   (modelling/suit/body_solid.hpp) defines it. For `c =
 ///   k_large` (where the suit has it, every `k_large` weapon) and `c = k_arm` (the railgun) the
-///   same holds at view pitches in [0, +45] degrees, as before; there the gun's rail
+///   same holds at view pitches in [0, +45] degrees; there the gun's rail
 ///   (`weaponRail(w, c)`, the last part) is not excepted and clears the body like every other
 ///   part.
-///   Reach contract (PLAN-body-motion criterion 12, developer decisions D9 and D15, 2026-09-30):
+///   Reach contract:
 ///   for every suit, carrier class `c` and weapon `w` as in the clearance contract's hand-held
 ///   part, except the ball launcher (a development tool that never blocks; outside this
 ///   contract), with the target 10 m out on the view ray and `state.look.view_yaw` the view's yaw
@@ -564,23 +565,23 @@ namespace detail {
 ///   (the zero motion, the `body_motion = off` graphics setting: the right `k_shoulder_joint`
 ///   centre of `bodyPartPoses(state, aim.frame)`) likewise; where the grip is out of reach the
 ///   right arm stretches toward it as the clamped two-bone solve gives. Measured, not promised
-///   (PLAN-mannequin-skeleton D2): on the mannequin body, at whole-degree pitches and four view
+///: on the mannequin body, at whole-degree pitches and four view
 ///   yaws, the wrist target lies up to 106.5 mm (light), 102.6 mm (medium) and 122.5 mm (heavy)
 ///   beyond reach under the standing motion (the side-arm thumper at +82 and +84, the heavy's
 ///   chaingun M at +85: the torso leans back looking up, physics/look_rig.hpp) and up to 64.5 mm
 ///   (the light's side-arm thumper at +70), 81.4 and 130.7 mm (the medium's and heavy's chaingun M
-///   at -89, which `lookSteepStandoff` stands clear of the bent body) on the upright body. To be
-///   re-solved by PLAN-held-arm-reach (run log O17).
-///   View ray (PLAN-look-pitch A6; developer decision O18: measured, not promised, to be solved by
-///   PLAN-held-arm-reach and segment 4, PLAN-high-base-short-arm): standing (the drawn body of
+///   at -89, which `lookSteepStandoff` stands clear of the bent body) on the upright body.
+///   View ray (measured, not promised): standing (the drawn body of
 ///   `bodyMotionTarget`), view yaws 0, 37 and 200 degrees, every whole view pitch and both quarter
 ///   turns, the target 10 m and 1 km out on the view ray, the ray from `eyePoint(state)` along the
 ///   view sampled every 5 mm to 3 m: every hand-held gun's box stays off the ray except the
 ///   impalers and the ball launcher, whose box the ray crosses over these view pitches: light,
 ///   impaler S and EX S on the small carrier -90..+34, ball launcher on the side-arm carrier
 ///   -90..+28; medium, impaler S and EX S on the small and medium carriers -90..+27, impaler M and
-///   EX M -90..+37; heavy, impaler M and EX M -89..+29. With the eye on the capsule axis (before
-///   O18) the same guns crossed it over nearly the same bands.
+///   EX M -90..+37; heavy, impaler M and EX M -89..+29.
+/// \todo ISSUE 26-09-30-18 Weapon pose and suit geometry doc bounds
+/// \todo ISSUE 26-10-01-10 firingWeaponPose rolls the held gun about its barrel below -87 degrees
+/// \todo ISSUE 26-10-01-11 Body motion promises fail in specific cases
 [[nodiscard]] inline WeaponBoxPose firingWeaponPose(PlayerState const& state, WeaponAim const& aim,
                                                     InventorySlot slot) {
     weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
@@ -592,6 +593,8 @@ namespace detail {
 /// \brief `firingWeaponPose(state, aim, state.slots.current)` -- the equipped weapon at its
 ///   firing position, unaffected by any swap in flight.
 /// \pre as `firingWeaponPose` with `slot = state.slots.current`.
+/// \todo ISSUE 26-09-16-02 Fix stowed/drawn weapon placement and trigger boxes
+/// \todo ISSUE 26-09-19-04 Decide: idle railgun tip sits above the capsule top
 [[nodiscard]] inline WeaponBoxPose heldWeaponPose(PlayerState const& state, WeaponAim const& aim) {
     return firingWeaponPose(state, aim, static_cast<InventorySlot>(state.slots.current));
 }
@@ -623,7 +626,7 @@ namespace detail {
 
 /// \brief Where a thrown item or flag spawns: `firingPoint(state, aim_dir, FiringMount::k_throw)`
 ///   (the utility arm's fling-end tip: at level aim `derivedArmReleaseOffset(l)` from the arm root,
-///   above and to the right of the head, PLAN-utility-arm-rig). At least
+///   above and to the right of the head). At least
 ///   `firingOffset(suit, k_throw).right` from the vertical line through `eyePoint(state)` for every
 ///   aim, the straight-up/-down aims included (the aim basis' `right` is always horizontal); that
 ///   may be inside the capsule radius. The eye lies `lookEyeOffset(suit, pitch).forward` from the
@@ -632,17 +635,19 @@ namespace detail {
 ///   owner while its age is below `k_owner_collision_grace` (physics/projectile.hpp). The first
 ///   un-graced step sweeps from the round's position at age `k_owner_collision_grace -
 ///   k_physics_tick_ns` (its last graced position), and a sweep that starts inside the capsule hits
-///   at once. Invariant (orchestrator decision 2026-10-05, PLAN-thruster-orbs): for every aim pitch
+///   at once. Invariant: for every aim pitch
 ///   >= -60 degrees, every thrown arm item (every arm throwable that is thrown, not placed; the
 ///   thrown flag is not covered: a flying flag passes through every agent, physics/flag_step.hpp)
 ///   is clear of the thrower's capsule (its sphere outside it) at that last graced position, on
 ///   every suit and yaw, for a thrower standing still in the air. Below -60 degrees it is
-///   measured, not promised (throwaway probe of PLAN-look-pitch, yaw in 15-degree steps, the
+///   measured, not promised (yaw sampled in 15-degree steps, the
 ///   thrower's look along the aim so the eye is that look's): the round is still inside at its
 ///   last graced position for pitches -87..-82 on the light, -86..-83 on the medium and -89..-81
 ///   on the heavy, at worst 47.4 (pitch -83), 18.5 (-84) and 89.5 mm (-83) deep, and then hits its
 ///   own thrower on the first un-graced step.
 /// \pre `aim_dir` unit.
+/// \todo ISSUE 26-09-29-08 Throw origin inside thrower capsule or solid
+/// \todo ISSUE 26-09-07-10 Throw release point and arm swing envelope geometry
 [[nodiscard]] inline Vec3<Length> throwOrigin(PlayerState const& state,
                                               Vec3<double> const& aim_dir) {
     return firingPoint(state, aim_dir, FiringMount::k_throw);

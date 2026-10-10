@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PLAN-weapon-arm-rails, art-critic scene: as rails_d_heavy_down.sh while looking 30 degrees up.
+# As rails_d_heavy_down.sh while looking 30 degrees up.
 # Correct: the drawn railgun's rail is in the claws (reached at +30 on the heavy); the elbow stays
 # below and outward of the root through the draw.
 # Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.

@@ -109,7 +109,7 @@ TEST(HudStateWeaponKeysTest, DefaultConstructedHudStateHasEveryWeaponKeyLabelEmp
 // -- hudKeyLabels ------------------------------------------------------------------------------
 
 // Every relevant binding cleared to unbound (both primary and secondary empty) -- the config
-// "all-empty" fixture the plan's test contract asks for.
+// "all-empty" fixture.
 GameConfig allBindingsUnbound() {
     GameConfig config;
     config.bind_move_left = {"", ""};
@@ -172,7 +172,7 @@ TEST(HudKeyLabelsTest, SkiFallsBackToTheElementalSkiOnlyWhenSkiDownIsFullyUnboun
     EXPECT_EQ(hudKeyLabels(config).ski, "Left Shift");
 }
 
-// -- jet's bind_up_jump_jet fallback and jump's third-level fallback (PLAN-ctf-hud) --------------
+// -- jet's bind_up_jump_jet fallback and jump's third-level fallback --------------
 
 TEST(HudKeyLabelsTest, JetFallsBackToUpJumpJetWhenBindJetIsFullyUnbound) {
     GameConfig config = allBindingsUnbound();

@@ -7,13 +7,13 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/modelling/suit/body.hpp"
 
-// The muscle table of the high-detail undersuit (PLAN-anatomy-mesh Design §Muscles): which muscle
+// The muscle table of the high-detail undersuit: which muscle
 // groups the mesh-mode suit shows, where each one sits on its host body part, and how strongly each
 // suit's muscles stand out. Plain data; the placement rule and the undersuit solid are anatomy.hpp.
 namespace unbound {
 inline namespace modelling {
 
-/// \brief The muscle groups the high-detail undersuit shows (PLAN-anatomy-mesh Design §Muscles).
+/// \brief The muscle groups the high-detail undersuit shows.
 enum class Muscle : U8 {
     k_pectoral,
     k_latissimus,
@@ -40,7 +40,7 @@ enum class Muscle : U8 {
 enum class SeatDirection : U8 { k_out, k_in, k_front, k_back, k_up, k_down };
 
 /// \brief One muscle's placement, the same for every suit, in percents of its host's reference
-///   sizes (PLAN-anatomy-mesh Design §Muscles): `anchor_percent` and `semi_percent` as `(right,
+///   sizes: `anchor_percent` and `semi_percent` as `(right,
 ///   forward, up)`; on a capsule host `anchor_percent[2]` is the position along the segment from
 ///   its first joint; on the tapered `k_pelvis` host the right reference is its half width at the
 ///   anchor's height (`muscleSolids`). `proud_percent`: how far the muscle's apex stands out of its
@@ -57,8 +57,8 @@ struct MuscleSpec {
     constexpr bool operator==(MuscleSpec const&) const = default;
 };
 
-/// \brief The muscle table, one row per `Muscle` in enum order (PLAN-anatomy-mesh Design §Muscles,
-///   the planner's first pass; every field a tuning knob). Static_asserted: rows in enum order,
+/// \brief The muscle table, one row per `Muscle` in enum order (every field a tuning knob).
+///   Static_asserted: rows in enum order,
 ///   `proud_percent + blend_percent / 4 <= 100`, `proud_percent >= 30`, every host one of
 ///   `k_chest`, `k_abdomen`, `k_pelvis`, `k_upper_arm`, `k_forearm`, `k_thigh`, `k_shin`.
 inline constexpr std::array<MuscleSpec, toUnderlying(Muscle::k_count)> k_muscle_specs{{

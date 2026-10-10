@@ -27,6 +27,7 @@ DeployableState makeDeployable() {
 
 // deployableSolid's own \brief: "a StructureKind::k_box at `center`, half
 // extents ... copied over".
+// ISSUE 26-09-20-15 Comment hygiene: physics inline comments
 TEST(DeployableSolidTest, IsABoxAtTheDeployablesCentreAndHalfExtents) {
     DeployableState const d = makeDeployable();
     StructurePrimitive const solid = deployableSolid(d);
@@ -70,8 +71,7 @@ TEST(DeployableSolidTest, ArcOnlyFieldsAreLeftAtStructurePrimitivesDefault) {
     EXPECT_EQ(solid.arc_edge, default_primitive.arc_edge);
 }
 
-// --- liveMineCountForOwner (2026-09-07 developer finding "do not regenerate mines that are
-// placed but cross out those fields"): count of `owner`'s own live (hitpoints > 0)
+// --- liveMineCountForOwner: count of `owner`'s own live (hitpoints > 0)
 // DeployableKind::k_mine deployables. ---
 
 DeployableState makeMineOwnedBy(std::uint64_t owner, std::int32_t hitpoints = 1) {
@@ -116,7 +116,7 @@ TEST(LiveMineCountForOwnerTest, NonMineKindsNeverCountRegardlessOfOwner) {
     EXPECT_EQ(liveMineCountForOwner({box, protector}, 1), 0u);
 }
 
-// --- liveDeployableCountForOwner / livePlacedCountForArm (PLAN-arm-aim-aids) ---
+// --- liveDeployableCountForOwner / livePlacedCountForArm ---
 
 DeployableState makeOwned(DeployableKind kind, std::uint64_t owner, std::int32_t hitpoints = 1) {
     DeployableState d;
@@ -195,7 +195,7 @@ TEST(LivePlacedCountForArmTest, AMineArmCountsMinesAMarkerArmCountsMarkersOthers
               0u);
 }
 
-// --- deployableHalfExtents / markerEmitterPoint, marker case (PLAN-marker-compact) ---
+// --- deployableHalfExtents / markerEmitterPoint, marker case ---
 
 // \brief: marker {150, 150, 100} mm, "a flat 30 x 30 x 20 cm box" -- the documented extents.
 TEST(DeployableHalfExtentsTest, MarkerIsTheDocumentedThirtyByThirtyByTwentyCentimetreBox) {

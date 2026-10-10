@@ -1,4 +1,4 @@
-// PLAN-structure-style's end-to-end smoke: the same chain the shipped tools and the running game
+// End-to-end smoke: the same chain the shipped tools and the running game
 // walk -- author a manifest with the six colour keys, bake it (map_compile), round-trip it through
 // the on-disk .fpsmap format (loadMap, what the game itself calls), build the render mesh
 // (buildStructureMesh) and collapse its batches into draw runs (mergeStructureBatches) -- and check
@@ -30,7 +30,7 @@ std::string tempPath(char const* name) {
 }
 
 // A manifest naming all three map-default colour keys plus, on its second structure, all three
-// per-structure override keys -- the plan's "six keys" -- so the two structures end up with two
+// per-structure override keys (six in all) so the two structures end up with two
 // entirely distinct effective styles (the first inherits the map default in full, the second
 // overrides every component).
 constexpr char const* k_manifest = R"json(

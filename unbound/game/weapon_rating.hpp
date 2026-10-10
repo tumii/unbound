@@ -7,7 +7,7 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/damage.hpp"
 
-// PLAN-weapons-rating-baseline: one rule every weapon's nominal damage per second derives from --
+// One rule every weapon's nominal damage per second derives from --
 // the disc launcher S is the 100% reference, a size factor and a damage-profile factor rate
 // everything else. DATA/ALGORITHM leaf only: reads weapon::WeaponDescription/weapon::ProjectileType
 // tables, never the simulation kernel; app/loadout_stats.hpp's dps readout and a rating test both
@@ -59,7 +59,7 @@ inline constexpr double k_rating_tolerance = 0.15;
 }
 
 /// \brief Payload factor in percent: `weapon::PayloadType::k_impulse` 50 (an impulse weapon trades
-///   damage for knockback, PLAN-grenade-dps-and-sidearm-swap), every other payload (including
+///   damage for knockback), every other payload (including
 ///   `k_none` and `k_count`) 100.
 [[nodiscard]] constexpr int payloadFactorPercent(weapon::PayloadType payload) {
     return payload == weapon::PayloadType::k_impulse ? 50 : 100;
@@ -84,6 +84,7 @@ inline constexpr double k_rating_tolerance = 0.15;
 ///   muzzle-speed relative velocity. 0 for a row with `pellets == 0` (`k_melee`, `k_none`).
 /// \pre `t` is a valid weapon::WeaponType (`static_cast<std::size_t>(t) <
 /// toUnderlying(weapon::WeaponType::k_count)`).
+/// \todo ISSUE 26-09-16-10 Rating Doxygen, arm_only check and lance-vs-blade test
 [[nodiscard]] constexpr double nominalShotDamage(weapon::WeaponType t) {
     weapon::WeaponDescription const& spec = weapon::describe(t);
     if (spec.firing.pellets == 0) return 0.0;
@@ -112,7 +113,7 @@ inline constexpr double k_rating_tolerance = 0.15;
 
 /// \brief `t`'s nominal damage per second: `pellets * nominalShotDamage(t) * 1e9 /
 ///   fire_cooldown_ns`. 0 when `pellets == 0` or `fire_cooldown == 0`. For a magazine weapon
-///   (`hasMagazine(t)`, PLAN-impaler) this instead rates one full burst-then-reload cycle:
+///   (`hasMagazine(t)`) this instead rates one full burst-then-reload cycle:
 ///   `magazine * nominalShotDamage(t) / cycle_s`, with `cycle_s = (magazine - 1) *
 ///   fire_cooldown_s + magazine_reload_s` -- the time to empty a full magazine at the burst
 ///   interval, then fully reload it.
@@ -136,13 +137,12 @@ inline constexpr double k_rating_tolerance = 0.15;
 /// \brief Whether the rating rule holds `t`'s `nominalDps` to
 /// `targetDps(weapon::describe(t).category,
 ///   weapon::describe(t).firing.profile, weapon::describe(t).payload)` within `k_rating_tolerance`.
-///   False for `k_melee` (no projectile), `k_shock_lance` (PLAN-night8-shock-lance: the melee
-///   slot's second occupant, no projectile either), `k_ball_launcher` (PLAN-tutorial-map's teaching
+///   False for `k_melee` (no projectile), `k_shock_lance` (the melee
+///   slot's second occupant, no projectile either), `k_ball_launcher` (the tutorial's teaching
 ///   weapon), `k_railgun` (a pouch-limited arm weapon, its own one-shot tier), `k_mortar`
-///   (PLAN-chaingun-mass-mortar-unique: a heavy-only unique weapon, hand-tuned by the developer,
-///   its own tier -- like the railgun), an arm throwable (`weapon::isArmThrowable`) (the arm's own
-///   hand-tuned throw), `k_pistol` (PLAN-night4-weapon-pips-pistol-magazine: a magazine sidearm
-///   tuned by the developer 2026-09-20, per-shot damage pinned to its projectile's other users
+///   (a heavy-only unique weapon, hand-tuned, its own tier -- like the railgun), an arm
+///   throwable (`weapon::isArmThrowable`) (the arm's own hand-tuned throw), `k_pistol` (a
+///   magazine sidearm, hand-tuned, per-shot damage pinned to its projectile's other users
 ///   rather than the size x profile band), and `k_none` (an empty slot). True for every other row.
 /// \pre `t` is a valid weapon::WeaponType (`static_cast<std::size_t>(t) <
 /// toUnderlying(weapon::WeaponType::k_count)`).

@@ -1,9 +1,10 @@
 /* Editor.app: the browser map editor's application shell
- * (PLAN-map-editor-web.md's "The app") -- toolbar, tool palette, property
+ * -- toolbar, tool palette, property
  * panel, undo stack, and Open/Save/New wired to Editor.model/brushes/
  * geometry/views. The only file that touches the DOM besides views.js
  * (canvas drawing only). Classic script: attaches Editor.app.
  */
+// ISSUE 26-09-13-12 Map editor JS has no tests or verification
 (function () {
   "use strict";
 
@@ -1488,6 +1489,7 @@
   /** \brief Polls GET /api/bake every BAKE_POLL_MS until the bake of `stem` reaches "done", then
    *   reports the outcome on the status line (full tail to console.error on failure) and
    *   re-enables #bakeButton. */
+  // ISSUE 26-09-12-02 Map editor JS: shared CRC32, Z-fit caching, pollBake
   function pollBake(stem) {
     Editor.server.bakeStatus().then(function (status) {
       if (status.state !== "done") {
@@ -1581,6 +1583,7 @@
   /** \brief Refits both section views' vertical scale to the terrain's min..max height plus 20%
    *   margin, but only recomputes the terrain scan when the layer set (array identity) or the
    *   observer position has actually changed since the last call -- cheap on every other frame. */
+  // ISSUE 26-09-12-02 Map editor JS: shared CRC32, Z-fit caching, pollBake
   function updateSectionZFit() {
     if (!state.model) return;
     var layersChanged = state.sectionZFitLayers !== state.model.layers;

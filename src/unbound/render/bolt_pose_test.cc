@@ -7,8 +7,8 @@
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/projectile.hpp"
 
-// boltPose's own \detail (PLAN-impaler): the drawn bolt's centre/axis/radius/half-length, a pure
-// function of ProjectileState alone -- the same shape as render/disc_pose.hpp's discPose.
+// boltPose's own \detail: the drawn bolt's centre/axis/radius/half-length, a pure function of
+// ProjectileState alone -- the same shape as render/disc_pose.hpp's discPose.
 namespace unbound::render {
 namespace {
 

@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# PLAN-arm-weapon-ready, art-critic scene: the ready of the arm guns sampled across its 400 ms
-# duration, mid detail (--suit-model body), 1280x720: every suit looks to pitch <p> at 0 (<p> in
-# -89, 0, 89) and first switches to the hand-held small gun (slot 2 at 0, so no robot-carried gun
-# is drawn; the default loadout's current slot may be the heavy's mortar), then draws the arm-slot
-# railgun (slot 5 at 400), shot at 400, 480, 560, 640, 720 and 800 ms (tau 0, 0.2, ..., 1), from
-# the side, the back and the front. The heavy also draws the mortar on its left twin arm from its
-# hang (slot 4 at 400, same shots), and runs the lockstep switch: the mortar drawn at 100, then
-# slot 5 at 600, so the mortar stows while the railgun draws, shot at 600, 680, 760, 840, 920 and
-# 1000 ms. Loadouts as arm_layout_a_hang.sh.
+# The ready of the arm guns sampled across its 400 ms duration, mid detail (--suit-model body),
+# 1280x720: every suit looks to pitch <p> at 0 (<p> in -89, 0, 89) and first switches to the
+# hand-held small gun (slot 2 at 0, so no robot-carried gun is drawn; the default loadout's current
+# slot may be the heavy's mortar), then draws the arm-slot railgun (slot 5 at 400), shot at 400,
+# 480, 560, 640, 720 and 800 ms (tau 0, 0.2, ..., 1), from the side, the back and the front. The
+# heavy also draws the mortar on its left twin arm from its hang (slot 4 at 400, same shots), and
+# runs the lockstep switch: the mortar drawn at 100, then slot 5 at 600, so the mortar stows while
+# the railgun draws, shot at 600, 680, 760, 840, 920 and 1000 ms. Loadouts as arm_layout_a_hang.sh.
 # Output: <out>/<suit>/<case>/pitch<p>/<camera>/ (<case> slot5, slot4 or lockstep).
 # Correct: the arm lifts the gun off the back, the gun tips forward over the right shoulder (heavy:
 # its side of the head) while sliding forward through the claws, and settles at the aim; on the

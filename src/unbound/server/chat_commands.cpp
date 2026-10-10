@@ -153,6 +153,7 @@ CommandReply runBot(ChatCommand const& command, CommandContext const& context) {
     if (*count < 1 || *count > static_cast<std::uint32_t>(k_max_bot_spawn_per_command)) {
         return refusal("count must be 1.." + std::to_string(k_max_bot_spawn_per_command));
     }
+    // ISSUE 26-09-28-22 Chat command wording, silent failures and test gaps
     if (context.bot_count + *count > k_max_bots) {
         return refusal("bot limit is " + std::to_string(k_max_bots) + " (" +
                        std::to_string(context.bot_count) + " present)");
@@ -200,6 +201,7 @@ CommandReply runTeam(ChatCommand const& command, CommandContext const& context) 
                     MoveTeamCommand{player.agent_id, static_cast<std::uint8_t>(*team)});
 }
 
+// ISSUE 26-09-30-43 Local-play recording, /record reply tests and file start order
 CommandReply runRecord(ChatCommand const& command, CommandContext const& context) {
     std::string const usage = "usage: /record [start [low|high] | stop]";
     std::vector<std::string> const& args = command.args;

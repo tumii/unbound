@@ -12,10 +12,10 @@
 #include "unbound/common/color.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
 
-// PLAN-chaingun-tracer: k_bullet_light switches to the cone tracer with its own brighter head
-// alpha and point-tail radius scale; every other kind keeps the general sphere-streak table. The
-// exact chaingun head alpha (0.55f) is an engineering/look value the plan says not to pin -- these
-// tests assert the relation to the shared table instead.
+// `k_bullet_light` switches to the cone tracer with its own brighter head alpha and point-tail
+// radius scale; every other kind keeps the general sphere-streak table. The exact chaingun head
+// alpha (0.55f) is an engineering/look value that is not pinned -- these tests assert the relation
+// to the shared table instead.
 
 namespace unbound::render {
 namespace {
@@ -58,12 +58,11 @@ TEST(TracerTailRadiusScaleForProjectileTest, EveryOtherKindMatchesTheGeneralStre
     }
 }
 
-// k_overcharge_shell_color's own comment (PLAN-overcharge-visuals fix round 1) names its rgb as
-// render::k_overcharge_color's own (the single colour source, shared with the HUD overlay) and its
-// alpha as the dedicated k_overcharge_outline_alpha -- deliberately NOT k_shield_shell_color's own
-// alpha any more (fix round 1: at that alpha, EntityRenderer::addTranslucentCapsule's whole-face
-// blend read as a muddy olive/brown over a coloured body). Asserted as relations, not either
-// colour's own component literals.
+// k_overcharge_shell_color's own comment names its rgb as render::k_overcharge_color's own (the
+// single colour source, shared with the HUD overlay) and its alpha as the dedicated
+// k_overcharge_outline_alpha -- deliberately NOT k_shield_shell_color's own alpha (at that
+// alpha, EntityRenderer::addTranslucentCapsule's whole-face blend read as a muddy olive/brown over
+// a coloured body). Asserted as relations, not either colour's own component literals.
 TEST(OverchargeShellColorTest, RgbComesFromKOverchargeColorAndAlphaFromItsOwnOutlineConstant) {
     EXPECT_FLOAT_EQ(k_overcharge_shell_color.r, toFloat(k_overcharge_color).r);
     EXPECT_FLOAT_EQ(k_overcharge_shell_color.g, toFloat(k_overcharge_color).g);
@@ -78,8 +77,8 @@ void expectColorEq(SDL_FColor expected, SDL_FColor actual, char const* what) {
     EXPECT_FLOAT_EQ(expected.a, actual.a) << what;
 }
 
-// PLAN-plate-redesign-first-pass: the dulled armour colour, the team plate colour and the
-// three-colour palette, as relations to the named constants (no colour value pinned).
+// The dulled armour colour, the team plate colour and the three-colour palette, as relations to the
+// named constants (no colour value pinned).
 
 float maxChannel(SDL_FColor c) { return std::max({c.r, c.g, c.b}); }
 float minChannel(SDL_FColor c) { return std::min({c.r, c.g, c.b}); }
@@ -141,7 +140,7 @@ TEST(SuitMeshPaletteTest, EachToneIsItsDocumentedColour) {
     EXPECT_FLOAT_EQ(under.a, armor.a);
 }
 
-// PLAN-mannequin-skeleton: the mid-detail mannequin palette, in MeshTone order.
+// The mid-detail mannequin palette, in MeshTone order.
 TEST(MannequinPaletteTest, MapsTheTonesAsDocumented) {
     SDL_FColor const armor{0.6F, 0.3F, 0.2F, 0.8F};
     SDL_FColor const body{0.1F, 0.7F, 0.9F, 1.0F};
@@ -166,6 +165,7 @@ TEST(MannequinPaletteTest, TheUndersuitIsTheSuitMeshPalettesUndersuit) {
 }
 
 }  // namespace
+// ISSUE 26-10-05-05 Mannequin and compact-pod body test/doc nits
 TEST(EyeOrbColorTest, ScalesRgbByTheCoreShadeAndKeepsAlpha) {
     SDL_FColor const body{0.9f, 0.4f, 0.1f, 0.75f};
     SDL_FColor const eye = eyeOrbColor(body);

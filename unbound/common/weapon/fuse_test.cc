@@ -1,4 +1,4 @@
-// PLAN-mortar-arming: the invariants of weapon::k_fuse_extensions that the Fuse doc states --
+// The invariants of weapon::k_fuse_extensions that the Fuse doc states --
 // a round is armed no later than its bounce window ends, and only a k_bouncy weapon delays arming.
 
 #include "unbound/common/weapon/fuse.hpp"

@@ -12,9 +12,9 @@
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/render/view_state.hpp"
 
-// PLAN-spectator-hud: the spectator HUD's rectangles (player-list rows and their parts, the
-// timeline bar and handle, the transport buttons, the speed dial) and the click hit-test. Pure, no
-// ImGui: render/hud.cpp draws from exactly these rectangles, so drawing and hit-testing agree.
+// The spectator HUD's rectangles (player-list rows and their parts, the timeline bar and handle,
+// the transport buttons, the speed dial) and the click hit-test. Pure, no ImGui: render/hud.cpp
+// draws from exactly these rectangles, so drawing and hit-testing agree.
 namespace unbound::render {
 
 /// \brief Characters the weapon badge occupies ("DIS M").
@@ -108,11 +108,10 @@ struct TimelineLayout {
 ///   the rest, below it.
 inline constexpr float k_speed_dial_row_share = 0.6f;
 
-/// \brief A `speed_dial` element's parts (developer playtest 2026-09-30, "speed dial shall also
-///   be a bar"): the minus button, label and plus button row on top, and a draggable speed bar
-///   below it. The bar spans the full speed range, fraction 0 at its left edge (full reverse) to 1
-///   at its right edge (full forward); the caller maps a fraction to a speed and back
-///   (unbound/common/playback_speed.hpp's `playbackPercentAtFraction` /
+/// \brief A `speed_dial` element's parts: the minus button, label and plus button row on top, and a
+///   draggable speed bar below it. The bar spans the full speed range, fraction 0 at its left edge
+///   (full reverse) to 1 at its right edge (full forward); the caller maps a fraction to a speed
+///   and back (unbound/common/playback_speed.hpp's `playbackPercentAtFraction` /
 ///   `playbackFractionOfPercent`, `PlaybackView::speed_fraction`), so render holds no speed range.
 struct SpeedDialLayout {
     /// \brief `speedDialParts` of the top `k_speed_dial_row_share` of the rect's height.
@@ -229,6 +228,7 @@ inline constexpr std::array<std::int64_t, 5> k_transport_jump_ns = {
 ///   `layout.elements`. nullopt when nothing hits. Pure; reads only `spectator_rows` and `playback`
 ///   of `hud_state`.
 /// \pre w > 0 && h > 0.
+/// \todo ISSUE 26-09-30-06 Spectator HUD lists, config menu errors and hit-test size
 [[nodiscard]] std::optional<SpectatorHudAction> spectatorHudHit(HudLayout const& layout,
                                                                 HudState const& hud_state, int w,
                                                                 int h, float x, float y);

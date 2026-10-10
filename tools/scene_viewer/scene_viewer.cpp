@@ -61,8 +61,7 @@
 // tools/scene_viewer: boots the 3D renderer on a scripted scene (one suit on
 // a plane or a real map, a chosen camera), steps stepWorld through the
 // scripted commands at 100 Hz, and writes a screenshot at every scripted
-// time -- see PLAN-weapon-models.md's Phase A. Never links net/serve; the
-// only sim it drives is the one it steps itself.
+// time. Never links net/serve; the only sim it drives is the one it steps itself.
 
 namespace {
 
@@ -70,16 +69,17 @@ using unbound::tools::SceneCamera;
 using unbound::tools::SceneMenu;
 using unbound::tools::SceneScript;
 
+// ISSUE 26-09-03-13 Scene viewer: debug panel, depth line, config reads, trace
 constexpr std::int64_t k_tick_ms = unbound::k_physics_tick_ns / 1'000'000;
 // The HUD's fps/ping readout has no measured frame time or network round
 // trip in a scripted run -- these are an engineering choice (readable,
-// non-alarm numbers) rather than a real sample. PLAN-scene-viewer-hud-menus.
+// non-alarm numbers) rather than a real sample.
 constexpr double k_scripted_fps = 120.0;
 constexpr double k_scripted_ping_ms = 25.0;
 
 // The map to render: the flat test-fixture plane (a single solid floor at
 // z = 0, no slab or shaft, so ground shots and the default spawn point never
-// land in a pit -- see ISSUES.md "scene_viewer usability batch" (n)), a real
+// land in a pit), a real
 // shipped map resolved the way the game resolves `config.map_path`, or --
 // when `--map` names a ".fpsmap" file directly -- that exact path, loaded
 // as-is (no maps/ prefix, no resolveRuntimePath): a scratch bake outside
@@ -98,8 +98,9 @@ constexpr double k_scripted_ping_ms = 25.0;
     return unbound::loadMap(path);
 }
 
-// The map's own flag-stand objectives (PLAN-flag), mirroring app/main.cpp's own
-// flagStandObjectives -- static map data, resolved once at load.
+// The map's own flag-stand objectives, mirroring app/main.cpp's own flagStandObjectives -- static
+// map data, resolved once at load.
+// ISSUE 26-09-13-08 Single-source helpers duplicated between main.cpp and scene_viewer
 [[nodiscard]] std::vector<unbound::MapObjective> flagStandObjectives(unbound::GameMap const& map) {
     std::vector<unbound::MapObjective> stands;
     for (unbound::MapObjective const& objective : map.objectives) {
@@ -110,8 +111,8 @@ constexpr double k_scripted_ping_ms = 25.0;
 
 // The config directory both the numeric `--loadout` load and every menu's own file listing
 // (config_menu's load/save-as combos, loadout_screen's saved file) read: `UNBOUND_CONFIG_DIR`
-// when set and non-empty, else the game's own runtime `configs/` -- the same rule
-// `resolveLoadout` used inline before this plan hoisted it so both uses share one directory.
+// when set and non-empty, else the game's own runtime `configs/` -- the one rule `resolveLoadout`
+// and the menus share.
 [[nodiscard]] std::string resolveConfigDir() {
     if (char const* env_dir = std::getenv("UNBOUND_CONFIG_DIR");
         env_dir != nullptr && env_dir[0] != '\0') {
@@ -120,10 +121,10 @@ constexpr double k_scripted_ping_ms = 25.0;
     return unbound::platform::resolveRuntimePath("configs");
 }
 
-// PLAN-spectator-hud: the `--spectator-rows <n>` fixture -- `n` players on each of teams 1 and 2
-// with long roster names, cycling suits/weapons/vitals/speeds; team 1's last player is dead (a
-// present stats row without a body) and team 2's first carries team 1's flag -- run through
-// ui::buildSpectatorRows like the game's own rows. Agent ids start at 1000.
+// The `--spectator-rows <n>` fixture -- `n` players on each of teams 1 and 2 with long roster
+// names, cycling suits/weapons/vitals/speeds; team 1's last player is dead (a present stats row
+// without a body) and team 2's first carries team 1's flag -- run through ui::buildSpectatorRows
+// like the game's own rows. Agent ids start at 1000.
 [[nodiscard]] std::vector<unbound::render::SpectatorRow> spectatorRowsFixture(int per_team) {
     using unbound::mm;
     using unbound::s;
@@ -184,8 +185,7 @@ constexpr double k_scripted_ping_ms = 25.0;
     return unbound::ui::buildSpectatorRows(agents, roster, stats, flags, followed, {});
 }
 
-// The parsed `--hud` layout, if any: `present` is false for an empty `--hud` (draws no HUD, as
-// before this option existed).
+// The parsed `--hud` layout, if any: `present` is false for an empty `--hud` (draws no HUD).
 struct HudLayoutResolution {
     unbound::render::HudLayout layout;
     bool present = false;
@@ -263,26 +263,22 @@ struct HudLayoutResolution {
 // `camera_position_pitch` instead of following it, since
 // FrameScene::look_heading_yaw/look_view_pitch alone would otherwise drive
 // the camera position AND the held-item aim direction together, so every
-// fixed yaw produced the same camera-relative framing (see ISSUES.md
-// "scene_viewer: what the first pictures showed" (h)). `camera_yaw` values
+// fixed yaw produced the same camera-relative framing. `camera_yaw` values
 // are chosen relative to `fixed_yaw`'s 0, and name the CAMERA's own look direction, not the
 // side it stands on: `updateThirdPersonCamera` places the camera at `pivot - heading *
 // distance` and points it along `heading` (built from `camera_yaw`) -- the camera always
 // stands on the side OPPOSITE the way it looks. `camera_yaw` 0 looks along the agent's own
 // facing direction, so the camera stands BEHIND the agent and looks through it, showing its
 // BACK; `camera_yaw` pi looks the other way, so the camera stands in FRONT of the agent
-// looking back at it, showing its FRONT. Hence `k_front` uses pi and `k_back` uses 0 (round-1
-// art-critic finding: the two were swapped). side orbits a quarter turn (a true profile,
-// symmetric either way). `top` instead sets `camera_position_pitch` close to -pi/2 --
-// the third-person arm is otherwise horizontal-only (view_cameras.hpp), so a
-// merely steep LOOK pitch at the ordinary camera height still clips into any
-// tall geometry between the ordinary camera position and straight up;
-// lifting the arm itself gives a genuine overhead vantage instead (see
-// ISSUES.md (i)/(l)'s "known limit (b)" and its round-1 follow-up). first/
-// third instead read the yaw/pitch the script's own `look` actions resolved
-// to, tick by tick -- "the app's own cameras" -- and never set `camera_yaw`/
-// `camera_position_pitch` (nullopt keeps the camera following that same
-// scripted look, exactly like the real game).
+// looking back at it, showing its FRONT. Hence `k_front` uses pi and `k_back` uses 0. side orbits a
+// quarter turn (a true profile, symmetric either way). `top` instead sets `camera_position_pitch`
+// close to -pi/2 -- the third-person arm is otherwise horizontal-only (view_cameras.hpp), so a
+// merely steep LOOK pitch at the ordinary camera height still clips into any tall geometry between
+// the ordinary camera position and straight up; lifting the arm itself gives a genuine overhead
+// vantage instead. first/
+// third instead read the yaw/pitch the script's own `look` actions resolved to, tick by tick --
+// "the app's own cameras" -- and never set `camera_yaw`/ `camera_position_pitch` (nullopt keeps the
+// camera following that same scripted look, exactly like the real game).
 struct CameraPlan {
     unbound::ViewMode view_mode = unbound::ViewMode::k_third;
     bool scripted_look = false;
@@ -389,7 +385,7 @@ int main(int argc, char** argv) {
     }
     unbound::render::CrosshairSet const crosshair_set = resolveCrosshairSet(hud.layout);
 
-    // PLAN-scene-trajectories: the runner builds N agents (script.agents), applies the legacy
+    // The runner builds N agents (script.agents), applies the legacy
     // --flags/--flag-dropped/--box*/--ego-team seeding and any per-agent `flag=` carries, and
     // returns the map (possibly --box-extended) alongside the tick-0 world -- scene_viewer keeps
     // only what's left: rendering, camera, screenshots, and the cosmetic-only --deployables/
@@ -401,11 +397,10 @@ int main(int argc, char** argv) {
 
     // --deployables: a fixed protector + mine near the agent's own spawn point, purely for
     // visual reference (never stepped through stepWorld, since scene_viewer's own agent never
-    // places anything) -- see PLAN-deployables' Scene viewer section for the exact offsets/aim.
-    // The centre's z is `ground + deployableHalfExtents(kind).z`, the same rule deployPlacement
-    // itself uses (physics/deployable_step.cpp) -- `initial_state.position.z` IS ground here
-    // (SceneSpawn::k_ground, this scene's default), so it stands in for the ground query
-    // deployPlacement would otherwise run.
+    // places anything). The centre's z is `ground + deployableHalfExtents(kind).z`, the same rule
+    // deployPlacement itself uses (physics/deployable_step.cpp) -- `initial_state.position.z` IS
+    // ground here (SceneSpawn::k_ground, this scene's default), so it stands in for the ground
+    // query deployPlacement would otherwise run.
     std::vector<unbound::DeployableState> scene_deployables;
     if (script.deployables) {
         unbound::ExactLength const ground_z = initial_state.body.position.z;
@@ -465,9 +460,9 @@ int main(int argc, char** argv) {
         scene_flag_stands.push_back(home_stand);
     }
 
-    // --match (PLAN-ctf-hud): a scripted MatchHudView for the `score` HUD element -- two team
-    // scores, phase "live" with 4:20 remaining, and (with --flags) the carried team-2 flag shown
-    // held by "guy". Built once, outside render_tick, since nothing about it changes per tick.
+    // --match: a scripted MatchHudView for the `score` HUD element -- two team scores, phase "live"
+    // with 4:20 remaining, and (with --flags) the carried team-2 flag shown held by "guy". Built
+    // once, outside render_tick, since nothing about it changes per tick.
     unbound::MatchHudView scripted_match;
     if (script.match) {
         scripted_match.show = true;
@@ -507,10 +502,9 @@ int main(int argc, char** argv) {
                                      static_cast<std::uint8_t>(c.b * 255.0f)};
     };
 
-    // --match's own scripted `announce` feed (PLAN-ctf-hud fix round 2, PLAN-scoreboard-event-log
-    // fix round 1): three lines at decreasing alpha, a team-1 viewer watching team 2's flag
-    // taken, returned and captured by "guy" (team 1) -- "guy"'s name and the tinted "flag" word
-    // are their own segments, exactly how app/main.cpp resolves a real line.
+    // --match's own scripted `announce` feed: three lines at decreasing alpha, a team-1 viewer
+    // watching team 2's flag taken, returned and captured by "guy" (team 1) -- "guy"'s name and the
+    // tinted "flag" word are their own segments, exactly how app/main.cpp resolves a real line.
     std::vector<unbound::HudAnnouncement> scripted_announcements;
     if (script.match) {
         unbound::HudTextSegment const guy{"guy", scripted_name_color(1)};
@@ -527,17 +521,16 @@ int main(int argc, char** argv) {
                                      0.2f});
     }
 
-    // --match's own scripted `eventlog` feed (PLAN-event-feed-polish): seven lines at decreasing
-    // alpha, one per ui/event_log.hpp text shape -- a kill naming the weapon (killer "guy" team 1,
-    // victim "bot_medium" team 2, each its own coloured segment; the weapon segment tinted by
+    // --match's own scripted `eventlog` feed: seven lines at decreasing alpha, one per
+    // ui/event_log.hpp text shape -- a kill naming the weapon (killer "guy" team 1, victim
+    // "bot_medium" team 2, each its own coloured segment; the weapon segment tinted by
     // projectileHue (unbound/common/weapon/projectile_palette.hpp), the same colour projectile
     // trails/explosions use), a self/environment death ("k-ed out"), a flag grab with speed (the
     // "flag" word its own segment tinted by world::teamColor(2), never "your"/"enemy"), a throw
-    // (the new k_flag_dropped kind, PLAN-event-feed-polish), a team join, a capture naming team
-    // 1's own flag inside a bad-tone line, and a return naming team 4's flag inside a good-tone
-    // line (PLAN-event-feed-polish fix round 2: the art critic's worst cases -- a numbered team's
-    // own colour, not just team 2's, sitting inside a line whose tone colour differs from it) -- so
-    // a `--hud default --match` shot shows player-coloured names, a projectile-tinted weapon and
+    // (the k_flag_dropped kind), a team join, a capture naming team 1's own flag inside a bad-tone
+    // line, and a return naming team 4's flag inside a good-tone line (a numbered team's own
+    // colour, not just team 2's, sitting inside a line whose tone colour differs from it) -- so a
+    // `--hud default --match` shot shows player-coloured names, a projectile-tinted weapon and
     // every one of the four team-tinted "flag" colours this scene can reach, each against both a
     // good and a bad tone.
     std::vector<unbound::HudAnnouncement> scripted_event_log;
@@ -613,8 +606,7 @@ int main(int argc, char** argv) {
     // `.png` through GpuContext's offscreen screenshot path), and asking SDL
     // to show one hangs forever under XWayland with the hermetic x11-only
     // SDL build -- X11_ShowWindow blocks in xcb_wait_for_event for a
-    // MapNotify the compositor never sends for this window. See ISSUES.md
-    // "scene_viewer hangs in SDL_CreateWindow on the developer's box".
+    // MapNotify the compositor never sends for this window.
     SDL_Window* window =
         SDL_CreateWindow("scene_viewer", script.width, script.height, SDL_WINDOW_HIDDEN);
     if (window == nullptr) {
@@ -704,25 +696,24 @@ int main(int argc, char** argv) {
                                    static_cast<double>(unbound::toMillimeters(aim->z))};
             }
         }
-        // Every scripted agent past the ego (PLAN-scene-trajectories' --agent) draws as a bot body
-        // -- no roster entry, so each falls back to the bot default tint + bot name for its suit
-        // (FrameSceneInput::bots' own doc). Empty for every pre-plan single-agent scene.
+        // Every scripted agent past the ego (`--agent`) draws as a bot body -- no roster entry, so
+        // each falls back to the bot default tint + bot name for its suit (FrameSceneInput::bots'
+        // own doc). Empty for a single-agent scene.
         if (world.agents.size() > 1) {
             scene_input.bots.assign(world.agents.begin() + 1, world.agents.end());
         }
         // configs/default.player.cfg's own defaults (player_color #FFFFFF, effect_color
-        // #00FFFF) -- round-1 art-critic finding: a flat white effect colour made the arm's
-        // hand (and every other effect_color accent -- thruster outlets, ski dish, melee
-        // trail) read as washed-out near-white instead of a distinct accent.
+        // #00FFFF) -- a flat white effect colour would make the arm's hand (and every other
+        // effect_color accent -- thruster outlets, ski dish, melee trail) read as washed-out
+        // near-white instead of a distinct accent.
         scene_input.ego_body_color = unbound::RenderColor{1.0f, 1.0f, 1.0f, 1.0f};
         scene_input.ego_effect_color = unbound::RenderColor{0.0f, 1.0f, 1.0f, 1.0f};
         scene_input.ego_name = "scene_viewer";
         scene_input.projectiles = world.projectiles;
         scene_input.explosions = world.explosions;
         // The sim's own deployables (a thrown/placed mine, a placed protector turret, ...) drawn
-        // alongside the cosmetic `--deployables` fixture above -- world.deployables was never fed
-        // in before this fix, so no thrown or placed mine/protector ever appeared in a shot (the
-        // arm flash, the alert blink, the hovering mine were all invisible to a scripted scene).
+        // alongside the cosmetic `--deployables` fixture above so a thrown or placed mine/protector
+        // appears in a shot (the arm flash, the alert blink and the hovering mine included).
         scene_input.deployables = scene_deployables;
         scene_input.deployables.insert(scene_input.deployables.end(), world.deployables.begin(),
                                        world.deployables.end());
@@ -743,8 +734,8 @@ int main(int argc, char** argv) {
         scene.death_debris = script.death_debris;
         scene.glow_percent = script.glow_percent;
         scene.first_person_tilt_percent = script.tilt_percent;
-        // PLAN-trajectory-preview: --predict draws agents[i]'s path from its scripted controls at
-        // this tick ("if these keys stay held from now"); --laser keeps the ego's laser on.
+        // --predict draws agents[i]'s path from its scripted controls at this tick ("if these keys
+        // stay held from now"); --laser keeps the ego's laser on.
         bool const ego_charges_grapple = scene_input.ego_has_body &&
                                          scene_input.ego.arm.item == unbound::ArmItem::k_grapple &&
                                          scene_input.ego.arm.charge_ns > 0 * unbound::ns;
@@ -806,8 +797,8 @@ int main(int argc, char** argv) {
         }
 
         unbound::OverviewFrame overview_frame;
-        // Builds the same SessionView the real game's session threads publish (PLAN-session-view),
-        // so this tool exercises the one seam main.cpp's HUD input goes through too.
+        // Builds the same SessionView the real game's session threads publish, so this tool
+        // exercises the one seam main.cpp's HUD input goes through too.
         unbound::SessionViewBuilder session_view_builder;
         std::uint64_t const scripted_local_agent_id =
             world.agents.empty() ? 0 : world.agents.front().agent_id;

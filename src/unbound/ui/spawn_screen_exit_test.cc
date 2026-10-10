@@ -8,7 +8,7 @@
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
 
-// spawn_screen_exit.hpp (PLAN-spawn-loop-and-death-camera): what M and Escape do on the spawn
+// spawn_screen_exit.hpp: what M and Escape do on the spawn
 // screen, the refused exit's prompt and the own zones' blink.
 namespace unbound::ui {
 namespace {

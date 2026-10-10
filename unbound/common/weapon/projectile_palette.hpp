@@ -24,7 +24,7 @@ inline namespace common {
 /// \brief The colour that means "shock / overcharge" everywhere a shock effect is drawn: a
 ///   grenade/mine carrying the shock payload, the shock blast flash, the overcharged-suit
 ///   indicator and its HUD pulse and ring, the shock lance. Equal to `payloadHue(k_shock)`, never
-///   a second literal (PLAN-night2-color-redesign).
+///   a second literal.
 inline constexpr Color k_shock_hue = payloadHue(weapon::PayloadType::k_shock);
 
 /// \brief `kind`'s own colour: its row's `color` in `weapon/projectiles.hpp` exactly, opaque white
@@ -36,6 +36,7 @@ inline constexpr Color k_shock_hue = payloadHue(weapon::PayloadType::k_shock);
 
 /// \brief `w`'s colour: exactly `weapon::color(w)` (its projectile's colour mixed with a tinting
 ///   payload's, or the payload's own for a body without one).
+/// \todo ISSUE 26-09-30-19 Palette/Hue cleanup and colour doc nits
 [[nodiscard]] constexpr Color weaponHue(weapon::WeaponType w) { return weapon::color(w); }
 
 /// \brief The colour a projectile of `kind` carrying `payload` is drawn with: `payloadHue(payload)`

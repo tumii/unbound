@@ -31,7 +31,7 @@ cc_test(
     ],
 )
 
-# PLAN-client-actions: predict's seqs, remotes, applyVerdicts, the replay rule, setAgentLoadout.
+# predict's seqs, remotes, applyVerdicts, the replay rule, setAgentLoadout.
 cc_test(
     name = "client_actions_test",
     srcs = ["client_actions_test.cc"],
@@ -74,7 +74,7 @@ cc_test(
         "//src/unbound/core",
         "//src/unbound/net:game_events",
         "//src/unbound/physics:sim",
-        # Test-only: PLAN-prenet-visual-fixes review round 1's tie-together test pins
+        # Test-only: the tie-together test pins
         # RemoteProjectileReconstructor::ingest's own SPAWN-TICK CONVENTION against
         # render/visuals.hpp's beamMuzzleFromFlight, which the two headers' own Doxygen names each
         # other over -- no production :remote_projectile_reconstructor dependency on render.
@@ -86,7 +86,7 @@ cc_test(
     ],
 )
 
-# PLAN-rail-beam-visibility smoke test: a full server+client session over a LATENCY-BEARING
+# Smoke test: a full server+client session over a LATENCY-BEARING
 # LoopbackLink, driving the real game-event wire (net:game_events over net:reliable_stream) into the
 # reconstructor exactly like app/session.cpp's client thread -- needs server:game_server (a real
 # GameServer to fire from) on top of the unit test's own deps.

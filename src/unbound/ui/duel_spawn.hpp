@@ -28,8 +28,7 @@ struct DuelSpawnState {
     ///   -- the ladder's own queue can do this on promotion, independent of any
     ///   click -- would read as "promoted, bodiless, go" and auto-spawn at
     ///   whatever placeholder state the caller happened to be holding, skipping
-    ///   loadout and spawn-point entirely. See ISSUES.md's join-funnel-bypass
-    ///   entry: this is the signal the previous pass lacked.
+    ///   loadout and spawn-point entirely.
     bool has_confirmed_spawn = false;
 };
 

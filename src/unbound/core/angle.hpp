@@ -24,6 +24,7 @@ inline constexpr double k_radians_per_unit = k_two_pi / k_angle_units_per_turn;
 
 /// Rounds `radians` to the nearest yaw quantum, wrapping into [0, 2*pi) via
 /// uint16 overflow; any real input is well-defined and exact 0 maps to 0.
+/// \todo ISSUE 26-09-07-11 armPose/updateTrails comment blocks and missing brief on angle helpers
 [[nodiscard]] inline std::uint16_t yawToQuantum(double radians) {
     long long const rounded = std::llround(radians * detail::k_units_per_radian);
     return static_cast<std::uint16_t>(static_cast<std::uint64_t>(rounded));

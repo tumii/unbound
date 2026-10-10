@@ -15,7 +15,7 @@ namespace unbound {
 /// \brief Remembers every round seen across consecutive stepped worlds and lists those that
 ///   ended within the trail retention window (`k_trail_history_retention_ns`). Not thread-safe;
 ///   one per producing thread.
-/// \detail PLAN-tracer-visibility: a round that spawns and ends within one tick lives in exactly
+/// \detail A round that spawns and ends within one tick lives in exactly
 ///   one stepped world and can fall between two rendered frames; the ledger sees every stepped
 ///   world, so the render side still learns where such a round left and where it ended.
 class RoundLedger {

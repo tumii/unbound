@@ -3,8 +3,7 @@
 // Structure fragment shader. Height-palette + slope key light + distance fog,
 // matching terrain.frag so structures sit in the same light and palette as the
 // ground; the map/structure-authored fill blends over that palette by its
-// alpha. The grid is drawn in each structure's OWN frame (developer finding
-// "Structure grid lines look bad", 2026-09-13: a world x/y grid drew diagonal
+// alpha. The grid is drawn in each structure's OWN frame (a world x/y grid would draw diagonal
 // crosses on a yawed face, not aligned to the structure's own edges) using
 // StructureVertex::local_position (structure_mesh.cpp's grid-local coordinate
 // -- Cartesian local x/y/z for a box/wedge, developed (arc length, axis
@@ -76,7 +75,7 @@ const float k_fog_density_per_mm = 1.2e-6;
 // revert.
 //
 // Structure-local grid, matched to terrain.frag's 1 m structure-scale look/
-// intensity (colour/alpha now come from FragParams.grid_color, tunable per
+// intensity (colour/alpha come from FragParams.grid_color, tunable per
 // map/structure).
 const float k_grid_spacing_mm = 1000.0;   // grid line every 1 m
 const float k_grid_line_width_px = 1.25;  // AA line half-width, in screen px

@@ -1,4 +1,4 @@
-// gripper_pose.hpp (PLAN-robot-grippers): gripperCurl's signs and bounds, gripperPose's documented
+// gripper_pose.hpp: gripperCurl's signs and bounds, gripperPose's documented
 // construction (hub, count, orthonormal boxes, hinges, cradle axes, closing order, rigid motion),
 // utilityGripperPose's grip table and axis rule, carrierGripperPoses' order, grips and axis rule,
 // and a stepWorld smoke per suit (grenade throw, then a weapon switch).
@@ -516,7 +516,7 @@ TEST(CarrierGripperPosesTest, OneGripperPerArmWithTheTablesGripAndAxis) {
     }
 }
 
-// --- PLAN-large-weapon-rail: railClawAnchor, railClawPose, the large arm's claws ---
+// --- railClawAnchor, railClawPose, the large arm's claws ---
 
 std::vector<weapon::WeaponType> largeWeapons() {
     std::vector<weapon::WeaponType> out;
@@ -744,8 +744,7 @@ TEST(CarrierGripperPosesTest, TheHeavysLargeArmEndsInTheClawsThroughoutTheDraw) 
     }
 }
 
-// A smaller gun on the heavy's large carrier rides a rail too, so the large arm ends in the claws
-// (PLAN-weapon-arm-rails D4).
+// A smaller gun on the heavy's large carrier rides a rail too, so the large arm ends in the claws.
 TEST(CarrierGripperPosesTest, AMediumGunOnTheLargeCarrierRidesTheClaws) {
     suit::SuitType const suit = suit::SuitType::k_heavy;
     PlayerState s = loadoutState(suit, InventorySlot::k_melee);
@@ -882,7 +881,7 @@ TEST(GripperSmokeTest, EverySuitThrowsAGrenadeThenSwitchesWeaponsWithDocumentedG
     }
 }
 
-// PLAN-weapon-arm-rails smoke, through stepWorld: a heavy with the mortar on the large carrier and
+// Smoke, through stepWorld: a heavy with the mortar on the large carrier and
 // the chaingun S in the arm slot draws the arm slot. Every tick of the draw the weapon arm is two
 // segments of exact lengths ending in the closed claws on its effector, the arm-held gun's parts
 // end in its rail, and the large arm keeps its claws on the hanging mortar's rail at the rest

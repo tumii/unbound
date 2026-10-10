@@ -119,7 +119,7 @@ std::optional<SegmentHit> searchSegment(Vec3<Length> const& seg_start, Vec3<Leng
 
 // The nearest attach candidate found across every segment (solids/agents/flags), carrying its own
 // distance from `origin` along `dir` so grappleCast can compare it against clearanceAlong's own
-// ground distance (PLAN-grapple-rope's "d_solid <= d_ground" tie rule).
+// ground distance.
 struct AttachCandidate {
     double distance_mm = 0.0;
     Vec3Point<ExactLength> anchor;

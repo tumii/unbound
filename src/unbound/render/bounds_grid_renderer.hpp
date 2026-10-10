@@ -7,7 +7,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/play_bounds.hpp"
 
-// Play-area boundary grid draw pass for the 3D render path (PLAN-out-of-bounds-grid).
+// Play-area boundary grid draw pass for the 3D render path.
 //
 // Owns one translucent graphics pipeline (terrain.vert + bounds_grid.frag) plus one vertex/index
 // buffer holding TWO geometries of insetBounds(effectivePlayBounds(map), k_bounds_wall_inset_mm)
@@ -18,12 +18,11 @@
 // (buildBoundsRingMesh) for the map-select camera only, k_bounds_overview_ring_width_mm wide at
 // heightRangeMm(map).max + k_bounds_overview_ring_height_mm -- the map-select camera looks
 // straight down (render/view_tuning.hpp's k_map_cam_pitch), exactly edge-on to a vertical face
-// (zero projected area, never rasterized there), so it needs its own flat geometry instead
-// (art-critic fix round 1). render() picks which one to draw from its own `overview` flag. Drawn
-// after every opaque pass (structures, terrain, entities): depth test on (so terrain/structures
-// occlude it correctly) but depth write off (so overlapping faces blend rather than z-fighting
-// each other out), straight-alpha blend -- the same state entity_renderer.cpp's translucent
-// pipeline uses.
+// (zero projected area, never rasterized there), so it needs its own flat geometry instead.
+// render() picks which one to draw from its own `overview` flag. Drawn after every opaque pass
+// (structures, terrain, entities): depth test on (so terrain/structures occlude it correctly) but
+// depth write off (so overlapping faces blend rather than z-fighting each other out),
+// straight-alpha blend -- the same state entity_renderer.cpp's translucent pipeline uses.
 //
 // Render-layer code is untyped -- no mp-units cross into render3d.
 
@@ -32,10 +31,9 @@ namespace unbound::render3d {
 /// \brief The boundary-grid fragment uniform block, std140-trivial (five vec4, 80 bytes): the fade
 ///   focus xyz plus the overview flag in w, the style colour, then
 ///   {grid_spacing_mm, fade_start_mm, fade_full_mm, 0}, then the render camera's own world
-///   position xyz (w unused) -- the near-camera fade's centre (art-critic fix round 1: a
-///   third-person camera standing at/past the boundary plane otherwise paints the grid over the
-///   player's own body) -- then shape = {center_x_mm, center_y_mm, radius_mm (0 = rectangle),
-///   tangent_spacing_mm}.
+///   position xyz (w unused) -- the near-camera fade's centre (a third-person camera standing
+///   at/past the boundary plane otherwise paints the grid over the player's own body) -- then shape
+///   = {center_x_mm, center_y_mm, radius_mm (0 = rectangle), tangent_spacing_mm}.
 struct BoundsGridFragUniforms {
     float focus_pos_mm[4];
     float color[4];

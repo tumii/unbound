@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <optional>
 
-// PLAN-respawn-flow: the followed player's name announcement -- when a change of the spectator
+// The followed player's name announcement -- when a change of the spectator
 // camera's follow target starts one, how long it lasts and how it fades. Pure; shell wall-clock
 // nanoseconds in, no renderer.
 namespace unbound::ui {
@@ -14,6 +14,7 @@ inline constexpr std::int64_t k_follow_announce_hold_ns = 1'500'000'000;
 inline constexpr std::int64_t k_follow_announce_fade_ns = 500'000'000;
 
 /// \brief A running name announcement: whom and since when (shell wall-clock ns).
+/// \todo ISSUE 26-09-30-05 Kill-cam and follow announcement UI gaps
 struct FollowAnnouncement {
     std::uint64_t agent_id = 0;
     std::int64_t started_ns = 0;

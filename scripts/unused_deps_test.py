@@ -5,6 +5,7 @@ Not a bazel target (like depgraph_test.py, an sh_test can't run bazel-inside-baz
 hand, `python3 scripts/unused_deps_test.py`.
 """
 
+# ISSUE 26-09-25-01 Run scripts/*_test.py under bazel test
 import sys
 import unittest
 from pathlib import Path

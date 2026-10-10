@@ -9,7 +9,7 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 
-// The grapple cord's per-tick pull (PLAN-grapple-physics): a rubber band below its rest length is
+// The grapple cord's per-tick pull: a rubber band below its rest length is
 // slack, between rest and its hard stop it is a linear spring, at the hard stop it is an
 // inextensible constraint. Lives in `:sim` beside flag_step.hpp/deployable_step.hpp since
 // applyGrappleTethers advances WorldState -- the kernel functions (grappleMaxLength/tetherImpulse)
@@ -32,8 +32,8 @@ struct TetherImpulse {
 };
 
 /// \brief The hard stop of a band whose rest length is `rest`: `rest + max(rest *
-///   Grapple::stretch_ratio, Grapple::min_stretch)` -- developer decision 2026-09-13
-///   ("+20 %, at least +1 m"). Strictly greater than `rest` for every `rest >= 0`. Pure.
+///   Grapple::stretch_ratio, Grapple::min_stretch)` ("+20 %, at least +1 m"). Strictly greater than
+///   `rest` for every `rest >= 0`. Pure.
 [[nodiscard]] Length grappleMaxLength(Length rest);
 
 /// \brief One tick of the rubber-band-with-hard-stop between `a` and `b`: the velocity change
@@ -57,7 +57,7 @@ struct TetherImpulse {
 [[nodiscard]] TetherImpulse tetherImpulse(TetherEnd const& a, TetherEnd const& b, Length rest,
                                           Length max, SecondF64 dt);
 
-/// \brief One wrap/unwrap pass over `owner`'s rope against `solids` (PLAN-grapple-rope): at most
+/// \brief One wrap/unwrap pass over `owner`'s rope against `solids`: at most
 ///   one unwrap then at most one wrap per call. Returns true when a third bend would have formed
 ///   (the caller cuts the cord instead).
 /// \pre `owner` non-null; `owner->grapple.target != k_none`; `owner->grapple.bend_count <=
@@ -84,11 +84,10 @@ struct TetherImpulse {
                                       Vec3<Length> const& far_end,
                                       std::span<StructurePrimitive const> solids);
 
-/// \brief The per-tick tether pass of `stepWorld` (PLAN-grapple-physics, bends added by
-///   PLAN-grapple-rope): for every agent of `next->agents` with `grapple.target != k_none`, in
-///   vector order, resolves the far end, wraps/unwraps against `solids`
-///   (`updateGrappleBends`), applies `tetherImpulse` to both ends' velocities and rewrites the
-///   owner's `grapple.anchor` to the far end's live centre.
+/// \brief The per-tick tether pass of `stepWorld`: for every agent of `next->agents` with
+///   `grapple.target != k_none`, in vector order, resolves the far end, wraps/unwraps against
+///   `solids` (`updateGrappleBends`), applies `tetherImpulse` to both ends' velocities and rewrites
+///   the owner's `grapple.anchor` to the far end's live centre.
 /// \pre `next` non-null; `dt > 0`.
 /// \detail Far end by `grapple.target`: `k_world` -- `grapple.anchor`, immovable. `k_agent` --
 ///   the agent whose `agent_id == grapple.target_id`; absent, `spawn_hold_remaining_ns > 0` or
@@ -106,7 +105,7 @@ struct TetherImpulse {
 ///   the cord (same fields as the F-cut DETACHES above, plus `arm.charge_ns = 0` and
 ///   `arm.cooldown_remaining = max(arm.cooldown_remaining, weapon::describe(k_grapple).cooldown)`,
 ///   matching step()'s own F-cut) and skips the pull for this owner entirely. Otherwise: with
-///   `grapple.bend_count == 0` the pull is owner-centre to far-end exactly as before
+///   `grapple.bend_count == 0` the pull is owner-centre to far-end
 ///   (`rest = grapple.rest_length_mm`, `max = grappleMaxLength(rest)`, the far end's velocity/mass
 ///   as resolved above). With `grapple.bend_count > 0` the pull is owner-centre to
 ///   `grapple.bends[0]` as an immovable end (`mass = nullopt`); the owner's own rest/max are
@@ -126,7 +125,7 @@ struct TetherImpulse {
 ///   keeping the return timer. `grapple.anchor` is always rewritten to the TRUE far end's live
 ///   centre regardless of bends. Positions are never written. An owner hooked by another agent and
 ///   hooking one itself is handled by two independent tethers in vector order. A map with no
-///   tethers is a no-op, byte-identical to before PLAN-grapple-physics (`replay_test`).
+///   tethers is a no-op, byte-identical to a world without the tether pass (`replay_test`).
 void applyGrappleTethers(WorldState* next, SecondF64 dt,
                          std::span<StructurePrimitive const> solids);
 

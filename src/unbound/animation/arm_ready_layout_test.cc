@@ -1,8 +1,8 @@
-// arm_layout.hpp, the ready model (PLAN-arm-weapon-ready Design §3): the pitch set, armLayoutReady
+// arm_layout.hpp, the ready model: the pitch set, armLayoutReady
 // against its documented formula and against the runtime's armReadyPose (A5), the ready violation
 // kinds on hand-made breaks, the evenness rule against its documented formula, the early-stop
 // count, ordering and determinism, and the rows' ready violations (A3) measured and logged, not
-// asserted (orchestrator decision D19). Never pins a via value.
+// asserted. Never pins a via value.
 
 #include <gtest/gtest.h>
 
@@ -107,6 +107,7 @@ char const* kindName(ArmViolationKind k) {
 
 // --- the pitch set ---
 
+// ISSUE 26-10-06-05 Arm firing/ready pose clip violations and clearance promise
 TEST(ArmReadyPitchesTest, AreTheThirteenDocumentedPitchesAscending) {
     std::array<I32, 13> const want{-89, -75, -60, -45, -30, -15, 0, 15, 30, 45, 60, 75, 89};
     EXPECT_EQ(k_arm_ready_pitches, want);
@@ -510,7 +511,7 @@ TEST(ArmReadyViolationCountTest, IsTheListsSizeCappedAtOneAboveTheLimit) {
 
 // --- measured, not promised: logged ---
 
-// A3 on the rows is measured (stop condition 1, D19): the counts are logged, not asserted.
+// A3 on the rows is measured: the counts are logged, not asserted.
 TEST(ArmReadyMeasuredTest, LogsTheRowsReadyViolationCounts) {
     for (suit::SuitType const suit : k_suits) {
         std::vector<ArmViolation> const v = armReadyViolations(suitArmLayout(suit), suit);

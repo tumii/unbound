@@ -17,9 +17,8 @@
 // The in-game settings menu: a modal ImGui overlay that walks the same
 // descriptor table (game_config_fields.hpp) the browser config UI's /schema
 // consumes, rendering one widget per field kind directly in-process -- no
-// localhost round-trip. See ISSUES.md for the deferred items (HUD/loadout
-// domains have no fields yet; most graphics/server settings apply next launch
-// -- input, player identity and master_volume_percent re-apply live).
+// localhost round-trip. Most graphics/server settings apply next launch
+// -- input, player identity and master_volume_percent re-apply live.
 namespace unbound::app {
 
 /// \brief The ImGui widget a FieldSpec alternative renders as.
@@ -163,11 +162,11 @@ void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir);
 ///   at the same index. Only `type`/`name` are compared, never the whole line or its
 ///   anchor/offset/color/size tokens, so repositioning or restyling a default element on
 ///   purpose never trips the hint -- only a schema line whose semantic identity changed does.
-///   The `loadouts` section (PLAN-loadout-screen-v2) shows `loadoutHintText(*config)` above its
+///   The `loadouts` section shows `loadoutHintText(*config)` above its
 ///   field rows plus an "Open loadout screen" button that sets `*out_open_loadout_screen` true the
 ///   frame it is clicked (left false otherwise) -- main.cpp closes this menu and opens the loadout
 ///   screen the same way the N key does. After the config sections it draws a closed-by-default
-///   `development (this session only, not saved)` section (PLAN-dev-time-scale): the time-scale
+///   `development (this session only, not saved)` section: the time-scale
 ///   slider over [`k_time_scale_min_percent`, `k_time_scale_max_percent`] (each edit through
 ///   `withTimeScalePercent`, the pause state kept), a `paused` checkbox (`k_toggle_pause`) and a
 ///   `reset (100 %)` button (`k_reset`), all disabled, with the line `local sessions only` shown,
@@ -188,6 +187,7 @@ void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir);
 ///   written, the in-memory edits kept); a rejection's error shows under it.
 /// \pre out_open_hud_browser != nullptr; out_open_loadout_screen != nullptr;
 ///   time_scale != nullptr.
+/// \todo ISSUE 26-09-30-06 Spectator HUD lists, config menu errors and hit-test size
 bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
                     std::vector<render::HudParseError> const& hud_errors,
                     bool* out_open_hud_browser, bool* out_open_loadout_screen,

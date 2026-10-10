@@ -6,9 +6,9 @@
 
 #include "src/unbound/render/view_tuning.hpp"
 
-// MapViewState's zoom/pan contract (PLAN-minimap-again): zoomMapView clamps to [1,
-// k_map_zoom_max] and snaps the centre back to (0, 0) on reaching zoom 1; panMapView converts a
-// screen delta to a world delta at the current zoom and clamps the centre inside the fit extent.
+// MapViewState's zoom/pan contract: zoomMapView clamps to [1, k_map_zoom_max] and snaps the centre
+// back to (0, 0) on reaching zoom 1; panMapView converts a screen delta to a world delta at the
+// current zoom and clamps the centre inside the fit extent.
 namespace unbound::render {
 namespace {
 

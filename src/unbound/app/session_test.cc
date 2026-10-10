@@ -248,8 +248,8 @@ TEST(IsLocalConfirmedHitTest, FalseForSelfDamage) {
     EXPECT_FALSE(isLocalConfirmedHit(DamageEvent{/*source_owner=*/0, /*target_agent=*/0, 5}, 0));
 }
 
-// PLAN-shock-payload-flag-drop round 2: a landing shock hit that forces a flag drop on an
-// empty-energy target now emits a real (non-self, non-sentinel) DamageEvent with amount == 0 --
+// A landing shock hit that forces a flag drop on an
+// empty-energy target emits a real (non-self, non-sentinel) DamageEvent with amount == 0 --
 // isLocalConfirmedHit's own doc requires amount > 0, so this must still confirm no hit even though
 // source_owner != target_agent (the local agent's own shot did land on someone else, just for 0
 // hitpoints).
@@ -265,7 +265,7 @@ TEST(IsLocalConfirmedHitTest, FalseForAZeroAmountHitOnSomeoneElse) {
 
 // makeSpawnState's own doc contract: the loadout's suit/weapons are copied in verbatim,
 // current_slot starts on the occupied non-melee slot holding the LARGEST-category weapon
-// (defaultSpawnSlot, physics/loadout.hpp) -- the heavy default's largest is the mortar in the
+// (defaultSpawnSlot, unbound/game/loadout.hpp) -- the heavy default's largest is the mortar in the
 // large slot (index 4), not the shotgun in the sidearm slot -- and every slot's cooldown starts
 // at zero.
 TEST(MakeSpawnStateTest, CopiesTheLoadoutSetsTheLargestWeaponsSlotAndZerosEveryCooldown) {
@@ -282,7 +282,7 @@ TEST(MakeSpawnStateTest, CopiesTheLoadoutSetsTheLargestWeaponsSlotAndZerosEveryC
     }
 }
 
-// PLAN-weapons-balance: makeSpawnState's own doc comment also says it "copies loadout.grenade
+// makeSpawnState's own doc comment also says it "copies loadout.grenade
 // (the arm's modular grenade), sets arm.items_ready to suit::describe(loadout.suit).grenades (a
 // full pouch), and zeros arm.refill_remaining_ns" -- a NON-default grenade spec here, so a spawn
 // that merely defaulted the field (instead of actually copying it) would be caught.
@@ -300,8 +300,8 @@ TEST(MakeSpawnStateTest, CopiesTheLoadoutsGrenadeFillsAFullPouchAndZerosTheReloa
     EXPECT_EQ(spawn.arm.refill_remaining_ns, 0 * ns);
 }
 
-// arm.items_ready == suit::describe(loadout.suit).grenades per suit -- the plan's own acceptance
-// criterion ("Spawn gives arm.items_ready == grenadeCount(suit)"), 3/4/5 for light/medium/heavy.
+// arm.items_ready == suit::describe(loadout.suit).grenades per suit
+// (spawn gives arm.items_ready == grenadeCount(suit)), 3/4/5 for light/medium/heavy.
 TEST(MakeSpawnStateTest, GrenadesReadyMatchesGrenadeCountForSuitForEverySuit) {
     GameMap const map = makeFlatMap();
     for (suit::SuitType const suit :
@@ -312,7 +312,7 @@ TEST(MakeSpawnStateTest, GrenadesReadyMatchesGrenadeCountForSuitForEverySuit) {
     }
 }
 
-// PLAN-client-actions acceptance 7: energy and armor start full for the loadout's own suit.
+// Energy and armor start full for the loadout's own suit.
 TEST(MakeSpawnStateTest, EnergyAndArmorAreTheSuitsOwnMaximaForEverySuit) {
     GameMap const map = makeFlatMap();
     for (auto i = 0U; i < toUnderlying(suit::SuitType::k_count); ++i) {
@@ -323,7 +323,7 @@ TEST(MakeSpawnStateTest, EnergyAndArmorAreTheSuitsOwnMaximaForEverySuit) {
     }
 }
 
-// PLAN-spawn-funnel: makeSpawnState's own doc contract -- `spawn_hold_remaining_ns = spawn_hold`
+// makeSpawnState's own doc contract -- `spawn_hold_remaining_ns = spawn_hold`
 // verbatim, whatever the caller passes.
 TEST(MakeSpawnStateTest, SpawnHoldArgumentLandsInTheField) {
     GameMap const map = makeFlatMap();
@@ -336,7 +336,7 @@ TEST(MakeSpawnStateTest, SpawnHoldArgumentLandsInTheField) {
     EXPECT_EQ(live.vitals.spawn_hold_remaining_ns, 0 * ns);
 }
 
-// PLAN-impaler: makeSpawnState's own doc contract -- magazine_rounds[i] stamped to
+// makeSpawnState's own doc contract -- magazine_rounds[i] stamped to
 // magazineRounds(loadout.weapons[i]) (0 for a non-magazine weapon) and
 // magazine_reload_remaining all-zero.
 TEST(MakeSpawnStateTest, StampsMagazineRoundsFromTheLoadoutAndLeavesReloadTimersZero) {
@@ -356,10 +356,10 @@ TEST(MakeSpawnStateTest, StampsMagazineRoundsFromTheLoadoutAndLeavesReloadTimers
         << "test setup: the impaler row must actually carry a magazine";
 }
 
-// PLAN-night9-shield-flash: makeSpawnState "Builds a fresh spawn PlayerState" (its own doc) --
+// makeSpawnState "Builds a fresh spawn PlayerState" (its own doc) --
 // a construction, not a patch over the dying body's old state, so a field the doc lists no
 // override for keeps PlayerState's own struct default. last_shield_block's default is the empty
-// optional, and PLAN-night9-shield-flash's own design explicitly relies on a respawn starting
+// optional, and the shield flash relies on a respawn starting
 // with no shield-block history (a body that just spawned must never flash from a hit its PREVIOUS
 // life took).
 TEST(MakeSpawnStateTest, FreshSpawnHasNoShieldBlockHistory) {
@@ -382,7 +382,7 @@ TEST(MakeSpawnStateOnSurfaceTest, PlacesTheBodyAboveTheGivenSurfaceHeightWithNoM
                 5000.0 + k_spawn_height_above_ground_mm, 1.0);
 }
 
-// makeSpawnState's own contract (PLAN-projectile-weapon-identity): the spawned arm carries the
+// makeSpawnState's own contract: the spawned arm carries the
 // loadout's arm weapon and armItemForWeapon of it -- every throwable, the protector, the grapple
 // and a fired arm weapon (the railgun, which also stays in weapons[k_arm]).
 TEST(MakeSpawnStateOnSurfaceTest, TheArmCarriesTheLoadoutsArmWeaponAndItsItem) {
@@ -411,7 +411,7 @@ TEST(MakeSpawnStateOnSurfaceTest, TheArmCarriesTheLoadoutsArmWeaponAndItsItem) {
 }
 
 // makeSpawnState(map, x, y, loadout, hold) delegates to makeSpawnStateOnSurface with surface_z =
-// spawnSurfaceHeight(map, x, y) -- the plan's own doc contract, checked as equality of the two
+// spawnSurfaceHeight(map, x, y) -- the doc contract, checked as equality of the two
 // calls' own results (position, suit/weapons, current_slot) rather than any one field, since the
 // whole point of "delegates" is that nothing else about the spawn differs either.
 TEST(MakeSpawnStateOnSurfaceTest, MakeSpawnStateDelegatesToItWithSpawnSurfaceHeight) {
@@ -430,7 +430,7 @@ TEST(MakeSpawnStateOnSurfaceTest, MakeSpawnStateDelegatesToItWithSpawnSurfaceHei
     EXPECT_EQ(via_map.slots.current, via_surface.slots.current);
 }
 
-// PLAN-spawn-funnel: spawnHoldFromDelay's own doc contract -- llround(s * 1e9) ns, 0 for a
+// spawnHoldFromDelay's own doc contract -- llround(s * 1e9) ns, 0 for a
 // non-positive delay. 0.0049 is deliberately not a tick multiple: the rounding to nanoseconds
 // happens here, never a floor to the nearest 10ms tick (that floor is step()'s job, not this
 // function's).
@@ -447,7 +447,7 @@ TEST(SpawnHoldFromDelayTest, SubTickDelayRoundsToTheNanosecondNotTheTick) {
     EXPECT_EQ(spawnHoldFromDelay(0.0049), 4'900'000 * ns);
 }
 
-// GameConfig::bots (bot count), replacing the old bot_teams debug toggle.
+// GameConfig::bots (bot count).
 TEST(MakeWorldTest, ZeroBotsYieldsJustTheEgo) {
     GameMap const map = makeFlatMap();
     Slice const slice;
@@ -497,7 +497,7 @@ TEST(SpawnBotsTest, CountPastThreeCyclesSuits) {
     }
 }
 
-// PLAN-server-commands: both counters are published at once and survive a later setWorld, which
+// Both counters are published at once and survive a later setWorld, which
 // otherwise rebuilds `local` from the world alone.
 TEST(SessionViewBuilderTest, ForcedTeamMovesAndModeChangesSurviveSetWorld) {
     SessionViewBuilder builder;
@@ -521,7 +521,7 @@ TEST(SessionViewBuilderTest, ForcedTeamMovesAndModeChangesSurviveSetWorld) {
     EXPECT_EQ(buffer.read().local.forced_team_moves, 3u);
 }
 
-// PLAN-server-commands: one body per roster entry, carrying that entry's own id, team and suit
+// One body per roster entry, carrying that entry's own id, team and suit
 // (a roster mixes /bot spawn batches, so neither ids nor teams need be uniform).
 TEST(SpawnBotsTest, EachBodyTakesItsEntrysIdTeamAndSuit) {
     GameMap const map = makeFlatMap();
@@ -667,7 +667,7 @@ TEST(SpawnBotsTest, ClampedBotsLandExactlyOnTheSlice) {
     }
 }
 
-// PLAN-spawn-funnel: every bot spawnBots places carries the hold passed in, exactly like
+// Every bot spawnBots places carries the hold passed in, exactly like
 // makeSpawnState's own ego-facing field.
 TEST(SpawnBotsTest, EveryBotCarriesTheGivenHold) {
     GameMap const map = makeFlatMap();
@@ -685,7 +685,8 @@ TEST(SpawnBotsTest, EveryBotCarriesTheGivenHold) {
 
 // makeSpawnState's own doc contract, checked as a relation rather than pinned to one suit's
 // literal weapon list (MakeSpawnStateTest above already pins the heavy default concretely): for
-// ANY loadout, current_slot is exactly physics/loadout.hpp's own defaultSpawnSlot(loadout.weapons)
+// ANY loadout, current_slot is exactly unbound/game/loadout.hpp's own
+// defaultSpawnSlot(loadout.weapons)
 // -- here a medium suit deliberately built with a tie (sidearm-category pistols in both the
 // sidearm AND small slots), so a spawn that used the wrong slot (e.g. the first occupied one
 // rather than the highest-index tied one) would be caught.
@@ -791,7 +792,7 @@ TEST(SessionViewBuilderSetWorldTest, BodilessWorldTickTracksTheWorldNotAFrozenBo
     EXPECT_NE(toNanos(second.world_tick), toNanos(first.world_tick));
 }
 
-// PLAN-kill-cam: setWorld's spawn_hold_left mirrors the body's hold and spawn_release_ready is
+// setWorld's spawn_hold_left mirrors the body's hold and spawn_release_ready is
 // true exactly for a flagged body whose hold is in (0, one tick].
 LocalPlayerView localWithHold(std::int64_t hold_ns, bool flag, bool with_body = true) {
     GameMap const map = makeFlatMap();
@@ -828,7 +829,7 @@ TEST(SessionViewBuilderSetWorldTest, SpawnHoldLeftIsTheBodysHoldAndZeroWithoutAB
                        NanosecondI64{0 * ns});
 }
 
-// PLAN-kill-cam: setLocalPlayer replaces the local player but keeps the published world's tick;
+// setLocalPlayer replaces the local player but keeps the published world's tick;
 // setKillCam replaces the kill-cam view.
 TEST(SessionViewBuilderSetLocalPlayerTest, ReplacesTheLocalPlayerButKeepsTheWorldTick) {
     WorldState world;
@@ -982,10 +983,9 @@ TEST(SessionViewBuilderPublishTest, RarelyChangingVectorPointersPersistUntilSetA
     EXPECT_EQ(third->chat, second->chat);
 }
 
-// THE join-funnel-bypass regression net (ISSUES.md): drives the REAL session
-// threads (not just the pure funnel logic the previous fix pass verified
-// against) in DUEL mode -- round-based, the one life kind where a promotion
-// can auto-spawn a client -- and asserts has_body stays false for a session
+// THE join-funnel-bypass regression net: drives the REAL session
+// threads (not just the pure funnel logic) in DUEL mode -- round-based, the one life kind where a
+// promotion can auto-spawn a client -- and asserts has_body stays false for a session
 // that never sends a single TeamRequest/RespawnRequest. Any path that lets
 // the ladder's own queue bookkeeping (or a stale placeholder spawn) hand the
 // ego a body before the funnel confirms one fails this test.
@@ -1031,7 +1031,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessUntilAConfirmedSpawn) {
         << "no TeamRequest/RespawnRequest was ever sent -- the funnel was never walked";
 }
 
-// PLAN-dev-time-scale's smoke scenario through runPhysicsThread itself: a paused time scale stops
+// The time-scale smoke scenario through runPhysicsThread itself: a paused time scale stops
 // the published world tick, resuming lets it advance again. Only equality and ordering are
 // asserted, never a tick count per wall time.
 TEST(RunPhysicsThreadTimeScaleTest, PauseFreezesTheWorldTickAndResumeAdvancesIt) {
@@ -1093,7 +1093,7 @@ TEST(RunPhysicsThreadTimeScaleTest, PauseFreezesTheWorldTickAndResumeAdvancesIt)
     EXPECT_EQ(resumed_scene.tape.epoch_ns, live_scene.tape.epoch_ns);
 }
 
-// The concrete trigger behind symptom (b) in ISSUES.md: "picking a TEAM
+// The concrete trigger behind the join-funnel bypass: "picking a TEAM
 // spawns you immediately -- the loadout and spawn-point steps are skipped
 // entirely." A team pick alone (no RespawnRequest -- loadout/spawn-point
 // never confirmed) must leave the session bodiless.
@@ -1133,7 +1133,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessAfterATeamPickAloneInDue
 
     LocalPlayerView const view = session_view_buffer.read().local;
     EXPECT_FALSE(view.has_body)
-        << "a team pick alone must not skip loadout and spawn-point -- ISSUES.md symptom (b)";
+        << "a team pick alone must not skip loadout and spawn-point";
 }
 
 TEST(JoinFunnelBypassRegressionTest, ListenHostIsBodilessUntilAConfirmedSpawn) {
@@ -1173,14 +1173,14 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostIsBodilessUntilAConfirmedSpawn) {
 
     LocalPlayerView const view = session_view_buffer.read().local;
     EXPECT_FALSE(view.has_body)
-        << "--host must land on the map/spawn picker, not straight into play (ISSUES.md)";
+        << "--host must land on the map/spawn picker, not straight into play";
 }
 
-// Root-cause regression for "we still spawn with melee equipped, always" (PLAN-tutorial-
-// playtest-findings finding 1): nothing is ever published to input_buffer, mirroring a render
+// Regression for "we still spawn with melee equipped, always": nothing is ever published to
+// input_buffer, mirroring a render
 // thread that has not run a single frame since the spawn -- so the input runPhysicsThread
 // consumes on the spawn's own tick is LatchedInputBuffer's untouched default. Its select_slot is
-// an empty edge (PLAN-client-actions), so it can never read as a switch to melee.
+// an empty edge, so it can never read as a switch to melee.
 TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotNotMelee) {
     GameMap const map = makeFlatMap();
     Loadout const loadout = defaultLoadout(suit::SuitType::k_medium);
@@ -1228,7 +1228,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotNotM
         << "a stale bodiless-ego input mirror must not re-equip melee on spawn";
 }
 
-// Same root cause, on the listen-host's own ego (runHostThread's setLocalInput path).
+// Same scenario, on the listen-host's own ego (runHostThread's setLocalInput path).
 TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotNotMelee) {
     GameMap const map = makeFlatMap();
     Loadout const loadout = defaultLoadout(suit::SuitType::k_medium);
@@ -1275,7 +1275,7 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotNot
         << "a stale bodiless-ego input mirror must not re-equip melee on the host's own spawn";
 }
 
-// The plan's own acceptance criterion is "EVERY spawn", not just the first one a session ever
+// The contract is "EVERY spawn", not just the first one a session ever
 // sees: a second RespawnRequest (still with input_buffer never touched) must land on ITS OWN
 // loadout's default slot too, not stick at the first spawn's slot nor fall back to melee. The two
 // loadouts are picked to have provably different default slots, so a fix that merely reused
@@ -1402,10 +1402,10 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotOnA
            "ego, not the first spawn's slot nor melee";
 }
 
-// Same root cause, on a REMOTE joiner's own predicted ego: a --connect client's very first stamped
+// Same scenario, on a REMOTE joiner's own predicted ego: a --connect client's very first stamped
 // input after its spawning Welcome is input_buffer's untouched (never-published-to) default --
-// the input that used to carry slot 0 as a level and so re-equipped melee, this time over a real
-// UDP socket; now its select_slot is empty. Drives the REAL runClientThread against a REAL GameHost
+// its select_slot is empty, so it never re-equips melee, this time over a real
+// UDP socket. Drives the REAL runClientThread against a REAL GameHost
 // (over loopback UDP, like net/udp_session_test.cc), with input_buffer never touched.
 TEST(JoinFunnelBypassRegressionTest, RemoteJoinerSpawnsOnTheLoadoutsDefaultSlotNotMelee) {
     std::optional<UdpChannel> host_link;
@@ -1471,12 +1471,12 @@ TEST(JoinFunnelBypassRegressionTest, RemoteJoinerSpawnsOnTheLoadoutsDefaultSlotN
         << "a stale bodiless-ego input mirror must not re-equip melee on a remote joiner's spawn";
 }
 
-// PLAN-chat-commands: a server-administered map change (GameHost::changeMap) re-Welcomes a
+// A server-administered map change (GameHost::changeMap) re-Welcomes a
 // connected joiner over its KEPT id but with no body. The client thread must notice the announced
 // SessionInfo::map_name change, drop its predicting GameClient (publishing a bodiless
 // LocalPlayerView immediately), and rebuild it from the fresh k_welcome on the newly reloaded
 // map -- after which a fresh spawn request must still work. Drives a REAL runClientThread against
-// a REAL GameHost over loopback UDP, like the regression above.
+// a REAL GameHost over loopback UDP, like the test above.
 TEST(JoinFunnelBypassRegressionTest, AServerMapChangeDropsThenRebuildsThePredictingClientBodiless) {
     std::optional<UdpChannel> host_link;
     try {
@@ -1576,7 +1576,7 @@ std::uint64_t handshakeOn(GameHost& host, LoopbackLink& link, Channel& client) {
             std::uint64_t const id = decodeWelcomeAgentId(dg);
             if (id == k_unspawned_agent_id) {
                 // Medium's small slot holds a chaingun (automatic, ~67ms cooldown) -- these
-                // tests need the same fast, held-fire pacing the old single chaingun
+                // tests need the same fast, held-fire pacing a single chaingun
                 // weapon::WeaponType gave every suit.
                 client.send(encodeSpawnRequest(
                     SpawnRequestData{defaultLoadout(suit::SuitType::k_medium), 0, 0}));
@@ -1588,19 +1588,14 @@ std::uint64_t handshakeOn(GameHost& host, LoopbackLink& link, Channel& client) {
     return my_id;
 }
 
-// THE regression for "Projectiles are not rendered on a CLIENT" (ISSUES.md):
+// Projectiles must be rendered on a CLIENT:
 // a real GameHost serving two real joiners over a LoopbackLink. Joiner A
 // fires; joiner B -- who never fires -- must reconstruct A's shot as a remote
 // projectile through its reliable stream and decodeGameEvents, the EXACT path
-// runClientThread takes for a k_game_events datagram. The original bug (on the retired
-// k_events channel) fed
-// decodeEvents the datagram WITH its leading MessageType byte still attached
-// (decodeEvents itself expects that byte already stripped), which desynced
-// the wire-format parse and made every k_events batch silently decode to
-// nothing -- so a joined client's RemoteProjectileReconstructor never saw a
-// single event and no OTHER player's shots ever appeared. This test would
-// have failed under that bug (b_reconstructor would stay empty for the whole
-// run) and must keep passing now.
+// runClientThread takes for a k_game_events datagram. The datagram is decoded
+// with its leading MessageType byte stripped; keeping it would desync the wire-format parse and
+// every batch would silently decode to nothing, so b_reconstructor would stay empty for the whole
+// run.
 TEST(SessionNetTest, AJoinersFireReachesAnotherJoinersRemoteReconstructor) {
     GameMap const map = makeFlatMap();
     WorldState initial;  // no host ego: two pure joiners is the whole scenario
@@ -1676,21 +1671,14 @@ PlayerState makeSessionTestAgent(Loadout const& loadout, double x_mm, double y_m
     return p;
 }
 
-// Playtest 2026-08-10, "A SPECTATING joiner sees no projectiles and no
-// explosions at all": GameHost::tick() only fed a joiner's reliable event
-// sender (fire/despawn/explosion) when `joiner.agent_id` was set. A joiner
+// A SPECTATING joiner sees projectiles and explosions: GameHost::tick() feeds every joiner's
+// reliable event backlog (sent as k_game_events) regardless of body. A joiner
 // that picks "spectate" before ever spawning (server/game_host.cpp's
 // k_team_request case holds the pick in `pending_team` and returns before
 // ever calling addAgent) keeps agent_id == nullopt for the rest of the
-// session, so it was permanently excluded from that feed -- the client's
-// RemoteProjectileReconstructor, fed only by k_events, never saw a single
-// event, even though the ordinary snapshot loop (agent positions) isn't
-// agent_id-gated and worked fine. The earlier "no projectiles while
-// spectating" report was closed against a k_events decode bug that looked
-// like a full explanation (a spectator has no own-shot predictions, so 100%
-// of its view came through that path) -- but that reasoning was incomplete:
-// this gate starved it independently. Fixed in GameHost::tick() by feeding
-// every joiner's event backlog (now sent as k_game_events) regardless of body.
+// session, so the feed must not be gated on `joiner.agent_id`; the client's
+// RemoteProjectileReconstructor is fed by the event stream, while the ordinary snapshot loop
+// (agent positions) isn't agent_id-gated.
 TEST(SessionNetTest, ABodilessSpectatorStillReceivesReliableGameEvents) {
     GameMap const map = makeFlatMap();
     WorldState initial;  // two pure joiners: a shooter and a spectator
@@ -1747,14 +1735,10 @@ TEST(SessionNetTest, ABodilessSpectatorStillReceivesReliableGameEvents) {
         << "a bodiless spectator never received a single reliable game event";
 }
 
-// Playtest 2026-08-10, "explosions blink on/off/on", later re-diagnosed:
-// GameHost's two-tier snapshot cadence (server/game_host.cpp's
+// Explosions do not blink: GameHost's two-tier snapshot cadence (server/game_host.cpp's
 // k_full_snapshot_period) sends a FULL snapshot at only ~5 Hz -- too sparse
-// to drive a delayed playback buffer sized for the 20 Hz lean cadence, so the
-// old SnapshotInterpolator-based path parked between full snapshots and froze
-// or dropped in-flight explosions entirely. Fixed by moving remote
-// explosions onto the reliable k_explosion event stream (client/
-// remote_explosion_feed.hpp), which is not snapshot-driven at all: this
+// to drive a delayed playback buffer sized for the 20 Hz lean cadence, so remote
+// explosions ride the reliable k_explosion event stream (client/
 // proves the explosion stays renderable across a long stretch where no
 // snapshot (full or lean) ever arrives.
 TEST(SessionNetTest, EventDeliveredExplosionStaysRenderableWithNoSnapshots) {
@@ -1773,9 +1757,8 @@ TEST(SessionNetTest, EventDeliveredExplosionStaysRenderableWithNoSnapshots) {
     ASSERT_EQ(feed.explosions().size(), 1u)
         << "test setup: the explosion event never reached the feed";
 
-    // Many ticks pass -- no snapshot of any kind is ever applied here, unlike
-    // the old interpolator whose only input WAS the snapshot stream -- and
-    // the explosion stays renderable the whole way.
+    // Many ticks pass -- no snapshot of any kind is ever applied here --
+    // and the explosion stays renderable the whole way.
     for (int t = 1; t <= 20; ++t) {
         feed.prune(tickFromNanos(t * k_tick_ns));
         EXPECT_EQ(feed.explosions().size(), 1u)
@@ -1783,22 +1766,18 @@ TEST(SessionNetTest, EventDeliveredExplosionStaysRenderableWithNoSnapshots) {
     }
 }
 
-// Playtest 2026-08-10, "remote shots ... read as being re-inserted over and
-// over" (found on the retired k_events channel, kept for the reliable stream that now carries
-// the game events): app/session.cpp used to rebuild the event receiver (and
-// RemoteProjectileReconstructor) on EVERY adopted Welcome, not just a
-// reconnect -- but an ordinary respawn also sends a fresh Welcome (same agent
+// Remote shots are not re-inserted over and over: app/session.cpp does not rebuild the event
+// receiver (and RemoteProjectileReconstructor) on an ordinary respawn's Welcome, only on a
+// reconnect. An ordinary respawn also sends a fresh Welcome (same agent
 // id, server/game_host.cpp's k_spawn_request case), and the host's reliable
 // stream for that joiner is keyed by a seq counter that only resets on Hello
 // (GameHost::onHello), never on respawn. Resetting the client's delivered seq
-// on every such Welcome desyncs it from the host's still-advancing (and
-// ack-retired) counter and permanently stalls the stream for the rest of the
-// session -- reconstructed projectiles would freeze, then flash back in
-// whenever a later Welcome reset it again, reading as remote shots being
-// re-inserted over and over. Demonstrated here against a REAL GameHost: a
-// stream reset at the moment of an ordinary respawn (the old, buggy behavior)
+// on every such Welcome would desync it from the host's still-advancing (and
+// ack-retired) counter and permanently stall the stream for the rest of the
+// session. Demonstrated here against a REAL GameHost: a
+// stream reset at the moment of an ordinary respawn
 // never delivers another game event again, even though the host keeps sending;
-// a stream kept across the respawn (the fix) keeps receiving normally.
+// a stream kept across the respawn keeps receiving normally.
 TEST(SessionNetTest, RespawnMustNotResetTheReliableStream) {
     GameMap const map = makeFlatMap();
     WorldState initial;  // two pure joiners: a shooter and a watcher
@@ -1811,7 +1790,7 @@ TEST(SessionNetTest, RespawnMustNotResetTheReliableStream) {
     ASSERT_NE(shooter_id, k_unspawned_agent_id);
     ASSERT_NE(watcher_id, k_unspawned_agent_id);
 
-    ReliableStream kept_stream;  // never reset -- the fix under test
+    ReliableStream kept_stream;  // never reset
     std::int64_t stream_ticks = 0;
     std::int64_t const base_ns = toNanos(host.state().tick);
     GameClient shooter_client(map, shooter_id, host.state(), 256);
@@ -1880,7 +1859,7 @@ TEST(SessionNetTest, RespawnMustNotResetTheReliableStream) {
     }
     ASSERT_TRUE(respawned) << "test setup: the watcher never got a second (respawn) Welcome";
 
-    // The old, buggy behavior mirrored: a stream freshly reset at the exact
+    // A stream freshly reset at the exact
     // moment of that second Welcome.
     ReliableStream reset_at_respawn_stream;
 
@@ -1908,17 +1887,17 @@ TEST(SessionNetTest, RespawnMustNotResetTheReliableStream) {
     }
 
     EXPECT_GT(kept_stream.deliveredSeq(), kept_seq_before)
-        << "the fix: a stream kept across an ordinary respawn must keep receiving events";
+        << "a stream kept across an ordinary respawn must keep receiving events";
     EXPECT_FALSE(reset_stream_ever_delivered_again)
-        << "a stream reset at respawn should stay stuck (proves the desync this fix addresses "
-           "is real) -- if this now fails, the acked-outbox setup above no longer reproduces it "
+        << "a stream reset at respawn should stay stuck (proves the desync is real) -- if this "
+           "fails, the acked-outbox setup above no longer reproduces it "
            "and this differential check should be revisited";
 }
 
-// PLAN-session-view smoke test: a real runClientThread against a real GameHost over loopback
+// Smoke test: a real runClientThread against a real GameHost over loopback
 // UDP -- the same entry points main.cpp uses -- ends up publishing a SessionView that carries the
 // roster, the scoreboard stats and a chat line the host posted, exactly what the render thread
-// reads every frame instead of the eighteen SnapshotBuffers this plan replaced.
+// reads every frame.
 TEST(SessionViewSmokeTest, AJoinedClientsViewCarriesRosterStatsAndAHostPostedChatLine) {
     std::optional<UdpChannel> host_link;
     try {
@@ -2006,7 +1985,7 @@ TEST(SessionViewSmokeTest, AJoinedClientsViewCarriesRosterStatsAndAHostPostedCha
     EXPECT_EQ(view->chat->back().text, "hello from host");
 }
 
-// PLAN-win1-net-connect-diagnostics test contract: the joining client's own ConnectProgress,
+// Test contract: the joining client's own ConnectProgress,
 // published on SessionView::connect, must say "not yet" while its retry-Hello loop (session.hpp's
 // runClientThread, 500ms cadence) is answered by nobody, and "yes" once a real host appears on
 // the very same port -- the data the connecting box's checklist keys off. Drives a REAL
@@ -2071,7 +2050,7 @@ TEST(ConnectProgressSmokeTest, ReportsNotConnectedThenConnectedAsAHostAppears) {
     EXPECT_TRUE(connected) << "ConnectProgress never reported connected after a host appeared";
 }  // jthread's destructor requests stop and joins
 
-// PLAN-tracer-visibility: publish carries the ledger's ended rounds; resetRounds bumps the epoch by
+// Publish carries the ledger's ended rounds; resetRounds bumps the epoch by
 // exactly one and the next publish carries empty ended_rounds with that new epoch.
 TEST(SessionViewBuilderRoundsTest, ResetRoundsBumpsTheEpochAndPublishesNoEndedRounds) {
     ProjectileState p;
@@ -2106,7 +2085,7 @@ TEST(SessionViewBuilderRoundsTest, ResetRoundsBumpsTheEpochAndPublishesNoEndedRo
     EXPECT_EQ(buffer.read().round_epoch, before.round_epoch + 2);
 }
 
-// --- spawnRequestFor (PLAN-client-session-fixes) ----------------------------
+// --- spawnRequestFor ----------------------------
 
 // A respawn for `loadout` at (x, y) mm, built the way the spawn screen builds one.
 RespawnRequest respawnFor(Loadout const& loadout, double x_mm, double y_mm) {
@@ -2324,7 +2303,7 @@ TEST(SpawnRequestForSmokeTest, JoinerSpawnsOnTheHostWithANonDefaultThrowable) {
     EXPECT_EQ(body.arm.item, ArmItem::k_grenade);
 }
 
-// PLAN-trajectory-preview: the published view carries the constraint the world steps under.
+// The published view carries the constraint the world steps under.
 TEST(SessionViewBuilderTest, SetWorldPublishesTheWorldsEffectiveConstraint) {
     WorldState world;
     world.slice = Slice{Vec3d{100.0, 200.0, 0.0}, Vec3d{0.0, 1.0, 0.0}};
@@ -2341,7 +2320,7 @@ TEST(SessionViewBuilderTest, SetWorldPublishesTheWorldsEffectiveConstraint) {
     EXPECT_FALSE(builder.current().constraint.clamped());
 }
 
-// PLAN-grenade-pouch-persists smoke: in local play the ego throws a grenade, suicides and
+// In local play the ego throws a grenade, suicides and
 // respawns; the respawned ego's pouch is still short (dying does not refill it).
 TEST(RunPhysicsThreadPouchTest, RespawnAfterASuicideKeepsTheSpentPouch) {
     GameMap const map = makeFlatMap();
@@ -2413,13 +2392,13 @@ TEST(RunPhysicsThreadPouchTest, RespawnAfterASuicideKeepsTheSpentPouch) {
     EXPECT_LT(respawned.state.arm.items_ready, capacity) << "dying must not refill the pouch";
 }
 
-// PLAN-marker-turret-fixes reproduction: the host's own ego places a marker while a REAL
+// Marker reproduction: the host's own ego places a marker while a REAL
 // runClientThread joiner (over loopback UDP) is alive, spawn-held after a death, bodiless on the
 // spawn screen, or spectating. From the placement on, the host's link withholds every FULL
 // snapshot (raw or delta) from the joiner, so only lean snapshots can carry the marker; its id
 // must reach the joiner's PUBLISHED SessionView::deployables (what it renders) within
-// 2 x GameHost::k_full_snapshot_period snapshots. Before the fix a lean apply restored the
-// joiner's predicted deployables, so the marker never showed until a full snapshot (or a
+// 2 x GameHost::k_full_snapshot_period snapshots. A lean apply must not restore the
+// joiner's predicted deployables, or the marker would not show until a full snapshot (or a
 // respawn's Welcome) arrived.
 enum class JoinerState { k_alive, k_spawn_held, k_no_body, k_spectating };
 

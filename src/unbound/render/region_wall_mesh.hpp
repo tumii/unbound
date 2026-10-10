@@ -23,7 +23,7 @@
 // own interior); a k_solid region (a divider) has its rock AS the footprint,
 // so the visible face points OUTWARD. Getting this backwards culls the wall
 // from the side the player is actually on (see BoundaryLoopVertex's own normal
-// convention: shape-outward, before this sign flip).
+// convention: shape-outward).
 //
 // Winding is CCW as seen from the visible face's normal, one quad per
 // consecutive loop segment (flat-shaded: all 4 vertices of a quad carry that
@@ -40,7 +40,7 @@
 // k_layer_offset solid needs a top always, a bottom only when z_min_mm != 0;
 // a k_z_span solid needs both. Valid for any convex footprint (circle,
 // wall/capsule); a concave polygon's fan could wind wrong on a reflex corner,
-// the same known gap as polygon clipping end-to-end (see ISSUES.md).
+// the same known gap as polygon clipping end-to-end (ISSUE 26-08-03-00).
 
 namespace unbound::render3d {
 

@@ -25,14 +25,14 @@
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
 
-// PLAN-session-view: everything the render thread may know about the game this tick, as one
-// published value, instead of the eighteen SnapshotBuffers app/session.hpp used to declare. The
+// Everything the render thread may know about the game this tick, as one
+// published value. The
 // three thread mains fill a SessionViewBuilder and publish it; main.cpp reads the one buffer and
 // derives HudState/EgoContext/scoreboard/chat/tutorial from it (see app/hud_state.hpp,
 // app/ego_context.hpp, ui/session_derivations.hpp, app/tutorial_shell.hpp).
 namespace unbound {
 
-/// \brief The kill-cam a host or client thread is showing (PLAN-kill-cam); inactive otherwise.
+/// \brief The kill-cam a host or client thread is showing; inactive otherwise.
 /// \detail `viewer_id` is whose first person the shell follows (`app::killCamViewer`: the killer
 ///   for a kill by another, the local player's own past body for a crater, as the recording has
 ///   them) and `cause` the death's `app::DeathCause`; the times are recording times of the live
@@ -55,6 +55,7 @@ struct KillCamView {
 ///   pointer member is non-null after the first publish (empty vectors, not null) -- and, thanks
 ///   to SessionView's own default member initializers, even before the first `setWorld`/
 ///   `setRoster`/etc. call.
+/// \todo ISSUE 26-10-03-07 Spawn loop and kill-cam: refused respawn, zoom, grace
 struct SessionView {
     TickPoint world_tick = tickFromNanos(0);
     /// The movement constraint the published world steps under (`effectiveConstraint` of the
@@ -100,12 +101,12 @@ struct SessionView {
     HitConfirmation hit;
     std::optional<ui::TutorialView> tutorial;
     ConnectProgress connect;  ///< the joining client's handshake progress (k_connecting box)
-    /// The publishing thread's replay recording (PLAN-replay-recording): idle, no saves, on a
+    /// The publishing thread's replay recording: idle, no saves, on a
     /// thread that does not record (local play).
     replay::Status replay_status;
-    /// The replay being played back (PLAN-replay-playback); inactive on every other thread main.
+    /// The replay being played back; inactive on every other thread main.
     PlaybackView replay_playback;
-    /// The kill-cam being shown (PLAN-kill-cam); inactive outside one.
+    /// The kill-cam being shown; inactive outside one.
     KillCamView killcam;
     /// The local player's deaths so far and the last one's cause.
     LocalDeathView local_death;
@@ -125,7 +126,7 @@ class SessionViewBuilder {
     /// \detail `offset_mm` is added to the published local position only (the correction
     ///   smoother's residual); `bodiless_kind` and `server_team` land on `SessionView::local`
     ///   unchanged, exactly like `publishWorld`'s own same-named parameters. A bodiless result
-    ///   zeros `local.state.vitals.armor` for display parity, same as before. PLAN-kill-cam:
+    ///   zeros `local.state.vitals.armor` for display parity.
     ///   `local.spawn_hold_left` is the local body's `spawn_hold_remaining_ns` (0 without a body)
     ///   and `local.spawn_release_ready` is true exactly when the body exists, its
     ///   `hold_until_release` is set and 0 < its hold <= `k_physics_tick_ns`.
@@ -166,7 +167,7 @@ class SessionViewBuilder {
     /// \brief Sets `SessionView::local.mode_changes` now and on every later `setWorld`.
     void setModeChanges(std::uint32_t count);
     /// \brief Replaces every field of `SessionView::local` with `local`'s except `world_tick`,
-    ///   which stays the published world's (PLAN-kill-cam: a kill-cam's spooled view carries the
+    ///   which stays the published world's (a kill-cam's spooled view carries the
     ///   live local player -- body, hold, bodiless kind, team -- over the replayed world).
     /// \detail Also what the next `setWorld` uses for forced team moves and mode changes.
     void setLocalPlayer(LocalPlayerView const& local);
@@ -196,7 +197,7 @@ class SessionViewBuilder {
     ///   `ended_rounds` and the new epoch.
     void resetRounds();
     /// \brief As `resetRounds`, but `SessionView::round_epoch` becomes max(its value, `epoch`) + 1
-    ///   in one step, so it is strictly greater than both (PLAN-live-spooling: returning to live
+    ///   in one step, so it is strictly greater than both (returning to live
     ///   must publish an epoch above the one the spooled view published).
     void resetRoundsAbove(std::uint64_t epoch);
     /// \brief The view as filled so far.

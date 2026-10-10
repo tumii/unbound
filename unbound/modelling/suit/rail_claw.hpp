@@ -13,8 +13,8 @@
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 
-// The static claw set the heavy's large arm ends in while it carries a large weapon
-// (PLAN-large-weapon-rail), as integer data derived from the arm's segment radius and the rail's
+// The static claw set the heavy's large arm ends in while it carries a large weapon,
+// as integer data derived from the arm's segment radius and the rail's
 // cross-section (`k_weapon_rail_half_section`, weapon_geometry.hpp). The posed boxes are
 // animation/gripper_pose.hpp (`railClawPose`).
 namespace unbound {

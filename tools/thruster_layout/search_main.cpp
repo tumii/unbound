@@ -163,7 +163,7 @@ void printDetails(suit::SuitType type, ThrusterCandidate const& c) {
 
 }  // namespace
 
-/// \brief `search --suit light|medium|heavy [--verbose] [--current]` (PLAN-compact-pods).
+/// \brief `search --suit light|medium|heavy [--verbose] [--current]`.
 int main(int argc, char** argv) {
     std::vector<std::string_view> const args(argv + 1, argv + argc);
     std::optional<suit::SuitType> type;

@@ -1,4 +1,4 @@
-// PLAN-held-weapon-poses: animation/human_arm_pose.hpp (triggerGripPoint, leftSteadyPoint,
+// animation/human_arm_pose.hpp (triggerGripPoint, leftSteadyPoint,
 // meleeHandPoint, humanArmPoses), body_pose.hpp's posedBodyPartPoses, the right hand's reach to
 // every held grip, and the stepWorld smoke of a heavy's medium weapon riding the large carrier.
 #include "src/unbound/animation/human_arm_pose.hpp"
@@ -55,7 +55,7 @@ namespace unbound {
 namespace {
 
 // The suits (light, medium, heavy) on which each demoted reach or turn promise still holds on the
-// PLAN-mannequin-skeleton body; on the others it is measured, not promised (D2).
+// mannequin body; on the others it is measured, not promised.
 constexpr std::array<bool, 3> k_standing_reach_holds = {false, false, false};
 constexpr std::array<bool, 3> k_upright_reach_holds = {false, false, false};
 constexpr std::array<bool, 3> k_steadying_holds = {false, false, false};
@@ -268,6 +268,7 @@ WeaponBoxPose const k_steady_box{Vec3<Length>{0.0 * mm, 0.0 * mm, 1000.0 * mm},
 Vec3<Length> const k_edge_a{-100.0 * mm, 30.0 * mm, 960.0 * mm};
 Vec3<Length> const k_edge_f{100.0 * mm, 30.0 * mm, 960.0 * mm};
 
+// ISSUE 26-09-28-19 Human arm and hand pose test/doc nits
 TEST(LeftSteadyPointTest, TheFrontEndWithinReachIsTheFrontEnd) {
     Vec3<Length> const shoulder{-50.0 * mm, 250.0 * mm, 1200.0 * mm};
     std::optional<Vec3<Length>> const p = leftSteadyPoint(k_steady_box, shoulder, 1000.0 * mm);
@@ -455,7 +456,7 @@ Length steadyInward(suit::SuitType suit) {
                          g.digits[static_cast<std::size_t>(Digit::k_thumb)].half_thickness};
 }
 
-// The steady target of humanArmPoses' \detail for the left shoulder `shoulder` (fix round 1): the
+// The steady target of humanArmPoses' \detail for the left shoulder `shoulder`: the
 // wrist `leftSteadyPoint` gives on `B` moved down by the palm's half thickness, back by
 // `wrist_to_palm + 2/3 z - m` and inward by `a - t`, the palm `wrist_to_palm` ahead of it,
 // cradling, back of the hand down; nullopt when the edge is out of reach. (`behind` is `2/3 z -
@@ -593,7 +594,7 @@ TEST(HumanArmPosesTest, AMeleeSwingPutsTheLeftHandOnTheSwingUntilItsProgressReac
     }
 }
 
-// PLAN-grenade-dps-and-sidearm-swap: slotSwitchProgress runs on the destination's
+// slotSwitchProgress runs on the destination's
 // slotSwitchDuration -- 0 at the stamp, non-decreasing, below 1 on every tick before the first tick
 // at or after the stamp plus that duration (the switch gate's admitting tick) and exactly 1 there.
 // The side arm (k_weapon_1) and a small weapon (k_weapon_2) on every suit; the slot switched from
@@ -671,7 +672,7 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
                 full_target = *steady;
             }
             // A small- or medium-carried gun is caught by the right hand at the hand-over key at
-            // half the switch (PLAN-utility-arm-layout D8): the grip target is its grip there, the
+            // half the switch: the grip target is its grip there, the
             // steadying hand still waits at the ready wrist.
             if (carrier == weapon::WeaponCategoryType::k_small ||
                 carrier == weapon::WeaponCategoryType::k_medium) {
@@ -691,7 +692,7 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
 }
 
 // humanArmPoses' \detail for a pair-carried current slot: a small or a medium gun is caught by the
-// right hand at the hand-over key beside the right hip (PLAN-utility-arm-layout D8, no left-hand
+// right hand at the hand-over key beside the right hip (no left-hand
 // catch); the steadying left hand waits at the ready wrist until half the switch. Sampled in every
 // phase of the schedule.
 TEST(HumanArmPosesTest, APairCarriedGunIsCaughtByTheRightHandPerTheCatchSchedule) {
@@ -782,7 +783,7 @@ TEST(HumanArmPosesTest, ASteadyingPalmLiesInTheHeldBoxsBottomFacePlane) {
     EXPECT_GT(checked, 0);
 }
 
-// --- reach (criterion 8) ---
+// --- reach ---
 
 int carriersOf(suit::SuitType suit, Category c) {
     suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
@@ -822,10 +823,10 @@ HoldCase heldBy(suit::SuitType suit, weapon::WeaponType w, Category carrier) {
     return HoldCase{suit, weapons, static_cast<InventorySlot>(position)};
 }
 
-// `firingWeaponPose`'s reach contract (PLAN-body-motion criterion 12, developer decision D15 5):
+// `firingWeaponPose`'s reach contract:
 // with the view yaw set to the view's yaw and the body posed by the standing body motion, the
 // right hand reaches the grip of every hand-held gun but the ball launcher at every whole-degree
-// view pitch from -89 to +89. Measured, not promised (PLAN-mannequin-skeleton D2) on the suits
+// view pitch from -89 to +89. Measured, not promised on the suits
 // outside `k_standing_reach_holds`; the worst shortfall per suit is logged.
 TEST(HumanArmReachTest,
      TheRightShoulderReachesTheGripOfEveryHandHeldWeaponAtEveryPitchUnderTheStandingMotion) {
@@ -888,7 +889,7 @@ TEST(HumanArmReachTest,
 // firingWeaponPose's reach contract on the upright body (zero motion, the right k_shoulder_joint
 // centre of bodyPartPoses): the right hand reaches the grip of every hand-held gun but the ball
 // launcher at every whole-degree view pitch from -89 to +89. Measured, not promised
-// (PLAN-mannequin-skeleton D2) on the suits outside `k_upright_reach_holds`; the worst shortfall
+// on the suits outside `k_upright_reach_holds`; the worst shortfall
 // per suit is logged.
 TEST(HumanArmReachTest, OnTheUprightBodyTheRightShoulderReachesEveryGrip) {
     int checked = 0;
@@ -949,7 +950,7 @@ TEST(HumanArmReachTest, OnTheUprightBodyTheRightShoulderReachesEveryGrip) {
     EXPECT_GT(checked, 0);
 }
 
-// --- steadying ranges (PLAN-body-motion, developer decision D15 3) ---
+// --- steadying ranges ---
 
 // The upper end, in whole degrees, of the view pitch range over which humanArmPoses' Doxygen
 // ("Steadying ranges") promises the left hand steadies `w` on `suit`; the lower end is
@@ -993,8 +994,8 @@ int steadyingBottomDeg(suit::SuitType suit, weapon::WeaponType w) {
 // With the standing motion, a settled hold, no laser, the target 10 m out and the view yaw set to
 // the view's yaw, the left hand holds k_steady at every whole-degree view pitch of the gun's
 // documented range, for every gun a small or medium carrier holds. Pinned so the ranges cannot
-// shrink, on the suits of `k_steadying_holds`; on the others measured, not promised
-// (PLAN-mannequin-skeleton D2): the pitches off k_steady are counted and logged.
+// shrink, on the suits of `k_steadying_holds`; on the others measured, not promised:
+// the pitches off k_steady are counted and logged.
 TEST(HumanArmPosesTest, TheLeftHandSteadiesEverySmallAndMediumCarriedGunOverItsDocumentedRange) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -1200,7 +1201,7 @@ TEST(HeldWeaponPosesSmokeTest, AHeavysMediumOnTheLargeCarrierFiresFromTheLeftSho
     EXPECT_TRUE(fired);
 }
 
-// PLAN-human-proportions smoke: a light with a chaingun S in its small position switches to it
+// A light with a chaingun S in its small position switches to it
 // through stepWorld, waits out the switch and fires at level aim: the round leaves from
 // `muzzlePoint` of the hand mount and the right hand is on the grip of the new body's arm.
 TEST(HeldWeaponPosesSmokeTest, ALightsSmallGunFiresFromTheMuzzleWithTheRightHandOnTheGrip) {
@@ -1276,7 +1277,7 @@ TEST(HeldWeaponPosesSmokeTest, ALightsSmallGunFiresFromTheMuzzleWithTheRightHand
     EXPECT_TRUE(fired);
 }
 
-// --- PLAN-folding-weapons ---
+// --- folding weapons ---
 
 constexpr std::array<weapon::WeaponType, 3> k_impaler_sizes = {weapon::WeaponType::k_impaler_s,
                                                                weapon::WeaponType::k_impaler_m,
@@ -1409,7 +1410,7 @@ TEST(FoldingWeaponsSmokeTest, AnImpalerOpensOnTheSwitchAndFoldsThroughTheReload)
     EXPECT_TRUE(reload_done);
 }
 
-// --- the hand-over key's reach (derivedHandover's \detail, reviewer F8) ---
+// --- the hand-over key's reach (derivedHandover's \detail) ---
 
 // `w` placed so that `carrierClass` gives it `carrier`: the carriers of `w`'s own class up to
 // below `carrier` are taken by fillers in lower positions. nullopt when that does not work out.
@@ -1481,7 +1482,7 @@ TEST(HumanArmReachTest, TheRightHandReachesEverySmallCarrierGunAtTheHandOverKey)
     EXPECT_GT(checked, 0);
 }
 
-// --- PLAN-wrist-laser: laserShown, the laser arm and the wrist laser box ---
+// --- laserShown, the laser arm and the wrist laser box ---
 
 // The hold cases plus an empty current slot (the `k_none` carrier).
 std::vector<HoldCase> laserCases() {
@@ -1814,7 +1815,7 @@ TEST(HumanArmPosesTest, AtSwitchProgressZeroEveryArmIsTheReadyArm) {
     EXPECT_GT(checked, 0);
 }
 
-// --- humanArmPoses: the inner reach (orchestrator decision D10) ---
+// --- humanArmPoses: the inner reach ---
 
 double angleBetween(Vec3<double> const& a, Vec3<double> const& b) {
     return std::acos(std::clamp(dot(a, b), -1.0, 1.0));
@@ -1906,7 +1907,7 @@ TEST(HumanArmInnerReachTest, AMeleeSwingTurnsAtMostThePromisedAngle) {
 // the hand turns at the inner reach its wrist lies exactly on `r_in` from the shoulder and the turn
 // stays within the promised 15.5 degrees at every pitch in -45..45, on the suits of
 // `k_outgoing_turn_holds`; on the others the turn is measured, not promised
-// (PLAN-mannequin-skeleton D2) and the largest is logged.
+// and the largest is logged.
 TEST(HumanArmInnerReachTest, AHandHoldingTheOutgoingGunTurnsAtMostThePromisedAngle) {
     int held_samples = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -2001,7 +2002,7 @@ TEST(HumanArmInnerReachTest, NoWristFallsInsideTheInnerReachDuringASwitch) {
     }
 }
 
-// PLAN-body-motion smoke: per suit, through stepWorld on a flat floor, the agent jets up and
+// per suit, through stepWorld on a flat floor, the agent jets up and
 // forward, flies, lands and skis, with a BodyMotionHold resolved every tick at the tick's time.
 // Airborne with forward speed the root pitch turns positive and never passes the largest target
 // seen; after landing it decays toward zero without changing sign; skiing the drop rises toward
@@ -2106,7 +2107,7 @@ TEST(BodyMotionSmokeTest, JetFlyLandAndSkiDriveTheHeldMotion) {
     }
 }
 
-// PLAN-stride-and-surface-lean smoke: per suit, through stepWorld on a flat floor, the agent walks
+// per suit, through stepWorld on a flat floor, the agent walks
 // forward, stops, and walks backward, with a BodyMotionHold resolved every tick at the tick's
 // time. While walking the phase moves forward (wrapping from just below 1 to near 0) and stays in
 // [0, 1); standing it does not change, and at the end of the stop both posed feet are within 1 mm

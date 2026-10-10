@@ -45,6 +45,7 @@ struct TracerParams {
 ///   old, gap-filled between consecutive path points (spacing by fill_step_mm)
 ///   and faded to zero by age within the window. The head itself is not emitted
 ///   -- the caller draws it as a crisp opaque sphere on top.
+/// \todo ISSUE 26-07-18-00 Rework projectile trails and fix trail start artifacts
 [[nodiscard]] std::vector<TracerSample> buildTracerStreak(
     std::span<TracerPathPoint const> path_head_first, TracerParams const& params,
     std::int64_t window_ns, std::int64_t now_ns);

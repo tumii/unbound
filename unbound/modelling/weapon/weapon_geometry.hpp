@@ -26,8 +26,9 @@
 namespace unbound {
 inline namespace modelling {
 
-/// \brief A chaingun barrel's drawn radius, the same for s/m/l (the developer's visibility tune).
+/// \brief A chaingun barrel's drawn radius, the same for s/m/l (a visibility tune).
 ///   Every chaingun part table and bore floor is built from it.
+/// \todo ISSUE 26-09-07-09 Chaingun barrels one flat colour; spin check unfalsifiable
 inline constexpr MilliMeterI32 k_chaingun_barrel_draw_radius = 30 * mm;
 
 /// \brief The gap between neighbouring chaingun barrels of one cluster (`chaingunRingRadius`).
@@ -36,7 +37,7 @@ inline constexpr MilliMeterI32 k_chaingun_barrel_gap = 5 * mm;
 /// \brief The gap between the large chaingun's two barrel clusters (their outer circles).
 inline constexpr MilliMeterI32 k_chaingun_cluster_gap = 6 * mm;
 
-/// \brief The wall every bore keeps around its drawn round (developer 2026-09-29).
+/// \brief The wall every bore keeps around its drawn round.
 inline constexpr MilliMeterI32 k_weapon_bore_wall = 5 * mm;
 
 /// \brief The gap between the shotgun's two barrel boxes.
@@ -44,23 +45,22 @@ inline constexpr MilliMeterI32 k_shotgun_barrel_gap = 2 * mm;
 
 /// \brief The smallest half cross-section (`right`, `up`; `forward` unused, 0) of a gun's grip
 ///   box: a 40 x 40 mm stock, wider than the trigger box (`k_weapon_trigger_half_extents.right` 15
-///   mm), whose bottom face the fist's top meets. Engineering choice (fix round 1, developer
-///   2026-09-29: "it is just paramount that they do fit their projectiles and have a valid grip").
+///   mm), whose bottom face the fist's top meets. Engineering choice: guns fit their
+///   projectiles and have a valid grip.
 inline constexpr FrameOffsetMm k_weapon_grip_min_half_section{
     .right = 20 * mm, .forward = 0 * mm, .up = 20 * mm};
 
 /// \brief The smallest half cross-section of a side arm's grip box: 6/5 of
-///   `k_weapon_grip_min_half_section` (developer 2026-09-30, side arms 20 % larger).
+///   `k_weapon_grip_min_half_section` (side arms are 20 % larger).
 inline constexpr FrameOffsetMm k_weapon_side_arm_grip_min_half_section{
     .right = 24 * mm, .forward = 0 * mm, .up = 24 * mm};
 
-/// \brief The thumper's half length, kept at its length before the side arms grew by a fifth
-///   (PLAN-sidearm-models; see `weaponBoxHalfExtents`).
+/// \brief The thumper's half length, kept shorter than the side arms' class length (see
+///   `weaponBoxHalfExtents`).
 inline constexpr MilliMeterI32 k_thumper_half_length = 130 * mm;
 
 /// \brief The ball launcher's cone: radius at the muzzle (10 mm under its ball's 150 mm, "almost
-///   fit the ball"), radius at the rear, and half length. Engineering choices, developer
-///   2026-09-30.
+///   fit the ball"), radius at the rear, and half length. Engineering choices.
 inline constexpr MilliMeterI32 k_ball_launcher_muzzle_radius = 140 * mm;
 inline constexpr MilliMeterI32 k_ball_launcher_rear_radius = 50 * mm;
 inline constexpr MilliMeterI32 k_ball_launcher_half_length = 100 * mm;
@@ -102,11 +102,9 @@ inline constexpr MilliMeterI32 k_ball_launcher_half_length = 100 * mm;
 /// \brief The class target envelope (half extents) of `category`: side arm (48, 156, 54), small
 ///   (80, 200, 80), medium (100, 250, 95), large (130, 300, 120) as (right, forward, up); zero
 ///   for every other category. Strictly increasing on every axis from side arm to large.
-/// \detail Developer 2026-09-29 ("per size class"): the lengths are the former per-class median
-///   lengths rounded to 10 mm; the cross-sections an engineering choice. The side arm is 6/5 of
-///   its former (40, 130, 45) on every axis (developer 2026-09-30, side arms 20 % larger). Since
-///   fix round 1 (developer 2026-09-29, "all weapons may be smaller than the max-extend box") it
-///   is a maximum: every gun's length is its class's `forward` except the thumper's and the ball
+/// \detail The lengths are per-class median lengths rounded to 10 mm; the cross-sections an
+///   engineering choice. The side arm is 6/5 of (40, 130, 45) on every axis. It is a maximum:
+///   every gun's length is its class's `forward` except the thumper's and the ball
 ///   launcher's (shorter, see `weaponBoxHalfExtents`), and its cross-section is what its bore and
 ///   grip need (`weaponBoxHalfExtents`), which stays within the class's `right`/`up` unless the
 ///   bore itself is wider.
@@ -191,7 +189,7 @@ inline namespace modelling {
 ///     `(r + w, r + w)`;
 ///   - the ball launcher: its muzzle, `(k_ball_launcher_muzzle_radius, 0,
 ///     k_ball_launcher_muzzle_radius)`, not its ball plus wall (the muzzle is 10 mm narrower than
-///     the ball, developer 2026-09-30);
+///     the ball);
 ///   - the shotgun (two barrels side by side, `k_shotgun_barrel_gap` apart): `(2 (r + w) +
 ///     k_shotgun_barrel_gap, r + w)`;
 ///   - a disc or shuriken launcher (a flat slot): `(r + w, r * 12 / 100 + w)` (`12/100` =
@@ -308,24 +306,22 @@ inline namespace modelling {
 ///   weaponClassTarget(c).forward` (the class length) and per cross axis the larger of
 ///   `weaponBoreHalfExtents(type)` and the grip floor, `k_weapon_side_arm_grip_min_half_section`
 ///   for a side arm and `k_weapon_grip_min_half_section` for small, medium and large (just big
-///   enough for the round with its walls and for a valid grip; fix round 1, developer
-///   2026-09-29). So pistol (24, 156, 24), shotgun (36, 156, 24). The class target is a maximum:
-///   the cross-section stays within `weaponClassTarget(c)` wherever the bore does; the wider bores
-///   set their own (the thumper, mortar, chaingun L and the disc and shuriken launchers' width).
+///   enough for the round with its walls and for a valid grip). So pistol (24, 156, 24),
+///   shotgun (36, 156, 24). The class target is a maximum: the cross-section stays within
+///   `weaponClassTarget(c)` wherever the bore does; the wider bores set their own
+///   (the thumper, mortar, chaingun L and the disc and shuriken launchers' width).
 ///   So a disc or shuriken launcher is a flat slot around its disc's bore (`up` 20, 20, 24 mm for
 ///   the disc launchers s/m/l and 20, 20, 21 mm for the shuriken launchers s/m/l).
 ///   `k_thumper`: the class rule's cross-section with `forward = k_thumper_half_length` (130 mm),
-///   its length before the side arms grew by a fifth (PLAN-sidearm-models: at 156 mm its rest on
-///   the light suit's forearm cuts into the left hand and the medium and heavy carrier pairs would
-///   no longer be the shortest that hold it), so (75, 130, 75). `k_ball_launcher`:
+///   shorter than the side arms' 156 mm (at 156 mm its rest on the light suit's forearm cuts into
+///   the left hand and the medium and heavy carrier pairs would not be the shortest that hold it),
+///   so (75, 130, 75). `k_ball_launcher`:
 ///   `(k_ball_launcher_muzzle_radius, k_ball_launcher_half_length, k_ball_launcher_muzzle_radius)`
 ///   = (140, 100, 140), shorter than its class length and narrower than its ball (a development
-///   tool the developer exempts).
+///   tool, exempt from the class rule).
 ///   Impalers and ex-tip impalers (one envelope per size): `forward` the class length, `right ==
 ///   up` the smallest integer mm bounding every crossbow half-limb at every roll around a spine of
-///   that rule (see `weaponParts`), never below the spine. `k_railgun` (60, 400, 60): 80 cm long
-///   (developer 2026-10-05, PLAN-utility-arm-layout D5: "the railgun must be reduced in size
-///   anyway ... shall be 80cm long").
+///   that rule (see `weaponParts`), never below the spine. `k_railgun` (60, 400, 60): 80 cm long.
 ///   `k_melee`, `k_shock_lance` (15, 350, 50). Zero on every axis for `k_none` and every other
 ///   `k_arm`-category weapon (throwables, grapple, protector, marker never occupy a drawn slot
 ///   box). Strictly positive on every axis for every other weapon. Within each s/m/l family
@@ -334,6 +330,7 @@ inline namespace modelling {
 ///   to L (L's two clusters sit side by side, lower than M's single ring). Every weapon's
 ///   cross-section holds its round (`right >= weaponBoreHalfExtents(type).right`, `up >=
 ///   weaponBoreHalfExtents(type).up`).
+/// \todo ISSUE 26-09-03-21 Weapon geometry, pose and sidearm test/doc nits
 [[nodiscard]] constexpr FrameOffsetMm weaponBoxHalfExtents(weapon::WeaponType type) {
     switch (type) {
         case weapon::WeaponType::k_melee:
@@ -622,6 +619,7 @@ inline namespace modelling {
 ///   with `f = offset.forward`, `s = half_extents.right`) it stays within the spine's length:
 ///   `f - 2s >= -spine.forward` and `f <= spine.forward` (both static_asserted). Every
 ///   size is at most `k_weapon_part_max`.
+/// \todo ISSUE 26-09-29-03 Fix weapon model shapes and code nits
 [[nodiscard]] constexpr std::span<WeaponPart const> weaponParts(weapon::WeaponType type) {
     switch (type) {
         case weapon::WeaponType::k_shotgun:
@@ -715,8 +713,7 @@ inline constexpr FrameOffsetMm k_grapple_launcher_half_extents{
 inline constexpr FrameOffsetMm k_weapon_trigger_half_extents{
     .right = 15 * mm, .forward = 25 * mm, .up = 40 * mm};
 
-/// \brief The pistol's placeholder magazine box drawn during its reload
-/// (PLAN-reload-and-flag-reach):
+/// \brief The pistol's placeholder magazine box drawn during its reload:
 ///   half extents (right 10, forward 20, up 30), inside the trigger box it slides out of (the
 ///   pistol's grip; static_asserted).
 inline constexpr FrameOffsetMm k_pistol_magazine_half_extents{
@@ -727,7 +724,7 @@ static_assert(k_pistol_magazine_half_extents.right <= k_weapon_trigger_half_exte
               "the pistol magazine fits inside the trigger box (the grip)");
 
 /// \brief How far the shotgun's barrels tilt down about their hinge at the height of its break
-///   (PLAN-reload-and-flag-reach). Engineering: visibly open, the muzzles below the grip line.
+///   Engineering: visibly open, the muzzles below the grip line.
 inline constexpr DegreeI32 k_shotgun_break_deg = 35 * deg;
 
 /// \brief Whether a gun carried by `carrier` hangs from a robotic weapon arm, and so rides a rail
@@ -785,9 +782,8 @@ inline namespace modelling {
 }
 
 /// \brief The rail cross-section every rail-carried gun shares (`weaponRail`): half width `right`
-///   40 mm and half thickness `up` 10 mm (`forward` unused, 0). Engineering (developer 2026-10-01:
-///   "heavy weapons ... get a flat rail at the bottom"; PLAN-weapon-arm-rails puts the same rail
-///   under every gun a robot arm carries, so one claw set fits all): its full width (80 mm) is
+///   40 mm and half thickness `up` 10 mm (`forward` unused, 0). Engineering: the same rail
+///   sits under every gun a robot arm carries, so one claw set fits all; its full width (80 mm) is
 ///   about 60 % of the large envelope's 130 mm half width; thin.
 inline constexpr FrameOffsetMm k_weapon_rail_half_section{
     .right = 40 * mm, .forward = 0 * mm, .up = 10 * mm};
@@ -801,8 +797,8 @@ inline constexpr FrameOffsetMm k_weapon_rail_half_section{
 ///   k_weapon_rail_half_section`: `half_extents = (q.right, f, q.up)` and `offset = (0, c, -(g.up +
 ///   q.up))` (right, forward, up), so its top face lies on the grip box's bottom face; the section
 ///   is the same for every gun (one claw set fits all). `f`, `c`:
-///   - an impaler or ex-tip impaler (`crossbowLimbCount(type) > 0`; developer 2026-10-04: its rail
-///     is its folded limb): `f = s`, `c = (g.forward * 3 / 5) - s` with `s =
+///   - an impaler or ex-tip impaler (`crossbowLimbCount(type) > 0`; its rail is its folded
+///     limb): `f = s`, `c = (g.forward * 3 / 5) - s` with `s =
 ///     detail::impalerLimbHalfSpan(type)` (integer mm, `/` truncating), the place of the bottom
 ///     limb folded back from its hinge (`impalerLimb`: hinge `g.forward * 3 / 5` forward, `g.up +
 ///     k_impaler_hinge_standoff` under the spine's axis, a half-limb `2 s` long), widened to the
@@ -874,10 +870,11 @@ namespace detail {
 ///   upward aims on every suit and carrier allowed to hold it (the clearance contract of
 ///   `firingWeaponPose`, //src/unbound/physics:weapon_pose, trigger box excepted); 0 for every
 ///   weapon that already clears and for `k_none` and the zero-envelope arm items.
-/// \detail Re-derived with a throwaway probe for the bore-and-grip envelopes (2026-09-29,
-///   PLAN-weapon-models fix round 1): chaingun s 60, m 180; disc launcher s 80, m 180; shuriken
+/// \detail Per weapon: chaingun s 60, m 180; disc launcher s 80, m 180; shuriken
 ///   launcher s 80, m 180; impaler and ex-tip impaler s 40, m 110; grenade launcher s 90, m 170 mm;
 ///   every other weapon 0 (the large weapons at the left shoulder, the side arms, the railgun).
+/// \todo ISSUE 26-09-28-12 Held weapon box vs chest and forearm; insets
+/// \todo ISSUE 26-09-28-17 Muzzle, pellet and folding-weapon test gaps
 [[nodiscard]] constexpr MilliMeterI32 weaponMuzzleInset(weapon::WeaponType type) {
     switch (type) {
         case weapon::WeaponType::k_chaingun_s:

@@ -215,8 +215,8 @@ TEST(SpawnZoneMesh, WallZoneFillsItsCapsuleFootprint) {
     EXPECT_NEAR(signedPlanArea(fills[0]), expected, expected * 0.01);
 }
 
-// PLAN-map-editor-v2: a spawn zone linked to a GameMap::zone colours by that zone's (effective)
-// owner rather than its own team_id when the latter is 0.
+// A spawn zone linked to a GameMap::zone colours by that zone's (effective) owner rather than its
+// own team_id when the latter is 0.
 TEST(SpawnZoneMesh, LinkedFillColoursByItsZonesOwner) {
     GameMap map = slopedMap();
 

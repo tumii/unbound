@@ -170,7 +170,7 @@ TEST(TerrainMeshTest, NormalsPassThroughUnchanged) {
     }
 }
 
-// --- Diagonal choice (docs/ISSUES.md "Tribes 2 terrain is faceted") ---------
+// --- Diagonal choice ---------------------------------------------------------
 
 // A saddle cell's two triangles must share the SAME diagonal
 // terrainSquareSplit45 picks for those four corner heights -- checked for
@@ -433,7 +433,7 @@ std::size_t layeredIndex(std::uint32_t ix, std::uint32_t iy) {
 
 // Three flat layers with a one-column shaft through layers 1 and 2 (a hole on
 // both, no region -- the vertical face there is a render3d region-wall
-// mesher's job now, not this fixture's).
+// mesher's job, not this fixture's).
 GameMap makeLayeredMap() {
     GameMap map;
     map.cell_size_m = k_layered_cell_m;
@@ -651,12 +651,11 @@ double chunkAreaXY(TerrainChunk const& chunk) {
 }  // namespace
 
 // Area is the property a missing triangle cannot hide behind: a cell the
-// region boundary loop crosses more than once used to fall back to a coarse
-// whole-cell test that DROPPED such cells outright (the ragged-notch bug
-// around a shaft's rim). Total drawn XY area over each clipped layer must
-// equal the whole grid's area minus the shaft's own footprint, regardless of
-// how many times any one cell's crossing pattern is ambiguous -- emitClippedCell
-// subdivides instead of dropping, so no cell can vanish.
+// region boundary loop crosses more than once must not fall back to a coarse whole-cell test that
+// DROPS such cells outright (a ragged notch around a shaft's rim). Total drawn XY area over each
+// clipped layer must equal the whole grid's area minus the shaft's own footprint, regardless of how
+// many times any one cell's crossing pattern is ambiguous -- emitClippedCell subdivides instead of
+// dropping, so no cell can vanish.
 TEST(TerrainMeshTest, ShaftClipDropsNoAreaFromEitherClippedLayer) {
     GameMap const map = hillyGroundWithRoundShaft();
     std::vector<TerrainChunk> const chunks = buildTerrainChunks(map, 64);
@@ -689,7 +688,7 @@ namespace {
 // does. That "eats a whole corner" shape never leaves a straight from-corner-
 // to-split-point stub for a T-junction to hide in (the notch is always closed
 // by a diagonal instead) -- this shallow graze is the shape that does, so
-// it's the fixture that can actually exercise the entry/exit height fix.
+// it's the fixture that can actually exercise the entry/exit height.
 GameMap shallowGrazeOnOneLatticeEdge() {
     constexpr std::uint32_t k_n = 5;
     constexpr double k_cell_mm = 2000.0;
@@ -871,7 +870,7 @@ TEST(TerrainMeshTest, NoHeightCrackAlongClippedLayerGridEdges) {
             }
         }
     }
-    // NOT asserted > 0: straddling detection is corner-based (ISSUES.md), so
+    // NOT asserted > 0: straddling detection is corner-based (ISSUE 26-08-03-00), so
     // a shaft small enough to graze an edge without ever containing a
     // lattice corner is currently invisible to the clip entirely (a
     // different, wider gap than this test targets) -- this fixture is
@@ -936,10 +935,10 @@ TEST(TerrainMeshTest, ClippedLayersEmitNoDegenerateTriangles) {
 
 // --- Smoke: a baked classic map's chunks index only real layers -------------
 
-// PLAN-improve-maps-again's smoke test: the entry point TerrainRenderer itself uses
-// (buildTerrainChunks on a loaded GameMap) never yields a chunk whose layer index falls outside
-// map.layers -- TerrainRenderer indexes its per-layer style table (m_layer_styles) by exactly this
-// field, so an out-of-range value there would read past it.
+// Smoke test: the entry point TerrainRenderer itself uses (buildTerrainChunks on a loaded GameMap)
+// never yields a chunk whose layer index falls outside map.layers -- TerrainRenderer indexes its
+// per-layer style table (m_layer_styles) by exactly this field, so an out-of-range value there
+// would read past it.
 TEST(TerrainMeshTest, BakedClassicMapChunksIndexOnlyRealLayers) {
     GameMap const map = loadMap("maps/katabatic_t2.fpsmap");
     ASSERT_FALSE(map.layers.empty());

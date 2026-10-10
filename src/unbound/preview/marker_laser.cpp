@@ -4,6 +4,7 @@
 
 namespace unbound {
 
+// ISSUE 26-09-30-00 Fix wrist laser and turret beam glow, lag and nits
 MarkerLaserHit castMarkerLaser(WorldState const& world, GameMap const& map,
                                std::uint64_t shooter_id, Vec3<Length> const& eye,
                                Vec3<double> const& aim_dir, double range_mm) {

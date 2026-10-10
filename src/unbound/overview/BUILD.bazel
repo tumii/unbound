@@ -6,8 +6,7 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 # physics:types and world (never physics:sim) -- net/serve/render can all
 # reach it without pulling in the simulation kernel. Its own package, apart
 # from physics, on the forward path to a standalone map-editor deliverable
-# that needs the map/minimap model without the simulation (docs/ISSUES.md
-# "Refactor / architecture").
+# that needs the map/minimap model without the simulation.
 cc_library(
     name = "overview",
     srcs = ["overview.cpp"],

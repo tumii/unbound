@@ -1,4 +1,4 @@
-// PLAN-skeleton-joint-tree: the bone tree (boneParent, mirroredBone), the rest joints
+// The bone tree (boneParent, mirroredBone), the rest joints
 // (buildSkeleton, suitSkeleton) and the bones that carry each body part (bodyPartBones).
 // Relations only: no joint coordinate appears as a literal.
 #include "unbound/modelling/suit/skeleton.hpp"
@@ -346,7 +346,7 @@ TEST(BodyPartBonesTest, SidePartsHangOnTheirDocumentedBonesOfThatSide) {
     }
 }
 
-// --- PLAN-mannequin-skeleton: the ready-pose arm lengths, the centre chain, partsAdjacent ---
+// --- The ready-pose arm lengths, the centre chain, partsAdjacent ---
 
 double lengthMm(FrameOffsetMm a, FrameOffsetMm b) {
     auto const d = [](MilliMeterI32 x, MilliMeterI32 y) {
@@ -357,7 +357,7 @@ double lengthMm(FrameOffsetMm a, FrameOffsetMm b) {
                      (d(a.up, b.up) * d(a.up, b.up)));
 }
 
-// PLAN-joint-limits developer decision: the rest upper arm hangs abducted out from the body, its
+// The rest upper arm hangs abducted out from the body, its
 // hanging part turned about the forward axis by the angle whose sine and cosine are
 // k_rest_arm_abduction_{sin,cos}_per_mille (integer mm rounding allowed).
 TEST(BuildSkeletonTest, TheRestUpperArmIsAbductedOutFromTheBody) {
@@ -502,7 +502,7 @@ TEST(PartsAdjacentTest, SiblingsAndDistantPartsAreNotAdjacent) {
                                BodySide::k_center));
 }
 
-// The bone rule plus the documented chest-pelvis exception (developer, O15, PLAN-body-proportions).
+// The bone rule plus the documented chest-pelvis exception.
 TEST(PartsAdjacentTest, IsTheDocumentedBoneRule) {
     auto const linked = [](Bone x, Bone y) {
         return x == y || boneParent(x) == y || boneParent(y) == x;

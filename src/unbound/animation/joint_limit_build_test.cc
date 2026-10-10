@@ -1,4 +1,4 @@
-// PLAN-joint-limits test contract, the generator library: nodeMovementBoundMm (formula classes and
+// Test contract, the generator library: nodeMovementBoundMm (formula classes and
 // falsification), the envelope field (falsification against the posed moving trunk parts),
 // limbEndRadiusMm, limbLengthSlackMm, the trunk part lists, and buildLimbLimitTree at reduced depth
 // (A1 determinism, well-formedness, the documented root grid, deeper never admits less).
@@ -148,7 +148,7 @@ TEST(NodeMovementBoundTest, NoAxisPointOfARandomNodeMovesFartherThanTheBound) {
     }
 }
 
-// --- buildLimbLimitTree's roll bound, falsification (PLAN-joint-limits-roll A4) ---
+// --- buildLimbLimitTree's roll bound, falsification ---
 
 double cyclicDistance(double a, double b) {
     double const d = std::fmod(std::fabs(a - b), 360.0);
@@ -173,6 +173,7 @@ std::optional<double> rollBoundDeg(LimbKind kind, LimitNodeBox const& b, LimbBen
     return (std::asin(e / sin_min) + (s_u / std::cos(0.5 * beta_max))) / k_deg;
 }
 
+// ISSUE 26-10-01-14 Limb roll snap and roll-bound tests
 TEST(RollBoundTest, NoSampleOfARandomNodeRollsFartherFromTheCentreThanTheBound) {
     std::mt19937 rng(11);
     std::uniform_real_distribution<double> unit(0.0, 1.0);

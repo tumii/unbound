@@ -362,7 +362,7 @@ TEST(AimBasisWithHeadingTest, AVerticalAimTakesExactlyTheHeadingsRight) {
     }
 }
 
-// The art critic's blocker: at the aim-frame cap (view pitch +-89 deg) the held gun's roll
+// At the aim-frame cap (view pitch +-89 deg) the held gun's roll
 // follows the view yaw the same way at every yaw, never a world axis.
 TEST(WeaponPoseTest, AtTheElevationCapTheHeldPosesRightFollowsTheViewYawAtEveryYaw) {
     for (double const pitch_deg : {89.0, -89.0}) {
@@ -401,7 +401,7 @@ TEST(ThrowOriginTest, IsTheThrowFiringPoint) {
     EXPECT_QUANTITY_NEAR(eye.z + MilliMeterF64{o.up}, origin.z, k_tol);
 }
 
-// --- PLAN-night7-melee-pitch: meleeSwingDirection / meleeSwingNormal ---
+// --- meleeSwingDirection / meleeSwingNormal ---
 
 TEST(MeleeSwingDirectionTest, IsUnitLengthOverAGridOfYawPitchAndSweep) {
     for (int yaw_step = 0; yaw_step < 8; ++yaw_step) {
@@ -482,7 +482,7 @@ TEST(MeleeSwingNormalTest, IsOrthogonalToTheSwingDirectionForEverySweep) {
     }
 }
 
-// --- PLAN-modelling-firing-positions: firingPoint, firingMountForSlot, the aligned held box ---
+// --- firingPoint, firingMountForSlot, the aligned held box ---
 
 constexpr std::array<suit::SuitType, 3> k_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
@@ -1109,7 +1109,7 @@ TEST(GrappleMuzzlePointTest, IsUnchangedWhenTheArmSlotsContentChanges) {
     }
 }
 
-// PLAN-sidearm-models: for a single-muzzle side arm the muzzle is exactly the current slot's firing
+// For a single-muzzle side arm the muzzle is exactly the current slot's firing
 // point on every suit, whatever the side arm's new envelope.
 TEST(MuzzlePointTest, SingleMuzzleSideArmLeavesFromTheSlotsFiringPointOnEverySuit) {
     int checked = 0;
@@ -1137,7 +1137,7 @@ TEST(MuzzlePointTest, SingleMuzzleSideArmLeavesFromTheSlotsFiringPointOnEverySui
     EXPECT_GE(checked, 9);
 }
 
-// --- PLAN-utility-arm-layout step 2: the factored mount point and boxes ---
+// --- The factored mount point and boxes ---
 
 void expectSameBits(Vec3<Length> const& a, Vec3<Length> const& b) {
     EXPECT_EQ(a.x.numerical_value_in(mm), b.x.numerical_value_in(mm));
@@ -1208,7 +1208,7 @@ TEST(MountPointTest, IsFiringPointAndWeaponPoseAtIsFiringWeaponPoseBitForBit) {
     }
 }
 
-// --- eyePointForLook / eyePoint (PLAN-look-pitch) ---
+// --- eyePointForLook / eyePoint ---
 
 TEST(EyePointForLookTest, IsTheFeetPlusTheLookEyeOffsetAlongTheYaw) {
     for (suit::SuitType const suit : k_suits) {

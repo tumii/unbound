@@ -135,7 +135,7 @@ TEST(TutorialShellTest, TheFourLatchesFireIndependently) {
     EXPECT_TRUE(rest.write_completion);
 }
 
-// -- name dialog (PLAN-tutorial-course-zones) ---------------------------------------------------
+// -- name dialog ------------------------------------------------------------------------------
 
 TEST(TutorialShellNameDialogTest, AnEmptyOrWhitespaceNameIsIgnored) {
     TutorialShell shell;

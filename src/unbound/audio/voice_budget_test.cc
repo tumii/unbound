@@ -73,7 +73,7 @@ TEST(AdmitOneShotTest, HitLocalDoesNotStealAConfirmation) {
               AdmissionKind::k_admit);
 }
 
-// PLAN-add-midair: the ka-tching is monophonic on its own kind and never cuts a confirmation.
+// The ka-tching is monophonic on its own kind and never cuts a confirmation.
 TEST(AdmitOneShotTest, HitMidairStealsOnlyAnotherMidair) {
     std::vector<OneShotCandidate> const active{
         shot(VoiceClass::k_feedback, 1.0, std::nullopt, SoundKind::k_hit_confirmed),

@@ -51,7 +51,7 @@ struct SessionView;
 // here is SDL-free, so a session can eventually be driven headlessly. Session
 // tuning constants (k_simulated_ping_ms, k_snapshot_hz, client lead, ...) live
 // at the top of session.cpp; folding them into GameConfig is tracked in
-// ISSUES.md.
+// ISSUE 26-07-03-00.
 
 /// \brief Sent from the main thread to the physics thread to reset its state and reorient
 ///   the playable slice, or (reserve_only) to update the spawn reservation alone.
@@ -62,7 +62,7 @@ struct SessionView;
 ///   publishes this immediately, with no separate timer. `direction` is the confirmed facing;
 ///   `reserve_only` is the M-while-alive re-pick (map_edit_mode in main.cpp): the
 ///   reservation/marker updates, the body is left exactly as it is. `hold_until_release`
-///   (PLAN-kill-cam) asks for a body whose spawn hold waits for SPAWN NOW
+///   asks for a body whose spawn hold waits for SPAWN NOW
 ///   (`PlayerState::vitals.hold_until_release`): local play and the listen host stamp it on the
 ///   spawned body, a joined client sends it in its k_spawn_request; the spawn each thread
 ///   remembers for a promotion replay never carries it. main.cpp asks for it only for a re-spawn
@@ -142,7 +142,7 @@ struct ChatRequest {
     std::string text;
 };
 
-/// \brief Which replay key was pressed (PLAN-replay-recording).
+/// \brief Which replay key was pressed.
 enum class ReplayRequestKind : std::uint8_t { k_toggle_recording, k_save_ring };
 
 /// \brief One press of a replay key; a session thread acts once per new request_id (0 = none).
@@ -154,7 +154,7 @@ struct ReplayRequest {
     ReplayRequestKind kind = ReplayRequestKind::k_toggle_recording;
 };
 
-/// \brief One SPAWN NOW press (PLAN-kill-cam); a session thread acts once per new request_id
+/// \brief One SPAWN NOW press; a session thread acts once per new request_id
 ///   (0 = none).
 /// \detail Same request_id dedup pattern as SuicideRequest. Intent only: local play and the
 ///   listen host call `GameServer::releaseSpawnHold(k_ego_agent_id)` (through
@@ -171,7 +171,7 @@ enum class KillCamRequestKind : std::uint8_t {
     k_skip,      ///< any other key or button: leave the kill-cam for live
 };
 
-/// \brief One kill-cam input from the render thread (PLAN-kill-cam); a host or client thread
+/// \brief One kill-cam input from the render thread; a host or client thread
 ///   acts once per new request_id (0 = none).
 /// \detail Same request_id dedup pattern as SuicideRequest (latest wins within one thread
 ///   iteration). Ignored when no kill-cam runs.
@@ -212,7 +212,7 @@ struct LocalPlayerView {
     ///   host count the SetModeCommands they execute; a client counts how far
     ///   MatchStateData::mode_changes has advanced since the first k_match_state it received.
     std::uint32_t mode_changes = 0;
-    /// \brief Whether SPAWN NOW would release the local body now (PLAN-kill-cam): the body
+    /// \brief Whether SPAWN NOW would release the local body now: the body
     ///   exists, `state.vitals.hold_until_release` is set and `0 < spawn_hold_remaining_ns <=
     ///   k_physics_tick_ns` (its hold has run out and only the release is missing).
     /// \detail Set by `SessionViewBuilder::setWorld` from the published world, so the host and
@@ -251,7 +251,7 @@ struct IdentityRequest {
     PlayerIdentity identity;
 };
 
-// toRenderVec3i (the render/trail boundary crossing helper) now lives in
+// toRenderVec3i (the render/trail boundary crossing helper) lives in
 // core/vec3.hpp, alongside core/units.hpp's other typed->untyped crossings --
 // render/suit_render.cpp needs it too, and render must never depend on app.
 
@@ -264,7 +264,7 @@ struct ServeSettings {
     /// Whether joiners may use the 2D slice view (false for `server_clamp = "no_slice"`);
     /// handed to GameHost::setSliceViewAllowed and the listen host's own SessionInfo.
     bool slice_view_allowed = true;
-    /// The served session's replay recording (PLAN-replay-recording): auto-record, fidelity, ring
+    /// The served session's replay recording: auto-record, fidelity, ring
     /// (ignored by runDedicatedServer, which has no ring) and the replays directory.
     replay::Settings replay;
 };
@@ -272,8 +272,8 @@ struct ServeSettings {
 /// \brief Whether `event` confirms the LOCAL player's own shot landed on someone else --
 ///   source is `local_agent_id`, it isn't self-damage (source_owner == target_agent, e.g. a disc
 ///   jump catching its own blast), and it actually removed hitpoints (`amount > 0`) -- a
-///   zero-amount event (a shock hit forcing a flag drop on an empty-energy target,
-///   PLAN-shock-payload-flag-drop) confirms no hit.
+///   zero-amount event (a shock hit forcing a flag drop on an empty-energy target)
+///   confirms no hit.
 /// \detail Pure; the session loops call it once per tick's damage events to decide whether
 ///   to publish a HitConfirmation.
 bool isLocalConfirmedHit(DamageEvent const& event, std::uint64_t local_agent_id);
@@ -299,6 +299,7 @@ struct PredictedExplosion {
 ///   discarded -- authoritative state is never mutated. Empty when no projectiles are
 ///   aloft. Pure (no clock/IO); the session wiring turns each ticks_ahead into a play_at_ns
 ///   and queues the sound.
+/// \todo ISSUE 26-07-19-05 Client-side sound lead and hum input across machines
 std::vector<PredictedExplosion> lookAheadExplosions(
     WorldState world, WorldInput const& held_input, GameMap const& map, int lookahead_ticks,
     std::unordered_set<std::uint64_t>* already_scheduled);
@@ -328,11 +329,11 @@ inline constexpr double k_spawn_height_above_ground_mm = 10000.0;
 ///   `spawn_hold_remaining_ns = spawn_hold`.
 /// \detail Ground height is resolved from `map`, the body starts `k_spawn_height_above_ground_mm`
 ///   above it (a flying start), energy/armor start full for `loadout.suit`, and `loadout`'s own
-///   suit/weapons are copied in verbatim. `current_slot` is set by physics/loadout.hpp's
+///   suit/weapons are copied in verbatim. `current_slot` is set by unbound/game/loadout.hpp's
 ///   `defaultSpawnSlot(loadout.weapons)` -- the occupied non-melee slot holding the
 ///   LARGEST-category weapon (sidearm < small < medium < large; ties go to the higher slot index),
 ///   so a fresh spawn always draws its biggest gun regardless of which slot it sits in -- and every
-///   slot's cooldown starts at zero. PLAN-impaler: `magazine_rounds[i]` is stamped to
+///   slot's cooldown starts at zero. `magazine_rounds[i]` is stamped to
 ///   `magazineRounds(loadout.weapons[i])` (0 for a non-magazine weapon) and
 ///   `magazine_reload_remaining` starts all-zero. Also sets `arm_weapon = armWeapon(loadout)` (the
 ///   arm slot, or `weapon::k_default_arm_throw` for an empty one) and `arm_item =
@@ -349,6 +350,7 @@ inline constexpr double k_spawn_height_above_ground_mm = 10000.0;
 ///   never inherited from a previous life.
 /// \pre `spawn_hold >= 0 ns`; a negative value is a programming error (assert). `loadout.suit` is
 ///   a valid suit (`< suit::SuitType::k_count`, see suit::describe).
+/// \todo ISSUE 26-08-04-12 Local-play respawn path: spawn rules, bot pouches, rebuild timing
 PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
                            Loadout const& loadout, NanosecondI64 spawn_hold);
 
@@ -365,6 +367,7 @@ PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
 ///   shield-flash timestamp over from whatever its previous life last held.
 /// \pre `spawn_hold >= 0 ns` (assert); `loadout.suit` is a valid suit (`<
 /// suit::SuitType::k_count`).
+/// \todo ISSUE 26-09-02-06 App tidy-ups: unused spawn helper, placement of helpers, named constants
 [[nodiscard]] PlayerState makeSpawnStateOnSurface(double spawn_x, double spawn_y, double surface_z,
                                                   Loadout const& loadout, NanosecondI64 spawn_hold);
 
@@ -383,8 +386,6 @@ PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
 ///   as on the same side.
 /// \detail Pure visual non-overlap, not GameConfig::spawn_reservation_distance_m's human
 ///   separation rule: bots never contend that reservation search, only this fixed local scatter.
-///   Not in the plan's own Numbers table (an addition made while implementing spawnBots' doc,
-///   which already named it before it was exported).
 inline constexpr double k_bot_spawn_separation_mm = 2000.0;
 
 /// \brief One body per `roster` entry, with the entry's agent_id, team and suit
@@ -437,8 +438,8 @@ inline constexpr double k_bot_spawn_separation_mm = 2000.0;
 ///   (seedBotRoster(bots, bot_team clamped to [0, k_max_teams], k_ego_agent_id + 1)); every
 ///   rebuild places each entry on resolveBotTeam(its requested team, the running team_count),
 ///   and the roster keeps the requested team. Drains
-///   `GameHost::takePendingCommands()` every loop and executes each command (PLAN-server-commands,
-///   run by any joiner): `/map` loads the resolved map, composes a fresh bots-only world from the
+///   `GameHost::takePendingCommands()` every loop and executes each command (run by
+///   any joiner): `/map` loads the resolved map, composes a fresh bots-only world from the
 ///   roster and calls `GameHost::changeMap`, which re-Welcomes every joiner bodiless on it (a
 ///   load failure is logged, answered privately to the sender and changes nothing); `/restart`
 ///   and `/mode` rebuild on the active map the same way (`/mode` first applies rulesFor(kind)
@@ -453,10 +454,10 @@ inline constexpr double k_bot_spawn_separation_mm = 2000.0;
 ///   roster or map change. `map`'s own copy is used only to build the FIRST world -- from then on
 ///   this thread reads its own freshly loaded copy for spawn placement. Blocks forever; terminate
 ///   the process to stop. `upnp_enabled` (GameConfig::upnp) starts a HostPortMapping right
-///   after `port` is bound (PLAN-win3-upnp-port-mapping); since this function only returns by
+///   after `port` is bound; since this function only returns by
 ///   process termination, that mapping is released on a clean stop but not on a kill/Ctrl-C
 ///   (there is no signal handler on this path today) -- it then simply expires with its lease.
-///   Replay recording (PLAN-replay-recording): a server-role replay::RecordingSession over
+///   Replay recording: a server-role replay::RecordingSession over
 ///   `serve_settings.replay` with `ring` forced off. GameHost::setRecordFeed(true) runs before the
 ///   first tick; `beginMap(<stem of serve_settings.map_name>)` runs before the loop (so
 ///   `record_on_start` opens the first file, and "[serve] recording replays to <dir> (<fidelity>)"
@@ -478,8 +479,8 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   predicting GameClient reconciling over a LoopbackLink.
 /// \detail `constraint_buffer` is the movement-mode switch channel (ConstraintRequest
 ///   above) -- local play only; the host/client threads don't have one. The hit-marker seam
-///   (HitConfirmation) and the ping/timing/roster/stats/chat/match/session-info values that
-///   used to ride their own buffers are now `SessionViewBuilder` fields, published together on
+///   (HitConfirmation) and the ping/timing/roster/stats/chat/match/session-info values are
+///   `SessionViewBuilder` fields, published together on
 ///   `session_view_buffer`. `identity_buffer` is the live name/color
 ///   update channel (IdentityRequest above). `bots`/`bot_team` (GameConfig::bots/bot_team,
 ///   NOT a ModeRules option) are resolved against mode_rules.team_count here and plumbed to
@@ -492,7 +493,7 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   the rebuilt ego's `arm.items_ready`/`arm.refill_remaining_ns` are the old server's
 ///   `carriedPouchFor(k_ego_agent_id, initial_state.suit_type, initial_state.arm.item)` when that
 ///   is engaged (full otherwise), so dying does not refill the pouch. The rebuilt ego carries
-///   `RespawnRequest::hold_until_release` as its `vitals.hold_until_release` (PLAN-kill-cam); the
+///   `RespawnRequest::hold_until_release` as its `vitals.hold_until_release`; the
 ///   state a duel promotion replays does not.
 ///   `tutorial` (default `{}`, i.e. no tutorial): when `tutorial.director` is non-null, every
 ///   loop iteration calls its `beforeTick` (after the constraint/team/suicide requests, before
@@ -503,10 +504,10 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   publishes one while a tutorial runs). `map_name` (the catalogue-relative path, e.g.
 ///   "maps/cave.fpsmap") is published via `SessionViewBuilder::setSession` at start and again on
 ///   every
-///   `/map` command this session's chat accepts (PLAN-chat-commands): the map/world are
+///   `/map` command this session's chat accepts: the map/world are
 ///   reloaded/rebuilt in place (GameServer::resetWorld) and every OTHER `map` argument above is
 ///   used only to build the FIRST world -- from then on this thread reads its own freshly
-///   loaded copy. Server commands (PLAN-server-commands) run here too, against the in-process
+///   loaded copy. Server commands run here too, against the in-process
 ///   GameServer: the bot roster (seeded from `bots`/`bot_team`) is what every makeWorld/spawnBots
 ///   call places, `/restart` and `/mode` rebuild the bots-only world on the active map through
 ///   GameServer::resetWorld (`/mode` also applies rulesFor(kind) with the configured
@@ -518,7 +519,7 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   accepts (`start` or `stop`, yielding a RecordCommand) is answered with the single line "local
 ///   play does not record" instead of its reply, and nothing is executed; `/record`'s other
 ///   replies (status, usage, "not recording", "already recording") are shown unchanged.
-///   `time_scale_buffer` (PLAN-dev-time-scale; nullable: `nullptr` runs at the
+///   `time_scale_buffer` (nullable: `nullptr` runs at the
 ///   default scale, exactly the pacing without a time scale): read once per loop iteration, at
 ///   the top. While `paused`, no tick runs and nothing is consumed or published (no respawn,
 ///   command, chat or tutorial handling, no input consume, no `SessionView` publish; on entering
@@ -529,11 +530,10 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   restarts the pacing from now (no catch-up burst). The simulation itself (`stepWorld`, tick
 ///   length) is unaffected. The thread's sound epoch is the steady_clock ns taken once at thread
 ///   start; every live scene and the pause scene carry it as their tape epoch, and every live
-///   scene's tape rate is 1 at any time-scale percent. `spawn_release_buffer` (PLAN-kill-cam;
-///   nullable: `nullptr` means no SPAWN NOW): each new request (request_id 0 and repeats ignored)
+///   scene's tape rate is 1 at any time-scale percent. `spawn_release_buffer`
+///   (nullable: `nullptr` means no SPAWN NOW): each new request (request_id 0 and repeats ignored)
 ///   calls `GameServer::releaseSpawnHold(k_ego_agent_id)` between ticks. Local play shows no
-///   kill-cam
-///   (`SessionView::killcam` stays inactive). PLAN-spawn-loop-and-death-camera: every server
+///   kill-cam (`SessionView::killcam` stays inactive). Every server
 ///   match event that `app::localDeathCause(event, k_ego_agent_id, <suicide pending>)` classifies
 ///   counts one more `SessionView::local_death` with that cause; a suicide request whose
 ///   `GameServer::killAgent` returned true is pending until the next such kill or the ego's next
@@ -560,7 +560,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
 ///   `spawn_reservation_distance_m` are captured once (like `mode_rules`) and announced to the
 ///   joiner alongside the constraint (k_session_info) -- the host's OWN respawn scheduling
 ///   reads GameConfig::respawn_delay_s directly (app/main.cpp), same as local play.
-///   The hit-marker seam (HitConfirmation) is now a `SessionViewBuilder` field, published on
+///   The hit-marker seam (HitConfirmation) is a `SessionViewBuilder` field, published on
 ///   `session_view_buffer` like everything else this thread publishes. `identity_buffer` is the
 ///   live name/color update channel (IdentityRequest above): re-applied via
 ///   GameHost::setLocalIdentity, which re-broadcasts the roster to the joiner. Every
@@ -570,16 +570,16 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
 ///   joiner's `Joiner::last_spawn_request` (`game_host.cpp`'s `k_spawn_request` handler,
 ///   likewise unconditional), so a promotion landing right after an M-while-alive re-pick
 ///   spawns the ego at the LATEST pick, never a stale pre-re-pick one. The body handed to
-///   `GameHost::respawnLocal` carries `RespawnRequest::hold_until_release` (PLAN-kill-cam); the
+///   `GameHost::respawnLocal` carries `RespawnRequest::hold_until_release`; the
 ///   remembered promotion state does not. The session info
 ///   (`serve_settings.map_name`) is published via `SessionViewBuilder::setSession` at start and
-///   again on every `/map` command this session's chat accepts (PLAN-chat-commands), alongside
+///   again on every `/map` command this session's chat accepts, alongside
 ///   `GameHost::changeMap` -- the same view a joining client learns the served map from.
-///   Every server command (PLAN-server-commands) executes here exactly as runDedicatedServer
+///   Every server command executes here exactly as runDedicatedServer
 ///   describes, over the same roster; a forced `/spec` or `/team` of the host's own ego
 ///   increments `LocalPlayerView::forced_team_moves`, and `/mode` republishes the new team_count.
-///   `upnp_enabled` (GameConfig::upnp) starts a HostPortMapping right after `port` is bound
-///   (PLAN-win3-upnp-port-mapping): window close (`stop_token` requested) releases the mapping
+///   `upnp_enabled` (GameConfig::upnp) starts a HostPortMapping right after `port` is bound:
+///   window close (`stop_token` requested) releases the mapping
 ///   before this function returns.
 ///   Replay recording as runDedicatedServer describes (log tag "net"), over
 ///   `serve_settings.replay` including its ring, with k_ego_agent_id as the recorded viewer. Each
@@ -588,7 +588,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
 ///   fidelity) or saves the ring, the result line ("recording to <name>", "saved <name>",
 ///   "recording failed: <what>", or the ring's own refusal such as "replay ring is off") going to
 ///   the host's own chat and the console. `SessionView::replay_status` is published every tick.
-///   Live spooling (PLAN-live-spooling): with `live_buffer` in the replay settings the recording
+///   Live spooling: with `live_buffer` in the replay settings the recording
 ///   session keeps the whole map as a k_low live buffer. Every iteration that publishes ends by
 ///   stepping a live/spooled state (`nextSpoolState` over the live reader's start, the buffer's
 ///   head `liveHead()` and the wall time since the previous step) with the newest
@@ -603,9 +603,9 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
 ///   team moves, mode changes, replay status, ping, connect progress, timing, session info and
 ///   team count, and is published. Returning to live republishes the live view the same
 ///   iteration and resets its rounds (to a round_epoch above the spooled view's).
-///   Kill-cam (PLAN-kill-cam): each new `spawn_release_buffer` request (nullable; request_id 0 and
+///   Kill-cam: each new `spawn_release_buffer` request (nullable; request_id 0 and
 ///   repeats ignored) calls `GameHost::releaseLocalSpawnHold` and leaves a running kill-cam.
-///   PLAN-spawn-loop-and-death-camera: every server match event that `app::localDeathCause(event,
+///   Every server match event that `app::localDeathCause(event,
 ///   k_ego_agent_id, <suicide pending>)` classifies counts one more `SessionView::local_death`
 ///   with that cause (published live and spooled); a suicide request this thread applied
 ///   (`GameHost::killLocal` returned true) is pending until the next such kill or the ego's next
@@ -649,8 +649,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
 ///   name/color update channel (IdentityRequest above): a change re-sends k_player_info to the
 ///   host, which re-broadcasts the roster. `SessionView::team_count` is the mode's team_count as
 ///   the server announces it (k_match_state) -- a pure client has no ModeRules of its own, so
-///   this is what the team picker must offer from instead of guessing off local config
-///   (see ISSUES.md). Each new `RespawnRequest` (a request_id not seen before) is sent to the
+///   this is what the team picker must offer from instead of guessing off local config.
+///   Each new `RespawnRequest` (a request_id not seen before) is sent to the
 ///   host as the k_spawn_request `spawnRequestFor(respawn, clamped)` with `clamped` = no
 ///   session constraint announced yet, or the announced one is clamped: the loadout, arm slot
 ///   included, comes from `respawn.loadout`, never from `respawn.initial_state`, so the
@@ -659,8 +659,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
 ///   `GameHost::respawnLocal`'s `m_local_last_spawn_request` and a joiner's
 ///   `Joiner::last_spawn_request` (both themselves unconditional), so a promotion landing right
 ///   after an M-while-alive re-pick replays the LATEST pick, never a stale pre-re-pick one; the
-///   replayed request never asks for `hold_until_release` (PLAN-kill-cam). A
-///   server-administered map change (PLAN-chat-commands' `/map`) announces a new
+///   replayed request never asks for `hold_until_release`. A
+///   server-administered map change (`/map`) announces a new
 ///   SessionInfo::map_name: the predicting client is dropped (a bodiless LocalPlayerView
 ///   republished immediately) and rebuilt from the fresh k_welcome the host sends the same tick, on
 ///   the newly reloaded map -- k_welcome may thus arrive more than once per connection (see
@@ -674,7 +674,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
 ///   as a map change does. A `k_team_assigned` with `forced` set updates the published team and
 ///   increments `LocalPlayerView::forced_team_moves`; a `k_join_refused` prints "kicked by the
 ///   server" for k_kicked ("the server is full" otherwise) and ends the session.
-///   Replay recording (PLAN-replay-recording): a client-role replay::RecordingSession over
+///   Replay recording: a client-role replay::RecordingSession over
 ///   `replay_settings`. Every main-loop iteration starts with `clientTick()` (the handshake loop
 ///   does not tick, so everything received while connecting is recorded at recording time 0);
 ///   every datagram received (the main loop: every unwrapped one) goes to `clientMessage` before
@@ -697,7 +697,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
 ///   generation); none when both are empty; nothing is sent to the host; recorded while spooled
 ///   as well. The live buffer (below) is cleared (`clearLive`) by the k_welcome
 ///   that ends a declared connection loss (a reconnect), and by a new map stem (beginMap).
-///   Live spooling (PLAN-live-spooling): with `live_buffer` in the replay settings the recording
+///   Live spooling: with `live_buffer` in the replay settings the recording
 ///   session keeps the whole map as a k_low live buffer. Every iteration that publishes ends by
 ///   stepping a live/spooled state (`nextSpoolState` over the live reader's start, the buffer's
 ///   head `liveHead()` and the wall time since the previous step) with the newest
@@ -713,7 +713,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
 ///   team count, and is published. Returning to live republishes the live view the same
 ///   iteration and resets its rounds (to a round_epoch above the spooled view's). A k_session_info
 ///   received while spooled updates the live view without publishing it.
-///   Kill-cam (PLAN-kill-cam) as on the host, with these differences: a new `spawn_release_buffer`
+///   Kill-cam as on the host, with these differences: a new `spawn_release_buffer`
 ///   request (while the connection is not lost) sends k_spawn_release through the reliable
 ///   stream; the deaths are counted and the kill-cam triggered by a received k_match_event that
 ///   `app::localDeathCause(event, <this client's agent id>, <suicide pending>)` classifies (never

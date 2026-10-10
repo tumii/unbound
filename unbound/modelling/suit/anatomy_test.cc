@@ -20,7 +20,7 @@
 #include "unbound/modelling/suit/muscle.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
-// PLAN-anatomy-mesh test contract for anatomy.hpp and muscle.hpp: the host rule, the muscle seat
+// Test contract for anatomy.hpp and muscle.hpp: the host rule, the muscle seat
 // rule, the undersuit's containment and the helmet shell, all as relations; no table literal.
 namespace unbound {
 namespace {
@@ -476,7 +476,7 @@ double pelvisRightReference(BodyPart const& host, double anchor_up) {
     return bottom + ((top - bottom) * (1.0 + (anchor_up / 100.0)) / 2.0);
 }
 
-// PLAN-body-proportions (developer 2026-10-06): a pelvis muscle's right semi-axis and, unless it
+// A pelvis muscle's right semi-axis and, unless it
 // is seated along right, its centre's right offset scale with the pelvis's half width at the
 // anchor's height, not with its top face.
 TEST(MuscleSolidsTest, PelvisMusclesUseThePelvisHalfWidthAtTheirAnchorHeight) {

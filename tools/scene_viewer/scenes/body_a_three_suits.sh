@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# PLAN-suit-body-model: the three suit bodies side by side -- light (agent 1, 2.5 m to the suits'
-# left), medium (the ego, centre) and heavy (agent 2, 2.5 m to the suits' right), all standing and
-# facing +x, shot from the front, the side and the back (the side shot offsets them along x
-# instead, 2.5 m ahead and behind, since the side camera looks along y). Correct: a head with a visor facing
-# forward, neck, chest and abdomen blocks, a
+# The three suit bodies side by side -- light (agent 1, 2.5 m to the suits' left), medium (the ego,
+# centre) and heavy (agent 2, 2.5 m to the suits' right), all standing and facing +x, shot from the
+# front, the side and the back (the side shot offsets them along x instead, 2.5 m ahead and behind,
+# since the side camera looks along y). Correct: a head with a visor facing forward, neck, chest and
+# abdomen blocks, a
 # backpack ridge, two-segment arms with the forearms pointing forward, two-segment legs on block
 # feet; the three read clearly different in bulk; thrusters at the backpack bottom, behind the
 # shoulders and (medium/heavy) on the shins; the utility arm starting at the top of the backpack.

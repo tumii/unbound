@@ -1,9 +1,10 @@
 load("@rules_python//python:defs.bzl", "py_test")
 
-# Tribes 2 .mis/.ter -> map source converter (docs/plans/PLAN-classic-maps.md).
+# Tribes 2 .mis/.ter -> map source converter.
 # Pure stdlib, like maps/*_source/gen_*.py; no bazel data dep on real Tribes 2
 # files (those are fetched into the gitignored maps/classic_import/, see
 # README.md, and never enter the Bazel graph).
+# ISSUE 26-09-04-03 Pillow cases in ter_to_source_test.py skip under Bazel py_test
 py_test(
     name = "ter_to_source_test",
     srcs = [
@@ -17,7 +18,7 @@ py_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
-# The portable map bundle (.unbmap) pack/unpack/check tool (PLAN-map-editor-web.md); the browser
+# The portable map bundle (.unbmap) pack/unpack/check tool; the browser
 # editor under maps/tools/editor/ round-trips through this format but is not itself in the Bazel
 # graph (no build step, opened from file://).
 py_test(
@@ -34,7 +35,7 @@ py_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
-# The local HTTP server behind ./run_map_editor (PLAN-map-editor-launcher.md): lists,
+# The local HTTP server behind ./run_map_editor: lists,
 # opens, saves and bakes maps/*_source/ for the browser editor.
 py_test(
     name = "map_editor_server_test",

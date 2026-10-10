@@ -13,8 +13,8 @@
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 
-// The drawn tilt of a heavy's large gravity weapon onto its ballistic launch (playtest fixup
-// after PLAN-laser-ballistic-aim): which agents tilt, a per-tick cache of the solve that reuses
+// The drawn tilt of a heavy's large gravity weapon onto its ballistic launch: which agents tilt,
+// a per-tick cache of the solve that reuses
 // an agent's previous solve while nothing that matters moved, the crosshair's owner and its
 // launch elevation. main.cpp and tools/scene_viewer both call it.
 namespace unbound::app {
@@ -51,6 +51,8 @@ inline constexpr double k_tilt_reuse_velocity_mm_per_s = 100.0;
 
 /// \brief `ballisticTilts` refreshed at most once per sim tick, reusing each agent's previous
 ///   solve while its weapon, mark, muzzle and velocity barely moved.
+/// \todo ISSUE 26-09-27-00 Remove repeated pose/beam work per frame
+/// \todo ISSUE 26-09-30-34 Dumb-fire latch edge cases on respawn and same-tick switch
 class BallisticTiltCache {
    public:
     /// \brief Whether the stored tilts are those of `tick`: an `update` since the last `reset`

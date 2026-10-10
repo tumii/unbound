@@ -16,7 +16,8 @@ cc_library(
     ],
 )
 
-# PLAN-utility-arm-rig: the utility arm's keyframes, forward kinematics and slerp blends, and the
+# ISSUE 26-09-30-21 Comments still say pose for the animation package
+# The utility arm's keyframes, forward kinematics and slerp blends, and the
 # two-segment weapon arm shared by the utility arm and the heavy's large carrier arm. Depends on no
 # other pose target except :arm_chain, :skeleton_frame and :body_motion.
 cc_library(
@@ -38,7 +39,7 @@ cc_library(
     ],
 )
 
-# PLAN-weapon-arm-rails, PLAN-utility-arm-layout: the two-segment weapon arm that clamps a rail
+# The two-segment weapon arm that clamps a rail
 # (railReachInterval, railReachSlide, railArmFireHint, railArmSolve, railArmPose; the rail anchor
 # and the hang are :arm_rig's), shared by the utility arm's weapon and grapple and the heavy's large
 # arm. Downstream of :arm_rig; :pose, :carrier_arm and :gripper build on it.
@@ -60,7 +61,7 @@ cc_library(
     ],
 )
 
-# PLAN-arm-weapon-ready: the ready and stow of every robot-carried gun (the arm drives the gun along
+# The ready and stow of every robot-carried gun (the arm drives the gun along
 # an eased Bezier through a searched via). Downstream of :rail_arm; :pose, :weapon, :carrier_arm
 # and :arm_layout build on it, so it must not include their headers.
 cc_library(
@@ -86,8 +87,8 @@ cc_library(
     ],
 )
 
-# PLAN-weapon-stow-and-equip: the stow and swing keyframes of a pair-carried gun and the box blend
-# every switch path uses, placed on the torso skeleton (PLAN-movable-rig). Depends on no other pose
+# The stow and swing keyframes of a pair-carried gun and the box blend
+# every switch path uses, placed on the torso skeleton. Depends on no other pose
 # target except :skeleton_frame and :body_motion.
 cc_library(
     name = "handover",
@@ -107,7 +108,7 @@ cc_library(
     ],
 )
 
-# PLAN-movable-rig: the posed-skeleton data (BoneFrame, SkeletonPose, bonePoint), the rest pose
+# The posed-skeleton data (BoneFrame, SkeletonPose, bonePoint), the rest pose
 # (restSkeletonPose), boneDirection and restPointOn. Includes no other animation header but
 # body_frame.hpp.
 cc_library(
@@ -125,7 +126,7 @@ cc_library(
     ],
 )
 
-# PLAN-movable-rig: BodyMotion (lean, torso bend, head pitch, and since PLAN-body-motion the
+# BodyMotion (lean, torso bend, head pitch and the
 # knee-bend drop) and torsoSkeletonPose, the skeleton every body-attached pose places through.
 # Includes no other animation header but skeleton_frame.hpp and arm_chain.hpp.
 cc_library(
@@ -143,7 +144,7 @@ cc_library(
     ],
 )
 
-# PLAN-body-motion: the target BodyMotion from an agent's state, its smoothing over presentation
+# The target BodyMotion from an agent's state, its smoothing over presentation
 # time and the per-agent memory a renderer keeps of it. Includes no other animation header but
 # body_motion.hpp.
 cc_library(
@@ -159,7 +160,7 @@ cc_library(
 )
 
 # The body frame's mapping to world space (bodyPoint), shared by the weapon, arm, thruster and
-# body poses (PLAN-suit-body-model).
+# body poses.
 cc_library(
     name = "body_frame",
     hdrs = ["body_frame.hpp"],
@@ -171,8 +172,7 @@ cc_library(
     ],
 )
 
-# A suit's skeleton in world space, one frame per bone (restSkeletonPose, posedSkeleton,
-# PLAN-skeleton-joint-tree).
+# A suit's skeleton in world space, one frame per bone (restSkeletonPose, posedSkeleton).
 cc_library(
     name = "skeleton",
     hdrs = ["skeleton_pose.hpp"],
@@ -189,7 +189,7 @@ cc_library(
 )
 
 # A suit's human hands in world space: the palm and the digit boxes on the posed hand bone
-# (handPose, humanHandPoses, PLAN-human-hands). Must not be included by :human_arm or :skeleton.
+# (handPose, humanHandPoses). Must not be included by :human_arm or :skeleton.
 cc_library(
     name = "hand",
     hdrs = ["hand_pose.hpp"],
@@ -205,7 +205,7 @@ cc_library(
     ],
 )
 
-# A suit's static body in world space (bodyPartPoses, PLAN-suit-body-model).
+# A suit's static body in world space (bodyPartPoses).
 cc_library(
     name = "body",
     hdrs = ["body_pose.hpp"],
@@ -223,7 +223,7 @@ cc_library(
     ],
 )
 
-# PLAN-mannequin-skeleton: the no-clip check of a posed mannequin (bodySelfOverlaps).
+# The no-clip check of a posed mannequin (bodySelfOverlaps).
 cc_library(
     name = "body_overlap",
     srcs = ["body_overlap.cpp"],
@@ -240,7 +240,7 @@ cc_library(
     ],
 )
 
-# PLAN-joint-limits: the joint-angle model (jointAngles, limbJointsFrom, limbBend).
+# The joint-angle model (jointAngles, limbJointsFrom, limbBend).
 cc_library(
     name = "joint_angles",
     srcs = ["joint_angles.cpp"],
@@ -258,7 +258,7 @@ cc_library(
     ],
 )
 
-# PLAN-joint-limits: the joint-limit table (ranges, domains, file format, limbAllowed,
+# The joint-limit table (ranges, domains, file format, limbAllowed,
 # withinJointLimits, clampToJointLimits).
 cc_library(
     name = "joint_limits",
@@ -279,7 +279,7 @@ cc_library(
     ],
 )
 
-# PLAN-joint-limits: the table generator library (envelope field, movement bound, tree builder).
+# The table generator library (envelope field, movement bound, tree builder).
 # Linked by :joint_limit_gen and tests only.
 cc_library(
     name = "joint_limit_build",
@@ -302,7 +302,7 @@ cc_library(
     ],
 )
 
-# PLAN-joint-limits: `joint_limit_gen <suit> <out.jlt>` bakes one suit's joint-limit table; the
+# `joint_limit_gen <suit> <out.jlt>` bakes one suit's joint-limit table; the
 # genrules below run it for every suit.
 cc_binary(
     name = "joint_limit_gen",
@@ -348,8 +348,8 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
-# The swap and melee swing progress (PLAN-held-weapon-poses: split out of weapon_motion.hpp so
-# :human_arm reads them without :weapon).
+# The swap and melee swing progress, split out of weapon_motion.hpp so
+# :human_arm reads them without :weapon.
 cc_library(
     name = "weapon_progress",
     hdrs = ["weapon_progress.hpp"],
@@ -376,7 +376,7 @@ cc_library(
     ],
 )
 
-# The suit's two human arms holding what the current carrier holds (PLAN-held-weapon-poses):
+# The suit's two human arms holding what the current carrier holds:
 # grips, the steadying hand, the laser arm, the melee hand; two-bone IK over :arm_chain. Must not
 # include body_pose.hpp or weapon_motion.hpp (:body and :weapon depend on it).
 cc_library(
@@ -401,7 +401,7 @@ cc_library(
     ],
 )
 
-# How a weapon is drawn (PLAN-extract-6-weapon-pose-split): posed parts, barrel and crossbow spin,
+# How a weapon is drawn: posed parts, barrel and crossbow spin,
 # idle and switch-blended boxes, the melee blade. Built on physics' envelope and muzzle poses.
 cc_library(
     name = "weapon",
@@ -426,7 +426,7 @@ cc_library(
     ],
 )
 
-# The robotic carrier arms that hold every carried weapon (PLAN-weapon-carrier-arms): the small
+# The robotic carrier arms that hold every carried weapon: the small
 # and medium pairs and the large arm, posed on the drawn weapon boxes of :weapon.
 cc_library(
     name = "carrier_arm",
@@ -455,7 +455,7 @@ cc_library(
     ],
 )
 
-# PLAN-utility-arm-layout: the weapon-arm layout model (ArmLayout, armGunSet, the drawn and hanging
+# The weapon-arm layout model (ArmLayout, armGunSet, the drawn and hanging
 # poses in the body frame, the firing, hang, idle-tilt and hand-mount violation predicates) that
 # tools/arm_layout searches and the tests assert.
 cc_library(
@@ -516,7 +516,7 @@ cc_library(
     ],
 )
 
-# The per-pod table of clear exhaust directions (PLAN-plate-redesign-second-pass): a data leaf
+# The per-pod table of clear exhaust directions: a data leaf
 # so render can hold the tables; built and read by :thruster_firing.
 cc_library(
     name = "thruster_clearance",
@@ -527,7 +527,7 @@ cc_library(
 
 # Where each thruster orb points and whether it fires, the rest-pose flame clearance and the
 # clear-direction table (thrusterFiring, k_thruster_idle_axis, exhaustClearsBody,
-# buildThrusterClearance; PLAN-thruster-orbs). On core and modelling only, so render:suit_mesh
+# buildThrusterClearance). On core and modelling only, so render:suit_mesh
 # reads the idle axis without pulling in :pose.
 cc_library(
     name = "thruster_firing",
@@ -546,7 +546,7 @@ cc_library(
     ],
 )
 
-# PLAN-compact-pods: the mesh-mode thruster mounts (struts and Y-yokes, pans and bosses, arm
+# The mesh-mode thruster mounts (struts and Y-yokes, pans and bosses, arm
 # sockets, the chest-and-pack solid) as exact solids at rest, for the table or a candidate layout.
 cc_library(
     name = "thruster_mount",
@@ -587,7 +587,7 @@ cc_test(
     ],
 )
 
-# PLAN-compact-pods: the checks of a thruster layout (compactness, stow keep-out and fit, the fired
+# The checks of a thruster layout (compactness, stow keep-out and fit, the fired
 # flames over the 9-pose set) and the keys tools/thruster_layout minimises.
 cc_library(
     name = "thruster_layout_check",
@@ -636,7 +636,7 @@ cc_test(
 )
 
 # The grippers every robotic arm ends in, posed in world space (gripperPose, utilityGripperPose,
-# carrierGripperPoses, PLAN-robot-grippers; railClawPose, PLAN-large-weapon-rail). Nothing in this
+# carrierGripperPoses, railClawPose). Nothing in this
 # package depends on it.
 cc_library(
     name = "gripper",
@@ -662,7 +662,7 @@ cc_library(
     ],
 )
 
-# PLAN-robot-grippers: gripperCurl, gripperPose, utilityGripperPose, carrierGripperPoses and the
+# gripperCurl, gripperPose, utilityGripperPose, carrierGripperPoses and the
 # stepWorld smoke per suit.
 cc_test(
     name = "gripper_pose_test",
@@ -704,7 +704,7 @@ cc_test(
     ],
 )
 
-# PLAN-utility-arm-rig: keyframe directions, forward kinematics, the slerp blend and the
+# Keyframe directions, forward kinematics, the slerp blend and the
 # two-segment weapon-arm helpers.
 cc_test(
     name = "arm_rig_test",
@@ -755,7 +755,7 @@ cc_test(
     ],
 )
 
-# PLAN-weapon-muzzle-alignment: the clearance contract of firingWeaponPose (no held weapon part
+# The clearance contract of firingWeaponPose (no held weapon part
 # inside its own suit's body at level and upward aims) and the grapple launcher's at level aim.
 cc_test(
     name = "weapon_clearance_test",
@@ -783,9 +783,9 @@ cc_test(
     ],
 )
 
-# PLAN-held-weapon-poses: human_arm_pose.hpp (grip, steady, melee hand, humanArmPoses),
+# human_arm_pose.hpp (grip, steady, melee hand, humanArmPoses),
 # posedBodyPartPoses, the right hand's reach, the heavy large-carrier stepWorld smoke, and
-# PLAN-folding-weapons' spine grip and impaler fold smoke.
+# the spine grip and impaler fold smoke.
 cc_test(
     name = "human_arm_pose_test",
     srcs = ["human_arm_pose_test.cc"],
@@ -816,7 +816,7 @@ cc_test(
     ],
 )
 
-# PLAN-suit-body-model: bodyPartPoses, plus the stepWorld smoke scenario.
+# bodyPartPoses, plus the stepWorld smoke scenario.
 cc_test(
     name = "body_pose_test",
     srcs = ["body_pose_test.cc"],
@@ -840,7 +840,7 @@ cc_test(
     ],
 )
 
-# PLAN-mannequin-skeleton: bodySelfOverlaps against its Doxygen.
+# bodySelfOverlaps against its Doxygen.
 cc_test(
     name = "body_overlap_test",
     srcs = ["body_overlap_test.cc"],
@@ -858,7 +858,7 @@ cc_test(
     ],
 )
 
-# PLAN-mannequin-skeleton A6 (asserted) and A7 (measured): the no-clip check over the driven set.
+# The no-clip check over the driven set.
 cc_test(
     name = "body_no_clip_test",
     size = "large",
@@ -882,7 +882,7 @@ cc_test(
     ],
 )
 
-# PLAN-movable-rig: bonePoint, boneDirection, restPointOn.
+# bonePoint, boneDirection, restPointOn.
 cc_test(
     name = "skeleton_frame_test",
     srcs = ["skeleton_frame_test.cc"],
@@ -901,7 +901,7 @@ cc_test(
     ],
 )
 
-# PLAN-body-motion: crouchDrop, bodyMotionTarget, approachBodyMotion and the per-agent hold.
+# crouchDrop, bodyMotionTarget, approachBodyMotion and the per-agent hold.
 cc_test(
     name = "body_motion_drive_test",
     srcs = ["body_motion_drive_test.cc"],
@@ -923,7 +923,7 @@ cc_test(
     ],
 )
 
-# PLAN-ski-board-visuals: skiLockLeanUp, the lock and preparing targets, the foot rule,
+# skiLockLeanUp, the lock and preparing targets, the foot rule,
 # bodySoleFrame and promise F.
 cc_test(
     name = "ski_lock_lean_test",
@@ -943,7 +943,7 @@ cc_test(
     ],
 )
 
-# PLAN-movable-rig: torsoSkeletonPose.
+# torsoSkeletonPose.
 cc_test(
     name = "body_motion_test",
     srcs = ["body_motion_test.cc"],
@@ -962,7 +962,7 @@ cc_test(
     ],
 )
 
-# PLAN-movable-rig: the motion relations of the changed pose functions, and the stepWorld smoke of
+# The motion relations of the changed pose functions, and the stepWorld smoke of
 # a switch and a throw under the zero and a non-zero motion.
 cc_test(
     name = "motion_relations_test",
@@ -1000,7 +1000,7 @@ cc_test(
     ],
 )
 
-# PLAN-skeleton-joint-tree: bonePoint, restSkeletonPose, posedSkeleton, bodyPartPosesOn, plus the
+# bonePoint, restSkeletonPose, posedSkeleton, bodyPartPosesOn, plus the
 # stepWorld smoke of a weapon switch and one shot per suit.
 cc_test(
     name = "skeleton_pose_test",
@@ -1029,7 +1029,7 @@ cc_test(
     ],
 )
 
-# PLAN-human-hands: hand_pose.hpp, the hand relations of human_arm_pose.hpp and
+# hand_pose.hpp, the hand relations of human_arm_pose.hpp and
 # weapon_motion.hpp, and a stepWorld smoke.
 cc_test(
     name = "hand_pose_test",
@@ -1058,7 +1058,7 @@ cc_test(
     ],
 )
 
-# PLAN-flag: animation/flag_pose.hpp's pure held/standing geometry.
+# animation/flag_pose.hpp's pure held/standing geometry.
 cc_test(
     name = "flag_pose_test",
     srcs = ["flag_pose_test.cc"],
@@ -1074,7 +1074,7 @@ cc_test(
     ],
 )
 
-# PLAN-grapple-rope: animation/grapple_pose.hpp's pure render-facing polyline geometry
+# animation/grapple_pose.hpp's pure render-facing polyline geometry
 # (grappleRopeGeometry).
 cc_test(
     name = "grapple_pose_test",
@@ -1089,7 +1089,7 @@ cc_test(
     ],
 )
 
-# The drawn-weapon half of the former physics:weapon_pose_test (PLAN-extract-6-weapon-pose-split):
+# The drawn-weapon half of the former physics:weapon_pose_test:
 # blendWeaponPose, meleeSwingProgress, meleeBladePose, weaponBoxPoses, weaponPartPoses and the spin
 # angles.
 cc_test(
@@ -1118,7 +1118,7 @@ cc_test(
     ],
 )
 
-# PLAN-weapon-stow-and-equip: swingKeyframe (the stows and swing keys of a pair-carried gun).
+# swingKeyframe (the stows and swing keys of a pair-carried gun).
 cc_test(
     name = "handover_pose_test",
     srcs = ["handover_pose_test.cc"],
@@ -1139,7 +1139,7 @@ cc_test(
     ],
 )
 
-# The drawn-only half of the former physics:weapon_shape_test (PLAN-extract-6-weapon-pose-split):
+# The drawn-only half of the former physics:weapon_shape_test:
 # the drawn disc radius (//unbound/modelling:weapon discDrawRadius).
 cc_test(
     name = "weapon_parts_test",
@@ -1154,8 +1154,8 @@ cc_test(
     ],
 )
 
-# exhaustClearsBody, buildThrusterClearance, the cell grid and the flame radius (PLAN-thruster-pods,
-# PLAN-thruster-orbs): the rest-pose flame clearance and the clear-direction table.
+# exhaustClearsBody, buildThrusterClearance, the cell grid and the flame radius: the rest-pose flame
+# clearance and the clear-direction table.
 cc_test(
     name = "thruster_firing_test",
     size = "medium",
@@ -1172,8 +1172,8 @@ cc_test(
     ],
 )
 
-# PLAN-weapon-carrier-arms: carrierArmPoses (structure, targets, fold, determinism), the reach
-# criterion, and the medium default-loadout stepWorld smoke.
+# carrierArmPoses (structure, targets, fold, determinism), the reach
+# rule, and the medium default-loadout stepWorld smoke.
 cc_test(
     name = "carrier_arm_pose_test",
     size = "medium",
@@ -1213,7 +1213,7 @@ cc_test(
     ],
 )
 
-# PLAN-weapon-carrier-arms, criterion 3: rest boxes of every legal loadout neither overlap each
+# The rest boxes of every legal loadout neither overlap each
 # other nor enter the body.
 cc_test(
     name = "carrier_rest_clearance_test",
@@ -1235,7 +1235,7 @@ cc_test(
     ],
 )
 
-# PLAN-dev-time-scale: an agent's animation timers advanced by the elapsed part of the current
+# An agent's animation timers advanced by the elapsed part of the current
 # tick, so drawn poses glide between sim ticks. Header-only, pure.
 cc_library(
     name = "sub_tick",
@@ -1287,7 +1287,7 @@ cc_test(
     ],
 )
 
-# PLAN-weapon-arm-rails: rail_arm.hpp (slide limit, rest and drawn slides, railArmPose's reach
+# rail_arm.hpp (slide limit, rest and drawn slides, railArmPose's reach
 # interval, soft reach band, bend side, segment lengths, determinism).
 cc_test(
     name = "rail_arm_test",
@@ -1311,7 +1311,7 @@ cc_test(
     ],
 )
 
-# PLAN-joint-limits: lateralDirection, jointAngles, limbBend, limbJointsFrom (A3).
+# lateralDirection, jointAngles, limbBend, limbJointsFrom (A3).
 cc_test(
     name = "joint_angles_test",
     srcs = ["joint_angles_test.cc"],
@@ -1332,7 +1332,7 @@ cc_test(
     ],
 )
 
-# PLAN-joint-limits: the table format, limbAllowed, withinJointLimits, clampToJointLimits (A6) on
+# The table format, limbAllowed, withinJointLimits, clampToJointLimits (A6) on
 # hand-built trees, and the round trip of the baked tables.
 cc_test(
     name = "joint_limits_test",
@@ -1353,7 +1353,7 @@ cc_test(
     ],
 )
 
-# PLAN-joint-limits: the generator library (movement bound and envelope field falsification,
+# The generator library (movement bound and envelope field falsification,
 # reduced-depth trees).
 cc_test(
     name = "joint_limit_build_test",
@@ -1376,7 +1376,7 @@ cc_test(
     ],
 )
 
-# PLAN-joint-limits A4: the asserted rigor on the baked tables (2 mm lattice, 20,000 leaves per suit
+# The asserted rigor on the baked tables (2 mm lattice, 20,000 leaves per suit
 # and limb kind), sharded.
 cc_test(
     name = "joint_limits_rigor_test",
@@ -1400,8 +1400,7 @@ cc_test(
     ],
 )
 
-# PLAN-joint-limits A1, A5, A6 on the baked tables, the A7 report (measured) and the stepWorld
-# smoke.
+# Checks on the baked tables, the measured report and the stepWorld smoke.
 cc_test(
     name = "joint_limits_scenarios_test",
     size = "medium",
@@ -1433,7 +1432,7 @@ cc_test(
     ],
 )
 
-# PLAN-utility-arm-layout: the layout model against the runtime (A7), the row promises (A4, A5,
+# The layout model against the runtime (A7), the row promises (A4, A5,
 # A9), the violation kinds on hand-made breaks, and A3 and A6 measured.
 cc_test(
     name = "arm_layout_test",
@@ -1463,7 +1462,7 @@ cc_test(
     ],
 )
 
-# PLAN-utility-arm-layout smoke: per suit, draw the arm gun (and the heavy's large slot), sweep the
+# Per suit, draw the arm gun (and the heavy's large slot), sweep the
 # pitch and stow through stepWorld; finite poses, exact lengths, claws on the reach midpoint.
 cc_test(
     name = "arm_layout_smoke_test",
@@ -1491,7 +1490,7 @@ cc_test(
     ],
 )
 
-# PLAN-arm-weapon-ready: the ease, the pure ready solve on hand-made inputs, the via, and
+# The ease, the pure ready solve on hand-made inputs, the via, and
 # armReadyPose against armReadySolve of its documented inputs.
 cc_test(
     name = "arm_ready_pose_test",
@@ -1522,7 +1521,7 @@ cc_test(
     ],
 )
 
-# PLAN-arm-weapon-ready: armLayoutReady against its formula and the runtime (A5), the ready
+# armLayoutReady against its formula and the runtime (A5), the ready
 # violation kinds on hand-made breaks, the early-stop count, and A3 measured.
 cc_test(
     name = "arm_ready_layout_test",
@@ -1547,7 +1546,7 @@ cc_test(
     ],
 )
 
-# PLAN-arm-weapon-ready smoke: per suit, draw the arm gun at -89, 0 and +89 (the heavy also its
+# Per suit, draw the arm gun at -89, 0 and +89 (the heavy also its
 # large slot and a direct large <-> arm switch) through stepWorld; finite poses, exact lengths,
 # claws on the rail, an even draw.
 cc_test(
@@ -1575,7 +1574,7 @@ cc_test(
     ],
 )
 
-# PLAN-look-pitch: the drawn head carries the sim eye, the view ray clears the drawn body and the
+# The drawn head carries the sim eye, the view ray clears the drawn body and the
 # held gun, and the trunk at the look's joint-range corners does not self-overlap.
 cc_test(
     name = "look_pitch_view_test",
@@ -1599,7 +1598,7 @@ cc_test(
     ],
 )
 
-# PLAN-look-pitch smoke: a pistol holder looking 89 degrees down, through stepWorld and the
+# A pistol holder looking 89 degrees down, through stepWorld and the
 # first-person camera entry point.
 cc_test(
     name = "look_pitch_smoke_test",

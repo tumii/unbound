@@ -6,6 +6,7 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 # server<->client rollback loop run under adverse network conditions in a plain
 # headless unit test. No SDL, no OS sockets, no wall clock.
 cc_library(
+    # ISSUE 26-07-29-00 Enable layering_check (fmt module layering, missing BUILD deps)
     name = "net",
     srcs = [
         "loopback_link.cpp",
@@ -26,7 +27,7 @@ cc_library(
     ],
 )
 
-# The host's own UPnP IGD port-forward client (PLAN-win3-upnp-port-mapping):
+# The host's own UPnP IGD port-forward client:
 # the only target that includes miniupnpc headers, so a gateway-library
 # upgrade or swap never touches anything above this one file.
 cc_library(
@@ -177,7 +178,7 @@ cc_test(
     ],
 )
 
-# PLAN-client-actions' smoke: a real GameHost and a predicting joiner over a lossy link, per suit.
+# Smoke test: a real GameHost and a predicting joiner over a lossy link, per suit.
 cc_test(
     name = "client_actions_smoke_test",
     srcs = ["client_actions_smoke_test.cc"],
@@ -201,7 +202,7 @@ cc_test(
     ],
 )
 
-# PLAN-client-actions: the k_actions, k_action_verdicts and k_agent_loadouts codecs.
+# The k_actions, k_action_verdicts and k_agent_loadouts codecs.
 cc_test(
     name = "action_messages_test",
     srcs = ["action_messages_test.cc"],
@@ -245,7 +246,7 @@ cc_test(
 cc_test(
     name = "net_session_test",
     srcs = ["net_session_test.cc"],
-    # PLAN-chat-commands' GameHost::changeMap smoke: a second, distinct real map to change to.
+    # GameHost::changeMap smoke: a second, distinct real map to change to.
     data = [
         "//maps:cave_fpsmap",
         "//maps:testbed_fpsmap",

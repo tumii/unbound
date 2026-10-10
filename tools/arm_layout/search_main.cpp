@@ -90,8 +90,8 @@ void printTriple(char const* name, FrameOffsetMm o, char const* tail) {
                 mmOf(o.right), mmOf(o.forward), mmOf(o.up), tail);
 }
 
-/// \brief The `--ready` stage (PLAN-arm-weapon-ready Design §4): prints `.arm_ready = {...}` to
-///   paste, the count and the score, and with `verbose` every remaining violation.
+/// \brief The `--ready` stage: prints `.arm_ready = {...}` to paste, the count and the score, and
+///   with `verbose` every remaining violation.
 int printReady(suit::SuitType type, bool verbose) {
     tools::ArmReadySearchResult const result = tools::searchArmReady(type);
     printTriple("                    .arm_ready = {.via_level = ", result.ready.via_level, ",");
@@ -116,8 +116,7 @@ int printReady(suit::SuitType type, bool verbose) {
 
 }  // namespace
 
-/// \brief `search --suit light|medium|heavy [--ready] [--verbose]` (PLAN-utility-arm-layout,
-///   PLAN-arm-weapon-ready).
+/// \brief `search --suit light|medium|heavy [--ready] [--verbose]`.
 int main(int argc, char** argv) {
     std::vector<std::string_view> const args(argv + 1, argv + argc);
     std::optional<suit::SuitType> type;

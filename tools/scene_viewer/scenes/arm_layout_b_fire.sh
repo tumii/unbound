@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# PLAN-utility-arm-layout, art-critic scene: the settled arm-gun firing poses across the pitch
-# range, mid detail (--suit-model body), 1280x720: every suit draws the arm-slot railgun (switch
-# to slot 5 at 0), looks to pitch <p> at 600 and is shot at 1400, for <p> in -89, -45, 0, 45, 89,
-# from the side and the front; the heavy also draws the mortar on its left twin arm (slot 4).
+# The settled arm-gun firing poses across the pitch range, mid detail (--suit-model body), 1280x720:
+# every suit draws the arm-slot railgun (switch to slot 5 at 0), looks to pitch <p> at 600 and is
+# shot at 1400, for <p> in -89, -45, 0, 45, 89, from the side and the front; the heavy also draws
+# the mortar on its left twin arm (slot 4).
 # Loadouts as arm_layout_a_hang.sh. Output: <out>/<suit>_slot<n>/pitch<p>/<camera>/.
 # Correct: the arm holds the gun's rail at every pitch; at straight down the arm reaches around
 # the head and the gun points down in front; nothing passes through the body or the head; the
 # elbow never flips between pitches.
 # Wrong: claws off the rail, the gun through the chest or helmet, an elbow jump.
-# Not judged here: the motion while drawing (PLAN-arm-weapon-ready).
+# Not judged here: the motion while drawing.
 # Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"

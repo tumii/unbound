@@ -3,9 +3,9 @@
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/projectile.hpp"
 
-// The drawn bolt's world pose (PLAN-impaler): pure, a function of the projectile's own state
-// alone, like physics/weapon_pose.hpp's poses and render/disc_pose.hpp's DiscPose -- both the sim
-// and the 3D renderer agree on the same body from the same input.
+// The drawn bolt's world pose: pure, a function of the projectile's own state alone, like
+// physics/weapon_pose.hpp's poses and render/disc_pose.hpp's DiscPose -- both the sim and the 3D
+// renderer agree on the same body from the same input.
 namespace unbound::render {
 
 /// \brief A drawn bolt: centre (the projectile's current position -- the caller substitutes its
@@ -21,6 +21,8 @@ struct BoltPose {
 ///   `|velocity| < 1 mm/s`; `radius_mm = 15`, `half_length_mm = 200`. Pure; defined for every `p`
 ///   (kind is not checked -- the caller only asks for `isBoltProjectile` kinds: `k_bolt` or
 ///   the ex-tip impaler's bolt).
+/// \todo ISSUE 26-09-16-00 Fix impaler bolt, trail, viewmodel and blast visuals
+/// \todo ISSUE 26-09-25-00 Fix visuals of attached bolts, grenades and blasts
 [[nodiscard]] BoltPose boltPose(unbound::ProjectileState const& p);
 
 /// \brief Whether `kind` is drawn with `boltPose`: `k_bolt` or the ex-tip impaler's bolt.

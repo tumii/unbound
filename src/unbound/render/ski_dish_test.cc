@@ -296,7 +296,7 @@ PlayerState agent(std::uint64_t id, bool skiing, Vec3<double> ski_axis, std::int
     PlayerState s = skier(suit::SuitType::k_medium, ski_axis);
     s.agent_id = id;
     s.body.skiing = skiing;
-    // Feet a full ski layer above the floor, where the lens needs no lift (round 3).
+    // Feet a full ski layer above the floor, where the lens needs no lift.
     s.body.position = Vec3Point<ExactLength>{
         x_mm * mm, 0 * mm,
         static_cast<std::int64_t>(std::lround(toMillimetersF64(k_ski_layer))) * mm};
@@ -699,7 +699,7 @@ TEST(ResolveSkiDishTest, OmniToDirectionalSkiingGrowsTheDishStrictlyThenReachesT
     EXPECT_DOUBLE_EQ(late->pose.long_radius_mm, target);
 }
 
-// -- PLAN-ski-board-visuals: the lens placement, leanedSkiDish, skiDiscHalfAlpha ------------
+// -- The lens placement, leanedSkiDish, skiDiscHalfAlpha ------------
 
 TEST(SkiDishPoseTest, EverySuitsLensHangsOneThicknessBelowTheFeetAlongUp) {
     GameMap const map = flatFloor();
@@ -1216,7 +1216,7 @@ TEST(ResolveSkiDishTest, EnteringAndLeavingATroughBlendsTheFittedRadiiWithoutASt
     run(flat, fitted, full);
 }
 
-// -- round 3: the lift over a dip (skiDiscRequiredLiftMm, skiDiscGroundFit's max_lift_mm,
+// -- The lift over a dip (skiDiscRequiredLiftMm, skiDiscGroundFit's max_lift_mm,
 //    SkiDishShape::lift_mm, SkiDishDraw::lift_mm) ----------------------------------------
 
 SkiDishPose raised(SkiDishPose p, double lift_mm) {

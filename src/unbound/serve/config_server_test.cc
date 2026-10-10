@@ -197,7 +197,7 @@ TEST(ConfigServerTest, ServesEditsAndStartsLikeTheBrowserFlow) {
     EXPECT_EQ(loaded.player_name, "Config Panel Enjoyer");
     EXPECT_EQ(loaded.window_width, 1280);  // typo kept the default
     // The stray xh_0 key is not a real config field: it never persists into any domain file or
-    // the merged view (PLAN-hud-crosshair-file's own contract).
+    // the merged view.
     EXPECT_EQ(serializeGameConfig(loaded).find("xh_"), std::string::npos);
 
     // Unknown endpoint is a 404, not a crash; a garbage start action is a 400
@@ -236,7 +236,7 @@ TEST(ConfigServerTest, ServesEditsAndStartsLikeTheBrowserFlow) {
     EXPECT_EQ(launched[2].mode, StartAction::Mode::k_connect);
 }
 
-// PLAN-tutorial-map: the Play tab's "Start tutorial" button posts body "tutorial", which
+// The Play tab's "Start tutorial" button posts body "tutorial", which
 // parseStartAction (config_server.cpp, file-local) must map to StartAction::Mode::k_tutorial --
 // exercised here through the public POST /start endpoint, the only way to observe it.
 TEST(ConfigServerTest, StartTutorialMapsToTutorialMode) {
@@ -309,7 +309,7 @@ TEST(ConfigServerTest, PageCarriesTheProjectileColourTableFromThePalette) {
 }
 
 // GET / carries the advanced options tick, the row class it reveals and its localStorage key
-// (config_server.hpp's GET / doc, PLAN-advanced-options).
+// (config_server.hpp's GET / doc).
 TEST(ConfigServerTest, PageCarriesTheAdvancedOptionsTick) {
     std::string const config_dir = tempConfigDir("config_server_test_advanced_toggle");
     withPanel(config_dir, [&](std::uint16_t port) {
@@ -486,7 +486,7 @@ TEST(ConfigServerTest, LoadoutsDomainPostRejectsCrossDomainKeyWith400) {
     });
 }
 
-// -- HUD domain (PLAN-hud-layout) --------------------------------------
+// -- HUD domain --------------------------------------
 
 // The hud domain's 64 rows are plain (unconstrained) string fields, same shape as loadout_N_name's
 // -- the browser form's HUD tab has nothing bespoke to render them either.
@@ -530,7 +530,7 @@ TEST(ConfigServerTest, HudDomainNamedConfigRoundTripsAnElementLine) {
     });
 }
 
-// PLAN-hud-editor: the preview's undo-drag button and the click-to-select state variable, the same
+// The preview's undo-drag button and the click-to-select state variable, the same
 // page-string pins the tabs get in ServesEditsAndStartsLikeTheBrowserFlow above -- the JS behaviour
 // itself (drag/undo/selection sync) is playtest-only (no JS harness in this repo).
 TEST(ConfigServerTest, PageCarriesTheHudUndoButtonAndTheSelectionState) {
@@ -560,7 +560,7 @@ TEST(ConfigServerTest, HudDomainPostRejectsCrossDomainKeyWith400) {
     });
 }
 
-// -- Play tab watch view (PLAN-add-minimap) --------------------------------------
+// -- Play tab watch view --------------------------------------
 
 // Against a dead port (nobody answers the out-of-band overview query), config_server.hpp's own
 // endpoint comment promises JSON {"ok":false,"error":"..."}, the same "offline" failure text the
@@ -603,7 +603,7 @@ TEST(ConfigServerTest, PageCarriesTheWatchCheckboxAndCanvas) {
     });
 }
 
-// -- Crosshair files (PLAN-hud-crosshair-file) -----------------------------------------
+// -- Crosshair files -----------------------------------------
 
 TEST(ConfigServerTest, GetCrosshairsListsDefaultThenDiscoversSavedNames) {
     std::string const config_dir = tempConfigDir("config_server_test_crosshairs_list");
@@ -721,7 +721,7 @@ TEST(ConfigServerTest, PageCarriesTheCrosshairPanelMarkers) {
     });
 }
 
-// The page's Doxygen (PLAN-config-panel-fixes): the three HUD kind buttons and the crosshair
+// The page's Doxygen: the three HUD kind buttons and the crosshair
 // editor's own panel id.
 TEST(ConfigServerTest, PageCarriesTheHudKindButtonsAndTheCrosshairPanel) {
     std::string const config_dir = tempConfigDir("config_server_test_hud_kind_ids");
@@ -735,13 +735,12 @@ TEST(ConfigServerTest, PageCarriesTheHudKindButtonsAndTheCrosshairPanel) {
     });
 }
 
-// -- /loadout_tables (PLAN-loadout-screen-v2) --------------------------------------------------
+// -- /loadout_tables --------------------------------------------------
 
 // The endpoint's own comment: every real weapon's config token except arm_throw/none (a melee-
-// category token -- "melee", "shock_lance" -- lives in its own "melee_weapons" list instead,
-// PLAN-night8-shock-lance), the three suits, the four loadout-eligible arm items (flag is never a
-// valid loadout choice), and every grenade chassis/payload token -- all as plain substring checks,
-// per the plan's own Test contract ("JSON contains the tokens listed above (substring checks)").
+// category token -- "melee", "shock_lance" -- lives in its own "melee_weapons" list instead),
+// the three suits, the four loadout-eligible arm items (flag is never a
+// valid loadout choice), and every grenade chassis/payload token -- all as plain substring checks.
 TEST(ConfigServerTest, LoadoutTablesListsEveryWeaponSuitArmItemAndGrenadeToken) {
     std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_tokens");
     withPanel(config_dir, [&](std::uint16_t port) {
@@ -789,12 +788,14 @@ TEST(ConfigServerTest, LoadoutTablesListsEveryWeaponSuitArmItemAndGrenadeToken) 
     });
 }
 
-// physics/loadout_stats.hpp's weaponStats has its own \pre: "weapon::describe(t).firing.pellets >
-// 0". Neither k_melee nor k_shock_lance satisfies that (physics/weapon_table.hpp's own \detail:
+// unbound/game/loadout_stats.hpp's weaponStats has its own \pre:
+// "weapon::describe(t).firing.pellets >
+// 0". Neither k_melee nor k_shock_lance satisfies that (unbound/common/weapon/weapon_table.hpp's
+// own \detail:
 // pellets == 0 for both), so neither token's own WeaponStats-shaped object can legitimately sit
 // inside this endpoint's "weapons" array (config_server.hpp's own doc: that array holds exactly the
 // WeaponStats field set) -- even though the broader substring check above finds both tokens
-// SOMEWHERE in the response (their own melee entry, PLAN-night8-shock-lance; config_server.hpp's
+// SOMEWHERE in the response (their own melee entry; config_server.hpp's
 // own Doxygen for this endpoint does not yet name that entry, so its own shape is not pinned here).
 TEST(ConfigServerTest, LoadoutTablesWeaponsArraySpecificallyExcludesTheMeleeCategoryTokens) {
     std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_weapons_array");
@@ -878,7 +879,7 @@ TEST(ConfigServerTest, LoadoutTablesArmItemObjectsCarryEveryDocumentedKeyInOrder
 }
 
 // The endpoint's own Doxygen: "flag_capable" is true only for the arm items armCanHandleFlag
-// allows (grenade, protector and marker since PLAN-arm-aim-aids).
+// allows (grenade, protector and marker).
 TEST(ConfigServerTest, LoadoutTablesFlagCapableMatchesArmCanHandleFlagPerArmItem) {
     std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_flag_capable");
     withPanel(config_dir, [&](std::uint16_t port) {
@@ -903,7 +904,7 @@ TEST(ConfigServerTest, LoadoutTablesFlagCapableMatchesArmCanHandleFlagPerArmItem
     });
 }
 
-// PLAN-unify-force-damage: every "weapons" entry carries "knockback_ns" (checked per object: the
+// Every "weapons" entry carries "knockback_ns" (checked per object: the
 // key count inside the array equals the token count).
 TEST(ConfigServerTest, LoadoutTablesEveryWeaponEntryCarriesKnockback) {
     std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_knockback");
@@ -928,7 +929,7 @@ TEST(ConfigServerTest, LoadoutTablesEveryWeaponEntryCarriesKnockback) {
     });
 }
 
-// PLAN-unify-force-damage: each "melee_weapons" entry carries "armor_damage" =
+// Each "melee_weapons" entry carries "armor_damage" =
 // meleeHitArmorDamage and a "knockback_ns", after the documented shock keys.
 TEST(ConfigServerTest, LoadoutTablesMeleeEntriesCarryArmorDamageAndKnockback) {
     std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_melee_armor");
@@ -1031,7 +1032,7 @@ std::string jsonString(std::string const& s) {
     return out + "\"";
 }
 
-// The endpoint's Doxygen (PLAN-config-panel-fixes): every arm item carries "deployable" equal to
+// The endpoint's Doxygen: every arm item carries "deployable" equal to
 // isDeployableArmItem, and only the deployables carry "deployable_label" per suit equal to
 // deployableLabel.
 TEST(ConfigServerTest, LoadoutTablesArmItemDeployableFieldsMatchDeployableChoice) {
@@ -1126,7 +1127,8 @@ TEST(ConfigServerTest, LoadoutTablesCarryChassisAndPayloadObjectsWithDescription
 }
 
 // The plan's own contract for this endpoint: every number it serves for a suit is read from
-// physics/loadout_stats.hpp, never re-derived -- so each suit's own loadoutStats() readout must
+// unbound/game/loadout_stats.hpp, never re-derived -- so each suit's own loadoutStats() readout
+// must
 // appear verbatim in the response.
 TEST(ConfigServerTest, LoadoutTablesSuitNumbersMatchWhatLoadoutStatsComputes) {
     std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_numbers");
@@ -1151,7 +1153,7 @@ TEST(ConfigServerTest, LoadoutTablesSuitNumbersMatchWhatLoadoutStatsComputes) {
     });
 }
 
-// -- Replay browser (PLAN-replay-browser) ------------------------------------------------------
+// -- Replay browser ------------------------------------------------------
 
 TEST(IsReplayFileNameTest, AcceptsWhatTheRecorderNamesFiles) {
     replay::Header const header{replay::Role::k_server, replay::Fidelity::k_high, "cave",
@@ -1618,7 +1620,7 @@ TEST(ReplayRoutesTest, ThePreviewedFileStaysOpenUntilItsModificationTimeChanges)
     });
 }
 
-// -- The default guard (PLAN-config-default-guard) ---------------------------------------------
+// -- The default guard ---------------------------------------------
 
 std::map<std::string, std::string> snapshotConfigFiles(std::string const& dir) {
     std::map<std::string, std::string> files;

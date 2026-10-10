@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <string>
 
-// The development time scale (PLAN-dev-time-scale): the local session's wall-clock pace. A
+// The development time scale: the local session's wall-clock pace. A
 // header-only, dependency-free leaf shared by main.cpp, the settings menu and the session thread.
 namespace unbound::app {
 

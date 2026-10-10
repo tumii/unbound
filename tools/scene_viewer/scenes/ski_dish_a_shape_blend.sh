@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# PLAN-ski-dish-and-disc-glow, criteria 1-2 and 4 (3D): a light gliding on skis over the open drop
-# map (`--map drop --spawn air --spawn-xy 60000,0`, clear of walls), seen from above (the dish
-# ellipse in plan) and from the side, at 1280x720 and 1920x1080.
+# A light gliding on skis over the open drop map (`--map drop --spawn air --spawn-xy 60000,0`, clear
+# of walls), seen from above (the dish ellipse in plan) and from the side, at 1280x720 and
+# 1920x1080.
 # Timeline: spawned 10 m up, jetting forward 0-900 ms to build speed; ski held from 900 ms to
 # 3000 ms, so the light lands on skis and glides on its momentum with no movement key
 # (omnidirectional: a round dish); a forward move from 1800 ms to 2600 ms makes the dish

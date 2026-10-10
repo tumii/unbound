@@ -443,7 +443,7 @@ TEST(VolumeSampleBoundary, OutsideShaftNormalPointsOutwardAndPenetrationIsPositi
 }
 
 // ---------------------------------------------------------------------------
-// Support continuity at a rim (the decision-3 payoff).
+// Support continuity at a rim (footprint-aware support selection).
 // ---------------------------------------------------------------------------
 
 TEST(VolumeSampleBearing, ContinuousOverSlabThenCleanTransitionAtRim) {
@@ -519,7 +519,7 @@ TEST(VolumeSampleConverging, GapShrinksMonotonicallyToFullySolid) {
 }
 
 // ---------------------------------------------------------------------------
-// Rest tolerance vs. quantized (integer-mm) z -- Phase 1b gap 1.
+// Rest tolerance vs. quantized (integer-mm) z.
 // ---------------------------------------------------------------------------
 
 // A body resting on the slab top has its authoritative z rounded to a whole
@@ -603,7 +603,7 @@ TEST(VolumeSampleBearing, ChosenVoidRegionFaceReportsSpanBottomNotTop) {
 }
 
 // ---------------------------------------------------------------------------
-// Region bound normal at a coincident layer surface -- Phase 1b gap 2.
+// Region bound normal at a coincident layer surface.
 // ---------------------------------------------------------------------------
 
 TEST(VolumeSampleRegion, SolidLayerGapWallTopReportsCoincidentCeilingNormal) {
@@ -651,7 +651,7 @@ TEST(VolumeSampleBearing, ChosenSolidRegionFaceReportsCoincidentNormal) {
 }
 
 // ---------------------------------------------------------------------------
-// NaN legacy layer keeps its parity slot -- Phase 1b gap 3.
+// NaN legacy layer keeps its parity slot.
 // ---------------------------------------------------------------------------
 
 TEST(VolumeSampleParity, NaNLayerKeepsSlotInsteadOfShiftingPairing) {
@@ -723,8 +723,8 @@ TEST(VolumeSampleTerrain, ExactLatticePointAdjacentToNaNHoleIsNotContaminated) {
     LayerSurface const s01 = layerSurfaceAt(map, 0, -1000.0 * mm, 1000.0 * mm);
     EXPECT_DOUBLE_EQ(s01.height_mm.numerical_value_in(mm), 3500.0);
 
-    // The hole's own lattice point is genuinely NaN -- the fix must not mask
-    // an actual hole query, only a zero-weight neighbour of one.
+    // The hole's own lattice point is genuinely NaN -- an actual hole query is never masked,
+    // only a zero-weight neighbour of one.
     LayerSurface const s11 = layerSurfaceAt(map, 0, 1000.0 * mm, 1000.0 * mm);
     EXPECT_FALSE(std::isfinite(s11.height_mm.numerical_value_in(mm)));
 }
@@ -732,7 +732,7 @@ TEST(VolumeSampleTerrain, ExactLatticePointAdjacentToNaNHoleIsNotContaminated) {
 // The narrower NaN-hole edge case layerSurfaceAt's own Doxygen calls out: an
 // OFF-LATTICE interior point in the triangle that does not touch the NaN
 // corner must come back finite too -- not just the exact-lattice-point case
-// above. This is strictly narrower than the retired bilinear blend, where
+// above. This is strictly narrower than a bilinear blend, where
 // ANY query anywhere in a cell touching a hole was NaN; the two-triangle
 // rule keeps half of such a cell (the triangle that excludes the hole
 // corner) finite even off-lattice.
@@ -761,7 +761,7 @@ TEST(VolumeSampleTerrain, InteriorPointInTriangleAwayFromNaNHoleIsFiniteButTouch
     EXPECT_NEAR(away.height_mm.numerical_value_in(mm), 2300.0, 1e-6);  // 0.2*2.5+0.5*1.5+0.3*3.5
 
     // xp=0.7, yp=0.5: 1-xp=0.3 <= yp, so this lands in the (br,tl,tr)
-    // triangle -- the NaN tr corner now has a nonzero weight, so the result
+    // triangle -- the NaN tr corner has a nonzero weight, so the result
     // must genuinely be NaN, not masked.
     LayerSurface const touching = layerSurfaceAt(map, 0, 400.0 * mm, 0.0 * mm);
     EXPECT_FALSE(std::isfinite(touching.height_mm.numerical_value_in(mm)));
@@ -811,9 +811,9 @@ TEST(VolumeSampleCurved, ShaftBoundaryMeetsCurvedFloorAndCeilingAtInterpolatedHe
 // Coverage gap: RegionShape::k_polygon. Every other shape (circle, wall) is
 // exercised against solidIntervals/nearestBoundaries/bearingFace above;
 // polygon only ever appears in region_test's serialization round-trip, never
-// through the query layer. This is exactly the class of hole Phase 1b found
-// with region-origin faces ("no test ever drove bearingFace to choose a
-// region-origin face") -- polygon is the shape most likely to hide the same
+// through the query layer. This is exactly the class of hole that region-origin
+// faces once had (no test drove bearingFace to choose a
+// region-origin face) -- polygon is the shape most likely to hide the same
 // kind of bug, since it is the only one with a WINDING-dependent outward
 // normal (polygonBoundary computes area2 to tell CCW from CW).
 // ---------------------------------------------------------------------------
@@ -956,11 +956,10 @@ TEST(VolumeSampleBoundary, CwPolygonEdgeNormalsAlsoPointOutward) {
     EXPECT_NEAR(hits[0].normal_y, -1.0, 1e-9);  // still outward (south), not inverted
 }
 
-// bearingFace choosing a POLYGON region-origin face: Phase 1b's own finding
-// ("no test ever drove bearingFace to choose a region-origin face") was
-// found and fixed only against circles (see ChosenVoidRegionFaceReportsSpan
-// BottomNotTop / ChosenSolidRegionFaceReportsCoincidentNormal) -- polygon
-// never got the same check.
+// bearingFace choosing a POLYGON region-origin face: the circle case is
+// covered by ChosenVoidRegionFaceReportsSpan
+// BottomNotTop / ChosenSolidRegionFaceReportsCoincidentNormal; this is the
+// same check for a polygon.
 TEST(VolumeSampleBearing, ChosenPolygonRegionFaceReportsCorrectHeight) {
     GameMap map = flatFloorMapForPolygon();
     Region block;
@@ -1168,7 +1167,7 @@ TEST(PointInRegionFootprintTest, MatchesCircleMembership) {
     EXPECT_FALSE(pointInRegionFootprint(map, r, r.center_x_mm + r.radius_mm * 2.0, r.center_y_mm));
 }
 
-// -- pointInPlanShape / pointInOrOnPlanShape boundary rules (PLAN-tutorial-course-zones)
+// -- pointInPlanShape / pointInOrOnPlanShape boundary rules
 // -----------
 
 GameMap rectanglePolygonMap() {

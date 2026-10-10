@@ -2,7 +2,7 @@
 
 #include <string_view>
 
-// The server's rule on which views a client may use (PLAN-server-view-policy): a header-only,
+// The server's rule on which views a client may use: a header-only,
 // dependency-free leaf so main.cpp and any test can evaluate it without a render backend.
 namespace unbound::app {
 

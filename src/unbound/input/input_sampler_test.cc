@@ -5,8 +5,7 @@
 // applyWheelNotches / wheelDirectionBound are the pure parts of the wheel-as-
 // binding surface (input/input_sampler.hpp's own \detail: "Pure; no SDL state
 // read"); sampleActions itself needs a live SDL device and is exercised only
-// through the app, per docs/plans/PLAN-housekeep-config-files.md's test
-// contract ("pure parts only").
+// through the app (pure parts only).
 namespace unbound {
 namespace {
 

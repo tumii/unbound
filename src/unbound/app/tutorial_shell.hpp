@@ -9,7 +9,7 @@
 #include "src/unbound/app/tutorial_channels.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
 
-// PLAN-session-view: the tutorial's SHELL half, split out of main.cpp -- a pure state machine
+// The tutorial's SHELL half, split out of main.cpp -- a pure state machine
 // over the published SessionView and the shell's own one-shot events. The director (physics
 // thread, app/tutorial_director.hpp) stays exactly where it is; this class only decides WHEN the
 // shell must act (install the config set, show a popup, open the key walkthrough, write config)
@@ -95,6 +95,7 @@ class TutorialShell {
 
     /// \brief The last update's view popup, unless one of that kind was already dismissed this
     ///   run (nullopt outside the tutorial).
+    /// \todo ISSUE 26-09-22-00 Tutorial popup hidden after one tick when blocker group dies early
     [[nodiscard]] std::optional<ui::TutorialPopup> currentPopup() const;
 
     /// \brief Whether a popup_dismissed now would be taken: the current popup has been shown

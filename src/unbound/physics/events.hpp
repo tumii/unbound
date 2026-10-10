@@ -36,14 +36,14 @@ enum class DamageSource : std::uint8_t {
     k_collision
 };
 
-/// \brief Whether a direct hit forces a carried flag out of its holder's arm (PLAN-shock-payload-
-///   flag-drop, restricted to a THROWN grenade by PLAN-night1-launcher-kinetic): `k_conc` (a
+/// \brief Whether a direct hit forces a carried flag out of its holder's arm (restricted to a
+///   THROWN grenade): `k_conc` (a
 ///   THROWN `weapon::PayloadType::k_impulse` direct hit -- the flag flies off along the hit,
 ///   "conced" away), `k_in_place` (a THROWN `weapon::PayloadType::k_shock` direct hit -- dropped at
 ///   the carrier's feet, no extra impulse), `k_none` otherwise (every non-grenade kind, an
 ///   explosive-payload grenade, a splash hit, a self-hit, or a FIRED kinetic round -- the thumper,
 ///   any grenade launcher -- even though it carries the same `k_impulse` payload). "Thrown" means
-///   `weapon::isArmThrowable(ProjectileState::weapon)`; today every `k_shock` grenade is
+///   `weapon::isArmThrowable(ProjectileState::weapon)`; every `k_shock` grenade is
 ///   thrown (no fired weapon spawns one), so only the kinetic branch is actually gated by this. Set
 ///   only by `resolveProjectileCollisions` on `DamageEvent`; consumed by `physics/flag_step.hpp`'s
 ///   `applyForcedFlagDrops`.
@@ -80,7 +80,7 @@ struct DamageEvent {
     /// \brief Whether this hit forces a carried flag off `target_agent` -- see `FlagDropKind`.
     ///   `k_none` for every event but a landing, non-self, direct hit by an arm throwable whose
     ///   payload is `k_impulse`/`k_shock` (`resolveProjectileCollisions`) -- a fired kinetic round
-    ///   never sets this (PLAN-night1-launcher-kinetic).
+    ///   never sets this.
     FlagDropKind flag_drop = FlagDropKind::k_none;
     /// \brief Whether this hit is (part of) a midair. Set by resolveProjectileCollisions on a
     ///   direct hit to `amount > 0 && isMidairHit(k_direct, weapon, source_owner, the round's
@@ -101,6 +101,8 @@ struct DamageEvent {
 ///   (should not happen -- every armor-zeroing hit goes through applyDamage's events) defaults to
 ///   `k_environment`. A surface-impact death is `{victim, victim, k_environment}`; a crash death
 ///   is `{other agent, victim, k_collision}`.
+/// \todo ISSUE 26-09-23-03 Death by being knocked into a wall/ground credits nobody ("k-ed out")
+/// \todo ISSUE 26-09-19-06 Document DeathEvent attribution and FireEvent rounding
 struct DeathEvent {
     std::uint64_t killer = 0;
     std::uint64_t victim = 0;
@@ -118,6 +120,8 @@ struct DeathEvent {
 /// \detail Carries everything needed to deterministically reconstruct the shot on a remote client
 ///   and to sound/render it: its stable id + owner, weapon, and spawn (muzzle) position and launch
 ///   velocity, all at `tick` (== the producing stepWorld's tick).
+/// \todo ISSUE 26-09-21-01 A remote player's thrown grenade body has no payload colour
+/// \todo ISSUE 26-09-19-06 Document DeathEvent attribution and FireEvent rounding
 struct FireEvent {
     TickPoint tick = tickFromNanos(0);
     std::uint64_t owner = 0;
@@ -196,6 +200,7 @@ struct AttachEvent {
 ///   yaw-to-direction decode). One per commit, the local/host sound path's trigger; the wedge
 ///   visual itself is drawn from PlayerState::melee.swing_remaining_ns/melee.swing_yaw directly,
 ///   not from this event, so a joined client sees it without ever seeing this.
+/// \todo ISSUE 26-09-20-18 Melee hit volume tests and swing-event pitch
 struct MeleeSwingEvent {
     TickPoint tick = tickFromNanos(0);
     std::uint64_t owner = 0;

@@ -4,7 +4,7 @@
 
 #include <string>
 
-// PLAN-numpad-loadouts-and-flag-unearth: the saved-loadout pick notice's text and its opacity over
+// The saved-loadout pick notice's text and its opacity over
 // time. Hold and fade are read from the header's constants, never pinned.
 namespace unbound::app {
 namespace {

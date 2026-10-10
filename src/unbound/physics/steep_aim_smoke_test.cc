@@ -1,4 +1,4 @@
-// PLAN-steep-aim-standoff smoke scenario, through stepWorld as the app runs it: for each suit, an
+// Smoke scenario, through stepWorld as the app runs it: for each suit, an
 // agent on a flat floor holding a pistol fires at a target straight below and then straight above
 // its eye (the aim frame's elevation cap applies). The round leaves the tick's `muzzlePoint`, in
 // front of the capsule axis by more than the chest's depth, and flies through the aim target.

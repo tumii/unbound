@@ -218,7 +218,7 @@ FlagPhase checkedFlagPhase(Reader& r) {
     return static_cast<FlagPhase>(raw);
 }
 // FlagState::team_id is the owning stand's team -- unlike PlayerState::team_id/DeployableState::
-// team_id, 0 (no team) is never valid for a flag (PLAN-flag).
+// team_id, 0 (no team) is never valid for a flag.
 std::uint8_t checkedFlagTeam(Reader& r) {
     std::uint8_t const team = checkedTeam(r);
     if (team == 0) throw std::runtime_error("deserialize: bad flag team_id");
@@ -242,7 +242,7 @@ NanosecondI64 checkedNonNegativeNanos(Reader& r) {
     return fromNanos(raw);
 }
 
-// PlayerState::grapple.remaining_ns (PLAN-arm-alternatives) is counted down by step() and never
+// PlayerState::grapple.remaining_ns is counted down by step() and never
 // negative on any legitimately produced state -- reject a forged/corrupt negative value here,
 // same spirit as checkedNonNegativeNanos above.
 NanosecondI64 checkedGrappleRemainingNs(Reader& r) {
@@ -251,7 +251,7 @@ NanosecondI64 checkedGrappleRemainingNs(Reader& r) {
     return fromNanos(raw);
 }
 
-// PlayerState::grapple.target (PLAN-grapple-physics) is a GrappleTargetKind byte -- reject any
+// PlayerState::grapple.target is a GrappleTargetKind byte -- reject any
 // raw value at/past k_grapple_target_kind_count, same spirit as the checked* enum readers above.
 GrappleTargetKind checkedGrappleTargetKind(Reader& r) {
     std::uint8_t const raw = r.u8();
@@ -261,7 +261,7 @@ GrappleTargetKind checkedGrappleTargetKind(Reader& r) {
     return static_cast<GrappleTargetKind>(raw);
 }
 
-// PlayerState::grapple.rest_length_mm (PLAN-grapple-physics) is a rounded centre-to-anchor
+// PlayerState::grapple.rest_length_mm is a rounded centre-to-anchor
 // distance, never negative on any legitimately produced state.
 std::int32_t checkedGrappleRestLengthMm(Reader& r) {
     std::int32_t const raw = r.i32();
@@ -269,7 +269,7 @@ std::int32_t checkedGrappleRestLengthMm(Reader& r) {
     return raw;
 }
 
-// PlayerState::grapple.bend_count (PLAN-grapple-rope) never legitimately exceeds
+// PlayerState::grapple.bend_count never legitimately exceeds
 // k_grapple_max_bends -- reject any raw value past it, same spirit as the checked* enum readers
 // above.
 std::uint8_t checkedGrappleBendCount(Reader& r) {
@@ -278,7 +278,7 @@ std::uint8_t checkedGrappleBendCount(Reader& r) {
     return raw;
 }
 
-// PlayerState::grapple.miss (PLAN-grapple-rope) is a GrappleMissKind byte -- reject any raw value
+// PlayerState::grapple.miss is a GrappleMissKind byte -- reject any raw value
 // at/past k_grapple_miss_kind_count, same spirit as the checked* enum readers above.
 GrappleMissKind checkedGrappleMissKind(Reader& r) {
     std::uint8_t const raw = r.u8();
@@ -319,7 +319,7 @@ Vec3Point<ExactLength> getPoint(Reader& r) {
     return Vec3Point<ExactLength>{x, y, z};
 }
 
-// A narrower point encoding (i32 per axis, PLAN-grapple-rope's own wire spec) for
+// A narrower point encoding (i32 per axis) for
 // PlayerState::grapple.bends/grapple.cast_origin -- these never legitimately leave a map's own
 // +-2.1km-plus range, so the wider i64 putPoint/getPoint pair would only spend bytes a live rope
 // never needs.

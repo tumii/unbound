@@ -82,6 +82,7 @@ bool capsuleCapsuleOverlap(Vec3<Length> const& bottom_a, Vec3<Length> const& top
 ///   substep boundary).
 /// \detail Clamped to a sane cap so a degenerate huge displacement can't make a sweep arbitrarily
 ///   expensive.
+/// \todo ISSUE 26-09-28-14 Rail slugs tunnel through structures thinner than 1.5 m
 int chooseSweepSubstepCount(Length relative_displacement, Length combined_radius);
 
 /// \brief Sweeps two spheres, each linearly interpolated from its own start to end position over

@@ -70,7 +70,7 @@ TEST(EffectiveSpawnZoneTeam, LinkedWithAuthoredOwnerZeroAndEmptyOwnersIsUnbound)
     EXPECT_EQ(effectiveSpawnZoneTeam(map, {}, 0), 0);
 }
 
-// --- mapZoneContains (PLAN-tutorial-course-zones)
+// --- mapZoneContains
 // -------------------------------------------------
 
 MapZone circleZone(double radius_mm) {

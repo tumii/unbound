@@ -8,8 +8,8 @@
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/suit/body.hpp"
 
-// The Deep armour each suit's body meshes carry (PLAN-deep-plates, PLAN-plate-redesign-first-pass,
-// PLAN-plate-redesign-second-pass), as integer data: chevron scale mail, the straps' breast band,
+// The Deep armour each suit's body meshes carry, as integer data: chevron scale mail, the
+// straps' breast band,
 // chevrons on the torso, the shoulders and the shins, the helmet's plates and its optics, and how
 // far the armour reaches outside each part (`armorReach`). Data leaf; the generators that read it
 // are render/suit_mesh.hpp.
@@ -23,7 +23,7 @@ inline namespace modelling {
 ///   percentage of a torso part's half width at which a chevron's wing ends.
 ///   `chevron_overlap_percent`: how far a torso or shoulder chevron laps over the next, as a
 ///   percentage of its pitch. `helmet_optics`: the number of helmet optics in both modes
-///   (`buildEyeOrbs`, PLAN-anatomy-mesh S5).
+///   (`buildEyeOrbs`).
 struct ArmorLayout {
     MilliMeterI32 plate_thickness;
     MilliMeterI32 scale_thickness;
@@ -124,9 +124,9 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
 
 /// \brief Whether a part of `kind` wears scale mail on a suit whose layout has `scale_mail`: true
 ///   for `k_neck`, `k_chest`, `k_abdomen`, `k_upper_arm`, `k_forearm`, `k_thigh`, `k_shin`; false
-///   for every other kind (head, jaw, yoke, pelvis, pack, joints, hands, feet: developer
-///   2026-10-02 "everywhere except the hands, feet and helmet"; joints stay bare undersuit; the
-///   PLAN-mannequin-skeleton kinds jaw, yoke, pelvis, hand and ankle joint carry no armour).
+///   for every other kind (head, jaw, yoke, pelvis, pack, joints, hands, feet: armour goes
+///   everywhere except the hands, feet and helmet; joints stay bare undersuit; the kinds jaw,
+///   yoke, pelvis, hand and ankle joint carry no armour).
 [[nodiscard]] constexpr bool scaleMailCovers(BodyPartKind kind) {
     switch (kind) {
         case BodyPartKind::k_neck:

@@ -3,8 +3,8 @@
 #include "src/unbound/core/types.hpp"
 
 // Renderer-agnostic camera and ray data the shell and the spectator camera controller share with
-// the backends (PLAN-spectator-cameras). Plain data, SDL-free; the conventions are the ones
-// render/camera3d.hpp documents for render3d::Camera3D.
+// the backends. Plain data, SDL-free; the conventions are the ones render/camera3d.hpp documents
+// for render3d::Camera3D.
 namespace unbound {
 
 /// \brief A free camera: world mm position, yaw about +z and pitch toward +z in radians (the

@@ -75,6 +75,7 @@ constexpr auto dot(Vec3<A> const& a, Vec3<B> const& b) {
 /// Cross product; component type is the multiplied-then-subtracted scalar product of `A`/`B`
 /// (mirroring `dot`'s type composition -- `cross(Vec3<double>, Vec3<double>)` is a plain
 /// `Vec3<double>` direction, `cross(Vec3<double>, Vec3<Length>)` is a `Vec3<Length>`).
+/// \todo ISSUE 26-10-01-08 Ski remodel test gaps and nits (cross untested)
 template <typename A, typename B>
 constexpr auto cross(Vec3<A> const& a, Vec3<B> const& b) {
     return Vec3<decltype(a.y * b.z - a.z * b.y)>{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z,
@@ -111,6 +112,7 @@ constexpr bool isZero(T const& v) {
 
 /// Magnitude of the vector (sqrt(dot(v, v))); component type is Q's "square
 /// root" (a Length for Vec3<Length>, a plain double for Vec3<double>).
+/// \todo ISSUE 26-09-08-01 vec3 normalized()/magnitude() truncate for integer reps
 template <typename Q>
 constexpr auto magnitude(Vec3<Q> const& v) {
     return detail::scalarSqrt(dot(v, v));
@@ -120,6 +122,7 @@ constexpr auto magnitude(Vec3<Q> const& v) {
 /// if `v` is too close to zero to normalize (avoids NaN). Returns double
 /// components (not Q) so the result composes as a pure direction that can be
 /// scaled by any quantity (direction * Speed -> Vec3<Speed>).
+/// \todo ISSUE 26-09-08-01 vec3 normalized()/magnitude() truncate for integer reps
 template <typename Q>
 Vec3<double> normalized(Vec3<Q> const& v) {
     auto const len = magnitude(v);

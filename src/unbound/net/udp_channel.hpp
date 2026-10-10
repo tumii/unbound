@@ -49,7 +49,7 @@ namespace unbound {
 ///     source never sees that reply (it was addressed to the address it
 ///     claimed, not the sender) and so can never learn the one token that
 ///     would work -- it costs the server one comparison and one reply
-///     datagram, never a slot (ISSUES.md, "Forged-Hello session hijack").
+///     datagram, never a slot.
 ///     Once admitted, every further datagram from that peer is checked the
 ///     same way and dropped (not the peer -- just that one datagram) on a
 ///     mismatch.
@@ -97,6 +97,7 @@ class UdpChannel : public Channel {
     ///   handshake byte (MessageType::k_hello). Also switches on the per-session
     ///   admission token (see the class comment): every datagram that could open
     ///   or use a slot is now required to carry it.
+    /// \todo ISSUE 26-07-03-01 Forged Hello can still displace the served UDP peer
     void setLatchFilter(std::uint8_t first_byte) { m_latch_first_byte = first_byte; }
 
     /// \brief Server side, OUT-OF-BAND queries: a non-peer datagram whose first byte equals
@@ -155,8 +156,8 @@ class UdpChannel : public Channel {
     // keeps the enable/disable logic entirely in one place (the latch check).
     // Server side only. Binding each token to (address, port) rather than
     // handing out this value itself is what makes the round trip mean
-    // something: it stops blind/spoofed floods, which is the ISSUES.md
-    // vector. It does NOT stop an attacker with many addresses it can
+    // something: it stops blind/spoofed floods, which is the
+    // attack vector. It does NOT stop an attacker with many addresses it can
     // actually receive at (a real botnet) -- each such address can still
     // complete its own round trip and claim its own slot, same as any other
     // legitimate joiner. That residual is accepted; nothing short of

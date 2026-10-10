@@ -39,6 +39,7 @@ enum class MessageType : std::uint8_t {
     k_welcome = 2,   ///< server -> client: assigned agent id + WorldState (may arrive more than
                      ///< once per connection -- a server-administered map change re-sends it,
                      ///< keeping the id but with the body gone; see GameHost::changeMap)
+    /// \todo ISSUE 26-07-06-00 Sub-tick fire offsets and late-input client lead
     k_inputs = 3,    ///< client -> server: a redundant batch of recent inputs
     k_snapshot = 4,  ///< server -> client: authoritative WorldState
     k_spawn_request = 5,         ///< client -> server: spawn/respawn me here (server owns spawn)
@@ -50,14 +51,15 @@ enum class MessageType : std::uint8_t {
     k_roster = 11,               ///< server -> client: agent_id -> name/color for known players
     k_server_info_request = 12,  ///< anyone -> server: out-of-band browser query
     k_server_info = 13,          ///< server -> querier: name/map/players (never latches)
+    /// \todo ISSUE 26-07-19-04 Keep snapshot, stats and game-event datagrams within one MTU
     k_stats = 14,                ///< server -> client: per-agent scoreboard stats
     k_session_info = 15,         ///< server -> client: movement clamp + shared respawn delay
     k_hit_confirm = 16,          ///< server -> client: your shot damaged another agent
-    // 17 retired (PLAN-spawn-funnel): k_spawn_request is now the reservation announcement itself,
-    // so a separate client -> server marker message is gone. Left unnumbered on purpose -- never
+    // 17 retired: k_spawn_request is the reservation announcement itself,
+    // so there is no separate client -> server marker message. Left unnumbered on purpose -- never
     // renumber a retired value.
     k_spawn_markers = 18,  ///< server -> client: agent_id -> chosen spawn for known players
-    // 19 and 20 retired (PLAN-client-actions): the game events ride k_game_events through the
+    // 19 and 20 retired: the game events ride k_game_events through the
     // reliable stream, which owns the acks. Left unnumbered on purpose -- never renumber a retired
     // value.
     k_reliable = 21,          ///< both ways: sequenced envelope around an inner datagram
@@ -97,11 +99,11 @@ enum class JoinRefusalReason : std::uint8_t {
 /// \detail The server owns the actual spawn -- it validates the loadout (loadout.hpp's
 ///   validateLoadout, falling back to defaultLoadout on a rejected one), resolves the ground
 ///   height, and assigns the agent id -- so this only carries intent. This message IS the
-///   reservation announcement (PLAN-spawn-funnel): the server records (x_mm, y_mm) as this
+///   Reservation announcement: the server records (x_mm, y_mm) as this
 ///   player's spawn-marker/reservation regardless of `reserve_only`. `reserve_only = true` is the
 ///   M-while-alive re-pick: the reservation and marker update, the body (if any) is left alone.
 ///   `dir_x_milli`/`dir_y_milli` is the unit facing direction, milli-units like SpawnMarkerData's.
-///   `hold_until_release` (PLAN-kill-cam) asks for a re-spawn whose hold waits for a
+///   `hold_until_release` asks for a re-spawn whose hold waits for a
 ///   k_spawn_release (`PlayerState::vitals.hold_until_release`); the server honours it on a
 ///   re-spawn of an agent that already has an id, never on a first spawn or a promotion replay.
 struct SpawnRequestData {
@@ -176,7 +178,7 @@ struct ScoreEntryData {
 };
 
 /// \brief A player's reserved spawn -- deliberately NOT sim state (never rides a snapshot): a
-///   client's k_spawn_request IS the reservation announcement (PLAN-spawn-funnel), and the server
+///   client's k_spawn_request IS the reservation announcement, and the server
 ///   broadcasts the known set as k_spawn_markers, so every screen can draw every player's spawn
 ///   marker (name + colors from the roster) and, for a same-side one, its exclusion ring.
 /// \detail Loss-tolerant / rebroadcast on the roster cadence, exactly like k_player_info /
@@ -212,6 +214,7 @@ struct SpawnMarkerEntryData {
 ///   OUT-OF-BAND at the transport (UdpChannel's query responder) so a
 ///   stranger's query can never latch/disturb the served session.
 /// \detail Strings capped like player names.
+/// \todo ISSUE 26-07-09-00 Server-browser stats summary
 struct ServerInfoData {
     std::string server_name;
     std::string map_name;
@@ -228,7 +231,7 @@ struct ServerInfoData {
 ///   ModeRules::team_count = 0 in world/game_mode.hpp). `team_count` is the
 ///   mode's own ModeRules::team_count -- a JOINING client has no ModeRules of
 ///   its own (only a config guess), so this is the authoritative source its
-///   team picker must offer from (see ISSUES.md).
+///   team picker must offer from.
 struct MatchStateData {
     ModeKind mode = ModeKind::k_roam;
     MatchPhase phase = MatchPhase::k_live;
@@ -250,6 +253,7 @@ struct MatchStateData {
     std::vector<std::uint8_t> zone_owners;
     /// How many `/mode` commands this server has executed since it started (u32 on the wire,
     /// after zone_owners). Clients react to it advancing, never to its absolute value.
+    /// \todo ISSUE 26-09-28-21 Decide: MatchStateData::mode_changes wire field beyond plan budget
     std::uint32_t mode_changes = 0;
     /// GameServer::overtime(); one byte after mode_changes; decode throws on a byte >=
     /// k_overtime_kind_count ("net message: invalid overtime kind").
@@ -441,7 +445,7 @@ std::vector<std::byte> encodeMatchEvent(MatchEventData const& event);
 ///   through the ordinary death path (GameServer::killAgent), so a suicide
 ///   counts exactly like any other death.
 std::vector<std::byte> encodeSuicideRequest();
-/// \brief A client asking the server to release its own held spawn (PLAN-kill-cam's SPAWN NOW):
+/// \brief A client asking the server to release its own held spawn (SPAWN NOW):
 ///   payload-free, just the k_spawn_release type byte, since who is asking is the transport's
 ///   PeerId.
 /// \detail Send it through net/reliable_stream. The server applies it through

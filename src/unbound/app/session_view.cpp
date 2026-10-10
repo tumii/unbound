@@ -61,7 +61,7 @@ void SessionViewBuilder::setWorld(WorldState const& world, std::uint64_t local_a
     // No local body (unspawned/dead client, or a spectator): has_body=false drives the app's
     // bird's-eye respawn picker explicitly. The armor zeroing stays purely for DISPLAY parity --
     // the HUD bars should read empty, not default-full, on the picker screen; no logic keys off
-    // it any more.
+    // it.
     if (!local.has_body) local.state.vitals.armor = 0;
     if (local.has_body) {
         NanosecondI64 const hold = local.state.vitals.spawn_hold_remaining_ns;

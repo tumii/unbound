@@ -1,4 +1,4 @@
-// PLAN-movable-rig: animation/skeleton_frame.hpp's bonePoint, boneDirection and restPointOn.
+// animation/skeleton_frame.hpp's bonePoint, boneDirection and restPointOn.
 // restSkeletonPose itself is covered by skeleton_pose_test.
 #include "src/unbound/animation/skeleton_frame.hpp"
 
@@ -259,7 +259,7 @@ TEST(RestPointOnTest, TurningAndTranslatingTheBoneCarriesThePointRigidly) {
     }
 }
 
-// --- limbFrames (PLAN-limb-hinge-roll) ---
+// --- limbFrames ---
 
 // Unit, mutually orthogonal, `cross(right, forward) == up`, within the documented 1e-9.
 void expectOrthonormal(BoneFrame const& f) {

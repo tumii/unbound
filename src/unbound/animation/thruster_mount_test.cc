@@ -1,4 +1,4 @@
-// thruster_mount.hpp (PLAN-compact-pods Design §Mounts): the mounts of the rows and of hand-made
+// thruster_mount.hpp: the mounts of the rows and of hand-made
 // candidates (count, order, kinds, the yoked strut and fork, the pan-only anchor and boss rule,
 // mirror symmetry), the firing jet directions, the static mount solid, the yoke solid and its
 // bound, the arm sockets, the integrated pack and the chest base, from the header's Doxygen.
@@ -372,7 +372,7 @@ bool shoulderHost(BodyPartKind kind) {
 // `host_kind` names the part the anchor sits in (a hip strut and every main boss in the pack, a
 // shoulder strut in the pack, the chest or the neck yoke, an ankle boss in its own shin), and the
 // anchor, which is where the connector ends, lies inside that part of `buildBody(c.body)`; a pack
-// anchor so lies inside the integrated pack too (PLAN-compact-pods A7).
+// anchor so lies inside the integrated pack too.
 TEST(ThrusterMountsTest, EveryAnchorAndConnectorEndLiesInsideItsHost) {
     int connectors = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -412,7 +412,7 @@ TEST(ThrusterMountsTest, EveryAnchorAndConnectorEndLiesInsideItsHost) {
 }
 
 // The bottom of every arm socket's cup (its deepest axis point below the root, on the axis moved
-// `k_socket_sink_mm` forward) lies strictly inside the integrated pack (PLAN-compact-pods A7).
+// `k_socket_sink_mm` forward) lies strictly inside the integrated pack.
 TEST(ArmSocketsTest, EverySocketsBottomLiesStrictlyInsideTheIntegratedPack) {
     double const deepest =
         std::max({k_socket_depth_share[0], k_socket_depth_share[1], k_socket_depth_share[2]});

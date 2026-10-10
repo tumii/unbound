@@ -198,8 +198,8 @@ inline void syncTeamCount(JoinFunnel* funnel, std::uint8_t team_count) {
 /// \brief What reopening the map/spawn screen from a live state entails: whether a
 ///   body must be discarded first, and whether the reopen may instead PRESERVE
 ///   one (a non-destructive re-pick).
-/// \detail bind_map (M) is the only key that reopens it (PLAN-spawn-loop-and-death-camera;
-///   bind_respawn (K) is suicide or respawn, never a reopen): it never discards and preserves
+/// \detail bind_map (M) is the only key that reopens it
+///   (bind_respawn (K) is suicide or respawn, never a reopen): it never discards and preserves
 ///   exactly when there is a live body to preserve -- bodiless or held (watching, a funnel step
 ///   still owed, a re-spawn waiting) leaves nothing an edit could protect, so it is a plain reopen.
 struct FunnelReopen {

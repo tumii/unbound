@@ -55,7 +55,7 @@ struct WorldState {
     // GameServer::stats(), not here). Deliberately NOT serialized, same
     // precedent and pitfall as constraint above: the server announces it via
     // k_sim_rules and GameClient re-applies it after every applySnapshot via
-    // setMatchOverride. Defaults reproduce today's play (always live, no
+    // setMatchOverride. Defaults reproduce normal play (always live, no
     // friendly-fire rule to consult) so every caller that never sets these
     // stays correct with zero changes -- roam's own preset agrees.
     MatchPhase phase = MatchPhase::k_live;
@@ -139,8 +139,8 @@ struct WorldStepTiming {
 ///   flag. A thrown flag is a flag projectile (physics/flag_step.hpp's `launchFlagProjectile`) that
 ///   takes its first `stepProjectile` this tick. After the deployable prune and before the
 ///   death-attribution block, the flag pass runs: a kinetic/shock grenade's landing direct hit on a
-///   flag carrier forces the flag out (`applyForcedFlagDrops`, PLAN-shock-payload-flag-drop), then
-///   PLAN-overcharge-state's `dropFlagsOfOverchargedCarriers` -- it reads `next`'s own
+///   flag carrier forces the flag out, then
+///   `dropFlagsOfOverchargedCarriers` -- it reads `next`'s own
 ///   post-`step()` `overcharge_remaining_ns` (not `prev`'s), so a dash or a shock hit that lands
 ///   THIS tick already drops the flag by the end of THIS tick, one tick sooner than `step()`'s own
 ///   prev-based arm gates -- both after every blast of the tick, so no blast of the tick pushes a
@@ -186,7 +186,7 @@ struct WorldStepTiming {
 ///   `applyExplosionForce` (physics/explosion.hpp) with `source_owner = mine.owner` (so the kill
 ///   is credited to whoever placed/threw it, and their own self-hit is exempted the same way a
 ///   live agent's self-splash is) and `source_team = mine.team_id`, which
-///   `placedDeployable`/`mineFromProjectile` always stamp `0` (PLAN-night5-mines-neutral, a mine
+///   `placedDeployable`/`mineFromProjectile` always stamp `0` (a mine
 ///   is team-less) -- so the blast lands on every agent it reaches, including the placer's own
 ///   teammates, regardless of `WorldState::friendly_fire` (see `applyExplosionForce`'s own doc for
 ///   the `damageLands` rule this follows from).
@@ -248,6 +248,7 @@ struct WorldStepTiming {
 ///   call in the main projectile pass set `bounced_this_tick` (stamped with the produced tick,
 ///   the round's post-step position and velocity), in projectile order; the late-round catch-up
 ///   emits none.
+/// \todo ISSUE 26-09-03-04 Complete stepWorld and projectile-resolution Doxygen
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
                      WorldStepTiming* timing_out = nullptr, WorldStepEvents* events_out = nullptr,
                      std::vector<AgentDebugSample>* debug_out = nullptr);

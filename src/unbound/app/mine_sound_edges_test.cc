@@ -9,7 +9,7 @@
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/game/deployable.hpp"
 
-// MineSoundEdges (PLAN-mine-behaviour): a rising-edge detector over mine deployables' own
+// MineSoundEdges: a rising-edge detector over mine deployables' own
 // mine_armed/mine_alert flags. Every case below is drawn from the class's own doc comment
 // (app/mine_sound_edges.hpp), never from how it happens to be implemented.
 namespace unbound {

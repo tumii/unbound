@@ -20,6 +20,7 @@ namespace unbound {
 ///   (`explosionRadius`, `explosionPayload`), never stored here.
 /// \detail Color is a render-time decision derived from `source_weapon`, the same way
 ///   drawProjectiles derives a projectile's color from its own weapon.
+/// \todo ISSUE 26-09-20-19 Weapon tests coupled to tuning and kinetic rule
 struct Explosion {
     Vec3Point<ExactLength> position;
     // The weapon whose `weapon::Explosion` this is: the weapon that fired the exploding round
@@ -83,7 +84,7 @@ struct Explosion {
 ///   first) at `explosion.spawn_timestamp`:
 ///   - a non-shock payload demands `llround(f·(bluntHitpoints(peak_impulse) + explosive_damage))`;
 ///   - a `k_shock` payload demands `llround(f·bluntHitpoints(peak_impulse) +
-///     shockHitpoints(agent.vitals.energy, f))` (physics/shock.hpp), and raises
+///     shockHitpoints(agent.vitals.energy, f))` (unbound/game/shock.hpp), and raises
 ///     `agent.vitals.overcharge_remaining_ns` to `k_overcharge_ns` (never lowered) for every agent
 ///     it reaches (f > 0) and damages per `damageLands`, even when the hitpoints round to 0.
 ///   Whenever `applyDamage` removes hitpoints, `recordDamageDirection` gets the horizontal vector
@@ -108,14 +109,13 @@ struct Explosion {
 /// \detail `source_team` is the exploding projectile's own `ProjectileState::owner_team`, stamped
 ///   once at spawn -- NOT looked up from `source_owner` against `agents` here, since that live
 ///   lookup fell back to team 0 (FFA, always lands) once the firer had been pruned from `agents`,
-///   letting a dead firer's splash damage its own teammates (ISSUES.md "A dead firer's splash
-///   ignores friendly fire"). The caller passes it straight through; `agents` is consulted only for
-///   each target's own `team_id`.
+///   letting a dead firer's splash damage its own teammates. The caller passes it straight
+///   through; `agents` is consulted only for each target's own `team_id`.
 /// \detail A detonating mine's own blast (`stepWorld`'s mine-chain pass, physics_world.hpp) is a
 ///   second, non-projectile caller of this same function: it passes `source_owner = mine.owner`
 ///   (the placer/thrower -- so the kill is credited to them the same way `source_agent ==
 ///   target.agent_id` already exempts a self-hit) and `source_team = mine.team_id`, which
-///   `placedDeployable`/`mineFromProjectile` always stamp `0` (PLAN-night5-mines-neutral). Since
+///   `placedDeployable`/`mineFromProjectile` always stamp `0`. Since
 ///   `damageLands` treats `source_team == 0` as "always lands", a mine's blast reaches every agent
 ///   it touches, teammate or not, regardless of `friendly_fire` -- unlike a fired grenade's own
 ///   splash, which still respects the session's friendly-fire rule via its non-zero

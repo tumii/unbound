@@ -699,7 +699,7 @@ TEST(TutorialDirectorTest, TheBossSpawnsInsideTheBossSpawnZone) {
 }
 
 // The player stands in front of the boss (smaller x, same y) -- the in-front volley runs
-// k_boss_volley_slots, which holds no shotgun (PLAN-tracer-visibility: the shotgun only at a target
+// k_boss_volley_slots, which holds no shotgun (the shotgun fires only at a target
 // behind). Over three full boss cycles the boss fires, but never the shotgun.
 TEST(TutorialDirectorTest, BossNeverFiresTheShotgunAtAnEgoInFront) {
     Harness h;

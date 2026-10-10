@@ -8,7 +8,7 @@
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/muscle.hpp"
 
-// The high-detail undersuit's solid (PLAN-anatomy-mesh): the mesh-mode host parts (the core
+// The high-detail undersuit's solid: the mesh-mode host parts (the core
 // mannequin with a narrower neck end and pelvis underside), the muscles of `k_muscle_specs`
 // (muscle.hpp) seated on them, and the smooth union of both, which the render side meshes. Double
 // arithmetic; body frame (`right`, `forward`, `up`, mm) as `bodyPartOutsideMm` (body_solid.hpp).
@@ -37,7 +37,7 @@ struct MuscleSolid {
     std::array<double, 3> apex;
 };
 
-/// \brief Every muscle of `suit` placed by the seat rule of PLAN-anatomy-mesh Design §Muscles, in
+/// \brief Every muscle of `suit` placed by the muscle seat rule, in
 ///   `Muscle` order. A centre-host muscle (`k_chest`, `k_abdomen`, `k_pelvis`) whose anchor right
 ///   percent is 0 gives one `k_center` solid; any other centre-host muscle gives a mirrored pair,
 ///   left then right (sides `k_left`, `k_right`, both with the centre host's index); a side-host
@@ -49,8 +49,7 @@ struct MuscleSolid {
 ///     except that on a `k_pelvis` host with a non-zero `taper_bottom_half_right` the `right`
 ///     reference is the box's half width at the anchor's own height, `bottom + (top - bottom) *
 ///     (1 + anchor_up / 100) / 2` (`top = half_extents.right`, `bottom =
-///     taper_bottom_half_right`, real arithmetic), so the pelvis muscles follow its taper
-///     (PLAN-body-proportions, developer 2026-10-06); a
+///     taper_bottom_half_right`, real arithmetic), so the pelvis muscles follow its taper); a
 ///     capsule host's length `L = |b - a|`, axis `u = (b - a) / L`, and at `t = anchor_up / 100`
 ///     the axis point `a + u L t` and radius `r_t = radius + (end_radius - radius) t`;
 ///   - anchor `Q`: a box host's centre plus each anchor percent of the matching half extent; a
@@ -87,7 +86,7 @@ struct MuscleSolid {
 ///   host is contained), and every point inside a muscle solid is inside. Without muscles
 ///   (`k_neck`, `k_yoke`) the value is the host's `bodyPartOutsideMm`; at a point whose distance
 ///   value to every muscle solid exceeds the host's by at least that solid's blend, the value is
-///   the host's. Contracts on every suit and anatomy part (PLAN-anatomy-mesh A3): every point with
+///   the host's. Contracts on every suit and anatomy part: every point with
 ///   a negative value lies inside or on the drawn part
 ///   (`bodyPartOutsideMm(suitBody(suit)[part_index], ·) <= 0`), so the undersuit fits in the mid
 ///   model's drawn part and leaves the envelope's other half to the armour; every muscle apex of

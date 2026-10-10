@@ -1,5 +1,5 @@
-// PLAN-weapon-warmup: weaponSpinup's documented table invariants -- only the three chainguns spin
-// up, S < M < L, each a whole number of physics ticks. The CSV numbers themselves are not pinned.
+// weaponSpinup's documented table invariants -- only the three chainguns spin
+// up, S < M < L, each a whole number of physics ticks. The numbers themselves are not pinned.
 
 #include "gtest/gtest.h"
 #include "unbound/common/weapon/weapon_table.hpp"

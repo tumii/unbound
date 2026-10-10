@@ -7,7 +7,7 @@
 #include "src/unbound/world/match_event.hpp"
 #include "unbound/common/units.hpp"
 
-// PLAN-spawn-loop-and-death-camera: the session threads' rules for the local player's deaths --
+// The session threads' rules for the local player's deaths --
 // counting them with their cause, remembering a pending suicide request, and the kill-cam a death
 // should start. Pure, SDL-free; the three thread mains in app/session.cpp each own one tracker.
 namespace unbound {

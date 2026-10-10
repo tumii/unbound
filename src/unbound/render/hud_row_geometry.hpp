@@ -1,11 +1,10 @@
 #pragma once
 
-// The one row shape every HUD bar draws with (PLAN-hud-polish): a status `bar` element and each
-// row of a `weapons` element share this exact caption/bar/value geometry, so a status bar and a
-// weapon row read as the same family. Plain data, no algorithm -- render/hud.cpp's drawBarElement
-// and drawWeaponsElement both read these constants instead of carrying their own local literals;
-// render/hud_layout.hpp's defaultHudLines() sizes the default status bars and the panel behind
-// them from the same numbers.
+// The one row shape every HUD bar draws with: a status `bar` element and each row of a `weapons`
+// element share this exact caption/bar/value geometry, so a status bar and a weapon row read as the
+// same family. Plain data, no algorithm -- render/hud.cpp's drawBarElement and drawWeaponsElement
+// both read these constants instead of carrying their own local literals; render/hud_layout.hpp's
+// defaultHudLines() sizes the default status bars and the panel behind them from the same numbers.
 namespace unbound::render {
 
 /// \brief Height of a single bar's fill rect, in px.

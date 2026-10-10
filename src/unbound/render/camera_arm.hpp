@@ -10,10 +10,9 @@
 // intersectRayWithHeightfield): it walks world/volume_sample.hpp's
 // solidIntervals, the same solid-interval model the movement sim resolves
 // contacts against, so a cave ceiling or a region wall blocks the arm exactly
-// as it blocks a body -- not just layer-0 terrain. See ISSUES.md's
-// "Third-person / chase camera clips through terrain" for why the naive
-// layer-0 raycast was rejected here (a cave map would let the arm reach
-// straight through the roof).
+// as it blocks a body -- not just layer-0 terrain. A naive layer-0
+// raycast was rejected here (a cave map would let the arm reach straight
+// through the roof).
 //
 // Pure math over the GameMap volume model; no SDL, no GPU, no mp-units --
 // exercised entirely by gtest, same house pattern as heightfield_pick.hpp.
@@ -51,6 +50,8 @@ struct SpringArmResult {
 ///   to zero or invert through the pivot. `step_mm` is the coarse marching step
 ///   (bisection-refined once a blocked sample is found, see k_camera_arm_refine_iterations); pick
 ///   it well under the smallest solid feature the arm should never tunnel through.
+/// \todo ISSUE 26-07-31-02 Measure and bound collision and volume-query cost
+/// \todo ISSUE 26-09-13-00 Fix chase camera upslope collapse and weapon occlusion
 [[nodiscard]] SpringArmResult resolveSpringArm(GameMap const& map, Vec3 const& pivot,
                                                Vec3 const& desired_position, double min_distance_mm,
                                                double clearance_mm, double step_mm);

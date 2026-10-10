@@ -17,9 +17,10 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/loadout_stats.hpp"
 
-// loadoutPanelModel is a pure text-line builder over physics/loadout_stats.hpp's LoadoutStats --
+// loadoutPanelModel is a pure text-line builder over unbound/game/loadout_stats.hpp's LoadoutStats
+// --
 // every assertion below compares against LoadoutStats/the physics tables rather than a pinned
-// literal, except the panel's own documented per-line text shape (PLAN-loadout-screen-v2's own
+// literal, except the panel's own documented per-line text shape (the
 // \detail on LoadoutPanelModel/loadoutPanelModel).
 namespace unbound::app {
 namespace {
@@ -147,7 +148,7 @@ TEST(LoadoutPanelModelTest, BladeMeleeCardShowsMeleeStatLinesWithoutName) {
     EXPECT_TRUE(card->focused);
 }
 
-// PLAN-night8-shock-lance: the shock lance's melee card shows meleeStatLines minus its name line.
+// The shock lance's melee card shows meleeStatLines minus its name line.
 TEST(LoadoutPanelModelTest, ShockLanceMeleeCardShowsMeleeStatLinesWithoutName) {
     Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
@@ -163,7 +164,7 @@ TEST(LoadoutPanelModelTest, ShockLanceMeleeCardShowsMeleeStatLinesWithoutName) {
     EXPECT_FALSE(card->lines.empty());
 }
 
-// PLAN-loadout-screen-v2 fix round 1: shots_per_second prints to two decimal places so rate *
+// shots_per_second prints to two decimal places so rate *
 // per-hit visibly agrees with dps for a slow-firing weapon.
 TEST(LoadoutPanelModelTest, WeaponRateLinePrintsShotsPerSecondToTwoDecimalPlaces) {
     LoadoutScreenRow const row{"Heavy", defaultLoadout(suit::SuitType::k_heavy)};
@@ -486,7 +487,7 @@ TEST(LoadoutPanelModelTest, PreviewIntoAnEmptySlotInsertsACardInSlotOrderWithout
     }
 }
 
-// PLAN-unify-force-damage: the knockback line is a "more is better" line.
+// The knockback line is a "more is better" line.
 TEST(LoadoutPanelModelTest, PreviewWithMoreKnockbackIsBetterAndLessIsWorse) {
     Loadout const loadout = defaultLoadout(suit::SuitType::k_heavy);
     LoadoutScreenRow const row{"Heavy", loadout};

@@ -349,11 +349,13 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
         }
     }
 
+    // ISSUE 26-09-30-39 Playback command queue and /restart spool buffer
     bool const tick_went_back = m_last_observed_tick && world.tick < *m_last_observed_tick;
     if (jumped || clock.percent() < 0 || tick_went_back) {
         view->resetRounds();
         m_last_observed_tick.reset();
     } else {
+        // ISSUE 26-09-26-08 Remote thrown flag, trail timing and short-lived remote rounds
         view->observeRounds(world);
         m_last_observed_tick = world.tick;
     }

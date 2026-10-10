@@ -102,8 +102,8 @@ std::vector<std::byte> encodeSpawnRequest(SpawnRequestData const& request) {
 MessageType messageType(std::vector<std::byte> const& datagram) {
     if (datagram.empty()) throw std::runtime_error("net message: empty datagram");
     auto const raw = static_cast<std::uint8_t>(datagram[0]);
-    // 17 is k_spawn_marker's retired value (PLAN-spawn-funnel), 19/20 the retired k_events/
-    // k_event_ack (PLAN-client-actions): a number is never reused, and a datagram still tagged
+    // 17 is k_spawn_marker's retired value, 19/20 the retired k_events/
+    // k_event_ack: a number is never reused, and a datagram still tagged
     // with one is rejected exactly like any other unknown type.
     if (raw < static_cast<std::uint8_t>(MessageType::k_hello) ||
         raw >= static_cast<std::uint8_t>(MessageType::k_num_messages) || raw == 17 || raw == 19 ||
@@ -646,6 +646,7 @@ MatchStateData decodeMatchState(std::vector<std::byte> const& datagram) {
     state.zone_owners.reserve(zone_count);
     for (std::uint8_t i = 0; i < zone_count; ++i) {
         std::uint8_t const owner = u8();
+        // ISSUE 26-09-13-05 k_zone_closed (255) is a literal in net/messages.cpp
         // <= k_max_teams (world/game_mode.hpp) is a real team id; 255 is the live-only
         // k_zone_closed (world/spawn_zone.hpp) -- net:messages carries no dependency on that
         // package, so the sentinel is spelled out rather than named.

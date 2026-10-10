@@ -14,6 +14,7 @@ enum class SoundKind : std::uint8_t {
     k_fire,
     k_explosion,
     k_melee_swing,
+    /// \todo ISSUE 26-09-19-13 Mine tone and unrequested audio API nits
     k_mine_armed,
     k_mine_alert,
     k_bounce,

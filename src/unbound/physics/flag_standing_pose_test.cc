@@ -8,8 +8,7 @@
 #include "src/unbound/core/vec3.hpp"
 #include "unbound/game/flag.hpp"
 
-// PLAN-flag: the standing/settled flag pose (flagPoseAt), moved from animation/flag_pose_test.cc
-// with its header by PLAN-extract-5.
+// The standing/settled flag pose (flagPoseAt), moved from animation/flag_pose_test.cc.
 namespace unbound {
 namespace {
 

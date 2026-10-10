@@ -23,7 +23,7 @@
 // heading, or with the arms posed. Presentation only; no simulation code reads it.
 namespace unbound {
 
-/// \brief Which layer of the mannequin to pose (PLAN-mannequin-skeleton): the drawn parts of
+/// \brief Which layer of the mannequin to pose: the drawn parts of
 ///   `suitBody` (inflated by `drawnInflation`) or the core (un-inflated) parts of `suitCoreBody`.
 enum class BodyLayer : U8 { k_drawn, k_core };
 
@@ -35,8 +35,8 @@ enum class BodyLayer : U8 { k_drawn, k_core };
 ///   `b` is the feet (`bodyPoint` of the zero offset, see `bodyPartPoses`); `box` is default
 ///   (zero) for every shape but a box or an ellipsoid. `taper_bottom_half_right` and `rounding`:
 ///   the part's own (`BodyPart`), as lengths, for a box; zero otherwise. `index`: the part's index
-///   in its layer (`suitBody` or `suitCoreBody`). `frame_*`: the posed frame of the part's bone
-///   (PLAN-suit-mesh-pipeline), in which the part's generated mesh is rigid.
+///   in its layer (`suitBody` or `suitCoreBody`). `frame_*`: the posed frame of the part's bone,
+///   in which the part's generated mesh is rigid.
 struct BodyPartPose {
     BodyPartKind kind = BodyPartKind::k_head;
     BodySide side = BodySide::k_center;
@@ -205,8 +205,8 @@ namespace detail {
 ///   while the rest skeleton's hand bone keeps the body axes. A sphere's `b` stays the feet, as in
 ///   `bodyPartPoses`. `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion. Every part that is not an arm part (`k_shoulder_joint` .. `k_hand` of either
 ///   side) is `bodyPartPosesOn(state, torsoSkeletonPose(state, aim.frame, motion))`'s; so
 ///   `head_pitch` moves only the parts on the head bone.
@@ -216,13 +216,13 @@ namespace detail {
     return bodyPartPosesOn(state, posedSkeleton(state, aim, now, motion));
 }
 
-/// \brief One posed eye orb (PLAN-mannequin-skeleton): its world centre and radius.
+/// \brief One posed eye orb: its world centre and radius.
 struct EyeOrbPose {
     Vec3<Length> center{};
     Length radius{};
 };
 
-/// \brief Which helmet the optics sit on (PLAN-anatomy-mesh P4): the mid model's drawn helmet
+/// \brief Which helmet the optics sit on: the mid model's drawn helmet
 ///   (`suitEyeOrbs`) or the mesh model's helmet shell (`suitHelmetOptics`).
 enum class EyeSeat : U8 { k_drawn, k_mesh };
 

@@ -18,8 +18,7 @@ namespace unbound {
 namespace {
 
 // Eleven keys per loadout ("loadout_<i>_name/suit/melee/weapon_1/weapon_2/weapon_3/weapon_4/
-// grenade_chassis/grenade_payload/arm_item/arm_weapon", PLAN-loadout-free-slots renamed the four
-// numbered-position keys from sidearm/small/medium/large; PLAN-night8-shock-lance added `melee`),
+// grenade_chassis/grenade_payload/arm_item/arm_weapon"),
 // `i` in 1-9: STATIC storage so the `string_view` keys in loadoutFieldDescriptors' FieldDescriptors
 // below stay valid for the program's lifetime (fieldDescriptors()'s table is itself a
 // function-static, so its rows must outlive any one call).
@@ -45,8 +44,8 @@ std::vector<std::string> const& loadoutFieldKeys() {
 // `setEnumFieldChoices` (see game_config_fields.hpp), never here, so this file stays free of a
 // `physics` dependency. grenade_chassis/grenade_payload/arm_item are the exception: their legal
 // values are a fixed, physics-independent literal vocabulary (the weapon::ImpactBehavior/
-// weapon::PayloadType tokens of physics/loadout.hpp's armThrowBehaviors/armThrowPayloads and
-// physics/arm_item.hpp's ArmItem tokens,
+// weapon::PayloadType tokens of unbound/game/loadout.hpp's armThrowBehaviors/armThrowPayloads and
+// unbound/game/arm_item.hpp's ArmItem tokens,
 // spelled out here as plain strings), so their `EnumField`s carry real choices straight away, with
 // no runtime fill needed.
 std::vector<FieldDescriptor> loadoutFieldDescriptors() {
@@ -121,9 +120,10 @@ std::vector<FieldDescriptor> loadoutFieldDescriptors() {
         Row const& row = rows[i];
         fields.push_back({keys[i * 11 + 0], ConfigSection::k_loadouts, StringField{row.name}});
         fields.push_back({keys[i * 11 + 1], ConfigSection::k_loadouts, EnumField{row.suit, {}}});
-        // melee (PLAN-night8-shock-lance): EMPTY choices, filled at runtime by
+        // melee: EMPTY choices, filled at runtime by
         // installLoadoutChoices, same as the four hand-slot/arm_weapon EnumFields below -- it
-        // names a weapon::WeaponType (physics/weapon_table.hpp) whose own catalogue category is
+        // names a weapon::WeaponType (unbound/common/weapon/weapon_table.hpp) whose own catalogue
+        // category is
         // melee.
         fields.push_back({keys[i * 11 + 2], ConfigSection::k_loadouts, EnumField{row.melee, {}}});
         fields.push_back(
@@ -140,9 +140,10 @@ std::vector<FieldDescriptor> loadoutFieldDescriptors() {
                           EnumField{row.grenade_payload, payload_choices}});
         fields.push_back({keys[i * 11 + 9], ConfigSection::k_loadouts,
                           EnumField{row.arm_item, arm_item_choices}});
-        // arm_weapon (PLAN-arm-alternatives): EMPTY choices, filled at runtime by
+        // arm_weapon: EMPTY choices, filled at runtime by
         // installLoadoutChoices like the four hand-slot EnumFields above -- it names a
-        // weapon::WeaponType (physics/weapon_table.hpp), unlike arm_item's own fixed literal
+        // weapon::WeaponType (unbound/common/weapon/weapon_table.hpp), unlike arm_item's own fixed
+        // literal
         // vocabulary.
         fields.push_back(
             {keys[i * 11 + 10], ConfigSection::k_loadouts, EnumField{row.arm_weapon, {}}});
@@ -150,9 +151,9 @@ std::vector<FieldDescriptor> loadoutFieldDescriptors() {
     return fields;
 }
 
-// PLAN-loadout-free-slots fix round 1: the four numbered positions' PRE-PLAN-loadout-free-slots
-// key suffixes, oldest first, paired with the new suffix naming the SAME position (the four
-// positions are identical by construction -- only the key spelling changed). Consulted by
+// The four numbered positions' legacy key suffixes (sidearm/small/medium/large), paired with the
+// suffix naming the SAME position (the four positions are identical by construction -- only the
+// key spelling differs). Consulted by
 // canonicalLoadoutKey below; never added to loadoutFieldDescriptors()/loadoutFieldKeys() above,
 // so neither the serializer nor the schema/browser panel ever lists an old key.
 constexpr std::array<std::pair<std::string_view, std::string_view>, 4>
@@ -176,7 +177,7 @@ std::vector<std::string> const& hudElementFieldKeys() {
 
 // One StringField per hud_element_<i>, all tagged ConfigSection::k_hud, in line order (1-64) --
 // each line is one HudElement in src/unbound/render/hud_layout.hpp's grammar, free text so the
-// config core stays free of a `render` dependency (world only, see docs/MAP.md).
+// config core stays free of a `render` dependency (world only).
 std::vector<FieldDescriptor> hudElementFieldDescriptors() {
     std::array<std::string GameConfig::*, 64> const members = {
         &GameConfig::hud_element_1,  &GameConfig::hud_element_2,  &GameConfig::hud_element_3,
@@ -210,7 +211,7 @@ std::vector<FieldDescriptor> hudElementFieldDescriptors() {
     return fields;
 }
 
-// "spectator_element_1".."spectator_element_64" (PLAN-spectator-hud): static storage like
+// "spectator_element_1".."spectator_element_64": static storage like
 // hudElementFieldKeys().
 std::vector<std::string> const& spectatorElementFieldKeys() {
     static std::vector<std::string> const k_keys = [] {
@@ -265,7 +266,7 @@ std::vector<FieldDescriptor> spectatorElementFieldDescriptors() {
     return fields;
 }
 
-// The keys both editors show only behind their "advanced options" tick (developer 2026-10-01):
+// The keys both editors show only behind their "advanced options" tick:
 // fine-tuning and bookkeeping a player rarely touches. Keep in step with the list in
 // FieldDescriptor::advanced's comment (game_config_fields.hpp).
 constexpr std::array<std::string_view, 25> k_advanced_keys = {
@@ -362,6 +363,7 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
              &GameConfig::window_mode,
              {windowModeToken(WindowMode::k_borderless), windowModeToken(WindowMode::k_fullscreen),
               windowModeToken(WindowMode::k_windowed)}}},
+        // ISSUE 26-09-07-14 FOV limits, range messages and look-site consistency
         {"fov_min_deg", ConfigSection::k_graphics, IntField{&GameConfig::fov_min_deg, 20, 120}},
         {"fov_deg", ConfigSection::k_graphics, IntField{&GameConfig::fov_deg, 20, 120}},
         {"fov_max_deg", ConfigSection::k_graphics, IntField{&GameConfig::fov_max_deg, 20, 120}},

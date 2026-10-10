@@ -1,4 +1,4 @@
-// carrierArmPoses (PLAN-weapon-carrier-arms, PLAN-utility-arm-rig: five-segment pairs that hand
+// carrierArmPoses (five-segment pairs that hand
 // over at half the switch, the large arm as the two-segment weapon arm): count, order, roots,
 // segment lengths, targets on the drawn boxes at rest and in the pair's half of a switch, the fold
 // of an empty carrier, determinism, the reach rule over each pair's reach set, and the stepWorld
@@ -75,7 +75,7 @@ constexpr std::array<InventorySlot, 4> k_positions = {
 double lengthMm(Length v) { return v.numerical_value_in(mm); }
 
 // The chest bone of `state`'s upright body facing `aim_dir`'s heading: what armForward and
-// blendArmJoints read in place of the aim since PLAN-movable-rig.
+// blendArmJoints read in place of the aim.
 BoneFrame restChest(PlayerState const& state, Vec3<double> const& aim_dir) {
     return restSkeletonPose(state, aim_dir).bones[toUnderlying(Bone::k_chest)];
 }
@@ -415,7 +415,7 @@ TEST(CarrierArmPosesTest, AnEmptyCarrierFoldsOntoItsFoldTarget) {
     }
 }
 
-// PLAN-robot-grippers `holding`: a pair member holds exactly when it has a documented target within
+// `holding`: a pair member holds exactly when it has a documented target within
 // 4L of its waypoint (else it is folded); the large arm exactly when its slot has a drawn box.
 void expectDocumentedHolding(PlayerState const& state, WeaponAim const& aim,
                              CarrierArmPoses const& poses) {
@@ -531,7 +531,7 @@ TEST(CarrierArmPosesTest, TwoCallsGiveIdenticalBits) {
     }
 }
 
-// --- reach (acceptance criterion 2) ---
+// --- reach ---
 
 int capacityOf(suit::SuitType suit, Category c) {
     suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
@@ -581,17 +581,17 @@ bool inReachSet(Category own, Category carrier) {
     return static_cast<int>(own) <= static_cast<int>(carrier);
 }
 
-// PLAN-weapon-stow-and-equip criterion 4 and the pair-length rule of `k_suit_geometries`: for
-// every weapon of a pair's reach set but the ball launcher (exempt, fix round 1), at level aim,
+// The pair-length rule of `k_suit_geometries`: for
+// every weapon of a pair's reach set but the ball launcher (exempt), at level aim,
 // every target a member holds at rest and at the unequip keys hand-back (t = 1/2) and hip-up (t =
 // 3/4) lies within four segments of the member's waypoint, and the member's effector is on it. The
-// equip's hand-over key beside the right hip (t = 1/2, PLAN-utility-arm-layout D4) and the medium
-// pair at hip-up (its front member reaches across to the left hip since D8) are measured, not
-// promised (step 5): their distances are logged. The 9/10 margin is measured, not promised on the
-// slim pack (PLAN-thruster-orbs): the excess is logged. A hand-back key (t = 1/2 of the unequip)
-// beyond 4L is measured, not promised, since PLAN-body-proportions (family (d)): its anchor moved
-// out with the wider shoulders (three keys, at most 22 mm over); the pair lengths are re-planned in
-// segments 3-4. Every other hand-back key keeps the assertions.
+// equip's hand-over key beside the right hip (t = 1/2) and the medium
+// pair at hip-up (its front member reaches across to the left hip) are measured, not
+// promised: their distances are logged. The 9/10 margin is measured, not promised on the
+// slim pack: the excess is logged. A hand-back key (t = 1/2 of the unequip)
+// beyond 4L is measured, not promised: its anchor moves
+// out with the wider shoulders (three keys, at most 22 mm over). Every other hand-back key keeps
+// the assertions.
 TEST(CarrierArmReachTest, EveryRestAndSwingKeyTargetOfTheReachSetIsHeldWithinFourL) {
     struct Phase {
         bool equip;
@@ -685,8 +685,8 @@ TEST(CarrierArmReachTest, EveryRestAndSwingKeyTargetOfTheReachSetIsHeldWithinFou
 // breaks the rule's floors (first segment ending behind the pack; the medium pair at least the
 // small pair's length) or leaves some held target of its reach set, the ball launcher exempt (rest,
 // hand-over, hand back, hip up; level aim, yaw 0) beyond 9/10 of four segments from its
-// waypoint. The lengths are literal inputs solved on the former body; on the
-// PLAN-mannequin-skeleton body their minimality is measured, not promised (D2): the excess of the
+// waypoint. The lengths are literal inputs solved on a former body; on the
+// mannequin body their minimality is measured, not promised: the excess of the
 // 10 mm shorter pair is logged.
 TEST(CarrierArmReachTest, EveryPairLengthIsTheSmallestMultipleOfTenThatHoldsTheRule) {
     struct Phase {
@@ -962,7 +962,7 @@ TEST(CarrierArmsSmokeTest, AMediumThrowsFromThrowOriginAndItsMediumPairHandsTheD
     EXPECT_LT(lengthMm(magnitude(chaingun->center - chaingun_rest.center)), 1e-6);
 }
 
-// PLAN-utility-arm-rig smoke, through stepWorld: a medium with its default loadout charges and
+// Smoke, through stepWorld: a medium with its default loadout charges and
 // releases a grenade -- the arm moves from the idle toward fling-ready during the charge, its
 // hand is on throwOrigin on the FireEvent tick and the grenade spawns at throwOrigin -- then
 // switches to the small slot, and at half the switch the chaingun is at the hand-over pose with the
@@ -1309,7 +1309,7 @@ TEST(CarrierArmClearanceTest, RestingAndFoldedPairJointsStayWithinThePacksWidthP
     }
 }
 
-// --- the other carrier's rest box (PLAN-utility-arm-rig criterion 16(c)) ---
+// --- the other carrier's rest box ---
 
 // The deepest sample of `arm`'s segment axes (41 per segment) inside `box` (<= 0 outside).
 double deepestArmInBox(CarrierArmPose const& arm, WeaponBoxPose const& box) {
@@ -1367,9 +1367,8 @@ std::vector<RestBoxIntrusion> defaultLoadoutRestBoxIntrusions(suit::SuitType sui
     return found;
 }
 
-// Demoted (PLAN-compact-pods §Demotion (a)): on the heavy, whose small pair is rooted on the
-// raised stow floor, the small pair entering the medium stow is measured, not asserted, until
-// segment 4 re-searches the carriers.
+// On the heavy, whose small pair is rooted on the
+// raised stow floor, the small pair entering the medium stow is measured, not asserted.
 TEST(CarrierArmClearanceTest, OnEveryDefaultLoadoutNoPairEntersTheOtherPairsRestBox) {
     for (suit::SuitType const suit : k_suits) {
         for (RestBoxIntrusion const& hit : defaultLoadoutRestBoxIntrusions(suit)) {
@@ -1394,7 +1393,7 @@ TEST(CarrierArmClearanceTest, OnEveryDefaultLoadoutNoPairEntersTheOtherPairsRest
 // `k_large` weapon at yaw 0, pitch 0 holds its claws on the rail or within the soft band of it
 // (`railArmPose`: at most `k_rail_arm_soft_reach_band * (l1 + l2) / e` off the claw anchor at the
 // slide it reports, the slide inside the rail), for every `k_large` weapon, the impalers L (whose
-// rail is the folded limb) included (restored by PLAN-utility-arm-layout).
+// rail is the folded limb) included.
 TEST(CarrierLargeArmTest, TheLargeArmHoldsTheRailOrIsWithinTheSoftBandAtLevelAim) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -1470,7 +1469,7 @@ TEST(CarrierLargeArmTest, TheLargeArmIsOnTheRestClawAnchorOfTheHangingGun) {
     EXPECT_GT(checked, 0);
 }
 
-// Mid-draw (PLAN-arm-weapon-ready): at draw weights 1/4, 1/2 and 3/4 through carrierArmPoses, the
+// Mid-draw: at draw weights 1/4, 1/2 and 3/4 through carrierArmPoses, the
 // large arm is the ready pose's (armReadyPose on side -1), and whenever its effector target lies
 // within the arm's reach the effector sits on the drawn box's claw anchor at the ready slide.
 TEST(CarrierLargeArmTest, MidDrawTheLargeArmIsTheReadyPoseOnTheRail) {
@@ -1515,14 +1514,13 @@ TEST(CarrierLargeArmTest, MidDrawTheLargeArmIsTheReadyPoseOnTheRail) {
     EXPECT_GT(checked, 0);
 }
 
-// --- fix round 3: direct-switch holders, the outgoing gun's holder, the flat fold ---
+// --- direct-switch holders, the outgoing gun's holder, the flat fold ---
 
-// In a direct small <-> medium switch the outgoing gun goes back along the left flank
-// (PLAN-utility-arm-layout D8): its front member takes it at the hand-back key (t = 1/2) and holds
+// In a direct small <-> medium switch the outgoing gun goes back along the left flank:
+// its front member takes it at the hand-back key (t = 1/2) and holds
 // it at the hip-up key (t = 3/4), effector on the front end within tolerance where that end is
 // within four segments (the medium pair's hip-up reach is measured, not promised; so is the
-// hand-back key where the target lies beyond the effector tolerance, since PLAN-body-proportions,
-// family (d)); the aft member stays folded.
+// hand-back key where the target lies beyond the effector tolerance); the aft member stays folded.
 TEST(CarrierArmHandOverTest, ADirectPairSwitchHandsTheGunBackToItsFrontMember) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -1585,15 +1583,15 @@ TEST(CarrierArmHandOverTest, ADirectPairSwitchHandsTheGunBackToItsFrontMember) {
 // -- a human palm on that hand's gripPalmPoint (k_on_target 0.01 mm) or a pair member's effector
 // on its end (k_arm_chain_target_tolerance_mm) -- for every suit, every outgoing pair-carried slot
 // of the default loadout (plus the railgun in the arm slot), every incoming slot but the side-arm
-// carrier's (PLAN-weapon-readiness W3: on a side-arm draw no hand holds the outgoing gun and its
+// carrier's (on a side-arm draw no hand holds the outgoing gun and its
 // pair member only reaches toward it from t_out = 0), pitches -45..+45 and t over the whole
 // put-away. A gun returning past the right hip (`returnsBesideOwnFlank`) is held by its aft member
 // from t = 1/2 on, whose reach to the hand-over key beside the right hip is measured, not promised
-// (PLAN-utility-arm-layout D4; step 5): those frames are logged, not asserted. So is the one frame
-// where the hand-back reach falls short (PLAN-body-proportions, family (d)): the heavy, from slot 3
-// to slots 0 and 2, at t = 25/48, just after the hand-back key. Demoted (PLAN-compact-pods
-// §Demotion (a)): on a suit whose small pair is rooted on a raised or lowered stow floor, the small
-// pair's misses are logged, not asserted, until segment 4 re-searches the carriers.
+// (measured): those frames are logged, not asserted. So is the one frame
+// where the hand-back reach falls short: the heavy, from slot 3
+// to slots 0 and 2, at t = 25/48, just after the hand-back key.
+// On a suit whose small pair is rooted on a raised or lowered stow floor, the small
+// pair's misses are logged, not asserted.
 TEST(CarrierArmHandOverTest, EveryFrameOfAnUnequipTheOutgoingGunHasAHolder) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -1688,7 +1686,7 @@ TEST(CarrierArmHandOverTest, EveryFrameOfAnUnequipTheOutgoingGunHasAHolder) {
     EXPECT_GT(checked, 0);
 }
 
-// PLAN-weapon-readiness criterion 6, a switch from a pair-carried gun to the side-arm carrier on
+// A switch from a pair-carried gun to the side-arm carrier on
 // every suit (small and medium outgoing guns where the suit has them), at t_out in {0, 0.1, 0.25,
 // 0.5, 0.75, 1}: no human palm is on the outgoing gun's grip; the right palm is on the side arm's
 // grip once its draw is done (t_in = 1); the outgoing box is still on its way at t_out < 1 and
@@ -1802,9 +1800,9 @@ TEST(CarrierArmHandOverTest, ASideArmDrawLetsGoOfTheOutgoingGunAtOnceAndItsPairT
 }
 
 // An empty pair folds flat along its mounting edge: at every pitch and heading no point of any
-// member's segment axes lies above the pack's top or below its bottom. Demoted (PLAN-compact-pods
-// §Demotion (a)): the small pair, rooted on the stow floor since PLAN-compact-pods, may fold past
-// the pack's top; that is measured, not asserted, until segment 4 re-searches the carriers.
+// member's segment axes lies above the pack's top or below its bottom. The small pair, rooted on
+// the stow floor, may fold past
+// the pack's top; that is measured, not asserted.
 TEST(CarrierArmPosesTest, EmptyPairsFoldFlatWithinThePacksHeight) {
     for (suit::SuitType const suit : k_suits) {
         SlotWeapons weapons{};

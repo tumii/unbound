@@ -104,6 +104,7 @@ class GameServer {
     ///   `m_world.friendly_fire`/`flag_return_ns`, the round index and the live zone owners against
     ///   the NEW map's own zones.
     /// \pre Between ticks, same discipline as setConstraint.
+    /// \todo ISSUE 26-09-29-14 Pouch Doxygen, test gaps and ArmPouch placement
     void resetWorld(GameMap map, WorldState initial);
 
     /// \brief Adds an agent (e.g. on connect) with a server-assigned stable id, which is returned
@@ -195,12 +196,13 @@ class GameServer {
     ///   `agent_id`'s own live `DeployableKind::k_mine` deployables is zeroed (`hitpoints = 0`)
     ///   here -- the next tick's ordinary mine-chain explosion pass (world_step.cpp) detonates it
     ///   exactly like any other zeroed mine, so switching away from a mine loadout on respawn
-    ///   always clears the field of it (2026-09-07 developer finding, "to stop abuse"). The spawned
+    ///   always clears the field of it (so a mine cannot be kept across a loadout switch). The
+    ///   spawned
     ///   pouch then starts at `armCapacity(state.suit_type, state.arm.item)` minus
     ///   `livePlacedCountForArm(deployables, agent_id, state.arm.item, state.arm.weapon)` (floored
     ///   at 0), whatever `state.arm.items_ready` held: the owner's still-live mines (mine arm) or
     ///   marker turrets (marker arm) keep their pouch slots across a respawn or arm switch, as the
-    ///   refill cap does while alive (PLAN-arm-aim-aids). Before that trim, when `agent_id` has a
+    ///   Refill cap does while alive. Before that trim, when `agent_id` has a
     ///   pouch record (see `carriedPouchFor`), `state.arm.items_ready` and
     ///   `state.arm.refill_remaining_ns` are replaced by `carriedPouchFor(agent_id,
     ///   state.suit_type, state.arm.item)` and the trim then yields `min(carried, capacity -
@@ -212,7 +214,7 @@ class GameServer {
 
     /// \brief Replaces a living agent's inventory in place -- `weapons`, `current_slot`, every
     ///   `slot_cooldown_remaining` zeroed, and every `magazine_rounds`/`magazine_reload_remaining`
-    ///   re-stamped from the new weapons (PLAN-impaler, same rule as a fresh spawn), the spin
+    ///   re-stamped from the new weapons (same rule as a fresh spawn), the spin
     ///   (`slots.spin_ns`/`spin_rising`) reset to 0/false -- leaving
     ///   position, velocity, energy, armor and shield untouched. The tutorial's weapon grants.
     /// \pre Between ticks. `validateLoadout(Loadout{that agent's suit_type, weapons})` holds and
@@ -235,7 +237,7 @@ class GameServer {
     /// \pre Call between ticks, same discipline as setConstraint.
     [[nodiscard]] bool killAgent(std::uint64_t agent_id);
 
-    /// \brief Clears `agent_id`'s `vitals.hold_until_release` (PLAN-kill-cam's SPAWN NOW), so its
+    /// \brief Clears `agent_id`'s `vitals.hold_until_release` (SPAWN NOW), so its
     ///   spawn hold runs out on the following ticks: a body held at one tick becomes live on the
     ///   second following step (physics_world.hpp step's held-body rule).
     /// \detail Returns true when a flag was cleared; false (and nothing changes) for an unknown
@@ -323,6 +325,7 @@ class GameServer {
     ///   the app's "re-clamp to the plane through the ego's current position" reaches the sim.
     /// \pre Call between ticks only (the session thread's loop top) -- the constraint must never
     ///   change mid-step.
+    /// \todo ISSUE 26-09-26-14 no_slice listen host swap failure and SessionInfo
     void setConstraint(MovementConstraint const& constraint) {
         m_world.constraint = constraint;
         if (constraint.clamped()) m_world.slice = constraint.slice();
@@ -474,7 +477,7 @@ class GameServer {
     ///   Round-taxonomy kinds (k_round_start/k_round_end/k_match_end/k_up_next/k_elimination)
     ///   appear only in a round-based mode; k_flag_taken/k_flag_returned/k_flag_captured/
     ///   k_flag_dropped appear in ANY mode whose map has a flag stand, including roam, independent
-    ///   of roundBased() or the scoring kind (PLAN-ctf-hud, PLAN-event-feed-polish) -- a flag
+    ///   of roundBased() or the scoring kind -- a flag
     ///   stand present in tdm still announces (and so does a drop/throw in roam free play), even
     ///   though neither ever scores there. k_flag_dropped's subject is the agent the flag left (a
     ///   death, a forced drop, or a throw -- world/match_event.hpp's own doc), detail 0/1 dropped/
@@ -551,7 +554,8 @@ class GameServer {
     ///   into the NEW agent_id's entry here (and erasing the old one), never by changing this
     ///   map's key. Grows with each new agent id and is kept even after an agent leaves (until a
     ///   fold erases its row), so departed players keep their final numbers on a scoreboard (see
-    ///   ISSUES.md "m_stats is never pruned").
+    ///   ISSUE 26-09-21-13).
+    /// \todo ISSUE 26-09-23-02 Server/session doc and test nits
     std::unordered_map<std::uint64_t, PlayerStats> const& stats() const { return m_stats; }
 
     /// Serialized authoritative snapshot of the current state -- the snapshot channel's payload.
@@ -665,6 +669,7 @@ class GameServer {
     [[nodiscard]] std::vector<std::uint64_t> duelists() const;
     // Assigns the front entrants to teams 1..team_count and everyone behind
     // them to spectators. Warmup-only, so a promotion never lands mid-round.
+    // ISSUE 26-09-23-04 Round-based match can stall in intermission with a spectator queue head
     void promoteFromQueue();
     // Every duelist slot filled by an entrant that actually has a body.
     [[nodiscard]] bool duelistsPresent() const;

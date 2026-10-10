@@ -25,7 +25,7 @@
 #include "unbound/common/units.hpp"
 
 // stream_memory.hpp (the per-role message whitelist and StreamMemory) and recorder.hpp (Recorder's
-// clock, cadence, chains, keyframe groups and message filtering), PLAN-replay-recording.
+// clock, cadence, chains, keyframe groups and message filtering).
 namespace unbound::replay {
 namespace {
 

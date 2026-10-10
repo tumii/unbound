@@ -29,6 +29,7 @@ inline constexpr std::size_t k_max_chat_backlog = 16;
 inline constexpr std::uint64_t k_server_chat_agent_id = 0xFFFFFFFFFFFFFFFEULL;
 
 /// \brief What a client asks the server to say.
+/// \todo ISSUE 26-08-03-06 Chat rate limit and mute/backlog
 struct ChatMessage {
     ChatScope scope = ChatScope::k_all;
     std::string text;

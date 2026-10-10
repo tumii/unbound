@@ -233,10 +233,10 @@ TEST(GameHostTest, SingleTickFireClickInABatchProducesAShot) {
     EXPECT_GE(max_owned_projectiles, 1) << "the single-tick fire click never produced a shot";
 }
 
-// Regression for the respawn desync: respawnLocal injects a fresh spawn state at the FRONT of
-// the agents vector -- and stepWorld used to derive the world tick from that agent, so the
-// world clock jumped backwards and the joiner's monotonic snapshot guard rejected every later
-// snapshot forever.
+// Respawn desync guard: respawnLocal injects a fresh spawn state at the FRONT of the agents
+// vector, and stepWorld must not derive the world tick from that agent -- otherwise the world
+// clock jumps backwards and the joiner's monotonic snapshot guard rejects every later snapshot
+// forever.
 TEST(GameHostTest, HostRespawnKeepsTheWorldClockMonotonic) {
     GameMap const map = makeFlatMap();
     WorldState initial;
@@ -412,7 +412,7 @@ TEST(GameHostTest, BroadcastsRosterWithHostAndJoinerIdentity) {
 
 // Spawn markers mirror the roster: the host persists its own reservation
 // (respawnLocal) and the joiner's (its own k_spawn_request IS the
-// reservation announcement, PLAN-spawn-funnel), then broadcasts the set as
+// reservation announcement), then broadcasts the set as
 // k_spawn_markers keyed by agent id -- what draws everyone's spawn marker.
 TEST(GameHostTest, BroadcastsSpawnMarkersWithHostAndJoiner) {
     GameMap const map = makeFlatMap();
@@ -487,7 +487,7 @@ TEST(GameHostTest, BroadcastsStats) {
     EXPECT_TRUE(stats_seen) << "host never broadcast a k_stats datagram";
 }
 
-// PLAN-prenet-identity-and-blast: every scores() row carries the server's own name/presence --
+// Every scores() row carries the server's own name/presence --
 // the host ego with an identity, a bot (default suit name), and a joiner whose identity arrived,
 // then departed (timed out) and is still listed, grey (present == false), under its real name.
 TEST(GameHostTest, StatsCarryServerOwnedNamesAndPresenceForHostBotAndDepartedJoiner) {
@@ -544,7 +544,7 @@ TEST(GameHostTest, StatsCarryServerOwnedNamesAndPresenceForHostBotAndDepartedJoi
     EXPECT_TRUE(found_departed_joiner);
 }
 
-// PLAN-prenet-identity-and-blast: scores()'s own doc promises the name is truncated to
+// scores()'s own doc promises the name is truncated to
 // k_max_player_name_bytes, byte-wise -- exercised through a local identity, since a
 // k_player_info-sourced name is already sanitised to the limit before it ever reaches
 // GameServer::setAgentName.
@@ -570,7 +570,7 @@ TEST(GameHostTest, ScoresTruncatesAnOverLongLocalIdentityNameToTheWireLimit) {
     EXPECT_TRUE(found_host);
 }
 
-// PLAN-prenet-identity-and-blast fix round 1: scores()'s own doc now states the pre-tick gap
+// scores()'s own doc states the pre-tick gap
 // explicitly -- a pre-composed agent (the host's own ego here) has NO row until the first
 // tick() runs, even though GameServer::nameOf/isPresent are already meaningful for it from
 // construction (see GameServer's own pre-composed-world constructor doc).
@@ -597,7 +597,7 @@ TEST(GameHostTest, ScoresHasNoRowForAPreComposedAgentBeforeTheFirstTick) {
     EXPECT_TRUE(found_after) << "the row must appear once the first tick() has run";
 }
 
-// PLAN-scoreboard-reconnect-presence: the listen host's own ego keeps a present row through
+// The listen host's own ego keeps a present row through
 // spectating and a team change (scores()'s own doc).
 TEST(GameHostTest, EgoRowStaysPresentThroughSpectatingAndATeamChange) {
     GameMap const map = makeFlatMap();
@@ -748,7 +748,7 @@ TEST(GameHostTest, AnnouncesTheMapNameToJoiners) {
     EXPECT_EQ(*announced, "maps/testbed.fpsmap");
 }
 
-// PLAN-server-view-policy: the slice-view flag rides every k_session_info the host sends --
+// The slice-view flag rides every k_session_info the host sends --
 // at join, on the re-broadcast cadence and with a map change.
 namespace {
 
@@ -785,7 +785,7 @@ TEST(GameHostTest, AnnouncesSliceViewAllowedByDefault) {
     for (SessionInfoData const& info : infos) EXPECT_TRUE(info.slice_view_allowed);
 }
 
-// The plan's smoke: a no-slice host joined over the wire announces an unclamped session that
+// Smoke test: a no-slice host joined over the wire announces an unclamped session that
 // forbids the slice view, at join and on every cadence re-broadcast.
 TEST(GameHostTest, AnnouncesSliceViewForbiddenAtJoinAndOnCadence) {
     GameMap const map = makeFlatMap();
@@ -878,7 +878,7 @@ TEST(GameHostTest, MapChangeSessionInfoCarriesSliceViewForbidden) {
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-spawn-funnel: k_spawn_request IS the reservation announcement (no
+// k_spawn_request IS the reservation announcement (no
 // separate marker message any more) -- reserve_only re-picks without ever
 // touching the body, and only a SAME-SIDE reservation within the configured
 // distance relocates a later pick.
@@ -1016,7 +1016,7 @@ TEST(GameHostTest, SpawnPromotedStampsTheHoldTheFactoryGives) {
         << "spawnPromoted must rebuild the body through the same spawn factory, hold included";
 }
 
-// PLAN-spawn-funnel's designated smoke test: a joiner picks a team, a loadout, and sends a
+// Smoke test: a joiner picks a team, a loadout, and sends a
 // SpawnRequest with a facing direction; the resulting body carries the announced hold (stamped
 // here directly by the test's own spawn factory, mirroring what spawnHoldFromDelay/makeSpawnState
 // do in the real app) and is immune to the host's own gunfire until the hold reaches zero, at
@@ -1205,7 +1205,7 @@ TEST(GameHostTest, ConfirmsAJoinerHitToThePeer) {
     EXPECT_TRUE(hit_confirm_seen) << "the host never confirmed the joiner's hit to the peer";
 }
 
-// PLAN-add-midair: the joiner's k_hit_confirm carries the midair the host decided. The ego is the
+// The joiner's k_hit_confirm carries the midair the host decided. The ego is the
 // target (airborne or standing) and a round owned by the joiner (id 1, spawned far away by poll
 // alone) is already in flight toward it; every k_hit_confirm the peer receives is collected.
 std::vector<HitConfirmData> joinerConfirms(PlayerState target, ProjectileState round) {
@@ -1586,7 +1586,7 @@ TEST(GameHostTest, HoldsATeamPickMadeBeforeTheJoinersFirstSpawn) {
     EXPECT_EQ(joiner.team_id, 2) << "the held pick reached the first body";
 }
 
-// --- Loadout validation (PLAN-inventory-system, PLAN-loadout-screen) -------
+// --- Loadout validation -------
 // GameHost::SpawnFactory's own doc contract: "The loadout handed here has
 // already passed validateLoadout (or is sanitizeLoadout's repair of one that
 // didn't)."
@@ -1693,9 +1693,9 @@ TEST(GameHostTest, ValidCustomLoadoutSpawnsExactlyWhatWasRequested) {
     EXPECT_TRUE(checked) << "the joiner never got a body to check";
 }
 
-// --- Auto-join (F5) -------------------------------------------------------
+// --- Auto-join -------------------------------------------------------
 
-// F5's core promise, and this plan's designated smoke test (host on tdm with
+// Auto-join's core promise, and its smoke test (host on tdm with
 // one human on team 1; a second client connects, auto-joins, spawns, and the
 // host's own state shows it on team 2): an id-less joiner's k_auto_team is
 // resolved immediately -- reserved into `pending_team` before it even has an
@@ -1862,8 +1862,7 @@ TEST(GameHostTest, RequestLocalAutoTeamPicksTheEmptierTeamAndUpdatesLocalTeam) {
 
 // End-to-end team mode: the whole path from server config's rules through
 // team assignment, friendly-fire suppression, per-team kill scoring, and the
-// k_match_state broadcast -- exercised together for the first time (a real
-// team-having mode had never actually been run; see ISSUES.md/STATUS.md).
+// k_match_state broadcast -- exercised together.
 // Two "clients" pick opposing teams: the host's own local ego (the direct
 // GameServer path a listen host uses) and a real joiner over the wire (the
 // k_team_request path a remote client uses). Damage is injected the same
@@ -1927,7 +1926,7 @@ TEST(GameHostTest, TeamModeSuppressesFriendlyFireScoresPerTeamAndBroadcastsIt) {
 
     // The kill on team 2's `foe` must land in team 1's bucket only, and the
     // broadcast (k_match_state) must carry it plus the mode's own team_count
-    // -- not a client's local config guess (see ISSUES.md).
+    // -- not a client's local config guess.
     MatchStateData const state = host.matchState();
     EXPECT_EQ(state.mode, ModeKind::k_tdm);
     EXPECT_EQ(state.team_count, 2);
@@ -1935,7 +1934,7 @@ TEST(GameHostTest, TeamModeSuppressesFriendlyFireScoresPerTeamAndBroadcastsIt) {
     EXPECT_EQ(state.team_scores[2], 0);
 }
 
-// PLAN-ctf-overtime smoke: a tied CTF clock running out is announced on k_match_state as sudden
+// Smoke test: a tied CTF clock running out is announced on k_match_state as sudden
 // death (what a joining client reads), alongside one k_overtime event; /restart clears it.
 TEST(GameHostTest, MatchStateAnnouncesSuddenDeathAfterATiedCtfClock) {
     GameMap const map = makeFlatMap();
@@ -2297,7 +2296,7 @@ TEST(GameHostTest, SendsTheRecentChatRingToAJoiner) {
 // protocol and assert every per-client thing stays per client.
 
 // One test-side client: its endpoint, its own reliable sub-stream, and what it
-// has heard -- exactly the state the host now keeps per joiner.
+// has heard -- exactly the state the host keeps per joiner.
 struct TestClient {
     Channel* link = nullptr;
     std::uint64_t agent_id = k_unspawned_agent_id;
@@ -2363,9 +2362,8 @@ GameHost makeHost(GameMap const& map, WorldState initial, LoopbackLink& link) {
         [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
 }
 
-// THE regression for the reported bug: two clients from one machine used to
-// share a slot -- same agent id, each seeing about half the updates. Distinct
-// ids, and neither stream is starved by the other.
+// Two clients from one machine must not share a slot (same agent id, each seeing about half
+// the updates): distinct ids, and neither stream is starved by the other.
 TEST(GameHostTest, TwoClientsGetDistinctIdsAndNeitherStreamIsStarved) {
     GameMap const map = makeFlatMap();
     WorldState initial;
@@ -2660,7 +2658,7 @@ TEST(GameHostTest, RoutesChatPerClientAcrossThreePlayers) {
     EXPECT_TRUE(clientHeard(foe, "good luck"));
 }
 
-// Regression pin for the misdispatch class an untagged-transport bug used to
+// Regression pin for the misdispatch class an untagged transport can
 // cause: a foreign datagram that happened to land in the k_chat case decoded
 // with an empty text (the specific ack bytes read a zero-length string), and
 // nothing stopped it from becoming a visible line. GameServer::postChat's own
@@ -2854,8 +2852,8 @@ TEST(GameHostTest, RegistersEveryJoinerOnTheDuelLadder) {
     }
 }
 
-// THE regression for "duel: the SECOND player never gets a body"
-// (docs/ISSUES.md): two remote joiners, no pre-existing ego, walk the whole
+// THE regression for "duel: the SECOND player never gets a body":
+// two remote joiners, no pre-existing ego, walk the whole
 // funnel -- team pick, then spawn request -- into a fresh duel GameHost over a
 // real LoopbackLink. Both must be promoted into the ladder's two duelist
 // slots, both must actually get a body off their own last-requested spawn,
@@ -2897,7 +2895,7 @@ TEST(GameHostTest, BothDuelJoinersGetBodiesAndTheRoundGoesLive) {
 }
 
 // THE regression for "a killed duelist can enter a spawn/despawn loop that
-// draws round after round" (docs/ISSUES.md, playtest 2026-08-10): once B is
+// draws round after round": once B is
 // eliminated, the round must end EXACTLY once (a clean win for the survivor,
 // not a draw), and B's respawn -- fed back well away from the survivor, so
 // this isolates the ROUND MACHINERY from selectSpawn's separation search --
@@ -3006,11 +3004,10 @@ TEST(GameHostTest, DuelLoserRespawnsOnceAndTheRoundDoesNotLoop) {
     ASSERT_NE(loser_after, nullptr) << "the loser never got its body back";
 }
 
-// PLAN-spawn-funnel superseded selectSpawn's enemy-clearance search (ISSUES.md "Spawn separation
-// is mitigation, not a cure") with the spawn orb (PlayerState::vitals.spawn_hold_remaining_ns): an
-// enemy reservation no longer moves a pick at all, so the "requesting the survivor's exact spot
-// still lands clear" regression this file used to pin here no longer applies -- the orb is what
-// protects the fresh spawn instead. The round-machinery regression above
+// selectSpawn has no enemy-clearance search; the spawn orb
+// (PlayerState::vitals.spawn_hold_remaining_ns) protects a fresh spawn instead: an enemy
+// reservation does not move a pick at all, so there is no "requesting the survivor's exact spot
+// still lands clear" test here. The round-machinery regression above
 // (DuelLoserRespawnsOnceAndTheRound DoesNotLoop) still covers the spawn/despawn loop itself.
 
 // "Die and re-pick" over the wire: a joiner's k_suicide_request kills ITS body
@@ -3058,7 +3055,7 @@ TEST(GameHostTest, AJoinersSuicideKillsOnlyItsOwnBodyAndCountsADeath) {
     EXPECT_TRUE(has_body(my_id));
 }
 
-// PLAN-arm-weapon's designated smoke test: a joiner holds throw_held (F) for
+// Smoke test: a joiner holds throw_held (F) for
 // 1s and releases -- the host's next k_game_events batch must carry a k_grenade
 // FireEvent owned by the joiner, and a grenade owned by the joiner must
 // appear in the host's authoritative world.
@@ -3155,7 +3152,7 @@ TEST(GameHostTest, HostSuicideKillsItsEgoThroughTheSameServerPath) {
     }
 }
 
-// PLAN-out-of-bounds-grid smoke test: a map-authored play_bounds confines a real joiner's
+// Smoke test: a map-authored play_bounds confines a real joiner's
 // authoritative position through the whole host/tick/stepWorld path (not just the direct step()
 // call physics_world_test.cc exercises), holding it inside the rectangle while the map's own
 // (much larger) extent stays far out of reach.
@@ -3199,7 +3196,7 @@ TEST(GameHostTest, PlayBoundsConfinesTheJoinerThroughTheWholeHostPath) {
         << "the joiner never got close to the play_bounds wall -- this test proves nothing";
 }
 
-// PLAN-out-of-bounds-grid smoke test, other half: a round already in flight ignores an authored
+// Smoke test, other half: a round already in flight ignores an authored
 // play_bounds entirely -- through the same whole host/tick/stepProjectile path -- crossing straight
 // through the inset rectangle that stops a suit dead.
 TEST(GameHostTest, PlayBoundsNeverStopsAnInFlightProjectile) {
@@ -3234,7 +3231,7 @@ TEST(GameHostTest, PlayBoundsNeverStopsAnInFlightProjectile) {
         << "the seeded round never crossed the play_bounds wall -- this test proves nothing";
 }
 
-// -- PLAN-slice-wars: the designated smoke test -----------------------------
+// -- The designated smoke test -----------------------------
 // A minimal 3-slice slice-wars-legal map, built on flatFloor() (9x9 cells, 2000mm apart, so x/y
 // each span [-8000, 8000] mm): zones[0]/[1]/[2] are 2500mm-radius circles centered at
 // y = -6000/0/6000 mm (x = 0) -- team 1's end, the front, team 2's end -- team 1's flag stand sits
@@ -3403,7 +3400,7 @@ TEST(GameHostTest,
     EXPECT_EQ(client_a.match_state->zone_owners, (std::vector<std::uint8_t>{255, 255, 0}));
 }
 
-// PLAN-client-actions M4: every k_game_events batch carries the host's map generation, and a
+// Every k_game_events batch carries the host's map generation, and a
 // map change raises it, so a client can drop a batch produced before the change.
 TEST(GameHostTest, GameEventBatchesAfterAMapChangeCarryAHigherGeneration) {
     GameMap const map = makeFlatMap();
@@ -3454,7 +3451,7 @@ TEST(GameHostTest, GameEventBatchesAfterAMapChangeCarryAHigherGeneration) {
     EXPECT_GT(*std::min_element(after.begin(), after.end()), old_max);
 }
 
-// --- PLAN-kill-cam: held-until-release re-spawns and k_spawn_release
+// --- held-until-release re-spawns and k_spawn_release
 // ------------------------------
 
 constexpr std::int64_t k_factory_hold_ns = 30'000'000;  // three ticks

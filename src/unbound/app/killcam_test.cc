@@ -12,7 +12,7 @@
 #include "src/unbound/world/match_event.hpp"
 #include "unbound/common/units.hpp"
 
-// killcam.hpp (PLAN-kill-cam): the input classification, the texts and the SPAWN NOW
+// killcam.hpp: the input classification, the texts and the SPAWN NOW
 // button's place. Scancodes are opaque ints here, as the header takes them.
 namespace unbound::app {
 namespace {
@@ -196,7 +196,7 @@ TEST(ClassifyKillCamInputTest, WithoutAHeldBodyScreenKeysAndOtherKeysBothSkip) {
     EXPECT_EQ(classify(keyDown(k_letter)), KillCamInput::k_skip);
 }
 
-// --- the skip gate (PLAN-respawn-flow) -----------------------------------------------------------
+// --- the skip gate -----------------------------------------------------------
 
 KillCamInput classifyGated(KillCamInputEvent const& e, bool body_held, bool ready = false,
                            bool over_hud = false, bool over_button = false) {
@@ -417,7 +417,7 @@ TEST(SpawnButtonKeyHintTest, NamesEnterOnTheSpawnScreenAndAnyKeyElsewhere) {
     EXPECT_EQ(spawnButtonKeyHint(false), "[any key]");
 }
 
-// --- PLAN-spawn-loop-and-death-camera: K (respawn) and M (map) --------------------------------
+// --- K (respawn) and M (map) ---------------------------------------------------------------
 
 constexpr int k_key_k = 14;
 constexpr int k_key_m = 16;

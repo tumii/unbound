@@ -24,28 +24,28 @@ You change nothing and you write no files; your report is your output.
 
 - Your task gives the date of the previous run, if there was one.
   Everything dated after it is new; everything older is what may be overdue.
-- Read these in full, they are the point of the exercise: `docs/ISSUES.md`, `docs/PLAYTEST.md`, the list of files in `docs/backlog/` and `docs/plans/` with each one's `Status:` line and its first section.
+- Read these in full, they are the point of the exercise: the files in `docs/issues/` (by filename; open those that matter), `docs/PLAYTEST.md`, the list of files in `docs/backlog/` and `docs/plans/` with each one's `Status:` line and its first section.
 - Read `docs/STATUS.md` by its headings, and open a section when an issue or a plan points at it.
 - `git log --since=<previous run> --format='%h %ad %s' --date=short` on `main` tells you what landed; the commit subjects name plans and decisions.
-- `csvs/` is the game-design source of truth; read a file's rows when you need to know whether a number or a behaviour is backed by the design.
+- `guidance/` is the game-design source of truth (CSVs) plus `deviation-*.md` for accepted deviations; read rows when you need to know whether a number or a behaviour is backed by the design.
 
 # The three questions
 
-1. **What is overdue?** Playtest steps in `PLAYTEST.md` older than two weeks that nobody has struck.
-  Entries in `ISSUES.md` marked as deferred, "developer to judge", "decision", or "playtest-confirm" that carry a date and no follow-up.
+1. **What is overdue?** Playtest steps in `PLAYTEST.md` that `git log -S'<step id>'` shows are older than two weeks and nobody has confirmed.
+  Issue files titled `Decide: ...` or awaiting a playtest, filed (the `YY-MM-DD` in the name) two weeks back or more with no follow-up; issues no code links to (`python3 scripts/check_docs_refs.py --orphans`).
   Plans in `docs/plans/` that are `in-progress` with no commit in a week, or `ready` for more than a month.
-  Claims in `STATUS.md` marked unverified.
+  Claims in `STATUS.md` marked unverified; `STATUS.md` over its 45 KB cap.
   Backlog drafts that have waited longest.
-2. **What was decided without a decision?** Numbers or behaviours that a plan or the code fixed and no CSV row, no developer decision in the docs and no plan design section backs.
+2. **What was decided without a decision?** Numbers or behaviours that a plan or the code fixed and no CSV row, no `guidance/deviation-*.md`, no developer decision in the docs and no plan design section backs.
   Things one plan deferred that a later plan built on as if settled.
   Places where two docs disagree and the code follows one of them.
-3. **What wants to become one backlog item?** Three or more entries in `ISSUES.md` or `PLAYTEST.md` that share a subsystem or a theme (the HUD, the minimap, weapon models, jet feel, a map) and that no plan or backlog draft already covers.
-  For each cluster, draft the backlog item: a title in the repo's naming (`<verb>-<subject>`), the entries it would absorb quoted by their bold heading text, and the one decision the developer has to take before a planner can start.
+3. **What wants to become one backlog item?** Three or more issue files or `PLAYTEST.md` steps that share a subsystem or a theme (the HUD, the minimap, weapon models, jet feel, a map) and that no plan or backlog draft already covers.
+  For each cluster, draft the backlog item: a title in the repo's naming (`<verb>-<subject>`), the entries it would absorb, cited by issue ID or step ID, and the one decision the developer has to take before a planner can start.
 
 # How to report
 
 At most five items per question, the most costly to leave alone first.
-Every item cites its source (`docs/ISSUES.md` heading text, `PLAYTEST.md` step number, plan path, commit hash) so the orchestrator can act on it without a second search.
+Every item cites its source (issue ID `<YY-MM-DD>-<NN>`, `PLAYTEST.md` step ID, plan path, commit hash) so the orchestrator can act on it without a second search.
 Draft backlog text is ready to paste; `docs/backlog/` is human-owned and neither you nor the orchestrator writes there, so make it easy for the developer to.
 No code, no fixes, no restatement of what the docs already say well.
 If a question has nothing worth reporting, say so in one line.

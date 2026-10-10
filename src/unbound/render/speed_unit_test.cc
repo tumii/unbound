@@ -5,8 +5,8 @@
 #include <optional>
 #include <string_view>
 
-// SpeedUnit's own contract (PLAN-hud-polish): the token <-> enum round trip, the display
-// caption, and the pure km/h-derived conversion. No ImGui/SDL involved -- a dependency-free leaf.
+// SpeedUnit's own contract: the token <-> enum round trip, the display caption, and the pure
+// km/h-derived conversion. No ImGui/SDL involved -- a dependency-free leaf.
 namespace unbound::render {
 namespace {
 
@@ -25,7 +25,7 @@ TEST(SpeedUnitTokenTest, TokenWordsAreTheDocumentedStrings) {
 }
 
 // Case-sensitive, and the empty string and the CAPTION (not the token) both fail to parse as a
-// token -- the plan's own test-contract examples.
+// token.
 TEST(SpeedUnitTokenTest, UnknownOrMiscasedTokensYieldNullopt) {
     EXPECT_EQ(speedUnitFromToken("KMH"), std::nullopt);
     EXPECT_EQ(speedUnitFromToken(""), std::nullopt);

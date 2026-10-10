@@ -125,7 +125,7 @@ TEST(FlagAnnouncementForTest, CapturedOwnEnemyNeutralAndSpectatorTexts) {
 
 // -- name segment agent id ---------------------------------------------------------------------
 
-// PLAN-scoreboard-event-log: the acting player's name is its OWN segment, carrying
+// the acting player's name is its OWN segment, carrying
 // event.subject_agent -- what lets the HUD draw it in that player's own roster colour instead of
 // the line's tone colour. True for all three flag kinds, regardless of viewer relation.
 TEST(FlagAnnouncementForTest, NameSegmentCarriesTheEventsSubjectAgentId) {

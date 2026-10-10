@@ -448,7 +448,7 @@ DomainParseResult parseGameConfigDomain(ConfigSection section, std::string const
                                         GameConfig const& base) {
     DomainParseResult result;
     result.config = base;
-    // A key resolved through canonicalLoadoutKey (PLAN-loadout-free-slots fix round 1) is
+    // A key resolved through canonicalLoadoutKey is
     // applied only AFTER every exact-key line in the file has landed (below), and only for a
     // canonical key no exact-key line already set -- so the new key wins regardless of which
     // line comes first. Held as (canonical key, value, original key -- for the warning text) in
@@ -865,7 +865,7 @@ GameConfig loadGameConfigFromDomains(std::string const& dir, std::vector<std::st
     // uid and persist it, so identity is stable from the very next join
     // onward instead of silently regenerating (and losing stats) every
     // launch. The shipped default.player.cfg carries NO uid (minted at
-    // first-launch setup instead, see ISSUES.md), so an ordinary unnamed
+    // first-launch setup instead, see ISSUE 26-08-04-05), so an ordinary unnamed
     // launch mints one into default.player.cfg right here via the plain
     // empty-uid check below -- but that means, from the SECOND such launch
     // onward, default.player.cfg has its own real uid on disk. Without the

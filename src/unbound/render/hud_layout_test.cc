@@ -209,7 +209,7 @@ TEST(ParseHudElementTest, RangeOnAnotherTypeErrorsAsUnknownKeyNamingIt) {
 }
 
 // name=/group= are optional on every type, including the three that carry no size= token --
-// exercised here on a line, a text and a fps, per the plan's test contract.
+// exercised here on a line, a text and a fps.
 TEST(ParseHudElementTest, NameAndGroupParseOnTypesWithNoSizeToken) {
     HudElement const line_elem = parseOk(
         "type=line name=cross group=hud anchor=center offset=0,0 from=-1,0 to=1,0 thickness=1");
@@ -311,7 +311,7 @@ TEST(ParseHudElementTest, ErrorCarriesTheGivenLineIndex) {
     EXPECT_EQ(err.line_index, 7u);
 }
 
-// -- crosshair-specific parseHudElement rules (PLAN-hud-crosshair-file) -----------
+// -- crosshair-specific parseHudElement rules -----------
 
 TEST(ParseHudElementTest, CrosshairElementWithEveryGenericTokenParses) {
     HudElement const e = parseOk(
@@ -353,7 +353,7 @@ TEST(ParseHudElementTest, SizeOnCrosshairErrorsAsUnknownKey) {
     EXPECT_NE(err.message.find("size"), std::string::npos) << err.message;
 }
 
-// -- score/compass/announce (PLAN-ctf-hud) -----------------------------------
+// -- score/compass/announce -----------------------------------
 
 TEST(ParseHudElementTest, ScoreWithoutSizeErrorsNamingSize) {
     HudParseError const err = parseErr("type=score anchor=top offset=0,8");
@@ -370,7 +370,7 @@ TEST(ParseHudElementTest, AnnounceWithSizeErrorsAsUnknownKey) {
     EXPECT_EQ(err.message, "unknown key: size");
 }
 
-// -- team_border (PLAN-ctf-hud) -----------------------------------------------
+// -- team_border -----------------------------------------------
 
 TEST(ParseHudElementTest, TeamBorderParsesOnPanelMinimapScoreAndCompass) {
     for (char const* line : {
@@ -478,8 +478,8 @@ TEST(SerializeHudElementTest, OmitsColourTokensAtDefaultIncludesWhenSet) {
 }
 
 // Round-trip identity (parseHudElement(serializeHudElement(e)) == e) with name= and group= set on
-// every type -- typeLines() above already grows RoundTripIdentityForEveryType with panel; this
-// grows it with the two new optional tokens.
+// every type -- the same identity as RoundTripIdentityForEveryType above, extended with the two
+// optional tokens.
 TEST(SerializeHudElementTest, RoundTripIdentityForEveryTypeWithNameAndGroupSet) {
     for (TypeLine const& tl : typeLines()) {
         std::string const line_with_name_group = std::string(tl.line) + " name=elname group=elgrp";
@@ -494,8 +494,8 @@ TEST(SerializeHudElementTest, RoundTripIdentityForEveryTypeWithNameAndGroupSet) 
 }
 
 // A crosshair element with every generic token set (enabled=0, a pivot equal to its anchor, a
-// name, a group and its own file=) round-trips identically -- the plan's test contract asks this
-// specifically for `crosshair`, beyond the generic loop above.
+// name, a group and its own file=) round-trips identically -- asserted specifically for
+// `crosshair`, beyond the generic loop above.
 TEST(SerializeHudElementTest, CrosshairRoundTripsWithEveryGenericTokenSet) {
     HudElement const original = parseOk(
         "type=crosshair name=xh group=default enabled=0 anchor=center pivot=center offset=3,-5 "
@@ -504,14 +504,14 @@ TEST(SerializeHudElementTest, CrosshairRoundTripsWithEveryGenericTokenSet) {
     EXPECT_TRUE(sameElement(original, round));
 }
 
-// A panel with bg/border/color explicitly set to non-default values: the plan's test contract asks
-// that such a line "round-trips to the same text" -- the actual invariant serializeHudElement's own
+// A panel with bg/border/color explicitly set to non-default values must round-trip to the same
+// text -- the actual invariant serializeHudElement's own
 // \detail promises is round-trip IDENTITY (parseHudElement(serializeHudElement(e)) == e), and
 // separately that a non-default colour/bg token is never omitted
 // (OmitsColourTokensAtDefaultIncludes WhenSet above already pins the omission side for a plain
-// default-white colour, which is why this uses a non-white colour rather than the plan's literal
-// `#FFFFFF` -- that value equals HudColor's own default and so is the one case
-// serializeHudElement's documented omission rule would drop).
+// default-white colour, which is why this uses a non-white colour rather than the literal `#FFFFFF`
+// -- that value equals HudColor's own default and so is the one case serializeHudElement's
+// documented omission rule would drop).
 TEST(SerializeHudElementTest, PanelWithBgBorderColourRoundTripsIdenticallyAndKeepsTheTokens) {
     HudElement const original = parseOk(
         "type=panel anchor=top-left offset=0,0 size=100,50 bg=#00000070 border=2 color=#3399FF");
@@ -536,7 +536,7 @@ TEST(SerializeHudElementTest, NameGroupEnabledPivotSerializeInDocumentedOrder) {
         "type=fps name=hud1 group=g1 enabled=0 anchor=bottom-right pivot=top-left offset=0,0");
 }
 
-// -- keymap's set= token (PLAN-tutorial-map) ---------------------------------
+// -- keymap's set= token ---------------------------------
 
 TEST(ParseHudElementTest, KeymapDefaultsToFreeSet) {
     HudElement const e = parseOk("type=keymap anchor=top-left offset=0,0 size=160,80");
@@ -769,7 +769,7 @@ TEST(DefaultHudLinesTest, ContainsExactlyOneOfEachSingletonElementIncludingTheCr
         }
     }
     EXPECT_EQ(weapons, 1);
-    EXPECT_EQ(panel, 2);  // status_box + weapons_box (PLAN-hud-polish's weapons backdrop)
+    EXPECT_EQ(panel, 2);  // status_box + weapons_box (the weapons backdrop)
     EXPECT_EQ(bar, 4);
     EXPECT_EQ(chat, 1);
     EXPECT_EQ(fps, 1);
@@ -777,7 +777,7 @@ TEST(DefaultHudLinesTest, ContainsExactlyOneOfEachSingletonElementIncludingTheCr
     EXPECT_EQ(crosshair, 1);
 }
 
-// PLAN-ctf-hud adds three lines (score, compass, announce) after the keymap.
+// Three lines (score, compass, announce) follow the keymap.
 TEST(DefaultHudLinesTest, ExactlyEighteenNonEmptyLinesTheRestEmpty) {
     std::array<std::string, 64> const lines = defaultHudLines();
     for (std::size_t i = 0; i < 18; ++i) {
@@ -789,7 +789,7 @@ TEST(DefaultHudLinesTest, ExactlyEighteenNonEmptyLinesTheRestEmpty) {
 }
 
 // Element 7 (index 6) is the speed bar, moved to the right-centre above the weapons box
-// (PLAN-improve-first-half-of-tutorial's Design section names it "line 7" explicitly).
+// (section names it "line 7" explicitly).
 TEST(DefaultHudLinesTest, ElementSevenIsTheSpeedBarAnchoredRight) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
     ASSERT_GT(layout.elements.size(), 6u);
@@ -800,11 +800,9 @@ TEST(DefaultHudLinesTest, ElementSevenIsTheSpeedBarAnchoredRight) {
 
 // Element 13 (index 12) is the minimap, top-left; element 12 (index 11) is debug_vectors, below
 // the top-right ping/fps cluster at offset=-16,60 (both spelled out in defaultHudLines' own
-// \brief) -- PLAN-hud-polish's corner re-lay. Element 14 (index 13) is the `keys` keymap
-// (PLAN-improve-first-half-of-tutorial), bottom-right with `set=auto`. Element 11 (index 10) is
-// the one `crosshair` element (PLAN-hud-crosshair-file), replacing the four former center lines.
-// PLAN-ctf-hud appends score/compass/announce after `keys` without disturbing any of these
-// indices.
+// \brief). Element 14 (index 13) is the `keys` keymap, bottom-right with `set=auto`. Element 11
+// (index 10) is the one `crosshair` element, the only crosshair line. Score/compass/announce follow
+// `keys`, after all of these indices.
 TEST(DefaultHudLinesTest, Element13IsMinimapTopLeftAndElement12IsDebugVectorsAtOffset60) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
     ASSERT_EQ(layout.elements.size(), 18u);
@@ -838,7 +836,7 @@ TEST(DefaultHudLinesTest, EveryElementCarriesANonEmptyName) {
 }
 
 // The status group is exactly the panel plus the three health/shield/energy bars; the speed bar
-// (also type=bar) carries no group at all, per the plan's default layout.
+// (also type=bar) carries no group at all.
 TEST(DefaultHudLinesTest, PanelAndTheThreeStatusBarsShareTheStatusGroupSpeedBarDoesNot) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
     int status_group_members = 0;
@@ -859,9 +857,9 @@ TEST(DefaultHudLinesTest, PanelAndTheThreeStatusBarsShareTheStatusGroupSpeedBarD
     EXPECT_EQ(status_group_members, 4);  // panel + shield + health + energy
 }
 
-// The four former center crosshair lines now live in configs/default.crosshair.cfg
-// (defaultCrosshairLines()), not in the HUD layout itself; defaultHudLines() carries exactly one
-// `crosshair` element pointing at that file.
+// The center crosshair lines live in configs/default.crosshair.cfg (defaultCrosshairLines()), not
+// in the HUD layout itself; defaultHudLines() carries exactly one `crosshair` element pointing at
+// that file.
 TEST(DefaultHudLinesTest, ExactlyOneCrosshairElementReferencingTheDefaultFile) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
     int crosshair_elements = 0;
@@ -957,8 +955,7 @@ TEST(DefaultHudLinesTest, PanelRectContainsAllThreeStatusBarRects) {
 }
 
 // Smoke: every default element resolves to a finite rect at two different viewports -- the
-// fallback shape the plan's test contract asks for when there is no headless-ImGui harness to
-// drive drawHudLayout end to end.
+// fallback shape when there is no headless-ImGui harness to drive drawHudLayout end to end.
 TEST(DefaultHudLinesTest, EveryElementResolvesToAFiniteRectAtTwoViewports) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
     ASSERT_FALSE(layout.elements.empty());
@@ -976,11 +973,9 @@ TEST(DefaultHudLinesTest, EveryElementResolvesToAFiniteRectAtTwoViewports) {
     }
 }
 
-// PLAN-event-feed-polish: at 1920x1080 the eventlog rect sits directly under the score bar's own
-// bottom edge and ends above the speed bar's own top -- disjoint from both, per the plan's own
-// acceptance criterion. The exact pixel offsets are a retunable placement choice, not part of the
-// contract (the plan's own test contract: "Do not test: the pixel numbers beyond disjointness"),
-// so only the relations are pinned here.
+// At 1920x1080 the eventlog rect sits directly under the score bar's own bottom edge and ends above
+// the speed bar's own top -- disjoint from both. The exact pixel offsets are a retunable placement
+// choice, not part of the contract, so only the relations are pinned here.
 TEST(DefaultHudLinesTest, EventlogSitsUnderTheScoreBarAndAboveTheSpeedBarAt1920x1080) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
     HudElement const* score = nullptr;
@@ -1007,8 +1002,8 @@ TEST(DefaultHudLinesTest, EventlogSitsUnderTheScoreBarAndAboveTheSpeedBarAt1920x
 
 // The score-bar clearance holds at 1280x720 too: both the score bar and the eventlog are anchored
 // from the top with fixed pixel offsets, so their relative order cannot change with viewport size
-// (unlike the speed-bar clearance above, which the plan's own draft explicitly accepts losing at
-// smaller resolutions -- "at 720p the speed bar top is 288, so they overlap by default").
+// (unlike the speed-bar clearance above, which is accepted as lost at smaller resolutions -- at
+// 720p the speed bar top is 288, so they overlap by default).
 TEST(DefaultHudLinesTest, EventlogClearsTheScoreBarAt1280x720TooWhileTheSpeedBarMayOverlap) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
     HudElement const* score = nullptr;
@@ -1027,7 +1022,7 @@ TEST(DefaultHudLinesTest, EventlogClearsTheScoreBarAt1280x720TooWhileTheSpeedBar
         << "eventlog's top must clear the score bar's own bottom edge, even at 1280x720";
 }
 
-// -- isCrosshairSelector (PLAN-hud-crosshair-file) ---------------------------------
+// -- isCrosshairSelector ---------------------------------
 
 TEST(IsCrosshairSelectorTest, TrueForDefaultAndValidKindFamilyWeaponSelectors) {
     for (char const* s : {"default", "kind:bullet_light", "kind:rail_slug", "family:disc_launcher",
@@ -1226,9 +1221,8 @@ TEST(DefaultCrosshairLinesTest, HasAtLeastOneLineForEachDocumentedGroupAndParses
     }
 }
 
-// PLAN-rail-idle-and-crosshair test contract: "parse defaultCrosshairLines() -> a CrosshairSet
-// whose railgun candidates are exactly two circles; a non-railgun weapon still resolves to its
-// old group."
+// Parsing defaultCrosshairLines() yields a CrosshairSet whose railgun candidates are exactly two
+// circles; a non-railgun weapon still resolves to its group.
 TEST(DefaultCrosshairLinesTest,
      RailgunResolvesToExactlyTwoCirclesAndOtherWeaponsKeepTheirOwnGroup) {
     std::vector<std::string> const lines = defaultCrosshairLines();
@@ -1248,12 +1242,12 @@ TEST(DefaultCrosshairLinesTest,
         EXPECT_EQ(e->type, HudElementType::k_circle);
     }
 
-    // Weapons the plan left untouched still resolve to the group they always did.
+    // Other weapons still resolve to their group.
     EXPECT_EQ(resolveCrosshairGroup(set, weapon::WeaponType::k_pistol), "default");
     EXPECT_EQ(resolveCrosshairGroup(set, weapon::WeaponType::k_disc_launcher_m), "kind:disc");
 }
 
-// -- default crosshair groups (PLAN-ego-view-polish) -----------------------------
+// -- default crosshair groups -----------------------------
 
 CrosshairSet defaultCrosshairSet() {
     std::string text;
@@ -1412,7 +1406,7 @@ TEST(DefaultCrosshairLinesTest, EveryLadderTickIsHorizontalAndLiesOnItsShaft) {
     }
 }
 
-// -- PLAN-spectator-hud: player_list / timeline / transport / speed_dial ---------------
+// -- Spectator HUD: player_list / timeline / transport / speed_dial ---------------
 
 TEST(SpectatorHudGrammarTest, EachNewTypeWithoutSizeIsMissingSize) {
     for (char const* line :
@@ -1520,7 +1514,7 @@ TEST(SpectatorHudGrammarTest, NewTypesRoundTripWithAndWithoutNameBgBorderTeamBor
     }
 }
 
-// -- followAnnouncementCentreY (PLAN-respawn-flow) -------------------------------------------
+// -- followAnnouncementCentreY -------------------------------------------
 
 HudElement scoreElement(bool enabled, float offset_y, float height) {
     HudElement e;

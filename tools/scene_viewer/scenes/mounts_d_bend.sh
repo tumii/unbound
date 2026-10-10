@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# PLAN-compact-pods: the chest-borne orbs and their mounts in the bent look-pitch poses. Every suit in
-# mesh mode from the side, 3 m away, at 1280x720: view pitch -89 and +89, each jetting down and
-# back (held 800 ms from 0, shot at 300). Output: <out>/<suit>_<pitch>_<case>/.
+# The chest-borne orbs and their mounts in the bent look-pitch poses. Every suit in mesh mode from
+# the side, 3 m away, at 1280x720: view pitch -89 and +89, each jetting down and back (held 800 ms
+# from 0, shot at 300). Output: <out>/<suit>_<pitch>_<case>/.
 # Correct: the orbs ride the bent torso with their pans, struts and forks; no flame passes through
 # a pan, strut, fork, socket or the pack. Wrong: a flame entering armour or a mount.
 # Extra arguments after the output directory go to the scene viewer. Run

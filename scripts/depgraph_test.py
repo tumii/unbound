@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 """Unit tests for scripts/depgraph.py's pure graph core.
 
-Not a bazel target (an sh_test can't run bazel-inside-bazel, per the
-housekeep-architecture plan): run by hand, `python3 scripts/depgraph_test.py`,
-by the coder after any change to depgraph.py and by the reviewer before
-approving one.
+Not a bazel target (an sh_test can't run bazel-inside-bazel): run by hand,
+`python3 scripts/depgraph_test.py`, after any change to depgraph.py.
 """
 
+# ISSUE 26-09-25-01 Run scripts/*_test.py under bazel test
 import unittest
 from pathlib import Path
 import sys

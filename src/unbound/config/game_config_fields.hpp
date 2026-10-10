@@ -60,7 +60,7 @@ struct FieldDescriptor {
     // click away from being edited into a collision.
     bool hidden = false;
     // True for a field both EDITORS show only while their "advanced options" tick is on
-    // (fine-tuning and bookkeeping; developer 2026-10-01). Exactly these 25 keys, no others:
+    // (fine-tuning and bookkeeping). Exactly these 25 keys, no others:
     // tutorial_completed, spectator_fly_speed_mps, spectator_fly_boost,
     // spectator_flyto_max_speed_mps, spectator_flyto_accel_mps2, spectator_flyto_turn_dps,
     // glow_percent, third_1_distance_m, third_1_height_m, third_1_side_m, third_2_distance_m,
@@ -75,18 +75,18 @@ struct FieldDescriptor {
 /// \brief One row per `GameConfig` field, in the order the config file groups them.
 std::vector<FieldDescriptor> const& fieldDescriptors();
 
-/// \brief The canonical (post-PLAN-loadout-free-slots) key `key` is a read-only alias of, or an
+/// \brief The canonical key `key` is a read-only alias of, or an
 ///   empty `string_view` if `key` names no known alias (every ordinary key, `fieldDescriptors()`'
 ///   own keys included, is not an alias of itself and answers empty here).
-/// \detail PLAN-loadout-free-slots fix round 1: `loadout_N_sidearm`/`_small`/`_medium`/`_large`
+/// \detail `loadout_N_sidearm`/`_small`/`_medium`/`_large`
 ///   (N in 1-9) alias `loadout_N_weapon_1`/`_2`/`_3`/`_4` respectively -- the SAME `GameConfig`
 ///   member, since the four numbered positions are identical by construction and only the key
-///   spelling changed. Read-only: `fieldDescriptors()` never lists an old key, so
+///   spelling differs. Read-only: `fieldDescriptors()` never lists an old key, so
 ///   `serializeGameConfigDomain`/`serializeGameConfig`/`configSchemaJson` never write or show
 ///   one -- a save always writes the new key. `parseGameConfigDomain` (game_config.cpp) is the
 ///   only reader: an old key it does not otherwise recognize resolves through this function to
-///   the new key's own `FieldDescriptor`, so an existing personal `.loadouts.cfg` predating this
-///   plan keeps its own picks on load instead of falling back to the class default with an
+///   the new key's own `FieldDescriptor`, so an existing personal `.loadouts.cfg` written with the
+///   legacy keys keeps its own picks on load instead of falling back to the class default with an
 ///   "unknown key" warning. When a file names BOTH the old and the new key for the same
 ///   position, the new key's value wins regardless of which line comes first (see
 ///   `parseGameConfigDomain`'s own doc for how).

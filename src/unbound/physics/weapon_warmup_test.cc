@@ -1,4 +1,4 @@
-// PLAN-weapon-warmup: the chaingun spin-up (AgentSlots::spin_ns/spin_rising, FireGateInputs::
+// The chaingun spin-up (AgentSlots::spin_ns/spin_rising, FireGateInputs::
 // spun_up) and the wrist-laser warm-up (physics/wrist_laser.hpp, AgentLook::laser_warmup_ns), from
 // the pure helpers up to step(). Every expectation is a relation to weaponSpinup(w),
 // k_laser_warmup_ns, slotSwitchDuration and k_physics_tick_ns, never a tuning literal.

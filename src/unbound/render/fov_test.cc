@@ -5,9 +5,8 @@
 #include <cmath>
 #include <numbers>
 
-// PLAN-add-fov's test contract for render/fov.hpp: range normalisation,
-// command application, the render-side transition, and the horizontal ->
-// vertical conversion. Pure math, no fixtures needed.
+// Test contract for render/fov.hpp: range normalisation, command application, the render-side
+// transition, and the horizontal -> vertical conversion. Pure math, no fixtures needed.
 namespace unbound::render {
 namespace {
 

@@ -58,7 +58,7 @@ constexpr std::size_t k_max_request_bytes = 128 * 1024;  // config text is tiny;
 
 /// \brief One "<key>: <message>" line per HUD grammar error of `config`'s player layout
 ///   (`hud_element_1..64`) and spectator layout (`spectator_element_1..64`), each set parsed with
-///   render::parseHudLayout (PLAN-spectator-hud); "" when both parse cleanly.
+///   render::parseHudLayout; "" when both parse cleanly.
 std::string hudLayoutReport(GameConfig const& config) {
     std::string report;
     for (std::string_view const prefix :
@@ -92,6 +92,7 @@ std::string hudLayoutReport(GameConfig const& config) {
 // tab by section; everything else, including keys the schema doesn't know
 // yet, falls into settings), so config growth never loses fields. Bindings
 // capture real key/mouse presses (KeyboardEvent.code -> SDL scancode name).
+// ISSUE 26-09-07-15 Config panel page: boolean fields, 404s, advanced selector
 char const* k_page = R"HTML(<!doctype html>
 <html><head><meta charset="utf-8"><title>unbound</title>
 <style>
@@ -293,7 +294,7 @@ function makeRow(parent, field, key, value) {
   parent.append(row);
 }
 
-// -- HUD tab (PLAN-hud-layout): one text row per hud_element_N line, a colour input + alpha
+// -- HUD tab: one text row per hud_element_N line, a colour input + alpha
 // slider per #RRGGBB[AA] token found in it, and a live preview canvas the row edits and drags
 // both redraw. Mirrors src/unbound/render/hud_layout.hpp's grammar just enough for a box-level
 // preview -- pixel-exact drawing is the C++ side's job (renderer_test), not this JS.
@@ -403,7 +404,7 @@ function hudContentRect(ctx, tokens) {
 // enough to click, small enough to look like the tiny crosshair it stands in for).
 const k_hud_crosshair_marker_px = 24;
 
-// PLAN-spectator-hud: which of the hud domain's two 64-line layouts the rows and the preview show
+// Which of the hud domain's two 64-line layouts the rows and the preview show
 // -- 'player' (hud_element_N) or 'spectator' (spectator_element_N) -- or 'crosshair', the
 // crosshair editor alone (no HUD elements, no drag).
 let hudLayoutKind = 'player';
@@ -467,7 +468,7 @@ function hudElementsFromValues(ctx) {
   return elements;
 }
 
-// -- crosshair panel (PLAN-hud-crosshair-file): the crosshair lives in its own file, edited as
+// -- crosshair panel: the crosshair lives in its own file, edited as
 // `xh_<i>` rows (never part of `keyOrder`/`serializeDomain`, so a plain Save never touches them --
 // they are saved separately through crosshairSaveAs). `crosshairRowCount` rows, `values['xh_' + i]`
 // each, mirror render/hud_layout.hpp's parseCrosshairFile/crosshairCandidates/resolveCrosshairGroup
@@ -1361,10 +1362,10 @@ function renderDomainForm(domain) {
   }
 }
 
-// -- loadouts tab (PLAN-loadout-screen-v2): nine two-column cards, pickers left (the same
+// -- loadouts tab: nine two-column cards, pickers left (the same
 // `loadout_N_...` schema fields/`values` every other tab uses, so save/load/`values[]` are
 // untouched), stats right, computed from `/loadout_tables` -- the same tables the in-game screen
-// reads through physics/loadout_stats.hpp, so the two never show different numbers.
+// reads through unbound/game/loadout_stats.hpp, so the two never show different numbers.
 let loadoutTables = { suits: [], weapons: [], melee_weapons: [], arm_items: [], chassis: [],
                       payloads: [], grenade_blasts: [], default_deployable: '', warning: '' };
 // Card index (1..9) -> the weapon-slot number (1..4) last edited on that card, for the right
@@ -1383,7 +1384,7 @@ function loadoutWeaponInfo(token) {
   return loadoutTables.weapons.find(w => w.token === token);
 }
 
-// PLAN-night8-shock-lance: the melee slot's own table (blade/shock lance), a separate list from
+// The melee slot's own table (blade/shock lance), a separate list from
 // loadoutTables.weapons (the four numbered positions' own list, which excludes every melee-
 // category token).
 function loadoutMeleeInfo(token) {
@@ -1394,7 +1395,8 @@ function loadoutArmItemInfo(token) {
   return loadoutTables.arm_items.find(a => a.token === token);
 }
 
-// Mirrors physics/loadout.hpp's capacityHolds: for each class c from large down to sidearm, the
+// Mirrors unbound/game/loadout.hpp's capacityHolds: for each class c from large down to sidearm,
+// the
 // count of `tokens` (weapon config tokens over the four numbered positions; "none" ignored)
 // whose own category ranks >= c must stay within `suitToken`'s own capacity summed over classes
 // >= c.
@@ -1422,7 +1424,7 @@ function loadoutCapacityHolds(suitToken, tokens) {
 // The combo options for numbered position `slotIndex` (0-based over `currentTokens`): "none"
 // plus every non-`arm_only` weapon `loadoutCapacityHolds` still accepts once it replaces that
 // position -- the live-filtered option list `weaponOptionsForSlot`/`weaponFitsLoadout`
-// (physics/loadout.hpp) give the in-game screen.
+// (unbound/game/loadout.hpp) give the in-game screen.
 function loadoutWeaponOptionsForPosition(suitToken, currentTokens, slotIndex) {
   const options = ['none'];
   for (const weapon of loadoutTables.weapons) {
@@ -1436,7 +1438,7 @@ function loadoutWeaponOptionsForPosition(suitToken, currentTokens, slotIndex) {
 
 // The arm slot's own weapon options (only shown while arm_item is "weapon"): "none" plus every
 // sidearm/small-category weapon (the arm's own fixed capacity, unaffected by
-// loadoutCapacityHolds -- physics/loadout.hpp's weaponFitsLoadout never runs the numbered-
+// loadoutCapacityHolds -- unbound/game/loadout.hpp's weaponFitsLoadout never runs the numbered-
 // position capacity rule for `InventorySlot::k_arm`).
 function loadoutArmWeaponOptions() {
   const options = ['none'];
@@ -1446,11 +1448,12 @@ function loadoutArmWeaponOptions() {
   return options;
 }
 
-// The capacity pip rows -- mirrors physics/loadout_stats.hpp's `capacityPipRows`: one row per
+// The capacity pip rows -- mirrors unbound/game/loadout_stats.hpp's `capacityPipRows`: one row per
 // unit of the suit's capacity in sidearm/small/medium/large order; the carried weapons (positions
 // 1-4, not "none", not melee), class descending and ties by position ascending, each take the
 // smallest-class free row whose class is at least their own; a weapon left without a row is absent.
 // `tokens[i]` is position i + 1's weapon token.
+// ISSUE 26-09-07-13 Browser loadout panel: live refresh, tables, sanitising, cards
 function loadoutCapacityPipRows(suit, tokens) {
   const categories = ['sidearm', 'small', 'medium', 'large'];
   const pipCount = { sidearm: 1, small: 2, medium: 3, large: 4 };
@@ -1484,6 +1487,7 @@ function loadoutCapacityPipRows(suit, tokens) {
 // The grenade chassis/payload description lines and the matching blast line -- mirrors
 // app/loadout_panel_model.hpp's `LoadoutPanelModel::grenade_lines` while the arm is the grenade
 // arm, else none.
+// ISSUE 26-09-20-08 Loadout stat text, labels, rounding and blade card lines
 function loadoutGrenadeLines(armItemToken, chassisToken, payloadToken) {
   if (armItemToken !== 'grenade') return [];
   const chassis = loadoutTables.chassis.find(c => c.token === chassisToken);
@@ -1494,7 +1498,7 @@ function loadoutGrenadeLines(armItemToken, chassisToken, payloadToken) {
           blast ? blast.line : ''];
 }
 
-// The arm's own line -- mirrors physics/loadout_stats.hpp's `LoadoutStats::arm_line` rule
+// The arm's own line -- mirrors unbound/game/loadout_stats.hpp's `LoadoutStats::arm_line` rule
 // verbatim (`suit.grenades` is that suit's own `armCapacity` for every item but the placed
 // turrets, whose count is their arm item's own "capacity" for the suit): always "Arm: " followed
 // by one of the items' own shape, per that field's own doc.
@@ -1626,7 +1630,7 @@ function renderLoadoutRightColumn(right, suit, currentTokens, armItemToken, armW
       row => row.label + ' ' + '\u25CF'.repeat(row.filled) +
              '\u25CB'.repeat(row.pips - row.filled));
 
-  // PLAN-night8-shock-lance: focusSlot === 'melee' shows the melee slot's own stat lines --
+  // focusSlot === 'melee' shows the melee slot's own stat lines --
   // mirrors game/loadout_stats.hpp's meleeStatLines (name, "per hit <n> (armor)", "knockback <n>
   // N·s", then for a shock weapon "Energy cost <n>", "Hit: <pct> % of target energy, overcharge
   // <s> s").
@@ -1720,7 +1724,7 @@ function renderLoadoutCard(i) {
                      renderLoadoutsTab();
                    });
 
-  // PLAN-night8-shock-lance: the melee slot's own combo, ahead of the numbered positions (it is
+  // The melee slot's own combo, ahead of the numbered positions (it is
   // always present, on every suit) -- no 'none' option, the melee slot may never sit empty.
   loadoutSelectRow(left, 'melee', meleeKey,
                    loadoutTables.melee_weapons.map(m => ({ value: m.token, label: m.name })),
@@ -1806,8 +1810,8 @@ function renderLoadoutsTab() {
 }
 
 // The three ordinary Play buttons grey out until the player's own
-// tutorial_completed field reads 1 -- csvs/unbound - progression.csv's core
-// tutorials are "kind-of obligatory". Re-run after the player form renders
+// tutorial_completed field reads 1: the core tutorials are
+// "kind-of obligatory". Re-run after the player form renders
 // and on every edit of that one field.
 function refreshPlayButtons() {
   const field = document.getElementById('k_tutorial_completed');
@@ -2010,6 +2014,7 @@ function drawWatchFrame(overview, canvas = document.getElementById('play-map'),
     ctx.arc(sx, sy, 1.5, 0, 2 * Math.PI);
     ctx.fill();
   }
+  // ISSUE 26-09-20-22 config_server hardcoded suit/loadout lists
   const suitRadii = [3, 4, 5];
   for (const a of overview.agents) {
     const [sx, sy] = toScreen(a.x, a.y);
@@ -2098,7 +2103,7 @@ async function startConnect() {
   }
   await start('connect ' + address);
 }
-// The replays tab (PLAN-replay-browser): the recorded files of the replays directory, a Watch
+// The replays tab: the recorded files of the replays directory, a Watch
 // button per file, and a minimap preview drawn by drawWatchFrame from /replay_overview. At most
 // one preview request is in flight; a slider move during it is requested when it returns.
 let replayFile = null;
@@ -2474,11 +2479,12 @@ std::string_view damageProfileToken(weapon::DamageProfile profile) {
     }
 }
 
-// GET /loadout_tables: PLAN-loadout-screen-v2 -- the browser panel's own copy of the suit/weapon/
+// GET /loadout_tables: the browser panel's own copy of the suit/weapon/
 // melee/arm-item/grenade tables the in-game loadout screen reads, built entirely from
-// physics/loadout_stats.hpp's loadoutStats/weaponStats, the suit table's
-// suit::describe(suit).capacity, physics/melee_table.hpp's meleeOf (PLAN-night8-shock-lance) and
+// unbound/game/loadout_stats.hpp's loadoutStats/weaponStats, the suit table's
+// suit::describe(suit).capacity, unbound/common/weapon/melee_table.hpp's meleeOf and
 // physics/flag.hpp's armCanHandleFlag -- no number typed here.
+// ISSUE 26-09-26-05 Hand-written suit lists should read suit::k_suits
 std::string loadoutTablesJson() {
     std::ostringstream out;
     out << "{\"suits\":[";
@@ -2506,7 +2512,7 @@ std::string loadoutTablesJson() {
     for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         auto const type = static_cast<weapon::WeaponType>(i);
         // `weaponStats`' own \pre requires `pellets > 0` -- every melee-category row (the blade,
-        // the shock lance, PLAN-night8-shock-lance) has none, so this list excludes the whole
+        // the shock lance) has none, so this list excludes the whole
         // category the same way it already excluded `k_melee`, plus an arm throwable
         // (`weapon::isArmThrowable`)/`k_none`. The melee-category rows get their own
         // "melee_weapons" list below instead.
@@ -2528,7 +2534,7 @@ std::string loadoutTablesJson() {
             << ",\"reload_s\":" << w.magazine_reload_s
             << ",\"arm_only\":" << (w.arm_only ? "true" : "false") << "}";
     }
-    // PLAN-night8-shock-lance: the melee slot's own choice list -- every row whose own catalogue
+    // The melee slot's own choice list -- every row whose own catalogue
     // category is melee, EXCLUDING an arm throwable (`weapon::isArmThrowable`)/`k_none` (both also
     // carry the neutral `weapon::WeaponCategoryType::k_melee` filler value on their own row,
     // without being real melee-slot occupants -- see their own rows' comments in weapon_table.hpp;

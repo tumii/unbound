@@ -6,7 +6,7 @@
 #include "src/unbound/render/terrain_mesh.hpp"
 #include "src/unbound/world/play_bounds.hpp"
 
-// Pure play-area boundary mesh builder for the 3D render path (PLAN-out-of-bounds-grid).
+// Pure play-area boundary mesh builder for the 3D render path.
 //
 // Self-contained geometry kernel (no SDL, no mp-units, no I/O): the vertical wall of a
 // PlayBoundsMm rectangle or circle, in the same TerrainVertex layout terrain/structure/spawn-zone
@@ -46,14 +46,13 @@ struct BoundsGridMesh {
 ///   in that plane -- the map-select overview's own boundary geometry.
 /// \detail A vertical wall is exactly edge-on (zero projected area) under the map-select camera's
 ///   true top-down orthographic view (render/view_tuning.hpp's k_map_cam_pitch), so it never
-///   rasterizes there (art-critic fix round 1); a horizontal quad facing that camera does.
-///   Rectangle: four independent quads (bottom, top, left, right), every vertex carrying the +z
-///   unit normal, CCW seen from +z; the top/bottom strips span the full `bounds` width so the four
-///   corners are covered without mitering. Circle: the annulus between radius - ring_width_mm and
-///   radius, k_bounds_circle_segments quads at the same angles as buildBoundsGridMesh, every
-///   vertex normal +z, CCW seen from +z. `BoundsGridRenderer` draws this only when its `overview`
-///   flag is set, and `bounds_grid.frag` skips the periodic grid line/glow entirely in that case
-///   (a solid fill).
+///   rasterizes there; a horizontal quad facing that camera does. Rectangle: four independent quads
+///   (bottom, top, left, right), every vertex carrying the +z unit normal, CCW seen from +z; the
+///   top/bottom strips span the full `bounds` width so the four corners are covered without
+///   mitering. Circle: the annulus between radius - ring_width_mm and radius,
+///   k_bounds_circle_segments quads at the same angles as buildBoundsGridMesh, every vertex normal
+///   +z, CCW seen from +z. `BoundsGridRenderer` draws this only when its `overview` flag is set,
+///   and `bounds_grid.frag` skips the periodic grid line/glow entirely in that case (a solid fill).
 /// \pre Rectangle: `bounds.min_x_mm < bounds.max_x_mm`, `bounds.min_y_mm < bounds.max_y_mm`;
 ///   `ring_width_mm` in `(0, half the rectangle's smaller side]`. Circle: `ring_width_mm` in
 ///   `(0, bounds.radius_mm]`. Violated -> std::invalid_argument.

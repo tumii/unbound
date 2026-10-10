@@ -11,7 +11,7 @@
 #include "src/unbound/render/spectator_row.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 
-// PLAN-spectator-hud: the spectator HUD's player-list rows and the weapon text badge, pure.
+// The spectator HUD's player-list rows and the weapon text badge, pure.
 namespace unbound::ui {
 
 using render::SpectatorRow;
@@ -41,6 +41,7 @@ using render::SpectatorStatus;
 ///   - `weapon_badge`: `weaponBadge(weapon)` ("" for a dead row).
 ///   - `followed`: `followed.has_value() && *followed == agent_id`.
 ///   Pure.
+/// \todo ISSUE 26-09-30-06 Spectator HUD lists, config menu errors and hit-test size
 [[nodiscard]] std::vector<SpectatorRow> buildSpectatorRows(
     std::vector<PlayerState> const& agents, std::vector<PlayerTag> const& roster,
     std::vector<PlayerScore> const& stats, std::vector<FlagState> const& flags,

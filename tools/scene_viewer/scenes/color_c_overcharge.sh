@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# PLAN-night2-color-redesign: the overcharge indicator (a suit hit by a shock payload) is now
-# cyan -- k_overcharge_color derives from k_shock_hue, no yellow remains. Agent 1 (light, team 2,
-# 4000mm away) aims at the ego (light, team 1) and throws a shock grenade past its own arm spinup
-# (throw_hold:600@0). front, side, distance 12000, --at 770,800,1100 (art-critic fix round 1: the
-# original `--camera back --distance 4000` put the camera inside agent 1's own suit once it turned
-# to face the ego, flooding the frame with cyan instead of showing the ego's indicator -- both
-# variants now sit much farther back, front looking at the ego's own front, side from the flank).
-# 770ms: just after the shock hit lands (the blast travels ~4000mm at the grenade's own speed from
-# its ~0ms throw); 800/1100ms: the ego's suit border blinks cyan (isOvercharged), alternating with
-# blue on the OPPOSITE half-period from any shield-regen blink, and the HUD's own overcharge pulse
-# (drawOverchargePulse) reads cyan too. Wrong: any yellow remaining on the suit border, the HUD
-# pulse, or the arm row; the indicator never lighting at all. Run `bazel build //tools/scene_viewer`
-# first; this only runs the already-built binary.
+# The overcharge indicator (a suit hit by a shock payload) is cyan -- k_overcharge_color derives
+# from k_shock_hue, no yellow remains. Agent 1 (light, team 2, 4000mm away) aims at the ego (light,
+# team 1) and throws a shock grenade past its own arm spinup (throw_hold:600@0). front, side,
+# distance 12000, --at 770,800,1100 (a `--camera back --distance 4000` would put the camera inside
+# agent 1's own suit once it turned to face the ego, flooding the frame with cyan instead of showing
+# the ego's indicator -- both variants sit much farther back, front looking at the ego's own front,
+# side from the flank). 770ms: just after the shock hit lands (the blast travels ~4000mm at the
+# grenade's own speed from its ~0ms throw); 800/1100ms: the ego's suit border blinks cyan
+# (isOvercharged), alternating with blue on the OPPOSITE half-period from any shield-regen blink,
+# and the HUD's own overcharge pulse (drawOverchargePulse) reads cyan too.
+# Wrong: any yellow remaining on the suit border, the HUD pulse, or the arm row; the indicator never
+# lighting at all. Run `bazel build //tools/scene_viewer` first; this only runs the already-built
+# binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

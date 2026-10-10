@@ -1,10 +1,9 @@
 #version 450
 
-// Bloom upsample (PLAN-add-glow): a 9-tap 3x3 tent of radius one source
-// texel, weights 1/16 * [1 2 1; 2 4 2; 1 2 1], reading the next-smaller
-// bloom level. The pipeline blends additively (ONE, ONE) onto this level's
-// own downsample result, so after the whole upsample chain level 0 holds the
-// sum of every level.
+// Bloom upsample: a 9-tap 3x3 tent of radius one source texel, weights 1/16 * [1 2 1; 2 4 2; 1 2
+// 1], reading the next-smaller bloom level. The pipeline blends additively (ONE, ONE) onto this
+// level's own downsample result, so after the whole upsample chain level 0 holds the sum of every
+// level.
 //
 // SDL_GPU SPIR-V binding convention: fragment samplers in set = 2, fragment
 // uniforms in set = 3.

@@ -1,4 +1,4 @@
-// PLAN-human-hands: animation/hand_pose.hpp (digitCurl, handPose, humanHandPoses) and the hand
+// animation/hand_pose.hpp (digitCurl, handPose, humanHandPoses) and the hand
 // relations of human_arm_pose.hpp (palmCenter, gripPalmPoint, the k_grip hand under the gun, the
 // wrist laser's beam against the seven boxes), weapon_motion.hpp's pistol magazine against the
 // left hand, and a stepWorld smoke. Relations only; no hand dimension or curl angle as a literal.

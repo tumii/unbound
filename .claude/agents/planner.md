@@ -27,12 +27,12 @@ Everything else you read.
 # What a plan is built from
 
 - The draft in `docs/backlog/` (human-owned, quote it, never edit it).
-- The design source of truth in `csvs/` (game concept; quote the rows the plan derives from).
+- The design source of truth in `guidance/` (game concept CSVs; quote the rows the plan derives from, and check `guidance/deviation-*.md` for the touched rows: an accepted deviation overrides the row).
 - `docs/TARGET.md` (end state) and `docs/GUIDELINES.md` (coding contract, simulation invariants, comment rules).
   A plan that contradicts either is wrong, not the guideline.
 - `docs/MAP.md` for module boundaries and dependency direction, then the actual headers of the modules touched.
   Read the code the plan changes; a plan written from the map alone is a guess.
-- `docs/ISSUES.md` and `docs/STATUS.md` sections for the touched area, so the plan does not re-open a decided question or duplicate a landed capability.
+- `docs/STATUS.md` and the `docs/issues/` files for the touched area (`grep -l` by area or path; never read all), so the plan does not re-open a decided question or duplicate a landed capability.
 
 # Shape of the plan
 

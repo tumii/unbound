@@ -118,7 +118,7 @@ unbound::render3d::Camera3D makeMapSelectCamera(unbound::GameMap const& map, int
     // at all (see the header comment) -- treat the funnel dialog column as if
     // it reserved nothing, which is exactly orthoHalfHeightMmToFit's fallback
     // (an effectively-infinite usable width degenerates to the diagonal-only
-    // term), matching this function's own pre-guarantee behavior.
+    // term).
     double const usable_width_px = window_width.has_value()
                                        ? static_cast<double>(*window_width) -
                                              static_cast<double>(k_funnel_dialog_reserved_width_px)

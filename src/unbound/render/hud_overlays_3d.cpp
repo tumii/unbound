@@ -141,7 +141,7 @@ void drawAttachArrowhead(ImDrawList* draw_list, float cx, float cy, double angle
 }
 
 // Screen-space line + arrowhead, no label -- same arrowhead geometry as renderer.cpp's drawArrow
-// (shared via render/visuals.hpp), factored out here since the widget draws several of these from
+// (shared via render/visuals.hpp); the widget draws several of these from
 // a single shared origin (the widget center) instead of one from a world-projected point. Label
 // placement is a separate step (placeForceLabel below): a force's arrow endpoint is not always
 // where its own label ends up drawn.
@@ -250,6 +250,7 @@ void resolveArrowCoincidences(ImVec2 const& center, std::vector<WidgetArrow>* ar
 // (pre-nudge) length clears k_force_arrow_min_length_px, so a vector too
 // short to read as a visible arrow doesn't still stack a label onto
 // whatever else is nearby.
+// ISSUE 26-09-07-05 Hairline in the sky while jetting is a debug vector drawn without a head
 void drawDebugForceWidget3d(unbound::render3d::Camera3D const& camera, HudRect const& rect,
                             unbound::PlayerState const& state,
                             unbound::PlayerDebugInfo const& debug) {

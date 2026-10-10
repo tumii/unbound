@@ -1,4 +1,4 @@
-// PLAN-look-pitch promises on the drawn body (body_motion_drive.hpp promise H, firingWeaponPose's
+// Promises on the drawn body (body_motion_drive.hpp promise H, firingWeaponPose's
 // view-ray paragraph, look_rig.hpp): the drawn head carries the sim eye (A3), the view ray from the
 // eye clears the drawn body but the helmet (A4) and the held gun's box (A6), and the trunk posed at
 // the corners of the look's joint ranges has no core self-overlap (A8). Where the headers demote a
@@ -144,7 +144,7 @@ bool armPart(BodyPartPose const& part) {
 }
 
 // Which drawn parts one ray check covers: the body but the arms, or the left arm alone. The helmet
-// (the eye sits in it) and the holding right arm (measured, not promised: promise H, O18) are in
+// (the eye sits in it) and the holding right arm (measured, not promised: promise H) are in
 // neither.
 enum class RayParts : std::uint8_t { k_body_but_arms, k_left_arm };
 
@@ -154,7 +154,7 @@ bool checkedOnTheRay(BodyPartPose const& part, RayParts which) {
     return !armPart(part);
 }
 
-// The guns whose box the view ray crosses, measured, not promised (firingWeaponPose, O18).
+// The guns whose box the view ray crosses, measured, not promised (firingWeaponPose).
 bool demotedGun(weapon::WeaponType w) {
     switch (w) {
         case weapon::WeaponType::k_impaler_s:
@@ -272,7 +272,7 @@ TEST(LookPitchViewTest, TheViewRayClearsTheDrawnBodyButTheArmsAndTheHeldGun) {
 }
 
 // Promise H: the left (steadying) arm on the view ray, its shoulder joint included (H names the
-// shoulder joints as arm parts), is measured, not promised (O18, D31). The deepest crossing is
+// shoulder joints as arm parts), is measured, not promised. The deepest crossing is
 // recorded (A12); the test only checks that the left arm was sampled at all.
 TEST(LookPitchViewTest, TheLeftArmOnTheViewRayIsMeasured) {
     int checks = 0;
@@ -314,7 +314,7 @@ TEST(LookPitchViewTest, TheTrunkAtTheLookRangeCornersHasNoCoreSelfOverlap) {
     }
 }
 
-// The joint-limit ranges equal the look's driven ranges (developer decision O17).
+// The joint-limit ranges equal the look's driven ranges.
 TEST(LookPitchViewTest, TheJointLimitRangesAreTheLooksDrivenRanges) {
     EXPECT_DOUBLE_EQ(k_torso_pitch_range.min, -k_look_lean_back_max_deg);
     EXPECT_DOUBLE_EQ(k_torso_pitch_range.max, k_look_bend_down_max_deg);

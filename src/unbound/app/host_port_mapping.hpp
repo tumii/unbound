@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <thread>
 
-// The host's UPnP port-forward lifetime (PLAN-win3-upnp-port-mapping): a background thread that
+// The host's UPnP port-forward lifetime: a background thread that
 // requests the mapping, renews it before its lease expires, and releases it on a clean stop, kept
 // off the sim/net threads (net/port_mapping.hpp's calls block on LAN HTTP round trips).
 namespace unbound::app {
@@ -29,6 +29,7 @@ namespace unbound::app {
 ///   releaseUdpPortMapping once before exiting, so destruction is bounded by roughly one
 ///   discovery timeout, not by however long is left before the next renewal.
 /// \pre port != 0.
+/// \todo ISSUE 26-09-21-11 UPnP error hint and port-mapping release on exit
 class HostPortMapping {
    public:
     HostPortMapping(bool enabled, std::uint16_t port);

@@ -82,12 +82,12 @@ TEST(KeyPickerTableTest, TheTwentyFiveConfigKeysAreDistinctAndExcludeBindOpenMen
 // Acceptance criterion: the union of the 25 config_keys plus bind_open_menu and bind_reload
 // equals exactly the set of input-domain BindingFields that are non-empty (primary or secondary)
 // in a default-constructed GameConfig -- so a future default binding cannot silently fall out of
-// the walkthrough. bind_reload (PLAN-impaler) is deliberately excluded from the walkthrough
-// itself (like bind_open_menu) -- see that plan's Scope, "Out"; so are bind_trajectory_preview
-// and bind_marker_laser (PLAN-trajectory-preview's Scope, "Out"), and the four development
-// time-scale bindings (PLAN-dev-time-scale), the two replay keys (PLAN-replay-recording), and the
-// four replay playback jumps (PLAN-replay-playback), and the ten spectator camera keys
-// (PLAN-spectator-cameras), and the nine loadout picks (PLAN-numpad-loadouts-and-flag-unearth).
+// the walkthrough. bind_reload is deliberately excluded from the walkthrough
+// itself (like bind_open_menu); so are bind_trajectory_preview
+// and bind_marker_laser, and the four development
+// time-scale bindings, the two replay keys, the
+// four replay playback jumps, the ten spectator camera keys
+// and the nine loadout picks.
 TEST(KeyPickerTableTest, TheTwentyFiveKeysPlusBindOpenMenuEqualEveryDefaultBoundInputBinding) {
     std::set<std::string_view> walkthrough_keys;
     for (KeyPickerStep const& s : keyPickerEssentials()) walkthrough_keys.insert(s.config_key);

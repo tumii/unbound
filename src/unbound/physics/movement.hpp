@@ -70,6 +70,7 @@ Vec3<Acceleration> groundModeAccel(suit::SuitType suit, Vec3<Speed> const& veloc
 ///   `ground_normal`, so the body slides wherever the slope's tangent carries it.
 /// \detail step() adds it while the ski field acts with no command (no direction key, no lock).
 /// \pre `suit` valid (see suit::describe).
+/// \todo ISSUE 26-09-02-01 Check the 60 degree walk-support boundary on ramps and spheres
 Vec3<Acceleration> skiOmnidirectionalAccel(suit::SuitType suit, Vec3<Speed> const& velocity,
                                            Vec3<double> const& ground_normal);
 
@@ -77,7 +78,7 @@ Vec3<Acceleration> skiOmnidirectionalAccel(suit::SuitType suit, Vec3<Speed> cons
 // produced the velocity it's added to. The perpendicular part is always
 // added; the directional part is a top-up against the velocity the jump
 // is about to land on, not a further addition, so repeated jumps cannot
-// mint speed (PLAN-night10-ski-jump-exploit: this is what closes the
+// mint speed (this closes the
 // ski+direction+jump-spam exploit). ---
 
 /// \brief Jump impulse: perpendicular to the ground, plus a directional top-up along
@@ -90,9 +91,9 @@ Vec3<Acceleration> skiOmnidirectionalAccel(suit::SuitType suit, Vec3<Speed> cons
 ///   clamp(cap - dot(velocity, direction), 0, boost) along `direction`, where `boost` is
 ///   `k_jump_directional_boost` and `cap` is `k_run_top_speed`: a jump from rest or a walk gains
 ///   the full boost, a body already moving faster than `cap` along that direction gains none, and
-///   the result never exceeds what the old additive rule gave -- it can therefore not be used to
+///   the result never exceeds what a purely additive rule gives -- it can therefore not be used to
 ///   accumulate speed by repetition. A body moving backward along `direction` (dot < 0) gains the
-///   full boost, same as today. `velocity` is read only through this dot product; nothing else
+///   full boost. `velocity` is read only through this dot product; nothing else
 ///   about it matters.
 /// \pre `suit` valid (see suit::describe); `ground_normal` is unit length.
 Vec3<Speed> jumpImpulse(suit::SuitType suit, Vec3<Speed> const& velocity,

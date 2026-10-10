@@ -28,8 +28,8 @@ struct FlagHighlight {
     FlagHighlightWord word = FlagHighlightWord::k_capture;
 };
 
-/// \brief Which flags a viewer (`viewer_agent_id` on `viewer_team`) gets a marker for
-///   (developer decision 2026-09-14): (a) every flag of ANOTHER team that is not k_home and is
+/// \brief Which flags a viewer (`viewer_agent_id` on `viewer_team`) gets a marker for:
+///   (a) every flag of ANOTHER team that is not k_home and is
 ///   not held by the viewer -> k_capture on the flag; (b) every flag of the viewer's OWN team that
 ///   is not k_home -> k_return on the flag; (c) while the viewer holds a flag
 ///   (`flagIndexHeldBy(flags, viewer_agent_id)`), the viewer's own team's flag that IS k_home ->

@@ -9,8 +9,8 @@ this page is the human-facing description and the place to change the setup deli
 | Role | Model / effort | Runs as | May write | Enforced by |
 |---|---|---|---|---|
 | planner | Opus 5.5, high | main session with the developer (`claude --agent planner`) | `docs/plans/PLAN-*.md` | path guard hook, read-only Bash guard |
-| orchestrator | Opus 5.5, high | main session with the developer (`claude --agent orchestrator`) | `docs/STATUS.md`, `ISSUES.md`, `PLAYTEST.md`, `KEYS.md`, `MAP.md`, plan lifecycle, `.handover/`; merges into `main` on its own once tests and review pass | instruction; history rewrites denied in `.claude/settings.json` |
-| coder | Opus 5.5, low | subagent, own worktree and branch, `acceptEdits` | code, BUILD files, existing tests only to follow an API change, `.handover/` | worktree isolation, path guard (no `docs/`, `csvs/`, `configs/active.cfg`, map sources; `configs/default.*.cfg` allowed since 2026-09-03) |
+| orchestrator | Opus 5.5, high | main session with the developer (`claude --agent orchestrator`) | `docs/STATUS.md`, `docs/issues/`, `PLAYTEST.md`, `KEYS.md`, `MAP.md`, `guidance/deviation-*.md` (only on the developer's word), plan lifecycle, `.handover/`; merges into `main` on its own once tests and review pass | instruction; history rewrites denied in `.claude/settings.json` |
+| coder | Opus 5.5, low | subagent, own worktree and branch, `acceptEdits` | code, BUILD files, existing tests only to follow an API change, `.handover/` | worktree isolation, path guard (no `docs/`, `guidance/`, `configs/active.cfg`, map sources; `configs/default.*.cfg` allowed since 2026-09-03) |
 | tester | Opus 5.5, low | subagent in the coder's worktree, `acceptEdits` | `*_test.cc`, `*_test.py`, `BUILD.bazel`, `.handover/` | path guard; Read/Grep/Bash guards keep `.cpp` files out of view |
 | reviewer | Opus 5.5, medium | subagent in the coder's worktree | nothing | Write/Edit disallowed, read-only Bash guard |
 | coder_high | Opus 5.5, medium | as coder, but only on request or as tie-breaker (since 2026-09-15); the orchestrator passes `isolation: worktree` for a fresh run, none for a tie-breaker on an existing branch | as coder | same guards as coder |
@@ -18,7 +18,8 @@ this page is the human-facing description and the place to change the setup deli
 | art-critic | Opus 5.5, medium | subagent in the coder's worktree, after the reviewer, only when the plan changes what a player sees | nothing in the repo; reference images under `screenshots/reference/` (gitignored) | Write/Edit disallowed, Bash guard against mutating git and deleting source directories |
 | debt-critic | Opus 5.5, medium | subagent from the main session, on request or offered at session start when the last run is over two weeks old | nothing | Write/Edit disallowed, read-only Bash guard |
 
-Human-owned, never written by any agent: `docs/TARGET.md`, `docs/backlog/`, `csvs/`.
+Human-owned: `docs/TARGET.md`, `docs/backlog/`, the CSVs in `guidance/`; no agent writes them.
+The orchestrator alone writes `guidance/deviation-*.md` (below).
 Nobody pushes to main; denied in `.claude/settings.json`.
 
 The guards are `.claude/hooks/guard-paths.sh` and `guard-bash.sh`, wired as `PreToolUse` hooks in each agent's frontmatter.
@@ -36,14 +37,14 @@ They block the ordinary ways of doing the wrong thing and tell the agent why; th
    Must-fix findings go back to the same coder, at most two rounds.
    If those two rounds end in an impasse it runs the high pair once as a tie-breaker (below);
    otherwise, or if that also fails, it escalates to you.
-4. Merge: since 2026-09-03 the orchestrator merges without asking, as soon as the tests are green and the review verdict is mergeable, and fixes the rest on the way (open should-fix items go to `ISSUES.md` or the next coder round on `main`).
+4. Merge: since 2026-09-03 the orchestrator merges without asking, as soon as the tests are green and the review verdict is mergeable, and fixes the rest on the way (open should-fix items become issue files with code links, or go to the next coder round on `main`).
    That is the throughput rule: merge early, minimize interaction.
    It will not merge while `main` has uncommitted changes of yours.
-   It merges with `--no-ff`, runs `tools/run_tests.sh` and `python3 scripts/unused_deps.py --check` on `main`, writes the docs back, removes the worktree and branch, and reports what landed and what to playtest.
+   It merges with `--no-ff`, runs `tools/run_tests.sh`, `python3 scripts/unused_deps.py --check` and `python3 scripts/check_docs_refs.py --check` on `main`, updates the knowledge docs, removes the worktree and branch, and reports what landed and what to playtest.
    It never rewrites history: no rebase, amend, reset or force anywhere; a bad merge is reverted with a new commit.
 5. You playtest on `main` whenever you like; the agents never touch `main`'s working tree except for that merge.
-  Report findings to the orchestrator in chat, by `PLAYTEST.md` step number where one exists.
-  It files defects into `ISSUES.md`, strikes confirmed steps, and hands feature ideas back to you for the backlog.
+  Report findings to the orchestrator in chat, by `PLAYTEST.md` step ID (`P-<AREA>-<NN>`) where one exists.
+  It files defects as issue files (with code links), deletes confirmed steps, rewrites or deletes failed ones, and hands feature ideas back to you for the backlog.
 
 Two coders can run in parallel on plans with disjoint file sets; the orchestrator says so in each brief.
 More than two is not worth the Bazel cost.
@@ -79,8 +80,8 @@ Both read only and report to you through the orchestrator.
 **Art critic** (`art-critic`, Opus 5.5).
 The code reviewer no longer judges: too much questionable rendering was greenlit on the strength of code.
 The art critic looks at screenshots only, after the reviewer, and four things: clarity (nothing clutters, text legible, every asset at a glance), rendering artifacts (gaps, clipping, z-fighting,, popping), fidelity to the Tribes lineage and the unbound vision(rolling hills, clean futuristic structures, faction color roles and, and whether a visual survives both the coming cinematic mode and competitive mode with player-chosen outlines and grid lines), and, for ported from Tribes 1/2/Ascend, scale, orientation and base placement the originals.
-Its knowledge base is `csvs/` (the artwork prompt, fluff, hud, menus), the color-handling backlog draft and `TARGET.md`;
-cinematic/competitive vision is carried in the agent file as an interim you write it into `csvs/` or `TARGET.md`, then the agent file should there instead.
+Its knowledge base is `guidance/` (the artwork prompt, fluff, hud, menus), the color-handling backlog draft and `TARGET.md`;
+cinematic/competitive vision is carried in the agent file as an interim you write it into `guidance/` or `TARGET.md`, then the agent file should there instead.
 
 Pictures come from the orchestrator: it builds `//tools/scene_viewer` in the, runs it outside the sandbox (no display inside) and hands over one of PNGs with the scene scripts; the script switches the HUD or a on when the plan touches them.
 Your own in-game screenshots (PrintScreen `screenshots/`) join the batch when you have some.
@@ -90,9 +91,9 @@ For ported maps it searches the web for screenshots and overviews of the origina
 Its blockers are must-fix findings on par the reviewer's; taste-level findings reach you in the merge summary.
 
 **Debt critic** (`debt-critic`, Opus 5.5).
-A bookkeeping audit the spawns on your request, and offers at the start of a session when last run recorded in `ISSUES.md` is older than two weeks.
-It reads`ISSUES.md`, `PLAYTEST.md`, the plans and backlog, the git log since the last, and answers three questions, at most five items each: what is overdue(unconfirmed playtest steps, deferred decisions with no follow-up, stalled), what was decided without a decision (numbers or behaviors nothing in`csvs/` or the docs backs, deferrals that later plans built on), and which findings should become one backlog item (a draft title, the entries absorbs, the decision you have to take first).
-Backlog remains yours to; the orchestrator only re-dates playtest steps, cross-references issues, records the run and your accept/dismiss under "Debt critic" in`ISSUES.md`.
+A bookkeeping audit the spawns on your request, and offers at the start of a session when the last run is older than two weeks.
+It reads `docs/issues/`, `PLAYTEST.md`, the plans and backlog, the git log since the last, and answers three questions, at most five items each: what is overdue(unconfirmed playtest steps, deferred decisions with no follow-up, stalled), what was decided without a decision (numbers or behaviors nothing in `guidance/` or the docs backs, deferrals that later plans built on), and which findings should become one backlog item (a draft title, the entries absorbs, the decision you have to take first).
+Backlog remains yours to; the orchestrator only re-dates playtest steps, cross-references issues, files accepted clusters as issues and tells you the rest.
 
 ## Running it
 
@@ -117,7 +118,7 @@ Two rules keep that cheap, and every agent carries them:
 - Order edits so the tree is always buildable: include, BUILD dep, declaration  first; the code that uses them second.
 Small commits on the worktree branch.
 - Journal at milestones into `.handover/<slug>.md` (gitignored, per checkout)  when something expensive to re-derive is established.
-The orchestrator folds  journals into `STATUS.md` / `ISSUES.md` when the work lands and deletes them.
+The orchestrator folds journals into `STATUS.md` / issue files when the work lands and deletes them.
   Journals go stale when several agents share a tree: verify a claim before  acting on it.
 
 ## When something is stuck
@@ -151,8 +152,41 @@ When a behavior change forces the coder to rewrite existing suites, the coder li
 The path guards on the tester and the coder are nudges, not boundaries (a shell variable gets past the Bash guard).
 The discipline rests on the agent files.
 
-## Write-back checklist
+## Knowledge conventions
 
-After every merge the orchestrator records, in the run log or the report, one line per owned artefact as "touched" or "unchanged: reason": STATUS, ISSUES, PLAYTEST, KEYS, MAP, plan file, worktree and branch, journals.
+Code comments and the knowledge docs (STATUS, MAP, KEYS, PLAYTEST, issues) describe the project as it is and the work ahead, never how it got here; git holds history.
+No plan names, dates, run-log ids, commit hashes, reviewer/developer attributions or references to the design CSVs in code comments.
+`python3 scripts/check_docs_refs.py --check` enforces it and is part of the merge gate beside `tools/run_tests.sh` and `python3 scripts/unused_deps.py --check`; `--orphans` lists issues no code links to.
+Plans and `docs/reports/` may still name things by plan; code may not.
+
+**Issues**: one file per open issue, `docs/issues/<sev>-<YY-MM-DD>-<NN>-<slug>.md`.
+- sev: crit = crash, hang, data loss, desync or determinism break, network-reachable security hole, red build or test, unplayable feature; high = wrong behaviour in normal play, netcode correctness, broken feature or tool, a header contract that lies; low = minor defect, edge case, missing test or Doxygen, tech debt with a concrete cost, accepted TODO; nit = cosmetic, wording, naming.
+- `YY-MM-DD` is the day it is filed; `NN` two digits, the next free number for that date (`ls docs/issues/*-YY-MM-DD-*`).
+  The ID is `<YY-MM-DD>-<NN>` without the severity, so re-rating is a rename that breaks no link.
+- Body: `# <title>`, `Area: ...`, `Where: <paths/symbols>`, then present tense what is wrong and how one knows it is done.
+- Closed issues are deleted, never marked closed.
+- Code links: `/// \todo ISSUE <id> <title>` in the symbol's Doxygen block (C++), `// ISSUE <id> ...` above a statement, `# ISSUE <id> ...` in Python, shell and BUILD.
+  The branch that deletes an issue file removes every link to it; `check_docs_refs.py` fails on a dangling link.
+  A coder fixing an issue its plan names deletes the file and its links in its own branch.
+  The orchestrator files new issues (review leftovers, should-fix items deferred at merge, playtest failures) and adds the code link in the same commit.
+  A reviewer finding that becomes deferred work is an issue file, not a note in STATUS or a plan.
+- Cold start: MAP.md, STATUS.md, then the issues relevant to the task (`ls docs/issues`, `grep -l` by area or path, `grep -rn 'ISSUE <id>'`).
+  Nobody reads all issues.
+
+**STATUS.md** is a cold-start handover for agents, not a journal: what each feature does, where it lives, the invariants that bite, the version pins.
+Hard cap 45 KB.
+When a merge changes behaviour, rewrite the affected bullet in place; never append a dated or per-plan entry.
+
+**PLAYTEST.md** is a lean checklist with step IDs `P-<AREA>-<NN>`; you report by ID.
+A confirmed step is deleted, never struck through; a failed step becomes an issue file and the step is deleted or rewritten.
+
+**`guidance/`** holds the human-owned design CSVs and `guidance/deviation-<slug>.md`, one per accepted deviation of the game from a CSV:
+`# <title>` / `CSV: <file> — "<row>"` / `Code: <what the game does instead>; where: <paths>` / `Why: ...` / `Confirmed by the developer: yes|no`.
+A deviation still awaiting your decision is a `Decide: ...` issue, not a deviation file.
+The orchestrator writes deviation files only on your word (or when migrating ones marked "Confirmed: no"); the CSVs stay human-owned.
+The planner checks `guidance/deviation-*.md` for every CSV row a plan touches.
+
+## Update checklist
+
+After every merge the orchestrator reports one line per owned artefact as "touched" or "unchanged: reason": STATUS (affected bullets rewritten in place), issues (leftovers filed with code links; closed ones deleted), PLAYTEST, KEYS, MAP, plan file, worktree and branch, journals.
 MAP is prompted mechanically from the merge's added, moved and deleted headers.
-The MERGED line is written before the write-back starts.

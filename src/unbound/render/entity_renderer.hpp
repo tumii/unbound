@@ -18,20 +18,16 @@
 // test + write, no blend: players/bots, projectiles), TRANSLUCENT (depth
 // test ON, write OFF, standard alpha blend: explosions, trails), GHOST_SHELL
 // (translucent blend, cull NONE: the spawn countdown shell) and OUTLINE
-// (translucent blend, cull FRONT: PLAN-overcharge-visuals' addOutlineCapsule)
-// -- plus one vertex/index buffer pair holding the shared meshes, uploaded once at
-// construction: one canonical capsule per suit type (sized from the suit
-// table by the caller; per-suit meshes rather than one unit capsule scaled
-// per draw, because capsules with different radius/height ratios do NOT
-// uniform-scale into each other and a non-uniform scale would break the
-// normal transform -- see shaders/entity.vert) and one unit sphere that
-// projectiles/explosions/trails scale uniformly per draw. addOrientedBox
-// (weapon models) and addOrientedCone (thruster flames, PLAN-jetpack-blast.md
-// Phase B) are the genuinely non-uniform-scale primitives: each draws one
-// shared unit mesh, non-uniformly scaled per draw via its own basis matrix,
-// with a SEPARATELY derived normal-transform matrix (see addDraw's own doc
-// comment) rather than reusing the placement matrix the way every
-// uniform-scale add* above does.
+// (translucent blend, cull FRONT: addOutlineCapsule) -- plus one vertex/index buffer pair holding
+// the shared meshes, uploaded once at construction: one canonical capsule per suit type (sized from
+// the suit table by the caller; per-suit meshes rather than one unit capsule scaled per draw,
+// because capsules with different radius/height ratios do NOT uniform-scale into each other and a
+// non-uniform scale would break the normal transform -- see shaders/entity.vert) and one unit
+// sphere that projectiles/explosions/trails scale uniformly per draw. addOrientedBox (weapon
+// models) and addOrientedCone (thruster flames) are the genuinely non-uniform-scale primitives:
+// each draws one shared unit mesh, non-uniformly scaled per draw via its own basis matrix, with a
+// SEPARATELY derived normal-transform matrix (see addDraw's own doc comment) rather than reusing
+// the placement matrix the way every uniform-scale add* above does.
 //
 // Draw API shape: begin(view_proj, camera) resets the per-frame submit
 // lists; add*() calls accumulate draws CPU-side (cheap -- one matrix build
@@ -65,16 +61,15 @@
 // over the face that covers the body. begin()'s `emissive` switch turns every emissive term off
 // for the frame.
 //
-// PLAN-suit-mesh-pipeline: the constructor also takes extra meshes (render/entity_vertex.hpp
-// EntityMeshData, e.g. the suit meshes of render/suit_mesh.hpp), appended to the same buffers and
-// drawn rigidly by addRigidMesh / addTranslucentRigidMesh. Every vertex carries a tone that picks
-// its colour from a four-entry palette sent with the draw; every built-in mesh is tone 0 and every
-// other add* sends four copies of its one colour, so those draws look exactly as before.
+// The constructor also takes extra meshes (render/entity_vertex.hpp EntityMeshData, e.g. the suit
+// meshes of render/suit_mesh.hpp), appended to the same buffers and drawn rigidly by addRigidMesh /
+// addTranslucentRigidMesh. Every vertex carries a tone that picks its colour from a four-entry
+// palette sent with the draw; every built-in mesh is tone 0 and every other add* sends four copies
+// of its one colour, so those draws look the same as with one colour.
 //
-// PLAN-suit-shading: every draw carries the lighting (render/entity_shader_uniforms.hpp
-// EntityLighting) that was current when it was recorded -- k_flat_entity_lighting unless
-// setLighting chose another since begin() -- and the unit direction from its centre to the camera,
-// which the highlight uses.
+// Every draw carries the lighting (render/entity_shader_uniforms.hpp EntityLighting) that was
+// current when it was recorded -- k_flat_entity_lighting unless setLighting chose another since
+// begin() -- and the unit direction from its centre to the camera, which the highlight uses.
 //
 // Render-layer code is untyped -- no mp-units cross into render3d
 // (GUIDELINES.md); this speaks only SDL, camera3d's plain-double math, and
@@ -82,6 +77,7 @@
 // arrive as plain floats from the caller (main.cpp converts from the suit
 // table at its call site).
 
+/// \todo ISSUE 26-09-03-09 Rename unbound::render3d namespace to unbound::render
 namespace unbound::render3d {
 
 class EntityRenderer {
@@ -96,6 +92,7 @@ class EntityRenderer {
 
     /// \brief One canonical capsule mesh per suit type. Indexed by the caller's suit -> slot
     ///   mapping (main.cpp constructs the array in suit::SuitType order).
+    /// \todo ISSUE 26-09-26-05 Hand-written suit lists should read suit::k_suits
     static constexpr int k_suit_mesh_count = 3;
 
     /// \brief Uploads the shared meshes to GPU buffers and creates the four graphics pipelines
@@ -124,8 +121,8 @@ class EntityRenderer {
     ///   sort, the rim falloff's view direction and each draw's highlight direction, clears the
     ///   submit lists and resets the lighting to `k_flat_entity_lighting`.
     /// \detail `emissive` false makes render() push glow 0 (and no rim falloff) for every draw of
-    ///   this frame, whatever their add* call passed, so every draw looks exactly as it did before
-    ///   PLAN-add-glow (the `glow_percent` 0 path). It applies until the next begin().
+    ///   this frame, whatever their add* call passed (the `glow_percent` 0 path). It applies until
+    ///   the next begin().
     void begin(Mat4 const& view_proj, Vec3 const& camera_pos_mm, Vec3 const& camera_forward,
                bool emissive = true);
 
@@ -163,10 +160,9 @@ class EntityRenderer {
                                SDL_FColor const& color, float glow = 0.0f,
                                float rim_exponent = 0.0f);
 
-    /// \brief Submits an OUTLINE-only capsule shell (PLAN-overcharge-visuals fix round 1): same
-    ///   feet anchor/per-suit mesh/`inflate_scale` convention as `addTranslucentCapsule`, but
-    ///   through a front-face-culled pipeline instead of the ordinary back-face-culled translucent
-    ///   one.
+    /// \brief Submits an OUTLINE-only capsule shell: same feet anchor/per-suit mesh/`inflate_scale`
+    ///   convention as `addTranslucentCapsule`, but through a front-face-culled pipeline instead of
+    ///   the ordinary back-face-culled translucent one.
     /// \detail For a convex closed capsule, the enlarged mesh's back (far-side) faces project
     ///   behind the base capsule's own OPAQUE surface everywhere except the thin silhouette
     ///   annulus where the enlarged mesh's screen-space footprint extends past the base capsule's
@@ -214,7 +210,7 @@ class EntityRenderer {
                             double long_radius_mm, double short_radius_mm, double height_mm,
                             SDL_FColor const& color, float glow = 0.0f);
 
-    /// \brief Submits an OPAQUE oriented box (weapon models, PLAN-weapon-models.md's Phase B).
+    /// \brief Submits an OPAQUE oriented box (weapon models).
     /// \detail `forward`/`right`/`up` are an orthonormal basis (unit length; EITHER handedness is
     ///   accepted -- physics/weapon_pose.hpp's held pose is legitimately left-handed for some aim
     ///   directions, see below), `half_extents_mm` the box's half size along (right, up, forward).
@@ -232,6 +228,7 @@ class EntityRenderer {
     ///   `dot(right, cross(up, forward)) < 0`) and corrected by negating `right` for both matrices
     ///   -- geometrically a no-op, restores the winding. Lit like the capsules; opaque. Any half
     ///   extent `<= 0` is ignored.
+    /// \todo ISSUE 26-09-07-03 Fix held/placed marker and protector deployable look
     void addOrientedBox(Vec3 const& center_mm, Vec3 const& half_extents_mm, Vec3 const& forward,
                         Vec3 const& right, Vec3 const& up, SDL_FColor const& color,
                         float glow = 0.0f);
@@ -246,10 +243,10 @@ class EntityRenderer {
                           Vec3 const& right, Vec3 const& up, SDL_FColor const& color,
                           float glow = 0.0f);
 
-    /// \brief `addOrientedBox`'s translucent twin (the melee trail's slabs,
-    ///   PLAN-weapon-models-2.md): same basis/handedness/normal-matrix handling, submitted to the
-    ///   translucent pass (alpha-blended, depth-sorted back-to-front with the other translucent
-    ///   draws) instead of the opaque one. Any half extent `<= 0` is ignored.
+    /// \brief `addOrientedBox`'s translucent twin (the melee trail's slabs): same
+    ///   basis/handedness/normal-matrix handling, submitted to the translucent pass (alpha-blended,
+    ///   depth-sorted back-to-front with the other translucent draws) instead of the opaque one.
+    ///   Any half extent `<= 0` is ignored.
     void addTranslucentOrientedBox(Vec3 const& center_mm, Vec3 const& half_extents_mm,
                                    Vec3 const& forward, Vec3 const& right, Vec3 const& up,
                                    SDL_FColor const& color, float glow = 0.0f);
@@ -272,23 +269,22 @@ class EntityRenderer {
 
     /// \brief Submits a TRANSLUCENT cone (thruster flames): same placement as `addOrientedCone`,
     ///   drawn in the alpha-blended, depth-sorted translucent pass instead of the opaque one.
+    /// \todo ISSUE 26-09-07-01 Fix tracer readability (thickness, contrast, defects)
     void addTranslucentOrientedCone(Vec3 const& apex_mm, Vec3 const& base_center_mm,
                                     double base_radius_mm, SDL_FColor const& color,
                                     float glow = 0.0f);
 
     /// \brief Submits a TRANSLUCENT truncated cone (frustum) from `start_mm` (radius
     ///   `start_radius_mm`) to `end_mm` (radius `end_radius_mm`) -- the chaingun tracer's own cone
-    ///   segments (`ui::buildTracerCones`, PLAN-chaingun-tracer). Either radius may be 0 (a true
-    ///   cone tip, e.g. the tracer's own tail segment); ignored if BOTH are `<= 0` or `start_mm ==
-    ///   end_mm`.
+    ///   segments (`ui::buildTracerCones`). Either radius may be 0 (a true cone tip, e.g. the
+    ///   tracer's own tail segment); ignored if BOTH are `<= 0` or `start_mm == end_mm`.
     /// \detail Reuses the shared unit cylinder mesh (radius 1mm at each end) placed by the same
     ///   basis `addOrientedCylinder` builds, but with the basis's own x/y columns left at unit
     ///   length: the two radii are instead applied per-ring in the vertex shader (entity.vert's
     ///   `radius_range`, `in_position.z < 0` selects `start_radius_mm`, `>= 0` selects
     ///   `end_radius_mm`) since a single affine model matrix cannot give the mesh's two end rings
     ///   independent radii. `color` is the mean of `start_color` and `end_color` component-wise
-    ///   (one alpha per cone, not per vertex -- PLAN-chaingun-tracer's own simplification: the
-    ///   segments are short, ~10 per tracer window).
+    ///   (one alpha per cone, not per vertex -- the segments are short, ~10 per tracer window).
     void addTranslucentOrientedCone(Vec3 const& start_mm, Vec3 const& end_mm,
                                     double start_radius_mm, double end_radius_mm,
                                     SDL_FColor const& start_color, SDL_FColor const& end_color,
@@ -332,6 +328,7 @@ class EntityRenderer {
     ///   trajectory preview's tube). Same placement/validity rules and translucent pass.
     /// \detail Draws the side-quad index range of the shared unit cylinder mesh (buildCylinder
     ///   emits the sides first), so no extra mesh is uploaded.
+    /// \todo ISSUE 26-09-03-00 Add a headless test seam for EntityRenderer primitives
     void addTranslucentOrientedTube(Vec3 const& center_mm, Vec3 const& axis, double radius_mm,
                                     double half_length_mm, SDL_FColor const& color,
                                     float glow = 0.0f);
@@ -440,6 +437,7 @@ class EntityRenderer {
     SDL_GPUGraphicsPipeline* m_opaque_pipeline = nullptr;
     SDL_GPUGraphicsPipeline* m_translucent_pipeline = nullptr;
     SDL_GPUGraphicsPipeline* m_ghost_shell_pipeline = nullptr;  // translucent, cull NONE
+    /// \todo ISSUE 26-09-20-04 Fix overcharge ring, shell and colour role
     SDL_GPUGraphicsPipeline* m_outline_pipeline = nullptr;      // translucent, cull FRONT
     SDL_GPUBuffer* m_vertex_buffer = nullptr;
     SDL_GPUBuffer* m_index_buffer = nullptr;

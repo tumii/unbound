@@ -13,7 +13,7 @@
 // One key-cap drawer, shared by the `keymap` HUD element (render/hud.cpp) and the tutorial
 // checklist panel (render/hud_common.cpp): a small square that shows a headline and, below it in
 // the corner, a secondary line -- so the same drawing code serves both the free-play HUD and
-// PLAN-tutorial-map's course prompts.
+// the tutorial's course prompts.
 namespace unbound::render {
 
 /// \brief One drawn key cap: a headline (centred) and a secondary line (lower-left, small), its
@@ -46,6 +46,7 @@ struct Keycap {
 ///   in `label`/`key_name` (see `Keycap`'s own doc) -- a long bound key name is never drawn
 ///   running into a neighbouring cap.
 /// \pre `cap_px > 0`; `group_gap_px >= 0`; `draw_list` non-null.
+/// \todo ISSUE 26-09-15-05 ATT keycap renders empty when bind_attach is unbound
 void drawKeycaps(ImDrawList* draw_list, ImVec2 origin, float cap_px, float gap_px,
                  float group_gap_px, std::span<Keycap const> caps, bool show_key_names,
                  ImU32 lit_color);

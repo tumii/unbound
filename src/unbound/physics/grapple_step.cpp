@@ -50,8 +50,7 @@ Vec3<ExactSpeed> toExactSpeedVec(Vec3<Speed> const& v) {
 // named mp-units aliases don't cover (no PerKilogramF64/MomentumF64-with-metres alias exists), so
 // the kernel works in raw SI-base-unit doubles (metre, kilogram, second, newton -- exactly the
 // units every relevant mp-units alias already canonicalizes to) and only the typed TetherEnd/
-// TetherImpulse boundary carries mp-units types. See the plan's own note: "not verified... the
-// coder may need numerical_value_in".
+// TetherImpulse boundary carries mp-units types.
 Vec3d toRawMeters(Vec3<Length> const& v) {
     return {v.x.numerical_value_in(m), v.y.numerical_value_in(m), v.z.numerical_value_in(m)};
 }

@@ -1,8 +1,8 @@
-// PLAN-death-debris: the frame sequence scene_viewer feeds a renderer's DebrisField, reproduced
-// without a GPU. scene_viewer renders only at shot times, after the step of loop tick N / 10, with
-// pose time N ms; a suit falls apart only when an earlier rendered frame drew it. A blast kill
-// (a scene like scenes/death_debris_a_blast_kill.sh) rendered every 100 ms: the field gains the
-// victim's pieces at the first frame after it leaves the world and holds them for the hold time.
+// The frame sequence scene_viewer feeds a renderer's DebrisField, reproduced without a GPU.
+// scene_viewer renders only at shot times, after the step of loop tick N / 10, with pose time N ms;
+// a suit falls apart only when an earlier rendered frame drew it. A blast kill (a scene like
+// scenes/death_debris_a_blast_kill.sh) rendered every 100 ms: the field gains the victim's pieces
+// at the first frame after it leaves the world and holds them for the hold time.
 
 #include <gtest/gtest.h>
 

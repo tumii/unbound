@@ -5,7 +5,7 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/state.hpp"
 
-// The drawn state between two sim ticks (PLAN-dev-time-scale's smooth poses): an agent's
+// The drawn state between two sim ticks: an agent's
 // animation timers advanced by the elapsed part of the current tick. Presentation only.
 namespace unbound {
 

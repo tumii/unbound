@@ -25,6 +25,7 @@ namespace unbound {
 ///   default-constructed constraint keeps the established clamped behavior. Implicitly
 ///   constructible from a Slice ("clamped to this plane") so call sites that pass a slice keep
 ///   compiling unchanged.
+/// \todo ISSUE 26-09-30-08 Slice and circle clamp edge cases
 struct MovementConstraint {
     // Present => clamped to this plane; absent => unclamped / free heading.
     std::optional<Slice> plane = Slice{};

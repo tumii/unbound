@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# PLAN-mannequin-skeleton: high detail on the new skeleton (artifacts expected, D4) --
-# mannequin_a_lineup.sh with `--suit-model mesh`. Output: as mannequin_a_lineup.sh. Correct: the
-# plate armour, helmet and pack of the mesh model on the slimmer mannequin frame; the jaw, yoke,
-# pelvis, hands and ankles as plain undersuit mannequin shapes; the four glowing eye orbs on the
-# helmet. Known and accepted: plates standing off or sinking into the new limbs, a helmet larger
-# than the mannequin's head (step 4 refits it). Wrong: missing parts, parts at the origin. Run
-# `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
+# High detail on the mannequin skeleton (artifacts expected) -- mannequin_a_lineup.sh with
+# `--suit-model mesh`. Output: as mannequin_a_lineup.sh. Correct: the plate armour, helmet and pack
+# of the mesh model on the slimmer mannequin frame; the jaw, yoke, pelvis, hands and ankles as plain
+# undersuit mannequin shapes; the four glowing eye orbs on the helmet. Known and accepted: plates
+# standing off or sinking into the limbs, a helmet larger than the mannequin's head. Wrong: missing
+# parts, parts at the origin. Run `bazel build //tools/scene_viewer` first; this only runs the
+# already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

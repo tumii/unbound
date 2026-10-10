@@ -39,7 +39,7 @@ inline constexpr int k_client_timeout_ticks = 500;
 /// \brief The stale-uid takeover threshold: a joiner is released immediately (as if timed out),
 ///   rather than making a rejoining twin wait, once it has sent nothing for this many ticks (1 s
 ///   at the 100 Hz sim) -- see `GameHost::scores()`'s own doc and `GameServer::setAgentUid`.
-/// \detail Engineering choice (developer 2026-09-21): far above any jitter or packet gap a live
+/// \detail Engineering choice: far above any jitter or packet gap a live
 ///   client shows, far below `k_client_timeout_ticks` (500), and shorter than any process
 ///   restart. "As if timed out" includes the match-event feed: the released agent gets exactly
 ///   one `k_player_left` (`MatchEventKind::k_player_left`), like the ordinary timeout path's own
@@ -98,8 +98,9 @@ class GameHost {
     ///   result as the ego's reservation (with `direction`), and -- unless `reserve_only` -- resets
     ///   the ego's body to the (possibly relocated) spawn state.
     /// \detail `spawn` must come from the host's own spawn factory (the hold is already set); a
-    ///   relocated point is rebuilt through that factory, keeping `spawn.vitals.hold_until_release`
-    ///   (PLAN-kill-cam); the recorded last spawn request never asks for the hold, so a promotion
+    ///   relocated point is rebuilt through that factory, keeping
+    ///   `spawn.vitals.hold_until_release`;
+    ///   the recorded last spawn request never asks for the hold, so a promotion
     ///   replay (spawnPromoted) spawns unheld. Reservation and last-spawn-request are
     ///   remembered even while the ego is a spectator (a later promotion replays them). Keeps the
     ///   rest of the world (bots, joiners) intact -- so the host dying doesn't disturb anyone.
@@ -109,7 +110,7 @@ class GameHost {
     ///   the same authoritative death path (false = no living body to kill).
     [[nodiscard]] bool killLocal() { return m_server.killAgent(k_ego_agent_id); }
 
-    /// \brief The host's own SPAWN NOW (PLAN-kill-cam) -- the local counterpart of a joiner's
+    /// \brief The host's own SPAWN NOW -- the local counterpart of a joiner's
     ///   k_spawn_release: `GameServer::releaseSpawnHold(k_ego_agent_id)`.
     /// \detail Returns false (nothing changes) when the ego has no body held until release.
     /// \pre Between ticks.
@@ -129,6 +130,7 @@ class GameHost {
 
     /// The announced respawn countdown (GameConfig::respawn_delay_s), captured once like
     ///   setModeRules -- a match rule, not something a live edit re-broadcasts mid-session.
+    /// \todo ISSUE 26-08-08-00 Live edit of respawn_delay_s desyncs listen-host from joiners
     void setRespawnDelay(double respawn_delay_s) { m_respawn_delay_s = respawn_delay_s; }
 
     /// \brief The session's reservation distance (GameConfig::spawn_reservation_distance_m,
@@ -141,6 +143,7 @@ class GameHost {
     ///   info sent.
     /// \detail A clamped session always announces `true` (SessionInfoData's invariant), so
     ///   `false` only reaches joiners while the host's constraint is free heading.
+    /// \todo ISSUE 26-07-19-00 Gate runtime 2D/3D backend switching to solo or 2D-clamped servers
     void setSliceViewAllowed(bool allowed) { m_slice_view_allowed = allowed; }
 
     /// The host's own team pick -- the local counterpart of a joiner's k_team_request, validated
@@ -262,7 +265,7 @@ class GameHost {
     void setCommandSessionFacts(std::size_t bot_count, bool map_hosts_slice_wars);
 
     /// \brief Handle everything queued on the client link (join / spawn / inputs).
-    /// \detail PLAN-kill-cam: a k_spawn_request re-spawning a joiner that already has an agent id
+    /// \detail A k_spawn_request re-spawning a joiner that already has an agent id
     ///   stamps the new body's `vitals.hold_until_release` from the request; a first spawn (a new
     ///   id) never does. A k_spawn_release calls `GameServer::releaseSpawnHold` on the sender's own
     ///   agent only; a sender without an agent id is ignored.
@@ -342,6 +345,7 @@ class GameHost {
     ///   first `tick()` runs (`GameServer`'s own constructor never touches `stats()`; only a
     ///   `tick()`'s per-agent top-speed sampling or an event does), even though `nameOf`/
     ///   `isPresent` are both already meaningful for it from construction.
+    /// \todo ISSUE 26-09-21-12 Prenet nits: scores() row timing, isPresent folded id, test assum...
     std::vector<ScoreEntryData> scores() const;
 
     /// Match state (mode/phase/scores/round) from the underlying GameServer -- what the
@@ -398,6 +402,7 @@ class GameHost {
     ServerInfoData serverInfo() const;
 
    private:
+    // ISSUE 26-08-04-08 Per-client snapshot baselines are cached per joiner (64 full snapshots e...
     // Everything the host holds for ONE served client. Its delta baseline,
     // reliable streams and liveness counter are its own, so one client's
     // stall, ack rate or disconnect cannot disturb another's stream.
@@ -412,7 +417,7 @@ class GameHost {
         // two arrives last.
         bool joined_announced = false;
         // This joiner's spawn reservation -- filled from its own k_spawn_request (which IS the
-        // reservation announcement, PLAN-spawn-funnel) rather than a separate marker message.
+        // reservation announcement) rather than a separate marker message.
         // Persists across death; dropped only when the joiner disconnects.
         std::optional<SpawnMarkerData> spawn_marker;
         // The team this joiner picked BEFORE it had an id: the join funnel

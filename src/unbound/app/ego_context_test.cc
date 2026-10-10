@@ -93,7 +93,7 @@ TEST(EgoContextFromTest, GroundedJettingWeaponsAndSuitComeFromTheState) {
     EXPECT_EQ(ego.suit_type, suit::SuitType::k_medium);
 }
 
-// PLAN-arm-alternatives: EgoContext::arm_item is what lets KeyMapper::map's arm_is_weapon gate
+// EgoContext::arm_item is what lets KeyMapper::map's arm_is_weapon gate
 // actually see a k_weapon/k_grapple arm -- it must come straight from view.state, not stay at the
 // struct's own default.
 TEST(EgoContextFromTest, ArmItemComesFromTheState) {

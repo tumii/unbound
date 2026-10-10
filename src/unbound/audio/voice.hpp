@@ -73,6 +73,7 @@ class OneShotVoice {
 ///   every other kind and for i >= spinRotorCount(weapon). `weapon` names the chaingun (k_spin) or
 ///   the round (k_flyby, its timbre by weapon::projectile) and is ignored otherwise. attack()
 ///   revives a releasing voice without resetting its phase.
+/// \todo ISSUE 26-09-30-24 Replay playback and recording API/doc nits
 class LoopVoice {
    public:
     LoopVoice(LoopKind kind, int sample_rate,

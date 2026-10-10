@@ -6,8 +6,8 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/world/map_data.hpp"
 
-// The contact shadow (PLAN-suit-shading): a soft dark disc on the ground under a suit drawn from
-// meshes, darkest and smallest while it stands, fainter and wider the higher it flies, gone above
+// The contact shadow: a soft dark disc on the ground under a suit drawn from meshes, darkest and
+// smallest while it stands, fainter and wider the higher it flies, gone above
 // k_contact_shadow_range_mm. Pure pose math for the 3D backend; no SDL, no GPU.
 namespace unbound::render {
 

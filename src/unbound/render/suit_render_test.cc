@@ -8,8 +8,7 @@
 #include "src/unbound/render/visuals.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
-// Pure geometry derivation for the spawn ghost shell (ISSUES.md "Spawn sphere
-// must ENCLOSE the capsule, not sit next to it"): the radius/center must come
+// Pure geometry derivation for the spawn ghost shell: the radius/center must come
 // from the suit's own capsule table, never a hardcoded number. These tests
 // exercise that arithmetic directly -- no GPU device involved, same pattern
 // as render/terrain_renderer_test.cc's pure free-function tests.
@@ -51,9 +50,8 @@ TEST(SuitRenderTest, GhostShellRadiusIsCenterUpTimesMargin) {
     }
 }
 
-// The whole point of the fix: with margin > 1, the shell must clear every
-// point on the capsule (whose farthest point from the capsule's own center is
-// exactly capsuleCenterUpMm -- the pole tip), not just touch it.
+// With margin > 1, the shell must clear every point on the capsule (whose farthest point from the
+// capsule's own center is exactly capsuleCenterUpMm -- the pole tip), not just touch it.
 TEST(SuitRenderTest, GhostShellRadiusStrictlyExceedsTheTightBoundWithMarginAboveOne) {
     for (unbound::suit::SuitType const suit :
          {unbound::suit::SuitType::k_light, unbound::suit::SuitType::k_medium,
@@ -113,9 +111,9 @@ TEST(ShieldDrawBorderPrimitiveTest, RegeneratingBlinksAcrossHalfAPeriod) {
               shieldDrawBorder(1, 500, std::nullopt, t1));
 }
 
-// PLAN-night9-shield-flash removed the PlayerState overload of shieldDrawBorder (an agent's own
-// shield shell no longer uses the deployable-style solid/blink gate -- see shield_flash_test.cc's
-// coverage of shieldFlashAlpha instead, the function that replaced it for agents).
+// shieldDrawBorder has no PlayerState overload: an agent's own shield shell does not use the
+// deployable-style solid/blink gate -- see shield_flash_test.cc's coverage of shieldFlashAlpha
+// instead.
 
 }  // namespace
 }  // namespace unbound::render

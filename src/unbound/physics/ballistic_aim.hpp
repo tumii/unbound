@@ -15,6 +15,7 @@ namespace unbound {
 
 /// \brief Elevation scan of the ballistic solve: candidates every `k_ballistic_scan_step_deg`
 ///   from `-k_ballistic_scan_limit_deg` to `+k_ballistic_scan_limit_deg`. Engineering choices.
+/// \todo ISSUE 26-09-30-16 Ballistic aim nits: data placement, tolerances, Doxygen pointer
 inline constexpr int k_ballistic_scan_step_deg = 2;
 inline constexpr int k_ballistic_scan_limit_deg = 88;
 /// \brief Bisection steps between two neighbouring candidates. Engineering choice.
@@ -91,11 +92,13 @@ struct BallisticFlight {
 ///   `carrierClass`' fallback gives a large weapon on a light or medium suit `k_large`, and the
 ///   result is true when the other conditions hold.
 /// \pre `slot < k_inventory_slot_count`; `author.suit_type` valid.
+/// \todo ISSUE 26-09-30-32 Ballistic aim solver reachability, pick, cost and loadout
 [[nodiscard]] bool ballisticAimApplies(PlayerState const& author, std::uint8_t slot,
                                        MovementConstraint const& constraint);
 
 /// \brief A solved ballistic launch: the aim point a shot is launched toward and the elevation
 ///   of its launch direction.
+/// \todo ISSUE 26-09-30-33 Laser and ballistic test gaps
 struct BallisticLaunch {
     /// `O2 + d2 * |Q - O2|` rounded to mm (see `ballisticLaunch`).
     Vec3Point<ExactLength> aim_point;

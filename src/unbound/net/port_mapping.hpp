@@ -61,6 +61,7 @@ struct PortMappingResult {
 ///   requestUdpPortMapping itself acts on (UPNP_CONNECTED_IGD / UPNP_PRIVATEIP_IGD), or the
 ///   gateway refused the deletion (e.g. no such entry). Never throws.
 /// \pre port != 0. Call off the sim and net threads (blocking network I/O).
+/// \todo ISSUE 26-09-21-11 UPnP error hint and port-mapping release on exit
 bool releaseUdpPortMapping(std::uint16_t port, std::chrono::milliseconds discovery_timeout);
 
 /// \brief True for a dotted-quad IPv4 address in RFC 1918 (10/8, 172.16/12, 192.168/16),

@@ -1,6 +1,6 @@
-// PLAN-movable-rig: the motion relations the changed pose functions document (body-attached parts
+// The motion relations the changed pose functions document (body-attached parts
 // follow the torso skeleton rigidly, world-referenced ones do not move), per suit, for the four
-// motions of acceptance criterion 3, plus the stepWorld smoke. `C` and `V` are built here from
+// motions, plus the stepWorld smoke. `C` and `V` are built here from
 // torsoSkeletonPose and restSkeletonPose: the rigid maps that take the rest chest (pelvis) frame
 // onto the posed one. Reach and clearance under a non-zero motion are not promised and not tested.
 #include <gtest/gtest.h>
@@ -64,7 +64,7 @@ using Category = weapon::WeaponCategoryType;
 
 constexpr TickPoint k_now = tickFromNanos(1'000'000'000);
 constexpr double k_deg = std::numbers::pi / 180.0;
-// A test input, not a tuning value (criterion 3's magnitude).
+// A test input, not a tuning value.
 constexpr double k_angle = 0.3;
 constexpr Length k_point_tol = 1e-6 * mm;
 constexpr double k_axis_tol = 1e-9;
@@ -77,7 +77,7 @@ std::array<BodyMotion, 5> const k_motions = {
     BodyMotion{.root_pitch = k_angle}, BodyMotion{.root_roll = k_angle},
     BodyMotion{.torso_pitch = k_angle},
     BodyMotion{.root_pitch = k_angle, .root_roll = k_angle, .torso_pitch = k_angle},
-    // PLAN-body-motion: the ski crouch's drop with a bend and a lean.
+    // the ski crouch's drop with a bend and a lean.
     BodyMotion{.root_pitch = -k_angle, .torso_pitch = k_angle, .drop = 80.0 * mm}};
 
 std::array<Vec3<double>, 2> const k_aim_dirs = {aimDirFromYawPitch(30.0 * k_deg, 0.0),
@@ -603,8 +603,8 @@ TEST(MotionRelationsTest, HeadPitchMovesOnlyThePartsOnTheHead) {
     }
 }
 
-// Criterion 6: a torso bend alone leaves the pelvis and leg parts (the abdomen bends with it at the
-// waist, PLAN-body-motion fix round 1); a root lean moves them all.
+// A torso bend alone leaves the pelvis and leg parts (the abdomen bends with it at the
+// waist); a root lean moves them all.
 TEST(MotionRelationsTest, TheLowerBodyStaysUnderATorsoBendAndMovesUnderARootLean) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = settled(suit, InventorySlot::k_weapon_1);
@@ -680,7 +680,7 @@ TEST(MotionRelationsTest, TheHangingArmSlotGunRidesOnTheChest) {
     }
 }
 
-// --- fix round 1: folded and holding pair members, held items, head pitch, grippers ---
+// --- folded and holding pair members, held items, head pitch, grippers ---
 
 CarrierArmGeometry const& carrierGeometryOf(suit::SuitType suit, Category carrier) {
     CarrierArms const& arms = suitGeometry(suit).carriers;
@@ -823,7 +823,7 @@ TEST(MotionRelationsTest, TheHeldThrowableIsTheMovedHand) {
 
 // The left hand's steadying palm stays on the gun's world-referenced steadying edge line and
 // within the steady reach of the posed left shoulder; the laser wrist target is measured from the
-// posed left shoulder (PLAN-body-motion, developer decision D15 2).
+// posed left shoulder.
 TEST(MotionRelationsTest, TheSteadyPalmStaysOnItsEdgeAndTheLaserWristFollowsThePosedShoulder) {
     int steady = 0;
     int laser = 0;
@@ -933,7 +933,7 @@ void expectGripperNear(RigidMap const& c, GripperPose const& rest, GripperPose c
         expectBoxNear(c.box(rest.parts[i]), moved.parts[i]);
 }
 
-// D1: a gripper with no hold axis on a chest-riding arm rides on the chest: the idle utility
+// A gripper with no hold axis on a chest-riding arm rides on the chest: the idle utility
 // gripper, folded pair members' grippers, the large arm's without a large weapon.
 TEST(MotionRelationsTest, AGripperWithoutAHoldAxisOnAChestRidingArmRidesOnTheChest) {
     int carriers = 0;

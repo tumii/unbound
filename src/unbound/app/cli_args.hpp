@@ -20,7 +20,7 @@ namespace unbound::app {
 //   unbound-client --play        -> local single-player, explicitly (what the config panel's
 //                                    "local" start action spawns, so a portable launch's marker
 //                                    does not re-open the panel in the child)
-//   unbound-client --replay FILE -> watch a recorded replay file (PLAN-replay-playback)
+//   unbound-client --replay FILE -> watch a recorded replay file
 // `unbound-server` is that same --serve role as its own SDL-free binary, and
 // ignores the modes it cannot play.
 // The map is loaded locally on both ends (not sent); only agent state crosses.

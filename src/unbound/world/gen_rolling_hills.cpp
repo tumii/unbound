@@ -294,7 +294,7 @@ constexpr double k_bridge_chain_half_span_m =
     (k_bridge_unit_count / 2) * (2.0 * k_bridge_half_len_m) + k_bridge_half_len_m;
 // North/south house center: just past each bridge end, along y. Houses are 14 m
 // wide (> the ~14.8 m bridge footprint), so a left/right split at each end has no
-// room -- one house per end instead of the two side-by-side pairs used before.
+// room -- one house per end instead of two side-by-side pairs.
 constexpr double k_house_offset_y_m =
     k_bridge_chain_half_span_m + k_house_bridge_gap_m + k_house_half_fp_m;
 

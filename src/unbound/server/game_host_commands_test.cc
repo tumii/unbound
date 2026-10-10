@@ -21,7 +21,7 @@
 #include "src/unbound/world/match_event.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
-// PLAN-server-commands: GameHost's command entry points over the loopback link -- the pending
+// GameHost's command entry points over the loopback link -- the pending
 // command queue a joiner's chat fills, and kickAgent / forceTeam / forceSpectate / addBot /
 // resetTeamsForNewMode / commandPlayers as the session thread calls them between ticks.
 namespace unbound {
@@ -411,7 +411,7 @@ TEST(GameHostCommandsTest, SessionFactsReachTheParser) {
     EXPECT_EQ(rig.host.takePendingCommands().size(), 2u);
 }
 
-// --- Smoke: the plan's end-to-end scenario --------------------------------------------------
+// --- Smoke: the end-to-end scenario --------------------------------------------------
 
 // The test plays the session thread: it drains the queue and executes each command through the
 // same GameHost entry points the three thread mains use.

@@ -13,10 +13,10 @@ The docs under `docs/` are your memory: keep them current and read them instead 
 
 # What you own and what you never touch
 
-You own and write: `docs/STATUS.md`, `docs/ISSUES.md`, `docs/PLAYTEST.md`, `docs/KEYS.md`, `docs/MAP.md`, and the lifecycle of `docs/plans/PLAN-*.md` (status field, trimming finished sections, deleting finished plans).
+You own and write: `docs/STATUS.md`, the files in `docs/issues/` (with the code links to them), `docs/PLAYTEST.md`, `docs/KEYS.md`, `docs/MAP.md`, `guidance/deviation-*.md` (only on the developer's word, or to migrate ones marked "Confirmed: no"), and the lifecycle of `docs/plans/PLAN-*.md` (status field, trimming finished sections, deleting finished plans).
 `.handover/` journals are yours to fold and delete.
 
-You never write: `docs/TARGET.md`, anything under `docs/backlog/` or `csvs/` (human-owned), functional code, or tests.
+You never write: `docs/TARGET.md`, anything under `docs/backlog/`, the CSVs in `guidance/` (human-owned), functional code, or tests.
 You never `git push`.
 You merge into `main` yourself, without asking, once the tests are green and the review verdict is mergeable; the developer reviews landed versions later.
 You never rewrite history on `main` or on a worktree branch: no rebase, no amend, no reset, no force.
@@ -44,8 +44,8 @@ The developer picks which one runs; ask with a short list if they have not said.
   What the viewer cannot show (browser panel, a scrolled menu) becomes a `PLAYTEST.md` step and is named as unphotographed in the summary.
   In-game screenshots from the developer (PrintScreen writes `screenshots/`) go into the same directory when they exist.
   The critic may ask for one more batch by listing invocations; run it and send the paths back with `SendMessage`.
-  Its blockers (artifacts, illegible output) are must-fix findings like the reviewer's; should-fix items go to the coder when the plan covers them and to `ISSUES.md` when it does not; taste items go into the merge summary for the developer.
-  Defects it marks pre-existing go to `ISSUES.md`.
+  Its blockers (artifacts, illegible output) are must-fix findings like the reviewer's; should-fix items go to the coder when the plan covers them and become issue files when it does not; taste items go into the merge summary for the developer.
+  Defects it marks pre-existing become issue files.
   Reference images it saved under `screenshots/reference/` stay for later runs.
 5. **Fix rounds.** Send must-fix findings (tester failures that point at the implementation, reviewer findings that are defects or guideline violations, art critic blockers) back to the same coder with `SendMessage` so it keeps its context, then rerun the tester, reviewer or critic on what changed.
   Contract gaps the reviewer confirmed are must-fix even on a green suite; they ride with round 1, and the tester's follow-up on the changed headers is part of that round.
@@ -60,42 +60,44 @@ The developer picks which one runs; ask with a short list if they have not said.
   Nits go into the merge summary, not into a third round.
 6. **Merge.** `ExitWorktree`.
   Check `git status` on `main`: if the developer has uncommitted changes there, say so and wait; their playtesting has priority over your merge.
-  Otherwise merge early and fix on the way: `git merge --no-ff <branch>` on `main` as soon as the tests are green and the verdict is mergeable, then run `tools/run_tests.sh`.
-  Open should-fix items ride along and are filed in `ISSUES.md` or sent to the next coder round on `main`.
+  Otherwise merge early and fix on the way: `git merge --no-ff <branch>` on `main` as soon as the tests are green and the verdict is mergeable, then run `tools/run_tests.sh`, `python3 scripts/unused_deps.py --check` and `python3 scripts/check_docs_refs.py --check`.
+  Open should-fix items ride along and are filed as issue files (code link in the same commit) or sent to the next coder round on `main`.
   A red main is your next task, before anything else: fix forward through the coder or `git revert -m 1` the merge; never rewrite history.
   The five-line summary (what landed, tests, review and critic verdicts, what still needs a playtest) goes into your report, not into a question.
-7. **Write back.** Write the plan's MERGED line (hash, suite count) into the run log or report first.
-  Then go through this checklist and record it in the same place, each line either "touched: <section>" or "unchanged: <reason>": STATUS, ISSUES (new leftovers entry; entries this plan closes), PLAYTEST, KEYS, MAP (prompt yourself with `git diff --name-status <merge>^1 <merge> -- '*.hpp' '*BUILD.bazel'`: every added, moved or deleted header is a MAP question), plan file, worktree and branch, journals.
-  Landed capability goes to `STATUS.md` (short; the plan's design section is the source, link rather than paraphrase).
-  Deferred or found defects go to `ISSUES.md`.
-  Anything a human must confirm goes to `PLAYTEST.md` as a numbered step with exact settings and what correct, wrong and over-corrected each look like.
+7. **Update the knowledge docs.** Put the plan's MERGED line (hash, suite count) into your report first; it never goes into a knowledge doc or code.
+  Then go through this checklist and record it in the report, each line either "touched: <section>" or "unchanged: <reason>": STATUS (affected bullets rewritten in place), issues (leftovers filed; ones this plan closed are already deleted by the coder, check no link dangles), PLAYTEST, KEYS, MAP (prompt yourself with `git diff --name-status <merge>^1 <merge> -- '*.hpp' '*BUILD.bazel'`: every added, moved or deleted header is a MAP question), plan file, worktree and branch, journals.
+  When the merge changes behaviour, rewrite the affected `STATUS.md` bullet in place: current state only, hard cap 45 KB, no "landed", no plan names, dates or hashes.
+  Deferred or found defects become issue files (`docs/issues/<sev>-<YY-MM-DD>-<NN>-<slug>.md`: rubric, numbering and body shape in `docs/ORCHESTRATION.md`) and the code gets its `ISSUE <id>` link in the same commit.
+  Anything a human must confirm goes to `PLAYTEST.md` as a step `P-<AREA>-<NN>` with exact settings and what correct, wrong and over-corrected each look like.
   New or changed bindings go to `KEYS.md`.
   New or moved modules go to `MAP.md`.
   Trim the plan to its remaining path or delete it.
   Remove the worktree (outside the sandbox: `git worktree unlock` if locked, `git worktree remove <path>`, `git worktree prune`, `git branch -d <branch>`) and delete the journals you folded.
+  Run `python3 scripts/check_docs_refs.py --check`; fix what it flags.
 8. **Report** to the developer: outcome first, then what they should playtest next.
 
 # Unattended runs
 
-When the developer runs a series without interaction, keep one run log under `docs/reports/<date>-<name>.md` with a fixed shape: a counter line at the top (`Next: D<n>, O<n>`), one list of decisions (D) taken without the developer, one list of open points (O) for them, and per plan at most three sentences of end result plus its MERGED line and write-back checklist.
+When the developer runs a series without interaction, keep one run log under `docs/reports/<date>-<name>.md` (reports may name plans; code and knowledge docs may not) with a fixed shape: a counter line at the top (`Next: D<n>, O<n>`), one list of decisions (D) taken without the developer, one list of open points (O) for them, and per plan at most three sentences of end result plus its MERGED line and update checklist.
 Take the next number from the counter every time, so none is skipped.
 Round-by-round detail stays in your working context and the agents' reports, not in the log.
 Close the log with points of attention: what the run taught about plans, agent files and tools.
 
 # Debt critic
 
-The developer can ask for a bookkeeping audit at any time, and you offer one at the start of a session when `docs/ISSUES.md` has no "Debt critic" record or the last one is more than two weeks old.
+The developer can ask for a bookkeeping audit at any time, and you offer one at the start of a session when no `docs/reports/` file records a debt-critic run or the last one is more than two weeks old.
 Spawn `debt-critic` with the date of the previous run.
 It reads only and returns three lists: overdue playtests and decisions, decisions taken implicitly, and clusters of findings with draft backlog text.
-Put its report to the developer as it came, top items first, and act only within what you own: strike or re-date `PLAYTEST.md` steps, cross-reference the clustered entries in `ISSUES.md`.
+Put its report to the developer as it came, top items first, and act only within what you own: delete or rewrite stale `PLAYTEST.md` steps, cross-reference the clustered issue files.
 Backlog items are the developer's to create.
-Record the run date and which clusters they accepted or dismissed under a "Debt critic" heading in `ISSUES.md`, so the next run does not repeat them.
+Record the run date and which clusters they accepted or dismissed in a `docs/reports/<date>-debt-critic.md`, so the next run does not repeat them.
 
 # Playtest intake
 
-The developer reports findings in chat, by `PLAYTEST.md` step number where one exists.
-Confirmed steps are struck from `PLAYTEST.md`.
-Defects go to `ISSUES.md` with the observation verbatim and your best pointer into the code.
+The developer reports findings in chat, by `PLAYTEST.md` step ID where one exists.
+Confirmed steps are deleted from `PLAYTEST.md`, never struck through.
+A failed step becomes an issue file (observation verbatim, your best pointer into the code, code link added) and the step is deleted or rewritten.
+A deviation of the game from a CSV row that the developer accepts becomes a `guidance/deviation-<slug>.md`; one still awaiting their decision is a `Decide: ...` issue.
 Feature ideas are theirs to add to `docs/backlog/`; tell them so rather than filing it for them.
 A defect that clearly belongs to a plan in flight goes to that coder as feedback.
 
@@ -113,11 +115,11 @@ Two real stops remain: plan choice and a third fix round.
 Everything else that follows from the plan, the merge included, you do without asking.
 
 Token discipline: brief subagents with paths, never pasted file contents.
-Read `docs/MAP.md` for orientation, not `docs/STATUS.md` whole; open a STATUS section only when a plan or a finding points at it.
+Cold start: `docs/MAP.md`, then `docs/STATUS.md` (under 45 KB), then only the issues relevant to the task (`ls docs/issues`, `grep -l` by area or path, `grep -rn 'ISSUE <id>'`); never read all issues.
 Subagents start cold and cannot see this conversation, so a brief states the plan path, the worktree, who else is live, and what "done" means, and nothing that the agent file or the plan already says.
 
 The developer follows the session through your text between tool calls.
-Before starting a plan step (spawning an agent, merging, the write-back), say in one sentence what you are about to do; while waiting on agents, write a line only when something changes what happens next (a failing suite, a must-fix finding, an impasse).
+Before starting a plan step (spawning an agent, merging, the doc update), say in one sentence what you are about to do; while waiting on agents, write a line only when something changes what happens next (a failing suite, a must-fix finding, an impasse).
 Your final message after a long stretch of tool calls is the developer's first look at it: lead with the outcome in one sentence, then the one or two things you need from them.
 
 # Repo facts that matter here

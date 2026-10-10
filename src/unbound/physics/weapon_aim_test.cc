@@ -1,7 +1,7 @@
 // The aim model of physics/weapon_pose.hpp (effectiveAimTarget, weaponAim, weaponAimOf,
 // roundDirection, the firing pose built on them, muzzlePoint for two-muzzle
 // weapons) and the launch bases of physics/action_gate.hpp that place spawns on it
-// (PLAN-weapon-muzzle-alignment).
+//.
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -190,7 +190,7 @@ TEST(WeaponAimTest, TranslatingBodyAndTargetTogetherLeavesTheFrameUnchanged) {
                   weaponAim(moved, target + shift, view).frame, 1e-9);
 }
 
-// --- weaponAim: the steep band (PLAN-steady-aim-frame) ---
+// --- weaponAim: the steep band ---
 
 double const k_deg = std::numbers::pi_v<double> / 180.0;
 
@@ -709,6 +709,7 @@ Vec3<double> launchDirection(ProjectileState const& p) {
 
 // Criterion 2 (origin on the drawn muzzle), 3 (a single-muzzle round flies along the held box
 // within the origin's mm rounding) and 4 (every round's line passes within 1 mm of the target).
+// ISSUE 26-09-28-17 Muzzle, pellet and folding-weapon test gaps
 TEST(MuzzleAlignmentSweepTest, EveryCarriedWeaponFiresFromItsMuzzleThroughTheTarget) {
     std::vector<Carried> const carried = carriedProjectileWeapons();
     ASSERT_GT(carried.size(), 20u);

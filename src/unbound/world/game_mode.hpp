@@ -15,8 +15,9 @@ namespace unbound {
 
 /// \brief The playable modes.
 /// \detail Only k_roam and k_duel have server logic behind them; the rest
-/// are declared here (per "csvs/unbound - gametypes.csv") so the data model
-/// and wire protocol are ready before that logic lands.
+/// are declared here so the data model
+/// and wire protocol are ready for them.
+/// \todo ISSUE 26-08-04-10 Unimplemented game modes and open CTF/flag features
 enum class ModeKind : std::uint8_t {
     k_roam,
     k_duel,
@@ -124,13 +125,13 @@ struct ModeRules {
     std::uint32_t intermission_s = 0;
     bool friendly_fire = false;
     /// How long an unheld flag (flying or dropped) waits before it returns home on its own,
-    /// seconds -- PLAN-flag, `WorldState::flag_return_ns` via `GameServer::setModeRules`. No
+    /// seconds -- `WorldState::flag_return_ns` via `GameServer::setModeRules`. No
     /// preset overrides this; every mode shares the one default (`config::flag_return_s`, a
-    /// server config key, 0 keeps it; 60s, PLAN-flag-physics).
+    /// server config key, 0 keeps it; 60s).
     std::uint32_t flag_return_s = 60;
     /// Overtime after the live clock: -1 sudden death without a clock, 0 no overtime of any kind
     /// (neither sudden death nor the deciding-flag extension), N > 0 minutes of sudden death.
-    /// Presets: 5 for k_ctf (developer 2026-09-28), 0 for every other mode.
+    /// Presets: 5 for k_ctf, 0 for every other mode.
     std::int32_t overtime_min = 0;
 };
 
@@ -139,8 +140,8 @@ struct ModeRules {
 /// round, no clock. duel is 1v1: two duelist teams, round-based, first to
 /// score_limit rounds -- its spectator queue sits on k_spectator_team,
 /// which is never counted in team_count. k_slice_wars is duel's ladder with a
-/// moving front (server/slice_wars.hpp) and score_limit 0. The rest are
-/// sourced from "csvs/unbound - gametypes.csv" but have no server logic yet.
+/// moving front (server/slice_wars.hpp) and score_limit 0. The rest have
+/// no server logic yet.
 [[nodiscard]] constexpr ModeRules rulesFor(ModeKind kind) {
     switch (kind) {
         case ModeKind::k_roam:
@@ -208,7 +209,7 @@ struct ModeRules {
                 .friendly_fire = false,
             };
         // Symmetrical bases, base-to-base travel time ~30s; matches run up
-        // to about half an hour per the CSV.
+        // to about half an hour.
         case ModeKind::k_ctf:
             return ModeRules{
                 .kind = ModeKind::k_ctf,

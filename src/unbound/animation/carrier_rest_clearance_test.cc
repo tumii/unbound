@@ -1,4 +1,4 @@
-// PLAN-weapon-carrier-arms, acceptance criterion 3: for every suit and every loadout that passes
+// For every suit and every loadout that passes
 // `validateLoadout` (every combination of side arm .. large weapons in the suit's positions, any
 // melee weapon in the melee slot), with any occupied position drawn (or the melee slot), at view
 // pitches -45..+45 degrees:
@@ -6,11 +6,11 @@
 //     medium stow that are together taller than the pack less `k_medium_stow_drop` and the small
 //     stow's lift, which may
 //     overlap by that excess and no more (`swingKeyframe`), and the ball launcher (a development
-//     tool, exempt from the stow clearances, developer 2026-09-29);
+//     tool, exempt from the stow clearances);
 //   - no small, medium or large rest box enters the static body (`bodyPartPoses`);
 //   - a sidearm or melee rest box enters no part of `posedBodyPartPoses` other than its own
 //     forearm, elbow and hand and the parts its own posed forearm capsule itself enters (never
-//     excluding the own upper arm; orchestrator decision D2, 2026-09-28).
+//     excluding the own upper arm).
 // Each box's six faces are sampled on a 9x9 grid; a sample counts when it lies strictly inside
 // (deeper than 1e-6 mm, absorbing rounding on touching faces) another box or a body part.
 
@@ -145,7 +145,7 @@ bool capsuleEnters(PlayerState const& state, P3 a, P3 b, double radius, BodyPart
     return false;
 }
 
-// Whether `part` is excluded for a forearm rest on `own_side` (orchestrator decision D2): that
+// Whether `part` is excluded for a forearm rest on `own_side`: that
 // side's forearm, elbow and hand, and every part the own forearm capsule enters -- except the own
 // upper arm, which is never excluded.
 bool excludedForForearmRest(PlayerState const& state, BodyPartPoses const& body, BodySide own_side,
@@ -234,7 +234,7 @@ struct Rest {
 
 // How far a small stow and a medium stow may overlap (`swingKeyframe`): the excess of their two
 // folded heights (`2 * right` each, the stowed guns lie with their width vertical) over the pack
-// height above the stow floor (`SuitGeometry::stow_floor_up`, PLAN-compact-pods) less
+// height above the stow floor (`SuitGeometry::stow_floor_up`) less
 // `k_medium_stow_drop` and the small stow's lift (small pair radius + `k_stow_gap`); 0 for any
 // other pair.
 double stowOverlapAllowance(suit::SuitType suit, Rest const& a, Rest const& b) {

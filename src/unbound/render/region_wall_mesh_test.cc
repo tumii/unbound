@@ -115,7 +115,7 @@ TEST(RegionWallMeshTest, LayerGapWallMatchesLayerSurfaceAtEachVertexOverCurvedFl
         }
     }
     // Confirms the fixture actually exercises varying floor height along the
-    // wall -- the old max/min-flattened code would fail the loop above
+    // wall -- a max/min-flattened implementation would fail the loop above
     // whenever this is true.
     EXPECT_TRUE(bottom_varies);
 }
@@ -123,7 +123,7 @@ TEST(RegionWallMeshTest, LayerGapWallMatchesLayerSurfaceAtEachVertexOverCurvedFl
 // Same seam property for a k_layer_offset extent: the THICKNESS (top - bottom)
 // at each vertex must equal the region's own authored (z_max_mm - z_min_mm)
 // regardless of how the underlying floor varies from vertex to vertex --
-// gen_cave.py's half-height divider. The old flattened code shrank this
+// gen_cave.py's half-height divider. A flattened implementation would shrink this
 // thickness (sometimes to a sliver) whenever the two endpoints' floor
 // heights differed.
 TEST(RegionWallMeshTest, LayerOffsetWallKeepsAuthoredThicknessAtEachVertexOverCurvedFloor) {

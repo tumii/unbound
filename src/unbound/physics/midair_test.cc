@@ -1,4 +1,4 @@
-// PLAN-add-midair: weapon::countsMidair, isAirborne and isMidairHit (physics/midair.hpp), the
+// weapon::countsMidair, isAirborne and isMidairHit (physics/midair.hpp), the
 // struck_agent marking of resolveProjectileCollisions (projectile.hpp) and the DamageEvent /
 // DeathEvent midair flags through stepWorld (events.hpp). Relations only: no blast radius, speed or
 // hitpoint literal is pinned; geometry is chosen relative to the suit and weapon rows.
@@ -39,6 +39,7 @@ using weapon::WeaponType;
 
 // --- weapon::countsMidair ---
 
+// ISSUE 26-09-23-01 Midair and physical-damage test gaps
 TEST(CountsMidairTest, EqualsTheBodyRowForEveryWeapon) {
     for (std::uint8_t i = 0; i < static_cast<std::uint8_t>(WeaponType::k_count); ++i) {
         auto const w = static_cast<WeaponType>(i);
@@ -633,7 +634,7 @@ std::string label(suit::SuitType su, WeaponType w) {
     return "suit " + std::to_string(int(su)) + " weapon " + std::to_string(int(w));
 }
 
-// The juggling rule (AC6): only a blast reached the airborne target, and none of it is midair.
+// The juggling rule: only a blast reached the airborne target, and none of it is midair.
 void expectAirborneBlastWithoutMidair(Outcome const& r, std::string const& what) {
     EXPECT_TRUE(eventsOn(r, k_target, DamageSource::k_projectile).empty())
         << "setup: no direct hit, " << what;

@@ -30,11 +30,12 @@ enum class ArcEdge : std::uint8_t {
 
 /// \brief A single map structure the heightfield cannot express (vertical
 /// faces, overhangs, multi-valued height).
-/// \detail Plain data only -- the mesh builders and the (later) contact query
+/// \detail Plain data only -- the mesh builders and the contact query
 /// name this without pulling in any algorithm. All lengths are doubles in
 /// millimetres, matching the heightfield's stored units; orientation is
 /// yaw-only (rotation about world +z, radians). Fields are shared across
 /// kinds; each kind reads only the subset documented below.
+/// \todo ISSUE 26-07-20-01 Structure primitives: 3-axis orientation and prefabs
 struct StructurePrimitive {
     StructureKind kind = StructureKind::k_box;
 

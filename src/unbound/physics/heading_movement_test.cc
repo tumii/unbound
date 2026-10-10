@@ -332,7 +332,7 @@ TEST(HeadingMovementTest, ClampedSkiIgnoresHeadingKeys) {
     EXPECT_EQ(toMillimeters(a.body.position.z), toMillimeters(b.body.position.z));
 }
 
-// -- AgentBody::ski_axis (PLAN-ego-view-polish) ---------------------------------------------------
+// -- AgentBody::ski_axis ---------------------------------------------------
 
 double axisLength(Vec3<double> const& a) { return std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z); }
 

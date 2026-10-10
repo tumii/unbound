@@ -50,7 +50,7 @@ TEST(UpdateHoldOrToggleTest, SwitchingToHoldAppliesTheLevelOnTheNextUpdate) {
     EXPECT_FALSE(updateHoldOrToggle(&key, false, false));
 }
 
-// --- updateLaserKey (playtest fixup large-laser dumb fire) ---
+// --- updateLaserKey ---
 
 TEST(UpdateLaserKeyTest, WithASmallerWeaponCurrentItIsTheHoldOrToggleKey) {
     for (bool const toggle : {false, true}) {

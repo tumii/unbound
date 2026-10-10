@@ -3,7 +3,7 @@
 Status: draft | ready | in-progress | done
 High pair: no | yes (optional; `yes` runs coder_high and reviewer_high instead of coder and reviewer, see docs/ORCHESTRATION.md)
 Backlog source: docs/backlog/<file>.md
-Concept sources: csvs/<file>.csv rows "<quoted row>", ...
+Concept sources: guidance/<file>.csv rows "<quoted row>", ... (and any guidance/deviation-*.md touching them)
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
 
 Everything below is written for a coder who starts cold, never sees the planning conversation, and must not need to ask. Decide; do not list options.
@@ -19,7 +19,7 @@ Two or three sentences: what the player or developer gets, and why it matters fo
 
 ## Current state
 
-What exists today that this plan builds on or changes: modules, headers, key types and functions by path (from MAP.md and from reading the code), the STATUS.md section that describes it, the ISSUES.md entries it touches or closes.
+What exists today that this plan builds on or changes: modules, headers, key types and functions by path (from MAP.md and from reading the code), the STATUS.md section that describes it, the `docs/issues/` files it touches or closes (the coder deletes a closed issue file and its code links).
 
 ## Design
 
@@ -49,7 +49,7 @@ For each public function: equivalence classes of inputs, boundaries, preconditio
 
 ## Playtest steps
 
-What only a human can confirm, with exact settings and what correct, wrong and over-corrected each look like. The orchestrator copies these into PLAYTEST.md when the plan lands.
+What only a human can confirm, with exact settings and what correct, wrong and over-corrected each look like. The orchestrator copies these into PLAYTEST.md as `P-<AREA>-<NN>` steps when the plan lands.
 
 ## Sequencing
 

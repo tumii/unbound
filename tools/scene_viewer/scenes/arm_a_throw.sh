@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# The utility arm's throw cycle (PLAN-utility-arm-rig keyframes): 100ms: idle, segment 1 up from
-# the pack top, segment 2 straight back, the long forearm hanging down and back; then a short
-# charge toward fling-ready (both outer segments back and to the right); at the release the arm
-# stands up-right with the forearm pointing ahead above the head and the grenade leaves from its
-# tip; the forearm swings 30 degrees down, then the arm swings back over the right shoulder to
-# idle. Re-run by hand with `--camera side` added for the second angle. Wrong: arm through the
-# head, the grenade appearing away from the hand, the arm jumping between frames inside a phase.
-# Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
+# The utility arm's throw cycle: 100ms: idle, segment 1 up from the pack top, segment 2 straight
+# back, the long forearm hanging down and back; then a short charge toward fling-ready (both outer
+# segments back and to the right); at the release the arm stands up-right with the forearm pointing
+# ahead above the head and the grenade leaves from its tip; the forearm swings 30 degrees down, then
+# the arm swings back over the right shoulder to idle. Re-run by hand with `--camera side` added for
+# the second angle. Wrong: arm through the head, the grenade appearing away from the hand, the arm
+# jumping between frames inside a phase. Run `bazel build //tools/scene_viewer` first; this only
+# runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

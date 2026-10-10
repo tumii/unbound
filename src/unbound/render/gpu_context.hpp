@@ -11,11 +11,10 @@
 
 // The 3D render path's GPU backend. Owns an SDL_GPUDevice (Vulkan/SPIR-V on
 // Linux), claims the app window, window-sized HDR scene colour and depth
-// textures, the bloom chain (render/bloom_renderer.hpp, PLAN-add-glow), and
-// drives the ImGui SDLGPU3 backend. Each frame renders the scene into the HDR
-// target (k_scene_color_format, re-exported from bloom_renderer.hpp), runs the
-// bloom passes, then composites scene plus bloom into the output target and
-// draws the ImGui HUD on top of that, un-bloomed.
+// textures, the bloom chain (render/bloom_renderer.hpp), and drives the ImGui SDLGPU3 backend. Each
+// frame renders the scene into the HDR target (k_scene_color_format, re-exported from
+// bloom_renderer.hpp), runs the bloom passes, then composites scene plus bloom into the output
+// target and draws the ImGui HUD on top of that, un-bloomed.
 //
 // Render-layer code is deliberately untyped -- no mp-units types cross into
 // render3d (GUIDELINES.md); this file speaks only SDL/ImGui and plain numbers.
@@ -27,6 +26,7 @@ namespace unbound::render3d {
 ///   the GpuContext clears each frame.
 inline constexpr SDL_GPUTextureFormat k_depth_format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
 
+/// \todo ISSUE 26-09-29-17 Debris, disc glow and bloom test/doc gaps
 class GpuContext {
    public:
     /// \brief Creates the GPU device (SPIR-V shader format), claims `window`, initializes the
@@ -77,6 +77,7 @@ class GpuContext {
     ///   a hidden window with a null `screenshot_out` still renders (into the same offscreen
     ///   texture) so `scene_draw` still runs, it just captures nothing. The HDR, depth and bloom
     ///   textures are recreated lazily whenever the target size no longer matches them.
+    /// \todo ISSUE 26-09-03-11 GpuContext brief and shader constant prefix
     void renderFrame(SDL_FColor clear_color, float glow_strength, SceneDraw const& scene_draw = {},
                      std::vector<std::uint8_t>* screenshot_out = nullptr);
 

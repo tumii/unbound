@@ -111,7 +111,7 @@ TEST(SpawnDirectionFromDrag, ZIsAlwaysZero) {
     EXPECT_DOUBLE_EQ(spawnDirectionFromDrag(anchor, release, 50.0f).z, 0.0);
 }
 
-// --- spawnDragArrow (PLAN-spawn-loop-and-death-camera) -----------------------------------------
+// --- spawnDragArrow -----------------------------------------
 
 float dist(float ax, float ay, float bx, float by) { return std::hypot(ax - bx, ay - by); }
 

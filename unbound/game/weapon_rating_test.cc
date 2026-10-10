@@ -15,7 +15,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/damage.hpp"
 
-// PLAN-weapons-rating-baseline Test contract: sizeFactorPercent/profileFactorPercent/targetDps ARE
+// Test contract: sizeFactorPercent/profileFactorPercent/targetDps ARE
 // the rating rule (pinning their eight values is the contract itself); nominalShotDamage/
 // nominalDps are checked against the same tables they read, never against a re-derived literal;
 // ratingApplies' exempt set; and the rating test itself -- every ratingApplies(t) row within
@@ -60,7 +60,7 @@ TEST(WeaponRatingTest, TargetDpsIsZeroForAnyMeleeProfile) {
               0.0);
 }
 
-// PLAN-grenade-dps-and-sidearm-swap: the payload factor IS the rating rule -- impulse 50, every
+// The payload factor IS the rating rule -- impulse 50, every
 // other payload (k_none and the k_count sentinel included) 100.
 TEST(WeaponRatingTest, PayloadFactorPercentIsHalfForImpulseAndFullForEveryOtherPayload) {
     for (std::size_t i = 0; i <= toUnderlying(weapon::PayloadType::k_count); ++i) {
@@ -157,7 +157,7 @@ TEST(WeaponRatingTest, NominalDpsIsZeroWhenPelletsIsZero) {
     EXPECT_EQ(nominalDps(weapon::WeaponType::k_melee), 0.0);
 }
 
-// PLAN-impaler: a magazine weapon's nominalDps rates one full burst-then-reload cycle, not a
+// A magazine weapon's nominalDps rates one full burst-then-reload cycle, not a
 // single shot's own cooldown -- re-derived from the row's own magazine/fire_cooldown/
 // magazine_reload fields, never a hardcoded burst interval or reload literal.
 TEST(WeaponRatingTest, NominalDpsOfAMagazineWeaponUsesTheBurstThenReloadCycle) {
@@ -189,8 +189,8 @@ TEST(WeaponRatingTest, MagazineCycleCoversMoreThanJustOneBurstInterval) {
     EXPECT_LT(nominalDps(weapon::WeaponType::k_impaler_m), plain_formula);
 }
 
-// PLAN-night4-weapon-pips-pistol-magazine: the pistol joins the exempt set (a magazine sidearm
-// tuned by the developer, not the size x profile band).
+// The pistol is in the exempt set (a magazine sidearm
+// tuned by hand, not the size x profile band).
 TEST(WeaponRatingTest, RatingAppliesIsFalseForExactlyTheDocumentedExemptRowsAndTrueForEveryOther) {
     std::array<weapon::WeaponType, 7> const exempt = {
         weapon::WeaponType::k_melee,         weapon::WeaponType::k_shock_lance,
@@ -213,8 +213,8 @@ TEST(WeaponRatingTest, DiscLauncherSMatchesTheBaselineDpsWithinOneHitpointPerSec
     EXPECT_NEAR(nominalDps(weapon::WeaponType::k_disc_launcher_s), k_baseline_dps, 1.0);
 }
 
-// PLAN-chaingun-mass-mortar-unique: the per-row hit_impulse must not disturb the intended
-// small/medium/large dps ordering -- a relation on nominalDps itself, never the retuned
+// The per-row hit_impulse must not disturb the intended
+// small/medium/large dps ordering -- a relation on nominalDps itself, never the
 // hit_impulse/target literals.
 TEST(WeaponRatingTest, ChaingunNominalDpsStrictlyIncreasesBySize) {
     EXPECT_LT(nominalDps(weapon::WeaponType::k_chaingun_s),
@@ -254,7 +254,7 @@ TEST(WeaponRatingTest, GrenadeLauncherNominalDpsIsAboutHalfTheDiscLauncherOfTheS
     }
 }
 
-// -- nominalShotImpulse (PLAN-unify-force-damage) -------------------------------------------------
+// -- nominalShotImpulse -------------------------------------------------------------------
 
 TEST(NominalShotImpulseTest, NominalShotDamageIsTheBlastOrPenetratingDamageOfTheImpulse) {
     for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {

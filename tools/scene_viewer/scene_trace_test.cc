@@ -25,11 +25,10 @@
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/loadout.hpp"
 
-// PLAN-scene-trajectories: the plan's own smoke scenario, built directly through the runner
-// library the sandbox-runnable `scene_trace` binary wraps -- exercises the whole feature (N-agent
-// setup, per-agent aim_at/switch/fire_hold scripting, real stepWorld, the trace format,
-// --verify-determinism) with no GPU/display, matching tools/scene_viewer/scenes/
-// trace_a_two_agents.sh's own args.
+// Smoke scenario, built directly through the runner library the sandbox-runnable `scene_trace`
+// binary wraps -- exercises the whole feature (N-agent setup, per-agent aim_at/switch/fire_hold
+// scripting, real stepWorld, the trace format, --verify-determinism) with no GPU/display, matching
+// tools/scene_viewer/scenes/trace_a_two_agents.sh's own args.
 namespace {
 
 using unbound::DeployableKind;
@@ -118,13 +117,12 @@ TEST(SceneTraceSmokeTest, TwoAgentSceneProducesPositiveDamageAndStaysDeterminist
     EXPECT_EQ(firstDivergingTick(script, flatFloor(), config, last_tick), std::nullopt);
 }
 
-// PLAN-shuriken-launcher's own smoke scenario (tools/scene_viewer/scenes/trace_b_shuriken_hit.sh's
-// own args): agent 0 (heavy, team 1, shuriken launcher L in the large slot) aims at agent 1
-// (light, team 2, standing still 15m out on +x) from tick 0, switches to the large slot, and
-// fires once at 50ms. Expect exactly the direct-hit damage line (>= 700 hp, the L row's own
-// hit_impulse of 750 N·s at muzzle speed) and NO explosion line at all (the shuriken has no splash
-// -- yieldPropertiesForWeapon(referenceWeapon(the shuriken)).has_explosion is false), and a
-// deterministic replay.
+// Smoke scenario (tools/scene_viewer/scenes/trace_b_shuriken_hit.sh's own args): agent 0 (heavy,
+// team 1, shuriken launcher L in the large slot) aims at agent 1 (light, team 2, standing still 15m
+// out on +x) from tick 0, switches to the large slot, and fires once at 50ms. Expect exactly the
+// direct-hit damage line (>= 700 hp, the L row's own hit_impulse of 750 N·s at muzzle speed) and NO
+// explosion line at all (the shuriken has no splash -- yieldPropertiesForWeapon(referenceWeapon(the
+// shuriken)).has_explosion is false), and a deterministic replay.
 TEST(SceneTraceSmokeTest, ShurikenDirectHitDealsAtLeast700DamageWithNoExplosion) {
     SceneScript script;
     // The ego's (agents[0]) own suit/weapons are resolved through resolveLoadout off the
@@ -199,12 +197,12 @@ TEST(SceneTraceSmokeTest, ShurikenDirectHitDealsAtLeast700DamageWithNoExplosion)
     EXPECT_EQ(firstDivergingTick(script, flatFloor(), config, last_tick), std::nullopt);
 }
 
-// PLAN-impaler's own smoke scenario (tools/scene_viewer/scenes/trace_c_impaler_burst.sh's own
-// args): agent 0 (medium, team 1, impaler M in the medium slot) aims at agent 1 (light, team 2,
-// standing still 12m out on +x) from tick 0, switches to the medium slot, and holds fire from
-// 50ms for 1500ms. Expect exactly `magazine` fire events, spaced one burst interval apart,
-// starting at the fire-hold's own tick -- and, since the 2000ms reload does not finish before
-// fire_hold itself ends (150 ticks after it starts), no second burst at all over the whole run.
+// Smoke scenario (tools/scene_viewer/scenes/trace_c_impaler_burst.sh's own args): agent 0 (medium,
+// team 1, impaler M in the medium slot) aims at agent 1 (light, team 2, standing still 12m out on
+// +x) from tick 0, switches to the medium slot, and holds fire from 50ms for 1500ms. Expect exactly
+// `magazine` fire events, spaced one burst interval apart, starting at the fire-hold's own tick --
+// and, since the 2000ms reload does not finish before fire_hold itself ends (150 ticks after it
+// starts), no second burst at all over the whole run.
 TEST(SceneTraceSmokeTest, ImpalerBurstFiresExactlyOneMagazineWithinTheDocumentedBurstWindow) {
     SceneScript script;
     script.suit = unbound::suit::SuitType::k_medium;
@@ -277,14 +275,14 @@ TEST(SceneTraceSmokeTest, ImpalerBurstFiresExactlyOneMagazineWithinTheDocumented
     EXPECT_EQ(firstDivergingTick(script, flatFloor(), config, last_tick), std::nullopt);
 }
 
-// PLAN-shock-payload-flag-drop's own two trace scenes (tools/scene_viewer/scenes/
-// trace_d_kinetic_conc.sh / trace_e_shock_drop.sh's own args): agent 1 (light, team 2, `flag=1` --
-// carries a freshly-seeded team-1 flag) stands still at x=4000mm; the ego (light, team 1, the
-// arm's own grenade set to `impact:<payload>`) aims at agent 1 from tick 0 and charges/releases the
-// arm's throw (`throw_hold` 600ms, past the arm's spin-up so releasing launches immediately). The
-// direct hit forces the flag out (`event flag dropped 1 1 0`, FlagEventKind::k_dropped, agent 1,
-// flag_team 1) -- this shared runner collects the flag's own x position every tick plus every tick
-// a matching FlagEvent fires, for either payload.
+// Two trace scenes (tools/scene_viewer/scenes/trace_d_kinetic_conc.sh / trace_e_shock_drop.sh's
+// own args): agent 1 (light, team 2, `flag=1` -- carries a freshly-seeded team-1 flag) stands still
+// at x=4000mm; the ego (light, team 1, the arm's own grenade set to `impact:<payload>`) aims at
+// agent 1 from tick 0 and charges/releases the arm's throw (`throw_hold` 600ms, past the arm's
+// spin-up so releasing launches immediately). The direct hit forces the flag out (`event flag
+// dropped 1 1 0`, FlagEventKind::k_dropped, agent 1, flag_team 1) -- this shared runner collects
+// the flag's own x position every tick plus every tick a matching FlagEvent fires, for either
+// payload.
 SceneScript buildKineticOrShockFlagDropScript(unbound::weapon::PayloadType payload) {
     SceneScript script;
     script.suit = unbound::suit::SuitType::k_light;
@@ -377,15 +375,14 @@ TEST(SceneTraceSmokeTest, ShockGrenadeDirectHitDropsTheFlagInPlaceWithinFiftyTic
     EXPECT_EQ(firstDivergingTick(script, flatFloor(), config, last_tick), std::nullopt);
 }
 
-// PLAN-mine-behaviour's own smoke scenario (tools/scene_viewer/scenes/trace_f_mine_alert.sh's own
-// args): agent 0 (the ego, heavy, team 1) throws a ground mine at tick 0 (the arm places it ahead
-// along its own default facing); agent 1 (light, the SAME team 1 -- no friend-or-foe) closes to
-// well inside the mine's capture radius, holds, then retreats. Expects: a mine deployable exists;
-// it stays inert (unarmed) for at least its whole k_mine_arm_delay_ns before `mine_armed` rises;
-// and an explosion follows only once the teammate's own retreat begins (never before, from either
-// the placer's earlier contact while placing it or the teammate's approach) --
-// PLAN-mine-behaviour's developer decision that a teammate retreating from an armed mine's alert
-// detonates it exactly like anyone else.
+// Smoke scenario (tools/scene_viewer/scenes/trace_f_mine_alert.sh's own args): agent 0 (the ego,
+// heavy, team 1) throws a ground mine at tick 0 (the arm places it ahead along its own default
+// facing); agent 1 (light, the SAME team 1 -- no friend-or-foe) closes to well inside the mine's
+// capture radius, holds, then retreats. Expects: a mine deployable exists; it stays inert (unarmed)
+// for at least its whole k_mine_arm_delay_ns before `mine_armed` rises; and an explosion follows
+// only once the teammate's own retreat begins (never before, from either the placer's earlier
+// contact while placing it or the teammate's approach) -- a teammate retreating from an armed
+// mine's alert detonates it exactly like anyone else.
 TEST(SceneTraceSmokeTest, GroundMineArmsOnATimerAndDetonatesOnATeammatesRetreat) {
     SceneScript script;
     script.suit = unbound::suit::SuitType::k_heavy;

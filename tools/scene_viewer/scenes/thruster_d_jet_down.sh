@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# PLAN-jetpack-blast Phase B, playtest step 4 shot D: jet down -- boots off,
-# shoulders + back firing. Run `bazel build //tools/scene_viewer` first.
+# Shot D: jet down -- boots off, shoulders + back firing. Run `bazel build //tools/scene_viewer`
+# first.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

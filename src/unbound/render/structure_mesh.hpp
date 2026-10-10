@@ -73,7 +73,7 @@ inline constexpr float k_outline_edge_inset_mm = 5.0f;
 ///   a box or wedge it is the vertex's own pre-yaw, pre-translate local (x, y, z); for an arc it is
 ///   (arc length in mm from the primitive's sweep start, the local axis position, the radial
 ///   distance from the axis) -- so gridding it on x reads as lines along the pipe's length, on z as
-///   rings around it, and the shader's existing axis-parallel guard (now evaluated on the local
+///   rings around it, and the shader's existing axis-parallel guard (evaluated on the local
 ///   normal `structure_mesh.cpp` derives from `local_position`'s own screen-space derivatives)
 ///   skips whichever of the three is aligned with the face's own normal.
 struct StructureVertex {

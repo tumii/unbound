@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# PLAN-utility-arm-mesh, art-critic scene: as arm_layout_b_fire.sh in high detail (--suit-model
-# mesh): every suit draws the arm-slot railgun (switch to slot 5 at 0), looks to pitch <p> at 600
-# and is shot at 1400, for <p> in -89, -45, 0, 45, 89, from the side and the front, 1280x720; the
-# heavy also draws the mortar on its left twin arm (slot 4). Output:
+# As arm_layout_b_fire.sh in high detail (--suit-model mesh): every suit draws the arm-slot railgun
+# (switch to slot 5 at 0), looks to pitch <p> at 600 and is shot at 1400, for <p> in -89, -45, 0,
+# 45, 89, from the side and the front, 1280x720; the heavy also draws the mortar on its left twin
+# arm (slot 4). Output:
 # <out>/<suit>_slot<n>/pitch<p>/<camera>/.
 # Correct: sleeves stay round and seated between the joint balls at every pitch (nothing spins);
 # the chamfered claws hold the rail; the lips glow thin at each sleeve end.

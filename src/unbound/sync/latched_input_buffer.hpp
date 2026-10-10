@@ -20,7 +20,8 @@ namespace unbound {
 //
 // Granularity: multiple full click-release-click cycles inside ONE tick still
 // collapse to a single held tick -- the sim is only defined at tick boundaries
-// by design (ISSUES.md, "sub-tick fire offsets").
+// by design (ISSUE 26-07-06-00).
+/// \todo ISSUE 26-09-26-13 Latch melee/reload edges; chaingun spin first-held tick
 class LatchedInputBuffer {
    public:
     /// Render thread's side: records the latest sample and OR-latches its

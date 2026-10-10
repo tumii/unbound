@@ -1,4 +1,4 @@
-// PLAN-mannequin-skeleton A6 and A7: the no-clip check of the posed core mannequin over the driven
+// The no-clip check of the posed core mannequin over the driven
 // set of states the body-motion promises A to E use (body_motion_drive.hpp's file comment).
 //   A6 (asserted): with the arms at rest, `bodySelfOverlaps(state, torsoSkeletonPose(state,
 //   aim.frame, motion), k_core, 4.0)` is empty for every motion of the driven set.
@@ -106,7 +106,7 @@ Driven driven(Family family, PlayerState const& state, double pitch_deg, std::st
         .where = describe(k_family_names[static_cast<std::size_t>(family)], pitch_deg, rest)};
 }
 
-/// The driven set of PLAN-mannequin-skeleton's test contract for `suit`, with the weapons of
+/// The driven set of the no-clip test contract for `suit`, with the weapons of
 /// `weapons` in `slot` (empty for A6): standing at nine pitches; walking just above the minimum
 /// walking speed (`walksOnFoot`'s gate is strict, asserted per sample), at 3 m/s and at the top run
 /// speed, 8 travel directions, every stride phase in 1/16 steps; skiing locked or not with the
@@ -203,6 +203,8 @@ SlotWeapons noWeapons() {
     return weapons;
 }
 
+// ISSUE 26-09-29-13 Heavy large-arm root joint dips into chest box; no body test
+// ISSUE 26-10-05-06 Joint limits constants, helpers and smoke nits
 TEST(BodyNoClipTest, TheCoreMannequinNeverClipsItselfOverTheDrivenSetWithTheArmsAtRest) {
     for (suit::SuitType const suit : k_suits) {
         std::vector<Driven> const set = drivenSet(suit, noWeapons(), InventorySlot::k_weapon_1);

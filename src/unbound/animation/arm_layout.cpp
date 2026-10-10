@@ -606,7 +606,7 @@ ReadySample sampleOf(ArmReadyPose const& pose, weapon::WeaponType w, double side
         .joint = pose.joint};
 }
 
-/// \brief Whether two posed samples clash (Design §3 `k_gun_gun_moving`): a gun sample of one
+/// \brief Whether two posed samples clash (`k_gun_gun_moving`): a gun sample of one
 ///   strictly inside the other gun, or an arm sample of one within `r` of the other gun or of the
 ///   other arm's segments.
 bool samplesClash(ReadySample const& a, ReadySample const& b, double r) {

@@ -354,7 +354,7 @@ TEST(MapCompileBake, MultiExitCavePreservesAllHoles) {
 // --- converging faces: closing a cavern with terrain ------------------------
 
 // A cavern ceiling curving DOWN to meet the floor rather than ending at a
-// vertical wall (a region's job now, see world/region.hpp -- the compiler has
+// vertical wall (a region's job, see world/region.hpp -- the compiler has
 // nothing to say about the vertical face itself). Nothing in the format
 // relates layer 1 to layer 0, so the slab's own pairing rules are untouched:
 // the holes still match and the touching column is an ordinary surface on
@@ -390,7 +390,7 @@ TEST(MapCompileConverging, CeilingDescendingOntoTheFloorStillSatisfiesEveryPairi
     }
 }
 
-// Heights are total now: a ceiling authored all the way down to pixel 0 (and
+// Heights are total: a ceiling authored all the way down to pixel 0 (and
 // so to a decoded height of 0) is a plain surface, never a hole -- there is no
 // sentinel left to trip.
 TEST(MapCompileConverging, CeilingAtPixelZeroIsASurfaceNotAHole) {
@@ -503,7 +503,7 @@ TEST(MapCompileParse, RejectsFractionalScale) {
 
 // --- parse: fractional layer decode parameters -------------------------------
 
-// PLAN-classic-maps: T2 heights decode at z_step_mm 31.25 (U16/32 m), a
+// T2 heights decode at z_step_mm 31.25 (U16/32 m), a
 // non-integer millimetre step; whole-mm manifests (every pre-existing map)
 // must keep parsing to the exact same doubles they always did.
 TEST(MapCompileParse, AcceptsFractionalZStepAndZeroAlongsideWholeMm) {
@@ -2581,7 +2581,7 @@ TEST(MapCompileZones, JsonZonesAndObjectivesParse) {
     EXPECT_DOUBLE_EQ(spec.objectives[0].x_mm, 5000.0);
 }
 
-// -- PLAN-flag: an objective's own ground_relative placement flag, parallel to a structure's. --
+// -- An objective's own ground_relative placement flag, parallel to a structure's. --
 
 TEST(MapCompileParse, ParsesObjectiveGroundRelativeFlag) {
     constexpr char const* k_text = R"json(
@@ -2783,7 +2783,7 @@ TEST(MapCompileZones, SerializeRoundTripsZonesAndObjectives) {
 }
 
 // The full authoring loop: manifest -> bake -> .fpsmap -> load -> export ->
-// recompile, with both new lists intact at every hop.
+// recompile, with both lists intact at every hop.
 TEST(MapCompileZones, ExportCompileRoundTripsZonesAndObjectivesThroughTheBinary) {
     ManifestSpec spec = flatSlabSpec();
     addZone(&spec, makeCircleZone(-5000.0, 0.0, 1500.0, 1));
@@ -2822,7 +2822,7 @@ TEST(MapCompileZones, ExportCompileRoundTripsZonesAndObjectivesThroughTheBinary)
     EXPECT_DOUBLE_EQ(re.objectives[0].z_mm, 100.0);
 }
 
-// --- PLAN-map-editor-v2: map zones (MapZone) --------------------------------
+// --- Map zones (MapZone) --------------------------------
 
 MapZone makeMapZone(std::string name, std::uint8_t owner, double cx, double cy, double radius) {
     MapZone zone;
@@ -2941,7 +2941,7 @@ TEST(MapCompileMapZone, RejectsUnknownFieldIncludingMirror) {
     }
 }
 
-// -- Course zones and z spans (PLAN-tutorial-course-zones) ------------------------------------
+// -- Course zones and z spans ------------------------------------
 
 std::string parseError(char const* text) {
     try {
@@ -3104,7 +3104,7 @@ TEST(MapCompileCourseZone, SerializeEmitsKindAndSpansOnlyWhenSetAndParsesBackUnc
     EXPECT_FALSE(p.spawn_zones[1].z_span.has_value());
 }
 
-// Criterion 2: manifest -> bake -> .fpsmap -> export -> compile keeps kind and spans unchanged.
+// Manifest -> bake -> .fpsmap -> export -> compile keeps kind and spans unchanged.
 TEST(MapCompileCourseZone, CourseZonesAndSpansSurviveBakeFpsmapExportAndRecompile) {
     ManifestSpec spec = flatSlabSpec();
     MapZone course = makeMapZone("gap", 0, 0.0, 2000.0, 1000.0);
@@ -3183,7 +3183,7 @@ TEST(MapCompileMapZone, BakeRejectsZoneAnchorOutsideThePlayBounds) {
     }
 }
 
-// --- PLAN-map-editor-v2: spawn zones linked to a MapZone ---------------------
+// --- Spawn zones linked to a MapZone ---------------------
 
 TEST(MapCompileZoneLink, UnlinkedByDefaultWhenZoneKeyAbsent) {
     constexpr char const* k_text = R"json(
@@ -3316,9 +3316,8 @@ TEST(MapCompileMapZone, SerializeOmitsOwnerZeroAndZoneKeyWhenUnlinked) {
 }
 
 // maps/tools/ter_to_source.py's own build_manifest, run against a small
-// synthetic Tribes 2 mission and checked into world/testdata/ -- PLAN-
-// classic-maps.md's Test contract ("build_manifest ... JSON round-trips
-// through parseManifest"). This is the one place the converter's manifest
+// synthetic Tribes 2 mission and checked into world/testdata/: build_manifest's JSON round-trips
+// through parseManifest. This is the one place the converter's manifest
 // shape is checked against the real C++ schema; ter_to_source_test.py checks
 // build_manifest's own field values.
 TEST(MapCompileParse, AcceptsAConverterProducedManifest) {
@@ -3345,7 +3344,7 @@ TEST(MapCompileParse, AcceptsAConverterProducedManifest) {
     EXPECT_EQ(spec.skybox->face_size, 512u);
 }
 
-// PLAN-map-editor-web.md's "Fixture": a manifest hand-written to the same grammar
+// A manifest hand-written to the same grammar
 // Editor.model.toManifest emits, covering every record kind the browser editor's model can
 // produce. Pins the editor's JSON grammar against parseManifest so the two never drift; also
 // exercises bakeMap end to end over synthetic images so the fixture stays bakeable.

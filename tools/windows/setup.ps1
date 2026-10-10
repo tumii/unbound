@@ -157,6 +157,7 @@ if ($BazelRoot -eq "") {
 }
 $bazelRootFwd = $BazelRoot -replace '\\', '/'
 
+# ISSUE 26-09-21-10 tools/windows/setup.ps1 fixes
 $outputUserRootLine = "startup --output_user_root=$bazelRootFwd"
 $existingOutputUserRoot = $existing | Where-Object { $_ -match '^startup --output_user_root=' } | Select-Object -First 1
 if ($existingOutputUserRoot) {

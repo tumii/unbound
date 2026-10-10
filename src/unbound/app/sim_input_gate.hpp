@@ -13,8 +13,7 @@ namespace unbound::app {
 ///   or a teaching popup) owns the keyboard/mouse.
 /// \detail A spawn hold is not a gate: the held body ignores commands in the sim itself
 ///   (physics/physics_world.hpp's heldInput), and the slot keys must still reach it, so there is
-///   no `spawn_countdown_active`-style parameter any more (PLAN-spawn-funnel deleted the
-///   client-side countdown/preview this used to gate off). The map/spawn picker's own AppMode
+///   no `spawn_countdown_active`-style parameter. The map/spawn picker's own AppMode
 ///   values are the other state that reads as not-playing. The tutorial's key walkthrough is a
 ///   fourth modal owner: while it is open the player is pressing keys AT it, and none of those
 ///   presses may reach the sim. `tutorial_dialog_open` (app/tutorial_shell.hpp's

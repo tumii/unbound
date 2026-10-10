@@ -268,7 +268,7 @@ cc_test(
     ],
 )
 
-# PLAN-map-editor-v2: the pure resolver over GameMap::zones/spawn_zones, apart from map_data_test
+# The pure resolver over GameMap::zones/spawn_zones, apart from map_data_test
 # (round trip) and map_compile_test (parse/bake/validate).
 cc_test(
     name = "spawn_zone_test",
@@ -301,7 +301,7 @@ cc_test(
     ],
 )
 
-# The plan's baked integration fixture: an in-test builder of the testbed
+# The baked integration fixture: an in-test builder of the testbed
 # map's own geometry, checked against the actual compiled maps/testbed.fpsmap.
 cc_test(
     name = "testbed_map_test",
@@ -328,7 +328,7 @@ cc_test(
     ],
 )
 
-# maps/tutorial.fpsmap checked against PLAN-tutorial-map's Design section numbers: terrain
+# maps/tutorial.fpsmap checked against its documented numbers: terrain
 # profile knots, the documented structures, the valley floor, plus the course zones
 # (resolveCourseMap clean, respawn anchors on their surfaces, placed blocks resting on the shore).
 cc_test(
@@ -344,7 +344,7 @@ cc_test(
     ],
 )
 
-# DEPRECATED: superseded by map_compile + the checked-in map source. Kept as
+# DEPRECATED: replaced by map_compile + the checked-in map source. Kept as
 # the reference generator the source was exported from; not in the map pipeline.
 cc_binary(
     name = "gen_rolling_hills",
@@ -428,7 +428,7 @@ cc_test(
     ],
 )
 
-# PLAN-structure-style's end-to-end smoke (manifest -> bakeMap -> saveMap/loadMap ->
+# End-to-end smoke (manifest -> bakeMap -> saveMap/loadMap ->
 # buildStructureMesh -> mergeStructureBatches): the same entry points the map_compile tool and the
 # running game use. Lives here rather than under render/ so it can depend on :map_compile_lib
 # without changing its visibility (see map_compile_lib's own comment above); render:structure_mesh

@@ -19,8 +19,7 @@
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 
-// PLAN-physical-damage's step()/stepWorld surface-impact contract (acceptance 1, 2, 4, 5, 11),
-// re-expressed for PLAN-landing-and-dash-balance's landing rule and driven through stepWorld on the
+// The step()/stepWorld surface-impact contract (landing rule), driven through stepWorld on the
 // testing/map_fixtures.hpp builders. Relations only: no hitpoint amount is pinned, and
 // k_landing_lethal_speed and k_jump_impulse appear only as multiples.
 namespace unbound {
@@ -188,6 +187,7 @@ double fatalDropMs() { return 1.3 * k_landing_lethal_speed.numerical_value_in(m 
 
 // --- Acceptance 1 ---
 
+// ISSUE 26-09-23-01 Midair and physical-damage test gaps
 TEST(SurfaceImpactTest, StraightDropAtJumpSpeedCostsNoArmorOrShield) {
     for (suit::SuitType suit : k_suits) {
         PlayerState const body =
@@ -233,7 +233,7 @@ TEST(SurfaceImpactTest, StraightDownCostsAtLeastAsMuchAsFortyFiveDegrees) {
             PlayerState const* a = findAgent(run->world, k_id);
             ASSERT_NE(a, nullptr);
             EXPECT_EQ(a->vitals.shield,
-                      PlayerState{}.vitals.shield);  // acceptance 3: shield never reduced
+                      PlayerState{}.vitals.shield);  // shield never reduced
             expectEnvironmentEventsMatch(suit, *run);
         }
     }

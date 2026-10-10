@@ -19,13 +19,12 @@ namespace suit {
 ///   index. For every row: mass, radius, energy, energy_regen_per_second and air_drag > 0;
 ///   height > 2 * radius (a valid capsule); 0 < dash_energy_cost <= energy (a full pool affords a
 ///   dash); thruster_count >= 1; slot_switch_duration > 0. Every suit's dash costs 4/5 of its
-///   energy pool, `dash_energy_cost * 5 == energy * 4` (PLAN-landing-and-dash-balance, developer
-///   2026-10-03: one strong dash per full pool; the faster regen of the lighter suits gives them
-///   more dashes per minute).
+///   energy pool, `dash_energy_cost * 5 == energy * 4` (one strong dash per full pool; the faster
+///   regen of the lighter suits gives them more dashes per minute).
 inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
     {
         {//
-         // armors CSV light column; radius is an engineering choice, not in the CSV
+         // radius is an engineering choice
          .type = SuitType::k_light,
          .name = "light",
          .display_name = "Light",
@@ -35,19 +34,18 @@ inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
          .armor = 500,
          .energy = 1000,
          .energy_regen_per_second = 500,
-         // armors CSV energy/dash, developer 2026-10-03: 80 % of the pool for every suit
+         // 80 % of the pool for every suit
          .dash_energy_cost = 800,
          .thruster_count = 2,
-         // CSV relative air drag 1x the 2e-6/mm base
+         // relative air drag 1x the 2e-6/mm base
          .air_drag = 2e-6 / mm,
-         // CSV weaponslots cc--sa--s; loadout CSV: no additional slot
+         // no additional slot
          .capacity = {.sidearm = 1, .small = 1, .medium = 0, .large = 0},
          .grenades = 3,
-         // gunplay CSV "time-to-switch-weapons, really short"; weapons CSV "Weapon switching will
-         // be almost instantaneously": 15 ticks of 10 ms
+         // weapon switching is almost instantaneous: 15 ticks of 10 ms
          .slot_switch_duration = 150'000'000 * ns},
         {//
-         // armors CSV medium column; radius is an engineering choice, not in the CSV
+         // radius is an engineering choice
          .type = SuitType::k_medium,
          .name = "medium",
          .display_name = "Medium",
@@ -57,19 +55,18 @@ inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
          .armor = 1500,
          .energy = 2000,
          .energy_regen_per_second = 750,
-         // armors CSV energy/dash, developer 2026-10-03: 80 % of the pool for every suit
+         // 80 % of the pool for every suit
          .dash_energy_cost = 1600,
          .thruster_count = 4,
-         // CSV relative air drag 2x the 2e-6/mm base
+         // relative air drag 2x the 2e-6/mm base
          .air_drag = 4e-6 / mm,
-         // CSV weaponslots cc--sa--s--m; loadout CSV: an additional medium slot
+         // an additional medium slot
          .capacity = {.sidearm = 1, .small = 1, .medium = 1, .large = 0},
          .grenades = 4,
-         // gunplay CSV "time-to-switch-weapons, really short"; weapons CSV "Weapon switching will
-         // be almost instantaneously": 15 ticks of 10 ms
+         // weapon switching is almost instantaneous: 15 ticks of 10 ms
          .slot_switch_duration = 150'000'000 * ns},
         {//
-         // armors CSV heavy column; radius is an engineering choice, not in the CSV
+         // radius is an engineering choice
          .type = SuitType::k_heavy,
          .name = "heavy",
          .display_name = "Heavy",
@@ -79,16 +76,15 @@ inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
          .armor = 3500,
          .energy = 4000,
          .energy_regen_per_second = 1000,
-         // armors CSV energy/dash, developer 2026-10-03: 80 % of the pool for every suit
+         // 80 % of the pool for every suit
          .dash_energy_cost = 3200,
          .thruster_count = 8,
-         // CSV relative air drag 4x the 2e-6/mm base
+         // relative air drag 4x the 2e-6/mm base
          .air_drag = 8e-6 / mm,
-         // CSV weaponslots cc--sa--s--m--l; loadout CSV: a medium and a large slot
+         // a medium and a large slot
          .capacity = {.sidearm = 1, .small = 1, .medium = 1, .large = 1},
          .grenades = 5,
-         // gunplay CSV "time-to-switch-weapons, really short"; weapons CSV "Weapon switching will
-         // be almost instantaneously": 15 ticks of 10 ms
+         // weapon switching is almost instantaneous: 15 ticks of 10 ms
          .slot_switch_duration = 150'000'000 * ns},
     });
 

@@ -20,6 +20,7 @@ Your deliverable is a set of findings and, when the task says the branch is at a
 
 Goal: decide whether this branch implements the plan correctly and to the coding contract, and say precisely what would have to change if not.
 The plan (path in your task) is the specification, `docs/GUIDELINES.md` the contract, `docs/MAP.md` the module ownership and allowed dependency directions; read the `docs/STATUS.md` section the plan points at if it names one, nothing more of that file.
+Code carries no history (plan names, dates, hashes, attributions, CSV references) and links open issues as `ISSUE <id>`; a finding that is deferred work is reported as such so the orchestrator files it as an issue file.
 Your evidence is the diff against the merge base (normally `main`) and the code it depends on, read in this session; do not judge from memory of what the code used to look like or from the earlier rounds' descriptions of it.
 
 Boundaries.

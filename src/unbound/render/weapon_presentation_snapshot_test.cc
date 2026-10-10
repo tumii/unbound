@@ -18,14 +18,14 @@
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/game/loadout.hpp"
 
-// Moved out of net/net_session_test.cc (ISSUES.md "Weapon-models-2 leftovers" (d)): net/ tests
-// should not depend on render/, and reaching render:melee_trail from net/ also meant the test
-// pulled in server/client, which structurally depend on physics:sim -- something no render/
-// target may reach even test-only (scripts/check_structural_deps.sh's assertion 5). The property
-// under test needs neither: it is that `serializeWorldState`/`deserializeWorldState` (sync's own
-// wire codec) preserve every field `weaponBoxPoses`/`buildMeleeTrail` (render's own presentation)
-// read, so a decoded snapshot renders the identical swap/swing presentation as the state it was
-// encoded from -- exercised directly here instead of through a live server/client session.
+// Lives here rather than in net/: net/ tests should not
+// depend on render/, and reaching render:melee_trail from net/ also meant the test pulled in
+// server/client, which structurally depend on physics:sim -- something no render/ target may reach
+// even test-only (scripts/check_structural_deps.sh's assertion 5). The property under test needs
+// neither: it is that `serializeWorldState`/`deserializeWorldState` (sync's own wire codec)
+// preserve every field `weaponBoxPoses`/`buildMeleeTrail` (render's own presentation) read, so a
+// decoded snapshot renders the identical swap/swing presentation as the state it was encoded from
+// -- exercised directly here instead of through a live server/client session.
 namespace unbound {
 namespace {
 
@@ -95,11 +95,11 @@ TEST(WeaponPresentationSnapshotTest, SlotSwitchAndMeleeSwingPosesSurviveAWorldSt
     }
 }
 
-// PLAN-visual-fidelity-weapons-arm: the round trip also preserves the newer weapon-parts/
-// spin-angle/arm poses (weaponPartPoses/chaingunSpinAngle/armPose), all pure functions of
-// PlayerState alone -- and the wire's own look drives the held box's aim exactly like the live
-// ego's look direction would (weaponAimOf), an end-to-end exercise of every entry point the app
-// actually uses to draw a remote agent.
+// The round trip also preserves the weapon-parts/ spin-angle/arm poses
+// (weaponPartPoses/chaingunSpinAngle/armPose), all pure functions of PlayerState alone -- and the
+// wire's own look drives the held box's aim exactly like the live ego's look direction would
+// (weaponAimOf), an end-to-end exercise of every entry point the app actually uses to draw a remote
+// agent.
 TEST(WeaponPresentationSnapshotTest, WeaponPartsSpinAngleAndArmPoseSurviveAWorldStateRoundTrip) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_heavy;

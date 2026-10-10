@@ -17,10 +17,9 @@ feature exactly once:
 
 Layer doctrine (bottom-up, matching gen_cave.py): layer 0 = hilly ground
 (fully defined); layer 1 = cave ceiling / mountain underside; layer 2 =
-mountain outer top. Layer 1's CEILING_Z_ZERO_MM offset is a harmless leftover
-from before heights were total on every layer -- it decodes to the same
-heights either way, kept only so the PNG pixel values stay comparable to the
-next regen.
+mountain outer top. Layer 1's CEILING_Z_ZERO_MM offset is a harmless offset
+-- heights are total on every layer, so it decodes to the same heights either
+way; it is kept only so the PNG pixel values stay comparable across regens.
 
 Run from anywhere: python3 maps/testbed_source/gen_testbed.py
 """
@@ -119,9 +118,8 @@ def main():
     # (currently 6000mm, the mortar's blast radius -- the largest of the three
     # explosive kinds in physics/projectile.hpp): a zone whose radius is at or
     # below that clearance leaves selectSpawn's search zero room to relocate a
-    # duelist away from a camping enemy (see docs/ISSUES.md's spawn/despawn
-    # loop and the 2026-08-10 playtest that found it), so a zone should clear
-    # it with real margin wherever the map's own geometry allows.
+    # duelist away from a camping enemy, so a zone should clear it with real margin wherever the
+    # map's own geometry allows.
     #
     # That geometry is NOT symmetric, so neither is the sizing. The walkable
     # disk is RIM_INNER (17 cells = 34000mm) radius; side_wall_x = 15000mm
@@ -133,7 +131,7 @@ def main():
     # 7300mm (a search bisection: 3 zones cap out around 6400mm there, worse
     # than 2 at 7300mm). Every centre below clears the rim, the wall, the
     # shaft (west only), and every other zone on its own side by a positive
-    # margin -- verified by script, not by hand, when these were chosen.
+    # margin -- verified by script, not by hand.
     team1_centers_mm = [(-13000.0, -17500.0), (2500.0, 21500.0), (2500.0, -1000.0)]
     team1_radius_mm = 10500.0
     team2_centers_mm = [(24200.0, -8000.0), (24200.0, 8000.0)]

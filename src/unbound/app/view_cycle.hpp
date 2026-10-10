@@ -3,7 +3,7 @@
 #include <array>
 #include <cstddef>
 
-// The mouselook view cycle (PLAN-ego-view-polish): 0 = first person, 1..3 = third-person port.
+// The mouselook view cycle: 0 = first person, 1..3 = third-person port.
 // A header-only, dependency-free leaf so main.cpp and tests share one rule.
 namespace unbound::app {
 
@@ -16,6 +16,7 @@ inline constexpr int k_third_person_port_count = 3;
 /// \pre 0 <= current <= k_third_person_port_count.
 /// \detail `current` itself may be a disabled port (reached by its direct key); the cycle
 ///   continues from its position. Pure.
+/// \todo ISSUE 26-07-19-00 Gate runtime 2D/3D backend switching to solo or 2D-clamped servers
 [[nodiscard]] constexpr int nextMouselookView(
     int current, std::array<bool, k_third_person_port_count> const& enabled) {
     for (int port = current + 1; port <= k_third_person_port_count; ++port) {

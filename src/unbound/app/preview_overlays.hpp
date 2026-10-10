@@ -40,6 +40,7 @@ struct PreviewOverlayInputs {
 
 /// \brief What the frame previews: tubes in draw order, the ego's wrist laser beam, the lasered
 ///   agent, the grapple aim help, the marker turrets' beams and the other agents' laser beams.
+/// \todo ISSUE 26-07-18-01 Weapon trajectory prediction overlay (hold a button)
 struct PreviewOverlays {
     std::vector<TrajectoryTube> tubes;
     std::optional<MarkerBeam> beam;
@@ -122,6 +123,7 @@ struct PreviewOverlays {
 ///   agent's current capsule centre) are dropped, and with fewer than 2 centres left there is no
 ///   tube for that agent (e.g. a standing enemy). At most one tube per marked agent (the first
 ///   turret in order wins), and none for the agent tube (2) shows (`lasered_agent`).
+/// \todo ISSUE 26-09-30-31 Ground-target prediction jet inference and overlay test
 [[nodiscard]] PreviewOverlays buildPreviewOverlays(PreviewOverlayInputs const& inputs);
 
 /// \brief One play frame's preview request, read straight from the published SessionView: the
@@ -177,6 +179,7 @@ struct PreviewFrame {
 ///     assembled. `markerBuilds()` counts its rebuilds.
 ///   `grapple_aim` is never cached: every update call computes it as buildPreviewOverlays does
 ///   (shown iff ego_has_body and the ego charges a grapple).
+/// \todo ISSUE 26-09-27-00 Remove repeated pose/beam work per frame
 class PreviewOverlayCache {
    public:
     /// \brief The overlays for `frame` (see the class \detail); valid until the next call.

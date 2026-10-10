@@ -1,7 +1,7 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 package(default_visibility = [
-    "//src:__subpackages__",  # legacy tree, migrating into //unbound
+    "//src:__subpackages__",  # the src tree
     "//tests:__subpackages__",
     "//tools:__subpackages__",
     "//unbound:__subpackages__",
@@ -153,7 +153,7 @@ cc_library(
     ],
 )
 
-# PLAN-night2-color-redesign's own Test contract: payloadHue/projectileDisplayHue's classes plus
+# Test contract: payloadHue/projectileDisplayHue's classes plus
 # the rail-vs-mortar relative-luminance relation -- :projectile_palette only (an SDL-free leaf).
 cc_test(
     name = "projectile_palette_test",
@@ -198,8 +198,7 @@ cc_test(
     ],
 )
 
-# PLAN-night8-shock-lance: weapon/melee_table.hpp's own Test contract for MeleeSpec/meleeSpec
-# (moved from physics by PLAN-extract-1-weapon-tables-to-common).
+# weapon/melee_table.hpp's own Test contract for MeleeSpec/meleeSpec.
 cc_test(
     name = "melee_table_test",
     srcs = ["weapon/melee_table_test.cc"],
@@ -210,8 +209,8 @@ cc_test(
     ],
 )
 
-# PLAN-rail-beam-visibility: weapon/projectile_properties.hpp's isBeamProjectile -- the one place
-# the beam-kind list is spelled out (moved from physics by PLAN-extract-1-weapon-tables-to-common).
+# weapon/projectile_properties.hpp's isBeamProjectile -- the one place the beam-kind list is
+# spelled out.
 cc_test(
     name = "projectile_properties_test",
     srcs = ["weapon/projectile_properties_test.cc"],
@@ -222,7 +221,7 @@ cc_test(
     ],
 )
 
-# PLAN-mortar-arming: weapon/fuse.hpp's table invariants (arm_delay <= bounce_window, k_bouncy only).
+# weapon/fuse.hpp's table invariants (arm_delay <= bounce_window, k_bouncy only).
 cc_test(
     name = "fuse_test",
     srcs = ["weapon/fuse_test.cc"],
@@ -234,7 +233,7 @@ cc_test(
     ],
 )
 
-# PLAN-weapon-warmup: weaponSpinup's table invariants (chainguns only, S < M < L, whole ticks).
+# weaponSpinup's table invariants (chainguns only, S < M < L, whole ticks).
 cc_test(
     name = "spinup_test",
     srcs = ["weapon/spinup_test.cc"],

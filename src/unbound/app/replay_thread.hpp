@@ -11,7 +11,7 @@
 #include "src/unbound/replay/reader.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
 
-// PLAN-replay-playback: the fourth session thread main. It plays one decoded replay file under a
+// The fourth session thread main. It plays one decoded replay file under a
 // PlaybackClock and publishes a SessionView the render thread shows exactly like a live
 // spectator's.
 namespace unbound {

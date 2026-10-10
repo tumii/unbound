@@ -1,5 +1,5 @@
-/* Editor.brushes: heightmap raise/lower/smooth brushes plus resample/cropPad
- * (PLAN-map-editor-web.md's "Brushes"). Pure over Uint16Array -- callers
+/* Editor.brushes: heightmap raise/lower/smooth brushes plus resample/cropPad.
+ * Pure over Uint16Array -- callers
  * (editor.js) own the undo stack and swap the returned array in. Classic
  * script: attaches Editor.brushes.
  */

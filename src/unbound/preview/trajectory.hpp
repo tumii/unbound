@@ -71,9 +71,10 @@ inline constexpr double k_infer_sector_half_width = 0.38268343236508978;
 ///     velocity; a velocity exactly on a sector edge may get either neighbour), never opposite
 ///     ones together. The keys are relative to the view yaw, not the world axes.
 ///   An airborne, skiing or slower agent gets no movement key: direction keys are not observable
-///   in the state, so an airborne strafer's or thruster's path is wrong by design (developer
-///   2026-09-28). `skiing` is false while airborne, so an airborne skier is predicted to land
+///   in the state, so an airborne strafer's or thruster's path is wrong by design. `skiing` is
+///   false while airborne, so an airborne skier is predicted to land
 ///   without ski held. Pure.
+/// \todo ISSUE 26-09-30-31 Ground-target prediction jet inference and overlay test
 [[nodiscard]] PlayerControls inferHeldControls(PlayerState const& state,
                                                MovementConstraint const& constraint);
 

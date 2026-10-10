@@ -26,9 +26,9 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
-// PLAN-utility-arm-mesh step 2: armMeshDraws' draw order, matching and frames against a
-// SuitMeshTable built from armMeshSet with made-up indices (no GPU), the fallback path, and A3:
-// over the plan's static pose set no element falls back.
+// ArmMeshDraws' draw order, matching and frames against a SuitMeshTable built from armMeshSet with
+// made-up indices (no GPU), the fallback path, and A3: over the static pose set no element falls
+// back.
 namespace unbound::render {
 namespace {
 

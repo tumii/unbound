@@ -27,7 +27,7 @@ TEST(ArmCanHandleFlagTest, TrueForTheNormalArmItemsOnly) {
 }
 
 // --- flagProjectileId ---
-// PLAN-flag-as-projectile: a flag projectile's id is disjoint from every agent-minted and
+// A flag projectile's id is disjoint from every agent-minted and
 // deployable-minted id (bit 62 set, bit 63 clear) and distinct per (flag index, launch).
 
 TEST(FlagProjectileIdTest, HasBit62SetAndBit63Clear) {
@@ -71,9 +71,8 @@ TEST(FlagProjectileIdTest, NeverEqualsAnAgentMintedOrDeployableMintedId) {
 // --- flagThrowSpeed ---
 
 // The flag body is far heavier than the grenade body, so holding the arm's launch WORK
-// constant necessarily gives the flag a lower launch SPEED than the grenade's own arm-throw --
-// "check if [flight] is modelled correctly like 10kg" (the backlog's own bug report) is exactly
-// this relation, not a literal number.
+// constant necessarily gives the flag a lower launch SPEED than the grenade's own arm-throw;
+// that relation, not a literal number, is what the test pins.
 TEST(FlagThrowSpeedTest, IsBelowTheGrenadesOwnArmThrowLaunchSpeed) {
     Speed const grenade_launch_speed =
         launchSpeedMmPerSecond(weapon::k_default_arm_throw) * (mm / s);

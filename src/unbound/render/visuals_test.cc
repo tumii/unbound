@@ -28,6 +28,7 @@ namespace {
 
 // A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
 // -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
+// ISSUE 26-09-13-06 Share duplicated test fixtures and helpers
 PlayerState freshAgent() {
     PlayerState state;
     state.vitals.energy = suit::describe(state.suit_type).energy;
@@ -185,10 +186,10 @@ TEST(DeployableColorTest, MidFractionInterpolatesStrictlyBetweenTheEndpoints) {
     EXPECT_TRUE(between(half.b, k_deployable_empty_color.b, k_deployable_full_color.b));
 }
 
-// --- mineDisplayColor (PLAN-mine-behaviour) ---------------------------------
-// dark brown at rest/while arming, a red flash for k_mine_arm_flash_ns right after arming, then a
-// red/brown blink at k_mine_alert_blink_period_ns while an agent is inside the capture radius.
-// Exact colours are engineering choices (never pinned); the timed transitions ARE the contract.
+// --- mineDisplayColor --------------------------------- dark brown at rest/while arming, a red
+// flash for k_mine_arm_flash_ns right after arming, then a red/brown blink at
+// k_mine_alert_blink_period_ns while an agent is inside the capture radius. Exact colours are
+// engineering choices (never pinned); the timed transitions ARE the contract.
 
 DeployableState makeMineForColor() {
     DeployableState d;
@@ -245,8 +246,8 @@ TEST(MineDisplayColorTest, AlertBlinksRedForTheFirstHalfOfEveryPeriodPastTheArmF
 }
 
 // --- Beam trails (isBeamTrailProjectile/trailHeadAlphaForProjectile/beamTrailAlpha):
-// PLAN-protector-arm-mines-findings item 0, the railgun's near-hitscan slug drawn as one fading
-// beam segment instead of the general per-kind streak of intermediate samples. ---
+// the railgun's near-hitscan slug drawn as one fading beam segment instead of the general per-kind
+// streak of intermediate samples. ---
 
 TEST(IsBeamTrailProjectileTest, TrueOnlyForTheRailSlug) {
     EXPECT_TRUE(isBeamTrailProjectile(weapon::ProjectileType::k_rail_slug));
@@ -257,19 +258,17 @@ TEST(IsBeamTrailProjectileTest, TrueOnlyForTheRailSlug) {
     EXPECT_FALSE(isBeamTrailProjectile(weapon::ProjectileType::k_mortar_shell));
 }
 
-// PLAN-rail-beam-visibility: the beam trail's own combined window is its hold-then-fade curve's
-// own two pieces added together (trailWindowNsForProjectile's own \detail), NOT an independently
-// re-pinned duration and, since the earlier PLAN-arm-alternatives version of this same relation
-// happened to equal the railgun weapon's own fire_cooldown (1.5s, weapon_table.hpp), NOT that
-// either -- that coincidence broke the moment the hold/fade split landed (1.3s + 0.2s is still
-// 1.5s numerically, but nothing ties it to the weapon's cooldown any more).
+// The beam trail's own combined window is its hold-then-fade curve's own two pieces added together
+// (trailWindowNsForProjectile's own \detail), NOT an independently re-pinned duration and NOT the
+// railgun weapon's own fire_cooldown (1.5s, weapon_table.hpp) either -- 1.3s + 0.2s is 1.5s
+// numerically, but nothing ties it to the weapon's cooldown.
 TEST(TrailWindowNsForProjectileTest, RailSlugWindowIsTheBeamHoldPlusFadeConstants) {
     EXPECT_EQ(trailWindowNsForProjectile(weapon::ProjectileType::k_rail_slug),
               k_beam_hold_ns + k_beam_fade_ns);
 }
 
-// PLAN-shuriken-launcher: "flies flat and fast like the disc, so shares its trail window" -- a
-// relation off the disc's own window, never a re-pinned duration.
+// The shuriken flies flat and fast like the disc, so shares its trail window -- a relation off the
+// disc's own window, never a re-pinned duration.
 TEST(TrailWindowNsForProjectileTest, ShurikenWindowMatchesTheDiscsOwnWindow) {
     EXPECT_EQ(trailWindowNsForProjectile(weapon::ProjectileType::k_disc),
               trailWindowNsForProjectile(weapon::ProjectileType::k_disc));
@@ -314,9 +313,9 @@ TEST(BeamTrailAlphaTest, IsPositiveStrictlyBeforeTheWindowEndsAndZeroAtOrBeyondI
     EXPECT_EQ(beamTrailAlpha(weapon::ProjectileType::k_rail_slug, window_ns + 1), 0.0f);
 }
 
-// PLAN-rail-beam-visibility: beamTrailAlpha holds full head brightness for k_beam_hold_ns
-// (including its own end), then fades linearly to 0 over the next k_beam_fade_ns -- not a single
-// linear ramp over the whole window (trailWindowNsForProjectile's own combined value).
+// beamTrailAlpha holds full head brightness for k_beam_hold_ns (including its own end), then fades
+// linearly to 0 over the next k_beam_fade_ns -- not a single linear ramp over the whole window
+// (trailWindowNsForProjectile's own combined value).
 TEST(BeamTrailAlphaTest, HoldsHeadBrightnessThenFadesLinearlyOverTheFadeWindow) {
     float const head = trailHeadAlphaForProjectile(weapon::ProjectileType::k_rail_slug);
     EXPECT_EQ(beamTrailAlpha(weapon::ProjectileType::k_rail_slug, k_beam_hold_ns / 2), head);
@@ -331,13 +330,12 @@ TEST(BeamTrailAlphaTest, HoldsHeadBrightnessThenFadesLinearlyOverTheFadeWindow) 
     EXPECT_LT(late_fade, early_fade);
 }
 
-// --- beamSegment (2026-09-08 art-critic fix round 3): builds a beam trail's own drawn segment
-// purely in world mm, both endpoints in the SAME frame -- start is the round's own muzzle
-// (prev_position), end is start moved along normalize(velocity) by the round's own actual path
-// length, never trusting position_at_despawn's own DIRECTION (round 2's own finding: a beam
-// kind's collision resolution -- physics/projectile.cpp's map-edge wall clamp -- could leave the
-// recorded position off the round's own straight line for a "nigh-hitscan" round; fixed at the
-// source, but this builder stays defensive regardless).
+// --- beamSegment: builds a beam trail's own drawn segment purely in world mm, both endpoints in
+// the SAME frame -- start is the round's own muzzle (prev_position), end is start moved along
+// normalize(velocity) by the round's own actual path length, never trusting position_at_despawn's
+// own DIRECTION (a beam kind's collision resolution -- physics/projectile.cpp's map-edge wall clamp
+// -- could leave the recorded position off the round's own straight line for a "nigh-hitscan"
+// round; this builder is defensive regardless).
 
 TEST(BeamSegmentTest, EndEqualsStartPlusNormalizedVelocityTimesTheActualDistanceTravelled) {
     Vec3<Length> const start{1000.0 * mm, -500.0 * mm, 2000.0 * mm};
@@ -394,10 +392,10 @@ TEST(BeamSegmentTest, VerticalOverHorizontalRatioMatchesTheFiredVelocitysOwnRati
     EXPECT_NEAR(actual_ratio, expected_ratio, std::abs(expected_ratio) * 0.01);
 }
 
-// --- beamMuzzleFromFlight (PLAN-prenet-visual-fixes): recovers a beam-kind round's own muzzle
-// from its flight state in the snapshot where a renderer first sees it -- prev_position minus
-// velocity times the whole number of physics ticks named by age_ns (floored, negative treated as
-// 0), independent of the firer's current pose. ---
+// --- beamMuzzleFromFlight: recovers a beam-kind round's own muzzle from its flight state in the
+// snapshot where a renderer first sees it -- prev_position minus velocity times the whole number of
+// physics ticks named by age_ns (floored, negative treated as 0), independent of the firer's
+// current pose. ---
 
 TEST(BeamMuzzleFromFlightTest, AgeZeroReturnsPrevPositionExactly) {
     Vec3<Length> const prev{12'345.0 * mm, -6'789.0 * mm, 250.0 * mm};
@@ -470,10 +468,10 @@ TEST(BeamMuzzleFromFlightTest, AgeBetweenTwoTicksMatchesTheLowerWholeTickExactly
     EXPECT_QUANTITY_EQ(floor_muzzle.z, partial_muzzle.z);
 }
 
-// The fix's own point (see the plan's "relation to pin"): a synthetic round tagged with its own
-// true muzzle M and velocity V, sampled n ticks after firing (so its prev_position is n ticks of
-// straight flight downrange of M, exactly what a fresh WorldState snapshot would carry), recovers
-// M when fed back through beamMuzzleFromFlight at age n ticks -- for n = 0, 1, 2 and 5.
+// A synthetic round tagged with its own true muzzle M and velocity V, sampled n ticks after firing
+// (so its prev_position is n ticks of straight flight downrange of M, exactly what a fresh
+// WorldState snapshot would carry), recovers M when fed back through beamMuzzleFromFlight at age n
+// ticks -- for n = 0, 1, 2 and 5.
 TEST(BeamMuzzleFromFlightTest, RecoversTheSyntheticMuzzleFromItsOwnDownrangePositionAtSeveralAges) {
     Vec3<Length> const muzzle{9'000.0 * mm, -4'500.0 * mm, 1'200.0 * mm};
     Vec3<ExactSpeed> const velocity{4'906'584 * (mm / s), 184'957 * (mm / s), -944'046 * (mm / s)};
@@ -500,7 +498,7 @@ TEST(TeamColorTest, SpawnZoneUnboundColorEqualsNoTeamHue) {
     EXPECT_EQ(k_spawn_zone_unbound_color.a, 1.0f);
 }
 
-// -- PLAN-tracer-visibility: mergeEndedRound and projectileTrailRadiusMm --------------------------
+// -- mergeEndedRound and projectileTrailRadiusMm --------------------------
 
 EndedRound endedRound() {
     EndedRound r;

@@ -17,12 +17,12 @@
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
-// How the drawn body moves out of its upright rest pose (PLAN-movable-rig): a lean of the whole
+// How the drawn body moves out of its upright rest pose: a lean of the whole
 // body about the shoulder point, a bend of the torso and a pitch of the head, and the torso
 // skeleton that motion gives. Every body-attached pose (pack, thrusters, stowed guns, carrier and
 // utility arms, the human arms' shoulders) places through this skeleton; world-referenced poses
 // (the held gun, the muzzle, the throw point) do not. A drop lowers everything above the legs
-// with the feet planted (PLAN-body-motion). Presentation only; pure, header-only.
+// with the feet planted. Presentation only; pure, header-only.
 namespace unbound {
 
 /// \brief How the body is moved out of its upright rest pose, in radians; all zero at rest.
@@ -36,8 +36,9 @@ namespace unbound {
 ///   there. `head_pitch`: the head
 ///   about the head joint around the chest's `right` axis, positive looking up. `drop`: how far the
 ///   body above the legs is lowered along its own up axis, the feet staying planted and the knees
-///   bending forward; zero at rest. The four stride fields step the feet (PLAN-stride-and-surface-
-///   lean); all zero at rest.
+///   bending forward; zero at rest. The four stride fields step the feet;
+///   all zero at rest.
+/// \todo ISSUE 26-10-01-12 Body motion and stride taste
 struct BodyMotion {
     double root_pitch = 0.0;
     double root_roll = 0.0;
@@ -67,8 +68,8 @@ struct BodyMotion {
     /// tilt does (render/view_cameras.hpp `firstPersonTiltRad`). Smoothed like every other field.
     double board_roll = 0.0;
     /// How far both feet are raised along the root's `up` above where they would stand, with the
-    /// hips where they are: the knees bend deeper to absorb it (PLAN-ski-board-visuals round 3:
-    /// the ski board lifted over a dip, the sim position unchanged). Never negative; 0 at rest.
+    /// hips where they are: the knees bend deeper to absorb it (the
+    /// ski board lifted over a dip, the sim position unchanged). Never negative; 0 at rest.
     /// Set by the renderer from the drawn ski board (render/ski_dish.hpp `SkiDishDraw::lift_mm`),
     /// not by `bodyMotionTarget`.
     Length foot_lift{};
@@ -130,7 +131,7 @@ namespace detail {
 ///   - `k_pelvis`, thighs, shins, feet, and `k_abdomen` when `torso_pitch == 0`: `R`'s origin
 ///     under `T`, axes `T`'s.
 ///   - `k_chest` when `torso_pitch == 0`: origin `R.chest.origin` under `T`; axes `T`'s.
-///   - Waist (`p = torso_pitch != 0`; orchestrator decisions D18 and D19; physics/look_rig.hpp's
+///   - Waist (`p = torso_pitch != 0`; physics/look_rig.hpp's
 ///     `lookPointOffset` restates this rule in the sagittal plane for the simulation's eye): with
 ///     `s = +1` for `p > 0` and `-1` for `p < 0`, `a = abdomen.half_forward` and `c =
 ///     chest.half_forward` (core sizes) of the suit's body proportions, `q = p *

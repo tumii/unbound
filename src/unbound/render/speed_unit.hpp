@@ -4,10 +4,10 @@
 #include <optional>
 #include <string_view>
 
-// The display unit a player's speed reading is drawn in (PLAN-hud-polish): the `player` config's
-// `speed_unit` field and the arithmetic hud_bar_values.hpp's speed stat renders through. A leaf
-// header with no dependencies at all, so render:api (HudState) and `config` (via the token string,
-// never this enum) can each reach the concept from their own side without an include cycle.
+// The display unit a player's speed reading is drawn in: the `player` config's `speed_unit` field
+// and the arithmetic hud_bar_values.hpp's speed stat renders through. A leaf header with no
+// dependencies at all, so render:api (HudState) and `config` (via the token string, never this
+// enum) can each reach the concept from their own side without an include cycle.
 namespace unbound::render {
 
 /// \brief The display unit for speed readings; the `player` config's `speed_unit` token words are

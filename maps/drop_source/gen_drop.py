@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates the "drop" map (PLAN-drop-map.md phase C): a water surface frozen just after a drop
+"""Generates the "drop" map: a water surface frozen just after a drop
 hit it -- a 30 m peak in the middle and concentric ripples around it -- with bone-white towers
 standing in the ripples inside a round 200 m play area.
 
@@ -37,6 +37,7 @@ START_AMPLITUDE_M = 7.0
 AMPLITUDE_SHRINK = 0.9
 MIN_AMPLITUDE_M = 1.0
 
+# ISSUE 26-09-30-28 gen_drop.py hard-codes derived numbers; stale comments after rescale
 CORNER_OFFSET_M = 140.714
 CORNER_TOP_M = 20.0
 CORNER_TOP_RADIUS_M = 5.0
@@ -121,6 +122,7 @@ def ring_tops(azimuths, wave):
     ]
 
 
+# ISSUE 26-09-30-27 Drop map: tower palette and area-edge cues
 def towers():
     out = []
     for sx, sy in [(-1, 1), (1, 1), (-1, -1), (1, -1)]:

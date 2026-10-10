@@ -13,10 +13,10 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm_item.hpp"
 
-// The `bar` element's reading: the filled fraction and label text for a stat, extracted (PLAN-
-// hud-editor) out of hud.cpp's inline arithmetic so it is testable without ImGui/a GPU. Pure, no
-// ImGui, no SDL -- depends on hud_layout.hpp (HudBarStat) and physics:types (PlayerState) only,
-// both edges render:hud already has.
+// The `bar` element's reading: the filled fraction and label text for a stat, extracted out of
+// hud.cpp's inline arithmetic so it is testable without ImGui/a GPU. Pure, no ImGui, no SDL --
+// depends on hud_layout.hpp (HudBarStat) and physics:types (PlayerState) only, both edges
+// render:hud already has.
 namespace unbound::render {
 
 /// \brief The speed at which a `speed` bar is full.
@@ -38,11 +38,11 @@ inline constexpr double k_hud_speed_bar_max_kph = 360.0;
 /// \brief The numeric reading a `bar` element draws inside its own bar (bottom-right, in front of
 ///   the fill) for `stat`: "<armor>/<max>" (health), "<shield>/<max>" (shield), "<energy>/<max>"
 ///   (energy, the two counts always integers, the suit's maxima, unaffected by overcharge --
-///   PLAN-overcharge-visuals: the yellow `drawOverchargePulse` overlay is the energy bar's own
-///   overcharge cue, replacing the former " OC" text suffix), the bare integer of the player's
-///   speed expressed in `unit` (speedInUnit, rounded half away from zero, NO unit suffix), or
-///   empty (arm -- its bar is a plain reload/charge gauge with no discrete number to show, so only
-///   its `hudBarStatName` caption draws). `unit` is ignored for every stat but speed. Pure.
+///   the yellow `drawOverchargePulse` overlay is the energy bar's own overcharge cue, in place of
+///   an " OC" text suffix), the bare integer of the player's speed expressed in `unit`
+///   (speedInUnit, rounded half away from zero, NO unit suffix), or empty (arm -- its bar is a
+///   plain reload/charge gauge with no discrete number to show, so only its `hudBarStatName`
+///   caption draws). `unit` is ignored for every stat but speed. Pure.
 /// \pre `snap.suit_type` is a valid suit (`< suit::SuitType::k_count`, see suit::describe).
 [[nodiscard]] std::string hudBarValueText(HudBarStat stat, PlayerState const& snap, SpeedUnit unit);
 
@@ -78,10 +78,9 @@ inline constexpr double k_hud_speed_bar_max_kph = 360.0;
 ///   magazine_reload_remaining[slot] / magazine_reload` while a reload runs, else 1; for every
 ///   other weapon (the chainguns included) `1 - slot_cooldown_remaining[slot] / fire_cooldown` (1
 ///   at a cooldown of 0). Clamped to [0, 1]. Pure.
-/// \detail PLAN-impaler: a magazine weapon's bar only ever tracks the reload, never the burst
-///   interval. PLAN-weapon-readiness: a chaingun's spin-up is not part of the fill (it is the grey
-///   overlay, `weaponRowReadiness`), so its bar flickers at its rate of fire (accepted by the
-///   developer).
+/// \detail A magazine weapon's bar only ever tracks the reload, never the burst interval. A
+///   chaingun's spin-up is not part of the fill (it is the grey overlay, `weaponRowReadiness`), so
+///   its bar flickers at its rate of fire.
 /// \pre `slot < k_inventory_slot_count`.
 [[nodiscard]] float weaponRowFill(PlayerState const& snap, std::uint8_t slot);
 
@@ -91,7 +90,7 @@ inline constexpr double k_hud_speed_bar_max_kph = 360.0;
 ///   snap.slots.current`, its weapon `w` has `weaponSpinup(w) > 0` (the chainguns) and `spin_ns <
 ///   weaponSpinup(w)` -- so 0 (fully grey) for a current chaingun at rest. nullopt for every
 ///   other case: a spun-up chaingun, a chaingun that is not current, every weapon without a
-///   spin-up, and every draw (developer W1: ordinary draws show nothing). Pure.
+///   spin-up, and every draw (ordinary draws show nothing). Pure.
 /// \pre `slot < k_inventory_slot_count`.
 [[nodiscard]] std::optional<float> weaponRowReadiness(PlayerState const& snap, std::uint8_t slot);
 
@@ -107,8 +106,8 @@ inline constexpr double k_hud_speed_bar_max_kph = 360.0;
 /// \pre `now >= *snap.slots.switched_at` when set.
 [[nodiscard]] std::optional<float> armRowReadiness(PlayerState const& snap, TickPoint now);
 
-/// \brief `"<rounds>/<magazine>"` for a magazine weapon in `slot` (PLAN-impaler), `""` for every
-///   other weapon. Pure.
+/// \brief `"<rounds>/<magazine>"` for a magazine weapon in `slot`, `""` for every other weapon.
+///   Pure.
 /// \pre `slot < k_inventory_slot_count`.
 [[nodiscard]] std::string weaponRowMagazineText(PlayerState const& snap, std::uint8_t slot);
 

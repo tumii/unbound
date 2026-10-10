@@ -1,5 +1,5 @@
-// The clearance contract of physics/weapon_pose.hpp's firingWeaponPose (PLAN-weapon-muzzle-
-// alignment, criterion 6, re-stated by PLAN-held-weapon-poses): at level and upward aims no held
+// The clearance contract of physics/weapon_pose.hpp's firingWeaponPose: at level and upward aims no
+// held
 // weapon part enters its own suit's body, for every suit, every carrier class that suit has and
 // every weapon that carrier may hold; the arm parts that hold the weapon (upper arm, elbow,
 // forearm, hand) are excluded. Each weapon part is sampled on a grid of at most 10 mm spacing,
@@ -48,10 +48,9 @@ namespace {
 
 constexpr TickPoint k_now = tickFromNanos(1'000'000'000);
 
-// The suits (light, medium, heavy) on which a body-motion promise still holds on the
-// PLAN-mannequin-skeleton body; on the others it is measured, not promised (D2). Since
-// PLAN-look-pitch (run log O17) the reach half of promise D is measured on every suit, to be
-// re-solved by PLAN-held-arm-reach; the clearance halves still hold on every suit.
+// The suits (light, medium, heavy) on which a body-motion promise holds on the
+// mannequin body; on the others it is measured, not promised. The reach half of promise D is
+// measured on every suit; the clearance halves hold on every suit.
 constexpr std::array<bool, 3> k_every_suit = {true, true, true};
 constexpr std::array<bool, 3> k_no_suit = {false, false, false};
 constexpr double k_sample_spacing_mm = 10.0;
@@ -379,10 +378,10 @@ TEST(ArmWeaponBoxPoseClearanceTest, GrappleLauncherDoesNotEnterItsOwnBodyAtLevel
     }
 }
 
-// PLAN-weapon-readiness round 1 (armWeaponBoxPose, k_grapple): over the whole swing from the
+// armWeaponBoxPose, k_grapple: over the whole swing from the
 // hang to the firing pose (grappleReadyWeight every 0.05 from charging, yaw 0, pitches -45, 0,
-// +45, every suit) whether a sample of the launcher lies inside the body is measured, not promised
-// (PLAN-utility-arm-layout; restored in PLAN-arm-weapon-ready): the deepest clash is logged.
+// +45, every suit) whether a sample of the launcher lies inside the body is measured, not promised:
+// the deepest clash is logged.
 TEST(ArmWeaponBoxPoseClearanceTest, GrappleLauncherSwingClashesAreMeasured) {
     for (suit::SuitType const suit : k_suits) {
         for (double const pitch_deg : {-45.0, 0.0, 45.0}) {
@@ -410,7 +409,7 @@ TEST(ArmWeaponBoxPoseClearanceTest, GrappleLauncherSwingClashesAreMeasured) {
     }
 }
 
-// --- ArmGeometry::idle_tilt_back's rule (PLAN-weapon-stow-and-equip; level aim, yaw 0) ---
+// --- ArmGeometry::idle_tilt_back's rule (level aim, yaw 0) ---
 
 // `box` grown by `grow_mm` on every half extent.
 WeaponBoxPose grown(WeaponBoxPose box, double grow_mm) {
@@ -515,9 +514,8 @@ std::vector<std::pair<std::string, WeaponBoxPose>> stowSolids(suit::SuitType sui
 // every large weapon on the large arm, folded as it hangs (`weaponFoldedHalfExtents`), each with
 // its underside part (the railgun's trigger box, a large weapon's rail).
 // Clause (a): no point of the idle utility arm's three segment axes, grown by segment_radius +
-// 10 mm, enters a stow solid grown by 10 mm. Demoted (PLAN-compact-pods §Demotion (a)): the small
-// stows, raised onto the stow floor, are measured (closest sample per stow), not asserted, until
-// segment 4 re-searches the arm.
+// 10 mm, enters a stow solid grown by 10 mm. The small
+// stows, raised onto the stow floor, are measured (closest sample per stow), not asserted.
 TEST(TiltBackClearanceTest, TheIdleArmGrownByItsRadiusPlusTenMmEntersNoStowGrownByTenMm) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state;
@@ -649,8 +647,8 @@ std::string failedClauseAt(suit::SuitType suit, double tilt_deg) {
 }
 
 // The reconstruction above reproduces the suit's own idle arm at its idle_tilt_back, so the
-// minimality test below moves the documented geometry. Demoted (PLAN-compact-pods §Demotion (a)):
-// clause (a) against a small stow, raised onto the stow floor, is measured, not asserted.
+// minimality test below moves the documented geometry. Clause (a) against a small stow, raised onto
+// the stow floor, is measured, not asserted.
 TEST(TiltBackClearanceTest, TheTiltProbeReproducesTheIdleArmAtTheSuitsTilt) {
     for (suit::SuitType const suit : k_suits) {
         double const tilt =
@@ -684,7 +682,7 @@ TEST(TiltBackClearanceTest, FiveDegreesLessTiltOnClausesAAndCIsLogged) {
     }
 }
 
-// --- promises A to D under the body motion (PLAN-body-motion) ---
+// --- promises A to D under the body motion ---
 
 // The body states the promises name.
 enum class Stance : std::uint8_t { k_standing, k_skiing, k_airborne };
@@ -759,7 +757,7 @@ std::vector<int> pitchesDeg(int limit) {
     return pitches;
 }
 
-// What a demoted promise measured on one suit (PLAN-mannequin-skeleton D2): the deepest clash of
+// What a demoted promise measured on one suit: the deepest clash of
 // a held gun with the body and the largest reach shortfall of the right wrist, each with where.
 struct Measured {
     double clash_mm = 0.0;
@@ -792,8 +790,8 @@ void measure(Tally& tally, PlayerState const& state, WeaponAim const& aim, Held 
 }
 
 // Logs `tally` for `promise` and checks what is still promised: no clash on the suits of
-// `clash_holds`, the reach on the suits of `reach_holds`; the rest is measured, not promised
-// (PLAN-mannequin-skeleton D2), and only has to be finite.
+// `clash_holds`, the reach on the suits of `reach_holds`; the rest is measured, not promised,
+// and only has to be finite.
 void report(char const* promise, Tally const& tally, std::array<bool, 3> clash_holds,
             std::array<bool, 3> reach_holds) {
     for (suit::SuitType const suit : k_suits) {
@@ -833,7 +831,12 @@ void measurePromises(Tally& tally, Stance stance, int pitch_limit_deg, double ah
 }
 
 // Promises A and D standing: grounded, not skiing, view pitches -89 to +89. Measured, not
-// promised (PLAN-mannequin-skeleton D2) where `report` does not assert.
+// promised where `report` does not assert.
+// ISSUE 26-09-30-13 Promises with thin margins (reach, proportions, body motion)
+// ISSUE 26-10-01-11 Body motion promises fail in specific cases
+// ISSUE 26-10-01-13 Body-motion and gun-roll test gaps
+// ISSUE 26-10-03-05 Ski knees vs guns and deep dip
+// ISSUE 26-09-15-06 Idle arm and hang pose interpenetrate stowed guns
 TEST(BodyMotionPromisesTest, StandingNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
     Tally tally{};
     measurePromises(tally, Stance::k_standing, 89, 0.0, 0.0);
@@ -841,7 +844,7 @@ TEST(BodyMotionPromisesTest, StandingNoGunEntersTheBodyAndTheRightHandReachesThe
 }
 
 // Promises B and D skiing: view pitches -45 to +45. Measured, not promised where `report` does
-// not assert (PLAN-mannequin-skeleton D2).
+// not assert.
 TEST(BodyMotionPromisesTest, SkiingNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
     Tally tally{};
     measurePromises(tally, Stance::k_skiing, 45, 0.0, 0.0);
@@ -849,8 +852,8 @@ TEST(BodyMotionPromisesTest, SkiingNoGunEntersTheBodyAndTheRightHandReachesTheGr
 }
 
 // Promises C and D airborne: at rest and at full speed forward, backward and to either side.
-// Measured, not promised where `report` does not assert (PLAN-mannequin-skeleton D2; the reach on
-// every suit since PLAN-look-pitch, run log O17, to be re-solved by PLAN-held-arm-reach).
+// Measured, not promised where `report` does not assert (the reach on
+// every suit).
 TEST(BodyMotionPromisesTest, AirborneNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
     Tally tally{};
     for (auto const [ahead, right] : std::vector<std::pair<double, double>>{
@@ -860,10 +863,10 @@ TEST(BodyMotionPromisesTest, AirborneNoGunEntersTheBodyAndTheRightHandReachesThe
     report("C/D airborne", tally, k_every_suit, k_no_suit);
 }
 
-// --- the attached state and walking (PLAN-stride-and-surface-lean) ---
+// --- the attached state and walking ---
 
-// D22: A, B and D with `structure_supported` set and any horizontal `ski_normal`, on the same
-// 5-degree grid plus the ends as the promises without it. A ski lock is exempt (P1).
+// A, B and D with `structure_supported` set and any horizontal `ski_normal`, on the same
+// 5-degree grid plus the ends as the promises without it. A ski lock is exempt.
 void measureAttachedPromises(Tally& tally, Stance stance, int pitch_limit_deg) {
     std::array<Vec3<double>, 4> const normals = {
         Vec3<double>{1.0, 0.0, 0.0}, Vec3<double>{-1.0, 0.0, 0.0}, Vec3<double>{0.0, 1.0, 0.0},
@@ -890,7 +893,7 @@ void measureAttachedPromises(Tally& tally, Stance stance, int pitch_limit_deg) {
 }
 
 // Promises A and D standing while attached to a face. Measured, not promised where `report` does
-// not assert (PLAN-mannequin-skeleton D2).
+// not assert.
 TEST(BodyMotionPromisesTest, StandingAttachedNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
     Tally tally{};
     measureAttachedPromises(tally, Stance::k_standing, 89);
@@ -898,7 +901,7 @@ TEST(BodyMotionPromisesTest, StandingAttachedNoGunEntersTheBodyAndTheRightHandRe
 }
 
 // Promises B and D skiing while attached to a face. Measured, not promised where `report` does not
-// assert (PLAN-mannequin-skeleton D2).
+// assert.
 TEST(BodyMotionPromisesTest, SkiingAttachedNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
     Tally tally{};
     measureAttachedPromises(tally, Stance::k_skiing, 45);
@@ -908,7 +911,7 @@ TEST(BodyMotionPromisesTest, SkiingAttachedNoGunEntersTheBodyAndTheRightHandReac
 // Promise E: walking just above the minimum speed and well past the leg-limited speed, forward,
 // backward, sideways and diagonally, at every 1/16 of the cycle and every 15 degrees of view
 // pitch from -45 to +45, every gun is clear and the right hand reaches the grip. Measured, not
-// promised where `report` does not assert (PLAN-mannequin-skeleton D2).
+// promised where `report` does not assert.
 TEST(BodyMotionPromisesTest, WalkingNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
     Tally tally{};
     double const r = 1.0 / std::sqrt(2.0);
@@ -950,12 +953,11 @@ TEST(BodyMotionPromisesTest, WalkingNoGunEntersTheBodyAndTheRightHandReachesTheG
     report("E walking", tally, k_every_suit, k_no_suit);
 }
 
-// Promises A and D for walkers (D25): a walker is also standing, so at every view pitch from -89
+// Promises A and D for walkers: a walker is also standing, so at every view pitch from -89
 // to +89 every gun is clear and the right hand reaches the grip, the target's stride and drop
 // scaled by walkLookScale. Pitches: the 5-degree grid plus the ends of promise A and every whole
-// degree of both tapers. -88 is left out (orchestrator decision D27, a filed defect of promise A,
-// not of the stride). Measured, not promised where `report` does not assert
-// (PLAN-mannequin-skeleton D2).
+// degree of both tapers. -88 is left out (a defect of promise A,
+// not of the stride). Measured, not promised where `report` does not assert.
 TEST(BodyMotionPromisesTest, WalkingAtEveryPitchNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
     Tally tally{};
     std::vector<int> pitches = pitchesDeg(89);

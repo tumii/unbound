@@ -125,6 +125,7 @@ TEST(BuildPreviewOverlaysTest, ShowPathWithoutASubjectGivesNoTube) {
     EXPECT_TRUE(buildPreviewOverlays(in).tubes.empty());
 }
 
+// ISSUE 26-09-30-33 Laser and ballistic test gaps
 TEST(BuildPreviewOverlaysTest, TheLaserWithoutABodyGivesNoBeamAndNoTube) {
     Scene const scene;
     PreviewOverlayInputs in = scene.inputs();
@@ -515,7 +516,7 @@ TEST(PreviewOverlayCacheTest, ResetForcesARebuildAndKeepsTheCounters) {
     EXPECT_EQ(cache.laserBuilds(), 2u);
 }
 
-// --- PLAN-arm-aim-aids: the grapple aim part ---
+// --- the grapple aim part ---
 
 PlayerState chargingGrappler(PlayerState ego) {
     ego.arm.item = ArmItem::k_grapple;
@@ -613,7 +614,7 @@ TEST(BuildPreviewOverlaysGrappleTest, AbsentWhenNotChargingOrWithoutABody) {
         << "independent of show_path and laser_on, both off here";
 }
 
-// --- PLAN-arm-aim-aids: markerMarkVisibleTo / markerBeamColor ---
+// --- markerMarkVisibleTo / markerBeamColor ---
 
 DeployableState markerTurret(std::uint64_t id, std::uint8_t team, std::uint64_t owner,
                              std::int64_t x_mm, std::int64_t y_mm) {
@@ -654,7 +655,7 @@ TEST(MarkerBeamColorTest, ATeamTurretIsInItsTeamColourATeamlessOneInTheBotEffect
     EXPECT_EQ(teamless.a, 1.0f);
 }
 
-// --- PLAN-arm-aim-aids: the marker part of buildPreviewOverlays ---
+// --- the marker part of buildPreviewOverlays ---
 
 TEST(BuildPreviewOverlaysMarkerTest, OneBeamPerLiveMarkerInOrderFromItsEmitterToItsRayEnd) {
     Scene scene;
@@ -691,7 +692,7 @@ TEST(BuildPreviewOverlaysMarkerTest, OneBeamPerLiveMarkerInOrderFromItsEmitterTo
     }
 }
 
-// PLAN-marker-turret-fixes: a live marker draws its beam only while it tracks a target.
+// A live marker draws its beam only while it tracks a target.
 TEST(BuildPreviewOverlaysMarkerTest, AMarkerWithoutATrackedAgentDrawsNoBeamOneWithItDrawsOne) {
     Scene scene;
     DeployableState idle = markerTurret(1, 1, 7, -3000, 0);
@@ -784,7 +785,7 @@ TEST(BuildPreviewOverlaysMarkerTest, AStandingMarkedEnemyGetsNoTubeButItsTurretS
     EXPECT_EQ(out.turret_beams.size(), 1u);
 }
 
-// PLAN-marker-turret-fixes: the marker tube needs only marked_agent, so an untracked marker
+// The marker tube needs only marked_agent, so an untracked marker
 // still tubes its marked agent (and draws no beam).
 TEST(BuildPreviewOverlaysMarkerTest, AnUntrackedMarkerStillTubesItsMarkedAgent) {
     Scene scene;
@@ -828,7 +829,7 @@ TEST(BuildPreviewOverlaysMarkerTest, TheAgentTheVLaserAlreadyTubesGetsNoMarkerTu
     expectRgb(k_effect.r, k_effect.g, k_effect.b, out.tubes[0].color);
 }
 
-// --- PLAN-arm-aim-aids: the cache's marker part ---
+// --- the cache's marker part ---
 
 TEST(PreviewOverlayCacheTest, TheMarkerPartBuildsOncePerTickAndIgnoresInTickChanges) {
     CacheScene scene;
@@ -868,7 +869,7 @@ TEST(PreviewOverlayCacheTest, TheGrappleAimIsComputedEveryUpdate) {
     EXPECT_FALSE(cache.update(f).grapple_aim.has_value()) << "released within the same tick";
 }
 
-// --- PLAN-wrist-laser: agent_beams ---
+// --- agent_beams ---
 
 // `agent` in the heavy suit holding a large disc launcher in weapon slot 4, the large carrier's
 // weapon (carrierClass: large weapons take their own carrier first), drawn long enough for its
@@ -992,7 +993,7 @@ TEST(BuildPreviewOverlaysTest, TheEgoOnItsLargeWeaponGetsTheBeamAndTheLaseredTub
     EXPECT_TRUE(out.agent_beams.empty());
 }
 
-// --- PLAN-wrist-laser: the cache's agent beams and wrist agents ---
+// --- the cache's agent beams and wrist agents ---
 
 TEST(PreviewOverlayCacheTest, AgentBeamsAndWristAgentsMatchBuildPreviewOverlays) {
     CacheScene scene;
@@ -1032,7 +1033,7 @@ TEST(PreviewOverlayCacheTest, TheEgoOnItsLargeWeaponWithoutVMatchesBuildPreviewO
     expectOverlaysEqual(buildPreviewOverlays(inputsFor(f, world)), cached);
 }
 
-// --- PLAN-wrist-laser: anyLaserShown ---
+// --- anyLaserShown ---
 
 TEST(AnyLaserShownTest, FalseForAWorldWithoutAgents) { EXPECT_FALSE(anyLaserShown(WorldState{})); }
 
@@ -1054,7 +1055,7 @@ TEST(AnyLaserShownTest, TrueWhenOneAgentHoldsItsLargeWeapon) {
     EXPECT_TRUE(anyLaserShown(scene.world));
 }
 
-// --- PLAN-ground-target-prediction: grounded runners ---
+// --- grounded runners ---
 
 // A grounded agent running along +y (sideways to the ego's +x view) well above walking pace.
 void run(PlayerState& agent) {

@@ -381,6 +381,7 @@ OvertimeKind GameServer::currentOvertimeVerdict(bool sudden_death_spent) const {
                                           m_rules.overtime_min, sudden_death_spent});
 }
 
+// ISSUE 26-09-28-23 CTF overtime test gaps and stale client overtime state
 void GameServer::enterOvertime(OvertimeKind kind) {
     m_overtime = kind;
     if (kind == OvertimeKind::k_sudden_death) m_overtime_started_ticks = m_phase_ticks;
@@ -786,6 +787,7 @@ std::vector<std::pair<std::uint64_t, ActionVerdict>> GameServer::takeActionVerdi
     return out;
 }
 
+// ISSUE 26-09-26-10 Late-action ordering and fallbacks in step()
 WorldState const& GameServer::tick(WorldStepTiming* timing_out,
                                    std::vector<AgentDebugSample>* debug_out) {
     std::int64_t const produced_ns = toNanos(m_world.tick) + k_physics_tick_ns;
@@ -1084,7 +1086,7 @@ void GameServer::advanceMatchPhase(WorldStepEvents const& events) {
     }
     // Capture-scoring modes (ctf, roughball) bank each k_captured flag event into the CAPTURER's
     // own team (physics/flag_step.hpp's resolveFlagTouches already stamped it); a capture under
-    // any other scoring kind (e.g. a flag stand present in tdm, PLAYTEST step 369, or roam) never
+    // any other scoring kind (e.g. a flag stand present in tdm, or roam) never
     // scores.
     if (m_rules.scoring == ScoringKind::k_captures) {
         for (FlagEvent const& e : events.flags) {

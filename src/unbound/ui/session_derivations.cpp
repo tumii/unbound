@@ -54,7 +54,7 @@ SegmentColor toSegmentColor(float r, float g, float b) {
 }
 
 // A feed name segment's colour: the roster's own colour, a live bot's own team colour, else white
-// -- never the line's tone colour, matching main.cpp's PLAN-scoreboard-event-log rule.
+// -- never the line's tone colour, matching main.cpp's rule.
 std::optional<SegmentColor> segmentColorFor(std::uint64_t agent_id,
                                             std::vector<PlayerTag> const& roster,
                                             std::span<PlayerState const> others) {

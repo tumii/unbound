@@ -6,7 +6,7 @@
 #include "src/unbound/ui/spectator_camera.hpp"
 #include "src/unbound/world/map_data.hpp"
 
-// The spectator camera's destination poses (PLAN-spectator-cameras): the exact pose the 3D
+// The spectator camera's destination poses: the exact pose the 3D
 // backend's follow camera takes on an agent, and the map's terrain top for the top view. A leaf so
 // main.cpp need not name render:view_cameras itself (see the `main` cc_binary comment).
 namespace unbound::app {
@@ -22,6 +22,7 @@ namespace unbound::app {
 ///   suit's height plus `rig.height_above_head_mm`, side `rig.side_mm` and the spring arm against
 ///   `map`: position, yaw and pitch of that camera. Pure.
 /// \pre `agent.suit_type` is a valid suit; 0 <= agent_frac <= 1.
+/// \todo ISSUE 26-09-13-00 Fix chase camera upslope collapse and weapon occlusion
 [[nodiscard]] CameraPose followCameraPose(PlayerState const& agent, ui::FollowView view,
                                           ui::FollowLook const& look, ThirdPersonRig const& rig,
                                           double distance_scale, GameMap const& map,

@@ -1,4 +1,4 @@
-// PLAN-ski-board-visuals, the animation side: skiLockLeanUp, the lock and preparing rules of
+// The animation side of the ski board: skiLockLeanUp, the lock and preparing rules of
 // bodyMotionTarget, the foot fields of approachBodyMotion, torsoSkeletonPose's foot rule,
 // bodySoleFrame and promise F (animation/body_motion.hpp, body_motion_drive.hpp). Lean angles
 // are used by name, never restated.
@@ -512,7 +512,7 @@ TEST(PromiseGTest, OneDegreeMoreBodyLeanBreaksItForSomeSuit) {
     EXPECT_TRUE(broken);
 }
 
-// --- round 3: the board lean is the sim's, and the foot lift ---
+// --- the board lean is the sim's, and the foot lift ---
 
 TEST(SkiLockFootLeanTest, IsTheSimsBoardLean) {
     EXPECT_EQ(k_ski_lock_foot_lean, k_ski_lock_board_lean);

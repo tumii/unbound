@@ -461,9 +461,8 @@ std::vector<Datagram> WebSocketChannel::receive() {
     pumpAccept();
     // A connection that has been sitting on an accepted slot without finishing
     // its upgrade for longer than the deadline is dropped here, regardless of
-    // whether it ever sends another byte -- see k_handshake_deadline
-    // (ISSUES.md, "WebSocket handshake deadline"). Client mode never accepts,
-    // so it never has anything to expire.
+    // whether it ever sends another byte -- see k_handshake_deadline.
+    // Client mode never accepts, so it never has anything to expire.
     if (!m_client_mode) {
         auto const now = std::chrono::steady_clock::now();
         for (Conn& conn : m_conns) {

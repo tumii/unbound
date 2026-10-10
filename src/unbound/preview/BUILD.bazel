@@ -1,6 +1,6 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
-# Headless previews over the simulation (PLAN-trajectory-preview): the path an agent takes if its
+# Headless previews over the simulation: the path an agent takes if its
 # held keys stay unchanged, run through the real step() on a copy, and the marker laser's eye-ray
 # cast. Pure and SDL-free; never advances the session's world.
 cc_library(

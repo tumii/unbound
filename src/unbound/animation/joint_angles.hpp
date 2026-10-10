@@ -11,7 +11,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 
-// The joint-angle model of a posed skeleton (PLAN-joint-limits Design §Frames): the trunk's two
+// The joint-angle model of a posed skeleton: the trunk's two
 // driven angles and each limb's two segment directions in its parent bone's frame, the way back
 // from directions to joints, and a limb's derived bend and roll. Presentation only; no simulation
 // code reads it.
@@ -157,8 +157,7 @@ struct SphericalDirection {
 
 /// \brief The arm's roll reference direction (forward, 20 degrees below horizontal): the antipode
 ///   of the centre of the arm's excluded `alpha_u` band (-160 to -60), so the reference's one
-///   singular direction `(90, -110)` lies outside the arm's anatomy domain (PLAN-joint-limits-roll
-///   Design §1).
+///   singular direction `(90, -110)` lies outside the arm's anatomy domain.
 inline constexpr SphericalDirection k_arm_roll_reference{.theta = 90.0, .alpha = 70.0};
 
 /// \brief The leg's roll reference direction (straight down, the leg's rest direction); its
@@ -171,8 +170,8 @@ inline constexpr SphericalDirection k_leg_roll_reference{.theta = 90.0, .alpha =
     return kind == LimbKind::k_arm ? k_arm_roll_reference : k_leg_roll_reference;
 }
 
-/// \brief The bend and roll of a `kind` limb with directions `d` (PLAN-joint-limits Design
-///   §Frames, PLAN-joint-limits-roll Design §1), computed in the limb's own (mirrored) parent
+/// \brief The bend and roll of a `kind` limb with directions `d`, computed in the limb's own
+/// (mirrored) parent
 ///   coordinates `(right, forward, up) = (x, y, z)`.
 /// \pre every field of `d` finite; `u` is not the antipode of `rollReference(kind)` (within 1e-9
 ///   rad). Outside the precondition the result is still finite, but `psi` is arbitrary.

@@ -7,7 +7,7 @@
 namespace unbound {
 namespace {
 
-// ---- Phase 1: spatializer (distance + pan) ---------------------------------
+// ---- Spatializer (distance + pan) ---------------------------------
 
 // A listener at the origin facing +x (yaw 0). Right vector = (sin,-cos) = -y,
 // so a source at +y is to the player's left, at -y to the right.

@@ -4,8 +4,7 @@
 
 namespace unbound::replay {
 
-/// \brief The world between two recorded worlds `a` and `b` at fraction `f` (PLAN-replay-playback
-///   "Interpolation"). Pure.
+/// \brief The world between two recorded worlds `a` and `b` at fraction `f`. Pure.
 /// \detail `f <= 0` returns `a` exactly and `f >= 1` returns `b` exactly. Otherwise the result is
 ///   `a` with:
 ///   - `tick` = a.tick + f * (b.tick - a.tick), rounded to the ns, when b.tick > a.tick; a.tick

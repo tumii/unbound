@@ -192,7 +192,7 @@ TEST(MatchBannerTest, ATimedOutRoundIsADrawForEverybody) {
     }
 }
 
-// PLAN-ctf-overtime: the same "OVERTIME" alert for every viewer, whichever kind is entered.
+// The same "OVERTIME" alert for every viewer, whichever kind is entered.
 TEST(MatchBannerTest, OvertimeReadsOvertimeInTheAlertColourForEveryViewer) {
     constexpr MatchBannerViewer k_teamless{3, 0};
     for (OvertimeKind const kind : {OvertimeKind::k_sudden_death, OvertimeKind::k_flag_held}) {
@@ -249,9 +249,9 @@ TEST(MatchBannerTest, ASuicideOnlyShowsTheVictimsSide) {
         << "a suicide must never also read as your own opponent going down";
 }
 
-// PLAN-event-feed-polish: k_flag_dropped is a feed line (ui/event_log.hpp), never a centre banner
-// -- it joins k_flag_taken/k_flag_returned/k_flag_captured/k_kill/k_player_joined/k_player_left/
-// k_team_joined in matchBannerFor's own "Feed lines, not centre banners" group.
+// k_flag_dropped is a feed line (ui/event_log.hpp), never a centre banner -- it joins
+// k_flag_taken/k_flag_returned/k_flag_captured/k_kill/k_player_joined/k_player_left/ k_team_joined
+// in matchBannerFor's own "Feed lines, not centre banners" group.
 TEST(MatchBannerTest, FlagDroppedNeverShowsACentreBanner) {
     MatchEventData event;
     event.kind = MatchEventKind::k_flag_dropped;
@@ -325,8 +325,8 @@ TEST(SpawnZoneColorTest, WhichZonesAreYoursFollowsTheServersOwnRule) {
 }
 
 TEST(MakeBirdsEyeCameraTest, OriginIsShiftedLeftByHalfTheReservedDialogStrip) {
-    // The funnel's fixed dialog column (main.cpp) reserves a right-hand strip
-    // (ISSUES.md, ship-gating playtest 2026-08-09): the map overview must
+    // The funnel's fixed dialog column (main.cpp) reserves a right-hand strip:
+    // the map overview must
     // re-center in what's left, not the full window, so the column never
     // overlaps it.
     GameMap const map = makeSquareTestMap();

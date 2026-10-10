@@ -4,7 +4,7 @@
 // (main.cpp's Loadout panel + join prompt window, both anchored top-right at
 // view_tuning.hpp's k_funnel_dialog_width_px): renderer-free, so the stacking
 // rule is unit-tested here rather than only visible on screen. Fixes the
-// ship-gating playtest bug (ISSUES.md, 2026-08-09) where the prompt floated
+// ship-gating playtest bug where the prompt floated
 // centre-screen, unaligned with the dialog its text names and drawn over the
 // map overview it must not cover.
 namespace unbound::ui {

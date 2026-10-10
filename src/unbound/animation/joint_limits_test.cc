@@ -1,4 +1,4 @@
-// PLAN-joint-limits test contract, the table: the node encoding, parseJointLimitTable and
+// Test contract, the table: the node encoding, parseJointLimitTable and
 // serializeJointLimitTable (round trip on a hand-built table and on each baked table, every
 // documented rejection), limitRootBox, limitChildBox and limitLeaves, limbAllowed on a hand-built
 // two-level tree, withinJointLimits, and clampToJointLimits (A6) on hand-built trees.
@@ -714,7 +714,7 @@ TEST(ClampToJointLimitsTest, RandomPosesClampToAllOkIdempotentlyAndKeepWhatIsAll
     EXPECT_GT(kept_limbs, 0);
 }
 
-// --- rollReference, limbWithinAnatomy, withinAnatomy (PLAN-joint-limits-roll) ---
+// --- rollReference, limbWithinAnatomy, withinAnatomy ---
 
 TEST(RollReferenceTest, ReturnsTheConstantsWhoseAntipodesLieOutsideTheAlphaUDomain) {
     EXPECT_EQ(rollReference(LimbKind::k_arm), k_arm_roll_reference);

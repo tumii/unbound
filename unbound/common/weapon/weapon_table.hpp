@@ -19,6 +19,7 @@ namespace unbound {
 inline namespace common {
 
 /// \brief `t`'s launch speed in mm/s, as the double the projectile spawn math works in.
+/// \todo ISSUE 26-09-03-05 Recompute the TTK table from weapon_table.hpp
 [[nodiscard]] constexpr double launchSpeedMmPerSecond(weapon::WeaponType t) {
     return static_cast<double>(weapon::describe(t).launch_speed.numerical_value_in(mm / s));
 }
@@ -44,8 +45,7 @@ inline namespace common {
     return spinup != nullptr ? spinup->time : NanosecondI64{0 * ns};
 }
 
-/// \brief Whether `t` is a magazine weapon -- see `physics/physics_world.hpp`'s `stepMagazine`
-///   for the per-tick rule this gates.
+/// \brief Whether `t` is a magazine weapon.
 [[nodiscard]] constexpr bool hasMagazine(weapon::WeaponType t) {
     return hasExtension<weapon::Magazine>(t);
 }
@@ -67,6 +67,7 @@ struct ShotgunPelletMix {
 ///   `up_mix` (vertical) survives. Two rows sharing an `up_mix` would land on the literal same
 ///   post-projection trajectory in that mode; keeping all six unique means the fan stays visibly
 ///   six-wide in both movement modes.
+/// \todo ISSUE 26-07-19-06 Weapon numbers vs CSV: tuning, mortar row, turn rate, shotgun pattern
 inline constexpr std::array<ShotgunPelletMix, 6> k_shotgun_pattern = {{
     {0.000, 0.000},
     {0.030, 0.010},

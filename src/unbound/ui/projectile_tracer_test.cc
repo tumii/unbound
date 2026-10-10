@@ -96,7 +96,7 @@ TEST(BuildTracerStreakTest, CapsFillPerSegment) {
     EXPECT_EQ(samples.size(), 3u);
 }
 
-// buildTracerCones (PLAN-chaingun-tracer): one truncated cone per consecutive path pair, head
+// buildTracerCones: one truncated cone per consecutive path pair, head
 // side first, radius/alpha faded by age off the SAME formula buildTracerStreak's ramp uses --
 // asserted here relative to `params`, never as literals.
 
@@ -159,7 +159,7 @@ TEST(BuildTracerConesTest, TwoPointsInsideTheWindowProduceOneUnclippedCone) {
 }
 
 // Boundary case of the same two-point shape (a round that died on its spawn tick has exactly this
-// kind of trail, per the plan's acceptance criteria): the older point sits just inside the window
+// kind of trail): the older point sits just inside the window
 // edge rather than comfortably inside it, and still draws exactly one cone, not zero.
 TEST(BuildTracerConesTest, TwoPointTrailAtTheWindowEdgeStillDrawsOneCone) {
     TracerParams const params = defaultParams();

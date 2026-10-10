@@ -19,8 +19,8 @@
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
 
-// physics/ski_field.hpp's pure functions, from their Doxygen (PLAN-ski-and-attach-remodel's test
-// contract). Seeds are read from constants.hpp, never restated.
+// physics/ski_field.hpp's pure functions, from their Doxygen. Seeds are read from constants.hpp,
+// never restated.
 namespace unbound {
 namespace {
 
@@ -580,7 +580,7 @@ TEST(SkiLockFaceNearTest, AFloorNearerThanTheWallHidesIt) {
         skiLockFaceNear(lightAt(besideWall(300.0, 100.0)), map, map.structures).has_value());
 }
 
-// --- skiSurfaceWithin (PLAN-ski-board-visuals) ---
+// --- skiSurfaceWithin ---
 
 void expectSameSurface(SkiSurface const& a, SkiSurface const& b, char const* where) {
     EXPECT_EQ(a.found, b.found) << where;
@@ -694,7 +694,7 @@ TEST(SkiSurfaceWithinTest, NothingInRangeIsNotFound) {
     EXPECT_EQ(s.kind, SkiSurfaceKind::k_none);
 }
 
-// --- skiLockMinHeight, skiLockBoardClearance (PLAN-ski-board-visuals round 3) ---
+// --- skiLockMinHeight, skiLockBoardClearance ---
 
 TEST(SkiLockBoardLeanTest, IsFortyFiveDegrees) {
     EXPECT_NEAR(k_ski_lock_board_lean, std::numbers::pi / 4.0, 1e-12);

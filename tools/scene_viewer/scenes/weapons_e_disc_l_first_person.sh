@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# PLAN-visual-fidelity-weapons-arm, playtest step 4 (round-1 addition): the disc launcher L held
-# in first person, and the round just after release -- close to camera, large in frame. Companion
-# to weapons_d_disc_l_flight.sh's top-down view. Run `bazel build //tools/scene_viewer` first;
-# this only runs the already-built binary.
+# The disc launcher L held in first person, and the round just after release -- close to camera,
+# large in frame. Companion to weapons_d_disc_l_flight.sh's top-down view. Run `bazel build
+# //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

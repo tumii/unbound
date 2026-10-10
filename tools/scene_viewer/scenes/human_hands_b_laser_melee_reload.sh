@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# PLAN-human-hands, criterion 11: a medium suit, seen from the side and the front at 1280x720 and
-# 1920x1080, in three moments:
+# A medium suit, seen from the side and the front at 1280x720 and 1920x1080, in three moments:
 #   laser/   the small gun (switch:2) held with the wrist laser on (laser held from 300 ms), at 800
 #            ms: the left arm points along the aim with a closed fist; the laser box sits on the
 #            back of the left hand and the beam leaves its front face without crossing the hand.

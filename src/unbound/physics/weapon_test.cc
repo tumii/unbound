@@ -102,7 +102,7 @@ TEST(WeaponTableTest, EveryRowButNoneAndTheTwoMeleeSlotWeaponsHasAtLeastOnePelle
     }
 }
 
-// PLAN-melee-slot: pellets == 0 is the documented marker (weapon::WeaponDescription's own doc
+// Pellets == 0 is the documented marker (weapon::WeaponDescription's own doc
 // comment) that this row never spawns a projectile at all -- resolveMeleeHits
 // and melee_table.hpp own the melee slot's actual effect instead.
 TEST(WeaponTableTest, MeleeRowHasZeroPelletsMarkingItAsNonSpawning) {
@@ -125,7 +125,7 @@ TEST(WeaponTableTest, DiscLauncherSizesShareKindAndCooldownWithStrictlyIncreasin
     EXPECT_LT(blastCentreHitpoints(m.type), blastCentreHitpoints(l.type));
 }
 
-// PLAN-shuriken-launcher: the shuriken family scales its size ladder through hit_impulse
+// The shuriken family scales its size ladder through hit_impulse
 // (weapon::WeaponDescription's own doc comment on the shuriken rows) -- same kind and cooldown
 // across s/m/l.
 TEST(WeaponTableTest, ShurikenLauncherSizesShareKindAndCooldownWithStrictlyIncreasingHitImpulse) {
@@ -143,7 +143,8 @@ TEST(WeaponTableTest, ShurikenLauncherSizesShareKindAndCooldownWithStrictlyIncre
     EXPECT_LT(m.firing.hit_impulse, l.firing.hit_impulse);
 }
 
-// The rating rule (physics/weapon_rating.hpp) reads this classification for every shuriken row.
+// The rating rule (unbound/game/weapon_rating.hpp) reads this classification for every shuriken
+// row.
 TEST(WeaponTableTest, ShurikenLauncherRowsAreClassifiedDirectImpact) {
     EXPECT_EQ(weapon::describe(weapon::WeaponType::k_shuriken_launcher_s).firing.profile,
               weapon::DamageProfile::k_direct_impact);
@@ -153,7 +154,7 @@ TEST(WeaponTableTest, ShurikenLauncherRowsAreClassifiedDirectImpact) {
               weapon::DamageProfile::k_direct_impact);
 }
 
-// PLAN-impaler: the impaler and ex-tip impaler families share the crossbow's magazine/burst shape
+// The impaler and ex-tip impaler families share the crossbow's magazine/burst shape
 // -- same cooldown (the burst interval) across s/m/l/ex, magazine strictly increasing 2/4/6, and
 // magazine_reload strictly increasing with size, per family.
 TEST(WeaponTableTest, ImpalerSizesShareCooldownWithStrictlyIncreasingMagazineAndReload) {
@@ -195,8 +196,7 @@ TEST(WeaponTableTest, ImpalerFiresBoltDirectImpactExTipFiresBoltExExplosive) {
     }
 }
 
-// The design's own decision: automatic true, so holding fire empties the magazine at the burst
-// interval (CSV "fast burst").
+// Automatic is true, so holding fire empties the magazine at the burst interval.
 TEST(WeaponTableTest, EveryImpalerRowIsAutomatic) {
     for (weapon::WeaponType const t :
          {weapon::WeaponType::k_impaler_s, weapon::WeaponType::k_impaler_m,
@@ -206,8 +206,9 @@ TEST(WeaponTableTest, EveryImpalerRowIsAutomatic) {
     }
 }
 
-// hasMagazine (physics/weapon_table.hpp): true for exactly the six impaler rows plus the pistol
-// (PLAN-night4-weapon-pips-pistol-magazine), false for every other row (including k_none).
+// hasMagazine (unbound/common/weapon/weapon_table.hpp): true for exactly the six impaler rows plus
+// the pistol
+//, false for every other row (including k_none).
 TEST(HasMagazineTest, TrueOnlyForTheSixImpalerRowsAndThePistol) {
     std::array<weapon::WeaponType, 7> const magazine_weapons = {
         weapon::WeaponType::k_pistol,       weapon::WeaponType::k_impaler_s,
@@ -246,7 +247,7 @@ TEST(WeaponLookupTest, NameSlotKindAndFiringPropertiesReadTheTable) {
                      launchSpeedMmPerSecond(weapon::WeaponType::k_mortar));
 }
 
-// --- The arm (PLAN-arm-weapon): a weapon::WeaponType that is never in a slot -- melee
+// --- The arm: a weapon::WeaponType that is never in a slot -- melee
 // category (every suit satisfies it) so it needs no slot of its own, throws a
 // grenade. Its cooldown/launch-speed are hand-tuned invented numbers and
 // deliberately not pinned here, unlike the size-variant rows above. ---

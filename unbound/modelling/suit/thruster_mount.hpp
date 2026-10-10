@@ -9,7 +9,7 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 
-// Data leaf (PLAN-compact-pods): how each thruster orb is mounted in mesh mode -- a strut from the
+// Data leaf: how each thruster orb is mounted in mesh mode -- a strut from the
 // pack's side edge with a rotating Y-yoke, or a pan with a boss --, the engineering sizes of those
 // mounts, and the pan sizes `tools/thruster_layout` finds per suit. The mount model over this data
 // (axes, anchors, solids) is animation/thruster_mount.hpp.
@@ -39,7 +39,7 @@ enum class ThrusterMountKind : U8 { k_yoked, k_pan_only };
     return ThrusterMountKind::k_pan_only;
 }
 
-/// \brief The range of a pan's angular radius (whole degrees) the pan growth covers (planner): a
+/// \brief The range of a pan's angular radius (whole degrees) the pan growth covers: a
 ///   pan is either absent (0) or in `[k_pan_min_deg, k_pan_max_deg]`.
 inline constexpr U8 k_pan_min_deg = 30;
 inline constexpr U8 k_pan_max_deg = 90;
@@ -72,7 +72,7 @@ inline constexpr std::array<double, 3> k_socket_radius_share{0.6, 0.85, 0.954};
 inline constexpr std::array<double, 3> k_socket_radius_extra_mm{0.0, 0.0, 3.0};
 
 /// \brief The steepest a shoulder strut may run down from horizontal inward, in the body's back
-///   view (developer 2026-10-06: down and inward at about 45 degrees, raised toward horizontal
+///   view (down and inward at about 45 degrees, raised toward horizontal
 ///   inward until no fired shoulder flame meets it).
 inline constexpr U8 k_shoulder_strut_max_deg = 45;
 

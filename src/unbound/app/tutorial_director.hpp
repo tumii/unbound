@@ -17,7 +17,7 @@
 #include "src/unbound/ui/tutorial_view.hpp"
 #include "src/unbound/world/map_data.hpp"
 
-// The tutorial course's phase machine (PLAN-tutorial-course-zones), run by the local physics
+// The tutorial course's phase machine, run by the local physics
 // thread between ticks -- the only place the course's own scripted world changes (spawns, weapon
 // grants, respawns, the blocks, the boss, the tutor's chat lines) enter the simulation. Every
 // place it reacts to is a named course zone in the map (physics/tutorial_course.hpp's

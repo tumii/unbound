@@ -12,7 +12,7 @@
 #include "unbound/modelling/suit/skeleton.hpp"
 
 // A suit's mannequin as integer primitives in the body frame (origin at the feet,
-// `right`/`forward` along the horizontal heading, `up` world up; PLAN-mannequin-skeleton): the part
+// `right`/`forward` along the horizontal heading, `up` world up): the part
 // data types, the bones that carry each part, the constexpr builders that turn proportions
 // (body_proportions.hpp) and the rest skeleton (skeleton.hpp) into the core (un-inflated) and the
 // drawn (inflated) layer, and the glowing eye orbs. The exact solids are body_solid.hpp; the
@@ -29,8 +29,8 @@ inline namespace modelling {
 enum class BodyPartShape : U8 { k_sphere, k_ellipsoid, k_capsule, k_box };
 
 /// \brief What a body part is: the eight centre parts (`k_head` .. `k_backpack`), then the eleven
-///   parts of one side (`k_shoulder_joint` .. `k_foot`), in the order of PLAN-mannequin-skeleton
-///   Design §Parts. Renderers pick a part's tone by kind.
+///   parts of one side (`k_shoulder_joint` .. `k_foot`), in the order of the body-part table.
+///   Renderers pick a part's tone by kind.
 enum class BodyPartKind : U8 {
     k_head,
     k_jaw,
@@ -95,7 +95,7 @@ struct BodyPartBones {
     constexpr bool operator==(BodyPartBones const&) const = default;
 };
 
-/// \brief The bones of the part `kind` on `side` (table in PLAN-mannequin-skeleton Design §Parts).
+/// \brief The bones of the part `kind` on `side`.
 /// \pre `side == k_center` exactly for the eight centre kinds (`k_head` .. `k_backpack`), else
 ///   `k_left` or `k_right`; anything else is undefined.
 /// \detail `k_head`, `k_jaw`: `{k_head, k_head}`. `k_neck`: `{k_neck, k_head}`. `k_yoke`,
@@ -168,9 +168,9 @@ struct BodyPartBones {
 ///   one, or the reverse; and, beyond the bone rule, for `k_chest` with `k_pelvis` (either order).
 ///   Symmetric; true for every part with itself. Siblings (two bones with the same parent) are not
 ///   adjacent: the two thighs, a thigh and the abdomen, the head and the chest are not.
-/// \detail The chest-pelvis exception is the developer's decision (2026-10-06, run log O15,
-///   PLAN-body-proportions): the telescoped pelvis reaches `pelvis.rounding` into the abdomen's
-///   span (`buildCoreBody`), so at full forward torso pitch the chest's lower edge meets the
+/// \detail The chest-pelvis exception: the telescoped pelvis reaches `pelvis.rounding` into the
+///   abdomen's span (`buildCoreBody`), so at full forward torso pitch the chest's lower edge meets
+///   the
 ///   pelvis's rounded top; that contact is a structural relation of the torso, on every suit, not
 ///   a self-clip, and no bound on its depth is promised.
 /// \pre each `(kind, side)` valid as for `bodyPartBones`.
@@ -226,8 +226,8 @@ struct BodyPartBones {
 ///   and `k_foot`, so the drawn vertex and sole stay on the sim capsule's top and bottom; 0 for
 ///   `k_backpack` (never inflated); `inflation / 2` (truncated toward zero) for every other kind.
 ///   Pure.
-/// \detail The halved parts are a look only (developer decision 2026-10-05, PLAN-mannequin-skeleton
-///   fix round 3); the clearance rules keep the full `inflation` (see `buildBody`).
+/// \detail The halved parts are a look only; the clearance rules keep the full `inflation` (see
+/// `buildBody`).
 /// \pre `inflation >= 0`.
 [[nodiscard]] constexpr MilliMeterI32 drawnInflation(BodyPartKind kind, MilliMeterI32 inflation) {
     switch (kind) {
@@ -273,21 +273,21 @@ struct EyeOrb {
     constexpr bool operator==(EyeOrb const&) const = default;
 };
 
-/// \brief The most helmet optics (eye orbs) a suit has (PLAN-anatomy-mesh S5: 6 or 8 per suit,
+/// \brief The most helmet optics (eye orbs) a suit has (6 or 8 per suit,
 ///   `ArmorLayout::helmet_optics`).
 inline constexpr std::size_t k_eye_orb_max = 8;
 
-/// \brief Every eye orb's radius (PLAN-mannequin-skeleton).
+/// \brief Every eye orb's radius.
 inline constexpr MilliMeterI32 k_eye_orb_radius = 10 * mm;
 
 /// \brief How far the optics row spreads across the helmet's front: the outermost optic's `right`
-///   is this percent of the seat ellipsoid's right semi-axis (PLAN-anatomy-mesh, planner 70: the
-///   outer optics wrap about 45 degrees around the visor).
+///   is this percent of the seat ellipsoid's right semi-axis (the outer optics wrap about 45
+///   degrees around the visor).
 inline constexpr I32 k_eye_spread_percent = 70;
 
 /// \brief How far forward of the helmet's centre the eye sits, in percent of the helmet's forward
-///   semi-axis (developer decision 2026-10-06, run log O18: the eye at its anatomical place, just
-///   behind the optics row near the front of the head, not mid-head on the capsule axis). Three
+///   semi-axis (the eye at its anatomical place, just behind
+///   the optics row near the front of the head, not mid-head on the capsule axis). Three
 ///   quarters: a quarter of the semi-axis behind the helmet's front, inside the helmet.
 inline constexpr I32 k_eye_forward_percent = 75;
 
@@ -400,7 +400,7 @@ namespace detail {
 ///   line: centre `(0, 0, (bottom_up + top_up) / 2)`, half extents `(top_half_right,
 ///   half_forward, (top_up - bottom_up + 1) / 2)` (rounded up), bottom half width
 ///   `bottom_half_right`, its rounding. `buildCoreBody` passes tops that reach into the block above
-///   (a telescoping torso, PLAN-body-proportions), so neighbouring blocks overlap.
+///   (a telescoping torso), so neighbouring blocks overlap.
 [[nodiscard]] constexpr BodyPart torsoBox(BodyPartKind kind, TorsoBlock const& block,
                                           MilliMeterI32 bottom_up, MilliMeterI32 top_up) {
     return bodyBox(kind, BodySide::k_center,
@@ -471,18 +471,18 @@ inline namespace modelling {
 ///     `crotch_up .. abdomen_joint_up + pelvis.rounding`. Each as `torsoBox`: centre `(0, 0,
 ///     (bottom + top) / 2)`, half `(top_half_right, half_forward, (top - bottom + 1) / 2)`, bottom
 ///     half width `bottom_half_right`, its rounding. So the abdomen reaches `abdomen.rounding` into
-///     the chest and the pelvis `pelvis.rounding` into the abdomen (a telescoping torso,
-///     PLAN-body-proportions). With the table's clauses P1 and P3 (`k_suit_geometries`), at each
-///     seam height (`chest_joint_up`, `abdomen_joint_up`) every point on the two horizontal axes,
-///     `(x, 0, seam)` with `|x| <= w - 1` and `(0, y, seam)` with `|y| <= d - 1`, lies inside the
-///     union of the two blocks. Here `w` is the lower block's half width at the seam (its taper
-///     interpolated linearly between its bottom and top faces) and `d` its `half_forward`. Off the
-///     axes the blocks' rounded vertical edges cut the corners: `(w - 1, d - 1, seam)` is not
-///     promised (it lies 15 to 34 mm outside on the shipped rows). The seam is not groove-free
-///     either: the lower block's straight wall ends at the seam, where its own rounded top edge
-///     begins, so just above the seam the union's front and back fall back by a measured residual
-///     (core 1.5 to 2.3 mm at the chest seam, 5.4 to 6.0 mm at the abdomen seam; drawn 0 to 0.6 and
-///     3.7 to 4.2 mm; none across the width), measured, not promised.
+///     the chest and the pelvis `pelvis.rounding` into the abdomen (a telescoping torso). With the
+///     table's clauses P1 and P3 (`k_suit_geometries`), at each seam height (`chest_joint_up`,
+///     `abdomen_joint_up`) every point on the two horizontal axes, `(x, 0, seam)` with `|x| <= w -
+///     1` and `(0, y, seam)` with `|y| <= d - 1`, lies inside the union of the two blocks. Here `w`
+///     is the lower block's half width at the seam (its taper interpolated linearly between its
+///     bottom and top faces) and `d` its `half_forward`. Off the axes the blocks' rounded vertical
+///     edges cut the corners: `(w - 1, d - 1, seam)` is not promised (it lies 15 to 34 mm outside
+///     on the shipped rows). The seam is not groove-free either: the lower block's straight wall
+///     ends at the seam, where its own rounded top edge begins, so just above the seam the union's
+///     front and back fall back by a measured residual (core 1.5 to 2.3 mm at the chest seam, 5.4
+///     to 6.0 mm at the abdomen seam; drawn 0 to 0.6 and 3.7 to 4.2 mm; none across the width),
+///     measured, not promised.
 ///   - backpack: box at `(0, L.backpack_forward, L.backpack_center_up)` (`L = bodyLandmarks(p)`),
 ///     half `(backpack_top_half_right, backpack_half_forward, (L.backpack_top - L.backpack_bottom)
 ///     / 2)`, bottom half width `backpack_bottom_half_right`, rounding `backpack_rounding`.
@@ -547,13 +547,14 @@ inline namespace modelling {
 ///   `chest_front`, `head_front`, `head_reach`, the stow plane, the wrist laser box,
 ///   the forearm rest offset, the swing anchor, the steep standoff) keep reading core sizes plus
 ///   the full `inflation`, an envelope at least as large as every drawn part (`envelopePart`).
+/// \todo ISSUE 26-09-28-07 Close mesh-mode test gaps and code nits
 [[nodiscard]] constexpr std::array<BodyPart, k_body_part_max> buildBody(BodyProportions const& p) {
     std::array<BodyPart, k_body_part_max> body = buildCoreBody(p);
     for (BodyPart& part : body) part = inflatedPart(part, drawnInflation(part.kind, p.inflation));
     return body;
 }
 
-/// \brief The helmet optics row of `p` (PLAN-anatomy-mesh S5): `count` optics of radius
+/// \brief The helmet optics row of `p`: `count` optics of radius
 ///   `k_eye_orb_radius` at `up == eye_up`, seated on the helmet ellipsoid of semi-axes `helmet_half
 ///   + seat_inflation` about `(0, helmet_forward, ·)`. With `A = helmet_half.right +
 ///   seat_inflation`, `B = helmet_half.forward + seat_inflation`, `w = A * k_eye_spread_percent /

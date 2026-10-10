@@ -9,7 +9,7 @@
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
 
-// PLAN-config-panel-fixes: deployable_choice.hpp -- the list and its order, isDeployableArmItem
+// deployable_choice.hpp -- the list and its order, isDeployableArmItem
 // over every ArmItem, deployableSelectable against armCapacity, and the label relation.
 namespace unbound {
 namespace {

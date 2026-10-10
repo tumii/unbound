@@ -24,7 +24,7 @@ inline namespace game {
 ///   (`k_weapon_1..4`, no size of their own -- capacity is a per-suit count,
 ///   `suit::describe(suit).capacity`), and the arm slot. Declaration order is the wire/array index
 ///   every `Loadout`/`PlayerState` inventory field uses. A suit exposes `suit::weaponPositionCount`
-///   of the four positions, always the lowest ones. `k_arm` (PLAN-arm-alternatives): the utility
+///   of the four positions, always the lowest ones. `k_arm`: the utility
 ///   arm as a small-capacity weapon slot, occupied iff the arm fires a weapon (`armItemForWeapon ==
 ///   ArmItem::k_weapon`) at runtime; never selected by the numbered keys nor `defaultSpawnSlot`
 ///   (see `nthWeaponSlot`).
@@ -85,8 +85,7 @@ static_assert(
 /// \detail Example: heavy with two mediums and no large: mediums+larges = 2 <= 1 + 1 -- one
 ///   medium rides the large slot's own share of the capacity; three mediums: 3 <= 2 is false,
 ///   rejected. A medium suit may carry three sidearm-category weapons (a pistol in every
-///   position it has): count(>= sidearm) = 3 <= 1+1+1 = 3, accepted (ISSUES "a medium may carry
-///   three pistols", kept by developer decision).
+///   position it has): count(>= sidearm) = 3 <= 1+1+1 = 3, accepted (ISSUE 26-09-07-18).
 [[nodiscard]] constexpr bool capacityHolds(
     suit::SuitType suit, std::array<weapon::WeaponType, k_inventory_slot_count> const& weapons) {
     suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
@@ -187,15 +186,14 @@ static_assert(
 }
 
 /// \brief Divisor applied to the suit's `slot_switch_duration` for a switch to the slot the
-///   side-arm carrier holds (PLAN-grenade-dps-and-sidearm-swap: "roughly 10 %").
+///   side-arm carrier holds (roughly 10 %).
 inline constexpr std::int64_t k_sidearm_switch_divisor = 10;
 
 /// \brief Granularity a shortened switch duration is rounded up to: 10 ms, one physics tick
 ///   (physics pins the equality with a static_assert; `k_physics_tick_ns` itself lives in physics).
 inline constexpr NanosecondI64 k_slot_switch_granularity = 10'000'000 * ns;
 
-/// \brief How long the utility arm's and the heavy's large arm's draw takes (developer 2026-10-05,
-///   PLAN-arm-weapon-ready D9: "both large draw and arm draw should consolidate at 400ms"): a
+/// \brief How long the utility arm's and the heavy's large arm's draw takes: a
 ///   switch TO the occupied arm slot or to the slot the large carrier holds. A whole multiple of
 ///   `k_slot_switch_granularity`.
 inline constexpr NanosecondI64 k_robot_arm_draw_duration = 400'000'000 * ns;
@@ -232,12 +230,11 @@ static_assert(toNanos(k_robot_arm_draw_duration) % toNanos(k_slot_switch_granula
 /// \brief A player's suit plus what sits in each of its six inventory slots
 ///   (`weapon::WeaponType::k_none` = empty). The sixth, `InventorySlot::k_arm`, holds the arm's own
 ///   weapon: one arm weapon per combination (a grenade or mine of one behavior x payload, the
-///   grapple, the protector), the railgun, or a sidearm/small weapon the arm fires
-///   (PLAN-arm-alternatives); an empty arm slot throws the default grenade
-///   (`weapon::k_default_arm_throw`). The one source of truth for "what can this player fire" --
-///   `PlayerState` derives its `weapons`/`arm_weapon`/`arm_item` from it at spawn (`armWeapon`,
-///   `armItemForWeapon`), the wire carries it in `SpawnRequestData`, and the loadout screen is
-///   the only place a player edits one.
+///   grapple, the protector), the railgun, or a sidearm/small weapon the arm fires;
+///   an empty arm slot throws the default grenade (`weapon::k_default_arm_throw`). The one source
+///   of truth for "what can this player fire" -- `PlayerState` derives its
+///   `weapons`/`arm_weapon`/`arm_item` from it at spawn (`armWeapon`, `armItemForWeapon`), the wire
+///   carries it in `SpawnRequestData`, and the loadout screen is the only place a player edits one.
 struct Loadout {
     suit::SuitType suit = suit::SuitType::k_light;
     std::array<weapon::WeaponType, k_inventory_slot_count> weapons = k_all_melee_weapons;
@@ -563,7 +560,7 @@ constexpr void setGrenade(Loadout& loadout, weapon::WeaponType throwable) {
 ///   `weapons`, in `InventorySlot` order (`k_weapon_1..4`), skipping `k_none`.
 /// \pre None; every input is answered.
 /// \detail Returns nullopt when `n == 0`, `n > 4`, or fewer than `n` such slots are occupied. The
-///   melee slot (index 0) and the arm slot (`InventorySlot::k_arm`, PLAN-arm-alternatives -- F
+///   melee slot (index 0) and the arm slot (`InventorySlot::k_arm` -- F
 ///   alone selects it, never a numbered key) are never counted and never returned. Pure,
 ///   constexpr.
 [[nodiscard]] constexpr std::optional<std::uint8_t> nthWeaponSlot(
@@ -588,7 +585,7 @@ constexpr void setGrenade(Loadout& loadout, weapon::WeaponType throwable) {
 ///   category weapons in a medium suit's `k_weapon_1`/`k_weapon_2`) resolves to the HIGHER slot
 ///   index. Falls back to the melee slot (`InventorySlot::k_melee`) when no non-melee, non-arm
 ///   position is occupied -- the arm slot (`InventorySlot::k_arm`) is never returned, even when
-///   it is the loadout's only occupied non-melee slot (PLAN-arm-alternatives: not the spawn
+///   it is the loadout's only occupied non-melee slot (it is not the spawn
 ///   default). Pure, constexpr.
 [[nodiscard]] constexpr std::uint8_t defaultSpawnSlot(
     std::array<weapon::WeaponType, k_inventory_slot_count> const& weapons) {

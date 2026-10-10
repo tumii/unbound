@@ -173,8 +173,8 @@ TEST(SaveScreenshotTest, WritesATimestampedPngUnderDir) {
     EXPECT_TRUE(startsWithPngSignature(path));
 }
 
-// A `dir` far longer than the old fixed 80-byte path buffer is honoured in
-// full -- the truncation bug this plan removes.
+// A `dir` far longer than an 80-byte path buffer is honoured in
+// full, never truncated.
 TEST(SaveScreenshotTest, ALongDirIsNotTruncated) {
     std::string dir = tempPath("shot-long-dir");
     while (dir.size() < 120) dir += "0123456789";

@@ -5,8 +5,8 @@
 
 #include "gtest/gtest.h"
 
-// The window's display mode enum + config token parsing/cycling
-// (PLAN-night3-fullscreen). Pure, header-only leaf: every function is tested
+// The window's display mode enum + config token parsing/cycling.
+// Pure, header-only leaf: every function is tested
 // directly, no SDL involved.
 namespace unbound {
 namespace {

@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# PLAN-utility-arm-rig, playtest step 3: a medium draws the arm-slot railgun, level, looking down
-# 45 and up 45 degrees. Correct: at 50 the railgun hangs down-back from a two-segment arm; it
-# swings up over the right shoulder with the arm always gripping it; at 250+ the arm grips it along
-# its underside (on the medium the held railgun lies out of the arm's reach, so the arm stretches
-# toward it). Wrong: a gap between the grip and the gun while it hangs or swings; the gun through
-# the head.
+# A medium draws the arm-slot railgun, level, looking down 45 and up 45 degrees. Correct: at 50 the
+# railgun hangs down-back from a two-segment arm; it swings up over the right shoulder with the arm
+# always gripping it; at 250+ the arm grips it along its underside (on the medium the held railgun
+# lies out of the arm's reach, so the arm stretches toward it). Wrong: a gap between the grip and
+# the gun while it hangs or swings; the gun through the head.
 # Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
