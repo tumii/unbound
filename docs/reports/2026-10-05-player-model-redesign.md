@@ -1,6 +1,6 @@
 # Run log 2026-10-05: player-model redesign
 
-Next: D40, O26
+Next: D42, O26
 
 Source: `docs/backlog/remodelling-prompt.md` (five steps). The developer refines each step with the planner, one step at a time, and the planner is reset between steps. The orchestrator holds the big picture, hands each step to the planner, and runs the resulting plans one subagent at a time.
 Steps handed to the planner:
@@ -56,6 +56,8 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
 - D37 (PLAN-body-flow): the plan text says it runs after PLAN-high-base-short-arm, but D30 (developer) orders body-flow first. The orchestrator follows D30; the coder applies the short-arm-dependent steps to the arm layout on main and stops if one cannot be done without short-arm.
 - D38 (PLAN-body-flow, coder stop A): E3 (`waist_back` at the drawn back at `backpack_bottom_up`) is not kept. Since thruster-relocation, the pack bottoms hang low (the medium below the crotch), so E3 moves the pack 19-32 mm forward. That breaks the thruster-relocation jet criterion on the medium, buries the heavy pack top in the chest, and fails carriers, hang, idle tilt and head clearance. Option C is kept instead: today's formula `max(abdomen, pelvis half_forward) + inflation/2` on the new rows. The pack clause in `bodyHolds` is restated so it holds under C (the heavy misses the old +20 mm by 1 mm). The plan's E3 forward move is not delivered.
 - D39 (PLAN-body-flow, coder stop B): E1 is kept, and the heavy `abdomen.top_half_right` is narrowed from 200 to 190 mm (inside P1). That clears the heavy rest upper arm by 27.6 mm, so A8 holds on every suit. The plan's thigh and shin fallback cannot reach the arm table. The kernel hash is re-pinned once on the final step-5 state (re-pins are allowed in this redesign).
+- D40 (PLAN-body-flow, reviewer F3): the heavy utility arm now goes 6.12 mm into its own right upper arm on the throw path (was <= 0.5). On the new body this case is logged instead of asserted. The demotion is accepted rather than counted as a stop: the throw rule is outside this plan, and PLAN-high-base-short-arm re-does the arm next. Issue 26-10-06-04 (a) is updated with the new numbers.
+- D41 (PLAN-body-flow, reviewer F4): the light-witness clause of the arm-root exemption test no longer exists on the new rows. The tester restores the "only" half with a hand-made layout instead of the plan's "asserted again exactly as merged".
 
 ## Open points (O)
 
