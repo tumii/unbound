@@ -469,11 +469,19 @@ TEST(HelmetShellOutsideMmTest, EveryMeshOpticIsSeatedOnTheShell) {
 }
 
 /// \brief The `k_pelvis` host's documented right reference at `anchor_up` percent: its half width
-///   at the anchor's height, linear from the bottom face to the top face (real arithmetic).
-double pelvisRightReference(BodyPart const& host, double anchor_up) {
+///   at the anchor's height `u_A = c + anchor_up / 100 * s` on the pelvis joint span `crotch_up ..
+///   abdomen_joint_up` (`c` its centre, `s` its half length), linear from the box's bottom face to
+///   its top face (real arithmetic).
+double pelvisRightReference(suit::SuitType suit, BodyPart const& host, double anchor_up) {
+    BodyProportions const& p = suitGeometry(suit).body_proportions;
+    double const low = mmOf(p.crotch_up);
+    double const high = mmOf(p.abdomen_joint_up);
+    double const anchor_height = ((low + high) / 2.0) + (anchor_up / 100.0 * (high - low) / 2.0);
     double const top = mmOf(host.half_extents.right);
     double const bottom = mmOf(host.taper_bottom_half_right);
-    return bottom + ((top - bottom) * (1.0 + (anchor_up / 100.0)) / 2.0);
+    double const box_bottom = mmOf(host.a.up - host.half_extents.up);
+    return bottom +
+           ((top - bottom) * (anchor_height - box_bottom) / (2.0 * mmOf(host.half_extents.up)));
 }
 
 // A pelvis muscle's right semi-axis and, unless it
@@ -489,7 +497,7 @@ TEST(MuscleSolidsTest, PelvisMusclesUseThePelvisHalfWidthAtTheirAnchorHeight) {
             SCOPED_TRACE(static_cast<int>(s.muscle));
             BodyPart const host = anatomyHost(suit, s.host_index);
             ASSERT_GT(host.taper_bottom_half_right, 0 * mm);
-            double const w = pelvisRightReference(host, spec.anchor_percent[2]);
+            double const w = pelvisRightReference(suit, host, spec.anchor_percent[2]);
             EXPECT_LE(w, mmOf(host.half_extents.right));
             double const semi = std::max(1.0, spec.semi_percent[0] * w / 100.0);
             EXPECT_NEAR(mmOf(s.solid.half_extents.right), semi, 0.5 + 1e-9);
