@@ -1114,7 +1114,7 @@ cc_library(
     ],
 )
 
-# The thruster mounts as meshes (pans, tubes, yokes, arm sockets).
+# The thruster mounts as meshes (stalk tubes, arm sockets).
 cc_library(
     name = "mount_mesh",
     srcs = ["mount_mesh.cpp"],

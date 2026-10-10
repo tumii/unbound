@@ -24,9 +24,6 @@ using V = Vec3<double>;
 ///   degenerate.
 constexpr double k_axis_degenerate = 1e-9;
 
-/// \brief The step (mm) between `suitThrusterStowViolations`' samples.
-constexpr double k_stow_sample_step_mm = 10.0;
-
 /// \brief How far one view's horizontal reach (mm) puts the check aim's target.
 constexpr double k_check_target_mm = 10'000.0;
 
@@ -193,7 +190,8 @@ std::vector<FieldViolation> suitThrusterStowViolations(suit::SuitType suit, Mill
     }
     std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
     double const reach = length.numerical_value_in(mm);
-    auto const last = static_cast<std::int64_t>(std::ceil(reach / k_stow_sample_step_mm));
+    auto const last =
+        static_cast<std::int64_t>(std::ceil(reach / unbound::detail::k_exhaust_sample_step_mm));
     std::vector<FieldViolation> violations;
     for (std::size_t i = 0; i < pods.size(); ++i) {
         double const r = static_cast<double>(pods[i].radius.numerical_value_in(mm));
@@ -208,8 +206,8 @@ std::vector<FieldViolation> suitThrusterStowViolations(suit::SuitType suit, Mill
             V const outlet = center + (d * (k_pod_outlet_depth_share * r));
             for (std::size_t j = 0; j < solids.size(); ++j) {
                 for (std::int64_t m = 0; m <= last; ++m) {
-                    double const along =
-                        std::min(k_stow_sample_step_mm * static_cast<double>(m), reach);
+                    double const along = std::min(
+                        unbound::detail::k_exhaust_sample_step_mm * static_cast<double>(m), reach);
                     if (weaponBoxOutsideMm(solids[j], outlet + (d * along)) < threshold) {
                         violations.push_back({.pod = i,
                                               .direction = k,
