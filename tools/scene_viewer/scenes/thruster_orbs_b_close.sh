@@ -4,7 +4,8 @@
 # <out>/<suit>_<size>_<case>/back/.
 # Correct: each orb a ball with a spherical dish glowing faintly in the effect colour while dark and
 # brightly, whitened, while firing; the flame leaves the dish floor no wider than the dish.
-# Wrong: a cup, collar, nozzle disc or outlet sphere; a flat-floored cut-out.
+# Wrong: a cup, collar, nozzle disc or outlet sphere; a flat-floored cut-out; orbs of different
+# sizes.
 # Extra arguments after the output directory go to the scene viewer. Run
 # `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail

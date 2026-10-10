@@ -6,12 +6,19 @@
 # Leaning bodies, spawned in the air, held 1600 ms and shot at 1500: lean_forward, lean_left,
 # lean_back_up. Plus `up` once with the mesh suit model. Output:
 # <out>/<suit>_<size>_<case>/<camera>/.
-# Correct: round orbs float free behind the lower back (the heavy's mains in two nested V's), over
-# and behind the shoulders at chin height, at the heavy's waist inward of the shoulders and behind
-# the ankles (medium, heavy); a firing orb's flame leaves its dish exactly against the thrust; a
-# dark orb turns its dish the same way; idle dishes face down-back.
-# Wrong: a flame through the suit, the pack or another orb; a flame not from a dish; a housing.
-# Known: under lean some orbs go dark or a flame grazes an orb. Extra arguments after the output
+# Correct: every suit's bottom-row mains sit at belt height behind the pack's lower edge (the orb's
+# top level with the top of the hips), never below the buttocks; on a sideways jet (`left`) the
+# outermost bottom main and the shoulder of the far side both fire straight out. Light: two mains
+# side by side, a shoulder orb behind each shoulder and clear above it. Medium: adds a pair up and
+# outward of the mains and an orb behind each heel at ankle height. Heavy: four mains in a row, a
+# pair up and out, a pair behind and above between them, a waist orb on each flank, and a rear and
+# an outer orb at each ankle. Every flame leaves its dish and passes no orb, the body (arms
+# excepted) or a stowed gun; straight up the shoulder flames clear the shoulders, straight down
+# they pass beside the stows; on the heavy `forward` the waist and outer foot orbs fire forward.
+# Wrong: a flame through another orb, the torso, a leg, a boot or a stowed gun; mains hanging below
+# the buttocks; a sideways jet with only one flame; orbs of different sizes.
+# Known: on the medium the small stowed gun may sit inside the medium stowed gun; under lean some
+# orbs go dark. Extra arguments after the output
 # directory go to the scene viewer. Run `bazel build //tools/scene_viewer` first; this only runs the
 # already-built binary.
 set -euo pipefail

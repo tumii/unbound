@@ -40,10 +40,10 @@
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_field.hpp"
 
-// The stepWorld smoke of thrusterPodPoses (one jetting agent per suit for 2 s
-// with changing directions); the strict-field and coverage checks as
-// assertions, with the one accepted light coverage case logged. Lives outside //src so no render
-// target depends on the simulation kernel.
+// The stepWorld smoke of thrusterPodPoses (one jetting agent per suit with changing directions, and
+// one per suit and jet direction); the strict and stow field, rest coverage, capsule and stow fit
+// checks of the rule-placed rows, with the deferred stow cases logged. Lives outside //src so no
+// render target depends on the simulation kernel.
 namespace unbound {
 namespace {
 
@@ -138,6 +138,64 @@ TEST(ThrusterOrbsStepWorldTest, EveryFrameHasTheSuitsOrbsWithUnitAxesAndNoFlameW
     EXPECT_GT(lit_frames, 0);
     std::printf("[measured] lit frames %d, of them with every orb dark %d\n", lit_frames,
                 dark_lit_frames);
+}
+
+/// \brief Smoke: for each suit and each of the 26 jet directions `(o, f, u)` an agent spawned
+///   standing jets for 30 ticks of `stepWorld` with `move_right`/`move_left` for `o = +-1`,
+///   `move_forward`/`move_back` for `f = +-1`, `jet_held` always and `ski_held` for `u = -1` (jet
+///   down). In every frame no firing orb's flame (`flameClearsOrb` over the drawn flame length)
+///   passes within `R + R/2 + k_thruster_clearance_margin_mm` of another orb's posed centre, and
+///   over the 30 frames at least one orb fires.
+TEST(ThrusterOrbsStepWorldTest, JettingEveryWayNoFlameCrossesAnOrbAndSomeOrbFires) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
+        for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+            JetDirection const g = k_jet_directions[k];
+            WorldState world;
+            world.constraint = freeHeading();
+            PlayerState agent;
+            agent.agent_id = 1;
+            agent.suit_type = suit;
+            agent.vitals.energy = suit::describe(suit).energy;
+            agent.vitals.armor = suit::describe(suit).armor;
+            agent.body.grounded = true;
+            world.agents.push_back(agent);
+            int fired = 0;
+            std::vector<AgentDebugSample> samples;
+            for (int tick = 0; tick < 30; ++tick) {
+                WorldInput input;
+                PlayerInputState in;
+                in.controls.jet_held = true;
+                in.controls.ski_held = g.up == -1;
+                in.controls.move_right = g.out == 1;
+                in.controls.move_left = g.out == -1;
+                in.controls.move_forward = g.forward == 1;
+                in.controls.move_back = g.forward == -1;
+                input.agent_inputs.push_back(in);
+                world = stepWorld(world, input, map, nullptr, nullptr, &samples);
+                PlayerState const& state = world.agents.front();
+                PlayerDebugInfo const debug = agentDebugOf(samples, state.agent_id);
+                WeaponAim const aim = aimOf(state, aimDirFromViewAngles(state));
+                BodyMotion const motion = bodyMotionTarget(state, aim);
+                render::ThrusterPodPoses const poses =
+                    render::thrusterPodPoses(state, debug, aim, motion, clearanceOf(suit));
+                for (std::size_t i = 0; i < poses.count; ++i) {
+                    if (!poses.pods[i].firing) continue;
+                    ++fired;
+                    for (std::size_t j = 0; j < poses.count; ++j) {
+                        if (j == i) continue;
+                        EXPECT_TRUE(flameClearsOrb(poses.pods[i].center_mm, specs[i].radius,
+                                                   poses.pods[i].axis, k_flame,
+                                                   poses.pods[j].center_mm, specs[j].radius))
+                            << suit::name(suit) << " dir " << k << " tick " << tick << " pod " << i
+                            << " crosses orb " << j;
+                    }
+                }
+            }
+            EXPECT_GT(fired, 0) << suit::name(suit) << " dir " << k;
+        }
+    }
 }
 
 // --- Strict fields and coverage ---
