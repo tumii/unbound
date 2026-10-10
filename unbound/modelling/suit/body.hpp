@@ -409,16 +409,19 @@ namespace detail {
 /// \brief The torso block `block` spanning the heights `bottom_up` .. `top_up` on the centre
 ///   line: centre `(0, 0, (bottom_up + top_up) / 2)`, half extents `(top_half_right,
 ///   half_forward, (top_up - bottom_up + 1) / 2)` (rounded up), bottom half width
-///   `bottom_half_right`, its rounding. `buildCoreBody` passes tops that reach into the block above
-///   (a telescoping torso), so neighbouring blocks overlap.
+///   `bottom_half_right`, bottom half depth `bottom_half_forward` (the part's
+///   `taper_bottom_half_forward`), its rounding. `buildCoreBody` passes tops that reach into the
+///   block above (a telescoping torso), so neighbouring blocks overlap.
 [[nodiscard]] constexpr BodyPart torsoBox(BodyPartKind kind, TorsoBlock const& block,
                                           MilliMeterI32 bottom_up, MilliMeterI32 top_up) {
-    return bodyBox(kind, BodySide::k_center,
-                   {.right = 0 * mm, .forward = 0 * mm, .up = (bottom_up + top_up) / 2},
-                   {.right = block.top_half_right,
-                    .forward = block.half_forward,
-                    .up = (top_up - bottom_up + 1 * mm) / 2},
-                   block.bottom_half_right, block.rounding);
+    BodyPart part = bodyBox(kind, BodySide::k_center,
+                            {.right = 0 * mm, .forward = 0 * mm, .up = (bottom_up + top_up) / 2},
+                            {.right = block.top_half_right,
+                             .forward = block.half_forward,
+                             .up = (top_up - bottom_up + 1 * mm) / 2},
+                            block.bottom_half_right, block.rounding);
+    part.taper_bottom_half_forward = block.bottom_half_forward;
+    return part;
 }
 
 /// \brief `part` moved to the left side: `side = k_left`, `a` and `b` `mirroredAcrossRight`,
