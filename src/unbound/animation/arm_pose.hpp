@@ -510,9 +510,10 @@ struct FlagReach {
 ///   backpack (the arm's mount), each grown by `segment_radius`, on every suit, except these parts,
 ///   measured, not promised on the slim pack (the
 ///   root on the pack's top rear edge lies within `segment_radius` of
-///   the chest on every suit): the yoke and the chest on every suit (up to 26.05 and 14.98 mm deep
-///   on the light, 33.64 and 10.95 mm on the medium, 26.44 and 9.29 mm on the heavy, measured
-///   on the searched layout rows) and the head on the light (5.09 mm).
+///   the chest on every suit): the yoke and the chest on every suit (up to 31.07 and 19.71 mm deep
+///   on the light, 36.66 and 13.86 mm on the medium, 52.02 and 26.54 mm on the heavy, measured
+///   on the searched layout rows), the head on the light and medium (9.25 and 1.52 mm) and the
+///   heavy's right shoulder joint and right upper arm (12.12 and 6.12 mm).
 ///   Motion. `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. With the zero motion the result is the unmoved pose;

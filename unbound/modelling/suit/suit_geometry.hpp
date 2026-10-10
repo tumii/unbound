@@ -657,7 +657,7 @@ inline constexpr std::array
                     .firing = {{
                         {.right = 150 * mm, .forward = 550 * mm, .up = -150 * mm},
                         {.right = -210 * mm, .forward = 400 * mm, .up = 305 * mm},
-                        {.right = 240 * mm, .forward = 290 * mm, .up = 230 * mm},
+                        {.right = 245 * mm, .forward = 120 * mm, .up = 225 * mm},
                         {},
                         {.right = 105 * mm, .forward = 710 * mm, .up = -115 * mm},
                     }},
@@ -665,14 +665,14 @@ inline constexpr std::array
                     .idle_tilt_back = 10 * deg,
                     .arm_root_right = 0 * mm,
                     .weapon_arm_segment_length = 310 * mm,
-                    .arm_hang = {.segment1_back = 15 * deg,
-                                 .segment2_back = 170 * deg,
-                                 .rear_drop = 290 * mm},
+                    .arm_hang = {.segment1_back = 10 * deg,
+                                 .segment2_back = 165 * deg,
+                                 .rear_drop = 430 * mm},
                     .arm_fire_hint = {.polar = 15 * deg, .azimuth = 150 * deg},
                     .arm_ready =
-                        {.via_level = {.right = 240 * mm, .forward = -770 * mm, .up = 1930 * mm},
-                         .via_pitch = {.right = 0 * mm, .forward = -160 * mm, .up = -380 * mm},
-                         .via_hint = {.polar = 10 * deg, .azimuth = 165 * deg},
+                        {.via_level = {.right = 230 * mm, .forward = -770 * mm, .up = 1880 * mm},
+                         .via_pitch = {.right = -70 * mm, .forward = -80 * mm, .up = -260 * mm},
+                         .via_hint = {.polar = 15 * deg, .azimuth = 150 * deg},
                          .large_via_hint = {.polar = 15 * deg, .azimuth = 150 * deg}},
                 },
                 SuitGeometryInputs{
@@ -745,7 +745,7 @@ inline constexpr std::array
                     .firing = {{
                         {.right = 170 * mm, .forward = 600 * mm, .up = -170 * mm},
                         {.right = -270 * mm, .forward = 370 * mm, .up = 270 * mm},
-                        {.right = 360 * mm, .forward = 380 * mm, .up = 250 * mm},
+                        {.right = 355 * mm, .forward = 150 * mm, .up = 225 * mm},
                         {},
                         {.right = 165 * mm, .forward = 740 * mm, .up = -165 * mm},
                     }},
@@ -753,15 +753,15 @@ inline constexpr std::array
                     .idle_tilt_back = 10 * deg,
                     .arm_root_right = 0 * mm,
                     .weapon_arm_segment_length = 450 * mm,
-                    .arm_hang = {.segment1_back = 10 * deg,
+                    .arm_hang = {.segment1_back = 15 * deg,
                                  .segment2_back = 170 * deg,
-                                 .rear_drop = 320 * mm},
-                    .arm_fire_hint = {.polar = 80 * deg, .azimuth = 110 * deg},
+                                 .rear_drop = 650 * mm},
+                    .arm_fire_hint = {.polar = 105 * deg, .azimuth = 120 * deg},
                     .arm_ready =
-                        {.via_level = {.right = 100 * mm, .forward = -550 * mm, .up = 2180 * mm},
-                         .via_pitch = {.right = 40 * mm, .forward = -200 * mm, .up = -40 * mm},
-                         .via_hint = {.polar = 65 * deg, .azimuth = 95 * deg},
-                         .large_via_hint = {.polar = 80 * deg, .azimuth = 110 * deg}},
+                        {.via_level = {.right = 350 * mm, .forward = -350 * mm, .up = 2260 * mm},
+                         .via_pitch = {.right = 0 * mm, .forward = -150 * mm, .up = -80 * mm},
+                         .via_hint = {.polar = 75 * deg, .azimuth = 45 * deg},
+                         .large_via_hint = {.polar = 90 * deg, .azimuth = 90 * deg}},
                 },
                 SuitGeometryInputs{
                     .type = suit::SuitType::k_heavy,
@@ -827,29 +827,29 @@ inline constexpr std::array
                             .backpack_bottom_up = 1163 * mm,
                             .backpack_bottom_half_right = 152 * mm,
                             .backpack_half_forward = 22 * mm,
-                            .backpack_top_half_right = 250 * mm,
+                            .backpack_top_half_right = 235 * mm,
                             .backpack_rounding = 19 * mm,
                         },
                     .firing = {{
                         {.right = 200 * mm, .forward = 650 * mm, .up = -200 * mm},
-                        {.right = -475 * mm, .forward = 380 * mm, .up = 250 * mm},
-                        {.right = 475 * mm, .forward = 380 * mm, .up = 250 * mm},
+                        {.right = -425 * mm, .forward = 250 * mm, .up = 225 * mm},
+                        {.right = 425 * mm, .forward = 250 * mm, .up = 225 * mm},
                         {},
                         {.right = 230 * mm, .forward = 770 * mm, .up = -205 * mm},
                     }},
                     .carrier_segment_lengths = {{130 * mm, 210 * mm, 0 * mm}},
                     .idle_tilt_back = 0 * deg,
-                    .arm_root_right = 215 * mm,
+                    .arm_root_right = 200 * mm,
                     .weapon_arm_segment_length = 450 * mm,
-                    .arm_hang = {.segment1_back = 10 * deg,
-                                 .segment2_back = 155 * deg,
-                                 .rear_drop = 420 * mm},
-                    .arm_fire_hint = {.polar = 75 * deg, .azimuth = 95 * deg},
+                    .arm_hang = {.segment1_back = 15 * deg,
+                                 .segment2_back = 170 * deg,
+                                 .rear_drop = 550 * mm},
+                    .arm_fire_hint = {.polar = 80 * deg, .azimuth = 110 * deg},
                     .arm_ready =
-                        {.via_level = {.right = 300 * mm, .forward = -770 * mm, .up = 2390 * mm},
-                         .via_pitch = {.right = -80 * mm, .forward = -140 * mm, .up = -160 * mm},
-                         .via_hint = {.polar = 95 * deg, .azimuth = 95 * deg},
-                         .large_via_hint = {.polar = 95 * deg, .azimuth = 95 * deg}},
+                        {.via_level = {.right = 580 * mm, .forward = -400 * mm, .up = 2420 * mm},
+                         .via_pitch = {.right = 0 * mm, .forward = 0 * mm, .up = -320 * mm},
+                         .via_hint = {.polar = 55 * deg, .azimuth = 75 * deg},
+                         .large_via_hint = {.polar = 60 * deg, .azimuth = 75 * deg}},
                 },
             });
 
@@ -993,8 +993,8 @@ inline constexpr std::array
 ///   `//tools/arm_layout:search`'s hand-mount descent (no hand-held gun clips the core body at any
 ///   pitch of `k_arm_layout_pitches`, `handMountViolations`); the right-shoulder (arm-gun)
 ///   position is that search's output, anchored on the fixed hand table and the reference pack
-///   with the 400 mm window (`k_right_shoulder_anchors`): light (240, 290, 230), medium (360, 380,
-///   250), heavy (475, 380, 250); on the heavy the left-shoulder (large carrier) position is its
+///   with the 400 mm window (`k_right_shoulder_anchors`): light (245, 120, 225), medium (355, 150,
+///   225), heavy (425, 250, 225); on the heavy the left-shoulder (large carrier) position is its
 ///   mirror (twin arms, twin mounts; static_asserted); on the light and medium, which have no
 ///   large carrier and never fire from it, the left-shoulder entries are the probe values (-210,
 ///   400, 305) and (-270, 370, 270); the throw position is derived (`derivedThrowOffset`: the
@@ -1011,7 +1011,7 @@ inline constexpr std::array
 ///   `idle_tilt_back` are solved values, and every attachment rule below that fails on the
 ///   mannequin is measured, not promised; the pack rows: the pack is a slab
 ///   (`backpack_half_forward`), its top half width about the mean of the core chest's top and
-///   bottom half widths (on the heavy 250 mm, to carry the utility root at 215 mm right of centre),
+///   bottom half widths (on the heavy 235 mm, to carry the utility root at 200 mm right of centre),
 ///   its rounding `backpack_half_forward - 3`, its bottom never above `k_pack_bottom_up_cap`
 ///   (static_asserted); the orbs are `derivedThrusters(derivedThrusterLayout(type,
 ///   body_proportions))` (thruster_placement.hpp); the stow floor (`derivedStowFloor`,
