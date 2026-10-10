@@ -12,25 +12,22 @@ namespace unbound {
 inline namespace common {
 namespace weapon {
 
-/// @brief The marker turret (see src physics/deployable_step.hpp stepMarker)
+/// @brief The marker turret
 struct Marker {
     /// grenade slots one marker takes; each unit costs this many, so a suit carries grenades / this
-    /// markers, rounded down (developer 2026-09-28: "needs equivalent of 2 grenades, round down")
+    /// markers, rounded down
     U8 grenade_slots_per_unit = 0;
     /// refill of one marker: 2 x the 10 s grenade reload (20 s), one refill per grenade slot it
     /// occupies (the protector's rule)
     NanosecondI64 pouch_reload = 0 * ns;
-    /// marks hostile agents this close to its emitter (draft "range 100m")
+    /// marks hostile agents this close to its emitter
     MilliMeterF64 range = 0.0 * mm;
-    /// maximum yaw turn rate, 4 pi rad/s; the protector's tower (draft "physical tower limits
-    /// apply for turning")
+    /// maximum yaw turn rate, 4 pi rad/s; the protector's tower
     double turn_rate_max_rad_per_s = 0.0;
     /// maximum yaw turn acceleration, 8 pi rad/s^2; the protector's tower (same source as
     /// \ref turn_rate_max_rad_per_s)
     double turn_accel_max_rad_per_s2 = 0.0;
-    /// developer 2026-09-28 ("fragile")
     I32 hitpoints = 0;
-    /// developer 2026-09-28 ("fragile")
     I32 shield = 0;
 };
 

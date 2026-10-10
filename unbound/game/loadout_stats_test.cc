@@ -30,10 +30,6 @@
 
 // loadoutStats reads straight off suit.hpp/weapon::k_weapons -- no duplicated numbers of its own --
 // so every assertion below compares against those same tables rather than a pinned literal.
-// Moved from app/loadout_stats_test.cc (PLAN-loadout-screen-v2): `weapon_names`/`dps_estimate`
-// became the per-slot `weapons` array of `optional<WeaponStats>`, and `grenade_count`/
-// `grenade_line` were renamed `arm_capacity`/`arm_line` -- every assertion below is the same test
-// retargeted at the new fields, same intent.
 namespace unbound {
 namespace {
 
@@ -80,7 +76,7 @@ TEST(LoadoutStatsTest, EmptySlotHasNoWeaponStats) {
     EXPECT_FALSE(stats.weapons[weapon_4_index].has_value());
 }
 
-// PLAN-weapons-balance: arm_capacity/arm_line -- the arm's own line, read straight from
+// arm_capacity/arm_line -- the arm's own line, read straight from
 // suit.hpp/loadout.hpp's token functions, per loadoutStats' own doc comment.
 TEST(LoadoutStatsTest, ArmCapacityMatchesGrenadeCountForSuit) {
     Loadout const heavy = defaultLoadout(suit::SuitType::k_heavy);
@@ -104,7 +100,7 @@ TEST(LoadoutStatsTest, ArmLineReflectsANonDefaultChassisAndPayload) {
     EXPECT_EQ(stats.arm_line, "Arm: 5 x Mine Impulse");
 }
 
-// PLAN-deployables acceptance criteria: the arm row names the protector turret, not a
+// The arm row names the protector turret, not a
 // chassis/payload pair, when arm_item selects it.
 TEST(LoadoutStatsTest, ArmLineNamesTheProtectorTurretWhenArmItemIsProtector) {
     Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
@@ -113,7 +109,7 @@ TEST(LoadoutStatsTest, ArmLineNamesTheProtectorTurretWhenArmItemIsProtector) {
     EXPECT_EQ(stats.arm_line, "Arm: 1 x Protector turret");
 }
 
-// PLAN-arm-aim-aids: the marker gets its own "<count> x Marker turret" line, the count being
+// The marker gets its own "<count> x Marker turret" line, the count being
 // the pouch capacity the same stats report.
 TEST(LoadoutStatsTest, ArmLineNamesTheMarkerTurretAndItsCapacityWhenArmItemIsMarker) {
     Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
@@ -123,7 +119,7 @@ TEST(LoadoutStatsTest, ArmLineNamesTheMarkerTurretAndItsCapacityWhenArmItemIsMar
     EXPECT_EQ(stats.arm_line, "Arm: " + std::to_string(stats.arm_capacity) + " x Marker turret");
 }
 
-// PLAN-arm-alternatives: k_weapon with the railgun gets its own "<n> shots (middle dot) Railgun"
+// k_weapon with the railgun gets its own "<n> shots (middle dot) Railgun"
 // line, per the struct's own field doc.
 TEST(LoadoutStatsTest, ArmLineNamesTheRailgunAndItsPouchCountWhenArmItemIsWeapon) {
     Loadout loadout = defaultLoadout(suit::SuitType::k_light);
@@ -158,11 +154,10 @@ TEST(LoadoutStatsTest, ArmLineNamesTheGrappleAndItsPouchCountWhenArmItemIsGrappl
         "Arm: " + std::to_string(suit::describe(suit::SuitType::k_heavy).grenades) + " x Grapple");
 }
 
-// PLAN-loadout-screen-v2 fix round 1: arm_line now starts with "Arm: " uniformly for every
-// loadout-eligible arm item (protector/an arm weapon/grapple/the plain grenade), not just the
-// grapple/grenade/protector cases it already had -- pinned across all four ArmItem choices a
-// loadout may validly request (k_flag is excluded: validateLoadout rejects it, sanitizeLoadout
-// resets it).
+// arm_line starts with "Arm: " uniformly for every
+// loadout-eligible arm item (protector/an arm weapon/grapple/the plain grenade) -- pinned across
+// all four ArmItem choices a loadout may validly request (k_flag is excluded: validateLoadout
+// rejects it, sanitizeLoadout resets it).
 TEST(LoadoutStatsTest, ArmLineAlwaysStartsWithArmColonForEveryLoadoutEligibleArmItem) {
     Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
     for (ArmItem const item :
@@ -186,7 +181,7 @@ TEST(LoadoutStatsTest, ArmCapacityForTheArmWeaponMatchesArmCapacity) {
     EXPECT_EQ(stats.arm_capacity, armCapacity(suit::SuitType::k_medium, ArmItem::k_weapon));
 }
 
-// PLAN-weapons-rating-baseline: a firing slot's own dps reads physics::nominalDps verbatim, per
+// A firing slot's own dps reads physics::nominalDps verbatim, per
 // loadoutStats' own \detail -- not a duplicated formula of its own.
 TEST(LoadoutStatsTest, WeaponStatsDpsEqualsNominalDpsForTheLightDefaultLoadout) {
     Loadout const light = defaultLoadout(suit::SuitType::k_light);
@@ -217,9 +212,9 @@ TEST(LoadoutStatsTest, WeaponStatsCoverTheArmSlotForARealFiringWeapon) {
               weapon::describe(weapon::WeaponType::k_railgun).display_name);
 }
 
-// PLAN-loadout-screen-v2: the suit block's remaining fields (shield/energy-regen/thrusters/
+// The suit block's remaining fields (shield/energy-regen/thrusters/
 // dash-energy/weapon-slot-count) each read straight off the suit table or the shared
-// shield constant, for every suit -- not just the two fields the pre-existing test above covers.
+// shield constant, for every suit -- not just the two fields the test above covers.
 TEST(LoadoutStatsTest, SuitBlockRemainingFieldsMatchTheConcreteSuitForEverySuit) {
     struct Case {
         suit::SuitType suit;
@@ -333,9 +328,9 @@ TEST(LoadoutStatsTest, WeaponStatsDpsForDiscLauncherLEqualsNominalDps) {
     EXPECT_DOUBLE_EQ(stats.dps, nominalDps(weapon::WeaponType::k_disc_launcher_l));
 }
 
-// PLAN-night1-launcher-kinetic acceptance criterion: the loadout screen's own dps readout for the
-// four rows that became kinetic (half damage, double rate of fire, DPS kept) still reads straight
-// off nominalDps, unaffected by the payload/impulse change -- same relation as the disc launcher L
+// The loadout screen's own dps readout for the
+// four kinetic rows (half damage, double rate of fire, DPS kept) reads straight
+// off nominalDps, unaffected by the payload/impulse -- same relation as the disc launcher L
 // case above, never a duplicated formula of its own (weaponStats' own \detail).
 TEST(LoadoutStatsTest, WeaponStatsDpsForTheFourKineticRowsEqualsNominalDps) {
     for (weapon::WeaponType const t :
@@ -346,7 +341,7 @@ TEST(LoadoutStatsTest, WeaponStatsDpsForTheFourKineticRowsEqualsNominalDps) {
     }
 }
 
-// PLAN-impaler: a magazine weapon's own magazine/reload readout, read straight off
+// A magazine weapon's own magazine/reload readout, read straight off
 // weapon::describe.
 TEST(LoadoutStatsTest, WeaponStatsForAMagazineWeaponReadsMagazineAndReloadSeconds) {
     WeaponStats const stats = weaponStats(weapon::WeaponType::k_impaler_m);
@@ -370,9 +365,8 @@ TEST(LoadoutStatsTest, WeaponStatsForASplashWeaponReadsTheExplosionRadiusInMetre
     EXPECT_DOUBLE_EQ(stats.splash_radius_m, 4.5);
 }
 
-// A bullet weapon (no splash, no magazine) reads both as zero. PLAN-night4-weapon-pips-pistol-
-// magazine: the pistol gained a magazine, so k_chaingun_s (still a plain cooldown bullet weapon)
-// is the exemplar here instead.
+// A bullet weapon (no splash, no magazine) reads both as zero; k_chaingun_s (a plain cooldown
+// bullet weapon) is the exemplar here.
 TEST(LoadoutStatsTest, WeaponStatsForABulletWeaponHasNoSplashAndNoMagazine) {
     WeaponStats const stats = weaponStats(weapon::WeaponType::k_chaingun_s);
     EXPECT_DOUBLE_EQ(stats.splash_radius_m, 0.0);
@@ -383,7 +377,7 @@ TEST(LoadoutStatsTest, WeaponStatsForABulletWeaponHasNoSplashAndNoMagazine) {
 // arm_can_handle_flag reads armCanHandleFlag(loadout.arm_item) verbatim for every ArmItem, per
 // loadoutStats' own \detail -- true only for the plain grenade and the protector and marker
 // turrets.
-// -- meleeStatLines (PLAN-night8-shock-lance) ----------------------------------------------------
+// -- meleeStatLines ------------------------------------------------------------------------------
 
 TEST(MeleeStatLinesTest, BladeGivesNamePerHitAndKnockbackOnly) {
     std::vector<std::string> const lines = meleeStatLines(weapon::WeaponType::k_melee);
@@ -425,7 +419,7 @@ TEST(LoadoutStatsTest, ArmCanHandleFlagMatchesArmCanHandleFlagForEveryArmItem) {
     }
 }
 
-// -- capacityPipCount / capacityPipRows (PLAN-loadout-capacity-pips-and-grenade-descriptions) ----
+// -- capacityPipCount / capacityPipRows ----------------------------------------------------------
 
 // The documented contract of capacityPipCount itself: sidearm 1, small 2, medium 3, large 4,
 // melee 0.
@@ -682,7 +676,7 @@ TEST(GrenadeDescriptionTest, ShockLineCarriesTheShockConstants) {
     EXPECT_TRUE(containsNumberToken(line, seconds + " s")) << line << " / '" << seconds << "'";
 }
 
-// -- knockback, melee lines, grenade blast line (PLAN-unify-force-damage) -------------------------
+// -- knockback, melee lines, grenade blast line --------------------------------------------------
 
 std::string roundedInt(double v) {
     char buf[64];

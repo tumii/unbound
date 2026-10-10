@@ -22,7 +22,7 @@ struct Explosion {
 };
 
 /// @brief \ref Explosion of every weapon whose payload explodes
-/// @details PLAN-unify-force-damage: every row keeps its blast-centre damage and its push follows
+/// @details every row keeps its blast-centre damage and its push follows
 ///          from the blunt constant (unbound/game/damage.hpp); the arm impulse rows push twice and
 ///          deal half the explosive rows', the arm shock rows push half; mines explode like
 ///          grenades

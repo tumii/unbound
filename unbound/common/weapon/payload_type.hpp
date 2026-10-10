@@ -10,7 +10,7 @@ enum class PayloadType : U8 {
     k_none = 0,
     k_explosive,             ///< splash damage at the weapon's own numbers
     k_kinetic,               ///< direct hit only, no splash (shuriken, bolt, bullets)
-    k_impulse,               ///< half damage, boosted push (formerly the "kinetic" grenade)
+    k_impulse,               ///< half damage, boosted push
     k_shock,                 ///< energy-proportional damage plus overcharge
     k_deployable_protector,  ///< places a protector turret instead of hitting anything
     k_deployable_marker,     ///< places a marker turret instead of hitting anything

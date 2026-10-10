@@ -24,7 +24,7 @@ struct Melee {
 
 /// @brief \ref Melee of every melee weapon
 /// @details the shock lance's hit_impulse is half the blade's, following the shock payload's half
-///          push (PLAN-unify-force-damage)
+///          push
 inline constexpr std::array k_melee_extensions =
     std::to_array<ExtensionEntry<WeaponType, Melee>>(  //
         {

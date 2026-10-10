@@ -11,8 +11,7 @@ inline namespace common {
 namespace suit {
 
 /// \brief How many weapons of each size class a suit may carry across its numbered weapon
-///   positions, wherever they sit. A weapon of class c may also use a slot of any larger class
-///   (the rule lives in physics/loadout.hpp `capacityHolds`).
+///   positions, wherever they sit. A weapon of class c may also use a slot of any larger class.
 struct WeaponCapacity {
     U8 sidearm = 0;
     U8 small = 0;
@@ -20,8 +19,8 @@ struct WeaponCapacity {
     U8 large = 0;
 };
 
-/// \brief Static properties of one \ref SuitType, the design data of csvs/unbound - numbers -
-///   armors.csv. Everything derived from it (capsule, thrust, dash) lives in physics/suit.hpp.
+/// \brief Static properties of one \ref SuitType, the design data of a suit.
+///   Everything derived from it (capsule, thrust, dash) lives in physics/suit.hpp.
 struct SuitDescription {
     SuitType type;                  ///< key; equals the entry's index in \ref k_suits
     std::string_view name;          ///< lowercase, as spelled in config files ("light")

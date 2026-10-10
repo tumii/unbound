@@ -4,7 +4,7 @@
 
 #include "unbound/common/units.hpp"
 
-// The shock grenade payload's own numbers (PLAN-shock-payload-flag-drop): an energy-proportional
+// The shock grenade payload's own numbers: an energy-proportional
 // hit that also suspends the target's energy regeneration for a short window ("overcharge"),
 // replacing the ordinary blast-damage figure for a `weapon::PayloadType::k_shock` grenade -- see
 // weapon::PayloadType and physics/explosion.hpp's explosionPayload. A data
@@ -15,14 +15,12 @@ namespace unbound {
 inline namespace game {
 
 /// \brief Percent of a target's CURRENT energy a full-strength (`fraction == 1`) shock hit removes
-///   as hitpoints -- csvs/unbound - weapons - public summary.csv payload "(shock): overcharge
-///   enemy...damage proportional to enemies current energy". Engineering value: a full light suit
+///   as hitpoints. Engineering value: a full light suit
 ///   (1000 energy) takes 250 hp, a full heavy (4000) takes 1000.
 inline constexpr int k_shock_damage_percent_of_energy = 25;
 
-/// \brief How long a shock hit (grenade payload or shock lance) overcharges its target --
-///   developer decision 2026-09-19 (PLAN-overcharge-state, replacing the earlier 2 s
-///   shock-only constant of the same shape). See `PlayerState::vitals.overcharge_remaining_ns`.
+/// \brief How long a shock hit (grenade payload or shock lance) overcharges its target.
+///   See `PlayerState::vitals.overcharge_remaining_ns`.
 inline constexpr NanosecondI64 k_overcharge_ns = 1'000'000'000 * ns;
 
 /// \brief Hitpoints a shock hit at blast falloff `fraction` (1 = a direct/centre hit, 0 = exactly

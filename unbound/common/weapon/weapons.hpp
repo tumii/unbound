@@ -16,8 +16,8 @@ inline namespace common {
 namespace weapon {
 
 /// @brief Container for all weapons and their properties, indexed by \ref WeaponType
-/// @details numbers mirrored from src/unbound/physics/weapon_table.hpp; per-concern data lives in
-///          the extension tables (melee.hpp, explosion.hpp, magazine.hpp, fuse.hpp)
+/// @details per-concern data lives in the extension tables (melee.hpp, explosion.hpp,
+///          magazine.hpp, fuse.hpp)
 inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
     {
         {//
@@ -612,7 +612,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .firing = {.pellets = 0}},
         {//
          // the free flag: launched by the flag pass, never equipped; its throw speed is derived
-         // from the arm's throw energy (src physics/flag.hpp flagThrowSpeed)
+         // from the arm's throw energy
          .type = WeaponType::k_flag_throw,
          .name = "flag_throw",
          .display_name = "Flag",

@@ -8,8 +8,8 @@ inline namespace common {
 
 /// \brief Whether a slot of category `available` can hold a weapon whose own category is
 ///   `required`.
-/// \detail Per "csvs/unbound - loadout.csv": melee and sidearm are always available; small/medium/
-///   large are the "default" weapon sizes, gated by armor class. Declaration order of
+/// \detail Melee and sidearm are always available; small/medium/large are the "default" weapon
+///   sizes, gated by armor class. Declaration order of
 ///   `weapon::WeaponCategoryType` from melee to large doubles as a capacity ranking: a slot of
 ///   category `available` can hold any weapon whose own category is <= `available` (a large slot
 ///   can also take a small weapon; a small slot can't take a large one). melee/sidearm aren't

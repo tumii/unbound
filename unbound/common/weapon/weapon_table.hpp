@@ -44,8 +44,7 @@ inline namespace common {
     return spinup != nullptr ? spinup->time : NanosecondI64{0 * ns};
 }
 
-/// \brief Whether `t` is a magazine weapon -- see `physics/physics_world.hpp`'s `stepMagazine`
-///   for the per-tick rule this gates.
+/// \brief Whether `t` is a magazine weapon.
 [[nodiscard]] constexpr bool hasMagazine(weapon::WeaponType t) {
     return hasExtension<weapon::Magazine>(t);
 }

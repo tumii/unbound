@@ -10,12 +10,12 @@ inline namespace game {
 /// \brief What the arm currently holds and would throw/place: `k_grenade` throws the loadout's
 ///   modular grenade (or places it, for the `k_ground_mine` chassis); `k_protector_turret` places
 ///   the protector turret deployable instead (heavy suits with >= 5 grenade slots only -- see
-///   `validateLoadout`); `k_marker_turret` (PLAN-arm-aim-aids) places the marker turret deployable
-///   (one per 2 grenade slots -- see `armCapacity`); `k_weapon` (PLAN-arm-alternatives) turns the
+///   `validateLoadout`); `k_marker_turret` places the marker turret deployable
+///   (one per 2 grenade slots -- see `armCapacity`); `k_weapon` turns the
 ///   arm into a sixth weapon slot (`InventorySlot::k_arm`) whose exclusive occupant is the railgun
-///   -- F selects the slot instead of throwing; `k_grapple` (PLAN-arm-alternatives) turns the arm
+///   -- F selects the slot instead of throwing; `k_grapple` turns the arm
 ///   into a dummy grappling hook -- F release casts a line, no physics effect yet; `k_flag`
-///   (PLAN-flag) is never requested by a loadout (`validateLoadout` rejects it, `sanitizeLoadout`
+///   is never requested by a loadout (`validateLoadout` rejects it, `sanitizeLoadout`
 ///   resets it) and is set only by a grab (physics/flag_step.hpp's `resolveFlagTouches`), which
 ///   overwrites whatever the arm held -- release restores
 ///   `armItemForWeapon(PlayerState::arm.weapon)`. roughball later adds the ball the same way.

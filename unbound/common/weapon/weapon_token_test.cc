@@ -28,7 +28,7 @@ TEST(WeaponFamilyTokenTest, SizedFamiliesShareOneToken) {
     EXPECT_EQ(weapon::describe(weapon::WeaponType::k_disc_launcher_s).family, "disc_launcher");
     EXPECT_EQ(weapon::describe(weapon::WeaponType::k_disc_launcher_m).family, "disc_launcher");
     EXPECT_EQ(weapon::describe(weapon::WeaponType::k_disc_launcher_l).family, "disc_launcher");
-    // PLAN-shuriken-launcher: the disc's own sibling family, sharing one token across s/m/l.
+    // The disc's own sibling family, sharing one token across s/m/l.
     EXPECT_EQ(weapon::describe(weapon::WeaponType::k_shuriken_launcher_s).family,
               "shuriken_launcher");
     EXPECT_EQ(weapon::describe(weapon::WeaponType::k_shuriken_launcher_m).family,
@@ -44,7 +44,7 @@ TEST(WeaponFamilyTokenTest, SizedFamiliesShareOneToken) {
               "grenade_launcher");
     EXPECT_EQ(weapon::describe(weapon::WeaponType::k_grenade_launcher_l).family,
               "grenade_launcher");
-    // PLAN-impaler: two distinct families sharing the size-suffix shape, each its own token.
+    // Two distinct families sharing the size-suffix shape, each its own token.
     EXPECT_EQ(weapon::describe(weapon::WeaponType::k_impaler_s).family, "impaler");
     EXPECT_EQ(weapon::describe(weapon::WeaponType::k_impaler_m).family, "impaler");
     EXPECT_EQ(weapon::describe(weapon::WeaponType::k_impaler_l).family, "impaler");
@@ -58,7 +58,6 @@ TEST(WeaponFamilyTokenTest, UnsizedWeaponsAreTheirOwnFamily) {
     EXPECT_EQ(weapon::describe(weapon::k_default_arm_throw).family, "arm");
     EXPECT_EQ(weapon::describe(weapon::WeaponType::k_railgun).family, "railgun");
     EXPECT_EQ(weapon::describe(weapon::WeaponType::k_mortar).family, "mortar");
-    // PLAN-night8-shock-lance
     EXPECT_EQ(weapon::describe(weapon::WeaponType::k_shock_lance).family, "shock_lance");
 }
 

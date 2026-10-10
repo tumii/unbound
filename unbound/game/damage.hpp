@@ -16,13 +16,13 @@ inline namespace game {
 
 /// \brief Hitpoints per N·s of momentum a blunt contact delivers (κ): a blast's push, an agent
 ///   crash, a surface impact, a bouncing round.
-/// \detail Anchored on the disc launcher S, whose 4000 N·s blast-centre push deals its 500 hp
-///   (developer 2026-10-01). With every suit at 5 armor hp per kg, a blunt contact that changes a
+/// \detail Anchored on the disc launcher S, whose 4000 N·s blast-centre push deals its 500 hp.
+///   With every suit at 5 armor hp per kg, a blunt contact that changes a
 ///   suit's velocity by Δv removes Δv·κ/5 of its full armor, the same fraction for every suit.
 inline constexpr double k_hitpoints_per_newton_second = 0.125;
 
 /// \brief How many times more hitpoints a penetrating hit (a round that does not bounce, a melee
-///   swing) deals per N·s than a blunt contact (developer 2026-10-01).
+///   swing) deals per N·s than a blunt contact.
 inline constexpr double k_penetration_factor = 8.0;
 
 /// \brief Unrounded hitpoints a blunt contact delivering `impulse` deals:

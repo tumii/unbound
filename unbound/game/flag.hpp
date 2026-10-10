@@ -42,7 +42,7 @@ inline constexpr std::uint64_t k_flag_projectile_id_flag = std::uint64_t{1} << 6
     return k_flag_projectile_id_flag | (static_cast<std::uint64_t>(flag_index) << 32) | launch;
 }
 
-/// \brief 3m tall pole -- draft "3m tall pole, 1m broad T-bar, 1m x 1m colored patch".
+/// \brief 3m tall pole (with a 1m broad T-bar and a 1m x 1m colored patch).
 inline constexpr MilliMeterF64 k_flag_pole_height_mm = 3000.0 * mm;
 /// \brief The T-bar's width -- see `k_flag_pole_height_mm`.
 inline constexpr MilliMeterF64 k_flag_tbar_width_mm = 1000.0 * mm;
@@ -55,14 +55,13 @@ static_assert(k_flag_pole_radius_mm == weapon::describe(weapon::ProjectileType::
 /// \brief Half the patch's thickness (engineering, visual only).
 inline constexpr MilliMeterF64 k_flag_patch_half_thickness_mm = 20.0 * mm;
 
-/// \brief The stand's disc radius -- draft "3m diameter circular plain".
+/// \brief The stand's disc radius (a 3 m diameter circular plain).
 inline constexpr MilliMeterF64 k_flag_stand_radius_mm = 1500.0 * mm;
 /// \brief The stand disc's thickness (engineering, visual only -- the stand is NOT a solid).
 inline constexpr MilliMeterF64 k_flag_stand_thickness_mm = 50.0 * mm;
-/// \brief The socket's radius -- draft "0.3m high cylinder" (the socket's own radius is an
-///   engineering choice, visual only).
+/// \brief The socket's radius (an engineering choice, visual only).
 inline constexpr MilliMeterF64 k_flag_socket_radius_mm = 150.0 * mm;
-/// \brief The socket's height -- draft "0.3m high cylinder".
+/// \brief The socket's height (a 0.3m high cylinder).
 inline constexpr MilliMeterF64 k_flag_socket_height_mm = 300.0 * mm;
 
 /// \brief Horizontal touch radius: an agent whose capsule centre is within this many mm of the
@@ -72,8 +71,7 @@ inline constexpr MilliMeterF64 k_flag_grab_radius_mm = 1500.0 * mm;
 /// \brief Vertical touch half-height, the pole's own height -- see `k_flag_grab_radius_mm`.
 inline constexpr MilliMeterF64 k_flag_grab_half_height_mm = 3000.0 * mm;
 
-/// \brief The default unheld-return timer, 60 seconds -- draft ctf-stuff "flag respawn time shall
-///   be raised to 60s".
+/// \brief The default unheld-return timer, 60 seconds.
 inline constexpr NanosecondI64 k_flag_return_default_ns = 60'000'000'000 * ns;
 
 /// \brief Height of a flag's centre of mass above its pole base. It is the point the unearth push
@@ -85,27 +83,26 @@ inline constexpr MilliMeterF64 k_flag_com_height_mm = 2000.0 * mm;
 ///   (`k_dropped`) flag (`physics/flag_step.hpp`'s `unearthPlantedFlags`), and which the push then
 ///   spends: the unearthed flag leaves with `k_flag_unearth_excess_scale` of the push's magnitude
 ///   minus this value. A weapon whose peak push on the flag is at or below this value never
-///   unearths a flag with a single blast. Developer decision 2026-09-30
-///   (PLAN-flag-unearth-cost, 15 m/s: a disc beside the pole unearths, a single grenade does not).
+///   unearths a flag with a single blast. 15 m/s: a disc beside the pole unearths, a single grenade
+///   does not.
 inline constexpr Speed k_flag_unearth_min_delta_mm_s = 15000.0 * mm / s;
 /// \brief The fraction of the push's excess over `k_flag_unearth_min_delta_mm_s` an unearthed flag
-///   leaves with (`unearthPlantedFlags`). In (0, 1]. Developer decision 2026-09-30
-///   (PLAN-flag-unearth-cost, "launch at 25% excess").
+///   leaves with (`unearthPlantedFlags`). In (0, 1]; 0.25 launches the flag at 25% of the excess.
 inline constexpr double k_flag_unearth_excess_scale = 0.25;
 /// \brief Minimum upward component the summed blast push of one tick (before the
 ///   `k_flag_unearth_min_delta_mm_s` deduction) must have to unearth a planted flag
 ///   (`unearthPlantedFlags`): a gate on the push's direction, so a sideways blast does not unearth
-///   it; it is not deducted. Engineering value, PLAN-flag-physics-2 developer decision 2026-09-19.
+///   it; it is not deducted.
 inline constexpr Speed k_flag_unearth_min_lift_mm_s = 2000.0 * mm / s;
 /// \brief Fraction of the velocity change a projectile or a blast would give a free body of the
-///   flag's mass that the flag actually receives (developer 2026-09-26, "the 10% rule"; the
-///   pre-refactor scales of PLAN-flag-physics-2). Read by `applyExplosionForce` (flying flag),
-///   `unearthPlantedFlags` (planted flag) and `resolveProjectileCollisions` (pair pass).
+///   flag's mass that the flag actually receives (a 10% share). Read by `applyExplosionForce`
+///   (flying flag), `unearthPlantedFlags` (planted flag) and `resolveProjectileCollisions` (pair
+///   pass).
 inline constexpr double k_flag_impulse_scale = 0.1;
 
 /// \brief Launch speed of a thrown flag: the throwing arm does the same work on the flag it does on
-///   a grenade (PLAN-flag-physics-2, developer decision 2026-09-19, "same arm energy": kinetic
-///   energy `1/2 m v^2` held constant across the two masses), so
+///   a grenade (kinetic energy
+///   `1/2 m v^2` held constant across the two masses), so
 ///   `launchSpeedMmPerSecond(weapon::k_default_arm_throw) * sqrt(grenade body mass / flag body
 ///   mass)`, both masses from `weapon::describe(ProjectileType)` (`k_grenade`, `k_flag`). Lower
 ///   than the arm's own throw speed whenever the flag body is heavier than the grenade body.
@@ -120,15 +117,14 @@ inline constexpr double k_flag_impulse_scale = 0.1;
 }
 
 /// \brief Speed a kinetic ("conc") direct hit gives a carried flag along the hit direction (plus
-///   the carrier's own velocity) -- PLAN-shock-payload-flag-drop, engineering value: 8 m/s, so a
+///   the carrier's own velocity) -- engineering value: 8 m/s, so a
 ///   conced flag lands a few metres away, "flies away" without being launched across the map. See
 ///   `physics/flag_step.hpp`'s `applyForcedFlagDrops`.
 inline constexpr std::int64_t k_flag_conc_speed_mm_s = 8000;
 
 /// \brief Whether an arm holding `item` may grab, return or capture a flag: true for
-///   `k_grenade`, `k_protector_turret` and `k_marker_turret` (the normal arm, CSV "flag
-///   grabbing/retrieval is done with arm"; a deployable still uses the utility arm, developer
-///   2026-09-28), false for `k_weapon`, `k_grapple` and `k_flag` itself.
+///   `k_grenade`, `k_protector_turret` and `k_marker_turret` (the normal arm; a deployable still
+///   uses the utility arm), false for `k_weapon`, `k_grapple` and `k_flag` itself.
 [[nodiscard]] constexpr bool armCanHandleFlag(ArmItem item) {
     return item == ArmItem::k_grenade || item == ArmItem::k_protector_turret ||
            item == ArmItem::k_marker_turret;

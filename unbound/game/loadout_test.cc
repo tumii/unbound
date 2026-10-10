@@ -19,7 +19,7 @@
 namespace unbound {
 namespace {
 
-// --- suitHasSlot / suit::weaponPositionCount: per the armors CSV -- light two
+// --- suitHasSlot / suit::weaponPositionCount: light two
 // positions, medium three, heavy four. ---
 
 TEST(SuitHasSlotTest, LightHasMeleeAndTwoWeaponPositionsOnly) {
@@ -82,8 +82,8 @@ TEST(CapacityHoldsTest, MediumAcceptsOneOfEachClassItHas) {
 }
 
 // ISSUES "a medium may carry three pistols": sidearm-category weapons stack across every
-// position the suit has -- count(>= sidearm) = 3 <= 1+1+1 = 3, accepted (developer decision,
-// kept), exercised here directly against capacityHolds rather than only through validateLoadout.
+// position the suit has -- count(>= sidearm) = 3 <= 1+1+1 = 3, accepted,
+// exercised here directly against capacityHolds rather than only through validateLoadout.
 TEST(CapacityHoldsTest, MediumAcceptsThreePistolsAcrossAllThreePositions) {
     std::array<weapon::WeaponType, k_inventory_slot_count> const weapons = {
         weapon::WeaponType::k_melee,  weapon::WeaponType::k_pistol, weapon::WeaponType::k_pistol,
@@ -150,7 +150,7 @@ TEST(CapacityHoldsTest, TheArmSlotEntryIsIgnoredEvenWhenItWouldOtherwiseOverflow
     EXPECT_TRUE(capacityHolds(suit::SuitType::k_light, weapons));
 }
 
-// PLAN-shuriken-launcher / PLAN-impaler: the new weapon families count toward capacity by their
+// The shuriken launcher and impaler weapon families count toward capacity by their
 // own catalogue category exactly like any older weapon of the same category -- a shuriken
 // launcher L and an impaler M together (large + medium) fit a heavy's own capacity, but two
 // impaler Ls (both large) do not, same as two mortars.
@@ -226,7 +226,7 @@ TEST(WeaponFitsLoadoutTest, ArmSlotAcceptsArmOnlySidearmAndSmallButRejectsMedium
     EXPECT_FALSE(weaponFitsLoadout(loadout, InventorySlot::k_arm, weapon::WeaponType::k_mortar));
 }
 
-// PLAN-loadout-free-slots's own designated example: a medium-category weapon already sitting in a
+// A medium-category weapon already sitting in a
 // medium suit's weapon_1 uses up its one medium+large share of the capacity, so the live filter on
 // its own remaining positions accepts only sidearm/small weapons from then on.
 TEST(WeaponFitsLoadoutTest,
@@ -248,7 +248,7 @@ TEST(WeaponFitsLoadoutTest,
     }
 }
 
-// PLAN-arm-item-extensions: Protector::grenade_slots_per_unit never exceeds the largest suit's
+// Protector::grenade_slots_per_unit never exceeds the largest suit's
 // grenade count, so some suit can put the protector in its arm slot; a suit below the minimum
 // cannot.
 TEST(WeaponFitsLoadoutTest, TheProtectorFitsTheArmSlotExactlyOnSuitsWithEnoughGrenadeSlots) {
@@ -303,7 +303,7 @@ TEST(ValidateLoadoutTest, AWeaponByteAtOrPastKWeaponTypeCountIsRejected) {
     EXPECT_FALSE(validateLoadout(loadout));
 }
 
-// PLAN-weapons-balance's own two acceptance-criteria loadouts, exercised through
+// Two loadouts, exercised through
 // validateLoadout/sanitizeLoadout end to end (not just the isolated capacityHolds table
 // documented on that function): a medium suit carrying three pistols (every one of its three
 // positions -- the capacity ladder counts sidearm-category weapons together) validates; the same
@@ -347,7 +347,7 @@ TEST(ValidateLoadoutTest,
         << "a medium suit has no large slot at all -- the weapon there must clear to none";
 }
 
-// PLAN-shuriken-launcher acceptance criterion: S fits a light's small slot, M a medium suit's
+// S fits a light's small slot, M a medium suit's
 // medium slot, L a heavy's large slot -- and L does NOT fit a medium suit at all (no large slot,
 // and L's own large category outranks the medium slot's capacity), the same size-ladder shape
 // already proven above for the disc launcher.
@@ -374,7 +374,7 @@ TEST(ValidateLoadoutTest, ShurikenLauncherFitsPerSizeAgainstEachSuitLOnlyOnHeavy
         << "L is large-category -- too big for a medium suit's own medium slot";
 }
 
-// PLAN-impaler acceptance criterion: mirrors the shuriken launcher check above -- S fits a
+// Mirrors the shuriken launcher check above -- S fits a
 // light's own small slot, M a medium suit's own medium slot, L a heavy's own large slot, and L
 // does NOT fit a medium suit at all.
 TEST(ValidateLoadoutTest, ImpalerFitsPerSizeAgainstEachSuitLOnlyOnHeavy) {
@@ -447,14 +447,13 @@ TEST(SanitizeLoadoutTest, LightWithAMediumSlotWeaponHasThatSlotCleared) {
     EXPECT_TRUE(validateLoadout(sanitized));
 }
 
-// PLAN-loadout-free-slots: sanitizeLoadout's greedy left-to-right capacity walk keeps the FIRST
+// sanitizeLoadout's greedy left-to-right capacity walk keeps the FIRST
 // weapon that fits and clears a LATER one, even when the later one is the one that "looks"
 // mismatched to a human. Starting from the heavy default ({melee, shotgun, chaingun_s,
-// disc_launcher_m, mortar, none}) and putting a second medium-category weapon into weapon_2 (a
-// small-category slot in the pre-PLAN-loadout-free-slots model) leaves the suit with two mediums
-// and one large: the walk keeps weapon_2's new medium (position 2, decided before position 4 is
-// reached) and clears weapon_4's mortar once the running medium+large count would exceed the
-// heavy's own capacity (2) -- not the newly-placed weapon itself.
+// disc_launcher_m, mortar, none}) and putting a second medium-category weapon into weapon_2
+// leaves the suit with two mediums and one large: the walk keeps weapon_2's new medium (position 2,
+// before position 4 is reached) and clears weapon_4's mortar once the running medium+large count
+// would exceed the heavy's own capacity (2) -- not the newly-placed weapon itself.
 TEST(SanitizeLoadoutTest, ExceedingCapacityClearsTheLaterPositionNotTheEarlierOne) {
     Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
@@ -469,7 +468,7 @@ TEST(SanitizeLoadoutTest, ExceedingCapacityClearsTheLaterPositionNotTheEarlierOn
     EXPECT_TRUE(validateLoadout(sanitized));
 }
 
-// PLAN-shuriken-launcher: mirrors
+// Mirrors
 // AMediumSuitWithALargeCategoryWeaponInTheLargeSlotDoesNotValidateAndIsRepaired above, but with the
 // shuriken launcher L -- a medium suit has no large slot at all, so sanitizeLoadout must clear it
 // the same way it clears the disc launcher L.
@@ -520,7 +519,7 @@ TEST(SanitizeLoadoutTest, ArmThrowInAnySlotBecomesNone) {
     }
 }
 
-// PLAN-shock-payload-flag-drop: the new k_shock payload is a perfectly valid loadout choice, not
+// The k_shock payload is a perfectly valid loadout choice, not
 // merely an in-range byte -- validateLoadout accepts it and sanitizeLoadout leaves it untouched.
 TEST(ValidateLoadoutTest, ShockGrenadePayloadValidates) {
     Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
@@ -682,7 +681,7 @@ TEST(NthWeaponSlotTest, NPastTheFourNonMeleeSlotsIsNullopt) {
     EXPECT_EQ(nthWeaponSlot(weapons, 255), std::nullopt);
 }
 
-// PLAN-loadout-free-slots: a weapon in a non-default position (a large-category mortar at
+// A weapon in a non-default position (a large-category mortar at
 // weapon_1, a sidearm-category pistol at weapon_4) is still selected by THAT position's own key --
 // nthWeaponSlot only cares about occupancy, never about which category "belongs" where.
 TEST(NthWeaponSlotTest, AWeaponInANonDefaultPositionIsStillSelectedByThatPositionsOwnKey) {
@@ -801,7 +800,7 @@ TEST(DefaultSpawnSlotTest, EveryDefaultLoadoutResolvesToItsOwnLargestWeaponsSlot
               static_cast<std::uint8_t>(InventorySlot::k_weapon_4));
 }
 
-// --- PLAN-arm-alternatives: the arm slot (InventorySlot::k_arm) -------------
+// --- the arm slot (InventorySlot::k_arm) -------------
 
 TEST(SuitHasSlotTest, EverySuitHasTheArmSlot) {
     EXPECT_TRUE(suitHasSlot(suit::SuitType::k_light, InventorySlot::k_arm));
@@ -843,7 +842,7 @@ TEST(ValidateLoadoutTest, EveryArmItemFitsTheArmSlotAndNoOtherSlot) {
     }
 }
 
-// PLAN-flag-as-projectile: the free flag's weapon is never equipped.
+// The free flag's weapon is never equipped.
 TEST(FitsArmSlotTest, RejectsTheFlagThrow) {
     EXPECT_FALSE(fitsArmSlot(weapon::WeaponType::k_flag_throw));
 }
@@ -1164,7 +1163,7 @@ TEST(CarrierClassTest, ALargeWeaponOnALightFallsBackToItsOwnCategory) {
               Category::k_large);
 }
 
-// --- PLAN-arm-aim-aids: the marker in the arm slot ---
+// --- the marker in the arm slot ---
 
 TEST(ValidateLoadoutTest, TheMarkerValidatesOnEverySuitTheProtectorOnlyWhereItHasCapacity) {
     for (suit::SuitType const suit :
@@ -1202,7 +1201,7 @@ TEST(ArmItemForWeaponTest, TheMarkerWeaponIsTheMarkerTurretAndBack) {
     EXPECT_TRUE(fitsArmSlot(weapon::WeaponType::k_marker));
 }
 
-// --- slotSwitchDuration (PLAN-grenade-dps-and-sidearm-swap): the carrier decides. ---
+// --- slotSwitchDuration: the carrier decides. ---
 
 // The shortened duration's documented rounding, as relations against the suit's own duration:
 // a whole multiple of the granularity, the smallest one at or above full / divisor.
@@ -1228,7 +1227,7 @@ TEST(SlotSwitchDurationTest, TheSideArmCarriersSlotTakesTheSuitDurationsTenthRou
     }
 }
 
-// The developer's number (PLAN-arm-weapon-ready D9): the arm and large draws take 400 ms.
+// The arm and large draws take 400 ms.
 TEST(SlotSwitchDurationTest, TheRobotArmDrawTakesFourHundredMilliseconds) {
     EXPECT_EQ(k_robot_arm_draw_duration, 400'000'000 * ns);
 }

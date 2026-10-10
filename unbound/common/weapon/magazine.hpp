@@ -18,7 +18,6 @@ struct Magazine {
 };
 
 /// @brief \ref Magazine of every magazine-fed weapon
-/// @details numbers mirrored from src/unbound/physics/weapon_table.hpp
 inline constexpr std::array k_magazine_extensions =
     std::to_array<ExtensionEntry<WeaponType, Magazine>>(  //
         {

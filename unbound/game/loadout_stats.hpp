@@ -10,7 +10,7 @@
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/game/loadout.hpp"
 
-// What the loadout screen (and the browser panel's own JSON mirror, PLAN-loadout-screen-v2) show
+// What the loadout screen (and the browser panel's own JSON mirror) show
 // per loadout row: the suit's own numbers, the capacity pip rows, each slot's weapon
 // readout and the arm's own line/warning -- every number read straight from the game's own tables
 // (unbound/common/suit/suits.hpp, the unbound/common/weapon tables, and unbound/game's loadout.hpp,
@@ -136,7 +136,7 @@ struct LoadoutStats {
     /// `weaponStats(loadout.weapons[i])`.
     std::array<std::optional<WeaponStats>, k_inventory_slot_count> weapons;
     std::uint8_t arm_capacity = 0;  ///< `armCapacity(loadout.suit, armItem(loadout))`.
-    /// Always starts with "Arm: " (PLAN-loadout-screen-v2: one labelled shape for every
+    /// Always starts with "Arm: " (one labelled shape for every
     /// loadout-eligible arm item), then, per `arm_item`: "<count> x Protector turret" for the
     /// protector; "<count> x Marker turret" for the marker; "<count> shots (middle dot) Railgun"
     /// for `k_weapon` with the railgun; the weapon's own name for `k_weapon` with any other arm
