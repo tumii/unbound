@@ -60,7 +60,7 @@ std::size_t jetIndex(int out, int forward, int up) {
 std::size_t mainPair(ThrusterLayout const& layout) {
     for (std::size_t q = 0; q < layout.pair_count; ++q) {
         ThrusterRole const role = layout.right[q].role;
-        if (role == ThrusterRole::k_main_upper || role == ThrusterRole::k_main_upper_outer ||
+        if (role == ThrusterRole::k_main_upper || role == ThrusterRole::k_main_rear ||
             role == ThrusterRole::k_main_lower_outer) {
             return q;
         }

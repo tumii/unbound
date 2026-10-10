@@ -46,9 +46,10 @@ inline constexpr std::array<JetDirection, k_jet_direction_count> k_jet_direction
 ///   `u == 1 || f == 1 || (o,f,u) == (-1,0,0)`; `k_shoulder` `(o,f,u) == (-1,0,0) || (f == 1 &&
 ///   (u == -1 || o == -1))` or the inward family `(o,f,u)` in {(-1,0,-1), (-1,-1,-1), (-1,-1,0),
 ///   (-1,0,1)} (the shoulder strut runs down and inward,
-///   so the shoulder never fires along it); `k_hip` `(o,f,u) == (-1,0,0) || (f == 1 && (u != 0 || o
-///   == -1))`; `k_ankle_outer` `u == 1 || (o,f,u) == (-1,0,0) || (f == 1 && o == -1)`;
-///   `k_ankle_inner` `u == 1 || f == 1 || (f == 0 && u == 0)`. Bits 26..31 are zero. Pure.
+///   so the shoulder never fires along it); `k_waist` `(o,f,u) == (-1,0,0) || (f == 1 && (u != 0 ||
+///   o
+///   == -1))`; `k_foot_rear` `u == 1 || (o,f,u) == (-1,0,0) || (f == 1 && o == -1)`;
+///   `k_foot_outer` `u == 1 || f == 1 || (f == 0 && u == 0)`. Bits 26..31 are zero. Pure.
 [[nodiscard]] constexpr U32 thrusterForbiddenMask(ThrusterRole role) {
     auto const forbidden = [role](JetDirection d) {
         bool const opposite_side = d.out == -1 && d.forward == 0 && d.up == 0;
@@ -56,17 +57,17 @@ inline constexpr std::array<JetDirection, k_jet_direction_count> k_jet_direction
             case ThrusterRole::k_main_lower:
             case ThrusterRole::k_main_upper:
             case ThrusterRole::k_main_lower_outer:
-            case ThrusterRole::k_main_upper_outer:
+            case ThrusterRole::k_main_rear:
                 return d.up == 1 || d.forward == 1 || opposite_side;
             case ThrusterRole::k_shoulder:
                 return opposite_side || (d.forward == 1 && (d.up == -1 || d.out == -1)) ||
                        (d.out == -1 &&
                         ((d.forward == 0 && d.up != 0) || (d.forward == -1 && d.up != 1)));
-            case ThrusterRole::k_hip:
+            case ThrusterRole::k_waist:
                 return opposite_side || (d.forward == 1 && (d.up != 0 || d.out == -1));
-            case ThrusterRole::k_ankle_outer:
+            case ThrusterRole::k_foot_rear:
                 return d.up == 1 || opposite_side || (d.forward == 1 && d.out == -1);
-            case ThrusterRole::k_ankle_inner:
+            case ThrusterRole::k_foot_outer:
                 return d.up == 1 || d.forward == 1 || (d.forward == 0 && d.up == 0);
         }
         return false;

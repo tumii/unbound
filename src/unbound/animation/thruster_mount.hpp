@@ -100,7 +100,7 @@ struct ThrusterMount {
 ///       yoke of `buildBody(c.body)` (`bodyPartOutsideMm <= 0`); with `P` that first point and
 ///       `H` the part it met, `anchor = P + w_s d_k` (one strut radius into the host). When no ray
 ///       meets one (not the case on any row) the shoulder takes the edge rule below.
-///     - `k_hip` (and a shoulder whose rays all miss), the edge rule: `H` the pack part
+///     - `k_waist` (and a shoulder whose rays all miss), the edge rule: `H` the pack part
 ///       (`k_backpack` of `buildBody(c.body)`); `E` the pack's right side edge, the segment from
 ///       `(backpack_bottom_half_right, L.backpack_forward, L.backpack_bottom)` to
 ///       `(backpack_top_half_right, L.backpack_forward, L.backpack_top)`; samples `P_k = E(k /
@@ -111,7 +111,7 @@ struct ThrusterMount {
 ///     w_f)` (`connector[0]`) to `anchor` (`connector[1]`), radius `w_s`; `fork_radius_mm = R_f`,
 ///     `fork_tube_mm = w_f`; `host_kind` the kind of `H`.
 ///   - `k_pan_only`: `H` the pack part for the main roles, the drawn `k_shin` of the pod's side for
-///     the ankle roles; `d = bodyPartOutsideMm(H, c_i)`; `axis = -n_H(c_i)`; `anchor = c_i + axis
+///     the foot roles; `d = bodyPartOutsideMm(H, c_i)`; `axis = -n_H(c_i)`; `anchor = c_i + axis
 ///     (d + 2)`; `pan_inner_mm = R_p = r + k_mount_pan_only_gap_mm`, `pan_thickness_mm = t`,
 ///     `pan_deg = c.mounts.pan_deg[q]`. Boss (radius `k_mount_boss_share * r`), none when `d <= 0`;
 ///     else with a pan (`pan_deg > 0`) from `c_i + axis (R_p + t / 2)` to `anchor` exactly when

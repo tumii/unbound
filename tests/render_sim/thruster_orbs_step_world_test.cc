@@ -152,16 +152,16 @@ char const* roleName(ThrusterRole role) {
             return "main_upper";
         case ThrusterRole::k_main_lower_outer:
             return "main_lower_outer";
-        case ThrusterRole::k_main_upper_outer:
-            return "main_upper_outer";
+        case ThrusterRole::k_main_rear:
+            return "main_rear";
         case ThrusterRole::k_shoulder:
             return "shoulder";
-        case ThrusterRole::k_hip:
-            return "hip";
-        case ThrusterRole::k_ankle_outer:
-            return "ankle_outer";
-        case ThrusterRole::k_ankle_inner:
-            return "ankle_inner";
+        case ThrusterRole::k_waist:
+            return "waist";
+        case ThrusterRole::k_foot_rear:
+            return "foot_rear";
+        case ThrusterRole::k_foot_outer:
+            return "foot_outer";
     }
     return "?";
 }
@@ -246,8 +246,7 @@ TEST(CompactPodsRowsTest, TheMainClusterLiesUnderTheStowFloorOnTheMedium) {
         MilliMeterI32 const floor = suitGeometry(suit).stow_floor_up;
         for (ThrusterGeometry const& g : suitThrusters(suit)) {
             if (g.role != ThrusterRole::k_main_lower && g.role != ThrusterRole::k_main_upper &&
-                g.role != ThrusterRole::k_main_lower_outer &&
-                g.role != ThrusterRole::k_main_upper_outer) {
+                g.role != ThrusterRole::k_main_lower_outer && g.role != ThrusterRole::k_main_rear) {
                 continue;
             }
             if (g.center.up + g.radius <= floor) continue;

@@ -16,13 +16,13 @@ namespace unbound {
 namespace {
 
 constexpr std::array<ThrusterRole, 8> k_roles = {
-    ThrusterRole::k_main_lower,       ThrusterRole::k_main_upper, ThrusterRole::k_main_lower_outer,
-    ThrusterRole::k_main_upper_outer, ThrusterRole::k_shoulder,   ThrusterRole::k_hip,
-    ThrusterRole::k_ankle_outer,      ThrusterRole::k_ankle_inner};
+    ThrusterRole::k_main_lower, ThrusterRole::k_main_upper, ThrusterRole::k_main_lower_outer,
+    ThrusterRole::k_main_rear,  ThrusterRole::k_shoulder,   ThrusterRole::k_waist,
+    ThrusterRole::k_foot_rear,  ThrusterRole::k_foot_outer};
 
 bool isMain(ThrusterRole role) {
     return role == ThrusterRole::k_main_lower || role == ThrusterRole::k_main_upper ||
-           role == ThrusterRole::k_main_lower_outer || role == ThrusterRole::k_main_upper_outer;
+           role == ThrusterRole::k_main_lower_outer || role == ThrusterRole::k_main_rear;
 }
 
 /// \brief The role predicates as the Doxygen of thrusterForbiddenMask states them.
@@ -37,11 +37,11 @@ bool documentedForbidden(ThrusterRole role, JetDirection d) {
             return opposite || (f == 1 && (u == -1 || o == -1)) ||
                    (o == -1 && ((f == 0 && u == -1) || (f == -1 && u == -1) ||
                                 (f == -1 && u == 0) || (f == 0 && u == 1)));
-        case ThrusterRole::k_hip:
+        case ThrusterRole::k_waist:
             return opposite || (f == 1 && (u != 0 || o == -1));
-        case ThrusterRole::k_ankle_outer:
+        case ThrusterRole::k_foot_rear:
             return u == 1 || opposite || (f == 1 && o == -1);
-        case ThrusterRole::k_ankle_inner:
+        case ThrusterRole::k_foot_outer:
             return u == 1 || f == 1 || (f == 0 && u == 0);
         default:
             return false;
@@ -127,7 +127,7 @@ TEST(ThrusterForbiddenMaskTest, MainsForbidEveryUpOrForwardDirection) {
 }
 
 TEST(ThrusterForbiddenMaskTest, TheInnerAnkleForbidsBothHorizontalSideDirections) {
-    U32 const mask = thrusterForbiddenMask(ThrusterRole::k_ankle_inner);
+    U32 const mask = thrusterForbiddenMask(ThrusterRole::k_foot_outer);
     EXPECT_TRUE(bit(mask, indexOf(1, 0, 0)));
     EXPECT_TRUE(bit(mask, indexOf(-1, 0, 0)));
 }

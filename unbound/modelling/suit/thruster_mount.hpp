@@ -21,19 +21,19 @@ inline namespace modelling {
 ///   where the pan does not reach its host; always a boss without a pan).
 enum class ThrusterMountKind : U8 { k_yoked, k_pan_only };
 
-/// \brief `k_yoked` for `k_shoulder` and `k_hip`; `k_pan_only` for every other role (the four
-///   mains and both ankle roles). Pure.
+/// \brief `k_yoked` for `k_shoulder` and `k_waist`; `k_pan_only` for every other role (the four
+///   mains and both foot roles). Pure.
 [[nodiscard]] constexpr ThrusterMountKind thrusterMountKind(ThrusterRole role) {
     switch (role) {
         case ThrusterRole::k_shoulder:
-        case ThrusterRole::k_hip:
+        case ThrusterRole::k_waist:
             return ThrusterMountKind::k_yoked;
         case ThrusterRole::k_main_lower:
         case ThrusterRole::k_main_upper:
         case ThrusterRole::k_main_lower_outer:
-        case ThrusterRole::k_main_upper_outer:
-        case ThrusterRole::k_ankle_outer:
-        case ThrusterRole::k_ankle_inner:
+        case ThrusterRole::k_main_rear:
+        case ThrusterRole::k_foot_rear:
+        case ThrusterRole::k_foot_outer:
             break;
     }
     return ThrusterMountKind::k_pan_only;

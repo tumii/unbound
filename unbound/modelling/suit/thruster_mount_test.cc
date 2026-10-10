@@ -41,11 +41,10 @@ std::optional<std::size_t> findPair(suit::SuitType suit, ThrusterMountKind kind,
 
 TEST(ThrusterMountKindTest, ShoulderAndHipAreYokedEveryOtherRoleIsPanOnly) {
     EXPECT_EQ(thrusterMountKind(ThrusterRole::k_shoulder), ThrusterMountKind::k_yoked);
-    EXPECT_EQ(thrusterMountKind(ThrusterRole::k_hip), ThrusterMountKind::k_yoked);
+    EXPECT_EQ(thrusterMountKind(ThrusterRole::k_waist), ThrusterMountKind::k_yoked);
     for (ThrusterRole const role :
          {ThrusterRole::k_main_lower, ThrusterRole::k_main_upper, ThrusterRole::k_main_lower_outer,
-          ThrusterRole::k_main_upper_outer, ThrusterRole::k_ankle_outer,
-          ThrusterRole::k_ankle_inner}) {
+          ThrusterRole::k_main_rear, ThrusterRole::k_foot_rear, ThrusterRole::k_foot_outer}) {
         EXPECT_EQ(thrusterMountKind(role), ThrusterMountKind::k_pan_only) << static_cast<int>(role);
     }
 }
