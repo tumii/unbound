@@ -1,6 +1,6 @@
 # Run log 2026-10-05: player-model redesign
 
-Next: D37, O25
+Next: D38, O25
 
 Source: `docs/backlog/remodelling-prompt.md` (five steps). The developer refines each step with the planner, one step at a time, and the planner is reset between steps. The orchestrator holds the big picture, hands each step to the planner, and runs the resulting plans one subagent at a time.
 Steps handed to the planner:
@@ -53,6 +53,7 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
   - The left steadying hand lets go ten times as often: 254 / 1464 / 1364 pitches against 14 / 150 / 170.
   Both go to segment 4 and PLAN-held-arm-reach. Reported to the developer: under the O17 limits (neck 49, bend 25) the head follows the look only to -74; below it the eyes still swivel up to 15 deg (documented).
 - D36 (PLAN-thruster-relocation): the Test contract's "every coordinate a multiple of 5 except the foot pods' right" does not hold for `up` (belt-height mains are `abdomen_joint_up - R`); the coder documents the true grid property on `derivedThrusterLayout` and the tester pins that.
+- D37 (PLAN-body-flow): the plan text says it runs after PLAN-high-base-short-arm, but D30 (developer) orders body-flow first. The orchestrator follows D30; the coder applies the short-arm-dependent steps to the arm layout on main and stops if one cannot be done without short-arm.
 
 ## Open points (O)
 
