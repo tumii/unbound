@@ -1,4 +1,4 @@
-// thruster_mount.hpp: the table's candidate, the arm sockets, the integrated pack and the chest
+// thruster_mount.hpp: the arm sockets, the integrated pack and the chest
 // base, from the header's Doxygen.
 
 #include "src/unbound/animation/thruster_mount.hpp"
@@ -64,21 +64,6 @@ BodyPart const& partOf(std::array<BodyPart, k_body_part_max> const& body, BodyPa
     }
     ADD_FAILURE() << "no part " << static_cast<int>(kind);
     return body[0];
-}
-
-// --- suitThrusterCandidate ---
-
-TEST(SuitThrusterCandidateTest, IsTheRowsBodyAndLayout) {
-    for (suit::SuitType const suit : k_suits) {
-        ThrusterCandidate const c = suitThrusterCandidate(suit);
-        SuitGeometryInputs const& in = k_suit_geometry_inputs[toUnderlying(suit)];
-        EXPECT_EQ(c.body.backpack_bottom_up, in.body_proportions.backpack_bottom_up);
-        EXPECT_EQ(c.body.backpack_bottom_half_right,
-                  in.body_proportions.backpack_bottom_half_right);
-        EXPECT_EQ(c.layout.pair_count, in.thrusters.pair_count);
-        EXPECT_EQ(c.layout.pod_radius, in.thrusters.pod_radius);
-        EXPECT_EQ(c.layout.right, in.thrusters.right);
-    }
 }
 
 // The bottom of every arm socket's cup (its deepest axis point below the root, on the axis moved

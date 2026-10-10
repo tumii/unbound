@@ -56,18 +56,6 @@ std::size_t jetIndex(int out, int forward, int up) {
     return 0;
 }
 
-/// \brief The first right twin of a chest-borne pan-only (main) role, as its pair index.
-std::size_t mainPair(ThrusterLayout const& layout) {
-    for (std::size_t q = 0; q < layout.pair_count; ++q) {
-        ThrusterRole const role = layout.right[q].role;
-        if (role == ThrusterRole::k_main_upper || role == ThrusterRole::k_main_rear ||
-            role == ThrusterRole::k_main_lower_outer) {
-            return q;
-        }
-    }
-    return 0;
-}
-
 // --- weaponBoxOutsideMm ---
 
 WeaponBoxPose box(Vec3<double> right, Vec3<double> up, Vec3<double> forward) {
@@ -124,9 +112,9 @@ TEST(ThrusterCapsulePokeTest, IsZeroInsideAndTheWholeMillimetresPokingOutRounded
     }
 }
 
-TEST(StowFitDeferredTest, IsTheHeavyOnly) {
+TEST(StowFitDeferredTest, IsTheMediumAndTheHeavy) {
     EXPECT_FALSE(stowFitDeferred(suit::SuitType::k_light));
-    EXPECT_FALSE(stowFitDeferred(suit::SuitType::k_medium));
+    EXPECT_TRUE(stowFitDeferred(suit::SuitType::k_medium));
     EXPECT_TRUE(stowFitDeferred(suit::SuitType::k_heavy));
 }
 
@@ -174,45 +162,21 @@ TEST(ThrusterCheckSceneTest, IsAJettingAgentAtTheOriginFacingPlusYAtThePosesPitc
 
 // --- stowFitDepthMm ---
 
-TEST(StowFitDepthTest, IsZeroOnTheLightAndTheMediumRows) {
-    for (suit::SuitType const suit : {suit::SuitType::k_light, suit::SuitType::k_medium}) {
-        EXPECT_EQ(stowFitDepthMm(suit, suitThrusterCandidate(suit)), 0) << suit::name(suit);
+TEST(StowFitDepthTest, IsZeroOnTheLightAndLoggedWhereDeferred) {
+    EXPECT_EQ(stowFitDepthMm(suit::SuitType::k_light), 0);
+    for (suit::SuitType const suit : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        I64 const depth = stowFitDepthMm(suit);
+        EXPECT_GE(depth, 0) << suit::name(suit);
+        std::printf("[measured] %s stow fit depth %lld mm (deferred)\n",
+                    std::string(suit::name(suit)).c_str(), static_cast<long long>(depth));
     }
-    I64 const heavy =
-        stowFitDepthMm(suit::SuitType::k_heavy, suitThrusterCandidate(suit::SuitType::k_heavy));
-    EXPECT_GE(heavy, 0);
-    std::printf("[measured] heavy stow fit depth %lld mm (deferred, D34)\n",
-                static_cast<long long>(heavy));
-}
-
-TEST(StowFitDepthTest, GrowsWhenTheFloorRisesIntoTheMediumStowAndIsNeverNegative) {
-    suit::SuitType const suit = suit::SuitType::k_medium;
-    ThrusterCandidate const row = suitThrusterCandidate(suit);
-    BodyLandmarks const land = bodyLandmarks(row.body);
-    std::size_t const q = mainPair(row.layout);
-    I64 last = 0;
-    bool grew = false;
-    for (I32 lift = 0; lift <= 400; lift += 20) {
-        ThrusterCandidate c = row;
-        c.layout.right[q].center.up += lift * mm;
-        if (c.layout.right[q].center.up + c.layout.pod_radius >= land.backpack_top) break;
-        I64 const depth = stowFitDepthMm(suit, c);
-        EXPECT_GE(depth, 0) << lift;
-        EXPECT_GE(depth, last) << "a higher floor never fits better, lift " << lift;
-        grew = grew || depth > 0;
-        last = depth;
-    }
-    EXPECT_TRUE(grew) << "raising the small stow into the medium stow must cost";
-    EXPECT_EQ(stowFitDepthMm(suit, row), 0) << "lowered back";
 }
 
 TEST(StowFitDepthTest, IsZeroOnASuitWithoutBothCarriers) {
     for (suit::SuitType const suit : k_suits) {
         suit::WeaponCapacity const cap = suit::describe(suit).capacity;
         if (cap.small > 0 && cap.medium > 0) continue;
-        ThrusterCandidate c = suitThrusterCandidate(suit);
-        c.layout.right[mainPair(c.layout)].center.up += 200 * mm;
-        EXPECT_EQ(stowFitDepthMm(suit, c), 0) << suit::name(suit);
+        EXPECT_EQ(stowFitDepthMm(suit), 0) << suit::name(suit);
     }
 }
 

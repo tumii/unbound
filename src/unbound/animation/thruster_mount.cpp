@@ -62,11 +62,6 @@ double polygonDistance(std::array<std::array<double, 2>, N> const& polygon,
 
 }  // namespace
 
-ThrusterCandidate suitThrusterCandidate(suit::SuitType suit) {
-    SuitGeometryInputs const& in = k_suit_geometry_inputs[toUnderlying(suit)];
-    return ThrusterCandidate{.body = in.body_proportions, .layout = in.thrusters};
-}
-
 std::vector<ThrusterStalk> thrusterStalks(suit::SuitType suit) {
     BodyProportions const& body = suitGeometry(suit).body_proportions;
     std::span<ThrusterGeometry const> const pods = suitThrusters(suit);

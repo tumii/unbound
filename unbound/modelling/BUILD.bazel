@@ -46,6 +46,7 @@ cc_library(
         "suit/thruster.hpp",
         "suit/thruster_field.hpp",
         "suit/thruster_mount.hpp",
+        "suit/thruster_placement.hpp",
     ],
     deps = [
         ":frame_offset",
