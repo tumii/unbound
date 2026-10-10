@@ -19,7 +19,6 @@
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/skeleton_pose.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
-#include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
 #include "src/unbound/physics/jet_ground_effect.hpp"
@@ -318,44 +317,6 @@ ThrusterPodPoses thrusterPodPoses(unbound::PlayerState const& state,
     return poses;
 }
 
-std::vector<ThrusterYokeDraw> thrusterYokeDraws(unbound::PlayerState const& state,
-                                                unbound::PlayerDebugInfo const& debug,
-                                                unbound::WeaponAim const& aim,
-                                                unbound::BodyMotion const& motion,
-                                                unbound::ThrusterClearance const& clearance) {
-    static std::array<std::vector<unbound::ThrusterMount>, SuitMeshTable::k_suits> const k_mounts{
-        unbound::thrusterMounts(unbound::suit::SuitType::k_light,
-                                k_thruster_flame_length_mm * unbound::mm),
-        unbound::thrusterMounts(unbound::suit::SuitType::k_medium,
-                                k_thruster_flame_length_mm * unbound::mm),
-        unbound::thrusterMounts(unbound::suit::SuitType::k_heavy,
-                                k_thruster_flame_length_mm * unbound::mm)};
-    ThrusterPodPoses const poses = thrusterPodPoses(state, debug, aim, motion, clearance);
-    std::vector<unbound::ThrusterMount> const& mounts =
-        k_mounts[static_cast<std::size_t>(state.suit_type)];
-    std::span<unbound::ThrusterGeometry const> const thrusters =
-        unbound::suitThrusters(state.suit_type);
-    std::vector<ThrusterYokeDraw> draws;
-    for (std::size_t i = 0; i < poses.count && i < mounts.size(); ++i) {
-        unbound::ThrusterMount const& mount = mounts[i];
-        if (mount.kind != unbound::ThrusterMountKind::k_yoked) continue;
-        unbound::BoneFrame const& frame =
-            poses.torso.bones[unbound::toUnderlying(unbound::thrusterBone(thrusters[i]))];
-        unbound::Vec3<double> const forward = (frame.right * mount.axis[0]) +
-                                              (frame.forward * mount.axis[1]) +
-                                              (frame.up * mount.axis[2]);
-        unbound::Vec3<double> const right =
-            unbound::yokePivotAxis(forward, poses.pods[i].axis, frame.up, frame.right);
-        draws.push_back(ThrusterYokeDraw{.pod = i,
-                                         .pair = i / 2,
-                                         .origin_mm = poses.pods[i].center_mm,
-                                         .right = right,
-                                         .up = unbound::cross(right, forward),
-                                         .forward = forward});
-    }
-    return draws;
-}
-
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
                   unbound::PlayerState const& state, unbound::PlayerDebugInfo const& debug,
                   unbound::TickPoint now, unbound::WeaponAim const& aim, SDL_FColor body_color,
@@ -422,17 +383,6 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
         unbound::Vec3<double> const backfire_center = outlet_center + e * clearance.distance_mm;
         entity_renderer.addTranslucentSphere(toRenderVec3(backfire_center), backfire_radius_mm,
                                              withAlpha(effect_color, k_thruster_backfire_alpha));
-    }
-    if (model != SuitModel::k_mesh) return;
-    std::array<SDL_FColor, 4> const yoke_palette =
-        suitMeshPalette(armor_color, body_color, effect_color);
-    for (ThrusterYokeDraw const& draw :
-         thrusterYokeDraws(state, debug, aim, motion, meshes.clearance[suit_index])) {
-        std::optional<std::size_t> const mesh = meshes.yoke_mesh[suit_index][draw.pair];
-        if (!mesh.has_value()) continue;
-        entity_renderer.addRigidMesh(*mesh, toRenderVec3(draw.origin_mm), toRenderDir(draw.right),
-                                     toRenderDir(draw.up), toRenderDir(draw.forward), yoke_palette,
-                                     glowForAlpha(k_glow_suit_seam, 1.0f));
     }
 }
 

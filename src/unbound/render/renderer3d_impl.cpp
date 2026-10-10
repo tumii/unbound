@@ -163,8 +163,7 @@ struct SuitMeshUpload {
 ///   part by part, then its `buildThrusterOrb` (the radius of its first pod):
 ///   `table.base_mesh[s][i]`, `table.armor_mesh[s][i]` (empty for a part without armour),
 ///   `table.mannequin_mesh[s][i]` and `table.pod_mesh[s]` are their indices in `meshes`;
-///   `table.clearance[s]` is `buildThrusterClearance(suit, k_thruster_flame_length_mm)`; then per
-///   `k_yoked` pair `q` its `buildYokeMesh` (`table.yoke_mesh[s][q]`).
+///   `table.clearance[s]` is `buildThrusterClearance(suit, k_thruster_flame_length_mm)`.
 [[nodiscard]] SuitMeshUpload buildSuitMeshUpload() {
     SuitMeshUpload upload;
     for (suit::SuitType const suit :
@@ -209,13 +208,6 @@ struct SuitMeshUpload {
         upload.table.pod_mesh[s] = upload.meshes.size();
         upload.meshes.push_back(render3d::buildThrusterOrb(
             static_cast<float>(suitThrusters(suit).front().radius.numerical_value_in(mm))));
-        std::vector<ThrusterMount> const mounts =
-            thrusterMounts(suit, render::k_thruster_flame_length_mm * mm);
-        for (std::size_t q = 0; (2 * q) + 1 < mounts.size(); ++q) {
-            if (mounts[(2 * q) + 1].kind != ThrusterMountKind::k_yoked) continue;
-            upload.table.yoke_mesh[s][q] = upload.meshes.size();
-            upload.meshes.push_back(render3d::buildYokeMesh(mounts[(2 * q) + 1]));
-        }
     }
     return upload;
 }

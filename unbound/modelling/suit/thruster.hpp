@@ -46,6 +46,9 @@ struct ThrusterGeometry {
     constexpr bool operator==(ThrusterGeometry const&) const = default;
 };
 
+/// \brief A stalk's radius as a share of the orb radius (the exhaust radius).
+inline constexpr double k_thruster_stalk_radius_share = 0.5;
+
 /// \brief An orb's glowing cut-out as shares of its ball radius `r`, in the orb frame (`+z` the
 ///   exhaust, origin the ball centre): the rim is the circle of radius `k_pod_outlet_radius_share *
 ///   r` on the ball, and the deepest point of the spherical dish, where the flame leaves at the

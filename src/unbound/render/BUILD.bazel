@@ -2033,7 +2033,6 @@ cc_library(
         "//src/unbound/animation:skeleton_frame",
         "//src/unbound/animation:thruster_clearance",
         "//src/unbound/animation:thruster_firing",
-        "//src/unbound/animation:thruster_mount",
         "//src/unbound/animation:weapon",
         "//src/unbound/animation:weapon_parts",
         "//src/unbound/physics:types",
