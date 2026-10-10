@@ -61,10 +61,6 @@ Vec3<double> directionOf(Vec3<Length> const& from, Vec3<Length> const& to) {
     return normalized(Vec3<double>{lengthMm(d.x), lengthMm(d.y), lengthMm(d.z)});
 }
 
-Vec3<Length> pointOf(FrameOffsetMm o) {
-    return Vec3<Length>{MilliMeterF64{o.right}, MilliMeterF64{o.forward}, MilliMeterF64{o.up}};
-}
-
 std::vector<double> sides(suit::SuitType suit) {
     if (suit::describe(suit).capacity.large > 0) return {1.0, -1.0};
     return {1.0};
@@ -98,10 +94,10 @@ bool hasKind(std::vector<ArmViolation> const& v, ArmViolationKind kind) {
 }
 
 char const* kindName(ArmViolationKind k) {
-    static constexpr std::array<char const*, 15> k_names{
-        "unreached", "hint_chord", "arm_body",    "arm_orb", "arm_gun",
-        "arm_stow",  "arm_other",  "gun_body",    "gun_orb", "gun_stow",
-        "gun_gun",   "idle",       "gun_gun_mov", "uneven",  "long"};
+    static constexpr std::array<char const*, 20> k_names{
+        "unreached", "hint_chord", "arm_body", "arm_orb", "arm_gun",    "arm_stow",    "arm_other",
+        "gun_body",  "gun_orb",    "gun_stow", "gun_gun", "idle",       "gun_gun_mov", "uneven",
+        "long",      "gun_head",   "arm_head", "view",    "silhouette", "root"};
     return k_names[static_cast<std::size_t>(k)];
 }
 
@@ -129,12 +125,13 @@ ArmLayout handMadeReady(suit::SuitType suit) {
 
 ArmReadyPose documentedLayoutReady(ArmLayout const& layout, suit::SuitType suit, WeaponType w,
                                    double side, double pitch, double tau) {
-    BoneFrame const chest{
-        .origin = {}, .right = {1.0, 0.0, 0.0}, .forward = {0.0, 1.0, 0.0}, .up = {0.0, 0.0, 1.0}};
-    ArmLayoutHang const h = armLayoutHang(layout, suit, w, side);
+    SkeletonPose const torso = armLayoutTorso(suit, pitch);
+    BoneFrame const chest = torso.bones[static_cast<std::size_t>(Bone::k_chest)];
+    ArmLayoutHang const h = armLayoutHang(layout, suit, w, side, pitch);
     ArmLayoutDrawn const d = armLayoutDrawn(layout, suit, w, side, pitch);
     WeaponPart const rail = *weaponRail(w, side > 0.0 ? Category::k_arm : Category::k_large);
-    Vec3<Length> const root = pointOf(side > 0.0 ? layout.root : mirroredAcrossRight(layout.root));
+    Vec3<Length> const root = restPointOn(
+        suit, torso, Bone::k_chest, side > 0.0 ? layout.root : mirroredAcrossRight(layout.root));
     Length const l = MilliMeterF64{layout.segment_length};
     Vec3<Length> const hh = weaponFrameVec(
         w == WeaponType::k_grapple ? k_grapple_launcher_half_extents : weaponFoldedHalfExtents(w));
@@ -142,7 +139,8 @@ ArmReadyPose documentedLayoutReady(ArmLayout const& layout, suit::SuitType suit,
     Length const g1 =
         railReachSlide(root, l * 2.0 * (1.0 - k_rail_arm_soft_reach_band), d.held, rail);
     double const e = std::asin(armLayoutAim(suit, pitch).frame.z) * 180.0 / std::numbers::pi;
-    Vec3<Length> const via = pointOf(detail::armReadyViaOffset(layout.ready, e, side));
+    Vec3<Length> const via =
+        restPointOn(suit, torso, Bone::k_chest, detail::armReadyViaOffset(layout.ready, e, side));
     Vec3<double> const hv = railArmFireHint(
         chest, side > 0.0 ? layout.ready.via_hint : layout.ready.large_via_hint, side);
     return armReadySolve(chest, root, l, h.joint, h.gun, g0, d.held, g1, rail, via, hv, d.hint,
@@ -193,8 +191,9 @@ PlayerState readyState(suit::SuitType suit, WeaponType w, double side, double pi
     return s;
 }
 
-// A5: on the table's layout the model's ready pose is the runtime's within 1e-6 mm, every
-// covered gun on both sides, every pitch of the ready set, through the whole path.
+// On the table's layout the model's ready pose is the runtime's under the look's body motion
+// within 1e-6 mm, every covered gun on both sides, every pitch of the ready set, through the
+// whole path.
 TEST(ArmLayoutReadyTest, OnTheTablesLayoutItIsTheRuntimesReadyPose) {
     for (suit::SuitType const suit : k_suits) {
         ArmLayout const layout = suitArmLayout(suit);
@@ -205,8 +204,8 @@ TEST(ArmLayoutReadyTest, OnTheTablesLayoutItIsTheRuntimesReadyPose) {
                     WeaponAim const aim = armLayoutAim(suit, p);
                     for (double const tau : {0.0, 0.25, 0.5, 0.75, 1.0}) {
                         expectReadyNear(armLayoutReady(layout, suit, w, side, p, tau),
-                                        armReadyPose(s, aim, side, w, tau), 1e-6,
-                                        where(suit, w, side, p, tau));
+                                        armReadyPose(s, aim, side, w, tau, armLayoutMotion(p)),
+                                        1e-6, where(suit, w, side, p, tau));
                     }
                 }
             }
@@ -220,7 +219,7 @@ TEST(ArmLayoutReadyTest, ItsEndsAreTheLayoutsHangAndDrawnPose) {
         ArmLayout const layout = suitArmLayout(suit);
         for (double const side : sides(suit)) {
             for (WeaponType const w : armGunSet(suit, side)) {
-                ArmLayoutHang const h = armLayoutHang(layout, suit, w, side);
+                ArmLayoutHang const h = armLayoutHang(layout, suit, w, side, 30.0);
                 ArmReadyPose const start = armLayoutReady(layout, suit, w, side, 30.0, 0.0);
                 EXPECT_LT(distanceMm(start.gun.center, h.gun.center), 1e-9);
                 for (std::size_t j = 0; j < 3; ++j) {
@@ -460,7 +459,7 @@ TEST(ArmReadyViolationsTest, UnevenAndLongObstaclesNameTheirQuantity) {
             for (std::size_t q = 0; q < x.obstacle; ++q) EXPECT_LT(margin[q], 1e-6) << at << q;
         } else {
             ASSERT_LT(x.obstacle, 2u) << at;
-            ArmLayoutHang const h = armLayoutHang(layout, suit, x.weapon, x.side);
+            ArmLayoutHang const h = armLayoutHang(layout, suit, x.weapon, x.side, x.pitch_deg);
             ArmLayoutDrawn const d = armLayoutDrawn(layout, suit, x.weapon, x.side, x.pitch_deg);
             double const gun_over =
                 total[4] - ((2.0 * distanceMm(d.held.center, h.gun.center)) + 200.0);
@@ -523,8 +522,10 @@ TEST(ArmReadyMeasuredTest, LogsTheRowsReadyViolationCounts) {
         }
         std::string groups;
         for (auto const& [k, n] : by_kind) groups += " [" + k + ": " + std::to_string(n) + "]";
-        std::printf("[measured] A3 ready %s: %zu violations;%s\n",
-                    std::string(suit::name(suit)).c_str(), v.size(), groups.c_str());
+        std::size_t const asserted =
+            static_cast<std::size_t>(std::count_if(v.begin(), v.end(), armViolationAsserted));
+        std::printf("[measured] A6 ready %s: %zu violations, %zu in the asserted set;%s\n",
+                    std::string(suit::name(suit)).c_str(), v.size(), asserted, groups.c_str());
         RecordProperty(std::string("a3_ready_") + std::string(suit::name(suit)),
                        static_cast<int>(v.size()));
     }

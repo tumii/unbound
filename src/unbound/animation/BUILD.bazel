@@ -466,7 +466,9 @@ cc_library(
     deps = [
         ":arm_ready",
         ":arm_rig",
+        ":body",
         ":body_motion",
+        ":body_motion_drive",
         ":handover",
         ":rail_arm",
         ":skeleton_frame",
