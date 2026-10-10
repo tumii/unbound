@@ -164,8 +164,8 @@ TEST(UpdateFirstPersonCameraTest, LeavesVerticalFovUntouched) {
 }
 
 TEST(MakeMapSelectCameraTest, MapOriginProjectsLeftOfScreenCenterByHalfTheReservedStrip) {
-    // The funnel's fixed dialog column (main.cpp) reserves a right-hand strip
-    // (ISSUES.md, ship-gating playtest 2026-08-09): the map-select camera must
+    // The funnel's fixed dialog column (main.cpp) reserves a right-hand strip:
+    // the map-select camera must
     // re-center left of true screen-center by half of it, the 3D counterpart of
     // renderer.cpp's makeBirdsEyeCamera shifting its own origin_screen_x.
     GameMap const map = makeSquareTestMap();

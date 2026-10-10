@@ -23,6 +23,7 @@ namespace unbound::render3d {
 inline constexpr SDL_GPUTextureFormat k_scene_color_format =
     SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
 
+/// \todo ISSUE 26-09-29-17 Debris, disc glow and bloom test/doc gaps
 class BloomRenderer {
    public:
     /// \brief Creates the downsample, upsample (additive) and composite pipelines, the linear

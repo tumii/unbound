@@ -333,6 +333,9 @@ struct ThrusterYokeDraw {
 ///   `glowForAlpha(k_glow_suit_seam, 1)`; no other model draws yokes.
 /// \pre `aim.frame` unit; every field of `motion` finite. `debug` is `state`'s force breakdown
 ///   of the current tick. `meshes` filled for the `EntityRenderer` drawn into.
+/// \todo ISSUE 26-09-05-00 Tune thruster flame, plume and backfire look
+/// \todo ISSUE 26-09-28-05 Jet flames pass through the suit own limbs and weapons
+/// \todo ISSUE 26-10-01-01 Close plate contract and test gaps
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
                   unbound::PlayerState const& state, unbound::PlayerDebugInfo const& debug,
                   unbound::TickPoint now, unbound::WeaponAim const& aim, SDL_FColor body_color,
@@ -427,6 +430,8 @@ void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
 ///   darkened body colour (each fallback segment a cylinder from its start to its end, each
 ///   fallback ball a sphere, each fallback box an oriented box); no hold cue.
 /// \pre `aim.frame` is a unit vector; for `k_mesh`, `meshes.arm` filled for the suit.
+/// \todo ISSUE 26-09-07-07 Fix arm joint, cap and hand sphere art
+/// \todo ISSUE 26-09-30-11 Steep-aim and heavy first-person art oddities
 void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerState const& state,
             unbound::WeaponAim const& aim, unbound::TickPoint now,
             std::span<unbound::FlagState const> flags, SDL_FColor body_color,
@@ -531,6 +536,7 @@ void addHeldThrowable(unbound::render3d::EntityRenderer& entity_renderer,
 ///   darkened body colour); every other carrier arm (the small and medium pairs) exactly as above.
 /// \pre `aim.frame` is a unit vector; as `carrierArmPoses`; for `k_mesh`, `meshes.arm` filled
 ///   for the suit.
+/// \todo ISSUE 26-09-30-01 Fix gripper, hand and held-item art
 void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                     unbound::TickPoint now, SDL_FColor body_color,
@@ -579,6 +585,7 @@ void addTrajectoryTube(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `addGhostShell(origin_mm, range_mm, shell_color)` (cull-none, translucent, so it shows from
 ///   inside), and the orb when set: `addSphere(center_mm, radius_mm, color)` when `orb.opaque`,
 ///   else `addTranslucentSphere` with the same arguments.
+/// \todo ISSUE 26-09-28-04 Aim aids art: faint reach tint, grey orb, 1 px beam, body blocks beam
 void addGrappleAim(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::GrappleAimOverlay const& aim);
 
@@ -608,6 +615,8 @@ void addGrappleAim(unbound::render3d::EntityRenderer& entity_renderer,
 ///   at one of its ends, so no point of the beam is drawn thinner than the target. With the
 ///   renderer's glow percent at 0 the glow is ignored and the beam draws without glow, as before.
 /// \pre `viewport_px_per_radian > 0`.
+/// \todo ISSUE 26-09-28-00 Fix trajectory preview beam visibility, seams and test gaps
+/// \todo ISSUE 26-09-30-00 Fix wrist laser and turret beam glow, lag and nits
 void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::MarkerBeam const& beam, unbound::render3d::Vec3 const& camera_pos_mm,
                    double viewport_px_per_radian);
@@ -656,6 +665,7 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `body_motion` off), passed to every pose call. `mesh_armor`: whether `k_mesh` draws the armour
 ///   layer (`FrameScene::mesh_armor`); read by `k_mesh` only.
 /// \pre as `posedBodyPartPoses` (`aim.frame` unit).
+/// \todo ISSUE 26-09-28-06 Give visor and undersuit colours their own roles
 void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
                  unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                  unbound::TickPoint now, SuitModel model, SuitMeshTable const& meshes,

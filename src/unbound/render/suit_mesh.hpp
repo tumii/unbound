@@ -49,6 +49,7 @@ inline constexpr double k_run_chevron_point_share = 1.0 / 4.0;
 /// \brief A limb segment's radius at its far joint as a share of its radius at its near joint.
 inline constexpr double k_limb_taper = 4.0 / 5.0;
 /// \brief The most vertices one body part's mesh may have.
+/// \todo ISSUE 26-10-06-00 Chest base and pack exceed the undersuit triangle budget
 inline constexpr std::size_t k_suit_mesh_vertex_max = 32000;
 /// \brief A joint sphere's drawn radius as a share of its primitive radius.
 inline constexpr float k_joint_draw_share = 3.0f / 5.0f;
@@ -73,6 +74,7 @@ struct FacetedFace {
 ///   n - 2` of its own vertices, each counter-clockwise seen from outside. When the faces enclose
 ///   a solid the mesh is closed in the sense that every geometric edge has two faces (vertices
 ///   are not shared between faces), and its enclosed volume is positive.
+/// \todo ISSUE 26-09-28-07 Close mesh-mode test gaps and code nits
 [[nodiscard]] EntityMeshData buildFacetedSolid(std::span<FacetedFace const> faces);
 
 /// \brief One chevron on the front (`+z`) of a virtual box centred on the origin with half
@@ -119,6 +121,7 @@ struct ChevronShape {
 ///   The left wing is the right mirrored in `x` (winding kept outward). `vertices = 72 K`,
 ///   `triangles = 24 K`, `lip_tone` vertices `12 K`. Every vertex lies in `|x| <= span * half.x`,
 ///   `|y| <= half.y`, `z <= half.z (1 + max_k g_k) + lift + thickness`.
+/// \todo ISSUE 26-10-03-00 Fix heavy plate artifacts, glow lips and dorsal ridge
 [[nodiscard]] EntityMeshData buildChevron(ChevronShape const& chevron);
 
 /// \brief A small chevron laid on a surface: its leading point `tip` (mm), pointing along the unit

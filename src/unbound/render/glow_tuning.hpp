@@ -15,6 +15,7 @@ enum class GlowLevel : std::uint8_t { k_none, k_faint, k_bright, k_flash };
 inline constexpr float k_bloom_threshold = 1.0f;
 /// Emissive peak of `GlowLevel::k_faint`: a quarter unit over the threshold, a small halo
 /// ("slightly glowing").
+/// \todo ISSUE 26-09-29-02 Fix add-glow look issues at high glow levels
 inline constexpr float k_glow_peak_faint = 1.25f;
 /// Emissive peak of `GlowLevel::k_bright`: one full unit over the threshold ("brightly when
 /// active").
@@ -38,6 +39,7 @@ inline constexpr int k_glow_percent_max = 200;
 /// inactive"): well below `k_bloom_threshold`, so an idle dish (its colour dimmed by
 /// `k_thruster_dish_idle_scale`, render/entity_visual_tuning.hpp) is a faint self-lit tint with no
 /// halo, clearly below a firing dish (`k_glow_thruster_outlet_firing`).
+/// \todo ISSUE 26-10-05-07 Thruster orbs, layout search and arm-ready nits
 inline constexpr float k_glow_peak_thruster_dish_idle = 0.3f;
 /// A thruster outlet while its thruster fires ("brightly when active").
 inline constexpr GlowLevel k_glow_thruster_outlet_firing = GlowLevel::k_bright;

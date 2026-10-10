@@ -94,6 +94,7 @@ void followCamera(Camera* camera, double target_slice_coord, double target_world
                   GameMap const& map, Slice const& slice, int window_width, int window_height);
 
 /// \brief Draws the map's terrain curtain along `slice` as seen by `camera`.
+/// \todo ISSUE 26-07-31-01 2D backend: layer volume and StructureStyle in slices/overview
 void drawGround(SDL_Renderer* renderer, Camera const& camera, GameMap const& map,
                 Slice const& slice, int window_width, int window_height);
 
@@ -185,6 +186,7 @@ void drawCourseMarkerSlices(SDL_Renderer* renderer, Camera const& camera,
 ///   function in this file shares).
 /// \pre `aim.frame` is a unit vector.
 ///   `now` is the published world tick the swap animation reads.
+/// \todo ISSUE 26-09-21-04 Render-2D and HUD comment/parameter nits
 void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
              PlayerState const& state, WeaponAim const& aim, TickPoint now,
              std::span<FlagState const> flags, SDL_FColor const& body_color,
@@ -338,6 +340,7 @@ inline constexpr float k_birds_eye_live_pick_arm_px = 8.0f;
 ///   camera still frames the map's own extent, not the (possibly inset) play area. Terrain,
 ///   border, play bounds, zones, structures, symbols and the live pick all go through ONE
 ///   `render::OverviewView` (birdsEyeOverviewView), so every element agrees pixel for pixel.
+/// \todo ISSUE 26-07-31-01 2D backend: layer volume and StructureStyle in slices/overview
 void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
                       OverviewTerrain const& terrain, GameMap const& map, Vec3d const* spawn_point,
                       std::vector<render3d::SpawnZoneFill> const* zones = nullptr,

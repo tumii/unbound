@@ -228,6 +228,7 @@ inline constexpr std::array<std::int64_t, 5> k_transport_jump_ns = {
 ///   `layout.elements`. nullopt when nothing hits. Pure; reads only `spectator_rows` and `playback`
 ///   of `hud_state`.
 /// \pre w > 0 && h > 0.
+/// \todo ISSUE 26-09-30-06 Spectator HUD lists, config menu errors and hit-test size
 [[nodiscard]] std::optional<SpectatorHudAction> spectatorHudHit(HudLayout const& layout,
                                                                 HudState const& hud_state, int w,
                                                                 int h, float x, float y);

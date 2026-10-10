@@ -77,6 +77,7 @@
 // arrive as plain floats from the caller (main.cpp converts from the suit
 // table at its call site).
 
+/// \todo ISSUE 26-09-03-09 Rename unbound::render3d namespace to unbound::render
 namespace unbound::render3d {
 
 class EntityRenderer {
@@ -91,6 +92,7 @@ class EntityRenderer {
 
     /// \brief One canonical capsule mesh per suit type. Indexed by the caller's suit -> slot
     ///   mapping (main.cpp constructs the array in suit::SuitType order).
+    /// \todo ISSUE 26-09-26-05 Hand-written suit lists should read suit::k_suits
     static constexpr int k_suit_mesh_count = 3;
 
     /// \brief Uploads the shared meshes to GPU buffers and creates the four graphics pipelines
@@ -226,6 +228,7 @@ class EntityRenderer {
     ///   `dot(right, cross(up, forward)) < 0`) and corrected by negating `right` for both matrices
     ///   -- geometrically a no-op, restores the winding. Lit like the capsules; opaque. Any half
     ///   extent `<= 0` is ignored.
+    /// \todo ISSUE 26-09-07-03 Fix held/placed marker and protector deployable look
     void addOrientedBox(Vec3 const& center_mm, Vec3 const& half_extents_mm, Vec3 const& forward,
                         Vec3 const& right, Vec3 const& up, SDL_FColor const& color,
                         float glow = 0.0f);
@@ -266,6 +269,7 @@ class EntityRenderer {
 
     /// \brief Submits a TRANSLUCENT cone (thruster flames): same placement as `addOrientedCone`,
     ///   drawn in the alpha-blended, depth-sorted translucent pass instead of the opaque one.
+    /// \todo ISSUE 26-09-07-01 Fix tracer readability (thickness, contrast, defects)
     void addTranslucentOrientedCone(Vec3 const& apex_mm, Vec3 const& base_center_mm,
                                     double base_radius_mm, SDL_FColor const& color,
                                     float glow = 0.0f);
@@ -324,6 +328,7 @@ class EntityRenderer {
     ///   trajectory preview's tube). Same placement/validity rules and translucent pass.
     /// \detail Draws the side-quad index range of the shared unit cylinder mesh (buildCylinder
     ///   emits the sides first), so no extra mesh is uploaded.
+    /// \todo ISSUE 26-09-03-00 Add a headless test seam for EntityRenderer primitives
     void addTranslucentOrientedTube(Vec3 const& center_mm, Vec3 const& axis, double radius_mm,
                                     double half_length_mm, SDL_FColor const& color,
                                     float glow = 0.0f);
@@ -432,6 +437,7 @@ class EntityRenderer {
     SDL_GPUGraphicsPipeline* m_opaque_pipeline = nullptr;
     SDL_GPUGraphicsPipeline* m_translucent_pipeline = nullptr;
     SDL_GPUGraphicsPipeline* m_ghost_shell_pipeline = nullptr;  // translucent, cull NONE
+    /// \todo ISSUE 26-09-20-04 Fix overcharge ring, shell and colour role
     SDL_GPUGraphicsPipeline* m_outline_pipeline = nullptr;      // translucent, cull FRONT
     SDL_GPUBuffer* m_vertex_buffer = nullptr;
     SDL_GPUBuffer* m_index_buffer = nullptr;

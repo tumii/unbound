@@ -52,6 +52,7 @@ struct SkiDishPose {
 ///     feet (1e-9 mm) and the lens hangs below them along `-up`.
 ///   - There is no terrain lift: on concave terrain the lens may cut the surface.
 ///   Pure.
+/// \todo ISSUE 26-10-03-01 Fix ski dish and lens art defects
 [[nodiscard]] std::optional<SkiDishPose> skiDishPose(PlayerState const& state, GameMap const& map);
 
 /// \brief The blendable part of a dish: its long axis (unit, in the dish plane) and radii.
@@ -165,6 +166,7 @@ struct SkiDiscLean {
 ///   `sampleGround(point).height + k_ski_disc_surface_gap_mm - point.z` over the 17 samples,
 ///   floored at 0. Between samples the terrain may still touch the lens. Structures are not
 ///   consulted. Pure.
+/// \todo ISSUE 26-07-19-03 Fix ski dish geometry and terrain lift
 [[nodiscard]] double skiDiscRequiredLiftMm(SkiDishPose const& pose, GameMap const& map);
 
 /// \brief The lens the ground calls for: `pose` lifted over a dip by up to `max_lift_mm`, then

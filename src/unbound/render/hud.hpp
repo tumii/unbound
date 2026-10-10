@@ -154,6 +154,7 @@ void drawHudLayout(HudState const& hud_state, int window_width, int window_heigh
 ///   ego's own facing, and with neither the OverviewAgent's velocity-derived heading (a followed
 ///   remote, which has no view yaw on the wire) -- the map-select screen has no override and always
 ///   uses the velocity-derived heading.
+/// \todo ISSUE 26-09-13-04 Fix minimap glyph, symbol and shot rendering
 void drawOverviewAgentSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px, float scale,
                              suit::SuitType suit, std::uint8_t team_id, bool is_viewer,
                              float heading_dx, float heading_dy);

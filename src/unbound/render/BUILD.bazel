@@ -628,7 +628,7 @@ cc_test(
     ],
 )
 
-# Lives here rather than in net/ (ISSUES.md "Weapon-models-2 leftovers" (d)): net/ tests should not
+# Lives here rather than in net/: net/ tests should not
 # depend on render/, and a net/ test's server/client/link plumbing would have pulled physics:sim
 # into a render/ test -- something no render/ target may reach even test-only
 # (scripts/check_structural_deps.sh's assertion 5). Depends only on physics:types (weaponBoxPoses'

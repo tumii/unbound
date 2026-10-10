@@ -42,6 +42,7 @@ constexpr Color k_hurt_ring_color{static_cast<U8>((k_hitmarker_color >> IM_COL32
 // -- both are pure rendering-quality knobs, no pure function depends on either, chosen generous
 // enough that the mesh's own linear interpolation between samples reads as a smooth gradient
 // rather than countable steps.
+/// \todo ISSUE 26-09-20-09 Hurt ring and overcharge ring legibility, colour roles, cleanup
 constexpr int k_hurt_ring_radial_rows = 16;
 constexpr int k_hurt_ring_angular_segments = 96;
 

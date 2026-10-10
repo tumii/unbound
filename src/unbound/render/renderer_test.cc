@@ -325,8 +325,8 @@ TEST(SpawnZoneColorTest, WhichZonesAreYoursFollowsTheServersOwnRule) {
 }
 
 TEST(MakeBirdsEyeCameraTest, OriginIsShiftedLeftByHalfTheReservedDialogStrip) {
-    // The funnel's fixed dialog column (main.cpp) reserves a right-hand strip
-    // (ISSUES.md, ship-gating playtest 2026-08-09): the map overview must
+    // The funnel's fixed dialog column (main.cpp) reserves a right-hand strip:
+    // the map overview must
     // re-center in what's left, not the full window, so the column never
     // overlaps it.
     GameMap const map = makeSquareTestMap();

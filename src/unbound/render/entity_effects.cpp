@@ -82,6 +82,7 @@ unbound::Vec3<double> rotateAboutUnitAxis(unbound::Vec3<double> const& v,
 /// \brief The wrist laser box `wristLaserBox(state, aim, now, motion)` as one oriented box in
 ///   `color`.
 /// \pre as `humanArmPoses` (`aim.frame` unit).
+/// \todo ISSUE 26-09-30-09 Wrist laser box mount, clearance and nits
 void addWristLaserBox(unbound::render3d::EntityRenderer& entity_renderer,
                       unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                       unbound::TickPoint now, SDL_FColor color, unbound::BodyMotion const& motion) {
@@ -140,6 +141,7 @@ void addWeaponPart(unbound::render3d::EntityRenderer& entity_renderer,
 }
 
 /// \brief A posed gripper: the hub sphere and each digit box via `addOrientedBox`, all in `color`.
+/// \todo ISSUE 26-09-30-01 Fix gripper, hand and held-item art
 void addGripper(unbound::render3d::EntityRenderer& entity_renderer,
                 unbound::GripperPose const& gripper, SDL_FColor color) {
     entity_renderer.addSphere(toRenderVec3(gripper.hub_center),
@@ -467,6 +469,7 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
         auto const slot = static_cast<unbound::InventorySlot>(i);
         double const spin_rad =
             unbound::chaingunSpinAngle(state, slot, now) + unbound::crossbowSpinAngle(state, slot);
+        // ISSUE 26-09-28-10 Weapon switch blend and hand-over clearance
         double const fold = 1.0 - unbound::weaponOpenFraction(state, now, slot);
         unbound::WeaponPartPoses const parts = unbound::weaponPartPoses(
             *poses[i], weapon, spin_rad, fold, unbound::shotgunBreakRad(state, slot, now),

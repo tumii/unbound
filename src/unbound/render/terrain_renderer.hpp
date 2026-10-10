@@ -19,8 +19,7 @@
 // Render-layer code is untyped -- no mp-units cross into render3d
 // (GUIDELINES.md); this speaks only SDL and plain numbers.
 //
-// Layer depth bias (see ISSUES.md, "Near-coplanar fringe at a layer meeting
-// line"): terrain_mesh's coincidence culling only drops a quad whose FOUR
+// Layer depth bias: terrain_mesh's coincidence culling only drops a quad whose FOUR
 // corners all match the layer below (see terrain_mesh.hpp's
 // k_coincident_height_m). A quad with 1-3 coincident corners is genuinely
 // different geometry rising off the floor, so it is drawn -- but on a
@@ -107,6 +106,7 @@ class TerrainRenderer {
     ///   millimetres, used for distance fog. Pushes the vertex + fragment uniforms on `cmd`, binds
     ///   the pipeline/buffers, and issues one indexed draw per chunk. `overview` selects the
     ///   shadeless grayscale-by-height, fog-free look for the map-select camera.
+    /// \todo ISSUE 26-07-19-01 Terrain renderer culling, vertex waste, far edge and AA
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
                 float camera_x_mm, float camera_y_mm, float camera_z_mm, bool overview = false);
 

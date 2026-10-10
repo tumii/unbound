@@ -22,6 +22,7 @@ struct DiscPose {
 ///   (up . v_hat))`; `radius_mm = discDrawRadius(p.weapon)`, `half_thickness_mm =
 ///   k_disc_half_thickness_fraction * radius_mm`. Pure; defined for every `p` (kind is not
 ///   checked -- the caller only asks for `isDiscLikeProjectile` kinds: `k_disc`).
+/// \todo ISSUE 26-09-07-08 Fix disc bead streak and trail art
 [[nodiscard]] DiscPose discPose(unbound::ProjectileState const& p);
 
 /// The halo plate's radius, in drawn disc radii. Engineering.

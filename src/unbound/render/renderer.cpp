@@ -1250,6 +1250,8 @@ void drawWeaponPartRect(SDL_Renderer* renderer, Camera const& camera, Slice cons
 // `k_shock_lance` (which only a melee slot can ever hold), where it reads cyan instead of the
 // fallback red `weaponColor` would otherwise give a row whose own `kind` is the neutral placeholder
 // `k_ball`.
+// ISSUE 26-09-29-03 Fix weapon model shapes and code nits
+// ISSUE 26-09-30-02 Heavy suit art: 50 m silhouette and first-person coverage
 void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                      PlayerState const& state, WeaponAim const& aim, TickPoint now,
                      BodyMotion const& motion) {
@@ -1411,6 +1413,7 @@ void drawArmWeaponBox(SDL_Renderer* renderer, Camera const& camera, Slice const&
 // in k_grapple_line_color with the rope's own alpha applied -- the same geometry the 3D backend's
 // addGrappleLine draws (as cylinders instead of lines); a rope's anchor leg follows a hooked
 // agent/flag every tick, so it stays attached to it, not a fixed cast point.
+// ISSUE 26-09-16-04 Grapple grip reach and cord anchor
 void drawGrappleLine(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                      PlayerState const& state, WeaponAim const& aim) {
     Vec3<Length> const muzzle = grappleMuzzlePoint(state, aim.frame);
@@ -1478,6 +1481,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
                     height_mm + 2.0 * border_mm, border_color);
     }
 
+    // ISSUE 26-09-20-07 Make overcharge HUD cues consistent (arm row, 2D border)
     // Cyan overcharge border (k_overcharge_color derives from k_shock_hue, no yellow remains): a
     // separate outline pass, drawn regardless of the shield border above -- the shield border is
     // gated purely on shieldFlashAlpha, unrelated to overchargeBlinkOn's own
@@ -1734,7 +1738,7 @@ BirdsEyeCamera makeBirdsEyeCamera(GameMap const& map, int window_width, int wind
     // The funnel's fixed dialog column (main.cpp's Loadout panel + join
     // prompt, view_tuning.hpp) reserves a right-hand strip: fit and center the
     // map in what's left instead of the full window, so the column never
-    // overlaps it (ISSUES.md, ship-gating playtest 2026-08-09). The 3D
+    // overlaps it. The 3D
     // counterpart is render/view_cameras.cpp's makeMapSelectCamera.
     double const reserved_px = static_cast<double>(render::k_funnel_dialog_reserved_width_px);
     double const usable_width = window_width - reserved_px - 2.0 * margin_px;

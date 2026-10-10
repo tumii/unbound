@@ -14,6 +14,7 @@ namespace unbound::render {
 namespace {
 
 // k_overcharge_color's own doc: exactly k_shock_hue, never a second literal.
+// ISSUE 26-09-20-14 Define overcharge same-tick rule and fix visual test tautology
 TEST(OverchargeColorTest, IsTheSharedShockHue) { EXPECT_EQ(k_overcharge_color, k_shock_hue); }
 
 TEST(OverchargeVisualTest, NotOverchargedIsAlwaysFalseRegardlessOfTimestamp) {

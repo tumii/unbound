@@ -46,6 +46,7 @@ struct Keycap {
 ///   in `label`/`key_name` (see `Keycap`'s own doc) -- a long bound key name is never drawn
 ///   running into a neighbouring cap.
 /// \pre `cap_px > 0`; `group_gap_px >= 0`; `draw_list` non-null.
+/// \todo ISSUE 26-09-15-05 ATT keycap renders empty when bind_attach is unbound
 void drawKeycaps(ImDrawList* draw_list, ImVec2 origin, float cap_px, float gap_px,
                  float group_gap_px, std::span<Keycap const> caps, bool show_key_names,
                  ImU32 lit_color);

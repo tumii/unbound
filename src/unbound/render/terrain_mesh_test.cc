@@ -170,7 +170,7 @@ TEST(TerrainMeshTest, NormalsPassThroughUnchanged) {
     }
 }
 
-// --- Diagonal choice (docs/ISSUES.md "Tribes 2 terrain is faceted") ---------
+// --- Diagonal choice ---------------------------------------------------------
 
 // A saddle cell's two triangles must share the SAME diagonal
 // terrainSquareSplit45 picks for those four corner heights -- checked for
@@ -870,7 +870,7 @@ TEST(TerrainMeshTest, NoHeightCrackAlongClippedLayerGridEdges) {
             }
         }
     }
-    // NOT asserted > 0: straddling detection is corner-based (ISSUES.md), so
+    // NOT asserted > 0: straddling detection is corner-based (ISSUE 26-08-03-00), so
     // a shaft small enough to graze an edge without ever containing a
     // lattice corner is currently invisible to the clip entirely (a
     // different, wider gap than this test targets) -- this fixture is

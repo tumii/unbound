@@ -59,6 +59,7 @@ namespace unbound {
 ///   (`unbound/common/weapon/projectile_palette.hpp`), for the call sites that know only the body
 ///   (the overview symbols): white for a body without a color of its own. Everything that knows the
 ///   firing weapon draws with `colorForProjectile`.
+/// \todo ISSUE 26-09-07-02 Fix railgun colour and model readability
 inline constexpr SDL_FColor colorForProjectileKind(weapon::ProjectileType kind) {
     return opaqueSdlColor(projectileHue(kind));
 }
@@ -69,6 +70,7 @@ inline constexpr SDL_FColor colorForProjectileKind(weapon::ProjectileType kind) 
 ///   color for a body without one (a grenade reads red/orange/cyan by payload).
 /// \detail A round whose behavior hovers (a mine) draws its two-disc figure in its payload's
 ///   colour (`mineCoreColor`), the same as the settled hover mine deployable it becomes.
+/// \todo ISSUE 26-09-16-01 Fix shuriken round, launcher and trail look
 inline constexpr SDL_FColor colorForProjectile(weapon::WeaponType fired_by) {
     return opaqueSdlColor(weaponHue(fired_by));
 }
@@ -109,6 +111,7 @@ inline constexpr std::int64_t k_beam_fade_ns = 200'000'000;    // 200ms fade to 
 ///   `isBeamTrailProjectile`) is `k_beam_hold_ns + k_beam_fade_ns` -- its own hold-then-fade
 ///   window, not a linear one -- so `k_trail_history_retention_ns` (which must cover every kind's
 ///   window) stays correct off this same return value.
+/// \todo ISSUE 26-07-18-00 Rework projectile trails and fix trail start artifacts
 inline constexpr std::int64_t trailWindowNsForProjectile(weapon::ProjectileType kind) {
     switch (kind) {
         case weapon::ProjectileType::k_bullet_light:
@@ -343,6 +346,7 @@ inline constexpr float k_team_tint_strength = 0.6f;
 /// \detail The palette itself is `world/team_palette.hpp`'s `teamHue`, SDL-free so the dedicated
 ///   server and the browser panel can name the same hues -- this is just that converted to
 ///   `SDL_FColor`, never a second table.
+/// \todo ISSUE 26-08-04-00 Make team/deployable/marker colours viewer-aware and configurable
 inline constexpr std::optional<SDL_FColor> teamColor(std::uint8_t team_id) {
     std::optional<TeamHue> const hue = teamHue(team_id);
     if (!hue) return std::nullopt;
@@ -444,6 +448,7 @@ inline constexpr double k_deployable_shield_shell_inflate_mm = 150.0;
 
 /// \brief A deployable's body colour by hitpoint fraction: linear from k_deployable_full_color
 ///   (fraction 1) to k_deployable_empty_color (fraction 0); `fraction` clamped to [0, 1]. Pure.
+/// \todo ISSUE 26-08-04-00 Make team/deployable/marker colours viewer-aware and configurable
 [[nodiscard]] constexpr SDL_FColor deployableColor(double hitpoint_fraction) {
     double const clamped =
         hitpoint_fraction < 0.0 ? 0.0 : (hitpoint_fraction > 1.0 ? 1.0 : hitpoint_fraction);
@@ -647,6 +652,7 @@ inline constexpr SDL_FColor k_join_prompt_hint_color{0.78f, 0.82f, 0.88f, 1.0f};
 
 /// \brief One resolved banner. `text` is the fixed label; `shows_round` asks the draw site to
 ///   append the round number, which only a round-start banner names.
+/// \todo ISSUE 26-08-04-03 Duel banner is one line of text with no animation or sound
 struct MatchBanner {
     MatchBannerKind kind = MatchBannerKind::k_none;
     SDL_FColor color = k_banner_neutral_color;

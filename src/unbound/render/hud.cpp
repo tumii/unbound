@@ -56,6 +56,7 @@ namespace {
 
 /// \brief `color`'s r, g, b bytes as an ImU32 at `alpha` in [0, 1] (rounded to the nearest byte);
 ///   `color.a` is ignored. The palette's own bytes, never a float round trip.
+/// \todo ISSUE 26-09-30-19 Palette/Hue cleanup and colour doc nits
 ImU32 colorU32FromPalette(Color const& color, float alpha) {
     return IM_COL32(color.r, color.g, color.b, static_cast<int>(alpha * 255.0f + 0.5f));
 }
@@ -108,6 +109,7 @@ void drawPipRow(ImDrawList* draw_list, ImVec2 bar_origin, ImVec2 bar_end,
 
 // Plain-color convenience overload: an ordinary weapon row shares one colour across its whole pip
 // row, with no per-pip override and no after-pip decoration.
+// ISSUE 26-09-04-00 Fix arm-row and weapon pip-row HUD gaps and nits
 void drawPipRow(ImDrawList* draw_list, ImVec2 bar_origin, ImVec2 bar_end,
                 std::span<float const> fills, ImU32 color, bool draw_box) {
     drawPipRow(
@@ -119,6 +121,7 @@ void drawPipRow(ImDrawList* draw_list, ImVec2 bar_origin, ImVec2 bar_end,
 // row's own charge/cooldown overlay had three copies of this exact rectangle (railgun pouch
 // cooldown, grapple cooldown, grenade/protector charge); an ordinary weapon row's magazine-reload
 // overlay (weaponRowReloadOverlay) draws through this same helper rather than a fourth copy.
+// ISSUE 26-09-21-04 Render-2D and HUD comment/parameter nits
 void drawProgressOverlay(ImDrawList* draw_list, ImVec2 bar_origin, ImVec2 bar_end, float fraction) {
     draw_list->AddRectFilled(
         bar_origin, ImVec2(bar_origin.x + (bar_end.x - bar_origin.x) * fraction, bar_end.y),
@@ -129,6 +132,7 @@ void drawProgressOverlay(ImDrawList* draw_list, ImVec2 bar_origin, ImVec2 bar_en
 ///   bar_end.x] x [bar_origin.y, bar_end.y]` in `render::k_not_ready_overlay_color`, so the grey
 ///   clears from the left as `readiness` rises.
 /// \pre `readiness` in [0, 1] (`weaponRowReadiness`, `armRowReadiness`).
+/// \todo ISSUE 26-10-03-03 Weapon-readiness and arm-ready art taste
 void drawNotReadyOverlay(ImDrawList* draw_list, ImVec2 bar_origin, ImVec2 bar_end,
                          float readiness) {
     draw_list->AddRectFilled(
@@ -492,6 +496,7 @@ void drawRingMesh(ImDrawList* draw_list, ImVec2 center, Color const& rgb, InnerF
 ///   `yawFromQuantum(snap.vitals.last_damage_yaw)` and `*view_yaw_rad`; without a view yaw (the 2D
 ///   slice view) the weight is 1 and the outer radius `border + width` uniformly. It draws nothing
 ///   while `hurtRingAlpha` is 0.
+/// \todo ISSUE 26-09-20-09 Hurt ring and overcharge ring legibility, colour roles, cleanup
 void drawHurtRing(ImDrawList* draw_list, PlayerState const& snap, TickPoint now, ImVec2 center,
                   float viewport_h, std::optional<double> view_yaw_rad) {
     render::RingLayout const layout = render::ringLayout(viewport_h);
@@ -525,6 +530,7 @@ void drawHurtRing(ImDrawList* draw_list, PlayerState const& snap, TickPoint now,
         });
 }
 
+// ISSUE 26-09-26-00 User-authored narrow bar: name and value overlap
 void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
                     render::HudElement const& e) {
     if (!hud_state.has_player_state) return;
@@ -799,6 +805,8 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // crossed-out (already-placed) mine pip uses instead -- the blinking cyan `drawOverchargePulse`
     // overlay then reads as a clear, high-contrast accent against a deliberately desaturated row,
     // rather than competing with an already-saturated item colour for the same hue.
+    // ISSUE 26-09-04-00 Fix arm-row and weapon pip-row HUD gaps and nits
+    // ISSUE 26-09-20-07 Make overcharge HUD cues consistent (arm row, 2D border)
     auto const draw_arm_row = [&](std::size_t row_index) {
         std::size_t const arm_index = static_cast<std::size_t>(InventorySlot::k_arm);
         weapon::WeaponType const arm_weapon = snap.loadout.weapons[arm_index];
@@ -934,6 +942,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                               ? imColorForMeleeBlade(weapon_type)
                               : imColorForWeapon(weapon_type);
         if (slot == static_cast<std::uint8_t>(InventorySlot::k_melee)) {
+            // ISSUE 26-09-03-01 Melee HUD row: look, cooldown and energy-cost cue
             weapon::Melee const& melee_spec = meleeOf(weapon_type);
             if (melee_spec.energy_cost > 0 && snap.vitals.energy < melee_spec.energy_cost) {
                 bar_color = k_item_unavailable_color;
@@ -1005,6 +1014,7 @@ void drawTextElement(render::HudRect const& rect, render::HudElement const& e) {
     addTextAt(draw_list, ImVec2(rect.x, rect.y), colorU32(e.color), e.text.c_str(), e.font_px);
 }
 
+// ISSUE 26-09-12-00 Fix crosshair contrast, rasterisation, placement and gate test
 void drawLineElement(render::HudRect const& rect, render::HudElement const& e) {
     ImGui::GetForegroundDrawList()->AddLine(ImVec2(rect.x + e.from_x, rect.y + e.from_y),
                                             ImVec2(rect.x + e.to_x, rect.y + e.to_y),
@@ -1070,6 +1080,7 @@ void drawCrosshairElement(HudState const& hud_state, render::HudRect const& rect
     }
 }
 
+// ISSUE 26-09-12-01 Resolve first-person viewmodel overlaps with HUD widgets
 void drawKeymapElement(render::HudRect const& rect, render::HudElement const& e,
                        HudKeyLevels const& levels, HudKeyLabels const& labels, bool slice_view) {
     render::HudKeySet const resolved_set = render::resolveKeySet(e.keyset, slice_view);
@@ -1296,6 +1307,7 @@ void drawMinimapAgent(ImDrawList* draw_list, render::OverviewView const& view,
                             agent.team_id, agent.is_viewer, heading_dx, heading_dy);
 }
 
+// ISSUE 26-09-05-02 Fix minimap terrain, aspect, structure contrast and heading
 void drawMinimapElement(HudState const& hud_state, render::HudRect const& rect,
                         render::HudElement const& e) {
     if (!hud_state.world_hud || hud_state.overview == nullptr) return;
@@ -1454,6 +1466,7 @@ float drawTextSegments(ImDrawList* draw_list, std::vector<HudTextSegment> const&
 /// \brief Row 2 of a score-box flag column while that flag is carried: "has the " (untinted,
 ///   drawn in the row's grey) then the word "flag" in team `flag_team`'s colour (white when the
 ///   team has none) -- the HUD-side twin of ui::flagWordSegment, never a colour word.
+/// \todo ISSUE 26-09-15-04 Unify flag vocabulary across score bar, banner and feed
 std::vector<HudTextSegment> scoreFlagCarriedSegments(std::uint8_t flag_team) {
     SDL_FColor const c = teamColor(flag_team).value_or(SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f});
     return {HudTextSegment{"has the "},
@@ -1462,6 +1475,7 @@ std::vector<HudTextSegment> scoreFlagCarriedSegments(std::uint8_t flag_team) {
                                                 static_cast<std::uint8_t>(c.b * 255.0f)}}};
 }
 
+// ISSUE 26-09-15-03 CTF flag highlight, score bar and carried-flag art
 void drawScoreElement(HudState const& hud_state, render::HudRect const& rect,
                       render::HudElement const& e) {
     MatchHudView const& match = *hud_state.match;
@@ -1655,6 +1669,8 @@ SDL_FColor toneColor(AnnouncementTone tone) {
     return k_banner_neutral_color;
 }
 
+// ISSUE 26-09-15-02 Fix event-feed and flag-word colour collisions
+// ISSUE 26-09-20-05 Fix HUD overlaps and contrast over bright ground
 void drawAnnounceElement(HudState const& hud_state, render::HudRect const& rect,
                          render::HudElement const& e) {
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
@@ -1687,6 +1703,8 @@ void drawAnnounceElement(HudState const& hud_state, render::HudRect const& rect,
 ///   `hud_state.event_log` is empty (a 520x240 translucent rectangle would darken whatever sits
 ///   behind it -- the 3D scene and any other HUD element in that corner -- with no text to justify
 ///   it).
+/// \todo ISSUE 26-09-15-02 Fix event-feed and flag-word colour collisions
+/// \todo ISSUE 26-09-20-05 Fix HUD overlaps and contrast over bright ground
 void drawEventLogElement(HudState const& hud_state, render::HudRect const& rect,
                          render::HudElement const& e) {
     if (hud_state.event_log.empty()) return;

@@ -25,6 +25,8 @@ struct MeleeTrailSlab {
 ///   (`swing`/`elapsed` from `meleeOf` of the melee slot's weapon). Slabs whose alpha would be
 ///   0 are omitted. Alphas are non-increasing from the newest slab (`i = N`) to the oldest
 ///   (`i = 1`).
+/// \todo ISSUE 26-09-20-00 Fix melee trail colour, shape and timing
+/// \todo ISSUE 26-09-20-11 Melee blade art and hand/latch issues
 [[nodiscard]] std::vector<MeleeTrailSlab> buildMeleeTrail(unbound::PlayerState const& state);
 
 }  // namespace unbound::render

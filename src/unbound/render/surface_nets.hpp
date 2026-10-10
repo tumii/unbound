@@ -34,6 +34,7 @@ struct SurfaceNetsGrid {
 ///   has exactly two triangles where the surface passes through each cell as one sheet (true at a
 ///   cell edge well below the solid's thinnest feature). Deterministic: the same `sdf` and grid
 ///   give the same vertices and indices.
+/// \todo ISSUE 26-10-05-00 Fix joint ball patches and pod bridging
 [[nodiscard]] EntityMeshData buildSurfaceNets(
     std::function<double(std::array<double, 3>)> const& sdf, SurfaceNetsGrid const& grid,
     MeshTone tone);

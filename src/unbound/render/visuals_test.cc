@@ -28,6 +28,7 @@ namespace {
 
 // A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
 // -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
+// ISSUE 26-09-13-06 Share duplicated test fixtures and helpers
 PlayerState freshAgent() {
     PlayerState state;
     state.vitals.energy = suit::describe(state.suit_type).energy;

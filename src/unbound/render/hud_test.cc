@@ -212,6 +212,7 @@ void expectSliceViewIrrelevant(HudState state, render::HudElement const& element
     EXPECT_EQ(hudElementSceneGateOk(state, element), off);
 }
 
+// ISSUE 26-09-12-00 Fix crosshair contrast, rasterisation, placement and gate test
 TEST(HudElementSceneGateOkTest, SliceViewDoesNotAffectPanelBarCrosshairOrScore) {
     MatchHudView match;
     match.show = true;

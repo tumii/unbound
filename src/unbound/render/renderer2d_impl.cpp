@@ -128,6 +128,7 @@ class Renderer2d final : public Renderer {
         m_last_projectile_trail_tick_ns = -1;
     }
 
+    // ISSUE 26-08-04-02 2D backend gaps: spectator camera and marker beams
     void drawFrame(FrameScene const& s, HudState const& hud) override {
         // Re-derived every frame from the whole-map fit and the current zoom/pan state, so both
         // drawSpawnMarkers and drawBirdsEyeView below (and the NEXT call to pickSpawnWorld) agree
@@ -225,6 +226,7 @@ class Renderer2d final : public Renderer {
             // PlayerControls::aim_target is built from -- so it tracks the mouse instead of
             // trailing the movement heading.
             if (s.ego_has_body) {
+                // ISSUE 26-07-20-00 Tilt capsule to half the attachment angle when wall-attached
                 drawPlayer(m_renderer, m_camera, s.slice, *m_map, snapshot, ego_aim,
                            tickFromNanos(s.pose_ns), s.flags, m_ski_dish_hold, player_color,
                            s.ego_name.c_str(), player_effect_color);
@@ -351,6 +353,7 @@ class Renderer2d final : public Renderer {
         trail.push_back(TrailEntry{now_ns - k_physics_tick_ns, prev, p.weapon});
     }
 
+    // ISSUE 26-08-04-04 Complete spawn-screen overview, markers and re-pick flow
     void drawSpawnMarkers(FrameScene const& s) {
         // Birds-eye is north-up: world (x, y) maps to screen through overviewToScreen (world +y
         // is screen UP), the same mapping drawBirdsEyeView uses for every other overlay.

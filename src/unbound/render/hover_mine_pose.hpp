@@ -36,6 +36,7 @@ inline constexpr std::int64_t k_hover_mine_yaw_period_ns = 1'200'000'000;
 ///   angles land in `[0, 2*pi)`; `hoverMinePose(t, id)` and `hoverMinePose(t + period, id)` return
 ///   the same angle for the disc whose own period that is (exactly, integer arithmetic under the
 ///   hood).
+/// \todo ISSUE 26-09-19-00 Fix hover mine readability and animation
 [[nodiscard]] HoverMinePose hoverMinePose(std::int64_t t_ns, std::uint64_t id);
 
 }  // namespace unbound::render

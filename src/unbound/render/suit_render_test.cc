@@ -8,8 +8,7 @@
 #include "src/unbound/render/visuals.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
-// Pure geometry derivation for the spawn ghost shell (ISSUES.md "Spawn sphere
-// must ENCLOSE the capsule, not sit next to it"): the radius/center must come
+// Pure geometry derivation for the spawn ghost shell: the radius/center must come
 // from the suit's own capsule table, never a hardcoded number. These tests
 // exercise that arithmetic directly -- no GPU device involved, same pattern
 // as render/terrain_renderer_test.cc's pure free-function tests.

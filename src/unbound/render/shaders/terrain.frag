@@ -37,6 +37,7 @@ const float k_blue_attenuation = 0.9;
 // the +x/+y/+z octant) so hillsides read as 3D. Ambient keeps shadowed slopes
 // legible; diffuse is deliberately gentle so the height palette still leads.
 const vec3 k_light_dir = vec3(0.4, 0.5, 0.75);  // normalized in main()
+// ISSUE 26-07-16-00 Improve scene lighting and shading contrast
 const float k_ambient = 0.65;
 const float k_diffuse = 0.35;
 

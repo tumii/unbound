@@ -22,6 +22,7 @@ namespace unbound::render3d {
 ///   is zero. The result is `min(color * (ambient + diffuse * lambert) + highlight, 1)` per
 ///   channel. With `k_flat_entity_lighting` it is `color * (0.65 + 0.35 * lambert)` for every
 ///   normal, view and tone and every `color` within [0, 1]. Pure.
+/// \todo ISSUE 26-07-16-00 Improve scene lighting and shading contrast
 [[nodiscard]] std::array<float, 3> entityLitColor(EntityLighting const& lighting,
                                                   std::array<float, 3> const& color, int tone,
                                                   std::array<float, 3> const& normal,

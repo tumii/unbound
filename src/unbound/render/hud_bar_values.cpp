@@ -199,6 +199,7 @@ std::string weaponRowName(PlayerState const& snap, std::uint8_t slot) {
     bool const large =
         carrierClass(snap.suit_type, snap.loadout.weapons, static_cast<InventorySlot>(slot)) ==
         weapon::WeaponCategoryType::k_large;
+    // ISSUE 26-09-30-04 "(dumb fire)" cue shows on any latched large-carrier weapon
     if (large && snap.look.large_laser_off) name += " (dumb fire)";
     return name;
 }

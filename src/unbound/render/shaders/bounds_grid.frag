@@ -23,12 +23,14 @@ const float k_pi = 3.14159265358979;
 // k_bounds_line_width_px (render/bounds_grid_tuning.hpp): AA line half-width, in screen px.
 const float k_line_width_px = 1.25;
 // k_bounds_glow_width_px (render/bounds_grid_tuning.hpp): the glow's AA half-width, in screen px.
+// ISSUE 26-09-07-04 Fix bounds grid and beam overlay draw/readability issues
 const float k_glow_width_px = 5.0;
 // k_bounds_glow_strength (render/bounds_grid_tuning.hpp): halo alpha relative to the line.
 const float k_glow_strength = 0.35;
 // k_bounds_overview_alpha (render/bounds_grid_tuning.hpp): unfaded strength on the map-select
 // camera.
 const float k_overview_alpha = 0.6;
+// ISSUE 26-09-03-11 GpuContext brief and shader constant prefix
 const float k_min_line_width_mm = 1e-3;  // clamps fwidth() to avoid /0 on a degenerate derivative
 // Density fade (identical to structure.frag's lineMask): at a grazing viewing angle fwidth(coord)
 // grows large, so without this the repeating 1m lines merge into a solid sheet instead of thinning

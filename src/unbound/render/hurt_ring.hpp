@@ -103,6 +103,7 @@ namespace detail {
 
 /// The overcharge ring's steady alpha at the border (before the radial shape): 10 % below
 /// `k_hurt_ring_peak_alpha`.
+/// \todo ISSUE 26-09-20-09 Hurt ring and overcharge ring legibility, colour roles, cleanup
 inline constexpr float k_overcharge_ring_alpha = 0.54f;
 
 /// The shared border between the two rings as a multiple of the hurt ring's middle radius

@@ -113,6 +113,7 @@ struct DebrisSuit {
 ///   both depend only on `suit.state.agent_id` and the piece's index (a fixed integer hash, no
 ///   random number generator), and differ between indices of one agent. Two calls with equal
 ///   arguments give identical pieces. Pure.
+/// \todo ISSUE 26-10-01-00 Fix death debris colour and resting art
 [[nodiscard]] std::vector<DebrisPiece> spawnDebris(DebrisSuit const& suit,
                                                    std::span<Explosion const> explosions,
                                                    std::int64_t pose_ns);

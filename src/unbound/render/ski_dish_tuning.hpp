@@ -16,6 +16,7 @@ inline constexpr double k_ski_dish_long_radius_scale = 3.0;
 inline constexpr double k_ski_dish_short_radius_scale = 1.0;
 /// The gap kept between the disc's bottom and the ridden surface, mm: the ski layer's +-10 mm
 /// hover band, so the lens spans the cushion without dipping into the surface. Engineering.
+/// \todo ISSUE 26-10-03-01 Fix ski dish and lens art defects
 inline constexpr double k_ski_disc_surface_gap_mm = 10.0;
 /// The thinnest the lens is drawn when the feet sink into the cushion (landing, a dip), mm: thin
 /// enough to stay above the terrain a few centimetres under the soles, thick enough to read from

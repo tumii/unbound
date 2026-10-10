@@ -250,6 +250,7 @@ void resolveArrowCoincidences(ImVec2 const& center, std::vector<WidgetArrow>* ar
 // (pre-nudge) length clears k_force_arrow_min_length_px, so a vector too
 // short to read as a visible arrow doesn't still stack a label onto
 // whatever else is nearby.
+// ISSUE 26-09-07-05 Hairline in the sky while jetting is a debug vector drawn without a head
 void drawDebugForceWidget3d(unbound::render3d::Camera3D const& camera, HudRect const& rect,
                             unbound::PlayerState const& state,
                             unbound::PlayerDebugInfo const& debug) {

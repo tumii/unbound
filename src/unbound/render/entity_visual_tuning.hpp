@@ -64,12 +64,14 @@ constexpr double k_thruster_min_thrust_mm_per_s2 = 1.0;
 
 // RGB scale of a dark orb's dish colour (the effect colour; alpha kept): with
 // `k_glow_peak_thruster_dish_idle` a faint tint.
+/// \todo ISSUE 26-10-05-07 Thruster orbs, layout search and arm-ready nits
 constexpr float k_thruster_dish_idle_scale = 0.35f;
 // Lerp-toward-white fraction for a firing orb's dish colour.
 constexpr float k_thruster_outlet_firing_whiten = 0.4f;
 
 // Flame cones: the apex distance from the outlet in mm (draft: "3m" cones); the base radius is
 // the pod's outlet radius (animation/thruster_firing.hpp `thrusterFlameRadiusMm`).
+/// \todo ISSUE 26-07-19-02 Smoke trail of glowing particles along jet path
 constexpr double k_thruster_flame_length_mm = 3000.0;
 constexpr float k_thruster_flame_alpha = 0.55f;
 
@@ -80,6 +82,7 @@ constexpr float k_thruster_dash_whiten = 0.6f;
 
 // Backfire sphere: max radius at zero clearance distance (draft: "3m radius on zero distance, 0
 // radius on 3m distance"), and the minimum radius still worth drawing.
+/// \todo ISSUE 26-09-05-00 Tune thruster flame, plume and backfire look
 constexpr double k_thruster_backfire_max_radius_mm = 3000.0;
 constexpr double k_thruster_backfire_min_radius_mm = 50.0;
 constexpr float k_thruster_backfire_alpha = 0.18f;

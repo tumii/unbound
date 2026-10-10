@@ -76,7 +76,7 @@ bool needsCap(Region const& region, bool top) {
 // side wall so the cap meets it without a seam. Valid for any convex
 // footprint (circle, wall/capsule) -- a concave polygon's fan could wind
 // wrong on its reflex corners, the same known gap as polygon clipping
-// end-to-end (see ISSUES.md).
+// end-to-end (ISSUE 26-08-03-00).
 void addCap(GameMap const& map, Region const& region, std::vector<BoundaryLoopVertex> const& loop,
             bool top, RegionWallMesh* mesh) {
     std::size_t const n = loop.size() - 1;  // unique vertices (loop is closed)

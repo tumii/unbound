@@ -21,6 +21,8 @@ struct BoltPose {
 ///   `|velocity| < 1 mm/s`; `radius_mm = 15`, `half_length_mm = 200`. Pure; defined for every `p`
 ///   (kind is not checked -- the caller only asks for `isBoltProjectile` kinds: `k_bolt` or
 ///   the ex-tip impaler's bolt).
+/// \todo ISSUE 26-09-16-00 Fix impaler bolt, trail, viewmodel and blast visuals
+/// \todo ISSUE 26-09-25-00 Fix visuals of attached bolts, grenades and blasts
 [[nodiscard]] BoltPose boltPose(unbound::ProjectileState const& p);
 
 /// \brief Whether `kind` is drawn with `boltPose`: `k_bolt` or the ex-tip impaler's bolt.

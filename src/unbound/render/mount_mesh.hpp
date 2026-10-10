@@ -20,6 +20,7 @@ namespace unbound::render3d {
 ///   the two caps' last rings (its own 48 vertices, normal the rim cone's outward normal) in
 ///   `k_emissive` (the glowing lip). Every vertex lies on the zone's surface (1e-3).
 /// \pre `mount` from `thrusterMounts`; `mount.pan_deg > 0`.
+/// \todo ISSUE 26-10-05-00 Fix joint ball patches and pod bridging
 [[nodiscard]] EntityMeshData buildPanMesh(ThrusterMount const& mount, FrameOffsetMm bone_joint);
 
 /// \brief A closed `k_primary` tube of `radius_mm` from body-frame point `from` to `to` (mm,
@@ -42,6 +43,7 @@ namespace unbound::render3d {
 ///   to their centres). So every vertex lies on the yoke solid of `yokeOutsideMm` (within 1e-3
 ///   mm, at or inside its surface).
 /// \pre `mount.kind == k_yoked`.
+/// \todo ISSUE 26-10-01-04 Fix thruster pod lighting and tone
 [[nodiscard]] EntityMeshData buildYokeMesh(ThrusterMount const& mount);
 
 /// \brief The cup under `socket` in the frame of the chest bone (rest joint `chest_joint`): a

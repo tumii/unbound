@@ -18,7 +18,7 @@
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/game/loadout.hpp"
 
-// Lives here rather than in net/ (ISSUES.md "Weapon-models-2 leftovers" (d)): net/ tests should not
+// Lives here rather than in net/: net/ tests should not
 // depend on render/, and reaching render:melee_trail from net/ also meant the test pulled in
 // server/client, which structurally depend on physics:sim -- something no render/ target may reach
 // even test-only (scripts/check_structural_deps.sh's assertion 5). The property under test needs

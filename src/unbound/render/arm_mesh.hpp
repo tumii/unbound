@@ -15,6 +15,7 @@
 namespace unbound::render3d {
 
 /// \brief Length (mm) along a segment of each glowing lip band (`buildArmSegmentMesh`).
+/// \todo ISSUE 26-09-29-01 Fix utility arm rig silhouette and mesh look
 inline constexpr double k_arm_lip_mm = 3.0;
 
 /// \brief How close (mm) two arm mesh keys (length, radius, half extent) must be to count as the

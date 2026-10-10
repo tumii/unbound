@@ -26,6 +26,7 @@ namespace unbound::render {
 ///   (subnormals included) returns a finite value; the product identity above holds for every
 ///   alpha whose quotient does not reach that cap. For fixed
 ///   `level != k_none` the result is non-increasing in `nominal_alpha` over (0, 1].
+/// \todo ISSUE 26-09-29-02 Fix add-glow look issues at high glow levels
 [[nodiscard]] float glowForAlpha(GlowLevel level, float nominal_alpha);
 
 /// \brief The bloom strength multiplier for a `glow_percent` setting: `percent / 100`, with

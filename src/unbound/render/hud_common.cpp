@@ -306,7 +306,7 @@ void drawMatchStrip(unbound::MatchHudView const& match, int window_width) {
     if (!match.front_label.empty()) ImGui::TextUnformatted(match.front_label.c_str());
     // Spectator strip: where you stand on the ladder and who is promoted next.
     // (A full spectator bar -- hotkeys for players/places/flags plus mini stats -- is tracked in
-    // ISSUES.md, not built here.)
+    // ISSUE 26-08-04-02, not built here.)
     if (match.spectating) {
         if (match.queue_position > 0) {
             ImGui::Text("in queue: #%d", match.queue_position);

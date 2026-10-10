@@ -16,6 +16,7 @@ namespace unbound::render {
 
 /// \brief The overcharge indicator colour (suit blink, HUD pulse, HUD overcharge ring): exactly
 ///   `k_shock_hue` (`unbound/common/weapon/projectile_palette.hpp`), never a second literal.
+/// \todo ISSUE 26-09-20-02 Separate shock cyan from payload and faction colours
 inline constexpr Color k_overcharge_color = k_shock_hue;
 
 /// \brief Whether the overcharge indicator is lit at tick `now` for an agent whose overcharge
@@ -31,6 +32,8 @@ inline constexpr Color k_overcharge_color = k_shock_hue;
 ///   not blink at all (it fades from a block instead, `render::shieldFlashAlpha`), so it can draw
 ///   on the same tick as this indicator regardless of parity. Deterministic from the sim clock
 ///   (`now`, the published world tick), never wall time. Pure.
+/// \todo ISSUE 26-09-20-03 Fix overcharge flood, mortar trail ellipses, kill feed clip, blast cover
+/// \todo ISSUE 26-09-20-14 Define overcharge same-tick rule and fix visual test tautology
 [[nodiscard]] bool overchargeBlinkOn(bool overcharged, unbound::TickPoint now);
 
 }  // namespace unbound::render

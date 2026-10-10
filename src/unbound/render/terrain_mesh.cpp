@@ -59,7 +59,7 @@ std::uint32_t numChunks(std::uint32_t total_cells, std::uint32_t cells_per_chunk
 // vertex indices are `idx` (bl, br, tr, tl order, matching corners[]'s own
 // convention throughout this file) and whose corner heights are `corner_z`
 // in the same order, splitting on the least-deviation diagonal
-// (world/terrain_square.hpp; docs/ISSUES.md "Tribes 2 terrain is faceted")
+// (world/terrain_square.hpp)
 // instead of a fixed bl-tr diagonal. Both diagonals keep the file's CCW-
 // from-+z winding convention. terrainSquareSplit45 only compares relative
 // deviation, so `corner_z` may be in any consistent unit -- callers that can
@@ -456,6 +456,7 @@ std::vector<std::array<std::size_t, 3>> earClipTriangulate(std::vector<TerrainVe
 // dropped (nothing to draw); fully outside/no straddling region draws whole.
 constexpr int k_max_clip_subdivision_depth = 4;
 
+// ISSUE 26-08-03-00 Fix region clipping and polygon fan edge cases
 void emitClippedCell(GameMap const& map, std::size_t layer_index,
                      std::vector<LayerClip> const& clips,
                      std::array<TerrainVertex, 4> const& corners, double x0, double x1, double y0,

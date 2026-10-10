@@ -81,6 +81,7 @@ enum class HudKeySet : std::uint8_t { k_free, k_slice, k_auto };
 /// \brief An 8-bit RGBA colour; a `#RRGGBB` token leaves `a` at its parsed default (255).
 /// \detail Memberwise `==`/`!=` (C++20 defaulted hidden friend): two colours are equal exactly
 ///   when every one of r/g/b/a matches.
+/// \todo ISSUE 26-09-03-02 HUD layout and crosshair editor postponed work and nits
 struct HudColor {
     std::uint8_t r = 255;
     std::uint8_t g = 255;

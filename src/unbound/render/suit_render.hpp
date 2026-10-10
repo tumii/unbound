@@ -32,8 +32,7 @@ namespace unbound::render {
 [[nodiscard]] double capsuleCenterUpMm(unbound::suit::SuitType suit_type);
 
 /// \brief Radius of the sphere, centered at `capsuleCenterUpMm()` above the feet, that encloses
-///   this suit's own capsule (ISSUES.md "Spawn sphere must ENCLOSE the capsule, not sit next to
-///   it").
+///   this suit's own capsule.
 /// \detail A capsule's tightest bounding sphere about its own center reaches exactly its pole tip,
 ///   i.e. `capsuleCenterUpMm()` itself -- scaled by `margin_scale` (>1) so the shell clears the
 ///   capsule surface with daylight instead of grazing it.
