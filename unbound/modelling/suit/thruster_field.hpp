@@ -9,9 +9,10 @@
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_placement.hpp"
 
-// Data leaf: the 26 jet directions of the movement CSV ("'direction' is the linear combination of
+// The 26 jet directions of the movement CSV ("'direction' is the linear combination of
 // x,y and z-axis, meaning you can jet/dash in 26 different directions") and, per suit and thruster
-// role, which of them lie outside the role's field of fire. The
+// role, which of them lie outside the role's field of fire (whether a bottom-row role is the
+// outermost pair reads the suit's role set, thruster_placement.hpp). Constexpr. The
 // firing rule over them is animation/thruster_firing.hpp.
 namespace unbound {
 inline namespace modelling {
@@ -56,8 +57,9 @@ inline constexpr std::array<JetDirection, k_jet_direction_count> k_jet_direction
 ///   (o, f, u) == (0, 0, 1)` (13 allowed: every backward direction, down, and the three outward
 ///   ones); `k_foot_outer`: `o == -1 || u == 1` (11 allowed). Only the bottom-row roles depend
 ///   on `suit`. Bits 26..31 are zero. Pure.
-/// \pre `suit` valid; `role` is one of `thrusterRoles(suit)`. Another role gives its rule as if
-///   `outermost` were false, which is unspecified for use.
+/// \pre `suit` valid. For a role outside `thrusterRoles(suit)` the result is still the role's rule
+///   above with `outermost` as defined (always true for `k_main_lower_outer`), though no orb of
+///   `suit` uses it.
 [[nodiscard]] constexpr U32 thrusterForbiddenMask(suit::SuitType suit, ThrusterRole role) {
     auto const [roles, count] = thrusterRoles(suit);
     bool has_outer = false;

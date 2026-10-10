@@ -178,8 +178,8 @@ struct ArmLayoutStow {
 ///   translated by `(0, 0, stow_floor_up - suitGeometry(suit).stow_floor_up)` (mm, body frame);
 ///   every other stow unchanged; same order and count. Exact, because the stow floor enters the
 ///   small stow only as that offset (`swingKeyframe` `k_stow`). So `armLayoutStowsAt(suit,
-///   suitGeometry(suit).stow_floor_up)` equals `armLayoutStows(suit)` (the
-///   stows of a candidate thruster layout). Pure.
+///   suitGeometry(suit).stow_floor_up)` equals `armLayoutStows(suit)`; any other floor gives the
+///   stows at that floor. Pure.
 /// \pre `suit` valid.
 [[nodiscard]] std::vector<ArmLayoutStow> armLayoutStowsAt(suit::SuitType suit,
                                                           MilliMeterI32 stow_floor_up);
