@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <span>
 #include <string>
 #include <utility>
@@ -1165,6 +1166,203 @@ TEST(SuitBodyTest, NoGrooveOpensAtEitherTorsoSeam) {
                         << suit::name(t) << (drawn ? " drawn " : " core ")
                         << static_cast<int>(seam.lower) << " x=" << x << " y=" << y;
                 }
+            }
+        }
+    }
+}
+
+// --- torsoHalfForwardAt ---
+
+// A hand-made row for the side-profile line: `u0 = 820`, `u1 = 1370` (span 550), `f0` and `f1` as
+// given.
+BodyProportions profileRow(int f0, int f1) {
+    BodyProportions p = suitGeometry(suit::SuitType::k_light).body_proportions;
+    p.crotch_up = 800 * mm;
+    p.pelvis.rounding = 20 * mm;
+    p.shoulder_up = 1400 * mm;
+    p.chest.rounding = 30 * mm;
+    p.pelvis.bottom_half_forward = f0 * mm;
+    p.chest.half_forward = f1 * mm;
+    return p;
+}
+
+// The documented formula, integer arithmetic with `/` truncating toward zero.
+MilliMeterI32 profileFormula(BodyProportions const& p, MilliMeterI32 up) {
+    int const u0 = (p.crotch_up + p.pelvis.rounding).numerical_value_in(mm);
+    int const u1 = (p.shoulder_up - p.chest.rounding).numerical_value_in(mm);
+    int const f0 = p.pelvis.bottom_half_forward.numerical_value_in(mm);
+    int const f1 = p.chest.half_forward.numerical_value_in(mm);
+    int const u = std::clamp(up.numerical_value_in(mm), u0, u1);
+    return (f0 + ((f1 - f0) * (u - u0) / (u1 - u0))) * mm;
+}
+
+TEST(TorsoHalfForwardAtTest, IsTheFormulaBelowAtBetweenAtAndAboveTheLinesEnds) {
+    for (BodyProportions const& p :
+         {profileRow(60, 120), profileRow(90, 90), profileRow(120, 60)}) {
+        for (int const up : {0, 700, 819, 820, 821, 1000, 1100, 1369, 1370, 1371, 2000}) {
+            EXPECT_EQ(torsoHalfForwardAt(p, up * mm), profileFormula(p, up * mm)) << up;
+        }
+        EXPECT_EQ(torsoHalfForwardAt(p, 820 * mm), p.pelvis.bottom_half_forward);
+        EXPECT_EQ(torsoHalfForwardAt(p, 500 * mm), p.pelvis.bottom_half_forward);
+        EXPECT_EQ(torsoHalfForwardAt(p, 1370 * mm), p.chest.half_forward);
+        EXPECT_EQ(torsoHalfForwardAt(p, 1800 * mm), p.chest.half_forward);
+    }
+}
+
+TEST(TorsoHalfForwardAtTest, TruncatesTowardZeroRisingAndFalling) {
+    // 180 mm above u0 the line has risen 60 * 180 / 550 = 19.6 mm: 19 kept either way.
+    EXPECT_EQ(torsoHalfForwardAt(profileRow(60, 120), 1000 * mm), 79 * mm);
+    EXPECT_EQ(torsoHalfForwardAt(profileRow(120, 60), 1000 * mm), 101 * mm);
+}
+
+TEST(TorsoHalfForwardAtTest, StaysWithinItsEndsAndRisesWhenTheTopIsDeeper) {
+    for (BodyProportions const& p :
+         {profileRow(60, 120), profileRow(90, 90), profileRow(120, 60)}) {
+        MilliMeterI32 const lo = std::min(p.pelvis.bottom_half_forward, p.chest.half_forward);
+        MilliMeterI32 const hi = std::max(p.pelvis.bottom_half_forward, p.chest.half_forward);
+        MilliMeterI32 previous = torsoHalfForwardAt(p, 700 * mm);
+        for (int up = 700; up <= 1500; ++up) {
+            MilliMeterI32 const f = torsoHalfForwardAt(p, up * mm);
+            EXPECT_GE(f, lo) << up;
+            EXPECT_LE(f, hi) << up;
+            if (p.chest.half_forward >= p.pelvis.bottom_half_forward) EXPECT_GE(f, previous) << up;
+            previous = f;
+        }
+    }
+}
+
+TEST(TorsoHalfForwardAtTest, FieldsTheFormulaDoesNotReadLeaveItUnchanged) {
+    BodyProportions const p = profileRow(60, 120);
+    BodyProportions q = p;
+    q.stature += 50 * mm;
+    q.abdomen.half_forward += 7 * mm;
+    q.abdomen.bottom_half_forward += 3 * mm;
+    q.abdomen.rounding += 2 * mm;
+    q.abdomen.top_half_right += 9 * mm;
+    q.chest.bottom_half_forward += 4 * mm;
+    q.pelvis.half_forward += 5 * mm;
+    for (int up = 700; up <= 1500; up += 7) {
+        EXPECT_EQ(torsoHalfForwardAt(q, up * mm), torsoHalfForwardAt(p, up * mm)) << up;
+    }
+}
+
+// --- the forward taper through inflatedPart and buildCoreBody ---
+
+TEST(InflatedPartTest, APositiveForwardTaperGrowsAndAZeroOneStaysZero) {
+    BodyPart tapered = oneOfEachShape()[3];
+    tapered.taper_bottom_half_forward = 80 * mm;
+    EXPECT_EQ(inflatedPart(tapered, 12 * mm).taper_bottom_half_forward, 92 * mm);
+    BodyPart const untapered = oneOfEachShape()[4];
+    ASSERT_EQ(untapered.taper_bottom_half_forward, 0 * mm);
+    EXPECT_EQ(inflatedPart(untapered, 12 * mm).taper_bottom_half_forward, 0 * mm);
+}
+
+TEST(BodyTest, EachTorsoBlockCarriesItsBottomHalfDepthAsItsForwardTaper) {
+    for (NamedBody const& body : allBodies()) {
+        BodyProportions const& p = body.proportions;
+        MilliMeterI32 const grow = body.drawn ? p.inflation / 2 : 0 * mm;
+        for (auto const& [kind, block] : {std::pair{BodyPartKind::k_chest, p.chest},
+                                          std::pair{BodyPartKind::k_abdomen, p.abdomen},
+                                          std::pair{BodyPartKind::k_pelvis, p.pelvis}}) {
+            MilliMeterI32 const expected =
+                block.bottom_half_forward > 0 * mm ? block.bottom_half_forward + grow : 0 * mm;
+            EXPECT_EQ(center(body, kind).taper_bottom_half_forward, expected)
+                << body.name << " " << static_cast<int>(kind);
+        }
+        for (BodyPart const& part : body.parts) {
+            if (part.kind == BodyPartKind::k_chest || part.kind == BodyPartKind::k_abdomen ||
+                part.kind == BodyPartKind::k_pelvis) {
+                continue;
+            }
+            EXPECT_EQ(part.taper_bottom_half_forward, 0 * mm)
+                << body.name << " " << static_cast<int>(part.kind);
+        }
+    }
+}
+
+TEST(SuitBodyTest, EveryShippedTorsoBlockIsTaperedInDepth) {
+    for (suit::SuitType const t : k_suit_types) {
+        for (BodyPartKind const kind :
+             {BodyPartKind::k_chest, BodyPartKind::k_abdomen, BodyPartKind::k_pelvis}) {
+            EXPECT_GT(suitCoreBody(t)[toUnderlying(kind)].taper_bottom_half_forward, 0 * mm)
+                << suit::name(t) << " " << static_cast<int>(kind);
+        }
+    }
+}
+
+// --- A5: the side profile; A6: the hidden hip ball ---
+
+// The smallest value of the three torso blocks of `body` at `(0, forward, up)`.
+double torsoOutsideMm(std::span<BodyPart const> body, double forward, double up) {
+    double best = std::numeric_limits<double>::infinity();
+    for (BodyPartKind const kind :
+         {BodyPartKind::k_chest, BodyPartKind::k_abdomen, BodyPartKind::k_pelvis}) {
+        best = std::min(best, bodyPartOutsideMm(body[toUnderlying(kind)], 0.0, forward, up));
+    }
+    return best;
+}
+
+TEST(SuitBodyTest, TheTorsoFrontAndBackFollowTheSideProfileLineWithin1Point5Mm) {
+    for (suit::SuitType const t : k_suit_types) {
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        int const u0 = (p.crotch_up + p.pelvis.rounding).numerical_value_in(mm);
+        int const u1 = (p.shoulder_up - p.chest.rounding).numerical_value_in(mm);
+        ASSERT_LT(u0, u1);
+        for (bool const drawn : {false, true}) {
+            std::span<BodyPart const> const body = drawn ? suitBody(t) : suitCoreBody(t);
+            double const grow = drawn ? (p.inflation / 2).numerical_value_in(mm) : 0.0;
+            int failures = 0;
+            for (int u = u0; u <= u1; ++u) {
+                double const f = torsoHalfForwardAt(p, u * mm).numerical_value_in(mm) + grow;
+                for (double const sign : {1.0, -1.0}) {
+                    double const in = torsoOutsideMm(body, sign * (f - 1.5), u);
+                    double const out = torsoOutsideMm(body, sign * (f + 1.5), u);
+                    if (in < 0.0 && out > 0.0) continue;
+                    if (++failures <= 5) {
+                        ADD_FAILURE() << suit::name(t) << (drawn ? " drawn" : " core") << " up "
+                                      << u << (sign > 0 ? " front" : " back") << ": line " << f
+                                      << " mm, inner probe " << in << ", outer probe " << out;
+                    }
+                }
+            }
+            EXPECT_EQ(failures, 0) << suit::name(t) << (drawn ? " drawn" : " core");
+        }
+    }
+}
+
+// The 26 unit directions toward the faces, edges and corners of a cube.
+std::vector<std::array<double, 3>> cubeDirections() {
+    std::vector<std::array<double, 3>> out;
+    for (int x = -1; x <= 1; ++x) {
+        for (int y = -1; y <= 1; ++y) {
+            for (int z = -1; z <= 1; ++z) {
+                if (x == 0 && y == 0 && z == 0) continue;
+                double const n = std::sqrt(static_cast<double>((x * x) + (y * y) + (z * z)));
+                out.push_back({x / n, y / n, z / n});
+            }
+        }
+    }
+    return out;
+}
+
+TEST(SuitBodyTest, TheHipBallLiesInsideTheThighOnBothSidesAndLayers) {
+    std::vector<std::array<double, 3>> const directions = cubeDirections();
+    ASSERT_EQ(directions.size(), 26U);
+    for (NamedBody const& body : allBodies()) {
+        if (body.name.starts_with("hand-made")) continue;
+        for (bool const left : {false, true}) {
+            BodyPart const& ball = left ? leftPart(body, BodyPartKind::k_hip_joint)
+                                        : rightPart(body, BodyPartKind::k_hip_joint);
+            BodyPart const& thigh = left ? leftPart(body, BodyPartKind::k_thigh)
+                                         : rightPart(body, BodyPartKind::k_thigh);
+            double const r = ball.radius.numerical_value_in(mm);
+            for (std::array<double, 3> const& d : directions) {
+                EXPECT_LT(bodyPartOutsideMm(thigh, ball.a.right.numerical_value_in(mm) + (r * d[0]),
+                                            ball.a.forward.numerical_value_in(mm) + (r * d[1]),
+                                            ball.a.up.numerical_value_in(mm) + (r * d[2])),
+                          0.0)
+                    << body.name << (left ? " left" : " right") << " " << d[0] << ", " << d[1]
+                    << ", " << d[2];
             }
         }
     }
