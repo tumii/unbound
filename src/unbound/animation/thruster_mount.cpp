@@ -209,7 +209,7 @@ ThrusterMount rightMount(suit::SuitType suit, ThrusterCandidate const& c,
         return mount;
     }
     bool const ankle =
-        pod.role == ThrusterRole::k_ankle_outer || pod.role == ThrusterRole::k_ankle_inner;
+        pod.role == ThrusterRole::k_foot_rear || pod.role == ThrusterRole::k_foot_outer;
     BodyPart const& host =
         ankle ? body[partIndex(body, BodyPartKind::k_shin, BodySide::k_right)] : pack;
     mount.host_kind = host.kind;

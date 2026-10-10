@@ -20,19 +20,19 @@ enum class ThrusterSide : U8 { k_left, k_right };
 ///   (`thrusterForbiddenMask`, thruster_field.hpp) and its carrying bone (`thrusterBone`). Mains
 ///   sit behind the lower back: `k_main_lower` the inner pair (every suit), `k_main_upper` steep
 ///   up-outward of it (medium, heavy), `k_main_lower_outer` flat up-outward of the lower pair and
-///   `k_main_upper_outer` flat up-outward of the upper pair (heavy). `k_shoulder` over and behind
-///   the shoulders; `k_hip` at waist height inward of the shoulders (heavy); `k_ankle_outer`
-///   backward-outward of the ankle (medium, heavy), `k_ankle_inner` its twin on the inner side
+///   `k_main_rear` flat up-outward of the upper pair (heavy). `k_shoulder` over and behind
+///   the shoulders; `k_waist` at waist height inward of the shoulders (heavy); `k_foot_rear`
+///   behind the shin at the ankle (medium, heavy), `k_foot_outer` its twin on the inner side
 ///   (heavy).
 enum class ThrusterRole : U8 {
     k_main_lower,
     k_main_upper,
     k_main_lower_outer,
-    k_main_upper_outer,
+    k_main_rear,
     k_shoulder,
-    k_hip,
-    k_ankle_outer,
-    k_ankle_inner
+    k_waist,
+    k_foot_rear,
+    k_foot_outer
 };
 
 /// \brief One thruster orb: `center` in the body frame (origin at the feet; `right`/`forward`

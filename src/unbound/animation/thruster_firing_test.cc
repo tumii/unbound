@@ -301,9 +301,9 @@ TEST(BuildThrusterClearanceOverloadTest, CoversOnlyThePassedPods) {
 // --- thruster orbs test contract ---
 
 constexpr std::array<ThrusterRole, 8> k_roles = {
-    ThrusterRole::k_main_lower,       ThrusterRole::k_main_upper, ThrusterRole::k_main_lower_outer,
-    ThrusterRole::k_main_upper_outer, ThrusterRole::k_shoulder,   ThrusterRole::k_hip,
-    ThrusterRole::k_ankle_outer,      ThrusterRole::k_ankle_inner};
+    ThrusterRole::k_main_lower, ThrusterRole::k_main_upper, ThrusterRole::k_main_lower_outer,
+    ThrusterRole::k_main_rear,  ThrusterRole::k_shoulder,   ThrusterRole::k_waist,
+    ThrusterRole::k_foot_rear,  ThrusterRole::k_foot_outer};
 
 Vec3<double> jetUnit(std::size_t k) {
     JetDirection const g = k_jet_directions[k];
