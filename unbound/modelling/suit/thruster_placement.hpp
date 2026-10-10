@@ -184,8 +184,10 @@ static_assert(k_thruster_pod_radius + (k_thruster_pod_radius / 2) + k_thruster_e
 ///     `q² + right² <= (describe(type).radius - R)²`.
 ///   - `k_foot_rear = (hip_half_width, ⌊min(-(shin_radius.end + inflation / 2 + R), foot_forward -
 ///     foot_half.forward - inflation - c)⌋₅, ankle_up + R)`.
-///   - `k_foot_outer = (hip_half_width + ⌈max(shin_radius.end + inflation / 2 + R,
-///     foot_half.right + inflation + c)⌉₅, 0, ankle_up + R)`.
+///   - `k_foot_outer = (x, f, ankle_up + R)` with `x = hip_half_width + ⌈max(shin_radius.end +
+///     inflation / 2 + R, foot_half.right + inflation + c)⌉₅` and `f` the largest multiple of 5
+///     that is `<= 0` with `(w.right - x)² + f² >= K²`, `w` the `k_waist` twin (`f = 0` on a suit
+///     without one): back just far enough that the waist's straight-down column clears it.
 ///   Rules a role lacks on `type` are skipped; the waist and the shoulder are evaluated after the
 ///   mains. `inflation / 2` truncates. So every `right` and `forward` is a multiple of 5 except the
 ///   foot pods' `right` (the skeleton's `hip_half_width` plus a multiple of 5), and every `up`
@@ -292,7 +294,13 @@ static_assert(k_thruster_pod_radius + (k_thruster_pod_radius / 2) + k_thruster_e
         offsetMm(wholeMm(p.hip_half_width), floorToFive(std::min(-shin, heel)), foot_up);
     I64 const outer_off =
         ceilToFive(std::max(shin, wholeMm(p.foot_half.right) + wholeMm(p.inflation) + c));
-    FrameOffsetMm const foot_outer = offsetMm(wholeMm(p.hip_half_width) + outer_off, 0, foot_up);
+    I64 const outer_right = wholeMm(p.hip_half_width) + outer_off;
+    I64 outer_forward = 0;
+    if (has(ThrusterRole::k_waist)) {
+        I64 const dx = wholeMm(waist.right) - outer_right;
+        while ((dx * dx) + (outer_forward * outer_forward) < k * k) outer_forward -= 5;
+    }
+    FrameOffsetMm const foot_outer = offsetMm(outer_right, outer_forward, foot_up);
 
     ThrusterLayout layout{
         .pod_radius = k_thruster_pod_radius, .right = {}, .pair_count = static_cast<U8>(count)};

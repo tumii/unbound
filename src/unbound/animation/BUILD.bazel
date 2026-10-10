@@ -600,7 +600,6 @@ cc_library(
         ":skeleton_frame",
         ":thruster_clearance",
         ":thruster_firing",
-        ":thruster_mount",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:enum",
