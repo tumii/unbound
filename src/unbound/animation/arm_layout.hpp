@@ -444,8 +444,9 @@ struct ArmLayoutHang {
 [[nodiscard]] std::vector<ArmViolation> armReadyViolations(ArmLayout const& layout,
                                                            suit::SuitType suit);
 
-/// \brief `min(armReadyViolations(layout, suit).size(), limit + 1)`, stopping the evaluation once
-///   the count exceeds `limit` (the search's early stop). Pure, deterministic.
+/// \brief `min(n, limit + 1)` with `n` the number of entries of `armReadyViolations(layout, suit)`
+///   with `armViolationAsserted`, stopping the evaluation once that count exceeds `limit` (the
+///   search's early stop). Pure, deterministic.
 /// \pre as `armReadyViolations`.
 [[nodiscard]] std::size_t armReadyViolationCount(ArmLayout const& layout, suit::SuitType suit,
                                                  std::size_t limit);

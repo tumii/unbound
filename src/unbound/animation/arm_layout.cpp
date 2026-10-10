@@ -921,7 +921,7 @@ Resting restingOn(ArmLayout const& layout, suit::SuitType suit, Scene const& sce
 }
 
 /// \brief The ready violations of `layout` (`armReadyViolations`), stopping once more than `limit`
-///   are recorded.
+///   entries with `armViolationAsserted` are recorded.
 std::vector<ArmViolation> collectReady(ArmLayout const& layout, suit::SuitType suit,
                                        std::size_t limit) {
     double const r = segmentRadiusMm();
@@ -935,6 +935,7 @@ std::vector<ArmViolation> collectReady(ArmLayout const& layout, suit::SuitType s
         }
     }
     std::vector<ArmViolation> violations;
+    std::size_t asserted = 0;
     for (std::size_t s = 0; s < 2; ++s) {
         double const side = s == 0 ? 1.0 : -1.0;
         std::size_t const other = 1 - s;
@@ -952,6 +953,7 @@ std::vector<ArmViolation> collectReady(ArmLayout const& layout, suit::SuitType s
                     if (seen[k]) return;
                     seen[k] = true;
                     violations.push_back({sideOf(side), w, pitch, kind, obstacle});
+                    if (armViolationAsserted(violations.back())) ++asserted;
                 };
                 auto const pending = [&](ArmViolationKind kind) {
                     return !seen[toUnderlying(kind)];
@@ -1084,7 +1086,7 @@ std::vector<ArmViolation> collectReady(ArmLayout const& layout, suit::SuitType s
                 } else if (totals[5] > (2.0 * effector_straight) + 200.0) {
                     add(ArmViolationKind::k_long, 1);
                 }
-                if (violations.size() > limit) return violations;
+                if (asserted > limit) return violations;
             }
         }
     }
@@ -1252,7 +1254,9 @@ std::size_t armReadyViolationCount(ArmLayout const& layout, suit::SuitType suit,
         limit == std::numeric_limits<std::size_t>::max() ? limit : limit + 1;
     std::vector<ArmViolation> violations = collectReady(layout, suit, limit);
     sortUnique(violations);
-    return std::min(violations.size(), limit_count);
+    auto const asserted = static_cast<std::size_t>(
+        std::count_if(violations.begin(), violations.end(), armViolationAsserted));
+    return std::min(asserted, limit_count);
 }
 
 std::vector<ArmViolation> armFiringViolations(ArmLayout const& layout, suit::SuitType suit) {
