@@ -4,7 +4,8 @@
 # meleeBladeColor) instead of the blade's white, both for the blade box itself and the swing's own
 # fading trail slabs. Ego (light, team 1) equips the shock lance in its melee slot (`--weapons
 # shock_lance`); agent 1 (light, team 2, a valid melee target -- damageLands needs a different team)
-# stands 1500mm ahead, inside the lance's own 2500mm range (physics/melee_table.hpp). The ego aims
+# stands 1500mm ahead, inside the lance's own 2500mm range (unbound/common/weapon/melee_table.hpp).
+# The ego aims
 # at agent 1 the whole scene (`aim_at:1@0`, so the swing plane and blade both orient toward it) and
 # commits a swing at 100ms (`fire@100`, current_slot 0 is the melee slot already, same as
 # melee_pitch_a.sh -- no `switch` needed). 220ms samples the swing mid-arc (100ms commit + roughly

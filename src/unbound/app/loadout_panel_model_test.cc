@@ -17,7 +17,8 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/loadout_stats.hpp"
 
-// loadoutPanelModel is a pure text-line builder over physics/loadout_stats.hpp's LoadoutStats --
+// loadoutPanelModel is a pure text-line builder over unbound/game/loadout_stats.hpp's LoadoutStats
+// --
 // every assertion below compares against LoadoutStats/the physics tables rather than a pinned
 // literal, except the panel's own documented per-line text shape (the
 // \detail on LoadoutPanelModel/loadoutPanelModel).

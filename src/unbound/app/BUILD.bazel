@@ -939,7 +939,7 @@ cc_test(
     ],
 )
 
-# The loadouts config domain <-> physics/loadout.hpp bridge: config stays free of a physics
+# The loadouts config domain <-> unbound/game/loadout.hpp bridge: config stays free of a physics
 # dependency, so this is the first module on both edges. Shared by both binaries (the
 # dedicated server needs installLoadoutChoices too, to validate a hand-edited loadouts file).
 cc_library(
@@ -1117,7 +1117,8 @@ cc_test(
 )
 
 # The in-game loadout screen (bind_loadout_screen, default N): an ImGui modal like config_menu's,
-# walking the nine named loadouts through the loadout_config bridge and physics/loadout_stats.hpp's
+# walking the nine named loadouts through the loadout_config bridge and
+# unbound/game/loadout_stats.hpp's
 # readout.
 cc_library(
     name = "loadout_screen",

@@ -20,7 +20,8 @@ namespace unbound {
 inline namespace game {
 
 /// \brief One weapon's readout, every number from `weapon::describe` and the rating leaf
-///   (physics/weapon_rating.hpp), for a screen or a JSON endpoint to show without re-deriving any
+///   (unbound/game/weapon_rating.hpp), for a screen or a JSON endpoint to show without re-deriving
+///   any
 ///   of it.
 struct WeaponStats {
     weapon::WeaponType type = weapon::WeaponType::k_none;
@@ -34,7 +35,7 @@ struct WeaponStats {
     double knockback_ns = 0.0;               ///< `nominalShotImpulse(type)` in N·s (kg·m/s).
     /// `weapon::describe(type).firing.pellets * 1e9 / fire_cooldown_ns`, 0 when `fire_cooldown ==
     /// 0`. The burst-interval rate, NOT `nominalDps`'s own magazine-cycle-averaged rate for a
-    /// magazine weapon (physics/weapon_rating.hpp's `nominalDps` already covers that number
+    /// magazine weapon (unbound/game/weapon_rating.hpp's `nominalDps` already covers that number
     /// separately).
     double shots_per_second = 0.0;
     double muzzle_speed_kph = 0.0;  ///< `launch_speed_mm_per_second * 3.6 / 1000`.
@@ -90,14 +91,14 @@ struct CapacityPipRow {
 /// \brief One display line for `chassis`: "<Name>: <what it does>" -- "Impact: ...",
 ///   "Bouncy: ...", "Sticky: ...", "Mine: ...", "Ground mine: ...". Behaviour only, no timing
 ///   numbers. Pure.
-/// \pre `chassis` is one of `armThrowBehaviors()` (physics/loadout.hpp).
+/// \pre `chassis` is one of `armThrowBehaviors()` (unbound/game/loadout.hpp).
 [[nodiscard]] std::string grenadeChassisDescription(weapon::ImpactBehavior chassis);
 
 /// \brief One display line for `payload`: "Explosive: ...", "Kinetic: ...", "Shock: ...". The
 ///   shock line carries `k_shock_damage_percent_of_energy` and `k_overcharge_ns` in seconds
-///   (physics/shock.hpp), formatted like `meleeStatLines` (one decimal, a whole number without
+///   (unbound/game/shock.hpp), formatted like `meleeStatLines` (one decimal, a whole number without
 ///   ".0"), never literals. Pure.
-/// \pre `payload` is one of `armThrowPayloads()` (physics/loadout.hpp).
+/// \pre `payload` is one of `armThrowPayloads()` (unbound/game/loadout.hpp).
 [[nodiscard]] std::string grenadePayloadDescription(weapon::PayloadType payload);
 
 /// \brief The numeric line of the arm grenade `w = weapon::armThrowWeapon(chassis, payload)`:
@@ -147,7 +148,8 @@ struct LoadoutStats {
 };
 
 /// \brief `loadout`'s stats readout, read from the suit table (`suit::describe`),
-///   `weapon::k_weapons`, `physics/weapon_rating.hpp`, `physics/loadout.hpp`'s arm throwables,
+///   `weapon::k_weapons`, `unbound/game/weapon_rating.hpp`, `unbound/game/loadout.hpp`'s arm
+///   throwables,
 ///   `physics/weapon.hpp`'s `armCapacity` and `physics/flag.hpp`'s `armCanHandleFlag` only.
 /// \detail `suit_name`/`mass_kg`/`armor_max`/`energy_max`/`energy_regen_per_s`/`thruster_count`/
 ///   `dash_energy_cost` are `suit::describe(loadout.suit)`'s `display_name`/`mass` (in kg)/`armor`/
@@ -166,7 +168,8 @@ struct LoadoutStats {
 
 /// \brief `t`'s readout (the `WeaponStats` row documented above), read straight off
 /// `weapon::describe`,
-///   `physics/weapon_rating.hpp` and `physics/projectile_properties.hpp`; `knockback_ns` is
+///   `unbound/game/weapon_rating.hpp` and `unbound/common/weapon/projectile_properties.hpp`;
+///   `knockback_ns` is
 ///   `nominalShotImpulse(t)` in kg·m/s. Pure.
 /// \pre `t` is a valid `weapon::WeaponType` (`static_cast<std::size_t>(t) <
 /// toUnderlying(weapon::WeaponType::k_count)`) whose
@@ -183,7 +186,8 @@ inline constexpr std::string_view k_arm_flag_warning =
 ///   an integer ("N·s" spelled with U+00B7). A shock weapon (`meleeIsShock(t)`) then adds
 ///   "Energy cost <meleeOf(t).energy_cost>" and "Hit: <percent> % of target energy, overcharge
 ///   <seconds> s" with `<percent>` = `k_shock_damage_percent_of_energy` and `<seconds>` =
-///   `k_overcharge_ns` in seconds (both `physics/shock.hpp`). So the blade gives 3 lines and the
+///   `k_overcharge_ns` in seconds (both `unbound/game/shock.hpp`). So the blade gives 3 lines and
+///   the
 ///   shock lance 5; every number is read off those functions and constants, never a literal. Pure.
 /// \pre `t`'s own catalogue slot category is `weapon::WeaponCategoryType::k_melee`.
 /// \todo ISSUE 26-09-20-08 Loadout stat text, labels, rounding and blade card lines

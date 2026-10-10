@@ -143,7 +143,8 @@ TEST(WeaponTableTest, ShurikenLauncherSizesShareKindAndCooldownWithStrictlyIncre
     EXPECT_LT(m.firing.hit_impulse, l.firing.hit_impulse);
 }
 
-// The rating rule (physics/weapon_rating.hpp) reads this classification for every shuriken row.
+// The rating rule (unbound/game/weapon_rating.hpp) reads this classification for every shuriken
+// row.
 TEST(WeaponTableTest, ShurikenLauncherRowsAreClassifiedDirectImpact) {
     EXPECT_EQ(weapon::describe(weapon::WeaponType::k_shuriken_launcher_s).firing.profile,
               weapon::DamageProfile::k_direct_impact);
@@ -205,7 +206,8 @@ TEST(WeaponTableTest, EveryImpalerRowIsAutomatic) {
     }
 }
 
-// hasMagazine (physics/weapon_table.hpp): true for exactly the six impaler rows plus the pistol
+// hasMagazine (unbound/common/weapon/weapon_table.hpp): true for exactly the six impaler rows plus
+// the pistol
 //, false for every other row (including k_none).
 TEST(HasMagazineTest, TrueOnlyForTheSixImpalerRowsAndThePistol) {
     std::array<weapon::WeaponType, 7> const magazine_weapons = {

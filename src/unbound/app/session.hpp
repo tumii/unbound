@@ -329,7 +329,7 @@ inline constexpr double k_spawn_height_above_ground_mm = 10000.0;
 ///   `spawn_hold_remaining_ns = spawn_hold`.
 /// \detail Ground height is resolved from `map`, the body starts `k_spawn_height_above_ground_mm`
 ///   above it (a flying start), energy/armor start full for `loadout.suit`, and `loadout`'s own
-///   suit/weapons are copied in verbatim. `current_slot` is set by physics/loadout.hpp's
+///   suit/weapons are copied in verbatim. `current_slot` is set by unbound/game/loadout.hpp's
 ///   `defaultSpawnSlot(loadout.weapons)` -- the occupied non-melee slot holding the
 ///   LARGEST-category weapon (sidearm < small < medium < large; ties go to the higher slot index),
 ///   so a fresh spawn always draws its biggest gun regardless of which slot it sits in -- and every

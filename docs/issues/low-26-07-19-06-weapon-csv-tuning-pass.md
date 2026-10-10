@@ -1,7 +1,7 @@
 # Weapon numbers vs CSV: tuning, mortar row, turn rate, shotgun pattern
 
 Area: weapons
-Where: weapon cooldown/launch-speed constants, e.g. Mortar cooldown; csvs/ mortar row; mortar arming constants; protector turn-rate constants; k_shotgun_pattern (unbound/common/weapon/weapon_table.hpp)
+Where: weapon cooldown/launch-speed constants, e.g. Mortar cooldown; guidance/ mortar row; mortar arming constants; protector turn-rate constants; k_shotgun_pattern (unbound/common/weapon/weapon_table.hpp)
 
 Weapon numbers vs CSV: tuning, mortar row, turn rate, shotgun pattern. Done when every item below is fixed, or recorded as a decision where it says developer call.
 

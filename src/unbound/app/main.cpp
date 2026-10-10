@@ -1252,7 +1252,7 @@ int main(int argc, char** argv) {
     // Persists across respawns (only changed by pressing 1-9, the map-screen
     // panel, or the loadout screen's Select), not reset every time the
     // bird's-eye flow is entered. choose_loadout sets it to whichever
-    // physics/loadout.hpp Loadout the caller resolved (a saved config entry
+    // unbound/game/loadout.hpp Loadout the caller resolved (a saved config entry
     // via loadoutFromConfig, or the loadout screen's own working copy).
     unbound::Loadout pending_loadout = unbound::defaultLoadout(unbound::suit::SuitType::k_light);
     // The saved loadout row (1..9) `pending_loadout` last came from, if any -- unset for a

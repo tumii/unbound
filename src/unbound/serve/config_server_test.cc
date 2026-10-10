@@ -788,8 +788,10 @@ TEST(ConfigServerTest, LoadoutTablesListsEveryWeaponSuitArmItemAndGrenadeToken) 
     });
 }
 
-// physics/loadout_stats.hpp's weaponStats has its own \pre: "weapon::describe(t).firing.pellets >
-// 0". Neither k_melee nor k_shock_lance satisfies that (physics/weapon_table.hpp's own \detail:
+// unbound/game/loadout_stats.hpp's weaponStats has its own \pre:
+// "weapon::describe(t).firing.pellets >
+// 0". Neither k_melee nor k_shock_lance satisfies that (unbound/common/weapon/weapon_table.hpp's
+// own \detail:
 // pellets == 0 for both), so neither token's own WeaponStats-shaped object can legitimately sit
 // inside this endpoint's "weapons" array (config_server.hpp's own doc: that array holds exactly the
 // WeaponStats field set) -- even though the broader substring check above finds both tokens
@@ -1125,7 +1127,8 @@ TEST(ConfigServerTest, LoadoutTablesCarryChassisAndPayloadObjectsWithDescription
 }
 
 // The plan's own contract for this endpoint: every number it serves for a suit is read from
-// physics/loadout_stats.hpp, never re-derived -- so each suit's own loadoutStats() readout must
+// unbound/game/loadout_stats.hpp, never re-derived -- so each suit's own loadoutStats() readout
+// must
 // appear verbatim in the response.
 TEST(ConfigServerTest, LoadoutTablesSuitNumbersMatchWhatLoadoutStatsComputes) {
     std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_numbers");

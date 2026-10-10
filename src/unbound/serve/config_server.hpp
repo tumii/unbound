@@ -102,7 +102,7 @@ struct StartAction {
 //   GET  /crosshair_selectors      JSON {"weapons":[{"token","family","kind"|null,"name"},…]}
 //                                 for every weapon::WeaponType but none, in enum order -- the
 //                                 browser's copy of the crosshair cascade
-//                                 (physics/weapon_table.hpp)
+//                                 (unbound/common/weapon/weapon_table.hpp)
 //   GET  /loadout_tables           JSON {"suits":[{"token","name","hitpoints","shield","energy",
 //                                 "regen","mass_kg","thrusters","grenades","slots",
 //                                 "capacity":{"sidearm","small","medium","large"}}…],
@@ -120,7 +120,7 @@ struct StartAction {
 //                                 "grenade_blasts":[{"chassis","payload","line"}…],
 //                                 "default_deployable":"…", "warning":"…"} --
 //                                 the loadouts tab's own copy of the suit/weapon/melee/arm-item/
-//                                 grenade tables, built from physics/loadout_stats.hpp.
+//                                 grenade tables, built from unbound/game/loadout_stats.hpp.
 //                                 "chassis"/"payloads" are in enum
 //                                 order; each "description" is `grenadeChassisDescription` /
 //                                 `grenadePayloadDescription` verbatim. "grenade_blasts" lists
@@ -148,7 +148,7 @@ struct StartAction {
 //                                 lance, not the default blade); "energy_cost" is that row's own
 //                                 `weapon::Melee::energy_cost` (0 for the blade);
 //                                 "shock_damage_percent" and "overcharge_s" are
-//                                 `physics/shock.hpp`'s
+//                                 `unbound/game/shock.hpp`'s
 //                                 `k_shock_damage_percent_of_energy`/`k_overcharge_ns` (in seconds)
 //                                 when "shock" is true, 0 otherwise -- a hit's actual armor damage
 //                                 is computed at hit time from the TARGET's own current energy

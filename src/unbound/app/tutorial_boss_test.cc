@@ -239,7 +239,8 @@ TEST(BossInputTest, VolleyWithTargetBehindAlternatesGrenadeThrowAndShotgunFire) 
 // Integration check (real stepWorld, not just bossInput in isolation): the behind-target branch's
 // sidearm action actually fires the shotgun bossLoadout() carries in InventorySlot::k_weapon_1 --
 // a six-pellet volley, all weapon::ProjectileType::k_bullet_light (the shotgun's own catalogue row,
-// physics/weapon_table.hpp), the unique signature six simultaneous same-kind projectiles from one
+// unbound/common/weapon/weapon_table.hpp), the unique signature six simultaneous same-kind
+// projectiles from one
 // fire_requested tick gives among every weapon in bossLoadout().
 TEST(BossInputTest, TargetBehindActuallyFiresTheShotgunThroughRealStepWorld) {
     GameMap const map = flatFloor();

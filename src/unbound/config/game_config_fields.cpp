@@ -44,8 +44,8 @@ std::vector<std::string> const& loadoutFieldKeys() {
 // `setEnumFieldChoices` (see game_config_fields.hpp), never here, so this file stays free of a
 // `physics` dependency. grenade_chassis/grenade_payload/arm_item are the exception: their legal
 // values are a fixed, physics-independent literal vocabulary (the weapon::ImpactBehavior/
-// weapon::PayloadType tokens of physics/loadout.hpp's armThrowBehaviors/armThrowPayloads and
-// physics/arm_item.hpp's ArmItem tokens,
+// weapon::PayloadType tokens of unbound/game/loadout.hpp's armThrowBehaviors/armThrowPayloads and
+// unbound/game/arm_item.hpp's ArmItem tokens,
 // spelled out here as plain strings), so their `EnumField`s carry real choices straight away, with
 // no runtime fill needed.
 std::vector<FieldDescriptor> loadoutFieldDescriptors() {
@@ -122,7 +122,8 @@ std::vector<FieldDescriptor> loadoutFieldDescriptors() {
         fields.push_back({keys[i * 11 + 1], ConfigSection::k_loadouts, EnumField{row.suit, {}}});
         // melee: EMPTY choices, filled at runtime by
         // installLoadoutChoices, same as the four hand-slot/arm_weapon EnumFields below -- it
-        // names a weapon::WeaponType (physics/weapon_table.hpp) whose own catalogue category is
+        // names a weapon::WeaponType (unbound/common/weapon/weapon_table.hpp) whose own catalogue
+        // category is
         // melee.
         fields.push_back({keys[i * 11 + 2], ConfigSection::k_loadouts, EnumField{row.melee, {}}});
         fields.push_back(
@@ -141,7 +142,8 @@ std::vector<FieldDescriptor> loadoutFieldDescriptors() {
                           EnumField{row.arm_item, arm_item_choices}});
         // arm_weapon: EMPTY choices, filled at runtime by
         // installLoadoutChoices like the four hand-slot EnumFields above -- it names a
-        // weapon::WeaponType (physics/weapon_table.hpp), unlike arm_item's own fixed literal
+        // weapon::WeaponType (unbound/common/weapon/weapon_table.hpp), unlike arm_item's own fixed
+        // literal
         // vocabulary.
         fields.push_back(
             {keys[i * 11 + 10], ConfigSection::k_loadouts, EnumField{row.arm_weapon, {}}});

@@ -657,7 +657,7 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///     flying, see ChaingunRoundDespawnsOnEgoContactInsteadOfBouncing). Its damage is
 ///     `max(1, llround(bluntHitpoints(agent mass · |agent velocity after − before|)))`.
 ///   Either way, a round whose `projectilePayload(p)` is `k_shock` (only the arm's shock
-///   throwables) instead deals `shockHitpoints(agent.vitals.energy, 1.0)` (physics/shock.hpp,
+///   throwables) instead deals `shockHitpoints(agent.vitals.energy, 1.0)` (unbound/game/shock.hpp,
 ///   a direct/centre hit; its row's `hit_impulse` is 0, so it pushes nothing), and on landing
 ///   (damageLands) also raises the target's `overcharge_remaining_ns` to `k_overcharge_ns` (never
 ///   lowers it), even when the computed hitpoints round to 0. Damage is applied only when

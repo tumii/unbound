@@ -185,7 +185,8 @@ inline constexpr double k_projectile_trail_min_px = 3.0;
 ///   spawn tick, so a streak of small samples spaced along its ~500m straight-line path reads as an
 ///   invisible dim smudge rather than a visible shot. `kind` has no gravity/drag
 ///   (`weapon::describe`), so its path is exactly straight for its whole flight and one segment is
-///   always correct -- never a chain of them. Forwards to `physics/projectile_properties.hpp`'s
+///   always correct -- never a chain of them. Forwards to
+///   `unbound/common/weapon/projectile_properties.hpp`'s
 ///   `isBeamProjectile` -- that is the one place the kind list is spelled out.
 inline constexpr bool isBeamTrailProjectile(weapon::ProjectileType kind) {
     return isBeamProjectile(kind);

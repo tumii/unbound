@@ -907,7 +907,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     };
 
     // `weapon_slot_rank` mirrors input/keymap.hpp's numbered-key handling: the r-th (1-based)
-    // OCCUPIED non-melee slot is what `bind_weapon_slot_r` selects (physics/loadout.hpp's
+    // OCCUPIED non-melee slot is what `bind_weapon_slot_r` selects (unbound/game/loadout.hpp's
     // `nthWeaponSlot`), so walking `occupied_slots` in the same ascending order and counting every
     // non-melee entry reproduces the same ranking here.
     std::uint8_t weapon_slot_rank = 0;

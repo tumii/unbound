@@ -9,7 +9,8 @@
 # the latched pitch angle, only its length changing -- a side view shows that ray, and therefore the
 # tilt, unambiguously at every point of the sweep) the blade should read as clearly angled UP from
 # the pivot at both sampled times, not level. 150ms: early in the 250ms swing
-# (physics/melee_table.hpp), near one arc end. 300ms: near the other end, after the swing has
+# (unbound/common/weapon/melee_table.hpp), near one arc end. 300ms: near the other end, after the
+# swing has
 # crossed its own centre. Companion: melee_pitch_b.sh (looking down instead of up). Wrong: the blade
 # reads level (horizontal) regardless of the look angle; the blade points down instead of up. Run
 # `bazel build //tools/scene_viewer` first; this only runs the already-built binary.

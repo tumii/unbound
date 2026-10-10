@@ -246,7 +246,7 @@ struct AgentArm {
     /// protector or the weapon the arm fires. Set once at spawn, never changed by `step()`; what
     /// `spawnThrownProjectile` throws, what a placed ground mine carries, and what a flag release
     /// restores `item` from (`armItemForWeapon(weapon)`). Legal (what the wire decoder accepts):
-    /// `fitsArmSlot(weapon)` (physics/loadout.hpp) and `item` is either `k_flag` or
+    /// `fitsArmSlot(weapon)` (unbound/game/loadout.hpp) and `item` is either `k_flag` or
     /// `armItemForWeapon(weapon)` -- so an arm that throws (`k_grenade`) always holds an arm
     /// throwable, whose body is never `k_none`.
     weapon::WeaponType weapon = weapon::k_default_arm_throw;

@@ -132,7 +132,7 @@ struct HudKeyLabels {
 /// \brief Display names for the keys bound to weapon selection, for the `weapons` HUD element's
 ///   `keys=1` row labels (render/hud.cpp's `drawWeaponsElement`).
 /// \detail `slot[n - 1]` (n in [1, 4]) is the key bound to `bind_weapon_slot_<n>`, which --
-///   through `physics/loadout.hpp`'s `nthWeaponSlot` -- selects the n-th OCCUPIED non-melee
+///   through `unbound/game/loadout.hpp`'s `nthWeaponSlot` -- selects the n-th OCCUPIED non-melee
 ///   inventory slot at the moment it is pressed; `drawWeaponsElement` reproduces that same
 ///   ranking over the current snapshot's occupied slots to know which label to show beside each
 ///   row. `melee`/`arm` are the DIRECT-USE bindings `bind_melee`/`bind_throw` (the keys that

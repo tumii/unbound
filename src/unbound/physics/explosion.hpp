@@ -84,7 +84,7 @@ struct Explosion {
 ///   first) at `explosion.spawn_timestamp`:
 ///   - a non-shock payload demands `llround(f·(bluntHitpoints(peak_impulse) + explosive_damage))`;
 ///   - a `k_shock` payload demands `llround(f·bluntHitpoints(peak_impulse) +
-///     shockHitpoints(agent.vitals.energy, f))` (physics/shock.hpp), and raises
+///     shockHitpoints(agent.vitals.energy, f))` (unbound/game/shock.hpp), and raises
 ///     `agent.vitals.overcharge_remaining_ns` to `k_overcharge_ns` (never lowered) for every agent
 ///     it reaches (f > 0) and damages per `damageLands`, even when the hitpoints round to 0.
 ///   Whenever `applyDamage` removes hitpoints, `recordDamageDirection` gets the horizontal vector

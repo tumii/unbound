@@ -265,7 +265,7 @@ TEST(IsLocalConfirmedHitTest, FalseForAZeroAmountHitOnSomeoneElse) {
 
 // makeSpawnState's own doc contract: the loadout's suit/weapons are copied in verbatim,
 // current_slot starts on the occupied non-melee slot holding the LARGEST-category weapon
-// (defaultSpawnSlot, physics/loadout.hpp) -- the heavy default's largest is the mortar in the
+// (defaultSpawnSlot, unbound/game/loadout.hpp) -- the heavy default's largest is the mortar in the
 // large slot (index 4), not the shotgun in the sidearm slot -- and every slot's cooldown starts
 // at zero.
 TEST(MakeSpawnStateTest, CopiesTheLoadoutSetsTheLargestWeaponsSlotAndZerosEveryCooldown) {
@@ -685,7 +685,8 @@ TEST(SpawnBotsTest, EveryBotCarriesTheGivenHold) {
 
 // makeSpawnState's own doc contract, checked as a relation rather than pinned to one suit's
 // literal weapon list (MakeSpawnStateTest above already pins the heavy default concretely): for
-// ANY loadout, current_slot is exactly physics/loadout.hpp's own defaultSpawnSlot(loadout.weapons)
+// ANY loadout, current_slot is exactly unbound/game/loadout.hpp's own
+// defaultSpawnSlot(loadout.weapons)
 // -- here a medium suit deliberately built with a tie (sidearm-category pistols in both the
 // sidearm AND small slots), so a spawn that used the wrong slot (e.g. the first occupied one
 // rather than the highest-index tied one) would be caught.

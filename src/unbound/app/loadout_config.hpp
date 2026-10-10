@@ -7,19 +7,21 @@
 #include "unbound/game/loadout.hpp"
 
 // The bridge between the `loadouts` config domain (plain strings, so `config` stays free of a
-// `physics` dependency) and physics/loadout.hpp's `Loadout`. Lives in `app`
+// `physics` dependency) and unbound/game/loadout.hpp's `Loadout`. Lives in `app`
 // because it is the first module that already depends on both.
 namespace unbound::app {
 
 /// \brief Fills the `loadouts` domain's eight per-loadout `EnumField` choice lists (suit, melee,
 ///   weapon_1/2/3/4 position, arm weapon) from the game's own tables (the suit table
-///   `suit::k_suits`, physics/weapon_table.hpp). Call once at startup before the schema is used
+///   `suit::k_suits`, unbound/common/weapon/weapon_table.hpp). Call once at startup before the
+///   schema is used
 ///   (config dir seeding, `/schema`, any parse of a `.loadouts.cfg` file). Idempotent: recomputes
 ///   the same lists from the same constant tables every call.
 /// \detail Suit choices are every `suit::k_suits` row's `name`, in table order (today
 ///   `light`/`medium`/`heavy`). Each of the four numbered positions'
 ///   choices is the SAME list (a position carries no size of its own):
-///   `none` plus the `weapon::name` (physics/weapon_table.hpp -- a lowercase snake_case
+///   `none` plus the `weapon::name` (unbound/common/weapon/weapon_table.hpp -- a lowercase
+///   snake_case
 ///   token, e.g. "disc_launcher_s", NOT `weapon::WeaponDescription::name`'s capitalized display
 ///   text) of every `weapon::k_weapons` row whose own catalogue category is NOT melee, in table
 ///   order, excluding an arm throwable (`weapon::isArmThrowable`) and `k_none` (`none` already

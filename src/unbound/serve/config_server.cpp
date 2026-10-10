@@ -1365,7 +1365,7 @@ function renderDomainForm(domain) {
 // -- loadouts tab: nine two-column cards, pickers left (the same
 // `loadout_N_...` schema fields/`values` every other tab uses, so save/load/`values[]` are
 // untouched), stats right, computed from `/loadout_tables` -- the same tables the in-game screen
-// reads through physics/loadout_stats.hpp, so the two never show different numbers.
+// reads through unbound/game/loadout_stats.hpp, so the two never show different numbers.
 let loadoutTables = { suits: [], weapons: [], melee_weapons: [], arm_items: [], chassis: [],
                       payloads: [], grenade_blasts: [], default_deployable: '', warning: '' };
 // Card index (1..9) -> the weapon-slot number (1..4) last edited on that card, for the right
@@ -1395,7 +1395,8 @@ function loadoutArmItemInfo(token) {
   return loadoutTables.arm_items.find(a => a.token === token);
 }
 
-// Mirrors physics/loadout.hpp's capacityHolds: for each class c from large down to sidearm, the
+// Mirrors unbound/game/loadout.hpp's capacityHolds: for each class c from large down to sidearm,
+// the
 // count of `tokens` (weapon config tokens over the four numbered positions; "none" ignored)
 // whose own category ranks >= c must stay within `suitToken`'s own capacity summed over classes
 // >= c.
@@ -1423,7 +1424,7 @@ function loadoutCapacityHolds(suitToken, tokens) {
 // The combo options for numbered position `slotIndex` (0-based over `currentTokens`): "none"
 // plus every non-`arm_only` weapon `loadoutCapacityHolds` still accepts once it replaces that
 // position -- the live-filtered option list `weaponOptionsForSlot`/`weaponFitsLoadout`
-// (physics/loadout.hpp) give the in-game screen.
+// (unbound/game/loadout.hpp) give the in-game screen.
 function loadoutWeaponOptionsForPosition(suitToken, currentTokens, slotIndex) {
   const options = ['none'];
   for (const weapon of loadoutTables.weapons) {
@@ -1437,7 +1438,7 @@ function loadoutWeaponOptionsForPosition(suitToken, currentTokens, slotIndex) {
 
 // The arm slot's own weapon options (only shown while arm_item is "weapon"): "none" plus every
 // sidearm/small-category weapon (the arm's own fixed capacity, unaffected by
-// loadoutCapacityHolds -- physics/loadout.hpp's weaponFitsLoadout never runs the numbered-
+// loadoutCapacityHolds -- unbound/game/loadout.hpp's weaponFitsLoadout never runs the numbered-
 // position capacity rule for `InventorySlot::k_arm`).
 function loadoutArmWeaponOptions() {
   const options = ['none'];
@@ -1447,7 +1448,7 @@ function loadoutArmWeaponOptions() {
   return options;
 }
 
-// The capacity pip rows -- mirrors physics/loadout_stats.hpp's `capacityPipRows`: one row per
+// The capacity pip rows -- mirrors unbound/game/loadout_stats.hpp's `capacityPipRows`: one row per
 // unit of the suit's capacity in sidearm/small/medium/large order; the carried weapons (positions
 // 1-4, not "none", not melee), class descending and ties by position ascending, each take the
 // smallest-class free row whose class is at least their own; a weapon left without a row is absent.
@@ -1497,7 +1498,7 @@ function loadoutGrenadeLines(armItemToken, chassisToken, payloadToken) {
           blast ? blast.line : ''];
 }
 
-// The arm's own line -- mirrors physics/loadout_stats.hpp's `LoadoutStats::arm_line` rule
+// The arm's own line -- mirrors unbound/game/loadout_stats.hpp's `LoadoutStats::arm_line` rule
 // verbatim (`suit.grenades` is that suit's own `armCapacity` for every item but the placed
 // turrets, whose count is their arm item's own "capacity" for the suit): always "Arm: " followed
 // by one of the items' own shape, per that field's own doc.
@@ -2480,8 +2481,8 @@ std::string_view damageProfileToken(weapon::DamageProfile profile) {
 
 // GET /loadout_tables: the browser panel's own copy of the suit/weapon/
 // melee/arm-item/grenade tables the in-game loadout screen reads, built entirely from
-// physics/loadout_stats.hpp's loadoutStats/weaponStats, the suit table's
-// suit::describe(suit).capacity, physics/melee_table.hpp's meleeOf and
+// unbound/game/loadout_stats.hpp's loadoutStats/weaponStats, the suit table's
+// suit::describe(suit).capacity, unbound/common/weapon/melee_table.hpp's meleeOf and
 // physics/flag.hpp's armCanHandleFlag -- no number typed here.
 // ISSUE 26-09-26-05 Hand-written suit lists should read suit::k_suits
 std::string loadoutTablesJson() {

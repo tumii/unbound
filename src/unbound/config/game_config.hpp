@@ -346,7 +346,8 @@ struct GameConfig {
     Binding bind_view_third_2{"", ""};
     Binding bind_view_third_3{"", ""};
     // Selects the n-th OCCUPIED non-melee slot of the current loadout (sidearm, small, medium,
-    // large order, skipping empties; physics/loadout.hpp's nthWeaponSlot) -- not a fixed inventory
+    // large order, skipping empties; unbound/game/loadout.hpp's nthWeaponSlot) -- not a fixed
+    // inventory
     // index, so a light suit's key 2 and a heavy suit's key 2 can name different weapon
     // categories.
     Binding bind_weapon_slot_1{"1", "Delete"};
@@ -478,7 +479,7 @@ struct GameConfig {
     // reported and the last good layout is kept. hud_element_1..18 default to
     // render::defaultHudLines()'s seeded layout, SPELLED OUT INDEPENDENTLY here (this module stays
     // free of a `render` dependency, world only) -- same reasoning as the loadout
-    // defaults below matching physics/loadout.hpp's defaultLoadout without including it.
+    // defaults below matching unbound/game/loadout.hpp's defaultLoadout without including it.
     // hud_element_19..64 are empty (no element) until the user (or the browser panel) adds more.
     std::string hud_element_1 = "type=ping name=ping anchor=top-right offset=-12,12";
     std::string hud_element_2 = "type=fps name=fps anchor=top-right offset=-12,34";
@@ -659,15 +660,18 @@ struct GameConfig {
     // Nine named loadouts (bind_loadout_screen, default N; keys 1-9 pick one on the map screen
     // or inside that screen). Stored here as plain WEAPON/SUIT NAMES rather than physics types --
     // this module stays free of a `physics` dependency (world only) -- and mapped
-    // onto physics/loadout.hpp's Loadout at the app edge (app/loadout_config.hpp). Suit choices
+    // onto unbound/game/loadout.hpp's Loadout at the app edge (app/loadout_config.hpp). Suit
+    // choices
     // are "light"/"medium"/"heavy"; weapon_1..4 are the four numbered POSITIONS (a position carries
     // no size of its own; what a suit may carry is a per-suit
-    // capacity count, physics/loadout.hpp's `capacityHolds`), each offering the SAME choice list:
-    // "none" plus every weapon's lowercase snake_case config token (physics/weapon_table.hpp's
+    // capacity count, unbound/game/loadout.hpp's `capacityHolds`), each offering the SAME choice
+    // list:
+    // "none" plus every weapon's lowercase snake_case config token
+    // (unbound/common/weapon/weapon_table.hpp's
     // weapon::name, e.g. "disc_launcher_s" -- NOT the capitalized display name a screen or a
     // form label shows), filled at startup by app/loadout_config.hpp's installLoadoutChoices
     // (this struct's own defaults below are spelled out independently of that fill, matching
-    // physics/loadout.hpp's
+    // unbound/game/loadout.hpp's
     // defaultLoadout for 1-3, the light loadout for 4-9). `melee` is
     // the melee slot's own token, "melee" (the default blade) or "shock_lance" -- the choice list
     // ("melee" plus every OTHER weapon whose own catalogue category is melee, filled by
@@ -679,8 +683,8 @@ struct GameConfig {
     // (game_config_fields.hpp's canonicalLoadoutKey/game_config.cpp's parseGameConfigDomain) -- an
     // existing personal .loadouts.cfg keeps its own picks; a save always writes the new keys only,
     // and a file naming both resolves to the new key's value. grenade_chassis/grenade_payload are
-    // the arm throwable's behavior and payload (physics/loadout.hpp's armThrowFromNames) and
-    // arm_item is what the arm currently holds (physics/arm_item.hpp's ArmItem): unlike the
+    // the arm throwable's behavior and payload (unbound/game/loadout.hpp's armThrowFromNames) and
+    // arm_item is what the arm currently holds (unbound/game/arm_item.hpp's ArmItem): unlike the
     // suit/weapon-slot fields, their choices are the fixed literal tokens
     // "impact|bouncy|sticky|mine|ground_mine", "explosive|impulse|shock" and
     // "grenade|protector|weapon|grapple" (config stays physics-free without needing

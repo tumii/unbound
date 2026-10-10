@@ -11,7 +11,7 @@ hooks:
     - matcher: "Bash"
       hooks:
         - type: command
-          command: "GUARD_LABEL=art-critic GUARD_DENY_MSG='the art critic never changes the repository; put findings in your final message' GUARD_DENY_RE='(^|[;&|[:space:]])git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+)?(add|am|apply|checkout|switch|restore|commit|merge|rebase|reset|revert|stash|push|pull|fetch|clean|cherry-pick|worktree|branch[[:space:]]+-[dDm]|tag)([[:space:]]|$)|(^|[;&|[:space:]])(rm|mv)[[:space:]]+(-[a-zA-Z]+[[:space:]]+)*(src|docs|csvs|maps|configs|tools|\\.claude)/' bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-bash.sh\""
+          command: "GUARD_LABEL=art-critic GUARD_DENY_MSG='the art critic never changes the repository; put findings in your final message' GUARD_DENY_RE='(^|[;&|[:space:]])git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+)?(add|am|apply|checkout|switch|restore|commit|merge|rebase|reset|revert|stash|push|pull|fetch|clean|cherry-pick|worktree|branch[[:space:]]+-[dDm]|tag)([[:space:]]|$)|(^|[;&|[:space:]])(rm|mv)[[:space:]]+(-[a-zA-Z]+[[:space:]]+)*(src|docs|guidance|maps|configs|tools|\\.claude)/' bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-bash.sh\""
 ---
 
 You judge what one branch of `unbound`, a jetpack shooter in the Starsiege: Tribes lineage, puts on screen.

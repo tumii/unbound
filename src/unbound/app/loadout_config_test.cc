@@ -26,7 +26,7 @@
 #include "unbound/game/arm.hpp"
 #include "unbound/game/loadout.hpp"
 
-// The config <-> physics/loadout.hpp bridge: installLoadoutChoices fills the loadouts domain's
+// The config <-> unbound/game/loadout.hpp bridge: installLoadoutChoices fills the loadouts domain's
 // enum choices from the game's own tables, and loadoutFromConfig/loadoutToConfig/loadoutName
 // round-trip a config's plain-string fields against the sim's Loadout. See
 // game_config_fields.hpp's setEnumFieldChoices for why the choice lists are process-global,
