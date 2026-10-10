@@ -177,7 +177,7 @@ cc_test(
     ],
 )
 
-# PLAN-client-actions' smoke: a real GameHost and a predicting joiner over a lossy link, per suit.
+# Smoke test: a real GameHost and a predicting joiner over a lossy link, per suit.
 cc_test(
     name = "client_actions_smoke_test",
     srcs = ["client_actions_smoke_test.cc"],
@@ -245,7 +245,7 @@ cc_test(
 cc_test(
     name = "net_session_test",
     srcs = ["net_session_test.cc"],
-    # PLAN-chat-commands' GameHost::changeMap smoke: a second, distinct real map to change to.
+    # GameHost::changeMap smoke: a second, distinct real map to change to.
     data = [
         "//maps:cave_fpsmap",
         "//maps:testbed_fpsmap",

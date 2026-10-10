@@ -49,14 +49,14 @@ Vec3<ExactSpeed> toExactSpeedVec(Vec3<Speed> const& v) {
 }
 
 // Bounded-iteration bisection search for where a projectile's swept segment first crosses a
-// ground/ceiling face -- the fix for "Fast projectiles can tunnel past an agent above a ground
-// hit" (ISSUES.md): a slope's height varies with (x, y), so the naive component-wise end-of-tick z
+// ground/ceiling face (ISSUES.md "Fast projectiles can tunnel past an agent above a ground
+// hit"): a slope's height varies with (x, y), so the naive component-wise end-of-tick z
 // clamp (still what a caller falls back to via GroundCrossing's value_or below) leaves the wrong
 // x/y at the clamped z -- whatever the tick's END x/y happened to be, not where the sphere's
 // surface actually first touched the slope -- visibly off-target for an exploding kind's blast,
 // and skips any agent between the tick's start and the true crossing in
 // resolveProjectileCollisions's swept capsule test, since that test reads exactly this function's
-// (or the old clamp's) x/y. `seg_start`/`seg_end` are the tick's segment already resolved against
+// (or the clamp's) x/y. `seg_start`/`seg_end` are the tick's segment already resolved against
 // every OTHER this-tick clamp (walls, regions, pinch), so only the vertical face is left; every
 // candidate column is queried at the fixed `seg_start.z` height with the same `prev_face`
 // classifyVolumeContact was already given for `seg_end`'s own contact, so the search stays on the
@@ -318,14 +318,13 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     bool hit_something = false;
     // Scales the WHOLE segment back to the fraction where it first crosses a map edge, rather
     // than clamping only the one out-of-bounds axis while leaving the other two at their full-tick
-    // (unclamped) values -- 2026-09-08 art-critic fix round 3 (railgun beam builder): a
-    // "nigh-hitscan" round covering tens of metres in one tick can land far outside even a
-    // generously-sized map on a single step; clamping X alone (say) then left Y/Z at their full,
+    // (unclamped) values: a "nigh-hitscan" round covering tens of metres in one tick can land far outside even a
+    // generously-sized map on a single step; clamping X alone (say) would leave Y/Z at their full,
     // unclamped travel, bending the post-clamp segment off the round's own straight fired line --
     // and the ground-crossing bisection just below searches along THAT bent segment instead of the
     // real trajectory, badly distorting the round's own recorded impact point (hence its drawn
     // pitch/drift once rendered). A slow projectile's own per-tick displacement is negligible next
-    // to the map extent, so this never visibly mattered before the railgun. `axis_t` mirrors
+    // to the map extent. `axis_t` mirrors
     // `sweepBoundaries`'s own "first crossing of the segment" contract (world/volume_sample.cpp).
     if (walled_by_edge) {
         double t = 1.0;
@@ -898,8 +897,8 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             // a kinetic payload, k_in_place for shock; see FlagDropKind's own doc and
             // physics/flag_step.hpp's applyForcedFlagDrops. Computed regardless of `removed`: a
             // zero-energy shock target still has its flag dropped (shockHitpoints(0, 1.0) == 0,
-            // but the developer's decision -- "direct hit on a carrier drops the flag in place"
-            // -- carries no energy floor). PLAN-night1-launcher-kinetic: forced flag drop is
+            // but a direct hit on a carrier drops the flag in place
+            // and carries no energy floor). A forced flag drop is
             // exclusive to a THROWN grenade (the arm's own throw, weapon::isArmThrowable(weapon))
             // -- a fired kinetic round (the thumper, any grenade launcher) never forces a drop,
             // only the thrown kinetic/shock grenades still do.
@@ -914,8 +913,8 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             }
             // The event itself still needs EITHER real damage OR a forced drop to be worth
             // recording -- a landing hit that does neither (an explosive/other-kind hit dealing 0,
-            // which floors at 1 and so never actually happens today, but kept as the general rule)
-            // stays unreported, exactly as before this addition.
+            // which floors at 1 and so never actually happens, but kept as the general rule)
+            // stays unreported.
             if (damage_out != nullptr && (removed > 0 || flag_drop != FlagDropKind::k_none)) {
                 damage_out->push_back(DamageEvent{
                     owner, agent.agent_id, removed, toExactLengthPoint(positions[i]),

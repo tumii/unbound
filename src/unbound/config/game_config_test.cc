@@ -758,10 +758,9 @@ TEST(GameConfigTest, DescriptorTableHasRenamedWeaponSlotKeysNotTheOldOnes) {
 }
 
 // Acceptance criteria: "parsing a line bind_weapon_1 = 1 yields the
-// unknown-key warning" -- the pre-rename key is just another unknown key now,
-// a soft warning that leaves the (renamed) field at its default, never a hard
-// error and never silently adopted by a same-named field that no longer
-// exists.
+// unknown-key warning" -- a stale key is just another unknown key, a soft
+// warning that leaves the field at its default, never a hard error and never
+// silently adopted by a same-named field.
 TEST(GameConfigTest, StaleBindWeapon1KeyWarnsAsUnknown) {
     GameConfig const defaults;
     std::vector<std::string> warnings;
@@ -1013,7 +1012,7 @@ TEST(GameConfigTest, MissingFileYieldsDefaultsWithANote) {
     ASSERT_EQ(warnings.size(), 1u);
 }
 
-// -- Per-domain named configs (Phase 1) --------------------------------
+// -- Per-domain named configs --------------------------------
 
 std::string tempPath(char const* name) {
     char const* tmp = std::getenv("TEST_TMPDIR");
@@ -1213,7 +1212,7 @@ TEST(CanonicalLoadoutKeyTest, EmptyForAnOrdinaryKeyAndForTheNewKeysThemselves) {
     EXPECT_TRUE(canonicalLoadoutKey("loadout_1_weapon_4").empty());
 }
 
-// A personal .loadouts.cfg written before this plan, naming only the old keys, keeps its own
+// A personal .loadouts.cfg naming only the old keys, keeps its own
 // picks: no "unknown key" warning, and every numbered position field is filled from the old key's
 // own value.
 TEST(GameConfigTest, LoadoutsDomainParsesOldSidearmSmallMediumLargeKeysWithNoUnknownKeyWarning) {
@@ -1371,7 +1370,7 @@ TEST(GameConfigTest, HudDomainRoundTripsItsSeededDefaults) {
     EXPECT_EQ(serializeGameConfigDomain(ConfigSection::k_hud, result.config), text);
 }
 
-// game_config.hpp cannot depend on `render` (a world-only leaf, see docs/MAP.md), so
+// game_config.hpp cannot depend on `render` (a world-only leaf), so
 // GameConfig::hud_element_1..64's literal defaults are a SEPARATE, independently-written copy of
 // render::defaultHudLines()'s text (see game_config.hpp's own comment above hud_element_1). This is
 // the one place both sides are checked against each other line for line -- if they ever drift, a

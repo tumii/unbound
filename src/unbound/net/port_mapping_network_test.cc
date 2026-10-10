@@ -4,14 +4,14 @@
 #include "gtest/gtest.h"
 #include "src/unbound/net/port_mapping.hpp"
 
-// The two blocking calls' one automated check (Test contract, PLAN-win3-upnp-port-mapping): the
+// The two blocking calls' one automated check (Test contract): the
 // sandbox this runs in has no LAN or multicast, so no real gateway can ever answer here -- this
 // only proves a short discovery timeout actually bounds the call and that neither function
 // throws, matching both functions' own "Never throws" doc. A real gateway's actual behaviour
 // (k_mapped, a lease renegotiation, ...) is exercised by the "manual" test
 // (port_mapping_manual_test.cc), run by hand on a real LAN, never here.
 //
-// review round 1 (F4): both functions' own docs now say miniupnpc imposes its own floor of
+// Both functions' own docs say miniupnpc imposes its own floor of
 // "roughly one second" on discovery regardless of a smaller discovery_timeout, so k_short_timeout
 // below is expected to take about that long, not 50ms -- k_bound stays a generous margin ABOVE
 // that documented floor (never pinned to "roughly one second" itself: that is a timing constant,

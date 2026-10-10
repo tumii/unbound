@@ -279,8 +279,8 @@ TEST(MessagesTest, StatsRoundTrip) {
     EXPECT_THROW(decodeStats(encodeServerInfoRequest()), std::runtime_error);
 }
 
-// ScoreEntryData gained captures/returns after top_speed_mm_s (before team_id) --
-// both round-trip, and a payload one byte short of the new fixed row size is rejected outright
+// ScoreEntryData carries captures/returns after top_speed_mm_s (before team_id) --
+// both round-trip, and a payload one byte short of the fixed row size is rejected outright
 // (the same truncation discipline as PlayerInfoRoundTrips above), not silently zero-filled.
 TEST(MessagesTest, StatsRoundTripsCapturesAndReturnsAndRejectsATruncatedRow) {
     ScoreEntryData entry;
@@ -305,7 +305,7 @@ TEST(MessagesTest, StatsRoundTripsCapturesAndReturnsAndRejectsATruncatedRow) {
     EXPECT_THROW(decodeStats(truncated), std::runtime_error);
 }
 
-// ScoreEntryData gained `score` (the mode's own SCORE column,
+// ScoreEntryData carries `score` (the mode's own SCORE column,
 // world/score_rules.hpp's scoreFor, computed authoritatively by the host) -- a non-zero value
 // round-trips exactly like every other stat.
 TEST(MessagesTest, StatsRoundTripsANonZeroScore) {
@@ -319,7 +319,7 @@ TEST(MessagesTest, StatsRoundTripsANonZeroScore) {
     EXPECT_EQ(round[0].score, 12345);
 }
 
-// ScoreEntryData gained `name`/`present`, appended after
+// ScoreEntryData carries `name`/`present`, appended after
 // team_id -- each row round-trips independently, in a batch with other rows.
 TEST(MessagesTest, StatsRoundTripsNameAndPresentAcrossARowBatch) {
     ScoreEntryData present_row;
@@ -839,7 +839,7 @@ TEST(MessagesTest, MatchEventRoundTripsAndRejectsMalformedPayloads) {
     EXPECT_THROW(decodeMatchEvent(bad_team), std::runtime_error);
 }
 
-// MatchEventKind grew three flag kinds (5/6/7) -- all three round-trip, and decode
+// MatchEventKind has three flag kinds (5/6/7) -- all three round-trip, and decode
 // still rejects anything past the current top of the range.
 TEST(MessagesTest, MatchEventRoundTripsTheThreeFlagKindsAndRejectsAKindPastTheLast) {
     MatchEventData const taken{MatchEventKind::k_flag_taken, 5, 11, 0, 2};
@@ -860,10 +860,10 @@ TEST(MessagesTest, MatchEventRoundTripsTheThreeFlagKindsAndRejectsAKindPastTheLa
     EXPECT_THROW(decodeMatchEvent(bad_kind), std::runtime_error);
 }
 
-// MatchEventKind grew four more kinds (8-11) alongside two new fields
+// MatchEventKind has four more kinds (8-11) alongside two fields
 // (detail, value) -- all four round-trip with NON-ZERO detail/value (proving the wire actually
 // carries them, not just leaves them at their zero default), and decode still rejects anything
-// past the new top of the range.
+// past the top of the range.
 TEST(MessagesTest, MatchEventRoundTripsKillJoinLeaveAndTeamJoinedWithNonZeroDetailAndValue) {
     MatchEventData const kill{MatchEventKind::k_kill,       3, 9, 4, 1, /*detail=*/2,
                               /*value=*/k_kill_value_midair};
@@ -920,8 +920,8 @@ TEST(MessagesTest, MatchEventRoundTripsKillJoinLeaveAndTeamJoinedWithNonZeroDeta
     EXPECT_THROW(decodeMatchEvent(bad_kind), std::runtime_error);
 }
 
-// MatchEventKind grew k_flag_dropped (12) -- it round-trips with a
-// non-zero detail (0 dropped / 1 thrown) and decode still rejects anything past the new top.
+// MatchEventKind has k_flag_dropped (12) -- it round-trips with a
+// non-zero detail (0 dropped / 1 thrown) and decode still rejects anything past the top.
 TEST(MessagesTest, MatchEventRoundTripsFlagDroppedAndRejectsAKindPastTheLast) {
     MatchEventData const dropped{MatchEventKind::k_flag_dropped, 5, 11, 0, 2, /*detail=*/0};
     MatchEventData const dropped_got = decodeMatchEvent(encodeMatchEvent(dropped));

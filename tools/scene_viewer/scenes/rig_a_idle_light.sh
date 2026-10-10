@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Playtest step 1 (light, default loadout, back and side views at 100ms).
+# A light (default loadout, back and side views at 100ms).
 # Correct: the utility arm rises from the pack top, runs back and hangs its long segment down and
 # back behind the guns; the guns stand upright and central behind the pack (the light's one gun
 # centred); short 5-segment pairs hug the pack's sides. Wrong: any arm or gun through another gun

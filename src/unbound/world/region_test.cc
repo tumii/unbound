@@ -147,7 +147,7 @@ TEST(RegionRoundTrip, EmptyRegionsRoundTrip) {
 // --- region index: the no-false-negative safety property --------------------
 //
 // The index is a conservative superset of exact overlap (buildRegionIndex
-// uses AABB-vs-square, not the true shape) -- Phase 1 may rely on every
+// uses AABB-vs-square, not the true shape) -- callers may rely on every
 // exact-overlapping region being indexed, never on the list being tight.
 
 TEST(RegionIndex, SupersetHoldsOnAllShapesFixture) {

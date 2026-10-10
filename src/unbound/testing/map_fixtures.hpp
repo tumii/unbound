@@ -13,8 +13,7 @@
 // Tiny hand-built GameMaps, each exercising one volume-doctrine property as a
 // geometric fundamental rather than a bug coordinate pinned on a shipped map.
 // Every builder returns a fully-formed GameMap (region index already built);
-// these are fixtures, not tests -- Phase 1/2 write the assertions against
-// them. Test-only (see BUILD).
+// these are fixtures, not tests -- the tests that use them carry the assertions. Test-only (see BUILD).
 namespace unbound {
 
 namespace map_fixtures_detail {

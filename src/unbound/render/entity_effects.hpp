@@ -258,7 +258,7 @@ struct ThrusterPodPoses {
     std::size_t count = 0;
 };
 
-/// \brief The orbs of `state` posed on the drawn torso, with the firing rule's decision.
+/// \brief The orbs of `state` posed on the drawn torso, with the firing rule's outcome.
 /// \pre `aim.frame` unit; every field of `motion` finite; `debug` is `state`'s force breakdown of
 ///   the current tick; `clearance` is `buildThrusterClearance(state.suit_type, ...)`.
 /// \detail `torso = torsoSkeletonPose(state, aim.frame, motion)`, the torso `posedBodyPartPoses(
@@ -537,10 +537,10 @@ void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::BodyMotion const& motion, SuitModel model, SuitMeshTable const& meshes,
                     SDL_FColor armor_color, SDL_FColor effect_color);
 
-/// \brief The grapple cord (screen-space width bound polyline/fade): draws
+/// \brief The grapple cord (a polyline with a screen-space width bound and fade): draws
 ///   `physics/grapple_pose.hpp`'s `grappleRopeGeometry(state, grappleMuzzlePoint(state,
-///   aim.frame))` (the player end used to be `armPose`'s own drawn hand, now the launcher's own
-///   muzzle -- the same point the sim casts from) as a chain of cylinders (one per consecutive
+///   aim.frame))` (the player end is the launcher's own muzzle -- the same point the sim
+///   casts from) as a chain of cylinders (one per consecutive
 ///   point pair) in `k_grapple_line_color` with its own alpha applied. Draws nothing when
 ///   `grappleRopeGeometry` returns fewer than two points (the `k_none`/not-attached case) or when a
 ///   given segment's own two points coincide (a degenerate, zero-length leg -- skipped, not a

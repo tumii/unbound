@@ -100,8 +100,8 @@ inline void poseArm(SkeletonPose& pose, SkeletonPose const& rest, HumanArmPose c
 ///   the left hand's world point where the latched yaw puts it and the left arm's bones do not turn
 ///   with the heading. `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion. Every non-arm bone is `torsoSkeletonPose(state, aim.frame, motion)`'s; the arm rules
 ///   above are unchanged. Pure.
 [[nodiscard]] inline SkeletonPose posedSkeleton(PlayerState const& state, WeaponAim const& aim,

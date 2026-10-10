@@ -125,7 +125,7 @@ cc_library(
     ],
 )
 
-# BodyMotion (lean, torso bend, head pitch, and since PLAN-body-motion the
+# BodyMotion (lean, torso bend, head pitch and the
 # knee-bend drop) and torsoSkeletonPose, the skeleton every body-attached pose places through.
 # Includes no other animation header but skeleton_frame.hpp and arm_chain.hpp.
 cc_library(
@@ -171,8 +171,7 @@ cc_library(
     ],
 )
 
-# A suit's skeleton in world space, one frame per bone (restSkeletonPose, posedSkeleton,
-# PLAN-skeleton-joint-tree).
+# A suit's skeleton in world space, one frame per bone (restSkeletonPose, posedSkeleton).
 cc_library(
     name = "skeleton",
     hdrs = ["skeleton_pose.hpp"],
@@ -189,7 +188,7 @@ cc_library(
 )
 
 # A suit's human hands in world space: the palm and the digit boxes on the posed hand bone
-# (handPose, humanHandPoses, PLAN-human-hands). Must not be included by :human_arm or :skeleton.
+# (handPose, humanHandPoses). Must not be included by :human_arm or :skeleton.
 cc_library(
     name = "hand",
     hdrs = ["hand_pose.hpp"],
@@ -205,7 +204,7 @@ cc_library(
     ],
 )
 
-# A suit's static body in world space (bodyPartPoses, PLAN-suit-body-model).
+# A suit's static body in world space (bodyPartPoses).
 cc_library(
     name = "body",
     hdrs = ["body_pose.hpp"],
@@ -348,8 +347,8 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
-# The swap and melee swing progress (PLAN-held-weapon-poses: split out of weapon_motion.hpp so
-# :human_arm reads them without :weapon).
+# The swap and melee swing progress, split out of weapon_motion.hpp so
+# :human_arm reads them without :weapon.
 cc_library(
     name = "weapon_progress",
     hdrs = ["weapon_progress.hpp"],
@@ -527,7 +526,7 @@ cc_library(
 
 # Where each thruster orb points and whether it fires, the rest-pose flame clearance and the
 # clear-direction table (thrusterFiring, k_thruster_idle_axis, exhaustClearsBody,
-# buildThrusterClearance; PLAN-thruster-orbs). On core and modelling only, so render:suit_mesh
+# buildThrusterClearance). On core and modelling only, so render:suit_mesh
 # reads the idle axis without pulling in :pose.
 cc_library(
     name = "thruster_firing",
@@ -636,7 +635,7 @@ cc_test(
 )
 
 # The grippers every robotic arm ends in, posed in world space (gripperPose, utilityGripperPose,
-# carrierGripperPoses, PLAN-robot-grippers; railClawPose, PLAN-large-weapon-rail). Nothing in this
+# carrierGripperPoses, railClawPose). Nothing in this
 # package depends on it.
 cc_library(
     name = "gripper",
@@ -785,7 +784,7 @@ cc_test(
 
 # human_arm_pose.hpp (grip, steady, melee hand, humanArmPoses),
 # posedBodyPartPoses, the right hand's reach, the heavy large-carrier stepWorld smoke, and
-# PLAN-folding-weapons' spine grip and impaler fold smoke.
+# the spine grip and impaler fold smoke.
 cc_test(
     name = "human_arm_pose_test",
     srcs = ["human_arm_pose_test.cc"],
@@ -858,7 +857,7 @@ cc_test(
     ],
 )
 
-# PLAN-mannequin-skeleton A6 (asserted) and A7 (measured): the no-clip check over the driven set.
+# The no-clip check over the driven set.
 cc_test(
     name = "body_no_clip_test",
     size = "large",
@@ -1154,8 +1153,7 @@ cc_test(
     ],
 )
 
-# exhaustClearsBody, buildThrusterClearance, the cell grid and the flame radius (PLAN-thruster-pods,
-# PLAN-thruster-orbs): the rest-pose flame clearance and the clear-direction table.
+# exhaustClearsBody, buildThrusterClearance, the cell grid and the flame radius: the rest-pose flame clearance and the clear-direction table.
 cc_test(
     name = "thruster_firing_test",
     size = "medium",
@@ -1213,7 +1211,7 @@ cc_test(
     ],
 )
 
-# PLAN-weapon-carrier-arms, criterion 3: rest boxes of every legal loadout neither overlap each
+# The rest boxes of every legal loadout neither overlap each
 # other nor enter the body.
 cc_test(
     name = "carrier_rest_clearance_test",
@@ -1400,8 +1398,7 @@ cc_test(
     ],
 )
 
-# PLAN-joint-limits A1, A5, A6 on the baked tables, the A7 report (measured) and the stepWorld
-# smoke.
+# Checks on the baked tables, the measured report and the stepWorld smoke.
 cc_test(
     name = "joint_limits_scenarios_test",
     size = "medium",

@@ -15,7 +15,7 @@
 #include "src/unbound/physics/projectile.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 
-// PLAN-client-actions Phase 3: the k_game_events codec -- round trips of every kind with every
+// The k_game_events codec -- round trips of every kind with every
 // payload, and each rejection decodeGameEvents documents, poking its documented byte layout.
 namespace unbound {
 namespace {

@@ -8,13 +8,13 @@
 #   front cameras, shots through the hand-over at 350, 440, 470, 480, 510 and 550 ms.
 # - crouch: skiing on the ground from 200 ms (the body crouches on skis), side camera, shots at
 #   150 and 700 ms.
-# Correct: every band stays on its side of its limb through the stride, the hand-over and the
-# crouch (the forearm plates on the outer forearm, the shin plates on the front of the shin, the
-# shin nozzle at its rear); plates stay attached; held guns, stows and carrier arms show no new
-# intersection with the body. Wrong: a band turning around its limb; a plate leaving its limb; a
-# gun or carrier arm passing through a plate that the body model would not pass through.
-# Extra arguments after the output directory go to the scene viewer. Run
-# `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
+# Correct: every band stays on its side of its limb through the stride, the hand-over and the crouch
+# (the forearm plates on the outer forearm, the shin plates on the front of the shin, the shin
+# nozzle at its rear); plates stay attached; held guns, stows and carrier arms show no intersection
+# with the body they would not have without plates. Wrong: a band turning around its limb; a plate
+# leaving its limb; a gun or carrier arm passing through a plate that the body model would not pass
+# through. Extra arguments after the output directory go to the scene viewer. Run `bazel build
+# //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

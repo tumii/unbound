@@ -206,7 +206,7 @@ struct GameConfig {
     // Whether a served session clamps every client to a shared plane. "none"
     // (default) = unclamped: each client's view decides its heading (third/
     // first get free mouselook heading). "y0" = clamped to the fixed y=0
-    // slice, reproducing the old shared-slice networked play. "no_slice" =
+    // slice, reproducing shared-slice networked play. "no_slice" =
     // unclamped like "none", and clients may not use the 2D slice view
     // (mouselook only). The listen-host and the dedicated --serve both honor
     // this and announce it to joiners.
@@ -242,7 +242,7 @@ struct GameConfig {
     int intermission_s = 0;
     // 0/1 (no BoolField kind in the descriptor table yet -- see
     // game_config_fields.hpp): whether same-team damage is applied. Consulted
-    // by a later phase's damage path; Phase 1 only carries and announces it.
+    // by the damage path; the config only carries and announces it.
     int friendly_fire = 0;
     // Seconds an unheld flag (flying or dropped) waits before it returns home on its own
     // ModeRules::flag_return_s, WorldState::flag_return_ns. Defaults to the one
@@ -475,7 +475,7 @@ struct GameConfig {
     // a second and reparses it into a render::HudLayout (main.cpp); a line that fails to parse is
     // reported and the last good layout is kept. hud_element_1..18 default to
     // render::defaultHudLines()'s seeded layout, SPELLED OUT INDEPENDENTLY here (this module stays
-    // free of a `render` dependency, world only, see docs/MAP.md) -- same reasoning as the loadout
+    // free of a `render` dependency, world only) -- same reasoning as the loadout
     // defaults below matching physics/loadout.hpp's defaultLoadout without including it.
     // hud_element_19..64 are empty (no element) until the user (or the browser panel) adds more.
     std::string hud_element_1 = "type=ping name=ping anchor=top-right offset=-12,12";
@@ -655,7 +655,7 @@ struct GameConfig {
     // -- Loadouts --
     // Nine named loadouts (bind_loadout_screen, default N; keys 1-9 pick one on the map screen
     // or inside that screen). Stored here as plain WEAPON/SUIT NAMES rather than physics types --
-    // this module stays free of a `physics` dependency (world only, see docs/MAP.md) -- and mapped
+    // this module stays free of a `physics` dependency (world only) -- and mapped
     // onto physics/loadout.hpp's Loadout at the app edge (app/loadout_config.hpp). Suit choices
     // are "light"/"medium"/"heavy"; weapon_1..4 are the four numbered POSITIONS (a position carries no size of its own; what a suit may carry is a per-suit
     // capacity count, physics/loadout.hpp's `capacityHolds`), each offering the SAME choice list:

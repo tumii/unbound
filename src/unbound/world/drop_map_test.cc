@@ -105,7 +105,7 @@ std::pair<double, double> terrainRangeInDisc(double cx, double cy, double radius
     return {lo, hi};
 }
 
-// --- criterion 17: what the map holds ---
+// --- what the map holds ---
 
 // A 200 m play circle.
 TEST(DropMapTest, PlayAreaIsTheTwoHundredMetreCircleAtTheCentre) {
@@ -195,7 +195,7 @@ TEST(DropMapTest, HoldsOneBigSphereAboveTheCentreAndSixteenSmallOnes) {
 
 TEST(DropMapTest, HoldsFourSpawnZones) { EXPECT_EQ(dropMap().spawn_zones.size(), 4u); }
 
-// --- criterion 18: tower heights from one rest level ---
+// --- tower heights from one rest level ---
 
 TEST(DropMapTest, AllCornerTopsAreEqual) {
     for (StructurePrimitive const& s : census().corners) {
@@ -246,7 +246,7 @@ TEST(DropMapTest, InnerRingIsLowestNearEastAndWestHighestNearNorthAndSouth) {
     expectRingHeights(census().inner, {15, 345, 165, 195}, {75, 105, 255, 285});
 }
 
-// --- criterion 19: no tower under water ---
+// --- no tower under water ---
 
 TEST(DropMapTest, EveryTowerTopClearsItsFootprintAndItsBaseIsBuried) {
     for (auto const* ring : {&census().corners, &census().inner, &census().outer}) {
@@ -258,7 +258,7 @@ TEST(DropMapTest, EveryTowerTopClearsItsFootprintAndItsBaseIsBuried) {
     }
 }
 
-// --- criterion 20: spawn zones on the corner tower tops ---
+// --- spawn zones on the corner tower tops ---
 
 StructurePrimitive const* cornerUnder(double x_mm, double y_mm) {
     for (StructurePrimitive const& s : census().corners) {
@@ -306,7 +306,7 @@ TEST(DropMapTest, EverySpawnZoneLiesOnItsCornerTowerTopInsideTheCircle) {
     EXPECT_EQ(south_team1, 2);
 }
 
-// --- criterion 21: spheres ---
+// --- spheres ---
 
 TEST(DropMapTest, BigSphereBottomIsAboveThePeakTerrain) {
     ASSERT_EQ(census().big_spheres.size(), 1u);
@@ -338,7 +338,7 @@ TEST(DropMapTest, EverySmallSphereFloatsAboveTheTerrainAndClearsEveryTower) {
     }
 }
 
-// --- criterion 20: every suit spawned by selectSpawn stands on its tower top ---
+// --- every suit spawned by selectSpawn stands on its tower top ---
 
 TEST(DropMapTest, EverySuitSpawnedForEitherTeamStandsOnItsTowerTopFor100Ticks) {
     GameMap const& map = dropMap();

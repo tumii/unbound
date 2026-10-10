@@ -160,8 +160,7 @@ struct AgentStep {
 ///   full-rate drain, so the spin-up feels the same length across armors. Without the split, a held
 ///   jet at an empty pool would re-fire at full thrust the instant one regen tick nudged the pool
 ///   back above 0, delivering full thrust at a partial duty cycle indefinitely instead of the
-///   intended one tank's worth of burn (PLAN-tutorial-map fix rounds 1-2; the ISSUES.md entry this
-///   replaces describes the original bug in full). Jump (not jetting, `!jetting && grounded`,
+///   intended one tank's worth of burn. Jump (not jetting, `!jetting && grounded`,
 ///   `grounded` as in the ski field's step 3 below)
 ///   commits on `input.jump_pressed` AND `prev.body.jump_cooldown_remaining` (decayed by this
 ///   tick's `dt` first) at or below 0 -- a press while the cooldown is still running is silently
@@ -170,33 +169,27 @@ struct AgentStep {
 ///   ski surface's `s0.normal` while `effective_skiing`, else the bearing ground's or walkable
 ///   structure top's normal, +z without one) to this tick's
 ///   velocity and resets the cooldown to `k_jump_min_interval` (physics/suit.hpp); every other tick
-///   it only decays toward 0 (including airborne or held). PLAN-night10-ski-jump-exploit fix round
-///   2 (developer decision 2026-09-21): closes a second, independent source of the
-///   ski+direction+jump-spam speed exploit the directional top-up alone left open -- see
-///   physics_world.cpp's own jump-impulse comment and suit.hpp's `k_jump_min_interval` for the
-///   mechanism and measurement, including why the chosen interval exceeds one jump's own ~940 ms
-///   hang time -- it therefore also withholds a normal player's immediate next jump for a short
-///   window after ANY hop lands, not only a spammed one, and can gate the second hop of a
-///   wall-to-wall corridor chain faster than the interval. Melee commits on `input.melee_pressed`
+///   it only decays toward 0 (including airborne or held). The cooldown closes the
+///   ski+direction+jump-spam speed exploit the directional top-up alone leaves open -- see
+///   physics_world.cpp's own jump-impulse comment and suit.hpp's `k_jump_min_interval`. Melee commits on `input.melee_pressed`
 ///   OR
 ///   (`input.fire_pressed` AND the melee slot is equipped, i.e. this tick's resolved
 ///   `current_slot == InventorySlot::k_melee`) while the previous swing's own cooldown
 ///   (`prev.melee.cooldown_remaining`, decayed by this tick's `dt` first) is at or below 0 AND
 ///   `prev.vitals.energy >= meleeOf(...).energy_cost` (0 for the blade, always true there;
-///   PLAN-night8-shock-lance's shock lance carries a real cost) -- a press while still on cooldown,
+///   the shock lance carries a real cost) -- a press while still on cooldown,
 ///   or without enough energy banked, is silently ignored, not queued. The gate itself reads
 ///   `prev.vitals.energy`, the START-of-tick pool, never this same tick's own regenerated/drained
 ///   value; a commit that clears it instead pays `energy_cost` out of `new_energy` AFTER this
 ///   tick's own regen/drain and its own `std::clamp(..., 0, suit::describe(prev.suit_type).energy)`
 ///   have already run (re-clamped the same way), whether or not the swing goes on to hit anything
-///   (0 for the blade, a no-op either way). Unlike the arm (PLAN-overcharge-state,
-///   `isOvercharged(prev)` below), an overcharged agent can still commit a melee swing and pay its
+///   (0 for the blade, a no-op either way). Unlike the arm (`isOvercharged(prev)` below), an overcharged agent can still commit a melee swing and pay its
 ///   cost -- overcharge suspends energy regen and freezes the arm only, never the melee gate. A
 ///   commit resets `melee.swing_remaining_ns`/`melee.cooldown_remaining` to
 ///   `meleeOf(...).swing`/`.cooldown` and LATCHES `melee.swing_yaw`/`melee.swing_pitch` from
 ///   this same tick's `input.view_yaw`/`input.view_pitch`; on every other tick both fields carry
 ///   `prev`'s own values forward unchanged, so the swing (and the tilted plane `resolveMeleeHits`
-///   tests it against, PLAN-night7-melee-pitch) holds at whatever facing/pitch was looked at the
+///   tests it against) holds at whatever facing/pitch was looked at the
 ///   instant it was committed until the next commit, however far the ego's live view moves in
 ///   between. Shield regen (shieldRegenRateHpPerSecond) gates on
 ///   `prev.vitals.last_damage`: a never-damaged agent below max shield has its regen gate open
@@ -219,7 +212,7 @@ struct AgentStep {
 ///   `prev.arm.item == k_grapple` and `prev.grapple.target != k_none`, a tick with
 ///   `input.throw_held` CUTS the cord instead of charging the arm: the three tether fields reset,
 ///   `grapple.remaining_ns = 0`, the arm's charge is 0 and its cooldown at least
-///   `weapon::describe(k_grapple).cooldown`; `arm.items_ready` is untouched. PLAN-impaler: every
+///   `weapon::describe(k_grapple).cooldown`; `arm.items_ready` is untouched. Every
 ///   inventory slot's magazine (`PlayerState::slots.magazine_rounds`/`magazine_reload_remaining`)
 ///   advances via `stepMagazine` from `prev`'s own values BEFORE the fire decision, which
 ///   additionally requires the equipped slot's `can_fire`; a fire that spends the last round starts
@@ -264,8 +257,7 @@ struct AgentStep {
 ///   landingHitpoints(suit::describe(prev.suit_type).armor, E)` (physics/impact_damage.hpp). The
 ///   result is 0 on a tick with no contact and on every held (spawn-hold) tick. Nothing else (the
 ///   ski field's layer spring, edge or lock assist, friction, drag) contributes. Surface landings
-///   thereby depart from PLAN-unify-force-damage's "every blunt contact through the blunt
-///   constant" (developer 2026-10-03); crashes between agents keep `crashImpulse`/
+///   thereby do not use the blunt constant; crashes between agents keep `crashImpulse`/
 ///   `impactHitpoints`. step() never touches armor itself: stepWorld applies the demand.
 ///   Weapon switch gate: any slot switch performed on this tick
 ///   (local `select_slot`, in-time or late authored `k_slot_switch`, also a switch away and back
@@ -277,7 +269,7 @@ struct AgentStep {
 ///   the large carrier's slot, the suit's 150 ms otherwise), and does not block from that tick on.
 ///   A melee swing (E, or fire with the melee slot equipped) and arm throws are not delayed by a
 ///   switch. No switch (e.g. right after spawn) means no delay. Late authored `k_fire` actions are
-///   admitted without the cooldown check, as before, so they are not switch-gated either.
+///   admitted without the cooldown check, so they are not switch-gated either.
 ///   Spin-up: with `S = weaponSpinup(w)` of the weapon `w` in the slot
 ///   current after this tick's switch, `out.slots.spin_ns`/`spin_rising` follow the rule on
 ///   `AgentSlots::spin_ns` (0/false when `S == 0`; from 0 on a tick whose `current` changed,
@@ -309,10 +301,9 @@ struct AgentStep {
 ///      `lock_wanted` additionally needs room for the leaned board when the lock would form:
 ///      `prev.body.ski_locked`, or `s0.kind == k_terrain`, or `skiLockBoardClearance(map, prev
 ///      feet, n, capsule radius) >= 0` (the feet at least `skiLockMinHeight` above the layer-0
-///      terrain under the board's outer, low edge; PLAN-ski-board-visuals round 3,
-///      PLAN-ski-lock-lean-and-laser-range). A terrain lock
+///      terrain under the board's outer, low edge). A terrain lock
 ///      face is exempt: it is itself the ground the board rides, so a terrain half pipe is not
-///      affected (D14). A lock that already holds is not re-tested; step 11b keeps it above that
+///      affected. A lock that already holds is not re-tested; step 11b keeps it above that
 ///      height instead.
 ///   5. Heading `h` (only while `effective_skiing`; otherwise `h = prev.body.ski_heading`):
 ///      - Clamped: `h` = `slice.direction` signed by the held left/right key, else by the sign of
@@ -429,8 +420,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, 
 ///   exactly like a map structure. The four-argument form forwards to this one with
 ///   `map.structures`, so a solids-empty session is byte-identical to before deployables existed.
 ///   `solids` is not defaulted: `stepWorld` always builds and forwards it.
-/// \detail `live_owned_placed_count` (2026-09-07 developer finding "do not regenerate mines that
-///   are placed"; PLAN-arm-aim-aids for the marker) is the count of `prev`'s own placed items
+/// \detail `live_owned_placed_count` is the count of `prev`'s own placed items
 ///   still live on the field that its arm pouch is tied to (`deployable.hpp`'s
 ///   `livePlacedCountForArm(deployables, prev.agent_id, prev.arm.item, prev.arm.weapon)`: live
 ///   mines for a mine arm, live marker turrets for a marker arm, else 0). While the pouch is tied
@@ -610,12 +600,12 @@ void recordDamageDirection(PlayerState& state, Vec3<double> const& toward_origin
 ///   side it approached from, and two agents never pass through each other. Otherwise (no
 ///   tick-start pose for one of them, no swept contact, a contact already present at tick start,
 ///   or a pair that is separating) the pair falls back to the end-pose check: overlapping end
-///   poses are handled as before, anything else is skipped -- so a pair that touched at tick start
+///   poses are handled normally, anything else is skipped -- so a pair that touched at tick start
 ///   and is separating is never snapped back. A contacted pair is then pushed apart along the
 ///   contact normal by inverse mass (the lighter body yields more). For a contacted pair,
 ///   `J = crashImpulse(v_a, m_a, v_b, m_b, n, k_impact_bounce_fraction)` is taken from the
 ///   pre-exchange velocities (the same J for both bodies), then the velocities are exchanged by
-///   `resolveBodyCollision` (restitution `k_impact_bounce_fraction`) exactly as before (momentum
+///   `resolveBodyCollision` (restitution `k_impact_bounce_fraction`; momentum
 ///   along the normal conserved). Each side X hit by the other side O then, only when
 ///   `damageLands(O.agent_id, O.team_id, X, friendly_fire)`, takes `applyArmorDamage(X,
 ///   impactHitpoints(suit::describe(X.suit_type).mass, J), now)` (a before b); when that removed
@@ -655,10 +645,10 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 ///   3. Thickness: `|dot(n, v)| <= t`'s capsule half height + `a`'s capsule radius, where a
 ///      capsule's "half height" is `suitCapsule(suit_type).heightMm() / 2` -- the
 ///      blade is a plane sweep, `t`'s capsule a tall cylinder, so this is the only test the tilt
-///      changes vs. the old always-horizontal fan's vertical band.
+///      changes relative to an always-horizontal fan's vertical band.
 ///   ... and `damageLands(a.agent_id, a.team_id, t, friendly_fire)` holds. At `pitch == 0`, `f`
-///   and `n` reduce to the old horizontal-fan heading and world up, so every pitch-0 case behaves
-///   exactly as before. Every `t` that passes all four AND still has `armor > 0` at the moment
+///   and `n` reduce to the horizontal-fan heading and world up, so every pitch-0 case is a horizontal
+///   fan. Every `t` that passes all four AND still has `armor > 0` at the moment
 ///   it's tested (an earlier attacker's swing this same call may have already zeroed it) takes
 ///   `applyArmorDamage(t, damage, now)`, where `damage` is
 ///   `llround(penetratingHitpoints(spec.hit_impulse))` (unbound/game/damage.hpp) for an ordinary
@@ -710,7 +700,7 @@ struct ArmTick {
 ///   `ArmItem::k_weapon`, whose caller-supplied `held` is permanently false) and has reached
 ///   `spinup` and `held` is now false AND `!release_locked`, the arm launches: `launch` is true,
 ///   the returned charge is reset to 0, and the returned cooldown is `reload` (overriding the
-///   decayed value from step one). PLAN-arm-alternatives fix round 1: the positive-charge
+///   decayed value from step one). The positive-charge
 ///   requirement is what makes a ZERO `spinup` (e.g. `armSpinupNs(k_weapon)`) still
 ///   need a genuine held-then-released edge to launch -- `0 >= 0` alone would otherwise launch
 ///   every tick `held` is false, with no press at all. Holding past `spinup` delays the launch

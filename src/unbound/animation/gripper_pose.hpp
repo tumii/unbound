@@ -254,8 +254,8 @@ struct GripperAxes {
 ///   arm's last segment, `grasp_offset` short of its end.
 ///   `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion. The gripper follows the arm; a gripper with no hold axis on a chest-riding arm (the
 ///   arm's last segment `C` of its zero-motion segment, e.g. the idle arm with nothing reached
 ///   for) is `C` of its zero-motion pose (hub centre and every box's centre and axes), `C` the
@@ -317,8 +317,8 @@ struct CarrierGripperPoses {
 ///   `detail::headingBasis(aim.frame).right` with the zero motion).
 ///   `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion. The grippers follow the arms; a gripper with no hold axis on a chest-riding arm (a
 ///   folded pair member, or the large arm with its slot empty: every joint `C` of its zero-motion
 ///   point) is `C` of its zero-motion pose (hub centre and

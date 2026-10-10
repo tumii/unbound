@@ -7,7 +7,7 @@
 
 // render/keycaps.hpp's pure data functions: keymapCaps' two layouts (cell positions, action
 // labels, key names, lit state) and keymapGrid. drawKeycaps itself is ImGui drawing code and is
-// out of scope (the plan's test contract excludes ImGui output).
+// out of scope.
 namespace unbound::render {
 namespace {
 
@@ -32,7 +32,7 @@ Keycap const* findAt(std::vector<Keycap> const& caps, int col, int row) {
     return nullptr;
 }
 
-// -- k_free: PLAN-ctf-hud's 5x2, three-group layout ---------------------------------------------
+// -- k_free: the 5x2, three-group layout ---------------------------------------------
 //   Up            Forward              Jet
 //   Down   Left   Back      Right      Attach
 

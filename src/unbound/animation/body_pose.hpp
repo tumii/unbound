@@ -205,8 +205,8 @@ namespace detail {
 ///   while the rest skeleton's hand bone keeps the body axes. A sphere's `b` stays the feet, as in
 ///   `bodyPartPoses`. `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion. Every part that is not an arm part (`k_shoulder_joint` .. `k_hand` of either
 ///   side) is `bodyPartPosesOn(state, torsoSkeletonPose(state, aim.frame, motion))`'s; so
 ///   `head_pitch` moves only the parts on the head bone.

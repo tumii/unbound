@@ -1215,8 +1215,7 @@ TEST(NetSessionTest, ClientGrabsThenCapturesTheEnemyFlagWithMatchEventsAndStatsO
         << "the client's own decoded snapshot never showed team 1's flag home again";
 }
 
-// The smoke test (Test contract: "net_session_test-style ctf -- grab
-// then die"): a joiner grabs the enemy flag then dies, and its OWN k_match_event stream over
+// Smoke test: a joiner grabs the enemy flag then dies, and its OWN k_match_event stream over
 // net/reliable_stream (the technique
 // ClientKillsABotInTdmAndSeesTheKillEventAndItsAuthoritativeScore below uses) carries
 // k_flag_taken before k_flag_dropped, in that order -- the announcement reaching a joined client
@@ -1568,7 +1567,7 @@ TEST(NetSessionTest, StaleUidTwinFoldsAtOnceAndAnOrdinaryTimeoutLeavesADepartedR
     ASSERT_NE(a_id, k_unspawned_agent_id);
     a_link.send(encodePlayerInfo(PlayerInfoData{.name = "Alice", .uid = k_uid_u}));
     // A single tick-tagged input, a couple ticks ahead of "now": GameServer::tick's own "becomes
-    // the new coasting input" rule keeps A running for the whole window below with no per-tick
+    // the coasting input" rule keeps A running for the whole window below with no per-tick
     // resend needed (an untimestamped/stale-tagged input would only be dropped as late).
     PlayerInputState move_in;
     move_in.controls.move_right = true;
@@ -1695,7 +1694,7 @@ TEST(NetSessionTest, StaleUidTwinFoldsAtOnceAndAnOrdinaryTimeoutLeavesADepartedR
     EXPECT_TRUE(found_departed_d) << "D's departed row must still be in scores()";
 }
 
-// PLAN-prenet-identity-and-blast acceptance criterion: two joiners sharing one uid both keep
+// Two joiners sharing one uid both keep
 // accumulating and neither is released while both are actively sending traffic -- only a STALE
 // twin (see the smoke test above) is ever taken over.
 TEST(NetSessionTest, TwoLiveJoinersWithTheSameUidBothKeepAccumulatingAndNeitherIsReleased) {
@@ -1779,7 +1778,7 @@ TEST(NetSessionTest, TwoLiveJoinersWithTheSameUidBothKeepAccumulatingAndNeitherI
     EXPECT_TRUE(found_b) << "B's own row must be in scores()";
 }
 
-// PLAN-prenet-identity-and-blast fix round 1: a stale-uid takeover announces the SAME
+// A stale-uid takeover announces the SAME
 // k_player_left match event an ordinary timeout does, on the very next tick() after the
 // takeover (k_stale_takeover_ticks' own doc, and GameHost::releaseJoinerByPeer's).
 TEST(NetSessionTest, StaleUidTakeoverAnnouncesAPlayerLeftLikeAnOrdinaryTimeout) {

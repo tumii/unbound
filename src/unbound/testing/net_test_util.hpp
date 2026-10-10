@@ -41,7 +41,7 @@ constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
 /// equal to `position`), with the given `id` and `suit`, its small inventory
 /// slot (`InventorySlot::k_weapon_2`) loaded with `weapon::WeaponType::k_chaingun_s`,
 /// and the suit's own energy/armor maxima and a full arm pouch (`armCapacity`), like a spawn.
-/// \detail Every suite that fires through this fixture gets the old
+/// \detail Every suite that fires through this fixture gets the
 /// chaingun's automatic, cooldown-gated behaviour, selected by `egoInput`
 /// below.
 [[nodiscard]] inline PlayerState makeAgent(double x_mm, double z_mm, std::uint64_t id = 0,

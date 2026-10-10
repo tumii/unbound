@@ -21,8 +21,8 @@ namespace unbound {
 
 /// \brief The mirror axis (edge) or mirror point (corner) of the authored
 /// image.
-/// \detail k_none is the whole authored extent; Phase 1 adds the
-/// reflections.
+/// \detail k_none is the whole authored extent; the other
+/// values reflect it.
 enum class MirrorMode : std::uint8_t {
     k_none = 0,
     k_n,
@@ -51,8 +51,7 @@ struct LayerSource {
 
 /// \brief One structure record's placement flags, parallel to
 /// ManifestSpec::structures.
-/// \detail Applied by Phase 1 (both are inert -- and validated to their
-/// defaults -- in the current phase).
+/// \detail Applied by bakeMap.
 struct StructurePlacement {
     bool ground_relative = false;         // center z is an offset from terrain at (x, y)
     bool mirror = true;                   // false opts this structure out of mirror copying

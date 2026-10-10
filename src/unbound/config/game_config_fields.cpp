@@ -175,7 +175,7 @@ std::vector<std::string> const& hudElementFieldKeys() {
 
 // One StringField per hud_element_<i>, all tagged ConfigSection::k_hud, in line order (1-64) --
 // each line is one HudElement in src/unbound/render/hud_layout.hpp's grammar, free text so the
-// config core stays free of a `render` dependency (world only, see docs/MAP.md).
+// config core stays free of a `render` dependency (world only).
 std::vector<FieldDescriptor> hudElementFieldDescriptors() {
     std::array<std::string GameConfig::*, 64> const members = {
         &GameConfig::hud_element_1,  &GameConfig::hud_element_2,  &GameConfig::hud_element_3,

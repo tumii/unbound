@@ -255,8 +255,8 @@ namespace detail {
 ///   `k_medium`; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion. Every key is body-attached: with `C` the rigid map that takes the rest chest frame
 ///   onto the posed one (`C(x) = T.chest.origin + boneDirection(T.chest, the rest chest's axes
 ///   applied inversely to x - R.chest.origin)`, `R = restSkeletonPose(state, aim.frame)`) and `V`
@@ -293,8 +293,8 @@ namespace detail {
 ///   field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion. Each end of every blend is computed in its own frame and the blend is unchanged.
 [[nodiscard]] inline WeaponBoxPose unequipSwingPose(PlayerState const& state, WeaponAim const& aim,
                                                     InventorySlot slot, double t,

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The yokes turning with firing and dark orbs. Every suit in mesh mode from the back and the side, 3
 # m away, at 1280x720; each jet case held 800 ms from 0 and shot at 300 (idle at 100): up, down,
-# forward, back, left, right (as PLAN-thruster-orbs' thruster_orbs_a_fields).
+# forward, back, left, right (as thruster_orbs_a_fields.sh).
 # Output: <out>/<suit>_<case>/<camera>/.
 # Correct: every orb turns freely, its Y-fork turns with it (the fork's plane holds the strut and
 # never crosses the orb's dish); no flame passes through a pan, strut, fork, socket or the pack;

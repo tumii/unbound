@@ -552,8 +552,8 @@ namespace detail {
 ///   within reach.
 ///   `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, s, motion)` (chest, or pelvis for the hip keys), world-referenced
-///   ones do not (the target is world-referenced). With the zero motion the result is what the
-///   function returned before this parameter existed; every reach and clearance statement above
+///   ones do not (the target is world-referenced). With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above
 ///   is for the zero motion.
 [[nodiscard]] inline Vec3<Length> meleeHandPoint(PlayerState const& state, double progress,
                                                  BodyMotion const& motion = {}) {
@@ -770,8 +770,8 @@ namespace detail {
 ///
 ///   Motion. `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion. For every `motion`: the shoulders are `T`'s upper-arm origins; a `k_ready` arm is
 ///   `T`'s arm bones (shoulder, elbow and wrist on the upper-arm, forearm and hand origins); every
 ///   `grip` palm target on `B` or on a blend toward it is unchanged by `motion`; the steady check
@@ -1042,8 +1042,8 @@ namespace detail {
 ///   translating `state.body.position` translates it.
 ///   `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion. The box follows the left hand of `humanArmPoses` with `motion`. Pure.
 [[nodiscard]] inline WeaponBoxPose wristLaserBox(PlayerState const& state, WeaponAim const& aim,
                                                  TickPoint now, BodyMotion const& motion = {}) {
@@ -1075,8 +1075,8 @@ namespace detail {
 /// \pre as `humanArmPoses`.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion.
 [[nodiscard]] inline Vec3<Length> wristLaserPoint(PlayerState const& state, WeaponAim const& aim,
                                                   TickPoint now, BodyMotion const& motion = {}) {

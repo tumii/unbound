@@ -134,7 +134,7 @@ cc_test(
 # The HUD-as-data grammar: the element token language, its parser/serializer and the
 # anchor+pivot+offset -> screen-rect resolver. Pure (no ImGui, no SDL) -- lives here rather than in
 # `app` because view_state.hpp's HudState (in :api, right above) holds a parsed HudLayout, and
-# render:api may never depend on `app` (see docs/MAP.md).
+# render:api may never depend on `app`.
 cc_library(
     name = "hud_layout",
     srcs = ["hud_layout.cpp"],
@@ -198,8 +198,7 @@ cc_test(
 )
 
 # Pure heading-tick/target layout for the `compass` HUD element, no ImGui/SDL; render/hud.cpp's
-# drawCompassElement is the one drawer. compass_layout_test is added by the tester, per the plan's
-# test contract.
+# drawCompassElement is the one drawer.
 cc_library(
     name = "compass_layout",
     srcs = ["compass_layout.cpp"],
@@ -218,9 +217,7 @@ cc_test(
 )
 
 # A `bar` element's reading: pure fraction/label helpers over PlayerState, no ImGui/SDL, extracted
-# out of hud.cpp so the split status bars are testable without a GPU. hud_bar_values_test (testing
-# hudBarFraction/hudBarLabel/armFillFraction from this header) is added by the tester, per the
-# plan's test contract.
+# out of hud.cpp so the split status bars are testable without a GPU.
 cc_library(
     name = "hud_bar_values",
     srcs = ["hud_bar_values.cpp"],
@@ -287,8 +284,7 @@ cc_test(
     ],
 )
 
-# A magazine/shotgun weapon row's pip fill fractions, pure over PlayerState, no ImGui/SDL --
-# weaponRowPipFillsTest is added by the tester per the plan's test contract.
+# A magazine/shotgun weapon row's pip fill fractions, pure over PlayerState, no ImGui/SDL.
 cc_library(
     name = "weapon_pips",
     srcs = ["weapon_pips.cpp"],

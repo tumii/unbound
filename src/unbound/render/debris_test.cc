@@ -765,7 +765,7 @@ void stepEach(DebrisPiece const& piece, GameMap const& map, std::int64_t total_n
     }
 }
 
-// Fix round 1: for every contact radius > 0 (small ones like a palm's or the visor's included) and
+// For every contact radius > 0 (small ones like a palm's or the visor's included) and
 // fast throws, a piece never ends a step with its centre below the flat floor.
 TEST(StepDebrisTest, NoPieceEverEndsAStepInsideTheFloor) {
     GameMap const map = flatFloor();
@@ -817,7 +817,7 @@ TEST(StepDebrisTest, NoPieceEverEndsAStepInsideAStructure) {
     }
 }
 
-// Fix round 1: a slow sideways hit (still moving up, so not a downward hit) into the
+// A slow sideways hit (still moving up, so not a downward hit) into the
 // halfHeightDivider wall reverses and damps the velocity but does not rest the piece in the air;
 // it falls on and rests only on the floor, on the near side.
 TEST(StepDebrisTest, ASidewaysHitIntoAWallDoesNotRestThePiece) {
@@ -863,7 +863,7 @@ void expectWallHitFallsOn(Vec3<double> const& velocity) {
     EXPECT_TRUE(pieces[0].resting);
 }
 
-// Fix round 2: a slow level sideways hit (vertical speed about zero) does not rest the piece on the
+// A slow level sideways hit (vertical speed about zero) does not rest the piece on the
 // wall, although its speed after the hit is below the rest speed.
 TEST(StepDebrisTest, ASlowLevelHitIntoAWallDoesNotRestThePiece) {
     double const g_dt = k_gravity.numerical_value_in(mm / (s * s)) *
@@ -874,7 +874,7 @@ TEST(StepDebrisTest, ASlowLevelHitIntoAWallDoesNotRestThePiece) {
     expectWallHitFallsOn({0.0, across, 0.0});
 }
 
-// Fix round 2: a slow falling slanted hit (downward speed below the horizontal speed) does not rest
+// A slow falling slanted hit (downward speed below the horizontal speed) does not rest
 // the piece on the wall.
 TEST(StepDebrisTest, ASlowSlantedFallingHitIntoAWallDoesNotRestThePiece) {
     double const g_dt = k_gravity.numerical_value_in(mm / (s * s)) *
@@ -887,7 +887,7 @@ TEST(StepDebrisTest, ASlowSlantedFallingHitIntoAWallDoesNotRestThePiece) {
     expectWallHitFallsOn({0.0, across, -down});
 }
 
-// Fix round 2: a slow mostly-downward hit on the floor rests the piece at that hit.
+// A slow mostly-downward hit on the floor rests the piece at that hit.
 TEST(StepDebrisTest, ASlowMostlyDownwardHitRests) {
     GameMap const map = flatFloor();
     double const g_dt = k_gravity.numerical_value_in(mm / (s * s)) *
@@ -908,7 +908,7 @@ TEST(StepDebrisTest, ASlowMostlyDownwardHitRests) {
     EXPECT_LE(center(pieces[0]).z, r + cast);
 }
 
-// Fix round 1: a slow upward hit into the underside of a box structure reverses and damps the
+// A slow upward hit into the underside of a box structure reverses and damps the
 // velocity; the piece does not rest against the ceiling but falls on to the floor.
 TEST(StepDebrisTest, AnUpwardHitIntoACeilingDoesNotRestThePiece) {
     GameMap map = flatFloor();

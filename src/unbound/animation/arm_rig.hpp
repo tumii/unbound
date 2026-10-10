@@ -283,8 +283,8 @@ namespace detail {
 ///   `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim_frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion. The root rides on the chest: for every `motion` it is `C` of its zero-motion result,
 ///   `C` the rigid map that takes the rest chest frame onto the posed one. Pure.
 [[nodiscard]] inline Vec3<Length> weaponArmRoot(PlayerState const& state,

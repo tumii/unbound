@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# "Two hover mines side by side are out of phase." hoverMinePose's own per-id phase offset (id *
+# Two hover mines side by side are out of phase. hoverMinePose's own per-id phase offset (id *
 # 0x9E3779B97F4A7C15 mod period) means two mines settled at the same moment must NOT show the same
 # horizontal-tilt/vertical-spin angles -- each reads as its own object, not a synchronized pair. Two
 # agents (heavy, team 1) 4m apart on the x axis (`x=-4000` for the second, the ego itself at the

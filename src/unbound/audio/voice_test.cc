@@ -11,7 +11,7 @@
 namespace unbound {
 namespace {
 
-// ---- Phase 3: continuous loop voices ---------------------------------------
+// ---- Continuous loop voices ---------------------------------------
 
 // A fresh voice fades in from silence with no click: the first sample is ~0 and
 // consecutive samples never jump.

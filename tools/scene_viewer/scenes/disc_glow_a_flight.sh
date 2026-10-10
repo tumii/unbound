@@ -5,9 +5,9 @@
 # 1060 (the round 10-60 ms out), all on the viewer's 10 ms tick.
 # Correct: edge-on a glow wider than it is thick (a bright line); face-on a ring of glow reaching
 # past the disc's rim, the disc body itself readable inside it; the trailing streak faint.
-# Wrong: a round glowing ball; the halo hiding the disc or reading as a separate object.
-# Criterion 6 (other projectiles unchanged): compare color_a_rail_vs_mortar.sh against main.
-# Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
+# Wrong: a round glowing ball; the halo hiding the disc or reading as a separate object. Other
+# projectiles carry no glow; see color_a_rail_vs_mortar.sh. Run `bazel build //tools/scene_viewer`
+# first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

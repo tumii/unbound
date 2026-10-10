@@ -514,8 +514,8 @@ struct FlagReach {
 ///   2026-10-06 on the PLAN-utility-arm-layout rows) and the head on the light (5.09 mm).
 ///   Motion. `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion. In the idle phase with nothing reached for (no flag carried or reached for, a `k_idle`
 ///   arm), every joint is `C` of its zero-motion point, `C` the rigid map that takes the rest chest
 ///   frame onto the posed one; at `k_return` progress 0 of a throw the hand is on `throwOrigin`
@@ -678,8 +678,8 @@ struct FlagReach {
 ///   ground mine then covers at most about a fifth of the frame; the 1 m protector covers most of
 ///   it (accepted by the plan). Motion. `motion`: the body's motion; body-attached points and
 ///   directions follow `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip
-///   keys), world-referenced ones do not. With the zero motion the result is what the function
-///   returned before this parameter existed; every reach and clearance statement above is for the
+///   keys), world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the
 ///   zero motion. The sight line from the eye, `h` and world up are world-referenced, so the result
 ///   differs from its zero-motion result only through the hand of `armPose` it reads.
 /// \pre `aim.frame` unit; every field of `motion` finite.
@@ -717,8 +717,8 @@ struct FlagReach {
 /// \pre `aim.frame` unit; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion.
 [[nodiscard]] inline std::optional<DeployableState> heldDeployableState(
     PlayerState const& state, WeaponAim const& aim, TickPoint now, BodyMotion const& motion = {}) {
@@ -762,8 +762,8 @@ struct FlagReach {
 /// \pre `aim.frame` unit; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion.
 [[nodiscard]] inline std::optional<Vec3<Length>> heldThrowableCenter(
     PlayerState const& state, WeaponAim const& aim, TickPoint now, BodyMotion const& motion = {}) {

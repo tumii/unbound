@@ -44,8 +44,8 @@ namespace unbound {
 ///   finite pose hanging from the holder's current arm); every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(holder, aim_dir, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion. The pole (vertical) and the bar (`h.right`) are world-referenced, so the result
 ///   differs from its zero-motion result only through the hand of `armPose` it reads and the end
 ///   of the pull-in path (`flagPullInGrip` with `motion`).

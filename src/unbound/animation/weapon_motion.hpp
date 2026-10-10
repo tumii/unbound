@@ -250,8 +250,8 @@ struct WeaponPartPoses {
 ///   `now >= *state.slots.switched_at` when set; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion. The magazine rides on the held gun (`G`, unchanged by `motion`)
 ///   or in the left hand of `humanArmPoses` with `motion`.
 [[nodiscard]] inline std::optional<WeaponBoxPose> pistolMagazinePose(
@@ -469,8 +469,8 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///
 ///   Motion. `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion. For a settled state (no switch in progress) the small, medium and large rests are `C`
 ///   of their zero-motion boxes (centre and axes), `C` the rigid map that takes the rest chest
 ///   frame onto the posed one; the forearm rests follow the forearms of `humanArmPoses` with
@@ -653,8 +653,8 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   `k_inventory_slot_count`; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion. The held and firing poses and the melee blade are world-referenced and unchanged by
 ///   `motion`; each end of a switch blend is computed in its own frame and the blend is unchanged.
 ///   For a settled state (no switch in progress) the box of every pair-carried or large-carried

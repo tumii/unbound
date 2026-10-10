@@ -53,8 +53,8 @@ enum class MessageType : std::uint8_t {
     k_stats = 14,                ///< server -> client: per-agent scoreboard stats
     k_session_info = 15,         ///< server -> client: movement clamp + shared respawn delay
     k_hit_confirm = 16,          ///< server -> client: your shot damaged another agent
-    // 17 retired: k_spawn_request is now the reservation announcement itself,
-    // so a separate client -> server marker message is gone. Left unnumbered on purpose -- never
+    // 17 retired: k_spawn_request is the reservation announcement itself,
+    // so there is no separate client -> server marker message. Left unnumbered on purpose -- never
     // renumber a retired value.
     k_spawn_markers = 18,  ///< server -> client: agent_id -> chosen spawn for known players
     // 19 and 20 retired: the game events ride k_game_events through the
@@ -441,7 +441,7 @@ std::vector<std::byte> encodeMatchEvent(MatchEventData const& event);
 ///   through the ordinary death path (GameServer::killAgent), so a suicide
 ///   counts exactly like any other death.
 std::vector<std::byte> encodeSuicideRequest();
-/// \brief A client asking the server to release its own held spawn (PLAN-kill-cam's SPAWN NOW):
+/// \brief A client asking the server to release its own held spawn (SPAWN NOW):
 ///   payload-free, just the k_spawn_release type byte, since who is asking is the transport's
 ///   PeerId.
 /// \detail Send it through net/reliable_stream. The server applies it through

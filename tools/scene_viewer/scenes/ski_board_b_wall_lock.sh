@@ -4,14 +4,14 @@
 # taps forward for 60 ms, holds ski and attach from 0 ms, jets up off the floor (light 150 ms,
 # medium 250 ms, heavy 350 ms) and holds forward again from the lock on (light 400 ms, medium 500
 # ms, heavy 600 ms) so the board is directional, long along the wall. At 1280x720 and 1920x1080.
-# Output: <out>/<suit>_<size>_<shot>/ and <out>/<suit>_<size>_rising_<shot>/.
-# Re-verified with `scene_trace` in round 3 (the same arguments plus `--until 2000 --trace -`;
-# the agent lines carry skiing, ski_locked, ski_lock_assisting and the ski axis): every suit is
-# `ski_locked` with `ski_lock_assisting` and a nonzero ski axis along +y from the times below to
-# 2000 ms, gliding along the face (toward -y once forward is held again, at 0.9 to 2 m/s) at a
-# height the lock holds above the floor's minimum (physics/ski_field.hpp `skiLockMinHeight`):
-# light from about 200 ms (y 0.5 to -0.4 m), medium from about 400 ms (y 0.4 to -0.9 m), heavy
-# from about 600 ms (y 0.4 to -0.9 m). The shots are inside those windows.
+# Output: <out>/<suit>_<size>_<shot>/ and <out>/<suit>_<size>_rising_<shot>/. Checked with
+# `scene_trace` (the same arguments plus `--until 2000 --trace -`; the agent lines carry skiing,
+# ski_locked, ski_lock_assisting and the ski axis): every suit is `ski_locked` with
+# `ski_lock_assisting` and a nonzero ski axis along +y from the times below to 2000 ms, gliding
+# along the face (toward -y once forward is held again, at 0.9 to 2 m/s) at a height the lock holds
+# above the floor's minimum (physics/ski_field.hpp `skiLockMinHeight`): light from about 200 ms (y
+# 0.5 to -0.4 m), medium from about 400 ms (y 0.4 to -0.9 m), heavy from about 600 ms (y 0.4 to -0.9
+# m). The shots are inside those windows.
 # - third (`--camera third`, behind the look), third_wide (`--third-port 3`, the whole suit and
 #   the shin pods in frame), open_side (`--camera back --distance 4500`: from the open floor
 #   looking at the wall, the whole suit and the board in frame), front and side (fixed orbit

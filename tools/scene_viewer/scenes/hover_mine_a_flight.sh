@@ -5,19 +5,17 @@
 # `throw_hold:600` -- past the arm's own spinup, releasing at 600ms). Measured against scene_trace
 # with this exact script (`--do "0:throw_hold:600@0"`, `--suit heavy --ego-team 1 --grenade
 # mine:explosive`): the grenade is first live around 660-670ms and settles into the
-# DeployableKind::k_mine deployable at 1600ms (a ~930ms flight, inside the ~940ms
-# PLAN-mine-behaviour measured for a level throw with the k_mine body's drag), landing mid-air at
-# roughly (2560, -1002, 1919)mm -- "also mid-air" (CSV).
+# DeployableKind::k_mine deployable at 1600ms (a ~930ms flight, inside the ~940ms measured for a
+# level throw with the k_mine body's drag), landing mid-air at roughly (2560, -1002, 1919)mm.
 # --at 750,1300: both comfortably inside the flight window (660..1600ms), one early (close to the
 # thrower, near the top of its arc) and one late (near where it is about to settle) -- the same
 # two-disc figure (hoverMinePose's own horizontal tilt + vertical spin) should read at both, only
-# its position along the arc differing. camera side (art-critic fix round 1: `back` put the mine
-# on top of the ego's own head/shoulder -- a profile view instead keeps the thrower and the
-# forward-flying mine separated left-to-right in frame) at a distance wide enough to keep both in
-# frame across the whole flight. Wrong: the flying mine reads as a single sphere/ball
-# (colorForProjectile's payload hue, the OLD behaviour this plan replaces) instead of the two-disc
-# figure; the figure differs meaningfully between the two shots beyond its position. Run
-# `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
+# its position along the arc differing. camera side (`back` would put the mine on top of the ego's
+# own head/shoulder -- a profile view keeps the thrower and the forward-flying mine separated
+# left-to-right in frame) at a distance wide enough to keep both in frame across the whole flight.
+# Wrong: the flying mine reads as a single sphere/ball (colorForProjectile's payload hue) instead of
+# the two-disc figure; the figure differs meaningfully between the two shots beyond its position.
+# Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

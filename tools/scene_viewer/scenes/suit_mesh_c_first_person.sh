@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# First person: first person at 1280x720 and 1920x1080, each suit holding its small gun (chaingun_s,
-# switch:2), once with `--suit-model mesh` and once with `--suit-model body` (the view of before the
-# plan). Output: <out>/<model>_<suit>_<size>_<pose>/. Poses:
-# - level: the small gun at a level look, shot at 400 ms (the plan's view; the forearms may lie
-#   outside the frame here, so it can equal body).
-# - look_down: the same, the look lowered to -60 degrees at 500 ms, shots at 450 (level, the frame
-#   before the change) and 900 ms: the forearms and hands come into view below the gun.
+# First person at 1280x720 and 1920x1080, each suit holding its small gun (chaingun_s, switch:2),
+# once with `--suit-model mesh` and once with `--suit-model body` (the primitive body). Output:
+# <out>/<model>_<suit>_<size>_<pose>/. Poses:
+# - level: the small gun at a level look, shot at 400 ms (the forearms may lie outside the frame
+#   here, so it can equal body).
+# - look_down: the same, the look lowered to -60 degrees at 500 ms, shots at 450 (level, before the
+#   change) and 900 ms: the forearms and hands come into view below the gun.
 # - melee: the melee weapon (switch:0) at a level look, shots at 400 and 800 ms: the right forearm
 #   holding the blade in view.
 # Correct (mesh): the forearms are smooth tapering tubes in the dark undersuit tone, the wrist ball

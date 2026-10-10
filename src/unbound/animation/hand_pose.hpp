@@ -165,8 +165,8 @@ namespace detail {
 ///   `hand_forward`, `hand_up`), so the result equals the formula above bit for bit.
 ///   `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion. The hands follow the arms. Pure.
 [[nodiscard]] inline HumanHandPoses humanHandPoses(PlayerState const& state, WeaponAim const& aim,
                                                    TickPoint now, BodyMotion const& motion = {}) {

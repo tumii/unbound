@@ -519,7 +519,7 @@ TEST(VolumeSampleConverging, GapShrinksMonotonicallyToFullySolid) {
 }
 
 // ---------------------------------------------------------------------------
-// Rest tolerance vs. quantized (integer-mm) z -- Phase 1b gap 1.
+// Rest tolerance vs. quantized (integer-mm) z.
 // ---------------------------------------------------------------------------
 
 // A body resting on the slab top has its authoritative z rounded to a whole
@@ -603,7 +603,7 @@ TEST(VolumeSampleBearing, ChosenVoidRegionFaceReportsSpanBottomNotTop) {
 }
 
 // ---------------------------------------------------------------------------
-// Region bound normal at a coincident layer surface -- Phase 1b gap 2.
+// Region bound normal at a coincident layer surface.
 // ---------------------------------------------------------------------------
 
 TEST(VolumeSampleRegion, SolidLayerGapWallTopReportsCoincidentCeilingNormal) {
@@ -651,7 +651,7 @@ TEST(VolumeSampleBearing, ChosenSolidRegionFaceReportsCoincidentNormal) {
 }
 
 // ---------------------------------------------------------------------------
-// NaN legacy layer keeps its parity slot -- Phase 1b gap 3.
+// NaN legacy layer keeps its parity slot.
 // ---------------------------------------------------------------------------
 
 TEST(VolumeSampleParity, NaNLayerKeepsSlotInsteadOfShiftingPairing) {
@@ -811,9 +811,9 @@ TEST(VolumeSampleCurved, ShaftBoundaryMeetsCurvedFloorAndCeilingAtInterpolatedHe
 // Coverage gap: RegionShape::k_polygon. Every other shape (circle, wall) is
 // exercised against solidIntervals/nearestBoundaries/bearingFace above;
 // polygon only ever appears in region_test's serialization round-trip, never
-// through the query layer. This is exactly the class of hole Phase 1b found
-// with region-origin faces ("no test ever drove bearingFace to choose a
-// region-origin face") -- polygon is the shape most likely to hide the same
+// through the query layer. This is exactly the class of hole that region-origin
+// faces once had (no test drove bearingFace to choose a
+// region-origin face) -- polygon is the shape most likely to hide the same
 // kind of bug, since it is the only one with a WINDING-dependent outward
 // normal (polygonBoundary computes area2 to tell CCW from CW).
 // ---------------------------------------------------------------------------
@@ -956,11 +956,10 @@ TEST(VolumeSampleBoundary, CwPolygonEdgeNormalsAlsoPointOutward) {
     EXPECT_NEAR(hits[0].normal_y, -1.0, 1e-9);  // still outward (south), not inverted
 }
 
-// bearingFace choosing a POLYGON region-origin face: Phase 1b's own finding
-// ("no test ever drove bearingFace to choose a region-origin face") was
-// found and fixed only against circles (see ChosenVoidRegionFaceReportsSpan
-// BottomNotTop / ChosenSolidRegionFaceReportsCoincidentNormal) -- polygon
-// never got the same check.
+// bearingFace choosing a POLYGON region-origin face: the circle case is
+// covered by ChosenVoidRegionFaceReportsSpan
+// BottomNotTop / ChosenSolidRegionFaceReportsCoincidentNormal; this is the
+// same check for a polygon.
 TEST(VolumeSampleBearing, ChosenPolygonRegionFaceReportsCorrectHeight) {
     GameMap map = flatFloorMapForPolygon();
     Region block;

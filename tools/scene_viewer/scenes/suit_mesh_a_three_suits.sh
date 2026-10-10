@@ -3,7 +3,7 @@
 # ego, centre) and heavy (agent 2, 2.5 m to the suits' right), all standing and facing +x, shot from
 # the front, the side and the back (the side shot offsets them along x instead, 2.5 m ahead and
 # behind, since the side camera looks along y), at 1280x720 and 1920x1080, once with `--suit-model
-# mesh` and once with `--suit-model body` (the same scene as before the plan, for comparison).
+# mesh` and once with `--suit-model body` (for comparison).
 # Output: <out>/<model>_<size>/<camera>/.
 # Correct (mesh): a dark, smooth figure in the darkened body colour; the pack in the body colour and
 # hard-edged; the visor a hard-edged band in the effect colour standing out of the smooth head; the

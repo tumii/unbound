@@ -413,8 +413,7 @@ TEST(MannequinCellMmTest, IsClampedToTheNamedBounds) {
     }
 }
 
-/// \brief PLAN-thruster-orbs: a `k_backpack` part's cell is at least
-///   the larger of the plain rule's cell and `k_mannequin_pack_cell_min_mm` (shown below on alone
+/// \brief A `k_backpack` part's cell is at least the larger of the plain rule's cell and `k_mannequin_pack_cell_min_mm` (shown below on alone
 ///   would mesh it finer (the same box as another kind stays below the floor); every suit's pack
 ///   keeps the floor.
 TEST(MannequinCellMmTest, APacksCellIsAtLeastThePackFloorEvenWithASmallRounding) {

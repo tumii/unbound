@@ -29,7 +29,7 @@
 #include "unbound/game/arm.hpp"
 #include "unbound/game/loadout.hpp"
 
-// PLAN-client-actions' smoke test: a real GameHost and a GameClient joiner over a lossy,
+// Smoke test: a real GameHost and a GameClient joiner over a lossy,
 // jittery LoopbackLink, for each suit. The joiner switches to a projectile weapon and fires, is
 // hit by a host shot it did not predict, fires again, dashes, jumps, throws its arm item, then
 // fires with its lead forced below the one-way latency (one tick). Every server FireEvent of the
@@ -332,7 +332,7 @@ TEST_P(ClientActionsSmokeTest, AJoinersActionsOverALossyLinkMatchTheHostBitForBi
     EXPECT_EQ(joiner.no_op_failures, 0) << "a settled reconcile changed the predicted world";
 }
 
-// PLAN-client-actions R1, over a lossy link: the map-change Welcome names a generation that every
+// Over a lossy link: the map-change Welcome names a generation that every
 // k_game_events batch of the new world carries and no batch of the old world does -- including
 // old batches the reliable stream delivers after that Welcome. The host ego fires a chaingun
 // before the change and a disc launcher after it, which tells the two worlds' events apart.

@@ -253,7 +253,7 @@ class TestBall : public ProjectileEntity<TestBall> {
 
 /// \brief Hold-to-fire, very fast, dies silently on any impact (no bounce, no explosion) --
 ///   "yellow tracer" rounds.
-/// \detail Sized per the CSV's "large projectile" tag (same size class as pistol/shotgun rounds,
+/// \detail Sized as a "large projectile" (same size class as pistol/shotgun rounds,
 ///   not a tiny bullet): a much smaller/lighter round would both render as a near-invisible dot
 ///   and imply a physically absurd density relative to TestBall's 150mm/5kg scale.
 class ChaingunRound : public ProjectileEntity<ChaingunRound> {
@@ -309,8 +309,7 @@ class DiscProjectile : public ProjectileEntity<DiscProjectile> {
     // linearly to 0 at 3m (~20 m/s at half radius) -- see explosion.hpp
     // for the falloff formula. Tuned deliberately high for the rocket-jump
     // maneuver (a self-inflicted ground shot, landing well short of
-    // distance 0 in practice). No test compares this splash with
-    // dashImpulse(suit, up) (suit.hpp) any more.
+    // distance 0 in practice).
     static constexpr MilliMeterF64 k_explosion_radius_mm =
         4500.0 * mm;  // "medium" splash, +50%
     static constexpr MomentumF64 k_explosion_peak_impulse = 4'000'000.0 * kg * mm / s;
@@ -347,8 +346,8 @@ class GrenadeProjectile : public ProjectileEntity<GrenadeProjectile> {
     static constexpr double k_explosion_explosive_damage = 225.0;
 };
 
-/// \brief Heavy-armor-only artillery shell -- modeled directly on GrenadeProjectile (the CSV's
-///   mortar entry uses the same "explodes on impact after min 2s" phrasing), just heavier, duller,
+/// \brief Heavy-armor-only artillery shell -- modeled directly on GrenadeProjectile (explodes on impact after a
+///   minimum time), just heavier, duller,
 ///   and with a far huger blast: invented, clearly-flagged assumptions, tune later. The shell
 ///   arms at 0.5 s and bounces for 1 s (weapon::Fuse).
 class MortarShell : public ProjectileEntity<MortarShell> {
@@ -372,7 +371,7 @@ class MortarShell : public ProjectileEntity<MortarShell> {
     static constexpr double k_restitution = 0.15;
     static constexpr PerMilliMeterF64 k_air_drag_coeff =
         4.5e-6 / mm;  // "non-aerodynamic", heavier than grenade
-    // "HUGE" splash/knockback per the user's spec -- clearly bigger than both DiscProjectile's and
+    // "HUGE" splash/knockback -- clearly bigger than both DiscProjectile's and
     // GrenadeProjectile's. Kept in sync with
     // projectile_properties.hpp's k_mortar row (this class is the one place these numbers are
     // authored -- see this header's own comment above weapon::ProjectileDescription).
@@ -413,7 +412,7 @@ inline constexpr std::int64_t k_mine_settle_speed_mm_s = 1000;
 /// \brief Backstop: a hover-chassis projectile settles into `k_hover` once this long has elapsed
 ///   since spawn regardless of speed (defends against a body/drag retune that would otherwise
 ///   leave it flying indefinitely; not expected to fire before the speed threshold above does at
-///   today's `k_mine` drag).
+///   the `k_mine` drag).
 inline constexpr NanosecondI64 k_mine_settle_max_ns = 3'000'000'000 * ns;
 
 /// \brief The smallest into-face speed (mm/s) of a reflection that counts as a bounce event
@@ -652,7 +651,7 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///     flying, see ChaingunRoundDespawnsOnEgoContactInsteadOfBouncing). Its damage is
 ///     `max(1, llround(bluntHitpoints(agent mass · |agent velocity after − before|)))`.
 ///   Either way, a round whose `projectilePayload(p)` is `k_shock` (only the arm's shock
-///   throwables today) instead deals `shockHitpoints(agent.vitals.energy, 1.0)` (physics/shock.hpp,
+///   throwables) instead deals `shockHitpoints(agent.vitals.energy, 1.0)` (physics/shock.hpp,
 ///   a direct/centre hit; its row's `hit_impulse` is 0, so it pushes nothing), and on landing
 ///   (damageLands) also raises the target's `overcharge_remaining_ns` to `k_overcharge_ns` (never
 ///   lowers it), even when the computed hitpoints round to 0. Damage is applied only when
@@ -703,12 +702,11 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   below, against its ACTUAL `prev_position` -> `position` segment (`stepProjectile`'s own
 ///   crossing point for a ground/ceiling hit, see its own doc comment) -- only the proximity
 ///   detonation soft-check above is skipped for it (moot once already despawning; it would only
-///   ever set the same flag again). Before this, any already-despawning projectile skipped the
-///   sweep entirely, so an agent standing between the tick's start and wherever the terrain/fuse
-///   contact stopped it took neither damage nor knockback and the later explosion's own position
-///   (world_step.cpp reads this function's own `position` output) was wherever the pre-fix
-///   end-of-tick clamp had left it, not the true crossing (ISSUES.md "Fast projectiles can tunnel
-///   past an agent above a ground hit").
+///   ever set the same flag again). An already-despawning projectile still sweeps, so an agent standing
+///   between the tick's start and wherever the terrain/fuse contact stopped it takes damage and
+///   knockback, and the later explosion's own position (world_step.cpp reads this function's own
+///   `position` output) is the true crossing (ISSUES.md "Fast projectiles can tunnel past an agent
+///   above a ground hit").
 /// \detail Ball-vs-ball pass. Pairs come from the swept broad phase in ascending (i, j) order;
 ///   two `isSmall` rounds never interact, and a round already `should_despawn` is skipped. Each
 ///   round's segment runs from its `prev_position` to the position it holds when this pair is

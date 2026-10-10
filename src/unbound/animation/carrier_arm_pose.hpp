@@ -186,8 +186,8 @@ struct CarrierArmPoses {
 ///
 ///   Motion. `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
+///   every reach and clearance statement above is for the zero
 ///   motion. For every `motion`, with `C` the rigid map that takes the rest chest frame onto the
 ///   posed one: `joint[0]` of every arm, `joint[1]` of every pair member, and every joint of a
 ///   folded member, are `C` of their zero-motion points; the large arm's `joint[1]` and `joint[2]`

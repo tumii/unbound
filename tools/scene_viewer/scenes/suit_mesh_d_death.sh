@@ -6,7 +6,7 @@
 # frame drew it, so the shots run every 100 ms from 500 ms: the frame before the death is always
 # rendered. A shot named N shows the world after the step starting at N. The judged shots: the last
 # shot with the victim standing (D - 100 ms), the first shot without it (the death frame, D), D +
-# 200 ms (criterion 10's "death at 200 ms") and D + 1 s; the others only keep the frames connected.
+# 200 ms  and D + 1 s; the others only keep the frames connected.
 # Correct: the pieces are the body's own meshes (the dark smooth limbs and torso, the pack, the
 # visor band, the two palms as boxes), each turning rigidly as one piece, flying away from the
 # blast and lying on the ground at D + 1 s. Wrong: a piece drawn as a primitive box or tube other

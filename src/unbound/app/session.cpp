@@ -325,7 +325,7 @@ void recordDeducedBounces(std::vector<BounceEvent> const& own,
     }
 }
 
-/// \brief Ends one live-thread iteration (PLAN-live-spooling "Live and spooled"): steps the
+/// \brief Ends one live-thread iteration: steps the
 ///   spool state and publishes either the live view or the spooled one.
 /// \detail "Watching" is what the render thread's spectator cameras key on: `live_view`'s local
 ///   view has no body and is BodilessKind::k_watching (so call it after this iteration's
@@ -345,7 +345,7 @@ void recordDeducedBounces(std::vector<BounceEvent> const& own,
 ///   `{true, "live", reader start, head, head, 100, false, viewerAt(head), live, at live}` while
 ///   `watching` with a reader, inactive otherwise; `live_scene` is published with tape {1,
 ///   `spool->live_epoch_ns`} and `live_view` is published. The muted sound sink is drained every
-///   call. PLAN-kill-cam, before the step and only with a live reader: a pending kill-cam starts
+///   call. Before the step and only with a live reader: a pending kill-cam starts
 ///   (`startKillCam(reader start, head, death time, lead)`) when its viewer has a body in the
 ///   buffer at the kill-cam's start (max(reader start, death - lead)) or at the death, and is
 ///   dropped either way; the newest new
@@ -1072,9 +1072,8 @@ std::vector<PredictedExplosion> lookAheadExplosions(
     return out;
 }
 
-// A mine's own alert cue is a double beep 120ms apart (PLAN-mine-behaviour's own Numbers: "the
-// producer pushes two events with play_at_ns offset by 120 ms"); an armed cue is a single beep.
-// Shared by every sound-producing path (host/local, once per tick; a joined client, once per
+// A mine's own alert cue is a double beep 120ms apart (two events with play_at_ns offset by 120 ms);
+// an armed cue is a single beep. Shared by every sound-producing path (host/local, once per tick; a joined client, once per
 // applied snapshot) so the two-event shape lives in exactly one place.
 constexpr std::int64_t k_mine_alert_double_beep_gap_ns = 120'000'000;
 void pushMineSoundCues(std::vector<MineSoundCueOut> const& cues, SoundOrigin origin,
@@ -1260,7 +1259,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         if (tutorial.director != nullptr) {
             tags.push_back(PlayerTag{tutorial::k_tutor_agent_id, "unbound-tutor", 200, 200, 200,
                                      200, 200, 200});
-            // BOSS_2D (finding 5): a real playing agent (unlike the tutor), so it already gets a
+            // BOSS_2D: a real playing agent (unlike the tutor), so it already gets a
             // PlayerScore row for free the first tick it is in server.stats() (GameServer::tick's
             // own top-speed sweep touches every world agent's stats entry) -- only the name/color
             // roster tag is missing here. Read from the director so this and
@@ -1931,7 +1930,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
 
     // The listen-host runs (and announces) the config-chosen session mode:
     // unclamped by default, so the host's own ego and the joiner both get free
-    // heading; y0 reproduces the old shared-slice networked play.
+    // heading; y0 gives a shared-slice networked play.
     std::vector<BotEntry> bot_roster =
         seedBotRoster(bots, requestedBotTeam(bot_team), k_ego_agent_id + 1);
     WorldState host_world =
@@ -2369,7 +2368,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         bool const map_changing = !info.map_name.empty() && info.map_name != loaded_map_name;
         if (!info.map_name.empty()) last_announced_map_name = info.map_name;
         if (map_changing && client) {
-            // The world we are predicting is about to be replaced under us (PLAN-chat-commands'
+            // The world we are predicting is about to be replaced under us (a
             // /map): drop it and wait for the fresh k_welcome the host sends in the same tick --
             // client.emplace there rebuilds against the NEW map, never this stale one.
             if (client) next_action_seq = client->nextActionSeq();
@@ -2551,9 +2550,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // (remotes included, from their interpolated velocities in render_world).
     std::map<std::uint64_t, Vec3d> loop_prev_velocity;
     SoundDiffer local_sound_differ;
-    // One edge-detector pass per applied snapshot (PLAN-mine-behaviour's own "client: after each
-    // applied snapshot"), fed the snapshot's OWN deployables/tick rather than client->state()'s
-    // (which also carries local prediction) -- mines are never locally predicted, so the just-
+    // One edge-detector pass per applied snapshot, fed the snapshot's OWN deployables/tick rather
+    // than client->state()'s (which also carries local prediction) -- mines are never locally predicted, so the just-
     // arrived authoritative values are exactly what a host/local pass would have seen.
     MineSoundEdges mine_sound_edges;
     // Applies an authoritative world -- decoded from a full snapshot OR
@@ -2664,7 +2662,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             snapshot_baselines.clear();
                             last_applied_snapshot_ns = -1;
                             // Our Hello restarted the host's reliable sequence
-                            // at 1; keeping the old delivered mark would reject
+                            // at 1; keeping the delivered mark would reject
                             // the whole new stream as duplicates.
                             reliable.reset();
                         } else if (had_map_wait_hello) {
@@ -2719,9 +2717,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // respawn/SpawnRequest. Resetting our delivered seq on
                         // every such Welcome would desync it from the host's
                         // still-advancing counter and silently kill the event
-                        // stream for the rest of the session (playtest
-                        // 2026-08-10, "remote shots re-inserted over and
-                        // over"); the reset above covers exactly the reconnect
+                        // stream for the rest of the session; the reset above covers exactly the reconnect
                         // and map-change cases.
                         // The reconstructor and the explosion feed hold no seq
                         // state -- just cached remote entities -- so it's safe
@@ -2834,8 +2830,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     case MessageType::k_match_event: {
                         // A one-shot round transition / promotion / elimination:
                         // straight to the banner overlay. A kill of this client counts a local
-                        // death and may start a kill-cam (PLAN-kill-cam,
-                        // PLAN-spawn-loop-and-death-camera) at the buffer's current head.
+                        // death and may start a kill-cam at the buffer's current head.
                         MatchEventData const event = decodeMatchEvent(datagram);
                         pushMatchEvent(event, nowNs(), &match_event_ring);
                         if (std::optional<SoundKind> const cue = flagCueFor(event)) {

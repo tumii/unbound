@@ -7,11 +7,11 @@
 #   150 ms (level) and 600 ms (settled).
 # - ski: skiing from 100 ms for 1.5 s, at 400 and 900 ms.
 # Correct: no limb, head or jaw passes through the torso or the other leg; the jaw stays clear of
-# the yoke and chest looking down. Known and accepted (PLAN-mannequin-skeleton D2): held guns and
-# the arms holding them may touch the chest at steep looks; thrusters, the pack and the utility
-# arm may clip the new body. Extra arguments after the output directory go to the scene viewer.
-# The script passes `--suit-model body` itself (the scene viewer defaults to mesh); a later
-# `--suit-model` among the extra arguments overrides it.
+# the yoke and chest looking down. Known and accepted: held guns and the arms holding them may touch
+# the chest at steep looks; thrusters, the pack and the utility arm may clip the body. Extra
+# arguments after the output directory go to the scene viewer. The script passes `--suit-model body`
+# itself (the scene viewer defaults to mesh); a later `--suit-model` among the extra arguments
+# overrides it.
 # Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"

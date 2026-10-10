@@ -5,8 +5,8 @@
 
 #include "gtest/gtest.h"
 
-// isPrivateIpv4 and describePortMapping: the two pure functions in the UPnP port-mapping seam
-// (PLAN-win3-upnp-port-mapping). The two blocking calls (requestUdpPortMapping/
+// isPrivateIpv4 and describePortMapping: the two pure functions in the UPnP port-mapping seam.
+// The two blocking calls (requestUdpPortMapping/
 // releaseUdpPortMapping) are covered separately: port_mapping_network_test.cc (the one automated
 // assertion the sandbox allows) and port_mapping_manual_test.cc (a real-gateway check run by
 // hand).
@@ -21,7 +21,7 @@ TEST(IsPrivateIpv4Test, Rfc1918TenSlashEightBoundaries) {
     EXPECT_FALSE(isPrivateIpv4("11.0.0.0"));
 }
 
-// RFC 1918 172.16.0.0/12, the plan's own worked example.
+// RFC 1918 172.16.0.0/12.
 TEST(IsPrivateIpv4Test, Rfc1918OneSeventyTwoSlashTwelveBoundaries) {
     EXPECT_FALSE(isPrivateIpv4("172.15.255.255"));
     EXPECT_TRUE(isPrivateIpv4("172.16.0.0"));
@@ -76,7 +76,7 @@ TEST(IsPrivateIpv4Test, MalformedInputIsFalse) {
     EXPECT_FALSE(isPrivateIpv4("10.0.0.0 "));
 }
 
-// review round 1 (F5): the doc now also names "a part with a leading zero" as malformed -- an
+// The doc names "a part with a leading zero" as malformed -- an
 // otherwise-in-range octet written with an extra leading digit ("01", "007", "010") must be
 // rejected even though the numeric value alone would be private, distinguishing this from a
 // lone "0" digit (no leading zero possible), which every boundary test above already relies on
@@ -114,7 +114,7 @@ TEST(DescribePortMappingTest, NoGatewayNamesThePortToForwardByHand) {
     EXPECT_NE(text.find("54321"), std::string::npos);
 }
 
-// review round 1: requestUdpPortMapping's own doc now promises detail is always "<raw
+// requestUdpPortMapping's own doc promises detail is always "<raw
 // UPNP_AddPortMapping code> <strupnperror text>" for a real k_refused -- but that promise belongs
 // to requestUdpPortMapping (untestable here without a gateway, same as the rest of the two
 // blocking calls), not to describePortMapping, whose own doc only ever promised "appends

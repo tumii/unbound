@@ -15,7 +15,7 @@
 #include "unbound/game/arm.hpp"
 
 // grenadePipFills and hudElementSceneGateOk -- drawHudLayout/drawPlayerDebugPanel are ImGui drawers
-// exercised by playtest instead (see the plan's Test contract).
+// exercised by playtest instead.
 namespace unbound {
 namespace {
 

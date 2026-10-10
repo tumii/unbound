@@ -2,9 +2,9 @@
 # Same hit as shield_flash_a_t0.sh (agent 1's single chaingun_s round lands on the ego around
 # 505ms), sampled at 1200ms -- age ~695ms, past the 600ms flash duration. No shield graphics at all
 # should remain on the ego's own suit: the flash has fully expired and the shield is not yet
-# regenerating (still inside k_shield_regen_delay's 3s no-damage gate), so neither the old permanent
-# border nor the new flash has anything to draw. Wrong: any blue border/ shell still visible here.
-# Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
+# regenerating (still inside k_shield_regen_delay's 3s no-damage gate), so neither a permanent
+# border nor the flash has anything to draw. Wrong: any blue border/ shell still visible here. Run
+# `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

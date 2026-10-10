@@ -119,8 +119,8 @@ class EntityRenderer {
     ///   sort, the rim falloff's view direction and each draw's highlight direction, clears the
     ///   submit lists and resets the lighting to `k_flat_entity_lighting`.
     /// \detail `emissive` false makes render() push glow 0 (and no rim falloff) for every draw of
-    ///   this frame, whatever their add* call passed, so every draw looks exactly as it did before
-    ///   PLAN-add-glow (the `glow_percent` 0 path). It applies until the next begin().
+    ///   this frame, whatever their add* call passed (the `glow_percent` 0 path). It applies until the
+    ///   next begin().
     void begin(Mat4 const& view_proj, Vec3 const& camera_pos_mm, Vec3 const& camera_forward,
                bool emissive = true);
 
