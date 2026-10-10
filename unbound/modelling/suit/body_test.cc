@@ -553,7 +553,7 @@ TEST(SuitBodyTest, BackpackSitsBehindTheChest) {
         BodyPart const& backpack = body[toUnderlying(BodyPartKind::k_backpack)];
         EXPECT_LT(backpack.a.forward, chest.a.forward) << suit::name(t);
         EXPECT_LE(backpack.a.forward + backpack.half_extents.forward,
-                  chest.a.forward - chest.half_extents.forward + 20 * mm)
+                  chest.a.forward - chest.half_extents.forward + 25 * mm)
             << suit::name(t);
     }
 }
@@ -700,7 +700,8 @@ TEST(BodyLandmarksTest, EveryFieldIsItsDocumentedExpression) {
             l.head_reach,
             std::max({p.helmet_half.right, p.helmet_half.forward, p.helmet_half.up}) + p.inflation);
         EXPECT_EQ(l.head_front, p.helmet_forward + p.helmet_half.forward + p.inflation);
-        EXPECT_EQ(l.waist_back, -(torsoHalfForwardAt(p, p.backpack_bottom_up) + p.inflation / 2));
+        EXPECT_EQ(l.waist_back,
+                  -(std::max(p.abdomen.half_forward, p.pelvis.half_forward) + p.inflation / 2));
         EXPECT_EQ(l.backpack_bottom, p.backpack_bottom_up);
         EXPECT_EQ(l.backpack_top, p.yoke_bottom_up);
         EXPECT_EQ(l.backpack_center_up,

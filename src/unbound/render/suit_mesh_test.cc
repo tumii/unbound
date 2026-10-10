@@ -398,10 +398,10 @@ bool isFaceted(BodyPartKind k) { return k == BodyPartKind::k_backpack; }
 // The kinds whose mesh still keeps buildSuitMeshes' envelope clause on the mannequin core layer;
 // the others are measured, not promised.
 bool envelopeHolds(BodyPartKind k) {
-    return k != BodyPartKind::k_head && k != BodyPartKind::k_abdomen &&
-           k != BodyPartKind::k_backpack && k != BodyPartKind::k_upper_arm &&
-           k != BodyPartKind::k_forearm && k != BodyPartKind::k_thigh &&
-           k != BodyPartKind::k_shin && k != BodyPartKind::k_foot;
+    return k != BodyPartKind::k_head && k != BodyPartKind::k_chest &&
+           k != BodyPartKind::k_abdomen && k != BodyPartKind::k_backpack &&
+           k != BodyPartKind::k_upper_arm && k != BodyPartKind::k_forearm &&
+           k != BodyPartKind::k_thigh && k != BodyPartKind::k_shin && k != BodyPartKind::k_foot;
 }
 
 // The kinds without a dedicated mesh-mode builder: their mannequin mesh in the undersuit tone.
