@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-// this header holds convenience shorthands for fundamnetal types
+// this header holds convenience shorthands for fundamental types
 // note that we guarantee bit sizes for portability (float/double do not)
 
 namespace unbound {

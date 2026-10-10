@@ -218,5 +218,33 @@ class ParseRulesTest(unittest.TestCase):
         self.assertEqual(wildcard_from, set())
 
 
+class TransitiveReductionTest(unittest.TestCase):
+    def testDropsImpliedEdge(self):
+        edges = {("a", "b"), ("b", "c"), ("a", "c")}
+        self.assertEqual(depgraph.transitiveReduction(edges), {("a", "b"), ("b", "c")})
+
+    def testKeepsCycleEdges(self):
+        edges = {("a", "b"), ("b", "a"), ("c", "a")}
+        self.assertEqual(depgraph.transitiveReduction(edges), edges)
+
+    def testEmpty(self):
+        self.assertEqual(depgraph.transitiveReduction(set()), set())
+
+
+class ToMermaidTest(unittest.TestCase):
+    def testSanitisesIdsAndDashesCycles(self):
+        text = depgraph.toMermaid({("a/x", "b"), ("b", "c"), ("c", "b")})
+        self.assertIn('n_a_x["a/x"]', text)
+        self.assertIn("n_a_x --> n_b", text)
+        self.assertIn("n_b -.-> n_c", text)
+
+
+class IsGameLabelTest(unittest.TestCase):
+    def testGameVersusOther(self):
+        self.assertTrue(depgraph.isGameLabel("//src/unbound/ui:x"))
+        self.assertTrue(depgraph.isGameLabel("//unbound/common:x"))
+        self.assertFalse(depgraph.isGameLabel("//third_party/stb:x"))
+        self.assertFalse(depgraph.isGameLabel("@imgui//:imgui"))
+
 if __name__ == "__main__":
     unittest.main()
