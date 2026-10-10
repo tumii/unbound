@@ -1010,7 +1010,6 @@ inline constexpr std::array
 ///   and shuriken launchers S lie up to 372.6 mm (light, of 360) and 407.0 mm (medium, of 396)
 ///   from the waypoint. The large arm is the utility arm's mirror twin (its weapon arm, `l`).
 /// \todo ISSUE 26-09-30-18 Weapon pose and suit geometry doc bounds
-/// \todo ISSUE 26-10-05-08 Search tool result differs from the baked layout rows
 inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
     makeSuitGeometry(k_suit_geometry_inputs[0]),
     makeSuitGeometry(k_suit_geometry_inputs[1]),
