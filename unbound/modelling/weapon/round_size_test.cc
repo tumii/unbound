@@ -8,7 +8,7 @@
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 
-// round_size.hpp's own \brief lines (PLAN-weapon-models): the drawn round per projectile family.
+// round_size.hpp's own \brief lines: the drawn round per projectile family.
 namespace unbound {
 namespace {
 
@@ -96,7 +96,7 @@ TEST(BulletDrawRadiusTest, IsPositiveAndNoLargerThanTheBulletsPhysicsRadius) {
               weapon::describe(weapon::ProjectileType::k_bullet_light).radius);
 }
 
-// --- isDiscLikeProjectile (moved from animation/weapon_parts_test.cc by PLAN-animation-split) ---
+// --- isDiscLikeProjectile ---
 
 static_assert(isDiscLikeProjectile(weapon::ProjectileType::k_disc));
 static_assert(!isDiscLikeProjectile(weapon::ProjectileType::k_none));

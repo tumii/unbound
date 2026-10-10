@@ -14,15 +14,15 @@ namespace unbound {
 inline namespace modelling {
 
 /// \brief The drawn radius of a live chaingun, pistol or shotgun round (`k_bullet_light`): smaller
-///   than its physics radius so the tracer reads thin (PLAN-tracer-visibility: 12 mm, developer
-///   "bullet trails shall be thicker"). Both the head sphere and the trail read it.
+///   than its physics radius so the tracer reads thin (12 mm). Both the head
+///   sphere and the trail read it.
 inline constexpr MilliMeterI32 k_bullet_draw_radius = 12 * mm;
 
 /// \brief A drawn disc's half thickness as a fraction of its drawn radius (12/100).
 inline constexpr double k_disc_half_thickness_fraction = 0.12;
 
 /// \brief The drawn radius of the disc or shuriken `weapon` launches: disc S/M/L 100/130/160,
-///   shuriken S/M/L (PLAN-shuriken-launcher) 90/115/140, 160 for any other weapon. Never above
+///   shuriken S/M/L 90/115/140, 160 for any other weapon. Never above
 ///   `k_disc`'s physics radius.
 [[nodiscard]] constexpr MilliMeterI32 discDrawRadius(weapon::WeaponType weapon) {
     switch (weapon) {

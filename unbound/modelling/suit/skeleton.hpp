@@ -11,7 +11,7 @@
 #include "unbound/modelling/suit/body_proportions.hpp"
 
 // A suit's skeleton: the bones, their parent tree, and the rest joints built from the body
-// proportions (PLAN-mannequin-skeleton), as integer mm in the body frame. The body parts that hang
+// proportions, as integer mm in the body frame. The body parts that hang
 // on the bones are in body.hpp; the per-suit table is in suit_geometry.hpp; the posed frames are
 // animation/skeleton_pose.hpp.
 namespace unbound {
@@ -128,7 +128,7 @@ static_assert(k_bone_count == toUnderlying(Bone::k_count), "k_bone_count must ma
 }
 
 /// \brief The sine of the rest upper arm's abduction (out from the body about the forward axis),
-///   per mille: about 4 degrees (developer decision 2026-10-05, PLAN-joint-limits: the rest elbow
+///   per mille: about 4 degrees (the rest elbow
 ///   and forearm clear the abdomen and pelvis by the joint-limit table's depth-2 bound).
 inline constexpr I32 k_rest_arm_abduction_sin_per_mille = 70;
 

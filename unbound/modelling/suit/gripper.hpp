@@ -7,9 +7,9 @@
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 
-// What a robotic arm ends in, as integer data derived from the arm's segment radius
-// (PLAN-robot-grippers): a three-digit hand (two fingers and an opposing thumb) on the utility arm
-// and the heavy's large arm, a two-jaw clamp on the small and medium carrier pairs. The per-suit
+// What a robotic arm ends in, as integer data derived from the arm's segment radius:
+// a three-digit hand (two fingers and an opposing thumb) on the utility arm and the heavy's
+// large arm, a two-jaw clamp on the small and medium carrier pairs. The per-suit
 // lookups are `utilityGripper` and `carrierGripper` (suit_geometry.hpp); the posed boxes are
 // animation/gripper_pose.hpp.
 namespace unbound {

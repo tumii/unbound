@@ -8,7 +8,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 
-// PLAN-deep-plates test contract: armorLayout's static_asserted relations, checked at run time
+// Test contract: armorLayout's static_asserted relations, checked at run time
 // for every suit, and its use in a constant expression. No layout number is pinned.
 namespace unbound {
 namespace {
@@ -106,7 +106,7 @@ TEST(ArmorLayoutTest, TheHeavyEqualsTheMediumButForANotThinnerPlate) {
     EXPECT_EQ(heavy, medium);
 }
 
-// --- PLAN-plate-redesign-second-pass: scaleMailCovers / armorReach ---
+// --- scaleMailCovers / armorReach ---
 
 constexpr BodyPartKind k_all_kinds[] = {
     BodyPartKind::k_head,       BodyPartKind::k_jaw,         BodyPartKind::k_neck,

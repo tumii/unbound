@@ -164,7 +164,7 @@ TEST(FiringMountTest, MapsEveryCategoryAndNeverReturnsThrow) {
     }
 }
 
-// -- Attachments derived from the body (PLAN-suit-body-model) ----------------
+// -- Attachments derived from the body ----------------
 
 BodyPart const& bodyCenterPart(suit::SuitType t, BodyPartKind kind) {
     return suitBody(t)[toUnderlying(kind)];
@@ -285,7 +285,7 @@ TEST(MakeSuitGeometryTest, TheThrustersAreTheLayoutsDerivedOrbs) {
     EXPECT_EQ(made.arm.root, derivedArmRoot(in.body_proportions, 0 * mm));
 }
 
-// -- Carrier arms and rests (PLAN-weapon-carrier-arms) ------------------------
+// -- Carrier arms and rests ------------------------
 
 using Category = weapon::WeaponCategoryType;
 
@@ -433,7 +433,7 @@ TEST(DerivedArmRootTest, RecomputesFromTheDocumentedFormulaOnAndRightOfCentre) {
     }
 }
 
-// PLAN-utility-arm-layout Design §2: the root on the pack's top rear edge, on the centre plane
+// The root on the pack's top rear edge, on the centre plane
 // without a large carrier, right of it and on the pack's top with one; the large arm its twin.
 TEST(SuitGeometryTest, UtilityArmRootAndRadiusAreDerivedPerSuit) {
     for (suit::SuitType const t : k_suits) {
@@ -492,9 +492,9 @@ TEST(MakeSuitGeometryTest, IgnoresTheThrowInputAndDerivesCarriersAndAnchors) {
     EXPECT_EQ(g.swing, derivedSwing(in.body_proportions));
 }
 
-// --- PLAN-utility-arm-rig: the arm, release offset, hang angle, hand-over and pair lengths ---
+// --- The arm, release offset, hang angle, hand-over and pair lengths ---
 
-// PLAN-utility-arm-layout L3: two equal weapon-arm segments and the 400 mm hand segment.
+// Two equal weapon-arm segments and the 400 mm hand segment.
 TEST(UtilityArmGeometryTest, EverySuitHasTwoEqualSegmentsTheHandSegmentAndTheSharedRadius) {
     EXPECT_EQ(k_utility_arm_hand_segment_length, 400 * mm);
     EXPECT_EQ(k_utility_arm_segment_radius, 35 * mm);
@@ -527,7 +527,7 @@ TEST(UtilityArmGeometryTest, ReleaseOffsetIsTheRoundedTiltedAndLeanedFlingEnd) {
               (FrameOffsetMm{.right = 229 * mm, .forward = 457 * mm, .up = 323 * mm}));
 }
 
-// PLAN-utility-arm-layout test contract: right and up strictly increase with l, forward - 400
+// Right and up strictly increase with l, forward - 400
 // never decreases.
 TEST(UtilityArmGeometryTest, ReleaseOffsetGrowsWithTheSegmentLength) {
     for (I32 l_mm = 150; l_mm < 450; l_mm += 10) {
@@ -565,7 +565,7 @@ TEST(DerivedHandoverTest, RecomputesFromTheDocumentedFormulaAndIsTheRowsHandover
     }
 }
 
-// PLAN-weapon-stow-and-equip: the swing anchor beside the right hip.
+// The swing anchor beside the right hip.
 TEST(DerivedSwingTest, RecomputesFromTheDocumentedFormulaAndIsTheRowsSwing) {
     for (suit::SuitType const t : k_suits) {
         SuitGeometry const& g = suitGeometry(t);
@@ -602,7 +602,7 @@ TEST(SuitCarriersTest, PairLengthsFollowTheNumbersRuleAndTheLargeArmIsTheWeaponA
     }
 }
 
-// --- PLAN-thruster-orbs: derivedThrusters ---
+// --- derivedThrusters ---
 
 TEST(DerivedThrustersTest, SuitThrustersIsTheRowsDerivedPrefix) {
     for (suit::SuitType const t : k_suits) {
@@ -616,7 +616,7 @@ TEST(DerivedThrustersTest, SuitThrustersIsTheRowsDerivedPrefix) {
     }
 }
 
-// --- Proportions (PLAN-mannequin-skeleton A2), the paragraph on k_suit_geometries ---
+// --- Proportions, the paragraph on k_suit_geometries ---
 
 // `part` is between `low` and `high` percent of `total`.
 bool withinPercent(MilliMeterI32 part, MilliMeterI32 total, int low, int high) {
@@ -940,7 +940,7 @@ TEST(FiringSteepStandoffTest, TheRowPredicateRejectsASteepEntryThatBreaksAClause
     EXPECT_FALSE(detail::steepHolds(shoulder));
 }
 
-// --- PLAN-thruster-orbs: thrusterEntries, derivedThrusters' formula, thrusterBone ---
+// --- thrusterEntries, derivedThrusters' formula, thrusterBone ---
 
 TEST(ThrusterEntriesTest, IsTwiceThePairCount) {
     for (U8 pairs = 0; pairs <= k_max_thruster_pairs; ++pairs) {
@@ -1190,7 +1190,7 @@ TEST(ThrusterPlacementRelationsTest, FailWhenThePacksBottomIsWiderThanItsTop) {
     }
 }
 
-// PLAN-body-proportions: the silhouette targets and the rows' graded proportions, as relations.
+// The silhouette targets and the rows' graded proportions, as relations.
 
 /// \brief `v` in whole millimetres, widened for cross products.
 I64 mmOf(MilliMeterI32 v) { return I64{v.numerical_value_in(mm)}; }
@@ -1293,7 +1293,7 @@ TEST(SuitProportionsTest, EveryTorsoRoundingIsBelowEachHalfSizeOfItsBuiltBlock) 
     }
 }
 
-// --- PLAN-compact-pods C6: the stow floor ---
+// --- The stow floor ---
 
 /// \brief A one-pair layout of `role` whose right twin's top lies at `top_up` (mm).
 ThrusterLayout onePair(ThrusterLayout const& row, ThrusterRole role, MilliMeterI32 top_up) {

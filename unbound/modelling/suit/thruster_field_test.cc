@@ -11,7 +11,7 @@
 #include "unbound/common/fundamental_types.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 
-// PLAN-thruster-orbs test contract: the 26 jet directions and the forbidden mask per role.
+// Test contract: the 26 jet directions and the forbidden mask per role.
 namespace unbound {
 namespace {
 

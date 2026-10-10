@@ -539,7 +539,7 @@ TEST(WeaponMuzzleAnchorTest, MirroredPairsAnchorOnTheCentreLine) {
     }
 }
 
-// --- folding weapons (PLAN-folding-weapons) ---
+// --- folding weapons ---
 
 weapon::WeaponType typeAt(std::size_t i) { return static_cast<weapon::WeaponType>(i); }
 
@@ -671,7 +671,7 @@ TEST(WeaponGripHalfExtentsTest, IsTheSpineForImpalersTheLauncherForTheGrappleAnd
     }
 }
 
-// --- PLAN-weapon-models: class targets, bores, chaingun rings, the class rule, the trigger ---
+// --- Class targets, bores, chaingun rings, the class rule, the trigger ---
 
 using Category = weapon::WeaponCategoryType;
 
@@ -953,7 +953,7 @@ TEST(WeaponPartsTest, TheChaingunRearBlockMeetsTheBarrels) {
 }
 
 // weaponBoxHalfExtents' \detail states these values as the contract (the railgun's 80 cm length
-// is the developer's number, PLAN-utility-arm-layout D5).
+// is fixed).
 TEST(WeaponBoxHalfExtentsTest, RailgunAndMeleeKeepTheirDocumentedBoxes) {
     FrameOffsetMm const railgun{.right = 60 * mm, .forward = 400 * mm, .up = 60 * mm};
     FrameOffsetMm const blade{.right = 15 * mm, .forward = 350 * mm, .up = 50 * mm};
@@ -1178,7 +1178,7 @@ TEST(BallLauncherTest, TriggerHangsUnderTheConesRearRadiusInsideTheEnvelope) {
               -weaponBoxHalfExtents(weapon::WeaponType::k_ball_launcher).up);
 }
 
-// --- muzzleIndexForShot (moved from physics/weapon_aim_test.cc by PLAN-animation-split) ---
+// --- muzzleIndexForShot ---
 
 static_assert(muzzleIndexForShot(weapon::WeaponType::k_none, 0) == 0);
 

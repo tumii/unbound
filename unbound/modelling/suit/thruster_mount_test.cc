@@ -11,7 +11,7 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 
-// PLAN-compact-pods: the mount kind per role and the rule the pasted pan and strut rows keep.
+// The mount kind per role and the rule the pasted pan and strut rows keep.
 namespace unbound {
 namespace {
 
