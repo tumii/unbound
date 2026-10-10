@@ -100,7 +100,7 @@ struct ThrusterCheckFiring {
 ///   exhaust, true, length)`. For `suitThrusterCandidate(suit)` with `clearance =
 ///   buildThrusterClearance(suit, length)` these are `render::thrusterPodPoses`' centres, axes and
 ///   firing flags for the scene's state, aim and motion with the thrust opposite the exhaust. Pure.
-/// \pre as `thrusterMounts`; `clearance` built for `c` with `length`; `exhaust < 26`.
+/// \pre `suit` valid; `clearance` built for `c` with `length`; `exhaust < 26`; `length >= 0`.
 /// \todo ISSUE 26-10-05-03 Thruster strict field and orb coverage
 [[nodiscard]] ThrusterCheckFiring thrusterCheckFiring(suit::SuitType suit,
                                                       ThrusterCandidate const& c,

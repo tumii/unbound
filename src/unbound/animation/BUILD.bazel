@@ -546,15 +546,14 @@ cc_library(
     ],
 )
 
-# The mesh-mode thruster mounts (struts and Y-yokes, pans and bosses, arm
-# sockets, the chest-and-pack solid) as exact solids at rest, for the table or a candidate layout.
+# The mesh-mode thruster mounts (stalks, arm
+# sockets, the chest-and-pack solid) as exact solids at rest.
 cc_library(
     name = "thruster_mount",
     srcs = ["thruster_mount.cpp"],
     hdrs = ["thruster_mount.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":thruster_firing",
         ":weapon_parts",
         "//src/unbound/core",
         "//unbound/common:enum",

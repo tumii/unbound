@@ -27,9 +27,6 @@ constexpr double k_axis_degenerate = 1e-9;
 constexpr double k_check_target_mm = 10'000.0;
 
 /// \brief `v` in millimetres.
-double mmOf(MilliMeterI32 v) { return static_cast<double>(v.numerical_value_in(mm)); }
-
-/// \brief `v` in millimetres.
 V mmOf(Vec3<Length> const& v) {
     return {v.x.numerical_value_in(mm), v.y.numerical_value_in(mm), v.z.numerical_value_in(mm)};
 }

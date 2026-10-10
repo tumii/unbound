@@ -203,18 +203,6 @@ cc_test(
     ],
 )
 
-# thrusterMountKind and the pan and strut row rule.
-cc_test(
-    name = "thruster_mount_test",
-    srcs = ["suit/thruster_mount_test.cc"],
-    deps = [
-        ":suit",
-        "//unbound/common:suit",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
 cc_test(
     name = "suit_geometry_test",
     srcs = ["suit/suit_geometry_test.cc"],
