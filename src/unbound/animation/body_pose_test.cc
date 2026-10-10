@@ -421,6 +421,29 @@ TEST(BodyPartPosesOnTest, TheDefaultLayerIsTheDrawnLayer) {
     }
 }
 
+TEST(BodyPartPosesOnTest, ABoxCarriesItsForwardTaperInEitherLayerAndEveryOtherShapeNone) {
+    for (suit::SuitType const suit : k_suit_types) {
+        PlayerState const state = statesFor(suit)[1];
+        for (BodyLayer const layer : {BodyLayer::k_drawn, BodyLayer::k_core}) {
+            std::span<BodyPart const> const body =
+                layer == BodyLayer::k_core ? suitCoreBody(suit) : suitBody(suit);
+            BodyPartPoses const poses = bodyPartPosesOn(state, movedPose(), layer);
+            ASSERT_EQ(poses.count, body.size());
+            int tapered = 0;
+            for (std::size_t i = 0; i < poses.count; ++i) {
+                Length const expected =
+                    body[i].shape == BodyPartShape::k_box
+                        ? Length{MilliMeterF64{body[i].taper_bottom_half_forward}}
+                        : Length{0.0 * mm};
+                EXPECT_QUANTITY_EQ(expected, poses.parts[i].taper_bottom_half_forward)
+                    << suit::name(suit) << " part " << i;
+                if (body[i].taper_bottom_half_forward > 0 * mm) ++tapered;
+            }
+            EXPECT_GT(tapered, 0) << suit::name(suit);
+        }
+    }
+}
+
 TEST(BodyPartPosesOnTest, TheCoreAndDrawnLayersShareFramesAndCentresAndDifferByTheInflation) {
     for (suit::SuitType const suit : k_suit_types) {
         PlayerState const state = statesFor(suit)[1];
