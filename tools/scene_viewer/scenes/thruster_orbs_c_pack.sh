@@ -2,9 +2,12 @@
 # The slim pack: every suit from behind and the side, 2 m away, mid detail (--suit-model body), only
 # the melee slot (every suit needs it), shot at 100, at 1280x720 only. Output:
 # <out>/<suit>_<size>/<camera>/.
-# Correct: a slim rounded slab in the undersuit tone on the back, narrower at the bottom, its bottom
-# edge on the inner mains, its top at the trapezius, its front on the lower back.
-# Wrong: a thick or floating pack; an orb inside it.
+# Correct: a slim rounded slab in the undersuit tone on the back, narrower at the bottom, its top at
+# the trapezius, its front on the lower back; the bottom-row mains behind its lower edge with their
+# tops at belt height; in mesh mode each orb held by one plain stalk into the body.
+# Wrong: a thick or floating pack; a pan, yoke or strut; an orb floating more than a ball's width
+# off the body on a long bare stalk (except the heavy's rear pair, a ball behind the bottom row).
+# Known: on the medium the small stowed gun may sit inside the medium stowed gun.
 # Extra arguments after the output directory go to the scene viewer. Run
 # `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail

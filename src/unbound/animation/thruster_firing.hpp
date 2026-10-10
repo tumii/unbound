@@ -29,8 +29,10 @@
 // simulation.
 namespace unbound {
 
-/// \brief The extra clearance (mm) a flame keeps from every obstacle (`flameObstaclePart`).
-inline constexpr double k_thruster_clearance_margin_mm = 5.0;
+/// \brief The extra clearance (mm) a flame keeps from every obstacle (`flameObstaclePart`):
+///   `k_thruster_exhaust_margin` (modelling/suit/thruster.hpp) in mm.
+inline constexpr double k_thruster_clearance_margin_mm =
+    static_cast<double>(k_thruster_exhaust_margin.numerical_value_in(mm));
 
 /// \brief The direction every orb rests along when the suit does not jet, in its bone's axes
 ///   `(x, y, z) = (right, forward, up)`: down-back, `(0, -1/sqrt 2, -1/sqrt 2)`.
@@ -83,20 +85,20 @@ inline constexpr double k_exhaust_sample_step_mm = 10.0;
            kind != BodyPartKind::k_forearm && kind != BodyPartKind::k_hand;
 }
 
-/// \brief The lowest index in `parts` of an obstacle (`isThrusterObstacle`) that the flame of an
-///   orb at `center` (mm, same frame as `parts`) with ball `radius`, along unit `exhaust`, of
+/// \brief The lowest index in `parts` of an obstacle (`isThrusterObstacle`) that the exhaust column
+///   of an orb at `center` (mm, same frame as `parts`) with ball `radius`, along unit `exhaust`, of
 ///   length `length`, comes too close to; `nullopt` when it clears every obstacle (an empty span
-///   included).
+///   included). Arm parts are never reported.
 /// \pre `exhaust` unit; `length >= 0`.
 /// \detail Samples `a_k = min(10 k, length)` for `k = 0, 1, ...` up to and including `length`
 ///   (so `length == 0` samples only the outlet, `a_0 = 0`), points `p_k = center + exhaust *
-///   (k_pod_outlet_depth_share * r + a_k)` (`r = radius`), flame radius `f_k =
-///   thrusterFlameRadiusMm(radius, a_k, length)`; part `j` is too close iff
-///   `bodyPartOutsideMm(parts[j], p_k) < f_k + k_thruster_clearance_margin_mm` for some `k`.
-///   The implementation only
-///   evaluates the samples inside each part's bounding box grown by the widest flame and the
-///   margin, which cannot change the result: the result is as if every sample were tested. Pure,
-///   deterministic.
+///   (k_pod_outlet_depth_share * r + a_k)` (`r = radius`), and for every sample the exhaust radius
+///   `f_k = k_pod_outlet_radius_share * r` (a column of the exhaust's width over the whole
+///   `length`, not the drawn cone of `thrusterFlameRadiusMm`); part `j` is too close iff
+///   `bodyPartOutsideMm(parts[j], p_k) < f_k + k_thruster_clearance_margin_mm` for some `k`
+///   (equality clears). The implementation only evaluates the samples inside each part's bounding
+///   box grown by the exhaust radius and the margin, which cannot change the result: the result is
+///   as if every sample were tested. Pure, deterministic.
 /// \todo ISSUE 26-10-01-15 Thruster pods/flames pass through arms and guns
 [[nodiscard]] std::optional<std::size_t> flameObstaclePart(std::span<BodyPart const> parts,
                                                            Vec3<double> const& center,
@@ -113,11 +115,12 @@ inline constexpr double k_exhaust_sample_step_mm = 10.0;
 [[nodiscard]] bool exhaustClearsBody(suit::SuitType suit, std::size_t index,
                                      Vec3<double> const& exhaust, MilliMeterF64 length);
 
-/// \brief What blocks a required flame in `thrusterFieldViolations`.
-enum class FieldObstacleKind : U8 { k_body_part, k_orb };
+/// \brief What blocks a required exhaust: a body part, another orb, or a stowed gun's solid
+///   (`k_stow`, reported by `suitThrusterStowViolations`, thruster_layout_check.hpp).
+enum class FieldObstacleKind : U8 { k_body_part, k_orb, k_stow };
 
-/// \brief Pod `pod`'s flame along allowed jet direction `direction` meets `obstacle` (a part
-///   index or an orb index).
+/// \brief Pod `pod`'s exhaust along allowed jet direction `direction` meets `obstacle` (a part
+///   index, an orb index or a stow solid index, by `kind`).
 struct FieldViolation {
     std::size_t pod;
     std::size_t direction;
@@ -179,12 +182,14 @@ inline constexpr double k_thruster_split_min_share = 0.25;
 ///   `k_jet_directions[k]`, `σ = +1` for `k_right`, `-1` for `k_left`. \pre `k < 26`.
 [[nodiscard]] Vec3<double> thrusterJetDirection(std::size_t k, ThrusterSide side);
 
-/// \brief Whether exhaust `d` (bone axes, non-zero, any length) is forbidden for an orb of
-///   `role` on `side`: true iff the angle between `normalized(d)` and
-///   `thrusterJetDirection(k, side)` is strictly below `k_thruster_forbidden_cone` for some bit
-///   `k` of `thrusterForbiddenMask(role)`. Mirror rule: `thrusterForbidden(role, k_left, d)`
-///   equals `thrusterForbidden(role, k_right, d with x negated)`. Scale-invariant. \pre `d != 0`.
-[[nodiscard]] bool thrusterForbidden(ThrusterRole role, ThrusterSide side, Vec3<double> const& d);
+/// \brief Whether exhaust `d` (bone axes, non-zero, any length) is forbidden for an orb of `role`
+///   on `side` of `suit`: true iff the angle between `normalized(d)` and
+///   `thrusterJetDirection(k, side)` is strictly below `k_thruster_forbidden_cone` for some bit `k`
+///   of `thrusterForbiddenMask(suit, role)`. Mirror rule: `k_left` with `d` equals `k_right` with
+///   `d`'s x negated. Scale-invariant.
+/// \pre `d != 0`; `suit` valid; `role` one of `thrusterRoles(suit)`.
+[[nodiscard]] bool thrusterForbidden(suit::SuitType suit, ThrusterRole role, ThrusterSide side,
+                                     Vec3<double> const& d);
 
 /// \brief Whether an orb's flame clears another orb: true iff the distance from `orb_center` to
 ///   the segment from `center + axis * (k_pod_outlet_depth_share * r)` to `center + axis *
@@ -209,7 +214,7 @@ struct ThrusterFire {
     bool firing = false;
 };
 
-/// \brief Whether orb `index` may fire along world direction `v`: `!thrusterForbidden(role,
+/// \brief Whether orb `index` may fire along world direction `v`: `!thrusterForbidden(suit, role,
 ///   side, b)`, `clearance.clear[index].test(thrusterClearanceCell(b))` with `b = (dot(right, v),
 ///   dot(forward, v), dot(up, v))` of `pods[index]`, and `flameClearsOrb(pods[index].center_mm,
 ///   r, v, length, pods[j].center_mm, r_j)` for every `j != index` (role, side, radii from
@@ -245,17 +250,20 @@ struct ThrusterFire {
     MilliMeterF64 length);
 
 /// \brief Every strict-field failure of `pods` over `parts` at rest: for every pod
-///   `i` and every jet direction `k` whose bit is clear in `thrusterForbiddenMask(role_i)`, with
+///   `i` and every jet direction `k` whose bit is clear in `thrusterForbiddenMask(suit, role_i)`,
+///   with
 ///   `d = thrusterJetDirection(k, side_i)`: `{i, k, k_body_part, j}` for `j =
 ///   flameObstaclePart(parts, c_i, r_i, d, length)` when it has a value, and `{i, k, k_orb, j}`
 ///   for every `j != i` with `!flameClearsOrb(c_i, r_i, d, length, c_j, r_j)` (`c` the pod's
 ///   centre in mm, `r` its radius). Sorted by `(pod, direction, kind, obstacle)`. Empty means
 ///   every orb can fire along every jet direction its role allows. Pure, deterministic.
-/// \pre `length >= 0`; every pod's `radius > 0`.
+/// \pre `length >= 0`; every pod's `radius > 0`; every pod's role is one of `thrusterRoles(suit)`.
 [[nodiscard]] std::vector<FieldViolation> thrusterFieldViolations(
-    std::span<BodyPart const> parts, std::span<ThrusterGeometry const> pods, MilliMeterF64 length);
+    suit::SuitType suit, std::span<BodyPart const> parts, std::span<ThrusterGeometry const> pods,
+    MilliMeterF64 length);
 
-/// \brief `thrusterFieldViolations(suitBody(suit), suitThrusters(suit), length)`. \pre suit valid;
+/// \brief `thrusterFieldViolations(suit, suitBody(suit), suitThrusters(suit), length)`. Empty on
+///   every suit at `k_thruster_flame_length` (the layout's strict field). \pre suit valid;
 ///   `length >= 0`.
 [[nodiscard]] std::vector<FieldViolation> suitThrusterFieldViolations(suit::SuitType suit,
                                                                       MilliMeterF64 length);

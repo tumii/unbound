@@ -165,13 +165,13 @@ std::optional<std::size_t> flameObstaclePart(std::span<BodyPart const> parts,
     double const step = unbound::detail::k_exhaust_sample_step_mm;
     double const start = k_pod_outlet_depth_share * mmOf(radius);
     double const margin = k_thruster_clearance_margin_mm;
-    double const widest = thrusterFlameRadiusMm(radius, 0.0, reach);
+    double const flame = k_pod_outlet_radius_share * mmOf(radius);
     auto const last = static_cast<std::int64_t>(std::ceil(reach / step));
     Vec3<double> const outlet = center + (exhaust * start);
     for (std::size_t j = 0; j < parts.size(); ++j) {
         BodyPart const& part = parts[j];
         if (!isThrusterObstacle(part.kind)) continue;
-        Bounds const bounds = solidBounds(part, widest + margin + 1.0);
+        Bounds const bounds = solidBounds(part, flame + margin + 1.0);
         auto const [low, high] = rangeInside(bounds, outlet, exhaust, reach);
         if (low > high) continue;
         std::int64_t const first_sample =
@@ -181,7 +181,6 @@ std::optional<std::size_t> flameObstaclePart(std::span<BodyPart const> parts,
         for (std::int64_t k = first_sample; k <= last_sample; ++k) {
             double const along = std::min(step * static_cast<double>(k), reach);
             Vec3<double> const p = outlet + (exhaust * along);
-            double const flame = thrusterFlameRadiusMm(radius, along, reach);
             if (bodyPartOutsideMm(part, p.x, p.y, p.z) < flame + margin) return j;
         }
     }
@@ -236,8 +235,9 @@ Vec3<double> thrusterJetDirection(std::size_t k, ThrusterSide side) {
                                    static_cast<double>(g.forward), static_cast<double>(g.up)});
 }
 
-bool thrusterForbidden(ThrusterRole role, ThrusterSide side, Vec3<double> const& d) {
-    U32 const mask = thrusterForbiddenMask(role);
+bool thrusterForbidden(suit::SuitType suit, ThrusterRole role, ThrusterSide side,
+                       Vec3<double> const& d) {
+    U32 const mask = thrusterForbiddenMask(suit, role);
     Vec3<double> const unit = normalized(d);
     double const cone =
         std::cos(static_cast<double>(k_thruster_forbidden_cone.numerical_value_in(deg)) *
@@ -268,7 +268,7 @@ bool thrusterPodAllows(suit::SuitType suit, ThrusterClearance const& clearance,
     std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
     ThrusterPodInput const& pod = pods[index];
     Vec3<double> const b{dot(pod.right, v), dot(pod.forward, v), dot(pod.up, v)};
-    if (thrusterForbidden(specs[index].role, specs[index].side, b)) return false;
+    if (thrusterForbidden(suit, specs[index].role, specs[index].side, b)) return false;
     if (!clearance.clear[index].test(thrusterClearanceCell(b))) return false;
     for (std::size_t j = 0; j < pods.size(); ++j) {
         if (j == index) continue;
@@ -341,12 +341,13 @@ std::array<ThrusterFire, k_max_thrusters> thrusterFiring(suit::SuitType suit,
     return fires;
 }
 
-std::vector<FieldViolation> thrusterFieldViolations(std::span<BodyPart const> parts,
+std::vector<FieldViolation> thrusterFieldViolations(suit::SuitType suit,
+                                                    std::span<BodyPart const> parts,
                                                     std::span<ThrusterGeometry const> pods,
                                                     MilliMeterF64 length) {
     std::vector<FieldViolation> violations;
     for (std::size_t i = 0; i < pods.size(); ++i) {
-        U32 const forbidden = thrusterForbiddenMask(pods[i].role);
+        U32 const forbidden = thrusterForbiddenMask(suit, pods[i].role);
         Vec3<double> const center = pointOf(pods[i].center);
         for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
             if ((forbidden & (U32{1} << k)) != 0) continue;
@@ -375,7 +376,7 @@ std::vector<FieldViolation> thrusterFieldViolations(std::span<BodyPart const> pa
 }
 
 std::vector<FieldViolation> suitThrusterFieldViolations(suit::SuitType suit, MilliMeterF64 length) {
-    return thrusterFieldViolations(suitBody(suit), suitThrusters(suit), length);
+    return thrusterFieldViolations(suit, suitBody(suit), suitThrusters(suit), length);
 }
 
 }  // namespace unbound

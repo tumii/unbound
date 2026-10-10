@@ -445,10 +445,10 @@ struct SuitPartMeshes {
 ///     centre through `centre + u * semi`, at that ray's first point on the shell solid's surface
 ///     (`helmetShellOutsideMm == 0`; over the jaw the chin guard) moved along the ray by the stated
 ///     offset, so the plates stand on the shell, the cheek plates on the chin guard;
-///   - `k_backpack` (`M = thrusterMounts(suit, k_thruster_flame_length_mm)`, in the chest bone's
-///     frame): base, for every pair `q` in table order whose orbs ride `k_chest`, the right orb's
-///     then the left orb's `buildPanMesh` (when its `pan_deg > 0`) and `buildTubeMesh` of its
-///     connector (when it has one), then `buildArmSocketMesh` of every `armSockets(suit)` entry
+///   - `k_backpack` (`M = thrusterStalks(suit)`, in the chest bone's frame): base, for every pair
+///     `q` in table order whose orbs ride `k_chest`, the right orb's then the left orb's stalk
+///     `buildTubeMesh(from, to, radius_mm)` (no emissive vertices), then `buildArmSocketMesh` of
+///     every `armSockets(suit)` entry
 ///     (render/mount_mesh.hpp); armour empty (the cushion, front face and dorsal ridge are gone:
 ///     the pack is one surface with the chest base);
 ///   - `k_chest` (centre `c`, half sizes `half`; `hx' = half.x + S`, `hz' = half.z + S`, `hy =
@@ -524,8 +524,8 @@ struct SuitPartMeshes {
 ///     shin bone))`, `rear` the frame's `-z` made orthogonal to `u`; no shin plate (chevron or
 ///     tube) vertex inside a `podKeepOuts` sphere and no scale vertex inside a `podScaleKeepOuts`
 ///     sphere (the anatomy base is not held out of them); no `k_secondary` vertex; base the
-///     undersuit followed by, for each pod of `M` riding this shin's bone, its `buildPanMesh` (when
-///     its `pan_deg > 0`) and its connector's `buildTubeMesh`;
+///     undersuit followed by, for each pod riding this shin's bone, its stalk's `buildTubeMesh`
+///     (`M` as for `k_backpack`);
 ///   - `k_foot` (every suit): base only, `k_primary` vertices, a closed `buildFacetedLoft` boot
 ///   shell (8
 ///     points per ring) through rings running along local `forward` from the box's rear face to

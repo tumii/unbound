@@ -131,15 +131,16 @@ double baseValue(suit::SuitType suit, std::size_t i, BodyPartKind kind,
     if (kind != BodyPartKind::k_shin) return drawn;
     double best = drawn;
     std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
-    static std::array<std::vector<ThrusterMount>, 3> const k_mounts{
-        thrusterMounts(suit::SuitType::k_light, 3000.0 * mm),
-        thrusterMounts(suit::SuitType::k_medium, 3000.0 * mm),
-        thrusterMounts(suit::SuitType::k_heavy, 3000.0 * mm)};
-    std::vector<ThrusterMount> const& mounts = k_mounts[static_cast<std::size_t>(suit)];
+    std::vector<ThrusterStalk> const stalks = thrusterStalks(suit);
     for (std::size_t m = 0; m < pods.size(); ++m) {
         Bone const bone = thrusterBone(pods[m]);
         if (bone != bodyPartBones(part.kind, part.side).bone) continue;
-        best = std::min(best, mountOutsideMm(mounts[m], r, f, u));
+        ThrusterStalk const& stalk = stalks[m];
+        Vec3<double> const a{stalk.from[0], stalk.from[1], stalk.from[2]};
+        Vec3<double> const ab = Vec3<double>{stalk.to[0], stalk.to[1], stalk.to[2]} - a;
+        Vec3<double> const ap = Vec3<double>{r, f, u} - a;
+        double const t = std::clamp(dot(ap, ab) / dot(ab, ab), 0.0, 1.0);
+        best = std::min(best, magnitude(ap - (ab * t)) - stalk.radius_mm);
     }
     return best;
 }

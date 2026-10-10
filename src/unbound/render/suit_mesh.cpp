@@ -1728,17 +1728,10 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
         if (hasAnatomy(part.kind)) meshes[i].base = buildUndersuitPartMesh(suit, i);
         if (part.kind == BodyPartKind::k_head) meshes[i].base = buildHelmetShellMesh(suit);
     }
-    std::vector<ThrusterMount> const mounts =
-        thrusterMounts(suit, render::k_thruster_flame_length_mm * mm);
+    std::vector<ThrusterStalk> const stalks = thrusterStalks(suit);
     std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
-    auto const mount_mesh = [&](ThrusterMount const& mount, FrameOffsetMm joint) {
-        EntityMeshData mesh;
-        if (mount.pan_deg > 0.0) appendMesh(mesh, buildPanMesh(mount, joint));
-        if (mount.connector.has_value()) {
-            appendMesh(mesh, buildTubeMesh((*mount.connector)[0], (*mount.connector)[1],
-                                           mount.connector_radius_mm, joint));
-        }
-        return mesh;
+    auto const stalk_mesh = [&](ThrusterStalk const& stalk, FrameOffsetMm joint) {
+        return buildTubeMesh(stalk.from, stalk.to, stalk.radius_mm, joint);
     };
     FrameOffsetMm const chest_joint = skeleton.joint[toUnderlying(Bone::k_chest)];
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
@@ -1748,8 +1741,8 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
             EntityMeshData slot;
             for (std::size_t q = 0; (2 * q) + 1 < pods.size(); ++q) {
                 if (thrusterBone(pods[(2 * q) + 1]) != Bone::k_chest) continue;
-                appendMesh(slot, mount_mesh(mounts[(2 * q) + 1], chest_joint));
-                appendMesh(slot, mount_mesh(mounts[2 * q], chest_joint));
+                appendMesh(slot, stalk_mesh(stalks[(2 * q) + 1], chest_joint));
+                appendMesh(slot, stalk_mesh(stalks[2 * q], chest_joint));
             }
             for (ArmSocket const& socket : armSockets(suit)) {
                 appendMesh(slot, buildArmSocketMesh(socket, chest_joint));
@@ -1760,7 +1753,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
             FrameOffsetMm const shin_joint = skeleton.joint[toUnderlying(Bone::k_right_shin)];
             for (std::size_t m = 1; m < pods.size(); m += 2) {
                 if (thrusterBone(pods[m]) != Bone::k_right_shin) continue;
-                appendMesh(meshes[i].base, mount_mesh(mounts[m], shin_joint));
+                appendMesh(meshes[i].base, stalk_mesh(stalks[m], shin_joint));
             }
         }
     }

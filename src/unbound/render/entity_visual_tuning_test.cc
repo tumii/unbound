@@ -10,7 +10,9 @@
 #include "src/unbound/render/overcharge_visual.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "unbound/common/color.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
+#include "unbound/modelling/suit/thruster.hpp"
 
 // `k_bullet_light` switches to the cone tracer with its own brighter head alpha and point-tail
 // radius scale; every other kind keeps the general sphere-streak table. The exact chaingun head
@@ -19,6 +21,12 @@
 
 namespace unbound::render {
 namespace {
+
+// The drawn flame cone is as long as the exhaust every layout check sweeps.
+TEST(ThrusterFlameLengthTest, IsTheModellingFlameLength) {
+    EXPECT_DOUBLE_EQ(k_thruster_flame_length_mm,
+                     static_cast<double>(k_thruster_flame_length.numerical_value_in(mm)));
+}
 
 TEST(UsesConeTracerTest, TrueOnlyForChaingunRoundAcrossEveryKind) {
     for (std::size_t i = 0; i < toUnderlying(weapon::ProjectileType::k_count); ++i) {

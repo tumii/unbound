@@ -462,12 +462,23 @@ std::array<EntityMeshData, k_body_part_max> combinedLayers(
     return combined;
 }
 
+/// \brief Signed distance (mm) from body-frame point `p` to the capsule of `stalk`.
+double stalkOutsideMm(ThrusterStalk const& stalk, V3 const& p) {
+    V3 const ab = sub(stalk.to, stalk.from);
+    V3 const ap = sub(p, stalk.from);
+    double const t = std::clamp(((ap[0] * ab[0]) + (ap[1] * ab[1]) + (ap[2] * ab[2])) /
+                                    ((ab[0] * ab[0]) + (ab[1] * ab[1]) + (ab[2] * ab[2])),
+                                0.0, 1.0);
+    V3 const d{ap[0] - (ab[0] * t), ap[1] - (ab[1] * t), ap[2] - (ab[2] * t)};
+    return std::sqrt((d[0] * d[0]) + (d[1] * d[1]) + (d[2] * d[2])) - stalk.radius_mm;
+}
+
 class BuildSuitMeshesTest : public ::testing::TestWithParam<suit::SuitType> {
    protected:
     void SetUp() override {
         m_layers = buildSuitMeshes(GetParam());
         m_meshes = combinedLayers(m_layers);
-        m_mounts = thrusterMounts(GetParam(), 3000.0 * mm);
+        m_stalks = thrusterStalks(GetParam());
     }
     std::span<BodyPart const> body() const { return suitCoreBody(GetParam()); }
     FrameOffsetMm jointOf(BodyPart const& part) const {
@@ -476,7 +487,7 @@ class BuildSuitMeshesTest : public ::testing::TestWithParam<suit::SuitType> {
     }
     std::array<SuitPartMeshes, k_body_part_max> m_layers;
     std::array<EntityMeshData, k_body_part_max> m_meshes;
-    std::vector<ThrusterMount> m_mounts;
+    std::vector<ThrusterStalk> m_stalks;
 };
 
 INSTANTIATE_TEST_SUITE_P(EverySuit, BuildSuitMeshesTest,
@@ -528,12 +539,12 @@ TEST_P(BuildSuitMeshesTest, EveryVertexLiesWithinTheArmourReachOfItsPartsPrimiti
                     value = std::fabs(chestBaseOutsideMm(GetParam(), p[0], p[1], p[2]));
                 }
                 if (part.kind == BodyPartKind::k_shin) {
-                    for (std::size_t m = 0; m < m_mounts.size(); ++m) {
+                    for (std::size_t m = 0; m < m_stalks.size(); ++m) {
                         if (thrusterBone(suitThrusters(GetParam())[m]) !=
                             bodyPartBones(part.kind, part.side).bone) {
                             continue;
                         }
-                        value = std::min(value, mountOutsideMm(m_mounts[m], p[0], p[1], p[2]));
+                        value = std::min(value, stalkOutsideMm(m_stalks[m], p));
                     }
                 }
                 EXPECT_LE(value, cell) << "part " << i;
@@ -608,7 +619,7 @@ TEST_P(BuildSuitMeshesTest, TheHelmetOpticsAndPackKeepTheirTones) {
             EXPECT_EQ(componentCount(m), 4u + layout.helmet_crest_plates);
         } else if (part.kind == BodyPartKind::k_backpack) {
             EXPECT_GT(toneCount(m, MeshTone::k_primary), 0u);
-            EXPECT_GT(toneCount(m, MeshTone::k_emissive), 0u);
+            EXPECT_EQ(toneCount(m, MeshTone::k_emissive), 0u);
         }
     }
 }
@@ -3333,24 +3344,14 @@ bool armourIsOnlyScaleMail(BodyPartKind k) {
            k == BodyPartKind::k_thigh;
 }
 
-// The only glowing base vertices are the pans' lips: 48 per pan, on the pack slot (chest-borne
-// pans) and the shins (ankle pans).
+// No base vertex glows: the stalks on the pack slot and the shins have no emissive vertices.
 TEST_P(BuildSuitMeshesTest, EveryBaseIsNonEmptyAndNeitherEmissiveNorSecondary) {
     ASSERT_EQ(m_layers.size(), k_body_part_max);
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         SCOPED_TRACE(i);
-        BodyPart const& part = body()[i];
         EXPECT_FALSE(m_layers[i].base.vertices.empty());
         EXPECT_FALSE(m_layers[i].base.indices.empty());
-        std::size_t pans = 0;
-        for (std::size_t m = 0; m < m_mounts.size(); ++m) {
-            Bone const bone = thrusterBone(suitThrusters(GetParam())[m]);
-            bool const on_slot = part.kind == BodyPartKind::k_backpack && bone == Bone::k_chest;
-            bool const on_shin = part.kind == BodyPartKind::k_shin &&
-                                 bone == bodyPartBones(part.kind, part.side).bone;
-            if ((on_slot || on_shin) && m_mounts[m].pan_deg > 0.0) ++pans;
-        }
-        EXPECT_EQ(toneCount(m_layers[i].base, MeshTone::k_emissive), 48u * pans);
+        EXPECT_EQ(toneCount(m_layers[i].base, MeshTone::k_emissive), 0u);
         EXPECT_EQ(toneCount(m_layers[i].base, MeshTone::k_secondary), 0u);
     }
 }
