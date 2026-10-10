@@ -166,5 +166,116 @@ TEST(ThrusterForbiddenConeTest, NoOtherJetDirectionLiesInsideAJetDirectionsCone)
     }
 }
 
+int allowedCount(U32 mask) {
+    int n = 0;
+    for (std::size_t k = 0; k < k_jet_direction_count; ++k) n += bit(mask, k) ? 0 : 1;
+    return n;
+}
+
+// The allowed counts the Doxygen states per role (bottom row 10 when outermost, else 9).
+TEST(ThrusterForbiddenMaskTest, EachRoleAllowsItsDocumentedCount) {
+    for (suit::SuitType const suit : k_suits) {
+        auto const [roles, count] = thrusterRoles(suit);
+        bool const has_outer = hasRole(suit, ThrusterRole::k_main_lower_outer);
+        for (std::size_t q = 0; q < count; ++q) {
+            ThrusterRole const role = roles[q];
+            int expected = 0;
+            switch (role) {
+                case ThrusterRole::k_main_lower:
+                    expected = has_outer ? 9 : 10;
+                    break;
+                case ThrusterRole::k_main_lower_outer:
+                    expected = 10;
+                    break;
+                case ThrusterRole::k_main_rear:
+                case ThrusterRole::k_waist:
+                    expected = 9;
+                    break;
+                case ThrusterRole::k_main_upper:
+                    expected = 7;
+                    break;
+                case ThrusterRole::k_shoulder:
+                    expected = 15;
+                    break;
+                case ThrusterRole::k_foot_rear:
+                    expected = 13;
+                    break;
+                case ThrusterRole::k_foot_outer:
+                    expected = 11;
+                    break;
+            }
+            EXPECT_EQ(allowedCount(thrusterForbiddenMask(suit, role)), expected)
+                << static_cast<int>(role) << " on " << static_cast<int>(suit);
+        }
+    }
+}
+
+TEST(ThrusterForbiddenMaskTest, OnlyTheBottomRowRolesDifferBetweenSuits) {
+    for (suit::SuitType const a : k_suits) {
+        for (suit::SuitType const b : k_suits) {
+            auto const [roles, count] = thrusterRoles(a);
+            for (std::size_t q = 0; q < count; ++q) {
+                ThrusterRole const role = roles[q];
+                if (!hasRole(b, role) || role == ThrusterRole::k_main_lower ||
+                    role == ThrusterRole::k_main_lower_outer) {
+                    continue;
+                }
+                EXPECT_EQ(thrusterForbiddenMask(a, role), thrusterForbiddenMask(b, role))
+                    << static_cast<int>(role);
+            }
+        }
+    }
+    EXPECT_NE(thrusterForbiddenMask(suit::SuitType::k_light, ThrusterRole::k_main_lower),
+              thrusterForbiddenMask(suit::SuitType::k_heavy, ThrusterRole::k_main_lower));
+}
+
+TEST(ThrusterForbiddenMaskTest, StraightOutIsAllowedForTheOutermostBottomRowAndTheUpperOnly) {
+    std::size_t const out = indexOf(1, 0, 0);
+    using S = suit::SuitType;
+    using R = ThrusterRole;
+    EXPECT_FALSE(bit(thrusterForbiddenMask(S::k_light, R::k_main_lower), out));
+    EXPECT_FALSE(bit(thrusterForbiddenMask(S::k_medium, R::k_main_lower), out));
+    EXPECT_TRUE(bit(thrusterForbiddenMask(S::k_heavy, R::k_main_lower), out));
+    EXPECT_FALSE(bit(thrusterForbiddenMask(S::k_heavy, R::k_main_lower_outer), out));
+    EXPECT_TRUE(bit(thrusterForbiddenMask(S::k_heavy, R::k_main_rear), out));
+    EXPECT_FALSE(bit(thrusterForbiddenMask(S::k_medium, R::k_main_upper), out));
+    EXPECT_FALSE(bit(thrusterForbiddenMask(S::k_heavy, R::k_main_upper), out));
+}
+
+TEST(ThrusterForbiddenMaskTest, ForwardIsAllowedOnlyForShoulderWaistAndOuterFoot) {
+    for (suit::SuitType const suit : k_suits) {
+        auto const [roles, count] = thrusterRoles(suit);
+        for (std::size_t q = 0; q < count; ++q) {
+            ThrusterRole const r = roles[q];
+            bool const allowed = r == ThrusterRole::k_shoulder || r == ThrusterRole::k_waist ||
+                                 r == ThrusterRole::k_foot_outer;
+            EXPECT_EQ(!bit(thrusterForbiddenMask(suit, r), indexOf(0, 1, 0)), allowed)
+                << static_cast<int>(r);
+        }
+    }
+}
+
+TEST(ThrusterForbiddenMaskTest, StraightUpIsAllowedOnlyForTheShoulder) {
+    for (suit::SuitType const suit : k_suits) {
+        auto const [roles, count] = thrusterRoles(suit);
+        for (std::size_t q = 0; q < count; ++q) {
+            ThrusterRole const r = roles[q];
+            EXPECT_EQ(!bit(thrusterForbiddenMask(suit, r), indexOf(0, 0, 1)),
+                      r == ThrusterRole::k_shoulder)
+                << static_cast<int>(r);
+        }
+    }
+}
+
+TEST(ThrusterForbiddenMaskTest, NoRoleAllowsStraightInward) {
+    for (suit::SuitType const suit : k_suits) {
+        auto const [roles, count] = thrusterRoles(suit);
+        for (std::size_t q = 0; q < count; ++q) {
+            EXPECT_TRUE(bit(thrusterForbiddenMask(suit, roles[q]), indexOf(-1, 0, 0)))
+                << static_cast<int>(roles[q]);
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound
