@@ -2,12 +2,18 @@
 """Package-level dependency graph for src/unbound: one bazel query, a pure
 collapse/check core (unit-tested by depgraph_test.py), and a small CLI.
 
-Usage: scripts/dependency-graph.sh [--check] [--out <dir>] [--targets]
+Usage: scripts/dependency-graph.sh [--check] [--out <dir>] [--targets] [--simple]
   default   one `bazel query --output=graph` over //src/..., //unbound/...,
             //tools/... and //third_party/..., collapsed to packages (kept at target
             granularity inside `render`, and left fully uncollapsed with
             --targets), written as <out>/packages.dot (+ .svg when `dot` is
             on PATH); prints the edge list with counts.
+  --simple  readable overview instead: only //src/unbound and //unbound packages
+            (no tools, third_party or externals), `render` collapsed like any other
+            package, transitively reduced (an edge implied by a longer path is
+            dropped); writes <out>/packages_simple.mmd and .md (mermaid, for the
+            IDE preview) and prints the reduced edge list. Package-level cycles
+            (e.g. ui <-> render) are drawn dashed and left out of the reduction.
   --check   additionally: exit 1 naming (a) every cycle (Tarjan over the
             checked graph -- packages, and targets inside `render`, since
             `render` is kept at target granularity), (b) every edge absent
@@ -400,6 +406,50 @@ def writeFallbackSvg(edges: set[tuple[str, str]], path: Path) -> None:
     path.write_text("\n".join(parts) + "\n")
 
 
+def isGameLabel(label: str) -> bool:
+    r"""\brief True for a label under `//src/unbound` or `//unbound` (the game's own packages)."""
+    return label.startswith("//src/unbound/") or label.startswith("//unbound/")
+
+
+def cycleEdges(edges: set[tuple[str, str]]) -> set[tuple[str, str]]:
+    r"""\brief The edges of `edges` whose both ends lie in one strongly connected component."""
+    cyclic: set[tuple[str, str]] = set()
+    for component in findCycles(list(edges)):
+        members = set(component)
+        cyclic |= {(a, b) for a, b in edges if a in members and b in members}
+    return cyclic
+
+
+def transitiveReduction(edges: set[tuple[str, str]]) -> set[tuple[str, str]]:
+    r"""\brief Drops every edge `a -> b` for which another path `a ->* b` exists.
+    \detail Edges inside a strongly connected component (a package-level cycle) are kept as they
+      are and ignored when searching for the alternative path, because transitive reduction is
+      not defined on a cycle. Conservative: an edge that is only implied through a cycle stays.
+    """
+    cyclic = cycleEdges(edges)
+    acyclic = edges - cyclic
+    kept = set(cyclic)
+    for edge in acyclic:
+        if not reaches(list(acyclic - {edge}), edge[0], edge[1]):
+            kept.add(edge)
+    return kept
+
+
+def toMermaid(edges: set[tuple[str, str]]) -> str:
+    r"""\brief Renders `edges` as a top-down mermaid flowchart; package-level cycle edges are
+      dashed. Node ids are sanitised (`common/sub` -> `n_common_sub`) with the real name as label.
+    """
+    cyclic = cycleEdges(edges)
+    nodeId = lambda name: "n_" + re.sub(r"\W", "_", name)
+    lines = ["flowchart TD"]
+    for node in sorted({n for edge in edges for n in edge}):
+        lines.append(f'  {nodeId(node)}["{node}"]')
+    for lhs, rhs in sorted(edges):
+        arrow = "-.->" if (lhs, rhs) in cyclic else "-->"
+        lines.append(f"  {nodeId(lhs)} {arrow} {nodeId(rhs)}")
+    return "\n".join(lines) + "\n"
+
+
 def runBazelQuery(root: Path) -> str:
     r"""\brief Runs `QUERY_ARGV` in `root` and returns its stdout (a dot graph of the direct
       edges among the selected cc targets; see `QUERY_EXPRESSION` and `QUERY_ARGV`); on a
@@ -425,6 +475,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--out", default=None)
     parser.add_argument("--targets", action="store_true")
+    parser.add_argument("--simple", action="store_true")
     args = parser.parse_args(argv)
 
     script_dir = Path(__file__).resolve().parent
@@ -442,6 +493,17 @@ def main(argv: list[str]) -> int:
             for collision in collisions:
                 print(collision)
             return 2
+
+    if args.simple:
+        game_edges = [(a, b) for a, b in raw_edges if isGameLabel(a) and isGameLabel(b)]
+        edges = transitiveReduction(
+            collapse(game_edges, granular=frozenset(), exempt=TOOL_EXEMPT_LABELS)
+        )
+        mermaid = toMermaid(edges)
+        (out_dir / "packages_simple.mmd").write_text(mermaid)
+        (out_dir / "packages_simple.md").write_text(f"```mermaid\n{mermaid}```\n")
+        print(formatCounts(edges))
+        return 0
 
     if args.check:
         edges = collapse(raw_edges, exempt=TOOL_EXEMPT_LABELS)
