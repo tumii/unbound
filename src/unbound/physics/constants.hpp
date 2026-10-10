@@ -44,6 +44,7 @@ inline constexpr double k_structure_wall_max_normal_z = 0.5;
 /// \brief Walking support cutoff: a face supports only if its outward normal
 ///   is within this cosine of +z (a walkable-slope cutoff; 1.0 = flat only, 0.0 = up to vertical).
 /// \detail A steeper face is a wall you slide off.
+/// \todo ISSUE 26-09-02-01 Check the 60 degree walk-support boundary on ramps and spheres
 inline constexpr double k_walk_support_cos = 0.5;  // ~60 deg off flat still walkable
 
 /// \brief How far past vertical a face may overhang and still bear the ski field: a face counts

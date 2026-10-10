@@ -427,8 +427,7 @@ TEST(SpawnSurfaceHeightTest, ArcOuterRingTopAndAxialBounds) {
 }
 
 // ---------------------------------------------------------------------------
-// sampleGround -- Torque's two-triangle-per-square interpolation rule
-// (docs/ISSUES.md "Tribes 2 terrain is faceted").
+// sampleGround -- Torque's two-triangle-per-square interpolation rule.
 // ---------------------------------------------------------------------------
 
 // On a planar height field (h = a + b*x_m + c*y_m over the whole grid), the
@@ -474,7 +473,7 @@ TEST(SampleGroundTerrainSquare, PlanarHeightFieldMatchesThePlaneOffLattice) {
 
 // On a single saddle-shaped square (the same corner heights terrain_square_
 // test.cc exercises directly), a point on each side of the least-deviation
-// diagonal must match the ISSUES.md triangle formula for that side -- i.e.
+// diagonal must match the triangle formula for that side -- i.e.
 // sampleGround is really routing through terrainSquareWeights/Blend, not
 // some other interpolation.
 TEST(SampleGroundTerrainSquare, SaddlePointOnEachSideOfTheDiagonalMatchesTriangleFormula) {

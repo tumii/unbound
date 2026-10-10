@@ -361,6 +361,7 @@ QuantizedLayer quantizeLayer(MapLayer const& layer);
 ///   only when non-zero, `"kind"` as `"capture"` or `"course"`, and `"z_span_mm"` `[min, max]`
 ///   only when set; each linked spawn zone emits `"zone"` (its `zone_index`) alongside its
 ///   `"team"`, and every spawn zone emits `"z_span_mm"` only when set.
+/// \todo ISSUE 26-07-31-04 Map compiler: layer-0 placement, zone mirror, z rounding, polygon rule
 std::string serializeManifest(ManifestSpec const& spec);
 
 /// \brief Write a 16-bit grayscale PNG from a layer image -- the inverse

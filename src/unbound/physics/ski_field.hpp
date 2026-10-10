@@ -48,6 +48,8 @@ struct SkiSurface {
 ///   solid (or region push) index. `found` is false, `kind` `k_none`, when nothing counts. Pure:
 ///   `solids` is the same list `step()` receives (`worldSolids`). Equals `skiSurfaceWithin` at
 ///   `k_ski_range`.
+/// \todo ISSUE 26-09-21-06 Document jump level, ski hover band and state.hpp nits
+/// \todo ISSUE 26-10-01-08 Ski remodel test gaps and nits
 [[nodiscard]] SkiSurface skiSurface(GameMap const& map, std::span<StructurePrimitive const> solids,
                                     Vec3<Length> const& feet, Capsule const& volume,
                                     Vec3<double> const& up);
@@ -94,6 +96,7 @@ struct SkiSurface {
 ///   structure or region lock face: a terrain lock face is exempt, because the face is the ground
 ///   the board rides and a half pipe is not affected. Structures are not consulted. A
 ///   map without terrain layers gives `+infinity`. Pure.
+/// \todo ISSUE 26-10-01-07 Ski lock behaviour: heading slide, jump-off, edge cases
 [[nodiscard]] Length skiLockBoardClearance(GameMap const& map, Vec3<Length> const& feet,
                                            Vec3<double> const& normal, Length radius);
 
@@ -138,6 +141,7 @@ struct SkiSurface {
 ///   - `one_sided` (the lock): only a `lateral` with `dot(lateral, up) < 0` is reduced; a lateral
 ///     with `dot(lateral, up) >= 0` (up the face, or level) is left untouched.
 ///   The speed never increases. Pure.
+/// \todo ISSUE 26-10-01-07 Ski lock behaviour: heading slide, jump-off, edge cases
 [[nodiscard]] Vec3<Speed> applySkiEdge(Vec3<Speed> const& velocity, Vec3<double> const& normal,
                                        Vec3<double> const& heading, Vec3<double> const& up,
                                        bool one_sided);
@@ -182,6 +186,7 @@ struct SkiLockAssist {
 ///   when that surface `isSkiLockFace`, otherwise empty. Independent of whether ski is held or a
 ///   lock is active, so a floor nearer than the wall hides the wall.
 /// \pre `state` has a body (`armor > 0`). Pure.
+/// \todo ISSUE 26-10-01-05 skiLockFaceNear flashes a ramp lip edge for one tick
 [[nodiscard]] std::optional<Vec3<double>> skiLockFaceNear(
     PlayerState const& state, GameMap const& map, std::span<StructurePrimitive const> solids);
 

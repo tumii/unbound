@@ -53,6 +53,7 @@ struct GrappleHit {
 ///   holds for it within the march's own sample spacing, so a structure hit always wins its own
 ///   tie against the ground. The sweep against `solids`/agents/flags is split into fixed ~1 m
 ///   segments (nearest first) so its own hit resolution does not degrade with `range_mm`. Pure.
+/// \todo ISSUE 26-09-26-03 State grapple/turret invariants and tidy constants
 [[nodiscard]] GrappleHit grappleCast(Vec3Point<ExactLength> const& origin, Vec3<double> const& dir,
                                      MilliMeterF64 range_mm, GameMap const& map,
                                      std::span<StructurePrimitive const> solids,

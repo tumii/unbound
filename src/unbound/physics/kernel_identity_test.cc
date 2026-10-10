@@ -437,6 +437,7 @@ RunResult run() {
     return result;
 }
 
+// ISSUE 26-09-27-02 Kernel-identity scenario coverage holes
 TEST(KernelIdentityTest, ScenarioHashMatchesCommittedHash) {
     RunResult const first = run();
     EXPECT_TRUE(first.fired[0]) << "no disc fired";

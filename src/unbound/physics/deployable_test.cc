@@ -27,6 +27,7 @@ DeployableState makeDeployable() {
 
 // deployableSolid's own \brief: "a StructureKind::k_box at `center`, half
 // extents ... copied over".
+// ISSUE 26-09-20-15 Comment hygiene: physics inline comments
 TEST(DeployableSolidTest, IsABoxAtTheDeployablesCentreAndHalfExtents) {
     DeployableState const d = makeDeployable();
     StructurePrimitive const solid = deployableSolid(d);

@@ -35,6 +35,7 @@ enum class ArcEdge : std::uint8_t {
 /// millimetres, matching the heightfield's stored units; orientation is
 /// yaw-only (rotation about world +z, radians). Fields are shared across
 /// kinds; each kind reads only the subset documented below.
+/// \todo ISSUE 26-07-20-01 Structure primitives: 3-axis orientation and prefabs
 struct StructurePrimitive {
     StructureKind kind = StructureKind::k_box;
 

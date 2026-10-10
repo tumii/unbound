@@ -47,6 +47,7 @@ inline constexpr ExactSpeed k_action_shooter_velocity_tolerance = 20'000 * (mm /
 
 /// \brief The melee gate: the melee cooldown, already decayed by this tick, is at or below 0 and
 ///   the START-of-tick energy covers the melee weapon's `energy_cost` (0 for the blade).
+/// \todo ISSUE 26-09-29-10 Melee swing during a weapon switch overrides outgoing left-hand hold
 [[nodiscard]] bool meleeGate(PlayerState const& prev, NanosecondI64 decayed_melee_cooldown);
 
 /// \brief Everything the fire gate reads besides the request itself, computed by step() before it.
@@ -102,6 +103,7 @@ struct FireGateInputs {
 /// \brief The basis a grapple cast of `author` leaves from: `origin` = `grappleMuzzlePoint(author,
 ///   aim.frame)` rounded to mm (aim as in fireLaunchBasis), `aim_target`, `shooter_velocity` the
 ///   author's velocity, `yaw`/`pitch` the author's view.
+/// \todo ISSUE 26-09-13-13 Grapple cast lands 8-11 degrees below the crosshair
 [[nodiscard]] LaunchBasis grappleLaunchBasis(PlayerState const& author,
                                              Vec3Point<ExactLength> aim_target);
 
@@ -184,6 +186,7 @@ struct FireGateInputs {
 ///   grounded for a jump, no charge ready for a release, rounds/arm items/energy short, a second
 ///   action of a kind, ...); `k_implausible_origin`, `k_implausible_velocity` and
 ///   `k_bad_projectile_id` as `stepAuthored` judges a spawn.
+/// \todo ISSUE 26-09-30-33 Laser and ballistic test gaps
 [[nodiscard]] std::vector<std::optional<ActionRejectReason>> checkAuthoredActions(
     PlayerState const& before, PlayerControls const& controls, std::span<AgentAction const> actions,
     GameMap const& map, MovementConstraint const& constraint);

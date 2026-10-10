@@ -157,6 +157,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         std::uint8_t const live_owned_placed_count =
             livePlacedCountForArm(next.deployables, prev.agents[i].agent_id,
                                   prev.agents[i].arm.item, prev.agents[i].arm.weapon);
+        // ISSUE 26-09-26-10 Late-action ordering and fallbacks in step()
         std::vector<AgentAction> const* const authored_list =
             std::get_if<std::vector<AgentAction>>(&in.decisions);
         AgentStep step_result =
@@ -220,6 +221,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // its own first stepProjectile on the tick it was created.
     for (std::size_t i = 0; i < next.agents.size(); ++i) {
         PlayerState& agent = next.agents[i];
+        // ISSUE 26-09-28-24 Late-fire switch gating, chaingun spin during switch, throw arm
         for (AgentAction& fire_action : outputs[i].actions) {
             if (fire_action.kind != ActionKind::k_fire) continue;
             AgentAction* const fire = &fire_action;

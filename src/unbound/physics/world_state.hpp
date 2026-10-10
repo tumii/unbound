@@ -248,6 +248,7 @@ struct WorldStepTiming {
 ///   call in the main projectile pass set `bounced_this_tick` (stamped with the produced tick,
 ///   the round's post-step position and velocity), in projectile order; the late-round catch-up
 ///   emits none.
+/// \todo ISSUE 26-09-03-04 Complete stepWorld and projectile-resolution Doxygen
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
                      WorldStepTiming* timing_out = nullptr, WorldStepEvents* events_out = nullptr,
                      std::vector<AgentDebugSample>* debug_out = nullptr);

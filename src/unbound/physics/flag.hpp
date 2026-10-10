@@ -32,6 +32,7 @@ namespace unbound {
 ///   projectile). `holder` is meaningful only while `k_carried` (0 is a valid id: the host's own
 ///   ego); `velocity` while `k_flying` (its projectile's); a `k_dropped` flag's `velocity` is zero;
 ///   `return_remaining_ns` only while `k_flying`/`k_dropped`.
+/// \todo ISSUE 26-09-13-07 Flag physics header docs and include hygiene
 struct FlagState {
     std::uint8_t team_id = 1;
     FlagPhase phase = FlagPhase::k_home;

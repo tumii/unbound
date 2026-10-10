@@ -38,6 +38,7 @@ struct FlagHitVolume {
 
 /// \brief The pole base of a flag projectile centred at `centre`: `centre` lowered by the `k_flag`
 ///   body radius rounded to mm (the offset `launchFlagProjectile` raises the pole base by). Pure.
+/// \todo ISSUE 26-09-15-08 Flag step/blast tests and duplicated pole offset
 [[nodiscard]] Vec3Point<ExactLength> flagPoleBaseOf(Vec3Point<ExactLength> centre);
 
 /// \brief The point of `flagHitVolume(base)` nearest to `point`.
@@ -110,6 +111,7 @@ struct FlagContact {
 ///   obstacle; only the relative motion matters for whether a contact is found. A sphere passing
 ///   beside the pole below the patch farther than `k_flag_pole_radius_mm + radius` from the axis,
 ///   or beside the patch farther than `radius` from its faces, does not hit. Pure.
+/// \todo ISSUE 26-09-26-09 Flag throw cooldown literal and rail slug vs flag slab
 [[nodiscard]] std::optional<FlagContact> sweptSphereFlagHit(Vec3<Length> const& sphere_start,
                                                             Vec3<Length> const& sphere_end,
                                                             Length radius,

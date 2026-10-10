@@ -451,7 +451,7 @@ TEST(FriendlyFireTest, TeamZeroIsUnaffected) {
               k_shield_max_hitpoints - 200);
 }
 
-// Regression for ISSUES.md "A dead firer's splash ignores friendly fire": `source_team` is read
+// Regression: a dead firer's splash must still honour friendly fire. `source_team` is read
 // straight off the exploding ProjectileState's own `owner_team` (explosion.hpp's own doc comment),
 // NOT looked up from `source_owner` against `agents` -- so a blast whose firer has already been
 // pruned from `agents` entirely (not merely present-but-different-team) must still spare a

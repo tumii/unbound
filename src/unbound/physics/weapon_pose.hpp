@@ -39,6 +39,7 @@ namespace unbound {
 ///   vectors, either handedness -- see `EntityRenderer::addOrientedBox`) plus its half extents
 ///   along that basis (`half_extents.x` along `right` = half width, `.y` along `up` = half
 ///   height, `.z` along `forward` = half length).
+/// \todo ISSUE 26-09-03-21 Weapon geometry, pose and sidearm test/doc nits
 struct WeaponBoxPose {
     Vec3<Length> center;
     Vec3<double> forward;
@@ -360,6 +361,7 @@ namespace detail {
 ///   look angles move it. Translating `state.body.position` and `target` by the same vector leaves
 ///   `frame` unchanged (up to floating-point rounding) and moves `target` by that vector, as for
 ///   `weaponAim`.
+/// \todo ISSUE 26-09-29-07 Renderer aim wiring has no unit seam; weaponAimForLook placement
 [[nodiscard]] inline WeaponAim weaponAimForLook(PlayerState state, Vec3<Length> const& target,
                                                 double heading_yaw_rad, double view_pitch_rad) {
     state.look.view_yaw = yawToQuantum(heading_yaw_rad);
@@ -500,6 +502,9 @@ namespace detail {
 ///   aim's yaw alike at every yaw (rotating the aim about the vertical rotates the point about the
 ///   vertical through the feet); for the vertical aims `(0, 0, +-1)` `b.right` is world -y (the
 ///   `headingBasis` fallback heading +x) and the result is finite.
+/// \todo ISSUE 26-09-28-01 Chaingun L and shoulder weapons block first-person view
+/// \todo ISSUE 26-09-28-12 Held weapon box vs chest and forearm; insets
+/// \todo ISSUE 26-09-16-11 Round spawn point and aim offset
 [[nodiscard]] inline Vec3<Length> firingPoint(PlayerState const& state, Vec3<double> const& aim_dir,
                                               FiringMount mount) {
     FrameOffsetMm const offset = firingOffset(state.suit_type, mount);
@@ -574,6 +579,9 @@ namespace detail {
 ///   impaler S and EX S on the small carrier -90..+34, ball launcher on the side-arm carrier
 ///   -90..+28; medium, impaler S and EX S on the small and medium carriers -90..+27, impaler M and
 ///   EX M -90..+37; heavy, impaler M and EX M -89..+29.
+/// \todo ISSUE 26-09-30-18 Weapon pose and suit geometry doc bounds
+/// \todo ISSUE 26-10-01-10 firingWeaponPose rolls the held gun about its barrel below -87 degrees
+/// \todo ISSUE 26-10-01-11 Body motion promises fail in specific cases
 [[nodiscard]] inline WeaponBoxPose firingWeaponPose(PlayerState const& state, WeaponAim const& aim,
                                                     InventorySlot slot) {
     weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
@@ -585,6 +593,8 @@ namespace detail {
 /// \brief `firingWeaponPose(state, aim, state.slots.current)` -- the equipped weapon at its
 ///   firing position, unaffected by any swap in flight.
 /// \pre as `firingWeaponPose` with `slot = state.slots.current`.
+/// \todo ISSUE 26-09-16-02 Fix stowed/drawn weapon placement and trigger boxes
+/// \todo ISSUE 26-09-19-04 Decide: idle railgun tip sits above the capsule top
 [[nodiscard]] inline WeaponBoxPose heldWeaponPose(PlayerState const& state, WeaponAim const& aim) {
     return firingWeaponPose(state, aim, static_cast<InventorySlot>(state.slots.current));
 }
@@ -636,6 +646,8 @@ namespace detail {
 ///   on the heavy, at worst 47.4 (pitch -83), 18.5 (-84) and 89.5 mm (-83) deep, and then hits its
 ///   own thrower on the first un-graced step.
 /// \pre `aim_dir` unit.
+/// \todo ISSUE 26-09-29-08 Throw origin inside thrower capsule or solid
+/// \todo ISSUE 26-09-07-10 Throw release point and arm swing envelope geometry
 [[nodiscard]] inline Vec3<Length> throwOrigin(PlayerState const& state,
                                               Vec3<double> const& aim_dir) {
     return firingPoint(state, aim_dir, FiringMount::k_throw);

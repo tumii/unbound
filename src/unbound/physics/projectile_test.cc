@@ -175,8 +175,7 @@ TEST(StepProjectileTest, PreservesOwnerAcrossTicks) {
 // Regression: owner_team (stamped once at spawn from the firer's PlayerState::team_id -- see
 // ProjectileState::owner_team's own comment) must likewise survive stepping unchanged --
 // applyExplosionForce reads it directly off the projectile rather than looking the firer's team up
-// live, precisely so a dead firer's splash still resolves the right friendly-fire team (ISSUES.md
-// "A dead firer's splash ignores friendly fire").
+// live, precisely so a dead firer's splash still resolves the right friendly-fire team.
 TEST(StepProjectileTest, PreservesOwnerTeamAcrossTicks) {
     GameMap const map = makeFlatGroundMap();
     ProjectileState state;
@@ -2633,7 +2632,7 @@ TEST(SpawnFiredProjectileTest, SpawnPositionIsDeterministicAcrossRepeatedCalls) 
 
 // ---------------------------------------------------------------------------
 // spawnFiredProjectile/spawnThrownProjectile: the launch ray actually passes through aim_target
-// (bug fix, ISSUES.md "Fired projectiles no longer hit the crosshair"; doc contract: "the LAUNCH
+// (bug fix; doc contract: "the LAUNCH
 // direction is then re-derived as normalize(aim_target - spawn_position) ... so the shot's
 // trajectory actually passes through the crosshair target"). Checked geometrically -- the closest
 // distance from aim_target to the infinite ray leaving the spawn point along the projectile's own
@@ -3344,12 +3343,11 @@ TEST(SpawnThrownProjectileTest, ExplosivePayloadThrowsTheArmsExplosiveWeapon) {
 
 // ---------------------------------------------------------------------------
 // stepProjectile: a ground/ceiling crossing on a genuinely sloped face lands on the segment's true
-// crossing point, not the tick's raw end x/y with only z clamped (bug fix, ISSUES.md "Explosion
-// drawn off-centre from where the disc was heading"; doc contract: stepProjectile's own \detail on
+// crossing point, not the tick's raw end x/y with only z clamped (bug fix; doc
+// contract: stepProjectile's own \detail on
 // findGroundCrossing/the bisection). resolveProjectileCollisions: a projectile that already
 // despawned via that same ground hit still runs the direct-hit sweep against its ACTUAL
-// prev_position -> position segment (ISSUES.md "Fast projectiles can tunnel past an agent above a
-// ground hit").
+// prev_position -> position segment.
 // ---------------------------------------------------------------------------
 
 // A disc fired down and across the shallow ramp must end the impact tick at the point where its
@@ -3487,10 +3485,9 @@ TEST(StepProjectileTest, VerticalGroundCrossingLeavesXYUnchangedAndLandsAtGround
                          k_ground_epsilon_mm * mm);
 }
 
-// Regression test for the coder's own fix (ISSUES.md "Fast projectiles can tunnel past an agent
-// above a ground hit"): an ALREADY-grounded ball (resting at ground height + radius) must keep
-// advancing horizontally tick over tick under its own sliding velocity -- the new bisection must
-// not freeze it in place, since stepProjectile's own doc comment says an already-grounded body
+// Regression test for the coder's own fix: an ALREADY-grounded ball (resting at ground height +
+// radius) must keep advancing horizontally tick over tick under its own sliding velocity -- the
+// new bisection must not freeze it in place, since stepProjectile's own doc comment says an already-grounded body
 // keeps the OLD single-point clamp, not the new segment bisection.
 TEST(StepProjectileTest, AlreadyGroundedBallKeepsSlidingHorizontally) {
     GameMap const map = makeFlatGroundMap();

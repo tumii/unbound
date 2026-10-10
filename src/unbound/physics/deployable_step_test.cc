@@ -808,7 +808,7 @@ TEST(StepMineTest, NearerStationaryAgentMasksAFartherFlyByWithoutDetonating) {
     }
 }
 
-// Closes ISSUES (h): a heavy that IS touching (its own, larger, contact threshold) detonates the
+// A heavy that IS touching (its own, larger, contact threshold) detonates the
 // mine even though a light stands nearer BY AXIS but is not itself touching (its own, smaller,
 // contact threshold) -- contact is a per-agent test, never a function of which agent is nearest.
 TEST(StepMineTest, TouchingHeavyDetonatesDespiteANearerByAxisNonTouchingLight) {

@@ -22,6 +22,7 @@ constexpr std::array<suit::SuitType, 3> k_all_suits{
 
 // Stiction is global (constants.hpp), not a suit property -- but still worth pinning against the
 // original ego's values here.
+// ISSUE 26-09-04-01 Physics tests pin literals no header promises
 TEST(StictionConstantsTest, MatchOriginalEgoConstantsExactly) {
     EXPECT_QUANTITY_EQ(3000.0 * mm / s, k_stiction_speed);
     EXPECT_QUANTITY_EQ(20000.0 * mm / (s * s), k_stiction_max_decel);

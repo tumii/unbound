@@ -614,6 +614,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, 
     return step(prev, input, now, map, constraint, map.structures);
 }
 
+// ISSUE 26-09-20-15 Comment hygiene: physics inline comments
 AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint now,
                GameMap const& map, MovementConstraint const& constraint,
                std::span<StructurePrimitive const> solids, std::uint8_t live_owned_placed_count) {
@@ -837,6 +838,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
 
     Vec3<Acceleration> accel = gravity_accel_for_mode;
     bool const jet_hovers = !walk_direction_engaged && dir_z == 0.0;
+    // ISSUE 26-09-03-03 Jet blast knockback and ground-effect boost
     if (jetting) {
         if (jet_hovers) {
             thrust_accel =
@@ -978,6 +980,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     if (prev.arm.item == ArmItem::k_flag) {
         Vec3<Speed> const dv = new_v - prev_v;
         Vec3<Speed> const gravity_dv = gravity_accel * k_physics_tick;
+        // ISSUE 26-09-02-02 Jet gravity gating: record it once, document it, test it
         double const gravity_carried = jetting && jet_hovers ? 0.0 : 1.0 - gravity_bearing;
         Vec3<Speed> const dv_non_gravity = dv - gravity_dv * gravity_carried;
         NanosecondI64 const tick_dt = k_physics_tick_ns * ns;
@@ -1611,6 +1614,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         --new_magazine_rounds[new_current_slot];
     }
 
+    // ISSUE 26-09-07-18 Developer decisions: sidearm slots, grenade refill, own mines, throw
     // Grenade pouch refill: sequential, one slot at a time -- a tick where the pouch is short and
     // no refill is currently running (timer == 0) starts a fresh armReloadNs(prev.arm.item)
     // countdown; otherwise the running countdown just decays, granting one item back and

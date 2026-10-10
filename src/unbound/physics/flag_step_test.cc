@@ -1588,10 +1588,9 @@ TEST(StepWorldFlagIntegrationTest,
 // A shock-payload forced in-place drop is not re-grabbed by its own (standing-still) carrier
 // before the tick ends -- applyForcedFlagDrops' FlagEvent fires, the "landing sticks immediately"
 // rule plants the flag as k_dropped that same tick, and resolveFlagTouches' GRAB rule has no
-// exemption for "the flag a forced drop released THIS tick" (ISSUES "Shock-payload leftovers"
-// (d)). The gap is closed by the overcharge rule, not a dedicated re-grab lockout: the same shock
-// hit that forces the drop also raises the carrier's own `overcharge_remaining_ns`
-// (physics/projectile.hpp's direct-hit rule), and resolveFlagTouches skips every overcharged
+// exemption for "the flag a forced drop released THIS tick". The gap is closed by the overcharge rule, not a dedicated
+// re-grab lockout: the same shock hit that forces the drop also raises the carrier's own
+// `overcharge_remaining_ns` (physics/projectile.hpp's direct-hit rule), and resolveFlagTouches skips every overcharged
 // agent entirely -- so the carrier cannot grab (or return) anything until the 1s window ends,
 // this dropped flag included.
 TEST(StepWorldFlagIntegrationTest,

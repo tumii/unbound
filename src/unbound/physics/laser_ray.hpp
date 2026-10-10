@@ -48,6 +48,7 @@ struct LaserRayHit {
 ///   gives the agent. `end` is that point with `agent_id` set and `solid` false for (a); for (b)
 ///   `end` is the solid sample, `agent_id` empty and `solid` true; with neither, `end = origin +
 ///   dir * range_mm`, `agent_id` empty and `solid` false. Pure.
+/// \todo ISSUE 26-09-28-20 Laser end lies up to one 25 cm step past a surface; thin walls skipped
 [[nodiscard]] LaserRayHit castLaserRay(std::span<PlayerState const> agents, GameMap const& map,
                                        std::optional<std::uint64_t> excluded_agent,
                                        Vec3<Length> const& origin, Vec3<double> const& dir,

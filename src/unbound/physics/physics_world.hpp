@@ -404,6 +404,7 @@ struct AgentStep {
 ///   free-heading clamp above, but the end-of-tick slice projection then wins: the body ends on
 ///   the line, outside the play area (a slice at y = 30 m over a 20 m circle leaves it at
 ///   y = 30000 mm), so containment is NOT guaranteed for such a line.
+/// \todo ISSUE 26-08-03-02 Capsule and projectile map-collision backstop and ordering
 AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, GameMap const& map,
                MovementConstraint const& constraint = MovementConstraint{});
 
@@ -424,6 +425,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, 
 ///   ignored for every other arm item. Default 0 (no effect) for a caller with no world
 ///   deployables of its own (every existing call site but stepWorld's).
 /// \pre `prev.suit_type` is a valid suit (not `k_count`); `now` as for the five-argument form.
+/// \todo ISSUE 26-09-02-02 Jet gravity gating: record it once, document it, test it
 AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, GameMap const& map,
                MovementConstraint const& constraint, std::span<StructurePrimitive const> solids,
                std::uint8_t live_owned_placed_count = 0);
@@ -612,6 +614,7 @@ void recordDamageDirection(PlayerState& state, Vec3<double> const& toward_origin
 ///   heavier, and a pair separating or at relative rest demands nothing. Positions are nudged
 ///   directly here; step()'s projectOntoSlice re-snaps any tiny off-slice drift on the following
 ///   tick. Pure over its arguments.
+/// \todo ISSUE 26-09-23-00 resolveAgentCollisions: touching swap and dead-body window
 void resolveAgentCollisions(std::vector<PlayerState>* agents,
                             std::vector<PlayerState> const& tick_start, TickPoint now,
                             std::vector<DamageEvent>* damage_out, bool friendly_fire);
@@ -670,6 +673,9 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 ///   -- unlike the two grenades, neither melee weapon ever forces a carried flag out of a target's
 ///   arm. An agent is never tested against itself. Pure over its arguments; deterministic order
 ///   (attackers, then targets, both in vector order).
+/// \todo ISSUE 26-09-20-16 Hurt ring, minimap and scene_viewer feed test nits
+/// \todo ISSUE 26-09-20-10 A downward melee hit pushes a grounded target into the floor
+/// \todo ISSUE 26-09-20-18 Melee hit volume tests and swing-event pitch
 void resolveMeleeHits(std::vector<PlayerState>* agents, std::span<AgentStepOutput const> outputs,
                       TickPoint now, std::vector<DamageEvent>* damage_out, bool friendly_fire);
 

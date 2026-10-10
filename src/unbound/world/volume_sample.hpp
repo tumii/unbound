@@ -45,9 +45,8 @@ struct LayerSurface {
 /// uses.
 /// \detail Within a cell, height and normal are linearly interpolated on
 /// Torque's two-triangle-per-square rule (world/terrain_square.hpp
-/// `terrainSquareSplit45`/`terrainSquareWeights`; docs/ISSUES.md "Tribes 2
-/// terrain is faceted"): the cell's least-deviation diagonal picks which of
-/// its two triangles (x_mm, y_mm) falls in, and the result is the linear
+/// `terrainSquareSplit45`/`terrainSquareWeights`): the cell's least-deviation diagonal picks
+/// which of its two triangles (x_mm, y_mm) falls in, and the result is the linear
 /// blend of that triangle's three corners -- never a smooth bilinear blend
 /// of all four, and never a single flat cell height.
 ///
@@ -326,6 +325,7 @@ BearingFace bearingFace(GameMap const& map, FootprintDisc const& disc, MilliMete
 ///   <= half_width is inside); k_polygon is HALF-OPEN (even-odd crossing test): points on a
 ///   left/bottom edge usually count as inside, points on a right/top edge as outside, and a vertex
 ///   may go either way -- callers that need edges included use pointInOrOnPlanShape.
+/// \todo ISSUE 26-07-31-04 Map compiler: layer-0 placement, zone mirror, z rounding, polygon rule
 [[nodiscard]] bool pointInPlanShape(GameMap const& map, PlanShape const& shape, double x_mm,
                                     double y_mm);
 
@@ -371,6 +371,7 @@ struct BoundaryLoopVertex {
 /// so this returns an EMPTY vector in that case rather than a loop with a
 /// placeholder height -- callers should treat empty as "nothing to draw
 /// for this region", not an error.
+/// \todo ISSUE 26-08-03-04 Region freeform path and straight-segment height resampling
 [[nodiscard]] std::vector<BoundaryLoopVertex> regionBoundaryLoop(GameMap const& map,
                                                                  Region const& region,
                                                                  double arc_length_mm);

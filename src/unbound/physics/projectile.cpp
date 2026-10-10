@@ -49,9 +49,8 @@ Vec3<ExactSpeed> toExactSpeedVec(Vec3<Speed> const& v) {
 }
 
 // Bounded-iteration bisection search for where a projectile's swept segment first crosses a
-// ground/ceiling face (ISSUES.md "Fast projectiles can tunnel past an agent above a ground
-// hit"): a slope's height varies with (x, y), so the naive component-wise end-of-tick z
-// clamp (still what a caller falls back to via GroundCrossing's value_or below) leaves the wrong
+// ground/ceiling face: a slope's height varies with (x, y), so the naive component-wise end-of-tick
+// z clamp (still what a caller falls back to via GroundCrossing's value_or below) leaves the wrong
 // x/y at the clamped z -- whatever the tick's END x/y happened to be, not where the sphere's
 // surface actually first touched the slope -- visibly off-target for an exploding kind's blast,
 // and skips any agent between the tick's start and the true crossing in
@@ -779,8 +778,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         // one spawns within the spawn-clearance margin of its firer, so checking from spawn would
         // detonate every one on its first tick. Skipped once should_despawn[i] is already true
         // (stepProjectile's own contact or fuse this tick); the direct hit sweep just below still
-        // runs for it (see ISSUES.md "Fast projectiles can tunnel past an agent above a ground
-        // hit").
+        // runs for it.
         ContactRule const rule = contactRule(projectile, now);
         if (!should_despawn[i] && !fresh_stick && !left_this_tick) {
             MilliMeterF64 const proximity_radius_mm = rule.proximity_radius;

@@ -270,6 +270,7 @@ inline constexpr int k_look_head_outline_samples = 1440;
 ///   whose `up <= top_up`. Monotone non-decreasing in `top_up`. Never more than `L.head_center`'s
 ///   carried `forward` plus `L.head_reach` (the bounding sphere) for the helmet part.
 ///   Deterministic. Pure.
+/// \todo ISSUE 26-10-05-04 Look rig limits, eye margins, tests
 [[nodiscard]] inline double lookHeadFrontMm(suit::SuitType suit, LookPose const& pose,
                                             double top_up) {
     BodyProportions const& p = suitGeometry(suit).body_proportions;

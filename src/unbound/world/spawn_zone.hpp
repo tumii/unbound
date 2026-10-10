@@ -111,6 +111,7 @@ struct GameMap;
 ///   neither may depend on the other -- server/spawn_select.hpp's `spawnPickRefusal` returns this,
 ///   ui/join_prompt.hpp's `spawnPickPromptFor` takes it, and putting it in the one package both
 ///   already reach avoids inventing a dependency edge just to move one enum value.
+/// \todo ISSUE 26-08-04-09 Uneven teams and spawn-funnel leftovers
 enum class SpawnPickRefusal : std::uint8_t {
     k_none,
     k_outside_zone,

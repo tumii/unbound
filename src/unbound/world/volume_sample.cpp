@@ -226,7 +226,7 @@ LayerSurface layerSurfaceAtImpl(GameMap const& map, std::size_t layer_index, dou
     std::size_t const i11 = cell_index(ix1, iy1);
 
     // Two triangles per square, the least-deviation diagonal (world/
-    // terrain_square.hpp; docs/ISSUES.md "Tribes 2 terrain is faceted"), not
+    // terrain_square.hpp), not
     // a smooth bilinear blend of all four corners: a query in the triangle
     // NOT touching a legacy NaN (hole) corner comes back finite even though
     // a bilinear blend would have propagated the hole there too (see

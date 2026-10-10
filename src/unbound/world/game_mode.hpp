@@ -17,6 +17,7 @@ namespace unbound {
 /// \detail Only k_roam and k_duel have server logic behind them; the rest
 /// are declared here so the data model
 /// and wire protocol are ready for them.
+/// \todo ISSUE 26-08-04-10 Unimplemented game modes and open CTF/flag features
 enum class ModeKind : std::uint8_t {
     k_roam,
     k_duel,

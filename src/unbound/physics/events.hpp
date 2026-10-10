@@ -101,6 +101,8 @@ struct DamageEvent {
 ///   (should not happen -- every armor-zeroing hit goes through applyDamage's events) defaults to
 ///   `k_environment`. A surface-impact death is `{victim, victim, k_environment}`; a crash death
 ///   is `{other agent, victim, k_collision}`.
+/// \todo ISSUE 26-09-23-03 Death by being knocked into a wall/ground credits nobody ("k-ed out")
+/// \todo ISSUE 26-09-19-06 Document DeathEvent attribution and FireEvent rounding
 struct DeathEvent {
     std::uint64_t killer = 0;
     std::uint64_t victim = 0;
@@ -118,6 +120,8 @@ struct DeathEvent {
 /// \detail Carries everything needed to deterministically reconstruct the shot on a remote client
 ///   and to sound/render it: its stable id + owner, weapon, and spawn (muzzle) position and launch
 ///   velocity, all at `tick` (== the producing stepWorld's tick).
+/// \todo ISSUE 26-09-21-01 A remote player's thrown grenade body has no payload colour
+/// \todo ISSUE 26-09-19-06 Document DeathEvent attribution and FireEvent rounding
 struct FireEvent {
     TickPoint tick = tickFromNanos(0);
     std::uint64_t owner = 0;
@@ -196,6 +200,7 @@ struct AttachEvent {
 ///   yaw-to-direction decode). One per commit, the local/host sound path's trigger; the wedge
 ///   visual itself is drawn from PlayerState::melee.swing_remaining_ns/melee.swing_yaw directly,
 ///   not from this event, so a joined client sees it without ever seeing this.
+/// \todo ISSUE 26-09-20-18 Melee hit volume tests and swing-event pitch
 struct MeleeSwingEvent {
     TickPoint tick = tickFromNanos(0);
     std::uint64_t owner = 0;

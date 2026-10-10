@@ -60,6 +60,7 @@ namespace unbound {
 ///   `WorldState::next_deployable_id` by `stepWorld`, stable, never 0 inside a world. The fields
 ///   below `last_damage` are meaningful only for the kind named in their own comment; every other
 ///   kind leaves them at their default.
+/// \todo ISSUE 26-09-26-03 State grapple/turret invariants and tidy constants
 struct DeployableState {
     std::uint64_t id = 0;
     std::uint64_t owner = 0;
@@ -79,6 +80,7 @@ struct DeployableState {
     /// the HOVER mine row of this payload (`weapon::armThrowWeapon(k_hover, payload)`), for a
     /// placed ground mine too; that row is also the `ExplosionEvent::weapon`. A payload outside
     /// that set reads the explosive hover mine's row.
+    /// \todo ISSUE 26-09-19-14 Single source of truth for projectile and payload numbers
     weapon::PayloadType payload = weapon::PayloadType::k_explosive;
     /// Whether the mine is currently armed (its `mine_arm_remaining_ns` timer has reached 0) --
     /// k_mine only; see `stepMine`.
@@ -148,6 +150,7 @@ struct DeployableState {
 /// \brief The unit direction of the turret's barrel: `(cos p cos y, cos p sin y, sin p)` with
 ///   `y = yawFromQuantum(aim_yaw)` and `p = pitchFromQuantum(aim_pitch)` (core/angle.hpp; + pitch
 ///   is up). Pure.
+/// \todo ISSUE 26-09-20-13 Deployable/mine physics doc, include and test nits
 [[nodiscard]] inline Vec3<double> markerAimDirection(DeployableState const& turret) {
     double const yaw_rad = yawFromQuantum(turret.aim_yaw);
     double const pitch_rad = pitchFromQuantum(turret.aim_pitch);
@@ -206,6 +209,7 @@ struct DeployableState {
 ///   `live_owned_placed_count`) and the HUD arm row's crossed-out pips
 ///   (`app::HudStateInput::live_owned_placed`) read. The protector is not tied: a new protector
 ///   destroys the owner's old one instead. Pure.
+/// \todo ISSUE 26-09-26-06 Protector mine predicates and arm pouch extension
 [[nodiscard]] inline std::uint8_t livePlacedCountForArm(
     std::span<DeployableState const> deployables, std::uint64_t owner, ArmItem item,
     weapon::WeaponType arm_weapon) {

@@ -63,6 +63,7 @@ struct Skybox {
 /// \brief An entire map: physical extent + one or more height layers + the
 /// structure primitives (verticals/overhangs the single-valued heightfield
 /// cannot hold).
+/// \todo ISSUE 26-07-20-01 Structure primitives: 3-axis orientation and prefabs
 struct GameMap {
     double width_m = 0.0;
     double depth_m = 0.0;
@@ -148,6 +149,7 @@ void buildRegionIndex(GameMap* map);
 
 /// \brief Loads a .fpsmap file written by saveMap().
 /// \throws std::runtime_error on any read/format error.
+/// \todo ISSUE 26-09-06-00 Stale .fpsmap files fail with bad_alloc / read error
 GameMap loadMap(std::string const& path);
 
 /// \brief Writes a GameMap to disk in the .fpsmap binary format.
@@ -159,8 +161,7 @@ void saveMap(GameMap const& map, std::string const& path);
 /// \detail World (0, 0) is the map's horizontal center; out-of-range
 /// coordinates clamp to the map edge. Within a cell, height and normal are
 /// linearly interpolated on Torque's two-triangle-per-square rule (world/
-/// terrain_square.hpp `terrainSquareSplit45`/`terrainSquareWeights`; see
-/// docs/ISSUES.md "Tribes 2 terrain is faceted"): the cell's least-deviation
+/// terrain_square.hpp `terrainSquareSplit45`/`terrainSquareWeights`): the cell's least-deviation
 /// diagonal picks which of its two triangles (x, y) falls in, and the
 /// result is the linear blend of that triangle's three corners -- never a
 /// smooth bilinear blend of all four, and never a single flat cell height.
@@ -180,6 +181,7 @@ GroundSample sampleGround(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 
 ///   2 half_z` when top_radius_mm < rho <= radius_mm (only possible when the bottom is the wider
 ///   end); nothing beyond. A sphere contributes `center_z + sqrt(R^2 - rho^2)` for rho <= R,
 ///   nothing beyond.
+/// \todo ISSUE 26-07-31-03 Fix spawnSurfaceHeight for upper layers and partial arcs
 MilliMeterF64 spawnSurfaceHeight(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm);
 
 }  // namespace unbound

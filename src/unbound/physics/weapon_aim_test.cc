@@ -709,6 +709,7 @@ Vec3<double> launchDirection(ProjectileState const& p) {
 
 // Criterion 2 (origin on the drawn muzzle), 3 (a single-muzzle round flies along the held box
 // within the origin's mm rounding) and 4 (every round's line passes within 1 mm of the target).
+// ISSUE 26-09-28-17 Muzzle, pellet and folding-weapon test gaps
 TEST(MuzzleAlignmentSweepTest, EveryCarriedWeaponFiresFromItsMuzzleThroughTheTarget) {
     std::vector<Carried> const carried = carriedProjectileWeapons();
     ASSERT_GT(carried.size(), 20u);

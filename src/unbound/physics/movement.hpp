@@ -70,6 +70,7 @@ Vec3<Acceleration> groundModeAccel(suit::SuitType suit, Vec3<Speed> const& veloc
 ///   `ground_normal`, so the body slides wherever the slope's tangent carries it.
 /// \detail step() adds it while the ski field acts with no command (no direction key, no lock).
 /// \pre `suit` valid (see suit::describe).
+/// \todo ISSUE 26-09-02-01 Check the 60 degree walk-support boundary on ramps and spheres
 Vec3<Acceleration> skiOmnidirectionalAccel(suit::SuitType suit, Vec3<Speed> const& velocity,
                                            Vec3<double> const& ground_normal);
 

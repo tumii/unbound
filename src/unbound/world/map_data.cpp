@@ -605,7 +605,7 @@ GroundSample sampleGround(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 
     std::size_t const i11 = cell_index(ix1, iy1);
 
     // Two triangles per square, the least-deviation diagonal (world/
-    // terrain_square.hpp; docs/ISSUES.md "Tribes 2 terrain is faceted"):
+    // terrain_square.hpp):
     // (i00, i10, i01, i11) name the (bl, br, tl, tr) corners fx/fy blend
     // within.
     bool const split45 = terrainSquareSplit45(layer.heights_m[i00], layer.heights_m[i10],

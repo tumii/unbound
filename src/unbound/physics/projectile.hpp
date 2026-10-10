@@ -47,6 +47,7 @@ struct FlagState;
 ///   restitution()/explosion at all instead of restating "0.0"/"false" itself.
 /// \detail A projectile's lifetime, bounce and fuse rules are its firing weapon's, not its
 ///   class's (see `contactRule`, `isProjectileExpired`).
+/// \todo ISSUE 26-09-26-01 Projectile table duplication, stuck rounds, crossing velocity
 template <typename Derived>
 class ProjectileEntity : public PhysicsEntity<Derived> {
    public:
@@ -87,8 +88,8 @@ struct ProjectileState {
     // unchanged by every stepProjectile call after -- unlike `owner` (looked up live against
     // `agents` by resolveProjectileCollisions to attribute a direct hit), applyExplosionForce reads
     // this field directly so a splash still resolves the correct friendly-fire team even once its
-    // firer has been pruned from the agent list (see ISSUES.md "A dead firer's splash ignores
-    // friendly fire"). 0 (no team / FFA) for an owner with no team.
+    // firer has been pruned from the agent list. 0 (no
+    // team / FFA) for an owner with no team.
     std::uint8_t owner_team = 0;
     TickPoint spawn_timestamp = tickFromNanos(0);
     Vec3Point<ExactLength> position;  // mm, the ball's *center*, after this tick
@@ -176,6 +177,7 @@ struct ProjectileState {
 ///   immediately. The first un-graced step is the one at age `k_owner_collision_grace`; it
 ///   sweeps from the round's position at age `k_owner_collision_grace - k_physics_tick_ns`, its
 ///   last graced position. 100 ms (10 ticks at 100 Hz).
+/// \todo ISSUE 26-09-29-08 Throw origin inside thrower capsule or solid
 inline constexpr NanosecondI64 k_owner_collision_grace = std::int64_t{100'000'000} * ns;
 
 /// \brief How long a round keeps flying after its centre left the map rectangle before it
@@ -256,6 +258,7 @@ class TestBall : public ProjectileEntity<TestBall> {
 /// \detail Sized as a "large projectile" (same size class as pistol/shotgun rounds,
 ///   not a tiny bullet): a much smaller/lighter round would both render as a near-invisible dot
 ///   and imply a physically absurd density relative to TestBall's 150mm/5kg scale.
+/// \todo ISSUE 26-09-19-09 Projectile, tracer and rail-beam doc/test nits
 class ChaingunRound : public ProjectileEntity<ChaingunRound> {
    public:
     static constexpr weapon::ProjectileType projectileKind() {
@@ -319,6 +322,7 @@ class DiscProjectile : public ProjectileEntity<DiscProjectile> {
 /// \brief Slow, high-arcing, bouncy spheres.
 /// \detail When it bounces, explodes or detonates by proximity is its firing weapon's
 ///   (`contactRule`), not this class's.
+/// \todo ISSUE 26-09-19-14 Single source of truth for projectile and payload numbers
 class GrenadeProjectile : public ProjectileEntity<GrenadeProjectile> {
    public:
     static constexpr weapon::ProjectileType projectileKind() {
@@ -350,6 +354,7 @@ class GrenadeProjectile : public ProjectileEntity<GrenadeProjectile> {
 ///   impact after a minimum time), just heavier, duller, and with a far huger blast: invented,
 ///   clearly-flagged assumptions, tune later. The shell arms at 0.5 s and bounces for 1 s
 ///   (weapon::Fuse).
+/// \todo ISSUE 26-09-20-20 Mortar shell self-splash question and unarmed per-tick hits
 class MortarShell : public ProjectileEntity<MortarShell> {
    public:
     static constexpr weapon::ProjectileType projectileKind() {
@@ -488,8 +493,7 @@ struct ContactRule {
 ///   round's ~8.3 m/tick, the fastest kind) -- see findGroundCrossing (projectile.cpp, file-local).
 ///   This is what lets resolveProjectileCollisions's own swept agent sweep, run against
 ///   `prev_position` -> this corrected `position`, catch an agent standing between the tick's start
-///   and the true ground crossing instead of silently skipping past it (see ISSUES.md "Fast
-///   projectiles can tunnel past an agent above a ground hit"). A body already within
+///   and the true ground crossing instead of silently skipping past it. A body already within
 ///   `k_ground_epsilon_mm` of its bearing ground/ceiling at the START of this tick (a
 ///   resting/sliding ball, re-clamped onto the same surface every tick) skips the bisection
 ///   entirely and keeps the plain single-point z clamp instead: from a near-zero starting gap,
@@ -573,7 +577,9 @@ struct ContactRule {
 ///   `projectOntoSlice`, undoing this function's own ground/ceiling crossing search along the way.
 /// \detail This four-argument form forwards to the five-argument (`solids`) overload below with
 ///   `map.structures` -- byte-identical to before deployables existed, since that overload's own
+/// \todo ISSUE 26-09-27-01 Projectile map-edge crossing rules and tests
 ///   `impact_solid` then never exceeds `map.structures.size()`.
+/// \todo ISSUE 26-08-03-02 Capsule and projectile map-collision backstop and ordering
 ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, TickPoint now,
                                MovementConstraint const& constraint = freeHeading());
 
@@ -705,8 +711,7 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   ever set the same flag again). An already-despawning projectile still sweeps, so an agent
 ///   standing between the tick's start and wherever the terrain/fuse contact stopped it takes
 ///   damage and knockback, and the later explosion's own position (world_step.cpp reads this
-///   function's own `position` output) is the true crossing (ISSUES.md "Fast projectiles can tunnel
-///   past an agent above a ground hit").
+///   function's own `position` output) is the true crossing.
 /// \detail Ball-vs-ball pass. Pairs come from the swept broad phase in ascending (i, j) order;
 ///   two `isSmall` rounds never interact, and a round already `should_despawn` is skipped. Each
 ///   round's segment runs from its `prev_position` to the position it holds when this pair is
@@ -778,6 +783,8 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   weapon, owner, the round's owner_team, the hit agent)` (physics/midair.hpp), read on the
 ///   agent as stepped this tick. The round's stored owner_team is used, so a pruned owner's round
 ///   still sees its team.
+/// \todo ISSUE 26-10-07-00 Decide: direct-hit damage gate vs midair owner_team can disagree
+/// \todo ISSUE 26-09-26-02 Projectile pair/flag passes: terrain clamp, ordering, tunnelling
 void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
                                  std::vector<ProjectileState>* projectiles,
                                  std::vector<DamageEvent>* damage_out = nullptr,
@@ -841,6 +848,9 @@ void carryAttachedProjectiles(std::vector<PlayerState> const& agents,
 /// \pre `state.suit_type` valid (see suit::describe); pellet_index <
 ///   weapon::describe(currentWeapon(state)).firing.pellets.
 ///   The returned state's `spawn_timestamp` is `spawn_tick`.
+/// \todo ISSUE 26-09-16-11 Round spawn point and aim offset
+/// \todo ISSUE 26-07-18-01 Weapon trajectory prediction overlay (hold a button)
+/// \todo ISSUE 26-09-03-22 Fired projectile does not start at the muzzle while moving
 ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState const& input,
                                      TickPoint spawn_tick, std::size_t pellet_index = 0);
 

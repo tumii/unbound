@@ -48,6 +48,8 @@ inline constexpr Speed k_landing_lethal_speed = 53.0 * m / s;
 ///   with the same `removed` lose the same share of their own armor (before the floor). No dead
 ///   zone and no upper clamp: `removed > k_landing_lethal_speed^2` gives more than `armor`, and
 ///   `applyArmorDamage` removes at most the armor left. Pure.
+/// \todo ISSUE 26-10-01-09 Decide: surface impact and dash armor cost
+/// \todo ISSUE 26-10-03-02 landingHitpoints no-cost promise and overflow
 [[nodiscard]] inline std::int32_t landingHitpoints(std::int32_t armor, SpeedSquaredF64 removed) {
     if (removed <= SpeedSquaredF64{}) return 0;
     double const share = (removed / (k_landing_lethal_speed * k_landing_lethal_speed))

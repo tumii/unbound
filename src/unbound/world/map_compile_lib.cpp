@@ -570,6 +570,7 @@ StructurePrimitive reflectY(StructurePrimitive s) {
 
 // Resolve ground_relative z against the (already mirror-expanded) terrain, then
 // emit each structure plus its reflected copies across the active seams.
+// ISSUE 26-07-31-04 Map compiler: layer-0 placement, zone mirror, z rounding, polygon rule
 std::vector<StructurePrimitive> placeStructures(GameMap const& map, ManifestSpec const& spec,
                                                 MirrorAxes const& axes) {
     constexpr double k_seam_eps_mm = 1.0;

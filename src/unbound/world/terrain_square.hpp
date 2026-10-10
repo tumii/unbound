@@ -1,8 +1,7 @@
 #pragma once
 
-// Torque's TerrainBlock::getHeight rule (docs/ISSUES.md "Tribes 2 terrain is
-// faceted"): a heightfield square is two triangles, not a flat cell -- the
-// diagonal is chosen per square to best match the four corner heights, and
+// Torque's TerrainBlock::getHeight rule: a heightfield square is two triangles, not a flat
+// cell -- the diagonal is chosen per square to best match the four corner heights, and
 // height is linearly interpolated within whichever triangle a query point
 // falls into. Every heightfield reader (the sim's ground query, the render
 // mesh) shares this leaf so both cut the same squares the same way from the

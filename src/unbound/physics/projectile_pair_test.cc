@@ -684,9 +684,9 @@ TEST(ProjectilePairSmokeTest, SideBySideOverlappingBallsAdvanceEveryTick) {
 // a ball resting on the ground. The ball is never driven below the ground and never hangs.
 namespace {
 
-// The first-contact sink is pre-existing (the final half-overlap push has no map; ISSUES.md), so
-// this pins only: no freeze, and the round is back on the surface within a few
-// ticks and stays there.
+// The first-contact sink is pre-existing (the final half-overlap push has no map;
+// ISSUE 26-09-26-02), so this pins only: no freeze, and the round is back on the surface within
+// a few ticks and stays there.
 void expectMortarOnRestingRoundNeverFreezesAndRecovers(WeaponType const resting_weapon) {
     GameMap const map = openMap();
     WeaponType const mortar = WeaponType::k_mortar;

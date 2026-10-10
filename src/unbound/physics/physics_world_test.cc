@@ -3486,8 +3486,7 @@ TEST(StepWorldPelletsTest, DiscLauncherLFireRequestSpawnsOneProjectileAtItsOwnDa
 // Smoke test, through the same stepWorld() entry point the app uses: a fired projectile carries
 // its firer's own team (ProjectileState::owner_team's own comment) -- stamped once at spawn, not
 // left at the struct's default-team 0, so a later explosion (applyExplosionForce) can resolve
-// friendly fire off the projectile itself even once the firer is gone (ISSUES.md "A dead firer's
-// splash ignores friendly fire").
+// friendly fire off the projectile itself even once the firer is gone.
 TEST(StepWorldPelletsTest, FiredProjectileCarriesTheFirersTeam) {
     GameMap const map = makeFlatTestMap();
     WorldState world;
@@ -7040,7 +7039,7 @@ TEST(StepMeleeTest, ShockLanceEndToEndSwingCommitsPaysCostAndLandsAnOvercharging
 // throw_held FALSE the entire time must never commit an arm charge or throw a
 // grenade (step()'s melee commit rule only sets release_locked, which
 // stepArm's own \detail says withholds a LAUNCH, never commits one). This is
-// the regression test for ISSUES "Melee throws a grenade": before the
+// the regression test for a melee swing priming a grenade throw: before the
 // rewrite, step() passed held = melee_locks_other_weapons || input.throw_held,
 // so a melee swing alone (with throw_held == false) still primed the arm.
 // ---------------------------------------------------------------------------

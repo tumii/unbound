@@ -20,6 +20,7 @@ namespace unbound {
 ///   (`explosionRadius`, `explosionPayload`), never stored here.
 /// \detail Color is a render-time decision derived from `source_weapon`, the same way
 ///   drawProjectiles derives a projectile's color from its own weapon.
+/// \todo ISSUE 26-09-20-19 Weapon tests coupled to tuning and kinetic rule
 struct Explosion {
     Vec3Point<ExactLength> position;
     // The weapon whose `weapon::Explosion` this is: the weapon that fired the exploding round
@@ -108,9 +109,8 @@ struct Explosion {
 /// \detail `source_team` is the exploding projectile's own `ProjectileState::owner_team`, stamped
 ///   once at spawn -- NOT looked up from `source_owner` against `agents` here, since that live
 ///   lookup fell back to team 0 (FFA, always lands) once the firer had been pruned from `agents`,
-///   letting a dead firer's splash damage its own teammates (ISSUES.md "A dead firer's splash
-///   ignores friendly fire"). The caller passes it straight through; `agents` is consulted only for
-///   each target's own `team_id`.
+///   letting a dead firer's splash damage its own teammates. The caller passes it straight
+///   through; `agents` is consulted only for each target's own `team_id`.
 /// \detail A detonating mine's own blast (`stepWorld`'s mine-chain pass, physics_world.hpp) is a
 ///   second, non-projectile caller of this same function: it passes `source_owner = mine.owner`
 ///   (the placer/thrower -- so the kill is credited to them the same way `source_agent ==

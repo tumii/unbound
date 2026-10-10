@@ -86,6 +86,7 @@ struct AgentBody {
     /// Whether the ski field acted this tick and still has a surface at the end of it
     /// (physics_world.hpp's step(), ski field step 12); the renderer draws a ski dish under the
     /// feet for it. Its value at tick start tells step() whether the field was already engaged.
+    /// \todo ISSUE 26-09-28-09 Ski dish follows start-of-tick body.skiing, not end-of-tick grounded
     bool skiing = false;
     /// Presentation: `ski_heading` while `skiing` with a directional command (a direction key or
     /// a lock), the zero vector otherwise (not skiing, or skiing omnidirectionally). Quantized like
@@ -194,6 +195,7 @@ struct AgentSlots {
     /// The tick `current` last changed; empty until the first change of a life. Starts both the
     /// switch gate (see `cooldown_remaining`) and the swap animation (animation/weapon_motion.hpp
     /// `slotSwitchProgress`).
+    /// \todo ISSUE 26-09-29-15 Fix slot-switch progress and suit-table comments
     std::optional<TickPoint> switched_at;
     /// Each slot's fire cooldown. The *equipped* slot's entry recovers at full speed each tick,
     /// the others at half speed ("passive reload"), regardless of whether that slot is even
@@ -405,6 +407,7 @@ struct PlayerState {
 ///   POST-step (`next`) state instead -- so a carrier is dropped, and can neither grab nor return,
 ///   starting the very tick it becomes overcharged, one tick sooner than `step()`'s own prev-based
 ///   gates. Pure.
+/// \todo ISSUE 26-09-07-18 Developer decisions: sidearm slots, grenade refill, own mines, throw
 [[nodiscard]] constexpr bool isOvercharged(PlayerState const& state) {
     return state.vitals.overcharge_remaining_ns > 0 * ns;
 }

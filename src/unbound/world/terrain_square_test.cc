@@ -106,7 +106,7 @@ TEST(TerrainSquareTest, WeightsSumToOneAndAreNonNegativeOnBothTriangulations) {
                 EXPECT_LE(w.tr, 1.0 + 1e-12) << xp << ", " << yp;
 
                 // The corner NOT a vertex of the (xp, yp)-containing triangle is
-                // exactly 0.0 -- the documented branch rule (ISSUES.md formulas).
+                // exactly 0.0 -- the documented branch rule.
                 bool excluded_is_zero = false;
                 if (split45) {
                     excluded_is_zero = (xp > yp) ? (w.tl == 0.0) : (w.br == 0.0);
@@ -121,7 +121,7 @@ TEST(TerrainSquareTest, WeightsSumToOneAndAreNonNegativeOnBothTriangulations) {
 }
 
 // ---------------------------------------------------------------------------
-// terrainSquareBlend -- the ISSUES.md formulas reproduced at interior points
+// terrainSquareBlend -- the documented formulas reproduced at interior points
 // on each of the two triangles, for each diagonal choice.
 // ---------------------------------------------------------------------------
 

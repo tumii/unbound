@@ -22,6 +22,7 @@ inline constexpr int k_overview_shade_span = 180;
 
 /// \brief A map's top-down height shading, sampled once per map: `cols` x `rows` bytes, row-major
 ///   (row = y outer, col = x inner), 0 = the lowest sampled height, 255 = the highest.
+/// \todo ISSUE 26-09-05-02 Fix minimap terrain, aspect, structure contrast and heading
 struct OverviewTerrain {
     std::uint32_t cols = 0;
     std::uint32_t rows = 0;

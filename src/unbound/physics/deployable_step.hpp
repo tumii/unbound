@@ -52,6 +52,8 @@ namespace unbound {
 /// \detail No ground within range, or a start sample already solid (the spot is inside a wall),
 ///   places it at the placer's own feet height. Deployables are not ground (map solids only).
 ///   Pure; int-mm result.
+/// \todo ISSUE 26-10-01-06 No feedback for a refused deployable placement
+/// \todo ISSUE 26-10-01-19 Marker/turret test and script nits
 [[nodiscard]] Vec3Point<ExactLength> deployPlacement(PlayerState const& placer,
                                                      Vec3Point<ExactLength> aim_target,
                                                      std::uint16_t view_yaw, GameMap const& map,
@@ -108,8 +110,7 @@ namespace unbound {
 ///   explode this tick.
 /// \pre `mine.kind == k_mine`; `dt > 0`.
 /// \detail No friend-or-foe: every agent with `armor > 0` and `spawn_hold_remaining_ns == 0`
-///   counts -- the placer, their teammates and every enemy alike (closing ISSUES "Debt critic"
-///   mines-team-owned-vs-CSV). `ds` = the smallest
+///   counts -- the placer, their teammates and every enemy alike. `ds` = the smallest
 ///   `mineSurfaceDistanceMm(mine.center, agent)` over the qualifying agents, int mm, ties toward
 ///   the lower agent index (or none with no such agent at all). Only this single nearest agent is
 ///   tracked: while agent A stays nearest and does not retreat, another agent B passing farther
@@ -230,6 +231,7 @@ struct ProtectorTick {
     DeployableState next;
     std::optional<ProjectileState> round;
 };
+/// \todo ISSUE 26-09-08-00 Turret round leaves along the lead solution, barrel shows current yaw
 [[nodiscard]] ProtectorTick stepProtector(DeployableState const& turret,
                                           std::vector<ProjectileState> const& projectiles,
                                           TickPoint now, NanosecondI64 dt);
@@ -306,6 +308,7 @@ struct YawStep {
 ///      mark needs the beam to actually rest on an enemy: not while still turning onto it, and not
 ///      through a teammate standing in the way.
 ///   Every other field is copied. Pure.
+/// \todo ISSUE 26-09-28-08 Marker contract gaps: basis vs protector, dead agent blocking beam
 [[nodiscard]] DeployableState stepMarker(DeployableState const& turret,
                                          std::vector<PlayerState> const& agents, GameMap const& map,
                                          NanosecondI64 dt);

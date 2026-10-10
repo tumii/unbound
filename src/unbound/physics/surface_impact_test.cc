@@ -187,6 +187,7 @@ double fatalDropMs() { return 1.3 * k_landing_lethal_speed.numerical_value_in(m 
 
 // --- Acceptance 1 ---
 
+// ISSUE 26-09-23-01 Midair and physical-damage test gaps
 TEST(SurfaceImpactTest, StraightDropAtJumpSpeedCostsNoArmorOrShield) {
     for (suit::SuitType suit : k_suits) {
         PlayerState const body =
