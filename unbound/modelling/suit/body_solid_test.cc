@@ -12,6 +12,7 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <random>
 #include <vector>
 
 #include "unbound/modelling/frame_offset.hpp"
@@ -249,6 +250,303 @@ TEST(BodyPartOutsideMmBoxTest, AZeroTaperIsTheUntaperedBox) {
     BodyPart const plain = box(at(3, 4, 5), at(50, 40, 30), 0, 8);
     for (P const p : {P{0, 0, 0}, P{60, 4, 5}, P{53, 44, 35}, P{-80, 100, -60}, P{10, 10, 34}}) {
         EXPECT_NEAR(outside(tapered, p), outside(plain, p), k_exact);
+    }
+}
+
+// --- box with a forward taper ---
+
+// A box centred on `center` with outer top sizes `half`, bottom half width `bottom_r` and bottom
+// half depth `bottom_f` (0: equal to the top's), edges rounded by `rounding`.
+BodyPart depthBox(FrameOffsetMm center, FrameOffsetMm half, int bottom_r, int bottom_f,
+                  int rounding) {
+    BodyPart part = box(center, half, bottom_r, rounding);
+    part.taper_bottom_half_forward = bottom_f * mm;
+    return part;
+}
+
+double mmValue(MilliMeterI32 v) { return static_cast<double>(v.numerical_value_in(mm)); }
+
+// The documented inner polytope `P` of a box: `|u| <= half_up`, `|r| <= R(u)`, `|f| <= F(u)`,
+// `R` and `F` linear from the bottom to the top value (outer sizes less the rounding).
+struct Polytope {
+    double bottom_r;
+    double top_r;
+    double bottom_f;
+    double top_f;
+    double half_up;
+    double rho;
+};
+
+Polytope polytopeOf(BodyPart const& part) {
+    double const rho = mmValue(part.rounding);
+    double const top_r = mmValue(part.half_extents.right);
+    double const top_f = mmValue(part.half_extents.forward);
+    double const bottom_r =
+        part.taper_bottom_half_right > 0 * mm ? mmValue(part.taper_bottom_half_right) : top_r;
+    double const bottom_f =
+        part.taper_bottom_half_forward > 0 * mm ? mmValue(part.taper_bottom_half_forward) : top_f;
+    return {.bottom_r = bottom_r - rho,
+            .top_r = top_r - rho,
+            .bottom_f = bottom_f - rho,
+            .top_f = top_f - rho,
+            .half_up = mmValue(part.half_extents.up) - rho,
+            .rho = rho};
+}
+
+// The point relative to the part's centre.
+P relative(BodyPart const& part, P p) {
+    return {p.r - mmValue(part.a.right), p.f - mmValue(part.a.forward), p.u - mmValue(part.a.up)};
+}
+
+// The largest signed distance of `q` (relative) to the six face planes of `P`.
+double largestPlaneDistance(Polytope const& k, P q) {
+    double const sr = (k.top_r - k.bottom_r) / (2.0 * k.half_up);
+    double const sf = (k.top_f - k.bottom_f) / (2.0 * k.half_up);
+    double const side =
+        (std::fabs(q.r) - ((k.top_r + k.bottom_r) / 2.0) - (sr * q.u)) / std::sqrt(1.0 + (sr * sr));
+    double const front =
+        (std::fabs(q.f) - ((k.top_f + k.bottom_f) / 2.0) - (sf * q.u)) / std::sqrt(1.0 + (sf * sf));
+    return std::max({side, front, q.u - k.half_up, -q.u - k.half_up});
+}
+
+std::vector<double> gridTo(double extent) {
+    std::vector<double> out;
+    for (double x = 0.0; x < extent; x += 0.25) out.push_back(x);
+    out.push_back(extent);
+    return out;
+}
+
+// The brute-force Euclidean distance from `q` (relative) to `P`: the four faces of `P` in the
+// folded octant (top, bottom, side, front) sampled on a 0.25 mm grid, edges included.
+double bruteDistance(Polytope const& k, P q) {
+    double const r = std::fabs(q.r);
+    double const f = std::fabs(q.f);
+    double best = std::numeric_limits<double>::infinity();
+    auto const visit = [&](double x, double y, double z) {
+        best = std::min(best, ((r - x) * (r - x)) + ((f - y) * (f - y)) + ((q.u - z) * (q.u - z)));
+    };
+    for (double const z : {-k.half_up, k.half_up}) {
+        double const rr = z > 0.0 ? k.top_r : k.bottom_r;
+        double const ff = z > 0.0 ? k.top_f : k.bottom_f;
+        for (double const x : gridTo(rr)) {
+            for (double const y : gridTo(ff)) visit(x, y, z);
+        }
+    }
+    for (double const t : gridTo(2.0 * k.half_up)) {
+        double const z = t - k.half_up;
+        double const w = t / (2.0 * k.half_up);
+        double const rr = k.bottom_r + ((k.top_r - k.bottom_r) * w);
+        double const ff = k.bottom_f + ((k.top_f - k.bottom_f) * w);
+        for (double const y : gridTo(ff)) visit(rr, y, z);
+        for (double const x : gridTo(rr)) visit(x, ff, z);
+    }
+    return std::sqrt(best);
+}
+
+// The exact 2D signed distance from `(x, y)` to the convex polygon `corners` (counter-clockwise).
+double polygonDistance(std::vector<std::array<double, 2>> const& corners, double x, double y) {
+    double edge = std::numeric_limits<double>::infinity();
+    bool inside = true;
+    for (std::size_t i = 0; i < corners.size(); ++i) {
+        std::array<double, 2> const& a = corners[i];
+        std::array<double, 2> const& b = corners[(i + 1) % corners.size()];
+        double const ex = b[0] - a[0];
+        double const ey = b[1] - a[1];
+        double const t =
+            std::clamp((((x - a[0]) * ex) + ((y - a[1]) * ey)) / ((ex * ex) + (ey * ey)), 0.0, 1.0);
+        double const dx = x - (a[0] + (ex * t));
+        double const dy = y - (a[1] + (ey * t));
+        edge = std::min(edge, std::sqrt((dx * dx) + (dy * dy)));
+        if ((ex * (y - a[1])) - (ey * (x - a[0])) < 0.0) inside = false;
+    }
+    return inside ? -edge : edge;
+}
+
+// The documented product formula of a box untapered in depth, computed by the test.
+double productFormula(BodyPart const& part, P p) {
+    Polytope const k = polytopeOf(part);
+    P const q = relative(part, p);
+    double const d_trap = polygonDistance({{-k.bottom_r, -k.half_up},
+                                           {k.bottom_r, -k.half_up},
+                                           {k.top_r, k.half_up},
+                                           {-k.top_r, k.half_up}},
+                                          q.r, q.u);
+    double const d_slab = std::fabs(q.f) - k.top_f;
+    if (d_trap <= 0.0 && d_slab <= 0.0) return std::max(d_trap, d_slab) - k.rho;
+    double const a = std::max(d_trap, 0.0);
+    double const b = std::max(d_slab, 0.0);
+    return std::sqrt((a * a) + (b * b)) - k.rho;
+}
+
+// Probe points of a box (absolute): the centre, a point inside near each face, one beyond each
+// face, edge and corner (every non-zero sign triple), and a far point.
+std::vector<P> probesOf(BodyPart const& part) {
+    Polytope const k = polytopeOf(part);
+    P const c{mmValue(part.a.right), mmValue(part.a.forward), mmValue(part.a.up)};
+    double const r_max = std::max(k.top_r, k.bottom_r) + k.rho;
+    double const f_max = std::max(k.top_f, k.bottom_f) + k.rho;
+    double const u_max = k.half_up + k.rho;
+    double const r_min = std::min(k.top_r, k.bottom_r);
+    double const f_min = std::min(k.top_f, k.bottom_f);
+    std::vector<P> out = {c};
+    for (double const s : {-1.0, 1.0}) {
+        out.push_back({c.r + (s * (r_min - 2.0)), c.f, c.u});
+        out.push_back({c.r, c.f + (s * (f_min - 2.0)), c.u});
+        out.push_back({c.r, c.f, c.u + (s * (u_max - 2.0))});
+    }
+    for (int sr = -1; sr <= 1; ++sr) {
+        for (int sf = -1; sf <= 1; ++sf) {
+            for (int su = -1; su <= 1; ++su) {
+                if (sr == 0 && sf == 0 && su == 0) continue;
+                out.push_back({c.r + (sr * (r_max + 7.0)), c.f + (sf * (f_max + 5.0)),
+                               c.u + (su * (u_max + 6.0))});
+            }
+        }
+    }
+    out.push_back({c.r + 400.0, c.f - 250.0, c.u + 900.0});
+    return out;
+}
+
+// The box classes of the test contract, each hand-made.
+struct BoxClass {
+    char const* name;
+    BodyPart part;
+};
+
+std::vector<BoxClass> untaperedInDepthClasses() {
+    return {{"untapered", depthBox(at(5, -3, 200), at(40, 30, 50), 0, 0, 6)},
+            {"right taper only", depthBox(at(5, -3, 200), at(40, 30, 50), 25, 0, 6)},
+            {"forward taper equal to the top", depthBox(at(5, -3, 200), at(40, 30, 50), 25, 30, 6)},
+            {"rounding 0", depthBox(at(5, -3, 200), at(40, 30, 50), 25, 0, 0)}};
+}
+
+std::vector<BoxClass> taperedInDepthClasses() {
+    return {{"forward narrower at the bottom", depthBox(at(5, -3, 200), at(40, 30, 50), 0, 18, 6)},
+            {"forward wider at the bottom", depthBox(at(5, -3, 200), at(40, 30, 50), 0, 42, 6)},
+            {"both tapers", depthBox(at(5, -3, 200), at(40, 30, 50), 25, 18, 6)},
+            {"both tapers, rounding 0", depthBox(at(5, -3, 200), at(40, 30, 50), 52, 20, 0)}};
+}
+
+std::vector<BoxClass> everyBoxClass() {
+    std::vector<BoxClass> all = untaperedInDepthClasses();
+    for (BoxClass const& c : taperedInDepthClasses()) all.push_back(c);
+    return all;
+}
+
+TEST(BodyPartOutsideMmBoxTest, UntaperedInDepthIsTheDocumentedProductFormula) {
+    for (BoxClass const& c : untaperedInDepthClasses()) {
+        for (P const p : probesOf(c.part)) {
+            EXPECT_NEAR(outside(c.part, p), productFormula(c.part, p), k_exact)
+                << c.name << " at " << p.r << ", " << p.f << ", " << p.u;
+        }
+    }
+}
+
+TEST(BodyPartOutsideMmBoxTest, AForwardTaperEqualToTheTopIsTheZeroForwardTaper) {
+    BodyPart const zero = depthBox(at(5, -3, 200), at(40, 30, 50), 25, 0, 6);
+    BodyPart const equal = depthBox(at(5, -3, 200), at(40, 30, 50), 25, 30, 6);
+    for (P const p : probesOf(zero)) EXPECT_EQ(outside(zero, p), outside(equal, p));
+}
+
+TEST(BodyPartOutsideMmBoxTest, TaperedInDepthOutsideItsPolytopeIsTheDistanceToItLessTheRounding) {
+    for (BoxClass const& c : taperedInDepthClasses()) {
+        Polytope const k = polytopeOf(c.part);
+        int checked = 0;
+        for (P const p : probesOf(c.part)) {
+            P const q = relative(c.part, p);
+            if (largestPlaneDistance(k, q) <= 0.0) continue;
+            double const brute = bruteDistance(k, q);
+            double const exact = outside(c.part, p) + k.rho;
+            EXPECT_LE(exact, brute + k_exact)
+                << c.name << " at " << q.r << ", " << q.f << ", " << q.u;
+            EXPECT_NEAR(exact, brute, 0.3) << c.name << " at " << q.r << ", " << q.f << ", " << q.u;
+            ++checked;
+        }
+        EXPECT_GT(checked, 20) << c.name;
+    }
+}
+
+TEST(BodyPartOutsideMmBoxTest, TaperedInDepthInsideItsPolytopeIsTheLargestFacePlaneDistance) {
+    for (BoxClass const& c : taperedInDepthClasses()) {
+        Polytope const k = polytopeOf(c.part);
+        int checked = 0;
+        for (P const p : probesOf(c.part)) {
+            double const plane = largestPlaneDistance(k, relative(c.part, p));
+            if (plane > 0.0) continue;
+            EXPECT_NEAR(outside(c.part, p), plane - k.rho, k_exact) << c.name;
+            ++checked;
+        }
+        EXPECT_GT(checked, 0) << c.name;
+    }
+}
+
+TEST(BodyPartOutsideMmBoxTest, TheTopAndBottomFaceCentresAreOnTheSurfaceInEveryClass) {
+    for (BoxClass const& c : everyBoxClass()) {
+        double const r = mmValue(c.part.a.right);
+        double const f = mmValue(c.part.a.forward);
+        double const u = mmValue(c.part.a.up);
+        double const h = mmValue(c.part.half_extents.up);
+        EXPECT_NEAR(outside(c.part, {r, f, u + h}), 0.0, k_exact) << c.name;
+        EXPECT_NEAR(outside(c.part, {r, f, u - h}), 0.0, k_exact) << c.name;
+        EXPECT_LT(outside(c.part, {r, f, u}), 0.0) << c.name;
+    }
+}
+
+TEST(BodyPartOutsideMmBoxTest, AForwardTaperNarrowsOrWidensTheBottomInDepthOnly) {
+    // Sharp boxes, top half depth 30: the bottom face's half depth is the taper, the top keeps 30,
+    // and the width is untouched.
+    BodyPart const plain = depthBox(at(0, 0, 0), at(40, 30, 50), 0, 0, 0);
+    BodyPart const narrower = depthBox(at(0, 0, 0), at(40, 30, 50), 0, 18, 0);
+    BodyPart const wider = depthBox(at(0, 0, 0), at(40, 30, 50), 0, 42, 0);
+    EXPECT_LT(outside(plain, {0, 28, -45}), 0.0);
+    EXPECT_GT(outside(narrower, {0, 28, -45}), 0.0);
+    EXPECT_GT(outside(plain, {0, 36, -45}), 0.0);
+    EXPECT_LT(outside(wider, {0, 36, -45}), 0.0);
+    EXPECT_NEAR(outside(narrower, {0, 30, 50}), 0.0, k_exact);
+    EXPECT_NEAR(outside(narrower, {0, 18, -50}), 0.0, k_exact);
+    EXPECT_NEAR(outside(wider, {0, 42, -50}), 0.0, k_exact);
+    EXPECT_NEAR(outside(narrower, {40, 0, 0}), 0.0, k_exact);
+    EXPECT_NEAR(outside(wider, {-40, 0, 0}), 0.0, k_exact);
+}
+
+TEST(BodyPartOutsideMmBoxTest, EveryClassIsSymmetricInRightAndForward) {
+    for (BoxClass const& c : everyBoxClass()) {
+        double const r0 = mmValue(c.part.a.right);
+        double const f0 = mmValue(c.part.a.forward);
+        for (P const p : probesOf(c.part)) {
+            double const v = outside(c.part, p);
+            EXPECT_NEAR(outside(c.part, {(2.0 * r0) - p.r, p.f, p.u}), v, k_exact) << c.name;
+            EXPECT_NEAR(outside(c.part, {p.r, (2.0 * f0) - p.f, p.u}), v, k_exact) << c.name;
+        }
+    }
+}
+
+TEST(BodyPartOutsideMmBoxTest, EveryClassIsOneLipschitz) {
+    std::mt19937 rng(20261011U);
+    std::uniform_real_distribution<double> coord(-90.0, 90.0);
+    std::uniform_real_distribution<double> step(-15.0, 15.0);
+    for (BoxClass const& c : everyBoxClass()) {
+        for (int i = 0; i < 400; ++i) {
+            P const p{5.0 + coord(rng), -3.0 + coord(rng), 200.0 + coord(rng)};
+            P const q{p.r + step(rng), p.f + step(rng), p.u + step(rng)};
+            double const dist =
+                std::sqrt(((p.r - q.r) * (p.r - q.r)) + ((p.f - q.f) * (p.f - q.f)) +
+                          ((p.u - q.u) * (p.u - q.u)));
+            EXPECT_LE(std::fabs(outside(c.part, p) - outside(c.part, q)), dist + k_exact) << c.name;
+        }
+    }
+}
+
+TEST(BodyPartOutsideMmBoxTest, InflatingLowersEveryOutsideValueByTheDeltaForEveryClass) {
+    for (BoxClass const& c : everyBoxClass()) {
+        for (int const delta : {1, 9}) {
+            BodyPart const grown = inflatedPart(c.part, delta * mm);
+            for (P const p : probesOf(c.part)) {
+                double const v = outside(c.part, p);
+                if (v <= 0.0) continue;
+                EXPECT_NEAR(outside(grown, p), v - delta, k_exact) << c.name;
+            }
+        }
     }
 }
 
