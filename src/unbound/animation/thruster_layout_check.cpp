@@ -8,6 +8,8 @@
 
 #include "src/unbound/animation/arm_layout.hpp"
 #include "src/unbound/animation/body_motion_drive.hpp"
+#include "src/unbound/animation/thruster_mount.hpp"
+#include "src/unbound/animation/weapon_parts.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -220,6 +222,51 @@ std::vector<FieldViolation> suitThrusterStowViolations(suit::SuitType suit, Mill
         }
     }
     return violations;
+}
+
+std::size_t armSocketFlameHits(suit::SuitType suit, FrameOffsetMm root) {
+    SuitGeometry const& geometry = suitGeometry(suit);
+    double const joint = static_cast<double>(geometry.arm.segment_radius.numerical_value_in(mm)) *
+                         k_arm_elbow_joint_radius_scale;
+    auto const socket_at = [joint](FrameOffsetMm o) {
+        return ArmSocket{.root = {static_cast<double>(o.right.numerical_value_in(mm)),
+                                  static_cast<double>(o.forward.numerical_value_in(mm)),
+                                  static_cast<double>(o.up.numerical_value_in(mm))},
+                         .joint_radius_mm = joint};
+    };
+    std::vector<ArmSocket> sockets{socket_at(root)};
+    if (suit::describe(suit).capacity.large > 0) {
+        sockets.push_back(socket_at(mirroredAcrossRight(root)));
+    }
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    double const reach = static_cast<double>(k_thruster_flame_length.numerical_value_in(mm));
+    auto const last =
+        static_cast<std::int64_t>(std::ceil(reach / unbound::detail::k_exhaust_sample_step_mm));
+    std::size_t hits = 0;
+    for (ThrusterGeometry const& pod : pods) {
+        double const r = static_cast<double>(pod.radius.numerical_value_in(mm));
+        double const threshold = (k_pod_outlet_radius_share * r) + k_thruster_clearance_margin_mm;
+        V const center{static_cast<double>(pod.center.right.numerical_value_in(mm)),
+                       static_cast<double>(pod.center.forward.numerical_value_in(mm)),
+                       static_cast<double>(pod.center.up.numerical_value_in(mm))};
+        U32 const forbidden = thrusterForbiddenMask(suit, pod.role);
+        for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+            if ((forbidden & (U32{1} << k)) != 0) continue;
+            V const d = thrusterJetDirection(k, pod.side);
+            V const outlet = center + (d * (k_pod_outlet_depth_share * r));
+            bool met = false;
+            for (std::int64_t m = 0; m <= last && !met; ++m) {
+                double const along = std::min(
+                    unbound::detail::k_exhaust_sample_step_mm * static_cast<double>(m), reach);
+                V const p = outlet + (d * along);
+                met = std::any_of(sockets.begin(), sockets.end(), [&](ArmSocket const& socket) {
+                    return armSocketOutsideMm(socket, p.x, p.y, p.z) < threshold;
+                });
+            }
+            if (met) ++hits;
+        }
+    }
+    return hits;
 }
 
 }  // namespace unbound
