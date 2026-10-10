@@ -14,7 +14,7 @@
 # pair up and out, a pair behind and above between them, a waist orb on each flank, and a rear and
 # an outer orb at each ankle. Every flame leaves its dish and passes no orb, the body (arms
 # excepted) or a stowed gun; straight up the shoulder flames clear the shoulders, straight down
-# they pass beside the stows; on the heavy `forward` the waist and outer foot orbs fire forward.
+# they pass beside the stows; on the heavy `back` the shoulder, waist and outer foot orbs fire forward.
 # Wrong: a flame through another orb, the torso, a leg, a boot or a stowed gun; mains hanging below
 # the buttocks; a sideways jet with only one flame; orbs of different sizes.
 # Known: on the medium the small stowed gun may sit inside the medium stowed gun; under lean some
