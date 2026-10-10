@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <numbers>
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -1259,6 +1260,142 @@ TEST(DerivedCarrierArmsTest, OnlyTheSmallPairRootFollowsTheStowFloor) {
         EXPECT_EQ(a.medium_pair, b.medium_pair) << suit::name(t);
         EXPECT_EQ(a.large_arm, b.large_arm) << suit::name(t);
     }
+}
+
+namespace placement {
+
+long long mmOf(MilliMeterI32 v) { return v.numerical_value_in(mm); }
+long long ceilFive(long long x) { return x + ((5 - (((x % 5) + 5) % 5)) % 5); }
+bool onFive(long long x) { return ((x % 5) + 5) % 5 == 0; }
+
+// `K = R + R / 2 + k_thruster_exhaust_margin + k_thruster_layout_slack` as derivedThrusterLayout
+// documents it.
+long long kClearance() {
+    MilliMeterI32 const r = k_thruster_pod_radius;
+    return mmOf(r + (r / 2) + k_thruster_exhaust_margin + k_thruster_layout_slack);
+}
+
+ThrusterPlacement const* twinOf(ThrusterLayout const& layout, ThrusterRole role) {
+    for (std::size_t q = 0; q < layout.pair_count; ++q) {
+        if (layout.right[q].role == role) return &layout.right[q];
+    }
+    return nullptr;
+}
+
+bool isFoot(ThrusterRole r) {
+    return r == ThrusterRole::k_foot_rear || r == ThrusterRole::k_foot_outer;
+}
+
+}  // namespace placement
+
+TEST(DerivedThrusterLayoutTest, TheRadiusAndRolesAreThoseOfThrusterRoles) {
+    for (suit::SuitType const t : k_suits) {
+        ThrusterLayout const layout = layoutOf(t);
+        auto const [roles, count] = thrusterRoles(t);
+        EXPECT_EQ(layout.pod_radius, k_thruster_pod_radius) << suit::name(t);
+        ASSERT_EQ(std::size_t{layout.pair_count}, count) << suit::name(t);
+        EXPECT_EQ(count, static_cast<std::size_t>(suit::describe(t).thruster_count))
+            << suit::name(t);
+        for (std::size_t q = 0; q < count; ++q) {
+            EXPECT_EQ(layout.right[q].role, roles[q]) << suit::name(t) << " " << q;
+        }
+    }
+}
+
+// The grid the doc promises: right and forward on 5 mm (feet: right offset from the hip on 5 mm);
+// up on 5 mm from the belt (mains, waist), the ankle (feet) or absolutely (shoulder).
+TEST(DerivedThrusterLayoutTest, EveryCentreLiesOnTheDocumentedFiveMillimetreGrid) {
+    using placement::mmOf;
+    using placement::onFive;
+    for (suit::SuitType const t : k_suits) {
+        BodyProportions const& p = k_suit_geometry_inputs[toUnderlying(t)].body_proportions;
+        ThrusterLayout const layout = layoutOf(t);
+        for (std::size_t q = 0; q < layout.pair_count; ++q) {
+            ThrusterPlacement const& twin = layout.right[q];
+            FrameOffsetMm const& c = twin.center;
+            std::string const what = std::string{suit::name(t)} + " pair " + std::to_string(q);
+            EXPECT_TRUE(onFive(mmOf(c.forward))) << what;
+            if (placement::isFoot(twin.role)) {
+                EXPECT_TRUE(onFive(mmOf(c.right - p.hip_half_width))) << what;
+                EXPECT_TRUE(onFive(mmOf(c.up - p.ankle_up))) << what;
+            } else if (twin.role == ThrusterRole::k_shoulder) {
+                EXPECT_TRUE(onFive(mmOf(c.right))) << what;
+                EXPECT_TRUE(onFive(mmOf(c.up))) << what;
+            } else {
+                EXPECT_TRUE(onFive(mmOf(c.right))) << what;
+                EXPECT_TRUE(onFive(mmOf(c.up - p.abdomen_joint_up))) << what;
+            }
+        }
+    }
+}
+
+TEST(DerivedThrusterLayoutTest, EveryRightTwinIsOutboardAndInsideTheCapsule) {
+    for (suit::SuitType const t : k_suits) {
+        ThrusterLayout const layout = layoutOf(t);
+        for (std::size_t q = 0; q < layout.pair_count; ++q) {
+            MilliMeterI32 const right = layout.right[q].center.right;
+            EXPECT_GT(right, 0 * mm) << suit::name(t) << " " << q;
+            EXPECT_LE(right + layout.pod_radius, suit::describe(t).radius)
+                << suit::name(t) << " " << q;
+        }
+    }
+}
+
+TEST(DerivedThrusterLayoutTest, TheUpperMainIsItsBaseTwinRaisedAndMovedOutByTheRoundedClearance) {
+    long long const step = placement::ceilFive(placement::kClearance());
+    for (suit::SuitType const t : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        ThrusterLayout const layout = layoutOf(t);
+        ThrusterPlacement const* upper = placement::twinOf(layout, ThrusterRole::k_main_upper);
+        ThrusterPlacement const* base = placement::twinOf(layout, ThrusterRole::k_main_lower_outer);
+        if (base == nullptr) base = placement::twinOf(layout, ThrusterRole::k_main_lower);
+        ASSERT_NE(upper, nullptr) << suit::name(t);
+        ASSERT_NE(base, nullptr) << suit::name(t);
+        EXPECT_EQ(placement::mmOf(upper->center.right - base->center.right), step) << suit::name(t);
+        EXPECT_EQ(upper->center.forward, base->center.forward) << suit::name(t);
+        EXPECT_EQ(placement::mmOf(upper->center.up - base->center.up), step) << suit::name(t);
+    }
+}
+
+TEST(DerivedThrusterLayoutTest, TheWaistSitsTwoRadiiAboveTheHighestMainAndClearsTheUpperOutward) {
+    ThrusterLayout const layout = layoutOf(suit::SuitType::k_heavy);
+    ThrusterPlacement const* waist = placement::twinOf(layout, ThrusterRole::k_waist);
+    ThrusterPlacement const* upper = placement::twinOf(layout, ThrusterRole::k_main_upper);
+    ASSERT_NE(waist, nullptr);
+    ASSERT_NE(upper, nullptr);
+    MilliMeterI32 main_top = -10000 * mm;
+    for (std::size_t q = 0; q < layout.pair_count; ++q) {
+        ThrusterRole const r = layout.right[q].role;
+        if (r == ThrusterRole::k_main_lower || r == ThrusterRole::k_main_upper ||
+            r == ThrusterRole::k_main_lower_outer || r == ThrusterRole::k_main_rear) {
+            main_top = std::max(main_top, layout.right[q].center.up);
+        }
+    }
+    EXPECT_EQ(waist->center.up, main_top + (2 * layout.pod_radius));
+    EXPECT_GE(placement::mmOf(waist->center.right - upper->center.right), placement::kClearance());
+    EXPECT_LE(waist->center.forward, 0 * mm);
+}
+
+// The heavy's outer foot orb: back from the ankle line by the smallest 5 mm step that puts it at
+// least K from the waist orb's straight-down column, and no further.
+TEST(DerivedThrusterLayoutTest, TheOuterFootOrbIsSetBackJustFarEnoughToClearTheWaistColumn) {
+    using placement::mmOf;
+    ThrusterLayout const layout = layoutOf(suit::SuitType::k_heavy);
+    ThrusterPlacement const* outer = placement::twinOf(layout, ThrusterRole::k_foot_outer);
+    ThrusterPlacement const* waist = placement::twinOf(layout, ThrusterRole::k_waist);
+    ThrusterPlacement const* rear = placement::twinOf(layout, ThrusterRole::k_foot_rear);
+    ASSERT_NE(outer, nullptr);
+    ASSERT_NE(waist, nullptr);
+    ASSERT_NE(rear, nullptr);
+    long long const k = placement::kClearance();
+    long long const dx = mmOf(waist->center.right - outer->center.right);
+    long long const f = mmOf(outer->center.forward);
+    EXPECT_LE(f, 0);
+    EXPECT_TRUE(placement::onFive(f));
+    EXPECT_GE((dx * dx) + (f * f), k * k);
+    if (f < 0) {
+        EXPECT_LT((dx * dx) + ((f + 5) * (f + 5)), k * k);
+    }
+    EXPECT_EQ(outer->center.up, rear->center.up);
 }
 
 }  // namespace
