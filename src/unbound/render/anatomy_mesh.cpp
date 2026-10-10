@@ -65,6 +65,7 @@ Bounds boundsOf(BodyPart const& part) {
         case BodyPartShape::k_box: {
             Point half = pointOf(part.half_extents);
             half[0] = std::max(half[0], mmOf(part.taper_bottom_half_right));
+            half[1] = std::max(half[1], mmOf(part.taper_bottom_half_forward));
             return about(a, half);
         }
     }

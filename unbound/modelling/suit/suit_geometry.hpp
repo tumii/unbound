@@ -879,9 +879,9 @@ inline constexpr std::array
 ///     forearms and hands lies within `describe(type).radius` of the vertical axis, checked on its
 ///     axis-aligned bound (for each of its points, `|right|` plus the radius, half extent or wider
 ///     box half width and
-///     `|forward|` plus the radius or half extent are both `<= radius`); the elbow is below the
-///     shoulder and the hand forward of the elbow; the backpack's front face is at or behind the
-///     drawn chest's back face plus 20 mm.
+///     `|forward|` plus the radius, half extent or deeper box half depth are both `<= radius`); the
+///     elbow is below the shoulder and the hand forward of the elbow; the backpack's front face is
+///     at or behind the drawn chest's back face plus 20 mm.
 ///   - Skeleton: the clauses documented on `suitSkeleton`.
 ///   - Attachments: `arm.root == (arm.root.right, backpack_rear, backpack_top)`
 ///     (`derivedArmRoot`); the large arm's root is `mirroredAcrossRight(arm.root)` (the twin);
@@ -1510,7 +1510,7 @@ namespace detail {
             return {part.half_extents.right, part.half_extents.forward};
         case BodyPartShape::k_box:
             return {std::max(part.half_extents.right, part.taper_bottom_half_right),
-                    part.half_extents.forward};
+                    std::max(part.half_extents.forward, part.taper_bottom_half_forward)};
     }
     return {part.radius, part.radius};
 }
