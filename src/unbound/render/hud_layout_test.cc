@@ -478,8 +478,8 @@ TEST(SerializeHudElementTest, OmitsColourTokensAtDefaultIncludesWhenSet) {
 }
 
 // Round-trip identity (parseHudElement(serializeHudElement(e)) == e) with name= and group= set on
-// every type -- typeLines() above already grows RoundTripIdentityForEveryType with panel; this
-// grows it with the two new optional tokens.
+// every type -- the same identity as RoundTripIdentityForEveryType above, extended with the two
+// optional tokens.
 TEST(SerializeHudElementTest, RoundTripIdentityForEveryTypeWithNameAndGroupSet) {
     for (TypeLine const& tl : typeLines()) {
         std::string const line_with_name_group = std::string(tl.line) + " name=elname group=elgrp";

@@ -75,7 +75,7 @@ const float k_fog_density_per_mm = 1.2e-6;
 // revert.
 //
 // Structure-local grid, matched to terrain.frag's 1 m structure-scale look/
-// intensity (colour/alpha now come from FragParams.grid_color, tunable per
+// intensity (colour/alpha come from FragParams.grid_color, tunable per
 // map/structure).
 const float k_grid_spacing_mm = 1000.0;   // grid line every 1 m
 const float k_grid_line_width_px = 1.25;  // AA line half-width, in screen px

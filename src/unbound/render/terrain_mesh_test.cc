@@ -433,7 +433,7 @@ std::size_t layeredIndex(std::uint32_t ix, std::uint32_t iy) {
 
 // Three flat layers with a one-column shaft through layers 1 and 2 (a hole on
 // both, no region -- the vertical face there is a render3d region-wall
-// mesher's job now, not this fixture's).
+// mesher's job, not this fixture's).
 GameMap makeLayeredMap() {
     GameMap map;
     map.cell_size_m = k_layered_cell_m;

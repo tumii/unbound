@@ -63,7 +63,7 @@ void drawPlayerDebugPanel(HudState const& hud_state);
 ///   `hud_state.crosshair_hud` (`aim_hud`, or a first-person follow of another player) -- the
 ///   caller (each backend's drawFrame) fills gameplay_hud/aim_hud/crosshair_hud/world_hud/
 ///   slice_view from its FrameScene, reproducing
-///   the old per-panel/crosshair scene-state gates HudState alone cannot express. A `panel` with a
+///   the per-panel/crosshair scene-state gates HudState alone cannot express. A `panel` with a
 ///   non-empty `group` additionally draws only when at least one other enabled, gated element of
 ///   that group would draw this frame (so `status_box` hides once its three bars are all hidden).
 ///   A `keymap` element's `set=auto` resolves to `set=slice` while `hud_state.slice_view` is true,

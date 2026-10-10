@@ -100,7 +100,7 @@ void updateFirstPersonCamera(unbound::render3d::Camera3D* camera,
 ///   box's pixel scale is uniform (its half-width is half-height*aspect), so the RE-CENTRE math
 ///   only needs the height. `window_width`, when known, additionally GUARANTEES the map's width
 ///   fits the funnel dialog column's usable width (orthoHalfHeightMmToFit above) -- omitted (the
-///   default), the box sizes off the map diagonal alone, exactly as before that guarantee existed.
+///   default), the box sizes off the map diagonal alone.
 ///   A caller that only has `window_height` handy still gets a correctly re-centered camera, just
 ///   without the width guarantee.
 [[nodiscard]] unbound::render3d::Camera3D makeMapSelectCamera(

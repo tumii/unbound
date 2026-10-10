@@ -432,7 +432,7 @@ TEST(OverviewGlyphRingPxTest, GrownDiscClampsTheRingToTheMinimum) {
 // The light suit's own grown-disc case (its dot floored, see
 // OverviewSuitGlyphTest.LightBelowItsOwnFloorGrowsTheDiscToKeepTheDotAtLeastTheMinimum) must thin
 // its ring exactly the same way medium/heavy already do, so the ring drawn at the shipped 180 px
-// minimap's readable-em floor does not overdraw the now-larger dot.
+// minimap's readable-em floor does not overdraw the larger dot.
 TEST(OverviewGlyphRingPxTest, LightGrownDiscClampsTheRingToTheMinimum) {
     OverviewSuitGlyph const glyph = overviewSuitGlyph(suit::SuitType::k_light, 3.25f, 1.0f);
     ASSERT_TRUE(glyph.disc_grown);

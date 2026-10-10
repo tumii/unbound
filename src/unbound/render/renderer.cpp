@@ -1449,7 +1449,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
 
     // Materialising: a filled translucent circle in the effect colour behind the capsule sprite,
     // centered/sized exactly like the 3D backend's ghost shell (render/suit_render.hpp) -- the
-    // spawn orb read straight off the state, no separate preview/marker path any more.
+    // spawn orb read straight off the state, no separate preview/marker path.
     if (toNanos(state.vitals.spawn_hold_remaining_ns) > 0) {
         double const shell_center_z = base_z + render::capsuleCenterUpMm(state.suit_type);
         double const shell_radius_mm = render::spawnGhostShellRadiusMm(
@@ -1480,7 +1480,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
 
     // Cyan overcharge border (k_overcharge_color derives from k_shock_hue, no yellow remains): a
     // separate outline pass, drawn regardless of the shield border above -- the shield border is
-    // now gated purely on shieldFlashAlpha (- shield-flash), unrelated to overchargeBlinkOn's own
+    // gated purely on shieldFlashAlpha, unrelated to overchargeBlinkOn's own
     // blink clock, so the two can draw on the same tick or not entirely independently of one
     // another.
     if (render::overchargeBlinkOn(isOvercharged(state), now)) {

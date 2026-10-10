@@ -443,7 +443,7 @@ class Renderer3d final : public Renderer {
 
         bool const map_select = !playing;
         // A follow camera outranks the view mode: a spectator's own view_mode has no body to
-        // frame. There is no separate spawn-preview camera any more: confirming a pick spawns
+        // frame. There is no separate spawn-preview camera: confirming a pick spawns
         // immediately in the player's own last view, held body and all.
         Camera3D const& cam = map_select                      ? m_map_camera
                               : s.camera_override.has_value() ? m_override

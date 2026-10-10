@@ -291,7 +291,7 @@ namespace {
 /// \brief The top-centre "Match" strip window: the slice-wars front label and the spectator
 ///   queue line, auto-sized under the `score` element.
 void drawMatchStrip(unbound::MatchHudView const& match, int window_width) {
-    // Top CENTRE, below the default `score` HUD element (moved the team scores/phase clock there):
+    // Top CENTRE, below the default `score` HUD element (which draws the team scores/phase clock):
     // the top-left corner belongs to the fps/ping readout and the chat stack under it, the
     // bottom-left to the ego status bars, and the top-right to the map-select loadout panel.
     ImGui::SetNextWindowPos(

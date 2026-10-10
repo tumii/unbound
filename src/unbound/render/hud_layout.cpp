@@ -925,8 +925,7 @@ std::array<std::string, 64> defaultHudLines() {
     std::array<std::string, 64> lines{};
     std::size_t next = 0;
 
-    // Top-right, above the minimap's own top-left corner and clear of it at any viewport size,
-    // now that the minimap has moved there.
+    // Top-right, above the minimap's own top-left corner and clear of it at any viewport size.
     HudElement ping;
     ping.type = HudElementType::k_ping;
     ping.name = "ping";
@@ -993,7 +992,7 @@ std::array<std::string, 64> defaultHudLines() {
     energy_bar.offset_y = -24.0f;
     lines[next++] = serializeHudElement(energy_bar);
 
-    // Right-centre of the screen, above the weapons box: the tutorial checklist panel now sits at
+    // Right-centre of the screen, above the weapons box: the tutorial checklist panel sits at
     // the right edge too (render/hud_common.hpp), so the speed bar moves off that edge to the
     // vertical centre, 16px in, clear of both the panel above and the weapons box below at any
     // viewport size. drawBarElement still draws the unit caption directly below the bar.
@@ -1040,8 +1039,7 @@ std::array<std::string, 64> defaultHudLines() {
     weapons.height = 160.0f;
     lines[next++] = serializeHudElement(weapons);
 
-    // Below the minimap's own top-left corner (16 + its 180px height + a 16px gap), now that the
-    // minimap has moved there.
+    // Below the minimap's own top-left corner (16 + its 180px height + a 16px gap).
     HudElement chat;
     chat.type = HudElementType::k_chat;
     chat.name = "chat";
@@ -1053,7 +1051,7 @@ std::array<std::string, 64> defaultHudLines() {
     lines[next++] = serializeHudElement(chat);
 
     // Crosshair: one `crosshair` element pointing at the shipped `configs/default.crosshair.cfg`
-    // -- the per-weapon shapes themselves now live in that file (defaultCrosshairLines()), not
+    // -- the per-weapon shapes themselves live in that file (defaultCrosshairLines()), not
     // here.
     HudElement crosshair;
     crosshair.type = HudElementType::k_crosshair;
@@ -1064,7 +1062,7 @@ std::array<std::string, 64> defaultHudLines() {
     lines[next++] = serializeHudElement(crosshair);
 
     // Below the ping/fps cluster (34 + a gap for the fps line's own height plus breathing room),
-    // now that ping/fps moved to top-right and this widget starts hidden by default
+    // since ping/fps sit at top-right and this widget starts hidden by default
     // -- F3 reveals it in the same spot.
     HudElement debug_vectors;
     debug_vectors.type = HudElementType::k_debug_vectors;

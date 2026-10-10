@@ -46,7 +46,7 @@ enum class AppMode {
     k_playing,
     // Bird's-eye view shown: mouse-down places the point, drag sets the heading, mouse-up
     // confirms (a plain click faces the map centre) -- one gesture, so there is no separate
-    // "point chosen, waiting for the direction" mode any more.
+    // "point chosen, waiting for the direction" mode.
     k_birds_eye_select_spawn,
 };
 
@@ -257,13 +257,12 @@ struct HudState {
     ///   regardless of phase. False (the default) outside the tutorial, where the arm row always
     ///   shows.
     bool hide_arm_slot = false;
-    /// \brief Whether there is a body's worth of gameplay state to show right now -- the old
-    ///   per-panel condition status bars/weapons/the speed bar drew under (`playing &&
-    ///   (ego_has_body || follow_active)`), now gating every HudState.layout element type except
+    /// \brief Whether there is a body's worth of gameplay state to show right now (`playing &&
+    ///   (ego_has_body || follow_active)`), gating every HudState.layout element type except
     ///   fps/ping in drawHudLayout. Filled by each backend's drawFrame from its FrameScene, since
     ///   HudState alone does not carry scene state.
     bool gameplay_hud = false;
-    /// \brief The old crosshair's own condition: playing with the ego's own body (a spectator
+    /// \brief The crosshair-family gate: playing with the ego's own body (a spectator
     ///   following a player does not qualify, unlike for `gameplay_hud`), and in the 3D backend
     ///   additionally a mouselook view (not side), not free-flying, not previewing a spawn; the 2D
     ///   backend has none of those to narrow by. Gates the `line`/`circle`/`text`/`keymap` element

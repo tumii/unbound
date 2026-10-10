@@ -54,11 +54,11 @@ constexpr SDL_FColor k_overcharge_shell_color{
 
 // Modelled thrusters: bodies + glowing outlets (always), cone flames while jetting, a dash flash,
 // and a backfire sphere from the shared ground-effect clearance cast (world/jet_clearance.hpp,
-// physics/jet_ground_effect.hpp) -- instantaneous per-frame geometry, like the plume it replaced.
+// physics/jet_ground_effect.hpp) -- instantaneous per-frame geometry.
 // Deliberately the brightest thing on an agent.
 
 // Below this thrust magnitude the direction is unreliable; fall back to straight up (the common
-// case is thrusting up) -- same threshold and fallback direction the old plume used (inverted,
+// case is thrusting up) -- same threshold and fallback direction the plume uses (inverted,
 // since this names the thrust direction rather than the exhaust one).
 constexpr double k_thruster_min_thrust_mm_per_s2 = 1.0;
 
@@ -164,7 +164,7 @@ constexpr double k_eye_orb_core_shade = 0.1;
 }
 
 // Melee trail (render/melee_trail.hpp's buildMeleeTrail): the fading swept blade slabs behind the
-// swing (the melee wedge's fan-of-spheres this replaced is gone). Segment count and thickness are
+// swing. Segment count and thickness are
 // seeds; the window (400ms) is deliberately > the swing (250ms) so the whole arc is still on screen
 // the instant the sweep finishes, and < cooldown (700ms) - swing so it has fully faded before the
 // next swing could commit (see weapon_pose.hpp's meleeSwingProgress).

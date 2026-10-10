@@ -88,7 +88,7 @@ constexpr double k_map_preview_z_offset_mm = 1'000.0;  // lift markers ~1 m so t
 // (render/hud_common.hpp's drawSpawnDragArrow, both backends) is translucent (alpha 160/255).
 constexpr SDL_FColor k_map_spawn_marker_color{1.0f, 0.863f, 0.235f, 1.0f};
 constexpr SDL_FColor k_map_dir_line_color{1.0f, 0.863f, 0.235f, 0.627f};
-// Neither spawn marker is a depth-tested 3D sphere any more: the remembered/
+// Neither spawn marker is a depth-tested 3D sphere: the remembered/
 // selected one is render/hud_overlays_3d.cpp's drawSpawnMarker3d (ring + heading
 // arrow, PRIMARY fill / SECONDARY ring + name), and the live in-progress pick
 // (render/renderer3d_impl.cpp's drawMapSelectPreviewOverlay) draws this dot +
@@ -142,8 +142,8 @@ constexpr float k_join_prompt_centre_gap_px = 24.0f;
 // number so the three never drift out of alignment.
 constexpr float k_hud_corner_margin_px = 12.0f;
 
-// DrawMatchHud's own top-centre window (front label, spectator strip, banner -- the scores/phase
-// clock moved to the `score` HUD element) sits below the default `score` element's own resolved
+// drawMatchHud's own top-centre window (front label, spectator strip, banner; the scores/phase
+// clock are the `score` HUD element) sits below the default `score` element's own resolved
 // rect (offset 8 + height 56 + an 8px gap).
 constexpr float k_match_hud_top_px = 72.0f;
 

@@ -78,7 +78,7 @@ def pkgOf(label: str, granular: frozenset[str] = GRANULAR_PACKAGES) -> str:
     \pre No `//unbound/<p>` package collapses to the same name as a `//src/unbound/<p>` package
       (`findNameCollisions` detects a violation; this function would silently merge them).
     \detail Every `//src/unbound/render` sub-target keeps `render:<target>` granularity (the
-      intra-package layering the housekeep plan enforces); every other `//src/unbound` package
+      intra-package layering the rules file enforces); every other `//src/unbound` package
       collapses to its bare name (`granular` applies to `//src/unbound` labels only).
       A `//unbound/<path>:<target>` label collapses to `<path>` (e.g. `//unbound/common:x` ->
       `common`, `//unbound/common/sub:x` -> `common/sub`).

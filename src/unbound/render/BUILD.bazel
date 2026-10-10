@@ -1098,7 +1098,7 @@ cc_test(
     ],
 )
 
-# The loft builders (LoftRing, buildLoft, buildFacetedLoft), moved out of suit_mesh so the thruster
+# The loft builders (LoftRing, buildLoft, buildFacetedLoft), kept out of suit_mesh so the thruster
 # mounts can use them without a cycle.
 cc_library(
     name = "loft_mesh",

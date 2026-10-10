@@ -743,7 +743,7 @@ void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
     SDL_FColor color = k_grapple_line_color;
     color.a = static_cast<float>(color.a * rope.alpha);
 
-    // Same per-segment treatment the old single hand->anchor line used, now applied to each leg of
+    // Per-segment treatment applied to each leg of
     // the polyline in turn: a first-person view's eye sits right next to the rope's own near end,
     // so drawing a segment from there shows the cylinder end-on -- an opaque wedge filling much of
     // the frame regardless of radius.
@@ -800,7 +800,7 @@ void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
         // placement/validity rules, alpha-blended and depth-sorted with the other translucent
         // draws), same convention as addThrusters' idle-outlet shells. The attached
         // (alpha == 1, opaque colour) and k_retracting (alpha == 1 too) legs keep calling
-        // addOrientedCylinder exactly as before -- byte-identical.
+        // addOrientedCylinder unchanged -- byte-identical.
         if (color.a < 1.0f) {
             entity_renderer.addTranslucentOrientedCylinder(midpoint, dir, radius_mm, length * 0.5,
                                                            color);

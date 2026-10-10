@@ -14,8 +14,8 @@
 // force widget, and the attach-indicator arrow. Screen-pixel geometry and
 // ImU32 colors, kept apart from the drawing code (hud_overlays.cpp) as a data
 // leaf. Colors/sizes shared with the 2D path live in render/visuals.hpp. The
-// center crosshair's constants moved into render/hud_layout.hpp's
-// defaultHudLines (it is a HUD layout element now, not a fixed overlay).
+// center crosshair's constants live in render/hud_layout.hpp's
+// defaultHudLines (it is a HUD layout element, not a fixed overlay).
 namespace unbound::render {
 
 // Hit-confirmation marker: an X (diagonal arms), distinct from the + crosshair,

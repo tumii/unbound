@@ -327,10 +327,10 @@ struct NozzleOutlet {
 ///   former vertex count. Appending to an empty mesh copies `mesh`.
 void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 
-/// \brief The undersuit loft rings of part `part_index` of `suitCoreBody(suit)` in the frame of
-///   its bone (as `buildSuitMeshes`): the rings the scale mail and straps are laid on. They are no
-///   longer drawn (the anatomy undersuit replaced the loft). Ordered by decreasing height at rest
-///   (body-frame up); empty for a part without an undersuit loft (`k_head`, `k_jaw`, `k_yoke`,
+/// \brief The undersuit loft rings of part `part_index` of `suitCoreBody(suit)` in the frame of its
+///   bone (as `buildSuitMeshes`): the rings the scale mail and straps are laid on. They are not
+///   drawn (the anatomy undersuit is drawn instead of the loft). Ordered by decreasing height at
+///   rest (body-frame up); empty for a part without an undersuit loft (`k_head`, `k_jaw`, `k_yoke`,
 ///   `k_pelvis`, `k_backpack`, `k_hand`, `k_foot`, and the joint spheres, whose lofts are sphere
 ///   lofts).
 /// \pre `suit` valid; `part_index < suitCoreBody(suit).size()`.

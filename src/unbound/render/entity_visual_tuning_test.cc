@@ -60,7 +60,7 @@ TEST(TracerTailRadiusScaleForProjectileTest, EveryOtherKindMatchesTheGeneralStre
 
 // k_overcharge_shell_color's own comment names its rgb as render::k_overcharge_color's own (the
 // single colour source, shared with the HUD overlay) and its alpha as the dedicated
-// k_overcharge_outline_alpha -- deliberately NOT k_shield_shell_color's own alpha any more (at that
+// k_overcharge_outline_alpha -- deliberately NOT k_shield_shell_color's own alpha (at that
 // alpha, EntityRenderer::addTranslucentCapsule's whole-face blend read as a muddy olive/brown over
 // a coloured body). Asserted as relations, not either colour's own component literals.
 TEST(OverchargeShellColorTest, RgbComesFromKOverchargeColorAndAlphaFromItsOwnOutlineConstant) {

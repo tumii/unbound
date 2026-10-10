@@ -13,8 +13,8 @@
 
 // The 3D path's ImGui-foreground-draw-list HUD overlays: the perspective-anchored
 // nameplate/health bar, the attach-indicator arrow, the corner debug force widget + at-ego ground
-// normal, and the Tab scoreboard. The center crosshair moved to the HUD layout (render/hud.cpp's
-// drawHudLayout, render/hud_layout.hpp's default `line` elements) -- both backends draw it now, not
+// normal, and the Tab scoreboard. The center crosshair belongs to the HUD layout (render/hud.cpp's
+// drawHudLayout, render/hud_layout.hpp's default `line` elements) -- both backends draw it, not
 // just this one. No GPU work -- drawn between ImGui::NewFrame() and ImGui::Render() each frame. All
 // read snapshots, never the sim.
 namespace unbound::render {

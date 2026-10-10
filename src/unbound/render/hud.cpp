@@ -118,7 +118,7 @@ void drawPipRow(ImDrawList* draw_list, ImVec2 bar_origin, ImVec2 bar_end,
 // The one translucent white progress bar drawn over a whole row's [bar_origin, bar_end] -- the arm
 // row's own charge/cooldown overlay had three copies of this exact rectangle (railgun pouch
 // cooldown, grapple cooldown, grenade/protector charge); an ordinary weapon row's magazine-reload
-// overlay (weaponRowReloadOverlay) now draws through this same helper instead of a fourth copy.
+// overlay (weaponRowReloadOverlay) draws through this same helper rather than a fourth copy.
 void drawProgressOverlay(ImDrawList* draw_list, ImVec2 bar_origin, ImVec2 bar_end, float fraction) {
     draw_list->AddRectFilled(
         bar_origin, ImVec2(bar_origin.x + (bar_end.x - bar_origin.x) * fraction, bar_end.y),
@@ -361,7 +361,7 @@ void drawBarShape(ImDrawList* draw_list, ImVec2 origin, ImVec2 size, float fract
     if (box) draw_list->AddRect(origin, end, IM_COL32(200, 200, 200, 255));
 }
 
-// naturalBarColor keys off render::HudBarStat now (render/hud_bar_values.hpp owns the fraction
+// naturalBarColor keys off render::HudBarStat (render/hud_bar_values.hpp owns the fraction
 // and label math; this stays here since it's an ImU32/ImGui-facing colour choice, not a pure
 // reading).
 ImU32 naturalBarColor(render::HudBarStat stat) {
@@ -766,7 +766,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         }
     };
 
-    // The arm row (renamed draw_grenade_row -> draw_arm_row): a grenade, protector or grapple item
+    // The arm row (draw_arm_row): a grenade, protector or grapple item
     // draws armCapacity(snap.suit_type, snap.arm_item) equal pips (k_pip_gap apart) instead of a
     // single reload bar, each filled per grenadePipFills(snap). The grapple's post-cast reload
     // (arm.cooldown_remaining / armFireCooldownNs(k_grapple)) and the railgun's cook draw a
@@ -1094,7 +1094,7 @@ void drawKeymapElement(render::HudRect const& rect, render::HudElement const& e,
 // element is a SEPARATE, backend-agnostic drawer, gated on its own `enabled` and drawn every
 // gameplay_hud frame drawHudLayout runs -- unlike the F3 overlay's own runtime toggle -- not a
 // replacement for that per-backend overlay, which still draws independently on its own trigger.
-// The two now agree on WHERE `debug_vectors` sits: drawDebugVectors3d resolves this same
+// The two agree on WHERE `debug_vectors` sits: drawDebugVectors3d resolves this same
 // element's rect whenever F3 is on (ignoring `enabled`, which only gates THIS passive copy),
 // falling back to the element's shipped default rect when the active layout carries none. Both
 // can be on screen at once (this one, plus F3's) since neither gates the other.

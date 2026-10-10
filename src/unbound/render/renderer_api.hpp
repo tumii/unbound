@@ -126,7 +126,7 @@ struct MatchHudView {
     RenderColor banner_color;
     float banner_alpha = 0.0f;
 
-    /// \brief One entry per `FrameScene::flags`, same order ('s `score` element).
+    /// \brief One entry per `FrameScene::flags`, same order.
     std::vector<FlagStatusView> flags;
 };
 
@@ -458,7 +458,7 @@ class Renderer {
     ///   (`FrameScene::third_person_rig`'s `distance_mm` is drawn at `distance_mm` times this);
     ///   1 on a backend without 3D cameras (2D), and before any wheel notch.
     /// \detail Lets the shell compute the exact pose the third-person follow camera will take
-    ///   (' fly-to destination).
+    ///   (the fly-to destination).
     [[nodiscard]] virtual double thirdPersonDistanceScale() const = 0;
 
     /// \brief Applies one mouse-wheel notch: 2D zoom, or dolly the active 3D gameplay camera.

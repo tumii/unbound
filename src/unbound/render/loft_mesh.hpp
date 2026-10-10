@@ -5,7 +5,7 @@
 
 #include "src/unbound/render/entity_vertex.hpp"
 
-// The loft builders every generated mesh is made of (moved out of render/suit_mesh.hpp by
+// The loft builders every generated mesh is made of (kept out of render/suit_mesh.hpp
 // so the thruster mounts can use them without a cycle): a smooth tube through elliptical rings and
 // its hard-edged variant. Pure; mesh convention as render/suit_mesh.hpp.
 namespace unbound::render3d {

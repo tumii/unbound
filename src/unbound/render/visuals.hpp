@@ -407,15 +407,14 @@ inline constexpr float k_spawn_zone_outline_lift = 0.45f;
 // data, referenced directly by both render paths, not restated here.
 
 // Blue capsule border / shell. On a SUIT this is invisible except for up to 600ms after the shield
-// last blocked damage, faded by render::shieldFlashAlpha (render/shield_flash.hpp) --
-// solid-while-holding and blinking-while-regenerating are both gone for suits (the HUD shield bar's
-// own regen pulse, drawShieldRegenPulse in hud.cpp, is the only place regeneration still shows). A
-// DEPLOYABLE's shield still uses the old solid-while-holding, blinking-while-regenerating rule
-// (render::shieldDrawBorder, suit_render.hpp) -- out of that plan's scope, so its shell stays
-// permanent and recognisable before the first hit. rgba here is the 2D border's exact color (drawn
-// opaque, alpha overridden per-draw by shieldFlashAlpha on a suit); the 3D shell reuses the same
-// rgb at its own translucency (a 3D-only tuning choice, see main.cpp), likewise alpha-scaled by
-// shieldFlashAlpha on a suit.
+// last blocked damage, faded by render::shieldFlashAlpha (render/shield_flash.hpp) -- a suit has no
+// solid-while-holding or blinking-while-regenerating border (the HUD shield bar's own regen pulse,
+// drawShieldRegenPulse in hud.cpp, is the only place regeneration still shows). A DEPLOYABLE's
+// shield uses the solid-while-holding, blinking-while-regenerating rule (render::shieldDrawBorder,
+// suit_render.hpp), so its shell stays permanent and recognisable before the first hit. rgba here
+// is the 2D border's exact color (drawn opaque, alpha overridden per-draw by shieldFlashAlpha on a
+// suit); the 3D shell reuses the same rgb at its own translucency (a 3D-only tuning choice, see
+// main.cpp), likewise alpha-scaled by shieldFlashAlpha on a suit.
 inline constexpr SDL_FColor k_shield_border_color{0.3f, 0.6f, 1.0f, 1.0f};
 // Semi-transparent overlay filling the health-bar frame left-to-right by
 // shield / k_shield_max_hitpoints, drawn after the health fill so it

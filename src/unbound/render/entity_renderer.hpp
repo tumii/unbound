@@ -65,7 +65,7 @@
 // meshes of render/suit_mesh.hpp), appended to the same buffers and drawn rigidly by addRigidMesh /
 // addTranslucentRigidMesh. Every vertex carries a tone that picks its colour from a four-entry
 // palette sent with the draw; every built-in mesh is tone 0 and every other add* sends four copies
-// of its one colour, so those draws look exactly as before.
+// of its one colour, so those draws look the same as with one colour.
 //
 // Every draw carries the lighting (render/entity_shader_uniforms.hpp EntityLighting) that was
 // current when it was recorded -- k_flat_entity_lighting unless setLighting chose another since

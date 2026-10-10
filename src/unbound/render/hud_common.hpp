@@ -55,7 +55,7 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, unbound::ModeKin
 [[nodiscard]] bool matchStripHasContent(unbound::MatchHudView const& match);
 
 /// \brief Draws the always-on match HUD: the slice-wars front label at the top centre (below the
-///   `score` HUD element, which now draws the team scores and phase clock --), a spectator's queue
+///   `score` HUD element, which draws the team scores and phase clock), a spectator's queue
 ///   strip under it, and the transient round banner lower on screen.
 /// \detail A `match.show`-false view draws nothing. The top-centre strip's window is drawn only
 ///   when `matchStripHasContent(match)`; the banner draws regardless.
@@ -84,7 +84,7 @@ void drawJoinPrompt(ui::JoinPrompt const& prompt, int window_width, int window_h
 
 /// \brief Draws the tutorial checklist panel: title, one row per task in `view.tasks` (`[x]`
 ///   green #5AD25A for done, `[>]` white for active), the prompt (wrapped) and the hint. No key
-///   caps (the `keymap` HUD element is the key overlay now).
+///   caps (the `keymap` HUD element is the key overlay).
 /// \pre `window_width > 0`.
 /// \detail Fixed at the right edge: width 360 px, x = window_width - 424 (clear of the default
 ///   speed bar at the right edge), y = 212, background #000000A0, title 20 px, rows 16 px on a

@@ -558,9 +558,9 @@ void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
 ///   subtends a near-constant `render::k_grapple_line_target_px` on screen at any range, floored at
 ///   `render::k_grapple_line_min_radius_mm`. A leg with `rope.alpha < 1` (the `k_flying_off` fade)
 ///   is submitted through `EntityRenderer::addTranslucentOrientedCylinder` instead of
-///   `addOrientedCylinder` (the opaque pass never blends alpha, so the cord popped out instead of
+///   `addOrientedCylinder` (the opaque pass never blends alpha, so a cord would pop out instead of
 ///   fading) -- every other leg (`alpha == 1`: attached, `k_retracting`) keeps calling
-///   `addOrientedCylinder` exactly as before.
+///   `addOrientedCylinder`.
 /// \pre `aim.frame` is a unit vector; `viewport_px_per_radian > 0`.
 void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::WeaponAim const& aim,
@@ -635,7 +635,7 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 /// \brief Adds `state`'s suit body as posed by `posedBodyPartPoses(state, aim, now, motion)`
 ///   (animation/body_pose.hpp: the static body facing `aim.frame`'s heading with the human arms
 ///   holding what the current carrier holds). `k_capsule`: the suit's capsule mesh in `body_color`
-///   (exactly the pre-plan draw, `addCapsule(suitMeshIndex(suit), feet, body_color)`). `k_mesh`:
+///   (`addCapsule(suitMeshIndex(suit), feet, body_color)`). `k_mesh`:
 ///   per entry of `suitMeshDraws(state, aim, now, motion, meshes, SuitMeshScope::k_whole,
 ///   mesh_armor)`, in order, one `addRigidMesh(draw.mesh, draw.origin, draw.right, draw.up,
 ///   draw.forward, suitMeshPalette(armor_color, body_color, effect_color),

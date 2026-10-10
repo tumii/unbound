@@ -122,7 +122,7 @@ void drawPlayBounds2D(SDL_Renderer* renderer, Camera const& camera, GameMap cons
 ///   centre and `s0` the slice coordinate of the foot of that perpendicular: a frustum draws the
 ///   straight-sided quad joining its bottom chord `s0 +- sqrt(r_b^2 - d^2)` at the bottom z to
 ///   its top chord `s0 +- sqrt(r_t^2 - d^2)` at the top z (the true section has hyperbolic sides;
-///   this is the planned approximation), an end at or beyond its disc's radius collapsing to the
+///   this is an approximation), an end at or beyond its disc's radius collapsing to the
 ///   point `(s0, z*)` with `r(z*) = d`, nothing when `d >= max(r_b, r_t)`; a sphere draws a filled,
 ///   outlined circle at `(s0, center_z)` of radius `sqrt(R^2 - d^2)`, nothing when `d >= R`.
 void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
@@ -225,7 +225,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
                 SDL_FColor const& color = SDL_FColor{0.3f, 0.8f, 0.5f, 1.0f},
                 char const* name = nullptr, SDL_FColor const& effect_color = k_ego_trail_color);
 
-// TrailEntry (one historical ego or projectile position) now lives in
+// TrailEntry (one historical ego or projectile position) lives in
 // render/visuals.hpp: both backends need it (the 3D path's own projectile
 // streak tracking, not just this 2D path's own trail draw below).
 
@@ -328,7 +328,7 @@ inline constexpr float k_birds_eye_live_pick_arm_px = 8.0f;
 ///   progress. `zones` (null = none) paints the map's spawn zones over the terrain, under the pick
 ///   crosshair -- see drawSpawnZonesBirdsEye. `effective_teams` and `own_dimmed` ride straight
 ///   through to it. No
-///   ground sampling happens here any more -- the
+///   ground sampling happens here -- the
 ///   caller builds `terrain` once, at construction (the same grid the HUD minimap and the
 ///   browser watch view draw). `overview` is null when there is no live world to show (a fresh
 ///   connection before the first snapshot) -- then only terrain/structures/zones/pick draw. After

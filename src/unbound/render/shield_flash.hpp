@@ -7,7 +7,7 @@
 
 // The shield flash: a suit's shield shell is invisible until it blocks a shot, then flashes and
 // fades over 600 ms -- feedback for "that hit went into shield" without permanently advertising a
-// full shield the way the old always-on border did. Pure timing/alpha leaf -- deps physics:types +
+// full shield the way an always-on border would. Pure timing/alpha leaf -- deps physics:types +
 // core only, no ImGui -- so the curve is unit-testable without a GPU; both renderer backends draw
 // the shell/border on top of this. Deployable shields are NOT this module's concern: they keep
 // their own permanent shell + regen blink (render/shield_regen.hpp).

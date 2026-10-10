@@ -16,11 +16,11 @@
 // SDL, no GPU.
 namespace unbound::render {
 
-/// \brief A ski disc in world mm: a lens of two mirrored caps sharing one rim (the old dish name
-///   is kept). `bottom_mm` is the lower cap's lowest point, `up` the lens axis, `height_mm` the
-///   whole thickness: the top (upper cap's highest point) is `bottom_mm + up * height_mm` and the
-///   shared rim lies in the plane through `bottom_mm + up * height_mm / 2` perpendicular to `up`,
-///   an ellipse of `long_radius_mm` along `long_axis` and `short_radius_mm` across it.
+/// \brief A ski disc in world mm: a lens of two mirrored caps sharing one rim. `bottom_mm` is the
+///   lower cap's lowest point, `up` the lens axis, `height_mm` the whole thickness: the top (upper
+///   cap's highest point) is `bottom_mm + up * height_mm` and the shared rim lies in the plane
+///   through `bottom_mm + up * height_mm / 2` perpendicular to `up`, an ellipse of `long_radius_mm`
+///   along `long_axis` and `short_radius_mm` across it.
 struct SkiDishPose {
     Vec3d bottom_mm;  ///< the lower cap's lowest point
     Vec3d up;         ///< unit, the lens axis
