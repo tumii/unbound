@@ -5,11 +5,12 @@
 
 #include "gtest/gtest.h"
 
-// HostPortMapping's own doc contract for the disabled case (Test contract): "enabled false ... makes every member a no-op: no thread starts, nothing touches the
-// network, construction and destruction both return immediately." Wall-clock time is the
-// observable proxy for "no thread, no network" available from the public API alone (no assertion
-// on internals): the enabled path is bounded only by a discovery timeout of several seconds, so a
-// disabled instance finishing in well under one second is what "immediately" means here.
+// HostPortMapping's own doc contract for the disabled case (Test contract): "enabled false ...
+// makes every member a no-op: no thread starts, nothing touches the network, construction and
+// destruction both return immediately." Wall-clock time is the observable proxy for "no thread, no
+// network" available from the public API alone (no assertion on internals): the enabled path is
+// bounded only by a discovery timeout of several seconds, so a disabled instance finishing in well
+// under one second is what "immediately" means here.
 namespace unbound::app {
 namespace {
 

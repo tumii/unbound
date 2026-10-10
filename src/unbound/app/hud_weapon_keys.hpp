@@ -7,7 +7,7 @@
 #include "src/unbound/ui/tutorial_view.hpp"
 
 // Key-label bridges between the `input` config domain's bindings (plain scancode-name strings,
-// so `config` stays free of a `render`/`ui` dependency -- see docs/MAP.md) and the labels
+// so `config` stays free of a `render`/`ui` dependency) and the labels
 // render/view_state.hpp's HudWeaponKeyLabels/HudKeyLabels and ui/tutorial_view.hpp's
 // TutorialKeyNames need. Lives in `app` because it is the first module that already depends on
 // both sides.

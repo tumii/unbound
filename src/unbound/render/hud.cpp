@@ -61,8 +61,7 @@ ImU32 colorU32FromPalette(Color const& color, float alpha) {
 }
 
 /// \brief `weaponHue(weapon_type)` (the colour `render/visuals.hpp`'s `weaponColor` draws) as an
-///   opaque ImU32 -- PLAN-weapon-models-2 retired this file's own separate weaponHudColor palette
-///   in favour of that one shared table.
+///   opaque ImU32 -- the one shared weapon colour table, so the HUD and the world agree.
 ImU32 imColorForWeapon(weapon::WeaponType weapon_type) {
     return colorU32FromPalette(weaponHue(weapon_type), 1.0f);
 }
@@ -73,15 +72,14 @@ ImU32 imColorForMeleeBlade(weapon::WeaponType weapon_type) {
     return colorU32FromPalette(weaponHue(weapon_type), 1.0f);
 }
 
-// The weapon-row dim grey a bar/pip reads while its own item is unavailable -- PLAN-overcharge-
-// visuals introduced this for the arm row while `isOvercharged` (see draw_arm_row's own \detail);
-// PLAN-night8-shock-lance reuses the exact same colour for a shock-lance melee row while
+// The weapon-row dim grey a bar/pip reads while its own item is unavailable: the arm row while
+// `isOvercharged` (see draw_arm_row's own \detail) and a shock-lance melee row while
 // `snap.vitals.energy` is below the swing's own `energy_cost` (the row is "unavailable" for the
 // same reason: the wielder cannot commit a swing right now).
 constexpr ImU32 k_item_unavailable_color = IM_COL32(90, 90, 90, 255);
 
-// The pip rectangle loop the arm row's own grenade/mine pouch pip drawer used before this plan,
-// generalized so an ordinary weapon row (a magazine weapon, or the shotgun's fixed two-shell
+// The pip rectangle loop the arm row's own grenade/mine pouch pip drawer uses,
+// shared so an ordinary weapon row (a magazine weapon, or the shotgun's fixed two-shell
 // chamber, render/weapon_pips.hpp's weaponRowPipFills) draws the same shape. `fills.size()` pips
 // fill `[bar_origin, bar_end]` left to right (k_pip_gap apart), each pip's own fraction from
 // `fills`, colour from `color_for(pip index)`, outlined when `draw_box`; `after_pip(pip index,
@@ -157,8 +155,8 @@ std::array<float, 5> grenadePipFills(PlayerState const& state) {
 
 // The default HUD's minimap (top-left, offset 16,16, 180px tall) plus chat (top-left, offset
 // 16,212, 240px tall) occupy the left edge down to y=452; this window defaults just below that
-// band ('s UI-over-HUD rule) instead of ImGui's own top-left-ish first-use spot, which used to sit
-// on top of the minimap once it moved there. ImGuiCond_FirstUseEver only seeds this on the very
+// band instead of ImGui's own top-left-ish first-use spot, which would sit on top of the
+// minimap. ImGuiCond_FirstUseEver only seeds this on the very
 // first appearance (no imgui.ini yet) -- a dragged window keeps its own spot.
 constexpr float k_player_debug_default_x = 16.0f;
 constexpr float k_player_debug_default_y = 468.0f;
@@ -291,12 +289,11 @@ void addTextAt(ImDrawList* draw_list, ImVec2 pos, ImU32 color, char const* text,
 // `color`'s own alpha -- needed wherever a HUD text glyph can sit directly over bright sky (or a
 // mid-tone structure face) through a translucent panel or none at all (the score element's
 // digits/clock/carrier name, the compass bar's tick labels, the announce/eventlog feed lines, a
-// status bar's inside value reading over its own fill -- switched that one from a single
-// fixed-alpha corner shadow, which measured too faint over the overcharge pulse's light yellow
-// fill). The feed lines used to scale the halo down WITH their own age-faded alpha, which collapsed
-// the outline exactly when a fading line needed it most (its own new "threw the flag" line, alpha
-// 0.4/0.2 over a mid-tone structure face, measured under 1.2:1 contrast) -- `color`'s own alpha
-// still fades, only the halo no longer does.
+// status bar's inside value reading over its own fill -- a single fixed-alpha corner shadow
+// measures too faint over the overcharge pulse's light yellow fill). The halo does not scale with
+// the feed lines' age-faded alpha: that would collapse the outline exactly when a fading line
+// needs it most (a "threw the flag" line, alpha 0.4/0.2 over a mid-tone structure face, measures
+// under 1.2:1 contrast) -- `color`'s own alpha still fades, only the halo does not.
 void addTextWithHalo(ImDrawList* draw_list, ImVec2 pos, ImU32 color, char const* text,
                      float font_px) {
     ImU32 const halo = IM_COL32(0, 0, 0, 255);
@@ -388,8 +385,8 @@ ImU32 naturalBarColor(render::HudBarStat stat) {
 /// \detail Gated by `render::shieldRegenerating` (shield_regen.hpp), the same gate a
 ///   DEPLOYABLE's own world-space shield-border blink uses (renderer.cpp's
 ///   `drawDeployableSlices`, suit_render.cpp's `shieldDrawBorder`) -- a suit's own world-space
-///   shield border/shell no longer blinks at all since PLAN-night9-shield-flash (it fades from a
-///   block instead, `render::shieldFlashAlpha`). The on/off phase is `(now /
+///   shield border/shell does not blink at all (it fades from a block instead,
+///   `render::shieldFlashAlpha`). The on/off phase is `(now /
 ///   k_shield_blink_half_period_ns) % 2`, the exact constant and formula the deployable border
 ///   uses too, so this HUD bar and a deployable's in-world border pulse in sync off the
 ///   deterministic sim clock (not wall time).
@@ -540,8 +537,7 @@ void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
     // The stat's own name, LEFT-aligned at rect.x directly above the bar's rect (weapon-row names
     // stay right-aligned, drawWeaponsElement's own draw_row) -- the same caption font/gap a weapon
     // row's own name uses (render/hud_row_geometry.hpp), so a status bar reads as a weapon row
-    // rather than a bare, unlabeled strip. Left-aligned captions are what PLAYTEST.md's #242 asks
-    // the developer to confirm, so this only centres a caption that is itself wider than the bar
+    // rather than a bare, unlabeled strip. Captions stay left-aligned, so this only centres a caption that is itself wider than the bar
     // (e.g. "Speed" over the 28px speed bar), which would otherwise overhang past the bar's right
     // edge into a neighbouring element regardless of alignment.
     if (e.label) {
@@ -570,9 +566,9 @@ void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
     // The numeric reading (e.g. "80/100") sits OUTSIDE the bar body (inside, it covered the energy
     // bar's dash markers): a horizontal bar draws it right-aligned on the caption row, the same row
     // as the left-aligned stat name, bottoms aligned just above the bar. A vertical bar without
-    // markers (every stat but energy, e.g. the speed bar) keeps its pre-fix-round-1 place INSIDE
-    // the bar body at the bottom-right corner (inset k_hud_row_value_inset_px), directly above its
-    // unit caption below the bar (above the name it was small and far from "km/h"); a vertical
+    // markers (every stat but energy, e.g. the speed bar) sits INSIDE the bar
+    // body at the bottom-right corner (inset k_hud_row_value_inset_px), directly above its unit
+    // caption below the bar; a vertical
     // energy bar, whose markers the value would cover, draws it centred directly BELOW the bar
     // instead (energy has no unit caption there). Empty for `k_arm`. Haloed (addTextWithHalo).
     if (e.label) {
@@ -697,7 +693,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     assert(row_count == occupied_count + (hud_state.hide_arm_slot ? 0 : 1));
     // Fixed pitch (render/hud_row_geometry.hpp), never squeezed to fit `rect.h`: a heavy suit's
     // extra slots grow the stack upward past the box's configured top instead of shrinking every
-    // row's height (which used to cram the caption into the previous row's outline once row_count
+    // row's height (squeezing would cram the caption into the previous row's outline once row_count
     // exceeded the box's own row budget, e.g. `rect.h / row_count` at 160/6 = 26.7px rows).
     float const row_h = render::k_hud_row_pitch_px;
     // Reserved strip left of every row's bar/name for that row's key label (a fixed column, not
@@ -785,8 +781,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // an ordinary weapon row. The arm's key label draws in the same reserved key column `draw_row`
     // uses, left of the item name/bar.
     // \detail The last `crossed_count` pips (counting back from the full carry capacity) are the
-    // ego's own mines currently live on the field, not being regenerated (2026-09-07 developer
-    // finding "do not regenerate mines that are placed but cross out those fields") -- always 0
+    // ego's own mines currently live on the field, not being regenerated -- always 0
     // for a non-mine loadout, since a live mine can only outlive a switch away from mines for the
     // rest of that life (see GameServer::resetAgent's own detonate-on-switch).
     // \detail A live (non-crossed-out, non-dead) pip fills in `render::armPipColor(snap.arm.item,
@@ -794,15 +789,15 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // colours for those items, the default arm-throw colour for the protector. `k_weapon` is only
     // reached here once a non-railgun weapon has already returned via the ordinary `draw_row`
     // above, so it always means the railgun.
-    // \detail PLAN-overcharge-visuals: while `render::overchargeBlinkOn(isOvercharged(snap), now)`,
+    // \detail While `render::overchargeBlinkOn(isOvercharged(snap), now)`,
     // `drawOverchargePulse` overlays the whole row's bar (whichever branch below draws it -- pips
     // or, for a non-railgun `k_weapon` arm, the ordinary `draw_row`'s own bar via its
     // `overcharge_overlay` argument), since the arm is inert regardless of what it currently holds.
-    // \detail PLAN-overcharge-visuals fix round 1: while `isOvercharged(snap)` (the WHOLE
+    // \detail While `isOvercharged(snap)` (the WHOLE
     // overcharge duration, not just the blinking indicator's own ON windows -- steady, so "the arm
     // is dead" reads for the full second), every pip/bar that would otherwise draw in the item's
     // own colour draws in the same dim grey a crossed-out (already-placed) mine pip uses instead --
-    // the blinking cyan (was yellow) `drawOverchargePulse` overlay then reads as a clear,
+    // the blinking cyan `drawOverchargePulse` overlay then reads as a clear,
     // high-contrast accent against a deliberately desaturated row, rather than competing with an
     // already-saturated item colour for the same hue.
     auto const draw_arm_row = [&](std::size_t row_index) {
@@ -1444,7 +1439,7 @@ float segmentsWidth(std::vector<HudTextSegment> const& segments, float font_px) 
 ///   (drawScoreElement/compass labels never scale their halo down either). A feed line that has
 ///   faded most of the way out still needs its dark outline at full strength to stay legible over
 ///   a mid-tone background (a lit structure face, a bright sky); scaling the halo down WITH the
-///   glyph used to collapse both together, and a low-alpha line vanished into anything but a dark
+///   glyph would collapse both together, and a low-alpha line would vanish into anything but a dark
 ///   background. Returns the cursor x past the last segment.
 float drawTextSegments(ImDrawList* draw_list, std::vector<HudTextSegment> const& segments, float x,
                        float y, float font_px, SDL_FColor const& tone_color, float alpha) {
@@ -1690,9 +1685,9 @@ void drawAnnounceElement(HudState const& hud_state, render::HudRect const& rect,
 ///   out over whatever sits to the box's own left rather than running off past it; a clipped line
 ///   reads as its own right-hand (newest-content) end, effectively ellipsised at the left without
 ///   literal ellipsis glyphs. Draws nothing at all -- not even the backing plate/border -- while
-///   `hud_state.event_log` is empty (- presentation the plate used to draw regardless, a 520x240
-///   translucent rectangle darkening whatever sits behind it -- the 3D scene and any other HUD
-///   element in that corner -- with no text to justify it).
+///   `hud_state.event_log` is empty (a 520x240 translucent rectangle would
+///   darken whatever sits behind it -- the 3D scene and any other HUD element in that corner --
+///   with no text to justify it).
 void drawEventLogElement(HudState const& hud_state, render::HudRect const& rect,
                          render::HudElement const& e) {
     if (hud_state.event_log.empty()) return;

@@ -233,10 +233,10 @@ TEST(GameHostTest, SingleTickFireClickInABatchProducesAShot) {
     EXPECT_GE(max_owned_projectiles, 1) << "the single-tick fire click never produced a shot";
 }
 
-// Regression for the respawn desync: respawnLocal injects a fresh spawn state at the FRONT of
-// the agents vector -- and stepWorld used to derive the world tick from that agent, so the
-// world clock jumped backwards and the joiner's monotonic snapshot guard rejected every later
-// snapshot forever.
+// Respawn desync guard: respawnLocal injects a fresh spawn state at the FRONT of the agents
+// vector, and stepWorld must not derive the world tick from that agent -- otherwise the world
+// clock jumps backwards and the joiner's monotonic snapshot guard rejects every later snapshot
+// forever.
 TEST(GameHostTest, HostRespawnKeepsTheWorldClockMonotonic) {
     GameMap const map = makeFlatMap();
     WorldState initial;
@@ -2296,7 +2296,7 @@ TEST(GameHostTest, SendsTheRecentChatRingToAJoiner) {
 // protocol and assert every per-client thing stays per client.
 
 // One test-side client: its endpoint, its own reliable sub-stream, and what it
-// has heard -- exactly the state the host now keeps per joiner.
+// has heard -- exactly the state the host keeps per joiner.
 struct TestClient {
     Channel* link = nullptr;
     std::uint64_t agent_id = k_unspawned_agent_id;
@@ -2362,9 +2362,8 @@ GameHost makeHost(GameMap const& map, WorldState initial, LoopbackLink& link) {
         [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
 }
 
-// THE regression for the reported bug: two clients from one machine used to
-// share a slot -- same agent id, each seeing about half the updates. Distinct
-// ids, and neither stream is starved by the other.
+// Two clients from one machine must not share a slot (same agent id, each seeing about half
+// the updates): distinct ids, and neither stream is starved by the other.
 TEST(GameHostTest, TwoClientsGetDistinctIdsAndNeitherStreamIsStarved) {
     GameMap const map = makeFlatMap();
     WorldState initial;
@@ -2659,7 +2658,7 @@ TEST(GameHostTest, RoutesChatPerClientAcrossThreePlayers) {
     EXPECT_TRUE(clientHeard(foe, "good luck"));
 }
 
-// Regression pin for the misdispatch class an untagged-transport bug used to
+// Regression pin for the misdispatch class an untagged transport can
 // cause: a foreign datagram that happened to land in the k_chat case decoded
 // with an empty text (the specific ack bytes read a zero-length string), and
 // nothing stopped it from becoming a visible line. GameServer::postChat's own
@@ -3006,9 +3005,10 @@ TEST(GameHostTest, DuelLoserRespawnsOnceAndTheRoundDoesNotLoop) {
 }
 
 // selectSpawn has no enemy-clearance search (ISSUES.md "Spawn separation
-// is mitigation, not a cure"); the spawn orb (PlayerState::vitals.spawn_hold_remaining_ns) protects
-// a fresh spawn instead: an enemy reservation does not move a pick at all, so there is no
-// "requesting the survivor's exact spot still lands clear" test here. The round-machinery regression above
+// is mitigation, not a cure"); the spawn orb
+// (PlayerState::vitals.spawn_hold_remaining_ns) protects a fresh spawn instead: an enemy
+// reservation does not move a pick at all, so there is no "requesting the survivor's exact spot
+// still lands clear" test here. The round-machinery regression above
 // (DuelLoserRespawnsOnceAndTheRound DoesNotLoop) still covers the spawn/despawn loop itself.
 
 // "Die and re-pick" over the wire: a joiner's k_suicide_request kills ITS body

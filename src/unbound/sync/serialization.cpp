@@ -319,7 +319,7 @@ Vec3Point<ExactLength> getPoint(Reader& r) {
     return Vec3Point<ExactLength>{x, y, z};
 }
 
-// A narrower point encoding (i32 per axis, PLAN-grapple-rope's own wire spec) for
+// A narrower point encoding (i32 per axis) for
 // PlayerState::grapple.bends/grapple.cast_origin -- these never legitimately leave a map's own
 // +-2.1km-plus range, so the wider i64 putPoint/getPoint pair would only spend bytes a live rope
 // never needs.

@@ -387,7 +387,7 @@ struct SuitPartMeshes {
 ///     narrowed at each height to the linear taper from `half_extents.right` at the top face to
 ///     `taper_bottom_half_right` at the bottom face, continuous, without integer truncation; for
 ///     `k_shin` and `k_forearm` the capsule from `a - armorOvershoot(suit, kind) u` to `b`, `u` the
-///     unit direction `a -> b`). On the PLAN-mannequin-skeleton core layer this envelope is
+///     unit direction `a -> b`). On the mannequin core layer this envelope is
 ///     measured, not promised for `k_abdomen` (10.0 mm, light), `k_upper_arm` (up to 2.6 mm),
 ///     `k_forearm` (up to 18.3 mm), `k_thigh` (up to 16.3 mm), `k_shin` (up to 6.4 mm) and `k_foot`
 ///     (up to 10.4 mm): the limb lofts taper by `k_limb_taper` rather than to the conic capsule's
@@ -420,7 +420,7 @@ struct SuitPartMeshes {
 ///     and at most `r / 5` inward of the centre (`x >= -r / 5` on a right part); exactly the lips
 ///     of all but the topmost (first) chevron `k_emissive` (`12 K * (A.shoulder_chevrons - 1)`
 ///     vertices), the rest `k_primary`;
-///   - `k_head` (PLAN-anatomy-mesh Design §Helmet; `E` the core head ellipsoid grown by `inflation
+///   - `k_head` (`E` the core head ellipsoid grown by `inflation
 ///     - t`, semi-axes `(s_r, s_u, s_f)` about its centre; the visor band, which the brow and
 ///     cheeks frame, is `s_u / 4` either side of `body_proportions.eye_up`): base every vertex
 ///     `k_primary` (the team-colour shell), armour every vertex `k_secondary` (the plates read
@@ -442,7 +442,7 @@ struct SuitPartMeshes {
 ///     centre through `centre + u * semi`, at that ray's first point on the shell solid's surface
 ///     (`helmetShellOutsideMm == 0`; over the jaw the chin guard) moved along the ray by the stated
 ///     offset, so the plates stand on the shell, the cheek plates on the chin guard;
-///   - `k_backpack` (PLAN-compact-pods S6; `M = thrusterMounts(suit, k_thruster_flame_length_mm)`,
+///   - `k_backpack` (`M = thrusterMounts(suit, k_thruster_flame_length_mm)`,
 ///     in the chest bone's frame): base, for every pair `q` in table order whose orbs ride
 ///     `k_chest`, the right orb's then the left orb's `buildPanMesh` (when its `pan_deg > 0`) and
 ///     `buildTubeMesh` of its connector (when it has one), then `buildArmSocketMesh` of every

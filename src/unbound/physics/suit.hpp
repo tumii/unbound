@@ -72,8 +72,8 @@ inline constexpr double k_dash_jet_efficiency = 0.9;
 /// \pre `t` valid; `-1 <= up <= 1`.
 /// \detail A dash buys `dash_energy_cost / k_energy_drain_per_second` seconds of jetting and
 ///   delivers it at once at `k_dash_jet_efficiency`. Jetting along a direction with an upward
-///   component loses `k_gravity * up` per second of it to gravity, and so does the dash
-///   (developer 2026-09-26): a dash is never more effective along its direction than jetting
+///   component loses `k_gravity * up` per second of it to gravity, and so does the dash:
+///   a dash is never more effective along its direction than jetting
 ///   that way with the same energy. `up <= 0` gives the same value as `up == 0`; for `up > 0`
 ///   the value is non-increasing in `up` and never negative. Strictly increasing in dash cost
 ///   and in thrustAccel while positive. For the shipped suit table, `dashImpulse(t, 0)` is

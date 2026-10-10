@@ -111,7 +111,7 @@ struct ArmReadyPose {
 namespace detail {
 
 /// \brief The body-frame offset of the ready path's via for `ready` at aim elevation
-///   `elevation_deg` on `side` (Design §2): with `e = clamp(elevation_deg, -89, 89)`, each
+///   `elevation_deg` on `side`: with `e = clamp(elevation_deg, -89, 89)`, each
 ///   component of `ready.via_level + ready.via_pitch * (e / 89)` rounded to whole mm (half away
 ///   from zero, `std::round`), mirrored (`mirroredAcrossRight`) for side -1. Pure.
 /// \pre `elevation_deg` finite; `side` +1 or -1.
@@ -120,7 +120,7 @@ namespace detail {
 
 }  // namespace detail
 
-/// \brief The world via of the ready path of `state`'s suit on `side` for `aim` (Design §2): with
+/// \brief The world via of the ready path of `state`'s suit on `side` for `aim`: with
 ///   `e` the aim frame's elevation in degrees (`asin(aim.frame.z)`) and `o =
 ///   detail::armReadyViaOffset(suitGeometry(suit).arm.ready, e, side)` (the components of
 ///   `via_level + via_pitch * (e / 89)` with `e` clamped to [-89, 89], rounded to whole mm half
@@ -131,7 +131,7 @@ namespace detail {
 [[nodiscard]] Vec3<Length> armReadyVia(PlayerState const& state, WeaponAim const& aim, double side,
                                        BodyMotion const& motion = {});
 
-/// \brief The ready pose of gun `type` on `side` of `state` at `tau` (Design §2 "Runtime"):
+/// \brief The ready pose of gun `type` on `side` of `state` at `tau`:
 ///   `armReadySolve(Q, R, l, J, B0, g0, B1, g1, rail, V, hv, h1, tau)` with, for `T =
 ///   torsoSkeletonPose(state, aim.frame, motion)`: `Q` its chest bone; `R = weaponArmRoot(state,
 ///   aim.frame, side, motion)`; `l` the weapon-arm segment length

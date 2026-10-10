@@ -37,21 +37,19 @@ inline constexpr float k_overview_heavy_bar_offset = 0.28f;
 inline constexpr float k_overview_flag_height_px = 12.0f;
 inline constexpr float k_overview_flag_rim_px = 1.0f;
 inline constexpr float k_overview_structure_outline_px = 1.0f;
-// Art round 1 BLOCKER B3/S1: at the shipped 180 px minimap reference size the suit glyph reads as
-// a smudge (heavy's bars merge; light was a triangle back then and read as a ring, since replaced
-// by a dot -- -- which is legible at any size) -- these floors give the medium/heavy glyphs a
-// screen-space minimum, growing the disc to fit rather than shrinking the glyph below legibility.
+// At the shipped 180 px minimap reference size the suit glyph reads as a smudge (heavy's bars
+// merge) -- these floors give the medium/heavy glyphs a screen-space minimum, growing the disc to
+// fit rather than shrinking the glyph below legibility.
 inline constexpr float k_overview_glyph_min_px = 8.5f;
 inline constexpr float k_overview_glyph_min_bar_thickness_px = 2.0f;
 inline constexpr float k_overview_glyph_min_bar_gap_px = 2.0f;
 inline constexpr float k_overview_glyph_min_ring_px = 1.0f;
-// Art round 2 BLOCKER: a dot drawn below ~2 px radius renders as a faint, broken patch rather than
+// A dot drawn below ~2 px radius renders as a faint, broken patch rather than
 // a solid mark (ImGui's circle fill has too few pixels to anti-alias cleanly), and at the shipped
 // floor (`overviewAgentRadiusPx`'s readable-em floor, ~3.25 px at a 13 px HUD font) the naive
 // `k_overview_glyph_extent * radius_px / 2` dot lands under 1 px -- this is the light suit's own
-// screen-space minimum, orchestrator-overridden from the plan's original "never grown" Design (a
-// dot IS legible at small sizes in the abstract, but not below this) once art review showed it
-// reading as a hollow ring instead of a mark. The disc grows (see overviewSuitGlyph's light branch)
+// screen-space minimum (a dot IS legible at small sizes in the abstract, but not below this: it
+// reads as a hollow ring instead of a mark). The disc grows (see overviewSuitGlyph's light branch)
 // only enough to hold a dot of exactly this radius, so a radius_px already large enough for a solid
 // dot on its own (~6.67 px, see the light branch's own derivation) is left untouched -- the
 // true-scale zoomed-in glyph this floor does not need to touch stays exactly as it already reads.

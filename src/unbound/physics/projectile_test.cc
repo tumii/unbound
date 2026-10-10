@@ -632,8 +632,8 @@ TEST(ResolveProjectileCollisionsTest, BallVsBallConservesMomentumAndSeparatesThe
 // parameter actually works per-pair: a chaingun round and a grenade
 // (different radius/mass/restitution) overlapping in the *same* vector
 // must each use their own properties, not one cached/shared value.
-// A grenade (has_explosion) is no longer a fit fixture for "two different projectiles bounce off
-// each other" -- PLAN-deployables' pair rule now detonates any small-vs-explosive hit instead of
+// A grenade (has_explosion) is not a fit fixture for "two different projectiles bounce off
+// each other" -- the pair rule detonates any small-vs-explosive hit instead of
 // bouncing it (see the dedicated Bullet*Explosive tests below). Uses a chaingun round against a
 // non-exploding TestBall instead, which still exercises the same "each element's own
 // radius/mass/restitution, not a shared value" contract this test is actually about.
@@ -709,8 +709,8 @@ TEST(ResolveProjectileCollisionsTest, BulletSweepingThroughAnExplosiveDetonatesB
 }
 
 // A chaingun round sweeping through a non-exploding large (a TestBall) does not detonate it --
-// only an explosive kind is detonated by a bullet hit. The round ends at the contact (it triggers,
-// PLAN-projectile-pair-contacts) and the ball flies on, pushed.
+// only an explosive kind is detonated by a bullet hit. The round ends at the contact (it triggers)
+// and the ball flies on, pushed.
 TEST(ResolveProjectileCollisionsTest, BulletSweepingThroughANonExplosiveLargePushesItOn) {
     ChaingunRound const round;
     TestBall const ball;
@@ -745,7 +745,7 @@ TEST(ResolveProjectileCollisionsTest, BulletSweepingThroughANonExplosiveLargePus
 
 // The shuriken has no explosion
 // (yieldPropertiesForWeapon(referenceWeapon(the shuriken)).has_explosion is false), so the
-// small-vs-exploding-large rule does not apply to it. PLAN-projectile-pair-contacts: both the
+// small-vs-exploding-large rule does not apply to it. Both the
 // chaingun round and the shuriken trigger on a projectile contact (neither bounces), so both end
 // at the contact and neither velocity changes.
 TEST(ResolveProjectileCollisionsTest, BulletSweepingThroughAShurikenEndsBothAtTheContact) {
@@ -1649,8 +1649,7 @@ static_assert(ProjectileEntityType<DiscProjectile>);
 static_assert(ProjectileEntityType<GrenadeProjectile>);
 static_assert(ProjectileEntityType<MortarShell>);
 
-// --- Every projectile is a real Sphere, not Capsule's old
-// {radius, 0.0} sentinel hack. ---
+// --- Every projectile is a real Sphere. ---
 
 static_assert(std::is_same_v<decltype(TestBall::collisionVolume()), Sphere>);
 static_assert(std::is_same_v<decltype(ChaingunRound::collisionVolume()), Sphere>);
@@ -1677,7 +1676,7 @@ TEST(TestBallTest, MatchesChosenConstants) {
 
 TEST(ChaingunRoundTest, MatchesChosenConstants) {
     EXPECT_EQ(ChaingunRound::projectileKind(), weapon::ProjectileType::k_bullet_light);
-    EXPECT_EQ(ChaingunRound::mass(), 0.15 * kg);  // PLAN-chaingun-mass-mortar-unique
+    EXPECT_EQ(ChaingunRound::mass(), 0.15 * kg);
     EXPECT_EQ(ChaingunRound::collisionVolume().radius_mm, 60.0 * mm);
     EXPECT_EQ(ChaingunRound::collisionVolume().segment_length_mm, 0.0 * mm);  // sphere
     EXPECT_EQ(ChaingunRound::restitution(), 0.0);  // ProjectileEntity's default, not overridden
@@ -2126,11 +2125,11 @@ TEST(ProjectileImpactDamageTest, ChaingunRoundDamageIsMonotoneInImpactSpeed) {
     EXPECT_LT(at_half, at_muzzle);
 }
 
-// PLAN-chaingun-mass-mortar-unique test contract: projectileImpactDamage at a row's own muzzle
+// projectileImpactDamage at a row's own muzzle
 // speed must equal nominalShotDamage(t) (rounded, floored at 1) for every row firing
 // k_bullet_light -- the same formula, stated twice in the two headers' own Doxygen. Covers the
 // pistol/shotgun/chaingun s/m/l compensation together with the protector turret (which fires
-// through weapon::describe(k_chaingun_s), PLAN-deployables) and the shotgun's own pellets (same
+// through weapon::describe(k_chaingun_s)) and the shotgun's own pellets (same
 // kind).
 TEST(ProjectileImpactDamageTest, MuzzleSpeedDamageEqualsNominalShotDamageForEveryChaingunRoundRow) {
     for (weapon::WeaponType const t :
@@ -2181,15 +2180,15 @@ TEST(SpawnThrownProjectileTest, MatchesSpawnFiredProjectilesAimAndOwnLaunchSpeed
     fired_state.slots.current = 0;
     ProjectileState const fired = spawnFiredProjectile(fired_state, input, k_spawn_tick);
 
-    // Position is NOT compared here any more: the hand path now
+    // Position is NOT compared here: the hand path
     // spawns at the held weapon box's muzzle (physics/weapon_pose.hpp's muzzlePoint) while the arm
-    // still casts from the capsule surface -- the two are no longer the same formula with a
+    // still casts from the capsule surface -- the two are not the same formula with a
     // vertical offset. See SpawnMatchesTheShiftedAxisSurfaceCastForEachSuit below for the arm's own
     // position derivation, and LeavesTheThrowersCapsuleBeforeTheOwnerGraceEndsAtPitchMinus60Up for
     // its clearance property.
 
     // Only the launch speed matches (the arm's row vs the grenade launcher S's own): each
-    // launch's DIRECTION is no longer expected to agree between the two, since the throw origin
+    // launch's DIRECTION is not expected to agree between the two, since the throw origin
     // and the muzzle are different points -- both correct their own direction from their own
     // spawn position toward the same aim_target instead (see spawnFiredProjectile's doc comment),
     // so the two spawn points' rays to aim_target genuinely diverge by the offset between them.
@@ -2467,7 +2466,7 @@ TEST(SpawnFiredProjectileTest, SpawnPositionEqualsTheMuzzlePointForADisc) {
                 expected_muzzle.z.numerical_value_in(mm), 1.0);
 }
 
-// Doc contract (bug fix, developer playtest 2026-09-04): the spawn point moved to the muzzle, but
+// Doc contract: the spawn point is the muzzle, and
 // the muzzle is offset from the capsule center it's derived from -- so the launch direction must
 // be re-derived from the ACTUAL spawn (muzzle) position toward aim_target, normalize(aim_target -
 // muzzle), NOT normalize(aim_target - capsule_center); otherwise the shot flies parallel to, but
@@ -2514,11 +2513,10 @@ TEST(SpawnFiredProjectileTest, LaunchDirectionEqualsNormalizedAimTargetMinusTheA
 // through this same generic path (`is_thrown` false -- physics_world.cpp's own doc: "the arm
 // weapon fires through the ordinary fire path... never stepArm"), so the same two contracts above
 // hold for it too: spawn position is `muzzlePoint`, launch direction passes through `aim_target`
-// from that exact point. 2026-09-07 art-critic fix round 2: the render's own beam-trail muzzle
-// reconstruction (`weapon_pose.hpp`'s `beamMuzzlePoint`) fed the POST-correction fired direction
-// into a formula keyed on the PRE-correction one, drifting the drawn beam off the round's own
-// straight line by an angle that reads as grossly exaggerated over the rail slug's typically-short
-// (near-hitscan, resolved within its own spawn tick) travel -- pinning both contracts here (the
+// from that exact point. The render's own beam-trail muzzle
+// reconstruction (`weapon_pose.hpp`'s `beamMuzzlePoint`) must use the POST-correction fired
+// direction, or the drawn beam drifts off the round's own straight line over the rail slug's
+// typically-short (near-hitscan, resolved within its own spawn tick) travel -- pinning both contracts here (the
 // same building blocks scene_viewer's own `aimTargetFor` uses: a ray from the agent's OWN feet,
 // yaw 0, `pitch_deg` in {-40, 0, 40}, 10 m out) guards the actual physics ground truth the render
 // is supposed to reproduce exactly.
@@ -2743,7 +2741,7 @@ TEST(SpawnProjectileAimTest, LaunchRayPassesThroughAnAimPointTwentyMetersAheadAn
 // The shotgun's centre pellet (pellet_index 0, k_shotgun_pattern's unrotated {0,0} row) has the
 // exact same ray-through-aim_target property pinned above for every other weapon; the off-centre
 // pellets are then a small rotation AWAY from that SAME corrected direction (spawnFiredProjectile's
-// own doc comment: "rotates the corrected launch direction"), not the old, pre-fix
+// own doc comment: "rotates the corrected launch direction"), not a
 // capsule-center-relative one. Uses a deliberately CLOSE aim point: at 20m the two directions
 // nearly coincide (the muzzle offset is negligible next to the distance), so only a close target
 // makes "which direction do the pellets actually rotate about" decisive.
@@ -2881,7 +2879,7 @@ TEST(StepProjectileTest, LateralKickBlastsARestingBallOffABoxTop) {
     double const radius_mm = asMm(TestBall{}.collisionVolume().radius_mm);
 
     // Drop a ball onto the top and let it settle to a resting contact (the
-    // hit_t == 0 state the old snap-back froze in place).
+    // hit_t == 0 state a snap-back would freeze in place).
     ProjectileState state;
     state.position = Vec3Point<ExactLength>{
         0 * mm, 0 * mm, static_cast<Millimeters>(std::llround(2000.0 + radius_mm + 200.0)) * mm};
@@ -2989,11 +2987,8 @@ TEST(StepProjectileChassisTest, StickyExplodesTwoSecondsAfterStickingWhileStayin
 // k_mine_settle_speed_mm_s or k_mine_settle_max_ns elapses (whichever first), stays put with no
 // gravity once hovering, and has no lifetime of its own. ---
 //
-// PLAN-mine-behaviour replaced the old "settle after a flat 1s, then a fixed 60s hover lifetime"
-// rule with the speed/backstop rule above (a mine has no settle timer or lifetime of its own) and
-// made the mine chassis bounce off terrain while still k_free -- every test below
-// replaces the old fixed-1s-settle/60s-lifetime suite, none of which still describes real
-// behaviour.
+// The speed/backstop rule above applies (a mine has no settle timer or lifetime of its own) and
+// the mine chassis bounces off terrain while still k_free.
 
 TEST(StepProjectileChassisTest,
      MineHasNoGravityDeceleratesMonotonicallyAndSettlesBelowTheSpeedThresholdWithinTwoSeconds) {
@@ -3080,9 +3075,8 @@ TEST(StepProjectileChassisTest,
     state.spawn_timestamp = tickFromNanos(0);
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 50'000 * mm};
 
-    // Well past the OLD 60s hover lifetime the whole time -- a settled
-    // mine has no lifetime of its own any more (2026-09-07 developer finding,
-    // PLAN-mine-behaviour).
+    // Far past any fixed hover lifetime the whole time -- a settled
+    // mine has no lifetime of its own.
     TickPoint const now = tickFromNanos(600'000'000'000);
     for (int t = 0; t < 100; ++t) {
         state = stepProjectile(state, map, now);
@@ -3092,8 +3086,8 @@ TEST(StepProjectileChassisTest,
     }
 }
 
-// A settled (k_hover) mine no longer detonates via resolveProjectileCollisions proximity --
-// PLAN-deployables deletes that path entirely: stepWorld converts a k_hover mine into a
+// A settled (k_hover) mine does not detonate via resolveProjectileCollisions proximity --
+// stepWorld converts a k_hover mine into a
 // DeployableKind::k_mine deployable (physics/deployable_step.hpp's mineFromProjectile) before
 // resolveProjectileCollisions ever runs that tick, so no k_hover projectile reaches this
 // function in practice; the mine's actual arm/detonate rule lives in stepMine instead.
@@ -3140,8 +3134,8 @@ TEST(ResolveProjectileCollisionsChassisTest, ImpactChassisOwnerGraceLiftsAfterTh
 // ProjectileState::weapon's own doc comment).
 // ---------------------------------------------------------------------------
 
-// These two no longer pin a retuned literal (not
-// the documented contract -- see the plan's Test contract) -- instead each asserts the relation
+// These two do not pin a literal (not
+// the documented contract) -- instead each asserts the relation
 // the design needs: resolveProjectileCollisions's direct-hit damage at the weapon's own muzzle
 // speed matches projectileImpactDamage's own formula on the same inputs.
 TEST(DirectHitFlatDamageTest, ChainguSRoundAtItsOwnMuzzleSpeedMatchesProjectileImpactDamage) {
@@ -3204,7 +3198,7 @@ TEST(DirectHitFlatDamageTest, PistolRoundAtItsOwnMuzzleSpeedMatchesProjectileImp
     EXPECT_EQ(damage, predicted);
 }
 
-// PLAN-shuriken-launcher acceptance criterion, restated for PLAN-unify-force-damage: a direct hit
+// A direct hit
 // on a resting agent at the weapon's own muzzle speed deals penetratingHitpoints of the row's
 // hit_impulse (±1 for the whole-mm/s launch speed), never the literal itself.
 TEST(DirectHitFlatDamageTest, ShurikenLauncherLDirectHitDealsPenetratingHitpointsOfItsHitImpulse) {
@@ -3260,8 +3254,8 @@ TEST(SpawnFiredProjectileTest, SetsWeaponFieldToTheCurrentlyEquippedWeapon) {
 
 // spawnFiredProjectile's own doc comment: for a k_grenade-kind row, the thumper spawns
 // k_impact/k_impulse specifically -- unlike every other k_grenade-kind row (a grenade launcher),
-// which spawns k_bouncy/k_impulse (PLAN-night1-launcher-kinetic: every fired grenade round is
-// kinetic now).
+// which spawns k_bouncy/k_impulse (every fired grenade round is
+// kinetic).
 TEST(SpawnFiredProjectileTest, ThumperSpawnsImpactKineticChassisAndPayload) {
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
@@ -3409,7 +3403,7 @@ TEST(StepProjectileTest, GroundCrossingOnASlopedRampLandsOnTheSegmentNotTheEndOf
     double const expected_y_mm = start_y_mm + t * dy;
     double const expected_z_mm = start_z_mm + t * dz;
     // Not vacuous: the true crossing point must differ substantially from the tick's raw end x --
-    // otherwise a regression back to the old end-of-tick-only clamp could pass by accident.
+    // otherwise a regression to an end-of-tick-only clamp could pass by accident.
     ASSERT_GT(std::abs(expected_x_mm - raw_end_x_mm), 100.0)
         << "test setup: the crossing point must differ visibly from the raw end-of-tick x";
 

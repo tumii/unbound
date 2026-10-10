@@ -34,8 +34,8 @@
 
 // The grippers every robotic arm ends in, posed in world space: the utility
 // arm's three-digit hand (or, around the rail of the arm-slot gun or the grapple launcher, the
-// static claw set, PLAN-weapon-arm-rails), the heavy's large arm's three-digit hand (or, around the
-// rail of any gun it carries, the claws, PLAN-large-weapon-rail) and the two-jaw clamp of every
+// static claw set), the heavy's large arm's three-digit hand (or, around the
+// rail of any gun it carries, the claws) and the two-jaw clamp of every
 // small and medium carrier pair member, each on its arm's effector and opened or closed by what
 // the arm is doing. The grasp point is the arm's effector, so no arm or held-thing pose changes.
 // Presentation only; no simulation code reads it. Pure. Nothing in animation includes this header.
@@ -306,7 +306,7 @@ struct CarrierGripperPoses {
 ///   arm.carrier)`. With `B` the `weaponBoxPoses(state, aim, now, motion)` box of the carrier's
 ///   slot (the first numbered slot whose `carrierClass` is the arm's carrier, as
 ///   `carrierArmPoses` documents): the large arm whenever that slot is occupied and `B` exists
-///   (every gun on it, PLAN-weapon-arm-rails, no longer only `k_large`): `railClawPose(railClaw(
+///   (every gun on it, not only `k_large`): `railClawPose(railClaw(
 ///   k_utility_arm_segment_radius, k_weapon_rail_half_section), joint[n], B)`, at rest, during
 ///   the draw and drawn alike (the claws never change shape; `grip` is `k_closed`); the large arm
 ///   with an empty slot: `k_cradle`, no axis; a pair member that is `holding`: `k_closed`, axis

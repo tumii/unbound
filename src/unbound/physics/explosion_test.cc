@@ -705,7 +705,7 @@ TEST(ApplyExplosionForceTest, BlastBesideAFlyingFlagsPatchPushesItAwayNotDown) {
     EXPECT_LT(std::abs(v.z), 0.25 * horizontal);
 }
 
-// --- PLAN-unify-force-damage: one falloff, per-suit relations (AC4, AC5) ----------------------
+// --- one falloff, per-suit relations (AC4, AC5) ----------------------
 
 namespace {
 

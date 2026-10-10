@@ -395,7 +395,7 @@ bool isLimbSegment(BodyPartKind k) {
 
 bool isFaceted(BodyPartKind k) { return k == BodyPartKind::k_backpack; }
 
-// The kinds whose mesh still keeps buildSuitMeshes' envelope clause on the PLAN-mannequin-skeleton
+// The kinds whose mesh still keeps buildSuitMeshes' envelope clause on the mannequin
 // core layer; the others are measured, not promised.
 bool envelopeHolds(BodyPartKind k) {
     return k != BodyPartKind::k_head && k != BodyPartKind::k_abdomen &&
@@ -500,7 +500,7 @@ TEST_P(BuildSuitMeshesTest, EveryPartIsANonEmptyOutwardMeshWithinTheVertexMaximu
     }
 }
 
-// The envelope clause of buildSuitMeshes; on the PLAN-mannequin-skeleton core layer it is measured,
+// The envelope clause of buildSuitMeshes; on the mannequin core layer it is measured,
 // not promised for the kinds `envelopeHolds` leaves out: the worst excess per part is logged. The
 // anatomy base of a `hasAnatomy` kind is held to the drawn part instead (the undersuit fits in the
 // drawn part; each vertex within one cell of the undersuit's surface).

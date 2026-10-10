@@ -90,7 +90,7 @@ Quaternion rotationBetween(std::array<P, 3> const& from, std::array<P, 3> const&
     return q;
 }
 
-/// \brief The gun axes of the ready path at eased progress `s` (Design §2): the pitch about
+/// \brief The gun axes of the ready path at eased progress `s`: the pitch about
 ///   `-chest.right` eased, then the eased remainder onto `held`'s axes, re-orthonormalised.
 std::array<P, 3> readyAxes(BoneFrame const& chest, WeaponBoxPose const& hang_box,
                            WeaponBoxPose const& held, double s) {

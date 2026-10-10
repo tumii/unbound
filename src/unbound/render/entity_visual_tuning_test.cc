@@ -12,9 +12,9 @@
 #include "unbound/common/color.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
 
-// K_bullet_light switches to the cone tracer with its own brighter head alpha and point-tail radius
+// `k_bullet_light` switches to the cone tracer with its own brighter head alpha and point-tail radius
 // scale; every other kind keeps the general sphere-streak table. The exact chaingun head alpha
-// (0.55f) is an engineering/look value the plan says not to pin -- these tests assert the relation
+// (0.55f) is an engineering/look value that is not pinned -- these tests assert the relation
 // to the shared table instead.
 
 namespace unbound::render {

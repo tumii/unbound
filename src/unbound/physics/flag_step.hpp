@@ -184,8 +184,8 @@ void applyForcedFlagDrops(WorldState* next, std::vector<DamageEvent> const& dama
                           WorldStepEvents* events_out);
 
 /// \brief Every living (`armor > 0`), NOT currently spawn-held (`spawn_hold_remaining_ns == 0`)
-///   agent of `*next` with `arm_item == k_flag` and `isOvercharged(agent)` (overcharge, whether from a dash or a shock blast, drops a carried flag the very tick it
-///   starts) lets its flag go: the arm is released (as a throw does), and, when it is the CURRENT
+///   agent of `*next` with `arm_item == k_flag` and `isOvercharged(agent)` (overcharge, whether from a dash or a shock blast,
+///   drops a carried flag the very tick it starts) lets its flag go: the arm is released (as a throw does), and, when it is the CURRENT
 ///   holder of a `k_carried` flag, that flag is launched through `launchFlagProjectile` at pole
 ///   base `agent.body.position` with velocity `agent.body.velocity` (let go, not pushed -- unlike
 ///   `applyForcedFlagDrops`'s `k_conc`, no extra speed is added), owner the agent, the return

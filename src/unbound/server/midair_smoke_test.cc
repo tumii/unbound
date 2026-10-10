@@ -1,4 +1,4 @@
-// PLAN-add-midair smoke, through GameServer as the local and host paths run it: shooter A (medium,
+// Smoke test, through GameServer as the local and host paths run it: shooter A (medium,
 // disc launcher M) on the ground, target B (light, one-hit armor) and one disc of A's in flight.
 //   1. B 5 m up, the disc straight at B: a midair k_projectile hit, a k_kill with
 //      k_kill_value_midair, one midair in A's stats, a "midaired" feed line and the ka-tching.

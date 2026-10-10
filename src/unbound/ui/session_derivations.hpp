@@ -21,8 +21,8 @@
 namespace unbound::ui {
 
 /// \brief Mirrors render/view_tuning.hpp's k_chat_line_hold_s/k_chat_line_fade_s by value (ui may
-///   not depend on render:view_tuning -- see docs/MAP.md, the same precedent ui/event_log.hpp's own
-///   k_event_log_hold_s/k_event_log_fade_s already sets).
+///   not depend on render:view_tuning, the same precedent ui/event_log.hpp's own
+///   k_event_log_hold_s/k_event_log_fade_s sets).
 inline constexpr double k_chat_line_hold_s = 12.0;
 inline constexpr double k_chat_line_fade_s = 3.0;
 

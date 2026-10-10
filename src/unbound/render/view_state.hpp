@@ -97,8 +97,8 @@ struct NetworkPing {
 /// \brief The bindable action levels the `keymap` HUD element (render/hud_layout.hpp) lights up
 ///   as keycaps: elemental movement, jump, ski, jet, attach.
 /// \detail A render:api-owned mirror of input/keymap.hpp's ActionLevels/InputAction --
-///   render:api may not depend on `input` (see docs/MAP.md's dependency direction; HudState
-///   lives here, not in an upstream package) -- filled by the app each frame from the same
+///   render:api may not depend on `input` (HudState lives here, not in an upstream
+///   package) -- filled by the app each frame from the same
 ///   ActionLevels sampleActions() already produces.
 struct HudKeyLevels {
     bool move_left = false;
@@ -247,12 +247,12 @@ struct HudState {
     /// \brief The bound-name labels the `keymap` element's caps show (see `HudKeyLabels`).
     ///   Default-constructed (every field empty) draws no key names, same as `keys=0`.
     HudKeyLabels key_labels;
-    /// \brief PLAN-tutorial-map: true while the 2D tutorial course has not yet reached its 3D
+    /// \brief True while the 2D tutorial course has not yet reached its 3D
     ///   view phases -- melee is not part of the 2D course (introduced only once the course hands
     ///   off to 3D), so the `weapons` element's melee row is skipped while this is set. False
     ///   (the default) outside the tutorial, where melee always shows.
     bool hide_melee_slot = false;
-    /// \brief PLAN-tutorial-map: true while the 2D tutorial course has not granted a throwable --
+    /// \brief True while the 2D tutorial course has not granted a throwable --
     ///   no phase does today (physics/tutorial_course.hpp's `armVisibleForPhase`), so the
     ///   `weapons` element's arm/grenade row is skipped although `PlayerState::arm.item` defaults
     ///   to a live grenade regardless of phase. False (the default) outside the tutorial, where
@@ -272,7 +272,7 @@ struct HudState {
     bool aim_hud = false;
     /// \brief The `crosshair` element's own gate: `aim_hud`, or a first-person follow of another
     ///   player (a spectator's or a replay's `k_follow` camera in its first-person view), where the
-    ///   crosshair shows the followed player's aim (developer playtest 2026-09-30). Filled by each
+    ///   crosshair shows the followed player's aim. Filled by each
     ///   backend's drawFrame like `aim_hud`: the 3D backend sets it to `aim_hud || (!modal_open &&
     ///   playing && follow_active && follow_first_person)`; the 2D backend, which has no
     ///   first-person follow, to `aim_hud`.
@@ -348,8 +348,7 @@ struct HudState {
     std::array<bool, 5> bar_stat_visible{true, true, true, true, true};
     /// \brief Count of the ego's own live placed items its arm pouch is tied to (mines for a mine
     ///   arm, marker turrets for a marker arm; `livePlacedCountForArm`) currently live in the
-    ///   world (2026-09-07 developer finding: "cross out those fields, so the player knows" a
-    ///   placed item is not being regenerated). The arm row's own pip bar (hud.cpp's
+    ///   world (so the player knows a placed item is not being regenerated). The arm row's own pip bar (hud.cpp's
     ///   `draw_arm_row`) crosses out this many pips counting back from the loadout's full carry
     ///   capacity, past whatever `arm.items_ready` already fills -- 0 (the default) draws every pip
     ///   past `arm.items_ready` as an ordinary empty (still-refilling) pip. From

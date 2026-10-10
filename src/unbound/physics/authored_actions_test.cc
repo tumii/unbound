@@ -659,7 +659,7 @@ TEST(LateApplyTest, ALateDashImpulsesAtTheProducedTickAndStampsTheActionTick) {
         }
 }
 
-// --- PLAN-dash-gravity-loss: an upward dash adds dashImpulse(suit, up) along its direction ---
+// --- an upward dash adds dashImpulse(suit, up) along its direction ---
 
 // The author high above the floor, at rest and airborne with full energy.
 WorldState airborneAuthor(suit::SuitType suit) {

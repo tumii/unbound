@@ -299,7 +299,7 @@ MineTick stepMine(DeployableState const& mine, std::vector<PlayerState> const& a
         // agent that isn't touching (its own, smaller, suit radius) must never mask a farther
         // agent that IS touching (its own, larger, suit radius) -- "an armed mine detonates on
         // contact" is a per-agent test, not a function of the single tracked nearest distance.
-        // Mathematically identical to the old axis-distance <= suitRadius + k_mine_radius_mm test,
+        // Mathematically identical to an axis-distance <= suitRadius + k_mine_radius_mm test,
         // since mineSurfaceDistanceMm only subtracts that same suit radius before clamping at 0.
         if (static_cast<double>(surface_mm) <= toMillimetersF64(k_mine_radius_mm)) contact = true;
     }

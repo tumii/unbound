@@ -220,7 +220,7 @@ TEST(JumpImpulseTest, OnASlopeForwardJumpGoesFurtherThanBackward) {
     EXPECT_GT(speedLen(forward), speedLen(backward));
 }
 
-// --- PLAN-night10-ski-jump-exploit: the directional top-up's own class table --
+// --- the directional top-up's own class table --
 // added = clamp(cap - dot(velocity, direction), 0, boost), with cap =
 // k_run_top_speed and boost = k_jump_directional_boost. Every case below
 // reads both from the suit, never a literal, so the assertions stay correct

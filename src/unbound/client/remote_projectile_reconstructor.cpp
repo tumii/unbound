@@ -36,11 +36,10 @@ void RemoteProjectileReconstructor::ingest(std::vector<NetGameEvent> const& even
                 // freshly fired round takes its own first stepProjectile call in its own spawn
                 // tick, before that tick's state is ever published -- see world_step.cpp's "Spawn
                 // any fired projectiles before stepping" comment). Without this, a reconstructed
-                // round's own age-0 state (zero steps taken) did not match a LOCAL round's own
+                // round's own age-0 state (zero steps taken) would not match a LOCAL round's own
                 // age-0 state (one step already taken), so a beam round's recovered muzzle
-                // (render/visuals.hpp's beamMuzzleFromFlight, whose \pre now names this convention)
-                // sat one tick of flight behind the true muzzle at every age >= 1 tick
-                // (PLAN-prenet-visual-fixes review round 1).
+                // (render/visuals.hpp's beamMuzzleFromFlight, whose \pre names this convention)
+                // would sit one tick of flight behind the true muzzle at every age >= 1 tick.
                 TickPoint const unstepped_at = tickFromNanos(toNanos(e.tick) - k_physics_tick_ns);
                 m_tracked.push_back(Tracked{ps, unstepped_at, false, std::nullopt});
                 break;

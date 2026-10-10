@@ -122,7 +122,7 @@ TEST(BuildCapsuleTest, NormalsUnitLengthAndOutward) {
     MeshData const mesh = buildCapsule(500.0f, 1200.0f, 5, 8);
     expectNormalsUnitAndWindingOutward(mesh);
 
-    // Outward per the plan's exact spec: dot(normal, vertex_pos - nearest
+    // Outward: dot(normal, vertex_pos - nearest
     // cap-center-or-axis-point) > 0.
     double const half_h = 1200.0f / 2.0;
     for (TerrainVertex const& v : mesh.vertices) {

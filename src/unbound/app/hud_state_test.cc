@@ -696,7 +696,7 @@ TEST(DefaultSpectatorLayoutTest, HasTwoTeamListsAndThePlaybackControls) {
     EXPECT_EQ(dials, 1);
 }
 
-// The plan's acceptance: nothing overlaps at 720p and 1080p, and everything is on screen.
+// Nothing overlaps at 720p and 1080p, and everything is on screen.
 TEST(DefaultSpectatorLayoutTest, NoTwoElementsOverlapAndAllAreOnScreenAt720pAnd1080p) {
     render::HudLayout const layout =
         render::parseHudLayout(spectatorHudLinesFromConfig(GameConfig{}));

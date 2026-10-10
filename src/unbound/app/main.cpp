@@ -331,7 +331,7 @@ std::vector<std::byte> readReplayFile(std::string const& path) {
     return bytes;
 }
 
-/// \brief Draws the replay label (PLAN-replay-recording's REC/SAVED, app/replay_label.hpp) on
+/// \brief Draws the replay label (REC/SAVED, app/replay_label.hpp) on
 ///   ImGui's foreground draw list, horizontally centred on the main viewport, one ImGui text line
 ///   (`GetTextLineHeightWithSpacing`) below the time-scale label's top edge, in `color`.
 /// \pre An ImGui frame is open.
@@ -344,11 +344,11 @@ void drawReplayLabel(std::string const& label, ImU32 color) {
     ImGui::GetForegroundDrawList()->AddText(position, color, label.c_str());
 }
 
-/// \brief Draws the saved-loadout pick notice (PLAN-numpad-loadouts-and-flag-unearth,
-///   app/loadout_notice.hpp) on ImGui's foreground draw list, horizontally centred on the main
-///   viewport, two ImGui text lines (`GetTextLineHeightWithSpacing`) below the time-scale label's
-///   top edge (the row under the replay label, so it overlaps neither), in the time-scale amber
-///   with its alpha channel scaled by `alpha`.
+/// \brief Draws the saved-loadout pick notice (app/loadout_notice.hpp) on ImGui's foreground draw
+///   list, horizontally centred on the main viewport, two ImGui text lines
+///   (`GetTextLineHeightWithSpacing`) below the time-scale label's top edge (the row under the
+///   replay label, so it overlaps neither), in the time-scale amber with its alpha channel scaled
+///   by `alpha`.
 /// \pre An ImGui frame is open; `alpha` in [0, 1].
 void drawLoadoutNotice(std::string const& text, float alpha) {
     ImGuiViewport const* const viewport = ImGui::GetMainViewport();
@@ -388,7 +388,7 @@ void drawCentredText(std::string const& text, float font_scale, float centre_x, 
     ImGui::GetForegroundDrawList()->AddText(ImGui::GetFont(), size, position, color, text.c_str());
 }
 
-/// \brief Draws the kill-cam label (PLAN-kill-cam, app/killcam.hpp's killCamLabel), horizontally
+/// \brief Draws the kill-cam label (app/killcam.hpp's killCamLabel), horizontally
 ///   centred on the main viewport, `k_killcam_label_top_fraction` of its height from the top.
 /// \pre An ImGui frame is open.
 void drawKillCamLabel(std::string const& label) {
@@ -747,8 +747,7 @@ int main(int argc, char** argv) {
     NetConfig const net =
         apply_portable(parseNetConfig(argc, argv, static_cast<std::uint16_t>(config.net_port)));
     // A bad --connect value is caught here, before any window opens or a thread is spawned --
-    // connectTo() would otherwise throw on the net thread, which main.cpp never catches (PLAN-
-    // win1-net-connect-diagnostics).
+    // connectTo() would otherwise throw on the net thread, which main.cpp never catches.
     if (net.mode == NetMode::k_client && !unbound::UdpChannel::isIpv4Literal(net.host_address)) {
         std::printf("--connect '%s' is not an IPv4 address (e.g. 10.0.0.5)\n",
                     net.host_address.c_str());
@@ -819,7 +818,7 @@ int main(int argc, char** argv) {
     std::vector<unbound::MapObjective> flag_stands = flagStandObjectives(map);
     double map_max_terrain_mm = unbound::app::maxTerrainHeightMm(map);
 
-    // The served session's clamp: "y0" reproduces the old shared y=0 slice,
+    // The served session's clamp: "y0" gives a shared y=0 slice,
     // anything else (default "none") runs the session unclamped so each client's
     // view drives its heading. Announced to joiners; owned by the serving side.
     unbound::MovementConstraint server_constraint =
@@ -1020,7 +1019,7 @@ int main(int argc, char** argv) {
     // a replay plays, read by the replay thread, or while a live spectator watches with a rewind
     // buffer, read by the host or client thread.
     unbound::SnapshotBuffer<unbound::PlaybackCommand> playback_command_buffer;
-    // SPAWN NOW channel (session.hpp's SpawnReleaseRequest, PLAN-kill-cam): releases the local
+    // SPAWN NOW channel (session.hpp's SpawnReleaseRequest): releases the local
     // body's hold-until-release through whichever session thread owns it.
     unbound::SnapshotBuffer<unbound::SpawnReleaseRequest> spawn_release_buffer;
     // Kill-cam input channel (session.hpp's KillCamRequest): the camera/look/HUD interactions and
@@ -1077,8 +1076,7 @@ int main(int argc, char** argv) {
         config.effect_color_b, unbound::parsePlayerUid(config.player_uid)};
     // The tutorial's phase machine and its cross-thread channel: constructed
     // only when tutorial_active (local play only), owned here so it outlives both the physics
-    // thread and the render loop below. PLAN-session-view removed the second channel
-    // (`view_out`, see TutorialChannels' own doc) -- the director's view now reaches main.cpp
+    // thread and the render loop below. The director's view reaches main.cpp
     // only through the published SessionView's `tutorial` field.
     std::optional<unbound::app::TutorialDirector> tutorial_director;
     unbound::SnapshotBuffer<unbound::app::TutorialAppState> tutorial_app_buffer;
@@ -1163,11 +1161,10 @@ int main(int argc, char** argv) {
             break;
     }
 
-    // This frame's published SessionView -- read ONCE per frame (at the top of the main loop
-    // below) and referenced by everything that used to read one of the seventeen replaced
-    // buffers, including the lambdas below (defined before the loop, capturing this by
-    // reference) so a click/keypress handled off the event queue sees the same snapshot the
-    // frame's own draw calls do.
+    // This frame's published SessionView -- read ONCE per frame (at the top of the main loop below)
+    // and referenced by everything that reads the session state, including the lambdas below
+    // (defined before the loop, capturing this by reference) so a click/keypress handled off the
+    // event queue sees the same snapshot the frame's own draw calls do.
     std::shared_ptr<unbound::SessionView const> view = session_view_buffer.readShared();
 
     int frame_count = 0;
@@ -1311,7 +1308,7 @@ int main(int argc, char** argv) {
     // and cleared by the first genuinely-alive snapshot, so the
     // stale window is skipped without ever masking a real death.
     bool awaiting_respawn = false;
-    // PLAN-kill-cam. Whether this join has had a body since the funnel last (re)started (the join,
+    // Whether this join has had a body since the funnel last (re)started (the join,
     // a map change, a /mode reset): only then does a respawn hold until SPAWN NOW -- the first
     // spawn of a join never does.
     bool had_real_spawn = false;
@@ -1334,7 +1331,7 @@ int main(int argc, char** argv) {
     std::optional<std::int64_t> shown_killcam_death_ns;
     std::optional<unbound::ui::SpectatorCamera> camera_before_killcam;
     // The wall time the first after-death view of this death (a kill-cam or
-    // the death zoom-out, PLAN-spawn-loop-and-death-camera) appeared on screen; no input but K and
+    // the death zoom-out) appeared on screen; no input but K and
     // M leaves one before app::killCamSkipDelay of the session's respawn delay has passed. A
     // crater's hand-over from its replay to the zoom keeps it.
     std::optional<std::int64_t> killcam_shown_at_ns;
@@ -1589,7 +1586,7 @@ int main(int argc, char** argv) {
         if (app_mode == unbound::AppMode::k_playing && !awaiting_respawn) {
             // Re-clamp to the vertical plane through the ego's current
             // position along its current heading. A dead/respawning ego keeps
-            // the old slice instead (mid-respawn, active_slice already IS the
+            // the current slice instead (mid-respawn, active_slice already IS the
             // freshly picked one) -- last_ego_pos_mm would be the stale
             // pre-death position.
             active_slice = unbound::Slice{
@@ -1658,12 +1655,12 @@ int main(int argc, char** argv) {
                view->local.state.vitals.spawn_hold_remaining_ns > 0 * unbound::ns;
     };
     // Set by a loadout pick while the body waits for SPAWN NOW: the frame re-spawns it held with
-    // the new loadout (PLAN-kill-cam: a new loadout on the spawn screen restarts the hold).
+    // the new loadout (a new loadout on the spawn screen restarts the hold).
     bool loadout_repick_pending = false;
-    // Developer playtest 2026-09-30: a key or click in play (or one that skipped the kill-cam)
+    // A key or click in play (or one that skipped the kill-cam)
     // asked for the held body's release before it was ready; it is released the moment it is.
     // Cleared once the body is no longer held or the shell leaves play (the spawn screen keeps
-    // PLAN-kill-cam's own rule).
+    // the kill-cam's own rule).
     bool spawn_release_latched = false;
     // Returns false (and changes nothing) when the team's suit rules refuse the loadout.
     auto const choose_loadout = [&](std::optional<int> index,
@@ -1814,7 +1811,7 @@ int main(int argc, char** argv) {
 
     // Opens the spawn screen (no body kept by an edit, no live pick) -- after a
     // death without a held re-spawn (land_after_death), for a bodiless funnel step, or by M while
-    // dead. PLAN-spawn-loop-and-death-camera: the death zoom-out (and a crater's waiting one)
+    // dead. The death zoom-out (and a crater's waiting one)
     // ends, and a running nag is over.
     auto const open_spawn_screen = [&] {
         killcam_grace_until_ns.reset();
@@ -1883,7 +1880,7 @@ int main(int argc, char** argv) {
         map_edit_mode = false;
         app_mode = unbound::AppMode::k_playing;
     };
-    // Developer playtest 2026-09-30: leaves the kill-cam `death_ns` for play on the held body
+    // Leaves the kill-cam `death_ns` for play on the held body
     // (not the spawn screen) -- a key that skipped it also asked for the release, which waits for
     // the body to be ready (spawn_release_latched).
     auto const leave_killcam_for_held_play = [&](std::int64_t death_ns) {
@@ -1932,7 +1929,7 @@ int main(int argc, char** argv) {
         }
     };
     // Opens the settings menu, seeded from disk (bind_open_menu's opening half; also the funnel
-    // panel's Settings button, PLAN-spawn-loop-and-death-camera).
+    // panel's Settings button).
     auto const open_settings_menu = [&] {
         config_menu.open = true;
         unbound::app::openConfigMenu(&config_menu, config_dir);
@@ -2146,7 +2143,7 @@ int main(int argc, char** argv) {
             client_session_unclamped = announced.unclamped;
             client_respawn_delay_s = announced.respawn_delay_s;
             client_reservation_distance_m = announced.spawn_reservation_distance_m;
-            // Local play and a listen-host publish this too (PLAN-chat-commands' /map), not just
+            // Local play and a listen-host publish this too (a /map), not just
             // a joining client -- the reload/picker-drop below is generic across all three roles.
             bool map_changed = false;
             if (!replay_mode && !announced.map_name.empty() &&
@@ -2236,10 +2233,9 @@ int main(int argc, char** argv) {
         unbound::ui::TutorialView const tutorial_view =
             view->tutorial.value_or(unbound::ui::TutorialView{});
 
-        // The tutorial's shell-side one-shot latches (PLAN-session-view, PLAN-tutorial-course-
-        // zones): the name dialog's confirm and the popup's dismiss from the previous frame's
-        // draw (consumed once here), the key walkthrough's open/finish latch, and the completion
-        // write.
+        // The tutorial's shell-side one-shot latches: the name dialog's confirm and the popup's
+        // dismiss from the previous frame's draw (consumed once here), the key walkthrough's
+        // open/finish latch, and the completion write.
         {
             std::int64_t const now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
                                             std::chrono::steady_clock::now() - start_time)
@@ -2311,7 +2307,7 @@ int main(int argc, char** argv) {
         // keys count as camera keys only while the spectator camera flies free), and where the
         // SPAWN NOW button sits on this frame's display.
         unbound::app::KillCamBindings killcam_bindings;
-        // The same sets for requestsSpawnRelease in play (developer playtest 2026-09-30, D13): the
+        // The same sets for requestsSpawnRelease in play: the
         // spectator (bind_spec_*) and free-fly keys are kill-cam/spectator controls only while a
         // kill-cam runs or the player spectates, so in play they request the release like any key;
         // only the view keys stay out.
@@ -2598,7 +2594,7 @@ int main(int argc, char** argv) {
             // SPAWN NOW outside a kill-cam: on the spawn screen and in play while
             // the body waits for it. On the spawn screen Enter (no Alt) releases once ready and is
             // swallowed before (so it never re-confirms the remembered spot under a held body); a
-            // click on the ready button releases. Developer playtest 2026-09-30: in play every key
+            // click on the ready button releases. In play every key
             // or click that is not a kill-cam control, a screen key or M
             // (app::requestsSpawnRelease; K included) asks for the release, and one before the
             // body is ready is latched; those keys still act as they would.
@@ -2738,7 +2734,7 @@ int main(int argc, char** argv) {
             }
             // While a replay plays, the four time-scale keys drive its speed
             // and the four replay keys jump (5 s, 30 s with either Shift held; start; end). One
-            // command per press for the replay thread. PLAN-live-spooling: the same keys drive a
+            // command per press for the replay thread. The same keys drive a
             // watching live spectator's rewind buffer (the host or client thread publishes an
             // active live PlaybackView exactly then); there End means "go live".
             bool const live_playback =
@@ -2805,7 +2801,7 @@ int main(int argc, char** argv) {
                 (event.window.data1 != window_width || event.window.data2 != window_height)) {
                 pending_window_mode_apply = true;
             }
-            // bind_respawn (default K), PLAN-spawn-loop-and-death-camera S1. The tutorial's K is
+            // bind_respawn (default K). The tutorial's K is
             // suicide-only: the director owns respawning at the active phase's section start.
             if (!unbound::app::keyPickerOpen(key_picker) && tutorial_active && !config_menu.open &&
                 event.type == SDL_EVENT_KEY_DOWN &&
@@ -3001,7 +2997,7 @@ int main(int argc, char** argv) {
             // funnelInputLive): the ordinary map screen, OR a watcher's own
             // screen -- its prompt promises these keys even though app_mode
             // still reads k_playing there for the spectator cameras' unrelated
-            // sake. That collision is exactly what used to leave a watcher
+            // sake. That collision would leave a watcher
             // with no working way back into the funnel. Excluded while the
             // loadout screen is open: there, 1-9 select a ROW (below) instead
             // -- the screen's own Select does the exact same choose_loadout
@@ -3037,7 +3033,7 @@ int main(int argc, char** argv) {
                 }
                 if (event.key.scancode == SDL_SCANCODE_F8) request_spectate();
             }
-            // bind_loadout_1..9 (PLAN-numpad-loadouts-and-flag-unearth, default Keypad 1..9): pick
+            // bind_loadout_1..9 (default Keypad 1..9): pick
             // saved loadout i for the next spawn, alive or on the map screen; no funnelInputLive
             // gate. Inert while spectating, in a replay (or watching one live) and in the
             // kill-cam: there the spectator camera keys and the playback keys own the keypad, so
@@ -3098,7 +3094,7 @@ int main(int argc, char** argv) {
                 // "unbound": there the 3D backend has no dolly (a fixed eye-height view), so an
                 // unbound notch steps the FOV instead (render/fov.hpp) and never reaches the
                 // renderer -- see onMouseWheel's own \detail. wheel_y == 0 (wheel_bit == 0) always
-                // reaches the renderer exactly as before this plan.
+                // reaches the renderer unchanged.
                 bool const camera_takes_wheel =
                     renderer->supportsMouselook() && (spectating || fly_active);
                 if (camera_takes_wheel) {
@@ -3140,8 +3136,8 @@ int main(int argc, char** argv) {
                 }
                 if (event.button.button == SDL_BUTTON_RIGHT &&
                     app_mode == unbound::AppMode::k_birds_eye_select_spawn) {
-                    // Right button now pans the map view (no longer cancels the screen -- Escape
-                    // does that, see the handler above).
+                    // Right button pans the map view (Escape cancels the screen, see the handler
+                    // above).
                     map_pan_active = true;
                 } else if (event.button.button == SDL_BUTTON_LEFT &&
                            app_mode == unbound::AppMode::k_birds_eye_select_spawn &&
@@ -3177,8 +3173,8 @@ int main(int argc, char** argv) {
             }
             // Mouse-up confirms the drag: below the threshold (or a release the backend cannot
             // resolve to a world point) faces the map centre, past it faces anchor->release
-            // (ui/spawn_marker.hpp's spawnDirectionFromDrag) -- one gesture, per the plan's
-            // click-or-drag-to-face design.
+            // (ui/spawn_marker.hpp's spawnDirectionFromDrag) -- one click-or-drag-to-face
+            // gesture.
             if (!unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
                 !loadout_screen.open && event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
                 event.button.button == SDL_BUTTON_LEFT && have_live_pick) {
@@ -3270,8 +3266,8 @@ int main(int argc, char** argv) {
         }
 
         // The free fly (F5, and a free-flying spectator): ui::FreeFly advances the pose from the
-        // held keys, the captured mouse and the wheel, frame time clamped like the old in-renderer
-        // integration. Keys and look only while no modal owns input.
+        // held keys, the captured mouse and the wheel, frame time clamped.
+        // Keys and look only while no modal owns input.
         {
             double const fly_dt_s =
                 last_fly_ns >= 0
@@ -3564,7 +3560,7 @@ int main(int argc, char** argv) {
         // A kill-cam is watched with the spectator cameras too (camera keys, look
         // button, HUD, the followed agent's panels), whatever the live body does meanwhile. The
         // camera as it was is kept here before the edge below resets it, and restored when the
-        // kill-cam goes. PLAN-spawn-loop-and-death-camera: the death zoom-out draws the world as
+        // kill-cam goes. The death zoom-out draws the world as
         // for a spectator too (its camera is the zoom's override).
         bool const killcam_entering = killcam_on && !shown_killcam_death_ns.has_value();
         bool const killcam_leaving = !killcam_on && shown_killcam_death_ns.has_value();
@@ -3711,7 +3707,7 @@ int main(int argc, char** argv) {
         // The death edge (a body last frame, none now) always publishes the held
         // re-spawn at the remembered spot and loadout after a real spawn -- whether or not a
         // kill-cam is already running (on a listen host it starts in the very tick the body
-        // disappears), and for K's suicide too (PLAN-spawn-loop-and-death-camera S1). Only the
+        // disappears), and for K's suicide too. Only the
         // screen depends on the kill-cam: kept in play under one, or for the grace where one can
         // still follow (a kill-cam lead of 0 runs none), else where land_after_death lands.
         bool const death_edge = ego_had_body_last_frame && !local_view.has_body &&
@@ -3756,7 +3752,7 @@ int main(int argc, char** argv) {
             }
         }
         // A release latched in play fires the moment the held body is ready; it lapses once no
-        // re-spawn waits any more or the shell left play (developer playtest 2026-09-30).
+        // re-spawn waits or the shell left play.
         if (spawn_release_latched) {
             if (!(held_for_release() || automatic_respawn_in_flight) ||
                 app_mode != unbound::AppMode::k_playing || killcam_on) {
@@ -3796,7 +3792,6 @@ int main(int argc, char** argv) {
             // still owing a step -- both belong in the map overview. A confirmed spawn is never
             // bodiless for long: awaiting_respawn is what covers the brief window between
             // publishing the RespawnRequest and the first snapshot showing the (held) body.
-            // (PLAN-kill-cam: a death's held re-spawn is the death edge's, above.)
             // The invariant that keeps a player who owes a team,
             // a loadout or a spot on the spawn screen, once no after-death view is on screen.
             open_spawn_screen();
@@ -4167,8 +4162,8 @@ int main(int argc, char** argv) {
         }
 
         // The tutorial checklist panel: submitted here with the shell's
-        // other ImGui windows, so both backends draw it. No key caps any more -- the `keymap`
-        // HUD element is the pressed-keys overlay now.
+        // other ImGui windows, so both backends draw it. The pressed-keys overlay is the `keymap`
+        // HUD element.
         if (tutorial_active) {
             unbound::render::drawTutorialPanel(tutorial_view, tutorial_key_names, window_width,
                                                window_height);
@@ -4219,7 +4214,7 @@ int main(int argc, char** argv) {
         }
 
         // Spawn-hold countdown: the authoritative hold read straight off the snapshot (no local
-        // timer any more) while the (possibly held) body exists, or "Spawning..." for the brief
+        // timer) while the (possibly held) body exists, or "Spawning..." for the brief
         // window between publishing a confirmed RespawnRequest and the first snapshot showing it
         // (never for the automatic held re-spawn a death or K published, which the server may
         // refuse -- automatic_respawn_in_flight). Centered near the bottom, where the confirm
@@ -4401,7 +4396,7 @@ int main(int argc, char** argv) {
         // Always-on match HUD + this frame's round banner + the `score`/`announce` HUD elements'
         // own data: every number here is the server's own (session.cpp's
         // MatchViewState), the shell only resolves team colours, roster names and the fade/
-        // ageing. Built here (ahead of HudStateInput, unlike before this plan) so `HudState::match`
+        // ageing. Built here (ahead of HudStateInput) so `HudState::match`
         // can point at it; `scene.match` below is filled from the very same value, never
         // recomputed.
         unbound::MatchHudView match_view;
@@ -4448,7 +4443,7 @@ int main(int argc, char** argv) {
                 break;
             }
             if (match.queue.size() > match.team_count) {
-                // name_for is the one hoisted above (PLAN-ctf-hud/PLAN-session-view), shared with
+                // name_for is the one hoisted above, shared with
                 // the scoreboard, the flag carrier name and the flag announcement feed -- so an
                 // unknown id reads "agent <id>" here too, not a second "player <id>" spelling.
                 hud_match_view.up_next_name = name_for(match.queue[match.team_count]);
@@ -4459,7 +4454,7 @@ int main(int argc, char** argv) {
                 std::chrono::duration_cast<std::chrono::nanoseconds>(frame_start.time_since_epoch())
                     .count();
             unbound::MatchBannerViewer const viewer{match.local_agent_id, match.local_team};
-            // The centre banner still lives here (out of PLAN-session-view's scope): the round-
+            // The centre banner lives here: the round-
             // taxonomy kinds (0-4) and k_overtime it draws from are exactly the ones
             // ui::announcementsFrom/ui::eventLogFrom skip.
             for (unbound::MatchEventTag const& tag : match.events) {
@@ -4480,9 +4475,9 @@ int main(int argc, char** argv) {
                     unbound::RenderColor{banner.color.r, banner.color.g, banner.color.b, 1.0f};
                 hud_match_view.banner_alpha = static_cast<float>(std::clamp(fade, 0.0, 1.0));
             }
-            // PLAN-ctf-hud/PLAN-scoreboard-event-log: the `announce` (flag events only) and
+            // The `announce` (flag events only) and
             // `eventlog` (everything but the round taxonomy) feeds, newest first, already aged
-            // (PLAN-session-view moved the composition to ui/session_derivations.hpp).
+            // (composed in ui/session_derivations.hpp).
             unbound::render::SpeedUnit const event_speed_unit =
                 unbound::render::speedUnitFromToken(config.speed_unit)
                     .value_or(unbound::render::SpeedUnit::k_kmh);
@@ -4773,7 +4768,7 @@ int main(int argc, char** argv) {
         }
 
         // The own path tube (C) and the marker laser (V) with the
-        // lasered agent's path, from the published world through the cache; PLAN-arm-aim-aids:
+        // lasered agent's path, from the published world through the cache;
         // the grapple aim help while the grapple charges, and every marker turret's beam (plus
         // the marked enemy's path for the turret's team), with or without a body.
         if (app_mode == unbound::AppMode::k_playing) {
@@ -4843,7 +4838,7 @@ int main(int argc, char** argv) {
         }
 
         // Always-on match HUD + this frame's round banner: computed above (ahead of
-        // HudStateInput, PLAN-ctf-hud) so HudState::match can point at the very same value;
+        // HudStateInput) so HudState::match can point at the very same value;
         // FrameScene::match is simply that value copied through.
         scene.match = match_view;
 
@@ -4879,7 +4874,7 @@ int main(int argc, char** argv) {
         }
         // The KILLCAM label while one runs (the viewer's name: the killer, or the
         // player's own for a crater), and the SPAWN NOW button (or its countdown) while the body
-        // waits for it -- on the spawn screen only since PLAN-spawn-loop-and-death-camera (the K/M
+        // waits for it -- on the spawn screen only (the K/M
         // death prompt replaces it everywhere else) -- in the local team's hue.
         if (!config_menu.open && !loadout_screen.open) {
             if (killcam_on) {

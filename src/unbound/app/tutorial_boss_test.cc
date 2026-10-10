@@ -161,9 +161,9 @@ void driveToGroundedVolley(PlayerState* boss, BossScript* script, TickPoint now)
     boss->body.grounded = true;
 }
 
-// -- Volley stage, target behind (root-cause regression + finding 6's new behaviour) ------------
+// -- Volley stage, target behind ----------------------------------------------------------------
 
-// Root-cause regression for "the boss only shoots forwards, even if the player is behind him":
+// The boss shoots toward a target behind him, not only forwards:
 // bossInput must write the aim into `input.controls.aim_target` -- the field
 // spawnFiredProjectile/spawnThrownProjectile launch a shot's direction from -- not only use it to
 // derive `view_yaw`; otherwise every shot flies toward the struct default (the world origin)

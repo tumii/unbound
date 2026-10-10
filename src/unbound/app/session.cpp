@@ -2715,12 +2715,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // spectator too, not just a spawned body) and only
                         // resets on Hello or a map change -- never on
                         // respawn/SpawnRequest. Resetting our delivered seq on
-                        // every such Welcome would desync it from the host's
-                        // still-advancing counter and silently kill the event
-                        // stream for the rest of the session; the reset above covers exactly the reconnect
-                        // and map-change cases.
-                        // The reconstructor and the explosion feed hold no seq
-                        // state -- just cached remote entities -- so it's safe
+                        // every such Welcome would desync it from the host's still-advancing
+                        // counter and silently kill the event stream for the rest of the session;
+                        // the reset above covers exactly the reconnect and map-change cases. The
+                        // reconstructor and the explosion feed hold no seq state -- just cached
+                        // remote entities -- so it's safe
                         // (and, for the reconstructor, necessary to start
                         // filtering OUR shots under the new id) to also
                         // rebuild them the one time we learn our first real

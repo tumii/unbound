@@ -135,7 +135,7 @@ TEST(ImpactHitpointsTest, SameSpeedChangeGivesHitpointsInMassRatio) {
     }
 }
 
-// --- PLAN-landing-and-dash-balance: landingKeptEnergyFraction, landingHitpoints ---
+// --- landingKeptEnergyFraction, landingHitpoints ---
 
 TEST(LandingKeptEnergyFractionTest, GrazingKeepsAllAndHeadOnKeepsNothing) {
     EXPECT_DOUBLE_EQ(landingKeptEnergyFraction(0.0), 1.0);

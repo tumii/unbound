@@ -45,7 +45,7 @@ inline constexpr NanosecondI64 k_killcam_skip_respawn_margin_ns = 1'000'000'000 
 
 /// \brief How much of the time before the death a kill-cam replays:
 ///   `clamp(respawn_delay - k_killcam_lead_respawn_margin_ns, 0, k_killcam_lead_cap_ns)`
-///   (backlog "max(0, min(2s, time-to-spawn minus 1s))").
+///   (max(0, min(2s, time-to-spawn minus 1s))).
 /// \detail Classes: `respawn_delay >= cap + margin` (3 s) -> the cap; between the margin and
 ///   cap + margin -> `respawn_delay - margin` (1.5 s -> 0.5 s); `respawn_delay <= margin` (1 s)
 ///   -> 0, and a lead of 0 runs no replay. Pure.

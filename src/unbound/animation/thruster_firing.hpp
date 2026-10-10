@@ -25,7 +25,7 @@
 // The rest-pose check that a thruster orb's flame stays out of the suit, the per-orb table of clear
 // exhaust directions built from it, and the firing rule (`thrusterFiring`: which orbs fire along
 // the wanted exhaust, the dark ones following it, a split fallback) over the thruster table in
-// //unbound/modelling:suit (`suitThrusters`, PLAN-thruster-orbs). Pure; never read by the
+// //unbound/modelling:suit (`suitThrusters`). Pure; never read by the
 // simulation.
 namespace unbound {
 
@@ -152,7 +152,7 @@ struct FieldViolation {
 ///   deterministic.
 [[nodiscard]] ThrusterClearance buildThrusterClearance(suit::SuitType suit, MilliMeterF64 length);
 
-/// \brief As `buildThrusterClearance(suit, length)` for arbitrary orbs (PLAN-compact-pods: a
+/// \brief As `buildThrusterClearance(suit, length)` for arbitrary orbs (a
 ///   candidate layout on a candidate body): `pods = pods.size()`; bit `c` of `clear[i]` set iff
 ///   `!flameObstaclePart(parts, pods[i].center, pods[i].radius,
 ///   thrusterClearanceCellRepresentative(c), length)` (centres in mm, the frame of `parts`);
@@ -165,7 +165,7 @@ struct FieldViolation {
                                                        MilliMeterF64 length);
 
 /// \brief The fewest orbs that must fire along the exact wanted exhaust before the fallback
-///   split is skipped (developer: "none or single thrusters firing" is no solution).
+///   split is skipped (none or a single thruster firing is no solution).
 inline constexpr std::size_t k_thruster_min_firing = 2;
 
 /// \brief A heading-frame component of the wanted exhaust takes part in the fallback split when
@@ -216,7 +216,7 @@ struct ThrusterFire {
                                      std::span<ThrusterPodInput const> pods, std::size_t index,
                                      Vec3<double> const& v, MilliMeterF64 length);
 
-/// \brief Every orb's axis and firing for the wanted world exhaust `exhaust` (developer D3 to D5).
+/// \brief Every orb's axis and firing for the wanted world exhaust `exhaust`.
 /// \pre `suit` valid; `clearance` is `buildThrusterClearance(suit, length)`; `pods.size() ==
 ///   suitThrusters(suit).size()`; each pod's axes orthonormal; `heading_forward` unit with zero z;
 ///   `exhaust` unit; `length >= 0`. Entries at or past `pods.size()` are value-initialised.
@@ -236,13 +236,13 @@ struct ThrusterFire {
 ///   member: three components below `k_thruster_split_min_share` cannot square-sum to 1). With
 ///   exactly one orb allowing `exhaust`, that orb fires. Nothing here guarantees a firing orb;
 ///   whether every exhaust finds one on a suit is the layout's property (measured, asserted by
-///   PLAN-thruster-layout). Pure, deterministic.
+///   the thruster layout check). Pure, deterministic.
 [[nodiscard]] std::array<ThrusterFire, k_max_thrusters> thrusterFiring(
     suit::SuitType suit, ThrusterClearance const& clearance, std::span<ThrusterPodInput const> pods,
     Vec3<double> const& heading_forward, Vec3<double> const& exhaust, bool lit,
     MilliMeterF64 length);
 
-/// \brief Every strict-field failure of `pods` over `parts` at rest (developer D2): for every pod
+/// \brief Every strict-field failure of `pods` over `parts` at rest: for every pod
 ///   `i` and every jet direction `k` whose bit is clear in `thrusterForbiddenMask(role_i)`, with
 ///   `d = thrusterJetDirection(k, side_i)`: `{i, k, k_body_part, j}` for `j =
 ///   flameObstaclePart(parts, c_i, r_i, d, length)` when it has a value, and `{i, k, k_orb, j}`

@@ -34,7 +34,7 @@ inline constexpr MilliMeterF64 k_arm_chain_target_tolerance_mm = 0.5 * mm;
 inline constexpr std::size_t k_chain_max_segments = 5;
 
 /// \brief `solveChain`'s pass cap (one pass is a backward and a forward FABRIK sweep). Sized by a
-///   throwaway probe (2026-09-28, 800 000 random chains of 1..5 segments with random hints): 64
+///   throwaway probe (800 000 random chains of 1..5 segments with random hints): 64
 ///   passes left the effector up to 54 mm off targets inside the documented class, 1024 passes
 ///   with the two-bone finish left none; a converged solve stops after a few passes.
 inline constexpr int k_chain_max_iterations = 1024;

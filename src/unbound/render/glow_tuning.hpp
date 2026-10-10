@@ -14,7 +14,7 @@ enum class GlowLevel : std::uint8_t { k_none, k_faint, k_bright, k_flash };
 /// of the key light is at most 1, every colour is in [0, 1]), so only emissive draws bloom.
 inline constexpr float k_bloom_threshold = 1.0f;
 /// Emissive peak of `GlowLevel::k_faint`: a quarter unit over the threshold, a small halo
-/// ("slightly glowing", armors CSV style row).
+/// ("slightly glowing").
 inline constexpr float k_glow_peak_faint = 1.25f;
 /// Emissive peak of `GlowLevel::k_bright`: one full unit over the threshold ("brightly when
 /// active").
@@ -29,9 +29,9 @@ inline constexpr int k_bloom_min_mip_side_px = 8;
 /// The most bloom levels: the last one at 1/64 of the window gives a halo tail of roughly 1/10 of
 /// the screen height, the same at 720p and 1080p.
 inline constexpr int k_bloom_max_mips = 6;
-/// Default of the graphics key `glow_percent` (developer decision 2026-09-29).
+/// Default of the graphics key `glow_percent`.
 inline constexpr int k_glow_percent_default = 100;
-/// Maximum of the graphics key `glow_percent` (developer decision 2026-09-29).
+/// Maximum of the graphics key `glow_percent`.
 inline constexpr int k_glow_percent_max = 200;
 
 /// The emissive peak of a thruster orb's dish while the orb is dark ("slightly glowing when
@@ -58,7 +58,7 @@ inline constexpr GlowLevel k_glow_disc_tracer = GlowLevel::k_faint;
 /// A hitscan beam trail.
 inline constexpr GlowLevel k_glow_beam_trail = GlowLevel::k_bright;
 /// A laser beam (wrist laser or marker turret). Flash, not bright: the beam is 2 px wide, so it
-/// needs the strongest peak to leave a visible halo (developer 2026-09-30: 'glow brightly').
+/// needs the strongest peak to leave a visible halo.
 inline constexpr GlowLevel k_glow_marker_beam = GlowLevel::k_flash;
 /// An explosion sphere. Bright, not flash: the sphere engulfs the agent it hits, and a flash
 /// level bleaches that agent's silhouette and colour.
@@ -82,7 +82,7 @@ inline constexpr GlowLevel k_glow_suit_seam = GlowLevel::k_faint;
 /// The suit's optics (the eye orbs). Faint: a small halo in the player's colour around each orb.
 /// The orb's core keeps that colour because it is drawn in a dark shade of it (`eyeOrbColor`,
 /// entity_visual_tuning.hpp), not because of this level: drawn in the full colour, the lit colour
-/// plus any glow clipped every channel to white (fix rounds 2 and 3).
+/// plus any glow clipped every channel to white.
 inline constexpr GlowLevel k_glow_suit_optics = GlowLevel::k_faint;
 
 }  // namespace unbound::render

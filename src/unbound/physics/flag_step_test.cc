@@ -1981,7 +1981,7 @@ TEST(LaunchFlagTest, AMarkerArmGrabsAFlagAndGetsTheMarkerBackAfterTheThrow) {
     EXPECT_EQ(next.agents[0].arm.weapon, weapon::WeaponType::k_marker);
 }
 
-// --- PLAN-flag-as-projectile: launchFlagProjectile ---
+// --- launchFlagProjectile ---
 
 // The k_flag body radius rounded to mm, the offset between a flying flag's pole base and its
 // projectile's centre.
@@ -2084,7 +2084,7 @@ TEST(LaunchFlagProjectileTest, EachLaunchOfTheSameFlagGetsANewProjectileId) {
     EXPECT_EQ(world.projectiles.back().id, flagProjectileId(0, world.flags[0].launches));
 }
 
-// --- PLAN-flag-as-projectile: advanceFlags over the flag projectile ---
+// --- advanceFlags over the flag projectile ---
 
 TEST(AdvanceFlagsTest, FlyingFlagMirrorsItsFreeProjectile) {
     GameMap const map = flatFloor();
@@ -2214,7 +2214,7 @@ TEST(AdvanceFlagsTest, DeadHoldersFlagFliesFromTheHoldersPoleBaseWithZeroVelocit
     EXPECT_EQ(p->owner, 4u);
 }
 
-// --- PLAN-flag-as-projectile: unearthPlantedFlags ---
+// --- unearthPlantedFlags ---
 
 // The push unearthPlantedFlags' header documents for one blast on a planted flag at `pole_base`:
 // its magnitude measured at the nearest point of the flag hit volume, from
@@ -2411,7 +2411,7 @@ TEST(UnearthPlantedFlagsTest, OnlyPlantedFlagsAreUnearthed) {
     EXPECT_TRUE(world.projectiles.empty());
 }
 
-// --- PLAN-numpad-loadouts-and-flag-unearth: the documented disc band ---
+// --- the documented disc band ---
 
 // One disc of `w` at `offset` from the pole base of a planted flag, preceded by a chaingun event
 // (no Explosion row, never contributes) at the same point with another owner: the documented
@@ -3005,7 +3005,7 @@ TEST(StepWorldFlagIntegrationTest, AFlagThrownAtAWallStaysOutOfItPlantsAndCanBeG
     EXPECT_EQ(world.flags[1].holder, 1u);
 }
 
-// --- PLAN-utility-arm-rig: the grab fields (grabbed_at, grabbed_from) ---
+// --- the grab fields (grabbed_at, grabbed_from) ---
 
 void expectSamePoint(Vec3Point<ExactLength> const& a, Vec3Point<ExactLength> const& b) {
     EXPECT_EQ(toMillimeters(a.x), toMillimeters(b.x));

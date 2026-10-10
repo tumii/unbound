@@ -3104,7 +3104,7 @@ TEST(MapCompileCourseZone, SerializeEmitsKindAndSpansOnlyWhenSetAndParsesBackUnc
     EXPECT_FALSE(p.spawn_zones[1].z_span.has_value());
 }
 
-// Criterion 2: manifest -> bake -> .fpsmap -> export -> compile keeps kind and spans unchanged.
+// Manifest -> bake -> .fpsmap -> export -> compile keeps kind and spans unchanged.
 TEST(MapCompileCourseZone, CourseZonesAndSpansSurviveBakeFpsmapExportAndRecompile) {
     ManifestSpec spec = flatSlabSpec();
     MapZone course = makeMapZone("gap", 0, 0.0, 2000.0, 1000.0);

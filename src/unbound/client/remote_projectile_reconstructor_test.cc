@@ -346,7 +346,7 @@ TEST(RemoteProjectileReconstructor, ResetClearsAll) {
 // side of the linger boundary (a separate test nails the exact boundary via a physics oracle) so
 // none of these depend on precisely which tick stepProjectile/isProjectileExpired call the end. ---
 
-// Acceptance criterion: a k_fire ingested well after the round's own lifetime has already elapsed
+// A k_fire ingested well after the round's own lifetime has already elapsed
 // still surfaces it once, frozen and moved from its fire position, then removes it once the linger
 // has clearly elapsed.
 TEST(RemoteProjectileReconstructor, RailSlugLateFireIsPresentOnceThenGoneAfterTheLinger) {
@@ -375,7 +375,7 @@ TEST(RemoteProjectileReconstructor, RailSlugLateFireIsPresentOnceThenGoneAfterTh
     EXPECT_EQ(reconstructor.projectiles().size(), 0u);
 }
 
-// Acceptance criterion: a k_despawn delivered in the SAME ingest() batch as its own k_fire (an
+// A k_despawn delivered in the SAME ingest() batch as its own k_fire (an
 // agent-hit despawn the reconstructor never itself collides for) must not erase the round early --
 // it still lingers past its own natural end.
 TEST(RemoteProjectileReconstructor, RailSlugFireAndDespawnInTheSameBatchStillLingers) {
@@ -542,7 +542,7 @@ TEST(RemoteProjectileReconstructor, RailSlugRemovedExactlyAtTheLingerBoundary) {
         << "now_tick - finished_at == k_remote_beam_linger must remove it";
 }
 
-// PLAN-prenet-visual-fixes review round 1: ingest's own SPAWN-TICK CONVENTION doc names
+// ingest's own SPAWN-TICK CONVENTION doc names
 // render/visuals.hpp's beamMuzzleFromFlight as the reason it seeds a freshly ingested round one
 // tick before its own fire tick, and beamMuzzleFromFlight's own second \pre names this class as
 // the guarantor of that convention for a remote round. This test pins the two headers' mutual

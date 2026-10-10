@@ -28,9 +28,9 @@ namespace unbound::app {
 ///   every `weapon::k_weapons` row whose own catalogue category IS melee, in table order (today:
 ///   `melee`, `shock_lance`) -- no `none` entry, the melee slot may never sit empty. The arm
 ///   weapon's choices are `none` plus every `weapon::k_weapons` row that is
-///   `arm_only` or whose own category is sidearm/small (the arm slot's own fixed capacity,
-///   a fixed capacity independent of the numbered positions), in table order: the railgun (`arm_only`) plus every
-///   sidearm/small-category weapon (a pistol, a chaingun S...).
+///   `arm_only` or whose own category is sidearm/small (the arm slot's own fixed capacity), in table
+///   order: the railgun (`arm_only`) plus every sidearm/small-category weapon (a pistol, a chaingun
+///   S...).
 void installLoadoutChoices();
 
 /// \brief The `i`-th (1-based) loadout, read out of `config` as the sim's `Loadout`: the suit,

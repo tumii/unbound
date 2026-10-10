@@ -74,7 +74,7 @@ cc_test(
         "//src/unbound/core",
         "//src/unbound/net:game_events",
         "//src/unbound/physics:sim",
-        # Test-only: PLAN-prenet-visual-fixes review round 1's tie-together test pins
+        # Test-only: the tie-together test pins
         # RemoteProjectileReconstructor::ingest's own SPAWN-TICK CONVENTION against
         # render/visuals.hpp's beamMuzzleFromFlight, which the two headers' own Doxygen names each
         # other over -- no production :remote_projectile_reconstructor dependency on render.

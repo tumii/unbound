@@ -10,7 +10,7 @@
 #include "src/unbound/render/ski_dish_tuning.hpp"
 #include "src/unbound/world/map_data.hpp"
 
-// The ski dish, a lens since PLAN-ski-board-visuals: the translucent disc of two mirrored spherical
+// The ski dish, a lens: the translucent disc of two mirrored spherical
 // caps drawn under a skiing agent, spanning the ski cushion, round while skiing omnidirectionally
 // and a long ellipse along the steer axis while skiing directionally. Pure pose math shared by the
 // 3D and 2D backends; no SDL, no GPU.
@@ -154,7 +154,7 @@ struct SkiDiscLean {
 [[nodiscard]] SkiDishPose skiDiscOverGround(SkiDishPose const& pose, GameMap const& map);
 
 /// \brief How far `pose` must be raised along world z so its lower cap clears the layer-0
-///   terrain by `k_ski_disc_surface_gap_mm` (round 3: the board is lifted over a dip, 2026-10-03).
+///   terrain by `k_ski_disc_surface_gap_mm` (the board is lifted over a dip).
 /// \pre `pose` a skiDishPose result.
 /// \detail Samples the lower cap (the unit cap of `k_ski_dish_mesh_height` scaled to half the
 ///   thickness, lowest point at `bottom_mm`, axis `up`): its lowest point and, for each ring
@@ -167,7 +167,7 @@ struct SkiDiscLean {
 ///   consulted. Pure.
 [[nodiscard]] double skiDiscRequiredLiftMm(SkiDishPose const& pose, GameMap const& map);
 
-/// \brief The lens the ground calls for (s round 3): `pose` lifted over a dip by up to
+/// \brief The lens the ground calls for: `pose` lifted over a dip by up to
 ///   `max_lift_mm`, then thinned (skiDiscOverGround) and, only where the lift alone cannot clear,
 ///   both radii shrunk together.
 /// \pre `pose` a skiDishPose result; `max_lift_mm >= 0`.
@@ -186,7 +186,7 @@ struct SkiDiscLean {
 ///   up to `max_lift_mm`); the radii shrink, ratio kept, only when the capped lift leaves a rim
 ///   point buried, never below `s_min` (for a skiDishPose result the short radius is a capsule
 ///   radius, at least `k_ski_disc_min_radius_mm`, so `s_min <= 1`). With `max_lift_mm == 0` this is
-///   the D11 rule with no lift. On flat or convex ground every rim point is at least as high above
+///   the rule without a lift. On flat or convex ground every rim point is at least as high above
 ///   the ground as `c`, so `s = 1`. Structures are not consulted. Pure.
 [[nodiscard]] SkiDishPose skiDiscGroundFit(SkiDishPose const& pose, GameMap const& map,
                                            double max_lift_mm);

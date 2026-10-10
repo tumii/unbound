@@ -25,7 +25,7 @@ TEST(SpeedUnitTokenTest, TokenWordsAreTheDocumentedStrings) {
 }
 
 // Case-sensitive, and the empty string and the CAPTION (not the token) both fail to parse as a
-// token -- the plan's own test-contract examples.
+// token.
 TEST(SpeedUnitTokenTest, UnknownOrMiscasedTokensYieldNullopt) {
     EXPECT_EQ(speedUnitFromToken("KMH"), std::nullopt);
     EXPECT_EQ(speedUnitFromToken(""), std::nullopt);

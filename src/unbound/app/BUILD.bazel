@@ -47,7 +47,7 @@ cc_test(
 # build one, so a session <-> session_view split at the BUILD-target level would cycle.
 # SDL-free (the render dep is only for hud.hpp's PhysicsTickTiming, an
 # SDL-free header), so a session could be driven headlessly.
-# session_feed.hpp (PLAN-replay-playback) holds the view helpers the thread mains and the replay
+# session_feed.hpp holds the view helpers the thread mains and the replay
 # thread share; it lives in this target because its helpers need SessionViewBuilder and
 # session.cpp needs them, so a separate target would cycle.
 cc_library(
@@ -145,7 +145,7 @@ cc_test(
 cc_test(
     name = "session_test",
     srcs = ["session_test.cc"],
-    # PLAN-chat-commands' server-administered map change: a second, distinct real map to reload.
+    # A server-administered map change: a second, distinct real map to reload.
     data = [
         "//maps:cave_fpsmap",
         "//maps:testbed_fpsmap",
@@ -228,7 +228,7 @@ cc_test(
     ],
 )
 
-# The mouselook view cycle (PLAN-ego-view-polish): first person and the three third-person ports.
+# The mouselook view cycle: first person and the three third-person ports.
 cc_library(
     name = "view_cycle",
     hdrs = ["view_cycle.hpp"],
@@ -245,15 +245,15 @@ cc_test(
     ],
 )
 
-# PLAN-replay-playback's playback key press as plain data (a header-only leaf): read by the replay
-# thread and, since PLAN-live-spooling, by the live client and host threads.
+# The playback key press as plain data (a header-only leaf): read by the replay
+# thread and by the live client and host threads.
 cc_library(
     name = "playback_command",
     hdrs = ["playback_command.hpp"],
     visibility = ["//visibility:public"],
 )
 
-# PLAN-kill-cam: the kill-cam's pure rules (trigger, input classification, texts, the SPAWN NOW
+# The kill-cam's pure rules (trigger, input classification, texts, the SPAWN NOW
 # button's place). SDL-free.
 cc_library(
     name = "killcam",
@@ -267,14 +267,14 @@ cc_library(
     ],
 )
 
-# PLAN-spawn-loop-and-death-camera: why the local player died (data leaf).
+# Why the local player died (data leaf).
 cc_library(
     name = "death_cause",
     hdrs = ["death_cause.hpp"],
     visibility = ["//visibility:public"],
 )
 
-# PLAN-spawn-loop-and-death-camera: the session threads' local-death rules (the death count and
+# The session threads' local-death rules (the death count and
 # cause, the pending suicide request, the kill-cam a death starts). Pure.
 cc_library(
     name = "local_death",
@@ -317,7 +317,7 @@ cc_test(
     ],
 )
 
-# PLAN-replay-playback: the replay thread main, playing one decoded file into a SessionView.
+# The replay thread main, playing one decoded file into a SessionView.
 cc_library(
     name = "replay_thread",
     srcs = ["replay_thread.cpp"],
@@ -406,7 +406,7 @@ cc_test(
     ],
 )
 
-# PLAN-replay-recording: the REC/SAVED label text under the time-scale label, header-only and pure.
+# The REC/SAVED label text under the time-scale label, header-only and pure.
 cc_library(
     name = "replay_label",
     hdrs = ["replay_label.hpp"],
@@ -418,7 +418,7 @@ cc_library(
     ],
 )
 
-# PLAN-dev-time-scale: the development time scale, a header-only pure leaf with no deps.
+# The development time scale, a header-only pure leaf with no deps.
 cc_library(
     name = "time_scale",
     hdrs = ["time_scale.hpp"],
@@ -447,7 +447,7 @@ cc_test(
     ],
 )
 
-# The server's view policy (PLAN-server-view-policy): header-only pure predicates for main.cpp.
+# The server's view policy: header-only pure predicates for main.cpp.
 cc_library(
     name = "view_policy",
     hdrs = ["view_policy.hpp"],
@@ -464,7 +464,7 @@ cc_test(
     ],
 )
 
-# Relative mouse mode as a pure function of the screen state (PLAN-client-session-fixes).
+# Relative mouse mode as a pure function of the screen state.
 cc_library(
     name = "mouse_mode",
     hdrs = ["mouse_mode.hpp"],
@@ -483,7 +483,7 @@ cc_test(
     ],
 )
 
-# FOV action-level -> render/fov.hpp FovCommands edge detection (PLAN-add-fov): the same
+# FOV action-level -> render/fov.hpp FovCommands edge detection: the same
 # header-only shape as :mouselook_pitch, so main.cpp and any test can use it without pulling in a
 # render backend.
 cc_library(
@@ -496,7 +496,7 @@ cc_library(
     ],
 )
 
-# Playtest fixup after PLAN-laser-ballistic-aim: the large weapon drawn tilted onto its ballistic
+# The large weapon drawn tilted onto its ballistic
 # launch, solved at most once per sim tick, and the crosshair's launch elevation.
 cc_library(
     name = "ballistic_tilt",
@@ -513,14 +513,14 @@ cc_library(
     ],
 )
 
-# PLAN-trajectory-preview: a shell key that is either held or toggled (C and V).
+# A shell key that is either held or toggled (C and V).
 cc_library(
     name = "hold_or_toggle",
     hdrs = ["hold_or_toggle.hpp"],
     visibility = ["//visibility:public"],
 )
 
-# PLAN-trajectory-preview: the one place that decides what the frame previews (the own path tube,
+# The one place that decides what the frame previews (the own path tube,
 # the marker beam and the lasered agent's tube) and converts it to render doubles. main.cpp and
 # tools/scene_viewer both call it.
 cc_library(
@@ -614,7 +614,7 @@ cc_test(
     ],
 )
 
-# The tutorial course's phase machine (PLAN-tutorial-course-zones): reads its course from the
+# The tutorial course's phase machine: reads its course from the
 # map's course zones, spawns the ego and the blocker groups, grants weapons, respawns a dead ego
 # at its anchor, spawns and drives the boss, publishes the checklist view and popups. Run from the
 # local physics thread between ticks.
@@ -661,7 +661,7 @@ cc_test(
     ],
 )
 
-# The tutorial's cross-thread channel types (PLAN-tutorial-map), split out of the director so
+# The tutorial's cross-thread channel types, split out of the director so
 # app:session can name them without an app:session <-> app:tutorial target cycle (the director
 # depends on app:session for makeSpawnState).
 cc_library(
@@ -676,7 +676,7 @@ cc_library(
     ],
 )
 
-# PLAN-session-view: the tutorial's shell-side state machine (name capture, key-walkthrough
+# The tutorial's shell-side state machine (name capture, key-walkthrough
 # open/finish latch, completion write), pure over the published SessionView -- the director
 # itself (physics thread) is untouched.
 cc_library(
@@ -691,7 +691,7 @@ cc_library(
     ],
 )
 
-# PLAN-session-view Test contract: the four independent, monotonic one-shot latches (name
+# Test contract: the four independent, monotonic one-shot latches (name
 # capture, key-picker open, walkthrough-finished config write, completion write), "no action
 # outside the tutorial", and appState()'s own view/key_names mirror. Tested without SDL.
 cc_test(
@@ -707,7 +707,7 @@ cc_test(
     ],
 )
 
-# Every round seen across the stepped worlds, and the ones that ended (PLAN-tracer-visibility): the
+# Every round seen across the stepped worlds, and the ones that ended: the
 # thread mains feed it through SessionViewBuilder::observeRounds; pure, SDL-free.
 cc_library(
     name = "round_ledger",
@@ -738,7 +738,7 @@ cc_test(
     ],
 )
 
-# The tutorial boss's scripted input (PLAN-tutorial-map): pure over (boss state, target, now,
+# The tutorial boss's scripted input: pure over (boss state, target, now,
 # script) -- launch/fall/volley state machine, header-only.
 cc_library(
     name = "tutorial_boss",
@@ -770,7 +770,7 @@ cc_test(
     ],
 )
 
-# Tutorial action gating (PLAN-tutorial-map): masks ActionLevels down to what the active phase
+# Tutorial action gating: masks ActionLevels down to what the active phase
 # allows, so a locked action reads exactly as "unbound" to the ordinary KeyMapper. Pure.
 cc_library(
     name = "tutorial_input",
@@ -815,7 +815,7 @@ cc_test(
     ],
 )
 
-# Rising-edge detector over mine deployables (PLAN-mine-behaviour): mine_armed/mine_alert ->
+# Rising-edge detector over mine deployables: mine_armed/mine_alert ->
 # MineSoundCue, so session.cpp's producers can push one beep/double-beep per rise instead of
 # replaying one every tick the state holds. Pure leaf (no SDL), unit-tested.
 cc_library(
@@ -842,7 +842,7 @@ cc_test(
     ],
 )
 
-# The host's UPnP port-forward thread (PLAN-win3-upnp-port-mapping): owns the
+# The host's UPnP port-forward thread: owns the
 # request/renew/release lifetime over net:port_mapping, off the sim/net threads.
 cc_library(
     name = "host_port_mapping",
@@ -853,7 +853,7 @@ cc_library(
 )
 
 # Test contract: HostPortMapping(false, port) is a no-op (no thread, no network) -- the true path
-# is exercised end to end by session_test.cc's host/dedicated-server threads and PLAN-win6's
+# is exercised end to end by session_test.cc's host/dedicated-server threads and by
 # playtest, not repeated here.
 cc_test(
     name = "host_port_mapping_test",
@@ -884,7 +884,7 @@ cc_test(
 )
 
 # The joining client's own handshake progress and the connecting box's wording, split out so the
-# text is unit-testable without ImGui or a socket (PLAN-win1-net-connect-diagnostics).
+# text is unit-testable without ImGui or a socket.
 cc_library(
     name = "connect_progress",
     srcs = ["connect_progress.cpp"],
@@ -922,7 +922,7 @@ cc_test(
     ],
 )
 
-# The saved-loadout pick notice's text and fade (PLAN-numpad-loadouts-and-flag-unearth).
+# The saved-loadout pick notice's text and fade.
 cc_library(
     name = "loadout_notice",
     hdrs = ["loadout_notice.hpp"],
@@ -940,7 +940,7 @@ cc_test(
 )
 
 # The loadouts config domain <-> physics/loadout.hpp bridge: config stays free of a physics
-# dependency (MAP.md), so this is the first module on both edges. Shared by both binaries (the
+# dependency, so this is the first module on both edges. Shared by both binaries (the
 # dedicated server needs installLoadoutChoices too, to validate a hand-edited loadouts file).
 cc_library(
     name = "loadout_config",
@@ -980,7 +980,7 @@ cc_test(
 
 # The HUD half of a frame's render input (render/view_state.hpp's HudState), factored out of
 # main.cpp's render loop so tools/scene_viewer builds the same HudState the game does from plain
-# values (PLAN-scene-viewer-hud-menus).
+# values.
 cc_library(
     name = "hud_state",
     srcs = ["hud_state.cpp"],
@@ -1018,7 +1018,7 @@ cc_test(
 
 # The shell's own ImGui windows that are neither a HUD layout element nor a menu module of their
 # own: the modal dim backdrop, the connecting box, the map-select funnel panel and the spawn
-# confirm button (PLAN-scene-viewer-hud-menus). Moved verbatim out of main.cpp so
+# confirm button. Split out of main.cpp so
 # tools/scene_viewer submits the same windows the game does.
 cc_library(
     name = "shell_panels",
@@ -1044,7 +1044,7 @@ cc_library(
 
 # The `input` config domain's weapon-slot bindings -> HudWeaponKeyLabels (render/view_state.hpp),
 # the seam that lets the `weapons` HUD element show actual key names without render depending on
-# config (MAP.md). Recomputed by app/main.cpp's apply_bindings whenever a binding changes.
+# config. Recomputed by app/main.cpp's apply_bindings whenever a binding changes.
 cc_library(
     name = "hud_weapon_keys",
     srcs = ["hud_weapon_keys.cpp"],
@@ -1081,7 +1081,7 @@ cc_library(
     ],
 )
 
-# Pure right-column text-line builder for the loadout screen/browser panel (PLAN-loadout-screen-v2):
+# Pure right-column text-line builder for the loadout screen/browser panel:
 # turns a LoadoutScreenRow + focused slot into the four blocks drawLoadoutScreen's right column
 # draws. No ImGui.
 cc_library(
@@ -1097,7 +1097,7 @@ cc_library(
     ],
 )
 
-# PLAN-loadout-screen-v2's own Test contract for the right column's pure text builder: suit/
+# Test contract for the right column's pure text builder: suit/
 # capacity/weapon/arm-line block contents plus the arm flag warning, against LoadoutStats/the
 # physics tables rather than pinned literals.
 cc_test(
@@ -1142,7 +1142,7 @@ cc_library(
 )
 
 # openLoadoutScreen/noteLoadoutEdit/weaponOptionsForSlot/loadoutRowValid only -- drawLoadoutScreen
-# is ImGui and is a playtest item (see the plan's Test contract).
+# is ImGui and is a playtest item.
 cc_test(
     name = "loadout_screen_test",
     srcs = ["loadout_screen_test.cc"],
@@ -1343,7 +1343,7 @@ cc_test(
 # The world-facing half of FrameScene assembly (camera/ego/agents/
 # projectiles), factored out of main.cpp's render loop so tools/scene_viewer
 # can build the same fields the game does without the shell's HUD/roster/
-# match buffers (see PLAN-weapon-models.md's Phase A).
+# match buffers.
 cc_library(
     name = "frame_scene",
     srcs = ["frame_scene.cpp"],
@@ -1378,8 +1378,8 @@ cc_test(
     ],
 )
 
-# Applies a WindowMode (config/window_mode.hpp) to a live SDL_Window*
-# (PLAN-night3-fullscreen). The one SDL-dependent, shell-only piece of the
+# Applies a WindowMode (config/window_mode.hpp) to a live SDL_Window*.
+# The one SDL-dependent, shell-only piece of the
 # feature -- config stays SDL-free.
 cc_library(
     name = "window_mode_apply",
@@ -1392,7 +1392,7 @@ cc_library(
     ],
 )
 
-# The spectator camera's destination poses (PLAN-spectator-cameras): the follow camera's exact pose
+# The spectator camera's destination poses: the follow camera's exact pose
 # on an agent and the map's terrain top, so main.cpp need not name render:view_cameras.
 cc_library(
     name = "follow_camera_pose",
@@ -1565,7 +1565,7 @@ cc_binary(
     ],
 )
 
-# PLAN-ski-board-visuals' smoke test: a prepared landing on skis, then the lock smoke test's
+# Smoke test: a prepared landing on skis, then the lock smoke test's
 # ramp-to-wall lock with the leaned board, its lens, the steadying jets and the first-person tilt.
 cc_test(
     name = "ski_board_smoke_test",
@@ -1590,7 +1590,7 @@ cc_test(
     ],
 )
 
-# PLAN-ski-and-attach-remodel's smoke test: ramp, side-key lock through KeyMapper (k_side) with
+# Smoke test: ramp, side-key lock through KeyMapper (k_side) with
 # egoContextFrom + skiLockFaceNear, a 2 s hold and a jump, all through stepWorld.
 cc_test(
     name = "ski_lock_smoke_test",

@@ -44,8 +44,8 @@ struct GrappleHit {
 /// \detail Let `d_solid` be the nearest attach candidate's own distance along `dir` (solids beat
 ///   agents beat flags on an exact tie, lower index first within each; infinite if none) and
 ///   `d_ground` be `clearanceAlong(map, origin, dir, range_mm, Grapple::ground_step, 0)`'s own
-///   distance (infinite if it found nothing). `d_solid <= d_ground`: `outcome = k_attached`, same
-///   `anchor`/`kind`/`target_id` rules as before (a `k_world` anchor is the sweep's contact point
+///   distance (infinite if it found nothing). `d_solid <= d_ground`: `outcome = k_attached`, with
+///   `anchor`/`kind`/`target_id` set as follows (a `k_world` anchor is the sweep's contact point
 ///   rounded to int mm; a `k_agent`/`k_flag` anchor is the body's centre/pole midpoint at cast
 ///   time). Else, `d_ground < range_mm`: `outcome = k_ground`, `anchor = origin + dir * d_ground`
 ///   (rounded int mm), `kind = k_none`. Else: `outcome = k_miss`, `anchor = origin + dir *

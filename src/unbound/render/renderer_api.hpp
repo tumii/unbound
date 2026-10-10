@@ -237,7 +237,7 @@ struct FrameScene {
     bool death_debris = true;
     /// Glow strength in percent for this frame (`graphics` config `glow_percent`, applied live);
     /// the 2D backend ignores it. 0 is fully off: the 3D backend skips the bloom passes and draws
-    /// no emissive term, so every effect looks exactly as before PLAN-add-glow.
+    /// no emissive term.
     int glow_percent = 100;
     /// How much of the ego's smoothed board roll of a ski lock its own first-person view rolls
     /// by, in percent (`graphics` config `first_person_tilt_percent`, applied live;

@@ -386,7 +386,7 @@ TEST(GameClientTest, LeanSnapshotDoesNotDoubleAdvanceOwnPredictedProjectiles) {
 
 // Two-tier snapshots: the host's lean snapshot carries agents and deployables
 // (k_agents_only | k_deployables), and both a lean and a full apply adopt the
-// snapshot's deployables as server truth (PLAN-marker-turret-fixes: a joiner
+// snapshot's deployables as server truth (a joiner
 // sees the host's placements without waiting for a full snapshot).
 TEST(GameClientTest, LeanAndFullSnapshotsBothAdoptTheServersDeployables) {
     GameMap const map = makeFlatMap();
@@ -478,7 +478,7 @@ TEST(GameClientTest, LeanSnapshotReplacesDifferingDeployablesAndKeepsOwnPredicte
     EXPECT_EQ(client.state().projectiles.front().id, 42u);
 }
 
-// Smoke test: the plan's own headline scenario, end to end through the
+// Smoke test: the headline scenario, end to end through the
 // same GameServer/GameClient entry points the app uses -- a dash while carrying overcharges the
 // carrier, which drops the flag that same tick, and the client's own local prediction agrees with
 // the server's authoritative result. (The KeyMapper's dash_while_carrying gate that decides

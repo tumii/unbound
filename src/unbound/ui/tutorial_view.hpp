@@ -33,14 +33,13 @@ struct TutorialGates {
     /// \brief Fire: open from k_fire on.
     bool fire = false;
     /// \brief Lets k_weapon_slot_1 through on its own (from k_fire), before weapon_select opens
-    ///   every selection action (from k_disc, PLAN-tutorial-playtest-findings finding 4).
+    ///   every selection action (from k_disc).
     bool weapon_slot_1 = false;
     /// \brief Every weapon-selection action: open from k_disc on.
     bool weapon_select = false;
     /// \brief Third <-> first person toggle: open from k_view_3d on.
     bool view_toggle = false;
-    /// \brief Lets k_throw through: true from k_grenades on (PLAN-tutorial-playtest-findings
-    ///   finding 4 -- "give him the grenades" means the player can actually throw them once
+    /// \brief Lets k_throw through: true from k_grenades on (the player can actually throw them once
     ///   taught, not just see the arm row). False everywhere else.
     bool throw_grenade = false;
     /// \brief Lets the side-view key (bind_toggle_slice_view) through:
@@ -50,8 +49,7 @@ struct TutorialGates {
     ///   track. `view_toggle` (third <-> first person) stays open throughout.
     bool side_view = false;
     /// \brief Lets k_attach through: true from k_p_grind on. The grind
-    ///   station is where the course teaches the structure-face ride (`csvs/unbound -
-    ///   movement.csv`: "on wall: forward + ski (wallrun/-slide)"). False everywhere else.
+    ///   station is where the course teaches the structure-face ride (on a wall: forward + ski, wallrun/-slide). False everywhere else.
     bool attach = false;
 };
 

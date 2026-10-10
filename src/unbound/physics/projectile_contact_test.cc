@@ -1002,7 +1002,7 @@ TEST(ExplosionNonFreeRoundsTest, BlastDoesNotPushALooseRoundWithARunningCountdow
     EXPECT_QUANTITY_EQ(loose.velocity.z, rounds[0].velocity.z);
 }
 
-// --- PLAN-flag-as-projectile: the k_landing flag round (k_flag_throw) ---
+// --- the k_landing flag round (k_flag_throw) ---
 
 namespace {
 
@@ -1183,7 +1183,7 @@ TEST(ResolveProjectileCollisionsBehaviorTest, BulletCrossingARestingFlagRoundLea
     EXPECT_FALSE(rounds[0].should_despawn);
 }
 
-// --- PLAN-mortar-arming: Fuse::arm_delay, ContactRule::armed, the unarmed agent bounce ---
+// --- Fuse::arm_delay, ContactRule::armed, the unarmed agent bounce ---
 // Every boundary is read from the mortar's own weapon::Fuse row.
 
 TEST(ContactRuleTest, MortarIsUnarmedBeforeItsArmDelayAndBouncesWithoutProximityOrHardFuse) {
@@ -1269,7 +1269,7 @@ TEST(ResolveProjectileCollisionsBehaviorTest, UnarmedMortarHitsAnAgentThenBounce
     EXPECT_GT(p.position.x, before.body.position.x) << "pushed out on the side it came from";
 }
 
-// --- PLAN-unify-force-damage: bouncing contacts and zero-impulse penetrating hits ---------------
+// --- bouncing contacts and zero-impulse penetrating hits ---------------
 
 namespace {
 

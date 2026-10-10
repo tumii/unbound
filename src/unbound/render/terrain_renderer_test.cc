@@ -22,8 +22,8 @@ TEST(TerrainRendererTest, BiasConstantIsNegative) {
     EXPECT_LT(k_layer_depth_bias_constant_factor, 0.0f);
 }
 
-// A zero bias would leave the depth-test tie exactly as ambiguous as before
-// the fix -- the whole point is to break it deterministically.
+// A zero bias would leave the depth-test tie exactly as ambiguous as without a bias
+// -- the whole point is to break it deterministically.
 TEST(TerrainRendererTest, BiasConstantIsNonZero) {
     EXPECT_NE(k_layer_depth_bias_constant_factor, 0.0f);
 }

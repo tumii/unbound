@@ -294,7 +294,7 @@ double strutBodyDepth(ThrusterMount const& mount, std::span<BodyPart const> part
     return depth;
 }
 
-/// \brief The obstacles of the fired-flame check for candidate `c` (Design §Fired flames).
+/// \brief The obstacles of the fired-flame check for candidate `c`.
 std::vector<Obstacle> checkObstacles(suit::SuitType suit, ThrusterCandidate const& c,
                                      std::span<BodyPart const> body,
                                      std::span<ThrusterGeometry const> pods,

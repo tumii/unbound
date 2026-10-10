@@ -92,7 +92,7 @@ struct ThrusterMount {
 ///   buildBody(c.body), derivedThrusters(c.layout) (its first thrusterEntries), i, length)`:
 ///   - `k_yoked` (`thrusterMountKind(role)`): no pan (`pan_deg`, `pan_inner_mm`,
 ///     `pan_thickness_mm` 0); `R_f = r + g1 + w_f`, `w_s = k_mount_strut_share * r`.
-///     - `k_shoulder` (developer 2026-10-06: down and inward, raised toward horizontal inward until
+///     - `k_shoulder` (down and inward, raised toward horizontal inward until
 ///       no fired shoulder flame meets it): the ray from `c_i` along `d_k = unit(-cos φ, 0.05 k,
 ///       -sin φ)`, `φ = c.mounts.strut_deg[q]` degrees below horizontal inward in the back view,
 ///       sampled every 1 mm from `R_f + w_f` (the fork apex, so the anchor never sits on the

@@ -401,7 +401,7 @@ TEST(ThrowOriginTest, IsTheThrowFiringPoint) {
     EXPECT_QUANTITY_NEAR(eye.z + MilliMeterF64{o.up}, origin.z, k_tol);
 }
 
-// --- PLAN-night7-melee-pitch: meleeSwingDirection / meleeSwingNormal ---
+// --- meleeSwingDirection / meleeSwingNormal ---
 
 TEST(MeleeSwingDirectionTest, IsUnitLengthOverAGridOfYawPitchAndSweep) {
     for (int yaw_step = 0; yaw_step < 8; ++yaw_step) {
@@ -482,7 +482,7 @@ TEST(MeleeSwingNormalTest, IsOrthogonalToTheSwingDirectionForEverySweep) {
     }
 }
 
-// --- PLAN-modelling-firing-positions: firingPoint, firingMountForSlot, the aligned held box ---
+// --- firingPoint, firingMountForSlot, the aligned held box ---
 
 constexpr std::array<suit::SuitType, 3> k_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};

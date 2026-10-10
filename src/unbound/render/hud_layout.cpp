@@ -1143,7 +1143,7 @@ std::array<std::string, 64> defaultHudLines() {
 
     // The flag taken/returned/captured feed, content-sized (never takes size=). 200 px down from
     // the top (~26% at 768, ~19% at 1080) clears the score bar and sits above the
-    // nameplate/marker-label band a lower offset (270) landed in.
+    // nameplate/marker-label band a lower offset (270) would land in.
     HudElement announce;
     announce.type = HudElementType::k_announce;
     announce.name = "announce";

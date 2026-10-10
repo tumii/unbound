@@ -951,7 +951,7 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     }
     m_server.tick(timing_out, debug_out);
     ++m_ticks_since_start;
-    // Loadouts no longer ride snapshots (only the Welcome carries them): every change this tick
+    // Loadouts do not ride snapshots (only the Welcome carries them): every change this tick
     // goes to every joiner reliably, at most 255 rows per k_agent_loadouts message.
     std::vector<AgentLoadoutEntryData> const& loadout_changes = m_server.loadoutChanges();
     for (std::size_t first = 0; first < loadout_changes.size(); first += 255) {

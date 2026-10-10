@@ -114,7 +114,7 @@ TEST(GameServerTest, TickTaggedInputAppliesExactlyAtItsTaggedTick) {
     // The whole burst is queued up-front (the client leads the server), with fire held from the
     // switch at tick 1 through the first tick the new slot may fire (the switch gate,
     // `slot_switch_duration` after the switch, and the chaingun's spin-up counted from the switch
-    // tick, PLAN-weapon-warmup): each tick's controls, and the actions a client deciding from
+    // tick): each tick's controls, and the actions a client deciding from
     // these intents performs (the switch at tick 1, the shot at `fire_tick`), each list tagged by
     // its tick.
     PlayerState const& shooter_state = server.state().agents.front();
@@ -229,9 +229,8 @@ TEST(GameServerTest, ACoastedTickAfterOneRealSlotSwitchInputStillHoldsTheRequest
     EXPECT_EQ(agent->slots.current, static_cast<std::uint8_t>(InventorySlot::k_weapon_2));
 }
 
-// Regression for "the host's dead ego lingers as a corpse": stepWorld used to
-// retain the k_ego_agent_id agent through death (the app once detected death
-// via the retained body's armor). Death is signaled by absence now, so the ego
+// Regression guard for "the host's dead ego lingers as a corpse": stepWorld does not retain
+// the k_ego_agent_id agent through death. Death is signaled by absence, so the ego
 // is pruned like everyone else -- and respawn re-adds it under the same id.
 TEST(GameServerTest, DeadEgoIsPrunedAndRespawnsById) {
     WorldState initial;
@@ -610,7 +609,7 @@ TEST(GameServerTest, TeamOfADepartedRowIsUnchanged) {
     EXPECT_EQ(server.teamOf(id), 1u);
 }
 
-// -- PLAN-prenet-identity-and-blast fix round 1: a folded-away id's own uid association is
+// -- A folded-away id's own uid association is
 // dropped, so it can never resurface as a later fold's wrong survivor (removeAgent's and
 // setAgentUid's own doc). --------------------------------------------------------------------
 
@@ -708,7 +707,7 @@ TEST(GameServerTest, RemoveAgentWithMultiplePresentTwinsFoldsIntoTheLowestAgentI
     EXPECT_EQ(server.stats().at(20).damage_dealt, damage_20);
 }
 
-// -- PLAN-prenet-identity-and-blast fix round 1: the pre-composed-world constructor seeds
+// -- The pre-composed-world constructor seeds
 // nameOf/isPresent for every initial agent immediately, with no tick() needed. ------------------
 TEST(GameServerTest, PreComposedWorldConstructorSeedsNameOfAndIsPresentForEveryInitialAgentAtOnce) {
     WorldState initial;
@@ -1224,7 +1223,7 @@ TEST(GameServerTest, SpectatingRemovesTheBodyAndLeavingItRestoresOne) {
     EXPECT_EQ(server.state().agents[0].team_id, 1);
 }
 
-// --- Auto-join (F5) ------------------------------------------------------
+// --- Auto-join ------------------------------------------------------
 
 // teamPopulation is the raw ingredient chooseAutoTeam ranks teams by: bodies
 // present, a dead-but-queued human still counted, a disconnected id (whose
@@ -2029,7 +2028,7 @@ TEST(GameServerTest, TickPrunesADestroyedDeployableAndNamesItInEvents) {
 
 // A deployable is not a player: damaging/destroying one must never touch any
 // agent's stats row (damage_dealt is player-only, per WorldStepEvents' own
-// doc comment on this plan's two new event types).
+// doc comment on the deployable event types).
 TEST(GameServerTest, StatsAreUnaffectedByDeployableDamage) {
     WorldState initial;
     initial.slice = Slice{};
@@ -2065,8 +2064,7 @@ TEST(GameServerTest, StatsAreUnaffectedByDeployableDamage) {
 }
 
 // ---------------------------------------------------------------------------
-// resetAgent's own mine-detonation clause (PLAN-protector-arm-mines-findings finding 4,
-// 2026-09-07 developer finding "to stop abuse"): switching to a non-mine loadout on respawn
+// resetAgent's own mine-detonation clause: switching to a non-mine loadout on respawn
 // detonates only the respawning agent's own live mines.
 // ---------------------------------------------------------------------------
 
@@ -2242,7 +2240,7 @@ TEST(GameServerTest, ResetAgentFloorsThePouchAtZeroWithMoreLiveMarkersThanCapaci
     EXPECT_EQ(agent->arm.items_ready, 0);
 }
 
-// --- setAgentWeapons (PLAN-tutorial-map's weapon grants) -----------------
+// --- setAgentWeapons (the tutorial's weapon grants) -----------------
 
 std::array<weapon::WeaponType, k_inventory_slot_count> const k_valid_light_loadout = {
     weapon::WeaponType::k_melee,      weapon::WeaponType::k_ball_launcher,
@@ -3659,7 +3657,7 @@ TEST(GameServerOvertimeTest, ZeroOvertimeEndsAtTheTimeLimitWithADecidingFlagCarr
     EXPECT_TRUE(r.overtime_events.empty());
 }
 
-// Criterion 6: 1:2, team 1 carries team 2's flag when the clock runs out.
+// 1:2, team 1 carries team 2's flag when the clock runs out.
 CtfOvertimeMatch startFlagHeldExtension() {
     CtfOvertimeMatch m = startCtfOvertimeMatch(k_timed_overtime_min);
     GameServer& server = *m.server;
@@ -3740,7 +3738,7 @@ TEST(GameServerOvertimeTest, ATeamTwoBehindCarryingAtExpiryEndsTheMatch) {
     EXPECT_TRUE(r.overtime_events.empty());
 }
 
-// Criterion 8: a timed sudden death runs out tied while a flag is carried.
+// A timed sudden death runs out tied while a flag is carried.
 CtfOvertimeMatch startExtensionAfterSpentSuddenDeath() {
     CtfOvertimeMatch m = startCtfOvertimeMatch(k_timed_overtime_min);
     GameServer& server = *m.server;
@@ -3833,7 +3831,7 @@ TEST(GameServerOvertimeTest, RoundBasedModesNeverEnterOvertime) {
     }
 }
 
-// Smoke (plan): tie, sudden death, a capture from the flag fixtures, intermission one ahead.
+// Smoke: tie, sudden death, a capture from the flag fixtures, intermission one ahead.
 TEST(GameServerOvertimeTest, SmokeATiedCtfMatchIsDecidedByTheFirstSuddenDeathCapture) {
     CtfOvertimeMatch m = startCtfOvertimeMatch(k_timed_overtime_min);
     GameServer& server = *m.server;
@@ -4038,7 +4036,7 @@ TEST(GameServerPouchTest, LivePlacedMinesStillTrimTheCarriedPouch) {
 }
 
 // ---------------------------------------------------------------------------
-// Follow-ups to PLAN-grenade-pouch-persists: a flag carrier's record is the empty pouch, and every
+// A flag carrier's record is the empty pouch, and every
 // round or match boundary erases the records and refills every live agent's pouch.
 // ---------------------------------------------------------------------------
 

@@ -32,7 +32,7 @@ namespace unbound {
 ///   arm out instead of snapping it straight: the claws are held exactly on the rail up to `(1 -
 ///   k_rail_arm_soft_reach_band) * (l1 + l2)` from the root and come off it by at most `band * (l1
 ///   + l2) / e` (7.4 mm for the 200/200 arm) while the claw anchor is within full reach.
-///   Engineering (PLAN-weapon-arm-rails, developer 2026-10-04: a soft reach near full stretch).
+///   Engineering (a soft reach near full stretch).
 inline constexpr double k_rail_arm_soft_reach_band = 0.05;
 
 /// \brief A weapon arm on a rail: the posed chain (`segment_count` 2), the slide its claws sit at,
@@ -141,7 +141,7 @@ struct RailReach {
 ///   midpoint `(I.low + I.high) / 2` when `I` is engaged; else `clamp(dot(root -
 ///   railClawAnchor(box, rail, 0), box.forward), -L, L)` (`L = railSlideLimit(rail)`, the slide
 ///   nearest the root). Continuous in `box` and `root` wherever `I` stays engaged (it keeps the arm
-///   off full stretch, PLAN-utility-arm-layout L7). Pure.
+///   off full stretch). Pure.
 /// \pre as `railReachInterval`.
 [[nodiscard]] inline Length railReachSlide(Vec3<Length> const& root, Length comfort,
                                            WeaponBoxPose const& box, WeaponPart const& rail) {

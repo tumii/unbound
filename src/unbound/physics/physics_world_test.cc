@@ -705,15 +705,14 @@ TEST(StepWorldDeployablesTest, ProtectorFiresAChaingunRoundAtAHostileDisc) {
     EXPECT_GT(next.deployables[0].rounds_fired, 0u);
 }
 
-// Render root cause (2026-09-07 developer playtest, "bullets are NOT visible, even as host"):
-// the 3D tracer (ui/projectile_tracer.hpp's buildTracerStreak) draws nothing for a path shorter
+// Render root cause of invisible bullets: the 3D tracer (ui/projectile_tracer.hpp's buildTracerStreak) draws nothing for a path shorter
 // than 2 points, and the renderer only ever seeds a NEW projectile's trail history with its own
 // POST-step position (updateTrails, renderer3d_impl.cpp) -- never its PRE-step spawn point. A
 // player's round usually survives several ticks before the trail has 2 points and a streak
 // appears; the protector's round, fired only within its own 10 m track radius at ~833 m/s (well
 // under one tick's own travel distance), typically despawns on the very same tick it spawns, so
 // it never accumulates a second trail point and draws as a bare, easy-to-miss dot with no tracer
-// at all. The fix (renderer3d_impl.cpp's updateTrails) seeds the first trail entry from the
+// at all. The renderer (renderer3d_impl.cpp's updateTrails) seeds the first trail entry from the
 // round's own `prev_position` -- exactly what this test pins is present and correct: a same-tick
 // spawn-to-impact round's `prev_position` (after its own first stepProjectile) equals the exact
 // muzzle point stepProtector fired it from (the same point FireEvent::position reports), giving
@@ -999,10 +998,9 @@ TEST(ResolveWallImpactTest, TwoArgOverloadMatchesThreeArgWithTheDefaultBounceFra
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-arm-alternatives, fix round 1: the stepArm launch-edge fix (a zero-spinup item, k_weapon
-// or k_grapple, must never launch on a tick it was never held) and the grapple's cast end to end
-// through stepWorld (sanity coverage for the coder's own steps -- the tester's contract covers
-// the exhaustive cases).
+// The stepArm launch edge (a zero-spinup item, k_weapon or k_grapple, must never launch on a
+// tick it was never held) and the grapple's cast end to end through stepWorld (sanity coverage;
+// the exhaustive cases live elsewhere).
 // ---------------------------------------------------------------------------
 
 TEST(StepWorldArmWeaponTest, NoInputNeverThrowsOrGrapplesAndThePouchStaysFull) {
@@ -1040,11 +1038,9 @@ TEST(StepWorldGrappleTest, ATapCastsExactlyOnTheSpinupTickAndSetsTheLineTimer) {
     PlayerInputState held;
     held.intents.throw_held = true;
     // Level with the cast origin (throwOrigin, near the shoulder) rather than at a fixed low
-    // z: PLAN-arm-kinematics moved the grapple's cast origin from the drawn hand to throwOrigin
-    // (physics/world_step.cpp), which sits higher, so an aim tilted down at a fixed low target
-    // now crosses the ground within
-    // Grapple::range -- a k_ground cast, not the
-    // open-air miss this test means to exercise.
+    // z: the grapple's cast origin is throwOrigin (physics/world_step.cpp), which sits
+    // high, so an aim tilted down at a fixed low target crosses the ground within Grapple::range
+    // -- a k_ground cast, not the open-air miss this test means to exercise.
     held.controls.aim_target = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 1900 * mm};
     WorldInput held_input;
     held_input.agent_inputs = {held};
@@ -1765,7 +1761,7 @@ TEST(StepTest, RunningUphillCoversLessGroundThanDownhill) {
     EXPECT_LT(mp_units::abs(uphill.body.position.x), mp_units::abs(downhill.body.position.x));
 }
 
-// PLAN-steady-aim-frame smoke: walking uphill with the view pitched down 30 deg and aiming at the
+// Smoke: walking uphill with the view pitched down 30 deg and aiming at the
 // terrain the view ray hits, the aim frame's heading never leaves the view yaw. The view yaw is
 // not the walk direction (the slice runs along x), so the aim point lies off the slice axis and a
 // heading taken from the movement or the slice would fail.
@@ -1888,16 +1884,13 @@ TEST(StepTest, OmniSkiingThroughUShapeNearlyConservesEnergy) {
     EXPECT_GT(max_height_on_far_side_mm, start_height_m * 1000.0 * 0.7);
 }
 
-// --- PLAN-night10-ski-jump-exploit: ski + direction + jump-spam used to mint
-// unbounded forward speed through step() -- jumpImpulse's directional part
-// added k_jump_directional_boost on every rising edge regardless of the
-// body's current velocity, and skiing has no friction to take the excess
-// back. jumpImpulse now tops the velocity up toward k_run_top_speed
+// --- Ski + direction + jump-spam must not mint unbounded forward speed through step():
+// adding k_jump_directional_boost on every rising edge regardless of the
+// body's current velocity would do so, since skiing has no friction to take the excess
+// back. jumpImpulse tops the velocity up toward k_run_top_speed
 // instead of adding onto it, so repeated jumps cannot mint speed (see
 // movement.hpp's JumpImpulseTest class table for the unit-level rule). These
-// are the step()-level reproductions the plan's sequencing asked be written
-// first (never done, per this round's brief) plus the regression they turn
-// into once the fix lands. ---
+// are the step()-level reproductions and regressions. ---
 
 namespace {
 
@@ -2041,11 +2034,10 @@ TEST(StepTest, DownhillJumpSpamStaysWithinOneBoostOfPlainSkiing) {
     EXPECT_LE(with_jump_spam, baseline + boost);
 }
 
-// --- PLAN-night10-ski-jump-exploit fix round 2 (developer decision 2026-09-21): jump triggers are
-// now rate-limited by PlayerState::body.jump_cooldown_remaining, gated and decayed by step() the
+// --- Jump triggers are rate-limited by PlayerState::body.jump_cooldown_remaining, gated and decayed by step() the
 // same shape as melee.cooldown_remaining/slot_cooldown_remaining -- see physics_world.hpp's own
 // jump paragraph and suit.hpp's k_jump_min_interval. Every assertion below reads the interval from
-// k_jump_min_interval, never the 1400ms literal. ---
+// k_jump_min_interval, never a millisecond literal. ---
 
 TEST(StepTest, FreshPlayerStateCarriesNoJumpCooldown) {
     PlayerState const fresh = freshAgent();
@@ -2220,7 +2212,7 @@ TEST(StepTest, JumpRateLimitStandingHangTimeMeasurement) {
     measure(suit::SuitType::k_heavy, "Heavy");
 }
 
-// --- Dash: the double-tap timing that used to live in step() now lives in
+// --- Dash: the double-tap timing lives in
 // the key mapper (input/keymap.hpp), which resolves it to this tick's
 // dash_pressed edge before step() ever sees it -- step() only checks a
 // direction is held and energy covers the cost. ---
@@ -2415,7 +2407,7 @@ TEST(WeaponFireTest, SemiAutoWeaponDoesNotFireOnFireHeldAloneWithoutFirePressed)
 // The rising-edge decision itself now lives in the key mapper
 // (input/keymap.hpp); step() only consumes the resulting fire_pressed edge,
 // so re-pressing it (fire_pressed true again after its cooldown clears)
-// fires again. Through the sidearm slot -- slot 0 (melee) no longer fires a
+// fires again. Through the sidearm slot -- slot 0 (melee) does not fire a
 // projectile on fire_pressed, it commits a swing instead,
 // so this waits out the pistol's own (non-zero) cooldown between presses.
 TEST(WeaponFireTest, SemiAutoWeaponFiresOnFirePressedAndAgainOnNextRisingEdge) {
@@ -2425,7 +2417,7 @@ TEST(WeaponFireTest, SemiAutoWeaponFiresOnFirePressedAndAgainOnNextRisingEdge) {
     state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_pistol;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    // The pistol now gates fire on its own magazine --
+    // The pistol gates fire on its own magazine --
     // seed it full, mirroring how a real spawn stamps it (GameServer::setAgentWeapons).
     state.slots.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         magazineRounds(weapon::WeaponType::k_pistol);
@@ -2483,7 +2475,7 @@ TEST(WeaponFireTest, PistolFiresOnceOverTenTicksOfHoldingFireWithOnlyOneRisingEd
     EXPECT_EQ(fire_count, 1) << "a single click must not turn into repeat fire while held";
 }
 
-// PLAN-night4-weapon-pips-pistol-magazine Test contract: "pistol refires exactly at its table
+// "Pistol refires exactly at its table
 // cooldown" -- a press one tick before slot_cooldown_remaining reaches 0 must not fire, but the
 // very next tick (cooldown at exactly 0) does. Read entirely from weapon::describe(k_pistol), never
 // the 100ms literal.
@@ -2595,7 +2587,7 @@ TEST(WeaponFireTest, ChainGunSFiresEverySevenTicksMatchingItsOwnCooldown) {
     }
 }
 
-// The mortar is a unique, unrated weapon on the developer's own
+// The mortar is a unique, unrated weapon on its own
 // cooldown (weapon::describe's own automatic == false, semi-auto like the pistol) -- refire must be
 // gated by weapon::describe(k_mortar).cooldown through the real fire path exactly like every other
 // weapon's slot_cooldown_remaining, never a hardcoded tick count or "1.8s" literal: fires again on
@@ -2707,8 +2699,8 @@ TEST(WeaponFireTest, OffHandSlotCooldownDecaysAtHalfTheEquippedSlotsRate) {
 // stepMagazine, the magazine rule as a pure per-slot tick, unit-testable without a
 // world. Uses the impaler M's own catalogue row (magazine 4, 150ms burst interval, 2000ms reload)
 // for every case with a magazine, and the chaingun S's own (magazine 0) row for the no-magazine
-// case (PLAN-night4-weapon-pips-pistol-magazine: the pistol gained a magazine of its own, so it no
-// longer serves as the no-magazine exemplar here).
+// case (the pistol has a magazine of its own, so it does not
+// serve as the no-magazine exemplar here).
 // ---------------------------------------------------------------------------
 
 TEST(StepMagazineTest, NoMagazineWeaponAlwaysReturnsTheZeroTripleAndCanFire) {
@@ -2817,7 +2809,7 @@ TEST(StepMagazineTest, ReachingZeroRefillsRoundsToTheFullMagazine) {
     EXPECT_TRUE(t.can_fire);
 }
 
-// --- PLAN-dash-energy-and-magazine-swap: stepMagazine's swapped_in classes. ---
+// --- stepMagazine's swapped_in classes. ---
 
 // (a) Swap-in with rounds left cancels a reload that would not finish this tick.
 TEST(StepMagazineTest, SwapInWithRoundsLeftCancelsARunningReloadAndCanFire) {
@@ -3066,7 +3058,7 @@ TEST(StepMagazineIntegrationTest, PistolOffHandPartialMagazineReachesFullAtHalfR
         0 * ns);
 }
 
-// PLAN-night4-weapon-pips-pistol-magazine Test contract: "the 13th trigger pull inside the reload
+// "The 13th trigger pull inside the reload
 // window fires nothing; after magazine_reload it fires again" -- empties a full pistol magazine
 // one semi-auto press per cooldown, confirms the next press (mid-reload) fires nothing, then
 // confirms a press once the reload has fully elapsed fires again. Every count/duration is read
@@ -3296,7 +3288,7 @@ TEST(StepMagazineIntegrationTest, NonMagazineWeaponsKeepBothMagazineFieldsAtZero
 }
 
 // bolt_ex explodes with a small splash on top of its own (smaller) direct-hit
-// damage -- since PLAN-weapon-behavior-everywhere one fuse after sticking to the ground; a plain
+// damage -- one fuse after sticking to the ground; a plain
 // bolt has no splash at all -- both descend identically and land at the same point, off a nearby
 // agent's own capsule so only splash (never a direct hit) could ever reach it.
 TEST(StepWorldProjectileExplosionTest, BoltExExplodesOnGroundContactWithSplashButPlainBoltDoesNot) {
@@ -3671,7 +3663,7 @@ TEST(StepTest, DamagedAgentDoesNotRegenWithinTheNoDamageDelay) {
 }
 
 // ...and past that same boundary, it does: once the no-damage delay has
-// fully elapsed, the previously-shut gate opens and the shield starts
+// fully elapsed, the shut gate opens and the shield starts
 // climbing.
 TEST(StepTest, DamagedAgentRegeneratesOnceTheDelayHasElapsed) {
     GameMap const map = makeFlatTestMap();
@@ -3849,7 +3841,7 @@ TEST(StepTest, DashingWhileBrieflyOverchargedRaisesToTheDashDuration) {
         << "a fresh dash must raise the overcharge to its full duration even a tick from expiry";
 }
 
-// --- PLAN-dash-energy-and-magazine-swap: per-suit dash impulse, cost and regen pause. ---
+// --- per-suit dash impulse, cost and regen pause. ---
 
 // High above a flat map with full energy and no velocity, so nothing lands within the overcharge.
 PlayerState airborneAtRestWithFullEnergy(suit::SuitType suit) {
@@ -4574,7 +4566,7 @@ TEST(ResolveAgentCollisionsTest, UnmatchedTickStartResolvesOverlapLikeTheEndPose
     EXPECT_LT(with_none[0].body.velocity.x, end[0].body.velocity.x);
 }
 
-// Fix round 1: a fast pair whose centres cross within the tick, so the END poses overlap on the
+// A fast pair whose centres cross within the tick, so the END poses overlap on the
 // far side. The swept contact (hit_t > 0) decides, so the pair is resolved on the side it
 // approached from, not pushed through.
 TEST(ResolveAgentCollisionsTest, LightsCrossingCentresWithOverlappingEndPosesKeepTheirOrder) {
@@ -4693,14 +4685,14 @@ TEST(ResolveAgentCollisionsTest, ConservesMomentumAlongTheContactNormal) {
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-flag-carrier-load, gravity-gating fix (physics_world.hpp step()'s own PLAN-flag-carrier-
-// load paragraph, physics/flag.hpp's flagCarryVelocityCorrection \detail): whether a tick taxes
+// Gravity gating of the flag-carrier load (physics_world.hpp step()'s flag-carrier-load
+// paragraph, physics/flag.hpp's flagCarryVelocityCorrection \detail): whether a tick taxes
 // gravity's own k_gravity * k_physics_tick out of dv_non_gravity depends on whether `accel`
 // actually carried gravity at full, uncancelled strength that tick -- NOT on the `grounded` flag
 // alone. Each case below is one of the states that doc paragraph names by name, checked against
-// the documented formula itself (not just a carrier-vs-twin ordering, which the plan's original
-// three StepWorldTest scenarios already established and which this defect could slip past: the
-// bug still gave carrier < twin, just by the wrong amount). An identical non-carrier twin supplies
+// the documented formula itself (not just a carrier-vs-twin ordering, which the StepWorldTest scenarios
+// already establish and which a gating defect could slip past: such a bug still gives
+// carrier < twin, just by the wrong amount). An identical non-carrier twin supplies
 // the tick's own real (suit-only) velocity change the correction is computed from.
 // ---------------------------------------------------------------------------
 
@@ -4901,7 +4893,7 @@ GameMap makeWallMap() {
 
 }  // namespace
 
-// PLAN-keymapping's command fields (jet_held/thrust_z, jump_pressed,
+// The command fields (jet_held/thrust_z, jump_pressed,
 // dash_pressed, ski_held/attach_held) are what the key mapper (input/keymap.hpp)
 // produces one tick at a time; step() only consumes them (input:keymap_test
 // covers the mapper itself). This is the same "feature end to end" contract as
@@ -4971,7 +4963,7 @@ TEST(StepArmTest, IdleNotHeldStaysIdle) {
     EXPECT_FALSE(t.launch);
 }
 
-// PLAN-arm-alternatives fix round 1: a zero spinup (the grapple's own "fire on release, no
+// A zero spinup (the grapple's own "fire on release, no
 // spin-up") must NOT launch on every idle (never-held) tick just because charge (0) already
 // reads as ">= spinup" (0) -- launch also requires a genuinely POSITIVE charge, i.e. a real
 // held-then-released edge, per stepArm's own doc comment.
@@ -5084,7 +5076,7 @@ TEST(StepArmTest, CooldownFloorsAtZeroRatherThanGoingNegative) {
     EXPECT_FALSE(t.launch);
 }
 
-// --- PLAN-weapons-balance: release_locked (the melee-lock rewrite) blocks
+// --- release_locked (the melee lock) blocks
 // only the RELEASE (launch), never the commit; arm.items_ready gates the
 // COMMIT, not the release. ---
 
@@ -5162,7 +5154,7 @@ std::int64_t armSpinupTicks() { return k_arm_spinup_ns.numerical_value_in(ns) / 
 
 // Ticks from the commit/release tick (exclusive) to the tick the arm's own throw swing
 // finishes and the thrown object/deployable actually spawns -- see physics_world.cpp's
-// `arm_releases_this_tick` (2026-09-07 art-critic fix round 1: the departure now coincides
+// `arm_releases_this_tick` (the departure coincides
 // with the arm reaching its release pose, not the earlier commit tick). Ceil-divided from
 // k_arm_throw_swing_ns/k_physics_tick_ns (not a pinned literal), same derivation style as
 // armSpinupTicks() above.
@@ -6074,7 +6066,7 @@ TEST(ResolveMeleeHitsTest,
     EXPECT_QUANTITY_EQ(0 * mm / s, dmg[0].velocity.z);
 }
 
-// PLAN-unify-force-damage AC10: the blade costs a light and a heavy the same armor (shield
+// The blade costs a light and a heavy the same armor (shield
 // untouched) and knocks them back in the inverse ratio of their masses.
 TEST(ResolveMeleeHitsTest, BladeOnALightAndAHeavyCostsEqualArmorAndKnocksBackInInverseMassRatio) {
     auto const swing_at = [](suit::SuitType suit) {
@@ -7173,8 +7165,7 @@ TEST(StepArmIntegrationTest, RefillGrantsOneGrenadePerKGrenadeReloadNsSequential
 }
 
 // ---------------------------------------------------------------------------
-// physics_world.hpp step()'s live_owned_placed_count parameter (PLAN-protector-arm-mines-findings
-// finding 4, "do not regenerate mines that are placed but cross out those fields"): a mine
+// physics_world.hpp step()'s live_owned_placed_count parameter: a mine
 // loadout's pouch refill treats the carry capacity as reduced by the caller's own count of that
 // agent's still-live mines. Uses the 7-argument overload directly, with an empty solids span --
 // this parameter's own contract does not depend on any actual world geometry.
@@ -7585,7 +7576,7 @@ TEST(StepWorldDeployablesTest, MineDrivenToZeroHitpointsExplodesDamagesNearbyAge
     EXPECT_TRUE(next.deployables.empty()) << "the mine must be pruned the same tick it explodes";
 }
 
-// PLAN-night5-mines-neutral test contract: "a teammate's ... shot ... destroys a mine" -- a mine
+// "A teammate's ... shot ... destroys a mine" -- a mine
 // has no team of its own (DeployableState::team_id is always 0 for k_mine, regardless of its
 // placer's own team), so a direct hit from a fellow team member destroys it exactly like an
 // enemy's, even with friendly fire off.
@@ -7685,7 +7676,7 @@ TEST(StepWorldDeployablesTest, TeammatesBlastDestroysATeammatesMineWithFriendlyF
         << "a mine has no team to shield it from a teammate's own blast";
 }
 
-// Regression guard (test contract): PLAN-night5-mines-neutral only touches k_mine -- a
+// Regression guard (test contract): the team-less rule only touches k_mine -- a
 // k_protector_turret keeps the placer's own team and its friendly-fire protection, identical
 // setup to the mine test above but for the deployable kind/team.
 TEST(StepWorldDeployablesTest,
@@ -7723,7 +7714,7 @@ TEST(StepWorldDeployablesTest,
         << "a same-team shot with friendly fire off must not damage a team-owned turret";
 }
 
-// PLAN-night5-mines-neutral acceptance criterion: "a kill by a mine is still credited to its
+// "A kill by a mine is still credited to its
 // owner" -- the mine's OWN detonation still attributes the damage it deals to its placer, not to
 // the outside shooter that destroyed the mine itself, and not to its own (now always 0) team_id.
 TEST(StepWorldDeployablesTest, MinesSplashDamageIsCreditedToTheMinesOwnerNotItsDestroyer) {
@@ -7849,7 +7840,7 @@ TEST(StepWorldDeployablesTest, ShockMineBlastOverchargesTheNearbyAgentItDamages)
            "never does this";
 }
 
-// PLAN-mine-nearest-surface smoke test: through the SAME stepWorld() entry point the app uses --
+// Smoke test: through the SAME stepWorld() entry point the app uses --
 // a fresh mine arms after its own delay, sets its alert once an agent closes to within the
 // capture radius, and detonates on the tick the agent's own surface distance rises again
 // (retreat-after-alert) -- never before (not while arming, not while still closing).
@@ -7924,7 +7915,7 @@ TEST(StepWorldDeployablesTest, MineArmsThenDetonatesOnTheRetreatTickAfterAlertin
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-weapons-balance smoke test: a sticky grenade's payload through the
+// Smoke test: a sticky grenade's payload through the
 // SAME stepWorld() entry point runPhysicsThread drives every tick -- a
 // {sticky, kinetic} grenade left to fuse near a Medium must deal HALF the
 // damage and MORE knockback than the identical {sticky, explosive}
@@ -7993,7 +7984,7 @@ TEST(SmokeTest, StickyGrenadeKineticPayloadHalvesDamageAndPushesHarderThanExplos
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-night1-launcher-kinetic Test contract (d): a FIRED kinetic round's blast push stays below a
+// A FIRED kinetic round's blast push stays below a
 // disc blast's -- checked through two full stepWorld() runs at the same blast location and the
 // same target distance, never a constant.
 // ---------------------------------------------------------------------------
@@ -8053,7 +8044,7 @@ TEST(SmokeTest, FiredKineticGrenadeBlastPushIsBelowADiscBlastAtTheSameDistance) 
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-weapon-common-cleanup Test contract: the blast push comes from the source weapon's table
+// The blast push comes from the source weapon's table
 // row ("the source weapon's weapon::Explosion::peak_impulse"), and an
 // ExplosionEvent carries the source weapon's payload. Relations only, never the percent values.
 // ---------------------------------------------------------------------------
@@ -8480,8 +8471,8 @@ TEST(StepWorldGrappleTest, ReleaseTickSetsGrappleRemainingToTheDocumentedLineDur
 
     PlayerInputState held = armInput();
     // Straight up (matching StepWorldGrappleSmokeTest's own MissIntoOpenAirLeaves... fixture):
-    // armInput()'s own default aim_target sits at ground level, which PLAN-grapple-rope's
-    // ground-outcome check now legitimately stops on (a k_ground cast, its own
+    // armInput()'s own default aim_target sits at ground level, which the
+    // ground-outcome check legitimately stops on (a k_ground cast, its own
     // Grapple::retract timer) -- this test is
     // about the k_miss/k_flying_off duration, so it aims somewhere the flat floor can never
     // intercept.
@@ -8645,7 +8636,7 @@ TEST(StepArmOverchargeGateTest, TheSameHeldPressCommitsAChargeWithoutOvercharge)
     EXPECT_GT(state.arm.charge_ns, 0 * ns) << "test setup: an ordinary held press must commit";
 }
 
-// Design: "any charge in progress resets exactly as a cancelled charge does today" -- a charge
+// Design: "any charge in progress resets exactly as a cancelled charge does" -- a charge
 // already building when overcharge lands (e.g. a shock hit between ticks) is wiped outright, not
 // merely frozen.
 TEST(StepArmOverchargeGateTest, AChargeAlreadyInProgressIsCancelledTheTickOverchargeBegins) {
@@ -8923,8 +8914,8 @@ TEST(StepWorldRailgunTest, FiringEmitsOneRailSlugFireEventFromAboveEyeHeightAtTh
     EXPECT_GT(fire_z_mm, eyeHeightMm(agent.suit_type).numerical_value_in(mm));
 }
 
-// Acceptance criteria: "a direct hit on a light removes ~= 250 hp (shield first)" -- decision 1's
-// own finisher-tier figure, checked as a documented band [240, 265] rather than the exact number
+// Acceptance criteria: "a direct hit on a light removes ~= 250 hp (shield first)" -- the
+// finisher-tier figure, checked as a documented band [240, 265] rather than the exact number
 // (which is itself derived from the row's hit_impulse, retunable).
 TEST(StepWorldRailgunTest, ADirectHitOnALightTwentyMetersAwayDealsAFinisherTierDamage) {
     GameMap const map = makeFlatTestMap();
@@ -8965,7 +8956,7 @@ TEST(StepWorldRailgunTest, ADirectHitOnALightTwentyMetersAwayDealsAFinisherTierD
     EXPECT_LE(amount, 265);
 }
 
-// PLAN-projectile-weapon-identity smoke: agent A (arm: sticky shock grenade) throws at the ground
+// Smoke: agent A (arm: sticky shock grenade) throws at the ground
 // next to agent B through stepWorld; the projectile reads as that throwable on every tick of its
 // flight, sticks before it detonates, the detonation's one ExplosionEvent names that throwable,
 // and B is overcharged afterwards.

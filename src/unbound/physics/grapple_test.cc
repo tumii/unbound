@@ -202,7 +202,7 @@ TEST(GrappleCastTest, ANearerSolidWinsOverAFartherOneRegardlessOfSpanOrder) {
     EXPECT_LT(toMillimeters(anchor.x), 20000.0) << "the nearer solid must win over the farther one";
 }
 
-// --- PLAN-grapple-physics: flag targets (grappleCast's \detail, extended for a k_dropped/
+// --- flag targets (grappleCast's \detail, extended for a k_dropped/
 // k_flying flag's pole capsule; a k_home/k_carried flag is never hit). ---
 
 // A dropped flag's pole (an upright capsule from its position to +k_flag_pole_height_mm, radius
@@ -296,7 +296,7 @@ TEST(GrappleCastTest, AFlagCloserThanAnAgentYieldsTheFlag) {
     EXPECT_EQ(hit.target_id, 0u);
 }
 
-// --- PLAN-grapple-rope: GrappleCastOutcome (grappleCast's own \detail: d_solid <= d_ground ->
+// --- GrappleCastOutcome (grappleCast's own \detail: d_solid <= d_ground ->
 // k_attached, else a clearanceAlong hit before range -> k_ground, else k_miss). Test contract
 // (a)-(d). ---
 

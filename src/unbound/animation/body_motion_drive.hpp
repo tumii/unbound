@@ -140,8 +140,8 @@ inline constexpr int k_crouch_drop_cap_percent = 8;
 /// \pre `suit` valid.
 /// \detail Greater than 0, strictly increasing light < medium < heavy, and at most
 ///   `describe(suit).height * k_crouch_drop_cap_percent / 100`: light 55 mm, medium 80 mm, heavy
-///   85 mm, half the drops PLAN-body-motion found as the largest 10 mm multiples that keep
-///   promises B and D (developer, 2026-10-01, PLAN-ski-and-attach-remodel: the ski field already
+///   85 mm, half the largest 10 mm multiples that keep
+///   promises B and D (the ski field already
 ///   holds the skier `k_ski_layer` above the surface). Promises B and D (file comment: skiing at
 ///   view pitches -45 to +45 degrees every gun is clear of the posed body and the right hand
 ///   reaches the grip of every gun but the ball launcher; under the drop the ball launcher's grip
@@ -159,15 +159,15 @@ inline constexpr int k_crouch_drop_cap_percent = 8;
     return 85.0 * mm;
 }
 
-/// \brief How far a ski lock leans the body away from its face, radians (7 degrees; developer
-///   2026-10-03: "the board shall be at the wall, not the body"). The largest whole degree that
+/// \brief How far a ski lock leans the body away from its face, radians (7 degrees: the board
+///   is at the wall, not the body). The largest whole degree that
 ///   keeps promise G (file comment) for every suit; the drawn sole stays within the capsule
 ///   radius of its axis (promise F). The lock is exempt from promises B and D (file comment).
 inline constexpr double k_ski_lock_body_lean = 7.0 * k_body_motion_degree;
 
 /// \brief How far a ski lock rolls the feet and the board from world up, radians, so the sole faces
 ///   the face it is locked onto
-///   (45 degrees; developer 2026-10-01, P1: "more foot lean than body lean"). It is
+///   (45 degrees, more foot lean than body lean). It is
 ///   physics/constants.hpp's `k_ski_lock_board_lean`, the lean the sim's lock minimum height is
 ///   derived from.
 inline constexpr double k_ski_lock_foot_lean = k_ski_lock_board_lean;
@@ -193,7 +193,7 @@ inline constexpr double k_ski_lock_foot_lean = k_ski_lock_board_lean;
 }
 
 /// \brief The largest foot lift (`BodyMotion::foot_lift`) a skier's knees absorb, as a share of
-///   the suit's leg (`restLegLength`): engineering, PLAN-ski-board-visuals round 3. On top of
+///   the suit's leg (`restLegLength`): engineering. On top of
 ///   `crouchDrop` it leaves the hip-to-ankle distance above half the leg, a deep crouch that still
 ///   reads as standing.
 inline constexpr double k_ski_foot_lift_leg_share = 0.25;
@@ -221,16 +221,16 @@ inline constexpr std::int64_t k_step_half_time_ns = 150'000'000;
 inline constexpr double k_step_lift_leg_share = 1.0 / 8.0;
 
 /// \brief The steepest downward look, in radians, at which a walker takes its full stride and
-///   `walkDrop` (`walkLookScale`; 83 degrees). Found with `k_walk_zero_look_down` by search (fix
-///   round 2): the largest share of the full stride and drop that keeps promise A for every
+///   `walkDrop` (`walkLookScale`; 83 degrees). Found with `k_walk_zero_look_down` by search:
+///   the largest share of the full stride and drop that keeps promise A for every
 ///   walker is 1 down to -84 degrees, 0.88 at -85, 0.5 at -86 and 0.12 at -87 (the stride's legs
 ///   and the lowered body meet the heavy suit's chaingun M and the light's ball launcher); the
 ///   taper from 83 to 87 stays under that.
 inline constexpr double k_walk_full_look_down = 83.0 * k_body_motion_degree;
 
 /// \brief The steepest upward look, in radians, at which a walker takes its full stride and
-///   `walkDrop` (`walkLookScale`; 50 degrees). Found with `k_walk_zero_look_up` by search (fix
-///   round 2): `walkDrop` lowers the right shoulder, and the largest share of it that keeps
+///   `walkDrop` (`walkLookScale`; 50 degrees). Found with `k_walk_zero_look_up` by search:
+///   `walkDrop` lowers the right shoulder, and the largest share of it that keeps
 ///   promise D (the light suit's right hand on the grip of its side-arm thumper) is 1 up to +52
 ///   degrees, 0.76 at +55, 0.38 at +60, 0.14 at +65 and 0.04 at +70 to +72; the taper from 50
 ///   to 62 stays under that.
@@ -291,8 +291,8 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 /// \detail True exactly when `body.grounded` is set, `body.skiing` is not, and the horizontal
 ///   speed `|(v.x, v.y)|` of `body.velocity` exceeds `k_walk_min_speed`. A suit on a walkable
 ///   structure top (`body.structure_supported`: roof, platform, crate, deployable) walks exactly
-///   as on terrain (orchestrator decision D31); a suit riding a steeper face is skiing and does
-///   not (D25). `body.ski_normal` plays no part. Pure.
+///   as on terrain; a suit riding a steeper face is skiing and does
+///   not. `body.ski_normal` plays no part. Pure.
 [[nodiscard]] inline bool walksOnFoot(PlayerState const& state) {
     if (!state.body.grounded || state.body.skiing) return false;
     double const speed =
@@ -380,8 +380,7 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///     head pitches as physics/look_rig.hpp's `lookPose` schedules, the head's world pitch being
 ///     `theta` on the follow range (`applyLookPose`).
 ///   - Walking (`walksOnFoot(state)` and `k = walkLookScale(theta) > 0`: on foot on terrain or on
-///     a walkable structure top, never riding a steep structure face or a shaft wall, orchestrator
-///     decisions D25 and D31): with `leg = restLegLength(state.suit_type)`, `s = |(v.x, v.y)|`, `d`
+///     a walkable structure top, never riding a steep structure face or a shaft wall): with `leg = restLegLength(state.suit_type)`, `s = |(v.x, v.y)|`, `d`
 ///     the unit horizontal velocity, `c = dot(d, h.right)` and `A = untaperedHalfStep(state, aim) *
 ///     k` (that is `min(leg * k_step_half_leg_share, s * k_step_half_time_ns * 1e-9 s/ns) * k /
 ///     sqrt(1 + 3 c^2)`): `stride_forward = A * dot(d, h.horizontal)`, `stride_right = A * c`,

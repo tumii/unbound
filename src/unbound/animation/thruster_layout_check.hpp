@@ -20,7 +20,7 @@
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 
-// The checks of a thruster layout (PLAN-compact-pods Design §Compactness, §Fired flames, §Keys):
+// The checks of a thruster layout:
 // how far each orb sits from the body and the stows, whether the stows fit, which flames the
 // firing rule (animation/thruster_firing.hpp) fires over a pose set and what they meet, and the
 // lexicographic keys `tools/thruster_layout` minimises. Every function reads a candidate layout
@@ -51,12 +51,12 @@ namespace unbound {
 [[nodiscard]] double thrusterOrbGapMinMm(ThrusterRole role);
 
 /// \brief How far (mm) above its rest height a shoulder orb may sit (`thrusterShoulderRestUpMm`):
-///   one search step's worth of play above the joint (engineering, developer 2026-10-06: the
+///   one search step's worth of play above the joint (engineering: the
 ///   shoulder orb rests on the joint).
 inline constexpr double k_shoulder_rest_margin_mm = 10.0;
 
 /// \brief The rest height (mm, body frame `up`) of a shoulder orb of radius `radius` on proportions
-///   `body` (developer 2026-10-06, replacing C1's gap bound for the shoulder): just clear of the
+///   `body` (replacing C1's gap bound for the shoulder): just clear of the
 ///   drawn shoulder-joint sphere, `shoulder_up + shoulder_joint_radius +
 ///   drawnInflation(k_shoulder_joint, inflation) + radius`. C1 then holds the shoulder at `up` in
 ///   `[rest, rest + k_shoulder_rest_margin_mm]`; its gap follows from that height and R4. Pure.
@@ -69,8 +69,8 @@ inline constexpr double k_shoulder_rest_margin_mm = 10.0;
 [[nodiscard]] double thrusterOrbGapMaxMm(ThrusterRole role, MilliMeterI32 radius,
                                          BodyProportions const& body);
 
-/// \brief Whether `suit`'s stow fit is deferred: true for the heavy only (developer 2026-10-06: the
-///   heavy's stows wait for PLAN-high-base-short-arm; its stow fit is measured, not in the
+/// \brief Whether `suit`'s stow fit is deferred: true for the heavy only (the
+///   heavy's stow fit is measured, not in the
 ///   excess). Pure.
 [[nodiscard]] bool stowFitDeferred(suit::SuitType suit);
 
@@ -88,11 +88,11 @@ struct ThrusterCheckPose {
     bool standing_target;
 };
 
-/// \brief The 9 poses of PLAN-compact-pods Design §Fired flames, in this order: "rest" (zero
+/// \brief The 9 poses of the fired-flame check, in this order: "rest" (zero
 ///   motion), "root_pitch+" and "root_roll+" (`root_pitch`, `root_roll` `+k_air_lean_max`),
 ///   "stand_view+60", "root_pitch-", "root_roll-" (`-k_air_lean_max`), "stand_view-60",
 ///   "stand_view-89", "stand_view+89" (standing targets at those view pitches). The non-standing
-///   poses have view pitch 0. So the first seven are PLAN-thruster-layout's coverage set in its
+///   poses have view pitch 0. So the first seven are the coverage set in its
 ///   order and the last two the look-pitch extremes (the torso bent at -89, leaning back at +89).
 ///   Pure.
 [[nodiscard]] std::vector<ThrusterCheckPose> thrusterCheckPoses();
@@ -172,8 +172,7 @@ struct FiredFlameHit {
 }
 
 /// \brief Every hit of every flame `thrusterFiring` fires for candidate `c` on `suit` over the 9
-///   poses of `thrusterCheckPoses()` and the 26 world exhausts (PLAN-compact-pods Design §Fired
-///   flames). Sorted, no duplicates. Pure, deterministic.
+///   poses of `thrusterCheckPoses()` and the 26 world exhausts. Sorted, no duplicates. Pure, deterministic.
 /// \pre as `thrusterMounts`; `length > 0`.
 /// \detail With `T = buildThrusterClearance(buildBody(c.body), derivedThrusters(c.layout),
 ///   length)`, for each pose `p` (scene `thrusterCheckScene(suit, p)`, torso `X`) and exhaust `e`,
@@ -215,7 +214,7 @@ struct FiredFlameHit {
 ///   `strut_deg[q]` in `[0, k_shoulder_strut_max_deg]` (tried from the top down) for which no flame
 ///   `thrusterFiredFlameHits`' firings fire from that pair's two orbs, over the 9 poses and 26
 ///   exhausts, meets the orb's own strut (counted outside its own ball, as there) or its own yoke
-///   posed for that flame; 0 when no angle clears (developer 2026-10-06). Every other entry as
+///   posed for that flame; 0 when no angle clears. Every other entry as
 ///   `c.mounts`. Pure, deterministic.
 /// \pre as `thrusterMounts`; `length > 0`.
 [[nodiscard]] ThrusterMountRow thrusterShoulderStrutRow(suit::SuitType suit,
@@ -231,12 +230,12 @@ struct FiredFlameHit {
 ///   pair's depth is `max(0, -low)`, 0 when the interval is empty (the boxes never meet moving
 ///   along `up`, e.g. they lie side by side). So it is 0 exactly when every small stow solid lies
 ///   below or beside every medium stow solid (the small stow under the medium stow, the main
-///   cluster under both, PLAN-compact-pods C6), and positive when a small solid enters a medium one
+///   cluster under both), and positive when a small solid enters a medium one
 ///   or lies above it. Pure.
 /// \pre `suit` valid.
 [[nodiscard]] I64 stowFitDepthMm(suit::SuitType suit, ThrusterCandidate const& c);
 
-/// \brief The search keys of PLAN-compact-pods Design §Keys, compared lexicographically.
+/// \brief The search keys, compared lexicographically.
 struct ThrusterLayoutKeys {
     I64 excess;
     std::size_t mount_hits;
@@ -245,7 +244,7 @@ struct ThrusterLayoutKeys {
     auto operator<=>(ThrusterLayoutKeys const&) const = default;
 };
 
-/// \brief Whether `(suit, pose, exhaust)` is exempt from A4 by design (developer 2026-10-06): the
+/// \brief Whether `(suit, pose, exhaust)` is exempt from A4 by design: the
 ///   world-forward exhaust `(0, 1, 0)` in the leaning-back poses `root_pitch-` and `stand_view+89`,
 ///   on every suit. Rationale: "shoulder thrusters tilt the body back, then the mains fire
 ///   down-forward"; the leaned-back body hides the shoulders' forward flame behind the shoulder
@@ -287,7 +286,7 @@ struct ThrusterExcessTerms {
     [[nodiscard]] I64 total() const;
 };
 
-/// \brief The excess terms of candidate `c` on `suit` (Design §Keys; integer mm, each positive
+/// \brief The excess terms of candidate `c` on `suit` (integer mm, each positive
 ///   real term rounded up). Per right twin in table order, with `gap = thrusterOrbGapMm(
 ///   buildBody(c.body), orb)`, `r` the radius, `M = thrusterMounts(suit, c, length)` and the stows
 ///   `S = armLayoutStowsAt(suit, derivedStowFloor(c.body, c.layout))`:
@@ -306,8 +305,8 @@ struct ThrusterExcessTerms {
 ///     degrees from its axis and 120 azimuths each, with `w = pan_thickness / 2`;
 ///   - `shoulder_rest` (a `k_shoulder` twin, else 0): `max(0, rest - up) + max(0, up - rest -
 ///     k_shoulder_rest_margin_mm)`, `rest = thrusterShoulderRestUpMm(c.body, r)`;
-///   - `main_height` (a main twin, else 0): `max(0, up - k_main_thruster_up_cap[suit][q])` (C6,
-///     orchestrator D35: no main orb above its pre-plan height).
+///   - `main_height` (a main twin, else 0): `max(0, up - k_main_thruster_up_cap[suit][q])` (C6:
+///     no main orb above its previous height).
 ///   Per candidate: `pack_cap = max(0, c.body.backpack_bottom_up - k_pack_bottom_up_cap[suit])`;
 ///   `stow_fit = stowFitDepthMm(suit, c)` unless `stowFitDeferred(suit)`, else 0 (C6);
 ///   `coverage = thrusterCoverageDeficit(suit, c, length)` (A4 as a search term). Pure.
@@ -321,7 +320,7 @@ struct ThrusterExcessTerms {
 [[nodiscard]] I64 thrusterLayoutExcess(suit::SuitType suit, ThrusterCandidate const& c,
                                        MilliMeterF64 length);
 
-/// \brief The keys of candidate `c` on `suit` (Design §Keys): `excess = thrusterLayoutExcess(suit,
+/// \brief The keys of candidate `c` on `suit`: `excess = thrusterLayoutExcess(suit,
 ///   c, length)`, which is 0 iff every term of `thrusterExcessTerms` is 0: every right twin meets
 ///   C1 (`thrusterOrbGapMinMm(role) <= thrusterOrbGapMm <= thrusterOrbGapMaxMm`, poke 0), C5 (ball
 ///   or yoke bound clear of every stow solid, every connector and pan sample clear of every stow by

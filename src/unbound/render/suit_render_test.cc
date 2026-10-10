@@ -51,7 +51,7 @@ TEST(SuitRenderTest, GhostShellRadiusIsCenterUpTimesMargin) {
     }
 }
 
-// The whole point of the fix: with margin > 1, the shell must clear every
+// With margin > 1, the shell must clear every
 // point on the capsule (whose farthest point from the capsule's own center is
 // exactly capsuleCenterUpMm -- the pole tip), not just touch it.
 TEST(SuitRenderTest, GhostShellRadiusStrictlyExceedsTheTightBoundWithMarginAboveOne) {
@@ -113,9 +113,9 @@ TEST(ShieldDrawBorderPrimitiveTest, RegeneratingBlinksAcrossHalfAPeriod) {
               shieldDrawBorder(1, 500, std::nullopt, t1));
 }
 
-// PLAN-night9-shield-flash removed the PlayerState overload of shieldDrawBorder (an agent's own
-// shield shell no longer uses the deployable-style solid/blink gate -- see shield_flash_test.cc's
-// coverage of shieldFlashAlpha instead, the function that replaced it for agents).
+// shieldDrawBorder has no PlayerState overload: an agent's own shield shell does not use the
+// deployable-style solid/blink gate -- see shield_flash_test.cc's coverage of shieldFlashAlpha
+// instead.
 
 }  // namespace
 }  // namespace unbound::render

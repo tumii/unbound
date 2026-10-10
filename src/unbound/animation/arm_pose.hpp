@@ -131,7 +131,7 @@ static_assert(toNanos(k_arm_throw_swing_ns) % k_physics_tick_ns == 0,
 /// \brief The share of the throw's `k_return` phase by which the arm has swung back from the
 ///   follow-through to the fling-ready pose over the right shoulder (the rest of the phase takes
 ///   it to idle). Engineering, as `k_arm_follow_through_share`; passing the fling-ready pose keeps
-///   segment 3 out of the head (criterion 5).
+///   segment 3 out of the head.
 inline constexpr double k_arm_return_fling_share = 0.65;
 
 // unbound::detail rather than a nested pose detail: the helper names are shared with the other

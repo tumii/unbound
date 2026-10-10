@@ -12,7 +12,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/modelling/suit/body.hpp"
 
-// How a suit's joint-limit table is built (PLAN-joint-limits Design §Occupancy and §The tree): the
+// How a suit's joint-limit table is built: the
 // rigorous movement bound of a tree node, the envelope field of the trunk parts that move with the
 // trunk angles, and the tree generator. Used by the generator binary (`joint_limit_gen`) and tests
 // only; nothing in the game links it.

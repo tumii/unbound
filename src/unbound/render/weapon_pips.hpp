@@ -13,19 +13,16 @@
 // (render/hud.hpp's grenadePipFills). Pure leaf, no ImGui: deps physics:types only, so it is
 // testable without a GPU. hud.cpp is the one caller.
 //
-// A reloading magazine row used to sweep its existing pips left to right with the reload's own
-// progress, which read identically to a partly-spent (not reloading) row at the same fraction
-// (ISSUES "Night4 leftovers" (a), "a reloading row and a partly spent row look alike").
-// weaponRowPipFills' reloading case now returns the SAME fills as not reloading (the magazine's
-// currently loaded rounds, unchanged by the reload in progress); weaponRowReloadOverlay below
-// carries the reload's own progress instead, as a translucent bar the caller draws OVER the whole
+// A reloading magazine row's pips show the magazine's currently loaded rounds, unchanged by the
+// reload in progress (weaponRowPipFills' reloading case returns the SAME fills as not reloading);
+// weaponRowReloadOverlay below carries the reload's own progress instead, as a translucent bar the caller draws OVER the whole
 // pip row (the same look the arm row's own charge/cooldown overlay already uses) -- keeping "how
 // many rounds are loaded" and "how far along the reload is" as two separately legible quantities
 // instead of conflating them into one pip sweep.
 namespace unbound::render {
 
 /// \brief The most pips a weapon row draws before falling back to the plain reload bar; the
-///   pistol's own 12-round magazine (2026-09-20) sets it.
+///   pistol's own 12-round magazine sets it.
 inline constexpr std::uint8_t k_weapon_row_max_pips = 12;
 
 /// \brief Pip fill fractions for inventory slot `slot` of `state`, left to right, every value in

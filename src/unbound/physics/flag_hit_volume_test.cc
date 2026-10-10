@@ -767,7 +767,7 @@ TEST(FlagPairSmokeTest, GrenadeInItsWindowSeparatesFromAFlyingFlagInsteadOfDrift
     EXPECT_TRUE(separated);
 }
 
-// --- PLAN-flag-blast-push: nearestFlagPoint, flagBlastVelocityDelta, flagPoleBaseOf ---
+// --- nearestFlagPoint, flagBlastVelocityDelta, flagPoleBaseOf ---
 
 namespace {
 
@@ -1062,7 +1062,7 @@ TEST(FlagBlastSmokeTest, AThrownFlagPassingADetonatingDiscTurnsAwayNotDown) {
         << "not pushed downward beyond one tick of gravity";
 }
 
-// --- PLAN-numpad-loadouts-and-flag-unearth: plantedFlagBlastVelocityDelta ---
+// --- plantedFlagBlastVelocityDelta ---
 
 namespace {
 

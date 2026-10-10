@@ -104,7 +104,7 @@ struct TetherImpulse {
 ///   the cord (same fields as the F-cut DETACHES above, plus `arm.charge_ns = 0` and
 ///   `arm.cooldown_remaining = max(arm.cooldown_remaining, weapon::describe(k_grapple).cooldown)`,
 ///   matching step()'s own F-cut) and skips the pull for this owner entirely. Otherwise: with
-///   `grapple.bend_count == 0` the pull is owner-centre to far-end exactly as before
+///   `grapple.bend_count == 0` the pull is owner-centre to far-end
 ///   (`rest = grapple.rest_length_mm`, `max = grappleMaxLength(rest)`, the far end's velocity/mass
 ///   as resolved above). With `grapple.bend_count > 0` the pull is owner-centre to
 ///   `grapple.bends[0]` as an immovable end (`mass = nullopt`); the owner's own rest/max are

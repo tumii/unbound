@@ -6,8 +6,8 @@ cc_binary(
     visibility = ["//tools/shaders:__pkg__"],
 )
 
-# Golden-output + CLI-contract test for the embed tool (PLAN-hermetic-toolchain
-# Test contract): spawns the binary via runfiles, no shell in between.
+# Golden-output + CLI-contract test for the embed tool: spawns the binary via runfiles, no shell in
+# between.
 cc_test(
     name = "embed_test",
     srcs = ["embed_test.cc"],

@@ -1678,7 +1678,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // cancelled outright (not merely paused): `arm_charge_input` feeds stepArm a charge of 0 while
     // overcharged, so with `held` also false it can neither keep counting nor spuriously launch on
     // release -- the tick overcharge ends, the arm starts a genuinely fresh charge, never resumes
-    // the old one.
+    // the cancelled one.
     bool const grapple_attached = grappleCutGate(prev);
     bool cut_requested = input.intents.throw_held;
     NanosecondI64 cut_lag = 0 * ns;

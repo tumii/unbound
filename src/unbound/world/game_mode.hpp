@@ -208,7 +208,7 @@ struct ModeRules {
                 .friendly_fire = false,
             };
         // Symmetrical bases, base-to-base travel time ~30s; matches run up
-        // to about half an hour per the CSV.
+        // to about half an hour.
         case ModeKind::k_ctf:
             return ModeRules{
                 .kind = ModeKind::k_ctf,

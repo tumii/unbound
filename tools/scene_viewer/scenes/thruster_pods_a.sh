@@ -51,12 +51,12 @@ for suit in light medium heavy; do
     done
 done
 
-# Round 1 (art item 6): the heavy's left case from the top at 2 m.
+# The heavy's left case from the top at 2 m.
 for size in 1280x720 1920x1080; do
     "$V" --out "$out/heavy_${size}_left/top_close" --suit heavy --camera top --distance 2000 \
         --size "$size" --do "jet:800@0,move:l:800@0" --at 300 "$@"
 done
-# Round 2: the heavy's left case from behind and the side at 1.5 m, melee slot only.
+# The heavy's left case from behind and the side at 1.5 m, melee slot only.
 for camera in back side; do
     "$V" --out "$out/heavy_1920x1080_left/${camera}_close" --suit heavy \
         --weapons melee,none,none,none,none,none --camera "$camera" --distance 1500 \

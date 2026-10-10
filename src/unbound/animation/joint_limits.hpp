@@ -29,20 +29,19 @@ struct AngleRange {
 
 /// \brief The torso pitch range (degrees, `BodyMotion::torso_pitch`) the tables are built for:
 ///   exactly the driven extremes of physics/look_rig.hpp's `lookPose`,
-///   `{-k_look_lean_back_max_deg, k_look_bend_down_max_deg}` (developer, run log O17: PLAN-joint-
-///   limits J5's +1 margin is dropped for the torso, so the table range equals the driven range;
+///   `{-k_look_lean_back_max_deg, k_look_bend_down_max_deg}` (no extra margin for the torso, so
+///   the table range equals the driven range;
 ///   past `k_look_bend_down_max_deg` the heavy suit's abdomen meets its hip joints).
 inline constexpr AngleRange k_torso_pitch_range{-k_look_lean_back_max_deg,
                                                 k_look_bend_down_max_deg};
 
 /// \brief The head pitch range (degrees, `BodyMotion::head_pitch`): `{-k_look_neck_down_limit_deg,
 ///   k_look_neck_up_limit_deg}`, the neck limits `applyLookPose` clamps the driven head pitch to
-///   (animation/body_motion_drive.hpp; up: developer decision 2026-10-05, O4; down: run log O17,
-///   the jaw clears the yoke).
+///   (animation/body_motion_drive.hpp; down: the jaw clears the yoke).
 inline constexpr AngleRange k_head_pitch_range{-k_look_neck_down_limit_deg,
                                                k_look_neck_up_limit_deg};
 
-/// \brief The anatomy domain of a limb kind (PLAN-joint-limits Design §Anatomy domains, AAOS
+/// \brief The anatomy domain of a limb kind (AAOS
 ///   normal range of motion), degrees: `theta_u`, `alpha_u` the upper segment's coordinates
 ///   (`LimbDirections`; `alpha_u` may run past 180, meaning the same direction as 360 less); `bend`
 ///   the range of `LimbBend::phi`; the roll window is `[psi_rest - roll_half_window.min, psi_rest +
@@ -64,9 +63,9 @@ inline constexpr LimbDomain k_leg_domain{{45.0, 120.0}, {-30.0, 120.0}, {0.0, 14
 inline constexpr double k_roll_rule_min_bend = 5.0;
 
 /// \brief Below this knee bend (degrees) a leg's roll window does not apply: a nearly straight leg
-///   rolls freely. Developer decision 2026-10-05: the rest knee bends only 4.5
+///   rolls freely. The rest knee bends only 4.5
 ///   to 5.3 degrees, and at 5 degrees a depth-2 leg cell (about 4.4 degrees of bend spread) cannot
-///   prove its roll, so standing legs were never allowed.
+///   prove its roll, so standing legs are never allowed.
 inline constexpr double k_leg_roll_rule_min_bend = 12.0;
 
 /// \brief The deepest level a baked tree splits to (roots are depth 0).
@@ -121,7 +120,7 @@ enum class LimitNodeState : U8 { k_blocked = 0, k_allowed = 1, k_split = 2 };
 /// \brief Bits 2-31 of `node`: its first child's index.
 [[nodiscard]] constexpr std::uint32_t limitNodeFirstChild(std::uint32_t node) { return node >> 2U; }
 
-/// \brief One limb kind's tree (format: PLAN-joint-limits Design §File format). `theta_u`,
+/// \brief One limb kind's tree. `theta_u`,
 ///   `alpha_u`: the `u` domain the root grid covers; the `v` domain is always `k_theta_v_domain` x
 ///   `k_alpha_v_domain`. `root_counts`, `root_cell_deg`: the root grid per dimension `(theta_u,
 ///   alpha_u, theta_v, alpha_v)`. `nodes`: the roots first, row-major with `theta_u` slowest and
@@ -228,7 +227,7 @@ struct JointLimitCheck {
 /// \brief `trunk_ok` iff `jointAngles(table.suit, pose)` is `trunk_consistent` and both trunk
 ///   angles, in degrees, lie in the table's closed ranges; `limb_ok[i]` iff `limbAllowed` of the
 ///   arm or leg tree (`limbKind(Limb(i))`) for `limbs[i]`; `all_ok` iff all five hold. The
-///   guarantee (PLAN-joint-limits Design §Occupancy; `buildJointLimitTable`): when `all_ok`, no
+///   guarantee (`buildJointLimitTable`): when `all_ok`, no
 ///   core limb solid of an arm or leg overlaps a core trunk solid it is not adjacent to
 ///   (`partsAdjacent`), for a pose whose shoulders and hips sit at their rest offsets on the chest
 ///   and the pelvis and whose limb segments have the rest lengths or, for an arm, the body
@@ -239,8 +238,7 @@ struct JointLimitCheck {
 [[nodiscard]] JointLimitCheck withinJointLimits(JointLimitTable const& table,
                                                 SkeletonPose const& pose);
 
-/// \brief Whether directions `d` of a `kind` limb lie inside its anatomy (PLAN-joint-limits Design
-///   §Anatomy domains, PLAN-joint-limits-roll Design §3). Says nothing about clearance. Pure.
+/// \brief Whether directions `d` of a `kind` limb lie inside its anatomy. Says nothing about clearance. Pure.
 /// \pre every field of `d` finite; `roll_rest` finite (any value; the offset `psi - roll_rest` is
 ///   wrapped into `(-180, 180]`, so `roll_rest` and `roll_rest + 360` give the same answer).
 /// \detail With `D = limbDomain(kind)` and `b = limbBend(kind, d)`, true iff all hold:
