@@ -85,10 +85,10 @@ TEST(WeaponRowPipFillsTest, EmptyMagazineNotYetReloadingHasEveryPipEmpty) {
     for (float f : fills) EXPECT_FLOAT_EQ(f, 0.0f);
 }
 
-// Reloading no longer sweeps the pips with the reload's own progress (ISSUES "Night4 leftovers" (a)
-// -- a reloading row and a partly-spent row used to look alike); weaponRowPipFills' reloading case
-// now returns exactly the same fills as the identical state with magazine_reload_remaining == 0,
-// for every loaded-rounds count -- the progress itself moved to weaponRowReloadOverlay.
+// Reloading does not sweep the pips with the reload's own progress, so a reloading row and a
+// partly-spent row never look alike: weaponRowPipFills' reloading case returns exactly the same
+// fills as the identical state with magazine_reload_remaining == 0, for every loaded-rounds count
+// -- the progress itself is weaponRowReloadOverlay's.
 TEST(WeaponRowPipFillsTest, ReloadingWithNoRoundsLoadedMatchesNotReloading) {
     PlayerState state;
     std::size_t const slot_index = static_cast<std::size_t>(InventorySlot::k_weapon_1);
@@ -181,12 +181,11 @@ TEST(WeaponRowPipFillsTest, ShotgunJustFiredIsNearlyEmpty) {
 }
 
 // weaponRowReloadOverlay's own doc contract: the reload progress a magazine row draws OVER its pip
-// row (see weaponRowPipFills' own \detail above -- the pips themselves no longer sweep). The pistol
+// row (see weaponRowPipFills' own \detail above -- the pips themselves do not sweep). The pistol
 // is again the pip-sized magazine exemplar; the shotgun and a plain-cooldown weapon (chaingun S)
 // are the two "carries its own reload elsewhere" classes; an empty slot is the "nothing to overlay"
 // class. No catalogue row's magazine exceeds k_weapon_row_max_pips today (the impaler L's 6 is the
-// largest), so the "magazine too large for pips" nullopt class is not exercised here -- see the
-// tester's own report.
+// largest), so the "magazine too large for pips" nullopt class is not exercised here.
 
 TEST(WeaponRowReloadOverlayTest, MagazineAtTheStartOfItsReloadOverlayIsZero) {
     PlayerState state;

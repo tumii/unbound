@@ -409,7 +409,7 @@ TEST(ProjectilePairTest, MidTickBouncyPairEndsAtItsHitPoints) {
         << "the earliest contact: just touching";
 }
 
-// Reviewer D1: two grenades head-on at 25 m/s each, 200 mm apart at tick start, close far more
+// Two grenades head-on at 25 m/s each, 200 mm apart at tick start, close far more
 // than one combined diameter per tick. They must rebound on their own sides.
 TEST(ProjectilePairTest, FastBouncyPairReboundsInsteadOfPassingThrough) {
     WeaponType const grenade = WeaponType::k_grenade_launcher_s;
@@ -434,7 +434,7 @@ TEST(ProjectilePairTest, FastBouncyPairReboundsInsteadOfPassingThrough) {
     EXPECT_GT(vx(rounds[1]), 0.0) << "separating";
 }
 
-// Reviewer T2: two balls flying side by side along +x at equal velocity, overlapping at tick
+// Two balls flying side by side along +x at equal velocity, overlapping at tick
 // start (hit_t == 0) and not approaching: neither is set back along its path.
 TEST(ProjectilePairTest, SideBySideOverlappingBallsKeepTheirXWhenPushedApart) {
     WeaponType const ball = WeaponType::k_ball_launcher;
@@ -644,7 +644,7 @@ TEST(ProjectilePairSmokeTest, GrenadesHeadOnAtLaunchSpeedReboundWithoutCrossing)
     expectHeadOnPairNeverCrosses(WeaponType::k_grenade_launcher_s);
 }
 
-// Reviewer T2 through stepWorld: side-by-side overlapping balls flying +x each advance in x every
+// Through stepWorld: side-by-side overlapping balls flying +x each advance in x every
 // airborne tick.
 TEST(ProjectilePairSmokeTest, SideBySideOverlappingBallsAdvanceEveryTick) {
     GameMap const map = openMap();
@@ -680,12 +680,12 @@ TEST(ProjectilePairSmokeTest, SideBySideOverlappingBallsAdvanceEveryTick) {
     EXPECT_GT(checked, 10);
 }
 
-// Reviewer R1: a mortar shell inside its bounce window falls vertically at its launch speed onto
+// A mortar shell inside its bounce window falls vertically at its launch speed onto
 // a ball resting on the ground. The ball is never driven below the ground and never hangs.
 namespace {
 
 // The first-contact sink is pre-existing (the final half-overlap push has no map; ISSUES.md), so
-// this pins only the plan's promise: no freeze, and the round is back on the surface within a few
+// this pins only: no freeze, and the round is back on the surface within a few
 // ticks and stays there.
 void expectMortarOnRestingRoundNeverFreezesAndRecovers(WeaponType const resting_weapon) {
     GameMap const map = openMap();

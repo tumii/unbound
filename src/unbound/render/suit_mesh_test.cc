@@ -746,7 +746,7 @@ TEST_P(BuildSuitMeshesTest, TwoCallsGiveIdenticalMeshes) {
     }
 }
 
-// --- PLAN-deep-plates: the armour generators ---
+// --- the armour generators ---
 
 EntityMeshData emptyMesh() { return {}; }
 
@@ -1016,7 +1016,7 @@ TEST_P(BuildSuitMeshesTest, ArmouredTrianglesAreHardEdged) {
     }
 }
 
-// --- PLAN-thruster-orbs: buildThrusterOrb, thrusterPodOutlet ---
+// --- buildThrusterOrb, thrusterPodOutlet ---
 
 constexpr std::array<float, 3> k_pod_radii = {12.5f, 35.0f, 45.0f};
 
@@ -1157,7 +1157,7 @@ TEST_P(BuildSuitMeshesTest, NoShinArmourVertexLiesInsideAPodKeepOut) {
     if (checked == 0) GTEST_SKIP() << "no shin carries a pod";
 }
 
-// --- PLAN-plate-redesign-first-pass: buildChevron span, lip tone and upward point ---
+// --- buildChevron span, lip tone and upward point ---
 
 ChevronShape spanChevron(float drop, float span) {
     ChevronShape c = testChevron(drop);
@@ -1782,7 +1782,7 @@ TEST_P(BuildSuitMeshesTest, ThePauldronSitsHighAndOutboardWithGlowingLipsOnItsLo
     ADD_FAILURE() << "no right shoulder";
 }
 
-// --- PLAN-plate-redesign-first-pass round 1: tube radius bound and symmetry ---
+// --- tube radius bound and symmetry ---
 
 void expectMirroredInX(EntityMeshData const& m) {
     for (std::size_t i = 0; i < m.vertices.size(); ++i) {
@@ -1877,7 +1877,7 @@ TEST(BuildTubeShellTest, AMirrorSymmetricKeepOutSetKeepsTheMeshMirrorSymmetric) 
     }
 }
 
-// --- buildSuitMeshes round 1: the shin stack, the shin tube, the visor, the torso fronts ---
+// --- buildSuitMeshes: the shin stack, the shin tube, the visor, the torso fronts ---
 
 // Points in a virtual chevron box's axes: x across, y up, z forward, from `origin`.
 struct BoxAxes {
@@ -2102,7 +2102,7 @@ TEST_P(BuildSuitMeshesTest, EachTorsoChevronReachesItsDocumentedSpan) {
     }
 }
 
-// --- PLAN-plate-redesign-second-pass: buildChevron's lift ---
+// --- buildChevron's lift ---
 
 TEST(BuildChevronTest, TheUpperEdgeIsLiftFurtherOutAndTheOuterSurfaceThicknessFurther) {
     for (float const span : k_spans) {
@@ -2643,7 +2643,7 @@ TEST_P(BuildSuitMeshesTest, TheHipIsAsThickAsTheThighOrItsOwnRadius) {
     }
 }
 
-// --- PLAN-plate-redesign-second-pass round 1: faceted chevrons, the surface chevron's point,
+// --- faceted chevrons, the surface chevron's point,
 // scales along the surface, the chest's and pack's counts, smooth and hard clauses ---
 
 // Whether some vertex of `m` in [v0, v0 + n) lies within 1e-3 mm of `p`.
@@ -3122,7 +3122,7 @@ TEST(BuildThrusterOrbTest, TheRimIsDuplicatedPerTone) {
     }
 }
 
-// --- PLAN-plate-redesign-second-pass round 2: the even run, the flush first row, the lower row
+// --- the even run, the flush first row, the lower row
 // outside, the point share, the pack's cushion and front face ---
 
 // The documented even run of scale-mail rows over a run of length `run`.
@@ -3318,7 +3318,7 @@ TEST(BuildSurfaceChevronTest, TheRunShareStillCoversAPitchForEverySuit) {
     }
 }
 
-// --- PLAN-anatomy-mesh: the two layers ---
+// --- the two layers ---
 
 bool armourAlwaysEmpty(BodyPartKind k) {
     return k == BodyPartKind::k_backpack || k == BodyPartKind::k_jaw || k == BodyPartKind::k_yoke ||

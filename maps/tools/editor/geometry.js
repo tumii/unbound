@@ -1,5 +1,5 @@
 /* Editor.geometry: bounding boxes, section profiles, hit tests and clipping
- * judgement for the browser map editor (PLAN-map-editor-web.md). Pure --
+ * judgement for the browser map editor. Pure --
  * every terrain height comes in through a caller-supplied function, so this
  * file never touches Editor.model's decoded layers directly. Classic
  * script: attaches Editor.geometry.

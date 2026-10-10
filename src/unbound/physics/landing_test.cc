@@ -18,7 +18,7 @@
 #include "unbound/common/suit/suits.hpp"
 
 // resolveLandingVelocity / resolveLandingWallVelocity against their
-// Doxygen, and step()'s landing relations (acceptance 3 and 4) through stepWorld on flatFloor.
+// Doxygen, and step()'s landing relations through stepWorld on flatFloor.
 // No post-landing speed or hitpoint amount is pinned; k_landing_lethal_speed appears only as a
 // multiple.
 namespace unbound {

@@ -362,7 +362,7 @@ TEST(AimBasisWithHeadingTest, AVerticalAimTakesExactlyTheHeadingsRight) {
     }
 }
 
-// The art critic's blocker: at the aim-frame cap (view pitch +-89 deg) the held gun's roll
+// At the aim-frame cap (view pitch +-89 deg) the held gun's roll
 // follows the view yaw the same way at every yaw, never a world axis.
 TEST(WeaponPoseTest, AtTheElevationCapTheHeldPosesRightFollowsTheViewYawAtEveryYaw) {
     for (double const pitch_deg : {89.0, -89.0}) {

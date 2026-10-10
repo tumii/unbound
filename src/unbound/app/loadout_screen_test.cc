@@ -365,7 +365,7 @@ TEST(ApplyUtilityChassisTest, DefaultThrowableIsStoredAsAnEmptyArmSlot) {
               weapon::WeaponType::k_none);
 }
 
-// Smoke (plan Test contract): heavy row on the default throwable -> Deployable -> Protector ->
+// Smoke: heavy row on the default throwable -> Deployable -> Protector ->
 // back to the default throwable's chassis; every step valid, the end equal to the start.
 TEST(ApplyUtilityChassisTest, SmokeDeployableRoundTripOnAHeavyRow) {
     LoadoutScreenRow row{"Heavy", defaultLoadout(suit::SuitType::k_heavy)};

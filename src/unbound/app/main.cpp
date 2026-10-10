@@ -2081,7 +2081,7 @@ int main(int argc, char** argv) {
             try {
                 renderer = make_renderer(render3d);
             } catch (std::exception const& e) {
-                // The plan's own contract: "any SDL failure: log, fall back to windowed, never
+                // Contract: "any SDL failure: log, fall back to windowed, never
                 // abort" -- applies here too (a renderer init failure after the window itself
                 // already changed shape is exactly the case that contract exists for). Put the
                 // WINDOW back to a known-good windowed state first (updating the ints/config from

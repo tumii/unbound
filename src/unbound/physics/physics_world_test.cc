@@ -249,8 +249,8 @@ TEST(StepWorldTest, WorldTickAdvancesByExactlyOneTick) {
 
 // ---------------------------------------------------------------------------
 // The carried flag's mass and drag load its carrier (physics/flag.hpp's
-// flagCarryVelocityCorrection, wired into step()). Relations only, as the plan's Test contract
-// requires -- never an absolute speed. arm_item alone gates the correction (Scope), so these
+// flagCarryVelocityCorrection, wired into step()). Relations only,
+// never an absolute speed. arm_item alone gates the correction (Scope), so these
 // fixtures set it directly without an actual FlagState/grab.
 // ---------------------------------------------------------------------------
 
@@ -944,7 +944,7 @@ TEST(ResolveWallImpactTest, StillResolvesHorizontalComponent) {
     EXPECT_LE(std::sqrt(rx * rx + ry * ry), std::sqrt(2000.0 * 2000.0 + 300.0 * 300.0) + 1e-6);
 }
 
-// Test contract: the two-arg overload isn't
+// The two-arg overload isn't
 // merely close to the three-arg form fed k_impact_bounce_fraction, it is the
 // exact same function -- the header's own doc comment says the two-arg form
 // "applies the ego's own near-flat ... restitution (a physics-private tuning
@@ -1379,7 +1379,7 @@ TEST(SlicePlayBoundsTest, ClampedSliceNotParallelToAnAxisStaysInsideTheRectangle
                               "shallow slope across the rectangle");
 }
 
-// --- step(): round 2 of the circle clamp contract ----------
+// --- step(): the circle clamp contract ----------
 
 // Documented: a body the circle clamp confined ends the tick inside the circle exactly, at whole
 // mm -- at every azimuth, the diagonals included -- and vertical velocity is never touched.
@@ -1926,8 +1926,8 @@ GameMap makeDownhillTestMap20Deg() {
 }
 
 // Runs `ticks` steps of `input` from rest at the origin and returns the final
-// HORIZONTAL (x/y) speed in mm/s -- the acceptance criteria's own metric
-// ("horizontal speed at the end"), so a mid-air jump's z component never
+// HORIZONTAL (x/y) speed in mm/s -- the
+// "horizontal speed at the end" metric, so a mid-air jump's z component never
 // pads the comparison.
 double finalHorizontalSpeedMmS(suit::SuitType suit, GameMap const& map,
                                PlayerInputState const& input, int ticks) {
@@ -1995,8 +1995,7 @@ TEST(StepTest, JumpSpamWhileSkiingNeverOutrunsPlainSkiingByMoreThanOneBoost) {
     check(suit::SuitType::k_heavy, "Heavy");
 }
 
-// The second suspect the plan named (the perpendicular part's slope-normal
-// component) audited via measurement rather than assumption: on a genuine
+// The perpendicular part's slope-normal component, audited via measurement: on a genuine
 // downhill face, gravity's own tangential pull dwarfs the directional top-up,
 // so jump-spamming while skiing downhill should track plain skiing closely --
 // nowhere near the flat-ground exploit's unbounded growth. Measured (see the
@@ -2004,9 +2003,9 @@ TEST(StepTest, JumpSpamWhileSkiingNeverOutrunsPlainSkiingByMoreThanOneBoost) {
 // reaches 20541 mm/s -- LOWER than plain skiing, not higher (each hop's hang
 // time gives air drag a bite it wouldn't get while continuously ski-attached,
 // which on this slope outweighs anything the directional top-up or the
-// perpendicular part's downhill lean adds back). Per the plan's Design ("gain
-// on a downhill face that stays below what pure skiing the same face gives
-// plus one jump's worth is accepted"), the same "+ one boost" bound as the
+// perpendicular part's downhill lean adds back).
+// A gain on a downhill face that stays below what pure skiing the same face gives
+// plus one jump's worth is accepted, so the same "+ one boost" bound as the
 // flat-ground case applies here with a wide margin; nothing here suggests the
 // perpendicular part needs its own, looser multiple.
 TEST(StepTest, DownhillJumpSpamStaysWithinOneBoostOfPlainSkiing) {
@@ -3745,8 +3744,8 @@ TEST(StepTest, OverchargeNeverBlocksJetDrain) {
         << "jet drain must be identical regardless of overcharge";
 }
 
-// isOvercharged (state.hpp): "overcharge_remaining_ns > 0" -- the Test contract's own named
-// values (0, 1ns, k_overcharge_ns).
+// isOvercharged (state.hpp): "overcharge_remaining_ns > 0" -- tested at
+// the values 0, 1ns, k_overcharge_ns.
 TEST(IsOverchargedTest, ZeroIsNotOvercharged) {
     PlayerState state = freshAgent();
     state.vitals.overcharge_remaining_ns = 0 * ns;
@@ -3804,7 +3803,7 @@ TEST(StepTest, DashSetsOverchargeToTheFullDurationOnTheDashTick) {
     EXPECT_EQ(next.vitals.overcharge_remaining_ns, dashOverchargeNs(suit::SuitType::k_light));
 }
 
-// Test contract (d): a dash refused for lack of energy neither moves the agent nor overcharges it.
+// A dash refused for lack of energy neither moves the agent nor overcharges it.
 TEST(StepTest, DashWithInsufficientEnergyNeitherMovesNorOverchargesTheAgent) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
@@ -4950,8 +4949,7 @@ TEST(SmokeTest, CommandFieldsDriveJetJumpDashAndWallAttach) {
 
 // ---------------------------------------------------------------------------
 // stepArm's spin-up/release timing table, pure and
-// unit-testable without a world. Values per the plan's own test contract
-// (spinup = 500 ms, reload = 1 s, dt = 10 ms, all as nanos).
+// unit-testable without a world. Values: (spinup = 500 ms, reload = 1 s, dt = 10 ms, all as nanos).
 // ---------------------------------------------------------------------------
 
 TEST(StepArmTest, IdleNotHeldStaysIdle) {
@@ -5054,11 +5052,8 @@ TEST(StepArmTest, TapBeforeSpinupKeepsCountingWithoutLaunching) {
     EXPECT_FALSE(t.launch);
 }
 
-// Documented discrepancy: the plan's own test-contract table
-// writes this exact case as {500 ms, 1 s, true}, but its numbered rule and
-// this header's \detail both say a launch always resets the returned charge
-// to 0 ("the returned charge is reset to 0"). Testing the header/rule, not
-// the contract table's literal charge value, per the tester's brief.
+// A launch always resets the returned charge to 0 ("the returned charge is reset to 0" in
+// the header's \detail), so a tap reaching spinup on release returns {0, 1 s, true}.
 TEST(StepArmTest, TapReachingSpinupOnReleaseLaunchesAndZerosTheCharge) {
     ArmTick const t =
         stepArm(490'000'000 * ns, 0 * ns, /*held=*/false, /*release_locked=*/false,
@@ -6521,7 +6516,7 @@ TEST(ResolveMeleeHitsTest, PitchedDownSwingHitsATargetAlongTheLatchedAimDirectio
 // A target directly overhead (pure +z offset, no horizontal component at all) is hit only by a
 // swing pitched to match (straight up); a level swing at the identical target position misses --
 // the same "matching pitch" property the up/level pair above tests along a forward-leaning ray,
-// now tested at the vertical extreme the plan's meleeSwingDirection contract calls out
+// now tested at the vertical extreme meleeSwingDirection's contract calls out
 // separately ("pitch +/-pi/2 stays finite and unit").
 TEST(ResolveMeleeHitsTest, TargetDirectlyOverheadIsHitOnlyByAStraightUpPitchedSwing) {
     weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
@@ -7145,7 +7140,7 @@ TEST(StepArmIntegrationTest, RefillGrantsOneGrenadePerKGrenadeReloadNsSequential
     std::int64_t const ticks_per_reload =
         k_grenade_reload_ns.numerical_value_in(ns) / k_physics_tick_ns;
 
-    // "10 s ± 1 tick" per the plan's own test contract -- the per-tick refill
+    // "10 s ± 1 tick" -- the per-tick refill
     // rule arms the timer on one tick without decrementing it that same tick
     // (state.hpp's own doc comment), so the exact boundary tick is allowed a
     // one-tick margin either way; this checks well clear of it on both sides.
@@ -8595,7 +8590,7 @@ TEST(StepGrappleCutTest, ThrowNotHeldCarriesEveryTetherFieldUnchanged) {
 // nothing in this gate reads current_slot for those).
 // ---------------------------------------------------------------------------
 
-// Test contract (b): "grenade throw, mine, ... flag throw" all commit through the same
+// "Grenade throw, mine, ... flag throw" all commit through the same
 // arm.charge_ns/throw_released mechanism regardless of WHAT arm_item names (mine vs.
 // grenade is a weapon::ImpactBehavior choice step() never inspects) -- so every throwable ArmItem
 // is one data point of the identical step()-level rule.
@@ -8742,7 +8737,7 @@ TEST(StepArmOverchargeGateTest, ArmIsUsableAgainOnlyOnceBothCooldownAndOvercharg
         << "the held press commits the instant overcharge also clears";
 }
 
-// Test contract (c): the gate reads `prev`, so a tick that ITSELF triggers a dash (and so sets
+// The gate reads `prev`, so a tick that ITSELF triggers a dash (and so sets
 // `out.vitals.overcharge_remaining_ns`) is not yet gated -- its own arm press still commits.
 TEST(StepArmOverchargeGateTest, ArmActionOnTheSameTickADashTriggersIsNotYetGated) {
     GameMap const map = makeFlatTestMap();
@@ -8764,7 +8759,7 @@ TEST(StepArmOverchargeGateTest, ArmActionOnTheSameTickADashTriggersIsNotYetGated
         << "the gate reads prev (not yet overcharged), so this tick's own press still commits";
 }
 
-// Test contract (c): blocked on the last overcharged tick (prev still positive at its start),
+// Blocked on the last overcharged tick (prev still positive at its start),
 // allowed the very next tick (prev now reads zero).
 TEST(StepArmOverchargeGateTest, ArmIsBlockedOnTheLastOverchargedTickAndAllowedTheTickAfter) {
     GameMap const map = makeFlatTestMap();
@@ -9106,8 +9101,7 @@ TEST(StepWorldTest, ThreeSuitsJettingAndFiringStayWithinTheirOwnEnergyPools) {
 
 // ---------------------------------------------------------------------------
 // The marker arm's pouch is tied to its live markers (step()'s
-// live_owned_placed_count), the protector's is not; and the stepWorld smoke of the plan's own
-// test contract.
+// live_owned_placed_count), the protector's is not; and the stepWorld smoke.
 // ---------------------------------------------------------------------------
 
 TEST(StepLiveOwnedPlacedTest, MarkerArmRefillStopsAtCapacityMinusLiveMarkers) {

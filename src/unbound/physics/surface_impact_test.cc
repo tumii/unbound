@@ -232,7 +232,7 @@ TEST(SurfaceImpactTest, StraightDownCostsAtLeastAsMuchAsFortyFiveDegrees) {
             PlayerState const* a = findAgent(run->world, k_id);
             ASSERT_NE(a, nullptr);
             EXPECT_EQ(a->vitals.shield,
-                      PlayerState{}.vitals.shield);  // acceptance 3: shield never reduced
+                      PlayerState{}.vitals.shield);  // shield never reduced
             expectEnvironmentEventsMatch(suit, *run);
         }
     }

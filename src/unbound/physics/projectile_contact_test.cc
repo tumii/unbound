@@ -911,8 +911,6 @@ TEST(StickyCrossingTest, StickyGrenadeCrossingAnAgentIntoAWallAttachesToTheAgent
     expectCrossingRoundAttaches(WeaponType::k_grenade_sticky_explosive);
 }
 
-// --- review round 1 additions ---
-
 TEST(ContactRuleTest, LooseRoundWithARunningCountdownIsNeverHardFuseDue) {
     WeaponType const w = WeaponType::k_grenade_sticky_explosive;
     std::int64_t const hard = nanos(fuseOf(w).hard_fuse);
@@ -1136,7 +1134,7 @@ TEST(ResolveProjectileCollisionsBehaviorTest, BulletCrossingAFreeFlagRoundPushes
     EXPECT_EQ(rounds[0].motion, ProjectileMotion::k_free);
 }
 
-// AC4: a blast pushes a free flag round by applyExplosionForce's documented linear falloff (at the
+// A blast pushes a free flag round by applyExplosionForce's documented linear falloff (at the
 // nearest point of its hit volume) over
 // the k_flag body mass, scaled by k_flag_impulse_scale and not capped -- even a push of tens of
 // m/s.
@@ -1244,7 +1242,7 @@ TEST(ContactRuleTest, WeaponsWithoutAnArmDelayAreArmedAtLaunch) {
         << "no Fuse: armed";
 }
 
-// Test contract (a): an unarmed shell touching an agent damages it, bounces off and flies on.
+// An unarmed shell touching an agent damages it, bounces off and flies on.
 TEST(ResolveProjectileCollisionsBehaviorTest, UnarmedMortarHitsAnAgentThenBouncesOffWithoutABlast) {
     PlayerState const before = standingAgent(2);
     std::vector<PlayerState> agents = {before};
@@ -1345,7 +1343,7 @@ TEST(ResolveProjectileCollisionsBehaviorTest,
     }
 }
 
-// Test contract (b): the same contact once armed (inside the bounce window) is a blast.
+// The same contact once armed (inside the bounce window) is a blast.
 TEST(ResolveProjectileCollisionsBehaviorTest, ArmedMortarInsideItsWindowExplodesOnAnAgent) {
     WeaponType const w = WeaponType::k_mortar;
     TickPoint const now = at(nanos(fuseOf(w).arm_delay));
@@ -1360,7 +1358,7 @@ TEST(ResolveProjectileCollisionsBehaviorTest, ArmedMortarInsideItsWindowExplodes
     EXPECT_TRUE(rounds[0].should_despawn);
 }
 
-// Test contract (c) and AC1: a surface contact bounces the shell until its bounce window ends,
+// A surface contact bounces the shell until its bounce window ends,
 // armed or not, and despawns (blasts) it from then on.
 TEST(StepProjectileBehaviorTest, MortarBouncesOffTheFloorUntilItsWindowThenDespawns) {
     GameMap const map = flatFloor();
@@ -1375,8 +1373,8 @@ TEST(StepProjectileBehaviorTest, MortarBouncesOffTheFloorUntilItsWindowThenDespa
     EXPECT_TRUE(stepProjectile(fallingOntoFloor(w), map, at(window)).should_despawn);
 }
 
-// AC4: the mortar row's restitution is 0.75x the value it replaced (projectile.hpp's MortarShell
-// states the earlier value, 0.2); the entity class and the table agree.
+// The mortar row's restitution is 0.75x 0.2 (projectile.hpp's MortarShell); the entity class
+// and the table agree.
 TEST(MortarShellTest, RestitutionIsThreeQuartersOfTheEarlierValueInBothPlaces) {
     constexpr double k_earlier_restitution = 0.2;
     double const table = weapon::describe(weapon::ProjectileType::k_mortar_shell).restitution;

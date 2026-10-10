@@ -625,7 +625,7 @@ TEST(ArmReadyPoseTest, AtZeroItIsTheHangWhateverTheSlotsHold) {
     }
 }
 
-// --- D20: the pitch turns forward over the top; the remainder is a roll in the hang's frame ---
+// --- the pitch turns forward over the top; the remainder is a roll in the hang's frame ---
 
 double thetaDeg(Vec3<double> const& held_forward, BoneFrame const& chest) {
     double t = std::atan2(dot(held_forward, chest.forward), dot(held_forward, chest.up)) * 180.0 /

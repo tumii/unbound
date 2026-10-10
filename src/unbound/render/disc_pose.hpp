@@ -5,8 +5,7 @@
 
 // The drawn disc's world pose: pure, a function of the projectile's own state alone (like
 // physics/weapon_pose.hpp's poses), so both the sim (radius) and the 3D renderer (radius, axis,
-// thickness) agree from the identical input. See
-// docs/plans/PLAN-visual-fidelity-weapons-arm.md's Design section ("Disc axis").
+// thickness) agree from the identical input.
 namespace unbound::render {
 
 /// \brief A drawn disc: centre (the projectile's current position -- the caller substitutes its

@@ -13,7 +13,7 @@
 // One key-cap drawer, shared by the `keymap` HUD element (render/hud.cpp) and the tutorial
 // checklist panel (render/hud_common.cpp): a small square that shows a headline and, below it in
 // the corner, a secondary line -- so the same drawing code serves both the free-play HUD and
-// PLAN-tutorial-map's course prompts.
+// the tutorial's course prompts.
 namespace unbound::render {
 
 /// \brief One drawn key cap: a headline (centred) and a secondary line (lower-left, small), its

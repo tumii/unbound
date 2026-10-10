@@ -15,7 +15,7 @@
 #include "unbound/game/flag.hpp"
 
 // physics/flag.hpp's data plus its pure predicates -- initialFlags,
-// armCanHandleFlag, flagTouches, flagIndexHeldBy. See the plan's Test contract.
+// armCanHandleFlag, flagTouches, flagIndexHeldBy.
 namespace unbound {
 namespace {
 
@@ -118,8 +118,8 @@ TEST(FlagThrowSpeedTest, EqualsTheArmThrowEnergyFormulaFromTheWeaponAndProjectil
 }
 
 // --- flagCarryVelocityCorrection ---
-// The flag's own contribution to its carrier's velocity change. See the
-// plan's Test contract -- compared against the formula with the named constants, not literals.
+// The flag's own contribution to its carrier's velocity change.
+// Compared against the formula with the named constants, not literals.
 
 TEST(FlagCarryVelocityCorrectionTest, ZeroVelocityAndZeroDvNonGravityGivesZero) {
     Vec3<Speed> const zero{};

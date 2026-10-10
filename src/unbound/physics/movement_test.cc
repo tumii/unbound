@@ -267,7 +267,7 @@ TEST(JumpImpulseTest, ZeroDotProductAddsFullBoostDespiteSidewaysVelocity) {
 }
 
 // 0 < v_d < cap - boost: still fully saturated at boost (the whole "from rest
-// or a walk" region the plan's design describes).
+// or a walk" region).
 TEST(JumpImpulseTest, SmallPositiveDotProductStillSaturatesAtFullBoost) {
     suit::SuitType const suit = suit::SuitType::k_light;
     Vec3<double> const normal = dir(0, 0, 1);

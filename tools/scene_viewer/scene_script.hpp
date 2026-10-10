@@ -120,7 +120,7 @@ struct BoxStyleOverride {
     std::optional<std::array<float, 4>> outline_color;
 };
 
-/// \brief One scripted agent's initial state: suit/loadout/weapons/arm/ grenade like the ego's own
+/// \brief One scripted agent's initial state: suit/loadout/weapons/arm/grenade like the ego's own
 ///   top-level flags, plus placement, team, initial facing and an optional carried flag.
 /// \detail `x_mm`/`y_mm` place the agent's spawn column; `z_mm` is `nullopt` for "on the surface"
 ///   (`scene_runner.hpp`'s `spawnOnSurface`, the same rule `SceneSpawn::k_ground` used before this

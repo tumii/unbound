@@ -23,7 +23,7 @@
 // own interior); a k_solid region (a divider) has its rock AS the footprint,
 // so the visible face points OUTWARD. Getting this backwards culls the wall
 // from the side the player is actually on (see BoundaryLoopVertex's own normal
-// convention: shape-outward, before this sign flip).
+// convention: shape-outward).
 //
 // Winding is CCW as seen from the visible face's normal, one quad per
 // consecutive loop segment (flat-shaded: all 4 vertices of a quad carry that

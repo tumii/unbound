@@ -19,11 +19,10 @@
 #include "tools/scene_viewer/scene_runner.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
 
-// tools/scene_viewer/scene_trace: the sandbox-runnable half of PLAN-scene-trajectories --
-// everything scene_viewer.cpp does EXCEPT rendering: parses the same argv grammar, builds the
-// scene through :scene_runner, steps it through the real stepWorld, and either writes the
-// plain-text trace or checks two from-scratch runs agree, then exits. Never links render/*, SDL
-// or net -- see the plan's Design section for the dependency direction this enforces.
+// tools/scene_viewer/scene_trace: the sandbox-runnable half of scene_viewer -- everything
+// scene_viewer.cpp does EXCEPT rendering: parses the same argv grammar, builds the scene through
+// :scene_runner, steps it through the real stepWorld, and either writes the plain-text trace or
+// checks two from-scratch runs agree, then exits. Never links render/*, SDL or net.
 
 namespace {
 

@@ -1896,7 +1896,7 @@ TEST(SessionNetTest, RespawnMustNotResetTheReliableStream) {
 // Smoke test: a real runClientThread against a real GameHost over loopback
 // UDP -- the same entry points main.cpp uses -- ends up publishing a SessionView that carries the
 // roster, the scoreboard stats and a chat line the host posted, exactly what the render thread
-// reads every frame instead of the eighteen SnapshotBuffers this plan replaced.
+// reads every frame.
 TEST(SessionViewSmokeTest, AJoinedClientsViewCarriesRosterStatsAndAHostPostedChatLine) {
     std::optional<UdpChannel> host_link;
     try {

@@ -8,7 +8,7 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/render/camera_pose.hpp"
 
-// the death zoom-out -- after a suicide or a crater the camera
+// The death zoom-out -- after a suicide or a crater the camera
 // starts behind and above the death place and glides to the spectator top view
 // (ui::topViewPose), then holds there until the player respawns. Pure, SDL-free; angles follow
 // render/camera_pose.hpp (yaw 0 along +x, positive pitch up), positions are world mm.

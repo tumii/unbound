@@ -46,8 +46,7 @@ constexpr double k_shield_shell_inflate_scale = 1.08;  // ~8% larger, scaled abo
 // geometrically confines ANY alpha to the thin silhouette ring outside the body's own opaque
 // surface -- so this can be near-opaque without ever hiding the team colour underneath: only that
 // ring is painted, one flat saturated yellow, while the shield's own whole-face tint (drawn earlier
-// in the ordinary translucent pass, via addTranslucentCapsule) still shows everywhere else exactly
-// as before.
+// in the ordinary translucent pass, via addTranslucentCapsule) still shows everywhere else.
 constexpr float k_overcharge_outline_alpha = 0.85f;
 constexpr SDL_FColor k_overcharge_shell_color{
     toFloat(k_overcharge_color).r, toFloat(k_overcharge_color).g, toFloat(k_overcharge_color).b,

@@ -21,7 +21,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/arm.hpp"
 
-// animation/flag_pose.hpp's carried-flag geometry (heldFlagPose, PLAN-utility-arm-rig) and the
+// animation/flag_pose.hpp's carried-flag geometry (heldFlagPose) and the
 // patch projection. The standing pose (flagPoseAt) is tested next to its header in
 // physics/flag_standing_pose_test.cc.
 namespace unbound {

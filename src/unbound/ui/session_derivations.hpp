@@ -12,7 +12,7 @@
 #include "src/unbound/render/view_state.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
-// the session/render seam's own pure derivations -- the scoreboard join, the
+// The session/render seam's own pure derivations -- the scoreboard join, the
 // chat overlay's per-line colour/alpha, and the announce/eventlog feed composition -- moved out of
 // main.cpp so they are unit-tested without SDL. Every function here reads the SAME roster/bot-
 // naming rule (bot_<suit> from `others`, then `bot_suit_memory`, else "agent <id>") that

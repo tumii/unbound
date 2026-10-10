@@ -426,7 +426,7 @@ inline constexpr SDL_FColor k_shield_border_color{0.3f, 0.6f, 1.0f, 1.0f};
 inline constexpr SDL_Color k_shield_bar_color{70, 140, 255, 130};
 // Still used for the HUD shield bar's own regen pulse (drawShieldRegenPulse, hud.cpp), the
 // overcharge indicator's complementary blink (overcharge_visual.hpp) and a DEPLOYABLE's own
-// shield-shell blink (suit_render.hpp's shieldDrawBorder) -- no longer by a suit's own world-space
+// shield-shell blink (suit_render.hpp's shieldDrawBorder) -- not by a suit's own world-space
 // shield border/shell, which fades from render::shieldFlashAlpha instead (see above).
 inline constexpr std::int64_t k_shield_blink_half_period_ns = 150'000'000;  // 150ms on/off
 

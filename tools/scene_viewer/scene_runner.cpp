@@ -28,8 +28,8 @@ namespace {
 constexpr std::int64_t k_tick_ms = k_physics_tick_ns / 1'000'000;
 
 // The loadout a SCRIPTED (non-ego) agent spawns with -- the per-agent analogue of
-// resolveLoadout, additionally consulting `spec.grenade` (PLAN-shock-payload-flag-drop's
-// top-level `--grenade` flag is resolveLoadout's own equivalent for the ego, below).
+// resolveLoadout, additionally consulting `spec.grenade` (the top-level `--grenade` flag is
+// resolveLoadout's own equivalent for the ego, below).
 Loadout resolveAgentLoadout(SceneAgentSpec const& spec, GameConfig const& config) {
     Loadout loadout = spec.loadout_index == 0 ? defaultLoadout(spec.suit)
                                               : app::loadoutFromConfig(config, spec.loadout_index);

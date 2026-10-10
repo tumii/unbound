@@ -936,7 +936,7 @@ TEST(TerrainMeshTest, ClippedLayersEmitNoDegenerateTriangles) {
 
 // --- Smoke: a baked classic map's chunks index only real layers -------------
 
-// PLAN-improve-maps-again's smoke test: the entry point TerrainRenderer itself uses
+// Smoke test: the entry point TerrainRenderer itself uses
 // (buildTerrainChunks on a loaded GameMap) never yields a chunk whose layer index falls outside
 // map.layers -- TerrainRenderer indexes its per-layer style table (m_layer_styles) by exactly this
 // field, so an out-of-range value there would read past it.

@@ -74,7 +74,7 @@ bool samePoint(Vec3Point<ExactLength> const& a, Vec3Point<ExactLength> const& b)
     return a.x == b.x && a.y == b.y && a.z == b.z;
 }
 
-// The closed-form low-arc elevation of a drag-free point mass (the test contract's formula).
+// The closed-form low-arc elevation of a drag-free point mass.
 double closedFormLowArc(double v_mm_s, double d_mm, double h_mm) {
     double const g = k_gravity.numerical_value_in(mm / (s * s));
     double const v2 = v_mm_s * v_mm_s;
@@ -799,7 +799,7 @@ TEST(BallisticAimWorldTest, AFreeHeadingFloorLaserLaunchesTowardTheLiftedAimPoin
     EXPECT_TRUE(samePoint(shot->action.basis.aim_target, lifted));
 }
 
-// --- playtest fixup large-laser dumb fire: the latch, ballisticLaunch, and stepWorld ---
+// --- Large-laser dumb fire: the latch, ballisticLaunch, and stepWorld ---
 
 TEST(BallisticAimAppliesTest, TheDumbFireLatchSwitchesItOff) {
     for (WeaponType const w : k_large_gravity) {
@@ -962,7 +962,7 @@ PlayerState shooterIn(WorldState const& w) {
     return PlayerState{};
 }
 
-// The developer's scenario: a laser-key tap on the large carrier switches its laser off, and the
+// A laser-key tap on the large carrier switches its laser off, and the
 // next shot is dumb-fired along the crosshair; a second tap brings the ballistic aim back.
 TEST(BallisticAimWorldTest, ALaserTapOnTheLargeCarrierMakesTheNextShotFireAlongTheCrosshair) {
     GameMap const map = wideFlatFloor();

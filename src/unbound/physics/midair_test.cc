@@ -633,7 +633,7 @@ std::string label(suit::SuitType su, WeaponType w) {
     return "suit " + std::to_string(int(su)) + " weapon " + std::to_string(int(w));
 }
 
-// The juggling rule (AC6): only a blast reached the airborne target, and none of it is midair.
+// The juggling rule: only a blast reached the airborne target, and none of it is midair.
 void expectAirborneBlastWithoutMidair(Outcome const& r, std::string const& what) {
     EXPECT_TRUE(eventsOn(r, k_target, DamageSource::k_projectile).empty())
         << "setup: no direct hit, " << what;

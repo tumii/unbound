@@ -14,12 +14,11 @@
 #include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/game/loadout.hpp"
 
-// The shared library behind both scene_viewer (pixels) and scene_trace (a plain-text state
-// trace, PLAN-scene-trajectories): builds a GameMap + WorldState from a SceneScript, steps it
-// through the real stepWorld one tick at a time, and formats what happened as text. Never links
-// render/*, SDL or net -- see the plan's Design section for the exact dependency direction.
-// scene_viewer.cpp keeps the rendering/camera/screenshot code; everything about WHAT the world
-// contains and HOW it steps lives here so scene_trace (no GPU, sandbox-runnable) can share it.
+// The shared library behind both scene_viewer (pixels) and scene_trace (a plain-text state trace):
+// builds a GameMap + WorldState from a SceneScript, steps it through the real stepWorld one tick at
+// a time, and formats what happened as text. Never links render/*, SDL or net. scene_viewer.cpp
+// keeps the rendering/camera/screenshot code; everything about WHAT the world contains and HOW it
+// steps lives here so scene_trace (no GPU, sandbox-runnable) can share it.
 namespace unbound::tools {
 
 /// \brief How far from an agent's eye the synthesized aim_target sits on the scripted look ray when
@@ -38,11 +37,10 @@ inline constexpr double k_aim_distance_mm = 10'000.0;
 ///   railgun/pistol/... token in the sixth `--weapons` slot, or no `--weapons` at all) still
 ///   spawns with the railgun in the arm slot, and `--arm-item grenade|protector|marker|grapple`
 ///   clears any weapon `--loadout`'s own saved config had left there. `script.grenade`, when given
-///   (PLAN-shock-payload-flag-drop's top-level `--grenade <chassis>:<payload>`), then replaces
-///   the loadout's arm throwable the same way; `nullopt` (the default) keeps the loadout's own
-///   throwable (its arm weapon when that is a throwable, `weapon::k_default_arm_throw`
-///   otherwise), so a saved config's own custom grenade choice for `--loadout 1..9` is
-///   preserved. `script.agents[0].grenade` is NOT consulted
+///   (the top-level `--grenade <chassis>:<payload>`), then replaces the loadout's arm throwable the
+///   same way; `nullopt` (the default) keeps the loadout's own throwable (its arm weapon when that
+///   is a throwable, `weapon::k_default_arm_throw` otherwise), so a saved config's own custom
+///   grenade choice for `--loadout 1..9` is preserved. `script.agents[0].grenade` is NOT consulted
 ///   here (the ego's own per-scene grenade lives in `script.grenade`, not in `agents[0]`, unlike a
 ///   scripted non-ego agent's, which always comes from its own `grenade=` key).
 [[nodiscard]] Loadout resolveLoadout(SceneScript const& script, GameConfig const& config);
@@ -89,20 +87,19 @@ struct SceneSetup {
 ///   `grenade`, then `sanitizeLoadout`) for `i >= 1`), placed at `(x_mm, y_mm)` via
 ///   `makeSpawnState` (a flying start, `k_spawn_height_above_ground_mm` above the ground) then,
 ///   unless `z_mm` is given (an exact override) or this is `script.agents[0]` under
-///   `script.spawn == SceneSpawn::k_air` (preserved exactly as before this plan added per-agent
-///   placement), reset to the surface via `spawnOnSurface`. `world.constraint = freeHeading()`.
-///   Then the legacy seeding exactly as scene_viewer.cpp did before this plan: `--flags` forces
-///   `agents[0].arm_item = k_flag`/`arm.items_ready = 1` and appends a
-///   team-2 home flag 4m ahead/2.5m right of the ego plus a second team-2 flag it carries;
-///   `--flag-dropped` (with `--flags`) additionally appends a team-1 `k_dropped` flag 6m ahead/2.5m
-///   left, `return_remaining_ns` 42s; `--flag-ahead <mm>` appends a team-2 `k_home` flag on a
-///   stand that many mm (rounded to whole mm) along +x from the ego's spawn, at its height, the
-///   ego not carrying it; `--box` appends one 2m-cube `StructurePrimitive` to (a copy
-///   of) `map.structures`, ahead of the ego along its own +x/view_yaw-0 facing, styled per
-///   `script.box_style` -- hence this function returns the map too. Finally, one carried flag per
-///   agent whose `flag_team != 0`: `arm_item` becomes `k_flag` (a release restores
-///   `armItemForWeapon(arm_weapon)`), `arm.items_ready = 1`, and a `FlagState{k_carried, holder =
-///   agent_id, position = stand = the agent's own spawn position}` is appended to `world.flags`.
+///   `script.spawn == SceneSpawn::k_air` (which keeps the flying start), reset to the surface via
+///   `spawnOnSurface`. `world.constraint = freeHeading()`. Then the top-level seeding: `--flags`
+///   forces `agents[0].arm_item = k_flag`/`arm.items_ready = 1` and appends a team-2 home flag 4m
+///   ahead/2.5m right of the ego plus a second team-2 flag it carries; `--flag-dropped` (with
+///   `--flags`) additionally appends a team-1 `k_dropped` flag 6m ahead/2.5m left,
+///   `return_remaining_ns` 42s; `--flag-ahead <mm>` appends a team-2 `k_home` flag on a stand that
+///   many mm (rounded to whole mm) along +x from the ego's spawn, at its height, the ego not
+///   carrying it; `--box` appends one 2m-cube `StructurePrimitive` to (a copy of) `map.structures`,
+///   ahead of the ego along its own +x/view_yaw-0 facing, styled per `script.box_style` -- hence
+///   this function returns the map too. Finally, one carried flag per agent whose `flag_team != 0`:
+///   `arm_item` becomes `k_flag` (a release restores `armItemForWeapon(arm_weapon)`),
+///   `arm.items_ready = 1`, and a `FlagState{k_carried, holder = agent_id, position = stand = the
+///   agent's own spawn position}` is appended to `world.flags`.
 /// \pre `script.agents` is non-empty (`parseSceneArgs` guarantees it).
 [[nodiscard]] SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
                                          GameConfig const& config);
@@ -114,12 +111,12 @@ struct SceneSetup {
 ///   `k_aim_at` target's capsule centre (`agentCapsuleCentre`) and `view_yaw`/`view_pitch` set to
 ///   face it (from the acting agent's own position) when `aimAtTargetForTick` names a LIVE agent
 ///   (present in `world.agents`); otherwise `aim_target = aimTargetFor(agent, view_yaw,
-///   view_pitch)` (the pre-plan look-ray rule, `view_yaw`/`view_pitch` being whatever
-///   `inputForTick` itself already resolved from a scripted `look`). The facing convention, with
-///   `(dx, dy, dz)` the target point minus the acting agent's own `position` (mm, as doubles):
-///   `view_yaw = yawToQuantum(atan2(dy, dx))`, `view_pitch = pitchToQuantum(atan2(dz, hypot(dx,
-///   dy)))` -- `core/angle.hpp`'s own quantization, the same pair `aimDirFromViewAngles`/`aimBasis`
-///   decode on the other end. With `script.laser`, the ego's entry (agent id 0) also holds
+///   view_pitch)` (the look-ray rule, `view_yaw`/`view_pitch` being whatever `inputForTick` itself
+///   already resolved from a scripted `look`). The facing convention, with `(dx, dy, dz)` the
+///   target point minus the acting agent's own `position` (mm, as doubles): `view_yaw =
+///   yawToQuantum(atan2(dy, dx))`, `view_pitch = pitchToQuantum(atan2(dz, hypot(dx, dy)))` --
+///   `core/angle.hpp`'s own quantization, the same pair `aimDirFromViewAngles`/`aimBasis` decode on
+///   the other end. With `script.laser`, the ego's entry (agent id 0) also holds
 ///   `controls.laser_held` on every tick its current slot is not carried by the large carrier
 ///   (`largeCarrierCurrent`), as the game's V key does (there the laser is always on and V would
 ///   flip the dumb-fire latch instead), so its laser shows after the warm-up.
@@ -138,18 +135,17 @@ struct SceneTick {
 [[nodiscard]] SceneTick stepScene(SceneScript const& script, WorldState const& world,
                                   GameMap const& map, std::int64_t tick);
 
-/// \brief Appends the trace records for one stepped tick to `*out` (the format is
-///   PLAN-scene-trajectories' "Trace format"): `tick <ns>` first, then one `agent` line per
-///   `world.agents` entry (in `world.agents` order -- a pruned/dead agent simply stops appearing;
-///   fields: id, team, x, y, z, vx, vy, vz, armor, shield, energy, current slot, weapon token,
-///   arm items ready, arm item token, then `body.skiing`, `ski_locked`, `ski_lock_assisting`,
-///   `ski_preparing` as 0/1 and `body.ski_axis` x, y, z in thousandths, rounded),
-///   one `projectile` line per `world.projectiles` entry, one `deployable` line per
-///   `world.deployables` entry, one `flag` line per `world.flags` entry, then the tick's events in
-///   the order damage, deaths, fires, explosions, despawns, melee, deployable_damage,
-///   deployable_destroyed, flag. Every line ends with `'\n'`; every field is a plain integer (mm,
-///   mm/s, ns) or a lowercase token (`weapon::name`/`armItemToken`/`weapon::name`), so
-///   the whole trace is `grep`/`awk`-parseable.
+/// \brief Appends the trace records for one stepped tick to `*out` (the format below): `tick <ns>`
+///   first, then one `agent` line per `world.agents` entry (in `world.agents` order -- a
+///   pruned/dead agent simply stops appearing; fields: id, team, x, y, z, vx, vy, vz, armor,
+///   shield, energy, current slot, weapon token, arm items ready, arm item token, then
+///   `body.skiing`, `ski_locked`, `ski_lock_assisting`, `ski_preparing` as 0/1 and `body.ski_axis`
+///   x, y, z in thousandths, rounded), one `projectile` line per `world.projectiles` entry, one
+///   `deployable` line per `world.deployables` entry, one `flag` line per `world.flags` entry, then
+///   the tick's events in the order damage, deaths, fires, explosions, despawns, melee,
+///   deployable_damage, deployable_destroyed, flag. Every line ends with `'\n'`; every field is a
+///   plain integer (mm, mm/s, ns) or a lowercase token
+///   (`weapon::name`/`armItemToken`/`weapon::name`), so the whole trace is `grep`/`awk`-parseable.
 /// \detail Pure; `*out` is only ever appended to, never cleared.
 /// \pre `out` non-null.
 void appendTrace(std::string* out, WorldState const& world, WorldStepEvents const& events);

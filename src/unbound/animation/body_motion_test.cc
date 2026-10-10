@@ -143,7 +143,7 @@ TEST(TorsoSkeletonPoseTest, TheZeroMotionIsTheRestPoseBitForBit) {
 
 // --- which bones each field moves ---
 
-// PLAN-body-motion fix round 1 (orchestrator decisions D18, D19): the torso bends at the waist.
+// The torso bends at the waist.
 // The abdomen turns about its bottom edge away from the bend and the chest about its own bottom
 // edge away from the bend, which rests in the plane of the bent abdomen's top face; the pelvis and
 // the legs stay.
@@ -892,7 +892,7 @@ TEST(TorsoSkeletonPoseStrideTest, AStrideWithADropAndALeanKeepsTheSegmentsAndFra
 
 // for a bent leg, the rest hinge carried by thigh and shin (from the rest
 // pelvis' axes) is one world hinge, perpendicular to both posed segments and equal to the posed
-// joints' bend normal (D42). Returns whether the leg was bent clearly enough to check.
+// joints' bend normal. Returns whether the leg was bent clearly enough to check.
 bool expectSharedLegHinge(SkeletonPose const& rest, SkeletonPose const& posed,
                           LegBones const& leg) {
     BoneFrame const& rest_root = bone(rest, Bone::k_pelvis);
@@ -913,7 +913,7 @@ bool expectSharedLegHinge(SkeletonPose const& rest, SkeletonPose const& posed,
     expectDirNear(n, carried(bone(posed, leg.shin)), 1e-9);
     EXPECT_NEAR(dot(n, d_a), 0.0, 1e-9);
     EXPECT_NEAR(dot(n, d_b), 0.0, 1e-9);
-    // D42: the hinge is the posed joints' own bend normal, and a rest axis on the positive side
+    // The hinge is the posed joints' own bend normal, and a rest axis on the positive side
     // of the rest bend plane stays on the positive side of the posed one.
     Vec3<double> const bend_normal = cross(d_a, d_b);
     expectDirNear(normalized(bend_normal), n, 1e-9);

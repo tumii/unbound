@@ -1204,8 +1204,8 @@ TEST(ResolveProjectileCollisionsTest, SelfHitNeverSetsFlagDropEvenForKineticOrSh
 
 // A friendly hit with friendly fire off deals no damage (damageLands is false) -- and, exactly
 // like the zero-energy shock case above, a hit that removes nothing gets no attribution DamageEvent
-// at all, so no flag_drop is ever surfaced for applyForcedFlagDrops to act on: a friendly hit force
-// nothing, per the plan's own acceptance criteria.
+// at all, so no flag_drop is ever surfaced for applyForcedFlagDrops to act on: a friendly hit forces
+// nothing.
 TEST(ResolveProjectileCollisionsTest, FriendlyHitWithFriendlyFireOffNeverSetsFlagDrop) {
     std::vector<ProjectileState> rounds = {
         grenadeOverlappingSuit(weapon::PayloadType::k_impulse, 7)};
@@ -1296,7 +1296,7 @@ TEST(ResolveProjectileCollisionsTest, DirectHitOnATeammateIsSuppressedByFriendly
     EXPECT_GT(shoot(0, 0, /*friendly_fire=*/false), 0);  // FFA: never suppressed
 }
 
-// AC6: with friendly fire off a penetrating hit on a teammate still pushes it by
+// With friendly fire off a penetrating hit on a teammate still pushes it by
 // projectileHitImpulse / mass, while its armor and shield stay unchanged.
 TEST(ResolveProjectileCollisionsTest, TeammateHitWithFriendlyFireOffIsPushedButUnhurt) {
     suit::SuitType const suit = suit::SuitType::k_light;
@@ -1724,7 +1724,7 @@ TEST(MortarShellTest, MatchesChosenConstants) {
 // --- Lookup functions: must be exact pass-throughs to each CRTP class's
 // own accessors, for every weapon::ProjectileType. ---
 
-// Test contract: weapon::describe
+// weapon::describe
 // is required to be constexpr-evaluable -- a static_assert on one kind. If
 // this stopped compiling, the table (or the accessor) quietly stopped being a
 // real constexpr constant, which is the whole point of the projectile_properties.hpp
@@ -1734,8 +1734,8 @@ static_assert(weapon::describe(weapon::ProjectileType::k_ball).mass == 5.0 * kg)
 static_assert(
     yieldPropertiesForWeapon(referenceWeapon(weapon::ProjectileType::k_disc)).has_explosion);
 
-// Test contract: "for every weapon::ProjectileType, the
-// table's row equals the value the entity class reported before the move" --
+// For every weapon::ProjectileType, the
+// table's row equals the value the entity class reports --
 // every field, every kind, not just the spot checks below. Pinned against the
 // same CRTP accessors MatchesChosenConstants above already pins, so this is a
 // property of the *pairing*, not a second set of invented numbers.
@@ -2395,7 +2395,7 @@ TEST(SpawnFiredProjectileTest, SetsWeaponFromTheFiringSlot) {
 }
 
 // pellet_index > 0 rotates the aim by k_shotgun_pattern's (small) right/up
-// mix -- the exact angles are explicitly out of the test contract, but the
+// mix -- the exact angles are explicitly unspecified, but the
 // pellets must (a) differ from the unrotated centre pellet (index 0) and (b)
 // stay close to it, not fly off in some unrelated direction.
 TEST(SpawnFiredProjectileTest, PelletIndexRotatesTheAimAwayFromButCloseToTheCentrePellet) {

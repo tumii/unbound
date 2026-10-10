@@ -1114,10 +1114,9 @@ TEST(StepProtectorTest, HostileDiscWithinRangeFiresAChaingunRound) {
     EXPECT_GT(toMillimeters(tick.round->position.x), 0);
 }
 
-// 2026-09-07 developer playtest, finding 2a ("let the turret fire as soon as a projectile is
-// within a pi/4 cone"): a lead solution 30 degrees off the turret's still-cold aim (inside the
-// pi/4 == 45 degree fire cone, but well outside the old, much tighter 0.4 rad ~= 22.9 degree
-// convergence tolerance the fire gate used to require) fires on the very first tick.
+// The turret fires as soon as a projectile is within a pi/4 cone: a lead solution 30 degrees off
+// the turret's still-cold aim (inside the pi/4 == 45 degree fire cone, but outside a tighter
+// 0.4 rad ~= 22.9 degree convergence tolerance) fires on the very first tick.
 TEST(StepProtectorTest, FiresAssoonAsTheLeadSolutionEntersTheWiderFireCone) {
     DeployableState const turret = makeTurret();  // aim_yaw 0
     std::vector<ProjectileState> projectiles(1);
@@ -1320,7 +1319,7 @@ TEST(StepProtectorTest, AimPitchNeverExceedsTheQuarterTurnClampForATargetNearlyO
     EXPECT_GE(tick.next.aim_pitch, -k_pitch_quarter_turn_units);
 }
 
-// --- stepProtector turn-rate/turn-acceleration limiting (2026-09-07 developer playtest) ---
+// --- stepProtector turn-rate/turn-acceleration limiting ---
 
 // Runs the turret for up to `max_ticks` physics ticks against a single stationary target at
 // `bearing_rad`, returning true the tick it actually fires (or false if it never catches up).
@@ -1376,7 +1375,7 @@ TEST(StepProtectorTurnRateTest, TracksEverySuccessiveDiscFiredFromOneSideWithinI
 // one shot-launcher cooldown window (Protector::turn_rate_max_rad_per_s's own doc works the number
 // out), so it "starts to struggle" -- at least one alternation is missed entirely. "such that it
 // still hits all projectiles fired from the same side by one player but starts to struggle when
-// besieged from multiple directions" (2026-09-07 developer playtest) -- run the same tick budget
+// besieged from multiple directions" -- run the same tick budget
 // two ways: a target sitting on one bearing the whole time (so the turret only has to acquire it
 // once and then keeps re-firing every cooldown), versus a target that swaps between two bearings
 // 180 degrees apart on every single physics tick (so the ramp-limited yaw is asked to reverse
@@ -1412,8 +1411,8 @@ TEST(StepProtectorTurnRateTest, TwoOppositeSidesEngageFewerShotsThanASingleSide)
     EXPECT_LT(two_sided_hits, single_side_hits);
 }
 
-// "it does not move instantly, but it reaches the point + the speed is not instant" (2026-09-07
-// developer note) -- from a cold start (aim_yaw/aim_yaw_rate both 0) against a target a quarter
+// "it does not move instantly, but it reaches the point + the speed is not instant" -- from a
+// cold start (aim_yaw/aim_yaw_rate both 0) against a target a quarter
 // turn off its current bearing: the very first tick cannot possibly bring the aim within the fire
 // tolerance (the ramp-limited yaw barely moves in one tick's worth of acceleration), so no round
 // fires immediately; the turret still eventually reaches the target and fires, but only after more
@@ -1591,9 +1590,9 @@ TEST(StepProtectorTurnRateTest,
               weapon::describe(weapon::WeaponType::k_chaingun_s).cooldown);
 }
 
-// --- stepProtector burst-after-target-lost (2026-09-07 developer playtest, finding 2b) ---
-// "keep it firing even once the projectile is destroyed for like 3 shots ... target the last
-// location where a projectile could have been hit."
+// --- stepProtector burst-after-target-lost ---
+// The turret keeps firing for a few shots even once the projectile is destroyed, at the last
+// location where a projectile could have been hit.
 
 // A live target directly ahead fires immediately (bearing 0 is already inside the fire cone),
 // keeping burst_remaining topped up; once the target disappears entirely, the turret keeps firing
@@ -2060,7 +2059,7 @@ TEST(PlacementBlockedTest, EveryKindAtTheSameSpotIsBlockedByEveryLiveKindAnyOwne
     }
 }
 
-// The same kind on both sides, offset by twice the plan half extents (x, y): the centre distance
+// The same kind on both sides, offset by twice the plan-view half extents (x, y): the centre distance
 // is exactly the sum of the two bounding radii (not blocked); 1 mm closer in x it is blocked.
 TEST(PlacementBlockedTest, TouchingBoundingCirclesDoNotBlockOneMillimetreInsideDoes) {
     for (DeployableKind const kind : k_placed_kinds) {

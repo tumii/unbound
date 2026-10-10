@@ -1,5 +1,5 @@
-/* Editor.png: grayscale PNG decode/encode for the browser map editor
- * (PLAN-map-editor-web.md). Stdlib-only: the Compression Streams API
+/* Editor.png: grayscale PNG decode/encode for the browser map editor.
+ * Stdlib-only: the Compression Streams API
  * (CompressionStream/DecompressionStream 'deflate', i.e. zlib-wrapped
  * DEFLATE -- PNG's own IDAT framing) does the (de)compression; everything
  * else (chunk framing, scanline filtering, CRC32) is hand-rolled so the

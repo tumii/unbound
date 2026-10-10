@@ -16,7 +16,7 @@ cc_library(
     ],
 )
 
-# the utility arm's keyframes, forward kinematics and slerp blends, and the
+# The utility arm's keyframes, forward kinematics and slerp blends, and the
 # two-segment weapon arm shared by the utility arm and the heavy's large carrier arm. Depends on no
 # other pose target except :arm_chain, :skeleton_frame and :body_motion.
 cc_library(
@@ -38,7 +38,7 @@ cc_library(
     ],
 )
 
-# the two-segment weapon arm that clamps a rail
+# The two-segment weapon arm that clamps a rail
 # (railReachInterval, railReachSlide, railArmFireHint, railArmSolve, railArmPose; the rail anchor
 # and the hang are :arm_rig's), shared by the utility arm's weapon and grapple and the heavy's large
 # arm. Downstream of :arm_rig; :pose, :carrier_arm and :gripper build on it.
@@ -60,7 +60,7 @@ cc_library(
     ],
 )
 
-# the ready and stow of every robot-carried gun (the arm drives the gun along
+# The ready and stow of every robot-carried gun (the arm drives the gun along
 # an eased Bezier through a searched via). Downstream of :rail_arm; :pose, :weapon, :carrier_arm
 # and :arm_layout build on it, so it must not include their headers.
 cc_library(
@@ -86,7 +86,7 @@ cc_library(
     ],
 )
 
-# the stow and swing keyframes of a pair-carried gun and the box blend
+# The stow and swing keyframes of a pair-carried gun and the box blend
 # every switch path uses, placed on the torso skeleton. Depends on no other pose
 # target except :skeleton_frame and :body_motion.
 cc_library(
@@ -107,7 +107,7 @@ cc_library(
     ],
 )
 
-# the posed-skeleton data (BoneFrame, SkeletonPose, bonePoint), the rest pose
+# The posed-skeleton data (BoneFrame, SkeletonPose, bonePoint), the rest pose
 # (restSkeletonPose), boneDirection and restPointOn. Includes no other animation header but
 # body_frame.hpp.
 cc_library(
@@ -143,7 +143,7 @@ cc_library(
     ],
 )
 
-# the target BodyMotion from an agent's state, its smoothing over presentation
+# The target BodyMotion from an agent's state, its smoothing over presentation
 # time and the per-agent memory a renderer keeps of it. Includes no other animation header but
 # body_motion.hpp.
 cc_library(
@@ -222,7 +222,7 @@ cc_library(
     ],
 )
 
-# the no-clip check of a posed mannequin (bodySelfOverlaps).
+# The no-clip check of a posed mannequin (bodySelfOverlaps).
 cc_library(
     name = "body_overlap",
     srcs = ["body_overlap.cpp"],
@@ -239,7 +239,7 @@ cc_library(
     ],
 )
 
-# the joint-angle model (jointAngles, limbJointsFrom, limbBend).
+# The joint-angle model (jointAngles, limbJointsFrom, limbBend).
 cc_library(
     name = "joint_angles",
     srcs = ["joint_angles.cpp"],
@@ -257,7 +257,7 @@ cc_library(
     ],
 )
 
-# the joint-limit table (ranges, domains, file format, limbAllowed,
+# The joint-limit table (ranges, domains, file format, limbAllowed,
 # withinJointLimits, clampToJointLimits).
 cc_library(
     name = "joint_limits",
@@ -278,7 +278,7 @@ cc_library(
     ],
 )
 
-# the table generator library (envelope field, movement bound, tree builder).
+# The table generator library (envelope field, movement bound, tree builder).
 # Linked by :joint_limit_gen and tests only.
 cc_library(
     name = "joint_limit_build",
@@ -454,7 +454,7 @@ cc_library(
     ],
 )
 
-# the weapon-arm layout model (ArmLayout, armGunSet, the drawn and hanging
+# The weapon-arm layout model (ArmLayout, armGunSet, the drawn and hanging
 # poses in the body frame, the firing, hang, idle-tilt and hand-mount violation predicates) that
 # tools/arm_layout searches and the tests assert.
 cc_library(
@@ -545,7 +545,7 @@ cc_library(
     ],
 )
 
-# the mesh-mode thruster mounts (struts and Y-yokes, pans and bosses, arm
+# The mesh-mode thruster mounts (struts and Y-yokes, pans and bosses, arm
 # sockets, the chest-and-pack solid) as exact solids at rest, for the table or a candidate layout.
 cc_library(
     name = "thruster_mount",
@@ -586,7 +586,7 @@ cc_test(
     ],
 )
 
-# the checks of a thruster layout (compactness, stow keep-out and fit, the fired
+# The checks of a thruster layout (compactness, stow keep-out and fit, the fired
 # flames over the 9-pose set) and the keys tools/thruster_layout minimises.
 cc_library(
     name = "thruster_layout_check",
@@ -703,7 +703,7 @@ cc_test(
     ],
 )
 
-# keyframe directions, forward kinematics, the slerp blend and the
+# Keyframe directions, forward kinematics, the slerp blend and the
 # two-segment weapon-arm helpers.
 cc_test(
     name = "arm_rig_test",
@@ -754,7 +754,7 @@ cc_test(
     ],
 )
 
-# the clearance contract of firingWeaponPose (no held weapon part
+# The clearance contract of firingWeaponPose (no held weapon part
 # inside its own suit's body at level and upward aims) and the grapple launcher's at level aim.
 cc_test(
     name = "weapon_clearance_test",
@@ -961,7 +961,7 @@ cc_test(
     ],
 )
 
-# the motion relations of the changed pose functions, and the stepWorld smoke of
+# The motion relations of the changed pose functions, and the stepWorld smoke of
 # a switch and a throw under the zero and a non-zero motion.
 cc_test(
     name = "motion_relations_test",
@@ -1233,7 +1233,7 @@ cc_test(
     ],
 )
 
-# an agent's animation timers advanced by the elapsed part of the current
+# An agent's animation timers advanced by the elapsed part of the current
 # tick, so drawn poses glide between sim ticks. Header-only, pure.
 cc_library(
     name = "sub_tick",
@@ -1330,7 +1330,7 @@ cc_test(
     ],
 )
 
-# the table format, limbAllowed, withinJointLimits, clampToJointLimits (A6) on
+# The table format, limbAllowed, withinJointLimits, clampToJointLimits (A6) on
 # hand-built trees, and the round trip of the baked tables.
 cc_test(
     name = "joint_limits_test",
@@ -1351,7 +1351,7 @@ cc_test(
     ],
 )
 
-# the generator library (movement bound and envelope field falsification,
+# The generator library (movement bound and envelope field falsification,
 # reduced-depth trees).
 cc_test(
     name = "joint_limit_build_test",
@@ -1374,7 +1374,7 @@ cc_test(
     ],
 )
 
-# the asserted rigor on the baked tables (2 mm lattice, 20,000 leaves per suit
+# The asserted rigor on the baked tables (2 mm lattice, 20,000 leaves per suit
 # and limb kind), sharded.
 cc_test(
     name = "joint_limits_rigor_test",
@@ -1430,7 +1430,7 @@ cc_test(
     ],
 )
 
-# the layout model against the runtime (A7), the row promises (A4, A5,
+# The layout model against the runtime (A7), the row promises (A4, A5,
 # A9), the violation kinds on hand-made breaks, and A3 and A6 measured.
 cc_test(
     name = "arm_layout_test",
@@ -1460,7 +1460,7 @@ cc_test(
     ],
 )
 
-# per suit, draw the arm gun (and the heavy's large slot), sweep the
+# Per suit, draw the arm gun (and the heavy's large slot), sweep the
 # pitch and stow through stepWorld; finite poses, exact lengths, claws on the reach midpoint.
 cc_test(
     name = "arm_layout_smoke_test",
@@ -1488,7 +1488,7 @@ cc_test(
     ],
 )
 
-# the ease, the pure ready solve on hand-made inputs, the via, and
+# The ease, the pure ready solve on hand-made inputs, the via, and
 # armReadyPose against armReadySolve of its documented inputs.
 cc_test(
     name = "arm_ready_pose_test",
@@ -1544,7 +1544,7 @@ cc_test(
     ],
 )
 
-# per suit, draw the arm gun at -89, 0 and +89 (the heavy also its
+# Per suit, draw the arm gun at -89, 0 and +89 (the heavy also its
 # large slot and a direct large <-> arm switch) through stepWorld; finite poses, exact lengths,
 # claws on the rail, an even draw.
 cc_test(
@@ -1572,7 +1572,7 @@ cc_test(
     ],
 )
 
-# the drawn head carries the sim eye, the view ray clears the drawn body and the
+# The drawn head carries the sim eye, the view ray clears the drawn body and the
 # held gun, and the trunk at the look's joint-range corners does not self-overlap.
 cc_test(
     name = "look_pitch_view_test",

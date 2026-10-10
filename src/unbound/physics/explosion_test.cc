@@ -705,7 +705,7 @@ TEST(ApplyExplosionForceTest, BlastBesideAFlyingFlagsPatchPushesItAwayNotDown) {
     EXPECT_LT(std::abs(v.z), 0.25 * horizontal);
 }
 
-// --- one falloff, per-suit relations (AC4, AC5) ----------------------
+// --- one falloff, per-suit relations ----------------------
 
 namespace {
 
@@ -773,7 +773,7 @@ TEST(ExplosionFalloffTest, FullToHalfTheRadiusLinearToTheRadiusZeroBeyond) {
     }
 }
 
-// AC4 for an explosive row: at each falloff band every suit's velocity changes by f·P/mass and
+// For an explosive row: at each falloff band every suit's velocity changes by f·P/mass and
 // loses llround(f·blastCentreHitpoints); two suits at the same distance lose equal hitpoints.
 TEST(ApplyExplosionForceTest, EverySuitGetsFalloffTimesPushOverMassAndCentreHitpoints) {
     weapon::WeaponType const w = weapon::WeaponType::k_disc_launcher_m;

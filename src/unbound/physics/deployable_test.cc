@@ -70,8 +70,7 @@ TEST(DeployableSolidTest, ArcOnlyFieldsAreLeftAtStructurePrimitivesDefault) {
     EXPECT_EQ(solid.arc_edge, default_primitive.arc_edge);
 }
 
-// --- liveMineCountForOwner (2026-09-07 developer finding "do not regenerate mines that are
-// placed but cross out those fields"): count of `owner`'s own live (hitpoints > 0)
+// --- liveMineCountForOwner: count of `owner`'s own live (hitpoints > 0)
 // DeployableKind::k_mine deployables. ---
 
 DeployableState makeMineOwnedBy(std::uint64_t owner, std::int32_t hitpoints = 1) {

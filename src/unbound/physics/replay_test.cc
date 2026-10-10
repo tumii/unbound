@@ -237,7 +237,7 @@ TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
 
     PlayerState grappler = makeAgent(1, 2000.0, 0.0, 5000.0, suit::SuitType::k_light);
     grappler.arm.item = ArmItem::k_grapple;
-    // Reviewer finding (round 1): with both agents at rest, the horizontal separation never
+    // With both agents at rest, the horizontal separation never
     // changes (the vertical free-fall is synchronized), so the tether stays exactly at its own
     // rest length -- slack -- for the whole attached window, and tetherImpulse's spring/hard-stop
     // arithmetic (the actual determinism risk this fixture exists to cover) never runs. A steady
@@ -390,7 +390,7 @@ TEST(ReplayTest, StepWorldEmitsFireAndExplosionEvents) {
 // as the clamped default: cos/sin of the quantized view_yaw are pure functions
 // of the input, rounded into fixed-point at the tick boundary like everything
 // else, so the same input stream yields a bit-identical trajectory twice. This
-// is the Phase-1 acceptance for the mode that OPENS the sim.
+// is the acceptance for the mode that OPENS the sim.
 std::vector<WorldInput> makeUnclampedInputScript(int ticks, std::size_t agent_count) {
     std::vector<WorldInput> out;
     out.reserve(ticks);
@@ -500,9 +500,9 @@ TEST(ReplayTest, StructuresWorldReSimulatesIdentically) {
 }
 
 // A k_world tether (a real box structure, not another agent) replays
-// bit-for-bit too -- the plan's own Test contract asks for a box scenario alongside the k_agent
-// one above (ArmAlternativesWorldReSimulatesIdentically). A tangential initial velocity (not
-// input-driven, same reviewer-round-1 reasoning as that fixture) keeps stretching the cord past
+// bit-for-bit too, alongside the k_agent
+// scenario above (ArmAlternativesWorldReSimulatesIdentically). A tangential initial velocity (not
+// input-driven, same reasoning as that fixture) keeps stretching the cord past
 // its rest length instead of sitting slack at it, so the spring/hard-stop arithmetic actually
 // runs every tick this replays.
 TEST(ReplayTest, GrappleWorldAnchorReSimulatesIdentically) {
@@ -584,9 +584,9 @@ std::vector<std::int64_t> bendSignature(WorldState const& w) {
 }
 
 // A k_world tether wraps around a pillar as the owner drifts across the
-// straight owner->anchor line's own shadow of it, then unwraps again once clear -- the plan's own
+// straight owner->anchor line's own shadow of it, then unwraps again once clear -- the
 // "wrap then unwrap sequence" replay pin. The owner floats clear of the ground (z=5000, same
-// reviewer-round-1 reasoning as GrappleWorldAnchorReSimulatesIdentically above) and carries a
+// reasoning as GrappleWorldAnchorReSimulatesIdentically above) and carries a
 // steady lateral drift (not input-driven) that sweeps the owner->anchor line across the pillar.
 TEST(ReplayTest, GrappleWrapThenUnwrapAroundAPillarReSimulatesIdentically) {
     GameMap map = makeFlatMap();
@@ -750,7 +750,7 @@ TEST(ReplayTest, DeployablesWorldReSimulatesIdentically) {
 // projectiles never reach must not perturb the trajectory at all. Running the
 // exact same script on the terrain-only map and on a copy carrying a distant,
 // untouched box must yield an identical trajectory every tick -- the guard that
-// Phase 1 changed the sim only where a body actually contacts a structure.
+// the sim changes only where a body actually contacts a structure.
 TEST(ReplayTest, DistantStructureLeavesTrajectoryByteIdentical) {
     GameMap const terrain_only = makeFlatMap();
     GameMap with_distant = makeFlatMap();
@@ -822,7 +822,7 @@ TEST(ReplayTest, MultiLayerWorldReSimulatesIdentically) {
 
 // Terrain-only behavior is preserved byte-for-byte: layers no body ever reaches
 // must not perturb the trajectory at all -- the same guard the distant-structure
-// test makes for Phase 1 structures.
+// test makes for structures.
 TEST(ReplayTest, UnreachableLayersLeaveTrajectoryByteIdentical) {
     GameMap const terrain_only = makeFlatMap();
     GameMap with_distant = makeFlatMap();

@@ -14,9 +14,8 @@
 
 // The session/render seam's own small data leaves: what the session layer (app/session.hpp)
 // publishes about the roster, the match, chat and spawn markers, expressed with no dependency on
-// `app` so `ui` may name these types too (docs/MAP.md: `ui` -> `render:api`, never `app`). Split
-// out of app/session.hpp by PLAN-session-view so `ui/session_derivations.hpp` can take them as
-// plain parameters. SDL-free, like the rest of `render:api`.
+// `app` so `ui` may name these types too (`ui` -> `render:api`, never `app`), so
+// `ui/session_derivations.hpp` can take them as plain parameters. SDL-free, like the rest of `render:api`.
 
 namespace unbound {
 

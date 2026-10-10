@@ -382,7 +382,7 @@ TEST(BodyPartPosesTest, RightSidePartsLandOnTheViewersRight) {
     }
 }
 
-// --- PLAN-mannequin-skeleton: layers, posedBodyPartOutsideMm, eyeOrbPosesOn ---
+// --- layers, posedBodyPartOutsideMm, eyeOrbPosesOn ---
 
 // A pose whose every bone has its own origin and orthonormal, turned axes.
 SkeletonPose movedPose() {

@@ -888,7 +888,7 @@ TEST(VolumeContactProperty, SkiingTheSurfaceAboveACavernNeverTouchesTheVoid) {
 // --- property: support continuity across a rim -------------------------------
 
 // Walking a capsule off the slab into the shaft: the slab bears the body while
-// any part of the footprint is still over it (decision 3), the reported height
+// any part of the footprint is still over it, the reported height
 // never jumps, and the instant the footprint fully clears the rim the body
 // falls -- a clean cliff, not a flicker.
 TEST(VolumeContactProperty, SupportIsContinuousUpToTheRimThenACleanFall) {

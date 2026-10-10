@@ -30,7 +30,7 @@
 #include "unbound/modelling/suit/muscle.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
-// PLAN-anatomy-mesh test contract for anatomy_mesh.hpp: the undersuit, helmet shell and hand
+// Test contract for anatomy_mesh.hpp: the undersuit, helmet shell and hand
 // meshes are closed, of their documented tone, on their solid's surface within one cell,
 // deterministic and symmetric; the undersuit keeps its triangle budget. No cell size or triangle
 // count is pinned.

@@ -5,7 +5,7 @@
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
 
-// what M and Escape do on the spawn screen. With a team, a
+// What M and Escape do on the spawn screen. With a team, a
 // loadout and a spot they close it; without them they refuse ("nag"): the prompt says what is
 // owed and the player's own spawn zones blink for a moment. Pure, renderer-free.
 namespace unbound::ui {

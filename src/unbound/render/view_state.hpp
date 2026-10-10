@@ -330,8 +330,7 @@ struct HudState {
     ///   world-space overlays the layout does not cover (the 3D backend's nameplates and its
     ///   `debug_vectors` force widget/ground-normal line) on it directly, since those draw to the
     ///   ImGui foreground draw list and would otherwise paint straight through an opaque modal
-    ///   window drawn earlier the same frame. False (the default) draws the HUD exactly as before
-    ///   this field existed.
+    ///   window drawn earlier the same frame. False (the default) draws the HUD with no modal handling.
     bool modal_open = false;
     /// \brief The unit speed readings display in (`GameConfig::speed_unit`); default km/h. Read
     ///   by `drawBarElement`'s `k_speed` case for both the inside number and the caption drawn

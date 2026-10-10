@@ -2,7 +2,7 @@
 // against its documented formula and against the runtime's armReadyPose (A5), the ready violation
 // kinds on hand-made breaks, the evenness rule against its documented formula, the early-stop
 // count, ordering and determinism, and the rows' ready violations (A3) measured and logged, not
-// asserted (orchestrator decision D19). Never pins a via value.
+// asserted. Never pins a via value.
 
 #include <gtest/gtest.h>
 
@@ -510,7 +510,7 @@ TEST(ArmReadyViolationCountTest, IsTheListsSizeCappedAtOneAboveTheLimit) {
 
 // --- measured, not promised: logged ---
 
-// A3 on the rows is measured (stop condition 1, D19): the counts are logged, not asserted.
+// A3 on the rows is measured: the counts are logged, not asserted.
 TEST(ArmReadyMeasuredTest, LogsTheRowsReadyViolationCounts) {
     for (suit::SuitType const suit : k_suits) {
         std::vector<ArmViolation> const v = armReadyViolations(suitArmLayout(suit), suit);

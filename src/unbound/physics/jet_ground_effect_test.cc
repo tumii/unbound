@@ -53,7 +53,7 @@ double magnitude(Vec3d const& v) { return std::sqrt(dot(v, v)); }
 
 }  // namespace
 
-// --- jetGroundEffectGain: pure function, per the plan's Test contract. ---
+// --- jetGroundEffectGain: pure function. ---
 
 TEST(JetGroundEffectGainTest, ContactGivesExactlyDoubleGain) {
     EXPECT_DOUBLE_EQ(jetGroundEffectGain(0.0), 2.0);
@@ -189,7 +189,7 @@ TEST(JetGroundEffectStepTest, FiveMetresClearanceIsBeyondCastRangeAndGetsExactly
     EXPECT_NEAR(magnitude(next_step.debug.thrust_accel), pre_plan_mag, pre_plan_mag * 1e-6);
 }
 
-// Regression guard for the plan's explicit exclusion ("Gain on hover ... hover cancels gravity
+// Regression guard for the hover exclusion ("Gain on hover ... hover cancels gravity
 // exactly; doubling it near ground would launch a hovering player"): jet-only input with no
 // direction held is the hover branch, not thrust vectoring, even close to the ground.
 TEST(JetGroundEffectStepTest, HoverNearGroundStillExactlyCancelsGravity) {
@@ -313,7 +313,7 @@ TEST(DashFlashActiveTest, EmptyStampIsInactive) {
     EXPECT_FALSE(dashFlashActive(state, k_step_now));
 }
 
-// --- Smoke: the plan's own end-to-end scenario, through stepWorld like the app does. ---
+// --- Smoke: the end-to-end scenario, through stepWorld like the app does. ---
 
 TEST(JetGroundEffectSmokeTest, GroundEffectLiftsAJettingAgentHigherThanTheSameJetOutOfRange) {
     GameMap const map = makeFlatGroundMap();

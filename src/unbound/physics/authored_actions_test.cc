@@ -1176,7 +1176,7 @@ TEST(SpawnFromBasisTest, ADegenerateAimLaunchesLikeTheDecidePath) {
         << "an aim point on the origin still launches along the fallback direction";
 }
 
-// --- Several actions of a kind landing on one tick (reviewer M6) ---
+// --- Several actions of a kind landing on one tick ---
 
 // The chaingun in k_weapon_2 equipped and spun up: the author's first shot at tick 1 and a second
 // shot the decide path fires as soon as the cooldown allows, with the world just before each.

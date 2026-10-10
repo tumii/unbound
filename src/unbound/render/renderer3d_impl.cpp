@@ -1503,7 +1503,7 @@ class Renderer3d final : public Renderer {
             drawProjectiles(s, cam.position, grapple_line_viewport_px_per_radian);
             drawExplosions(s);
         }
-        // Map-select's own live-pick preview is screen-space now (drawn earlier
+        // Map-select's own live-pick preview is screen-space (drawn earlier
         // by drawMapSelectPreviewOverlay, alongside the other spawn markers) --
         // see that function's comment for why.
 

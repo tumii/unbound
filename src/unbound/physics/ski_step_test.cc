@@ -206,7 +206,7 @@ TEST(SkiStepTest, EverySuitsThrustExceedsHalfGravity) {
     }
 }
 
-// --- AC2: hover ---
+// --- Hover ---
 
 void expectHoversAtTheLayer(PlayerState start, GameMap const& map, PlayerInputState const& in,
                             MovementConstraint constraint, char const* where) {
@@ -216,7 +216,6 @@ void expectHoversAtTheLayer(PlayerState start, GameMap const& map, PlayerInputSt
         if (t < k_one_second) return;
         SkiSurface const surface = surfaceOf(s, map);
         ASSERT_TRUE(surface.found) << where << " tick " << t;
-        // The developer's 2026-10-01 band, replacing the plan's 5 mm.
         EXPECT_QUANTITY_NEAR(Length{k_ski_layer}, surface.distance, 10.0 * mm)
             << where << " " << suit::name(start.suit_type) << " tick " << t;
         EXPECT_TRUE(s.body.skiing) << where << " tick " << t;
@@ -274,7 +273,7 @@ TEST(SkiStepTest, AClampedSessionHoversAlongTheSliceAndNeverLocks) {
     }
 }
 
-// --- AC3: range ---
+// --- Range ---
 
 TEST(SkiStepTest, JustBeyondRangeSkiHeldChangesNothing) {
     GameMap const map = bigFlat();
@@ -317,7 +316,7 @@ TEST(SkiStepTest, ACeilingAboveTheHeadNeverBearsTheField) {
     }
 }
 
-// --- AC4: heading ---
+// --- Heading ---
 
 TEST(SkiStepTest, AHundredEightyDegreeViewJumpTurnsTheHeadingAtMostTheRateLimitPerTick) {
     GameMap const map = bigFlat();
@@ -355,7 +354,7 @@ TEST(SkiStepTest, WithoutACommandTheHeadingFollowsTheVelocity) {
     }
 }
 
-// --- AC5: omni ---
+// --- Omni ---
 
 TEST(SkiStepTest, OmniOnAUniformSlopeTheVelocityTurnsTowardTheFallLine) {
     constexpr double k_slope_deg = 20.0;
@@ -377,7 +376,7 @@ TEST(SkiStepTest, OmniOnAUniformSlopeTheVelocityTurnsTowardTheFallLine) {
     }
 }
 
-// --- AC6: rails ---
+// --- Rails ---
 
 TEST(SkiStepTest, ForwardAlongTheVelocityLosesOnlyWhatAirDragTakes) {
     GameMap const map = bigFlat();
@@ -410,7 +409,7 @@ TEST(SkiStepTest, ForwardRemovesASidewaysVelocityUpToTheEdgeCapInOneTick) {
     }
 }
 
-// --- AC7: three modes ---
+// --- Three modes ---
 
 struct ModeResult {
     double turn = 0.0;
@@ -429,7 +428,7 @@ ModeResult runMode(suit::SuitType suit, bool forward, bool side) {
                       horizontalSpeedMms(start) - horizontalSpeedMms(end)};
 }
 
-// AC7 as rewritten (2026-10-01): forward turns least, and both side modes do turn.
+// Forward turns least, and both side modes do turn.
 TEST(SkiStepTest, ForwardTurnsLeastAndBothSideModesTurn) {
     for (suit::SuitType suit : k_suits) {
         ModeResult const f = runMode(suit, true, false);
@@ -453,7 +452,7 @@ TEST(SkiStepTest, ForwardLosesLessSpeedThanForwardSideWhichLosesLessThanSide) {
     }
 }
 
-// --- AC8: lock gating ---
+// --- Lock gating ---
 
 TEST(SkiStepTest, SkiAndAttachBesideAPlumbWallLock) {
     GameMap const map = flatWithWall();
@@ -497,7 +496,7 @@ TEST(SkiStepTest, AFiftyFiveDegreeFaceNeverLocks) {
     }
 }
 
-// --- AC9: lock holds ---
+// --- Lock holds ---
 
 TEST(SkiStepTest, ALockedBodyAtRestOnAPlumbWallDoesNotSinkWhileItHasEnergy) {
     GameMap const map = flatWithWall();
@@ -596,7 +595,7 @@ TEST(SkiStepTest, ATickThatStartsWithAnEmptyPoolSinksWhereAFundedOneHolds) {
     }
 }
 
-// --- determinism of the 2026-10-01 rules (layer fade, costed lock with no regen) ---
+// --- determinism of the rules (layer fade, costed lock with no regen) ---
 
 struct Trace {
     std::vector<PlayerState> states;
@@ -663,7 +662,7 @@ TEST(SkiStepTest, SkiingThroughTheFadeBandAndACostedLockReSimulatesBitIdenticall
     }
 }
 
-// --- AC10: upward kept ---
+// --- Upward kept ---
 
 TEST(SkiStepTest, LockedMovingUpTheFaceKeepsItsUpwardSpeedButForGravity) {
     GameMap const map = flatWithWall();
@@ -681,7 +680,7 @@ TEST(SkiStepTest, LockedMovingUpTheFaceKeepsItsUpwardSpeedButForGravity) {
     }
 }
 
-// --- AC11: jump ---
+// --- Jump ---
 
 TEST(SkiStepTest, AJumpWhileSkiingPushesAlongTheSkiNormal) {
     GameMap const map = bigFlat();
@@ -722,7 +721,7 @@ TEST(SkiStepTest, AJumpFromALockLeavesAwayFromTheWallAndEndsTheLock) {
     }
 }
 
-// --- AC12: no leg drive while skiing ---
+// --- No leg drive while skiing ---
 
 TEST(SkiStepTest, SkiAndADirectionBelowTheSpeedGateStillRuns) {
     GameMap const map = bigFlat();
@@ -1139,7 +1138,7 @@ TEST(SkiLockLineTest, AWallCurvingIntoTheFloorLocksAndHoldsTheLineOverTheCurve) 
     }
 }
 
-// D14: a steep TERRAIN face (a 70-degree plane rising along +x, normals baked) is exempt from the
+// A steep TERRAIN face (a 70-degree plane rising along +x, normals baked) is exempt from the
 // lock's minimum height: every suit at the ski layer with ski and attach held locks on the first
 // tick, holds the lock for a second, and rule 11b never lifts it off the face.
 GameMap steepTerrainFace(double deg) {
@@ -1172,7 +1171,7 @@ double feetAtTheLayerMm(GameMap const& map, suit::SuitType suit, double x) {
 }
 
 // Every suit at the ski layer of terrain lock face `map` at (x, 0), ski and attach held, locks on
-// the first tick and holds the lock for a second within the layer's ramp band (D14: a terrain
+// the first tick and holds the lock for a second within the layer's ramp band (a terrain
 // face is exempt from rule 4's clearance and from 11b, so nothing lifts it off the face).
 void expectTerrainFaceLocksAndHolds(GameMap const& map, double x, char const* where) {
     double const band_low = layerMm() - Length{k_ski_layer_ramp}.numerical_value_in(mm);
@@ -1203,7 +1202,7 @@ TEST(SkiLockLineTest, ASteepTerrainFaceLocksEverySuitAtTheLayerAndHoldsIt) {
 }
 
 // A terrain half pipe: z = x^2 / 4000 mm, its analytic normals baked per sample, no structure.
-// High up either side the face is a lock face; the D14 exemption lets the lock form and hold.
+// High up either side the face is a lock face; the terrain exemption lets the lock form and hold.
 GameMap terrainHalfPipe() {
     constexpr std::uint32_t k_n = 161;
     constexpr double k_cell = 250.0;

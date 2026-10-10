@@ -13,7 +13,7 @@
 // their own permanent shell + regen blink (render/shield_regen.hpp).
 namespace unbound::render {
 
-/// How long a block stays visible (developer 2026-09-20).
+/// How long a block stays visible.
 inline constexpr NanosecondI64 k_shield_flash_duration_ns = 3'200'000'000 * ns;
 
 /// Decay constant (ns) for `alpha = peak * exp(-age / tau)`: `duration / 4`, so 1.8 % of peak is

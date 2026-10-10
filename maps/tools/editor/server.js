@@ -1,4 +1,4 @@
-/* Editor.server: the HTTP client for map_editor_server.py (PLAN-map-editor-launcher.md),
+/* Editor.server: the HTTP client for map_editor_server.py,
  * DOM-free. Every function but available() talks to the server started by
  * ./run_map_editor and must only be called when available() is true -- under
  * file:// there is no server to talk to and no fetch is ever issued. Classic

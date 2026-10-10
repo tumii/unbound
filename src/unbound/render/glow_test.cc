@@ -9,7 +9,7 @@
 
 #include "src/unbound/render/glow_tuning.hpp"
 
-// PLAN-add-glow's test contract for render/glow.hpp: the glow levels' peaks, the per-draw glow
+// Test contract for render/glow.hpp: the glow levels' peaks, the per-draw glow
 // for a nominal alpha, the glow_percent strength and the bloom chain's level sizes. The k_
 // constants are named, never their values asserted.
 namespace unbound::render {

@@ -1,5 +1,5 @@
 /* Editor.app: the browser map editor's application shell
- * (PLAN-map-editor-web.md's "The app") -- toolbar, tool palette, property
+ * -- toolbar, tool palette, property
  * panel, undo stack, and Open/Save/New wired to Editor.model/brushes/
  * geometry/views. The only file that touches the DOM besides views.js
  * (canvas drawing only). Classic script: attaches Editor.app.

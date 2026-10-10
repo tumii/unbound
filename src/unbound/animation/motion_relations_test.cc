@@ -1,4 +1,4 @@
-// the motion relations the changed pose functions document (body-attached parts
+// The motion relations the changed pose functions document (body-attached parts
 // follow the torso skeleton rigidly, world-referenced ones do not move), per suit, for the four
 // motions of acceptance criterion 3, plus the stepWorld smoke. `C` and `V` are built here from
 // torsoSkeletonPose and restSkeletonPose: the rigid maps that take the rest chest (pelvis) frame

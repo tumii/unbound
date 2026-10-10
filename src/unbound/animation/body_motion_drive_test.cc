@@ -606,7 +606,7 @@ TEST(BodyMotionTargetStrideTest, AirborneSkiingOrAttachedSuppressTheStride) {
     }
 }
 
-// D22: on a structure top, or skiing a face within the layer (grounded), any horizontal normal or
+// On a structure top, or skiing a face within the layer (grounded), any horizontal normal or
 // a level face: the body does not lean onto it, and the normal changes nothing in the target.
 TEST(BodyMotionTargetStrideTest, AttachedTheBodyDoesNotLeanAndTheNormalChangesNothing) {
     double const full = k_air_lean_full_speed.numerical_value_in(mm / s);
@@ -636,7 +636,7 @@ TEST(BodyMotionTargetStrideTest, AttachedTheBodyDoesNotLeanAndTheNormalChangesNo
     }
 }
 
-// --- walksOnFoot, untaperedHalfStep, the structure top (D31) ---
+// --- walksOnFoot, untaperedHalfStep, the structure top ---
 
 // A grounded walker on a structure top whose `ski_normal` has z component `normal_z` (horizontal
 // part along +y); walking support ignores the ski normal.
@@ -684,7 +684,7 @@ TEST(WalksOnFootTest, TheNormalIsIgnoredOffAStructure) {
     }
 }
 
-// D31: on a walkable structure top the target is that of the same walker on terrain.
+// On a walkable structure top the target is that of the same walker on terrain.
 TEST(BodyMotionTargetStrideTest, OnAWalkableStructureTopTheSuitStridesAsOnTerrain) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const terrain = walking(suit, legLimitedMmS(suit), 400.0);
@@ -738,7 +738,7 @@ TEST(UntaperedHalfStepTest, IsTheLevelHalfStepAtEveryViewPitch) {
     }
 }
 
-// --- resolveBodyMotion: the cadence bound (D31) ---
+// --- resolveBodyMotion: the cadence bound ---
 
 // View pitches strictly inside the up and down look tapers, in degrees.
 std::array<double, 4> taperPitchesDeg() {
@@ -818,7 +818,7 @@ TEST(BodyMotionHoldStrideTest, OnAStructureTopThePhaseAdvancesAsOnTerrain) {
 }
 
 // Inside the look taper a settled stance foot moves in the world with the body, at (1 - k) times
-// the ground speed along the travel (bodyMotionTarget's walking promise, D31 contract round).
+// the ground speed along the travel (bodyMotionTarget's walking promise).
 TEST(BodyMotionHoldStrideTest, InsideTheLookTaperAStanceFootMovesForwardAtTheUntakenShare) {
     constexpr std::int64_t k_tick_ns = 10'000'000;
     for (suit::SuitType const suit : k_suits) {
