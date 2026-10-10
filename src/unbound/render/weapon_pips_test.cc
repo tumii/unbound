@@ -11,11 +11,11 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
 
-// weaponRowPipFills' own doc contract (PLAN-night4-weapon-pips-pistol-magazine): the pistol is the
-// magazine exemplar (magazineRounds(k_pistol) == k_weapon_row_max_pips exactly, so its whole
-// magazine always draws as pips), the shotgun is the fixed two-pip exemplar, and a plain-cooldown
-// weapon (chaingun S) is the empty-vector exemplar -- every count/duration read from
-// weapon::describe, never a literal 12/100ms/1s.
+// weaponRowPipFills' own doc contract: the pistol is the magazine exemplar
+// (magazineRounds(k_pistol) == k_weapon_row_max_pips exactly, so its whole magazine always draws as
+// pips), the shotgun is the fixed two-pip exemplar, and a plain-cooldown weapon (chaingun S) is the
+// empty-vector exemplar -- every count/duration read from weapon::describe, never a literal
+// 12/100ms/1s.
 namespace unbound::render {
 namespace {
 
@@ -85,11 +85,10 @@ TEST(WeaponRowPipFillsTest, EmptyMagazineNotYetReloadingHasEveryPipEmpty) {
     for (float f : fills) EXPECT_FLOAT_EQ(f, 0.0f);
 }
 
-// PLAN-prenet-visual-fixes: reloading no longer sweeps the pips with the reload's own progress
-// (ISSUES "Night4 leftovers" (a) -- a reloading row and a partly-spent row used to look alike);
-// weaponRowPipFills' reloading case now returns exactly the same fills as the identical state with
-// magazine_reload_remaining == 0, for every loaded-rounds count -- the progress itself moved to
-// weaponRowReloadOverlay.
+// Reloading no longer sweeps the pips with the reload's own progress (ISSUES "Night4 leftovers" (a)
+// -- a reloading row and a partly-spent row used to look alike); weaponRowPipFills' reloading case
+// now returns exactly the same fills as the identical state with magazine_reload_remaining == 0,
+// for every loaded-rounds count -- the progress itself moved to weaponRowReloadOverlay.
 TEST(WeaponRowPipFillsTest, ReloadingWithNoRoundsLoadedMatchesNotReloading) {
     PlayerState state;
     std::size_t const slot_index = static_cast<std::size_t>(InventorySlot::k_weapon_1);
@@ -181,13 +180,13 @@ TEST(WeaponRowPipFillsTest, ShotgunJustFiredIsNearlyEmpty) {
     EXPECT_LT(fills[1], 0.05f);
 }
 
-// weaponRowReloadOverlay's own doc contract (PLAN-prenet-visual-fixes): the reload progress a
-// magazine row draws OVER its pip row (see weaponRowPipFills' own \detail above -- the pips
-// themselves no longer sweep). The pistol is again the pip-sized magazine exemplar; the shotgun
-// and a plain-cooldown weapon (chaingun S) are the two "carries its own reload elsewhere" classes;
-// an empty slot is the "nothing to overlay" class. No catalogue row's magazine exceeds
-// k_weapon_row_max_pips today (the impaler L's 6 is the largest), so the "magazine too large for
-// pips" nullopt class is not exercised here -- see the tester's own report.
+// weaponRowReloadOverlay's own doc contract: the reload progress a magazine row draws OVER its pip
+// row (see weaponRowPipFills' own \detail above -- the pips themselves no longer sweep). The pistol
+// is again the pip-sized magazine exemplar; the shotgun and a plain-cooldown weapon (chaingun S)
+// are the two "carries its own reload elsewhere" classes; an empty slot is the "nothing to overlay"
+// class. No catalogue row's magazine exceeds k_weapon_row_max_pips today (the impaler L's 6 is the
+// largest), so the "magazine too large for pips" nullopt class is not exercised here -- see the
+// tester's own report.
 
 TEST(WeaponRowReloadOverlayTest, MagazineAtTheStartOfItsReloadOverlayIsZero) {
     PlayerState state;
@@ -280,11 +279,11 @@ TEST(WeaponRowReloadOverlayTest, EmptySlotOverlayIsNullopt) {
     EXPECT_FALSE(weaponRowReloadOverlay(state, InventorySlot::k_weapon_1).has_value());
 }
 
-// Smoke (PLAN-prenet-visual-fixes test contract): a magazine weapon's row through one full
-// reload cycle -- empty with the reload running reads as empty pips plus a mid overlay; once the
-// sim's own reload rule has refilled the magazine and cleared the remaining-time field, the row
-// reads as full pips with no overlay at all. Exercises weaponRowPipFills and
-// weaponRowReloadOverlay together, the same two calls hud.cpp's draw_row makes for one row.
+// Smoke (test contract): a magazine weapon's row through one full reload cycle -- empty with the
+// reload running reads as empty pips plus a mid overlay; once the sim's own reload rule has
+// refilled the magazine and cleared the remaining-time field, the row reads as full pips with no
+// overlay at all. Exercises weaponRowPipFills and weaponRowReloadOverlay together, the same two
+// calls hud.cpp's draw_row makes for one row.
 TEST(WeaponRowPipsAndReloadOverlayTest, ReloadInProgressThenCompleteMatchesPipsAndOverlayTogether) {
     PlayerState state;
     std::size_t const slot_index = static_cast<std::size_t>(InventorySlot::k_weapon_1);

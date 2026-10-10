@@ -11,7 +11,7 @@
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
 
-// The tutorial's cross-thread channel types (PLAN-tutorial-map), split out of app/
+// The tutorial's cross-thread channel types, split out of app/
 // tutorial_director.hpp so app/session.hpp can name them without creating an
 // app:session <-> app:tutorial target cycle: app:tutorial (the director) depends on
 // app:session for makeSpawnState, so session.hpp/.cpp cannot include tutorial_director.hpp
@@ -64,12 +64,10 @@ class TutorialDirectorInterface {
 
 /// \brief The two channels the local physics thread needs when a tutorial runs: null
 ///   `director` means no tutorial (`app_in` is then ignored).
-/// \detail PLAN-session-view removed the third channel this struct used to carry
-///   (`view_out`, a `SnapshotBuffer<ui::TutorialView>*`): main.cpp no longer reads the
-///   director's view through a dedicated buffer, only through the published `SessionView`'s own
+/// \detail main.cpp reads the director's view only through the published `SessionView`'s own
 ///   `tutorial` field (`SessionViewBuilder::setTutorial`, fed directly from
-///   `TutorialDirectorInterface::view()` inside `runPhysicsThread`) -- keeping a buffer nothing
-///   read would have been dead plumbing.
+///   `TutorialDirectorInterface::view()` inside `runPhysicsThread`), not through a dedicated
+///   buffer.
 struct TutorialChannels {
     TutorialDirectorInterface* director = nullptr;
     SnapshotBuffer<TutorialAppState>* app_in = nullptr;

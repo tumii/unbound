@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# PLAN-thruster-orbs, fields of fire and clipping: every suit from the back, the side and the top,
-# 3 m away, mid detail (--suit-model body), at 1280x720 (developer rule: 720p only). Every action is held 800 ms
-# from 0 and shot at 300 (idle at 100): idle, up, down, forward, back, left, back_up (the
-# developer's case: on the light the mains fire down and the shoulder orbs forward),
-# forward_left_down, look_down_up (view pitched -60 while jetting up). Leaning bodies, spawned in
-# the air, held 1600 ms and shot at 1500: lean_forward, lean_left, lean_back_up. Plus `up` once with
-# the mesh suit model. Output: <out>/<suit>_<size>_<case>/<camera>/.
+# Fields of fire and clipping: every suit from the back, the side and the top, 3 m away, mid detail
+# (--suit-model body), at 1280x720 (developer rule: 720p only). Every action is held 800 ms from 0
+# and shot at 300 (idle at 100): idle, up, down, forward, back, left, back_up (the developer's case:
+# on the light the mains fire down and the shoulder orbs forward), forward_left_down, look_down_up
+# (view pitched -60 while jetting up). Leaning bodies, spawned in the air, held 1600 ms and shot at
+# 1500: lean_forward, lean_left, lean_back_up. Plus `up` once with the mesh suit model. Output:
+# <out>/<suit>_<size>_<case>/<camera>/.
 # Correct: round orbs float free behind the lower back (the heavy's mains in two nested V's), over
 # and behind the shoulders at chin height, at the heavy's waist inward of the shoulders and behind
 # the ankles (medium, heavy); a firing orb's flame leaves its dish exactly against the thrust; a

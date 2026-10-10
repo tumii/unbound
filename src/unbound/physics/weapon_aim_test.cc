@@ -1,7 +1,7 @@
 // The aim model of physics/weapon_pose.hpp (effectiveAimTarget, weaponAim, weaponAimOf,
 // roundDirection, the firing pose built on them, muzzlePoint for two-muzzle
 // weapons) and the launch bases of physics/action_gate.hpp that place spawns on it
-// (PLAN-weapon-muzzle-alignment).
+//.
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -190,7 +190,7 @@ TEST(WeaponAimTest, TranslatingBodyAndTargetTogetherLeavesTheFrameUnchanged) {
                   weaponAim(moved, target + shift, view).frame, 1e-9);
 }
 
-// --- weaponAim: the steep band (PLAN-steady-aim-frame) ---
+// --- weaponAim: the steep band ---
 
 double const k_deg = std::numbers::pi_v<double> / 180.0;
 

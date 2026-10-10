@@ -34,7 +34,7 @@
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
-// PLAN-replay-playback smoke: a low server file recorded from a GameHost with two bots, played by
+// Replay-playback smoke: a low server file recorded from a GameHost with two bots, played by
 // runReplayThread under commands. Wall-time assertions are loose: order and direction only.
 namespace unbound {
 namespace {
@@ -487,7 +487,7 @@ TEST(ReplayThreadSmokeTest, AJumpBeforeATypesFirstRecordShowsItsDefault) {
     EXPECT_EQ(view->team_count, 0);
 }
 
-// PLAN-sound-design-pass: the tape. A 10 s file (keys every second, agent 1 jetting and the
+// The tape. A 10 s file (keys every second, agent 1 jetting and the
 // viewer) with a remote fire and a remote grenade bounce at 1.5 s, a remote explosion at 2.5 s and
 // a flag capture at 3.5 s.
 constexpr std::int64_t k_tape_file_s = 10;

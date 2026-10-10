@@ -1,24 +1,22 @@
-// The baked maps/tutorial.fpsmap checked against the numbers PLAN-tutorial-3d-parcours documents
+// The baked maps/tutorial.fpsmap checked against the documented numbers
 // for the 2D half of the course (the parcours' own track terrain and structures are covered
 // separately): the two-scale undulating terrain profile (applied
 // everywhere -- no flat spans anywhere, full amplitude/wavelength (3 m over 80/60 m) except a
 // reduced ripple (0.5 m over 24 m) kept across the retuned, longer/steeper ramp/kicker/cliff chain
 // the ski/jet physics invariants are tuned against), the deep valley floor, and the five course
 // deployables' resting height. Unlike cave_map_test.cc's from-scratch rebuild, this queries the
-// baked map directly against the plan's own documented numbers -- the terrain profile is fully
+// baked map directly against the documented numbers -- the terrain profile is fully
 // specified by the baked map's own knots, there is nothing to independently reconstruct.
 //
 // Most of the fifteen 2D-half structures are checked by BEHAVIOUR, never by exact centre/half
-// extent (developer correction 2026-09-07, after a hand-edit to the step's own height moved its
-// half_z without moving anything else -- pinning raw geometry makes every future retune a broken
-// test): that a step, a house, the shore bank and the arena bank exist, in that order along x,
+// extent (pinning raw geometry makes every retune a broken test): that a step, a house, the shore bank and the arena bank exist, in that order along x,
 // each seating its own base below the terrain under it with its top poking above it (no light
 // under any of them); that a ledge and the wider shore plate exist between the house and the
 // bank/beyond it, the ledge floating clear of the terrain by a wide margin (the deliberate
 // overhang) and the plate's own top face at the course's own named shore height; and that
 // wall-shaped structures exist east of the bank, resting on a plate at that same height. The
-// shore bank itself IS pinned by centre/half extent, since its numbers are the plan's own
-// documented contract, and a dedicated test walks its footprint to confirm no gap remains for a
+// shore bank itself IS pinned by centre/half extent, since its numbers are a documented
+// contract, and a dedicated test walks its footprint to confirm no gap remains for a
 // player to fall through east of x = 68 000 (the gap zone's west edge).
 #include <algorithm>
 #include <array>
@@ -84,7 +82,7 @@ std::vector<DeployableState> mapBlocks() {
 
 // -- Terrain profile knots: full-amplitude knots (outside the ramp/kicker/cliff chain) are
 // checked within +-3100 mm (the two-scale undulation's full amplitude is exactly 3000 mm, bounded
-// by the sin*cos product); the chain's own knots keep the old, reduced +-500 mm band.
+// by the sin*cos product); the chain's own knots keep a reduced +-500 mm band.
 
 TEST(TutorialMapTest, ProfileKnotsSampleWithinTheirUndulationBand) {
     struct Knot {
@@ -117,8 +115,8 @@ TEST(TutorialMapTest, ValleyFloorIsMoreThanFiftyMetresBelowTheKickerLip) {
 
 TEST(TutorialMapTest, UndulationVariesOffTheSliceEverywhereNowNoMaskedSpans) {
     EXPECT_GT(std::abs(layer0HeightMm(-100000.0, 0.0) - layer0HeightMm(-100000.0, 12000.0)), 100.0);
-    // x = 3000 sits on the terrain ramp -- unlike the old masked design, this is no longer flat:
-    // off-slice (y != 0) must now differ from the on-slice value here too.
+    // x = 3000 sits on the terrain ramp -- not flat:
+    // off-slice (y != 0) must differ from the on-slice value here too.
     EXPECT_GT(std::abs(layer0HeightMm(3000.0, 0.0) - layer0HeightMm(3000.0, 12000.0)), 100.0);
 }
 
@@ -227,7 +225,7 @@ TEST(TutorialMapTest, BowlRiseRaisesTheGroundAtLeastTenMetresOneHundredMetresOff
     EXPECT_GE(hundred_m_inward_mm - on_corridor_mm, 10000.0);
 }
 
-// Retune pass (developer decision 2026-09-12): the track's own knot heights, sampled along the
+// Retune pass: the track's own knot heights, sampled along the
 // corridor centreline at the arc coordinate theta. At theta = 74/99/162 deg (inside a station's
 // own flat span -- grind, pipe, beacon -- stationFlatWeight is 0, so trackRoller_m contributes
 // nothing) the baked height matches trackKnot_z_m within 1 m; at theta = 40/125 deg (rollers on,
@@ -275,7 +273,7 @@ TEST(TutorialMapTest, TrackKnotHeightsMatchAlongTheCorridorCentreline) {
 
 // The dash wall and the five grind walls each seat their own base at least TERRAIN_SEAT_MARGIN_M
 // (3.5 m, less a hair for rounding) below the local (blended) terrain at their own centre. The
-// four pipes are the deliberate exception (the plan's own placement rule): their ride floor
+// four pipes are the deliberate exception (a documented placement rule): their ride floor
 // (centre - radius) rests AT the local terrain, checked separately below.
 TEST(TutorialMapTest, TheDashWallAndGrindWallsSeatAtLeastThreeMetresBelowLocalTerrain) {
     for (StructurePrimitive const& s : parcoursStructuresInPlacementOrder()) {
@@ -287,7 +285,7 @@ TEST(TutorialMapTest, TheDashWallAndGrindWallsSeatAtLeastThreeMetresBelowLocalTe
 }
 
 // The four pipes' own ride floor (centre - radius) rests within a metre of the local terrain --
-// the plan's own placement rule ("the pipe floor rests on the ground").
+// the placement rule: "the pipe floor rests on the ground".
 TEST(TutorialMapTest, EveryPipesRideFloorRestsOnLocalTerrain) {
     for (StructurePrimitive const& s : parcoursStructuresInPlacementOrder()) {
         if (s.kind != StructureKind::k_arc) continue;
@@ -319,7 +317,7 @@ TEST(TutorialMapTest, StepHouseAndBothBanksSeatOnTheTerrainInCourseOrderWithNoGa
     }
 }
 
-// The shore bank's own centre/half extent, pinned directly against the plan's own Numbers table:
+// The shore bank's own centre/half extent, pinned directly against its documented numbers:
 // the same footprint as shore_plate (x 66..168 m, y +-40 m), z from TERRAIN_SEAT_MARGIN_M below
 // VALLEY_FLOOR_Z_M up to SHORE_PLATE_OVERLAP_M into the plate.
 TEST(TutorialMapTest, ShoreBankExtentsMatchThePlanNumbers) {
@@ -451,7 +449,7 @@ TEST(TutorialMapTest, TheValleyStaysOpenJustWestOfTheShoreBanksWestFace) {
         << "the valley floor just west of the shore bank is unexpectedly solid";
 }
 
-// -- The map's own frame: 271 x 241 cells of 2 m (PLAN-tutorial-3d-parcours's Design section 1) -
+// -- The map's own frame: 271 x 241 cells of 2 m -
 // an engineering-fixed frame (220 m arc radius + shoulder needs y <= 240 m; the arena's east wall
 // at 256 m needs x <= 270 m), not a retuning target the "Retune pass" allowance touches.
 
@@ -491,7 +489,7 @@ TEST(TutorialMapTest, ArenaPlateSharesTheArenaBanksFootprintAtTheShoreHeight) {
 }
 
 // -- The two doorway lintels: a narrow floating structure at each doorway, exactly 2.2 m of
-// headroom above the shore plate's own top (the plan's own structure table: lintel_a/lintel_b
+// headroom above the shore plate's own top (lintel_a/lintel_b
 // bottom 9.2 m, plate top 7 m) -------------------------------------------------------------------
 
 TEST(TutorialMapTest, TheTwoLintelsLeaveExactlyTwoPointTwoMetresOfHeadroomOverThePlate) {

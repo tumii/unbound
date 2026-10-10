@@ -215,7 +215,7 @@ void expectDocumentedBladeBasis(PlayerState const& state, double progress) {
     EXPECT_NEAR(pose.right.z, right.z, 1e-9);
 }
 
-// meleeBladePose's own \detail (PLAN-night8-shock-lance): "blade half width/height from
+// meleeBladePose's own \detail: "blade half width/height from
 // weaponBoxHalfExtents of the melee slot's own occupant" -- reads state.loadout.weapons[k_melee],
 // not a hardcoded k_melee. weaponBoxHalfExtents(k_shock_lance)/meleeOf(k_shock_lance) happen to
 // share the blade's own numbers today (weapon_geometry_test.cc/melee_table_test.cc pin that
@@ -479,7 +479,7 @@ bool centersMatchAsSet(std::vector<Vec3<Length>> const& a, std::vector<Vec3<Leng
     return true;
 }
 
-// A part-less gun: one box equal to the envelope, then its trigger box (PLAN-weapon-models).
+// A part-less gun: one box equal to the envelope, then its trigger box.
 TEST(WeaponPartPosesTest, SingleBoxWeaponReturnsOneBoxEqualToTheEnvelopeThenItsTrigger) {
     WeaponBoxPose const envelope =
         makeAxisAlignedPose(Vec3<Length>{100.0 * mm, -50.0 * mm, 20.0 * mm},
@@ -628,7 +628,7 @@ TEST(WeaponPartPosesTest, RotatedEnvelopeBasisPlacesPartsInThatFrame) {
     }
 }
 
-// --- weaponPartPoses: crossbow limbs (PLAN-impaler) ---
+// --- weaponPartPoses: crossbow limbs ---
 
 // Every limb's footprint (its box corners, projected through its own rolled basis) must stay
 // inside the envelope's width/height at every additional spin angle -- checked directly off the
@@ -717,7 +717,7 @@ TEST(WeaponPartPosesTest, EveryChaingunBarrelHasZeroRoll) {
 
 // --- chaingunSpinAngle ---
 
-// `slot` current and its chaingun held for its whole spin-up (PLAN-weapon-warmup): full spin.
+// `slot` current and its chaingun held for its whole spin-up: full spin.
 void atFullSpin(PlayerState& state, InventorySlot slot) {
     state.slots.current = static_cast<std::uint8_t>(slot);
     state.slots.spin_ns = weaponSpinup(state.loadout.weapons[static_cast<std::size_t>(slot)]);
@@ -788,7 +788,7 @@ TEST(ChaingunSpinAngleTest, TimestampAtAMultipleOfThePeriodIsZero) {
                 0.0, 1e-9);
 }
 
-// PLAN-weapon-warmup: the spin follows slots.spin_ns, not the cooldown.
+// the spin follows slots.spin_ns, not the cooldown.
 
 PlayerState chaingunInSlot2(weapon::WeaponType w) {
     PlayerState state;
@@ -879,7 +879,7 @@ TEST(ChaingunSpinAngleTest, EveryBranchStaysWithinAFullTurn) {
     }
 }
 
-// --- crossbowSpinAngle (PLAN-impaler) ---
+// --- crossbowSpinAngle ---
 
 TEST(CrossbowSpinAngleTest, NonMagazineWeaponIsZero) {
     PlayerState state;
@@ -1038,7 +1038,7 @@ TEST(SlotSwitchProgressTest, IncreasesStrictlyOnEveryTickInsideTheWindow) {
     }
 }
 
-// --- slotStowProgress (PLAN-weapon-readiness) ---
+// --- slotStowProgress ---
 
 TEST(SlotStowProgressTest, IsOneWithoutASwitch) {
     for (suit::SuitType const suit : k_suits) {
@@ -1100,7 +1100,7 @@ TEST(SlotStowProgressTest, IsMonotonicOverEveryTick) {
     }
 }
 
-// PLAN-arm-weapon-ready R6: a just-left arm or large-carrier slot puts away over
+// A just-left arm or large-carrier slot puts away over
 // k_robot_arm_draw_duration, every other just-left slot over the suit's duration, whatever the
 // destination; monotone over every tick.
 TEST(SlotStowProgressTest, AJustLeftRobotCarriedSlotStowsOverTheRobotArmDraw) {
@@ -1357,7 +1357,7 @@ TEST(IdleWeaponPoseTest, StowsAreCentredOnTheMirrorPlane) {
     }
 }
 
-// --- idleWeaponPose: carriers (PLAN-weapon-carrier-arms) ---
+// --- idleWeaponPose: carriers ---
 
 // Every occupied carried slot of `state` (melee, then positions 1..4) with its carrier class.
 std::vector<BackRestCase> everyRestCase(PlayerState const& state) {
@@ -1836,7 +1836,7 @@ TEST(WeaponPartPosesFoldTest, EveryFoldedPartLiesInsideTheFoldedEnvelopeAtEveryS
 
 // --- weaponOpenFraction ---
 
-// PLAN-weapon-readiness: the just-left slot closes on t_out (slotStowProgress), not on the
+// the just-left slot closes on t_out (slotStowProgress), not on the
 // current slot's draw, for a switch to the side-arm carrier (shorter draw) and to the arm slot
 // (longer draw): `1 - t_out`, or for a pair-carried slot `1 - 2 t_out` below 1/2 and 0 after.
 TEST(WeaponOpenFractionTest, TheJustLeftSlotClosesOnTheStowProgressForSideArmAndArmSlotDraws) {
@@ -2160,7 +2160,7 @@ PlayerState switching(PlayerState state, InventorySlot from, InventorySlot to, d
 }
 
 // Into a pair-carried slot the box goes stow -> hand-over over the first half and then
-// hand-over -> held (PLAN-utility-arm-layout D4); out of it, firing -> front turned -> hand back ->
+// hand-over -> held; out of it, firing -> front turned -> hand back ->
 // hip up -> stow, a quarter each.
 TEST(WeaponBoxPosesTest, APairCarriedGunSwingsThroughTheDocumentedKeysBothWays) {
     int pair_slots = 0;
@@ -2213,7 +2213,7 @@ TEST(WeaponBoxPosesTest, APairCarriedGunSwingsThroughTheDocumentedKeysBothWays) 
     EXPECT_GE(pair_slots, 3) << "every suit's default loadout has a pair-carried gun";
 }
 
-// The ends of the schedule and its turns (PLAN-weapon-stow-and-equip criterion 3): the equip box
+// The ends of the schedule and its turns: the equip box
 // is the stow at t = 0, is turning down at t = 1/8 and is the held pose once the switch is done;
 // the unequip box is the firing pose at t = 0, the front-turned key at 1/4, is turning up at 5/8
 // and rests on the stow once the switch is done.
@@ -2259,7 +2259,7 @@ TEST(WeaponBoxPosesTest, APairCarriedSwingStartsAndEndsOnItsPosesAndTurnsDownThe
     EXPECT_GT(pair_slots, 0);
 }
 
-// The large carrier's gun draws along the large arm's ready path (PLAN-arm-weapon-ready): mid-draw
+// The large carrier's gun draws along the large arm's ready path: mid-draw
 // it is armReadyPose(state, aim, -1, w, t).gun, and from t = 1 the held pose.
 TEST(WeaponBoxPosesTest, ALargeGunDrawsAlongTheLargeArmsReadyPath) {
     PlayerState const base = makeState(suit::SuitType::k_heavy);
@@ -2492,7 +2492,7 @@ TEST(FistGripPointTest, MovesWithTheBoxUnderTranslation) {
 
 // In a direct small <-> medium switch, both ways, the outgoing gun runs the left-flank unequip path
 // (firing -> front turned -> hand back -> hip up -> stow) while the incoming one comes past the
-// right hip (PLAN-utility-arm-layout D8), and at every sampled moment of the swing the two guns are
+// right hip, and at every sampled moment of the swing the two guns are
 // on opposite sides of the mirror plane, never on the same anchor.
 TEST(WeaponBoxPosesTest, ADirectPairToPairSwitchReturnsTheOutgoingGunBesideTheLeftFlank) {
     int checked = 0;
@@ -2706,7 +2706,7 @@ TEST(SideArmSmokeTest, LightSuitHoldsEverySideArmWithPartsInsideAndTheTriggerBel
     }
 }
 
-// --- weaponPartPoses on a robot carrier (PLAN-weapon-arm-rails) ---
+// --- weaponPartPoses on a robot carrier ---
 
 WeaponBoxPose tiltedEnvelope(Vec3<Length> const& half_extents) {
     Vec3<double> const forward = normalized(Vec3<double>{0.6, 0.0, 0.8});

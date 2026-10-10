@@ -39,24 +39,22 @@ inline constexpr float k_overview_flag_rim_px = 1.0f;
 inline constexpr float k_overview_structure_outline_px = 1.0f;
 // Art round 1 BLOCKER B3/S1: at the shipped 180 px minimap reference size the suit glyph reads as
 // a smudge (heavy's bars merge; light was a triangle back then and read as a ring, since replaced
-// by a dot -- PLAN-minimap-symbols -- which is legible at any size) -- these floors give the
-// medium/heavy glyphs a screen-space minimum, growing the disc to fit rather than shrinking the
-// glyph below legibility.
+// by a dot -- -- which is legible at any size) -- these floors give the medium/heavy glyphs a
+// screen-space minimum, growing the disc to fit rather than shrinking the glyph below legibility.
 inline constexpr float k_overview_glyph_min_px = 8.5f;
 inline constexpr float k_overview_glyph_min_bar_thickness_px = 2.0f;
 inline constexpr float k_overview_glyph_min_bar_gap_px = 2.0f;
 inline constexpr float k_overview_glyph_min_ring_px = 1.0f;
-// Art round 2 BLOCKER (PLAN-minimap-symbols): a dot drawn below ~2 px radius renders as a faint,
-// broken patch rather than a solid mark (ImGui's circle fill has too few pixels to anti-alias
-// cleanly), and at the shipped floor (`overviewAgentRadiusPx`'s readable-em floor, ~3.25 px at a
-// 13 px HUD font) the naive `k_overview_glyph_extent * radius_px / 2` dot lands under 1 px --
-// this is the light suit's own screen-space minimum, orchestrator-overridden from the plan's
-// original "never grown" Design (a dot IS legible at small sizes in the abstract, but not below
-// this) once art review showed it reading as a hollow ring instead of a mark. The disc grows (see
-// overviewSuitGlyph's light branch) only enough to hold a dot of exactly this radius, so a
-// radius_px already large enough for a solid dot on its own (~6.67 px, see the light branch's own
-// derivation) is left untouched -- the true-scale zoomed-in glyph this floor does not need to
-// touch stays exactly as it already reads.
+// Art round 2 BLOCKER: a dot drawn below ~2 px radius renders as a faint, broken patch rather than
+// a solid mark (ImGui's circle fill has too few pixels to anti-alias cleanly), and at the shipped
+// floor (`overviewAgentRadiusPx`'s readable-em floor, ~3.25 px at a 13 px HUD font) the naive
+// `k_overview_glyph_extent * radius_px / 2` dot lands under 1 px -- this is the light suit's own
+// screen-space minimum, orchestrator-overridden from the plan's original "never grown" Design (a
+// dot IS legible at small sizes in the abstract, but not below this) once art review showed it
+// reading as a hollow ring instead of a mark. The disc grows (see overviewSuitGlyph's light branch)
+// only enough to hold a dot of exactly this radius, so a radius_px already large enough for a solid
+// dot on its own (~6.67 px, see the light branch's own derivation) is left untouched -- the
+// true-scale zoomed-in glyph this floor does not need to touch stays exactly as it already reads.
 inline constexpr float k_overview_light_dot_min_px = 2.0f;
 
 /// \brief The world -> element-pixel mapping of one minimap draw: the element rect, the scale and
@@ -150,12 +148,12 @@ struct MinimapFovRay {
                                                           float outer_radius_px);
 
 /// \brief Opacity of the minimap FOV rays at their outer end -- engineering value: the rays fade
-///   outward but stay far stronger than the wedge between them (raised from 0.35 in fix round 1 so
-///   the far end still reads on light terrain).
+///   outward but stay far stronger than the wedge between them (raised from 0.35 so the far end
+///   still reads on light terrain).
 inline constexpr float k_fov_ray_far_alpha = 0.5f;
 /// \brief Opacity of the dark wedge between the minimap FOV rays at the ego disc -- engineering
 ///   value, "slightly tint the space between the bars" (0.30: a white 0.22 tint vanished on
-///   mid-grey and beige terrain, fix round 1).
+///   mid-grey and beige terrain).
 inline constexpr float k_fov_fill_near_alpha = 0.3f;
 /// \brief How opaque the black halo under each FOV ray is, as a factor of that ray segment's own
 ///   `FovAlpha::ray` -- engineering value, keeps the white rays readable on light ground.

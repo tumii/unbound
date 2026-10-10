@@ -11,7 +11,7 @@
 namespace unbound {
 
 /// \brief Per-thruster force: 2 thrusters produce a combined 1950N (1500N * 1.3 thrust bonus).
-/// \detail Applied uniformly to every suit since the CSV gives thruster *count*, not force.
+/// \detail Applied uniformly to every suit since the design gives thruster *count*, not force.
 inline constexpr double k_thruster_force_newtons_per_unit = 1950.0 / 2.0;
 
 /// \brief Top running speed, every suit.
@@ -26,33 +26,19 @@ inline constexpr Speed k_ski_min_speed = 8000.0 * mm / s;
 inline constexpr Speed k_jump_impulse = 4500.0 * mm / s;
 /// \brief Jump directional boost added along the held movement axis, every suit.
 inline constexpr Speed k_jump_directional_boost = 3000.0 * mm / s;
-/// \brief Minimum time between two jump triggers, every suit (PLAN-night10-ski-jump-exploit
-///   fix round 2, developer decision 2026-09-21: "a rate limit such that speed may be gained, but
-///   only gradually").
+/// \brief Minimum time between two jump triggers, every suit: a rate limit such
+///   that speed may be gained by repeated jumps, but only gradually.
 /// \detail A tick multiple (`k_physics_tick_ns`); one shared value because a jump's ballistic hang
 ///   time is itself suit-independent (`jumpImpulse()`'s vertical component and gravity are both
 ///   shared, and the measured hang time is ~940 ms -- 94 ticks -- for all three suits alike).
-///   Chosen by measuring the smallest tick multiple at which the UNMODIFIED
-///   `StepTest.JumpSpamWhileSkiingNeverOutrunsPlainSkiingByMoreThanOneBoost` passes with a clear
-///   margin for every suit: at or below the ~940 ms hang time the cooldown from one jump has
-///   always already expired by the time that SAME jump naturally lands, so it never delays a
-///   same-cadence re-trigger at all (measured up to 900 ms: still ~14.6 m/s for Light, no closer to
-///   the bound than with no cooldown); 1300 ms barely passes (Light 12988 mm/s against a
-///   12990 mm/s bound); 1400 ms clears it with room (Light 12300-12310 mm/s across
-///   1390/1400/1410 ms, Medium/Heavy well under their own bounds). Because 1400 ms > the ~940 ms
-///   hang time, it DOES withhold a normal player's immediate next jump for up to ~460 ms after a
-///   normal, isolated hop lands, and can block the second hop of a wall-to-wall corridor chain
-///   (csvs/unbound - movement.csv's jump remark) if the crossing is faster than that -- see
-///   PLAN-night10-ski-jump-exploit fix round 2's report for the full measurement table; no smaller
-///   value closes the exploit given today's uncharged, fixed-height "simple jump". Read only by
-///   `PlayerState::body.jump_cooldown_remaining`'s decay in `physics_world.cpp`'s `step()`.
+///   Read only by `PlayerState::body.jump_cooldown_remaining`'s decay in `physics_world.cpp`'s
+///   `step()`.
 inline constexpr NanosecondI64 k_jump_min_interval = std::int64_t{800'000'000} * ns;
 /// \brief Energy drain rate while jetting, every suit.
 inline constexpr std::int32_t k_energy_drain_per_second = 1000;
 /// \brief Fraction of the velocity change jetting the same energy would add that a dash adds
-///   (developer decision 2026-09-22, the single tuning knob of the dash balance). Below 1, so a
-///   dash is never more energy-efficient than jetting (csvs/unbound - movement.csv: "less
-///   energy-efficient but more punch").
+///   (the single tuning knob of the dash balance). Below 1, so a dash is never more
+///   energy-efficient than jetting.
 inline constexpr double k_dash_jet_efficiency = 0.9;
 
 /// \brief The collision capsule of `t`: radius `describe(t).radius`, cylinder segment

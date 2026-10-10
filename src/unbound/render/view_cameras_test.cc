@@ -136,9 +136,8 @@ TEST(UpdateThirdPersonCameraTest, NegativePositionPitchRaisesTheCameraAboveTheTa
     EXPECT_DOUBLE_EQ(raised_camera.pitch, view_pitch);
 }
 
-// PLAN-add-fov: projection (including FOV) is the renderer's own
-// responsibility, not this module's -- each update*Camera function must leave
-// vertical_fov exactly as it found it.
+// Projection (including FOV) is the renderer's own responsibility, not this module's -- each
+// update*Camera function must leave vertical_fov exactly as it found it.
 TEST(UpdateChaseCameraTest, LeavesVerticalFovUntouched) {
     GameMap const map = makeFlatGroundMap();
     render3d::Camera3D camera;
@@ -199,8 +198,8 @@ TEST(MakeMapSelectCameraTest, StaysOrthographicAndStraightDown) {
     EXPECT_LT(basis.forward.z, 0.0);
 }
 
-// The north-up pin every overview drawer's convention depends on (PLAN-minimap-again): world +y
-// must project to screen UP and world +x to screen RIGHT on the map-select camera.
+// The north-up pin every overview drawer's convention depends on: world +y must project to screen
+// UP and world +x to screen RIGHT on the map-select camera.
 TEST(MakeMapSelectCameraTest, IsNorthUp) {
     GameMap const map = makeSquareTestMap();
     render3d::Camera3D const cam = makeMapSelectCamera(map, 900);
@@ -345,7 +344,7 @@ TEST(MakeMapSelectCameraTest, WithWindowWidthTheMapsOwnEdgesLandInsideTheUsableS
     }
 }
 
-// -- updateThirdPersonCamera: height_mm and side_mm (PLAN-ego-view-polish) ------------------------
+// -- updateThirdPersonCamera: height_mm and side_mm ------------------------
 
 // The pivot is the feet lifted height_mm; the eye is dolly_distance_mm behind along the heading
 // and side_mm along the heading's right (sin yaw, -cos yaw, 0); orientation (yaw, view_pitch).
@@ -454,7 +453,7 @@ TEST(UpdateThirdPersonCameraTest, DefaultPortsCentreRayMissesEverySuitCapsule) {
     }
 }
 
-// --- firstPersonTiltRad (PLAN-ski-board-visuals) ---------------------------
+// --- firstPersonTiltRad ---------------------------
 
 TEST(FirstPersonTiltRadTest, IsTheClampedPercentOfTheBoardRollKeepingItsSign) {
     for (double const roll : {0.6, -0.6}) {
@@ -485,7 +484,7 @@ TEST(UpdateFirstPersonCameraTest, PlacesTheCameraRollFree) {
     EXPECT_EQ(cam.roll, 0.0);
 }
 
-// --- firstPersonEyeOffsetMm (PLAN-look-pitch) ---
+// --- firstPersonEyeOffsetMm ---
 
 constexpr std::array<suit::SuitType, 3> k_eye_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};

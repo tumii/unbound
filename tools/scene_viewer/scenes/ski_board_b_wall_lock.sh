@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# PLAN-ski-board-visuals, criterion 16 (the wall lock): each suit stands beside a 2 m box (`--box`
-# ahead along +x, `--box-yaw 90`, its near face about 200 mm beyond the suit's capsule), looks
-# along the face (+y, the face on the right), taps forward for 60 ms, holds ski and attach from
-# 0 ms, jets up off the floor (light 150 ms, medium 250 ms, heavy 350 ms) and holds forward
-# again from the lock on (light 400 ms, medium 500 ms, heavy 600 ms) so the board is
-# directional, long along the wall. At 1280x720 and 1920x1080. Output:
-# <out>/<suit>_<size>_<shot>/ and <out>/<suit>_<size>_rising_<shot>/.
+# The wall lock: each suit stands beside a 2 m box (`--box` ahead along +x, `--box-yaw 90`, its near
+# face about 200 mm beyond the suit's capsule), looks along the face (+y, the face on the right),
+# taps forward for 60 ms, holds ski and attach from 0 ms, jets up off the floor (light 150 ms,
+# medium 250 ms, heavy 350 ms) and holds forward again from the lock on (light 400 ms, medium 500
+# ms, heavy 600 ms) so the board is directional, long along the wall. At 1280x720 and 1920x1080.
+# Output: <out>/<suit>_<size>_<shot>/ and <out>/<suit>_<size>_rising_<shot>/.
 # Re-verified with `scene_trace` in round 3 (the same arguments plus `--until 2000 --trace -`;
 # the agent lines carry skiing, ski_locked, ski_lock_assisting and the ski axis): every suit is
 # `ski_locked` with `ski_lock_assisting` and a nonzero ski axis along +y from the times below to

@@ -30,10 +30,10 @@ void drawHitMarker(float center_x, float center_y);
 void drawSpawnMarkerScreen(float cx, float cy, float projected_radius_px, SDL_Color fill,
                            SDL_Color ring, char const* name, float heading_dx, float heading_dy);
 
-/// \brief Draws the live spawn pick's heading arrow (PLAN-spawn-loop-and-death-camera) on the
-///   ImGui foreground list: `ui::spawnDragArrow(origin, cursor, marker_radius_px)` as a shaft
-///   `max(2, 0.25 * marker_radius_px)` px wide and a filled head triangle, both in
-///   `k_map_dir_line_color`. Nothing when the cursor is within the marker radius.
+/// \brief Draws the live spawn pick's heading arrow on the ImGui foreground list:
+///   `ui::spawnDragArrow(origin, cursor, marker_radius_px)` as a shaft `max(2, 0.25 *
+///   marker_radius_px)` px wide and a filled head triangle, both in `k_map_dir_line_color`. Nothing
+///   when the cursor is within the marker radius.
 /// \pre An ImGui frame is open.
 void drawSpawnDragArrow(float origin_x, float origin_y, float cursor_x, float cursor_y,
                         float marker_radius_px);
@@ -55,8 +55,8 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, unbound::ModeKin
 [[nodiscard]] bool matchStripHasContent(unbound::MatchHudView const& match);
 
 /// \brief Draws the always-on match HUD: the slice-wars front label at the top centre (below the
-///   `score` HUD element, which now draws the team scores and phase clock -- PLAN-ctf-hud), a
-///   spectator's queue strip under it, and the transient round banner lower on screen.
+///   `score` HUD element, which now draws the team scores and phase clock --), a spectator's queue
+///   strip under it, and the transient round banner lower on screen.
 /// \detail A `match.show`-false view draws nothing. The top-centre strip's window is drawn only
 ///   when `matchStripHasContent(match)`; the banner draws regardless.
 void drawMatchHud(unbound::MatchHudView const& match, int window_width, int window_height);

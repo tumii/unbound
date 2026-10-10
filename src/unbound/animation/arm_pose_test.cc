@@ -161,7 +161,7 @@ TEST(ArmMotionTest, ZeroCooldownWithNoChargeIsIdle) {
     EXPECT_DOUBLE_EQ(motion.progress, 0.0);
 }
 
-// PLAN-arm-alternatives: armMotion's own \brief -- the reload armMotion reads off a positive
+// armMotion's own \brief -- the reload armMotion reads off a positive
 // arm.cooldown_remaining is armFireCooldownNs(state.arm.item), not always weapon::describe(an arm
 // throwable) .fire_cooldown -- the grapple's own 1.5s cycle
 // (weapon::describe(weapon::WeaponType::k_grapple).cooldown), distinct from the grenade/protector
@@ -197,7 +197,7 @@ TEST(ArmMotionTest, APositiveChargeWinsOverAPositiveCooldown) {
     EXPECT_NEAR(motion.progress, 0.02, 1e-9);
 }
 
-// --- armWeaponBoxPose (PLAN-weapon-presentation) ---
+// --- armWeaponBoxPose ---
 
 PlayerState makeArmWeaponState(suit::SuitType suit, weapon::WeaponType arm_weapon) {
     PlayerState state;
@@ -1779,7 +1779,7 @@ TEST(HeldDeployableStateTest, AHeldMineCarriesItsArmWeaponsPayload) {
     }
 }
 
-// --- flagPullInGrip's path around the body (PLAN-reload-and-flag-reach criterion 8) ---
+// --- flagPullInGrip's path around the body ---
 
 // The pull-in polyline flagPullInGrip's \detail documents, rebuilt from its named inputs: `points`
 // are G0, W1, W2, G1 and `side` is sigma.
@@ -2130,7 +2130,7 @@ TEST(FlagPullInGripPathTest, AMovingAndTurningPullerKeepsTheGripContinuous) {
     }
 }
 
-// PLAN-body-motion: under a body motion G0, W1 and W2 stay where the zero motion puts them (world-
+// under a body motion G0, W1 and W2 stay where the zero motion puts them (world-
 // referenced) and only the end G1 moves, onto the carry hand armPose gives for that motion; the
 // grip is the point at arc fraction s of that polyline and its last nanosecond is on that hand.
 TEST(FlagPullInGripPathTest, UnderAMotionOnlyTheEndFollowsTheMovedCarryHand) {
@@ -2174,7 +2174,7 @@ TEST(FlagPullInGripPathTest, UnderAMotionOnlyTheEndFollowsTheMovedCarryHand) {
     }
 }
 
-// --- grappleReadyWeight (PLAN-weapon-readiness) ---
+// --- grappleReadyWeight ---
 
 NanosecondI64 grappleRetract() {
     return extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->retract;
@@ -2342,8 +2342,8 @@ WeaponAim railArmAim(PlayerState const& state, double pitch_deg) {
 }
 
 // The documented expectation: at tau 0 the hang's forward kinematics; at tau 1 railArmPose on the
-// held gun at `drawn`, the reach midpoint (PLAN-utility-arm-layout Design §3); in between the
-// ready pose's joints (PLAN-arm-weapon-ready).
+// held gun at `drawn`, the reach midpoint; in between the
+// ready pose's joints.
 struct RailExpectation {
     ChainPosture chain;
     RailArmPose pose;
@@ -2469,7 +2469,7 @@ TEST(ArmPoseWeaponArmTest, SettledTheClawsSitAtTheReachMidpointWhenTheRailIsWith
     EXPECT_GT(settled, 0);
 }
 
-// The rest promise (PLAN-utility-arm-layout Design §3): at tau 0 the arm is exactly the hang's
+// The rest promise: at tau 0 the arm is exactly the hang's
 // forward kinematics and its effector is on the hanging gun's claw anchor at the hang slide, for
 // every arm-slot gun and the grapple on every suit.
 TEST(ArmPoseWeaponArmTest, AtRestTheArmIsTheHangAndItsClawsHoldTheHangingGunsRail) {

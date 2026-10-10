@@ -282,7 +282,7 @@ TEST(MakeSpawnStateTest, CopiesTheLoadoutSetsTheLargestWeaponsSlotAndZerosEveryC
     }
 }
 
-// PLAN-weapons-balance: makeSpawnState's own doc comment also says it "copies loadout.grenade
+// MakeSpawnState's own doc comment also says it "copies loadout.grenade
 // (the arm's modular grenade), sets arm.items_ready to suit::describe(loadout.suit).grenades (a
 // full pouch), and zeros arm.refill_remaining_ns" -- a NON-default grenade spec here, so a spawn
 // that merely defaulted the field (instead of actually copying it) would be caught.
@@ -323,7 +323,7 @@ TEST(MakeSpawnStateTest, EnergyAndArmorAreTheSuitsOwnMaximaForEverySuit) {
     }
 }
 
-// PLAN-spawn-funnel: makeSpawnState's own doc contract -- `spawn_hold_remaining_ns = spawn_hold`
+// MakeSpawnState's own doc contract -- `spawn_hold_remaining_ns = spawn_hold`
 // verbatim, whatever the caller passes.
 TEST(MakeSpawnStateTest, SpawnHoldArgumentLandsInTheField) {
     GameMap const map = makeFlatMap();
@@ -336,7 +336,7 @@ TEST(MakeSpawnStateTest, SpawnHoldArgumentLandsInTheField) {
     EXPECT_EQ(live.vitals.spawn_hold_remaining_ns, 0 * ns);
 }
 
-// PLAN-impaler: makeSpawnState's own doc contract -- magazine_rounds[i] stamped to
+// MakeSpawnState's own doc contract -- magazine_rounds[i] stamped to
 // magazineRounds(loadout.weapons[i]) (0 for a non-magazine weapon) and
 // magazine_reload_remaining all-zero.
 TEST(MakeSpawnStateTest, StampsMagazineRoundsFromTheLoadoutAndLeavesReloadTimersZero) {
@@ -356,7 +356,7 @@ TEST(MakeSpawnStateTest, StampsMagazineRoundsFromTheLoadoutAndLeavesReloadTimers
         << "test setup: the impaler row must actually carry a magazine";
 }
 
-// PLAN-night9-shield-flash: makeSpawnState "Builds a fresh spawn PlayerState" (its own doc) --
+// MakeSpawnState "Builds a fresh spawn PlayerState" (its own doc) --
 // a construction, not a patch over the dying body's old state, so a field the doc lists no
 // override for keeps PlayerState's own struct default. last_shield_block's default is the empty
 // optional, and PLAN-night9-shield-flash's own design explicitly relies on a respawn starting
@@ -382,7 +382,7 @@ TEST(MakeSpawnStateOnSurfaceTest, PlacesTheBodyAboveTheGivenSurfaceHeightWithNoM
                 5000.0 + k_spawn_height_above_ground_mm, 1.0);
 }
 
-// makeSpawnState's own contract (PLAN-projectile-weapon-identity): the spawned arm carries the
+// makeSpawnState's own contract: the spawned arm carries the
 // loadout's arm weapon and armItemForWeapon of it -- every throwable, the protector, the grapple
 // and a fired arm weapon (the railgun, which also stays in weapons[k_arm]).
 TEST(MakeSpawnStateOnSurfaceTest, TheArmCarriesTheLoadoutsArmWeaponAndItsItem) {
@@ -430,7 +430,7 @@ TEST(MakeSpawnStateOnSurfaceTest, MakeSpawnStateDelegatesToItWithSpawnSurfaceHei
     EXPECT_EQ(via_map.slots.current, via_surface.slots.current);
 }
 
-// PLAN-spawn-funnel: spawnHoldFromDelay's own doc contract -- llround(s * 1e9) ns, 0 for a
+// SpawnHoldFromDelay's own doc contract -- llround(s * 1e9) ns, 0 for a
 // non-positive delay. 0.0049 is deliberately not a tick multiple: the rounding to nanoseconds
 // happens here, never a floor to the nearest 10ms tick (that floor is step()'s job, not this
 // function's).
@@ -497,7 +497,7 @@ TEST(SpawnBotsTest, CountPastThreeCyclesSuits) {
     }
 }
 
-// PLAN-server-commands: both counters are published at once and survive a later setWorld, which
+// Both counters are published at once and survive a later setWorld, which
 // otherwise rebuilds `local` from the world alone.
 TEST(SessionViewBuilderTest, ForcedTeamMovesAndModeChangesSurviveSetWorld) {
     SessionViewBuilder builder;
@@ -521,7 +521,7 @@ TEST(SessionViewBuilderTest, ForcedTeamMovesAndModeChangesSurviveSetWorld) {
     EXPECT_EQ(buffer.read().local.forced_team_moves, 3u);
 }
 
-// PLAN-server-commands: one body per roster entry, carrying that entry's own id, team and suit
+// One body per roster entry, carrying that entry's own id, team and suit
 // (a roster mixes /bot spawn batches, so neither ids nor teams need be uniform).
 TEST(SpawnBotsTest, EachBodyTakesItsEntrysIdTeamAndSuit) {
     GameMap const map = makeFlatMap();
@@ -667,7 +667,7 @@ TEST(SpawnBotsTest, ClampedBotsLandExactlyOnTheSlice) {
     }
 }
 
-// PLAN-spawn-funnel: every bot spawnBots places carries the hold passed in, exactly like
+// Every bot spawnBots places carries the hold passed in, exactly like
 // makeSpawnState's own ego-facing field.
 TEST(SpawnBotsTest, EveryBotCarriesTheGivenHold) {
     GameMap const map = makeFlatMap();
@@ -791,7 +791,7 @@ TEST(SessionViewBuilderSetWorldTest, BodilessWorldTickTracksTheWorldNotAFrozenBo
     EXPECT_NE(toNanos(second.world_tick), toNanos(first.world_tick));
 }
 
-// PLAN-kill-cam: setWorld's spawn_hold_left mirrors the body's hold and spawn_release_ready is
+// SetWorld's spawn_hold_left mirrors the body's hold and spawn_release_ready is
 // true exactly for a flagged body whose hold is in (0, one tick].
 LocalPlayerView localWithHold(std::int64_t hold_ns, bool flag, bool with_body = true) {
     GameMap const map = makeFlatMap();
@@ -828,7 +828,7 @@ TEST(SessionViewBuilderSetWorldTest, SpawnHoldLeftIsTheBodysHoldAndZeroWithoutAB
                        NanosecondI64{0 * ns});
 }
 
-// PLAN-kill-cam: setLocalPlayer replaces the local player but keeps the published world's tick;
+// SetLocalPlayer replaces the local player but keeps the published world's tick;
 // setKillCam replaces the kill-cam view.
 TEST(SessionViewBuilderSetLocalPlayerTest, ReplacesTheLocalPlayerButKeepsTheWorldTick) {
     WorldState world;
@@ -1180,7 +1180,7 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostIsBodilessUntilAConfirmedSpawn) {
 // playtest-findings finding 1): nothing is ever published to input_buffer, mirroring a render
 // thread that has not run a single frame since the spawn -- so the input runPhysicsThread
 // consumes on the spawn's own tick is LatchedInputBuffer's untouched default. Its select_slot is
-// an empty edge (PLAN-client-actions), so it can never read as a switch to melee.
+// an empty edge, so it can never read as a switch to melee.
 TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotNotMelee) {
     GameMap const map = makeFlatMap();
     Loadout const loadout = defaultLoadout(suit::SuitType::k_medium);
@@ -1471,7 +1471,7 @@ TEST(JoinFunnelBypassRegressionTest, RemoteJoinerSpawnsOnTheLoadoutsDefaultSlotN
         << "a stale bodiless-ego input mirror must not re-equip melee on a remote joiner's spawn";
 }
 
-// PLAN-chat-commands: a server-administered map change (GameHost::changeMap) re-Welcomes a
+// A server-administered map change (GameHost::changeMap) re-Welcomes a
 // connected joiner over its KEPT id but with no body. The client thread must notice the announced
 // SessionInfo::map_name change, drop its predicting GameClient (publishing a bodiless
 // LocalPlayerView immediately), and rebuild it from the fresh k_welcome on the newly reloaded
@@ -2071,7 +2071,7 @@ TEST(ConnectProgressSmokeTest, ReportsNotConnectedThenConnectedAsAHostAppears) {
     EXPECT_TRUE(connected) << "ConnectProgress never reported connected after a host appeared";
 }  // jthread's destructor requests stop and joins
 
-// PLAN-tracer-visibility: publish carries the ledger's ended rounds; resetRounds bumps the epoch by
+// Publish carries the ledger's ended rounds; resetRounds bumps the epoch by
 // exactly one and the next publish carries empty ended_rounds with that new epoch.
 TEST(SessionViewBuilderRoundsTest, ResetRoundsBumpsTheEpochAndPublishesNoEndedRounds) {
     ProjectileState p;
@@ -2106,7 +2106,7 @@ TEST(SessionViewBuilderRoundsTest, ResetRoundsBumpsTheEpochAndPublishesNoEndedRo
     EXPECT_EQ(buffer.read().round_epoch, before.round_epoch + 2);
 }
 
-// --- spawnRequestFor (PLAN-client-session-fixes) ----------------------------
+// --- spawnRequestFor ----------------------------
 
 // A respawn for `loadout` at (x, y) mm, built the way the spawn screen builds one.
 RespawnRequest respawnFor(Loadout const& loadout, double x_mm, double y_mm) {
@@ -2324,7 +2324,7 @@ TEST(SpawnRequestForSmokeTest, JoinerSpawnsOnTheHostWithANonDefaultThrowable) {
     EXPECT_EQ(body.arm.item, ArmItem::k_grenade);
 }
 
-// PLAN-trajectory-preview: the published view carries the constraint the world steps under.
+// The published view carries the constraint the world steps under.
 TEST(SessionViewBuilderTest, SetWorldPublishesTheWorldsEffectiveConstraint) {
     WorldState world;
     world.slice = Slice{Vec3d{100.0, 200.0, 0.0}, Vec3d{0.0, 1.0, 0.0}};
@@ -2341,7 +2341,7 @@ TEST(SessionViewBuilderTest, SetWorldPublishesTheWorldsEffectiveConstraint) {
     EXPECT_FALSE(builder.current().constraint.clamped());
 }
 
-// PLAN-grenade-pouch-persists smoke: in local play the ego throws a grenade, suicides and
+// In local play the ego throws a grenade, suicides and
 // respawns; the respawned ego's pouch is still short (dying does not refill it).
 TEST(RunPhysicsThreadPouchTest, RespawnAfterASuicideKeepsTheSpentPouch) {
     GameMap const map = makeFlatMap();

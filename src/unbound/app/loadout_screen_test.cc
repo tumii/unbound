@@ -18,7 +18,7 @@
 #include "unbound/game/loadout.hpp"
 
 // LoadoutScreen/openLoadoutScreen/loadoutRowValid/weaponOptionsForSlot -- drawLoadoutScreen is an
-// ImGui window and is exercised by playtest instead (see the plan's Test contract).
+// ImGui window and is exercised by playtest instead.
 namespace unbound::app {
 namespace {
 
@@ -112,7 +112,7 @@ TEST(WeaponOptionsForSlotTest, NeverListsMeleeOrArmThrow) {
     }
 }
 
-// weaponOptionsForSlot's own doc comment (PLAN-night8-shock-lance): "excluding every melee-category
+// weaponOptionsForSlot's own doc comment: "excluding every melee-category
 // row -- k_melee/k_shock_lance today" -- the second melee-category row is excluded from every
 // numbered position's own combo exactly like the blade already is above.
 TEST(WeaponOptionsForSlotTest, NeverListsTheShockLanceEither) {
@@ -127,7 +127,7 @@ TEST(WeaponOptionsForSlotTest, NeverListsTheShockLanceEither) {
     }
 }
 
-// PLAN-loadout-screen-v2 Test contract: capacity, not position, gates the live filter -- a medium
+// Capacity, not position, gates the live filter -- a medium
 // suit that already carries a medium-category weapon in one numbered position offers no SECOND
 // medium-category weapon in either of the other two positions (capacityHolds: medium's own share
 // is exhausted), even though sidearm-category options (a distinct class) stay unaffected.
@@ -153,7 +153,7 @@ TEST(WeaponOptionsForSlotTest, MediumSuitWithOneMediumAlreadyPlacedOffersNoSecon
         << "the sidearm class's own capacity share is untouched by the medium already placed";
 }
 
-// --- meleeOptionsForLoadout (PLAN-night8-shock-lance) ---
+// --- meleeOptionsForLoadout ---
 
 // meleeOptionsForLoadout's own doc comment: "every weapon::k_weapons row that
 // weaponFitsLoadout(row, InventorySlot::k_melee, ...) accepts, EXCLUDING k_none... in table order,
@@ -190,7 +190,7 @@ TEST(NoteLoadoutEditTest, ALaterCallOverwritesTheSelectedRowAndFocusedSlot) {
     EXPECT_EQ(*screen.focused_slot, InventorySlot::k_arm);
 }
 
-// --- Arm category / utility chassis / deployable helpers (PLAN-loadout-deployable-category) ---
+// --- Arm category / utility chassis / deployable helpers ---
 
 constexpr suit::SuitType k_suits[] = {suit::SuitType::k_light, suit::SuitType::k_medium,
                                       suit::SuitType::k_heavy};

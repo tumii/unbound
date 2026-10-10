@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# PLAN-mannequin-skeleton: clipping under motion -- each suit seen from the side at 1280x720 and
-# 1920x1080, holding its largest hand-held gun (the light's small grenade launcher, switch:2; the
-# medium's and heavy's medium chaingun, switch:3). Output: <out>/<suit>_<size>_<shot>/.
+# Clipping under motion -- each suit seen from the side at 1280x720 and 1920x1080, holding its
+# largest hand-held gun (the light's small grenade launcher, switch:2; the medium's and heavy's
+# medium chaingun, switch:3). Output: <out>/<suit>_<size>_<shot>/.
 # - stride: walking forward from 200 ms, at 150 ms (standing) and 400, 550, 700, 850 ms.
 # - look_up / look_down: standing, the look raised to +89 or lowered to -89 degrees at 200 ms, at
 #   150 ms (level) and 600 ms (settled).

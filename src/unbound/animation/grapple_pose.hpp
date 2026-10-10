@@ -12,7 +12,7 @@
 #include "unbound/common/weapon/grapple.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 
-// The grapple cord's own render-facing geometry (PLAN-grapple-rope): pure, header-only, untyped
+// The grapple cord's own render-facing geometry: pure, header-only, untyped
 // Vec3<double> (mm magnitudes) like the rest of the render-facing pose layer (flag_pose.hpp,
 // weapon_pose.hpp), so neither renderer needs the typed mp-units state to draw a cord.
 namespace unbound {

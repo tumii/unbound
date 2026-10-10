@@ -8,10 +8,10 @@
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 
-// The volume projectiles hit on a free or planted flag (PLAN-flag-hit-volume-and-mass): the drawn
+// The volume projectiles hit on a free or planted flag: the drawn
 // pole as a capsule plus the drawn patch as a box, the swept-sphere test against it, the pole base
 // of a flag projectile, and the blast push on a flag measured at the volume's nearest point
-// (PLAN-flag-blast-push, `flagBlastVelocityDelta`, hence the physics/explosion.hpp include) or, for
+// or, for
 // a planted flag's unearth, aimed at its centre of mass (`plantedFlagBlastVelocityDelta`). Pure
 // geometry over unbound/game/flag.hpp's constants and physics/flag_standing_pose.hpp's standing
 // pose; the orchestration (which rounds meet which flags) lives in projectile.cpp, explosion.cpp
@@ -51,7 +51,7 @@ struct FlagHitVolume {
 [[nodiscard]] Vec3<Length> nearestFlagPoint(Vec3<Length> const& base, Vec3<Length> const& point);
 
 /// \brief The velocity change, in mm/s, a blast gives a free or planted flag standing at pole base
-///   `base`, measured at the nearest point of its hit volume (PLAN-flag-blast-push).
+///   `base`, measured at the nearest point of its hit volume.
 /// \pre `hasExtension<weapon::Explosion>(explosion.source_weapon)` (see `explosionRadius`).
 /// \detail With `q = nearestFlagPoint(base, centre)`, `centre` the blast position and `d = |q -
 ///   centre|`: zero when `explosionRadius(explosion) <= 0` or `d >= explosionRadius(explosion)`.
@@ -69,7 +69,7 @@ struct FlagHitVolume {
 /// \brief The velocity change, in mm/s, a blast gives a PLANTED (`k_dropped`) flag standing at pole
 ///   base `base`, the push `unearthPlantedFlags` sums and judges; the flag is launched along the
 ///   sum with `k_flag_unearth_excess_scale` of its excess over the unearth threshold
-///   (PLAN-numpad-loadouts-and-flag-unearth, PLAN-flag-unearth-cost): the magnitude of
+///: the magnitude of
 ///   `flagBlastVelocityDelta`, aimed at the flag's centre of mass.
 /// \pre `hasExtension<weapon::Explosion>(explosion.source_weapon)` (see `explosionRadius`).
 /// \detail Magnitude: equal, to floating-point rounding, to

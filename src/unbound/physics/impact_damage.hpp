@@ -8,10 +8,10 @@
 #include "src/unbound/core/vec3.hpp"
 #include "unbound/game/damage.hpp"
 
-// Impact damage. Landings (PLAN-landing-and-dash-balance): an agent's surface contact removes the
+// Impact damage. Landings: an agent's surface contact removes the
 // share `s^4` of its kinetic energy (`s` the approach sine), and a tick's removed energy becomes
 // armor damage through landingHitpoints, quadratic in that energy and relative to the suit's own
-// armor. Crashes between two agents (PLAN-unify-force-damage): the normal impulse becomes armor
+// armor. Crashes between two agents: the normal impulse becomes armor
 // damage through the blunt-contact constant of unbound/game/damage.hpp. The restitution is a
 // parameter so constants.hpp is not needed here.
 

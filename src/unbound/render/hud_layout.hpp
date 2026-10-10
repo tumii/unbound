@@ -265,12 +265,11 @@ struct HudRect {
                                      float content_w, float content_h);
 
 /// \brief The vertical centre (px from the top) of the followed-player name announcement
-///   (PLAN-respawn-flow) on a `viewport_w` x `viewport_h` viewport: midway between the crosshair
-///   (the viewport centre, `viewport_h / 2`) and `b`, the bottom edge (`y + h`) of the first
-///   enabled `k_score` element of `layout` resolved with
-///   `resolveHudRect(e, viewport_w, viewport_h, 0, 0)`. Disabled score elements are skipped;
-///   `b = 0` (the top edge) when `layout` has no enabled score element, so the result is then
-///   `viewport_h / 4`. Result `(viewport_h / 2 + b) / 2`. Pure.
+///   on a `viewport_w` x `viewport_h` viewport: midway between the crosshair (the viewport centre,
+///   `viewport_h / 2`) and `b`, the bottom edge (`y + h`) of the first enabled `k_score` element of
+///   `layout` resolved with `resolveHudRect(e, viewport_w, viewport_h, 0, 0)`. Disabled score
+///   elements are skipped; `b = 0` (the top edge) when `layout` has no enabled score element, so
+///   the result is then `viewport_h / 4`. Result `(viewport_h / 2 + b) / 2`. Pure.
 /// \pre `viewport_w > 0 && viewport_h > 0`.
 [[nodiscard]] float followAnnouncementCentreY(HudLayout const& layout, float viewport_w,
                                               float viewport_h);
@@ -318,9 +317,9 @@ struct CrosshairSet {
 [[nodiscard]] std::string resolveCrosshairGroup(CrosshairSet const& set,
                                                 std::optional<weapon::WeaponType> weapon);
 
-/// \brief The lines the shipped `configs/default.crosshair.cfg` carries (PLAN-ego-view-polish: a
-///   default crosshair per projectile family). Every `line` is `anchor=center offset=0,0
-///   color=#EBEBEBDC`, thickness 1.5 unless stated; coordinates are px, +y down. In this order:
+/// \brief The lines the shipped `configs/default.crosshair.cfg` carries (a default crosshair per
+///   projectile family). Every `line` is `anchor=center offset=0,0 color=#EBEBEBDC`, thickness 1.5
+///   unless stated; coordinates are px, +y down. In this order:
 ///   - `group=default`: the four arms `left`/`right`/`top`/`bottom` from ±3 to ±11 px.
 ///   - `group=kind:disc`: the four L-brackets of a 24x14 px horizontal box, for sx, sy in {-1, +1}:
 ///     `disc_<corner>_h` (sx·12, sy·7) -> (sx·7, sy·7) and `disc_<corner>_v` (sx·12, sy·7) ->
@@ -339,12 +338,11 @@ struct CrosshairSet {
 ///   - `group=kind:mortar` (the mortar shell projectile's name): `mortar_shaft` 0,-6 -> 0,46 and
 ///     `mortar_tick_1..6` at y = 6, 14, 22, 30, 38, 46 with half-widths 7, 6, 6, 5, 5, 4, all
 ///     thickness 2.
-///   - `group=weapon:railgun` (PLAN-rail-idle-and-crosshair, "a dot and empty circle around it"):
-///     two circles, `rail_ring` (radius 11 px, `border=1.5`) and `rail_dot` (radius 1 px,
-///     `border=2`, a solid ~4 px dot).
-///   Groups never combine (resolveCrosshairGroup draws one), hence the duplicated bracket lines.
-///   Each line is already in serializeHudElement's canonical form. Parses through
-///   parseCrosshairFile (joined by "\n") with zero errors. Pure.
+///   - `group=weapon:railgun` ("a dot and empty circle around it"): two circles, `rail_ring`
+///     (radius 11 px, `border=1.5`) and `rail_dot` (radius 1 px, `border=2`, a solid ~4 px dot).
+///     Groups never combine (resolveCrosshairGroup draws one), hence the duplicated bracket lines.
+///     Each line is already in serializeHudElement's canonical form. Parses through
+///     parseCrosshairFile (joined by "\n") with zero errors. Pure.
 [[nodiscard]] std::vector<std::string> defaultCrosshairLines();
 
 /// \brief The 64 lines `default.hud.cfg` seeds from: 18 elements -- ping/fps top-right; a
@@ -355,16 +353,16 @@ struct CrosshairSet {
 ///   top-left, below the minimap; ONE `crosshair` element named `crosshair` at center with
 ///   `file=default`; a disabled `debug_vectors` top-right below fps/ping; an enabled 180x180
 ///   `minimap` top-left; a `keymap` named `keys` bottom-right (`set=auto`), 16px left of the
-///   weapons box; the central `score` bar (team scores + match clock, PLAN-ctf-hud); the bottom
-///   `compass` navigation bar; the top-centre `announce` flag feed (content-sized, no `size=`);
-///   and `eventlog` top-right (PLAN-event-feed-polish), fixed-pixel `offset=-16,88 size=520,360`
-///   -- at 1920x1080 that sits directly under the `score` bar's own bottom edge (a small,
-///   resolution-independent clearance) and ends above the vertical `speed` bar's own top edge; at
-///   1280x720 the same fixed offsets place this reserved rect over the (shorter, vertically-
-///   centred) speed bar, though `render/hud.cpp`'s `drawEventLogElement` only ever plates the
-///   lines actually shown (PLAN-event-feed-polish fix round 2), so in practice the visible plate
-///   reaches only as far down as however many lines are on screen, rarely the full reserved
-///   height -- every one carrying a `name=`; lines 19..64 empty. Parses with zero errors.
+///   weapons box; the central `score` bar (team scores + match clock); the bottom `compass`
+///   navigation bar; the top-centre `announce` flag feed (content-sized, no `size=`); and
+///   `eventlog` top-right, fixed-pixel `offset=-16,88 size=520,360` -- at 1920x1080 that sits
+///   directly under the `score` bar's own bottom edge (a small, resolution-independent clearance)
+///   and ends above the vertical `speed` bar's own top edge; at 1280x720 the same fixed offsets
+///   place this reserved rect over the (shorter, vertically- centred) speed bar, though
+///   `render/hud.cpp`'s `drawEventLogElement` only ever plates the lines actually shown, so in
+///   practice the visible plate reaches only as far down as however many lines are on screen,
+///   rarely the full reserved height -- every one carrying a `name=`; lines 19..64 empty. Parses
+///   with zero errors.
 [[nodiscard]] std::array<std::string, 64> defaultHudLines();
 
 }  // namespace unbound::render

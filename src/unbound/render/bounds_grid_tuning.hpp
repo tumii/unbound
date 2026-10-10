@@ -2,10 +2,10 @@
 
 #include <algorithm>
 
-// Shared tuning for the play-area boundary grid (PLAN-out-of-bounds-grid), read by both render
-// backends and packed into the 3D fragment shader's uniforms so the 2D side view and the 3D faces
-// fade identically. Header-only, no deps: a leaf both backends and the host-side uniform packer
-// can name without pulling in either one.
+// Shared tuning for the play-area boundary grid, read by both render backends and packed into the
+// 3D fragment shader's uniforms so the 2D side view and the 3D faces fade identically. Header-only,
+// no deps: a leaf both backends and the host-side uniform packer can name without pulling in either
+// one.
 
 namespace unbound::render {
 
@@ -60,8 +60,8 @@ inline constexpr double k_bounds_overview_ring_width_mm = 1000.0;
 inline constexpr double k_bounds_overview_ring_height_mm = 2000.0;
 
 /// \brief Distance from the camera within which the boundary grid fades to zero, in world
-///   millimetres (art-critic fix round 1: a third-person camera standing at or past the boundary
-///   plane otherwise paints the grid over the player's own body between the camera and the suit).
+///   millimetres (a third-person camera standing at or past the boundary plane otherwise paints the
+///   grid over the player's own body between the camera and the suit).
 inline constexpr double k_bounds_camera_clear_mm = 1500.0;
 
 /// \brief Distance fade of the boundary grid: 1 at or inside `k_bounds_fade_full_mm`, 0 at or

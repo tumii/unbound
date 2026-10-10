@@ -179,7 +179,7 @@ struct ProjectileState {
 inline constexpr NanosecondI64 k_owner_collision_grace = std::int64_t{100'000'000} * ns;
 
 /// \brief How long a round keeps flying after its centre left the map rectangle before it
-///   expires silently (developer 2026-09-26, "move on for a short while ... let them fade out").
+///   expires silently.
 inline constexpr NanosecondI64 k_out_of_map_fade = std::int64_t{1'000'000'000} * ns;
 
 /// \brief Opacity factor for drawing `p` at `now`: 1 while `p.left_map_at` is empty, else
@@ -273,9 +273,8 @@ class ChaingunRound : public ProjectileEntity<ChaingunRound> {
     // suggests. resolveBodyCollision conserves momentum correctly; the
     // fix belongs in this number, not the formula -- restitution can't
     // reduce the effect (it scales the impulse up, not down).
-    // PLAN-chaingun-mass-mortar-unique (developer 2026-09-19): dropped from 0.25kg to 0.15kg --
-    // even lighter, so a stream nudges a colliding body (another projectile, a flying flag) 40%
-    // less. A direct hit's damage and push come from the firing row's hit_impulse, not this mass.
+    // 0.15kg: light, so a stream only nudges a colliding body (another projectile, a flying
+    // flag). A direct hit's damage and push come from the firing row's hit_impulse, not this mass.
     static constexpr KilogramF64 k_mass = 0.15 * kg;
     static constexpr MilliMeterF64 k_radius_mm = 60.0 * mm;
     static constexpr NanosecondI64 k_lifetime = 1'500'000'000 * ns;  // fallback backstop only --
@@ -313,7 +312,7 @@ class DiscProjectile : public ProjectileEntity<DiscProjectile> {
     // distance 0 in practice). No test compares this splash with
     // dashImpulse(suit, up) (suit.hpp) any more.
     static constexpr MilliMeterF64 k_explosion_radius_mm =
-        4500.0 * mm;  // "medium" splash, +50% (PLAN-weapons-balance, draft: 3000 * 1.5)
+        4500.0 * mm;  // "medium" splash, +50%
     static constexpr MomentumF64 k_explosion_peak_impulse = 4'000'000.0 * kg * mm / s;
     static constexpr double k_explosion_explosive_damage = 0.0;
 };
@@ -342,8 +341,7 @@ class GrenadeProjectile : public ProjectileEntity<GrenadeProjectile> {
     static constexpr PerMilliMeterF64 k_air_drag_coeff =
         1e-6 / mm;  // "non-aerodynamic", higher than TestBall
     // "large" splash -- wider but softer than the disc's: ~8 m/s at
-    // distance 0 on a Light suit, reaching twice as far outward. +50% (PLAN-weapons-balance,
-    // draft: 4000 * 1.5).
+    // distance 0 on a Light suit, reaching twice as far outward.
     static constexpr MilliMeterF64 k_explosion_radius_mm = 6000.0 * mm;
     static constexpr MomentumF64 k_explosion_peak_impulse = 600'000.0 * kg * mm / s;
     static constexpr double k_explosion_explosive_damage = 225.0;
@@ -351,9 +349,8 @@ class GrenadeProjectile : public ProjectileEntity<GrenadeProjectile> {
 
 /// \brief Heavy-armor-only artillery shell -- modeled directly on GrenadeProjectile (the CSV's
 ///   mortar entry uses the same "explodes on impact after min 2s" phrasing), just heavier, duller,
-///   and with a far huger blast: invented, clearly-flagged assumptions, tune later. The shell now
-///   arms at 0.5 s and bounces for 1 s (weapon::Fuse, developer 2026-10-01), departing from that
-///   CSV row, which the developer is to update.
+///   and with a far huger blast: invented, clearly-flagged assumptions, tune later. The shell
+///   arms at 0.5 s and bounces for 1 s (weapon::Fuse).
 class MortarShell : public ProjectileEntity<MortarShell> {
    public:
     static constexpr weapon::ProjectileType projectileKind() {
@@ -372,12 +369,11 @@ class MortarShell : public ProjectileEntity<MortarShell> {
     static constexpr KilogramF64 k_mass =
         10.0 * kg;  // a real artillery shell, heavier than a grenade
     static constexpr MilliMeterF64 k_radius_mm = 150.0 * mm;
-    /// 0.75x the earlier 0.2 (developer 2026-10-01)
     static constexpr double k_restitution = 0.15;
     static constexpr PerMilliMeterF64 k_air_drag_coeff =
-        4.5e-6 / mm;  // "non-aerodynamic", heavier than grenade -- developer's hand-tuning pass
+        4.5e-6 / mm;  // "non-aerodynamic", heavier than grenade
     // "HUGE" splash/knockback per the user's spec -- clearly bigger than both DiscProjectile's and
-    // GrenadeProjectile's. Developer's hand-tuning pass; kept in sync with
+    // GrenadeProjectile's. Kept in sync with
     // projectile_properties.hpp's k_mortar row (this class is the one place these numbers are
     // authored -- see this header's own comment above weapon::ProjectileDescription).
     static constexpr MilliMeterF64 k_explosion_radius_mm = 12'000.0 * mm;
@@ -399,7 +395,7 @@ class MortarShell : public ProjectileEntity<MortarShell> {
 // header's algorithms.
 
 /// \brief Whether `kind` is a "small" projectile -- a fast, low-mass round (the chaingun's, and
-///   PLAN-arm-alternatives' railgun slug) whose ball-vs-ball collisions against another small
+///   the railgun slug) whose ball-vs-ball collisions against another small
 ///   round are cut entirely (see resolveProjectileCollisions): two smalls pass through each
 ///   other, while small-vs-large and large-vs-large pairs still meet by the pair rules there.
 /// \detail Trims the O(n^2) pair work fast bullet swarms dominate and drops the least predictable
@@ -412,7 +408,7 @@ inline constexpr bool isSmall(weapon::ProjectileType kind) {
 /// \brief Below this speed (mm/s) a hover-chassis projectile (a thrown mine, body `k_mine`)
 ///   settles into `k_hover`. The `k_mine` body's own heavy drag and missing gravity
 ///   (unbound/common/weapon/projectiles.hpp) slow a level throw at the arm's launch speed below it
-///   within about a second, a few metres from the thrower (PLAN-mine-behaviour).
+///   within about a second, a few metres from the thrower.
 inline constexpr std::int64_t k_mine_settle_speed_mm_s = 1000;
 /// \brief Backstop: a hover-chassis projectile settles into `k_hover` once this long has elapsed
 ///   since spawn regardless of speed (defends against a body/drag retune that would otherwise
@@ -644,7 +640,7 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   self-collision grace (k_owner_collision_grace) is scoped by `ProjectileState::owner`: a fresh
 ///   shot passes through *its firer* for the first few ticks but hits any OTHER agent immediately.
 ///   `now` drives that grace and the proximity rule above. Agents are mutated in place (velocity,
-///   and armor/shield damage via applyDamage). Two kinds of contact (PLAN-unify-force-damage):
+///   and armor/shield damage via applyDamage). Two kinds of contact:
 ///   - A penetrating hit is a round that despawns or sticks on the agent: armed, not a `k_ball`
 ///     body (and not a `k_landing` round, which never reaches an agent). It adds
 ///     `projectileHitImpulse(round, round velocity − agent velocity) / agent mass` (the suit's
@@ -675,8 +671,8 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   removed, ..., flag_drop} for attribution stats and, via `physics/flag_step.hpp`'s
 ///   `applyForcedFlagDrops`, the forced flag drop -- EMITTED WHEN `removed > 0` OR `flag_drop !=
 ///   k_none` (a `k_shock` direct hit on a zero-energy target has `removed == 0` yet still emits the
-///   event so the drop lands: the developer's decision "direct hit on a carrier drops the flag in
-///   place" carries no energy floor). `friendly_fire` is the session rule
+///   event so the drop lands: a direct hit on a carrier drops the flag in
+///   place and carries no energy floor). `friendly_fire` is the session rule
 ///   (WorldState::friendly_fire): with it off, a round still despawns/bounces on a teammate but
 ///   deals no damage AND drops no flag (the whole block, including `flag_drop`, is inside the
 ///   `damageLands` gate); the firer's team is read off `agents` by owner id. A landing hit

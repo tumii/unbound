@@ -4,12 +4,12 @@
 // entity.frag) pushes -- today entity_renderer.cpp (EntityRenderer::render) and
 // spawn_zone_renderer.cpp (SpawnZoneRenderer::render); PLAN-prenet-visual-fixes pulled both files'
 // own private copies of this struct into this one leaf after a divergence (spawn_zone_renderer.cpp
-// still pushed the PRE-PLAN-chaingun-tracer 128-byte layout into entity.vert's now-144-byte
-// `VertParams` block, so `radius_range` read as zero there and every zone vertex collapsed onto
-// x=y=0). Header-only, no deps: a leaf both render3d draw passes can depend on without pulling in
-// either one's own translation unit. PLAN-suit-mesh-pipeline widened the fragment block to a
-// four-tone palette plus per-tone emissive weights; PLAN-suit-shading added the per-draw lighting
-// and view direction. Both passes push it through this one struct.
+// still pushed the PRE- 128-byte layout into entity.vert's now-144-byte `VertParams` block, so
+// `radius_range` read as zero there and every zone vertex collapsed onto x=y=0). Header-only, no
+// deps: a leaf both render3d draw passes can depend on without pulling in either one's own
+// translation unit. PLAN-suit-mesh-pipeline widened the fragment block to a four-tone palette plus
+// per-tone emissive weights; PLAN-suit-shading added the per-draw lighting and view direction. Both
+// passes push it through this one struct.
 
 namespace unbound::render3d {
 
@@ -23,10 +23,10 @@ struct EntityVertUniforms {
 };
 static_assert(sizeof(EntityVertUniforms) == 144);
 
-/// \brief How an entity draw is lit (PLAN-suit-shading): the ambient for a face turned straight to
-///   the ground (`ambient_ground`) and for one turned straight to the sky (`ambient_sky`), the
-///   weight of the key light's Lambert term (`diffuse`), the highlight's exponent (`shininess`)
-///   and its strength per tone (`tone_specular`, indexed by `MeshTone`). `entityLitColor`
+/// \brief How an entity draw is lit: the ambient for a face turned straight to the ground
+///   (`ambient_ground`) and for one turned straight to the sky (`ambient_sky`), the weight of the
+///   key light's Lambert term (`diffuse`), the highlight's exponent (`shininess`) and its strength
+///   per tone (`tone_specular`, indexed by `MeshTone`). `entityLitColor`
 ///   (render/entity_lighting.hpp) is the written formula.
 struct EntityLighting {
     float ambient_ground;
@@ -41,7 +41,7 @@ struct EntityLighting {
 ///   lambert) + emissive` for every colour within [0, 1].
 inline constexpr EntityLighting k_flat_entity_lighting{0.65f, 0.65f, 0.35f, 1.0f, {0, 0, 0, 0}};
 
-/// \brief The lighting of suit-owned draws in the mesh suit model (PLAN-suit-shading).
+/// \brief The lighting of suit-owned draws in the mesh suit model.
 /// \detail Relations: `ambient_ground < ambient_sky < k_flat_entity_lighting.ambient_sky`;
 ///   `ambient_sky + diffuse <= 1`; the primary and secondary highlights are positive and at most
 ///   0.5; the undersuit and emissive highlights are zero.

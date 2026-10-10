@@ -2,13 +2,12 @@
 
 #include <cstdint>
 
-// The hover mine's two-disc pose (PLAN-night6-hover-mine-model): pure function of (snapshot time,
-// entity id), so a joined client and the host draw the exact same figure for the exact same
-// snapshot -- no per-frame accumulated spin state, like render/disc_pose.hpp's DiscPose. Unlike
-// that leaf, this one depends on nothing but the standard library (no physics::ProjectileState/
-// DeployableState) so both render backends can derive whatever geometry they each need (3D: two
-// rotated cylinder axes; 2D: a single spin-cue line) from the same two angles without this header
-// knowing which caller it is.
+// The hover mine's two-disc pose: pure function of (snapshot time, entity id), so a joined client
+// and the host draw the exact same figure for the exact same snapshot -- no per-frame accumulated
+// spin state, like render/disc_pose.hpp's DiscPose. Unlike that leaf, this one depends on nothing
+// but the standard library (no physics::ProjectileState/ DeployableState) so both render backends
+// can derive whatever geometry they each need (3D: two rotated cylinder axes; 2D: a single spin-cue
+// line) from the same two angles without this header knowing which caller it is.
 namespace unbound::render {
 
 /// \brief Orientation of the hover mine's two discs at a sim time: `horizontal_pitch_rad` tilts
@@ -20,8 +19,8 @@ struct HoverMinePose {
 };
 
 /// \brief One full turn every 2s for the horizontal disc's tilt -- engineering choice, slow enough
-///   to read at 30m (PLAN-night6-hover-mine-model's own Playtest steps) and co-prime-ish with
-///   `k_hover_mine_yaw_period_ns` so the two-disc figure never visibly repeats.
+///   to read at 30m and co-prime-ish with `k_hover_mine_yaw_period_ns` so the two-disc figure never
+///   visibly repeats.
 inline constexpr std::int64_t k_hover_mine_pitch_period_ns = 2'000'000'000;
 /// \brief One full turn every 1.2s for the vertical disc's spin -- see
 ///   `k_hover_mine_pitch_period_ns`.

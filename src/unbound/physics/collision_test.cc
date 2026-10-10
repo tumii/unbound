@@ -448,7 +448,7 @@ TEST(SweptSphereCapsuleOverlapTest, AccountsForCapsuleOwnMotion) {
     EXPECT_NEAR(hit_t, 0.275, 0.12);
 }
 
-// --- sweptCapsuleCapsuleOverlap (PLAN-physical-damage) ---
+// --- sweptCapsuleCapsuleOverlap ---
 
 namespace {
 

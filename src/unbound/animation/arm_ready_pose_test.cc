@@ -1,4 +1,4 @@
-// arm_ready_pose.hpp (PLAN-arm-weapon-ready Design §2): the ease, the pure core armReadySolve on
+// arm_ready_pose.hpp: the ease, the pure core armReadySolve on
 // hand-made inputs (exact ends, the eased Bezier, the claws on the effector, the pitch without
 // roll, the two-leg elbow hint, lengths, continuity, determinism), the via offset and world via,
 // and armReadyPose against armReadySolve of its documented inputs, with and without body motion.

@@ -9,9 +9,8 @@
 // SDL_PushGPUVertexUniformData(cmd, /*slot=*/0, ...) -- two std140 mat4s plus
 // one vec4: `mvp` is view_proj * model (upload-ready, column-major,
 // camera3d.hpp), placing the vertex; `normal_matrix` is a SEPARATE matrix
-// used ONLY to rotate the normal; `radius_range` (PLAN-chaingun-tracer) is a
-// per-ring radial scale applied to `in_position.xy` BEFORE `mvp`, in model
-// space.
+// used ONLY to rotate the normal; `radius_range` is a per-ring radial scale applied to
+// `in_position.xy` BEFORE `mvp`, in model space.
 //
 // For every rigid + uniform-scale draw (capsules, spheres -- entity_renderer.cpp's
 // addCapsule/addSphere/etc.), `normal_matrix` is simply the model matrix
@@ -34,9 +33,9 @@
 // `in_position.z`'s sign or range, so every other mesh (whose own radius is
 // already baked into `mvp`'s basis columns) is unaffected.
 //
-// PLAN-suit-mesh-pipeline: every vertex carries a tone (render/entity_vertex.hpp MeshTone, 0 for
-// every primitive and spawn-zone vertex), passed on unchanged and unblended to the fragment stage,
-// which picks its palette entry with it.
+// Every vertex carries a tone (render/entity_vertex.hpp MeshTone, 0 for every primitive and
+// spawn-zone vertex), passed on unchanged and unblended to the fragment stage, which picks its
+// palette entry with it.
 
 layout(location = 0) in vec3 in_position;  // model-space millimetres
 layout(location = 1) in vec3 in_normal;    // unit vector, model space

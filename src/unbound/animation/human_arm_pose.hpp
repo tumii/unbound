@@ -389,12 +389,12 @@ struct HandTarget {
 
 /// \brief How far the pistol's magazine slides out of the grip, along the pistol's `-up`: twice
 ///   the magazine's `k_pistol_magazine_half_extents.up` plus 20 mm, so the out magazine is wholly
-///   below the grip. Engineering (PLAN-reload-and-flag-reach).
+///   below the grip. Engineering.
 inline constexpr MilliMeterF64 k_pistol_magazine_out_mm =
     (2.0 * MilliMeterF64{k_pistol_magazine_half_extents.up}) + (20.0 * mm);
 
 /// \brief How far the left hand drops (world `-z`) with the old magazine and brings the new one up
-///   from. Engineering (PLAN-reload-and-flag-reach).
+///   from. Engineering.
 inline constexpr MilliMeterF64 k_pistol_magazine_drop_mm = 150.0 * mm;
 
 /// \brief The reload progress by which the left hand has reached its reload target (both
@@ -416,7 +416,7 @@ inline constexpr double k_shotgun_break_close_from = 0.75;
 
 namespace detail {
 
-/// \brief The shotgun break's open share at progress `p` (PLAN-reload-and-flag-reach), with `a =
+/// \brief The shotgun break's open share at progress `p`, with `a =
 ///   k_shotgun_break_open_at` (0.25) and `c = k_shotgun_break_close_from` (0.75): `p / a` on
 ///   `[0, a)`, `1` on `[a, c)`, `(1 - p) / (1 - c)` on `[c, 1]`; `p` is clamped to `[0, 1]`
 ///   first. In `[0, 1]`.
@@ -694,7 +694,7 @@ namespace detail {
 ///   `T_left` and holds of the rules above (the incoming slot's):
 ///   - The gun is handed back at `t = 1/2` beside its own flank (the right hip, when
 ///     `returnsBesideOwnFlank`: the incoming slot needs the left hand) or else beside the left
-///     flank; the same for a small and a medium gun (PLAN-utility-arm-layout D8). The hand on that
+///     flank; the same for a small and a medium gun. The hand on that
 ///     flank holds it until `t = 1/2`; the incoming slot never needs that hand before `1/2`.
 ///   - Right hand holding (the gun beside its own flank): `k_grip` on `g(t, right)` for `t < 1/2`.
 ///   - Left hand holding (the gun beside the left flank): the left hand cannot reach a gun still

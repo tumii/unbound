@@ -40,7 +40,7 @@ PlayerInputState predictStamped(GameClient& client, PlayerInputState input) {
 // testing/net_test_util.hpp, shared across the netcode suites.
 constexpr std::int64_t k_tick_ns = k_test_tick_ns;
 
-// ---- PredictedTick::local_hit and ::bounces (PLAN-sound-design-pass) ----------------
+// ---- PredictedTick::local_hit and ::bounces ----------------
 
 // Light rounds of `owner` fired at `target` from 1.5 m to its -x side, at three heights over its
 // body position so at least one meets its hit volume.
@@ -221,7 +221,7 @@ TEST(GameClientTest, ReconcileWithLaggingSnapshotRollsBackAndReplays) {
     EXPECT_NE(worldSignature(client.state()), worldSignature(predicted));
 }
 
-// PLAN-hurt-ring: PlayerState::vitals.last_damage_yaw is authoritative and "rides the wire"
+// PlayerState::vitals.last_damage_yaw is authoritative and "rides the wire"
 // (state.hpp's own field doc), and GameClient::applySnapshot's own doc says a full apply "adopts
 // the entire world" -- so a remote agent's damage bearing set by the server must survive the
 // client's reconcile exactly like every other authoritative field, not just the ones worldSignature
@@ -422,7 +422,7 @@ TEST(GameClientTest, LeanAndFullSnapshotsBothAdoptTheServersDeployables) {
     EXPECT_TRUE(client.state().deployables.empty()) << "full apply should adopt server truth";
 }
 
-// PLAN-marker-turret-fixes: a lean snapshot whose deployables differ from the client's (one
+// A lean snapshot whose deployables differ from the client's (one
 // added, one removed, a turret's aim changed) replaces them, while the own predicted projectile
 // still survives the lean apply.
 TEST(GameClientTest, LeanSnapshotReplacesDifferingDeployablesAndKeepsOwnPredictedProjectiles) {
@@ -478,7 +478,7 @@ TEST(GameClientTest, LeanSnapshotReplacesDifferingDeployablesAndKeepsOwnPredicte
     EXPECT_EQ(client.state().projectiles.front().id, 42u);
 }
 
-// PLAN-overcharge-state smoke test: the plan's own headline scenario, end to end through the
+// Smoke test: the plan's own headline scenario, end to end through the
 // same GameServer/GameClient entry points the app uses -- a dash while carrying overcharges the
 // carrier, which drops the flag that same tick, and the client's own local prediction agrees with
 // the server's authoritative result. (The KeyMapper's dash_while_carrying gate that decides

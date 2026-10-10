@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# PLAN-suit-mesh-pipeline, criteria 6 and 10 (first person): first person at 1280x720 and
-# 1920x1080, each suit holding its small gun (chaingun_s, switch:2), once with `--suit-model mesh`
-# and once with `--suit-model body` (the view of before the plan). Output:
-# <out>/<model>_<suit>_<size>_<pose>/. Poses:
+# First person: first person at 1280x720 and 1920x1080, each suit holding its small gun (chaingun_s,
+# switch:2), once with `--suit-model mesh` and once with `--suit-model body` (the view of before the
+# plan). Output: <out>/<model>_<suit>_<size>_<pose>/. Poses:
 # - level: the small gun at a level look, shot at 400 ms (the plan's view; the forearms may lie
 #   outside the frame here, so it can equal body).
 # - look_down: the same, the look lowered to -60 degrees at 500 ms, shots at 450 (level, the frame

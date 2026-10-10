@@ -25,7 +25,7 @@
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 
-// The keyframe rig of the utility arm (PLAN-utility-arm-rig): named keyframes as per-segment unit
+// The keyframe rig of the utility arm: named keyframes as per-segment unit
 // directions in the chest frame (the heading frame while the body is upright), forward kinematics,
 // the per-segment slerp blend, and the root, lengths, rail anchor and hanging gun of the
 // two-segment weapon arm shared by the utility arm (side +1: the arm-slot gun, the grapple

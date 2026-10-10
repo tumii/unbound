@@ -684,7 +684,7 @@ TEST(TiltBackClearanceTest, FiveDegreesLessTiltOnClausesAAndCIsLogged) {
     }
 }
 
-// --- promises A to D under the body motion (PLAN-body-motion) ---
+// --- promises A to D under the body motion ---
 
 // The body states the promises name.
 enum class Stance : std::uint8_t { k_standing, k_skiing, k_airborne };
@@ -759,7 +759,7 @@ std::vector<int> pitchesDeg(int limit) {
     return pitches;
 }
 
-// What a demoted promise measured on one suit (PLAN-mannequin-skeleton D2): the deepest clash of
+// What a demoted promise measured on one suit: the deepest clash of
 // a held gun with the body and the largest reach shortfall of the right wrist, each with where.
 struct Measured {
     double clash_mm = 0.0;
@@ -792,8 +792,8 @@ void measure(Tally& tally, PlayerState const& state, WeaponAim const& aim, Held 
 }
 
 // Logs `tally` for `promise` and checks what is still promised: no clash on the suits of
-// `clash_holds`, the reach on the suits of `reach_holds`; the rest is measured, not promised
-// (PLAN-mannequin-skeleton D2), and only has to be finite.
+// `clash_holds`, the reach on the suits of `reach_holds`; the rest is measured, not promised,
+// and only has to be finite.
 void report(char const* promise, Tally const& tally, std::array<bool, 3> clash_holds,
             std::array<bool, 3> reach_holds) {
     for (suit::SuitType const suit : k_suits) {
@@ -833,7 +833,7 @@ void measurePromises(Tally& tally, Stance stance, int pitch_limit_deg, double ah
 }
 
 // Promises A and D standing: grounded, not skiing, view pitches -89 to +89. Measured, not
-// promised (PLAN-mannequin-skeleton D2) where `report` does not assert.
+// promised where `report` does not assert.
 TEST(BodyMotionPromisesTest, StandingNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
     Tally tally{};
     measurePromises(tally, Stance::k_standing, 89, 0.0, 0.0);
@@ -841,7 +841,7 @@ TEST(BodyMotionPromisesTest, StandingNoGunEntersTheBodyAndTheRightHandReachesThe
 }
 
 // Promises B and D skiing: view pitches -45 to +45. Measured, not promised where `report` does
-// not assert (PLAN-mannequin-skeleton D2).
+// not assert.
 TEST(BodyMotionPromisesTest, SkiingNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
     Tally tally{};
     measurePromises(tally, Stance::k_skiing, 45, 0.0, 0.0);
@@ -860,7 +860,7 @@ TEST(BodyMotionPromisesTest, AirborneNoGunEntersTheBodyAndTheRightHandReachesThe
     report("C/D airborne", tally, k_every_suit, k_no_suit);
 }
 
-// --- the attached state and walking (PLAN-stride-and-surface-lean) ---
+// --- the attached state and walking ---
 
 // D22: A, B and D with `structure_supported` set and any horizontal `ski_normal`, on the same
 // 5-degree grid plus the ends as the promises without it. A ski lock is exempt (P1).
@@ -890,7 +890,7 @@ void measureAttachedPromises(Tally& tally, Stance stance, int pitch_limit_deg) {
 }
 
 // Promises A and D standing while attached to a face. Measured, not promised where `report` does
-// not assert (PLAN-mannequin-skeleton D2).
+// not assert.
 TEST(BodyMotionPromisesTest, StandingAttachedNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
     Tally tally{};
     measureAttachedPromises(tally, Stance::k_standing, 89);
@@ -898,7 +898,7 @@ TEST(BodyMotionPromisesTest, StandingAttachedNoGunEntersTheBodyAndTheRightHandRe
 }
 
 // Promises B and D skiing while attached to a face. Measured, not promised where `report` does not
-// assert (PLAN-mannequin-skeleton D2).
+// assert.
 TEST(BodyMotionPromisesTest, SkiingAttachedNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
     Tally tally{};
     measureAttachedPromises(tally, Stance::k_skiing, 45);
@@ -908,7 +908,7 @@ TEST(BodyMotionPromisesTest, SkiingAttachedNoGunEntersTheBodyAndTheRightHandReac
 // Promise E: walking just above the minimum speed and well past the leg-limited speed, forward,
 // backward, sideways and diagonally, at every 1/16 of the cycle and every 15 degrees of view
 // pitch from -45 to +45, every gun is clear and the right hand reaches the grip. Measured, not
-// promised where `report` does not assert (PLAN-mannequin-skeleton D2).
+// promised where `report` does not assert.
 TEST(BodyMotionPromisesTest, WalkingNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
     Tally tally{};
     double const r = 1.0 / std::sqrt(2.0);
@@ -954,8 +954,7 @@ TEST(BodyMotionPromisesTest, WalkingNoGunEntersTheBodyAndTheRightHandReachesTheG
 // to +89 every gun is clear and the right hand reaches the grip, the target's stride and drop
 // scaled by walkLookScale. Pitches: the 5-degree grid plus the ends of promise A and every whole
 // degree of both tapers. -88 is left out (orchestrator decision D27, a filed defect of promise A,
-// not of the stride). Measured, not promised where `report` does not assert
-// (PLAN-mannequin-skeleton D2).
+// not of the stride). Measured, not promised where `report` does not assert.
 TEST(BodyMotionPromisesTest, WalkingAtEveryPitchNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
     Tally tally{};
     std::vector<int> pitches = pitchesDeg(89);

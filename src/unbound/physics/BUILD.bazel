@@ -119,7 +119,7 @@ cc_library(
 )
 
 # The tutorial course's phase table and the names of the map zones it reacts to
-# (PLAN-tutorial-course-zones): no coordinates, resolveCourseMap finds the zones in a map. Depends
+#: no coordinates, resolveCourseMap finds the zones in a map. Depends
 # on :types (WeaponType/Loadout/DeployableState) and world (GameMap, zones) only, so world's
 # baked-map test can depend on it without depending on physics:sim.
 cc_library(
@@ -242,7 +242,7 @@ cc_test(
     ],
 )
 
-# PLAN-ski-and-attach-remodel: ski_field.hpp's pure functions.
+# ski_field.hpp's pure functions.
 cc_test(
     name = "ski_field_test",
     srcs = ["ski_field_test.cc"],
@@ -256,7 +256,7 @@ cc_test(
     ],
 )
 
-# PLAN-ski-and-attach-remodel: step()'s ski field and lock (acceptance 2-12), every suit.
+# step()'s ski field and lock (acceptance 2-12), every suit.
 cc_test(
     name = "ski_step_test",
     srcs = ["ski_step_test.cc"],
@@ -481,7 +481,7 @@ cc_test(
     ],
 )
 
-# impact_damage.hpp's relations (PLAN-unify-force-damage). :sim for
+# impact_damage.hpp's relations. :sim for
 # resolveImpactVelocity and resolveBodyCollision, which the functions are specified against.
 cc_test(
     name = "impact_damage_test",
@@ -496,7 +496,7 @@ cc_test(
     ],
 )
 
-# PLAN-landing-and-dash-balance: resolveLandingVelocity, resolveLandingWallVelocity and step()'s
+# resolveLandingVelocity, resolveLandingWallVelocity and step()'s
 # landing relations.
 cc_test(
     name = "landing_test",
@@ -511,7 +511,7 @@ cc_test(
     ],
 )
 
-# PLAN-physical-damage: step()/stepWorld surface-impact damage (fall, wall, slope, ski grab,
+# step()/stepWorld surface-impact damage (fall, wall, slope, ski grab,
 # spawn hold) through stepWorld on the testing/map_fixtures.hpp builders.
 cc_test(
     name = "surface_impact_test",
@@ -526,9 +526,8 @@ cc_test(
     ],
 )
 
-# PLAN-flag: physics/flag.hpp's data plus its pure predicates (initialFlags, armCanHandleFlag,
-# flagTouches, flagIndexHeldBy) -- :types only, no simulation kernel. PLAN-flag-physics-2 adds
-# flagThrowSpeed, hence the quantity_matchers dep.
+# physics/flag.hpp's data plus its pure predicates (initialFlags, armCanHandleFlag,
+# flagTouches, flagIndexHeldBy, flagThrowSpeed) -- :types only, no simulation kernel; hence the quantity_matchers dep.
 cc_test(
     name = "flag_test",
     srcs = ["flag_test.cc"],
@@ -542,7 +541,7 @@ cc_test(
     ],
 )
 
-# PLAN-flag: physics/flag_step.hpp's per-tick algorithm (advanceFlags, resolveFlagTouches,
+# physics/flag_step.hpp's per-tick algorithm (advanceFlags, resolveFlagTouches,
 # launchFlag) plus the stepWorld integration cases -- needs :sim for stepWorld and the ground
 # probe, sync/serialization for the byte-identical determinism check.
 cc_test(
@@ -639,7 +638,7 @@ cc_test(
     ],
 )
 
-# PLAN-extract-0-game-package: a fixed 1,000-tick scenario's per-tick serialized state folded
+# A fixed 1,000-tick scenario's per-tick serialized state folded
 # into one committed FNV-1a hash. Only a plan that intends to change simulation behaviour, or one
 # that changes the snapshot serialization / wire layout the hash is taken over, may edit the hash
 # (naming the change in its commit message). Pinned for the Linux clang toolchain (double
@@ -668,7 +667,7 @@ cc_test(
     ],
 )
 
-# PLAN-client-actions: decide == apply equivalence, the in-time and late apply paths,
+# decide == apply equivalence, the in-time and late apply paths,
 # checkAuthoredActions and spawnFromBasis, from the public headers.
 cc_test(
     name = "authored_actions_test",
@@ -723,7 +722,7 @@ cc_test(
 )
 
 # tutorial_course.hpp's own data contract (phase table, boss loadout, placed deployables) plus
-# the plan's acceptance-criteria physics checks (a)-(d), driven against the real baked
+# physics checks driven against the real baked
 # maps/tutorial.fpsmap.
 cc_test(
     name = "tutorial_course_test",
@@ -740,7 +739,7 @@ cc_test(
     ],
 )
 
-# PLAN-projectile-weapon-identity: the weapon is the projectile's, the blast's and the arm's
+# The weapon is the projectile's, the blast's and the arm's
 # identity (projectile.hpp, explosion.hpp, weapon.hpp, loadout.hpp helpers).
 cc_test(
     name = "projectile_identity_test",
@@ -818,7 +817,7 @@ cc_test(
     ],
 )
 
-# PLAN-weapon-warmup: chaingun spin-up and wrist-laser warm-up, helpers and step().
+# Chaingun spin-up and wrist-laser warm-up, helpers and step().
 cc_test(
     name = "weapon_warmup_test",
     srcs = ["weapon_warmup_test.cc"],
@@ -833,7 +832,7 @@ cc_test(
     ],
 )
 
-# PLAN-add-midair: countsMidair, isAirborne, isMidairHit, struck_agent and the midair event flags.
+# countsMidair, isAirborne, isMidairHit, struck_agent and the midair event flags.
 cc_test(
     name = "midair_test",
     srcs = ["midair_test.cc"],

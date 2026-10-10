@@ -164,11 +164,11 @@ void driveToGroundedVolley(PlayerState* boss, BossScript* script, TickPoint now)
 // -- Volley stage, target behind (root-cause regression + finding 6's new behaviour) ------------
 
 // Root-cause regression for "the boss only shoots forwards, even if the player is behind him":
-// bossInput used to compute `aim_target` only to derive `view_yaw`, never writing it into
-// `input.controls.aim_target` -- the field spawnFiredProjectile/spawnThrownProjectile actually
-// launch a shot's direction from -- so every shot flew toward the struct default (the world origin)
-// regardless of the real target. Pinned at every stage, not just the volley, since the bug was in
-// the aim computation shared by all of them.
+// bossInput must write the aim into `input.controls.aim_target` -- the field
+// spawnFiredProjectile/spawnThrownProjectile launch a shot's direction from -- not only use it to
+// derive `view_yaw`; otherwise every shot flies toward the struct default (the world origin)
+// regardless of the real target. Pinned at every stage, not just the volley, since the aim
+// computation is shared by all of them.
 TEST(BossInputTest, AimTargetIsAlwaysSetToTheRealTargetNotLeftAtTheStructDefault) {
     PlayerState boss = makeBoss();
     boss.body.position = Vec3Point<ExactLength>{20000 * mm, 5000 * mm, 0 * mm};
@@ -324,8 +324,8 @@ TEST(BossInputTest, VolleyTreatsExactlyZeroXDeltaAsInFront) {
     EXPECT_EQ(shot0.intents.select_slot, k_boss_volley_slots[0]);
 }
 
-// Finding 6's own contract: "a target that walks around the boss mid-volley is followed on its
-// very next shot" -- the front/behind decision is re-read every tick from the CURRENT target, not
+// A target that walks around the boss mid-volley is followed on its
+// very next shot -- the front/behind decision is re-read every tick from the CURRENT target, not
 // latched at BossStage::k_volley entry (or at each shot's own start). Starts in front (shot 0 runs
 // the front volley's own first slot); the target then steps behind before shot 1's wait elapses,
 // and shot 1 must react as the behind branch would (fire off k_boss_sidearm_slot, never the front
@@ -385,7 +385,7 @@ TEST(BossInputTest, VolleyFollowsATargetSideChangeOnItsVeryNextShot) {
     EXPECT_FALSE(shot2.intents.fire_pressed);
 }
 
-// PLAN-tracer-visibility: a target in front gets exactly the k_boss_volley_slots shots, in order,
+// A target in front gets exactly the k_boss_volley_slots shots, in order,
 // then a relaunch -- and never the sidearm (shotgun) when it is not one of those slots.
 TEST(BossInputTest, InFrontVolleyFiresExactlyTheVolleySlotsAndNeverTheSidearm) {
     PlayerState boss = makeBoss();

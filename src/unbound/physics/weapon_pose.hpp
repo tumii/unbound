@@ -143,7 +143,7 @@ inline AimBasis aimBasis(Vec3<double> const& aim_dir, Vec3<double> const& headin
 
 /// \brief The wielder's horizontal left at yaw \p yaw_rad: perpendicular to both the horizontal
 ///   heading `(cos yaw, sin yaw, 0)` and world up, unit length, independent of pitch -- the melee
-///   swing plane's in-plane "sideways" axis (PLAN-night7-melee-pitch).
+///   swing plane's in-plane "sideways" axis.
 [[nodiscard]] inline Vec3<double> meleeSwingLeft(double yaw_rad) {
     return {-std::sin(yaw_rad), std::cos(yaw_rad), 0.0};
 }
@@ -550,7 +550,7 @@ namespace detail {
 ///   same holds at view pitches in [0, +45] degrees, as before; there the gun's rail
 ///   (`weaponRail(w, c)`, the last part) is not excepted and clears the body like every other
 ///   part.
-///   Reach contract (PLAN-body-motion criterion 12, developer decisions D9 and D15, 2026-09-30):
+///   Reach contract:
 ///   for every suit, carrier class `c` and weapon `w` as in the clearance contract's hand-held
 ///   part, except the ball launcher (a development tool that never blocks; outside this
 ///   contract), with the target 10 m out on the view ray and `state.look.view_yaw` the view's yaw
@@ -564,7 +564,7 @@ namespace detail {
 ///   (the zero motion, the `body_motion = off` graphics setting: the right `k_shoulder_joint`
 ///   centre of `bodyPartPoses(state, aim.frame)`) likewise; where the grip is out of reach the
 ///   right arm stretches toward it as the clamped two-bone solve gives. Measured, not promised
-///   (PLAN-mannequin-skeleton D2): on the mannequin body, at whole-degree pitches and four view
+///: on the mannequin body, at whole-degree pitches and four view
 ///   yaws, the wrist target lies up to 106.5 mm (light), 102.6 mm (medium) and 122.5 mm (heavy)
 ///   beyond reach under the standing motion (the side-arm thumper at +82 and +84, the heavy's
 ///   chaingun M at +85: the torso leans back looking up, physics/look_rig.hpp) and up to 64.5 mm
@@ -632,7 +632,7 @@ namespace detail {
 ///   owner while its age is below `k_owner_collision_grace` (physics/projectile.hpp). The first
 ///   un-graced step sweeps from the round's position at age `k_owner_collision_grace -
 ///   k_physics_tick_ns` (its last graced position), and a sweep that starts inside the capsule hits
-///   at once. Invariant (orchestrator decision 2026-10-05, PLAN-thruster-orbs): for every aim pitch
+///   at once. Invariant: for every aim pitch
 ///   >= -60 degrees, every thrown arm item (every arm throwable that is thrown, not placed; the
 ///   thrown flag is not covered: a flying flag passes through every agent, physics/flag_step.hpp)
 ///   is clear of the thrower's capsule (its sphere outside it) at that last graced position, on

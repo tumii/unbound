@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# PLAN-hurt-ring's own Test contract smoke scene, second half: agent 2 stands behind the ego
-# (world -x) and throws a shock grenade that lands a direct hit plus its own splash on the ego at
-# 760ms, overcharging it. 770ms: a bright YELLOW (not red) arc at the BOTTOM of the ring. 900ms:
-# the same yellow arc, clearly fainter. 1200ms: no ring at all -- the suit's own overcharge blink
-# (PLAN-overcharge-visuals, a separate cue) is still live for another ~560ms, but the ring itself
-# is gone. Wrong: a red (not yellow) arc, the arc anywhere but the bottom, no colour change from
-# hurt_ring_a_left_chaingun.sh's ordinary-damage red. Run `bazel build //tools/scene_viewer` first;
-# this only runs the already-built binary (never builds it itself -- see STATUS.md "Scene viewer"
-# for why it must run outside the sandbox).
+# Agent 2 stands behind the ego (world -x) and throws a shock grenade that lands a direct hit plus
+# its own splash on the ego at 760ms, overcharging it. 770ms: a bright YELLOW (not red) arc at the
+# BOTTOM of the ring. 900ms: the same yellow arc, clearly fainter. 1200ms: no ring at all -- the
+# suit's own overcharge blink (PLAN-overcharge-visuals, a separate cue) is still live for another
+# ~560ms, but the ring itself is gone. Wrong: a red (not yellow) arc, the arc anywhere but the
+# bottom, no colour change from hurt_ring_a_left_chaingun.sh's ordinary-damage red. Run `bazel build
+# //tools/scene_viewer` first; this only runs the already-built binary (never builds it itself; run
+# it outside the sandbox).
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

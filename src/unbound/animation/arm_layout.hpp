@@ -21,7 +21,7 @@
 #include "unbound/modelling/suit/body_proportions.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
-// The weapon-arm layout model (PLAN-utility-arm-layout Design §4): one candidate layout of a
+// The weapon-arm layout model: one candidate layout of a
 // suit's weapon arms (base, segment length, fire hint, hang, idle tilt, arm-gun firing offset,
 // pack top width) evaluated in the body frame, and the violation predicates the search tool
 // (`//tools/arm_layout`) minimises and the tests assert. The model frame is the body frame read
@@ -33,7 +33,7 @@
 // tooling only; no simulation code reads it. Pure, deterministic.
 namespace unbound {
 
-/// \brief One candidate arm layout of a suit (PLAN-utility-arm-layout Design §4): `body` the
+/// \brief One candidate arm layout of a suit: `body` the
 ///   suit's proportions (only `backpack_top_half_right` may differ from the row), `root` the
 ///   utility arm's base (side +1; side -1 is `mirroredAcrossRight(root)`), `segment_length` the
 ///   weapon arm's `l` (both segments), `fire_hint`, `hang`, `idle_tilt_back`, and `right_shoulder`
@@ -90,7 +90,7 @@ inline constexpr MilliMeterF64 k_arm_layout_target_mm = 10'000.0 * mm;
 /// \brief The model aim at view pitch `pitch_deg`: `{view, eye + view * k_arm_layout_target_mm}`
 ///   with `view = (0, cos p, sin p)` (`p` in radians) and `eye = (0, 0,
 ///   suitGeometry(suit).eye_height)`; its `frame` is `view` exactly. That is the eye of before
-///   PLAN-look-pitch, on the capsule axis; segment 4 (PLAN-high-base-short-arm) re-bases the
+///   PLAN-look-pitch, on the capsule axis; segment 4 re-bases the
 ///   search on `eyeRestPoint` and the look rig. Pure.
 /// \pre `suit` valid.
 [[nodiscard]] WeaponAim armLayoutAim(suit::SuitType suit, double pitch_deg);
@@ -106,11 +106,11 @@ inline constexpr MilliMeterF64 k_arm_layout_target_mm = 10'000.0 * mm;
 /// \pre `suit` valid; `side` +1 or -1.
 [[nodiscard]] std::span<weapon::WeaponType const> armGunSet(suit::SuitType suit, double side);
 
-/// \brief What a layout violation is (PLAN-utility-arm-layout Design §4): the arm out of reach
+/// \brief What a layout violation is: the arm out of reach
 ///   (`k_unreached`), its hint too close to its chord (`k_hint_chord`), an arm segment too close to
 ///   the body, an orb, its own gun, a stow or the other side's hanging gun (`k_arm_*`), a gun
 ///   sample inside the body, an orb, a stow or the other hanging gun (`k_gun_*`), or a clause of
-///   the idle tilt rule (`k_idle`); and for the ready path (PLAN-arm-weapon-ready Design §3) the
+///   the idle tilt rule (`k_idle`); and for the ready path the
 ///   heavy's two guns touching during a lockstep switch (`k_gun_gun_moving`), a step faster than
 ///   twice its path's average (`k_uneven`) and a detour (`k_long`).
 enum class ArmViolationKind : U8 {
@@ -160,7 +160,7 @@ struct ArmLayoutStow {
     std::size_t solid_count;
 };
 
-/// \brief The stow obstacles of `suit` (PLAN-utility-arm-layout Design §4 "Stows"): for the small
+/// \brief The stow obstacles of `suit`: for the small
 ///   carrier (when `capacity.small > 0`) every `k_side_arm` and `k_small` weapon, then for the
 ///   medium carrier (when `capacity.medium > 0`) every `k_side_arm`, `k_small` and `k_medium`
 ///   weapon, each in `weapon::WeaponType` order, except `k_ball_launcher`; each the
@@ -191,7 +191,7 @@ struct ArmLayoutDrawn {
 };
 
 /// \brief The drawn weapon arm and held gun of `layout` for gun `w` on `side` at view pitch
-///   `pitch_deg`, model frame (PLAN-utility-arm-layout Design §4 "Drawn pose"): with the aim `A =
+///   `pitch_deg`, model frame: with the aim `A =
 ///   armLayoutAim(suit, pitch_deg)`, `F = detail::mountPoint(0, A.frame, o, eye_height,
 ///   shoulder_up, {0, 0})` (`o = layout.right_shoulder`, mirrored for side -1; `eye_height` and
 ///   `shoulder_up` of `layout.body`), `held = detail::weaponPoseAt(F, A, w)` (for `k_grapple`
@@ -214,8 +214,8 @@ struct ArmLayoutHang {
     WeaponBoxPose gun;
 };
 
-/// \brief The hanging weapon arm and gun `w` on `side` of `layout`, model frame
-///   (PLAN-utility-arm-layout Design §4 "Hang"): `joint` the forward kinematics from `R` (the root,
+/// \brief The hanging weapon arm and gun `w` on `side` of `layout`, model frame:
+/// `joint` the forward kinematics from `R` (the root,
 ///   mirrored for side -1) along `(0, -sin a1, cos a1)` and `(0, -sin a2, cos a2)` (`a1, a2` the
 ///   hang's angles) with `layout.segment_length` each, and `gun = hangingWeaponBox(joint[2],
 ///   identity chest, h, rail, railHangSlide(rail, h, layout.hang.rear_drop))` with `h =
@@ -229,7 +229,7 @@ struct ArmLayoutHang {
                                           weapon::WeaponType w, double side);
 
 /// \brief The model-frame ready pose of gun `w` on `side` of `layout` at view pitch `pitch_deg`
-///   and progress `tau` (PLAN-arm-weapon-ready Design §3): with `H = armLayoutHang(layout, suit, w,
+///   and progress `tau`: with `H = armLayoutHang(layout, suit, w,
 ///   side)`, `D = armLayoutDrawn(layout, suit, w, side, pitch_deg)`, `rail = *weaponRail(w, side >
 ///   0 ? k_arm : k_large)`, `R` the root (`layout.root`, mirrored for side -1), `l =
 ///   layout.segment_length`, the hang slide `g0 = railHangSlide(rail, h, layout.hang.rear_drop)`
@@ -250,7 +250,7 @@ struct ArmLayoutHang {
 /// \brief Every firing violation of `layout` over both sides' gun sets and
 ///   `k_arm_layout_pitches`, one per `(side, gun, pitch, kind)` with the first obstacle in solid
 ///   order, sorted. Empty means every covered arm gun has a clip-free, reached firing pose at
-///   every pitch of the set (PLAN-utility-arm-layout A3). Pure, deterministic.
+///   every pitch of the set. Pure, deterministic.
 /// \pre `suit` valid; `layout.segment_length > 0`.
 /// \detail With `D = armLayoutDrawn(layout, suit, w, side, p)`, its chain's segment axes sampled at
 ///   41 points each (ends included), the gun's parts `weaponPartPoses(D.held, w, 0, 0, 0, c)` (`c =
@@ -302,7 +302,7 @@ struct ArmLayoutHang {
                                                             suit::SuitType suit);
 
 /// \brief Every hang violation of `layout`, one per `(side, gun, kind, obstacle)`, pitch 0,
-///   sorted. Empty means every covered gun hangs clear (PLAN-utility-arm-layout A4). Pure,
+///   sorted. Empty means every covered gun hangs clear. Pure,
 ///   deterministic.
 /// \pre as `armFiringViolations`.
 /// \detail With `H = armLayoutHang(layout, suit, w, side)` for every gun `w` of `armGunSet(suit,
@@ -326,7 +326,7 @@ struct ArmLayoutHang {
 [[nodiscard]] std::vector<ArmViolation> armHangViolations(ArmLayout const& layout,
                                                           suit::SuitType suit);
 
-/// \brief Every ready violation of `layout` (PLAN-arm-weapon-ready Design §3), one per `(side, gun,
+/// \brief Every ready violation of `layout`, one per `(side, gun,
 ///   pitch, kind)` with the first obstacle, except `k_gun_gun_moving`, which records one per
 ///   clashing pair (below), sorted. Empty means every covered arm gun readies and
 ///   stows (the same path backwards) clip-free, on its rail, evenly and without a detour at every
@@ -362,7 +362,7 @@ struct ArmLayoutHang {
 ///     (recorded on side +1, `weapon` `a`, `obstacle` `b`'s index) and `b` at `tau` with `a` at `1
 ///     - tau` (side -1, `weapon` `b`, `obstacle` `a`'s index): a sample of either gun strictly
 ///     inside a part of the other, or a segment sample of either arm within `r` of a part of the
-///     other gun or of a segment sample of the other arm (PLAN-arm-weapon-ready R6). So a gun may
+///     other gun or of a segment sample of the other arm. So a gun may
 ///     carry one entry per clashing partner, each with that partner as `obstacle`. One geometric
 ///     check per pair serves both entries: the stow is the ready reversed, so "`a` at `tau`, `b`
 ///     at `1 - tau`" over every clip sample is the same set of pose pairs as "`b` at `tau`, `a` at

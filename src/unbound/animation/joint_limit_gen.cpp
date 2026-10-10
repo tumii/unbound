@@ -8,7 +8,7 @@
 #include "src/unbound/animation/joint_limits.hpp"
 #include "unbound/common/suit/suits.hpp"
 
-// joint_limit_gen <suit> <out.jlt>: bakes one suit's joint-limit table (PLAN-joint-limits) and
+// joint_limit_gen <suit> <out.jlt>: bakes one suit's joint-limit table and
 // prints its node counts and the wall time it took.
 
 /// \brief Builds the table of the suit named by `argv[1]` and writes it to `argv[2]`; prints the

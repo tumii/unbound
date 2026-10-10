@@ -16,7 +16,7 @@
 #include "unbound/game/arm.hpp"
 #include "unbound/game/loadout.hpp"
 
-// The tutorial boss's scripted input (PLAN-tutorial-map): a pure function of the boss's own
+// The tutorial boss's scripted input: a pure function of the boss's own
 // simulation state and its own private script memory, never reading a clock or device -- the
 // same discipline as the sim it feeds. No aim/target intelligence beyond the one point it is
 // handed; it never moves horizontally, skis or melees. It always aims at its target (or the
@@ -43,7 +43,7 @@ inline constexpr std::int32_t k_boss_settle_ticks = 20;
 inline constexpr std::int32_t k_boss_volley_gap_ticks = 30;
 /// \brief InventorySlot indices fired in order when the target is in front, three actions:
 ///   large (mortar), medium (disc M), small (grenade S). The shotgun (`k_boss_sidearm_slot`) is
-///   fired only at a target behind (developer 2026-09-26, PLAN-tracer-visibility).
+///   fired only at a target behind.
 inline constexpr std::array<std::uint8_t, 3> k_boss_volley_slots = {4, 3, 2};
 /// \brief Actions in one behind-target volley (grenade throw, shotgun, grenade throw, shotgun)
 ///   before the boss relaunches.

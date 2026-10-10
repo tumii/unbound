@@ -271,7 +271,7 @@ TEST(SweptSphereFlagHitTest, AMovingFlagHitsAStationarySphereOnItsPath) {
 
 // --- applyExplosionForce on a flying flag round, every blast weapon ---
 
-// Measured at the nearest point of the flag hit volume (PLAN-flag-blast-push).
+// Measured at the nearest point of the flag hit volume.
 TEST(FlagBlastScaleTest, EveryBlastWeaponPushesAFlyingFlagRoundByTheScaledFormula) {
     Vec3Point<ExactLength> const base = pointMm(0, 0, 5000);
     ProjectileState const flag = flagRoundAt(base);
@@ -531,7 +531,7 @@ TEST(PlantedFlagSmokeTest, DiscFiredAtAPlantedFlagsPatchExplodesOnItsVolumeAndOn
     ASSERT_TRUE(after.phase == FlagPhase::k_dropped || after.phase == FlagPhase::k_flying);
     if (after.phase == FlagPhase::k_flying) {
         weapon::Explosion const& ex = *extension<weapon::Explosion>(disc);
-        // Measured at the nearest point of the volume (PLAN-flag-blast-push).
+        // Measured at the nearest point of the volume.
         Length const dd = magnitude(nearestFlagPoint(len(base), p) - p);
         double const ratio = (dd / ex.radius).numerical_value_in(mp_units::one);
         double const falloff = ratio <= 0.5 ? 1.0 : std::max(0.0, (1.0 - ratio) / 0.5);
@@ -1014,7 +1014,7 @@ TEST(FlagBlastScaleTest, AFlyingFlagRoundReceivesFlagBlastVelocityDeltaAtItsPole
     EXPECT_QUANTITY_NEAR(after.z, expected.z * mm / s, tol);
 }
 
-// World smoke (PLAN-flag-blast-push): a thrown flag passes a disc that detonates on it at patch
+// World smoke: a thrown flag passes a disc that detonates on it at patch
 // height from +x; after that tick the flag moves away (-x) and was not pushed downward.
 TEST(FlagBlastSmokeTest, AThrownFlagPassingADetonatingDiscTurnsAwayNotDown) {
     GameMap const map = flatMap();

@@ -1,4 +1,4 @@
-// PLAN-body-motion: animation/body_motion_drive.hpp against its Doxygen: crouchDrop's bounds, the
+// animation/body_motion_drive.hpp against its Doxygen: crouchDrop's bounds, the
 // target motion's input classes, the smoothing and the per-agent hold. Relations only; no angle,
 // time or drop value of today's tables is asserted.
 #include "src/unbound/animation/body_motion_drive.hpp"
@@ -295,7 +295,7 @@ TEST(BodyMotionTargetTest, OtherStateFieldsDoNotChangeTheTarget) {
     }
 }
 
-// --- the waist under the standing target (PLAN-body-motion fix round 1) ---
+// --- the waist under the standing target ---
 
 // At every standing view pitch the waist is closed (torsoSkeletonPose's waist rule): the chest
 // box's bottom edge away from the bend lies in the plane of the bent abdomen box's top face, the
@@ -489,7 +489,7 @@ TEST(BodyMotionHoldTest, HeldBodyMotionOfAnUnknownAgentIsZeroAndCreatesNoEntry) 
     EXPECT_TRUE(hold.empty());
 }
 
-// --- the stride and the attached state (PLAN-stride-and-surface-lean) ---
+// --- the stride and the attached state ---
 
 PlayerState walking(suit::SuitType suit, double vx_mm_s, double vy_mm_s) {
     PlayerState state = airborne(suit, vx_mm_s, vy_mm_s);

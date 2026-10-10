@@ -3,7 +3,7 @@
 #include <array>
 #include <cstddef>
 
-// The mouselook view cycle (PLAN-ego-view-polish): 0 = first person, 1..3 = third-person port.
+// The mouselook view cycle: 0 = first person, 1..3 = third-person port.
 // A header-only, dependency-free leaf so main.cpp and tests share one rule.
 namespace unbound::app {
 

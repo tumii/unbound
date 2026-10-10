@@ -11,7 +11,7 @@
 #include "src/unbound/render/spectator_row.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 
-// PLAN-spectator-hud: the spectator HUD's player-list rows and the weapon text badge, pure.
+// the spectator HUD's player-list rows and the weapon text badge, pure.
 namespace unbound::ui {
 
 using render::SpectatorRow;

@@ -279,7 +279,7 @@ WorldState makeInitialWorld(GameMap const& map) {
 ///   except the grapple agent, which holds it from tick 350 over the grapple's 0.5 s spin-up and
 ///   casts once on its release at tick 408. The ground-mine agent never jets or
 ///   jumps, so it stays on the floor it places its mines on. The shock-grenade agent never dashes:
-///   a dash's overcharge (80 % of the pool, PLAN-landing-and-dash-balance) outlasts the dash cycle
+///   a dash's overcharge outlasts the dash cycle
 ///   and would hold its arm inert for the rest of the run. Before `k_hostile_from_tick` every
 ///   agent aims high and down-slice (+x) so nobody dies before the grapple cast; from then on it
 ///   aims at the next agent's spawn at chest height, so agent-on-agent hits happen.

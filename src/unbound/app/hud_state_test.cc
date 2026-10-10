@@ -110,8 +110,8 @@ TEST(HudKeyLevelsFromActionLevelsTest, UnrelatedFireActionYieldsAllFalse) {
     EXPECT_TRUE(sameKeyLevels(hudKeyLevelsFromActionLevels(levels), HudKeyLevels{}));
 }
 
-// Root-cause regression for "up and down keys are not properly highlighted in HUD" (PLAN-
-// tutorial-playtest-findings finding 3): configs/default.input.cfg leaves bind_jump/bind_ski EMPTY
+// Root-cause regression for "up and down keys are not properly highlighted in HUD":
+// configs/default.input.cfg leaves bind_jump/bind_ski EMPTY
 // and binds Up/Left Ctrl to the composite bind_up_jump and Down/Space to bind_ski_down instead --
 // exactly the sources hudKeyLabels already reads for those two caps' bound-key labels (see
 // hud_weapon_keys.cpp). Reading only the elemental InputAction::k_jump/k_ski left the keymap
@@ -176,7 +176,7 @@ TEST(HudKeyLevelsFromInputTest, ThrustZAndDashPressedHaveNoKeyCapAndAreIgnored) 
     EXPECT_TRUE(sameKeyLevels(hudKeyLevelsFromInput(input), HudKeyLevels{}));
 }
 
-// -- crosshairNameFromLayout (PLAN-hud-crosshair-file) ------------------------------------------
+// -- crosshairNameFromLayout ------------------------------------------
 
 render::HudElement crosshairElement(std::string const& file, bool enabled = true) {
     render::HudElement e;
@@ -322,7 +322,7 @@ TEST(BuildHudStateTest, FieldsNotInHudStateInputAreLeftAtTheirHudStateDefaults) 
     EXPECT_EQ(state.viewer_heading_yaw_override, std::nullopt);
 }
 
-// -- buildHudState: crosshair (PLAN-hud-crosshair-file) --------------------------------------
+// -- buildHudState: crosshair --------------------------------------
 
 TEST(BuildHudStateTest, CrosshairPointerCopiesThroughByIdentity) {
     render::CrosshairSet const set;
@@ -360,7 +360,7 @@ TEST(BuildHudStateTest, ModalOpenFalseStaysFalse) {
     EXPECT_FALSE(buildHudState(input).modal_open);
 }
 
-// -- buildHudState: speed_unit (PLAN-hud-polish) -----------------------------------------------
+// -- buildHudState: speed_unit -----------------------------------------------
 
 TEST(BuildHudStateTest, SpeedUnitCopiesThrough) {
     HudStateInput input;
@@ -373,7 +373,7 @@ TEST(BuildHudStateTest, SpeedUnitDefaultsToKmhWhenNotSet) {
     EXPECT_EQ(buildHudState(HudStateInput{}).speed_unit, render::SpeedUnit::k_kmh);
 }
 
-// -- buildHudState: bar_stat_visible (PLAN-improve-first-half-of-tutorial) ---------------------
+// -- buildHudState: bar_stat_visible ---------------------
 
 TEST(BuildHudStateTest, BarStatVisibleDefaultsToAllTrue) {
     std::array<bool, 5> const expected{true, true, true, true, true};
@@ -387,7 +387,7 @@ TEST(BuildHudStateTest, BarStatVisibleCopiesThroughFieldByField) {
     EXPECT_EQ(buildHudState(input).bar_stat_visible, input.bar_stat_visible);
 }
 
-// -- buildHudState: compass_yaw_rad (PLAN-ctf-hud) -----------------------------------------------
+// -- buildHudState: compass_yaw_rad -----------------------------------------------
 
 TEST(BuildHudStateTest, CompassYawRadEqualsYawFromQuantumOfTheEgosOwnSnapshotWithABody) {
     HudStateInput input;
@@ -425,7 +425,7 @@ TEST(BuildHudStateTest, CompassYawRadIsNulloptWhileFreeFlying) {
     EXPECT_EQ(buildHudState(input).compass_yaw_rad, std::nullopt);
 }
 
-// -- buildHudState: match/local_team/flags/fov_deg/announcements (PLAN-ctf-hud) ------------------
+// -- buildHudState: match/local_team/flags/fov_deg/announcements ------------------
 
 TEST(BuildHudStateTest, MatchLocalTeamFlagsFovDegAnnouncementsAndEventLogCopyThrough) {
     MatchHudView const match;
@@ -471,7 +471,7 @@ TEST(BuildHudStateTest,
     EXPECT_TRUE(state.event_log.empty());
 }
 
-// -- hudStateInputFrom (PLAN-session-view) -------------------------------------------------------
+// -- hudStateInputFrom -------------------------------------------------------
 
 SessionView bodiedView() {
     SessionView view;
@@ -511,7 +511,7 @@ TEST(HudStateInputFromTest, LiveOwnedMinesCountsOnlyTheLocalAgentsOwnLiveMines) 
     EXPECT_EQ(hudStateInputFrom(view, ShellHudInputs{}).live_owned_placed, 1);
 }
 
-// PLAN-arm-aim-aids: live_owned_placed is livePlacedCountForArm for the shown agent's arm -- a
+// Live_owned_placed is livePlacedCountForArm for the shown agent's arm -- a
 // marker arm counts its own live marker turrets (not its mines), a grapple arm counts nothing.
 TEST(HudStateInputFromTest, LiveOwnedPlacedCountsTheLocalAgentsLiveMarkersForAMarkerArm) {
     SessionView view = bodiedView();
@@ -654,7 +654,7 @@ TEST(HudStateInputFromTest, EveryShellOnlyFieldIsCopiedThroughUnchanged) {
     EXPECT_EQ(input.event_log[0].segments[0].text, "b");
 }
 
-// -- spectator layout (PLAN-spectator-hud) ---------------------------------------------------
+// -- spectator layout ---------------------------------------------------
 
 TEST(SpectatorHudLinesFromConfigTest, IndicesMapOntoSpectatorElementsInOrder) {
     GameConfig config;

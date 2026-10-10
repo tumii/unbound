@@ -167,9 +167,8 @@ void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
                     PlayerState const& ego, WeaponAim const& ego_aim,
                     std::vector<RenderAgent> const& agents, TickPoint now);
 
-/// \brief Draws each `CourseMarker`'s box cross-section (PLAN-tutorial-3d-parcours) via
-///   drawStructureSlices, filled at alpha 40/255 in the marker's own colour with a 2 px outline
-///   at the colour's own alpha.
+/// \brief Draws each `CourseMarker`'s box cross-section via drawStructureSlices, filled at alpha
+///   40/255 in the marker's own colour with a 2 px outline at the colour's own alpha.
 /// \detail A marker whose footprint the slice line misses is skipped entirely, same as a map
 ///   structure. Call after drawDeployableSlices, before agents. An empty `markers` draws nothing.
 void drawCourseMarkerSlices(SDL_Renderer* renderer, Camera const& camera,
@@ -180,10 +179,10 @@ void drawCourseMarkerSlices(SDL_Renderer* renderer, Camera const& camera,
 ///   at the others) and a rect of half width `segment_radius` from `joint[i]` to `joint[i+1]`
 ///   (joint centre to joint centre), the last one ending at the gripper's `hub_center` instead;
 ///   then the gripper `utilityGripperPose(state, aim, now, flags, motion)`
-///   (animation/gripper_pose.hpp, PLAN-robot-grippers): a filled circle of `hub_radius` at
-///   `hub_center` and each of its `count` digit boxes through the weapon-box rect projection; no
-///   circle at the effector; colours as the 3D `addArm` (`effect_color` is unused, kept for the
-///   same signature every other `draw*` function in this file shares).
+///   (animation/gripper_pose.hpp): a filled circle of `hub_radius` at `hub_center` and each of its
+///   `count` digit boxes through the weapon-box rect projection; no circle at the effector; colours
+///   as the 3D `addArm` (`effect_color` is unused, kept for the same signature every other `draw*`
+///   function in this file shares).
 /// \pre `aim.frame` is a unit vector.
 ///   `now` is the published world tick the swap animation reads.
 void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
@@ -264,13 +263,12 @@ void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState cons
 /// \brief Draws each projectile as a filled circle, colored and sized per its own kind (see
 ///   colorForProjectileKind/weapon::describe).
 /// \detail A `k_grenade` whose weapon hovers (`ContactRule::hovers`, physics/projectile.hpp
-///   -- today only `weapon::ImpactBehavior::k_hover`) is the one exception
-///   (PLAN-night6-hover-mine-model): it draws at the settled hover mine deployable's own size,
-///   matching the deployable it becomes, plus a payload-hued spin cue through its centre
-///   (renderer.cpp's own `hoverMineSpinLineHalfLengthMm`, driven by `render::hoverMinePose(now_ns,
-///   p.id)`'s `vertical_yaw_rad`). `now_ns` is the sim tick's own raw nanoseconds
-///   (`core/units.hpp`'s `toNanos`, never wall-clock) that pose derives from. The body's (and
-///   the spin cue's) alpha is multiplied by `outOfMapFade(p, tickFromNanos(now_ns))`
+///   -- today only `weapon::ImpactBehavior::k_hover`) is the one exception: it draws at the settled
+///   hover mine deployable's own size, matching the deployable it becomes, plus a payload-hued spin
+///   cue through its centre (renderer.cpp's own `hoverMineSpinLineHalfLengthMm`, driven by
+///   `render::hoverMinePose(now_ns, p.id)`'s `vertical_yaw_rad`). `now_ns` is the sim tick's own
+///   raw nanoseconds (`core/units.hpp`'s `toNanos`, never wall-clock) that pose derives from. The
+///   body's (and the spin cue's) alpha is multiplied by `outOfMapFade(p, tickFromNanos(now_ns))`
 ///   (physics/projectile.hpp), so a round that left the map fades out.
 void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                      std::vector<ProjectileState> const& projectiles, std::int64_t now_ns);

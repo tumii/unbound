@@ -39,7 +39,7 @@ struct GrappleHit {
 ///   capsule from `flag.position` to `flag.position + (0,0,k_flag_pole_height_mm)` of radius
 ///   `Grapple::flag_hit_radius`; `k_home`/`k_carried` flags are never hit) and, via `map`, terrain
 ///   and region walls
-///   (`world/jet_clearance.hpp`'s `clearanceAlong`, PLAN-grapple-rope).
+///.
 /// \pre `dir` is a unit vector; `range_mm > 0`.
 /// \detail Let `d_solid` be the nearest attach candidate's own distance along `dir` (solids beat
 ///   agents beat flags on an exact tie, lower index first within each; infinite if none) and

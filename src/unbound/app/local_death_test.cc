@@ -11,7 +11,7 @@
 #include "src/unbound/world/match_event.hpp"
 #include "unbound/common/units.hpp"
 
-// local_death.hpp (PLAN-spawn-loop-and-death-camera): the session threads' death count and cause,
+// local_death.hpp: the session threads' death count and cause,
 // the pending suicide request, and the kill-cam a death starts.
 namespace unbound::app {
 namespace {

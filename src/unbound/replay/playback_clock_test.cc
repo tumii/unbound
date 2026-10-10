@@ -270,7 +270,7 @@ TEST(PlaybackClockTest, SpeedKeysAndAdvanceDoNotCountJumps) {
     EXPECT_EQ(clock.jumps(), 0u);
 }
 
-// --- setEnd (PLAN-live-spooling) ----------------------------------------------------------------
+// --- setEnd ----------------------------------------------------------------
 
 TEST(PlaybackClockSetEndTest, GrowingTheEndKeepsPositionSpeedPauseAndJumps) {
     PlaybackClock clock = makeClock();

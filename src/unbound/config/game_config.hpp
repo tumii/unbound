@@ -60,14 +60,14 @@ struct GameConfig {
     // generated meshes per body part). 3D only: the 2D view always draws capsules. The tokens are
     // render/suit_model.hpp's suitModelFromToken words. Any other value is rejected at parse
     // time (the EnumField path). Applies live: a config-menu edit changes the next frame.
-    // Defaults to "mesh" (PLAN-deep-plates).
+    // Defaults to "mesh".
     std::string suit_model = "mesh";
-    // Whether suit bodies move (PLAN-body-motion, 3D only): "on" (the head follows the look, the
+    // Whether suit bodies move (3D only): "on" (the head follows the look, the
     // body leans in flight and crouches on skis) or "off" (the rigid body, only the arms move; for
     // weaker PCs). Any other value is rejected at parse time (the EnumField path). Applies live:
     // a config-menu edit changes the next frame.
     std::string body_motion = "on";
-    // Whether a suit that leaves the world falls into loose body parts (PLAN-death-debris, 3D
+    // Whether a suit that leaves the world falls into loose body parts (3D
     // only): "on" (the parts fall, rest and fade within five seconds) or "off" (the body just
     // vanishes; for weaker PCs). Any other value is rejected at parse time (the EnumField path).
     // Applies live: a config-menu edit changes the next frame.
@@ -75,15 +75,15 @@ struct GameConfig {
     // Glow strength of the 3D view in percent, 0 to 200; graphics section; applies live.
     // Out-of-range or non-integer values keep the default and warn. 0 is fully off: the bloom
     // passes are skipped and no draw adds its emissive term, so every effect draws exactly as
-    // before PLAN-add-glow.
+    // it does without glow.
     int glow_percent = 100;
     // How much of the board (feet) roll of a ski lock the ego's own first-person view rolls by,
-    // in percent, 0 to 100 (PLAN-ski-board-visuals; developer: "default to 33 percent"); graphics
+    // in percent, 0 to 100 (default 33); graphics
     // section; applies live. Out-of-range or non-integer values keep the default and warn. 0 is
     // no tilt; the flight lean never rolls the view. With body_motion = "off" there is no board
     // roll, so the view never rolls whatever this value.
     int first_person_tilt_percent = 33;
-    // The three third-person view ports (PLAN-ego-view-polish): whether bind_toggle_view's cycle
+    // The three third-person view ports: whether bind_toggle_view's cycle
     // visits each, and where its camera sits -- distance back along the heading, height above
     // the framed suit's head top (negative = below it) and side offset (+ right of the body, -
     // left). Port 1 is centred overhead; ports 2 and 3 sit over the left and right shoulder.
@@ -122,7 +122,7 @@ struct GameConfig {
     int fov_step_deg = 5;
     int fov_transition_ms = 100;
 
-    // -- Spectator cameras (PLAN-spectator-cameras; spectators, replays and the F5 fly; live) --
+    // -- Spectator cameras (spectators, replays and the F5 fly; live) --
     // Free fly: base speed in m/s (5..60, the range the wheel scales it within, ui::FreeFly) and
     // the Shift multiplier.
     // Fly-to glide: top speed, acceleration and turn rate.
@@ -159,7 +159,7 @@ struct GameConfig {
     // touch a currently-connected player's live one. A central identity
     // service is the mid-term fix (see ISSUES.md); this is the interim.
     std::string player_uid;
-    // Whether this player has finished the 2D tutorial course (PLAN-tutorial-map) at least
+    // Whether this player has finished the 2D tutorial course at least
     // once: 0 = not yet (main.cpp routes a fresh local session there instead of free play,
     // and the browser panel's Play buttons grey out), 1 = done. Written by main.cpp the first
     // frame the tutorial reports completed; otherwise never touched by the game itself.
@@ -169,7 +169,7 @@ struct GameConfig {
     // time (the EnumField path). Applies live: a config-menu edit changes the HUD's speed
     // readout the next frame, no restart.
     std::string speed_unit = "kmh";
-    // PLAN-replay-recording: whether a joined client (--connect) records its own replay from the
+    // Whether a joined client (--connect) records its own replay from the
     // moment the server announces its map (off by default), at which fidelity ("low" | "high";
     // any other value is rejected at parse time), and whether this player's hosting or joined
     // session keeps the in-memory "last 60 s" high-fidelity ring that bind_replay_save_ring
@@ -177,12 +177,12 @@ struct GameConfig {
     bool client_record_replays = false;
     std::string client_replay_fidelity = "low";
     bool replay_ring = false;
-    // The spectator rewind buffer (PLAN-live-spooling): whether this player's hosting or
+    // The spectator rewind buffer: whether this player's hosting or
     // joined session keeps the whole current map in memory as a low-fidelity replay, so a watching
     // spectator can pause, rewind and catch up (on by default; about 2 MB per minute). Read once
     // at session start; never written to disk.
     bool spectator_rewind_buffer = true;
-    // The kill-cam (PLAN-kill-cam): when another player kills you in a hosted or joined session
+    // The kill-cam: when another player kills you in a hosted or joined session
     // with the rewind buffer on, replay the last 2 s before your death from the killer's eyes
     // while your held re-spawn waits (on by default). Read once at session start.
     bool kill_cam = true;
@@ -192,7 +192,7 @@ struct GameConfig {
     int net_port = 7777;
     // 0/1 (no BoolField kind in the descriptor table yet, like friendly_fire below):
     // whether a hosting session (--host / --serve / the dedicated server) tries a
-    // UPnP IGD port forward for net_port on start (PLAN-win3-upnp-port-mapping). 1 =
+    // UPnP IGD port forward for net_port on start. 1 =
     // try, releasing the mapping on a clean stop; 0 = never touch the router, same
     // as before this field existed.
     int upnp = 1;
@@ -218,7 +218,7 @@ struct GameConfig {
     // countdown reads that authoritative hold back down to 0. A rule of the
     // match, not a client preference -- announced to joiners (net/
     // messages.hpp SessionInfoData) so the whole session shares one value.
-    // 0 = spawn live immediately. A re-spawn after a death (PLAN-kill-cam) stays held past this
+    // 0 = spawn live immediately. A re-spawn after a death stays held past this
     // until the player presses SPAWN NOW.
     double respawn_delay_s = 3.0;
     // How far apart (metres, plan-view) a same-team spawn reservation must
@@ -245,8 +245,8 @@ struct GameConfig {
     // by a later phase's damage path; Phase 1 only carries and announces it.
     int friendly_fire = 0;
     // Seconds an unheld flag (flying or dropped) waits before it returns home on its own
-    // (PLAN-flag) -- ModeRules::flag_return_s, WorldState::flag_return_ns. Defaults to the one
-    // value every mode preset shares (60s, PLAN-flag-physics; no mode overrides it); 0 in a
+    // ModeRules::flag_return_s, WorldState::flag_return_ns. Defaults to the one
+    // value every mode preset shares (60s; no mode overrides it); 0 in a
     // config file means "keep the preset", the same zero-means-preset idiom as the other fields
     // above, which here happens to be the same number.
     int flag_return_s = 60;
@@ -260,7 +260,7 @@ struct GameConfig {
     // Team id the bots spawn on, IF that team exists in the running mode
     // ([1, ModeRules::team_count]); otherwise they are teamless (team 0).
     int bot_team = 0;
-    // PLAN-replay-recording: 0/1 (server-domain style, like upnp): whether a hosting session
+    // 0/1 (server-domain style, like upnp): whether a hosting session
     // (--host, --serve, the dedicated server) records a replay of every map from the start (1,
     // the default), and at which fidelity ("low" | "high"; any other value is rejected at parse
     // time). `/record` and bind_replay_record start and stop recording at any time either way.
@@ -320,14 +320,14 @@ struct GameConfig {
     Binding bind_up_jump{"Up", "Left Ctrl"};
     Binding bind_up_jump_jet{"", ""};
     Binding bind_fire{"Mouse Left", ""};
-    // The arm's throw (PLAN-arm-weapon): spins up on press, launches a
+    // The arm's throw: spins up on press, launches a
     // grenade on release once fully charged. Independent of bind_fire -- the
     // hand weapon keeps firing while the arm charges/throws.
     Binding bind_throw{"F", ""};
-    // The melee attack (PLAN-melee-slot): a direct-use, "always ready" swing, independent of
+    // The melee attack: a direct-use, "always ready" swing, independent of
     // current_slot -- fire (left mouse) with the melee slot equipped swings too.
     Binding bind_melee{"E", ""};
-    // Manual magazine reload (PLAN-impaler): only meaningful for the equipped slot while it holds a
+    // Manual magazine reload: only meaningful for the equipped slot while it holds a
     // magazine weapon whose rounds are short of a full magazine and no reload is already running.
     Binding bind_reload{"R", ""};
     // Cycles first person and the enabled third-person ports live, mid-life (no respawn); from
@@ -338,7 +338,7 @@ struct GameConfig {
     // and 3D render backends -- blocked on the runtime backend swap, see
     // ISSUES.md "Runtime 2d <-> 3d backend switching".)
     Binding bind_toggle_slice_view{"X", ""};
-    // Direct view keys (PLAN-ego-view-polish): first person and third-person ports 1..3, even a
+    // Direct view keys: first person and third-person ports 1..3, even a
     // port disabled in bind_toggle_view's cycle. Unbound by default.
     Binding bind_view_first{"", ""};
     Binding bind_view_third_1{"", ""};
@@ -370,7 +370,7 @@ struct GameConfig {
     Binding bind_fov_min{"", ""};
     Binding bind_fov_max{"", ""};
     Binding bind_fov_reset{"", ""};
-    // PLAN-trajectory-preview: C shows the own 2 s trajectory tube, V shines the marker laser.
+    // C shows the own 2 s trajectory tube, V shines the marker laser.
     // Both are held keys unless their toggle below turns them into press-to-toggle.
     Binding bind_trajectory_preview{"C", ""};
     Binding bind_marker_laser{"V", ""};
@@ -396,7 +396,7 @@ struct GameConfig {
     // double-tap (triggering a dash), milliseconds.
     int dash_double_tap_ms = 300;
     // Whether a dash double-tap fires while the ego carries the flag -- a dash overcharges its
-    // carrier, which drops the flag (PLAN-overcharge-state), so off (the default) suppresses the
+    // carrier, which drops the flag, so off (the default) suppresses the
     // dash entirely while holding a flag rather than surprise-dropping it.
     bool dash_while_carrying = false;
     // Opens/closes the in-game settings menu (app/config_menu.hpp). While
@@ -422,24 +422,24 @@ struct GameConfig {
     // The same input, addressed to your own team only.
     Binding bind_chat_team{"U", ""};
     Binding bind_screenshot{"PrintScreen", ""};
-    // PLAN-dev-time-scale: the development time scale of a local session (faster / slower by
+    // The development time scale of a local session (faster / slower by
     // 5 %, reset to 100 %, pause toggle). Only the bindings are config; the scale itself is not.
     Binding bind_time_faster{"Keypad +", ""};
     Binding bind_time_slower{"Keypad -", ""};
     Binding bind_time_reset{"Keypad *", ""};
     Binding bind_time_pause{"Keypad /", ""};
-    // PLAN-replay-recording: start/stop replay recording (listen host and joined client; inert in
+    // Start/stop replay recording (listen host and joined client; inert in
     // local play), and save the in-memory last-minute ring (needs replay_ring).
     Binding bind_replay_record{"F9", ""};
     Binding bind_replay_save_ring{"F10", ""};
-    // PLAN-replay-playback: jumps while a replay plays (`--replay FILE`; read only then). Back and
+    // Jumps while a replay plays (`--replay FILE`; read only then). Back and
     // forward jump 5 s, 30 s with either Shift held; start and end jump to the recording's ends.
     // The playback speed keys are the four bind_time_* bindings above.
     Binding bind_replay_back{"Left", ""};
     Binding bind_replay_forward{"Right", ""};
     Binding bind_replay_start{"Home", ""};
     Binding bind_replay_end{"End", ""};
-    // PLAN-spectator-cameras: spectator and replay camera keys (read only while spectating or in a
+    // Spectator and replay camera keys (read only while spectating or in a
     // replay). Shift with one of the first five flies to the target instead of cutting.
     Binding bind_spec_next_team_1{"Keypad 1", ""};
     Binding bind_spec_next_team_2{"Keypad 2", ""};
@@ -451,7 +451,7 @@ struct GameConfig {
     Binding bind_spec_freelook{"Keypad 6", ""};
     Binding bind_spec_toggle_free{"F6", ""};
     Binding bind_spec_next{"F7", ""};
-    // PLAN-numpad-loadouts-and-flag-unearth: pick saved loadout i for the next spawn while alive
+    // Pick saved loadout i for the next spawn while alive
     // and on the map screen. Inert while spectating or watching (F8), in a replay or live rewind,
     // and in the kill-cam: there the spectator camera keys and the playback keys above own the
     // keypad, so one press never does both.
@@ -567,7 +567,7 @@ struct GameConfig {
     std::string hud_element_63;
     std::string hud_element_64;
 
-    // PLAN-spectator-hud: the spectator layout, the same grammar and re-read as hud_element_*, used
+    // The spectator layout, the same grammar and re-read as hud_element_*, used
     // while watching (usesSpectatorCameras) or in a replay. spectator_element_1..12 default to the
     // two team player lists, score, eventlog, chat, minimap, the followed player's three vital
     // bars and the replay speed dial, transport and timeline; 13 is the crosshair (its `file=` is
@@ -657,21 +657,20 @@ struct GameConfig {
     // or inside that screen). Stored here as plain WEAPON/SUIT NAMES rather than physics types --
     // this module stays free of a `physics` dependency (world only, see docs/MAP.md) -- and mapped
     // onto physics/loadout.hpp's Loadout at the app edge (app/loadout_config.hpp). Suit choices
-    // are "light"/"medium"/"heavy"; weapon_1..4 are the four numbered POSITIONS (PLAN-loadout-
-    // free-slots -- a position carries no size of its own; what a suit may carry is a per-suit
+    // are "light"/"medium"/"heavy"; weapon_1..4 are the four numbered POSITIONS (a position carries no size of its own; what a suit may carry is a per-suit
     // capacity count, physics/loadout.hpp's `capacityHolds`), each offering the SAME choice list:
     // "none" plus every weapon's lowercase snake_case config token (physics/weapon_table.hpp's
     // weapon::name, e.g. "disc_launcher_s" -- NOT the capitalized display name a screen or a
     // form label shows), filled at startup by app/loadout_config.hpp's installLoadoutChoices
     // (this struct's own defaults below are spelled out independently of that fill, matching
     // physics/loadout.hpp's
-    // defaultLoadout for 1-3, the light loadout for 4-9). `melee` (PLAN-night8-shock-lance) is
+    // defaultLoadout for 1-3, the light loadout for 4-9). `melee` is
     // the melee slot's own token, "melee" (the default blade) or "shock_lance" -- the choice list
     // ("melee" plus every OTHER weapon whose own catalogue category is melee, filled by
     // installLoadoutChoices the same way as the four hand slots) grows automatically with any
     // future melee-category weapon; an unrecognized/missing token reads as "none" through
     // `weapon::weaponFromName`, which `sanitizeLoadout` then repairs back to the blade (the melee
-    // slot may never sit empty). PRE-PLAN-loadout-free-slots key spellings `loadout_N_sidearm/
+    // slot may never sit empty). The legacy key spellings `loadout_N_sidearm/
     // small/medium/large` are read-only aliases of `loadout_N_weapon_1/2/3/4` respectively
     // (game_config_fields.hpp's canonicalLoadoutKey/game_config.cpp's parseGameConfigDomain) -- an
     // existing personal .loadouts.cfg keeps its own picks; a save always writes the new keys only,
@@ -682,7 +681,7 @@ struct GameConfig {
     // "impact|bouncy|sticky|mine|ground_mine", "explosive|impulse|shock" and
     // "grenade|protector|weapon|grapple" (config stays physics-free without needing
     // installLoadoutChoices for these two fields -- see game_config_fields.cpp), defaulting to
-    // "bouncy"/"explosive"/"grenade" (today's plain grenade). arm_weapon (PLAN-arm-alternatives) is
+    // "bouncy"/"explosive"/"grenade" (today's plain grenade). arm_weapon is
     // the arm-slot weapon's own token when arm_item == "weapon"
     // (`none` plus every weapon whose own category fits `InventorySlot::k_arm`, filled by
     // installLoadoutChoices like the four hand slots -- see app/loadout_config.hpp), read only
@@ -860,9 +859,9 @@ struct DomainParseResult {
 ///   assemble one full `GameConfig`. A key naming a field in a DIFFERENT domain is a hard error
 ///   (not warn-and-default) -- an `.input.cfg` must reject a stray `window_width`. A key naming no
 ///   field at all, or a malformed value, still warns and keeps the default, same as
-///   `parseGameConfig`. PLAN-loadout-free-slots fix round 1: a key `canonicalLoadoutKey`
+///   `parseGameConfig`. A key `canonicalLoadoutKey`
 ///   (game_config_fields.hpp) resolves to a real key -- `loadout_N_sidearm/small/medium/large`,
-///   the PRE-PLAN-loadout-free-slots spellings of `loadout_N_weapon_1/2/3/4` -- is treated as
+///   the legacy spellings of `loadout_N_weapon_1/2/3/4` -- is treated as
 ///   that resolved key EXCEPT it is applied only after every exact-key line in `text` has been,
 ///   and only if no exact-key line for that same resolved key was present at all; a resolved key
 ///   still obeys the same domain check as any other (a `loadout_N_sidearm` line in an

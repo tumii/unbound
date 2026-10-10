@@ -714,7 +714,7 @@ TEST(ClampToJointLimitsTest, RandomPosesClampToAllOkIdempotentlyAndKeepWhatIsAll
     EXPECT_GT(kept_limbs, 0);
 }
 
-// --- rollReference, limbWithinAnatomy, withinAnatomy (PLAN-joint-limits-roll) ---
+// --- rollReference, limbWithinAnatomy, withinAnatomy ---
 
 TEST(RollReferenceTest, ReturnsTheConstantsWhoseAntipodesLieOutsideTheAlphaUDomain) {
     EXPECT_EQ(rollReference(LimbKind::k_arm), k_arm_roll_reference);

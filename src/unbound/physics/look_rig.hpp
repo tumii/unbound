@@ -22,7 +22,7 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
-// The look rig (PLAN-look-pitch): how far the upper body bends at the waist and the head pitches
+// The look rig: how far the upper body bends at the waist and the head pitches
 // for one view pitch, and where a point on the bent chest or the pitched head lies relative to the
 // feet. The simulation's eye (`eyePoint`), the first-person camera and the drawn body
 // (animation/body_motion_drive.hpp `applyLookPose`) all read this one schedule, so the drawn head

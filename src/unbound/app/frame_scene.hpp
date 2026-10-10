@@ -96,7 +96,7 @@ struct FrameSceneInput {
     std::uint64_t round_epoch = 0;
     std::vector<Explosion> explosions;
     std::vector<DeployableState> deployables;
-    /// PLAN-flag: the sim's own flags, copied straight through like `deployables`.
+    /// The sim's own flags, copied straight through like `deployables`.
     std::vector<FlagState> flags;
     /// Every agent's force breakdown of the current tick, copied straight through (see
     /// `FrameScene::agent_debug`).

@@ -381,8 +381,8 @@ class Renderer2d final : public Renderer {
                 draw_list->AddCircle(ImVec2(cx, cy), radius_px, ring_col);
             }
         }
-        // The live pick's heading arrow (PLAN-spawn-loop-and-death-camera), from the crosshair
-        // drawBirdsEyeView draws at the pick to the cursor.
+        // The live pick's heading arrow, from the crosshair drawBirdsEyeView draws at the pick to
+        // the cursor.
         if (s.have_live_pick) {
             render::OverviewScreenPoint const pick =
                 render::overviewToScreen(view, s.live_pick_point.x, s.live_pick_point.y);

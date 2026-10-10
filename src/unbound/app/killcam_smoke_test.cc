@@ -28,7 +28,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 
-// PLAN-kill-cam smoke: a GameHost (the host's ego, one bot, one joiner) feeds a client-role
+// Kill-cam smoke: a GameHost (the host's ego, one bot, one joiner) feeds a client-role
 // RecordingSession with a live buffer, as in live_spooling_smoke_test. The joiner is the local
 // player whose kill-cam runs: another player (the host's ego, the one agent a test can make fire
 // through GameHost's public API) guns it down. The kill event starts a kill-cam through
@@ -268,9 +268,9 @@ TEST(KillCamSmokeTest, AKillByAnotherPlaysTheLeadThenEndsItselfAndSpawnNowReleas
                        NanosecondI64{0 * ns});
 }
 
-// PLAN-respawn-flow: the kill-cam a host started ignores a skip key until it has been on screen
+// The kill-cam a host started ignores a skip key until it has been on screen
 // for killCamSkipDelay, then skips; the death's held re-spawn lands in play. The respawn delay is
-// a stand-in for the server's (3 s, the default the plan names); the main.cpp wiring is untested.
+// a stand-in for the server's (3 s, the default); the main.cpp wiring is untested.
 TEST(KillCamSmokeTest, ASkipKeyIsIgnoredUntilTheGateThenSkipsAndTheHeldRespawnLandsInPlay) {
     KillCamMatch match;
     match.link.client().send(encodeHello());
@@ -333,7 +333,7 @@ TEST(KillCamSmokeTest, ASkipKeyIsIgnoredUntilTheGateThenSkipsAndTheHeldRespawnLa
     EXPECT_EQ(app::afterDeathView(held), app::AfterDeathView::k_held_play);
 }
 
-// PLAN-spawn-loop-and-death-camera smoke (b): the joiner's own suicide request (K) through
+// Smoke: the joiner's own suicide request (K) through
 // GameHost. Its k_kill is a suicide with the request flag (no replay) and a crater without it,
 // whose replay follows the victim's own past body out of the live buffer.
 TEST(KillCamSmokeTest, ASuicideRequestIsASuicideAndTheSameKillWithoutTheFlagReplaysTheVictim) {

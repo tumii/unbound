@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# PLAN-thruster-pods, criteria 7 and 8: every suit in five jet cases and idle, shot from the back,
-# the side and the top at 1280x720 and 1920x1080, 3 m away, with the default suit model (mesh).
-# Cases: up (jet only), left (jet + move left), back_up (jet + move back + thrust up), forward
-# (jet + move forward), down (jet + thrust down), idle (no action, frame 100). Every action is
-# held 800 ms from 0; the jet frames are taken at 300. Output:
+# Every suit in five jet cases and idle, shot from the back, the side and the top at 1280x720 and
+# 1920x1080, 3 m away, with the default suit model (mesh). Cases: up (jet only), left (jet + move
+# left), back_up (jet + move back + thrust up), forward (jet + move forward), down (jet + thrust
+# down), idle (no action, frame 100). Every action is held 800 ms from 0; the jet frames are taken
+# at 300. Output:
 # <out>/<suit>_<size>_<case>/<camera>/.
-# PLAN-plate-redesign-second-pass, criterion 14 and playtest step 4: the same shots against the
-# orbs and the swivel rule.
+# The same shots against the orbs and the swivel rule.
 # Correct: every pod a round orb sitting in a cup, its glowing cut-out turned away from the
 # thrust and the flame leaving the cut-out; the single shoulder pods (light, medium) and the
 # heavy's flank pods outboard of the pack's top corners, firing straight down past the pack and

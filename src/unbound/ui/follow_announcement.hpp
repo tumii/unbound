@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <optional>
 
-// PLAN-respawn-flow: the followed player's name announcement -- when a change of the spectator
+// the followed player's name announcement -- when a change of the spectator
 // camera's follow target starts one, how long it lasts and how it fades. Pure; shell wall-clock
 // nanoseconds in, no renderer.
 namespace unbound::ui {

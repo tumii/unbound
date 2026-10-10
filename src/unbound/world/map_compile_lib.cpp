@@ -1797,7 +1797,7 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     // One placement per structure/region, in lockstep -- the parse and export
     // paths both fill these together; a mismatch means a hand-built spec
     // forgot the pairing, and that fails loudly here rather than indexing
-    // past the end (structures) or silently defaulting (regions, until now).
+    // past the end (structures) or silently defaulting (regions).
     if (spec.placements.size() != spec.structures.size()) {
         fail("bake: " + std::to_string(spec.placements.size()) + " structure placements for " +
              std::to_string(spec.structures.size()) + " structures");
@@ -1838,10 +1838,10 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     };
 
     // Per-cell kind (surface or hole) on the AUTHORED grid, from mask value 1
-    // alone -- heights are total on every layer now (no height sentinel), and
+    // alone -- heights are total on every layer (no height sentinel), and
     // every vertical face is a region's boundary (world/region.hpp), never a
-    // cell kind, so any other mask value (the retired 2/3/4 wall-end
-    // alphabet, still present in not-yet-regenerated maps) is silently read
+    // cell kind, so any other mask value (the 2/3/4 wall-end
+    // alphabet of older maps) is silently read
     // as plain surface rather than rejected.
     std::vector<std::vector<CellKind>> kinds(images.size());
     for (std::size_t li = 0; li < images.size(); ++li) {
@@ -2190,8 +2190,8 @@ void exportMap(GameMap const& map, std::string const& out_dir, std::string const
         src.z_step_mm = q.z_step_mm;
         src.style = layer.style;
 
-        // A hole round-trips via its own kind-mask PNG -- heights are total
-        // now, so there is no sentinel value left to carry it.
+        // A hole round-trips via its own kind-mask PNG -- heights are total,
+        // so there is no sentinel value to carry it.
         bool const has_hole = std::any_of(layer.kinds.begin(), layer.kinds.end(),
                                           [](CellKind k) { return k == CellKind::k_hole; });
         if (has_hole) {

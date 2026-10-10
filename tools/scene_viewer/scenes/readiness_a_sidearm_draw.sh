@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# PLAN-weapon-readiness: a medium suit draws chaingun S (switch:2, the small carrier), then
-# switches to the pistol on the side-arm carrier (switch:1) at 300ms, seen from the side.
+# A medium suit draws chaingun S (switch:2, the small carrier), then switches to the pistol on the
+# side-arm carrier (switch:1) at 300ms, seen from the side.
 # Correct: the pistol is in the right hand from 320ms (the 20ms side-arm draw) on; no human hand
 # touches the chaingun after 300ms; the small pair's right member reaches toward the chaingun at
 # 300ms, holds it beside the right flank from 310-320ms on and carries it down past the right hip

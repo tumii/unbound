@@ -90,8 +90,8 @@ TEST(GrenadePipFillsTest, HeavysFivePipsAreAllMeaningfulWhenReady) {
     for (float f : fills) EXPECT_FLOAT_EQ(f, 1.0f);
 }
 
-// PLAN-deployables: grenadePipFills reads armCapacity/armReloadNs by arm_item, not a fixed
-// grenade-only formula -- the protector's own 1-pip, 50s pouch.
+// GrenadePipFills reads armCapacity/armReloadNs by arm_item, not a fixed grenade-only formula --
+// the protector's own 1-pip, 50s pouch.
 TEST(GrenadePipFillsTest, ProtectorHalfwayThroughItsFiftySecondReloadShowsFiftyPercentOnPipZero) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_heavy;
@@ -108,9 +108,9 @@ TEST(GrenadePipFillsTest, ProtectorHalfwayThroughItsFiftySecondReloadShowsFiftyP
     EXPECT_FLOAT_EQ(fills[4], 0.0f);
 }
 
-// PLAN-arm-alternatives: the arm-weapon (railgun) and grapple pouches read through the same
-// armCapacity/armReloadNs indirection as the protector above -- a Light's 3-shot pouch, 1/3
-// ready, 15s into the 30s k_railgun_reload_ns refill -> pip 1 at 1 - 15/30 = 0.5.
+// The arm-weapon (railgun) and grapple pouches read through the same armCapacity/armReloadNs
+// indirection as the protector above -- a Light's 3-shot pouch, 1/3 ready, 15s into the 30s
+// k_railgun_reload_ns refill -> pip 1 at 1 - 15/30 = 0.5.
 TEST(GrenadePipFillsTest,
      ArmWeaponOneReadyFifteenSecondsIntoTheThirtySecondReloadShowsHalfOnPipOne) {
     PlayerState state;
@@ -142,7 +142,7 @@ TEST(GrenadePipFillsTest, GrappleFullHeavyPouchFillsAllFivePips) {
     for (float f : fills) EXPECT_FLOAT_EQ(f, 1.0f);
 }
 
-// --- hudElementSceneGateOk (PLAN-2d-capsule-world) ---
+// --- hudElementSceneGateOk ---
 
 render::HudElement elementOfType(render::HudElementType type) {
     render::HudElement e;

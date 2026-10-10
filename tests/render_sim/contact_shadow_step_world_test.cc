@@ -14,7 +14,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
 
-// PLAN-suit-shading smoke: an agent stepped through stepWorld jets up beyond the shadow range and
+// An agent stepped through stepWorld jets up beyond the shadow range and
 // lands; the contact shadow is on the ground, fades and widens with height, vanishes beyond the
 // range and returns under the feet at landing. Lives outside //src so no render target depends on
 // the simulation kernel.

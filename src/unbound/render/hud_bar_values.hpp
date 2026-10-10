@@ -38,11 +38,11 @@ inline constexpr double k_hud_speed_bar_max_kph = 360.0;
 /// \brief The numeric reading a `bar` element draws inside its own bar (bottom-right, in front of
 ///   the fill) for `stat`: "<armor>/<max>" (health), "<shield>/<max>" (shield), "<energy>/<max>"
 ///   (energy, the two counts always integers, the suit's maxima, unaffected by overcharge --
-///   PLAN-overcharge-visuals: the yellow `drawOverchargePulse` overlay is the energy bar's own
-///   overcharge cue, replacing the former " OC" text suffix), the bare integer of the player's
-///   speed expressed in `unit` (speedInUnit, rounded half away from zero, NO unit suffix), or
-///   empty (arm -- its bar is a plain reload/charge gauge with no discrete number to show, so only
-///   its `hudBarStatName` caption draws). `unit` is ignored for every stat but speed. Pure.
+///   the yellow `drawOverchargePulse` overlay is the energy bar's own overcharge cue, replacing the
+///   former " OC" text suffix), the bare integer of the player's speed expressed in `unit`
+///   (speedInUnit, rounded half away from zero, NO unit suffix), or empty (arm -- its bar is a
+///   plain reload/charge gauge with no discrete number to show, so only its `hudBarStatName`
+///   caption draws). `unit` is ignored for every stat but speed. Pure.
 /// \pre `snap.suit_type` is a valid suit (`< suit::SuitType::k_count`, see suit::describe).
 [[nodiscard]] std::string hudBarValueText(HudBarStat stat, PlayerState const& snap, SpeedUnit unit);
 
@@ -79,9 +79,8 @@ inline constexpr double k_hud_speed_bar_max_kph = 360.0;
 ///   other weapon (the chainguns included) `1 - slot_cooldown_remaining[slot] / fire_cooldown` (1
 ///   at a cooldown of 0). Clamped to [0, 1]. Pure.
 /// \detail PLAN-impaler: a magazine weapon's bar only ever tracks the reload, never the burst
-///   interval. PLAN-weapon-readiness: a chaingun's spin-up is not part of the fill (it is the grey
-///   overlay, `weaponRowReadiness`), so its bar flickers at its rate of fire (accepted by the
-///   developer).
+///   interval. A chaingun's spin-up is not part of the fill (it is the grey overlay,
+///   `weaponRowReadiness`), so its bar flickers at its rate of fire (accepted by the developer).
 /// \pre `slot < k_inventory_slot_count`.
 [[nodiscard]] float weaponRowFill(PlayerState const& snap, std::uint8_t slot);
 
@@ -107,8 +106,8 @@ inline constexpr double k_hud_speed_bar_max_kph = 360.0;
 /// \pre `now >= *snap.slots.switched_at` when set.
 [[nodiscard]] std::optional<float> armRowReadiness(PlayerState const& snap, TickPoint now);
 
-/// \brief `"<rounds>/<magazine>"` for a magazine weapon in `slot` (PLAN-impaler), `""` for every
-///   other weapon. Pure.
+/// \brief `"<rounds>/<magazine>"` for a magazine weapon in `slot`, `""` for every other weapon.
+///   Pure.
 /// \pre `slot < k_inventory_slot_count`.
 [[nodiscard]] std::string weaponRowMagazineText(PlayerState const& snap, std::uint8_t slot);
 

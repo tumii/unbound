@@ -5,7 +5,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/net/port_mapping.hpp"
 
-// Test contract (PLAN-win3-upnp-port-mapping): requestUdpPortMapping/releaseUdpPortMapping are
+// Test contract: requestUdpPortMapping/releaseUdpPortMapping are
 // "not unit-tested against a gateway" -- this is the one test that does, on purpose, and only when
 // a human runs it by hand on a real LAN with a UPnP IGD reachable:
 //

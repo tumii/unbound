@@ -25,7 +25,7 @@ constexpr double k_touch_eps_mm = 1e-6;
 // Clamping fractional-position lookup for one grid axis; mirrors
 // sampleGround's own walk so a layer-0 query lands on the identical cell and
 // (xp, yp) fraction. terrainSquareWeights/terrainSquareBlend (called below)
-// are what make the NaN-safety this used to need here: a zero-weight corner
+// are what make the NaN-safety needed here: a zero-weight corner
 // is skipped structurally rather than folded into a 0.0 * NaN term, so a
 // query landing exactly on a lattice point diagonally adjacent to a legacy
 // NaN (hole) cell still comes back finite.
@@ -229,7 +229,7 @@ LayerSurface layerSurfaceAtImpl(GameMap const& map, std::size_t layer_index, dou
     // terrain_square.hpp; docs/ISSUES.md "Tribes 2 terrain is faceted"), not
     // a smooth bilinear blend of all four corners: a query in the triangle
     // NOT touching a legacy NaN (hole) corner comes back finite even though
-    // the old bilinear blend would have propagated the hole there too (see
+    // a bilinear blend would have propagated the hole there too (see
     // layerSurfaceAt's contract).
     bool const split45 = terrainSquareSplit45(layer.heights_m[i00], layer.heights_m[i10],
                                               layer.heights_m[i01], layer.heights_m[i11]);
@@ -322,7 +322,7 @@ struct WorkInterval {
 };
 
 // One layer's sample at this column, plus whether it was finite -- a legacy
-// NaN (the retired hole sentinel) must keep its own index's parity ROLE
+// NaN (the hole sentinel) must keep its own index's parity ROLE
 // (ceiling on an odd index, ground on an even one) rather than being dropped
 // from the sequence, which would promote the next layer into its slot and
 // invert solid/void for every pair after it. A NaN layer instead just
@@ -355,7 +355,7 @@ std::vector<WorkInterval> buildBaseParity(GameMap const& map, double x_mm, doubl
 
     std::vector<WorkInterval> intervals;
     // Layer 0 is all-surface by the format's guarantee (see layerSurfaceAt),
-    // never the retired hole sentinel -- always finite on a valid map.
+    // never the hole sentinel -- always finite on a valid map.
     if (n == 0 || !samples[0].finite) return intervals;
 
     intervals.reserve(n / 2 + 1);
@@ -436,7 +436,7 @@ void subtractSpan(std::vector<WorkInterval>* intervals, double z0, double z1,
 
 // Adds [z0, z1] into `intervals`, merging with anything it overlaps or
 // touches; the surviving outer bound at each end is whichever reaches
-// further (an existing bound wins a tie, since it predates the new fill).
+// further (an existing bound wins a tie, since it predates this fill).
 // `bound_at_z0`/`bound_at_z1` are this fill's own two bounds (ceiling-side at
 // z0, standable-side at z1), pre-built by the caller so a k_layer_gap fill's
 // coincident layer normal survives even when this span doesn't end up

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# PLAN-chaingun-tracer: companion to weapons_i_chaingun_m_tracer_side.sh -- same sustained
-# chaingun M burst, third-person (over-the-shoulder) camera instead of the fixed side orbit, so the
-# cone tracer's own look is checked from the angle the real game actually plays from. Wrong: dots/
-# beads instead of a solid tapered line, or the ego's own stream filling the frame (over-corrected).
-# Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
+# Companion to weapons_i_chaingun_m_tracer_side.sh -- same sustained chaingun M burst, third-person
+# (over-the-shoulder) camera instead of the fixed side orbit, so the cone tracer's own look is
+# checked from the angle the real game actually plays from. Wrong: dots/ beads instead of a solid
+# tapered line, or the ego's own stream filling the frame (over-corrected). Run `bazel build
+# //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

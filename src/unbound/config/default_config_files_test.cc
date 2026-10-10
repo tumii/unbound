@@ -14,8 +14,7 @@
 // (game_config_fields.hpp's fieldDescriptors()): every descriptor key of a
 // domain must appear in that domain's default file exactly once, the file
 // must parse with zero warnings, and re-serializing the parsed config must
-// reproduce a text that reparses to the identical config (a fixed point) --
-// see docs/plans/PLAN-housekeep-config-files.md.
+// reproduce a text that reparses to the identical config (a fixed point).
 namespace unbound {
 namespace {
 
@@ -148,7 +147,7 @@ TEST(DefaultConfigFileTest, InputDomainSchemaDefaultsRoundTripEmptyBindingsWithN
     EXPECT_TRUE(result.config.bind_weapon_slot_arm.primary.empty());
 }
 
-// PLAN-ego-view-polish: the shipped graphics file sets the twelve third-person port keys to the
+// The shipped graphics file sets the twelve third-person port keys to the
 // schema defaults (parsed over a base with every port scrambled), and the input file carries the
 // four direct view bindings empty.
 TEST(DefaultConfigFileTest, ThirdPersonPortKeysAndViewBindingsDefaultLikeGameConfig) {

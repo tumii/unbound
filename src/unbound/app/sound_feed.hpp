@@ -122,7 +122,7 @@ inline constexpr std::int64_t k_max_remote_spread_ns = 100'000'000;
     std::optional<std::uint64_t> viewer, std::vector<PlayerState> const& agents, TapeState tape,
     std::int64_t now_ns);
 
-/// \brief How critical a hit was, in [0, 1] (D4): amount <= 0 -> 0; else pool_after <= 0 -> 1;
+/// \brief How critical a hit was, in [0, 1]: amount <= 0 -> 0; else pool_after <= 0 -> 1;
 ///   otherwise amount / (amount + pool_after), the share of the remaining shield + armor the hit
 ///   took. The single home of the severity rule: hurtSoundEvent is its only caller, so a
 ///   different rule replaces this body and its test only. Pure.

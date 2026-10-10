@@ -1,4 +1,4 @@
-// PLAN-sound-design-pass: the BounceEvent side channel. A free round that reflects off a surface
+// The BounceEvent side channel. A free round that reflects off a surface
 // hard enough is reported once per contact tick through WorldStepEvents::bounces; a resting round
 // and a round that ends at its contact are not; collecting events never changes the world.
 

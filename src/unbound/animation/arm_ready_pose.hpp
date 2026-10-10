@@ -14,7 +14,7 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 
-// The ready and stow of every robot-carried gun (PLAN-arm-weapon-ready): the arm drives the gun.
+// The ready and stow of every robot-carried gun: the arm drives the gun.
 // Between the hang (muzzle up from the claws, arm_rig.hpp) and the drawn pose (the claws at the
 // middle of the comfortable reach on the held gun's rail, rail_arm.hpp) the claws follow a
 // quadratic Bezier through a body-attached via, the gun pitches over about the chest's right axis
@@ -25,7 +25,7 @@
 // arm_pose.hpp, weapon_motion.hpp or carrier_arm_pose.hpp (they build on it).
 namespace unbound {
 
-/// \brief The ease every ready quantity follows (PLAN-arm-weapon-ready R2): `3 t^2 - 2 t^3` for
+/// \brief The ease every ready quantity follows: `3 t^2 - 2 t^3` for
 ///   `t = clamp(tau, 0, 1)`. 0 at 0, 1/2 at 1/2, 1 at 1, zero slope at both ends, monotone, peak
 ///   slope 1.5 at 1/2. Pure.
 [[nodiscard]] constexpr double armReadyEase(double tau) {
@@ -43,7 +43,7 @@ struct ArmReadyPose {
     Vec3<double> hint{};
 };
 
-/// \brief The ready pose at progress `tau` (PLAN-arm-weapon-ready Design §2 "Pure core").
+/// \brief The ready pose at progress `tau`.
 /// \pre `chest` orthonormal (right-handed: `cross(right, forward) == up`); `l > 0`; `hang_joints`
 ///   an exact two-segment chain from `root` (`hang_joints[0] == root`, both segments `l`, relative
 ///   1e-9) whose elbow is off its chord; `hang_box`'s claw anchor at `hang_slide` on `rail` is

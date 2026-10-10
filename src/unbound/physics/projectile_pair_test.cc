@@ -1,4 +1,4 @@
-// PLAN-projectile-pair-contacts: triggersOnProjectileContact, the ball-vs-ball pass of
+// triggersOnProjectileContact, the ball-vs-ball pass of
 // resolveProjectileCollisions (one test per pair class of its \detail), the coincident/overlap
 // separation, and two stepWorld smokes (a ball under protector fire, a disc hitting a flying flag).
 // Weapons are picked by behavior where a class quantifies over them; masses, radii and

@@ -26,7 +26,7 @@ cc_library(
     ],
 )
 
-# The host's own UPnP IGD port-forward client (PLAN-win3-upnp-port-mapping):
+# The host's own UPnP IGD port-forward client:
 # the only target that includes miniupnpc headers, so a gateway-library
 # upgrade or swap never touches anything above this one file.
 cc_library(
@@ -201,7 +201,7 @@ cc_test(
     ],
 )
 
-# PLAN-client-actions: the k_actions, k_action_verdicts and k_agent_loadouts codecs.
+# The k_actions, k_action_verdicts and k_agent_loadouts codecs.
 cc_test(
     name = "action_messages_test",
     srcs = ["action_messages_test.cc"],

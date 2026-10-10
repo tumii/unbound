@@ -12,9 +12,9 @@
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/render/view_state.hpp"
 
-// PLAN-spectator-hud: the spectator HUD's rectangles (player-list rows and their parts, the
-// timeline bar and handle, the transport buttons, the speed dial) and the click hit-test. Pure, no
-// ImGui: render/hud.cpp draws from exactly these rectangles, so drawing and hit-testing agree.
+// The spectator HUD's rectangles (player-list rows and their parts, the timeline bar and handle,
+// the transport buttons, the speed dial) and the click hit-test. Pure, no ImGui: render/hud.cpp
+// draws from exactly these rectangles, so drawing and hit-testing agree.
 namespace unbound::render {
 
 /// \brief Characters the weapon badge occupies ("DIS M").

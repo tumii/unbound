@@ -137,7 +137,7 @@ TEST(EventLogLineForTest, MeleeKillsWeaponSegmentIsUntinted) {
     EXPECT_EQ(line->segments[4].tint, SegmentTint::k_none);
 }
 
-// PLAN-physical-damage: a crash kill reads "[killer] rammed [victim]", no weapon segment, toned
+// A crash kill reads "[killer] rammed [victim]", no weapon segment, toned
 // exactly like the ordinary kill line for every viewer relation.
 TEST(EventLogLineForTest, CollisionKillReadsRammedWithIdCarryingNames) {
     MatchEventData const rammed = makeEvent(MatchEventKind::k_kill, /*subject=*/9, /*other=*/4,
@@ -179,7 +179,7 @@ TEST(EventLogLineForTest, SelfKillWithCollisionDetailStillReadsKedOut) {
     EXPECT_EQ(concatText(*line), "vic k-ed out");
 }
 
-// PLAN-add-midair: a k_kill carrying k_kill_value_midair reads "midaired", segment for segment like
+// A k_kill carrying k_kill_value_midair reads "midaired", segment for segment like
 // the killed line; any other value reads "killed".
 TEST(EventLogLineForTest, MidairKillReadsMidairedSegmentBySegment) {
     auto const disc = static_cast<std::uint8_t>(weapon::WeaponType::k_disc_launcher_m);
@@ -514,7 +514,7 @@ TEST(EventLogLineForTest, RoundTaxonomyKindsReturnNullopt) {
     }
 }
 
-// PLAN-ctf-overtime: the banner announces overtime; the feed stays silent for every viewer.
+// the banner announces overtime; the feed stays silent for every viewer.
 TEST(EventLogLineForTest, OvertimeReturnsNulloptForEveryViewer) {
     EventActors const actors{"", "", 0, 0, ""};
     MatchEventData const event = makeEvent(MatchEventKind::k_overtime, 0, 0, 0);

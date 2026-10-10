@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# PLAN-ski-dish-and-disc-glow, criteria 5-6: disc S/M/L and shuriken L rounds in flight, seen
-# side-on (the disc edge-on when flying level) and from above (face-on), at 1280x720 and
-# 1920x1080, glow_percent 100 and 200. Fired at 1000 ms, well after the 0 ms switch has finished;
-# shots at 990 (before the shot), 1010, 1020, 1030, 1040 and 1060 (the round 10-60 ms out), all on
-# the viewer's 10 ms tick.
+# Disc S/M/L and shuriken L rounds in flight, seen side-on (the disc edge-on when flying level) and
+# from above (face-on), at 1280x720 and 1920x1080, glow_percent 100 and 200. Fired at 1000 ms, well
+# after the 0 ms switch has finished; shots at 990 (before the shot), 1010, 1020, 1030, 1040 and
+# 1060 (the round 10-60 ms out), all on the viewer's 10 ms tick.
 # Correct: edge-on a glow wider than it is thick (a bright line); face-on a ring of glow reaching
 # past the disc's rim, the disc body itself readable inside it; the trailing streak faint.
 # Wrong: a round glowing ball; the halo hiding the disc or reading as a separate object.

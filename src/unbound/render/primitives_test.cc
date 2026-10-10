@@ -230,7 +230,7 @@ TEST(BuildUvSphereTest, InvalidParamsReturnEmptyMesh) {
     EXPECT_TRUE(buildUvSphere(100.0f, 6, 2).vertices.empty());
 }
 
-// --- Box (weapon models, PLAN-weapon-models.md's Phase B) ----------------
+// --- Box (weapon models) ----------------
 
 TEST(BuildBoxMeshTest, VertexAndIndexCountsMatchClosedForm) {
     MeshData const mesh = buildBoxMesh(60.0f, 70.0f, 200.0f);
@@ -284,7 +284,7 @@ TEST(BuildBoxMeshTest, InvalidExtentsReturnEmptyMesh) {
     EXPECT_TRUE(buildBoxMesh(-1.0f, 70.0f, 200.0f).vertices.empty());
 }
 
-// --- Wedge (PLAN-suit-pack-and-arms: the backpack's tapered sides) ---------
+// --- Wedge (the backpack's tapered sides) ---------
 
 constexpr float k_wedge_hx = 40.0f;
 constexpr float k_wedge_hy = 120.0f;
@@ -376,7 +376,7 @@ TEST(BuildWedgeMeshTest, InvalidExtentsReturnEmptyMesh) {
     EXPECT_TRUE(buildWedgeMesh(k_wedge_hx, k_wedge_hy, -1.0f).indices.empty());
 }
 
-// --- Cone (PLAN-jetpack-blast.md Phase B: thruster flames / addOrientedCone) ---
+// --- Cone (thruster flames / addOrientedCone) ---
 
 TEST(BuildConeTest, VertexAndIndexCountsMatchClosedForm) {
     constexpr int k_segments = 10;
@@ -458,7 +458,7 @@ TEST(BuildConeTest, InvalidParamsReturnEmptyMesh) {
     EXPECT_TRUE(buildCone(500.0f, 1000.0f, 2).vertices.empty());
 }
 
-// --- Cylinder (PLAN-visual-fidelity-weapons-arm: weapon barrels, arm segments, discs) ---
+// --- Cylinder (weapon barrels, arm segments, discs) ---
 
 TEST(BuildCylinderTest, VertexAndIndexCountsMatchClosedFormForSegments3And16) {
     for (int const segments : {3, 16}) {

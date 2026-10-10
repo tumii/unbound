@@ -96,7 +96,7 @@ TEST(BuildTracerStreakTest, CapsFillPerSegment) {
     EXPECT_EQ(samples.size(), 3u);
 }
 
-// buildTracerCones (PLAN-chaingun-tracer): one truncated cone per consecutive path pair, head
+// buildTracerCones: one truncated cone per consecutive path pair, head
 // side first, radius/alpha faded by age off the SAME formula buildTracerStreak's ramp uses --
 // asserted here relative to `params`, never as literals.
 

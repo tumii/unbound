@@ -1,8 +1,8 @@
 #pragma once
 
-// Glow tuning (PLAN-add-glow): the bloom chain's constants, the emissive peak of each glow level
-// and the level each glowing 3D element uses. Plain data, apart from render/glow.hpp's functions,
-// so the call sites and the pure helpers name the same values without a cycle.
+// Glow tuning: the bloom chain's constants, the emissive peak of each glow level and the level each
+// glowing 3D element uses. Plain data, apart from render/glow.hpp's functions, so the call sites
+// and the pure helpers name the same values without a cycle.
 #include <cstdint>
 
 namespace unbound::render {
@@ -35,9 +35,9 @@ inline constexpr int k_glow_percent_default = 100;
 inline constexpr int k_glow_percent_max = 200;
 
 /// The emissive peak of a thruster orb's dish while the orb is dark ("slightly glowing when
-/// inactive"; art critic, PLAN-thruster-orbs): well below `k_bloom_threshold`, so an idle dish (its
-/// colour dimmed by `k_thruster_dish_idle_scale`, render/entity_visual_tuning.hpp) is a faint
-/// self-lit tint with no halo, clearly below a firing dish (`k_glow_thruster_outlet_firing`).
+/// inactive"): well below `k_bloom_threshold`, so an idle dish (its colour dimmed by
+/// `k_thruster_dish_idle_scale`, render/entity_visual_tuning.hpp) is a faint self-lit tint with no
+/// halo, clearly below a firing dish (`k_glow_thruster_outlet_firing`).
 inline constexpr float k_glow_peak_thruster_dish_idle = 0.3f;
 /// A thruster outlet while its thruster fires ("brightly when active").
 inline constexpr GlowLevel k_glow_thruster_outlet_firing = GlowLevel::k_bright;
@@ -69,21 +69,20 @@ inline constexpr GlowLevel k_glow_shield_flash = GlowLevel::k_faint;
 /// The exponent of the rim falloff the shield flash shell and the overcharge rim glow with
 /// (EntityRenderer::addTranslucentCapsule's `rim_exponent`): their emissive term is weighted by
 /// `pow(1 - |cos(view angle)|, k_glow_rim_exponent)`, so the halo sits at the silhouette and the
-/// suit inside keeps its colour. Engineering choice (fix round 2).
+/// suit inside keeps its colour. Engineering choice.
 inline constexpr float k_glow_rim_exponent = 3.0f;
 /// The overcharge outline rim around an agent. Faint: the rim hugs the whole silhouette, so a
 /// stronger level blooms over the suit and hides its colour.
 inline constexpr GlowLevel k_glow_overcharge_rim = GlowLevel::k_faint;
 /// The ski dish under a skiing agent ("round glowing 'shild' below feet").
 inline constexpr GlowLevel k_glow_ski_dish = GlowLevel::k_faint;
-/// The emissive-tone faces of the generated suit meshes (PLAN-plate-redesign-first-pass): the
-/// chevron lips and the pack slits glow faintly in the player's colour.
+/// The emissive-tone faces of the generated suit meshes: the chevron lips and the pack slits glow
+/// faintly in the player's colour.
 inline constexpr GlowLevel k_glow_suit_seam = GlowLevel::k_faint;
-/// The suit's optics (the eye orbs, PLAN-mannequin-skeleton). Faint: a small halo in the player's
-/// colour around each orb. The orb's core keeps that colour because it is drawn in a dark shade
-/// of it (`eyeOrbColor`, entity_visual_tuning.hpp), not because of this level: drawn in the full
-/// colour, the lit colour plus any glow clipped every channel to white (art critic,
-/// PLAN-mannequin-skeleton fix rounds 2 and 3).
+/// The suit's optics (the eye orbs). Faint: a small halo in the player's colour around each orb.
+/// The orb's core keeps that colour because it is drawn in a dark shade of it (`eyeOrbColor`,
+/// entity_visual_tuning.hpp), not because of this level: drawn in the full colour, the lit colour
+/// plus any glow clipped every channel to white (fix rounds 2 and 3).
 inline constexpr GlowLevel k_glow_suit_optics = GlowLevel::k_faint;
 
 }  // namespace unbound::render

@@ -136,8 +136,8 @@ TEST(WristAnchoredBeamTest, ARemoteAgentsBeamStartsAtItsWristPointWithItsOwnAim)
     }
 }
 
-// PLAN-body-motion: the beam starts on the wrist of the body as drawn, moved by the motion `hold`
-// has for the named agent (ego and remote alike), and not moved when the hold has no entry.
+// The beam starts on the wrist of the body as drawn, moved by the motion `hold` has for the named
+// agent (ego and remote alike), and not moved when the hold has no entry.
 TEST(WristAnchoredBeamTest, TheStartFollowsTheNamedAgentsHeldMotion) {
     FrameScene const scene = laserScene();
     WeaponAim const ego_aim = egoAim(scene.ego);
@@ -281,7 +281,7 @@ TEST(MarkerBeamStartOffsetTest, TheEgosWristBeamInFirstPersonStartsAtItsWristPoi
     expectStartAt(wristLaserPoint(scene.ego, aim, tickFromNanos(k_pose_ns)), out);
 }
 
-// --- deployableShieldShellBox (PLAN-marker-compact) ---
+// --- deployableShieldShellBox ---
 
 DeployableState shellDeployable(DeployableKind kind) {
     DeployableState d;
@@ -386,7 +386,7 @@ TEST(DeployableShieldShellBoxTest, YawDoesNotChangeTheShell) {
     }
 }
 
-// --- thrusterDemand (PLAN-ski-board-visuals) ---------------------------------
+// --- thrusterDemand ---------------------------------
 
 void expectDirNear(Vec3<double> const& a, Vec3<double> const& b) {
     EXPECT_NEAR(a.x, b.x, 1e-12);
@@ -463,7 +463,7 @@ TEST(ThrusterDemandTest, NeitherJettingNorAssistingIsUnlit) {
     expectDirNear(d.exhaust, Vec3<double>{0.0, 0.0, -1.0});
 }
 
-// --- thrusterPodPoses (PLAN-thruster-housings) -------------------------------
+// --- thrusterPodPoses -------------------------------
 
 constexpr std::array<suit::SuitType, 3> k_pod_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
@@ -647,7 +647,7 @@ TEST(ThrusterDishTuningTest, TheIdleDishScaleDimsWithoutBlackingOut) {
     EXPECT_LT(k_thruster_dish_idle_scale, 1.0f);
 }
 
-// --- suitMeshDraws (PLAN-anatomy-mesh) ---
+// --- suitMeshDraws ---
 
 // A table of distinct made-up mesh indices: base 1000 s + i, armour 1000 s + 100 + i on every other
 // part, hands 1000 s + 200 + p.

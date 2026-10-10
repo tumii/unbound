@@ -109,7 +109,7 @@ class GameHost {
     ///   the same authoritative death path (false = no living body to kill).
     [[nodiscard]] bool killLocal() { return m_server.killAgent(k_ego_agent_id); }
 
-    /// \brief The host's own SPAWN NOW (PLAN-kill-cam) -- the local counterpart of a joiner's
+    /// \brief The host's own SPAWN NOW -- the local counterpart of a joiner's
     ///   k_spawn_release: `GameServer::releaseSpawnHold(k_ego_agent_id)`.
     /// \detail Returns false (nothing changes) when the ego has no body held until release.
     /// \pre Between ticks.

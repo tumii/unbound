@@ -1,10 +1,9 @@
 #version 450
 
-// Fullscreen triangle (PLAN-add-glow): no vertex buffer, three vertices
-// derived from gl_VertexIndex at NDC (-1,-1), (3,-1), (-1,3), which cover
-// the whole viewport. NDC is y-up on every SDL_GPU backend (camera3d.hpp)
-// and texture row 0 is the top of the image, so v_uv maps NDC y = +1 to
-// v = 0. Nothing else is flipped.
+// Fullscreen triangle: no vertex buffer, three vertices derived from gl_VertexIndex at NDC (-1,-1),
+// (3,-1), (-1,3), which cover the whole viewport. NDC is y-up on every SDL_GPU backend
+// (camera3d.hpp) and texture row 0 is the top of the image, so v_uv maps NDC y = +1 to v = 0.
+// Nothing else is flipped.
 
 layout(location = 0) out vec2 v_uv;
 

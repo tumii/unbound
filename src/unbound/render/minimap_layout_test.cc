@@ -325,13 +325,13 @@ TEST(OverviewSuitGlyphTest, LightDotScalesWithRadiusPxAboveItsOwnFloor) {
     EXPECT_FALSE(glyph.disc_grown);
 }
 
-// Art round 2 BLOCKER (PLAN-minimap-symbols, orchestrator override of the plan's original "light
-// is never grown" Design): below k_overview_light_dot_min_px's own crossover radius (~6.67 px --
-// k_overview_light_dot_min_px / (k_overview_glyph_extent / 2)), a light dot sized by the naive
-// `k_overview_glyph_extent * radius_px / 2` formula alone would render under 2 px radius, too
-// small to fill solid -- the disc (and so the dot inside it) grows to hold a dot of exactly
-// k_overview_light_dot_min_px instead, the same "grow the disc rather than shrink the glyph"
-// pattern medium/heavy already use for their own legibility floors.
+// Art round 2 BLOCKER (override of the plan's original "light is never grown" Design): below
+// k_overview_light_dot_min_px's own crossover radius (~6.67 px -- k_overview_light_dot_min_px /
+// (k_overview_glyph_extent / 2)), a light dot sized by the naive `k_overview_glyph_extent *
+// radius_px / 2` formula alone would render under 2 px radius, too small to fill solid -- the disc
+// (and so the dot inside it) grows to hold a dot of exactly k_overview_light_dot_min_px instead,
+// the same "grow the disc rather than shrink the glyph" pattern medium/heavy already use for their
+// own legibility floors.
 
 TEST(OverviewSuitGlyphTest, LightBelowItsOwnFloorGrowsTheDiscToKeepTheDotAtLeastTheMinimum) {
     OverviewSuitGlyph const glyph = overviewSuitGlyph(suit::SuitType::k_light, 2.625f, 0.75f);

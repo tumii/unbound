@@ -430,7 +430,7 @@ TEST(IntersectRayWithVerticalPlaneTest, HitBehindOriginFlagged) {
     EXPECT_FALSE(h.hit);
 }
 
-// --- roll (PLAN-ski-board-visuals) ------------------------------------------
+// --- roll ------------------------------------------
 
 void expectVecNear(Vec3 const& a, Vec3 const& b, double tol) {
     EXPECT_NEAR(a.x, b.x, tol);

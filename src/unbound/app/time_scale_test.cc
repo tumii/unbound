@@ -10,7 +10,7 @@ namespace {
 
 constexpr std::int64_t k_tick_ns = 10'000'000;
 
-// The four classes the plan names (default, interior, min, max), each paused and running.
+// The four classes (default, interior, min, max), each paused and running.
 std::vector<TimeScale> everyClass() {
     std::vector<TimeScale> out;
     for (int const percent :

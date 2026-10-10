@@ -58,7 +58,7 @@ constexpr std::size_t k_max_request_bytes = 128 * 1024;  // config text is tiny;
 
 /// \brief One "<key>: <message>" line per HUD grammar error of `config`'s player layout
 ///   (`hud_element_1..64`) and spectator layout (`spectator_element_1..64`), each set parsed with
-///   render::parseHudLayout (PLAN-spectator-hud); "" when both parse cleanly.
+///   render::parseHudLayout; "" when both parse cleanly.
 std::string hudLayoutReport(GameConfig const& config) {
     std::string report;
     for (std::string_view const prefix :
@@ -2474,10 +2474,10 @@ std::string_view damageProfileToken(weapon::DamageProfile profile) {
     }
 }
 
-// GET /loadout_tables: PLAN-loadout-screen-v2 -- the browser panel's own copy of the suit/weapon/
+// GET /loadout_tables: the browser panel's own copy of the suit/weapon/
 // melee/arm-item/grenade tables the in-game loadout screen reads, built entirely from
 // physics/loadout_stats.hpp's loadoutStats/weaponStats, the suit table's
-// suit::describe(suit).capacity, physics/melee_table.hpp's meleeOf (PLAN-night8-shock-lance) and
+// suit::describe(suit).capacity, physics/melee_table.hpp's meleeOf and
 // physics/flag.hpp's armCanHandleFlag -- no number typed here.
 std::string loadoutTablesJson() {
     std::ostringstream out;
@@ -2506,7 +2506,7 @@ std::string loadoutTablesJson() {
     for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         auto const type = static_cast<weapon::WeaponType>(i);
         // `weaponStats`' own \pre requires `pellets > 0` -- every melee-category row (the blade,
-        // the shock lance, PLAN-night8-shock-lance) has none, so this list excludes the whole
+        // the shock lance) has none, so this list excludes the whole
         // category the same way it already excluded `k_melee`, plus an arm throwable
         // (`weapon::isArmThrowable`)/`k_none`. The melee-category rows get their own
         // "melee_weapons" list below instead.
@@ -2528,7 +2528,7 @@ std::string loadoutTablesJson() {
             << ",\"reload_s\":" << w.magazine_reload_s
             << ",\"arm_only\":" << (w.arm_only ? "true" : "false") << "}";
     }
-    // PLAN-night8-shock-lance: the melee slot's own choice list -- every row whose own catalogue
+    // The melee slot's own choice list -- every row whose own catalogue
     // category is melee, EXCLUDING an arm throwable (`weapon::isArmThrowable`)/`k_none` (both also
     // carry the neutral `weapon::WeaponCategoryType::k_melee` filler value on their own row,
     // without being real melee-slot occupants -- see their own rows' comments in weapon_table.hpp;

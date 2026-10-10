@@ -139,7 +139,7 @@ struct WorldStepTiming {
 ///   flag. A thrown flag is a flag projectile (physics/flag_step.hpp's `launchFlagProjectile`) that
 ///   takes its first `stepProjectile` this tick. After the deployable prune and before the
 ///   death-attribution block, the flag pass runs: a kinetic/shock grenade's landing direct hit on a
-///   flag carrier forces the flag out (`applyForcedFlagDrops`, PLAN-shock-payload-flag-drop), then
+///   flag carrier forces the flag out, then
 ///   PLAN-overcharge-state's `dropFlagsOfOverchargedCarriers` -- it reads `next`'s own
 ///   post-`step()` `overcharge_remaining_ns` (not `prev`'s), so a dash or a shock hit that lands
 ///   THIS tick already drops the flag by the end of THIS tick, one tick sooner than `step()`'s own

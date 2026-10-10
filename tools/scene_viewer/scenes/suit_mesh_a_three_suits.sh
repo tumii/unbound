@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# PLAN-suit-mesh-pipeline, criteria 4, 5 and 10 (standing): the three suits side by side -- light
-# (agent 1, 2.5 m to the suits' left), medium (the ego, centre) and heavy (agent 2, 2.5 m to the
-# suits' right), all standing and facing +x, shot from the front, the side and the back (the side
-# shot offsets them along x instead, 2.5 m ahead and behind, since the side camera looks along y),
-# at 1280x720 and 1920x1080, once with `--suit-model mesh` and once with `--suit-model body` (the
-# same scene as before the plan, for comparison). Output: <out>/<model>_<size>/<camera>/.
+# Standing: the three suits side by side -- light (agent 1, 2.5 m to the suits' left), medium (the
+# ego, centre) and heavy (agent 2, 2.5 m to the suits' right), all standing and facing +x, shot from
+# the front, the side and the back (the side shot offsets them along x instead, 2.5 m ahead and
+# behind, since the side camera looks along y), at 1280x720 and 1920x1080, once with `--suit-model
+# mesh` and once with `--suit-model body` (the same scene as before the plan, for comparison).
+# Output: <out>/<model>_<size>/<camera>/.
 # Correct (mesh): a dark, smooth figure in the darkened body colour; the pack in the body colour and
 # hard-edged; the visor a hard-edged band in the effect colour standing out of the smooth head; the
 # torso one continuous form from the shoulders to the hips, wider at the shoulders and hips than at

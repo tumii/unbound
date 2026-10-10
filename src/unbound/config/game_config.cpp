@@ -448,7 +448,7 @@ DomainParseResult parseGameConfigDomain(ConfigSection section, std::string const
                                         GameConfig const& base) {
     DomainParseResult result;
     result.config = base;
-    // A key resolved through canonicalLoadoutKey (PLAN-loadout-free-slots fix round 1) is
+    // A key resolved through canonicalLoadoutKey is
     // applied only AFTER every exact-key line in the file has landed (below), and only for a
     // canonical key no exact-key line already set -- so the new key wins regardless of which
     // line comes first. Held as (canonical key, value, original key -- for the warning text) in

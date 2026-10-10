@@ -47,7 +47,7 @@ struct FunnelPanelActions {
 
 /// \brief Submits the map-select "Loadout" panel: heading, the team block, a separator, the
 ///   nine saved loadouts, a separator and a full-width "Settings" button
-///   (PLAN-spawn-loop-and-death-camera: `actions.open_settings`, the settings menu stays reachable
+///   (`actions.open_settings`: the settings menu stays reachable
 ///   while Escape only nags on the spawn screen).
 /// \detail Team block: when `funnel.team_count > 0` first one wide `Auto (F5)` button (248 px,
 ///   tinted while `funnel.auto_pending`); then a two-column table (120 px each): column 1 holds

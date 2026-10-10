@@ -925,7 +925,7 @@ TEST(CheckAuthoredActionsTest, AShotsOriginMayLieExactlyAtTheToleranceButNotAMil
     EXPECT_EQ(judgeOne(j.before, j, beyond, map), ActionRejectReason::k_implausible_origin);
 }
 
-// PLAN-arm-aim-aids: an authored marker placement is judged against placementLaunchBasis for the
+// An authored marker placement is judged against placementLaunchBasis for the
 // marker (checkAuthoredActions/stepAuthored: "placementLaunchBasis ... for a throw by the arm item
 // it holds"), so the decided placement passes, a shifted origin is refused, and the placed
 // turret sits at that basis's origin.
@@ -1254,7 +1254,7 @@ TEST(LateApplyTest, ALateFireAndAnInTimeFireLandingOnOneTickBothSpawn) {
     EXPECT_NE(findRound(next, in_time->first_projectile_id), nullptr);
 }
 
-// PLAN-weapon-warmup: an in-time k_fire of a chaingun is admitted only on the tick the author's
+// An in-time k_fire of a chaingun is admitted only on the tick the author's
 // server-side spin reaches the spin-up; the same action against an unspun chaingun is refused.
 TEST(SpinGateTest, AnInTimeChaingunFireNeedsTheServerSideSpinUp) {
     GameMap const map = flatFloor();
@@ -1582,7 +1582,7 @@ TEST(SwitchGateTest, AnInTimeAuthoredFireInsideTheWindowIsRefusedAndAtNIsAdmitte
     }
 }
 
-// PLAN-grenade-dps-and-sidearm-swap: the gate runs on the destination's slotSwitchDuration. A
+// The gate runs on the destination's slotSwitchDuration. A
 // pistol on the side-arm carrier (k_weapon_1) and a small weapon on the small carrier
 // (k_weapon_2); a switch to either with fire held first fires on the first tick at or after
 // switched_at + slotSwitchDuration(suit, weapons, destination), the side arm strictly sooner.
@@ -1632,7 +1632,7 @@ TEST(SwitchGateTest, ASwitchToTheSideArmOrASmallWeaponFirstFiresAtItsOwnSlotSwit
     }
 }
 
-// PLAN-weapon-readiness: the occupied arm slot's draw is k_robot_arm_draw_duration. A switch from
+// The occupied arm slot's draw is k_robot_arm_draw_duration. A switch from
 // the small weapon to an arm-slot railgun or an arm-slot pistol with fire held first fires on the
 // first tick at or after switched_at + k_robot_arm_draw_duration, every suit.
 WorldState armSlotAuthor(suit::SuitType suit, WeaponType arm_weapon) {
@@ -1927,7 +1927,7 @@ TEST(SwitchGateSmokeTest, AHeavysLargeWeaponFiresNTicksAfterTheSwitchFromTheLeft
                                                   light_before.loadout.weapons)));
 }
 
-// PLAN-laser-ballistic-aim: a heavy's mortar shot whose laser rests on the floor is decided
+// A heavy's mortar shot whose laser rests on the floor is decided
 // toward ballisticAimTarget (world_state.hpp); replayed as an authored k_fire from the same prior
 // state it passes checkAuthoredActions and spawns the identical round.
 TEST(CheckAuthoredActionsTest, ABallisticallyLiftedMortarShotAppliesExactlyAsDecided) {

@@ -588,7 +588,7 @@ bool inReachSet(Category own, Category carrier) {
 // equip's hand-over key beside the right hip (t = 1/2, PLAN-utility-arm-layout D4) and the medium
 // pair at hip-up (its front member reaches across to the left hip since D8) are measured, not
 // promised (step 5): their distances are logged. The 9/10 margin is measured, not promised on the
-// slim pack (PLAN-thruster-orbs): the excess is logged. A hand-back key (t = 1/2 of the unequip)
+// slim pack: the excess is logged. A hand-back key (t = 1/2 of the unequip)
 // beyond 4L is measured, not promised, since PLAN-body-proportions (family (d)): its anchor moved
 // out with the wider shoulders (three keys, at most 22 mm over); the pair lengths are re-planned in
 // segments 3-4. Every other hand-back key keeps the assertions.
@@ -1470,7 +1470,7 @@ TEST(CarrierLargeArmTest, TheLargeArmIsOnTheRestClawAnchorOfTheHangingGun) {
     EXPECT_GT(checked, 0);
 }
 
-// Mid-draw (PLAN-arm-weapon-ready): at draw weights 1/4, 1/2 and 3/4 through carrierArmPoses, the
+// Mid-draw: at draw weights 1/4, 1/2 and 3/4 through carrierArmPoses, the
 // large arm is the ready pose's (armReadyPose on side -1), and whenever its effector target lies
 // within the arm's reach the effector sits on the drawn box's claw anchor at the ready slide.
 TEST(CarrierLargeArmTest, MidDrawTheLargeArmIsTheReadyPoseOnTheRail) {
@@ -1517,8 +1517,8 @@ TEST(CarrierLargeArmTest, MidDrawTheLargeArmIsTheReadyPoseOnTheRail) {
 
 // --- fix round 3: direct-switch holders, the outgoing gun's holder, the flat fold ---
 
-// In a direct small <-> medium switch the outgoing gun goes back along the left flank
-// (PLAN-utility-arm-layout D8): its front member takes it at the hand-back key (t = 1/2) and holds
+// In a direct small <-> medium switch the outgoing gun goes back along the left flank:
+// its front member takes it at the hand-back key (t = 1/2) and holds
 // it at the hip-up key (t = 3/4), effector on the front end within tolerance where that end is
 // within four segments (the medium pair's hip-up reach is measured, not promised; so is the
 // hand-back key where the target lies beyond the effector tolerance, since PLAN-body-proportions,

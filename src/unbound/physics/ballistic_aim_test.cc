@@ -33,7 +33,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
 
-// PLAN-laser-ballistic-aim: the pure elevation solve (ballisticFlight, ballisticLaunchDirection),
+// The pure elevation solve (ballisticFlight, ballisticLaunchDirection),
 // the rule that picks which shots get it (ballisticAimApplies), the lifted aim point
 // (ballisticAimTarget), and stepWorld's decide path launching toward it.
 namespace unbound {
@@ -590,7 +590,7 @@ TEST(BallisticAimTargetTest, ALaserOnAnAgentAimsAtTheEntryPointWithoutTheRadiusL
     EXPECT_LT(std::abs(to_entry.height_error_mm), std::abs(to_lifted.height_error_mm));
 }
 
-// --- ballisticMark: the laser's reach (PLAN-ski-lock-lean-and-laser-range) ---
+// --- ballisticMark: the laser's reach ---
 
 // A flat floor 2 km across, for marks hundreds of metres out.
 GameMap kilometreFlatFloor() {
@@ -810,7 +810,7 @@ TEST(BallisticAimAppliesTest, TheDumbFireLatchSwitchesItOff) {
     }
 }
 
-// PLAN-weapon-warmup: the lob needs a warm laser; one tick short of the warm-up is still dumb.
+// The lob needs a warm laser; one tick short of the warm-up is still dumb.
 TEST(BallisticAimAppliesTest, AnUnwarmedLaserSwitchesItOff) {
     for (WeaponType const w : k_large_gravity) {
         PlayerState p = heavyWith(w);

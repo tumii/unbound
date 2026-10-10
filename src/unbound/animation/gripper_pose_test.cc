@@ -1,4 +1,4 @@
-// gripper_pose.hpp (PLAN-robot-grippers): gripperCurl's signs and bounds, gripperPose's documented
+// gripper_pose.hpp: gripperCurl's signs and bounds, gripperPose's documented
 // construction (hub, count, orthonormal boxes, hinges, cradle axes, closing order, rigid motion),
 // utilityGripperPose's grip table and axis rule, carrierGripperPoses' order, grips and axis rule,
 // and a stepWorld smoke per suit (grenade throw, then a weapon switch).
@@ -744,8 +744,7 @@ TEST(CarrierGripperPosesTest, TheHeavysLargeArmEndsInTheClawsThroughoutTheDraw) 
     }
 }
 
-// A smaller gun on the heavy's large carrier rides a rail too, so the large arm ends in the claws
-// (PLAN-weapon-arm-rails D4).
+// A smaller gun on the heavy's large carrier rides a rail too, so the large arm ends in the claws.
 TEST(CarrierGripperPosesTest, AMediumGunOnTheLargeCarrierRidesTheClaws) {
     suit::SuitType const suit = suit::SuitType::k_heavy;
     PlayerState s = loadoutState(suit, InventorySlot::k_melee);

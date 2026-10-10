@@ -253,7 +253,7 @@ TEST(BuildThrusterClearanceTest, IsDeterministic) {
     EXPECT_EQ(again.clear, first.clear);
 }
 
-// --- buildThrusterClearance(parts, pods, length) (PLAN-compact-pods) ---
+// --- buildThrusterClearance(parts, pods, length) ---
 
 TEST(BuildThrusterClearanceOverloadTest, EqualsTheSuitOverloadBitForBit) {
     for (suit::SuitType const suit : k_suits) {

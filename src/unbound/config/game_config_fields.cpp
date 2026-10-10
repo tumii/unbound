@@ -18,8 +18,7 @@ namespace unbound {
 namespace {
 
 // Eleven keys per loadout ("loadout_<i>_name/suit/melee/weapon_1/weapon_2/weapon_3/weapon_4/
-// grenade_chassis/grenade_payload/arm_item/arm_weapon", PLAN-loadout-free-slots renamed the four
-// numbered-position keys from sidearm/small/medium/large; PLAN-night8-shock-lance added `melee`),
+// grenade_chassis/grenade_payload/arm_item/arm_weapon"),
 // `i` in 1-9: STATIC storage so the `string_view` keys in loadoutFieldDescriptors' FieldDescriptors
 // below stay valid for the program's lifetime (fieldDescriptors()'s table is itself a
 // function-static, so its rows must outlive any one call).
@@ -121,7 +120,7 @@ std::vector<FieldDescriptor> loadoutFieldDescriptors() {
         Row const& row = rows[i];
         fields.push_back({keys[i * 11 + 0], ConfigSection::k_loadouts, StringField{row.name}});
         fields.push_back({keys[i * 11 + 1], ConfigSection::k_loadouts, EnumField{row.suit, {}}});
-        // melee (PLAN-night8-shock-lance): EMPTY choices, filled at runtime by
+        // melee: EMPTY choices, filled at runtime by
         // installLoadoutChoices, same as the four hand-slot/arm_weapon EnumFields below -- it
         // names a weapon::WeaponType (physics/weapon_table.hpp) whose own catalogue category is
         // melee.
@@ -140,7 +139,7 @@ std::vector<FieldDescriptor> loadoutFieldDescriptors() {
                           EnumField{row.grenade_payload, payload_choices}});
         fields.push_back({keys[i * 11 + 9], ConfigSection::k_loadouts,
                           EnumField{row.arm_item, arm_item_choices}});
-        // arm_weapon (PLAN-arm-alternatives): EMPTY choices, filled at runtime by
+        // arm_weapon: EMPTY choices, filled at runtime by
         // installLoadoutChoices like the four hand-slot EnumFields above -- it names a
         // weapon::WeaponType (physics/weapon_table.hpp), unlike arm_item's own fixed literal
         // vocabulary.
@@ -150,9 +149,9 @@ std::vector<FieldDescriptor> loadoutFieldDescriptors() {
     return fields;
 }
 
-// PLAN-loadout-free-slots fix round 1: the four numbered positions' PRE-PLAN-loadout-free-slots
-// key suffixes, oldest first, paired with the new suffix naming the SAME position (the four
-// positions are identical by construction -- only the key spelling changed). Consulted by
+// The four numbered positions' legacy key suffixes (sidearm/small/medium/large), paired with the
+// suffix naming the SAME position (the four positions are identical by construction -- only the
+// key spelling differs). Consulted by
 // canonicalLoadoutKey below; never added to loadoutFieldDescriptors()/loadoutFieldKeys() above,
 // so neither the serializer nor the schema/browser panel ever lists an old key.
 constexpr std::array<std::pair<std::string_view, std::string_view>, 4>
@@ -210,7 +209,7 @@ std::vector<FieldDescriptor> hudElementFieldDescriptors() {
     return fields;
 }
 
-// "spectator_element_1".."spectator_element_64" (PLAN-spectator-hud): static storage like
+// "spectator_element_1".."spectator_element_64": static storage like
 // hudElementFieldKeys().
 std::vector<std::string> const& spectatorElementFieldKeys() {
     static std::vector<std::string> const k_keys = [] {

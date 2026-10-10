@@ -118,7 +118,7 @@ struct AgentBody {
     /// `k_jump_min_interval` (physics/suit.hpp) the tick a jump actually fires, decayed by dt
     /// every tick otherwise (including while airborne or held). `step()`'s jump gate additionally
     /// requires this at or below 0, so a `jump_pressed` press while it is still running is
-    /// silently ignored, not queued (PLAN-night10-ski-jump-exploit fix round 2).
+    /// silently ignored, not queued.
     NanosecondI64 jump_cooldown_remaining = 0 * ns;
     /// The tick the last dash impulse was applied (the dash flame's start, see
     /// physics/jet_ground_effect.hpp's `dashFlashActive`); empty until the first dash of a life.
@@ -132,12 +132,11 @@ struct AgentVitals {
     /// Energy pool units, see constants.hpp. Value-initialised to 0: the spawn factories
     /// (app/session.hpp's makeSpawnState/makeSpawnStateOnSurface) set the suit's own maximum.
     std::int32_t energy{};
-    /// Armor hitpoints -- never regenerates (per "csvs/unbound - numbers - armors.csv": armor-regen
-    /// is explicitly 0 for every suit). Damage hits `shield` first; only the overflow reaches this.
+    /// Armor hitpoints -- never regenerates (armor-regen is 0 for every suit). Damage hits `shield` first; only the overflow reaches this.
     /// Value-initialised to 0 like `energy`; the spawn factories set the suit's own maximum.
     std::int32_t armor{};
-    /// Shield hitpoints -- genuinely suit-independent (the same CSV row gives 500 for all three
-    /// suits, unlike energy/armor). Regen is gated by `last_damage`: see
+    /// Shield hitpoints -- genuinely suit-independent (500 for all three suits, unlike
+    /// energy/armor). Regen is gated by `last_damage`: see
     /// shieldRegenRateHpPerSecond (physics_world.hpp).
     std::int32_t shield = k_shield_max_hitpoints;
     /// The last tick any damage (shield or armor) was taken, or nullopt if never -- gates shield
@@ -208,12 +207,12 @@ struct AgentSlots {
     /// `k_robot_arm_draw_duration` when s is the occupied arm slot or the large carrier's slot, the
     /// suit's duration otherwise (game/loadout.hpp).
     std::array<NanosecondI64, k_inventory_slot_count> cooldown_remaining{};
-    /// PLAN-impaler: rounds left in each slot's magazine -- 0 for a slot whose weapon isn't a
+    /// Rounds left in each slot's magazine -- 0 for a slot whose weapon isn't a
     /// magazine weapon (`magazineRounds(weapons[i]) == 0`), stamped to `magazineRounds(weapons[i])`
     /// at spawn and on a loadout change. See `physics/physics_world.hpp`'s `stepMagazine` for the
     /// per-tick rule.
     std::array<std::uint8_t, k_inventory_slot_count> magazine_rounds{};
-    /// PLAN-impaler: time left until each slot's magazine is fully reloaded, 0 = not currently
+    /// Time left until each slot's magazine is fully reloaded, 0 = not currently
     /// reloading (and meaningless while `magazineRounds(weapons[i]) == 0`, which stays 0
     /// forever).
     std::array<NanosecondI64, k_inventory_slot_count> magazine_reload_remaining{};
@@ -268,7 +267,7 @@ struct AgentArm {
     NanosecondI64 refill_remaining_ns = 0 * ns;
 };
 
-/// \brief The grappling hook's cord (PLAN-grapple-physics, PLAN-grapple-rope).
+/// \brief The grappling hook's cord.
 struct AgentGrapple {
     /// What the cord is attached to: `k_none` (no cord; `remaining_ns` alone may still draw the
     /// 1 s miss line), `k_world` (a structure or deployable: the fixed point `anchor`, immovable),

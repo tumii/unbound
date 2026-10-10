@@ -8,7 +8,7 @@
 
 namespace unbound {
 
-// Loose seeds, hand-tuned by playtest (see docs/plans/PLAN-jetpack-blast.md, "Numbers").
+// Loose seeds, hand-tuned by playtest.
 
 // How far (mm) the ground-effect gain reaches from the exhaust's clearance distance -- the
 // developer's draft: "configurable height (we start with 3m)". Beyond this, gain is exactly 1.

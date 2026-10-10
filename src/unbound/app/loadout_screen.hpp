@@ -25,7 +25,7 @@ namespace unbound::app {
 /// \brief Persistent state for the modal loadout screen across frames: open/closed, a working
 ///   copy of the nine loadouts (edited in place by `drawLoadoutScreen` -- Save commits it into a
 ///   `GameConfig` and its file, Revert discards it back to what `config` currently holds), which
-///   row (1..9) the left column currently shows combos for (PLAN-loadout-screen-v2's two-column
+///   row (1..9) the left column currently shows combos for (the two-column
 ///   layout), and which slot's weapon card the right column highlights, if any (set by the
 ///   last weapon-slot combo edit or closed-combo hover; every card is drawn regardless).
 struct LoadoutScreen {
@@ -65,7 +65,7 @@ void openLoadoutScreen(LoadoutScreen* screen, GameConfig const& config);
 [[nodiscard]] std::vector<weapon::WeaponType> weaponOptionsForSlot(Loadout const& row,
                                                                    InventorySlot slot);
 
-/// \brief The melee slot's own combo options (PLAN-night8-shock-lance): every `weapon::k_weapons`
+/// \brief The melee slot's own combo options: every `weapon::k_weapons`
 ///   row that `weaponFitsLoadout(row, InventorySlot::k_melee, ...)` accepts, EXCLUDING `k_none`
 ///   (that rule's own "k_none always fits" clause would otherwise list it too, but the melee slot
 ///   may never sit empty) -- in table order, today `k_melee` then `k_shock_lance`.
@@ -135,10 +135,10 @@ struct UtilityChassisOption {
 void applyUtilityChassis(Loadout& loadout, UtilityChassisOption option,
                          weapon::PayloadType payload);
 
-/// \brief Renders the modal window as two columns (PLAN-loadout-screen-v2). Left: a selectable
+/// \brief Renders the modal window as two columns. Left: a selectable
 ///   list of the nine rows (key, name, a red "INVALID" tag when `!loadoutRowValid`), then, for
 ///   `screen->selected_row` only: an editable name field, a suit radio (Light/Medium/Heavy), a
-///   melee combo (PLAN-night8-shock-lance, `meleeOptionsForLoadout`: blade/shock lance, no `none`
+///   melee combo (`meleeOptionsForLoadout`: blade/shock lance, no `none`
 ///   entry), one weapon combo per numbered position the row's own suit has
 ///   (`suit::weaponPositionCount`) -- a position the suit lacks is not drawn at all -- options
 ///   filtered live by `weaponFitsLoadout`, an arm line "Arm:" with the category combo

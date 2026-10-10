@@ -1,4 +1,4 @@
-// PLAN-reload-and-flag-reach: reloadMotion (weapon_progress.hpp), the shotgun break
+// reloadMotion (weapon_progress.hpp), the shotgun break
 // (shotgunBreakRad, weaponPartPoses' break_rad), the pistol magazine (pistolMagazinePose) and the
 // left hand's k_reload hold in humanArmPoses. Timers are read symbolically from the weapon tables,
 // never as millisecond figures.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# PLAN-body-motion, criterion 11 (skiing and flying): each suit holds its largest hand-held gun
-# (the light's small grenade launcher, the medium's and heavy's medium chaingun) at a level look,
-# at 1280x720 and 1920x1080. Output: <out>/<suit>_<weapon>_<size>_<shot>/.
+# Skiing and flying: each suit holds its largest hand-held gun (the light's small grenade launcher,
+# the medium's and heavy's medium chaingun) at a level look, at 1280x720 and 1920x1080. Output:
+# <out>/<suit>_<weapon>_<size>_<shot>/.
 # - ski (side view): the ski key held on the ground from 200 ms, sampled at 900 ms. Correct: the
 #   knees bent forward, both feet on the ground on the dish, the pelvis, chest and head lower, the
 #   gun level in the hands and outside the body.

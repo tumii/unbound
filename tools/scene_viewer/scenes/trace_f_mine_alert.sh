@@ -1,17 +1,16 @@
 #!/usr/bin/env bash
-# PLAN-mine-behaviour: a ground mine's timed arming, no-friend-or-foe alert and
-# retreat-after-alert detonation (scene_trace, not scene_viewer -- no GPU needed). Agent 0 (the
-# ego, heavy, team 1) throws its arm's ground_mine at tick 0 (`--grenade ground_mine:explosive`,
-# `throw_hold:600` -- past the arm's own spinup); the arm places it 2000mm ahead along the ego's
-# default facing (deployPlacement's own reach clamp, `k_deploy_reach_max_mm`), so the mine settles
-# at x=2000mm. The ego then backs far away (`move:b:2000@700`, ending at x=-8000mm) so it is never
-# again the mine's own nearest agent -- otherwise a stationary ego closer than the walker would be
-# what the mine tracks, and the walker's own retreat would never register as a distance RISE (the
-# mine's own `d` is the single nearest agent overall, not per-agent). Agent 1 (light, team 1 --
-# the SAME team as the ego/placer) starts at x=8000mm, closes to x=4443mm over the first ~700ms
-# (`move:b:400@0`, coasting to a stop well inside the 4800mm capture radius -- 80% of the
-# grenade's 6000mm blast radius -- but comfortably outside the ~600mm contact threshold), then
-# holds still until it retreats (`move:f:2000@4000`).
+# A ground mine's timed arming, no-friend-or-foe alert and retreat-after-alert detonation
+# (scene_trace, not scene_viewer -- no GPU needed). Agent 0 (the ego, heavy, team 1) throws its
+# arm's ground_mine at tick 0 (`--grenade ground_mine:explosive`, `throw_hold:600` -- past the arm's
+# own spinup); the arm places it 2000mm ahead along the ego's default facing (deployPlacement's own
+# reach clamp, `k_deploy_reach_max_mm`), so the mine settles at x=2000mm. The ego then backs far
+# away (`move:b:2000@700`, ending at x=-8000mm) so it is never again the mine's own nearest agent --
+# otherwise a stationary ego closer than the walker would be what the mine tracks, and the walker's
+# own retreat would never register as a distance RISE (the mine's own `d` is the single nearest
+# agent overall, not per-agent). Agent 1 (light, team 1 -- the SAME team as the ego/placer) starts
+# at x=8000mm, closes to x=4443mm over the first ~700ms (`move:b:400@0`, coasting to a stop well
+# inside the 4800mm capture radius -- 80% of the grenade's 6000mm blast radius -- but comfortably
+# outside the ~600mm contact threshold), then holds still until it retreats (`move:f:2000@4000`).
 #
 # Measured against the actual trace: the mine is placed at tick 66 (660ms) and its own
 # `mine_armed` column is 0 through tick 365, flipping to 1 at tick 366 (3660ms, exactly

@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# PLAN-visual-fidelity-weapons-arm, playtest step 6: with the main booster firing straight up,
-# flames go down from the outlets and the raised back stack sits clear above the thruster body --
-# no weapon box intersects a flame cone. Run `bazel build //tools/scene_viewer` first; this only
-# runs the already-built binary.
+# With the main booster firing straight up, flames go down from the outlets and the raised back
+# stack sits clear above the thruster body -- no weapon box intersects a flame cone. Run `bazel
+# build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

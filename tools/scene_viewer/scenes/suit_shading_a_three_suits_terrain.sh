@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# PLAN-suit-shading, criteria 1, 4, 5, 6, 7, 8 and 10 (standing): the three suits side by side --
-# light (agent 1, 2.5 m to the suits' left), medium (the ego, centre) and heavy (agent 2, 2.5 m to
-# the suits' right), all standing and facing +x -- on light terrain (the flat snow of
-# katabatic_ta at x = -388 m, y = 0) and on dark terrain (drop's dark blue ground at x = -150 m,
-# y = 0), shot from the front, the side and the back (the side shot offsets the suits along x
-# instead, 2.5 m ahead and behind, since the side camera looks along y) at 9 m, plus a front shot
-# at 50 m on the dark terrain (`far`, criterion 8), at 1280x720 and 1920x1080, once with
-# `--suit-model mesh` and once with `--suit-model body`.
+# Standing: the three suits side by side -- light (agent 1, 2.5 m to the suits' left), medium (the
+# ego, centre) and heavy (agent 2, 2.5 m to the suits' right), all standing and facing +x -- on
+# light terrain (the flat snow of katabatic_ta at x = -388 m, y = 0) and on dark terrain (drop's
+# dark blue ground at x = -150 m, y = 0), shot from the front, the side and the back (the side shot
+# offsets the suits along x instead, 2.5 m ahead and behind, since the side camera looks along y) at
+# 9 m, plus a front shot at 50 m on the dark terrain (`far`, criterion 8), at 1280x720 and
+# 1920x1080, once with `--suit-model mesh` and once with `--suit-model body`.
 # Output: <out>/<model>_<terrain>_<size>/<camera>/.
 # Correct (mesh): each suit has a lit side toward the light and a clearly darker shaded side, its
 # upward faces lighter than its downward ones; the pack, visor and plates carry a soft highlight

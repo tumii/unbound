@@ -1,4 +1,4 @@
-// rail_arm.hpp (PLAN-weapon-arm-rails, PLAN-utility-arm-layout): railSlideLimit and the two-segment
+// rail_arm.hpp: railSlideLimit and the two-segment
 // weapon arm railArmPose (reach interval, preferred slide, soft reach band, the suit's body-fixed
 // fire hint, segment lengths, determinism), from the header's Doxygen.
 
@@ -364,7 +364,7 @@ TEST(RailArmPoseTest, AWhollyReachableRailClampsThePreferredSlideToItsEnds) {
     EXPECT_GT(checked, 0);
 }
 
-// --- railReachInterval, railReachSlide (PLAN-utility-arm-layout) ---
+// --- railReachInterval, railReachSlide ---
 
 // The arm root of the pure reach tests: the origin.
 Vec3<Length> const k_origin{};

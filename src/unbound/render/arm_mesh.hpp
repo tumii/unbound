@@ -6,12 +6,12 @@
 #include "src/unbound/render/entity_vertex.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
-// The mesh-mode utility arm and the heavy's large arm (PLAN-utility-arm-mesh): armoured round
-// sleeves over a dark core with glowing lips at the sleeve ends, dark ball joints and hubs, and
-// chamfered armour blocks for the gripper fingers and rail claws. Every mesh lies inside the
-// primitive it replaces (segment capsule, joint or hub sphere, part box). Built in code at
-// start-up per suit; matched to the drawn arm by length, radius or half extents. Mesh convention
-// as render/suit_mesh.hpp: millimetres, counter-clockwise seen from outside.
+// The mesh-mode utility arm and the heavy's large arm: armoured round sleeves over a dark core with
+// glowing lips at the sleeve ends, dark ball joints and hubs, and chamfered armour blocks for the
+// gripper fingers and rail claws. Every mesh lies inside the primitive it replaces (segment
+// capsule, joint or hub sphere, part box). Built in code at start-up per suit; matched to the drawn
+// arm by length, radius or half extents. Mesh convention as render/suit_mesh.hpp: millimetres,
+// counter-clockwise seen from outside.
 namespace unbound::render3d {
 
 /// \brief Length (mm) along a segment of each glowing lip band (`buildArmSegmentMesh`).

@@ -134,7 +134,7 @@ TEST(ApplyTutorialGatesTest, WeaponSelectGateControlsEverySlotAndCycleAction) {
     }
 }
 
-// k_melee_attack follows gates.weapon_select (PLAN-tutorial-3d-parcours: melee becomes visible
+// k_melee_attack follows gates.weapon_select (melee becomes visible
 // from k_view_3d on, the same phase weapon_select opens); k_attach follows gates.attach on its
 // own (true from k_p_grind on).
 TEST(ApplyTutorialGatesTest, MeleeAttackFollowsWeaponSelectAndAttachFollowsItsOwnGate) {
@@ -161,7 +161,7 @@ TEST(ApplyTutorialGatesTest, MeleeAttackFollowsWeaponSelectAndAttachFollowsItsOw
     EXPECT_FALSE(at(attach_open, InputAction::k_melee_attack));
 }
 
-// throw_grenade (PLAN-tutorial-playtest-findings finding 4: true from k_grenades on) gates
+// throw_grenade (true from k_grenades on) gates
 // k_throw on its own, independent of every other gate.
 TEST(ApplyTutorialGatesTest, ThrowGrenadeGateControlsThrow) {
     ui::TutorialGates gates;

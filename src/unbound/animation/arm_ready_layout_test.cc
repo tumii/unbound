@@ -1,4 +1,4 @@
-// arm_layout.hpp, the ready model (PLAN-arm-weapon-ready Design §3): the pitch set, armLayoutReady
+// arm_layout.hpp, the ready model: the pitch set, armLayoutReady
 // against its documented formula and against the runtime's armReadyPose (A5), the ready violation
 // kinds on hand-made breaks, the evenness rule against its documented formula, the early-stop
 // count, ordering and determinism, and the rows' ready violations (A3) measured and logged, not

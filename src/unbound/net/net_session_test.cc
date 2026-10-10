@@ -290,7 +290,7 @@ TEST(NetSessionTest, JoinerHoldsProjectilesMidGame) {
         << "client " << client_ticks_with_proj << " vs server " << server_ticks_with_proj;
 }
 
-// PLAN-weapon-warmup smoke: a client holds fire on its chaingun for a second through the authored
+// Smoke test: a client holds fire on its chaingun for a second through the authored
 // wire (k_inputs + k_actions). Its rounds reach the server, and the spin it predicted for a tick
 // equals the server's spin at that tick.
 TEST(NetSessionTest, AClientsHeldChaingunSpinsUpIdenticallyOnTheServerAndItsRoundsArrive) {
@@ -353,7 +353,7 @@ TEST(NetSessionTest, AClientsHeldChaingunSpinsUpIdenticallyOnTheServerAndItsRoun
     EXPECT_GT(shooter->projectiles_spawned, 0u) << "the client's rounds never reached the server";
 }
 
-// PLAN-deployables smoke test: a deployable the host adds between ticks
+// Smoke test: a deployable the host adds between ticks
 // reaches the client on its next full snapshot; the client's OWN shot
 // (predicted locally, applied server-side through the ordinary input path)
 // destroys it on the host; and the client's list is empty again once a
@@ -419,7 +419,7 @@ TEST(NetSessionTest, HostDeployableSyncsAndTheClientsOwnShotDestroysItOnTheHost)
         << "the client's list never emptied out once the deployable was destroyed";
 }
 
-// PLAN-deployables smoke test: a protector turret (the arm's own placement path is exercised end
+// Smoke test: a protector turret (the arm's own placement path is exercised end
 // to end by physics_world_test.cc) syncs from the host to the client, and a disc the client fires
 // at it -- a large, non-`isSmall` projectile, the turret's own documented target class -- gets
 // tracked and shot down by the turret's chaingun rounds; the host-side explosion this produces is
@@ -711,7 +711,7 @@ TEST(NetSessionTest, ClientReappliesAnnouncedMatchStateAfterEverySnapshot) {
     EXPECT_TRUE(decoded.friendly_fire);
 }
 
-// PLAN-inventory-system's designated smoke test: a client's agent spawns as
+// Smoke test: a client's agent spawns as
 // heavy with the suit's own default loadout, switches to its mortar slot
 // (index 4, the large slot), fires once, and the host's (server's)
 // authoritative world ends up holding exactly that one k_mortar projectile,
@@ -777,7 +777,7 @@ TEST(NetSessionTest, HeavyDefaultLoadoutSwitchesToMortarSlotAndFiresExactlyOneMo
         << "the host's world must hold exactly the one mortar shell the single click fired";
 }
 
-// PLAN-melee-slot's designated smoke test: the joiner presses E (melee_pressed)
+// Smoke test: the joiner presses E (melee_pressed)
 // facing the host's ego 2m away; the host's authoritative world shows the
 // ego's armor reduced by exactly the swing's own damage, and the joiner's
 // server-side stats attribute that same amount -- the whole melee path (key
@@ -989,7 +989,7 @@ TEST(NetSessionTest, ReliableEventDeliveryUnderLoss) {
     }
 }
 
-// PLAN-flag smoke test: a fixture map with two flag stands (teams 1 and 2). The joining client's
+// Smoke test: a fixture map with two flag stands (teams 1 and 2). The joining client's
 // own agent (team 2, the default grenade arm) starts exactly on team 1's stand, so it grabs that
 // team's flag immediately; holding then releasing the throw key throws it (k_flying), it settles
 // (k_dropped), and once flag_return_s elapses it returns home (k_home) -- on the server AND on
@@ -1110,7 +1110,7 @@ TEST(NetSessionTest, JoinerGrabsThrowsAndTheFlagReturnsHomeOnBothSides) {
         << "the client's own decoded flag never returned home";
 }
 
-// PLAN-ctf-hud smoke test: the joining client's own agent starts exactly on the enemy (team 1)
+// Smoke test: the joining client's own agent starts exactly on the enemy (team 1)
 // stand, grabbing it on the host's very first tick -- the host's matchEvents() carries one
 // k_flag_taken and the stats wire round-trips a captures == 0 row for the carrier. Once the
 // carrier reaches its OWN team's stand (the ordinary server-authoritative reposition path,
@@ -1215,7 +1215,7 @@ TEST(NetSessionTest, ClientGrabsThenCapturesTheEnemyFlagWithMatchEventsAndStatsO
         << "the client's own decoded snapshot never showed team 1's flag home again";
 }
 
-// PLAN-event-feed-polish's own smoke test (Test contract: "net_session_test-style ctf -- grab
+// The smoke test (Test contract: "net_session_test-style ctf -- grab
 // then die"): a joiner grabs the enemy flag then dies, and its OWN k_match_event stream over
 // net/reliable_stream (the technique
 // ClientKillsABotInTdmAndSeesTheKillEventAndItsAuthoritativeScore below uses) carries
@@ -1285,7 +1285,7 @@ TEST(NetSessionTest, JoinerGrabsThenDiesAndItsWireOrderIsFlagTakenThenFlagDroppe
     EXPECT_EQ(flag_kinds_in_wire_order[1], MatchEventKind::k_flag_dropped);
 }
 
-// PLAN-scoreboard-event-log: a joiner's connect (identity + spawn) and later disconnect each
+// A joiner's connect (identity + spawn) and later disconnect each
 // reach every OTHER connected client as one k_match_event over its own reliable stream --
 // k_player_joined the tick both its id and its identity are known (game_host.hpp's Joiner doc),
 // k_player_left the tick the host's liveness watchdog releases it.
@@ -1395,7 +1395,7 @@ TEST(NetSessionTest, HostAnnouncesAJoinersConnectAndDisconnectToAnotherClient) {
         << "the observer never saw exactly one k_player_left for the departed joiner";
 }
 
-// PLAN-scoreboard-event-log smoke: a listen-server host and one real client, tdm; the client
+// Smoke test: a listen-server host and one real client, tdm; the client
 // kills a bot (a body seeded directly in the world, never a joiner) and receives the k_kill event
 // over its own reliable stream; its own decoded scoreboard row's score equals what
 // world/score_rules.hpp's own scoreFor reports for that row's stats -- the wire never lets the
@@ -1471,7 +1471,7 @@ TEST(NetSessionTest, ClientKillsABotInTdmAndSeesTheKillEventAndItsAuthoritativeS
                                          decoded[0].captures, decoded[0].returns, tdm_weights));
 }
 
-// -- PLAN-chat-commands: GameHost::changeMap ---------------------------------
+// -- GameHost::changeMap ---------------------------------
 
 // Drives one client's Hello -> Welcome -> SpawnRequest -> spawned Welcome over `client` and
 // returns the agent id it was given (k_unspawned_agent_id on timeout) -- the same handshake shape
@@ -1497,7 +1497,7 @@ std::uint64_t handshakeJoiner(GameHost& host, LoopbackLink& link, Channel& clien
     return id;
 }
 
-// PLAN-wrist-laser smoke: joiner A holds the laser (its controls' laser_held); the host's world
+// Smoke test: joiner A holds the laser (its controls' laser_held); the host's world
 // then has A's look.laser_on set, and so does the snapshot the other joiner B decodes.
 TEST(NetSessionTest, AJoinersHeldLaserReachesTheHostAndTheOtherJoinersSnapshot) {
     GameMap const map = makeFlatMap();
@@ -1544,7 +1544,7 @@ TEST(NetSessionTest, AJoinersHeldLaserReachesTheHostAndTheOtherJoinersSnapshot) 
     EXPECT_TRUE(b_sees) << "the other joiner's snapshot never had the laser on";
 }
 
-// PLAN-prenet-identity-and-blast smoke: A (uid U, name "Alice") joins, earns a stat, goes
+// Smoke test: A (uid U, name "Alice") joins, earns a stat, goes
 // silent; B joins with the SAME uid U more than k_stale_takeover_ticks (but well under the 5s
 // timeout) later and spawns -- A's stale slot is released at once and its row folds into B's,
 // under B's own name. A third client's decoded k_stats shows the same. Then D (uid V) leaves by
@@ -1855,7 +1855,7 @@ TEST(NetSessionTest, StaleUidTakeoverAnnouncesAPlayerLeftLikeAnOrdinaryTimeout) 
         << "a stale-uid takeover must announce k_player_left, like an ordinary timeout";
 }
 
-// -- PLAN-scoreboard-reconnect-presence: the restart matrix ------------------------------------
+// -- The restart matrix ------------------------------------
 
 // When the restarted client's traffic first reaches the host, measured in ticks since the old
 // client's last datagram.
@@ -2122,7 +2122,7 @@ INSTANTIATE_TEST_SUITE_P(
         }),
     restartCellName);
 
-// -- PLAN-scoreboard-reconnect-presence: a body taken while the player stays connected ----------
+// -- A body taken while the player stays connected ----------
 
 // One host tick with every channel in `keep_alive` sending an empty input batch first, so none
 // of them times out while a test waits on the host.
@@ -2373,7 +2373,7 @@ TEST(NetSessionTest, ChangeMapReWelcomesBothJoinersBodilessAndTheNextSnapshotIsF
     EXPECT_TRUE(respawned) << "a spawn request after a map change must still work";
 }
 
-// PLAN-chat-commands smoke: a joiner's own "/map <name>" chat command reaches the host, its
+// Smoke test: a joiner's own "/map <name>" chat command reaches the host, its
 // private CommandReply lands on that joiner alone (never the public ring, never the local ego),
 // and once the session thread's own role (resolve + load the map, then GameHost::changeMap) is
 // played back, both ends of the wire agree on the new map.

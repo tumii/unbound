@@ -115,8 +115,8 @@ TEST(MapDataTest, RoundTripPreservesKinds) {
     EXPECT_EQ(back.kinds, layer.kinds);
 }
 
-// LayerStyle's defaults ARE the contract ("an unstyled layer renders exactly as before this field
-// existed") -- unlike every other value in this plan, these numbers are the test's business.
+// LayerStyle's defaults ARE the contract (an unstyled layer renders exactly as the shader's built-in
+// constants do) -- unlike most values, these numbers are the test's business.
 TEST(LayerStyleTest, DefaultsMatchTheDocumentedUnstyledLook) {
     LayerStyle const style;
     LayerStyle const expected{
@@ -188,7 +188,7 @@ TEST(MapDataTest, RoundTripPreservesPerLayerStyle) {
     EXPECT_TRUE(loaded.layers[1].style == LayerStyle{});
 }
 
-// PLAN-map-editor-v2: GameMap::zones (MapZone) and a linked SpawnZone::zone_index round-trip
+// GameMap::zones (MapZone) and a linked SpawnZone::zone_index round-trip
 // through the binary format, and a corrupt zone kind byte is rejected on read.
 
 TEST(MapDataTest, RoundTripPreservesZonesAndLinkedSpawnZoneIndex) {
@@ -373,7 +373,7 @@ TEST(SpawnSurfaceHeightTest, BoxTopWinsOverTerrainAndFootprintIsYawed) {
     box.half_x_mm = 4000.0;
     box.half_y_mm = 1000.0;
     box.half_z_mm = 1000.0;
-    box.yaw_rad = 1.57079632679489662;  // 90 deg: long side now spans y
+    box.yaw_rad = 1.57079632679489662;  // 90 deg: long side spans y
     map.structures.push_back(box);
 
     EXPECT_DOUBLE_EQ(spawnSurfaceHeight(map, 0.0 * mm, 3000.0 * mm).numerical_value_in(mm),
@@ -519,7 +519,7 @@ TEST(SampleGroundTerrainSquare, SaddlePointOnEachSideOfTheDiagonalMatchesTriangl
     }
 }
 
-// PLAN-tutorial-course-zones: a course zone kind and optional z spans on zones and spawn zones
+// A course zone kind and optional z spans on zones and spawn zones
 // survive the binary format, presence included.
 TEST(MapDataTest, RoundTripPreservesCourseKindAndZSpanPresence) {
     GameMap map = makeMap();
@@ -561,7 +561,7 @@ TEST(MapDataTest, RoundTripPreservesCourseKindAndZSpanPresence) {
     EXPECT_FALSE(loaded.spawn_zones[1].z_span.has_value());
 }
 
-// --- spawnSurfaceHeight band rule (PLAN-tutorial-course-zones) ---------------------------------
+// --- spawnSurfaceHeight band rule ---------------------------------
 // A floor box under a roof box, both covering the origin; terrain (~0..5 m) is far below both.
 
 constexpr double k_floor_top_mm = 51'000.0;

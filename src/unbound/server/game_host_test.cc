@@ -487,7 +487,7 @@ TEST(GameHostTest, BroadcastsStats) {
     EXPECT_TRUE(stats_seen) << "host never broadcast a k_stats datagram";
 }
 
-// PLAN-prenet-identity-and-blast: every scores() row carries the server's own name/presence --
+// Every scores() row carries the server's own name/presence --
 // the host ego with an identity, a bot (default suit name), and a joiner whose identity arrived,
 // then departed (timed out) and is still listed, grey (present == false), under its real name.
 TEST(GameHostTest, StatsCarryServerOwnedNamesAndPresenceForHostBotAndDepartedJoiner) {
@@ -544,7 +544,7 @@ TEST(GameHostTest, StatsCarryServerOwnedNamesAndPresenceForHostBotAndDepartedJoi
     EXPECT_TRUE(found_departed_joiner);
 }
 
-// PLAN-prenet-identity-and-blast: scores()'s own doc promises the name is truncated to
+// scores()'s own doc promises the name is truncated to
 // k_max_player_name_bytes, byte-wise -- exercised through a local identity, since a
 // k_player_info-sourced name is already sanitised to the limit before it ever reaches
 // GameServer::setAgentName.
@@ -597,7 +597,7 @@ TEST(GameHostTest, ScoresHasNoRowForAPreComposedAgentBeforeTheFirstTick) {
     EXPECT_TRUE(found_after) << "the row must appear once the first tick() has run";
 }
 
-// PLAN-scoreboard-reconnect-presence: the listen host's own ego keeps a present row through
+// The listen host's own ego keeps a present row through
 // spectating and a team change (scores()'s own doc).
 TEST(GameHostTest, EgoRowStaysPresentThroughSpectatingAndATeamChange) {
     GameMap const map = makeFlatMap();
@@ -748,7 +748,7 @@ TEST(GameHostTest, AnnouncesTheMapNameToJoiners) {
     EXPECT_EQ(*announced, "maps/testbed.fpsmap");
 }
 
-// PLAN-server-view-policy: the slice-view flag rides every k_session_info the host sends --
+// The slice-view flag rides every k_session_info the host sends --
 // at join, on the re-broadcast cadence and with a map change.
 namespace {
 
@@ -878,7 +878,7 @@ TEST(GameHostTest, MapChangeSessionInfoCarriesSliceViewForbidden) {
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-spawn-funnel: k_spawn_request IS the reservation announcement (no
+// k_spawn_request IS the reservation announcement (no
 // separate marker message any more) -- reserve_only re-picks without ever
 // touching the body, and only a SAME-SIDE reservation within the configured
 // distance relocates a later pick.
@@ -1016,7 +1016,7 @@ TEST(GameHostTest, SpawnPromotedStampsTheHoldTheFactoryGives) {
         << "spawnPromoted must rebuild the body through the same spawn factory, hold included";
 }
 
-// PLAN-spawn-funnel's designated smoke test: a joiner picks a team, a loadout, and sends a
+// Smoke test: a joiner picks a team, a loadout, and sends a
 // SpawnRequest with a facing direction; the resulting body carries the announced hold (stamped
 // here directly by the test's own spawn factory, mirroring what spawnHoldFromDelay/makeSpawnState
 // do in the real app) and is immune to the host's own gunfire until the hold reaches zero, at
@@ -1205,7 +1205,7 @@ TEST(GameHostTest, ConfirmsAJoinerHitToThePeer) {
     EXPECT_TRUE(hit_confirm_seen) << "the host never confirmed the joiner's hit to the peer";
 }
 
-// PLAN-add-midair: the joiner's k_hit_confirm carries the midair the host decided. The ego is the
+// The joiner's k_hit_confirm carries the midair the host decided. The ego is the
 // target (airborne or standing) and a round owned by the joiner (id 1, spawned far away by poll
 // alone) is already in flight toward it; every k_hit_confirm the peer receives is collected.
 std::vector<HitConfirmData> joinerConfirms(PlayerState target, ProjectileState round) {
@@ -1935,7 +1935,7 @@ TEST(GameHostTest, TeamModeSuppressesFriendlyFireScoresPerTeamAndBroadcastsIt) {
     EXPECT_EQ(state.team_scores[2], 0);
 }
 
-// PLAN-ctf-overtime smoke: a tied CTF clock running out is announced on k_match_state as sudden
+// Smoke test: a tied CTF clock running out is announced on k_match_state as sudden
 // death (what a joining client reads), alongside one k_overtime event; /restart clears it.
 TEST(GameHostTest, MatchStateAnnouncesSuddenDeathAfterATiedCtfClock) {
     GameMap const map = makeFlatMap();
@@ -3058,7 +3058,7 @@ TEST(GameHostTest, AJoinersSuicideKillsOnlyItsOwnBodyAndCountsADeath) {
     EXPECT_TRUE(has_body(my_id));
 }
 
-// PLAN-arm-weapon's designated smoke test: a joiner holds throw_held (F) for
+// Smoke test: a joiner holds throw_held (F) for
 // 1s and releases -- the host's next k_game_events batch must carry a k_grenade
 // FireEvent owned by the joiner, and a grenade owned by the joiner must
 // appear in the host's authoritative world.
@@ -3155,7 +3155,7 @@ TEST(GameHostTest, HostSuicideKillsItsEgoThroughTheSameServerPath) {
     }
 }
 
-// PLAN-out-of-bounds-grid smoke test: a map-authored play_bounds confines a real joiner's
+// Smoke test: a map-authored play_bounds confines a real joiner's
 // authoritative position through the whole host/tick/stepWorld path (not just the direct step()
 // call physics_world_test.cc exercises), holding it inside the rectangle while the map's own
 // (much larger) extent stays far out of reach.
@@ -3234,7 +3234,7 @@ TEST(GameHostTest, PlayBoundsNeverStopsAnInFlightProjectile) {
         << "the seeded round never crossed the play_bounds wall -- this test proves nothing";
 }
 
-// -- PLAN-slice-wars: the designated smoke test -----------------------------
+// -- The designated smoke test -----------------------------
 // A minimal 3-slice slice-wars-legal map, built on flatFloor() (9x9 cells, 2000mm apart, so x/y
 // each span [-8000, 8000] mm): zones[0]/[1]/[2] are 2500mm-radius circles centered at
 // y = -6000/0/6000 mm (x = 0) -- team 1's end, the front, team 2's end -- team 1's flag stand sits
@@ -3454,7 +3454,7 @@ TEST(GameHostTest, GameEventBatchesAfterAMapChangeCarryAHigherGeneration) {
     EXPECT_GT(*std::min_element(after.begin(), after.end()), old_max);
 }
 
-// --- PLAN-kill-cam: held-until-release re-spawns and k_spawn_release
+// --- held-until-release re-spawns and k_spawn_release
 // ------------------------------
 
 constexpr std::int64_t k_factory_hold_ns = 30'000'000;  // three ticks

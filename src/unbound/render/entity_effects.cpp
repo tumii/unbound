@@ -743,11 +743,10 @@ void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
     SDL_FColor color = k_grapple_line_color;
     color.a = static_cast<float>(color.a * rope.alpha);
 
-    // Same per-segment treatment the old single hand->anchor line used (art critic finding,
-    // PLAN-grapple-physics review round 1), now applied to each leg of the polyline in turn: a
-    // first-person view's eye sits right next to the rope's own near end, so drawing a segment
-    // from there shows the cylinder end-on -- an opaque wedge filling much of the frame regardless
-    // of radius.
+    // Same per-segment treatment the old single hand->anchor line used, now applied to each leg of
+    // the polyline in turn: a first-person view's eye sits right next to the rope's own near end,
+    // so drawing a segment from there shows the cylinder end-on -- an opaque wedge filling much of
+    // the frame regardless of radius.
     for (std::size_t i = 0; i + 1 < rope.points_mm.size(); ++i) {
         unbound::render3d::Vec3 near_point = toRenderVec3(rope.points_mm[i]);
         unbound::render3d::Vec3 const far_point = toRenderVec3(rope.points_mm[i + 1]);

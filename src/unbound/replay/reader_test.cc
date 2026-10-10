@@ -324,7 +324,7 @@ TEST(ReplayReaderTest, AFileWithoutViewerRecordsHasNoViewer) {
     EXPECT_EQ(reader.viewerAt(at(timeOf(11))), std::nullopt);
 }
 
-// --- append (PLAN-live-spooling) ----------------------------------------------------------------
+// --- Append ----------------------------------------------------------------
 
 // threeSegments with an orphan delta first, then messages and viewers interleaved: every index
 // the reader keeps has entries on both sides of any split point.

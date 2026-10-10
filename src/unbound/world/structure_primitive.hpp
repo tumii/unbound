@@ -30,7 +30,7 @@ enum class ArcEdge : std::uint8_t {
 
 /// \brief A single map structure the heightfield cannot express (vertical
 /// faces, overhangs, multi-valued height).
-/// \detail Plain data only -- the mesh builders and the (later) contact query
+/// \detail Plain data only -- the mesh builders and the contact query
 /// name this without pulling in any algorithm. All lengths are doubles in
 /// millimetres, matching the heightfield's stored units; orientation is
 /// yaw-only (rotation about world +z, radians). Fields are shared across

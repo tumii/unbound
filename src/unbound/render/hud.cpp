@@ -67,9 +67,8 @@ ImU32 imColorForWeapon(weapon::WeaponType weapon_type) {
     return colorU32FromPalette(weaponHue(weapon_type), 1.0f);
 }
 
-/// \brief `weaponHue(weapon_type)` as an opaque ImU32 (PLAN-night8-shock-lance): the
-///   melee row's own bar/active-outline colour -- cyan for the shock lance, `imColorForWeapon`'s
-///   white for the blade, unchanged.
+/// \brief `weaponHue(weapon_type)` as an opaque ImU32: the melee row's own bar/active-outline
+///   colour -- cyan for the shock lance, `imColorForWeapon`'s white for the blade, unchanged.
 ImU32 imColorForMeleeBlade(weapon::WeaponType weapon_type) {
     return colorU32FromPalette(weaponHue(weapon_type), 1.0f);
 }
@@ -81,14 +80,13 @@ ImU32 imColorForMeleeBlade(weapon::WeaponType weapon_type) {
 // same reason: the wielder cannot commit a swing right now).
 constexpr ImU32 k_item_unavailable_color = IM_COL32(90, 90, 90, 255);
 
-// PLAN-night4-weapon-pips-pistol-magazine: the pip rectangle loop the arm row's own grenade/mine
-// pouch pip drawer used before this plan, generalized so an ordinary weapon row (a magazine
-// weapon, or the shotgun's fixed two-shell chamber, render/weapon_pips.hpp's weaponRowPipFills)
-// draws the same shape. `fills.size()` pips fill `[bar_origin, bar_end]` left to right (k_pip_gap
-// apart), each pip's own fraction from `fills`, colour from `color_for(pip index)`, outlined when
-// `draw_box`; `after_pip(pip index, pip_origin, pip_end)` runs once per pip after its fill/box
-// draw -- the arm row's own crossed-out (already-placed) mine overlay, a no-op for every other
-// caller.
+// The pip rectangle loop the arm row's own grenade/mine pouch pip drawer used before this plan,
+// generalized so an ordinary weapon row (a magazine weapon, or the shotgun's fixed two-shell
+// chamber, render/weapon_pips.hpp's weaponRowPipFills) draws the same shape. `fills.size()` pips
+// fill `[bar_origin, bar_end]` left to right (k_pip_gap apart), each pip's own fraction from
+// `fills`, colour from `color_for(pip index)`, outlined when `draw_box`; `after_pip(pip index,
+// pip_origin, pip_end)` runs once per pip after its fill/box draw -- the arm row's own crossed-out
+// (already-placed) mine overlay, a no-op for every other caller.
 template <typename ColorForPip, typename AfterPip>
 void drawPipRow(ImDrawList* draw_list, ImVec2 bar_origin, ImVec2 bar_end,
                 std::span<float const> fills, ColorForPip&& color_for, bool draw_box,
@@ -119,20 +117,19 @@ void drawPipRow(ImDrawList* draw_list, ImVec2 bar_origin, ImVec2 bar_end,
         [](std::uint8_t, ImVec2, ImVec2) {});
 }
 
-// PLAN-prenet-visual-fixes: the one translucent white progress bar drawn over a whole row's
-// [bar_origin, bar_end] -- the arm row's own charge/cooldown overlay had three copies of this
-// exact rectangle (railgun pouch cooldown, grapple cooldown, grenade/protector charge); an
-// ordinary weapon row's magazine-reload overlay (weaponRowReloadOverlay) now draws through this
-// same helper instead of a fourth copy.
+// The one translucent white progress bar drawn over a whole row's [bar_origin, bar_end] -- the arm
+// row's own charge/cooldown overlay had three copies of this exact rectangle (railgun pouch
+// cooldown, grapple cooldown, grenade/protector charge); an ordinary weapon row's magazine-reload
+// overlay (weaponRowReloadOverlay) now draws through this same helper instead of a fourth copy.
 void drawProgressOverlay(ImDrawList* draw_list, ImVec2 bar_origin, ImVec2 bar_end, float fraction) {
     draw_list->AddRectFilled(
         bar_origin, ImVec2(bar_origin.x + (bar_end.x - bar_origin.x) * fraction, bar_end.y),
         IM_COL32(255, 255, 255, 90));
 }
 
-/// \brief The grey "not ready" veil over a row's bar (PLAN-weapon-readiness): fills
-///   `[bar_origin.x + width * readiness, bar_end.x] x [bar_origin.y, bar_end.y]` in
-///   `render::k_not_ready_overlay_color`, so the grey clears from the left as `readiness` rises.
+/// \brief The grey "not ready" veil over a row's bar: fills `[bar_origin.x + width * readiness,
+///   bar_end.x] x [bar_origin.y, bar_end.y]` in `render::k_not_ready_overlay_color`, so the grey
+///   clears from the left as `readiness` rises.
 /// \pre `readiness` in [0, 1] (`weaponRowReadiness`, `armRowReadiness`).
 void drawNotReadyOverlay(ImDrawList* draw_list, ImVec2 bar_origin, ImVec2 bar_end,
                          float readiness) {
@@ -160,9 +157,9 @@ std::array<float, 5> grenadePipFills(PlayerState const& state) {
 
 // The default HUD's minimap (top-left, offset 16,16, 180px tall) plus chat (top-left, offset
 // 16,212, 240px tall) occupy the left edge down to y=452; this window defaults just below that
-// band (PLAN-hud-polish's UI-over-HUD rule) instead of ImGui's own top-left-ish first-use spot,
-// which used to sit on top of the minimap once it moved there. ImGuiCond_FirstUseEver only seeds
-// this on the very first appearance (no imgui.ini yet) -- a dragged window keeps its own spot.
+// band ('s UI-over-HUD rule) instead of ImGui's own top-left-ish first-use spot, which used to sit
+// on top of the minimap once it moved there. ImGuiCond_FirstUseEver only seeds this on the very
+// first appearance (no imgui.ini yet) -- a dragged window keeps its own spot.
 constexpr float k_player_debug_default_x = 16.0f;
 constexpr float k_player_debug_default_y = 468.0f;
 
@@ -294,13 +291,12 @@ void addTextAt(ImDrawList* draw_list, ImVec2 pos, ImU32 color, char const* text,
 // `color`'s own alpha -- needed wherever a HUD text glyph can sit directly over bright sky (or a
 // mid-tone structure face) through a translucent panel or none at all (the score element's
 // digits/clock/carrier name, the compass bar's tick labels, the announce/eventlog feed lines, a
-// status bar's inside value reading over its own fill -- PLAN-overcharge-visuals fix round 1
-// switched that one from a single fixed-alpha corner shadow, which measured too faint over the
-// overcharge pulse's light yellow fill). PLAN-event-feed-polish fix round 2: the feed lines used to
-// scale the halo down WITH their own age-faded alpha, which collapsed the outline exactly when a
-// fading line needed it most (its own new "threw the flag" line, alpha 0.4/0.2 over a mid-tone
-// structure face, measured under 1.2:1 contrast) -- `color`'s own alpha still fades, only the halo
-// no longer does.
+// status bar's inside value reading over its own fill -- switched that one from a single
+// fixed-alpha corner shadow, which measured too faint over the overcharge pulse's light yellow
+// fill). The feed lines used to scale the halo down WITH their own age-faded alpha, which collapsed
+// the outline exactly when a fading line needed it most (its own new "threw the flag" line, alpha
+// 0.4/0.2 over a mid-tone structure face, measured under 1.2:1 contrast) -- `color`'s own alpha
+// still fades, only the halo no longer does.
 void addTextWithHalo(ImDrawList* draw_list, ImVec2 pos, ImU32 color, char const* text,
                      float font_px) {
     ImU32 const halo = IM_COL32(0, 0, 0, 255);
@@ -565,22 +561,20 @@ void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
         drawShieldRegenPulse(draw_list, snap, hud_state.now, ImVec2(rect.x, rect.y),
                              ImVec2(rect.w, rect.h));
     }
-    // PLAN-overcharge-visuals: the energy bar (why the pool is stuck) and a standalone
-    // `bar stat=arm` element if the layout has one (the arm row inside `weapons` gets its own
-    // overlay in drawWeaponsElement below).
+    // The energy bar (why the pool is stuck) and a standalone `bar stat=arm` element if the layout
+    // has one (the arm row inside `weapons` gets its own overlay in drawWeaponsElement below).
     if (e.stat == render::HudBarStat::k_energy || e.stat == render::HudBarStat::k_arm) {
         drawOverchargePulse(draw_list, snap, hud_state.now, ImVec2(rect.x, rect.y),
                             ImVec2(rect.w, rect.h));
     }
-    // The numeric reading (e.g. "80/100") sits OUTSIDE the bar body (PLAN-hud-findings fix round
-    // 1: inside, it covered the energy bar's dash markers): a horizontal bar draws it
-    // right-aligned on the caption row, the same row as the left-aligned stat name, bottoms
-    // aligned just above the bar. A vertical bar without markers (every stat but energy, e.g.
-    // the speed bar) keeps its pre-fix-round-1 place INSIDE the bar body at the bottom-right
-    // corner (inset k_hud_row_value_inset_px), directly above its unit caption below the bar
-    // (fix round 2: above the name it was small and far from "km/h"); a vertical energy bar,
-    // whose markers the value would cover, draws it centred directly BELOW the bar instead
-    // (energy has no unit caption there). Empty for `k_arm`. Haloed (addTextWithHalo).
+    // The numeric reading (e.g. "80/100") sits OUTSIDE the bar body (inside, it covered the energy
+    // bar's dash markers): a horizontal bar draws it right-aligned on the caption row, the same row
+    // as the left-aligned stat name, bottoms aligned just above the bar. A vertical bar without
+    // markers (every stat but energy, e.g. the speed bar) keeps its pre-fix-round-1 place INSIDE
+    // the bar body at the bottom-right corner (inset k_hud_row_value_inset_px), directly above its
+    // unit caption below the bar (above the name it was small and far from "km/h"); a vertical
+    // energy bar, whose markers the value would cover, draws it centred directly BELOW the bar
+    // instead (energy has no unit caption there). Empty for `k_arm`. Haloed (addTextWithHalo).
     if (e.label) {
         std::string const value = render::hudBarValueText(e.stat, snap, hud_state.speed_unit);
         if (!value.empty()) {
@@ -671,8 +665,8 @@ std::size_t weaponsRowCount(HudState const& hud_state) {
         if (hud_state.hide_melee_slot && i == static_cast<std::size_t>(InventorySlot::k_melee)) {
             continue;
         }
-        // The arm slot (PLAN-arm-alternatives) never gets its own occupied-slot row here -- it
-        // draws as the fixed arm row below, whatever it holds (grenade/protector/weapon/grapple).
+        // The arm slot never gets its own occupied-slot row here -- it draws as the fixed arm row
+        // below, whatever it holds (grenade/protector/weapon/grapple).
         if (i == static_cast<std::size_t>(InventorySlot::k_arm)) continue;
         if (snap.loadout.weapons[i] != weapon::WeaponType::k_none) ++occupied_count;
     }
@@ -746,9 +740,9 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         ImVec2 const bar_origin(bar_x, row_top + name_size.y + render::k_hud_row_caption_gap_px);
         ImVec2 const bar_end(bar_x + bar_w, bar_origin.y + render::k_hud_row_bar_h_px);
         draw_list->AddRectFilled(bar_origin, bar_end, IM_COL32(40, 40, 40, 200));
-        // PLAN-night4-weapon-pips-pistol-magazine: a non-empty pip_fills (a magazine weapon, or
-        // the shotgun's fixed two-shell chamber, render/weapon_pips.hpp's weaponRowPipFills)
-        // replaces the single reload bar with one pip per round instead.
+        // A non-empty pip_fills (a magazine weapon, or the shotgun's fixed two-shell chamber,
+        // render/weapon_pips.hpp's weaponRowPipFills) replaces the single reload bar with one pip
+        // per round instead.
         if (pip_fills.empty()) {
             draw_list->AddRectFilled(
                 bar_origin, ImVec2(bar_origin.x + bar_w * fill_fraction, bar_end.y), bar_color);
@@ -756,15 +750,15 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         } else {
             drawPipRow(draw_list, bar_origin, bar_end, pip_fills, bar_color, e.box);
         }
-        // PLAN-prenet-visual-fixes: a magazine row mid-reload (weaponRowReloadOverlay) draws its
-        // translucent progress bar over the pips just drawn above, the same look draw_arm_row's own
-        // charge/cooldown overlay uses.
+        // A magazine row mid-reload (weaponRowReloadOverlay) draws its translucent progress bar
+        // over the pips just drawn above, the same look draw_arm_row's own charge/cooldown overlay
+        // uses.
         if (reload_overlay) {
             drawProgressOverlay(draw_list, bar_origin, bar_end, *reload_overlay);
         }
         if (not_ready) drawNotReadyOverlay(draw_list, bar_origin, bar_end, *not_ready);
-        // PLAN-overcharge-visuals: only the arm row passes `overcharge_overlay = true` (an
-        // ordinary weapon row is never gated by overcharge).
+        // Only the arm row passes `overcharge_overlay = true` (an ordinary weapon row is never
+        // gated by overcharge).
         if (overcharge_overlay) {
             drawOverchargePulse(draw_list, snap, hud_state.now, bar_origin,
                                 ImVec2(bar_w, bar_end.y - bar_origin.y));
@@ -776,17 +770,16 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         }
     };
 
-    // The arm row (PLAN-arm-alternatives renamed draw_grenade_row -> draw_arm_row): a grenade,
-    // protector or grapple item draws armCapacity(snap.suit_type, snap.arm_item) equal pips
-    // (k_pip_gap apart) instead of a single reload bar, each filled per grenadePipFills(snap).
-    // The grapple's post-cast reload (arm.cooldown_remaining / armFireCooldownNs(k_grapple)) and
-    // the railgun's cook draw a translucent white overlay spanning the whole row; a charge toward
-    // the spin-up and the arm slot's deploy draw the grey not-ready veil instead
-    // (render::armRowReadiness, PLAN-weapon-readiness), on every branch including the ordinary
-    // `draw_row` one. While the deploy runs, the arm slot's cooldown holds the switch gate, not a
-    // reload: the railgun's white cook overlay is not drawn and an arm-slot gun's bar is full, so
-    // the row shows the weapon's colour left of the grey edge and one grey right of it. `k_weapon`
-    // with the railgun equipped reuses the same pip row (its own pouch,
+    // The arm row (renamed draw_grenade_row -> draw_arm_row): a grenade, protector or grapple item
+    // draws armCapacity(snap.suit_type, snap.arm_item) equal pips (k_pip_gap apart) instead of a
+    // single reload bar, each filled per grenadePipFills(snap). The grapple's post-cast reload
+    // (arm.cooldown_remaining / armFireCooldownNs(k_grapple)) and the railgun's cook draw a
+    // translucent white overlay spanning the whole row; a charge toward the spin-up and the arm
+    // slot's deploy draw the grey not-ready veil instead (render::armRowReadiness), on every branch
+    // including the ordinary `draw_row` one. While the deploy runs, the arm slot's cooldown holds
+    // the switch gate, not a reload: the railgun's white cook overlay is not drawn and an arm-slot
+    // gun's bar is full, so the row shows the weapon's colour left of the grey edge and one grey
+    // right of it. `k_weapon` with the railgun equipped reuses the same pip row (its own pouch,
     // slot_cooldown_remaining[k_arm] as the reload), with the active-slot outline `draw_row` uses;
     // `k_weapon` with any OTHER weapon (a pistol, a chaingun S...) draws through `draw_row` itself,
     // an ordinary weapon row. The arm's key label draws in the same reserved key column `draw_row`
@@ -797,10 +790,10 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // for a non-mine loadout, since a live mine can only outlive a switch away from mines for the
     // rest of that life (see GameServer::resetAgent's own detonate-on-switch).
     // \detail A live (non-crossed-out, non-dead) pip fills in `render::armPipColor(snap.arm.item,
-    // snap.arm.weapon)` (PLAN-hud-findings): the payload colour for grenades, the railgun's and
-    // the grapple's own colours for those items, the default arm-throw colour for the protector.
-    // `k_weapon` is only reached here once a non-railgun weapon has already returned via the
-    // ordinary `draw_row` above, so it always means the railgun.
+    // snap.arm.weapon)`: the payload colour for grenades, the railgun's and the grapple's own
+    // colours for those items, the default arm-throw colour for the protector. `k_weapon` is only
+    // reached here once a non-railgun weapon has already returned via the ordinary `draw_row`
+    // above, so it always means the railgun.
     // \detail PLAN-overcharge-visuals: while `render::overchargeBlinkOn(isOvercharged(snap), now)`,
     // `drawOverchargePulse` overlays the whole row's bar (whichever branch below draws it -- pips
     // or, for a non-railgun `k_weapon` arm, the ordinary `draw_row`'s own bar via its
@@ -809,9 +802,9 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // overcharge duration, not just the blinking indicator's own ON windows -- steady, so "the arm
     // is dead" reads for the full second), every pip/bar that would otherwise draw in the item's
     // own colour draws in the same dim grey a crossed-out (already-placed) mine pip uses instead --
-    // the blinking cyan (PLAN-night2-color-redesign, was yellow) `drawOverchargePulse` overlay then
-    // reads as a clear, high-contrast accent against a deliberately desaturated row, rather than
-    // competing with an already-saturated item colour for the same hue.
+    // the blinking cyan (was yellow) `drawOverchargePulse` overlay then reads as a clear,
+    // high-contrast accent against a deliberately desaturated row, rather than competing with an
+    // already-saturated item colour for the same hue.
     auto const draw_arm_row = [&](std::size_t row_index) {
         std::size_t const arm_index = static_cast<std::size_t>(InventorySlot::k_arm);
         weapon::WeaponType const arm_weapon = snap.loadout.weapons[arm_index];
@@ -905,8 +898,8 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
             }
         }
         if (arm_readiness) drawNotReadyOverlay(draw_list, bar_origin, bar_end, *arm_readiness);
-        // PLAN-overcharge-visuals: covers the whole pip row (grenade/protector/grapple/railgun
-        // pouch), drawn last so it reads over the pips/cook overlay above.
+        // Covers the whole pip row (grenade/protector/grapple/railgun pouch), drawn last so it
+        // reads over the pips/cook overlay above.
         drawOverchargePulse(draw_list, snap, hud_state.now, bar_origin,
                             ImVec2(bar_w, bar_end.y - bar_origin.y));
     };
@@ -936,8 +929,8 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
             std::string const magazine_text = render::weaponRowMagazineText(snap, slot);
             if (!magazine_text.empty()) row_name += " " + magazine_text;
         }
-        // PLAN-night8-shock-lance: the melee row reads `imColorForMeleeBlade` (cyan for the shock
-        // lance, `imColorForWeapon`'s white for the blade, unchanged) instead of the plain
+        // The melee row reads `imColorForMeleeBlade` (cyan for the shock lance,
+        // `imColorForWeapon`'s white for the blade, unchanged) instead of the plain
         // `imColorForWeapon` every other row uses -- and, while that row's own weapon carries an
         // `energy_cost` the current `snap.vitals.energy` cannot cover (a swing would be ignored
         // outright, see step()'s own melee-commit gate), dims to the same
@@ -1032,8 +1025,7 @@ void drawCircleElement(render::HudRect const& rect, render::HudElement const& e)
 }
 
 /// \brief Draws the resolved group of `hud_state.crosshair` at `rect`'s anchor point, plus the
-///   overcharge ring and the hurt ring (`drawHurtRing`, PLAN-hud-ring-split) centred on that
-///   same point.
+///   overcharge ring and the hurt ring (`drawHurtRing`) centred on that same point.
 /// \detail A no-op with a null set. Resolves the weapon (`currentWeapon(hud_state.snapshot)` when
 ///   `has_player_state`, else `std::nullopt`) against `resolveCrosshairGroup`, then draws every
 ///   enabled element of the matching group, in file order, through the same text/line/circle
@@ -1410,7 +1402,7 @@ void drawMinimapElement(HudState const& hud_state, render::HudRect const& rect,
     }
 }
 
-// -- score / compass / announce (PLAN-ctf-hud) -------------------------------------------------
+// -- score / compass / announce -------------------------------------------------
 
 /// \brief The centre column's second row: render/score_clock.hpp's scorePhaseText over `match`.
 std::string scorePhaseText(MatchHudView const& match) {
@@ -1692,16 +1684,15 @@ void drawAnnounceElement(HudState const& hud_state, render::HudRect const& rect,
 ///   and clip extent, never the plate's own height: at most `ui::k_event_log_max_visible` (8)
 ///   lines ever draw, each `e.font_px + 6` px tall, so the plate would otherwise sit up to 184 px
 ///   taller than its own content -- a hard-edged dark box over open world geometry with nothing in
-///   it to justify it (PLAN-event-feed-polish fix round 2). The plate stays anchored at `rect`'s
-///   own top-right corner (unchanged) and grows down only as far as the drawn lines reach, capped
-///   at `rect.h`. Clipped to the full `rect` (PushClipRect) so a line longer than the box -- an
-///   oversized name, say -- never spills out over whatever sits to the box's own left rather than
-///   running off past it; a clipped line reads as its own right-hand (newest-content) end,
-///   effectively ellipsised at the left without literal ellipsis glyphs. Draws nothing at all --
-///   not even the backing plate/border -- while `hud_state.event_log` is empty (PLAN-weapon-
-///   presentation fix round 2: the plate used to draw regardless, a 520x240 translucent rectangle
-///   darkening whatever sits behind it -- the 3D scene and any other HUD element in that corner --
-///   with no text to justify it).
+///   it to justify it. The plate stays anchored at `rect`'s own top-right corner (unchanged) and
+///   grows down only as far as the drawn lines reach, capped at `rect.h`. Clipped to the full
+///   `rect` (PushClipRect) so a line longer than the box -- an oversized name, say -- never spills
+///   out over whatever sits to the box's own left rather than running off past it; a clipped line
+///   reads as its own right-hand (newest-content) end, effectively ellipsised at the left without
+///   literal ellipsis glyphs. Draws nothing at all -- not even the backing plate/border -- while
+///   `hud_state.event_log` is empty (- presentation the plate used to draw regardless, a 520x240
+///   translucent rectangle darkening whatever sits behind it -- the 3D scene and any other HUD
+///   element in that corner -- with no text to justify it).
 void drawEventLogElement(HudState const& hud_state, render::HudRect const& rect,
                          render::HudElement const& e) {
     if (hud_state.event_log.empty()) return;
@@ -2186,10 +2177,10 @@ void drawFollowAnnouncement(HudState const& hud_state, float viewport_w, float v
                     announcement.name.c_str(), font_px);
 }
 
-/// \brief Draws `hud_state.death_prompt` (PLAN-spawn-loop-and-death-camera): in its rect, centred
-///   horizontally, two key caps (`drawKeycaps`, lit) naming `respawn_key` and `map_key`, each
-///   followed by its label ("Respawn", "Spawn select"), and `timer_text` centred under them, all
-///   text white over a 1 px black halo. Nothing when unset or not `visible`.
+/// \brief Draws `hud_state.death_prompt`: in its rect, centred horizontally, two key caps
+///   (`drawKeycaps`, lit) naming `respawn_key` and `map_key`, each followed by its label
+///   ("Respawn", "Spawn select"), and `timer_text` centred under them, all text white over a 1 px
+///   black halo. Nothing when unset or not `visible`.
 void drawDeathPrompt(HudState const& hud_state) {
     if (!hud_state.death_prompt.has_value() || !hud_state.death_prompt->visible) return;
     DeathPromptView const& prompt = *hud_state.death_prompt;

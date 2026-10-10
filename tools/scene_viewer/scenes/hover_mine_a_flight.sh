@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# PLAN-night6-hover-mine-model: a thrown hover mine (chassis "mine", the hovering one -- not
-# "ground_mine") reads as the SAME spinning two-disc object at two different moments while still
-# in flight, before it ever settles. The ego (heavy, team 1) throws its arm's hover mine at tick 0
-# (`--grenade mine:explosive`, `throw_hold:600` -- past the arm's own spinup, releasing at 600ms).
-# Measured against scene_trace with this exact script (`--do "0:throw_hold:600@0"`,
-# `--suit heavy --ego-team 1 --grenade mine:explosive`): the grenade is first live around 660-670ms
-# and settles into the DeployableKind::k_mine deployable at 1600ms (a ~930ms flight, inside the
-# ~940ms PLAN-mine-behaviour measured for a level throw with the k_mine body's drag), landing
-# mid-air at roughly (2560, -1002, 1919)mm -- "also mid-air" (CSV).
+# A thrown hover mine (chassis "mine", the hovering one -- not "ground_mine") reads as the SAME
+# spinning two-disc object at two different moments while still in flight, before it ever settles.
+# The ego (heavy, team 1) throws its arm's hover mine at tick 0 (`--grenade mine:explosive`,
+# `throw_hold:600` -- past the arm's own spinup, releasing at 600ms). Measured against scene_trace
+# with this exact script (`--do "0:throw_hold:600@0"`, `--suit heavy --ego-team 1 --grenade
+# mine:explosive`): the grenade is first live around 660-670ms and settles into the
+# DeployableKind::k_mine deployable at 1600ms (a ~930ms flight, inside the ~940ms
+# PLAN-mine-behaviour measured for a level throw with the k_mine body's drag), landing mid-air at
+# roughly (2560, -1002, 1919)mm -- "also mid-air" (CSV).
 # --at 750,1300: both comfortably inside the flight window (660..1600ms), one early (close to the
 # thrower, near the top of its arc) and one late (near where it is about to settle) -- the same
 # two-disc figure (hoverMinePose's own horizontal tilt + vertical spin) should read at both, only

@@ -20,7 +20,7 @@ namespace unbound {
 ///   it or reaching into the .cpp.
 /// \detail Bumped to 21 (2026-09-07 developer playtest, PLAN-protector-arm-mines-findings finding
 ///   2) for `DeployableState::burst_remaining`, the protector's own rounds-owed-at-the-last-
-///   hittable-point counter. Bumped to 22 (PLAN-arm-alternatives) for the sixth (arm) inventory
+///   hittable-point counter. Bumped to 22 for the sixth (arm) inventory
 ///   slot and `PlayerState::grapple.anchor`/`grapple.remaining_ns`, landing after burst_remaining
 ///   in the same merged field order (see `putPlayer`/`getPlayer`, serialization.cpp). Bumped to 23
 ///   (PLAN-protector-arm-mines-findings finding 4) for the removal of
@@ -29,18 +29,18 @@ namespace unbound {
 ///   (PLAN-flag) for `WorldState::flags`/`flag_return_ns` (the latter landing right after
 ///   `next_deployable_id` in the header, the former as an unconditional post-deployables section
 ///   every snapshot carries regardless of `SnapshotSections`) and `PlayerState::stowed_arm_item`
-///   (landing after `spawn_hold_remaining_ns`). Bumped to 25 (PLAN-grapple-physics) for
+///   (landing after `spawn_hold_remaining_ns`). Bumped to 25 for
 ///   `PlayerState::grapple.target`/`grapple.target_id`/`grapple.rest_length_mm`, landing right
 ///   after `grapple.remaining_ns` (see `putPlayer`/`getPlayer`, serialization.cpp). Bumped to 26
 ///   (PLAN-grapple-rope) for `PlayerState::grapple.bend_count`/`grapple.bends`/`grapple.miss`/
 ///   `grapple.cast_origin`, landing right after `grapple.rest_length_mm`, in that order: `u8
 ///   grapple.bend_count`, both `grapple.bends` slots (each `i32 x, y, z`, always written, zeroed
 ///   past `grapple.bend_count`), `u8 grapple.miss`, `grapple.cast_origin` (`i32 x, y, z`). Bumped
-///   to 27 (PLAN-shuriken-launcher) for no new field -- `weapon::ProjectileType::k_disc` and
+///   To 27 for no new field -- `weapon::ProjectileType::k_disc` and
 ///   `weapon::WeaponType::k_shuriken_launcher_{s,m,l}` grow the wire range checks
 ///   (`toUnderlying(weapon::ProjectileType::k_count)` 6 -> 7,
 ///   `toUnderlying(weapon::WeaponType::k_count)` 18 -> 21), so an old build's decoder would reject
-///   a byte a new build legitimately writes. Bumped to 28 (PLAN-impaler) for
+///   A byte a new build legitimately writes. Bumped to 28 for
 ///   `PlayerState::slots.magazine_rounds`/`magazine_reload_remaining` (landing right after
 ///   `slot_cooldown_remaining` in `putPlayer`/`getPlayer`), `PlayerInputState::reload_pressed`
 ///   (landing right after `desired_slot` in `putInput`/`getInput`), and the further-grown wire
@@ -50,23 +50,23 @@ namespace unbound {
 ///   -> 3, read by the existing `weapon::PayloadType` range checks -- no new wire field there),
 ///   `PlayerState::vitals.overcharge_remaining_ns` (landing right after `stowed_arm_item` in
 ///   `putPlayer`/`getPlayer`) and `Explosion::payload` (landing right after `impulse_percent` in
-///   `putExplosion`/`getExplosion`). Bumped to 30 (PLAN-mine-behaviour) for
+///   `putExplosion`/`getExplosion`). Bumped to 30 for
 ///   `DeployableState::mine_arm_remaining_ns`/`mine_armed_at`/`mine_alert` (landing right after
 ///   `mine_nearest_mm` in `putDeployable`/`getDeployable`; `mine_alert` range-checked like
-///   `mine_armed`). Bumped to 31 (PLAN-loadout-free-slots): no wire field moved or grew, but the
+///   `mine_armed`). Bumped to 31: no wire field moved or grew, but the
 ///   MEANING of a `Loadout`/`PlayerState` weapon-slot byte changed (a suit's four numbered
 ///   positions carry no size of their own any more, only a per-suit capacity count) -- readers on
 ///   the old semantics must not silently accept the new bytes. Bumped to 32
 ///   (PLAN-event-feed-polish): `MatchEventKind` grew `k_flag_dropped` (12), read by
 ///   `net/messages.cpp`'s `decodeMatchEvent` range check -- no wire field moved or grew. Bumped to
-///   33 (PLAN-hurt-ring) for `PlayerState::vitals.last_damage_yaw` (`u16`, landing right after
-///   `last_damage` in `putPlayer`/`getPlayer`). Bumped to 34 (PLAN-night6-hover-mine-model) for
+///   33 for `PlayerState::vitals.last_damage_yaw` (`u16`, landing right after
+///   `last_damage` in `putPlayer`/`getPlayer`). Bumped to 34 for
 ///   `DeployableState::mine_hovers` (landing right after `mine_alert` in
 ///   `putDeployable`/`getDeployable`; range-checked 0/1 like `mine_alert`) -- a render-only hint,
-///   never read by `stepMine` or any other sim rule. Bumped to 35 (PLAN-night7-melee-pitch) for
+///   Never read by `stepMine` or any other sim rule. Bumped to 35 for
 ///   `PlayerState::melee.swing_pitch` (`i16`, landing right after `melee.swing_yaw` in
 ///   `putPlayer`/`getPlayer`; range-checked like `view_pitch` via the same `checkedViewPitch`).
-///   Bumped to 36 (PLAN-night8-shock-lance) for no new field -- `weapon::WeaponType::k_shock_lance`
+///   Bumped to 36 for no new field -- `weapon::WeaponType::k_shock_lance`
 ///   grows the wire range check (`toUnderlying(weapon::WeaponType::k_count)` 27 -> 28), so an old
 ///   build's decoder would reject a byte a new build legitimately writes. Bumped to 37
 ///   (PLAN-night9-shield-flash) for `PlayerState::vitals.last_shield_block` (landing right after
@@ -85,10 +85,10 @@ namespace unbound {
 ///   range-checked like every `weapon::WeaponType`) takes the place of the two grenade bytes right
 ///   after `arm_item`, and `stowed_arm_item` is gone. Bumped to 42 (PLAN-projectile-weapon-identity
 ///   step 4): a projectile no longer carries its kind, chassis and payload bytes -- its `weapon`
-///   byte is its whole identity. Bumped to 43 (PLAN-weapon-behavior-everywhere): a projectile
+///   Byte is its whole identity. Bumped to 43: a projectile
 ///   carries `attached_agent` (`u64`) and `attach_offset` (3 x `i64` mm) right after
 ///   `armed_remaining_ns`, and `ProjectileMotion` grows `k_attached` (the motion byte's range check
-///   moves from 3 to 4). Bumped to 44 (PLAN-flag-as-projectile): a flag carries `launches` (`u32`)
+///   Moves from 3 to 4). Bumped to 44: a flag carries `launches` (`u32`)
 ///   after `return_remaining_ns`, `weapon::WeaponType` grows `k_flag_throw` (the weapon byte's
 ///   range check moves up by one), and a `k_flag_throw` projectile whose id does not have bit 62
 ///   set and bit 63 clear (`flagProjectileId`) is rejected. Bumped to 45 (PLAN-client-actions
@@ -101,41 +101,41 @@ namespace unbound {
 ///   k_delta_snapshot headers (net/messages.hpp). Bumped to 47 (PLAN-client-actions Phase 3): the
 ///   game events ride k_game_events, whose header carries the host's map generation (`u32`)
 ///   before the event count, the Welcome carries the host's current map generation (`u32`) after
-///   the agent id, and k_events/k_event_ack are retired. Bumped to 48 (PLAN-projectile-map-edge): a
+///   The agent id, and k_events/k_event_ack are retired. Bumped to 48: a
 ///   projectile carries `left_map_at` (`u8` presence, then the tick when present) after
-///   `attach_offset`. Bumped to 49 (PLAN-weapon-muzzle-alignment): `PlayerControls::aim_target`
+///   `attach_offset`. Bumped to 49: `PlayerControls::aim_target`
 ///   (in the controls batch, the player input and the world input) and `AgentLook::aim_target`
 ///   (in each snapshot agent, after `view_pitch`) append the aim target: a presence byte (0 =
 ///   none, 1 = present; any other value is rejected with std::runtime_error by every decoder),
 ///   followed, when present, by the point in the `putPoint` layout; `PlayerIntents` no longer
-///   carries an aim point. Bumped to 50 (PLAN-ego-view-polish): each snapshot agent's body carries
+///   Carries an aim point. Bumped to 50: each snapshot agent's body carries
 ///   `ski_axis` (three `i16` axes scaled by k_attach_normal_scale, the `ski_normal` codec)
-///   right after `skiing`. Bumped to 51 (PLAN-arm-aim-aids): `ArmItem` grows `k_marker_turret`
+///   Right after `skiing`. Bumped to 51: `ArmItem` grows `k_marker_turret`
 ///   after `k_protector_turret`, `weapon::WeaponType` grows `k_marker` after `k_protector`,
 ///   `weapon::PayloadType` grows `k_deployable_marker` and `DeployableKind` grows
 ///   `k_marker_turret` (every range check moves up by one); every deployable carries
 ///   `marked_agent` (`u8` presence, 0 or 1, any other value rejected; then the `u64` agent id when
 ///   present) after `burst_remaining`; the decoded `aim_yaw_rate` bound is twice the turn-rate
 ///   limit of the deployable's own kind (`Marker` for a marker turret, `Protector` otherwise).
-///   Bumped to 52 (PLAN-ctf-overtime): `MatchEventKind` grew `k_overtime` (13), read by
+///   Bumped to 52: `MatchEventKind` grew `k_overtime` (13), read by
 ///   `net/messages.cpp`'s `decodeMatchEvent` range check, and `MatchStateData` appends the
-///   overtime kind byte after `mode_changes`. Bumped to 53 (PLAN-utility-arm-rig): a flag carries
+///   Overtime kind byte after `mode_changes`. Bumped to 53: a flag carries
 ///   `grabbed_at` (`u8` presence, 0 or 1, any other value rejected; then the tick as `i64` ns when
 ///   present) and `grabbed_from` (the `putPoint` layout, three `i64` mm) after `launches`.
-///   Bumped to 54 (PLAN-wrist-laser): `PlayerControls` carries `laser_held` (a bool after
+///   Bumped to 54: `PlayerControls` carries `laser_held` (a bool after
 ///   `attach_held`) and `AgentLook` carries `laser_on` (a bool after `aim_target`). Bumped to 55
 ///   (PLAN-kill-cam): `PlayerState::vitals.hold_until_release` (`u8`, 0 or 1, any other value
 ///   rejected) lands right after `overcharge_remaining_ns`. Bumped to 56 (playtest fixup
 ///   large-laser dumb fire): `AgentLook` carries `large_laser_off` (a bool after `laser_on`).
-///   Bumped to 57 (PLAN-marker-turret-fixes): every deployable carries `tracked_agent` (`u8`
+///   Bumped to 57: every deployable carries `tracked_agent` (`u8`
 ///   presence, 0 or 1, any other value rejected; then the `u64` agent id when present) after
-///   `marked_agent`. Bumped to 58 (PLAN-weapon-warmup): `PlayerControls` carries `fire_held` (a
+///   `marked_agent`. Bumped to 58: `PlayerControls` carries `fire_held` (a
 ///   bool after `laser_held`) and the intents encoding no longer does; `AgentSlots` carries
 ///   `spin_ns` (`i64` ns, like `cooldown_remaining`) then `spin_rising` (`u8`, 0 or 1, any other
 ///   value rejected) after `magazine_reload_remaining`; `AgentLook` carries `laser_warmup_ns`
-///   (`i64` ns, like `spin_ns`) after `large_laser_off`. Bumped to 59 (PLAN-unify-force-damage):
+///   (`i64` ns, like `spin_ns`) after `large_laser_off`. Bumped to 59:
 ///   the projectile, deployable and explosion records lose their `damage_percent` byte. Bumped
-///   to 60 (PLAN-ski-and-attach-remodel): `AgentBody` drops the shaft-wall attach latch (a bool
+///   To 60: `AgentBody` drops the shaft-wall attach latch (a bool
 ///   after `structure_supported`), carries `ski_normal` and `ski_lock_drain_millis` where the
 ///   attach normal and the edge-hold remainder were (same codecs), and carries `ski_heading`
 ///   (the `ski_normal` codec) then `ski_locked` (a bool) after `ski_axis`. Bumped to 61

@@ -365,7 +365,7 @@ TEST(ClassifyStructureSupportTest, OuterShellTopSupportsWalking) {
     EXPECT_NEAR(rest.height_mm, 3300.0, 1e-6);
 }
 
-// --- Frustum and sphere support (PLAN-drop-map) ---
+// --- Frustum and sphere support ---
 
 StructurePrimitive standingFrustum(double bottom, double top, double half_h) {
     StructurePrimitive f;

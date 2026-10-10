@@ -1,9 +1,9 @@
-// PLAN-mannequin-skeleton: the mid-detail mannequin meshes (mannequin_mesh.hpp) against their
-// Doxygen. mannequinTone per kind; buildMannequinPartMesh for one part of each shape: closed,
-// outward-wound, every vertex within one cell of the solid's surface with its normal outward, the
-// documented tone, deterministic, a left part the mirror of its right twin; buildMannequinMeshes
-// in part order. No vertex count and no cell size literal is pinned (the resolution is a tuning
-// value); the cell is read from the header's own rule.
+// The mid-detail mannequin meshes (mannequin_mesh.hpp) against their Doxygen. mannequinTone per
+// kind; buildMannequinPartMesh for one part of each shape: closed, outward-wound, every vertex
+// within one cell of the solid's surface with its normal outward, the documented tone,
+// deterministic, a left part the mirror of its right twin; buildMannequinMeshes in part order. No
+// vertex count and no cell size literal is pinned (the resolution is a tuning value); the cell is
+// read from the header's own rule.
 #include "src/unbound/render/mannequin_mesh.hpp"
 
 #include <gtest/gtest.h>

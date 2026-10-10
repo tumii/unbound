@@ -6,10 +6,10 @@
 #include "src/unbound/render/entity_vertex.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
-// The high-detail suit's base meshes (PLAN-anatomy-mesh): the anatomy undersuit of every part with
-// `hasAnatomy` (modelling/suit/anatomy.hpp), meshed by surface nets in the part's bone rest frame.
-// Pure; the 3D backend builds them once at start-up through `buildSuitMeshes` (suit_mesh.hpp).
-// Mesh convention as every suit mesh: local `(x, y, z) = (right, up, forward)`, millimetres.
+// The high-detail suit's base meshes: the anatomy undersuit of every part with `hasAnatomy`
+// (modelling/suit/anatomy.hpp), meshed by surface nets in the part's bone rest frame. Pure; the 3D
+// backend builds them once at start-up through `buildSuitMeshes` (suit_mesh.hpp). Mesh convention
+// as every suit mesh: local `(x, y, z) = (right, up, forward)`, millimetres.
 namespace unbound::render3d {
 
 /// \brief The triangle budget of one suit's anatomy undersuit: the base meshes of every part with
@@ -42,29 +42,29 @@ inline constexpr std::size_t k_undersuit_suit_triangle_max = 60000;
 ///   minus `suitSkeleton(suit).joint[k_head]`): surface nets of `helmetShellOutsideMm` over the
 ///   axis-aligned bounds of the core head ellipsoid and core jaw box, each grown by `inflation -
 ///   plate_thickness`, grown by two cells, cell `mannequinCellMm` of the grown head ellipsoid.
-///   Every vertex `k_primary` (the team-colour shell; its plates stand apart in `k_secondary`,
-///   D24). Closed, non-empty, deterministic; every vertex within one cell of the shell's surface
+///   Every vertex `k_primary` (the team-colour shell; its plates stand apart in `k_secondary`).
+///   Closed, non-empty, deterministic; every vertex within one cell of the shell's surface
 ///   (`|helmetShellOutsideMm| <= cell` at it).
 /// \pre `suit` valid.
 [[nodiscard]] EntityMeshData buildHelmetShellMesh(suit::SuitType suit);
 
 /// \brief The rounding share of a hand box mesh: `rounding = t_d * k_hand_rounding_numerator /
 ///   k_hand_rounding_denominator` (integer mm, `/` truncating), `t_d` the digits' half thickness
-///   (PLAN-anatomy-mesh P5, planner 4/5).
+///   (planner 4/5).
 inline constexpr int k_hand_rounding_numerator = 4;
 inline constexpr int k_hand_rounding_denominator = 5;
 
-/// \brief Hand box `part` of `suit` (PLAN-anatomy-mesh P5) as a rounded box centred on the origin
-///   in the box's own frame (x right, y up, z forward): half extents those `handPose` gives that
-///   part (palm `(a, c, b)` from `suitHand(suit).palm_half = (a, b, c)`; a digit segment `(w, t, l
-///   / 2)`, `w` and `t` its digit's half width and half thickness, `l` the segment's proximal or
-///   distal length, `l / 2` in integer mm truncated toward zero, so an odd `l` gives a box half a
-///   millimetre shorter than `handPose`'s `l / 2`), edges rounded by `rounding = t_d * 4 / 5`
-///   (`t_d` the index finger's half thickness, every digit's), the solid `bodyPartOutsideMm` of the
-///   `k_box` part of those half extents mapped to `(right, forward, up) = (x, z, y)`; surface nets
-///   of it with cell `mannequinCellMm` of that part. Every vertex `k_undersuit`. Closed, non-empty,
-///   deterministic, symmetric under negating any one axis (within one cell); every vertex within
-///   one cell of the solid's surface. Both hands draw the same seven meshes.
+/// \brief Hand box `part` of `suit` as a rounded box centred on the origin in the box's own frame
+///   (x right, y up, z forward): half extents those `handPose` gives that part (palm `(a, c, b)`
+///   from `suitHand(suit).palm_half = (a, b, c)`; a digit segment `(w, t, l / 2)`, `w` and `t` its
+///   digit's half width and half thickness, `l` the segment's proximal or distal length, `l / 2` in
+///   integer mm truncated toward zero, so an odd `l` gives a box half a millimetre shorter than
+///   `handPose`'s `l / 2`), edges rounded by `rounding = t_d * 4 / 5` (`t_d` the index finger's
+///   half thickness, every digit's), the solid `bodyPartOutsideMm` of the `k_box` part of those
+///   half extents mapped to `(right, forward, up) = (x, z, y)`; surface nets of it with cell
+///   `mannequinCellMm` of that part. Every vertex `k_undersuit`. Closed, non-empty, deterministic,
+///   symmetric under negating any one axis (within one cell); every vertex within one cell of the
+///   solid's surface. Both hands draw the same seven meshes.
 /// \pre `suit` valid; `part < HandPart::k_count`.
 [[nodiscard]] EntityMeshData buildHandPartMesh(suit::SuitType suit, HandPart part);
 

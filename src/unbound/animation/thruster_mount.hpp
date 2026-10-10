@@ -16,7 +16,7 @@
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_mount.hpp"
 
-// The mesh-mode thruster mounts (PLAN-compact-pods Design §Mounts): every orb's strut and Y-yoke
+// The mesh-mode thruster mounts: every orb's strut and Y-yoke
 // or pan and boss, the arm sockets and the chest-and-pack solid, as exact solids in the body frame
 // at rest (`(right, forward, up)`, mm, origin at the feet), for the table's layout or a candidate
 // layout of `tools/thruster_layout`. Mounts are drawn only in mesh mode and are no obstacles of the
@@ -78,8 +78,8 @@ struct ThrusterMount {
     std::span<BodyPart const> parts, std::span<ThrusterGeometry const> pods, std::size_t index,
     MilliMeterF64 length);
 
-/// \brief The mounts of candidate `c` on `suit`, one per pod in `derivedThrusters(c.layout)` order
-///   (PLAN-compact-pods Design §Mounts), with hosts from `buildBody(c.body)`, pan sizes
+/// \brief The mounts of candidate `c` on `suit`, one per pod in `derivedThrusters(c.layout)` order,
+/// with hosts from `buildBody(c.body)`, pan sizes
 ///   `c.mounts` and flame length `length` (the drawn flame, render's `k_thruster_flame_length_mm`,
 ///   which animation cannot name).
 /// \pre `c.layout` has the role set and radius of `suit`'s row; every twin `right > 0`;

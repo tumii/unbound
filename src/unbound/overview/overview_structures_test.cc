@@ -5,7 +5,7 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 
-// buildOverviewStructures's own contract (PLAN-minimap-again): visibility from above by
+// buildOverviewStructures's own contract: visibility from above by
 // comparing the footprint's top to the ground sample at the structure's centre, the documented
 // fill/rim rule, and map order.
 namespace unbound {

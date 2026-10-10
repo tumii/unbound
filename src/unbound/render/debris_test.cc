@@ -1,6 +1,6 @@
-// PLAN-death-debris: render/debris.hpp against its Doxygen. Relations only: no tuning constant is
-// asserted as a literal; every expectation is derived from the named constants or from the posing
-// functions the header says the pieces come from.
+// Render/debris.hpp against its Doxygen. Relations only: no tuning constant is asserted as a
+// literal; every expectation is derived from the named constants or from the posing functions the
+// header says the pieces come from.
 #include "src/unbound/render/debris.hpp"
 
 #include <gtest/gtest.h>
@@ -522,7 +522,7 @@ TEST_P(SpawnDebrisTest, TwoCallsWithEqualArgumentsGiveIdenticalPieces) {
     expectSamePieces(spawnDebris(suit, blasts, k_pose_ns), spawnDebris(suit, blasts, k_pose_ns));
 }
 
-// --- the mesh frame (PLAN-suit-mesh-pipeline) ---
+// --- the mesh frame ---
 
 // `p`'s debris centre in its own frame (right, forward, up components), mm.
 Vec3<double> centreInFrame(DebrisPiece const& p) {
@@ -863,8 +863,8 @@ void expectWallHitFallsOn(Vec3<double> const& velocity) {
     EXPECT_TRUE(pieces[0].resting);
 }
 
-// Fix round 2 (D26): a slow level sideways hit (vertical speed about zero) does not rest the
-// piece on the wall, although its speed after the hit is below the rest speed.
+// Fix round 2: a slow level sideways hit (vertical speed about zero) does not rest the piece on the
+// wall, although its speed after the hit is below the rest speed.
 TEST(StepDebrisTest, ASlowLevelHitIntoAWallDoesNotRestThePiece) {
     double const g_dt = k_gravity.numerical_value_in(mm / (s * s)) *
                         static_cast<double>(k_debris_max_step_ns) * 1e-9;
@@ -874,8 +874,8 @@ TEST(StepDebrisTest, ASlowLevelHitIntoAWallDoesNotRestThePiece) {
     expectWallHitFallsOn({0.0, across, 0.0});
 }
 
-// Fix round 2 (D26): a slow falling slanted hit (downward speed below the horizontal speed) does
-// not rest the piece on the wall.
+// Fix round 2: a slow falling slanted hit (downward speed below the horizontal speed) does not rest
+// the piece on the wall.
 TEST(StepDebrisTest, ASlowSlantedFallingHitIntoAWallDoesNotRestThePiece) {
     double const g_dt = k_gravity.numerical_value_in(mm / (s * s)) *
                         static_cast<double>(k_debris_max_step_ns) * 1e-9;
@@ -887,7 +887,7 @@ TEST(StepDebrisTest, ASlowSlantedFallingHitIntoAWallDoesNotRestThePiece) {
     expectWallHitFallsOn({0.0, across, -down});
 }
 
-// Fix round 2 (D26): a slow mostly-downward hit on the floor rests the piece at that hit.
+// Fix round 2: a slow mostly-downward hit on the floor rests the piece at that hit.
 TEST(StepDebrisTest, ASlowMostlyDownwardHitRests) {
     GameMap const map = flatFloor();
     double const g_dt = k_gravity.numerical_value_in(mm / (s * s)) *

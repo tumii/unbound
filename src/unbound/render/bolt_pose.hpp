@@ -3,9 +3,9 @@
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/projectile.hpp"
 
-// The drawn bolt's world pose (PLAN-impaler): pure, a function of the projectile's own state
-// alone, like physics/weapon_pose.hpp's poses and render/disc_pose.hpp's DiscPose -- both the sim
-// and the 3D renderer agree on the same body from the same input.
+// The drawn bolt's world pose: pure, a function of the projectile's own state alone, like
+// physics/weapon_pose.hpp's poses and render/disc_pose.hpp's DiscPose -- both the sim and the 3D
+// renderer agree on the same body from the same input.
 namespace unbound::render {
 
 /// \brief A drawn bolt: centre (the projectile's current position -- the caller substitutes its

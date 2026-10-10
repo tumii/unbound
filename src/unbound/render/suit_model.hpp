@@ -4,11 +4,10 @@
 #include <optional>
 #include <string_view>
 
-// How suits are drawn (PLAN-suit-body-model): the primitive body, the low-fidelity collision
-// capsule, or the generated meshes (PLAN-suit-mesh-pipeline). A data leaf with its two token
-// conversions; the `graphics` config spells the same tokens as its `suit_model` EnumField choices
-// (config and render may not depend on each other; an app-side test keeps the two spellings in
-// step).
+// How suits are drawn: the primitive body, the low-fidelity collision capsule, or the generated
+// meshes. A data leaf with its two token conversions; the `graphics` config spells the same tokens
+// as its `suit_model` EnumField choices (config and render may not depend on each other; an
+// app-side test keeps the two spellings in step).
 namespace unbound::render {
 
 /// \brief How suits are drawn: `k_body` (the primitive body, default), `k_capsule` (the

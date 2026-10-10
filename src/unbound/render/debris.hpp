@@ -18,11 +18,10 @@
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
-// Death debris (PLAN-death-debris): a suit that leaves the drawn set falls into its body parts,
-// which keep the body's velocity, are thrown by a nearby explosion, fall against the static map,
-// fade and are gone. Presentation only: no simulation, wire or replay code reads it. No SDL
-// runtime; the palettes come from `suitMeshPalette` and `mannequinPalette`, which speak
-// `SDL_FColor`.
+// Death debris: a suit that leaves the drawn set falls into its body parts, which keep the body's
+// velocity, are thrown by a nearby explosion, fall against the static map, fade and are gone.
+// Presentation only: no simulation, wire or replay code reads it. No SDL runtime; the palettes come
+// from `suitMeshPalette` and `mannequinPalette`, which speak `SDL_FColor`.
 namespace unbound::render {
 
 /// \brief How long a piece lives: it is removed when its age reaches this.
@@ -53,8 +52,8 @@ inline constexpr std::size_t k_debris_max_pieces = 448;
 
 /// \brief One loose body part: its shape in world space as drawn now, its motion, the sphere it
 ///   collides as, the pose time it was spawned at, whether it has come to rest, and
-///   the frame its generated mesh is drawn in (PLAN-suit-mesh-pipeline: the part's bone frame,
-///   carried rigidly with the part).
+///   the frame its generated mesh is drawn in (the part's bone frame, carried rigidly with the
+///   part).
 struct DebrisPiece {
     BodyPartPose part{};
     Vec3<double> velocity{};  ///< mm/s
@@ -96,25 +95,24 @@ struct DebrisSuit {
 ///   every field of `suit.motion` finite); every explosion of `explosions` has an explosive
 ///   source weapon (as `explosionRadius`).
 /// \detail `k_body_part_max` pieces: every part of `posedBodyPartPoses(suit.state, suit.aim,
-///   tickFromNanos(pose_ns), suit.motion)` in order (the hands are its `k_hand` parts;
-///   PLAN-mannequin-skeleton D5). For each: `born_ns = pose_ns`, `resting = false`,
-///   `contact_radius_mm` the part's radius (sphere; a capsule's `radius` at `a`) or its smallest
-///   half extent (box, ellipsoid); the frame is the part's `frame_*` (`frame_origin` in mm);
-///   `suit_type = suit.state.suit_type`; `part_index` the piece's index (the part's index in
-///   `suitBody`); `palette = suitMeshPalette(armor_color, body_color, effect_color)`;
-///   `body_palette = mannequinPalette(armor_color, body_color)`.
+///   tickFromNanos(pose_ns), suit.motion)` in order (the hands are its `k_hand` parts). For each:
+///   `born_ns = pose_ns`, `resting = false`, `contact_radius_mm` the part's radius (sphere; a
+///   capsule's `radius` at `a`) or its smallest half extent (box, ellipsoid); the frame is the
+///   part's `frame_*` (`frame_origin` in mm); `suit_type = suit.state.suit_type`; `part_index` the
+///   piece's index (the part's index in `suitBody`); `palette = suitMeshPalette(armor_color,
+///   body_color, effect_color)`; `body_palette = mannequinPalette(armor_color, body_color)`.
 ///   Velocity (mm/s) = the body's velocity + `k_debris_scatter_speed` along the unit vector from
 ///   the body's middle (`body.position + (0, 0, suit::describe(suit_type).height / 2)`) to the
 ///   piece's centre (world up when they coincide within 1 mm) + for every `e` of `explosions` with
 ///   `|pose_ns - toNanos(e.spawn_timestamp)| <= k_debris_blast_window_ns` and `d = |centre -
 ///   e.position| < R = explosionRadius(e)`: `k_debris_blast_speed * f` with `f =
 ///   explosionFalloff(e, centre)` (physics/explosion.hpp: 1 for `d <= R / 2`, then linear to 0 at
-///   `R`; the same for every payload) along the unit
-///   vector from `e.position` to the centre (world up when `d < 1 mm`); contributions of several
-///   explosions add. An explosion outside the window or at `d >= R` adds nothing. `spin_axis` is
-///   unit and `0 <= spin_rate <= k_debris_spin_max`; both depend only on `suit.state.agent_id` and
-///   the piece's index (a fixed integer hash, no random number generator), and differ between
-///   indices of one agent. Two calls with equal arguments give identical pieces. Pure.
+///   `R`; the same for every payload) along the unit vector from `e.position` to the centre (world
+///   up when `d < 1 mm`); contributions of several explosions add. An explosion outside the window
+///   or at `d >= R` adds nothing. `spin_axis` is unit and `0 <= spin_rate <= k_debris_spin_max`;
+///   both depend only on `suit.state.agent_id` and the piece's index (a fixed integer hash, no
+///   random number generator), and differ between indices of one agent. Two calls with equal
+///   arguments give identical pieces. Pure.
 [[nodiscard]] std::vector<DebrisPiece> spawnDebris(DebrisSuit const& suit,
                                                    std::span<Explosion const> explosions,
                                                    std::int64_t pose_ns);

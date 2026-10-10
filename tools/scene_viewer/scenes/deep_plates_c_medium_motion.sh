@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# PLAN-deep-plates, criteria 3, 6 and 10 (moving): the medium suit with the default suit model
-# (mesh) at 1280x720 and 1920x1080. Output: <out>/<shot>_<size>/<camera>/.
+# Moving: the medium suit with the default suit model (mesh) at 1280x720 and 1920x1080. Output:
+# <out>/<shot>_<size>/<camera>/.
 # - stride: walking forward from 200 ms, side camera, shots at 150 (standing) and 400, 550, 700,
 #   850 ms (mid-stride).
 # - look_up: the look raised to +89 degrees at 200 ms, side camera, shots at 150 and 600 ms.

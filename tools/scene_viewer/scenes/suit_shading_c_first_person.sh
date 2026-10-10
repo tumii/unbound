@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# PLAN-suit-shading, criteria 1, 5, 7 and 10 (first person): each suit in first person holding its
-# small gun (chaingun_s, switch:2) at 1280x720 and 1920x1080, once with `--suit-model mesh` and
-# once with `--suit-model body`. Output: <out>/<model>_<suit>_<size>_<pose>/. Poses:
+# First person: each suit in first person holding its small gun (chaingun_s, switch:2) at 1280x720
+# and 1920x1080, once with `--suit-model mesh` and once with `--suit-model body`. Output:
+# <out>/<model>_<suit>_<size>_<pose>/. Poses:
 # - level: a level look, shot at 400 ms.
 # - look_down: the look lowered to -60 degrees at 500 ms, shots at 450 and 900 ms: the forearms,
 #   hands and the ground under the feet in view.

@@ -669,7 +669,7 @@ TEST(TutorialCourseSimTest, WithoutTheFirstGroupWalkingRightStopsAtTheShieldedBl
 
 // (e) A light suit standing at rest on the ground directly under the beacon and jetting straight
 // up enters the p_height zone within 3 s (300 ticks) -- the ground-effect-boosted
-// straight-up peak (~18.6 m, PLAN-tutorial-3d-parcours's own Numbers table) comfortably reaches
+// straight-up peak comfortably reaches
 // the beacon's lower face (6 m up) with room to spare.
 TEST(TutorialCourseSimTest,
      JettingStraightUpFromRestUnderTheBeaconEntersItsCheckpointWithinThreeSeconds) {

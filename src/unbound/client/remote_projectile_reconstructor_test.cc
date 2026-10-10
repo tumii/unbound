@@ -339,7 +339,7 @@ TEST(RemoteProjectileReconstructor, ResetClearsAll) {
     EXPECT_EQ(reconstructor.projectiles().size(), 0u);
 }
 
-// --- PLAN-rail-beam-visibility: a finished beam-kind (k_rail_slug) round lingers in projectiles()
+// --- A finished beam-kind (k_rail_slug) round lingers in projectiles()
 // instead of vanishing the instant it despawns/expires, so a renderer that only samples the latest
 // reconstructed frame always sights a remote shot at least once. k_rail_slug's own lifetime is
 // 100ms (10 ticks at k_physics_tick_ns); every scenario below leaves comfortable margin either
@@ -582,7 +582,7 @@ TEST(RemoteProjectileReconstructor,
     }
 }
 
-// PLAN-weapon-behavior-everywhere: a k_attach for a tracked sticky round makes it ride the named
+// A k_attach for a tracked sticky round makes it ride the named
 // agent from the client's own agent list across later step calls.
 NetGameEvent makeAttachEvent(TickPoint tick, std::uint64_t projectile_id, std::uint64_t agent_id,
                              Vec3<ExactLength> offset) {
@@ -717,7 +717,7 @@ TEST(RemoteProjectileReconstructor, AttachEventForANonStickyRoundIsIgnored) {
     EXPECT_EQ(reconstructor.projectiles()[0].motion, ProjectileMotion::k_free);
 }
 
-// ---- bounces() (PLAN-sound-design-pass) ------------------------------------------
+// ---- bounces() ------------------------------------------
 
 NetGameEvent makeDroppedGrenade(TickPoint tick, std::uint64_t projectile_id) {
     NetGameEvent e;

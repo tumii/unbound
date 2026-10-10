@@ -14,8 +14,7 @@
 #include "unbound/game/loadout.hpp"
 
 // wheelMaskForName / resolveAction: the app-edge translation from GameConfig's
-// SDL-free binding NAMES to InputBindings::Action -- see
-// docs/plans/PLAN-housekeep-config-files.md's test contract.
+// SDL-free binding NAMES to InputBindings::Action .
 namespace unbound::app {
 namespace {
 
@@ -61,7 +60,7 @@ TEST(ResolveActionTest, AMouseButtonPlusAWheelUpNameSetsBothTheMouseMaskAndTheWh
     EXPECT_EQ(out.wheel_mask, k_wheel_up_bit);
 }
 
-// PLAN-add-fov: the two shipped FOV defaults (bind_fov_hold_in = "Mouse
+// The two shipped FOV defaults (bind_fov_hold_in = "Mouse
 // Middle", bind_fov_hold_out = "Left Alt") resolve to real SDL names.
 // resolveAction's own \brief promises only that each name "becomes ... a
 // scancode" -- not which of the two key slots it lands in (resolveAction
@@ -80,9 +79,9 @@ TEST(ResolveActionTest, TheShippedFovHoldDefaultsResolveToRealSdlNames) {
 
 // -- Smoke: config override -> resolved binding -> wheel notch -> mapper ----
 // The same path main.cpp takes: a personal config that still binds
-// bind_weapon_next to the wheel (PLAN-add-fov: next/prev default unbound so
-// the wheel steps FOV in first person instead, but a config MAY re-bind them
-// -- see PLAYTEST F3) resolves to a wheel-bound Action, a down notch turns
+// bind_weapon_next to the wheel (next/prev default unbound so
+// the wheel steps FOV in first person instead, but a config MAY re-bind them)
+// resolves to a wheel-bound Action, a down notch turns
 // into a one-frame action level, and KeyMapper advances select_slot to the
 // next occupied slot exactly as a real wheel-down would in play.
 TEST(WheelBindingSmokeTest, WeaponNextBoundToTheWheelOnADownNotchAdvancesToTheNextOccupiedSlot) {

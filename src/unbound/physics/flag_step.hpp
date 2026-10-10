@@ -13,7 +13,7 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/map_data.hpp"
 
-// The flag's own per-tick algorithm (PLAN-flag, PLAN-flag-as-projectile): holding, launching,
+// The flag's own per-tick algorithm: holding, launching,
 // planting, timed return, unearthing and the grab/return/capture touches. A free flag flies as a
 // projectile of `weapon::WeaponType::k_flag_throw` through the projectile kernel
 // (physics/projectile.hpp); this pass only launches it, mirrors it into `FlagState` and plants it
@@ -104,7 +104,7 @@ void advanceFlags(WorldState* next, GameMap const& map, NanosecondI64 dt,
 ///   flags with `flagHandleable(flag, agent.team_id)` (GRAB: another team's, RETURN: the own
 ///   team's). RETURN and CAPTURE leave `grabbed_at` and `grabbed_from` unchanged.
 /// \detail Arm release = `arm_item = armItemForWeapon(arm_weapon); arm.items_ready = 0;
-///   arm.refill_remaining_ns = 0` (CSV "on flag pickup, grenades are lost"). `events_out` may
+///   arm.refill_remaining_ns = 0` (grenades are lost on flag pickup). `events_out` may
 ///   be null. Pure over its inputs.
 void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out);
 
@@ -134,7 +134,7 @@ void launchFlag(WorldState* next, PlayerState& agent, LaunchBasis const& basis,
 ///   `launchFlagProjectile` at its `position` with velocity `sum * ((m - T) * k / m)` (the sum's
 ///   direction, magnitude `(m - T) * k`; each component rounded to mm/s), owner the first
 ///   contributing event's `owner`, keeping the return timer. The threshold is a cost the push
-///   pays and only the fraction `k` of the excess launches (PLAN-flag-unearth-cost). Only the
+///   pays and only the fraction `k` of the excess launches. Only the
 ///   magnitude threshold is deducted; the lift threshold gates the raw sum's z component and is
 ///   neither deducted nor scaled. Every other flag, and a planted flag whose sum misses either
 ///   condition (`m == T` included), is untouched. No event is emitted.

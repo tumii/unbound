@@ -8,9 +8,9 @@ bazel_dep(name = "bazel_skylib", version = "1.8.2")
 
 # Generates @local_config_cc, the platform-aware C++ toolchain repo whose
 # x64_windows-clang-cl toolchain .bazelrc's `build:windows --extra_toolchains`
-# registers for //:x64_windows_clang (root BUILD.bazel). Needed since Bazel's
-# C++ rules moved to platform-based toolchain resolution, under which
-# `--compiler=clang-cl` alone no longer selects a toolchain (8ac26bc).
+# registers for //:x64_windows_clang (root BUILD.bazel). Needed because Bazel's
+# C++ rules use platform-based toolchain resolution, under which
+# `--compiler=clang-cl` alone does not select a toolchain.
 cc_configure = use_extension(
     "@rules_cc//cc:extensions.bzl",
     "cc_configure_extension",
@@ -18,7 +18,7 @@ cc_configure = use_extension(
 
 use_repo(cc_configure, "local_config_cc")
 
-# py_test only, for maps/tools/ter_to_source_test.py (PLAN-classic-maps.md) --
+# py_test only, for maps/tools/ter_to_source_test.py --
 # uses the system python3 found on PATH, no hermetic interpreter fetched.
 bazel_dep(name = "rules_python", version = "2.3.2")
 
@@ -28,7 +28,7 @@ bazel_dep(name = "platforms", version = "1.0.0")
 
 bazel_dep(name = "googletest", version = "1.17.0.bcr.2", repo_name = "googletest")
 
-# The portable Windows zip's packaging rules (PLAN-win5-portable-zip): pkg_files/pkg_filegroup/
+# The portable Windows zip's packaging rules: pkg_files/pkg_filegroup/
 # pkg_zip build //dist:unbound_windows_zip from the same file lists on every OS.
 bazel_dep(name = "rules_pkg", version = "1.1.0")
 
@@ -96,8 +96,7 @@ http_archive(
 
 # SDL's prebuilt Windows devel zip (MSVC import lib + DLL + headers), fetched
 # lazily -- costs nothing on Linux. Consumed by third_party/sdl3:sdl3's
-# windows select() arm; not buildable in this repo until PLAN-packaging
-# Phase 2 adds a Windows toolchain.
+# windows select() arm; not buildable in this repo without a Windows toolchain.
 http_archive(
     name = "sdl3_windows",
     build_file = "//third_party/sdl3:BUILD.sdl3_windows.bazel",
@@ -107,7 +106,7 @@ http_archive(
 )
 
 # miniupnpc: UPnP IGD port-forward client the host uses to open its own UDP
-# port on the home router (PLAN-win3-upnp-port-mapping). The upstream release
+# port on the home router. The upstream release
 # tarball, not the miniupnp monorepo -- a plain cc_library, no CMake.
 http_archive(
     name = "miniupnpc",

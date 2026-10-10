@@ -7,7 +7,7 @@
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/physics/state.hpp"
 
-// The no-clip check of a posed mannequin (PLAN-mannequin-skeleton): which non-adjacent parts of one
+// The no-clip check of a posed mannequin: which non-adjacent parts of one
 // suit share interior volume on a world lattice. Presentation only; no simulation code reads it.
 namespace unbound {
 

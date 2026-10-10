@@ -311,7 +311,7 @@ TEST(ParseHudElementTest, ErrorCarriesTheGivenLineIndex) {
     EXPECT_EQ(err.line_index, 7u);
 }
 
-// -- crosshair-specific parseHudElement rules (PLAN-hud-crosshair-file) -----------
+// -- crosshair-specific parseHudElement rules -----------
 
 TEST(ParseHudElementTest, CrosshairElementWithEveryGenericTokenParses) {
     HudElement const e = parseOk(
@@ -353,7 +353,7 @@ TEST(ParseHudElementTest, SizeOnCrosshairErrorsAsUnknownKey) {
     EXPECT_NE(err.message.find("size"), std::string::npos) << err.message;
 }
 
-// -- score/compass/announce (PLAN-ctf-hud) -----------------------------------
+// -- score/compass/announce -----------------------------------
 
 TEST(ParseHudElementTest, ScoreWithoutSizeErrorsNamingSize) {
     HudParseError const err = parseErr("type=score anchor=top offset=0,8");
@@ -370,7 +370,7 @@ TEST(ParseHudElementTest, AnnounceWithSizeErrorsAsUnknownKey) {
     EXPECT_EQ(err.message, "unknown key: size");
 }
 
-// -- team_border (PLAN-ctf-hud) -----------------------------------------------
+// -- team_border -----------------------------------------------
 
 TEST(ParseHudElementTest, TeamBorderParsesOnPanelMinimapScoreAndCompass) {
     for (char const* line : {
@@ -536,7 +536,7 @@ TEST(SerializeHudElementTest, NameGroupEnabledPivotSerializeInDocumentedOrder) {
         "type=fps name=hud1 group=g1 enabled=0 anchor=bottom-right pivot=top-left offset=0,0");
 }
 
-// -- keymap's set= token (PLAN-tutorial-map) ---------------------------------
+// -- keymap's set= token ---------------------------------
 
 TEST(ParseHudElementTest, KeymapDefaultsToFreeSet) {
     HudElement const e = parseOk("type=keymap anchor=top-left offset=0,0 size=160,80");
@@ -789,7 +789,7 @@ TEST(DefaultHudLinesTest, ExactlyEighteenNonEmptyLinesTheRestEmpty) {
 }
 
 // Element 7 (index 6) is the speed bar, moved to the right-centre above the weapons box
-// (PLAN-improve-first-half-of-tutorial's Design section names it "line 7" explicitly).
+// (section names it "line 7" explicitly).
 TEST(DefaultHudLinesTest, ElementSevenIsTheSpeedBarAnchoredRight) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
     ASSERT_GT(layout.elements.size(), 6u);
@@ -800,11 +800,10 @@ TEST(DefaultHudLinesTest, ElementSevenIsTheSpeedBarAnchoredRight) {
 
 // Element 13 (index 12) is the minimap, top-left; element 12 (index 11) is debug_vectors, below
 // the top-right ping/fps cluster at offset=-16,60 (both spelled out in defaultHudLines' own
-// \brief) -- PLAN-hud-polish's corner re-lay. Element 14 (index 13) is the `keys` keymap
-// (PLAN-improve-first-half-of-tutorial), bottom-right with `set=auto`. Element 11 (index 10) is
-// the one `crosshair` element (PLAN-hud-crosshair-file), replacing the four former center lines.
-// PLAN-ctf-hud appends score/compass/announce after `keys` without disturbing any of these
-// indices.
+// \brief) -- PLAN-hud-polish's corner re-lay. Element 14 (index 13) is the `keys` keymap,
+// bottom-right with `set=auto`. Element 11 (index 10) is the one `crosshair` element, replacing the
+// four former center lines. PLAN-ctf-hud appends score/compass/announce after `keys` without
+// disturbing any of these indices.
 TEST(DefaultHudLinesTest, Element13IsMinimapTopLeftAndElement12IsDebugVectorsAtOffset60) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
     ASSERT_EQ(layout.elements.size(), 18u);
@@ -976,11 +975,11 @@ TEST(DefaultHudLinesTest, EveryElementResolvesToAFiniteRectAtTwoViewports) {
     }
 }
 
-// PLAN-event-feed-polish: at 1920x1080 the eventlog rect sits directly under the score bar's own
-// bottom edge and ends above the speed bar's own top -- disjoint from both, per the plan's own
-// acceptance criterion. The exact pixel offsets are a retunable placement choice, not part of the
-// contract (the plan's own test contract: "Do not test: the pixel numbers beyond disjointness"),
-// so only the relations are pinned here.
+// At 1920x1080 the eventlog rect sits directly under the score bar's own bottom edge and ends above
+// the speed bar's own top -- disjoint from both, per the plan's own acceptance criterion. The exact
+// pixel offsets are a retunable placement choice, not part of the contract (the plan's own test
+// contract: "Do not test: the pixel numbers beyond disjointness"), so only the relations are pinned
+// here.
 TEST(DefaultHudLinesTest, EventlogSitsUnderTheScoreBarAndAboveTheSpeedBarAt1920x1080) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
     HudElement const* score = nullptr;
@@ -1027,7 +1026,7 @@ TEST(DefaultHudLinesTest, EventlogClearsTheScoreBarAt1280x720TooWhileTheSpeedBar
         << "eventlog's top must clear the score bar's own bottom edge, even at 1280x720";
 }
 
-// -- isCrosshairSelector (PLAN-hud-crosshair-file) ---------------------------------
+// -- isCrosshairSelector ---------------------------------
 
 TEST(IsCrosshairSelectorTest, TrueForDefaultAndValidKindFamilyWeaponSelectors) {
     for (char const* s : {"default", "kind:bullet_light", "kind:rail_slug", "family:disc_launcher",
@@ -1253,7 +1252,7 @@ TEST(DefaultCrosshairLinesTest,
     EXPECT_EQ(resolveCrosshairGroup(set, weapon::WeaponType::k_disc_launcher_m), "kind:disc");
 }
 
-// -- default crosshair groups (PLAN-ego-view-polish) -----------------------------
+// -- default crosshair groups -----------------------------
 
 CrosshairSet defaultCrosshairSet() {
     std::string text;
@@ -1520,7 +1519,7 @@ TEST(SpectatorHudGrammarTest, NewTypesRoundTripWithAndWithoutNameBgBorderTeamBor
     }
 }
 
-// -- followAnnouncementCentreY (PLAN-respawn-flow) -------------------------------------------
+// -- followAnnouncementCentreY -------------------------------------------
 
 HudElement scoreElement(bool enabled, float offset_y, float height) {
     HudElement e;

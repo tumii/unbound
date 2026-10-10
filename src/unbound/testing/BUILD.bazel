@@ -15,7 +15,7 @@ cc_library(
 )
 
 # Shared fixtures for the netcode test suites (flat map, agent/input factories,
-# world signature) -- previously copy-pasted into every client/server/net test.
+# world signature) shared by every client/server/net test.
 # Tiny in-C++ GameMap builders exercising one volume-doctrine property each
 # (a flat slab with a round shaft, a hilly floor, a converging gap, ...) --
 # fundamentals, not bug coordinates pinned on a shipped map.

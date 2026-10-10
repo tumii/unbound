@@ -48,7 +48,7 @@ TEST(SuitTest, GroundFrictionCoeffStaysCloseAcrossSuitsDespiteDifferingDrag) {
     EXPECT_QUANTITY_NEAR(medium, heavy, 0.1 / s);
 }
 
-// PLAN-dash-energy-and-magazine-swap: dashImpulse is k_dash_jet_efficiency times the velocity
+// dashImpulse is k_dash_jet_efficiency times the velocity
 // change jetting dash_energy_cost energy adds (relation only, never a literal speed).
 TEST(SuitTest, DashImpulseIsEfficiencyTimesJetEquivalentForEverySuit) {
     for (suit::SuitType const t : k_all_suits) {
@@ -72,7 +72,7 @@ TEST(SuitTest, DashImpulseIsStrictlyBelowTheJetEquivalentForEverySuit) {
     }
 }
 
-// PLAN-dash-gravity-loss: a level or downward dash (up <= 0, including -0) loses nothing to
+// A level or downward dash (up <= 0, including -0) loses nothing to
 // gravity -- every such up gives the up == 0 value.
 TEST(SuitTest, DashImpulseForLevelAndDownwardDashesEqualsTheLevelValueForEverySuit) {
     for (suit::SuitType const t : k_all_suits) {
@@ -83,7 +83,7 @@ TEST(SuitTest, DashImpulseForLevelAndDownwardDashesEqualsTheLevelValueForEverySu
     }
 }
 
-// PLAN-dash-gravity-loss: an upward dash loses k_gravity * up over its burn -- never more
+// An upward dash loses k_gravity * up over its burn -- never more
 // effective along its direction than jetting that way with the same energy, never negative, and
 // non-increasing in up (strictly while positive).
 TEST(SuitTest, DashImpulseUpwardLosesGravityAndStaysBelowTheJetEquivalentForEverySuit) {

@@ -270,7 +270,7 @@ TEST(UdpChannelTest, IsIpv4LiteralRejectsEveryOtherClass) {
     EXPECT_FALSE(UdpChannel::isIpv4Literal("1.2.3.4 "));
 }
 
-// The Windows resilience fix's regression guard (PLAN-win1-net-connect-diagnostics): sending
+// The Windows resilience fix's regression guard: sending
 // toward a peer whose port has since closed must not stop receive() from also returning a live
 // datagram queued behind it. On Linux the connection-reset error this guards against cannot even
 // be provoked -- UdpChannel's socket is never connect()ed, and POSIX only ever reports

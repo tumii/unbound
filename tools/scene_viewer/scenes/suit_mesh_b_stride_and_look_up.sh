@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# PLAN-suit-mesh-pipeline, criteria 4 and 10 (moving and looking up): each suit with
-# `--suit-model mesh`, seen from the side at 1280x720 and 1920x1080, holding its largest hand-held
-# gun (the light's small grenade launcher, switch:2; the medium's and heavy's medium chaingun,
-# switch:3). Output: <out>/<suit>_<size>_<shot>/.
+# Moving and looking up: each suit with `--suit-model mesh`, seen from the side at 1280x720 and
+# 1920x1080, holding its largest hand-held gun (the light's small grenade launcher, switch:2; the
+# medium's and heavy's medium chaingun, switch:3). Output: <out>/<suit>_<size>_<shot>/.
 # - stride: walking forward on the ground from 200 ms, sampled at 150 ms (standing, the frame before
 #   it moves) and at 400, 550, 700 and 850 ms (mid-stride, as far as the animation on main moves
 #   the legs while walking).

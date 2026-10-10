@@ -8,7 +8,7 @@
 
 #include "src/unbound/world/structure_primitive.hpp"
 
-// structureContainsPoint's contract (PLAN-jetpack-blast, Phase A): per kind, the centre is
+// structureContainsPoint's contract: per kind, the centre is
 // inside, a point just outside each face is outside, and a point exactly on a face is inside
 // (surface inclusive) -- plus each kind's own extra shape (wedge's cut-away corner, the pipe's
 // bore/wall/arc-span/axial-length bounds).

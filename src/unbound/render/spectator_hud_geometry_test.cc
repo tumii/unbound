@@ -18,7 +18,7 @@
 
 // spectator_hud_geometry.hpp's own Doxygen: the monospace cells, the speed and clock texts, the
 // player-list row layout, the timeline/transport/speed-dial rectangles, the team filter and
-// spectatorHudHit's click routing (PLAN-spectator-hud's test contract).
+// spectatorHudHit's click routing.
 namespace unbound::render {
 namespace {
 

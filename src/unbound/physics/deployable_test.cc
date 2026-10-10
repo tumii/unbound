@@ -116,7 +116,7 @@ TEST(LiveMineCountForOwnerTest, NonMineKindsNeverCountRegardlessOfOwner) {
     EXPECT_EQ(liveMineCountForOwner({box, protector}, 1), 0u);
 }
 
-// --- liveDeployableCountForOwner / livePlacedCountForArm (PLAN-arm-aim-aids) ---
+// --- liveDeployableCountForOwner / livePlacedCountForArm ---
 
 DeployableState makeOwned(DeployableKind kind, std::uint64_t owner, std::int32_t hitpoints = 1) {
     DeployableState d;
@@ -195,7 +195,7 @@ TEST(LivePlacedCountForArmTest, AMineArmCountsMinesAMarkerArmCountsMarkersOthers
               0u);
 }
 
-// --- deployableHalfExtents / markerEmitterPoint, marker case (PLAN-marker-compact) ---
+// --- deployableHalfExtents / markerEmitterPoint, marker case ---
 
 // \brief: marker {150, 150, 100} mm, "a flat 30 x 30 x 20 cm box" -- the documented extents.
 TEST(DeployableHalfExtentsTest, MarkerIsTheDocumentedThirtyByThirtyByTwentyCentimetreBox) {

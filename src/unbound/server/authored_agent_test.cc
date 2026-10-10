@@ -455,7 +455,7 @@ TEST(LoadoutChangesTest, TwoGrantsBeforeOneTickListOneRowWithTheLatest) {
     EXPECT_TRUE(server.loadoutChanges().empty());
 }
 
-// PLAN-wrist-laser: an authored agent's look.laser_on follows its applied controls' laser_held,
+// An authored agent's look.laser_on follows its applied controls' laser_held,
 // and a tick with no controls queued coasts on the last applied ones, laser included.
 TEST(AuthoredControlsTest, LaserOnFollowsTheControlsAndCoastsAcrossAMissingTick) {
     Rig rig;

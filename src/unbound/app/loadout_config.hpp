@@ -7,7 +7,7 @@
 #include "unbound/game/loadout.hpp"
 
 // The bridge between the `loadouts` config domain (plain strings, so `config` stays free of a
-// `physics` dependency -- see docs/MAP.md) and physics/loadout.hpp's `Loadout`. Lives in `app`
+// `physics` dependency) and physics/loadout.hpp's `Loadout`. Lives in `app`
 // because it is the first module that already depends on both.
 namespace unbound::app {
 
@@ -18,18 +18,18 @@ namespace unbound::app {
 ///   the same lists from the same constant tables every call.
 /// \detail Suit choices are every `suit::k_suits` row's `name`, in table order (today
 ///   `light`/`medium`/`heavy`). Each of the four numbered positions'
-///   choices is the SAME list (PLAN-loadout-free-slots: a position carries no size of its own):
+///   choices is the SAME list (a position carries no size of its own):
 ///   `none` plus the `weapon::name` (physics/weapon_table.hpp -- a lowercase snake_case
 ///   token, e.g. "disc_launcher_s", NOT `weapon::WeaponDescription::name`'s capitalized display
 ///   text) of every `weapon::k_weapons` row whose own catalogue category is NOT melee, in table
 ///   order, excluding an arm throwable (`weapon::isArmThrowable`) and `k_none` (`none` already
 ///   covers "empty"). Filtering by what actually fits a suit/position happens in the loadout screen
-///   (`weaponFitsLoadout`), not in this schema. The melee choices (PLAN-night8-shock-lance) are
+///   (`weaponFitsLoadout`), not in this schema. The melee choices are
 ///   every `weapon::k_weapons` row whose own catalogue category IS melee, in table order (today:
 ///   `melee`, `shock_lance`) -- no `none` entry, the melee slot may never sit empty. The arm
-///   weapon's choices (PLAN-arm-alternatives) are `none` plus every `weapon::k_weapons` row that is
+///   weapon's choices are `none` plus every `weapon::k_weapons` row that is
 ///   `arm_only` or whose own category is sidearm/small (the arm slot's own fixed capacity,
-///   unchanged by PLAN-loadout-free-slots), in table order: the railgun (`arm_only`) plus every
+///   a fixed capacity independent of the numbered positions), in table order: the railgun (`arm_only`) plus every
 ///   sidearm/small-category weapon (a pistol, a chaingun S...).
 void installLoadoutChoices();
 
@@ -38,7 +38,7 @@ void installLoadoutChoices();
 ///   recognized iff it is exactly a `suit::name`, case-sensitive, via `suit::suitFromName`; an
 ///   unrecognized suit token reads as `k_light`, an unrecognized weapon or melee token as
 ///   `k_none` -- `sanitizeLoadout` below then repairs an empty melee slot back to `k_melee`, the
-///   blade, per its own PLAN-night8-shock-lance rule), the grenade chassis/payload fields mapped
+///   blade, per its own rule), the grenade chassis/payload fields mapped
 ///   through `armThrowFromNames` to one arm throwable (a token no arm throwable's behavior/payload
 ///   has reads as `k_bouncy`/`k_explosive`), `arm_item` through `armItemFromToken` and
 ///   `weapons[InventorySlot::k_arm]` from `arm_weapon` (`weapon::weaponFromName`, read

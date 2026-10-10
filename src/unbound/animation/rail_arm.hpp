@@ -19,8 +19,8 @@
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 
-// The two-segment weapon arm that clamps the rail of every robot-carried gun
-// (PLAN-weapon-arm-rails, PLAN-utility-arm-layout): the arm slot's gun and the grapple launcher on
+// The two-segment weapon arm that clamps the rail of every robot-carried gun:
+// the arm slot's gun and the grapple launcher on
 // the utility root (side +1), any gun on the heavy's large arm (side -1). The claws slide along the
 // rail to a comfortably reachable point (the drawn slide is the middle of the comfortable reach),
 // the arm eases out near full stretch instead of snapping straight, and the elbow bends toward the

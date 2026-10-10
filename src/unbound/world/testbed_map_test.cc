@@ -103,8 +103,8 @@ GameMap buildTestbedFixture() {
     // Spawn zones (see gen_testbed.py for the sizing rationale): three for
     // team 1 (west of the side wall, roomy) at 10500mm radius, two for team 2
     // (east, squeezed between the wall and the inward-curving rim) at
-    // 7300mm -- both comfortably past 6000mm, unlike the old uniform 6000mm
-    // circles that left the search zero room to relocate a duelist away from
+    // 7300mm -- both comfortably past 6000mm, unlike uniform 6000mm
+    // circles, which leave the search zero room to relocate a duelist away from
     // a camping enemy.
     double const team1_centers_mm[3][2] = {
         {-13000.0, -17500.0}, {2500.0, 21500.0}, {2500.0, -1000.0}};
@@ -230,8 +230,8 @@ TEST(TestbedIntegrationFixture, TeamSpawnZonesAgreeWithTheSource) {
         } else if (zone.team_id == 2) {
             EXPECT_GT(zone.footprint.center_x_mm, 15000.0);
         }
-        // Past 6000mm: the whole point of resizing these off the old
-        // uniform 6000mm circles, which left the search zero room to
+        // Past 6000mm: the point of sizing these off uniform
+        // 6000mm circles, which leave the search zero room to
         // relocate a duelist away from a camping enemy.
         EXPECT_GT(zone.footprint.radius_mm, 6000.0);
     }

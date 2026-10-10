@@ -8,7 +8,7 @@
 #include "src/unbound/core/types.hpp"
 
 // Pure screen-space geometry for the spawn-selection marker's ring, plus the pure geometry of
-// the click/drag-to-face pick itself (PLAN-spawn-funnel). Kept apart from the drawing code
+// the click/drag-to-face pick itself. Kept apart from the drawing code
 // (hud_overlays.cpp) as a testable data/math leaf: no SDL, no ImGui, no camera. The marker is a
 // filled disc outlined by a ring; both dimensions have a pixel floor so the marker never thins
 // out or vanishes when the map camera is zoomed out or the marker sits far from the camera (the
@@ -66,7 +66,7 @@ inline constexpr float k_spawn_drag_threshold_px = 6.0f;
     return Vec3d{dx / length, dy / length, 0.0};
 }
 
-/// \brief The heading arrow of a live spawn pick, screen pixels (PLAN-spawn-loop-and-death-camera):
+/// \brief The heading arrow of a live spawn pick, screen pixels:
 ///   a shaft from `shaft_from` to `shaft_to` and a head triangle `tip`, `left`, `right`.
 struct SpawnDragArrow {
     bool show = false;

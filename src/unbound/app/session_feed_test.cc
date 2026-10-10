@@ -28,7 +28,7 @@
 #include "unbound/common/playback_speed.hpp"
 
 // session_feed.hpp: applyViewMessage, the view-only messages of a recorded stream landing in the
-// builder and the stream state (PLAN-replay-playback).
+// builder and the stream state.
 namespace unbound {
 namespace {
 
@@ -183,7 +183,7 @@ TEST(ApplyViewMessageTest, GarbageAndTruncatedDatagramsChangeNothingAndDoNotThro
     expectUntouched(f);
 }
 
-// --- nextSpoolState (PLAN-live-spooling "Live and spooled") -------------------------------------
+// --- nextSpoolState -------------------------------------
 
 constexpr std::int64_t k_s = 1'000'000'000;
 constexpr std::int64_t k_start = 1 * k_s;
@@ -447,7 +447,7 @@ TEST(NextSpoolStateTest, SetSpeedWhileSpooledSetsTheClockAndStaysSpooledAtAnySpe
     }
 }
 
-// --- the kill-cam state of nextSpoolState (PLAN-kill-cam) ----------------------------------------
+// --- the kill-cam state of nextSpoolState ----------------------------------------
 
 constexpr std::int64_t k_death = k_head;  // the kill enters the buffer at its head
 
@@ -621,7 +621,7 @@ TEST(KillCamSpoolTest, OrdinarySpoolingNeverCarriesAKillCam) {
     EXPECT_FALSE(s.killcam_ended);
 }
 
-// --- SpoolPublisher's first publish (PLAN-live-spooling fix round) ---------------------------
+// --- SpoolPublisher's first publish ---------------------------
 
 constexpr std::int64_t k_sec = 1'000'000'000;
 constexpr std::int64_t k_t0 = k_sec;

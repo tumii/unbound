@@ -90,7 +90,7 @@ TEST(BuildFrameSceneTest, TimingAndCameraFieldsAreCopiedThrough) {
     EXPECT_FALSE(scene.third_person_camera_pitch.has_value());
 }
 
-// PLAN-add-fov: fov_target_deg/fov_transition_ms are copied straight through
+// Fov_target_deg/fov_transition_ms are copied straight through
 // like the other camera fields; a caller that never sets them (their own
 // defaults) gets the FrameScene defaults 90 / 0.
 TEST(BuildFrameSceneTest, FovTargetAndTransitionAreCopiedThrough) {
@@ -276,7 +276,7 @@ TEST(BuildFrameSceneTest, ProjectilesAndExplosionsPassThroughUnblended) {
     EXPECT_QUANTITY_EQ(300 * mm, scene.explosions[0].position.x);
 }
 
-// PLAN-flag: flags (the sim's own, rides every snapshot) and flag_stands (static map data) are
+// Flags (the sim's own, rides every snapshot) and flag_stands (static map data) are
 // copied straight through like deployables/projectiles/explosions -- not part of the
 // ego/follow/bots sub-tick blend set.
 TEST(BuildFrameSceneTest, FlagsAndFlagStandsPassThroughUnblended) {
@@ -310,7 +310,7 @@ TEST(BuildFrameSceneTest, FlagsAndFlagStandsPassThroughUnblended) {
 // The HUD/overlay-only fields FrameSceneInput has no field for (spawn
 // markers, hit marker, scoreboard, match HUD, spawn zones) are left
 // default-constructed, per buildFrameScene's \brief. course_markers
-// (PLAN-tutorial-3d-parcours) is main.cpp-owned the same way spawn_markers
+// is main.cpp-owned the same way spawn_markers
 // is -- buildFrameScene never touches it either.
 TEST(BuildFrameSceneTest, UnlistedHudFieldsAreDefaultConstructed) {
     FrameScene const scene = buildFrameScene(FrameSceneInput{});
@@ -325,7 +325,7 @@ TEST(BuildFrameSceneTest, UnlistedHudFieldsAreDefaultConstructed) {
     EXPECT_TRUE(scene.course_markers.empty());
 }
 
-// PLAN-tracer-visibility: the ended rounds and the round epoch ride through unchanged.
+// The ended rounds and the round epoch ride through unchanged.
 TEST(BuildFrameSceneTest, EndedRoundsAndRoundEpochAreCopiedThrough) {
     FrameSceneInput input;
     EndedRound r;
@@ -340,7 +340,7 @@ TEST(BuildFrameSceneTest, EndedRoundsAndRoundEpochAreCopiedThrough) {
     EXPECT_EQ(scene.round_epoch, 5u);
 }
 
-// PLAN-dev-time-scale: tick_wall_ns is copied straight through; its default is the sim tick.
+// Tick_wall_ns is copied straight through; its default is the sim tick.
 TEST(BuildFrameSceneTest, TickWallNsIsCopiedThroughAndDefaultsToTheSimTick) {
     FrameSceneInput input;
     input.tick_wall_ns = 2 * k_physics_tick_ns;
@@ -423,7 +423,7 @@ TEST(BuildFrameSceneTest, PoseNsIsIndependentOfTickWallNs) {
     EXPECT_EQ(buildFrameScene(input).pose_ns, normal.pose_ns);
 }
 
-// PLAN-steady-aim-frame: the position blend carries a set aim_target along rigidly, for the ego,
+// The position blend carries a set aim_target along rigidly, for the ego,
 // the follow target and every bot, at every agent_frac.
 TEST(BuildFrameSceneTest, TheBlendKeepsAimTargetMinusPositionAtTheTicksValue) {
     Vec3Point<ExactLength> const prev{0 * mm, 0 * mm, 0 * mm};

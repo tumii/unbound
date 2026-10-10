@@ -249,7 +249,7 @@ TEST(DamageTakenByTest, NegativePoolCountsAsZero) {
     EXPECT_EQ(taken->pool_after, 0);
 }
 
-// PLAN-add-midair: hitConfirmFor.
+// hitConfirmFor.
 DamageEvent hit(std::uint64_t source, std::uint64_t target, std::int32_t amount, bool midair) {
     DamageEvent d;
     d.source_owner = source;

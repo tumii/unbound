@@ -7,12 +7,12 @@
 
 #include "src/unbound/render/glow.hpp"
 
-// The 3D bloom chain (PLAN-add-glow): a bright-pass/downsample over the HDR scene target into a
-// chain of half-size levels (render/glow.hpp bloomMipChain), an additive tent upsample back up to
-// level 0, and the fullscreen composite `clamp(scene + bloom * gain, 0, 1)` into the output
-// target. Every level is its own texture, never a mip of one texture, so no pass samples the
-// texture it renders into. GpuContext owns one; this file does not include gpu_context.hpp (it
-// takes the output format as a parameter) so the two do not cycle.
+// The 3D bloom chain: a bright-pass/downsample over the HDR scene target into a chain of half-size
+// levels (render/glow.hpp bloomMipChain), an additive tent upsample back up to level 0, and the
+// fullscreen composite `clamp(scene + bloom * gain, 0, 1)` into the output target. Every level is
+// its own texture, never a mip of one texture, so no pass samples the texture it renders into.
+// GpuContext owns one; this file does not include gpu_context.hpp (it takes the output format as a
+// parameter) so the two do not cycle.
 //
 // Render-layer code is untyped -- no mp-units cross into render3d (GUIDELINES.md).
 

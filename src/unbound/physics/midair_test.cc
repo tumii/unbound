@@ -1,4 +1,4 @@
-// PLAN-add-midair: weapon::countsMidair, isAirborne and isMidairHit (physics/midair.hpp), the
+// weapon::countsMidair, isAirborne and isMidairHit (physics/midair.hpp), the
 // struck_agent marking of resolveProjectileCollisions (projectile.hpp) and the DamageEvent /
 // DeathEvent midair flags through stepWorld (events.hpp). Relations only: no blast radius, speed or
 // hitpoint literal is pinned; geometry is chosen relative to the suit and weapon rows.

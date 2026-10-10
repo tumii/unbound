@@ -84,7 +84,7 @@ constexpr float k_left_column_fraction = 0.55f;
 // Room a weapon combo's own dropdown arrow and frame padding take beyond the label text itself
 // (ImGui's combo box has no public "size to content" helper).
 constexpr float k_weapon_combo_chrome_px = 40.0f;
-// Weapon card colours (PLAN-loadout-weapon-cards): an improving delta, a worsening one, and a
+// Weapon card colours: an improving delta, a worsening one, and a
 // preview card's title (amber, the HUD's warning-yellow tone from render/hud.cpp's fps readout).
 constexpr ImU32 k_delta_better_color = IM_COL32(110, 220, 110, 255);
 constexpr ImU32 k_delta_worse_color = IM_COL32(235, 90, 80, 255);
@@ -93,7 +93,7 @@ constexpr ImU32 k_preview_title_color = IM_COL32(240, 210, 60, 255);
 constexpr ImU32 k_focused_card_tint = IM_COL32(255, 255, 255, 18);
 
 // The width every weapon-slot combo (a numbered position, the arm's own weapon slot, or the melee
-// slot -- PLAN-night8-shock-lance) uses: the longest `weapon::describe(...).display_name` in
+// slot) uses: the longest `weapon::describe(...).display_name` in
 // `weapon::k_weapons` (arm_throw/none excluded -- never a combo option anywhere) plus
 // k_weapon_combo_chrome_px, so no option's label -- including a size suffix like "Shuriken Launcher
 // L" or "Grenade Launcher M", or the melee slot's own "Shock Lance" -- is ever clipped. Computed
@@ -148,7 +148,7 @@ bool drawSuitRadio(suit::SuitType* suit) {
     return changed;
 }
 
-/// \brief Where a weapon-slot combo reports this frame's mouse hover (PLAN-loadout-weapon-cards).
+/// \brief Where a weapon-slot combo reports this frame's mouse hover.
 struct ComboHover {
     std::optional<SlotPreview>& preview;         ///< Set by a hovered open-list option.
     std::optional<InventorySlot>& focused_slot;  ///< Set by a hovered closed combo.
@@ -190,7 +190,7 @@ bool drawWeaponCombo(char const* imgui_id, Loadout const& row, InventorySlot slo
     return changed;
 }
 
-// PLAN-night8-shock-lance: the melee slot's own combo -- meleeOptionsForLoadout's short list
+// The melee slot's own combo -- meleeOptionsForLoadout's short list
 // (today: the blade, the shock lance), no k_none entry (the melee slot may never sit empty).
 bool drawMeleeCombo(Loadout const& row, weapon::WeaponType* weapon, ComboHover hover) {
     ImGui::PushID("melee");
@@ -342,7 +342,7 @@ void drawSelectedRowEditor(LoadoutScreen* screen, LoadoutSelectCallback const& o
         screen->focused_slot.reset();
     }
 
-    // PLAN-night8-shock-lance: the melee slot's own combo, ahead of the numbered positions (it is
+    // The melee slot's own combo, ahead of the numbered positions (it is
     // always present, on every suit).
     ImGui::TextUnformatted("Melee:");
     ImGui::SameLine();

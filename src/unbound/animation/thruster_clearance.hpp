@@ -6,8 +6,8 @@
 
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
-// Data leaf: the per-orb table of clear exhaust directions over a cube-face grid of directions
-// (PLAN-plate-redesign-second-pass, PLAN-thruster-orbs). Built by `buildThrusterClearance` and read
+// Data leaf: the per-orb table of clear exhaust directions over a cube-face grid of directions.
+// Built by `buildThrusterClearance` and read
 // by `thrusterFiring` (animation/thruster_firing.hpp); named here so render can hold the tables
 // without the rule.
 namespace unbound {

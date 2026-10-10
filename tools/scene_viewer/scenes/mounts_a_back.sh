@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# PLAN-compact-pods: the pack merged into the torso, the orbs' pans, struts, yokes and the arm
-# sockets, per suit, mesh mode, no gun (only the strapped melee weapon, the one slot the scene
-# viewer cannot leave empty), 3 m away from the back, the side and three-quarter back, at 1280x720;
-# once more with `--mesh-armor off`. Output: <out>/<suit>_<camera>/ and <out>/<suit>_<camera>_bare/.
+# The pack merged into the torso, the orbs' pans, struts, yokes and the arm sockets, per suit, mesh
+# mode, no gun (only the strapped melee weapon, the one slot the scene viewer cannot leave empty), 3
+# m away from the back, the side and three-quarter back, at 1280x720; once more with `--mesh-armor
+# off`. Output: <out>/<suit>_<camera>/ and <out>/<suit>_<camera>_bare/.
 # Correct: the pack is one piece with the back (team colour, no gap); each main orb sits in a pan
 # under the pack; each shoulder orb rests just over its shoulder joint on a strut running down and
 # inward to the pack or back, the heavy's hip orbs on a strut from the pack's side edge, each held by

@@ -148,7 +148,7 @@ TEST(NodeMovementBoundTest, NoAxisPointOfARandomNodeMovesFartherThanTheBound) {
     }
 }
 
-// --- buildLimbLimitTree's roll bound, falsification (PLAN-joint-limits-roll A4) ---
+// --- buildLimbLimitTree's roll bound, falsification ---
 
 double cyclicDistance(double a, double b) {
     double const d = std::fmod(std::fabs(a - b), 360.0);

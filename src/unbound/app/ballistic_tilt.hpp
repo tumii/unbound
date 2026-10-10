@@ -13,8 +13,8 @@
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 
-// The drawn tilt of a heavy's large gravity weapon onto its ballistic launch (playtest fixup
-// after PLAN-laser-ballistic-aim): which agents tilt, a per-tick cache of the solve that reuses
+// The drawn tilt of a heavy's large gravity weapon onto its ballistic launch: which agents tilt,
+// a per-tick cache of the solve that reuses
 // an agent's previous solve while nothing that matters moved, the crosshair's owner and its
 // launch elevation. main.cpp and tools/scene_viewer both call it.
 namespace unbound::app {

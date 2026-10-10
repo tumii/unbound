@@ -1,4 +1,4 @@
-// PLAN-mannequin-skeleton A6 and A7: the no-clip check of the posed core mannequin over the driven
+// the no-clip check of the posed core mannequin over the driven
 // set of states the body-motion promises A to E use (body_motion_drive.hpp's file comment).
 //   A6 (asserted): with the arms at rest, `bodySelfOverlaps(state, torsoSkeletonPose(state,
 //   aim.frame, motion), k_core, 4.0)` is empty for every motion of the driven set.

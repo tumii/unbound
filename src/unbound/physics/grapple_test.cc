@@ -19,7 +19,7 @@
 #include "unbound/common/weapon/grapple.hpp"
 #include "unbound/game/flag.hpp"
 
-// grappleCast's own \detail (PLAN-arm-alternatives): a sphere of
+// grappleCast's own \detail: a sphere of
 // weapon::describe(weapon::ProjectileType::k_grapple_hook).radius swept from origin along dir for
 // range_mm against solids (map structures + deployables -- carrying no distinction at this layer)
 // and every agent but self; the nearest hit wins, else the full range end. Terrain/regions are

@@ -14,7 +14,7 @@
 #include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/render/fov.hpp"
 
-// PLAN-add-fov's test contract for app/fov_input.hpp: edge detection from
+// Test contract for app/fov_input.hpp: edge detection from
 // action levels, the config schema's fov_* rows, and a smoke test that runs
 // the whole pipeline (levels -> commands -> target -> transition -> vertical
 // FOV -> a real projection) through pure entry points only.

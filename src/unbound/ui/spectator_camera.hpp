@@ -8,7 +8,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/camera_pose.hpp"
 
-// The spectator's camera controller (PLAN-spectator-cameras): a graceful free fly, a bounded
+// The spectator's camera controller: a graceful free fly, a bounded
 // fly-to glide, and the mode machine that live spectators, replays and (through FreeFly alone) the
 // player's F5 debug fly share. Pure and SDL-free: the shell samples keys and mouse into FlyInput,
 // computes the follow camera's destination pose with render/view_cameras.hpp and hands the result

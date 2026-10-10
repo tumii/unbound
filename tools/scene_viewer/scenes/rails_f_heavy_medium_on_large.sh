@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# PLAN-weapon-arm-rails, art-critic scene: the heavy with two medium guns; the disc launcher M in
-# position 3 is the large carrier's (carrierClass, checked 2026-10-04), drawn at 300 after the
-# pistol at 0. Correct: the disc launcher M rides the large arm's claws on a rail, with no trigger
-# grip; the chaingun M stays on the medium pair with its trigger grip. Known: drawn at level aim
-# the large arm reaches the disc launcher M only from +30 degrees up, so the claws stop short.
-# Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
+# The heavy with two medium guns; the disc launcher M in position 3 is the large carrier's
+# (carrierClass, checked 2026-10-04), drawn at 300 after the pistol at 0. Correct: the disc launcher
+# M rides the large arm's claws on a rail, with no trigger grip; the chaingun M stays on the medium
+# pair with its trigger grip. Known: drawn at level aim the large arm reaches the disc launcher M
+# only from +30 degrees up, so the claws stop short. Run `bazel build //tools/scene_viewer` first;
+# this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

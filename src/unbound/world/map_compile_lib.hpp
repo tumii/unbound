@@ -79,7 +79,7 @@ struct ZonePlacement {
 };
 
 /// \brief One objective record's placement flag, parallel to
-/// ManifestSpec::objectives (PLAN-flag).
+/// ManifestSpec::objectives.
 struct ObjectivePlacement {
     bool ground_relative = false;  // z_mm is an offset from terrain at (x, y), like a structure's
 };
@@ -109,7 +109,7 @@ struct ManifestSpec {
     std::vector<MapZone> zones;  // "zones": named capturable areas, never mirror-expanded
     std::vector<SpawnZone> spawn_zones;
     std::vector<ZonePlacement> zone_placements;  // one per spawn zone, same order
-    std::vector<MapObjective> objectives;        // PLAN-flag: initialFlags reads k_flag_stand ones
+    std::vector<MapObjective> objectives;        // initialFlags reads k_flag_stand ones
     std::vector<ObjectivePlacement> objective_placements;  // one per objective, same order
     std::vector<RegionPoint> region_points;  // shared pool, polygon footprints index into it
     std::optional<SkyboxSource> skybox;      // absent = no skybox
@@ -190,7 +190,7 @@ struct LayerImage {
 /// readNumber's message (`structure.<key>: expected a number`, e.g. `structure.bottom_radius_mm:
 /// expected a number`), as does a non-number play-area radius (`manifest.play_bounds.radius_mm:
 /// expected a number`). An unknown kind fails with
-/// `structure.kind: unknown value "<v>" (expected box|wedge|arc|frustum|sphere)`. Both new kinds
+/// `structure.kind: unknown value "<v>" (expected box|wedge|arc|frustum|sphere)`. Sphere and frustum
 /// accept ground_relative, mirror, the three colour keys and yaw_deg (stored, ignored by the
 /// shape) like every kind.
 ManifestSpec parseManifest(std::string const& json_text);
@@ -284,7 +284,7 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// copies the flat structure list (absolute z).
 /// \detail `images[i]` pairs with `spec.layers[i]`. `kind_masks[i]`
 /// (optional, empty = none) marks that layer's holes -- every vertical
-/// face is a region's boundary now (world/region.hpp), never baked from
+/// face is a region's boundary (world/region.hpp), never baked from
 /// the mask. Places spec.regions (mirrored per the active seams, like
 /// structures) onto the map, validates them, and builds the region index
 /// against the final (mirrored) extent. `skybox_image`, when set, pairs

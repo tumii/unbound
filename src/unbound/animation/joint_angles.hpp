@@ -11,7 +11,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 
-// The joint-angle model of a posed skeleton (PLAN-joint-limits Design §Frames): the trunk's two
+// The joint-angle model of a posed skeleton: the trunk's two
 // driven angles and each limb's two segment directions in its parent bone's frame, the way back
 // from directions to joints, and a limb's derived bend and roll. Presentation only; no simulation
 // code reads it.

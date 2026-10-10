@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# PLAN-suit-shading, criteria 1, 2, 3 and 10 (what must not change): at 1280x720 and 1920x1080,
-# once with `--suit-model mesh` and once with `--suit-model body`.
+# What must not change: at 1280x720 and 1920x1080, once with `--suit-model mesh` and once with
+# `--suit-model body`.
 # - fight: the heavy ego (team 1, medium disc launcher) and a light suit (agent 1, team 2, small
 #   chaingun) 8 m ahead at x = 8 m fire at each other -- the ego a disc at 600 ms, the light a
 #   chaingun burst from 300 ms -- shot every 50 ms from 600 to 1600 ms from the side at 12 m:

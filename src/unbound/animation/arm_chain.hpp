@@ -81,7 +81,7 @@ struct TwoBonePosture {
 };
 
 /// \brief How close to full reach (`first + second`) a `solveTwoBone` target counts as at full
-///   reach. Engineering (PLAN-human-proportions): a target a caller clamped onto the reach sphere
+///   reach. Engineering: a target a caller clamped onto the reach sphere
 ///   lands within rounding (about 1e-13 mm) of it on either side; without the band the elbow's
 ///   offset from the shoulder line would be the square root of that rounding noise.
 inline constexpr MilliMeterF64 k_two_bone_full_reach_tolerance_mm = 1e-6 * mm;

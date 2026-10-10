@@ -17,7 +17,7 @@
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
-// What drives a suit's `BodyMotion` (PLAN-body-motion): the target motion an agent's state calls
+// What drives a suit's `BodyMotion`: the target motion an agent's state calls
 // for (head and torso following the look, the lean into the flight, the ski crouch), its smoothing
 // over presentation time, and the per-agent memory a renderer keeps of it. Presentation only; no
 // simulation code reads it. Header-only.
@@ -57,23 +57,23 @@
 //      at +45. A, B, C and E's clearance still hold on every suit.
 //   E. Walking (the walking state of `bodyMotionTarget`) at any speed and travel direction, at
 //      every `stride_phase` of the motion, view pitches -45 to +45 degrees: every gun is clear and
-//      the right hand reaches the grip of every gun but the ball launcher
-//      (PLAN-stride-and-surface-lean). A walker is also standing, so A and D cover it at every
+//      the right hand reaches the grip of every gun but the ball launcher.
+//      A walker is also standing, so A and D cover it at every
 //      view pitch from -89 to +89 degrees (orchestrator decision D25); `walkLookScale` takes the
 //      stride and `walkDrop` away at steep looks for that.
-//   F. The drawn body stays at the hit capsule (PLAN-ski-board-visuals): under the lock target
+//   F. The drawn body stays at the hit capsule: under the lock target
 //      (`bodyMotionTarget` of a `body.ski_locked` state), for every suit, view yaw, view pitch
 //      -45 to +45 degrees and any horizontal `body.ski_normal`, both `bodySoleFrame(...).origin`
 //      and the head bone's origin of `torsoSkeletonPose` lie within the suit's capsule radius of
 //      the capsule axis: their horizontal distance from `body.position` is below
 //      `describe(suit).radius`.
-//   G. The lock's board does not reach the face (PLAN-ski-lock-lean-and-laser-range): for every
+//   G. The lock's board does not reach the face: for every
 //      suit, `shoulder_up * sin(k_ski_lock_body_lean) + radius * cos(k_ski_lock_foot_lean) <=
 //      radius + k_ski_layer` (`shoulder_up` of `suitGeometry(suit).body_proportions`, `radius` of
 //      `describe(suit)`): the sole origin, which the body leaning away moves toward the face by
 //      the first term, plus the board's wall-side half width stay within the ski layer distance
 //      the capsule rides at.
-//   H. The view ray clears the drawn body (PLAN-look-pitch A4): standing, every hand-held gun,
+//   H. The view ray clears the drawn body: standing, every hand-held gun,
 //      view yaws 0, 37 and 200 degrees, every whole view pitch and both quarter turns, the target
 //      10 m and 1 km out, the ray from `eyePoint(state)` along the view sampled every 5 mm to 3 m
 //      lies outside every part of `posedBodyPartPoses` but `k_head` (the helmet the eye sits in):
@@ -93,7 +93,7 @@
 //      200: light chaingun S at -90 only, 14.4 mm deep (elbow); medium chaingun S -89..-65, 29.2 mm
 //      (forearm); medium chaingun M -88..-79, 5.4 mm; heavy chaingun S -89..-59, 62.7 mm (forearm),
 //      73.7 mm (elbow) at -89; heavy chaingun M -88..-64, 36.9 mm (forearm), 47.7 mm (elbow) at
-//      -89. To be solved by PLAN-held-arm-reach and segment 4 (PLAN-high-base-short-arm).
+//      -89. To be solved by PLAN-held-arm-reach and segment 4.
 // E and A/D for walkers were verified by a throwaway probe in PLAN-stride-and-surface-lean fix
 // round 2: every suit and hand-held gun, speeds 2 mm/s above `k_walk_min_speed` and 3 times the
 // leg-limited speed, 8 travel directions 45 degrees apart, phases in 1/16 steps, view pitches at
@@ -211,7 +211,7 @@ inline constexpr double k_ski_foot_lift_leg_share = 0.25;
 }
 
 /// \brief The horizontal speed above which a grounded suit off its skis steps (0.3 m/s); below
-///   it the legs rest. Engineering (PLAN-stride-and-surface-lean), a first value.
+///   it the legs rest. Engineering, a first value.
 inline constexpr Speed k_walk_min_speed = 0.3 * m / s;
 
 /// \brief The largest half step as a share of the suit's leg (hip to ankle at rest): a long
@@ -266,7 +266,7 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
     return 1.0;
 }
 
-/// \brief The knee-bend drop of a walking `suit` (PLAN-stride-and-surface-lean fix round 1).
+/// \brief The knee-bend drop of a walking `suit`.
 /// \pre `suit` valid.
 /// \detail A multiple of 10 mm: the smallest such value for which every stance target of the
 ///   longest stride `bodyMotionTarget` produces (half step `restLegLength(suit) *

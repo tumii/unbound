@@ -750,7 +750,7 @@ TEST(SkiStepTest, SkiingAboveTheSpeedGateTheLegsDoNotDrive) {
     }
 }
 
-// --- step rule 14: presentation flags (PLAN-ski-board-visuals) ---
+// --- step rule 14: presentation flags ---
 
 // The rule-14 surface of an end-of-tick state: within k_ski_prepare_range and approached.
 bool approachesWithinPrepareRange(PlayerState const& s, GameMap const& map) {
@@ -965,7 +965,7 @@ TEST(SkiPresentationFlagsTest, AHeldBodyClearsBoth) {
     }
 }
 
-// --- step rules 4 and 11b: the lock's minimum height (PLAN-ski-board-visuals round 3) ---
+// --- step rules 4 and 11b: the lock's minimum height ---
 
 Length radiusOf(suit::SuitType suit) { return suitCapsule(suit).radiusMm(); }
 double minHeightMm(suit::SuitType suit) {

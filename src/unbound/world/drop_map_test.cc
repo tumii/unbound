@@ -1,7 +1,7 @@
-// The baked maps/drop.fpsmap (PLAN-drop-map, acceptance criteria 17 to 21), checked as relations:
-// the play circle and the structure census use the plan's documented numbers; tower heights are
+// The baked maps/drop.fpsmap (acceptance criteria 17 to 21), checked as relations:
+// the play circle and the structure census use the documented numbers; tower heights are
 // read from one rest level (corner top - 10 m); footprints are sampled on a 0.25 m grid. No tower
-// or sphere centre is pinned -- the developer retunes maps by hand. The last test spawns every suit
+// or sphere centre is pinned -- maps are retuned by hand. The last test spawns every suit
 // through selectSpawn for both teams and lets it stand 100 ticks with no input.
 #include <algorithm>
 #include <cmath>
@@ -107,7 +107,7 @@ std::pair<double, double> terrainRangeInDisc(double cx, double cy, double radius
 
 // --- criterion 17: what the map holds ---
 
-// The developer's rescale (2026-09-30): a 200 m play circle.
+// A 200 m play circle.
 TEST(DropMapTest, PlayAreaIsTheTwoHundredMetreCircleAtTheCentre) {
     ASSERT_TRUE(dropMap().play_bounds.has_value());
     EXPECT_EQ(dropMap().play_bounds->shape, PlayBoundsShape::k_circle);
@@ -147,8 +147,8 @@ TEST(DropMapTest, CornerTowersStandOneMetreInsideTheCircleBeyondBothRings) {
     }
 }
 
-// Each ring is one circle of towers; the ring towers are 0.5 m wider than PLAN-drop-map's 1 m top
-// radius (the developer's rescale) and narrower than the corner towers.
+// Each ring is one circle of towers; the ring towers are 0.5 m wider than a 1 m top
+// radius and narrower than the corner towers.
 TEST(DropMapTest, HoldsTwoRingsOfTwelveNarrowTowersAlternatingAtFifteenDegrees) {
     ASSERT_EQ(census().inner.size(), 12u);
     ASSERT_EQ(census().outer.size(), 12u);
@@ -224,7 +224,7 @@ void expectRingHeights(std::vector<StructurePrimitive> const& ring, std::vector<
         lo = std::min(lo, topOf(s));
         hi = std::max(hi, topOf(s));
     }
-    // The rescale raised the highest ring tops by 10 m over PLAN-drop-map's 15 m spread.
+    // The highest ring tops sit 25 m above the lowest.
     EXPECT_NEAR(hi - lo, 25000.0, k_tol_mm);
     EXPECT_NEAR(lo, cornerTop() - 15000.0, k_tol_mm);
     for (StructurePrimitive const& s : ring) {
@@ -386,7 +386,7 @@ TEST(DropMapTest, EverySuitSpawnedForEitherTeamStandsOnItsTowerTopFor100Ticks) {
     }
 }
 
-// --- the wedge where a corner tower meets the play circle (reviewer F5) ---
+// --- the wedge where a corner tower meets the play circle ---
 // step() documents that a structure push-out resolved after the play-area clamp in the same tick
 // is not re-clamped, so a body driven into the wedge between a corner tower and the circle wall
 // may end a tick outside the circle, by an amount the contract does not bound. This is a report,
@@ -402,7 +402,7 @@ TEST(DropMapTest, SkiingIntoTheCornerTowerWedgeReportsAnyOvershoot) {
         double const tower_az = std::atan2(tower.center_y_mm, tower.center_x_mm);
         for (double const side : {-1.0, 1.0}) {
             // The wedge azimuth: walk along the wall away from the tower until the base footprint
-            // no longer reaches it.
+            // does not reach it.
             double wedge = tower_az;
             for (int k = 0; k < 2000; ++k) {
                 double const az = tower_az + side * k * 1e-4;

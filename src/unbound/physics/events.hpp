@@ -80,7 +80,7 @@ struct DamageEvent {
     /// \brief Whether this hit forces a carried flag off `target_agent` -- see `FlagDropKind`.
     ///   `k_none` for every event but a landing, non-self, direct hit by an arm throwable whose
     ///   payload is `k_impulse`/`k_shock` (`resolveProjectileCollisions`) -- a fired kinetic round
-    ///   never sets this (PLAN-night1-launcher-kinetic).
+    ///   never sets this.
     FlagDropKind flag_drop = FlagDropKind::k_none;
     /// \brief Whether this hit is (part of) a midair. Set by resolveProjectileCollisions on a
     ///   direct hit to `amount > 0 && isMidairHit(k_direct, weapon, source_owner, the round's

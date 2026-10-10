@@ -68,8 +68,7 @@ inline constexpr SDL_FColor colorForProjectileKind(weapon::ProjectileType kind) 
 /// \brief A round's, its trail's and its explosion's colour: `opaqueSdlColor(weaponHue(fired_by))`
 ///   (`unbound/common/weapon/projectile_palette.hpp`; `weaponHue` is `weapon::color`) -- the body's
 ///   color, mixed with a tinting payload's (a shuriken is a white-blue disc), or the payload's own
-///   color for a body without one (a grenade reads red/orange/cyan by payload,
-///   PLAN-night2-color-redesign).
+///   color for a body without one (a grenade reads red/orange/cyan by payload).
 /// \detail A round whose behavior hovers (a mine) draws its two-disc figure in its payload's
 ///   colour (`mineCoreColor`), the same as the settled hover mine deployable it becomes.
 inline constexpr SDL_FColor colorForProjectile(weapon::WeaponType fired_by) {
@@ -100,10 +99,10 @@ inline constexpr std::int64_t k_explosion_visual_lifetime_ns = 350'000'000;  // 
 // rounds get a short one, slow heavy projectiles a long one -- so both render
 // paths must read THIS table, never a re-hardcoded duration.
 
-// PLAN-rail-beam-visibility: a beam trail (isBeamTrailProjectile) holds full bright long enough to
-// always be sighted on a joined client (its readability IS the whole "who shot from where"
-// signal), then fades out quickly rather than the general streak's immediate linear fade. Numbers
-// are draft (backlog "1.3s full, fade over the next 200ms").
+// A beam trail (isBeamTrailProjectile) holds full bright long enough to always be sighted on a
+// joined client (its readability IS the whole "who shot from where" signal), then fades out quickly
+// rather than the general streak's immediate linear fade. Numbers are draft (backlog "1.3s full,
+// fade over the next 200ms").
 inline constexpr std::int64_t k_beam_hold_ns = 1'300'000'000;  // 1.3s full bright
 inline constexpr std::int64_t k_beam_fade_ns = 200'000'000;    // 200ms fade to 0
 
@@ -127,7 +126,7 @@ inline constexpr std::int64_t trailWindowNsForProjectile(weapon::ProjectileType 
             return 800'000'000;
         case weapon::ProjectileType::k_rail_slug:
             return k_beam_hold_ns + k_beam_fade_ns;
-        // bolt (PLAN-impaler): flies fast and flat like the disc, same window.
+        // bolt: flies fast and flat like the disc, same window.
         case weapon::ProjectileType::k_bolt:
             return 250'000'000;
         default:
@@ -153,7 +152,7 @@ inline constexpr float k_trail_start_alpha = 0.5f;
 }
 
 /// \brief Minimum on-screen full width, in pixels, of every non-beam projectile's head and trail
-///   in both backends (PLAN-tracer-visibility: a little bolder than the grapple line's 2.5 px).
+///   in both backends (a little bolder than the grapple line's 2.5 px).
 inline constexpr double k_projectile_trail_min_px = 3.0;
 
 /// \brief The smallest 3D radius a non-beam projectile's head or trail sample
@@ -247,10 +246,9 @@ struct BeamSegment {
 ///   quantity like `ExactSpeed` that division truncates in C++'s own integer-division sense --
 ///   `4906584 / 4999999` (a real fired velocity's own x-component over its own magnitude) is `0`,
 ///   not `~0.98`, so every component but the (rare) single dominant axis lands on exactly `0`,
-///   collapsing the whole direction to `{0,0,0}` for almost any real velocity (2026-09-08
-///   art-critic fix round 3, found while pinning this very function's own test).
-///   `weapon_pose.hpp`'s `beamMuzzlePoint` had the identical latent bug -- fixed alongside this
-///   one; see its own doc.
+///   collapsing the whole direction to `{0,0,0}` for almost any real velocity (found while pinning
+///   this very function's own test). `weapon_pose.hpp`'s `beamMuzzlePoint` had the identical latent
+///   bug -- fixed alongside this one; see its own doc.
 [[nodiscard]] inline BeamSegment beamSegment(Vec3<Length> const& prev_position,
                                              Vec3<Length> const& position_at_despawn,
                                              Vec3<ExactSpeed> const& velocity) {
@@ -316,15 +314,15 @@ struct BeamSegment {
 // color; this green matches drawPlayer's default body color.
 inline constexpr SDL_FColor k_ego_trail_color{0.3f, 0.8f, 0.5f, 1.0f};
 
-// --- Grapple line (PLAN-arm-alternatives; screen-space width bound, PLAN-grapple-physics review
-// round 1; polyline/fade, PLAN-grapple-rope) -------------------------------------------------
-// The cord: physics/grapple_pose.hpp's grappleRopeGeometry(state, hand) polyline (one cylinder
-// per leg), at its own alpha, in both render paths. The 3D backend's own cylinder radius is not a
-// fixed physical size: a fixed radius reads as a wide opaque wedge in first person, where the
-// camera sits right at a segment's own near end and views the cylinder end-on (art critic
-// finding). entity_effects.cpp's addGrappleLine instead derives the radius per segment from the
-// camera's own distance so each leg subtends a near-constant k_grapple_line_target_px on screen
-// at any range; the two constants below bound that derived radius and the near-camera push-out.
+// --- Grapple line (screen-space width bound, polyline/fade)
+// ------------------------------------------------- The cord: physics/grapple_pose.hpp's
+// grappleRopeGeometry(state, hand) polyline (one cylinder per leg), at its own alpha, in both
+// render paths. The 3D backend's own cylinder radius is not a fixed physical size: a fixed radius
+// reads as a wide opaque wedge in first person, where the camera sits right at a segment's own near
+// end and views the cylinder end-on. entity_effects.cpp's addGrappleLine instead derives the radius
+// per segment from the camera's own distance so each leg subtends a near-constant
+// k_grapple_line_target_px on screen at any range; the two constants below bound that derived
+// radius and the near-camera push-out.
 inline constexpr SDL_FColor k_grapple_line_color{1.0f, 0.2f, 0.8f, 1.0f};  // draft "bright pink"
 inline constexpr double k_grapple_line_target_px = 2.5;  // desired on-screen full width
 inline constexpr double k_grapple_line_min_radius_mm = 2.0;
@@ -413,16 +411,16 @@ inline constexpr float k_spawn_zone_outline_lift = 0.45f;
 // thresholds/timing) stay in physics/constants.hpp -- those are simulation
 // data, referenced directly by both render paths, not restated here.
 
-// Blue capsule border / shell. PLAN-night9-shield-flash: on a SUIT this is invisible except for
-// up to 600ms after the shield last blocked damage, faded by render::shieldFlashAlpha
-// (render/shield_flash.hpp) -- solid-while-holding and blinking-while-regenerating are both gone
-// for suits (the HUD shield bar's own regen pulse, drawShieldRegenPulse in hud.cpp, is the only
-// place regeneration still shows). A DEPLOYABLE's shield still uses the old solid-while-holding,
-// blinking-while-regenerating rule (render::shieldDrawBorder, suit_render.hpp) -- out of that
-// plan's scope, so its shell stays permanent and recognisable before the first hit. rgba here is
-// the 2D border's exact color (drawn opaque, alpha overridden per-draw by shieldFlashAlpha on a
-// suit); the 3D shell reuses the same rgb at its own translucency (a 3D-only tuning choice, see
-// main.cpp), likewise alpha-scaled by shieldFlashAlpha on a suit.
+// Blue capsule border / shell. On a SUIT this is invisible except for up to 600ms after the shield
+// last blocked damage, faded by render::shieldFlashAlpha (render/shield_flash.hpp) --
+// solid-while-holding and blinking-while-regenerating are both gone for suits (the HUD shield bar's
+// own regen pulse, drawShieldRegenPulse in hud.cpp, is the only place regeneration still shows). A
+// DEPLOYABLE's shield still uses the old solid-while-holding, blinking-while-regenerating rule
+// (render::shieldDrawBorder, suit_render.hpp) -- out of that plan's scope, so its shell stays
+// permanent and recognisable before the first hit. rgba here is the 2D border's exact color (drawn
+// opaque, alpha overridden per-draw by shieldFlashAlpha on a suit); the 3D shell reuses the same
+// rgb at its own translucency (a 3D-only tuning choice, see main.cpp), likewise alpha-scaled by
+// shieldFlashAlpha on a suit.
 inline constexpr SDL_FColor k_shield_border_color{0.3f, 0.6f, 1.0f, 1.0f};
 // Semi-transparent overlay filling the health-bar frame left-to-right by
 // shield / k_shield_max_hitpoints, drawn after the health fill so it
@@ -463,20 +461,19 @@ inline constexpr double k_deployable_shield_shell_inflate_mm = 150.0;
                       lerp(k_deployable_full_color.b, k_deployable_empty_color.b), 1.0f};
 }
 
-// --- Mine visuals (PLAN-mine-behaviour) --------------------------------
-// A mine reads in its payload's colour like any grenade (mineCoreColor below) at rest, flashing red
-// once right after it arms, then blinking red at 4Hz while an agent sits inside its capture radius
-// (DeployableState::mine_alert).
+// --- Mine visuals -------------------------------- A mine reads in its payload's colour like any
+// grenade (mineCoreColor below) at rest, flashing red once right after it arms, then blinking red
+// at 4Hz while an agent sits inside its capture radius (DeployableState::mine_alert).
 
 inline constexpr SDL_FColor k_mine_alert_color{1.0f, 0.12f, 0.12f, 1.0f};  // red
 
-// PLAN-night2-color-redesign: the payload core -- the body above stays dark brown/red regardless
-// of payload (the arm flash and alert blink read on any mine, "landed decision"), but a small
-// inset/cap in the payload's own colour lets a player tell an explosive, kinetic or shock mine
-// apart before it goes off. `k_mine_core_radius_scale` is shared by both backends' own geometry
-// (2D's inset rectangle, 3D's cap quad); `k_mine_core_cap_half_thickness_mm` is 3D-only (the flat
-// quad's own half-height, engineering choice: thin enough to read as a marking, not a second
-// disc) -- until night6's own hover-mine model replaces this placeholder cap.
+// The payload core -- the body above stays dark brown/red regardless of payload (the arm flash and
+// alert blink read on any mine, "landed decision"), but a small inset/cap in the payload's own
+// colour lets a player tell an explosive, kinetic or shock mine apart before it goes off.
+// `k_mine_core_radius_scale` is shared by both backends' own geometry (2D's inset rectangle, 3D's
+// cap quad); `k_mine_core_cap_half_thickness_mm` is 3D-only (the flat quad's own half-height,
+// engineering choice: thin enough to read as a marking, not a second disc) -- until night6's own
+// hover-mine model replaces this placeholder cap.
 inline constexpr double k_mine_core_radius_scale = 0.5;
 inline constexpr double k_mine_core_cap_half_thickness_mm = 8.0;
 

@@ -68,8 +68,7 @@ struct SpawnMarker {
     double exclusion_radius_mm = 0.0;
 };
 
-/// \brief A tutorial checkpoint volume drawn as a see-through box the player passes through
-///   (PLAN-tutorial-3d-parcours).
+/// \brief A tutorial checkpoint volume drawn as a see-through box the player passes through.
 /// \detail Never solid and never in the sim: physics/tutorial_course.hpp's own containment test
 ///   is the only truth. Axis-aligned, world millimetres.
 struct CourseMarker {
@@ -127,7 +126,7 @@ struct MatchHudView {
     RenderColor banner_color;
     float banner_alpha = 0.0f;
 
-    /// \brief One entry per `FrameScene::flags`, same order (PLAN-ctf-hud's `score` element).
+    /// \brief One entry per `FrameScene::flags`, same order ('s `score` element).
     std::vector<FlagStatusView> flags;
 };
 
@@ -140,12 +139,11 @@ struct TrajectoryTube {
 };
 
 /// \brief The marker laser: a straight beam from `start_mm` to `end_mm` (mm, world) in `color`.
-/// \detail `wrist_agent`: set for an agent's wrist laser (PLAN-wrist-laser); the 3D renderer then
-///   starts the beam at that agent's drawn wrist box instead of `start_mm`
-///   (`render::wristAnchoredBeam`); `start_mm` is the fallback when that agent is not drawn.
-///   Empty for a marker turret's beam, which starts at `start_mm` except that the 3D renderer
-///   skips its first part near the camera (`render::markerBeamStartOffsetMm`); a set
-///   `wrist_agent` never skips any part.
+/// \detail `wrist_agent`: set for an agent's wrist laser; the 3D renderer then starts the beam at
+///   that agent's drawn wrist box instead of `start_mm` (`render::wristAnchoredBeam`); `start_mm`
+///   is the fallback when that agent is not drawn. Empty for a marker turret's beam, which starts
+///   at `start_mm` except that the 3D renderer skips its first part near the camera
+///   (`render::markerBeamStartOffsetMm`); a set `wrist_agent` never skips any part.
 struct MarkerBeam {
     Vec3d start_mm;
     Vec3d end_mm;
@@ -225,8 +223,8 @@ struct FrameScene {
     /// Shield, overcharge and spawn shells, the ski dish and status bars are the same in every
     /// mode. 3D only: the 2D backend ignores it and always draws the capsule.
     render::SuitModel suit_model = render::SuitModel::k_body;
-    /// Scene viewer only (`--mesh-armor off`, PLAN-anatomy-mesh): mesh-mode suits skip their
-    /// armour layer. The game never changes it.
+    /// Scene viewer only (`--mesh-armor off`): mesh-mode suits skip their armour layer. The game
+    /// never changes it.
     bool mesh_armor = true;
     /// Whether suit bodies move this frame (`graphics` config `body_motion`, applied live). When
     /// false every suit is posed with the zero `BodyMotion`: the head, torso and legs hold their
@@ -234,8 +232,8 @@ struct FrameScene {
     /// motion.
     bool body_motion = true;
     /// Whether a vanished suit falls into loose body parts this frame (`graphics` config
-    /// `death_debris`, applied live, PLAN-death-debris). When false no debris is spawned or drawn.
-    /// 3D only: the 2D backend draws no debris.
+    /// `death_debris`, applied live). When false no debris is spawned or drawn. 3D only: the 2D
+    /// backend draws no debris.
     bool death_debris = true;
     /// Glow strength in percent for this frame (`graphics` config `glow_percent`, applied live);
     /// the 2D backend ignores it. 0 is fully off: the 3D backend skips the bloom passes and draws
@@ -251,10 +249,10 @@ struct FrameScene {
     /// Whether `camera_override` is set: the HUD gates that hide the crosshair, the attach
     /// indicator and the FOV wedge read it. The shell sets both together.
     bool fly_active = false;
-    /// The free camera this frame (the player's F5 fly, a spectator's free fly, top view or
-    /// fly-to; PLAN-spectator-cameras). When set and the frame is playing (not map select), the 3D
-    /// backend draws through a perspective camera at this pose with this frame's FOV, ahead of any
-    /// follow or view-mode camera; the 2D backend ignores it.
+    /// The free camera this frame (the player's fly, a spectator's free fly, top view or fly-to).
+    /// When set and the frame is playing (not map select), the 3D backend draws through a
+    /// perspective camera at this pose with this frame's FOV, ahead of any follow or view-mode
+    /// camera; the 2D backend ignores it.
     std::optional<CameraPose> camera_override;
     bool debug_overlay = true;       // F3 / 2D debug-vector gate
     bool allow_camera_input = true;  // false while the modal menu owns input
@@ -326,8 +324,8 @@ struct FrameScene {
     std::uint64_t round_epoch = 0;
     std::vector<Explosion> explosions;
     std::vector<DeployableState> deployables;
-    // PLAN-flag: the sim's own flags (rides every snapshot) and the map's own flag-stand
-    // objectives (static map data, copied once at map load, like show_spawn_zones' geometry).
+    // The sim's own flags (rides every snapshot) and the map's own flag-stand objectives (static
+    // map data, copied once at map load, like show_spawn_zones' geometry).
     std::vector<FlagState> flags;
     std::vector<MapObjective> flag_stands;
 
@@ -336,25 +334,25 @@ struct FrameScene {
     float mouse_y = 0.0f;
 
     // Respawn / map-select overlay. There is no client-side preview camera or countdown any
-    // more (confirm spawns immediately, PLAN-spawn-funnel) -- the held shell/capsule draw is
-    // driven straight off each agent's own PlayerState::vitals.spawn_hold_remaining_ns instead.
+    // more (confirm spawns immediately) -- the held shell/capsule draw is driven straight off each
+    // agent's own PlayerState::vitals.spawn_hold_remaining_ns instead.
     std::vector<SpawnMarker> spawn_markers;
     bool have_live_pick = false;  // the drag anchor is live (mouse down on the map screen)
     Vec3d live_pick_point;        // the anchor a live drag would confirm from
 
-    // The tutorial parcours' own active checkpoint (PLAN-tutorial-3d-parcours), main.cpp-owned
-    // like spawn_markers -- buildFrameScene leaves this empty. Usually zero or one entry (one
-    // target on screen at a time); tools/scene_viewer leaves it empty too.
+    // The tutorial parcours' own active checkpoint, main.cpp-owned like spawn_markers --
+    // buildFrameScene leaves this empty. Usually zero or one entry (one target on screen at a
+    // time); tools/scene_viewer leaves it empty too.
     std::vector<CourseMarker> course_markers;
 
-    // The trajectory preview's tubes and the marker beams (PLAN-trajectory-preview,
-    // PLAN-arm-aim-aids): the ego's V laser first when on, then one per live marker turret.
-    // main.cpp- and scene-viewer-owned like course_markers -- buildFrameScene leaves both empty.
-    // Only the 3D backend draws them, and only while the frame shows the world.
+    // The trajectory preview's tubes and the marker beams: the ego's V laser first when on, then
+    // one per live marker turret. main.cpp- and scene-viewer-owned like course_markers --
+    // buildFrameScene leaves both empty. Only the 3D backend draws them, and only while the frame
+    // shows the world.
     std::vector<TrajectoryTube> trajectory_tubes;
     std::vector<MarkerBeam> marker_beams;
-    // The grapple aim help (PLAN-arm-aim-aids), owned like trajectory_tubes: the reach shell and
-    // hit orb while the ego charges a grapple. 3D only.
+    // The grapple aim help, owned like trajectory_tubes: the reach shell and hit orb while the ego
+    // charges a grapple. 3D only.
     std::optional<GrappleAimOverlay> grapple_aim;
     /// The agents (ego or not) whose large weapon is drawn tilted onto its ballistic launch this
     /// frame, at most one entry per agent id (`app::ballisticTilts`); main.cpp- and
@@ -381,8 +379,8 @@ struct FrameScene {
     // dims by its own authored SpawnZoneFill::team_id (every non-slice-wars mode). Read only
     // through render3d::teamOfFill at the two dimming sites, never SpawnZoneFill::team_id alone.
     std::vector<std::uint8_t> spawn_zone_effective_teams;
-    // PLAN-spawn-loop-and-death-camera: draw the picking team's own zones dimmed like every other
-    // zone at both dimming sites (the off phase of the refused-exit blink); nothing else changes.
+    // Draw the picking team's own zones dimmed like every other zone at both dimming sites (the off
+    // phase of the refused-exit blink); nothing else changes.
     bool spawn_zone_own_dimmed = false;
 
     // Hit-confirmation marker this frame (placed at the aim point).
@@ -460,7 +458,7 @@ class Renderer {
     ///   (`FrameScene::third_person_rig`'s `distance_mm` is drawn at `distance_mm` times this);
     ///   1 on a backend without 3D cameras (2D), and before any wheel notch.
     /// \detail Lets the shell compute the exact pose the third-person follow camera will take
-    ///   (PLAN-spectator-cameras' fly-to destination).
+    ///   (' fly-to destination).
     [[nodiscard]] virtual double thirdPersonDistanceScale() const = 0;
 
     /// \brief Applies one mouse-wheel notch: 2D zoom, or dolly the active 3D gameplay camera.

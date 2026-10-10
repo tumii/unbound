@@ -7,8 +7,8 @@
 #include <string_view>
 #include <vector>
 
-// Pure, renderer-free presentation data for the 2D tutorial course
-// (PLAN-tutorial-map, PLAN-improve-first-half-of-tutorial): what the shell
+// Pure, renderer-free presentation data for the 2D tutorial course:
+// what the shell
 // shows (the checklist/prompt/hint), which actions the course currently
 // allows, and the placeholder substitution that turns a template string into
 // the player's own bound-key names. Depends on nothing so both
@@ -43,13 +43,13 @@ struct TutorialGates {
     ///   finding 4 -- "give him the grenades" means the player can actually throw them once
     ///   taught, not just see the arm row). False everywhere else.
     bool throw_grenade = false;
-    /// \brief Lets the side-view key (bind_toggle_slice_view) through (PLAN-tutorial-3d-parcours):
+    /// \brief Lets the side-view key (bind_toggle_slice_view) through:
     ///   true for the three view phases and k_keys, and once `completed`; FALSE for every parcours
     ///   station -- dropping to the slice view re-clamps the session's movement heading (main.cpp's
     ///   leave_mouselook publishes clampedTo(slice)), which would strand the player on a curved
     ///   track. `view_toggle` (third <-> first person) stays open throughout.
     bool side_view = false;
-    /// \brief Lets k_attach through (PLAN-tutorial-3d-parcours): true from k_p_grind on. The grind
+    /// \brief Lets k_attach through: true from k_p_grind on. The grind
     ///   station is where the course teaches the structure-face ride (`csvs/unbound -
     ///   movement.csv`: "on wall: forward + ski (wallrun/-slide)"). False everywhere else.
     bool attach = false;

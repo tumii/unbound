@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# PLAN-deep-plates, criteria 7 and 10 (side by side): the three suits standing side by side --
-# light (agent 1, 2.5 m to the suits' left), medium (the ego, centre) and heavy (agent 2, 2.5 m to
-# the suits' right), all facing +x -- shot from the front at 5 m and at 50 m, at 1280x720 and
-# 1920x1080, with the default suit model (mesh). Then the 5 m front shot once more with
-# `--suit-model body` and `--suit-model capsule` (criterion 7: they look exactly as before the
-# plan, thrusters as balls). Output: <out>/<model>_<size>_<distance>/.
+# Side by side: the three suits standing side by side -- light (agent 1, 2.5 m to the suits' left),
+# medium (the ego, centre) and heavy (agent 2, 2.5 m to the suits' right), all facing +x -- shot
+# from the front at 5 m and at 50 m, at 1280x720 and 1920x1080, with the default suit model (mesh).
+# Then the 5 m front shot once more with `--suit-model body` and `--suit-model capsule` (criterion
+# 7: they look exactly as before the plan, thrusters as balls). Output:
+# <out>/<model>_<size>_<distance>/.
 # Correct: at 50 m the three classes are told apart by silhouette alone (the light slim with few
 # plates, the medium plated, the heavy the medium's kit on a bulkier body); at 5 m the chevrons
 # read as overlapping plates, not as stripes. Wrong: the three indistinguishable at 50 m; the

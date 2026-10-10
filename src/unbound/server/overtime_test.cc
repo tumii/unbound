@@ -7,7 +7,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/world/game_mode.hpp"
 
-// PLAN-ctf-overtime: the pure overtime rules, from server/overtime.hpp's Doxygen only.
+// The pure overtime rules, from server/overtime.hpp's Doxygen only.
 namespace unbound {
 namespace {
 

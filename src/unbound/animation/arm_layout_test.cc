@@ -1,4 +1,4 @@
-// arm_layout.hpp (PLAN-utility-arm-layout Design §4): the pitch set, armGunSet, the model state and
+// arm_layout.hpp: the pitch set, armGunSet, the model state and
 // aim, the model's drawn and hanging poses against the runtime (A7), the hang and idle-tilt
 // promises on the table's rows (A4, A5), the hand-mount clearance (A9), the violation kinds on
 // hand-made breaks, and the measured firing clearance (A3) and drawn continuity (A6), from the

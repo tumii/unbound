@@ -1,8 +1,8 @@
 #pragma once
 
-// Pure glow math (PLAN-add-glow): the emissive value each glowing draw passes to EntityRenderer,
-// the bloom strength of the `glow_percent` setting, and the bloom chain's level sizes. No SDL, no
-// GPU; render/bloom_renderer.cpp and the 3D call sites consume it.
+// Pure glow math: the emissive value each glowing draw passes to EntityRenderer, the bloom strength
+// of the `glow_percent` setting, and the bloom chain's level sizes. No SDL, no GPU;
+// render/bloom_renderer.cpp and the 3D call sites consume it.
 #include <vector>
 
 #include "src/unbound/render/glow_tuning.hpp"

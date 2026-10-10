@@ -37,7 +37,7 @@ HudKeyLabels hudKeyLabels(GameConfig const& config) {
     labels.move_back = bindingKeyLabel(config.bind_move_back);
     // bind_up_jump_jet (the only composite binding that includes jet -- config/
     // game_config_fields.cpp) is the last-resort fallback for BOTH the UP and JET caps
-    // (PLAN-ctf-hud): a player who binds only that composite still sees its key under both.
+    // a player who binds only that composite still sees its key under both.
     std::string const up_jump_jet_label = bindingKeyLabel(config.bind_up_jump_jet);
     std::string const jump_label = keyLabelWithFallback(config.bind_up_jump, config.bind_jump);
     labels.jump = !jump_label.empty() ? jump_label : up_jump_jet_label;

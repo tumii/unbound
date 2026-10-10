@@ -1,4 +1,4 @@
-// PLAN-projectile-weapon-identity: a projectile's, a blast's and the arm's identity is one
+// A projectile's, a blast's and the arm's identity is one
 // weapon::WeaponType; every derived property is read off that weapon's row.
 #include <gtest/gtest.h>
 

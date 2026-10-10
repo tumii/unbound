@@ -26,7 +26,7 @@
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/flag.hpp"
 
-// grapple_aim.hpp's contract (PLAN-arm-aim-aids): previewGrappleAim's hit is what a stepWorld tick
+// grapple_aim.hpp's contract: previewGrappleAim's hit is what a stepWorld tick
 // releasing the throw key produces in agent.grapple, for an agent that does not move that tick.
 // The equivalence is asserted, never coordinates.
 namespace unbound {

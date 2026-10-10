@@ -84,7 +84,7 @@ TEST(CliArgsTest, TheLastModeFlagWins) {
     EXPECT_EQ(parse({"--host", "--serve"}).mode, unbound::app::NetMode::k_serve);
 }
 
-// -- --tutorial (PLAN-tutorial-map): parsed unconditionally, even alongside an incompatible
+// -- --tutorial: parsed unconditionally, even alongside an incompatible
 // mode flag -- main.cpp, not the parser, is what restricts it to local play. --------------
 
 TEST(CliArgsTest, TutorialFlagAloneIsParsedTrue) {
@@ -110,7 +110,7 @@ TEST(CliArgsTest, TutorialFlagDoesNotDisturbUnrelatedFlags) {
     EXPECT_EQ(config.port, 7000);
 }
 
-// -- PLAN-win5-portable-zip: explicit_mode, --play, applyPortableDefaults. -------------------
+// -- explicit_mode, --play, applyPortableDefaults. -------------------
 
 // Each of the six "what to do" flags sets explicit_mode on its own, per parseNetConfig's
 // Doxygen list (--host, --connect, --serve, --configure, --tutorial, --play).

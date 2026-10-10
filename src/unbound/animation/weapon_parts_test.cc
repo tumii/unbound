@@ -21,7 +21,7 @@ TEST(DiscDrawRadiusTest, MatchesTheSMLTableAndFallsBackTo160ForEveryOtherWeapon)
     EXPECT_EQ(discDrawRadius(weapon::WeaponType::k_disc_launcher_s), 100.0 * mm);
     EXPECT_EQ(discDrawRadius(weapon::WeaponType::k_disc_launcher_m), 130.0 * mm);
     EXPECT_EQ(discDrawRadius(weapon::WeaponType::k_disc_launcher_l), 160.0 * mm);
-    // PLAN-shuriken-launcher: its own documented s/m/l radii.
+    // its own documented s/m/l radii.
     EXPECT_EQ(discDrawRadius(weapon::WeaponType::k_shuriken_launcher_s), 90.0 * mm);
     EXPECT_EQ(discDrawRadius(weapon::WeaponType::k_shuriken_launcher_m), 115.0 * mm);
     EXPECT_EQ(discDrawRadius(weapon::WeaponType::k_shuriken_launcher_l), 140.0 * mm);
@@ -37,7 +37,7 @@ TEST(DiscDrawRadiusTest, NeverExceedsTheDiscsActualPhysicsRadius) {
     }
 }
 
-// PLAN-shuriken-launcher: the shuriken's own drawn radius must never exceed ITS OWN (smaller,
+// the shuriken's own drawn radius must never exceed ITS OWN (smaller,
 // 140mm) physics radius, a tighter bound than the disc's 160mm checked above.
 TEST(DiscDrawRadiusTest, ShurikenLauncherRowsNeverExceedTheShurikensOwnPhysicsRadius) {
     Length const physics_radius = weapon::describe(weapon::ProjectileType::k_disc).radius;

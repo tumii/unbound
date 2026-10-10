@@ -57,7 +57,7 @@ inline constexpr double k_ski_overhang_slack = 0.035;
 ///   and one reconstructed from a snapshot agree.
 inline constexpr double k_attach_normal_scale = 10000.0;
 
-// The ski field (ski_field.hpp, PLAN-ski-and-attach-remodel): one mechanic for floors, slopes and
+// The ski field: one mechanic for floors, slopes and
 // walls. Seeds, hand-tuned by playtest.
 
 /// \brief How far from the capsule a surface can be and still bear the ski field (backlog "let's
@@ -115,7 +115,7 @@ inline constexpr Speed k_ski_edge_speed_ref = 20000.0 * mm / s;
 ///   gets the same time-based spin-up rather than a shared absolute energy number. An
 ///   already-firing burn (see `PlayerState::body.jetting`) is exempt: it keeps running down to
 ///   exactly 0 once started, never cut off mid-burn by this rule.
-/// \detail Developer decision 2026-09-05 (PLAN-tutorial-map fix round 2): replaces an earlier
+/// \detail Developer decision 2026-09-05: replaces an earlier
 ///   "wait for a full recharge to restart" latch, which fixed the same bug (a held jet at
 ///   "empty" energy re-firing the instant one regen tick nudged the pool back above 0) but was
 ///   not proportional to the suit's own numbers. Loose seed, hand-tuned by playtest.

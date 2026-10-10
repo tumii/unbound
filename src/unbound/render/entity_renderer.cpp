@@ -365,9 +365,9 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
     m_opaque_pipeline = make_pipeline(/*translucent=*/false, SDL_GPU_CULLMODE_BACK);
     m_translucent_pipeline = make_pipeline(/*translucent=*/true, SDL_GPU_CULLMODE_BACK);
     m_ghost_shell_pipeline = make_pipeline(/*translucent=*/true, SDL_GPU_CULLMODE_NONE);
-    // Front-face cull (PLAN-overcharge-visuals fix round 1): see addOutlineCapsule's own doc --
-    // only its back faces ever rasterize outside the base opaque mesh's own depth, concentrating
-    // an enlarged shell's colour at the silhouette ring instead of tinting the whole face.
+    // Front-face cull: see addOutlineCapsule's own doc -- only its back faces ever rasterize
+    // outside the base opaque mesh's own depth, concentrating an enlarged shell's colour at the
+    // silhouette ring instead of tinting the whole face.
     m_outline_pipeline = make_pipeline(/*translucent=*/true, SDL_GPU_CULLMODE_FRONT);
     // Shaders are baked into the pipelines; release the standalone handles.
     SDL_ReleaseGPUShader(device, vert);

@@ -212,10 +212,10 @@ TEST(RegionIndex, DetectsAnUndersizedAabbUsedToBuildTheIndex) {
     buildRegionIndex(&map);
     ASSERT_TRUE(regionIndexIsSupersetOfExactOverlap(map));
 
-    // Grow the region after the index was built against its (then-correct,
-    // now stale) smaller extent -- as if regionAabbMm() had under-reported
-    // the true footprint at bake time. The index no longer covers every cell
-    // the (now larger) circle truly overlaps.
+    // Grow the region after the index was built against its (correct at the
+    // time, now stale) smaller extent -- as if regionAabbMm() had under-reported
+    // the true footprint at bake time. The index does not cover every cell
+    // the (larger) circle truly overlaps.
     map.regions[0].radius_mm = 3000.0;
     EXPECT_FALSE(regionIndexIsSupersetOfExactOverlap(map));
 }

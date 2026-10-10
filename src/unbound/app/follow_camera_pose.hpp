@@ -6,7 +6,7 @@
 #include "src/unbound/ui/spectator_camera.hpp"
 #include "src/unbound/world/map_data.hpp"
 
-// The spectator camera's destination poses (PLAN-spectator-cameras): the exact pose the 3D
+// The spectator camera's destination poses: the exact pose the 3D
 // backend's follow camera takes on an agent, and the map's terrain top for the top view. A leaf so
 // main.cpp need not name render:view_cameras itself (see the `main` cc_binary comment).
 namespace unbound::app {

@@ -37,7 +37,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/shock.hpp"
 
-// PLAN-flag: physics/flag_step.hpp's per-tick algorithm -- advanceFlags,
+// physics/flag_step.hpp's per-tick algorithm -- advanceFlags,
 // resolveFlagTouches, launchFlag -- plus the stepWorld integration cases. See
 // the plan's Test contract, advanceFlags (a)-(h), resolveFlagTouches (a)-(l),
 // launchFlag (a)-(c). PLAN-flag-as-projectile: a free flag flies as a flag projectile.
@@ -369,7 +369,7 @@ TEST(AdvanceFlagsTest, NullEventsOutIsAccepted) {
 
 // --- advanceFlags: landing ---
 
-// PLAN-flag-physics-2: landing sticks -- a flag falling from just above the floor with
+// Landing sticks -- a flag falling from just above the floor with
 // horizontal speed lands with EVERY axis of velocity zeroed, not just vz.
 TEST(AdvanceFlagsTest, LandingZeroesEveryAxisOfVelocity) {
     GameMap const map = flatFloor();  // floor at z == 0
@@ -388,7 +388,7 @@ TEST(AdvanceFlagsTest, LandingZeroesEveryAxisOfVelocity) {
     EXPECT_EQ(world.flags[0].velocity.z.numerical_value_in(mm / s), 0);
 }
 
-// PLAN-flag-physics-2: a planted (k_dropped) flag never moves on its own -- position AND
+// A planted (k_dropped) flag never moves on its own -- position AND
 // velocity stay exactly as they were over many ticks, even if some inconsistent leftover
 // velocity is present in the state, while the return timer keeps counting down underneath it.
 TEST(AdvanceFlagsTest, PlantedFlagNeverMovesEvenWithALeftoverVelocity) {
@@ -1125,7 +1125,7 @@ TEST(ApplyForcedFlagDropsTest, NullEventsOutIsAccepted) {
     EXPECT_EQ(next.flags[0].phase, FlagPhase::k_flying);
 }
 
-// --- dropFlagsOfOverchargedCarriers (PLAN-overcharge-state) ---
+// --- dropFlagsOfOverchargedCarriers ---
 
 // An overcharged carrier lets its flag go at its own position, with its own velocity (let go, not
 // pushed -- unlike a k_conc forced drop's extra speed), a fresh return timer, and a k_dropped
@@ -1500,7 +1500,7 @@ TEST(StepWorldFlagIntegrationTest, ShootingADroppedFlagDoesNotMoveItThroughStepW
     EXPECT_EQ(next.flags[0].velocity.x, 0 * mm / s);
 }
 
-// Acceptance criteria (PLAN-flag-physics-2): a whole magazine of chaingun rounds sweeping a
+// Acceptance criteria: a whole magazine of chaingun rounds sweeping a
 // planted flag in the SAME tick never moves it.
 TEST(StepWorldFlagIntegrationTest, OneHundredChaingunRoundsInOneTickNeverMoveAPlantedFlag) {
     GameMap const map = flatFloor();
@@ -1533,7 +1533,7 @@ TEST(StepWorldFlagIntegrationTest, OneHundredChaingunRoundsInOneTickNeverMoveAPl
     EXPECT_EQ(next.flags[0].velocity.z, 0 * mm / s);
 }
 
-// PLAN-shock-payload-flag-drop round 2: resolveProjectileCollisions' rewritten contract emits a
+// resolveProjectileCollisions' rewritten contract emits a
 // shock direct hit's DamageEvent (and its flag_drop == k_in_place) even at removed == 0 -- through
 // the full stepWorld pipeline, a shock hit on a zero-energy carrier must still force the flag out
 // of the carrier's hand this same tick (applyForcedFlagDrops's own k_dropped FlagEvent fires),
@@ -1562,7 +1562,7 @@ TEST(StepWorldFlagIntegrationTest,
     suit::SuitType const suit = suit::SuitType::k_light;
     GrenadeProjectile const grenade;
     ProjectileState round;
-    // A shock payload is thrown-only -- no fired weapon spawns one (PLAN-night1-launcher-kinetic).
+    // A shock payload is thrown-only -- no fired weapon spawns one.
     round.weapon = weapon::WeaponType::k_grenade_impact_shock;
     round.owner = 9;
     round.spawn_timestamp = tickFromNanos(0);
@@ -1631,7 +1631,7 @@ TEST(StepWorldFlagIntegrationTest,
     double const contact_offset_mm =
         toMillimetersF64(suit::describe(suit).radius + grenade.collisionVolume().radius_mm) - 10.0;
     ProjectileState round;
-    // A shock payload is thrown-only -- no fired weapon spawns one (PLAN-night1-launcher-kinetic).
+    // A shock payload is thrown-only -- no fired weapon spawns one.
     round.weapon = weapon::WeaponType::k_grenade_impact_shock;
     round.owner = 99;
     round.spawn_timestamp = world.tick;
@@ -1653,7 +1653,7 @@ TEST(StepWorldFlagIntegrationTest,
     }
     ASSERT_TRUE(dropped_agent_5) << "the forced-drop contract itself still fires this tick";
 
-    // PLAN-flag-as-projectile: the dropped flag flies (as a projectile) from the next tick and
+    // The dropped flag flies (as a projectile) from the next tick and
     // plants at the carrier's feet; the carrier, overcharged by the same hit, never grabs it back.
     for (int t = 0; t < 20 && world.flags[0].phase == FlagPhase::k_flying; ++t) {
         world = stepWorld(world, input, map);
@@ -1665,7 +1665,7 @@ TEST(StepWorldFlagIntegrationTest,
     EXPECT_EQ(world.flags[0].holder, 0u);
 }
 
-// PLAN-shock-payload-flag-drop round 2: the mirror image of the zero-energy case above -- a
+// The mirror image of the zero-energy case above -- a
 // spawn-held carrier (materialising, invulnerable) hit by a kinetic or shock grenade is excluded
 // from flag_drop entirely (resolveProjectileCollisions' own rewritten doc: "...and the target is
 // not currently spawn-held"), so through the full stepWorld pipeline neither payload ever forces
@@ -1694,7 +1694,7 @@ TEST(StepWorldFlagIntegrationTest,
         ProjectileState round;
         // A thrown (arm) kinetic/shock grenade -- the spawn-held exemption applies regardless of
         // weapon, but this keeps the fixture consistent with the file's other kinetic/shock
-        // direct-hit cases (PLAN-night1-launcher-kinetic).
+        // direct-hit cases.
         round.weapon = weapon::armThrowWeapon(weapon::ImpactBehavior::k_impact, payload);
         round.owner = 9;
         round.spawn_timestamp = tickFromNanos(0);
@@ -1722,7 +1722,7 @@ TEST(StepWorldFlagIntegrationTest,
     }
 }
 
-// PLAN-night1-launcher-kinetic: FlagDropKind's own doc -- "a fired kinetic round never sets this"
+// FlagDropKind's own doc -- "a fired kinetic round never sets this"
 // -- restricts the forced conc drop to a THROWN (weapon::isArmThrowable(weapon)) kinetic grenade. A
 // round fired from a weapon (the thumper, here) that carries the same k_impulse payload must never
 // force the flag off a carrier: through the full stepWorld pipeline, no k_dropped FlagEvent at all,
@@ -1926,7 +1926,7 @@ TEST(StepWorldFlagIntegrationTest, ACtfCaptureRunCompletesWithTheCarrierNeverFas
     EXPECT_LT(carrier_top_speed_mm_s, twin_top_speed_mm_s);
 }
 
-// PLAN-projectile-weapon-identity: whatever the arm weapon, a grab then a throw restores
+// Whatever the arm weapon, a grab then a throw restores
 // arm_item to armItemForWeapon(arm_weapon) (resolveFlagTouches' arm release), and arm_weapon is
 // untouched throughout.
 TEST(LaunchFlagTest, GrabThenThrowRestoresTheArmItemOfEveryArmWeapon) {
@@ -1958,7 +1958,7 @@ TEST(LaunchFlagTest, GrabThenThrowRestoresTheArmItemOfEveryArmWeapon) {
     EXPECT_GT(grabbed, 1) << "at least the throwables and the protector can carry a flag";
 }
 
-// PLAN-arm-aim-aids: the marker arm handles flags like the other utility arms (armCanHandleFlag):
+// The marker arm handles flags like the other utility arms (armCanHandleFlag):
 // an enemy holding it grabs a touched flag and gets its marker arm back after the throw.
 TEST(LaunchFlagTest, AMarkerArmGrabsAFlagAndGetsTheMarkerBackAfterTheThrow) {
     WorldState next;
@@ -2217,9 +2217,9 @@ TEST(AdvanceFlagsTest, DeadHoldersFlagFliesFromTheHoldersPoleBaseWithZeroVelocit
 // --- PLAN-flag-as-projectile: unearthPlantedFlags ---
 
 // The push unearthPlantedFlags' header documents for one blast on a planted flag at `pole_base`:
-// its magnitude measured at the nearest point of the flag hit volume (PLAN-flag-blast-push), from
+// its magnitude measured at the nearest point of the flag hit volume, from
 // the weapon's Explosion row and the k_flag body mass, scaled by k_flag_impulse_scale; aimed from
-// the blast at the flag's centre of mass (PLAN-numpad-loadouts-and-flag-unearth).
+// the blast at the flag's centre of mass.
 Vec3<Speed> documentedPush(Vec3Point<ExactLength> const& pole_base, ExplosionEvent const& e) {
     weapon::Explosion const& ex = *extension<weapon::Explosion>(e.weapon);
     Vec3<Length> const base{pole_base.x, pole_base.y, pole_base.z};
@@ -2519,7 +2519,7 @@ TEST(StepWorldFlagIntegrationTest, ADiscLandingOneMetreBesideAPlantedFlagUnearth
     EXPECT_GT(world.flags[0].position.z, base.z) << "the pole base left the ground";
 }
 
-// Smoke (PLAN-flag-unearth-cost): the same disc 1 m beside the pole; only the excess over the
+// Smoke: the same disc 1 m beside the pole; only the excess over the
 // threshold, scaled, launches the flag, so its hop stays below its own pole height.
 TEST(StepWorldFlagIntegrationTest, ADiscOneMetreBesideAPlantedFlagHopsItLowerThanItsPole) {
     GameMap const map = flatFloor();
@@ -2553,7 +2553,7 @@ TEST(StepWorldFlagIntegrationTest, ADiscOneMetreBesideAPlantedFlagHopsItLowerTha
     EXPECT_LT(highest - Length{base.z}, Length{k_flag_pole_height_mm});
 }
 
-// PLAN-flag-unearth-cost: blasts straight below the pole base, stronger the closer they are; each
+// Blasts straight below the pole base, stronger the closer they are; each
 // unearthing one launches with (m - T) * k along the push, strictly faster for a stronger push and
 // slower than the unscaled excess m - T.
 TEST(UnearthPlantedFlagsTest, LaunchSpeedIsTheScaledExcessAndGrowsWithThePush) {

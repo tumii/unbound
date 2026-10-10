@@ -11,8 +11,8 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/modelling/weapon/round_size.hpp"
 
-// discPose's own \detail (PLAN-visual-fidelity-weapons-arm, Design "Disc axis"): the drawn disc's
-// centre/axis/radius/thickness, a pure function of ProjectileState alone.
+// discPose's own \detail (Design "Disc axis"): the drawn disc's centre/axis/radius/thickness, a
+// pure function of ProjectileState alone.
 namespace unbound::render {
 namespace {
 
@@ -110,9 +110,9 @@ TEST(DiscPoseTest, RadiusMatchesDiscRenderRadiusByLaunchingWeapon) {
                      discDrawRadius(weapon::WeaponType::k_disc_launcher_l).numerical_value_in(mm));
 }
 
-// PLAN-shuriken-launcher: discPose's own kind is never checked (the caller only ever asks for
-// isDiscLikeProjectile kinds) -- a the shuriken projectile's drawn radius comes off
-// discDrawRadius(p.weapon) exactly like a disc's, never a re-pinned literal.
+// DiscPose's own kind is never checked (the caller only ever asks for isDiscLikeProjectile kinds)
+// -- a the shuriken projectile's drawn radius comes off discDrawRadius(p.weapon) exactly like a
+// disc's, never a re-pinned literal.
 TEST(DiscPoseTest, RadiusForAShurikenMatchesDiscRenderRadiusByLaunchingWeapon) {
     ProjectileState p;
     p.position = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 8901 * mm};

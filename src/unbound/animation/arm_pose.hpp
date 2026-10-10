@@ -38,7 +38,7 @@
 #include "unbound/game/flag.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
-// The utility arm (PLAN-utility-arm-rig): a phase/progress readout from PlayerState alone
+// The utility arm: a phase/progress readout from PlayerState alone
 // (armMotion) and the world-space pose that phase implies (armPose), posed from the named
 // keyframes of animation/arm_rig.hpp by forward kinematics and per-segment slerp blends -- idle,
 // the throw's windup, release and follow-through, the flag reach, pull-in and carry, the held
@@ -227,7 +227,7 @@ struct FlagReach {
     return grappleBoxAt(grappleMuzzlePoint(state, aim.frame), aim);
 }
 
-/// \brief The arm slot's ready progress at `now` (PLAN-arm-weapon-ready Design §2 "Wiring"):
+/// \brief The arm slot's ready progress at `now`:
 ///   `slotSwitchProgress(state, now)` while the arm slot is current; `1 - slotStowProgress(state,
 ///   now)` while it is the just-left previous slot (`slots.previous == k_arm`, `previous !=
 ///   current`) with `slotStowProgress(state, now) < 1`; 0 otherwise. Pure.
@@ -289,7 +289,7 @@ struct FlagReach {
 ///   pitched aim
 ///   `G1` follows the carry keyframe and the chord is not guaranteed to clear. The first leg (from
 ///   where the flag stood) and any `|σ| < 1` path (the blend band) carry no clearance promise.
-///   `motion` (PLAN-body-motion): `G0`, `W1` and `W2` are world-referenced (a path around the
+///   `motion`: `G0`, `W1` and `W2` are world-referenced (a path around the
 ///   capsule) and do not depend on it; only the end `G1` is body-attached, so the pull-in ends on
 ///   the moved carry hand and hands over to `armPose` without a step. With the zero motion `G1` is
 ///   the upright carry hand and every statement above holds as written.
@@ -477,7 +477,7 @@ struct FlagReach {
 ///     and by the triangle inequality in the `forward`-`up` plane `|throwOrigin - R| <= sqrt(x^2 +
 ///     (|o_fu| + |r_fu|)^2)` with `o_fu`, `r_fu` the `forward`-`up` parts: about sqrt(356^2 + (428
 ///     + 284)^2) = 796 mm on the light, sqrt(516^2 + (578 + 320)^2) = 1036 mm on the medium and
-///     sqrt(516^2 + (530 + 367)^2) = 1035 mm on the heavy (PLAN-utility-arm-layout rows), under `l1
+///     sqrt(516^2 + (530 + 367)^2) = 1035 mm on the heavy, under `l1
 ///     + l2 + l3` (1020, 1300 and 1300 mm) for every aim; measured with the eye on the capsule
 ///     axis, before the eye moved into the helmet's front, developer decision O18, which adds its
 ///     83 to 87 mm to `r`); at a level aim whose heading is the view yaw (the eye then lies on the
@@ -508,7 +508,7 @@ struct FlagReach {
 ///   and pitch 0, every point of every segment axis stays outside every `suitBody` part except the
 ///   backpack (the arm's mount), each grown by `segment_radius`, on every suit, except these parts,
 ///   measured, not promised on the slim pack (PLAN-thruster-orbs; still after
-///   PLAN-utility-arm-layout: the root on the pack's top rear edge lies within `segment_radius` of
+///   the root on the pack's top rear edge lies within `segment_radius` of
 ///   the chest on every suit): the yoke and the chest on every suit (up to 26.05 and 14.98 mm deep
 ///   on the light, 33.64 and 10.95 mm on the medium, 26.44 and 9.29 mm on the heavy, measured
 ///   2026-10-06 on the PLAN-utility-arm-layout rows) and the head on the light (5.09 mm).
@@ -671,7 +671,7 @@ struct FlagReach {
 ///   (vertical/depth about 0.37 and 0.48 against 0.5625, measured with the eye at its rest point
 ///   in the helmet's front, PLAN-look-pitch, developer decision O18). On the medium this is
 ///   measured, not promised: the hand sits just above the frame (vertical/depth 0.58 against
-///   0.5625) since the eye moved forward; segment 4 (PLAN-high-base-short-arm) re-lays the arm.
+///   0.5625) since the eye moved forward; segment 4 re-lays the arm.
 ///   At every windup progress the eye is outside the box and no point
 ///   of the box lies inside the suit's posed body (`posedBodyPartPoses`), for the protector, the
 ///   marker and the ground mine on every suit (the heavy restored by PLAN-utility-arm-layout). The

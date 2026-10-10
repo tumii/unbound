@@ -120,8 +120,8 @@ struct StartAction {
 //                                 "grenade_blasts":[{"chassis","payload","line"}…],
 //                                 "default_deployable":"…", "warning":"…"} --
 //                                 the loadouts tab's own copy of the suit/weapon/melee/arm-item/
-//                                 grenade tables, built from physics/loadout_stats.hpp
-//                                 (PLAN-loadout-screen-v2). "chassis"/"payloads" are in enum
+//                                 grenade tables, built from physics/loadout_stats.hpp.
+//                                 "chassis"/"payloads" are in enum
 //                                 order; each "description" is `grenadeChassisDescription` /
 //                                 `grenadePayloadDescription` verbatim. "grenade_blasts" lists
 //                                 every `armThrowBehaviors()` x `armThrowPayloads()` pair in enum
@@ -142,8 +142,8 @@ struct StartAction {
 //                                 \u-escaped). "weapons" never lists a melee-category token
 //                                 (`weaponStats`'s own \pre requires `pellets > 0`, which no
 //                                 melee-category row has) -- the melee slot's own choices (today
-//                                 "melee"/"shock_lance") live in "melee_weapons" instead
-//                                 (PLAN-night8-shock-lance). Each "melee_weapons" entry's "shock"
+//                                 "melee"/"shock_lance") live in "melee_weapons" instead.
+//                                 Each "melee_weapons" entry's "shock"
 //                                 is whether that row's `weapon::Melee::shock` is set (the shock
 //                                 lance, not the default blade); "energy_cost" is that row's own
 //                                 `weapon::Melee::energy_cost` (0 for the blade);
@@ -165,7 +165,7 @@ struct StartAction {
 //                                 {"ok":false,"error":"..."}; ~200 ms budget
 //   POST /overview_terrain        body "ip[:port]" -> its once-per-map shading
 //                                 (k_overview_terrain) as JSON; ~400 ms budget
-//   GET  /replays                the replays directory's listing (PLAN-replay-browser), JSON
+//   GET  /replays                the replays directory's listing, JSON
 //                                 {"ok":true,"dir":"<replays dir>","replays":[...]}, one object
 //                                 per regular file whose name passes isReplayFileName:
 //                                 {"file","ok":true,"map","role":"server"|"client",

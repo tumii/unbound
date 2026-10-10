@@ -108,7 +108,7 @@ TEST(ConfigMenuFieldAppliesLiveTest, MasterVolumeIsLiveDespiteGraphicsSection) {
     FAIL() << "master_volume_percent missing from the descriptor table";
 }
 
-// PLAN-add-fov: all five fov_* fields apply live, despite living in the otherwise restart-only
+// All five fov_* fields apply live, despite living in the otherwise restart-only
 // `graphics` domain.
 TEST(ConfigMenuFieldAppliesLiveTest, AllFiveFovFieldsAreLive) {
     int found = 0;
@@ -120,7 +120,7 @@ TEST(ConfigMenuFieldAppliesLiveTest, AllFiveFovFieldsAreLive) {
     EXPECT_EQ(found, 5);
 }
 
-// PLAN-night3-fullscreen: window_mode is live despite living in the otherwise restart-only
+// Window_mode is live despite living in the otherwise restart-only
 // `graphics` domain -- re-applied to the live SDL_Window* the moment it changes and written
 // back to the active graphics config (app/window_mode_apply.hpp, fieldAppliesLive's own \detail).
 TEST(ConfigMenuFieldAppliesLiveTest, WindowModeIsLiveDespiteGraphicsSection) {
@@ -133,7 +133,7 @@ TEST(ConfigMenuFieldAppliesLiveTest, WindowModeIsLiveDespiteGraphicsSection) {
     FAIL() << "window_mode missing from the descriptor table";
 }
 
-// PLAN-suit-body-model: suit_model is live despite the graphics section (read off `config`
+// Suit_model is live despite the graphics section (read off `config`
 // into every frame's scene, fieldAppliesLive's own \detail).
 TEST(ConfigMenuFieldAppliesLiveTest, SuitModelIsLiveDespiteGraphicsSection) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
@@ -145,7 +145,7 @@ TEST(ConfigMenuFieldAppliesLiveTest, SuitModelIsLiveDespiteGraphicsSection) {
     FAIL() << "suit_model missing from the descriptor table";
 }
 
-// PLAN-body-motion: body_motion is read off `config` into every frame's scene, so it is live
+// Body_motion is read off `config` into every frame's scene, so it is live
 // despite the graphics section (fieldAppliesLive's \detail).
 TEST(ConfigMenuFieldAppliesLiveTest, BodyMotionIsLiveDespiteGraphicsSection) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
@@ -157,7 +157,7 @@ TEST(ConfigMenuFieldAppliesLiveTest, BodyMotionIsLiveDespiteGraphicsSection) {
     FAIL() << "body_motion missing from the descriptor table";
 }
 
-// PLAN-death-debris: death_debris is read off `config` into every frame's scene, so it is live
+// Death_debris is read off `config` into every frame's scene, so it is live
 // despite the graphics section (fieldAppliesLive's \detail).
 TEST(ConfigMenuFieldAppliesLiveTest, DeathDebrisIsLiveDespiteGraphicsSection) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
@@ -169,7 +169,7 @@ TEST(ConfigMenuFieldAppliesLiveTest, DeathDebrisIsLiveDespiteGraphicsSection) {
     FAIL() << "death_debris missing from the descriptor table";
 }
 
-// PLAN-add-glow: glow_percent is read off `config` into every frame's scene, so it is live
+// Glow_percent is read off `config` into every frame's scene, so it is live
 // despite the graphics section (fieldAppliesLive's \detail).
 TEST(ConfigMenuFieldAppliesLiveTest, GlowPercentIsLiveDespiteGraphicsSection) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
@@ -181,7 +181,7 @@ TEST(ConfigMenuFieldAppliesLiveTest, GlowPercentIsLiveDespiteGraphicsSection) {
     FAIL() << "glow_percent missing from the descriptor table";
 }
 
-// PLAN-ski-board-visuals: first_person_tilt_percent is read off `config` into every frame's
+// First_person_tilt_percent is read off `config` into every frame's
 // scene: a live graphics field, shown without the advanced tick.
 TEST(ConfigMenuFieldAppliesLiveTest, FirstPersonTiltPercentIsALivePlainGraphicsField) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
@@ -212,13 +212,12 @@ TEST(SuitModelTokensTest, ConfigChoicesAreTheRenderTokensInOrder) {
     FAIL() << "suit_model missing from the descriptor table";
 }
 
-// PLAN-add-fov: the five fov_* fields are another live exception in the otherwise restart-only
+// The five fov_* fields are another live exception in the otherwise restart-only
 // `graphics` domain (read off `config` each frame at the view site, app/fov_input.hpp).
-// PLAN-night3-fullscreen: window_mode is the domain's other live exception (re-applied to the
-// live SDL_Window* the moment it changes, app/window_mode_apply.hpp). PLAN-suit-body-model:
-// suit_model is read off `config` into every frame's scene. PLAN-body-motion: body_motion
-// likewise. PLAN-death-debris: death_debris likewise. PLAN-ski-board-visuals:
-// first_person_tilt_percent likewise.
+// Window_mode is the domain's other live exception (re-applied to the
+// live SDL_Window* the moment it changes, app/window_mode_apply.hpp).
+// suit_model is read off `config` into every frame's scene; body_motion,
+// death_debris and first_person_tilt_percent likewise.
 TEST(ConfigMenuFieldAppliesLiveTest, OtherGraphicsFieldsAreNotLive) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
         if (field.section != ConfigSection::k_graphics) continue;
@@ -253,7 +252,7 @@ TEST(ConfigMenuFieldAppliesLiveTest, RespawnDelayIsLiveDespiteServerSection) {
 
 // spawn_reservation_distance_m is read live at confirm time the same way (server/spawn_select.hpp
 // via app/main.cpp's session_reservation_distance_mm), so it is the `server` domain's other live
-// exception (PLAN-spawn-funnel).
+// exception.
 TEST(ConfigMenuFieldAppliesLiveTest, SpawnReservationDistanceIsLiveDespiteServerSection) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
         if (field.key != "spawn_reservation_distance_m") continue;
@@ -274,8 +273,7 @@ TEST(ConfigMenuFieldAppliesLiveTest, OtherServerFieldsAreNotLive) {
 
 // hud_element_* and spectator_element_* edits apply live in the running game (main.cpp re-reads the
 // active hud file and reparses it into the layout about once a second regardless, but the in-game
-// HUD tab's own edits must not wait for that poll -- PLAN-hud-layout's "Edits in the in-game tab
-// apply live").
+// HUD tab's own edits must not wait for that poll).
 TEST(ConfigMenuFieldAppliesLiveTest, WholeHudDomainIsLive) {
     int found = 0;
     for (FieldDescriptor const& field : fieldDescriptors()) {
@@ -295,7 +293,7 @@ TEST(ConfigMenuFieldAppliesLiveTest, WholeInputAndPlayerDomainsAreLive) {
     }
 }
 
-// -- feedConfigMenuEvent: mouse-wheel capture (PLAN-housekeep-config-files) --
+// -- feedConfigMenuEvent: mouse-wheel capture --
 
 SDL_Event wheelEvent(float y, SDL_MouseWheelDirection direction = SDL_MOUSEWHEEL_NORMAL) {
     SDL_Event event{};
@@ -352,7 +350,7 @@ TEST(ConfigMenuCaptureWheelTest, WheelEventWhenNothingIsCapturingReturnsFalse) {
     EXPECT_EQ(config.bind_open_menu.primary, before);
 }
 
-// -- saveConfigDomain (PLAN-tutorial-map exported it; the tutorial's completion write and the
+// -- saveConfigDomain (the tutorial's completion write and the
 // in-game menu's "save as" both go through it) --------------------------------------------
 
 std::string tempConfigMenuDir(char const* name) {
@@ -417,7 +415,7 @@ TEST(SaveConfigDomainTest, OverwritesAnExistingFileForTheSameNameAndDomain) {
     EXPECT_EQ(result.config.tutorial_completed, 1);
 }
 
-// -- loadoutHintText (PLAN-loadout-screen-v2) --------------------------------------------------
+// -- loadoutHintText --------------------------------------------------
 
 TEST(ConfigMenuLoadoutHintTextTest, NamesTheConfiguredPrimaryBinding) {
     GameConfig config;
@@ -462,7 +460,7 @@ TEST(SaveConfigDomainTest, NeverDisturbsADifferentDomainsFileForTheSameName) {
         << "saveConfigDomain(k_player, ...) must not touch the graphics domain's file";
 }
 
-// -- fieldShownInMenu and the advanced options tick (PLAN-advanced-options) --------------------
+// -- fieldShownInMenu and the advanced options tick --------------------
 
 FieldDescriptor const& descriptorFor(std::string_view key) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
@@ -522,7 +520,7 @@ TEST(ConfigMenuStateTest, AdvancedTickDefaultsOffAndSurvivesReopen) {
     EXPECT_TRUE(menu.show_advanced);
 }
 
-// -- The default guard (PLAN-config-default-guard) ---------------------------------------------
+// -- The default guard ---------------------------------------------
 
 TEST(DomainSaveVerdictTest, NonProtectedNameAlwaysWrites) {
     GameConfig const defaults;

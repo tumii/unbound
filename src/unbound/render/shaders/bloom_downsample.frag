@@ -1,12 +1,10 @@
 #version 450
 
-// Bloom downsample (PLAN-add-glow): the 13-tap filter of Jimenez 2014
-// ("Next generation post processing in Call of Duty: Advanced Warfare"),
-// reading a source twice this target's size. Taps sit at {0, +-1, +-2}
-// source texels around the target pixel's centre: the four inner taps at
-// +-1 (each a bilinear 2x2 box) weigh 0.125, the centre tap 0.125, the four
-// edge midpoints at +-2 0.0625 and the four corners at +-2 0.03125; the
-// weights sum to 1.
+// Bloom downsample: the 13-tap filter of Jimenez 2014 ("Next generation post processing in Call of
+// Duty: Advanced Warfare"), reading a source twice this target's size. Taps sit at {0, +-1, +-2}
+// source texels around the target pixel's centre: the four inner taps at +-1 (each a bilinear 2x2
+// box) weigh 0.125, the centre tap 0.125, the four edge midpoints at +-2 0.0625 and the four
+// corners at +-2 0.03125; the weights sum to 1.
 //
 // params.z > 0 applies the bright-pass to every tap before weighting
 // (bright(c) = c * max(maxc(c) - threshold, 0) / max(maxc(c), 1e-4)), so a

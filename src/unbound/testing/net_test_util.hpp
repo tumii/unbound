@@ -64,7 +64,7 @@ constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
 /// index `t`: `timestamp = t * k_test_tick_ns`; `move_right` true while
 /// `(t / 12) % 2 == 0` (toggles every 12 ticks); `jet_held` true except when
 /// `t % 3 == 0`; `fire_held` true while `(t % 50) < 40` (long enough to spin
-/// the chaingun up and fire it, PLAN-weapon-warmup); `select_slot =
+/// the chaingun up and fire it); `select_slot =
 /// InventorySlot::k_weapon_2` every tick; `aim_target = (6000, 0, 1500)` mm.
 /// \detail The timestamp is overwritten with the tick-tag by
 /// `GameClient::predict`; it only matters for tests that queue inputs

@@ -166,7 +166,7 @@ TEST(BodyPartPosesTest, BoxesAndEllipsoidsUseTheHeadingBasisAndTheWeaponBoxHalfE
     }
 }
 
-// PLAN-suit-mesh-pipeline: every part carries its bone's frame, at rest and on a moved pose.
+// every part carries its bone's frame, at rest and on a moved pose.
 TEST(BodyPartPosesTest, EachPartCarriesItsBonesRestFrame) {
     for (suit::SuitType const suit : k_suit_types) {
         PlayerState const state = statesFor(suit)[1];
@@ -597,7 +597,7 @@ TEST(PosedBodyPartOutsideMmTest, ThePartsOwnCentreIsInsideIt) {
     }
 }
 
-// The body-frame optics `eyeOrbPosesOn` places for `seat` (PLAN-anatomy-mesh).
+// The body-frame optics `eyeOrbPosesOn` places for `seat`.
 std::span<EyeOrb const> opticsOf(suit::SuitType suit, EyeSeat seat) {
     return seat == EyeSeat::k_mesh ? suitHelmetOptics(suit) : suitEyeOrbs(suit);
 }

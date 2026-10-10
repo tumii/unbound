@@ -36,7 +36,7 @@ cmake(
     visibility = ["//visibility:public"],
 )
 
-# The runtime DLL a Windows package (PLAN-win5-portable-zip's //dist) must ship beside
+# The runtime DLL a Windows package (//dist) must ship beside
 # unbound.exe: SDL's prebuilt import, not built by this repo. No default arm on purpose --
 # the portable zip is Windows-only, and a Linux consumer selecting this by mistake should fail
 # to build, not silently resolve to nothing.

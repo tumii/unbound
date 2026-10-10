@@ -9,7 +9,7 @@
 #include "src/unbound/app/tutorial_channels.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
 
-// PLAN-session-view: the tutorial's SHELL half, split out of main.cpp -- a pure state machine
+// The tutorial's SHELL half, split out of main.cpp -- a pure state machine
 // over the published SessionView and the shell's own one-shot events. The director (physics
 // thread, app/tutorial_director.hpp) stays exactly where it is; this class only decides WHEN the
 // shell must act (install the config set, show a popup, open the key walkthrough, write config)

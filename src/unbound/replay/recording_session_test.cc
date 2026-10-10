@@ -461,7 +461,7 @@ TEST(RecordingSessionTest, AClientRingSaveIsAClientFileStartingAtAWorldKey) {
     EXPECT_EQ(file.records.front().kind, RecordKind::k_world_key);
 }
 
-// --- RecordingSession: live buffer (PLAN-live-spooling) -----------------------------------------
+// --- RecordingSession: live buffer -----------------------------------------
 
 Settings liveIn(fs::path const& dir, bool record_on_start = false, bool ring = false) {
     Settings s = settingsIn(dir, record_on_start, ring);

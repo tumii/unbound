@@ -11,8 +11,8 @@
 // main loop can name it without a cycle.
 namespace unbound::render {
 
-// Free-camera tuning (FrameScene::camera_override: the F5 fly and the spectator
-// cameras, PLAN-spectator-cameras; their speeds live in the graphics config).
+// Free-camera tuning (FrameScene::camera_override: the fly and the spectator cameras, their speeds
+// live in the graphics config).
 constexpr double k_free_camera_far_mm = 3'000'000.0;  // FrameScene::camera_override's far plane
 
 // Gameplay chase-camera tuning: the camera sits OFF the slice plane,
@@ -134,8 +134,7 @@ constexpr float k_funnel_dialog_reserved_width_px =
     k_funnel_dialog_width_px + 2.0f * k_loadout_panel_margin_px;
 
 // The team/loadout steps' prompt draws centred just above the viewport's own centre instead of in
-// the dialog column (PLAN-minimap-again): this is the gap between the prompt window's bottom edge
-// and that centre point.
+// the dialog column: this is the gap between the prompt window's bottom edge and that centre point.
 constexpr float k_join_prompt_centre_gap_px = 24.0f;
 
 // Top-left corner margin shared by the always-visible ping/fps readout
@@ -143,9 +142,9 @@ constexpr float k_join_prompt_centre_gap_px = 24.0f;
 // number so the three never drift out of alignment.
 constexpr float k_hud_corner_margin_px = 12.0f;
 
-// PLAN-ctf-hud: drawMatchHud's own top-centre window (front label, spectator strip, banner --
-// the scores/phase clock moved to the `score` HUD element) sits below the default `score`
-// element's own resolved rect (offset 8 + height 56 + an 8px gap).
+// DrawMatchHud's own top-centre window (front label, spectator strip, banner -- the scores/phase
+// clock moved to the `score` HUD element) sits below the default `score` element's own resolved
+// rect (offset 8 + height 56 + an 8px gap).
 constexpr float k_match_hud_top_px = 72.0f;
 
 // Chat overlay (top-left, stacked under the fps/ping readout so it never

@@ -28,7 +28,7 @@
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 
-// PLAN-ski-board-visuals' smoke test, through stepWorld and the pure animation and render
+// Smoke test, through stepWorld and the pure animation and render
 // functions the app draws with: a light falls onto a floor with ski held (it prepares, crouching,
 // before it skis, and the lens top sits at its feet), then skis off the lock smoke test's ramp
 // and side-key locks onto the wall (the steadying jets, the leaned board and the first-person

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# PLAN-ski-board-visuals, criterion 16 (the lens and the landing crouch): each suit falls from the
-# air spawn over the open drop map (`--map drop --spawn air --spawn-xy 60000,0`, about 10 m above the floor there)
-# with the ski key held from 0 ms, at 1280x720 and 1920x1080, from the side and from the top.
+# The lens and the landing crouch: each suit falls from the air spawn over the open drop map (`--map
+# drop --spawn air --spawn-xy 60000,0`, about 10 m above the floor there) with the ski key held from
+# 0 ms, at 1280x720 and 1920x1080, from the side and from the top.
 # Output: <out>/<suit>_<size>_<camera>/, <out>/<suit>_<size>_edge_on/ and
 # <out>/<suit>_<size>_edge_on_flat/. Checked with `scene_trace` (round 3; its agent lines now
 # carry skiing, ski_locked, ski_lock_assisting, ski_preparing and the ski axis): the medium

@@ -200,7 +200,7 @@ class GameServer {
     ///   `livePlacedCountForArm(deployables, agent_id, state.arm.item, state.arm.weapon)` (floored
     ///   at 0), whatever `state.arm.items_ready` held: the owner's still-live mines (mine arm) or
     ///   marker turrets (marker arm) keep their pouch slots across a respawn or arm switch, as the
-    ///   refill cap does while alive (PLAN-arm-aim-aids). Before that trim, when `agent_id` has a
+    ///   Refill cap does while alive. Before that trim, when `agent_id` has a
     ///   pouch record (see `carriedPouchFor`), `state.arm.items_ready` and
     ///   `state.arm.refill_remaining_ns` are replaced by `carriedPouchFor(agent_id,
     ///   state.suit_type, state.arm.item)` and the trim then yields `min(carried, capacity -

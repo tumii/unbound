@@ -17,7 +17,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
 
-// PLAN-rail-beam-visibility smoke test: the whole production pipeline for a remote railgun shot --
+// Smoke test: the whole production pipeline for a remote railgun shot --
 // GameServer fires it, k_game_events over a reliable stream carries it across a LATENCY-BEARING
 // LoopbackLink exactly like a real session, and RemoteProjectileReconstructor -- fed only the
 // decoded events, the same way app/session.cpp's client thread feeds it -- must still surface a

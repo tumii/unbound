@@ -134,7 +134,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // worldSolids's own doc: map structures first, then one entry per deployable, in order).
     next.deployables = prev.deployables;
     next.next_deployable_id = prev.next_deployable_id;
-    // Flags carry forward unchanged before the flag pass below (PLAN-flag), same convention as
+    // Flags carry forward unchanged before the flag pass below, same convention as
     // deployables above.
     next.flags = prev.flags;
     next.flag_return_ns = prev.flag_return_ns;
@@ -340,7 +340,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // AgentStepOutput::throw_released), no projectile, no event, no force of its own here -- just
     // the attachment state and the post-cast presentation (grapple.remaining_ns/grapple.miss/
     // grapple.cast_origin) both renderers draw from. `origin` is `grappleMuzzlePoint`
-    // (physics/weapon_pose.hpp, PLAN-weapon-presentation) -- the arm-slot launcher's own muzzle, a
+    // -- the arm-slot launcher's own muzzle, a
     // pure function of `state`/`aim_dir` alone, not the drawn hand (physics/arm_pose.hpp's
     // armPose is presentation only: PLAN-arm-kinematics found stepWorld reading the hand here,
     // which made a purely cosmetic arm retune also move where a grapple cast originates -- fixed
@@ -426,7 +426,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         next.projectiles.push_back(round);
     }
 
-    // The marker pass (PLAN-arm-aim-aids): every alive marker turret picks the closest visible
+    // The marker pass: every alive marker turret picks the closest visible
     // hostile agent in range from this tick's post-step agents, turns toward it and marks whichever
     // hostile agent its beam rests on.
     for (DeployableState& marker : next.deployables) {
@@ -497,7 +497,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     resolveAgentCollisions(&next.agents, prev.agents, next.tick, damage_out, next.friendly_fire);
     std::int64_t const collision_resolve_us = microsSince(collision_start);
 
-    // The grapple tether pass (PLAN-grapple-physics, wrap/unwrap added by PLAN-grapple-rope):
+    // The grapple tether pass:
     // after resolveAgentCollisions so it sees this tick's final positions, before the mine pass --
     // velocity-only, so the next tick's step() integrates and resolves collisions as usual (the
     // positional drift of a velocity-level rope constraint is removed by the hard-stop's
@@ -661,8 +661,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     }
     std::erase_if(next.deployables, [](DeployableState const& d) { return d.hitpoints <= 0; });
 
-    // The flag pass (PLAN-flag, PLAN-flag-as-projectile): the forced drops of this tick's direct
-    // hits (PLAN-shock-payload-flag-drop) and the overcharge drops (PLAN-overcharge-state) launch
+    // The flag pass: the forced drops of this tick's direct
+    // hits and the overcharge drops launch
     // their flag projectiles after every blast of the tick, so none of them pushes a flag it has
     // just freed; advanceFlags then mirrors/plants flying flags, drops the flags of dead carriers
     // and runs the return timers; unearthPlantedFlags lets this tick's blasts free planted flags;

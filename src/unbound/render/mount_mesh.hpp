@@ -6,11 +6,10 @@
 #include "src/unbound/render/entity_vertex.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 
-// The mesh-mode thruster mounts (PLAN-compact-pods S5): pans, connector tubes, the rotating Y-yokes
-// and the arm sockets as meshes, from the exact solids of animation/thruster_mount.hpp. Mesh
-// convention as render/suit_mesh.hpp: local `(x, y, z) = (right, up, forward)`, mm, a static
-// mount in its bone's frame (the body-frame point less the bone's rest joint). Pure; built at
-// start-up.
+// The mesh-mode thruster mounts: pans, connector tubes, the rotating Y-yokes and the arm sockets as
+// meshes, from the exact solids of animation/thruster_mount.hpp. Mesh convention as
+// render/suit_mesh.hpp: local `(x, y, z) = (right, up, forward)`, mm, a static mount in its bone's
+// frame (the body-frame point less the bone's rest joint). Pure; built at start-up.
 namespace unbound::render3d {
 
 /// \brief The pan of `mount` in the frame of the bone whose rest joint is `bone_joint`: the shell

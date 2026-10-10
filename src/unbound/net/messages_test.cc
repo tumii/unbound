@@ -101,7 +101,7 @@ TEST(MessagesTest, SpawnRequestRoundTrips) {
     EXPECT_FALSE(got.reserve_only);
 }
 
-// PLAN-spawn-funnel: the drag heading and the M-while-alive reserve-only flag
+// The drag heading and the M-while-alive reserve-only flag
 // ride the same request.
 TEST(MessagesTest, SpawnRequestRoundTripsDirectionAndReserveOnly) {
     Loadout const loadout = defaultLoadout(suit::SuitType::k_light);
@@ -118,7 +118,7 @@ TEST(MessagesTest, SpawnRequestRoundTripsDirectionAndReserveOnly) {
     EXPECT_TRUE(got.reserve_only);
 }
 
-// PLAN-kill-cam: hold_until_release rides the request, both values, and defaults to false.
+// hold_until_release rides the request, both values, and defaults to false.
 TEST(MessagesTest, SpawnRequestRoundTripsHoldUntilRelease) {
     EXPECT_FALSE(SpawnRequestData{}.hold_until_release);
     for (bool const hold : {false, true}) {
@@ -133,7 +133,7 @@ TEST(MessagesTest, SpawnRequestRoundTripsHoldUntilRelease) {
     }
 }
 
-// PLAN-kill-cam: the hold_until_release byte (the layout's last) is 0 or 1; anything else throws,
+// The hold_until_release byte (the layout's last) is 0 or 1; anything else throws,
 // and so does a datagram cut short of it.
 TEST(MessagesTest, SpawnRequestDecodeRejectsABadHoldByteAndAShortDatagram) {
     std::vector<std::byte> const good =
@@ -148,7 +148,7 @@ TEST(MessagesTest, SpawnRequestDecodeRejectsABadHoldByteAndAShortDatagram) {
     EXPECT_THROW((void)decodeSpawnRequest(short_one), std::runtime_error);
 }
 
-// PLAN-weapons-balance: Loadout::grenade rides the same SpawnRequestData
+// Loadout::grenade rides the same SpawnRequestData
 // payload -- a non-default chassis/payload must survive the round trip too.
 TEST(MessagesTest, SpawnRequestRoundTripsTheGrenadeChassisAndPayload) {
     Loadout loadout = defaultLoadout(suit::SuitType::k_medium);
@@ -160,7 +160,7 @@ TEST(MessagesTest, SpawnRequestRoundTripsTheGrenadeChassisAndPayload) {
     EXPECT_EQ(weapon::payload(armWeapon(got.loadout)), weapon::PayloadType::k_impulse);
 }
 
-// PLAN-deployables: Loadout::arm_item rides the same SpawnRequestData payload.
+// Loadout::arm_item rides the same SpawnRequestData payload.
 TEST(MessagesTest, SpawnRequestRoundTripsTheArmItem) {
     Loadout loadout =
         defaultLoadout(suit::SuitType::k_heavy);  // >= 5 grenade slots -- protector-eligible
@@ -170,7 +170,7 @@ TEST(MessagesTest, SpawnRequestRoundTripsTheArmItem) {
     EXPECT_EQ(armItem(got.loadout), ArmItem::k_protector_turret);
 }
 
-// PLAN-arm-alternatives: the sixth (arm) weapon byte rides the same six-weapon SpawnRequestData
+// The sixth (arm) weapon byte rides the same six-weapon SpawnRequestData
 // payload as the other five -- a railgun in InventorySlot::k_arm with arm_item == k_weapon.
 TEST(MessagesTest, SpawnRequestRoundTripsTheArmWeaponSlot) {
     Loadout loadout = defaultLoadout(suit::SuitType::k_light);
@@ -279,7 +279,7 @@ TEST(MessagesTest, StatsRoundTrip) {
     EXPECT_THROW(decodeStats(encodeServerInfoRequest()), std::runtime_error);
 }
 
-// PLAN-ctf-hud: ScoreEntryData gained captures/returns after top_speed_mm_s (before team_id) --
+// ScoreEntryData gained captures/returns after top_speed_mm_s (before team_id) --
 // both round-trip, and a payload one byte short of the new fixed row size is rejected outright
 // (the same truncation discipline as PlayerInfoRoundTrips above), not silently zero-filled.
 TEST(MessagesTest, StatsRoundTripsCapturesAndReturnsAndRejectsATruncatedRow) {
@@ -305,7 +305,7 @@ TEST(MessagesTest, StatsRoundTripsCapturesAndReturnsAndRejectsATruncatedRow) {
     EXPECT_THROW(decodeStats(truncated), std::runtime_error);
 }
 
-// PLAN-scoreboard-event-log: ScoreEntryData gained `score` (the mode's own SCORE column,
+// ScoreEntryData gained `score` (the mode's own SCORE column,
 // world/score_rules.hpp's scoreFor, computed authoritatively by the host) -- a non-zero value
 // round-trips exactly like every other stat.
 TEST(MessagesTest, StatsRoundTripsANonZeroScore) {
@@ -319,7 +319,7 @@ TEST(MessagesTest, StatsRoundTripsANonZeroScore) {
     EXPECT_EQ(round[0].score, 12345);
 }
 
-// PLAN-prenet-identity-and-blast: ScoreEntryData gained `name`/`present`, appended after
+// ScoreEntryData gained `name`/`present`, appended after
 // team_id -- each row round-trips independently, in a batch with other rows.
 TEST(MessagesTest, StatsRoundTripsNameAndPresentAcrossARowBatch) {
     ScoreEntryData present_row;
@@ -527,7 +527,7 @@ TEST(MessagesTest, MatchStateRoundTrips) {
     EXPECT_THROW(decodeMatchState(truncated), std::runtime_error);
 }
 
-// PLAN-slice-wars: GameServer::zoneOwners() -- one byte per map zone, each in [0, k_max_teams] or
+// GameServer::zoneOwners() -- one byte per map zone, each in [0, k_max_teams] or
 // world/spawn_zone.hpp's k_zone_closed (255) -- rides the same broadcast as the queue above.
 TEST(MessagesTest, MatchStateZoneOwnersRoundTripsIncludingEmpty) {
     MatchStateData state;
@@ -539,7 +539,7 @@ TEST(MessagesTest, MatchStateZoneOwnersRoundTripsIncludingEmpty) {
     EXPECT_TRUE(empty_round.zone_owners.empty()) << "a map without zones carries none";
 }
 
-// PLAN-server-commands: the /mode counter rides k_match_state, full u32 range included.
+// The /mode counter rides k_match_state, full u32 range included.
 TEST(MessagesTest, MatchStateModeChangesRoundTrips) {
     for (std::uint32_t const count : {0u, 1u, 0xFFFFFFFFu}) {
         MatchStateData state;
@@ -566,7 +566,7 @@ TEST(MessagesTest, MatchStateDecodeRejectsAnInvalidZoneOwnerByte) {
     EXPECT_THROW(decodeMatchState(encodeMatchState(state)), std::runtime_error);
 }
 
-// PLAN-ctf-overtime: every OvertimeKind rides k_match_state beside the other fields.
+// Every OvertimeKind rides k_match_state beside the other fields.
 TEST(MessagesTest, MatchStateOvertimeRoundTripsEveryKind) {
     for (OvertimeKind const kind :
          {OvertimeKind::k_none, OvertimeKind::k_sudden_death, OvertimeKind::k_flag_held}) {
@@ -799,7 +799,7 @@ TEST(MessagesTest, SpawnMarkersRoundTrip) {
     EXPECT_THROW(decodeSpawnMarkers(truncated), std::runtime_error);
 }
 
-// PLAN-spawn-funnel: the retired k_spawn_marker (17) is never reused -- a
+// The retired k_spawn_marker (17) is never reused -- a
 // datagram still tagged with it is rejected exactly like any other unknown
 // type, and the number is not renumbered onto k_spawn_markers or anything
 // else.
@@ -839,7 +839,7 @@ TEST(MessagesTest, MatchEventRoundTripsAndRejectsMalformedPayloads) {
     EXPECT_THROW(decodeMatchEvent(bad_team), std::runtime_error);
 }
 
-// PLAN-ctf-hud: MatchEventKind grew three flag kinds (5/6/7) -- all three round-trip, and decode
+// MatchEventKind grew three flag kinds (5/6/7) -- all three round-trip, and decode
 // still rejects anything past the current top of the range.
 TEST(MessagesTest, MatchEventRoundTripsTheThreeFlagKindsAndRejectsAKindPastTheLast) {
     MatchEventData const taken{MatchEventKind::k_flag_taken, 5, 11, 0, 2};
@@ -860,7 +860,7 @@ TEST(MessagesTest, MatchEventRoundTripsTheThreeFlagKindsAndRejectsAKindPastTheLa
     EXPECT_THROW(decodeMatchEvent(bad_kind), std::runtime_error);
 }
 
-// PLAN-scoreboard-event-log: MatchEventKind grew four more kinds (8-11) alongside two new fields
+// MatchEventKind grew four more kinds (8-11) alongside two new fields
 // (detail, value) -- all four round-trip with NON-ZERO detail/value (proving the wire actually
 // carries them, not just leaves them at their zero default), and decode still rejects anything
 // past the new top of the range.
@@ -920,7 +920,7 @@ TEST(MessagesTest, MatchEventRoundTripsKillJoinLeaveAndTeamJoinedWithNonZeroDeta
     EXPECT_THROW(decodeMatchEvent(bad_kind), std::runtime_error);
 }
 
-// PLAN-event-feed-polish: MatchEventKind grew k_flag_dropped (12) -- it round-trips with a
+// MatchEventKind grew k_flag_dropped (12) -- it round-trips with a
 // non-zero detail (0 dropped / 1 thrown) and decode still rejects anything past the new top.
 TEST(MessagesTest, MatchEventRoundTripsFlagDroppedAndRejectsAKindPastTheLast) {
     MatchEventData const dropped{MatchEventKind::k_flag_dropped, 5, 11, 0, 2, /*detail=*/0};
@@ -955,14 +955,14 @@ TEST(MessagesTest, JoinRefusalRoundTripsAndRejectsAnUnknownReason) {
     EXPECT_THROW(decodeJoinRefused({datagram[0]}), std::runtime_error);  // truncated
 }
 
-// PLAN-server-commands: a /kick refusal is its own reason.
+// A /kick refusal is its own reason.
 TEST(MessagesTest, JoinRefusalKickedRoundTrips) {
     std::vector<std::byte> const datagram = encodeJoinRefused(JoinRefusalReason::k_kicked);
     ASSERT_EQ(messageType(datagram), MessageType::k_join_refused);
     EXPECT_EQ(decodeJoinRefused(datagram), JoinRefusalReason::k_kicked);
 }
 
-// PLAN-server-commands: TeamAssignedData's `forced` flag round trips both ways, a forced move to
+// TeamAssignedData's `forced` flag round trips both ways, a forced move to
 // the spectator sentinel is carried, and a forced byte other than 0/1 throws.
 TEST(MessagesTest, TeamAssignedRoundTripsTheForcedFlag) {
     for (bool const forced : {false, true}) {
@@ -993,7 +993,7 @@ TEST(MessagesTest, SuicideRequestIsATypeByteOnly) {
     EXPECT_EQ(datagram.size(), 1u);
 }
 
-// PLAN-kill-cam: SPAWN NOW's release carries nothing but its type (the wire tag 40).
+// SPAWN NOW's release carries nothing but its type (the wire tag 40).
 TEST(MessagesTest, SpawnReleaseIsATypeByteOnly) {
     std::vector<std::byte> const datagram = encodeSpawnRelease();
     ASSERT_EQ(messageType(datagram), MessageType::k_spawn_release);
@@ -1489,7 +1489,7 @@ TEST(MessagesTest, DamageTakenDecodeRejectsAWrongTagTruncationAndAnUnknownSource
     EXPECT_EQ(decodeDamageTaken(trailing).source, DamageSource::k_melee);
 }
 
-// PLAN-add-midair: the k_kill value is 0 or k_kill_value_midair, and k_hit_confirm carries midair.
+// The k_kill value is 0 or k_kill_value_midair, and k_hit_confirm carries midair.
 TEST(MessagesTest, KillRoundTripsBothLegalValues) {
     for (std::int32_t v : {std::int32_t{0}, k_kill_value_midair}) {
         MatchEventData const kill{MatchEventKind::k_kill, 3, 9, 4, 1, /*detail=*/2, v};

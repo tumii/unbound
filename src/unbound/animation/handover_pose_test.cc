@@ -1,6 +1,6 @@
-// swingKeyframe of handover_pose.hpp (PLAN-weapon-stow-and-equip): per key and carrier, the
+// swingKeyframe of handover_pose.hpp: per key and carrier, the
 // documented axes and the face each key puts on its anchor; orthonormal right-handed boxes; the
-// medium carrier's swing keys equal to the small ones but the stow (PLAN-utility-arm-layout D8);
+// medium carrier's swing keys equal to the small ones but the stow;
 // heading covariance and pitch invariance. Anchors and landmarks are read from suitGeometry, never
 // assumed.
 

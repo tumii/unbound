@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# PLAN-weapon-arm-rails, art-critic scene: the light suit draws the arm-slot railgun (switch to
-# the arm slot at 0, the 500 ms draw), seen from the side. Correct: the railgun swings from the back
-# over the right shoulder on the same path as before and rolls steadily (no half-turn flip in one
-# frame); the claws sit under its flat 80 mm rail; the arm's elbow stays below and outward of the
-# root and never flips; at 700 ms the drawn railgun's rail is in the claws. Wrong: the gun flips
-# its roll within a frame, the elbow jumps across, the claws float far from the rail at level aim.
-# Known (Doxygen of armPose): the arm cuts into the railgun mid-draw (up to about 60 mm) and the
-# drawn arm grazes the light chest by about 11 mm.
+# The light suit draws the arm-slot railgun (switch to the arm slot at 0, the 500 ms draw), seen
+# from the side. Correct: the railgun swings from the back over the right shoulder on the same path
+# as before and rolls steadily (no half-turn flip in one frame); the claws sit under its flat 80 mm
+# rail; the arm's elbow stays below and outward of the root and never flips; at 700 ms the drawn
+# railgun's rail is in the claws. Wrong: the gun flips its roll within a frame, the elbow jumps
+# across, the claws float far from the rail at level aim. Known (Doxygen of armPose): the arm cuts
+# into the railgun mid-draw (up to about 60 mm) and the drawn arm grazes the light chest by about 11
+# mm.
 # Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"

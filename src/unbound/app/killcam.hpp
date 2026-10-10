@@ -10,16 +10,16 @@
 #include "src/unbound/world/match_event.hpp"
 #include "unbound/common/units.hpp"
 
-// PLAN-kill-cam: the kill-cam's pure rules -- when a kill starts one, how the shell classifies an
+// The kill-cam's pure rules -- when a kill starts one, how the shell classifies an
 // input while one runs, and the texts and the SPAWN NOW button's place. SDL-free: scancodes and
-// mouse buttons arrive as plain values. PLAN-spawn-loop-and-death-camera adds the death causes,
+// mouse buttons arrive as plain values. It also holds the death causes,
 // the replay's lead and the K/M death prompt's text and blink.
 namespace unbound::app {
 
-/// \brief The longest kill-cam replay before the death (developer: "the last 2 seconds").
+/// \brief The longest kill-cam replay before the death: the last 2 seconds.
 inline constexpr NanosecondI64 k_killcam_lead_cap_ns = 2'000'000'000 * ns;
-/// \brief How long before the respawn the replay must have ended (backlog "time-to-spawn minus
-///   1s").
+/// \brief How long before the respawn the replay must have ended: the time to spawn minus
+///   1 s.
 inline constexpr NanosecondI64 k_killcam_lead_respawn_margin_ns = 1'000'000'000 * ns;
 /// \brief Half the period of the death prompt's blink (`deathPromptVisible`): 2 Hz.
 inline constexpr std::int64_t k_death_prompt_blink_half_period_ns = 250'000'000;
@@ -29,7 +29,7 @@ inline constexpr std::int64_t k_killcam_tail_ns = 500'000'000;
 ///   it lands the death as `afterDeathView` says instead (the kill event rides the reliable stream
 ///   and may trail the snapshot by a few ticks).
 inline constexpr std::int64_t k_killcam_start_grace_ns = 300'000'000;
-/// \brief The cap on the kill-cam's no-cancel time (developer playtest 2026-10-01).
+/// \brief The cap on the kill-cam's no-cancel time.
 inline constexpr NanosecondI64 k_killcam_skip_cap_ns = 1'000'000'000 * ns;
 /// \brief How long before the respawn the kill-cam must already be cancellable.
 inline constexpr NanosecondI64 k_killcam_skip_respawn_margin_ns = 1'000'000'000 * ns;
@@ -78,8 +78,7 @@ enum class AfterDeathView : std::uint8_t {
 };
 
 /// \brief `k_held_play` when the death published a held re-spawn at the remembered spot
-///   (`held_respawn_published`), `k_spawn_screen` otherwise (developer playtest 2026-10-01:
-///   "respawn does default to old position and loadout instead of map menu"). Pure.
+///   (`held_respawn_published`), `k_spawn_screen` otherwise. Pure.
 [[nodiscard]] AfterDeathView afterDeathView(bool held_respawn_published);
 
 /// \brief What one key or mouse event does while a kill-cam (or the death zoom-out) runs.
@@ -133,7 +132,7 @@ struct KillCamBindings {
     std::vector<int> window_mode_with_alt;
     /// Keys that open a screen or a field of their own (Escape, `bind_open_menu`,
     /// `bind_loadout_screen`, `bind_chat`, `bind_chat_team`): they never request the release of a
-    /// held body (developer playtest 2026-09-30 rule, see `requestsSpawnRelease`). Holds neither
+    /// held body (see `requestsSpawnRelease`). Holds neither
     /// `bind_respawn` nor `bind_map` (see `respawn` and `map`).
     std::vector<int> screens;
     /// `bind_respawn` (K): respawn -- never gated, never a screen key.
@@ -165,8 +164,7 @@ struct KillCamBindings {
 ///     k_skip_and_release when `body_held`, else k_skip;
 ///   - a middle or other button press -> k_skip_and_release when `body_held`, else k_skip.
 ///   So with a held body every input other than the kill-cam's own controls, the screen keys, the
-///   map key and the ignored ones requests the release (developer playtest 2026-09-30, replacing
-///   PLAN-kill-cam's "SPAWN NOW only once ready").
+///   map key and the ignored ones requests the release.
 ///   `skip_allowed` says whether the after-death view has been on screen for `killCamSkipDelay`.
 ///   When it is false, a verdict the rules above would make `k_skip`, `k_skip_and_release` or
 ///   `k_spawn_now` is `k_gated` instead (screen keys included) -- except the verdicts of the
@@ -178,9 +176,8 @@ struct KillCamBindings {
                                                 bool body_held, bool skip_allowed);
 
 /// \brief Whether one input event in play (the 3D or side view, no kill-cam, no spawn screen, no
-///   menu) requests the release of the local player's held body (developer playtest 2026-09-30:
-///   "spawn hold shall release on any key ... just hold on no key input (other than killcam
-///   control)").
+///   menu) requests the release of the local player's held body (any key releases the hold; only the
+///   kill-cam's own controls do not).
 /// \detail True for: a key down that is not a repeat and is in `respawn` (K = respawn while
 ///   held), unless it is also in `window_mode` (nor `window_mode_with_alt` with `alt`),
 ///   `screenshot`, `playback` or `camera`; a key down that is not a repeat and is in none of

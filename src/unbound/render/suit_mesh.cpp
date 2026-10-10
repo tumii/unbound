@@ -493,16 +493,15 @@ constexpr int k_harness_max_pieces = 40;
 ///   its breast band (centre `center`, half sizes `half`, plates `surface` outside the box in `x`
 ///   and `z`, the straps at `x = +-strap_x`): per side (`+x` first) the top run over the box's top
 ///   face from back to front, then the front run down the front to the band (or to `t` below the
-///   top); then the band's rows; then, with a band (the light's H harness, PLAN-compact-pods K1),
-///   per side a back run down the back at `x = +-strap_x` on the ellipse's back point, chevron
-///   `k`'s tip at `y = hy - length - k pitch`, ending with the first whose tip `buried` reports
-///   (on the integrated pack, `buildSuitMeshes`), and each band row continued past its outermost
-///   front column
-///   around both flanks at the outermost columns' angular spacing on the ellipse (its half width
-///   the box's tapered half width at the row's height, `bottom_half_x` at the bottom face), ending
-///   with the first buried column. The cut-offs at `k_harness_max_pieces` and at the back's mid
-///   line are guards no run of the shipped rows reaches. Every lip but the first chevron's of a
-///   run (or of row 0) is `k_emissive`; the belt wrap's as its row's.
+///   top); then the band's rows; then, with a band (the light's H harness), per side a back run
+///   down the back at `x = +-strap_x` on the ellipse's back point, chevron `k`'s tip at `y = hy -
+///   length - k pitch`, ending with the first whose tip `buried` reports (on the integrated pack,
+///   `buildSuitMeshes`), and each band row continued past its outermost front column around both
+///   flanks at the outermost columns' angular spacing on the ellipse (its half width the box's
+///   tapered half width at the row's height, `bottom_half_x` at the bottom face), ending with the
+///   first buried column. The cut-offs at `k_harness_max_pieces` and at the back's mid line are
+///   guards no run of the shipped rows reaches. Every lip but the first chevron's of a run (or of
+///   row 0) is `k_emissive`; the belt wrap's as its row's.
 EntityMeshData strapMesh(P3 const& center, P3 const& half, double bottom_half_x, double surface,
                          double strap_x, ArmorLayout const& layout,
                          std::function<bool(P3 const&)> const& buried) {
@@ -690,8 +689,8 @@ constexpr double k_crest_width_share = 0.24;
 ///   inner face sits `1 - k_plate_stand_share` thicknesses inside, so each plate shows a readable
 ///   edge while staying in the helmet envelope (one plate thickness outside the shell).
 constexpr double k_plate_stand_share = 0.8;
-/// \brief The tone of every helmet plate (orchestrator decision D24): the effect colour, so the
-///   brow, cheeks and crest read against the team-colour shell from every side.
+/// \brief The tone of every helmet plate: the effect colour, so the brow, cheeks and crest read
+///   against the team-colour shell from every side.
 constexpr MeshTone k_helmet_plate_tone = MeshTone::k_secondary;
 
 /// \brief The helmet shell in the head bone's frame: `center` and `semi` the shell ellipsoid's
@@ -1028,8 +1027,7 @@ std::vector<LoftRing> partRings(BodyPart const& part, FrameOffsetMm joint, P3 co
 }
 
 /// \brief `buildMannequinPartMesh(part, joint)` (render/mannequin_mesh.hpp) with every vertex
-///   `k_undersuit`: the mesh-mode stand-in of a part kind without a dedicated builder
-///   (PLAN-mannequin-skeleton D4).
+///   `k_undersuit`: the mesh-mode stand-in of a part kind without a dedicated builder.
 EntityMeshData undersuitMannequinMesh(BodyPart const& part, FrameOffsetMm joint) {
     EntityMeshData mesh = buildMannequinPartMesh(part, joint);
     for (EntityVertex& vertex : mesh.vertices) {

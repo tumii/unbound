@@ -46,17 +46,16 @@ enum class AppMode {
     k_playing,
     // Bird's-eye view shown: mouse-down places the point, drag sets the heading, mouse-up
     // confirms (a plain click faces the map centre) -- one gesture, so there is no separate
-    // "point chosen, waiting for the direction" mode any more (PLAN-spawn-funnel).
+    // "point chosen, waiting for the direction" mode any more.
     k_birds_eye_select_spawn,
 };
 
 /// \brief A replay's playback state for the playback label and the spectator HUD's timeline,
-///   transport and speed dial (PLAN-replay-playback, PLAN-spectator-hud); `active` false outside
-///   replays and live spooling. Times are recording times in ns; `percent` is the playback speed
-///   (never 0 while active); `viewer` the recording's viewer at `position_ns`
-///   (ReplayReader::viewerAt). A live spectator's rewind buffer (PLAN-live-spooling) publishes it
-///   with `live` set: `end_ns` is then the buffer's head (the live "now"), and `at_live` says the
-///   live world itself is shown (`position_ns == end_ns`, 100 %, not paused).
+///   transport and speed dial; `active` false outside replays and live spooling. Times are
+///   recording times in ns; `percent` is the playback speed (never 0 while active); `viewer` the
+///   recording's viewer at `position_ns` (ReplayReader::viewerAt). A live spectator's rewind buffer
+///   publishes it with `live` set: `end_ns` is then the buffer's head (the live "now"), and
+///   `at_live` says the live world itself is shown (`position_ns == end_ns`, 100 %, not paused).
 struct PlaybackView {
     bool active = false;
     std::string file_name;
@@ -179,16 +178,16 @@ struct HudAnnouncement {
     float alpha = 1.0f;
 };
 
-/// \brief The followed player's name announcement as the HUD draws it (PLAN-respawn-flow): the
-///   roster name and its opacity this frame.
+/// \brief The followed player's name announcement as the HUD draws it: the roster name and its
+///   opacity this frame.
 struct FollowAnnouncementView {
     std::string name;
     float alpha = 0.0f;
 };
 
-/// \brief The K/M prompt drawn while the local player is dead (PLAN-spawn-loop-and-death-camera):
-///   "<respawn_key> Respawn   <map_key> Spawn select" as two key caps with their labels, and the
-///   timer line under them, centred in the screen rect (`app::spawnButtonRect`).
+/// \brief The K/M prompt drawn while the local player is dead: "<respawn_key> Respawn <map_key>
+///   Spawn select" as two key caps with their labels, and the timer line under them, centred in the
+///   screen rect (`app::spawnButtonRect`).
 struct DeathPromptView {
     std::string respawn_key;  ///< display name of bind_respawn's first key
     std::string map_key;      ///< display name of bind_map's first key
@@ -228,9 +227,8 @@ struct HudState {
     NetworkPing ping;
     /// \brief The parsed, currently-active HUD layout (render/hud_layout.hpp), re-read from the
     ///   active `hud` config file about once a second by main.cpp; nullptr draws nothing
-    ///   (drawHudLayout is a no-op). PLAN-spectator-hud: the spectator layout
-    ///   (`spectator_element_*`) while watching or in a replay, else the player layout
-    ///   (`hud_element_*`); `spectator_layout` says which.
+    ///   (drawHudLayout is a no-op). The spectator layout (`spectator_element_*`) while watching or
+    ///   in a replay, else the player layout (`hud_element_*`); `spectator_layout` says which.
     /// \detail Non-owning -- the render loop owns the HudLayout this points at and keeps it alive
     ///   at least as long as this frame's drawFrame call.
     render::HudLayout const* layout = nullptr;

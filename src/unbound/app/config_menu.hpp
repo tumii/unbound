@@ -163,11 +163,11 @@ void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir);
 ///   at the same index. Only `type`/`name` are compared, never the whole line or its
 ///   anchor/offset/color/size tokens, so repositioning or restyling a default element on
 ///   purpose never trips the hint -- only a schema line whose semantic identity changed does.
-///   The `loadouts` section (PLAN-loadout-screen-v2) shows `loadoutHintText(*config)` above its
+///   The `loadouts` section shows `loadoutHintText(*config)` above its
 ///   field rows plus an "Open loadout screen" button that sets `*out_open_loadout_screen` true the
 ///   frame it is clicked (left false otherwise) -- main.cpp closes this menu and opens the loadout
 ///   screen the same way the N key does. After the config sections it draws a closed-by-default
-///   `development (this session only, not saved)` section (PLAN-dev-time-scale): the time-scale
+///   `development (this session only, not saved)` section: the time-scale
 ///   slider over [`k_time_scale_min_percent`, `k_time_scale_max_percent`] (each edit through
 ///   `withTimeScalePercent`, the pause state kept), a `paused` checkbox (`k_toggle_pause`) and a
 ///   `reset (100 %)` button (`k_reset`), all disabled, with the line `local sessions only` shown,

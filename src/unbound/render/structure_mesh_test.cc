@@ -338,7 +338,7 @@ TEST(StructureMeshTest, ZeroSweepArcYieldsAnEmptyBatchAtItsPosition) {
     EXPECT_EQ(mesh.batches[2].first_index, mesh.batches[1].first_index);
 }
 
-// --- creaseContinues (PLAN-structure-outline-union) -------------------------
+// --- creaseContinues -------------------------
 
 StructurePlanarFace quadFace(std::array<float, 3> c0, std::array<float, 3> c1,
                              std::array<float, 3> c2, std::array<float, 3> c3,
@@ -425,7 +425,7 @@ TEST(StructureMeshTest, CreaseContinuesFalseForEdgeWithNoNeighbour) {
     EXPECT_FALSE(creaseContinues(f, f.corners[1], f.corners[2], empty_faces));
 }
 
-// --- buildStructureMesh outline suppression (PLAN-structure-outline-union) --
+// --- buildStructureMesh outline suppression --
 
 StructurePrimitive boxAt(double center_x_mm, double center_y_mm, double center_z_mm,
                          double half_x_mm, double half_y_mm, double half_z_mm) {

@@ -32,10 +32,10 @@ inline constexpr double k_disc_halo_half_thickness_fraction = 0.25;
 /// The halo plate's alpha (before the round's own fade). Engineering.
 inline constexpr float k_disc_halo_alpha = 0.4f;
 /// The flying disc body's RGB scale against its round colour, so the centre reads darker than
-///   the bright halo rim even for a white shuriken (art critic, fix round 2). Engineering.
+///   the bright halo rim even for a white shuriken. Engineering.
 inline constexpr float k_disc_body_shade = 0.55f;
-/// The alpha scale of a disc's tracer streak, so the trail stays subordinate to the plate (art
-///   critic, fix round 2). Engineering.
+/// The alpha scale of a disc's tracer streak, so the trail stays subordinate to the plate.
+///   Engineering.
 inline constexpr float k_disc_tracer_alpha_scale = 0.3f;
 
 /// \brief The glowing plate drawn around a flying disc: `disc`'s centre and axis, radius

@@ -195,7 +195,7 @@ TEST(ApplyExplosionForceTest, EgoDamageHitsShieldBeforeArmor) {
     EXPECT_EQ(ego.vitals.last_damage, explosion.spawn_timestamp);
 }
 
-// PLAN-hurt-ring: a landing blast records last_damage_yaw toward the blast centre -- here the
+// A landing blast records last_damage_yaw toward the blast centre -- here the
 // blast sits west (-x) of the victim.
 TEST(ApplyExplosionForceTest, LandedBlastRecordsLastDamageYawTowardTheBlastCentre) {
     Explosion explosion;
@@ -215,7 +215,7 @@ TEST(ApplyExplosionForceTest, LandedBlastRecordsLastDamageYawTowardTheBlastCentr
     EXPECT_LE(std::abs(diff), 1);
 }
 
-// PLAN-hurt-ring: a blast landing exactly at the victim's own position (a self-splash at the
+// A blast landing exactly at the victim's own position (a self-splash at the
 // feet) has zero horizontal offset -- last_damage is still set, but last_damage_yaw is left at
 // its previous value rather than snapping to an arbitrary bearing.
 TEST(ApplyExplosionForceTest, SelfSplashAtTheFeetLeavesLastDamageYawUnchanged) {
@@ -256,7 +256,7 @@ TEST(ApplyExplosionForceTest, VelocityChangeAtTheCentreIsPeakImpulseOverMassForE
     }
 }
 
-// --- Shock payload (PLAN-shock-payload-flag-drop): the damage rule switches to an
+// --- Shock payload: the damage rule switches to an
 // energy-proportional hit and the target's overcharge is raised, per explosion.hpp's own \detail
 // on applyExplosionForce. ---
 
@@ -332,7 +332,7 @@ TEST(ApplyExplosionForceTest, ShockBlastOverchargesEvenAZeroEnergyTargetWithZero
     EXPECT_EQ(ego.vitals.overcharge_remaining_ns, k_overcharge_ns);
 }
 
-// PLAN-hurt-ring: recordDamageDirection may only be called after an applyDamage that returned
+// recordDamageDirection may only be called after an applyDamage that returned
 // > 0 (its own \pre) -- a zero-energy target's shock hit removes 0 hitpoints (applyDamage's own
 // no-op-below-a-positive-request rule), so despite landing well off-centre (a real bearing, not
 // the zero-offset guard) neither last_damage nor last_damage_yaw is touched, even though the same

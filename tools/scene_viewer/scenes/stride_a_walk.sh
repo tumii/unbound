@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# PLAN-stride-and-surface-lean, criterion 10 (walking): each suit holds its largest hand-held gun
-# (the light's small grenade launcher, the medium's and heavy's medium chaingun) at a level look on
-# the open drop map (`--spawn-xy 60000,0`), at 1280x720 and 1920x1080. Output:
-# <out>/<suit>_<size>_<shot>/.
+# Walking: each suit holds its largest hand-held gun (the light's small grenade launcher, the
+# medium's and heavy's medium chaingun) at a level look on the open drop map (`--spawn-xy 60000,0`),
+# at 1280x720 and 1920x1080. Output: <out>/<suit>_<size>_<shot>/.
 # - walk_forward (side view): walking forward from 200 ms, sampled every 80 ms from 1200 to 1840
 #   ms, so the settled stride is seen at about every quarter of its cycle (the cadence depends on
 #   the suit's walking speed; pick the frames nearest phase 0, 1/4, 1/2 and 3/4).

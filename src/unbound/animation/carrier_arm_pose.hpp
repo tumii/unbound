@@ -20,7 +20,7 @@
 // arm, the utility arm's mirror twin on the pack's top rear edge (`derivedCarrierArms`) with the
 // weapon arm's segment lengths, which clamps the rail of any gun on it in its claws while it
 // hangs muzzle up and slides it through them as it is drawn, by the rail rule of
-// rail_arm.hpp (PLAN-large-weapon-rail, PLAN-weapon-arm-rails). Posed every frame on the drawn
+// rail_arm.hpp. Posed every frame on the drawn
 // weapon boxes of :weapon.
 // Presentation only; no simulation code reads it. Pure, a function of state (plus a
 // caller-supplied aim and time) alone, so a joined client draws the same.
@@ -29,7 +29,7 @@ namespace unbound {
 /// \brief One posed carrier arm: `joint[0]` the root .. `joint[segment_count]` the effector,
 ///   world space; which carrier (`k_small`, `k_medium`, `k_large`) and side (`k_left`/`k_right`
 ///   member of a pair, `k_left` for the large arm); drawn `segment_radius`. Joints past
-///   `segment_count` are zero. `holding` (PLAN-robot-grippers): true for a pair member that is on a
+///   `segment_count` are zero. `holding`: true for a pair member that is on a
 ///   target (the gun's front or aft end, by `carrierArmPoses`' rules, within its `4L` reach) and
 ///   false otherwise (folded, or a side-arm draw's member reaching toward an end beyond `4L`); true
 ///   for the large arm exactly when its carrier's slot is occupied (a weapon box exists for the

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# PLAN-human-hands, criterion 11: a medium suit holding its pistol (switch:1, the sidearm
-# carrier), a small gun (switch:2, chaingun S) and a medium gun (switch:3, chaingun M), each after
-# its switch has settled, seen from the side and the front at 1280x720 and 1920x1080. Correct: the
-# hand is attached to the forearm's end (the wrist ball), a flat palm with thumb, index finger and
-# a three-finger block; the gripping right hand closes around the trigger box under the gun,
-# fingers on the grip side, thumb on top, back of the hand outward; with the small and medium gun
-# the left palm lies flat under the gun's left edge. Wrong: a hand above or inside the gun; the
-# hand detached from the forearm; fingers on the outside of the grip; a round ball instead of a
-# hand. Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
+# A medium suit holding its pistol (switch:1, the sidearm carrier), a small gun (switch:2, chaingun
+# S) and a medium gun (switch:3, chaingun M), each after its switch has settled, seen from the side
+# and the front at 1280x720 and 1920x1080. Correct: the hand is attached to the forearm's end (the
+# wrist ball), a flat palm with thumb, index finger and a three-finger block; the gripping right
+# hand closes around the trigger box under the gun, fingers on the grip side, thumb on top, back of
+# the hand outward; with the small and medium gun the left palm lies flat under the gun's left edge.
+# Wrong: a hand above or inside the gun; the hand detached from the forearm; fingers on the outside
+# of the grip; a round ball instead of a hand. Run `bazel build //tools/scene_viewer` first; this
+# only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

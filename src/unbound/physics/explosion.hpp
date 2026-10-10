@@ -115,7 +115,7 @@ struct Explosion {
 ///   second, non-projectile caller of this same function: it passes `source_owner = mine.owner`
 ///   (the placer/thrower -- so the kill is credited to them the same way `source_agent ==
 ///   target.agent_id` already exempts a self-hit) and `source_team = mine.team_id`, which
-///   `placedDeployable`/`mineFromProjectile` always stamp `0` (PLAN-night5-mines-neutral). Since
+///   `placedDeployable`/`mineFromProjectile` always stamp `0`. Since
 ///   `damageLands` treats `source_team == 0` as "always lands", a mine's blast reaches every agent
 ///   it touches, teammate or not, regardless of `friendly_fire` -- unlike a fired grenade's own
 ///   splash, which still respects the session's friendly-fire rule via its non-zero

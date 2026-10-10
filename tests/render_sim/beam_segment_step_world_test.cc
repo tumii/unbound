@@ -37,7 +37,7 @@ PlayerState freshAgent() {
 
 // End-to-end: a railgun fired dead level at a 40m box through a real stepWorld tick lands within
 // one grapple hook's own radius (the nearest "small tolerance" concept this codebase names,
-// PLAN-arm-alternatives' own weapon::describe(weapon::ProjectileType::k_grapple_hook).radius) of
+// weapon::describe(weapon::ProjectileType::k_grapple_hook).radius) of
 // the box's near face -- the physical ground truth beamSegment's own `position_at_despawn` argument
 // is supposed to reproduce almost exactly (a structure hit is a clean swept-sphere stop, not a
 // map-edge wall clamp). The box is 2 m deep: a slug covers 50 m per tick and the structure sweep

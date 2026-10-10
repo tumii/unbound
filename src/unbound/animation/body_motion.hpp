@@ -17,12 +17,12 @@
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
-// How the drawn body moves out of its upright rest pose (PLAN-movable-rig): a lean of the whole
+// How the drawn body moves out of its upright rest pose: a lean of the whole
 // body about the shoulder point, a bend of the torso and a pitch of the head, and the torso
 // skeleton that motion gives. Every body-attached pose (pack, thrusters, stowed guns, carrier and
 // utility arms, the human arms' shoulders) places through this skeleton; world-referenced poses
 // (the held gun, the muzzle, the throw point) do not. A drop lowers everything above the legs
-// with the feet planted (PLAN-body-motion). Presentation only; pure, header-only.
+// with the feet planted. Presentation only; pure, header-only.
 namespace unbound {
 
 /// \brief How the body is moved out of its upright rest pose, in radians; all zero at rest.

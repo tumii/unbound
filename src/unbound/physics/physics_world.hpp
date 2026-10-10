@@ -225,7 +225,7 @@ struct AgentStep {
 ///   additionally requires the equipped slot's `can_fire`; a fire that spends the last round starts
 ///   that slot's reload only on the FOLLOWING tick, never the one that just fired. The magazine
 ///   tick receives `swapped_in = (slot == new_current_slot && slot != prev.slots.current)`.
-///   PLAN-flag-carrier-load: while `prev.arm.item == ArmItem::k_flag`,
+///   While `prev.arm.item == ArmItem::k_flag`,
 ///   `flagCarryVelocityCorrection` (physics/flag.hpp) is added to the new velocity right after the
 ///   dash impulse, before position integration -- passed `prev`'s own velocity and this tick's own
 ///   `dv_non_gravity`, which is the full `new_v - prev_v` minus `(1 - b) * k_gravity *
@@ -234,7 +234,7 @@ struct AgentStep {
 ///   counts as 1 under a hover (gravity cancelled outright). So jetting with a direction held (the
 ///   first ticks of a jet-off the ground) still gets the full `g * k_physics_tick` subtracted
 ///   although `grounded` reads true.
-///   PLAN-overcharge-state: every overcharge gate below reads `isOvercharged(prev)`, so a tick is
+///   Every overcharge gate below reads `isOvercharged(prev)`, so a tick is
 ///   wholly overcharged or not -- an agent overcharged at the START of this tick regenerates no
 ///   energy this tick (the regen line is skipped, jet/ski-lock drain unaffected) and
 ///   its arm is inert for the whole tick: `arm_held` is forced false (no fresh charge commits), any
@@ -255,7 +255,7 @@ struct AgentStep {
 ///   because the regen gate reads `prev`; the regen pause starts on the next tick. It sets this
 ///   tick's own `out.vitals.overcharge_remaining_ns` to the larger of the decayed remaining time
 ///   and `dashOverchargeNs(prev.suit_type)` -- a dash never shortens a longer overcharge already
-///   running. Landings (PLAN-landing-and-dash-balance): every agent surface contact this tick (the
+///   running. Landings: every agent surface contact this tick (the
 ///   map-edge walls, a structure, deployable or region-boundary face, the pinch clip, the ceiling
 ///   and the ground) resolves with `resolveLandingWallVelocity` (a wall: `|normal.z| <
 ///   k_structure_wall_max_normal_z`, and the map edge and the pinch clip) or
@@ -267,7 +267,7 @@ struct AgentStep {
 ///   thereby depart from PLAN-unify-force-damage's "every blunt contact through the blunt
 ///   constant" (developer 2026-10-03); crashes between agents keep `crashImpulse`/
 ///   `impactHitpoints`. step() never touches armor itself: stepWorld applies the demand.
-///   Weapon switch gate (PLAN-modelling-firing-positions): any slot switch performed on this tick
+///   Weapon switch gate: any slot switch performed on this tick
 ///   (local `select_slot`, in-time or late authored `k_slot_switch`, also a switch away and back
 ///   within the tick that leaves the slot unchanged) raises the resulting slot's cooldown as
 ///   documented on `AgentSlots::cooldown_remaining`. With the equipped slot recovering one tick per
@@ -278,7 +278,7 @@ struct AgentStep {
 ///   A melee swing (E, or fire with the melee slot equipped) and arm throws are not delayed by a
 ///   switch. No switch (e.g. right after spawn) means no delay. Late authored `k_fire` actions are
 ///   admitted without the cooldown check, as before, so they are not switch-gated either.
-///   Spin-up (PLAN-weapon-warmup): with `S = weaponSpinup(w)` of the weapon `w` in the slot
+///   Spin-up: with `S = weaponSpinup(w)` of the weapon `w` in the slot
 ///   current after this tick's switch, `out.slots.spin_ns`/`spin_rising` follow the rule on
 ///   `AgentSlots::spin_ns` (0/false when `S == 0`; from 0 on a tick whose `current` changed,
 ///   else from `prev.slots.spin_ns`; `+tick` capped at `S` while `input.controls.fire_held` and
@@ -287,12 +287,12 @@ struct AgentStep {
 ///   weapon are refused until the tick its spin reaches `S`; from rest with fire held the first
 ///   round leaves on the `S / k_physics_tick_ns`-th held tick. Late authored `k_fire` actions are
 ///   not spin-gated (as they are not cooldown-gated).
-///   Wrist laser (PLAN-weapon-warmup): after `look.laser_on` and `look.large_laser_off` are set,
+///   Wrist laser: after `look.laser_on` and `look.large_laser_off` are set,
 ///   `out.look.laser_warmup_ns = nextLaserWarmup(out, now, k_physics_tick_ns)` with `out`'s
 ///   warm-up still `prev.look.laser_warmup_ns` (physics/wrist_laser.hpp): it grows by the tick,
 ///   capped at `k_laser_warmup_ns`, on every tick `laserWanted(out, now)` holds and is 0 on any
 ///   other, so `laserShown` is first true on the 10th consecutive wanted tick.
-///   Ski field and movement (PLAN-ski-and-attach-remodel, physics/ski_field.hpp), with `up =
+///   Ski field and movement, with `up =
 ///   skiUp(prev)`, `n = s0.normal`, `D` = "a direction key held" (this tick's walk direction from
 ///   move_x/move_f through the heading/slice rule is nonzero) and `tick` = k_physics_tick:
 ///   1. Surface: while `controls.ski_held`, `s0 = skiSurface(map, solids, prev feet,
@@ -449,7 +449,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, 
 ///   component pointing into the surface into a small reflected bounce, a redirection into the
 ///   existing tangential motion, and dissipation, weighted by impact angle.
 /// \detail Projectiles use it; agents in step() use resolveLandingVelocity instead
-///   (PLAN-landing-and-dash-balance). The two-arg overload applies the near-flat "barely bounces,
+///. The two-arg overload applies the near-flat "barely bounces,
 ///   mostly redirects/dissipates" restitution `k_impact_bounce_fraction` (a physics-private tuning
 ///   value in constants.hpp); the three-arg form takes an explicit `bounce_fraction` so bodies
 ///   with their own restitution (e.g. a bouncy projectile) reuse the exact same formula -- see
@@ -478,7 +478,7 @@ Vec3<Speed> resolveWallImpact(Vec3<Speed> const& velocity, Vec3<double> const& w
                               double bounce_fraction);
 
 /// \brief Resolves an agent's contact with a surface of unit outward normal `normal`
-///   (PLAN-landing-and-dash-balance D1): with `w = -dot(velocity, normal)`, `velocity` unchanged
+///: with `w = -dot(velocity, normal)`, `velocity` unchanged
 ///   when `w <= 0`; otherwise, with `s = clamp(w / |velocity|, 0, 1)` (1 for a speed at or below
 ///   1e-9 m/s), the bounce `b = k_impact_bounce_fraction * s * w` along `normal` plus the
 ///   tangential direction (`velocity` minus its normal part, normalized; zero when that part is
@@ -515,16 +515,15 @@ void projectOntoSlice(Slice const& slice, Vec3<Length>* pos, Vec3<Speed>* vel);
 
 /// \brief Shield regen rate (hitpoints/second) `seconds_since_gate_opened` after the no-damage gate
 ///   (k_shield_regen_delay, constants.hpp) has already elapsed -- an exponential ramp.
-/// \detail Same *shape* as "csvs/unbound - numbers - armors.csv"'s "after 3[s] no dmg: e^(1+4.5
-///   t)", but tuned slower: the CSV's literal slope refills an empty shield in ~1.5s, which read as
-///   too fast; this exponent takes ~3.5s. Not `constexpr`: std::exp isn't. Exposed as its own
-///   function (not inlined into step()) so the curve shape is independently testable. Grows
+/// \detail An exponential e^(1 + 1.5 t); an empty shield refills in ~3.5s. Not `constexpr`:
+///   std::exp isn't. Exposed as its own function (not inlined into step()) so the curve shape is
+///   independently testable. Grows
 ///   steeply enough that callers must clamp the integrated result in `double` *before* narrowing to
 ///   PlayerState's `int32_t shield` -- see step()'s own use of it.
 double shieldRegenRateHpPerSecond(double seconds_since_gate_opened);
 
 /// \brief Applies `damage` hitpoints to `state`: shield absorbs first, any overflow reaches armor
-///   (floored at 0; armor never regenerates, per the same CSV row).
+///   (floored at 0; armor never regenerates).
 /// \detail Updates `last_damage` to `now` whenever `damage > 0`, which is what gates
 ///   shieldRegenRateHpPerSecond's no-damage window -- a no-op (including no timer reset) for
 ///   `damage <= 0`. Also sets `last_shield_block` to `now` whenever the shield portion actually
@@ -635,7 +634,7 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
                             std::vector<DamageEvent>* damage_out, bool friendly_fire);
 
 /// \brief Resolves this tick's melee swings against every other agent, in the 3D plane the swing
-///   was latched into (PLAN-night7-melee-pitch).
+///   was latched into.
 /// \pre `agents` non-null; `outputs.size() == agents->size()`; every attacker's
 ///   `melee.swing_yaw`/`melee.swing_pitch` were already set by this tick's step().
 /// \detail For each agent `a` in `*agents` (vector order) whose `outputs` entry (same index) has
@@ -729,7 +728,7 @@ struct MagazineTick {
     bool can_fire;
 };
 
-/// \brief One slot's magazine tick (pure, PLAN-impaler): the decayed reload timer (rate 1.0 when
+/// \brief One slot's magazine tick: the decayed reload timer (rate 1.0 when
 ///   `equipped`, 0.5 otherwise), the refilled rounds when it reaches 0, and a fresh
 ///   `magazineReload(spec.type)` when a reload starts: `rounds == 0`, or `!equipped && rounds <
 ///   magazineRounds(spec.type)`, or `equipped && reload_pressed && rounds <

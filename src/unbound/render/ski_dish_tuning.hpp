@@ -1,8 +1,8 @@
 #pragma once
 
-// The ski dish's tuning (PLAN-ego-view-polish): plain constants, apart from render/ski_dish.hpp's
-// pose functions, so the 3D entity renderer can size its shared cap mesh without depending on
-// physics or world. render/ski_dish.hpp re-exports this header.
+// The ski dish's tuning: plain constants, apart from render/ski_dish.hpp's pose functions, so the
+// 3D entity renderer can size its shared cap mesh without depending on physics or world.
+// render/ski_dish.hpp re-exports this header.
 #include <cstdint>
 
 namespace unbound::render {
@@ -19,11 +19,10 @@ inline constexpr double k_ski_dish_short_radius_scale = 1.0;
 inline constexpr double k_ski_disc_surface_gap_mm = 10.0;
 /// The thinnest the lens is drawn when the feet sink into the cushion (landing, a dip), mm: thin
 /// enough to stay above the terrain a few centimetres under the soles, thick enough to read from
-/// above. Engineering (PLAN-ski-board-visuals fix round 1).
+/// above. Engineering.
 inline constexpr double k_ski_disc_min_thickness_mm = 20.0;
 /// The smallest short radius skiDiscGroundFit shrinks a lens to on concave ground, mm: the light
-/// suit's capsule radius, so the lens still reads around the soles of every suit. Engineering
-/// (orchestrator decision D11).
+/// suit's capsule radius, so the lens still reads around the soles of every suit. Engineering.
 inline constexpr double k_ski_disc_min_radius_mm = 300.0;
 /// The rim height of one half of the lens (rim radius 1), scaled per axis when drawn.
 inline constexpr double k_ski_dish_mesh_height = 0.25;

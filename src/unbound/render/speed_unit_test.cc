@@ -5,8 +5,8 @@
 #include <optional>
 #include <string_view>
 
-// SpeedUnit's own contract (PLAN-hud-polish): the token <-> enum round trip, the display
-// caption, and the pure km/h-derived conversion. No ImGui/SDL involved -- a dependency-free leaf.
+// SpeedUnit's own contract: the token <-> enum round trip, the display caption, and the pure
+// km/h-derived conversion. No ImGui/SDL involved -- a dependency-free leaf.
 namespace unbound::render {
 namespace {
 

@@ -210,7 +210,7 @@ TEST(RoundLedgerTest, AnIdReappearingAfterEndingIsTrackedAfreshAndItsOldEntrySta
     EXPECT_POINT_EQ(newer.end_position, at(5100, 0, 0));
 }
 
-// Smoke (PLAN-tracer-visibility): a shotgun fired point-blank at another agent, every stepped
+// Smoke: a shotgun fired point-blank at another agent, every stepped
 // world observed -- every pellet shows up as ended within two observations, from its muzzle.
 TEST(RoundLedgerSmokeTest, PointBlankShotgunPelletsAllEndWithTheirFireEventMuzzle) {
     GameMap const map = flatFloor();

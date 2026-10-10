@@ -1,4 +1,4 @@
-// PLAN-movable-rig: animation/body_motion.hpp's torsoSkeletonPose, against its documented
+// animation/body_motion.hpp's torsoSkeletonPose, against its documented
 // exactness, directions, rigidity and covariance. A non-finite field is undefined and not tested.
 #include "src/unbound/animation/body_motion.hpp"
 
@@ -442,7 +442,7 @@ TEST(TorsoSkeletonPoseTest, TurningTheHeadingRotatesTheWholePoseAboutTheVertical
     }
 }
 
-// --- the drop and the leg rule (PLAN-body-motion) ---
+// --- the drop and the leg rule ---
 
 // Test inputs, not tuning values: a knee bend well inside the hip-to-ankle distance, alone and
 // with every other field.
@@ -644,7 +644,7 @@ TEST(TorsoSkeletonPoseTest, OnlyTheHeadingOfTheAimMatters) {
     }
 }
 
-// --- the stride (PLAN-stride-and-surface-lean) ---
+// --- the stride ---
 
 // Test inputs, not tuning values: a short step and a step far beyond any leg's reach.
 BodyMotion const k_short_step{
@@ -890,7 +890,7 @@ TEST(TorsoSkeletonPoseStrideTest, AStrideWithADropAndALeanKeepsTheSegmentsAndFra
     }
 }
 
-// PLAN-limb-hinge-roll: for a bent leg, the rest hinge carried by thigh and shin (from the rest
+// for a bent leg, the rest hinge carried by thigh and shin (from the rest
 // pelvis' axes) is one world hinge, perpendicular to both posed segments and equal to the posed
 // joints' bend normal (D42). Returns whether the leg was bent clearly enough to check.
 bool expectSharedLegHinge(SkeletonPose const& rest, SkeletonPose const& posed,

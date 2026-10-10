@@ -10,7 +10,7 @@
 
 #include "src/unbound/config/game_config.hpp"
 
-// The tutorial's key-setup walkthrough (PLAN-tutorial-key-setup): a small stage machine over
+// The tutorial's key-setup walkthrough: a small stage machine over
 // GameConfig's input domain plus one SDL event at a time, with no rendering or SDL event pump of
 // its own -- app/shell_panels.hpp draws it, main.cpp feeds it events and owns its state. Depends
 // on config (the field table it walks) and app:binding_capture (the event-to-name reader it
@@ -51,7 +51,7 @@ struct KeyPickerState {
 ///   bind_weapon_slot_1, bind_weapon_slot_2, bind_throw, bind_melee.
 /// \detail `detail` carries the one line the panel prints under the title -- the composite
 ///   binds say what they do in both states ("jump on the ground, jet upward while jetting" /
-///   "ski on the ground, jet downward while jetting", `csvs/unbound - movement.csv`), jet says
+///   "ski on the ground, jet downward while jetting"), jet says
 ///   it costs energy, the grenade says it is a limited supply you hold to cook, and melee says
 ///   it is always ready. Every `config_key` names a BindingField in the input domain.
 [[nodiscard]] std::span<KeyPickerStep const> keyPickerEssentials();
@@ -62,17 +62,17 @@ struct KeyPickerState {
 ///   bind_screenshot.
 /// \detail Together with keyPickerEssentials() this is every action the shipped
 ///   `configs/default.input.cfg` binds, minus `bind_trajectory_preview` and `bind_marker_laser`
-///   (PLAN-trajectory-preview keeps them out of the walkthrough), minus the four development
+///   (the walkthrough leaves them out), minus the four development
 ///   time-scale bindings `bind_time_faster`, `bind_time_slower`, `bind_time_reset` and
-///   `bind_time_pause` (PLAN-dev-time-scale), minus the two replay keys `bind_replay_record` and
-///   `bind_replay_save_ring` (PLAN-replay-recording), minus the four replay playback jumps
-///   `bind_replay_back`, `bind_replay_forward`, `bind_replay_start` and `bind_replay_end`
-///   (PLAN-replay-playback), minus the ten spectator camera keys `bind_spec_next_team_1`,
+///   `bind_time_pause`, minus the two replay keys `bind_replay_record` and
+///   `bind_replay_save_ring`, minus the four replay playback jumps
+///   `bind_replay_back`, `bind_replay_forward`, `bind_replay_start` and `bind_replay_end`,
+///   minus the ten spectator camera keys `bind_spec_next_team_1`,
 ///   `bind_spec_next_team_2`, `bind_spec_prev_team_1`, `bind_spec_prev_team_2`,
 ///   `bind_spec_top_view`, `bind_spec_first_person`, `bind_spec_third_person`,
-///   `bind_spec_freelook`, `bind_spec_toggle_free` and `bind_spec_next`
-///   (PLAN-spectator-cameras), minus the nine loadout
-///   picks `bind_loadout_1` ... `bind_loadout_9` (PLAN-numpad-loadouts-and-flag-unearth), and minus
+///   `bind_spec_freelook`, `bind_spec_toggle_free` and `bind_spec_next`,
+///   minus the nine loadout
+///   picks `bind_loadout_1` ... `bind_loadout_9`, and minus
 ///   `bind_open_menu`: Escape
 ///   is the walkthrough's own "keep this key" answer, so asking for it would make the question
 ///   unanswerable. The menu key stays whatever the config says and is editable in the settings menu

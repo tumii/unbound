@@ -32,7 +32,7 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
-// The grippers every robotic arm ends in, posed in world space (PLAN-robot-grippers): the utility
+// The grippers every robotic arm ends in, posed in world space: the utility
 // arm's three-digit hand (or, around the rail of the arm-slot gun or the grapple launcher, the
 // static claw set, PLAN-weapon-arm-rails), the heavy's large arm's three-digit hand (or, around the
 // rail of any gun it carries, the claws, PLAN-large-weapon-rail) and the two-jaw clamp of every

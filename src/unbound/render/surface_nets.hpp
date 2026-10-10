@@ -5,9 +5,9 @@
 
 #include "src/unbound/render/entity_vertex.hpp"
 
-// A deterministic surface-nets mesher (PLAN-thruster-housings): the zero set of a signed-distance
-// function sampled on a regular grid, as an `EntityMeshData`. Pure; the mannequin meshes
-// (render/mannequin_mesh.hpp) use it at start-up.
+// A deterministic surface-nets mesher: the zero set of a signed-distance function sampled on a
+// regular grid, as an `EntityMeshData`. Pure; the mannequin meshes (render/mannequin_mesh.hpp) use
+// it at start-up.
 namespace unbound::render3d {
 
 /// \brief The sampling grid: `cells[a]` cells of edge `cell_mm` along axis `a` from `min_mm`;

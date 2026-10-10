@@ -1109,7 +1109,7 @@ TEST(GrappleMuzzlePointTest, IsUnchangedWhenTheArmSlotsContentChanges) {
     }
 }
 
-// PLAN-sidearm-models: for a single-muzzle side arm the muzzle is exactly the current slot's firing
+// For a single-muzzle side arm the muzzle is exactly the current slot's firing
 // point on every suit, whatever the side arm's new envelope.
 TEST(MuzzlePointTest, SingleMuzzleSideArmLeavesFromTheSlotsFiringPointOnEverySuit) {
     int checked = 0;
@@ -1208,7 +1208,7 @@ TEST(MountPointTest, IsFiringPointAndWeaponPoseAtIsFiringWeaponPoseBitForBit) {
     }
 }
 
-// --- eyePointForLook / eyePoint (PLAN-look-pitch) ---
+// --- eyePointForLook / eyePoint ---
 
 TEST(EyePointForLookTest, IsTheFeetPlusTheLookEyeOffsetAlongTheYaw) {
     for (suit::SuitType const suit : k_suits) {

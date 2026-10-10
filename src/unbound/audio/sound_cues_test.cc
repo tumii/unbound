@@ -246,7 +246,7 @@ TEST(CueRecipeTest, HitDuoLayersStayInTheirRegisters) {
     }
 }
 
-// PLAN-add-midair: the ka-tching's relations to the hit duo.
+// The ka-tching's relations to the hit duo.
 TEST(CueRecipeTest, HitMidairIsAFifthAboveTheConfirmationWithAKaAndALaterTching) {
     SynthRecipe const local = cueRecipe(cue(SoundKind::k_hit_local));
     SynthRecipe const confirmed = cueRecipe(cue(SoundKind::k_hit_confirmed));

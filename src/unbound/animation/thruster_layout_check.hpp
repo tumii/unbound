@@ -253,7 +253,7 @@ struct ThrusterLayoutKeys {
 [[nodiscard]] bool coverageExempt(suit::SuitType suit, ThrusterCheckPose const& pose,
                                   std::size_t exhaust);
 
-/// \brief How many firing orbs candidate `c` lacks for A4 (PLAN-compact-pods): over the 9 poses
+/// \brief How many firing orbs candidate `c` lacks for A4: over the 9 poses
 ///   of `thrusterCheckPoses()` and the 26 world exhausts, except `coverageExempt`, the sum of
 ///   `max(0, k_thruster_min_firing - n)` with `n` the firing orbs of `thrusterCheckFiring`
 ///   (clearance `buildThrusterClearance(buildBody(c.body), its pods, length)`). 0 iff every exhaust

@@ -142,10 +142,10 @@ constexpr int k_scoreboard_name_row_bg_alpha = 60;
 // Total row's background highlight, distinct from the RowBg zebra striping.
 constexpr ImU32 k_scoreboard_total_row_bg_color = IM_COL32(255, 255, 255, 30);
 
-// The "not ready" veil over a weapon or arm row (PLAN-weapon-readiness: developer "grayed out
-// overlay over selected weapon"): a chaingun spinning up, an arm charging toward its spin-up, an
-// arm-slot weapon deploying. Engineering: grey enough to read as greyed out, translucent enough
-// that the row's text and bar stay readable through it.
+// The "not ready" veil over a weapon or arm row ("grayed out overlay over selected weapon"): a
+// chaingun spinning up, an arm charging toward its spin-up, an arm-slot weapon deploying.
+// Engineering: grey enough to read as greyed out, translucent enough that the row's text and bar
+// stay readable through it.
 constexpr ImU32 k_not_ready_overlay_color = IM_COL32(70, 70, 70, 170);
 
 }  // namespace unbound::render

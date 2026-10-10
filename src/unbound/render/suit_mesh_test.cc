@@ -33,9 +33,9 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 
-// PLAN-suit-mesh-pipeline test contract: buildLoft, buildFacetedSolid and buildSuitMeshes against
-// suit_mesh.hpp's documented relations (closed, outward, unit normals, the envelope of each part's
-// primitive, the mirror of the left side). No literal geometry beyond the header's closed forms.
+// BuildLoft, buildFacetedSolid and buildSuitMeshes against suit_mesh.hpp's documented relations
+// (closed, outward, unit normals, the envelope of each part's primitive, the mirror of the left
+// side). No literal geometry beyond the header's closed forms.
 namespace unbound::render3d {
 namespace {
 
@@ -396,7 +396,7 @@ bool isLimbSegment(BodyPartKind k) {
 bool isFaceted(BodyPartKind k) { return k == BodyPartKind::k_backpack; }
 
 // The kinds whose mesh still keeps buildSuitMeshes' envelope clause on the PLAN-mannequin-skeleton
-// core layer; the others are measured, not promised (D2).
+// core layer; the others are measured, not promised.
 bool envelopeHolds(BodyPartKind k) {
     return k != BodyPartKind::k_head && k != BodyPartKind::k_abdomen &&
            k != BodyPartKind::k_backpack && k != BodyPartKind::k_upper_arm &&
@@ -451,7 +451,7 @@ V3 mean(std::vector<V3> const& ps) {
     return scale(c, 1.0 / static_cast<double>(ps.size()));
 }
 
-// A part's base layer followed by its armour layer (PLAN-anatomy-mesh P1).
+// A part's base layer followed by its armour layer.
 std::array<EntityMeshData, k_body_part_max> combinedLayers(
     std::array<SuitPartMeshes, k_body_part_max> const& layers) {
     std::array<EntityMeshData, k_body_part_max> combined{};
@@ -501,9 +501,9 @@ TEST_P(BuildSuitMeshesTest, EveryPartIsANonEmptyOutwardMeshWithinTheVertexMaximu
 }
 
 // The envelope clause of buildSuitMeshes; on the PLAN-mannequin-skeleton core layer it is measured,
-// not promised (D2) for the kinds `envelopeHolds` leaves out: the worst excess per part is logged.
-// The anatomy base of a `hasAnatomy` kind is held to the drawn part instead (PLAN-anatomy-mesh P2:
-// the undersuit fits in the drawn part; each vertex within one cell of the undersuit's surface).
+// not promised for the kinds `envelopeHolds` leaves out: the worst excess per part is logged. The
+// anatomy base of a `hasAnatomy` kind is held to the drawn part instead (the undersuit fits in the
+// drawn part; each vertex within one cell of the undersuit's surface).
 TEST_P(BuildSuitMeshesTest, EveryVertexLiesWithinTheArmourReachOfItsPartsPrimitive) {
     ArmorLayout const layout = armorLayout(GetParam());
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
@@ -2901,7 +2901,7 @@ TEST_P(BuildSuitMeshesTest, TheChestCarriesItsDocumentedStrapBandOrCascadeCounts
         std::size_t const cascade = runs.cascade;
         EntityMeshData const& m = m_layers[i].armor;
         if (a.strap_band_rows > 0) {
-            // The light's H harness (PLAN-compact-pods K1) adds the back runs and the belt wrap.
+            // The light's H harness adds the back runs and the belt wrap.
             EXPECT_GT(m.vertices.size(), scaleVertices(GetParam(), i) + (48 * surface) + cascade);
             EXPECT_GT(toneCount(m, MeshTone::k_emissive), lips);
             return;
@@ -2913,9 +2913,8 @@ TEST_P(BuildSuitMeshesTest, TheChestCarriesItsDocumentedStrapBandOrCascadeCounts
     ADD_FAILURE() << "no chest";
 }
 
-// A7 (PLAN-compact-pods S6): the chest base is in team colour where the integrated pack's value is
-// below the chest undersuit's, in undersuit tone elsewhere (vertices within 0.01 mm of the tie are
-// not judged).
+// A7: the chest base is in team colour where the integrated pack's value is below the chest
+// undersuit's, in undersuit tone elsewhere (vertices within 0.01 mm of the tie are not judged).
 TEST_P(BuildSuitMeshesTest, TheChestBasesPackRegionIsPrimaryAndTheRestUndersuit) {
     BodyPart const pack = integratedPackPart(GetParam());
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
@@ -2961,13 +2960,13 @@ V3 downwardTip(EntityMeshData const& m, std::size_t first, V3 const& axis) {
     return tip;
 }
 
-// A8 (PLAN-compact-pods K1): the light's H harness. After the strap runs and the breast band
-// come, per side, a back run, then each band row continued around both flanks, every piece a
-// 48-vertex surface chevron pointing down; each run ends with its first chevron whose tip lies on
-// the integrated pack (at or behind the chest joint, its back-view projection onto the pack's
-// depth centre inside `integratedPackPart`). So every run's last tip is buried and no earlier one
-// is, and a run cut off by its piece cap before it reaches the pack fails. Tips within 0.01 mm of
-// the rule's boundary are given the benefit of the doubt.
+// A8: the light's H harness. After the strap runs and the breast band come, per side, a back run,
+// then each band row continued around both flanks, every piece a 48-vertex surface chevron pointing
+// down; each run ends with its first chevron whose tip lies on the integrated pack (at or behind
+// the chest joint, its back-view projection onto the pack's depth centre inside
+// `integratedPackPart`). So every run's last tip is buried and no earlier one is, and a run cut off
+// by its piece cap before it reaches the pack fails. Tips within 0.01 mm of the rule's boundary are
+// given the benefit of the doubt.
 TEST_P(BuildSuitMeshesTest, EveryHarnessRunEndsWithItsFirstChevronBuriedInThePack) {
     ArmorLayout const a = armorLayout(GetParam());
     if (a.strap_band_rows == 0) GTEST_SKIP() << "no harness on this suit";
@@ -3334,8 +3333,8 @@ bool armourIsOnlyScaleMail(BodyPartKind k) {
            k == BodyPartKind::k_thigh;
 }
 
-// The only glowing base vertices are the pans' lips (PLAN-compact-pods): 48 per pan, on the pack
-// slot (chest-borne pans) and the shins (ankle pans).
+// The only glowing base vertices are the pans' lips: 48 per pan, on the pack slot (chest-borne
+// pans) and the shins (ankle pans).
 TEST_P(BuildSuitMeshesTest, EveryBaseIsNonEmptyAndNeitherEmissiveNorSecondary) {
     ASSERT_EQ(m_layers.size(), k_body_part_max);
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
@@ -3375,7 +3374,7 @@ TEST_P(BuildSuitMeshesTest, TheArmourIsEmptyExactlyForTheDocumentedKinds) {
 
 // A left part's layers are its right twin's mirrored (the mirror test above), so only centre and
 // right parts are compared with `buildUndersuitPartMesh` itself; the shin's base starts with it
-// (its ankle mounts follow) and the chest's is the chest base (PLAN-compact-pods).
+// (its ankle mounts follow) and the chest's is the chest base.
 TEST_P(BuildSuitMeshesTest, AnAnatomyPartsBaseIsItsUndersuitMesh) {
     int checked = 0;
     for (std::size_t i = 0; i < k_body_part_max; ++i) {

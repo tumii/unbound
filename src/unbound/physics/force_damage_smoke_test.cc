@@ -4,7 +4,7 @@
 //      ratio.
 //   2. A disc detonates at each bot's feet: equal hitpoints, pushes in the inverse mass ratio.
 //   3. Each bot lands straight at the same speed, between 0.6 and 0.9 of k_landing_lethal_speed
-//      (PLAN-landing-and-dash-balance): equal armor fraction, some armor lost but not all.
+//: equal armor fraction, some armor lost but not all.
 // Relations only: no hitpoint, speed or impulse literal is pinned.
 #include <gtest/gtest.h>
 

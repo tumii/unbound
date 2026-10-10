@@ -1,4 +1,4 @@
-// PLAN-skeleton-joint-tree: animation/skeleton_pose.hpp (bonePoint, restSkeletonPose,
+// animation/skeleton_pose.hpp (bonePoint, restSkeletonPose,
 // posedSkeleton), body_pose.hpp's bodyPartPosesOn, and the stepWorld smoke of a weapon switch and
 // one shot per suit.
 #include "src/unbound/animation/skeleton_pose.hpp"
@@ -470,7 +470,7 @@ TEST(PosedSkeletonTest, EachArmSegmentsAxesCarryItsRestDirectionOntoItsPosedDire
     });
 }
 
-// PLAN-limb-hinge-roll: for a bent arm, the rest hinge carried by each arm bone's posed axes
+// for a bent arm, the rest hinge carried by each arm bone's posed axes
 // (from the chest's rest axes) is one world hinge, perpendicular to both posed segments and equal
 // to the geometric bend normal `unit(cross(d_a, d_b))` (D42: no per-pose sign flip). Returns
 // whether the arm was bent clearly enough to check (a near-straight arm only has to be
@@ -583,7 +583,7 @@ TEST(PosedSkeletonTest, TheOutsideOfTheUpperArmStaysOutsideTheElbowsBendPlane) {
     EXPECT_GT(against_reference, 0);
 }
 
-// PLAN-human-hands: the hand bone takes the arm's hand axes, `right = cross(hand_forward,
+// the hand bone takes the arm's hand axes, `right = cross(hand_forward,
 // hand_up)`.
 TEST(PosedSkeletonTest, TheHandsAxesAreTheArmsHandAxes) {
     forEveryPosedCase([](PlayerState const& state, WeaponAim const& aim) {

@@ -248,7 +248,7 @@ TEST(GameServerTest, DeadEgoIsPrunedAndRespawnsById) {
     EXPECT_EQ(server.state().agents.front().agent_id, k_ego_agent_id);
 }
 
-// PLAN-kill-cam: a body held until release.
+// A body held until release.
 PlayerState heldUntilRelease(double x_mm) {
     PlayerState body = makeAgent(x_mm, 1000.0);
     body.vitals.spawn_hold_remaining_ns = 30'000'000 * ns;
@@ -388,7 +388,7 @@ TEST(GameServerTest, EventStreamAccumulatesKillDamageAndTopSpeedStats) {
     EXPECT_FALSE(victim_present) << "victim should be pruned after death";
 }
 
-// PLAN-scoreboard-event-log: the same kill also produces exactly one k_kill match event, naming
+// The same kill also produces exactly one k_kill match event, naming
 // the victim as subject, the killer as other, the killer's OWN team as winner_team, and the
 // killing projectile's kind as detail.
 TEST(GameServerTest, KillEmitsExactlyOneKillEventNamingVictimKillerTeamAndWeapon) {
@@ -434,7 +434,7 @@ TEST(GameServerTest, KillEmitsExactlyOneKillEventNamingVictimKillerTeamAndWeapon
 // and the NEXT agent to announce that same uid resumes them at a fresh agent
 // id instead of starting at zero -- how a reconnect keeps its scoreboard row.
 // A different uid (or no uid at all) must never see someone else's totals.
-// -- PLAN-prenet-identity-and-blast: setAgentUid/removeAgent's fold rules ---
+// -- setAgentUid/removeAgent's fold rules ---
 //
 // Appends a fresh victim + attacker pair (a chaingun round spawned already overlapping the
 // victim's capsule, so it lands a hit with no velocity needed -- the same trick the old archive
@@ -722,7 +722,7 @@ TEST(GameServerTest, PreComposedWorldConstructorSeedsNameOfAndIsPresentForEveryI
     EXPECT_TRUE(server.isPresent(6));
 }
 
-// -- PLAN-prenet-identity-and-blast: foldStats -------------------------------
+// -- foldStats -------------------------------
 
 TEST(FoldStatsTest, CountersAddAndTopSpeedTakesTheMax) {
     PlayerStats into;
@@ -789,7 +789,7 @@ TEST(FoldStatsTest, TopSpeedMaxHoldsInBothOrders) {
     EXPECT_EQ(into_b.top_speed_mm_s, 8000);
 }
 
-// -- PLAN-prenet-identity-and-blast: server-owned name and presence ---------
+// -- server-owned name and presence ---------
 
 TEST(GameServerTest, DefaultAgentNameIsBotDisplayNameOfItsSuit) {
     GameServer server(makeFlatMap(), Slice{}, 64);
@@ -853,7 +853,7 @@ TEST(GameServerTest, ResetWorldDropsADepartedIdsNameAndRowButKeepsAPresentIdsNam
     EXPECT_EQ(server.nameOf(present_id), "Bob") << "a present id keeps its name across resetWorld";
 }
 
-// PLAN-server-commands: resetWorld's team bookkeeping. A body in `initial` takes its own team_id;
+// resetWorld's team bookkeeping. A body in `initial` takes its own team_id;
 // an id with no body keeps the team it had; a team-0 body holds no assignment, so assigning it a
 // team afterwards is a first assignment and keeps the body.
 TEST(GameServerTest, ResetWorldTakesEachBodysTeamAndKeepsABodilessIdsTeam) {
@@ -1027,7 +1027,7 @@ TEST(GameServerTest, TeamAssignmentIsValidatedAgainstTheModesTeamCount) {
     EXPECT_EQ(server.teamOf(id), 2);
 }
 
-// PLAN-scoreboard-reconnect-presence: only removeAgent departs. A team switch and spectating take
+// Only removeAgent departs. A team switch and spectating take
 // the body alone; presence, the stats row, the name and the uid association stay.
 TEST(GameServerTest, TeamSwitchTakesTheBodyButKeepsPresenceRowNameAndUid) {
     GameServer server(makeFlatMap(), Slice{}, 16);
@@ -1105,7 +1105,7 @@ TEST(GameServerTest, RemoveAgentAfterATeamSwitchStillDeparts) {
     EXPECT_FALSE(server.isPresent(id)) << "removeAgent is the one path that departs";
 }
 
-// PLAN-scoreboard-event-log: a successful assignTeam is drained into a k_team_joined match event
+// A successful assignTeam is drained into a k_team_joined match event
 // on the very next tick() (assignTeam itself runs between ticks and cannot announce anything on
 // its own) -- exactly one, naming the agent and the team it landed on.
 TEST(GameServerTest, AssignTeamSuccessEmitsOneTeamJoinedEventOnTheNextTick) {
@@ -1761,7 +1761,7 @@ TEST(GameServerTest, QueueIsInertForModesThatAreNotRoundBased) {
 
         for (int t = 0; t < 40; ++t) {
             server.tick();
-            // PLAN-scoreboard-event-log: k_team_joined (from the assignTeam calls above) and
+            // k_team_joined (from the assignTeam calls above) and
             // k_kill fire in every mode now -- what stays inert here is the round taxonomy.
             for (MatchEventData const& event : server.matchEvents()) {
                 EXPECT_TRUE(event.kind == MatchEventKind::k_kill ||
@@ -1800,7 +1800,7 @@ TEST(GameServerTest, SuicideDiesThroughTheOrdinaryDeathPath) {
     EXPECT_EQ(server.stats().at(id).kills, 0);
 }
 
-// PLAN-hurt-ring: killAgent's own doc says it "drains this agent's armor" directly -- bypassing
+// killAgent's own doc says it "drains this agent's armor" directly -- bypassing
 // applyDamage/applyArmorDamage entirely, unlike every real hit.
 // PlayerState::vitals.last_damage_yaw's own field doc names recordDamageDirection (called only
 // right after an applyDamage/applyArmorDamage that actually removed hitpoints) as its one writer,
@@ -1825,7 +1825,7 @@ TEST(GameServerTest, SuicideDrainsArmorWithoutTouchingLastDamageOrItsYaw) {
     EXPECT_TRUE(checked);
 }
 
-// PLAN-scoreboard-event-log: the same suicide's k_kill match event names itself as both subject
+// The same suicide's k_kill match event names itself as both subject
 // and other, with the environment detail sentinel -- a self-kill reads "k-ed out", never naming
 // a weapon.
 TEST(GameServerTest, SuicideKillEventNamesItselfWithEnvironmentDetail) {
@@ -1873,7 +1873,7 @@ TEST(GameServerTest, SuicideEliminatesTheDuelistFromTheRound) {
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-deployables: GameServer::addDeployable/removeDeployable, and tick()'s
+// GameServer::addDeployable/removeDeployable, and tick()'s
 // own deployable pruning/events/stats-exclusion.
 // ---------------------------------------------------------------------------
 
@@ -2145,7 +2145,7 @@ TEST(GameServerTest, ResetAgentToAnotherMineLoadoutLeavesLiveMinesUntouched) {
     EXPECT_TRUE(found);
 }
 
-// --- resetAgent's pouch (PLAN-arm-aim-aids): capacity minus the owner's live placed items ---
+// --- resetAgent's pouch: capacity minus the owner's live placed items ---
 
 namespace {
 
@@ -2282,7 +2282,7 @@ TEST(SetAgentWeaponsTest, ReplacesWeaponsAndCurrentSlotZerosCooldownsLeavesEvery
     EXPECT_EQ(agent->vitals.shield, 111);
 }
 
-// PLAN-impaler: setAgentWeapons' own doc contract -- every magazine_rounds/magazine_reload_
+// setAgentWeapons' own doc contract -- every magazine_rounds/magazine_reload_
 // remaining entry is re-stamped from the NEW weapons, the same rule a fresh spawn applies.
 TEST(SetAgentWeaponsTest, RestampsMagazineFieldsFromTheNewWeapons) {
     GameServer server(makeFlatMap(), Slice{}, 16);
@@ -2308,7 +2308,7 @@ TEST(SetAgentWeaponsTest, RestampsMagazineFieldsFromTheNewWeapons) {
     }
 }
 
-// PLAN-weapon-warmup: a granted loadout starts at rest, even onto the same chaingun slot.
+// A granted loadout starts at rest, even onto the same chaingun slot.
 TEST(SetAgentWeaponsTest, ResetsTheSpinToRest) {
     GameServer server(makeFlatMap(), Slice{}, 16);
     PlayerState initial = makeAgent(0.0, 0.0);
@@ -2455,7 +2455,7 @@ TEST(SetAgentWeaponsTest, APendingGrantDoesNotSurviveIntoTheAgentsRespawnAfterDe
                                           "not force the respawn off its own slot";
 }
 
-// -- PLAN-flag: seeding, flag_return_s, capture scoring ----------------------
+// -- Seeding, flag_return_s, capture scoring ----------------------
 
 TEST(GameServerTest, ConstructedOnAMapWithTwoStandsSeedsTwoHomeFlagsInObjectiveOrder) {
     GameMap map = makeFlatMap();
@@ -2558,7 +2558,7 @@ TEST(GameServerTest, CaptureEventUnderScoringKindKillsLeavesScoresUnchanged) {
     for (std::int64_t const score : server.teamScores()) EXPECT_EQ(score, 0);
 }
 
-// -- PLAN-chat-commands: GameServer::resetWorld ------------------------------
+// -- GameServer::resetWorld ------------------------------
 
 // After a kill (stats) and a capture (team score) on the OLD map, resetWorld onto a fresh map +
 // world must clear the match's own accumulated state while keeping the roster (team assignment)
@@ -2639,7 +2639,7 @@ TEST(GameServerTest, ResetWorldClearsStatsAndScoresButKeepsRosterAndChatAndResee
         << "setModeRules restarts a non-roam mode at warmup";
 }
 
-// -- PLAN-ctf-hud: flag match events + capture/return stats -----------------
+// -- Flag match events + capture/return stats -----------------
 
 // A grab alone (before any capture) already produces one k_flag_taken match event naming the
 // grabber and the flag's own (not the grabber's) team.
@@ -2671,7 +2671,7 @@ TEST(GameServerTest, GrabProducesAFlagTakenMatchEvent) {
     EXPECT_EQ(server.matchEvents()[1].winner_team, 1) << "the FLAG's own team, not the grabber's";
 }
 
-// PLAN-scoreboard-event-log: the grab's k_flag_taken event carries the grabber's OWN speed that
+// The grab's k_flag_taken event carries the grabber's OWN speed that
 // tick, mm/s, as `value` -- compared against the agent's actual post-tick velocity magnitude
 // (the same state a caller would read), not a hand-computed physics-dependent number.
 TEST(GameServerTest, GrabRecordsTheGrabbersSpeedAsTheFlagTakenEventsValue) {
@@ -2858,7 +2858,7 @@ TEST(GameServerTest, GrabFiresAFlagTakenEventInTdmWithoutTouchingScores) {
     for (std::int64_t const score : server.teamScores()) EXPECT_EQ(score, 0);
 }
 
-// PLAN-event-feed-polish: a carrier's death drops the flag (physics/flag_step.cpp's advanceFlags,
+// A carrier's death drops the flag (physics/flag_step.cpp's advanceFlags,
 // the holder->vitals.armor <= 0 branch); the server maps that FlagEvent into a k_flag_dropped match
 // event, detail 0 (dropped, not thrown), naming the agent the flag left.
 TEST(GameServerTest, CarrierDeathDropsTheFlagAndFiresAFlagDroppedMatchEventWithDetailZero) {
@@ -2951,7 +2951,7 @@ TEST(GameServerTest, ThrowingTheFlagFiresAFlagDroppedMatchEventWithDetailOne) {
     EXPECT_EQ(dropped->detail, 1);
 }
 
-// PLAN-event-feed-polish: a shock-payload grenade's direct hit on a live carrier forces the flag
+// A shock-payload grenade's direct hit on a live carrier forces the flag
 // loose (physics/flag_step.hpp's applyForcedFlagDrops) even though the hit is zero-energy
 // (projectile and carrier both at rest) and so never kills the carrier --
 // world/match_event.hpp's own doc names this as one of the three causes a k_flag_dropped event
@@ -3034,7 +3034,7 @@ TEST(GameServerTest, ShockForcedFlagDropFiresAFlagDroppedMatchEventWhileTheCarri
     EXPECT_EQ(dropped_events[0].detail, 0);
 }
 
-// -- PLAN-slice-wars: the round hooks (server/slice_wars.hpp) ---------------
+// -- The round hooks (server/slice_wars.hpp) ---------------
 // A minimal 3-slice slice-wars-legal map, built on flatFloor() (9x9 cells, 2000mm apart, so x/y
 // each span [-8000, 8000] mm): zones[0]/[1]/[2] are 2500mm-radius circles centered at
 // y = -6000/0/6000 mm (x = 0) -- team 1's end, the front, team 2's end -- team 1's flag stand sits
@@ -3356,7 +3356,7 @@ TEST(GameServerTest, SwitchingAwayFromSliceWarsRestoresTheAuthoredOwnersAndDisab
     EXPECT_TRUE(hasAgent(server.state(), a)) << "duel must keep the winner's body";
 }
 
-// --- PLAN-physical-damage: crash and fall deaths through the server ---
+// --- Crash and fall deaths through the server ---
 
 // A body at `x_mm`/`z_mm` with full armor for its suit, moving along x at `vx_mm_s` and along z
 // at `vz_mm_s`. Used on flatFloor() (16 m x 16 m) so no map edge is near.
@@ -3433,7 +3433,7 @@ TEST(GameServerTest, FallDeathReadsEnvironmentAndCreditsNoKill) {
     EXPECT_EQ(server.stats().at(k_faller).deaths, 1);
 }
 
-// -- PLAN-ctf-overtime: the overtime state machine, through real captures and drops -----------
+// -- The overtime state machine, through real captures and drops -----------
 
 constexpr double k_stand_1_x_mm = 0.0;
 constexpr double k_stand_2_x_mm = 20000.0;
@@ -3853,7 +3853,7 @@ TEST(GameServerOvertimeTest, SmokeATiedCtfMatchIsDecidedByTheFirstSuddenDeathCap
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-grenade-pouch-persists: carriedPouchFor and resetAgent's pouch carry-over. Capacities and
+// carriedPouchFor and resetAgent's pouch carry-over. Capacities and
 // reload times come from armCapacity/armReloadNs; the aged pouch is checked against
 // carriedArmPouch, never against literals.
 // ---------------------------------------------------------------------------

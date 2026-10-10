@@ -1,4 +1,4 @@
-// PLAN-mannequin-skeleton: bodySelfOverlaps (body_overlap.hpp) against its Doxygen. The rest pose
+// bodySelfOverlaps (body_overlap.hpp) against its Doxygen. The rest pose
 // of every suit is clip-free in the core layer; a forearm turned into the chest is reported against
 // the chest; the result is sorted, skips the backpack and adjacent pairs, is anchored on the world
 // lattice and deterministic. No part size or depth value is pinned.

@@ -20,7 +20,7 @@ TEST(TerrainSquareTest, SaddleWithFlatterBlTrDiagonalPicksSplit45) {
     EXPECT_TRUE(terrainSquareSplit45(/*bl=*/2.0, /*br=*/10.0, /*tl=*/-5.0, /*tr=*/2.5));
 }
 
-// The mirror saddle: br/tl is now the flatter diagonal (0.5 vs. 15.0 across
+// The mirror saddle: br/tl is the flatter diagonal (0.5 vs. 15.0 across
 // bl/tr) -- Split135 must win.
 TEST(TerrainSquareTest, SaddleWithFlatterBrTlDiagonalPicksSplit135) {
     EXPECT_FALSE(terrainSquareSplit45(/*bl=*/10.0, /*br=*/2.0, /*tl=*/2.5, /*tr=*/-5.0));

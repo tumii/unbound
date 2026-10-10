@@ -564,7 +564,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                 m_server.map(), team, m_server.zoneOwners(), static_cast<double>(request.x_mm),
                 static_cast<double>(request.y_mm), reservationsExcept(joiner->agent_id),
                 m_reservation_mm, m_server.state().constraint.plane);
-            // This message IS the reservation announcement (PLAN-spawn-funnel): record it
+            // This message IS the reservation announcement: record it
             // regardless of reserve_only, and broadcast the updated set.
             joiner->spawn_marker = SpawnMarkerData{
                 static_cast<std::int64_t>(point.x_mm), static_cast<std::int64_t>(point.y_mm),

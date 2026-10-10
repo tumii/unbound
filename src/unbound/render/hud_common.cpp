@@ -143,10 +143,9 @@ char const* scoreboardColumnLabel(ui::ScoreboardColumnId id) {
     return "";
 }
 
-// A departed row's text color (PLAN-prenet-identity-and-blast): clearly below the HUD's 165
-// inactive-caption grey, still readable on the scoreboard's dark panel; below teamColor's own
-// hues, so a departed row never reads as a live one even inside a team block. No strike-through,
-// no suffix -- the color alone marks it.
+// A departed row's text color: clearly below the HUD's 165 inactive-caption grey, still readable on
+// the scoreboard's dark panel; below teamColor's own hues, so a departed row never reads as a live
+// one even inside a team block. No strike-through, no suffix -- the color alone marks it.
 constexpr ImU32 k_scoreboard_absent_text_color = IM_COL32(120, 120, 120, 255);
 
 // One column's cell text for `value` -- top speed reads as m/s to one decimal, every other
@@ -293,10 +292,9 @@ namespace {
 /// \brief The top-centre "Match" strip window: the slice-wars front label and the spectator
 ///   queue line, auto-sized under the `score` element.
 void drawMatchStrip(unbound::MatchHudView const& match, int window_width) {
-    // Top CENTRE, below the default `score` HUD element (PLAN-ctf-hud moved the team
-    // scores/phase clock there): the top-left corner belongs to the fps/ping readout and the
-    // chat stack under it, the bottom-left to the ego status bars, and the top-right to the
-    // map-select loadout panel.
+    // Top CENTRE, below the default `score` HUD element (moved the team scores/phase clock there):
+    // the top-left corner belongs to the fps/ping readout and the chat stack under it, the
+    // bottom-left to the ego status bars, and the top-right to the map-select loadout panel.
     ImGui::SetNextWindowPos(
         ImVec2(static_cast<float>(window_width) * 0.5f, unbound::render::k_match_hud_top_px),
         ImGuiCond_Always, ImVec2(0.5f, 0.0f));

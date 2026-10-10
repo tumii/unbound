@@ -95,11 +95,11 @@ TEST(WeaponPresentationSnapshotTest, SlotSwitchAndMeleeSwingPosesSurviveAWorldSt
     }
 }
 
-// PLAN-visual-fidelity-weapons-arm: the round trip also preserves the newer weapon-parts/
-// spin-angle/arm poses (weaponPartPoses/chaingunSpinAngle/armPose), all pure functions of
-// PlayerState alone -- and the wire's own look drives the held box's aim exactly like the live
-// ego's look direction would (weaponAimOf), an end-to-end exercise of every entry point the app
-// actually uses to draw a remote agent.
+// The round trip also preserves the newer weapon-parts/ spin-angle/arm poses
+// (weaponPartPoses/chaingunSpinAngle/armPose), all pure functions of PlayerState alone -- and the
+// wire's own look drives the held box's aim exactly like the live ego's look direction would
+// (weaponAimOf), an end-to-end exercise of every entry point the app actually uses to draw a remote
+// agent.
 TEST(WeaponPresentationSnapshotTest, WeaponPartsSpinAngleAndArmPoseSurviveAWorldStateRoundTrip) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_heavy;
