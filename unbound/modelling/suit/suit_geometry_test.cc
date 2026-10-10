@@ -560,10 +560,11 @@ TEST(DerivedHandoverTest, RecomputesFromTheDocumentedFormulaAndIsTheRowsHandover
     for (suit::SuitType const t : k_suits) {
         SuitGeometry const& g = suitGeometry(t);
         BodyProportions const& p = g.body_proportions;
-        FrameOffsetMm const expected{
-            .right = p.hip_half_width + p.hip_joint_radius + p.inflation + k_stow_gap,
-            .forward = k_handover_lead,
-            .up = bodyLandmarks(p).hip_up};
+        FrameOffsetMm const expected{.right = p.hip_half_width +
+                                              std::max(p.hip_joint_radius, p.thigh_radius.start) +
+                                              p.inflation + k_stow_gap,
+                                     .forward = k_handover_lead,
+                                     .up = bodyLandmarks(p).hip_up};
         EXPECT_EQ(derivedHandover(p), expected) << suit::name(t);
         EXPECT_EQ(g.handover, expected) << suit::name(t);
         EXPECT_EQ(derivedHandover(p).right, derivedSwing(p).right) << suit::name(t);
@@ -575,10 +576,11 @@ TEST(DerivedSwingTest, RecomputesFromTheDocumentedFormulaAndIsTheRowsSwing) {
     for (suit::SuitType const t : k_suits) {
         SuitGeometry const& g = suitGeometry(t);
         BodyProportions const& p = g.body_proportions;
-        FrameOffsetMm const expected{
-            .right = p.hip_half_width + p.hip_joint_radius + p.inflation + k_stow_gap,
-            .forward = 0 * mm,
-            .up = bodyLandmarks(p).hip_up};
+        FrameOffsetMm const expected{.right = p.hip_half_width +
+                                              std::max(p.hip_joint_radius, p.thigh_radius.start) +
+                                              p.inflation + k_stow_gap,
+                                     .forward = 0 * mm,
+                                     .up = bodyLandmarks(p).hip_up};
         EXPECT_EQ(derivedSwing(p), expected) << suit::name(t);
         EXPECT_EQ(g.swing, expected) << suit::name(t);
     }
