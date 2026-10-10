@@ -538,6 +538,7 @@ struct SuitPartMeshes {
 ///   In the bone's frame `+x` is the elbow's and knee's hinge axis, which the posed bone keeps on
 ///   the limb's side while the limb is bent (`detail::limbFrames`), so no armour turns around its
 ///   limb. Deterministic: two calls give identical meshes.
+/// \todo ISSUE 26-10-11-00 Chest armour rings keep the untapered chest depth
 [[nodiscard]] std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit);
 
 }  // namespace unbound::render3d
