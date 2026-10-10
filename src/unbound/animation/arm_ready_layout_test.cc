@@ -496,12 +496,14 @@ TEST(ArmReadyViolationsTest, LockstepClashesNameThePartnerAndAreRecordedOnBothSi
     EXPECT_GT(checked, 0);
 }
 
-TEST(ArmReadyViolationCountTest, IsTheListsSizeCappedAtOneAboveTheLimit) {
+TEST(ArmReadyViolationCountTest, IsTheListsAssertedCountCappedAtOneAboveTheLimit) {
     for (suit::SuitType const suit : k_suits) {
         ArmLayout const row = suitArmLayout(suit);
         ArmLayout const layout =
             withVia(row, bodyLandmarks(suitGeometry(suit).body_proportions).head_center);
-        std::size_t const n = armReadyViolations(layout, suit).size();
+        std::vector<ArmViolation> const v = armReadyViolations(layout, suit);
+        auto const n =
+            static_cast<std::size_t>(std::count_if(v.begin(), v.end(), armViolationAsserted));
         ASSERT_GT(n, 3u) << suit::name(suit);
         for (std::size_t const limit : {std::size_t{0}, std::size_t{3}, n - 1, n, n + 10}) {
             EXPECT_EQ(armReadyViolationCount(layout, suit, limit), std::min(n, limit + 1))
