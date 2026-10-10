@@ -154,6 +154,7 @@ PlayerState shooterA() {
     return agentAt(k_a, suit::SuitType::k_medium, -6000.0, 0.0, 0.0, true, 1'000);
 }
 
+// ISSUE 26-09-23-01 Midair and physical-damage test gaps
 TEST(MidairSmokeTest, DirectDiscOnAnAirborneTargetIsAMidairKill) {
     PlayerState const b = agentAt(k_b, suit::SuitType::k_light, 0.0, 0.0, 5000.0, false, 1);
     WorldState w;

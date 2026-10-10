@@ -156,8 +156,7 @@ TEST(WebSocketChannelTest, ServerSurvivesPeerDisconnectAndAcceptsANewOne) {
 }
 
 // A connection that is accepted but never completes its WebSocket upgrade
-// must not hold its slot forever (ISSUES.md, "WebSocket handshake
-// deadline"): once k_handshake_deadline elapses, receive() drops the pending
+// must not hold its slot forever: once k_handshake_deadline elapses, receive() drops the pending
 // fd and the slot is free again. Uses a short deadline (a constructor
 // param, see websocket_channel.hpp) so the test doesn't sleep the real
 // production value.

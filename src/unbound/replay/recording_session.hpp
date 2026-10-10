@@ -69,6 +69,7 @@ struct Status {
 ///   by a fresh one whenever the ring is cleared. A name that already exists in `directory` gets
 ///   "-2", "-3", ... before
 ///   ".ubreplay". Written files are left in `directory`; nothing is ever deleted.
+/// \todo ISSUE 26-09-30-24 Replay playback and recording API/doc nits
 class RecordingSession {
    public:
     /// \brief A session for `role` with no map begun, no file open, "wanted" =

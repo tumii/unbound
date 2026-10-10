@@ -6,6 +6,7 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 # server<->client rollback loop run under adverse network conditions in a plain
 # headless unit test. No SDL, no OS sockets, no wall clock.
 cc_library(
+    # ISSUE 26-07-29-00 Enable layering_check (fmt module layering, missing BUILD deps)
     name = "net",
     srcs = [
         "loopback_link.cpp",

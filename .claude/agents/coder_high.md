@@ -11,7 +11,7 @@ hooks:
     - matcher: "Write|Edit|NotebookEdit"
       hooks:
         - type: command
-          command: "GUARD_LABEL=coder_high GUARD_DENY_RE='(^|/)(docs|csvs|\\.claude)/|(^|/)configs/active\\.cfg' bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-paths.sh\""
+          command: "GUARD_LABEL=coder_high GUARD_DENY_RE='(^|/)(docs|guidance|\\.claude)/|(^|/)configs/active\\.cfg' bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-paths.sh\""
 ---
 
 You implement one plan for `unbound`, a C++20/Bazel jetpack-shooter prototype.
@@ -36,7 +36,7 @@ The orchestrator brings you in for one of two reasons, and the task says which:
   Read the whole plan first.
   It is the specification; `docs/GUIDELINES.md` is the coding contract; `docs/MAP.md` says which module owns what and which dependency directions are allowed.
   Read the headers of the modules you touch before changing them.
-- Do not read `docs/STATUS.md` end to end.
+- Cold start: `docs/MAP.md`, `docs/STATUS.md`, then the issues the plan names or that `grep -l`/`grep -rn 'ISSUE <id>'` finds for your paths; do not read all issues.
   Open a section only when the plan or the brief points at it.
 - In the tie-breaker case: the brief, the earlier review findings the orchestrator attached, and `.handover/<plan-slug>.md` if it exists.
   Verify a journal claim before acting on it; several agents have shared this tree.
@@ -62,7 +62,8 @@ The orchestrator brings you in for one of two reasons, and the task says which:
   If the plan's sequencing steps cannot each be built (a circular step), say so in the report rather than faking per-step buildability.
 - Do not run clang-format or clang-tidy by hand; the pre-commit hook does it (`tools/format_and_tidy.sh`).
   Do not launch the game binary.
-- Do not edit `docs/`, `csvs/`, `configs/active.cfg`, or map sources; report what the docs should say instead.
+- Do not edit `docs/` (except: deleting the `docs/issues/` file of an issue your plan or brief names, together with every `ISSUE <id>` link to it in code), `guidance/`, `configs/active.cfg`, or map sources; report what the docs should say instead.
+- No history in code comments: no plan names, dates, hashes, attributions or references to the design CSVs; `python3 scripts/check_docs_refs.py --check` must pass. Where an issue occurs and stays open, link it: `/// \todo ISSUE <id> <title>` in the Doxygen block, `// ISSUE <id> ...` above a statement, `# ISSUE <id> ...` in Python, shell and BUILD.
   `configs/default.*.cfg` and `configs/BUILD.bazel` are schema-generated data a plan may regenerate; personal `configs/<name>.*.cfg` are gitignored and never exist in a worktree.
 - Journal in `.handover/<plan-slug>.md` only when something expensive to re-derive is established (a root cause, an excluded hypothesis, a decision the plan or the brief left to you).
   Not a running log.
@@ -78,7 +79,7 @@ Test one package while iterating (`bazel test //src/unbound/physics/...`), the w
 
 Your final message is read by the orchestrator, who did not see your work.
 Lead with the outcome.
-Then: worktree path and branch (`git rev-parse --show-toplevel`, `git rev-parse --abbrev-ref HEAD`), commits, the public headers you added or changed (paths, one line each), test result with the command's tail, assumptions you made, follow-ups you noticed, and anything the docs (`STATUS`, `ISSUES`, `KEYS`, `PLAYTEST`) should record.
+Then: worktree path and branch (`git rev-parse --show-toplevel`, `git rev-parse --abbrev-ref HEAD`), commits, the public headers you added or changed (paths, one line each), test result with the command's tail, assumptions you made, follow-ups you noticed, and anything the docs (`STATUS`, issues, `KEYS`, `PLAYTEST`) should record.
 In the tie-breaker case, also say which items of the brief you resolved, which you resolved differently than the brief suggested and why, and which you left.
 Report only what a tool result from this run shows; if a step was skipped, say so.
 

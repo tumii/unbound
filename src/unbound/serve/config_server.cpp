@@ -92,6 +92,7 @@ std::string hudLayoutReport(GameConfig const& config) {
 // tab by section; everything else, including keys the schema doesn't know
 // yet, falls into settings), so config growth never loses fields. Bindings
 // capture real key/mouse presses (KeyboardEvent.code -> SDL scancode name).
+// ISSUE 26-09-07-15 Config panel page: boolean fields, 404s, advanced selector
 char const* k_page = R"HTML(<!doctype html>
 <html><head><meta charset="utf-8"><title>unbound</title>
 <style>
@@ -1451,6 +1452,7 @@ function loadoutArmWeaponOptions() {
 // 1-4, not "none", not melee), class descending and ties by position ascending, each take the
 // smallest-class free row whose class is at least their own; a weapon left without a row is absent.
 // `tokens[i]` is position i + 1's weapon token.
+// ISSUE 26-09-07-13 Browser loadout panel: live refresh, tables, sanitising, cards
 function loadoutCapacityPipRows(suit, tokens) {
   const categories = ['sidearm', 'small', 'medium', 'large'];
   const pipCount = { sidearm: 1, small: 2, medium: 3, large: 4 };
@@ -1484,6 +1486,7 @@ function loadoutCapacityPipRows(suit, tokens) {
 // The grenade chassis/payload description lines and the matching blast line -- mirrors
 // app/loadout_panel_model.hpp's `LoadoutPanelModel::grenade_lines` while the arm is the grenade
 // arm, else none.
+// ISSUE 26-09-20-08 Loadout stat text, labels, rounding and blade card lines
 function loadoutGrenadeLines(armItemToken, chassisToken, payloadToken) {
   if (armItemToken !== 'grenade') return [];
   const chassis = loadoutTables.chassis.find(c => c.token === chassisToken);
@@ -2010,6 +2013,7 @@ function drawWatchFrame(overview, canvas = document.getElementById('play-map'),
     ctx.arc(sx, sy, 1.5, 0, 2 * Math.PI);
     ctx.fill();
   }
+  // ISSUE 26-09-20-22 config_server hardcoded suit/loadout lists
   const suitRadii = [3, 4, 5];
   for (const a of overview.agents) {
     const [sx, sy] = toScreen(a.x, a.y);
@@ -2479,6 +2483,7 @@ std::string_view damageProfileToken(weapon::DamageProfile profile) {
 // physics/loadout_stats.hpp's loadoutStats/weaponStats, the suit table's
 // suit::describe(suit).capacity, physics/melee_table.hpp's meleeOf and
 // physics/flag.hpp's armCanHandleFlag -- no number typed here.
+// ISSUE 26-09-26-05 Hand-written suit lists should read suit::k_suits
 std::string loadoutTablesJson() {
     std::ostringstream out;
     out << "{\"suits\":[";

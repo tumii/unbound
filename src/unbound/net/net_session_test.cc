@@ -837,7 +837,7 @@ TEST(NetSessionTest, JoinerMeleeSwingFacingTheHostsEgoDamagesItAndCreditsTheJoin
 }
 
 // The joiner-slot-switch-and-melee-swing scenario's pose/trail half moved to
-// render:weapon_presentation_snapshot_test (ISSUES.md "Weapon-models-2 leftovers" (d)): it needs
+// render:weapon_presentation_snapshot_test: it needs
 // render/melee_trail.hpp, which net/ tests should not depend on. That test asserts the same
 // wire-preservation property (slots.current/slots.previous/slots.switched_at/
 // melee.cooldown_remaining) directly against a serializeWorldState/deserializeWorldState round

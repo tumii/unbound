@@ -45,8 +45,7 @@ class WebSocketChannel : public Channel {
     static constexpr std::size_t k_max_peers = 72;
     /// \brief How long an accepted TCP connection may sit without completing
     ///   the WebSocket upgrade before receive() drops it -- a stalled or
-    ///   hostile connect must not hold one of k_max_peers slots indefinitely
-    ///   (ISSUES.md, "WebSocket handshake deadline").
+    ///   hostile connect must not hold one of k_max_peers slots indefinitely.
     /// \detail Wall-clock, not sim-tick: this channel is driven by real sockets,
     ///   not the fixed tick.
     static constexpr std::chrono::milliseconds k_handshake_deadline{5000};

@@ -10,7 +10,7 @@
 namespace unbound {
 
 /// \brief Renders REMOTE explosions from the reliable k_explosion event channel at full rate,
-///   rather than sampling snapshots (see ISSUES.md):
+///   rather than sampling snapshots:
 ///   full snapshots land at only k_snapshot_hz/4 (~5 Hz), well below the
 ///   interpolator's delay budget, so the playback clock parked between frames and every rendered
 ///   explosion's age froze then jumped.

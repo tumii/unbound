@@ -141,7 +141,7 @@ void GameHost::spawnPromoted(std::uint64_t agent_id) {
     // respawnLocal, e.g. a fresh --host straight into duel) there is no
     // legitimate spot to replay -- inventing a suit/point here would spawn the
     // entrant outside its own funnel pick, exactly the invariant "joining
-    // always lands you in the funnel" (ISSUES.md) exists to guarantee. Leave
+    // always lands you in the funnel" exists to guarantee. Leave
     // it bodyless: its team is already real, so the moment it actually sends a
     // SpawnRequest, resetAgent's spectator gate is open and the ordinary path
     // spawns it.
@@ -478,6 +478,7 @@ void GameHost::onHello(PeerId peer) {
         // leaving it Helloing into silence. 0 = no limit.
         int const limit = m_server_info_base.max_players;
         if (limit > 0 && occupiedSlots() >= limit) {
+            // ISSUE 26-08-04-01 Join refusal (server full) is console-only
             m_link->sendTo(peer, encodeJoinRefused(JoinRefusalReason::k_server_full));
             m_link->disconnect(peer);
             return;
@@ -537,6 +538,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
     // while the cases below are still reading/writing it.
     std::optional<PeerId> stale_uid_twin;
     switch (type) {
+        // ISSUE 26-08-04-11 Join funnel: spawner id, spawn refusal and duel entry pick
         case MessageType::k_spawn_request: {
             SpawnRequestData request = decodeSpawnRequest(datagram);
             // A client-supplied loadout is untrusted: repair it (rather than discard it) whenever
@@ -697,6 +699,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             // or a body not held until release, changes nothing.
             if (joiner->agent_id) (void)m_server.releaseSpawnHold(*joiner->agent_id);
             break;
+        // ISSUE 26-08-03-06 Chat rate limit and mute/backlog
         case MessageType::k_chat: {
             // A joiner's line (reliable). The SERVER decides the scope's
             // recipients and owns the sanitized text -- the client's own bytes

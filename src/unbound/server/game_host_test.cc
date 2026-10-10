@@ -1926,7 +1926,7 @@ TEST(GameHostTest, TeamModeSuppressesFriendlyFireScoresPerTeamAndBroadcastsIt) {
 
     // The kill on team 2's `foe` must land in team 1's bucket only, and the
     // broadcast (k_match_state) must carry it plus the mode's own team_count
-    // -- not a client's local config guess (see ISSUES.md).
+    // -- not a client's local config guess.
     MatchStateData const state = host.matchState();
     EXPECT_EQ(state.mode, ModeKind::k_tdm);
     EXPECT_EQ(state.team_count, 2);
@@ -2852,8 +2852,8 @@ TEST(GameHostTest, RegistersEveryJoinerOnTheDuelLadder) {
     }
 }
 
-// THE regression for "duel: the SECOND player never gets a body"
-// (docs/ISSUES.md): two remote joiners, no pre-existing ego, walk the whole
+// THE regression for "duel: the SECOND player never gets a body":
+// two remote joiners, no pre-existing ego, walk the whole
 // funnel -- team pick, then spawn request -- into a fresh duel GameHost over a
 // real LoopbackLink. Both must be promoted into the ladder's two duelist
 // slots, both must actually get a body off their own last-requested spawn,
@@ -2895,7 +2895,7 @@ TEST(GameHostTest, BothDuelJoinersGetBodiesAndTheRoundGoesLive) {
 }
 
 // THE regression for "a killed duelist can enter a spawn/despawn loop that
-// draws round after round" (docs/ISSUES.md): once B is
+// draws round after round": once B is
 // eliminated, the round must end EXACTLY once (a clean win for the survivor,
 // not a draw), and B's respawn -- fed back well away from the survivor, so
 // this isolates the ROUND MACHINERY from selectSpawn's separation search --
@@ -3004,8 +3004,7 @@ TEST(GameHostTest, DuelLoserRespawnsOnceAndTheRoundDoesNotLoop) {
     ASSERT_NE(loser_after, nullptr) << "the loser never got its body back";
 }
 
-// selectSpawn has no enemy-clearance search (ISSUES.md "Spawn separation
-// is mitigation, not a cure"); the spawn orb
+// selectSpawn has no enemy-clearance search; the spawn orb
 // (PlayerState::vitals.spawn_hold_remaining_ns) protects a fresh spawn instead: an enemy
 // reservation does not move a pick at all, so there is no "requesting the survivor's exact spot
 // still lands clear" test here. The round-machinery regression above

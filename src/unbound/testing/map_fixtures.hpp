@@ -16,6 +16,7 @@
 // these are fixtures, not tests -- the tests that use them carry the assertions. Test-only (see BUILD).
 namespace unbound {
 
+// ISSUE 26-09-13-06 Share duplicated test fixtures and helpers
 namespace map_fixtures_detail {
 
 // A grid_width x grid_height MapLayer, cell_size_mm apart, height(x_mm, y_mm)

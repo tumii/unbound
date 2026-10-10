@@ -149,6 +149,7 @@ class Reader {
 ///   `k_max_wire_attach_offset_mm`.
 std::int64_t checkedOffset(Reader& r) {
     std::int64_t const v = r.i64();
+    // ISSUE 26-09-26-07 Carrier position + attach_offset not range-checked
     if (v > k_max_wire_attach_offset_mm || v < -k_max_wire_attach_offset_mm) {
         throw std::runtime_error("net message: attach offset out of range");
     }

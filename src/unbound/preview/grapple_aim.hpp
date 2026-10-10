@@ -19,6 +19,7 @@ inline constexpr double k_grapple_aim_orb_angular_radius = 0.006;
 
 /// \brief What a grapple release this tick would do: where the cast starts, how far it reaches,
 ///   and what it hits.
+/// \todo ISSUE 26-09-28-04 Aim aids art: faint reach tint, grey orb, 1 px beam, owner's body blo...
 struct GrappleAimPreview {
     Vec3<Length> origin;
     Length range;

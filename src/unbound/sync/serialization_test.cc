@@ -1111,7 +1111,7 @@ TEST(SerializationTest, ProjectileWeaponByteAcceptsArmThrowAndRejectsOnePastIt) 
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
-// PLAN/fix (ISSUES.md "A dead firer's splash ignores friendly fire"): ProjectileState::owner_team
+// PLAN/fix (a dead firer's splash ignores friendly fire): ProjectileState::owner_team
 // rides the wire under the same value space as PlayerState::team_id (its own field comment: "The
 // firer's PlayerState::team_id") -- a numbered team and the spectator sentinel alike round-trip.
 TEST(SerializationTest, ProjectileOwnerTeamRoundTrips) {

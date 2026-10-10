@@ -21,6 +21,7 @@ class SnapshotBuffer;
 ///   If no audio device is available it logs and returns (the game stays playable, just
 ///   silent). SDL's audio subsystem is init/quit inside here.
 /// \pre every pointer is non-null and outlives the call.
+/// \todo ISSUE 26-10-03-08 Audio test gaps and tuning-pinned expectations
 void runSoundThread(std::stop_token stop_token, SoundQueue* queue,
                     SnapshotBuffer<ListenerPose>* listener, SoundSceneQueue* scenes,
                     SnapshotBuffer<float>* master_volume,

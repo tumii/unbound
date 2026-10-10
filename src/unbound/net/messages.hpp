@@ -39,6 +39,7 @@ enum class MessageType : std::uint8_t {
     k_welcome = 2,   ///< server -> client: assigned agent id + WorldState (may arrive more than
                      ///< once per connection -- a server-administered map change re-sends it,
                      ///< keeping the id but with the body gone; see GameHost::changeMap)
+    /// \todo ISSUE 26-07-06-00 Sub-tick fire offsets and late-input client lead
     k_inputs = 3,    ///< client -> server: a redundant batch of recent inputs
     k_snapshot = 4,  ///< server -> client: authoritative WorldState
     k_spawn_request = 5,         ///< client -> server: spawn/respawn me here (server owns spawn)
@@ -50,6 +51,7 @@ enum class MessageType : std::uint8_t {
     k_roster = 11,               ///< server -> client: agent_id -> name/color for known players
     k_server_info_request = 12,  ///< anyone -> server: out-of-band browser query
     k_server_info = 13,          ///< server -> querier: name/map/players (never latches)
+    /// \todo ISSUE 26-07-19-04 Keep snapshot, stats and game-event datagrams within one MTU
     k_stats = 14,                ///< server -> client: per-agent scoreboard stats
     k_session_info = 15,         ///< server -> client: movement clamp + shared respawn delay
     k_hit_confirm = 16,          ///< server -> client: your shot damaged another agent
@@ -212,6 +214,7 @@ struct SpawnMarkerEntryData {
 ///   OUT-OF-BAND at the transport (UdpChannel's query responder) so a
 ///   stranger's query can never latch/disturb the served session.
 /// \detail Strings capped like player names.
+/// \todo ISSUE 26-07-09-00 Server-browser stats summary
 struct ServerInfoData {
     std::string server_name;
     std::string map_name;
@@ -228,7 +231,7 @@ struct ServerInfoData {
 ///   ModeRules::team_count = 0 in world/game_mode.hpp). `team_count` is the
 ///   mode's own ModeRules::team_count -- a JOINING client has no ModeRules of
 ///   its own (only a config guess), so this is the authoritative source its
-///   team picker must offer from (see ISSUES.md).
+///   team picker must offer from.
 struct MatchStateData {
     ModeKind mode = ModeKind::k_roam;
     MatchPhase phase = MatchPhase::k_live;
@@ -250,6 +253,7 @@ struct MatchStateData {
     std::vector<std::uint8_t> zone_owners;
     /// How many `/mode` commands this server has executed since it started (u32 on the wire,
     /// after zone_owners). Clients react to it advancing, never to its absolute value.
+    /// \todo ISSUE 26-09-28-21 Decide: MatchStateData::mode_changes wire field beyond plan budget
     std::uint32_t mode_changes = 0;
     /// GameServer::overtime(); one byte after mode_changes; decode throws on a byte >=
     /// k_overtime_kind_count ("net message: invalid overtime kind").

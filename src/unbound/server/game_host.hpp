@@ -129,6 +129,7 @@ class GameHost {
 
     /// The announced respawn countdown (GameConfig::respawn_delay_s), captured once like
     ///   setModeRules -- a match rule, not something a live edit re-broadcasts mid-session.
+    /// \todo ISSUE 26-08-08-00 Live edit of respawn_delay_s desyncs listen-host from joiners
     void setRespawnDelay(double respawn_delay_s) { m_respawn_delay_s = respawn_delay_s; }
 
     /// \brief The session's reservation distance (GameConfig::spawn_reservation_distance_m,
@@ -141,6 +142,7 @@ class GameHost {
     ///   info sent.
     /// \detail A clamped session always announces `true` (SessionInfoData's invariant), so
     ///   `false` only reaches joiners while the host's constraint is free heading.
+    /// \todo ISSUE 26-07-19-00 Gate runtime 2D/3D backend switching to solo or 2D-clamped servers
     void setSliceViewAllowed(bool allowed) { m_slice_view_allowed = allowed; }
 
     /// The host's own team pick -- the local counterpart of a joiner's k_team_request, validated
@@ -342,6 +344,7 @@ class GameHost {
     ///   first `tick()` runs (`GameServer`'s own constructor never touches `stats()`; only a
     ///   `tick()`'s per-agent top-speed sampling or an event does), even though `nameOf`/
     ///   `isPresent` are both already meaningful for it from construction.
+    /// \todo ISSUE 26-09-21-12 Prenet nits: scores() row timing, isPresent folded id, test assum...
     std::vector<ScoreEntryData> scores() const;
 
     /// Match state (mode/phase/scores/round) from the underlying GameServer -- what the
@@ -398,6 +401,7 @@ class GameHost {
     ServerInfoData serverInfo() const;
 
    private:
+    // ISSUE 26-08-04-08 Per-client snapshot baselines are cached per joiner (64 full snapshots e...
     // Everything the host holds for ONE served client. Its delta baseline,
     // reliable streams and liveness counter are its own, so one client's
     // stall, ack rate or disconnect cannot disturb another's stream.

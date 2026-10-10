@@ -104,6 +104,7 @@ class GameServer {
     ///   `m_world.friendly_fire`/`flag_return_ns`, the round index and the live zone owners against
     ///   the NEW map's own zones.
     /// \pre Between ticks, same discipline as setConstraint.
+    /// \todo ISSUE 26-09-29-14 Pouch Doxygen, test gaps and ArmPouch placement
     void resetWorld(GameMap map, WorldState initial);
 
     /// \brief Adds an agent (e.g. on connect) with a server-assigned stable id, which is returned
@@ -323,6 +324,7 @@ class GameServer {
     ///   the app's "re-clamp to the plane through the ego's current position" reaches the sim.
     /// \pre Call between ticks only (the session thread's loop top) -- the constraint must never
     ///   change mid-step.
+    /// \todo ISSUE 26-09-26-14 no_slice listen host swap failure and SessionInfo
     void setConstraint(MovementConstraint const& constraint) {
         m_world.constraint = constraint;
         if (constraint.clamped()) m_world.slice = constraint.slice();
@@ -551,7 +553,8 @@ class GameServer {
     ///   into the NEW agent_id's entry here (and erasing the old one), never by changing this
     ///   map's key. Grows with each new agent id and is kept even after an agent leaves (until a
     ///   fold erases its row), so departed players keep their final numbers on a scoreboard (see
-    ///   ISSUES.md "m_stats is never pruned").
+    ///   ISSUE 26-09-21-13).
+    /// \todo ISSUE 26-09-23-02 Server/session doc and test nits
     std::unordered_map<std::uint64_t, PlayerStats> const& stats() const { return m_stats; }
 
     /// Serialized authoritative snapshot of the current state -- the snapshot channel's payload.
@@ -665,6 +668,7 @@ class GameServer {
     [[nodiscard]] std::vector<std::uint64_t> duelists() const;
     // Assigns the front entrants to teams 1..team_count and everyone behind
     // them to spectators. Warmup-only, so a promotion never lands mid-round.
+    // ISSUE 26-09-23-04 Round-based match can stall in intermission with a spectator queue head
     void promoteFromQueue();
     // Every duelist slot filled by an entrant that actually has a body.
     [[nodiscard]] bool duelistsPresent() const;

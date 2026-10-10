@@ -44,7 +44,7 @@ struct GameConfig {
     int hit_confirm_sound_percent = 100;
     int getting_hit_sound_percent = 100;
     // Render backend: "2d" (the SDL_Renderer slice view) or "3d" (the SDL_GPU
-    // path). Default "2d" pending an explicit switch-over (see ISSUES.md).
+    // path). Default "2d" pending an explicit switch-over.
     // Any other value warns and keeps the default.
     std::string render_mode = "2d";
     // View mode at launch: "side" (the classic slice chase view), "third"
@@ -157,7 +157,7 @@ struct GameConfig {
     // advisory only (see game_server.hpp setAgentUid), never authenticated,
     // so a forged value can adopt another player's PAST stats row but cannot
     // touch a currently-connected player's live one. A central identity
-    // service is the mid-term fix (see ISSUES.md); this is the interim.
+    // service is the mid-term fix; this is the interim.
     std::string player_uid;
     // Whether this player has finished the 2D tutorial course at least
     // once: 0 = not yet (main.cpp routes a fresh local session there instead of free play,
@@ -293,6 +293,7 @@ struct GameConfig {
         std::string primary;
         std::string secondary;
     };
+    // ISSUE 26-09-30-30 Left/Right are both move keys and 5 s seek in live/replay watching
     Binding bind_move_left{"Left", "A"};
     Binding bind_move_right{"Right", "D"};
     // Free-heading second movement axis (unclamped sim mode; ignored by the 2D
@@ -336,7 +337,7 @@ struct GameConfig {
     // Toggles side <-> the last-used mouselook view (third/first) live.
     // (Pressing it again is also meant to flip the side view between the 2D
     // and 3D render backends -- blocked on the runtime backend swap, see
-    // ISSUES.md "Runtime 2d <-> 3d backend switching".)
+    // ISSUE 26-07-19-00.)
     Binding bind_toggle_slice_view{"X", ""};
     // Direct view keys: first person and third-person ports 1..3, even a
     // port disabled in bind_toggle_view's cycle. Unbound by default.
@@ -451,6 +452,7 @@ struct GameConfig {
     Binding bind_spec_freelook{"Keypad 6", ""};
     Binding bind_spec_toggle_free{"F6", ""};
     Binding bind_spec_next{"F7", ""};
+    // ISSUE 26-09-30-29 Keypad loadout picks: inert rule test and refusal notice
     // Pick saved loadout i for the next spawn while alive
     // and on the map screen. Inert while spectating or watching (F8), in a replay or live rewind,
     // and in the kill-cam: there the spectator camera keys and the playback keys above own the
@@ -653,6 +655,7 @@ struct GameConfig {
     std::string spectator_element_64;
 
     // -- Loadouts --
+    // ISSUE 26-09-27-03 Comments and Doxygen name old physics paths of moved headers
     // Nine named loadouts (bind_loadout_screen, default N; keys 1-9 pick one on the map screen
     // or inside that screen). Stored here as plain WEAPON/SUIT NAMES rather than physics types --
     // this module stays free of a `physics` dependency (world only) -- and mapped
@@ -791,6 +794,7 @@ struct GameConfig {
 /// \brief Parses `key = value` lines ('#' comments, blank lines ignored) into a `GameConfig`.
 /// \detail Unknown keys and malformed values leave the default in place and append a
 ///   human-readable note to `warnings` (if given) -- a config typo must never take the game down.
+/// \todo ISSUE 26-09-19-11 Config loader: legacy aliases, bad-key policy, arm field
 GameConfig parseGameConfig(std::string const& text, std::vector<std::string>* warnings = nullptr);
 
 /// \brief The canonical text form of `config` (comments included).

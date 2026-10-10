@@ -213,6 +213,8 @@ struct StartAction {
 // Deliberately simple: binds the LOOPBACK interface only (a local control
 // panel, unlike the game transports), one blocking connection at a time,
 // Connection: close.
+/// \todo ISSUE 26-08-04-06 Server status tab in --configure (track and stop spawned servers)
+/// \todo ISSUE 26-09-30-40 Replay browser listing, inconsistencies and /overview docs
 class ConfigServer {
    public:
     /// \brief Binds 127.0.0.1:`port` (0 = OS-assigned; see `port()`).

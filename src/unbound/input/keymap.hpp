@@ -33,10 +33,13 @@ enum class InputAction : std::uint8_t {
     k_jet,
     k_ski_down,
     k_up_jump,
+    /// \todo ISSUE 26-09-02-05 Keymap contracts without tests: up-jump-jet no body, v5 blob
     k_up_jump_jet,
     k_fire,
     k_throw,
+    /// \todo ISSUE 26-09-03-19 Melee and grenade usable as equip slot or direct-use
     k_melee_attack,
+    /// \todo ISSUE 26-09-03-12 Slot key ordering and weapon wheel notch counting
     k_weapon_slot_1,
     k_weapon_slot_2,
     k_weapon_slot_3,
