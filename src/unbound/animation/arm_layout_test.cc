@@ -654,11 +654,53 @@ TEST(ArmHangViolationsTest, ARailgunHungIntoAStowGivesAGunStowViolation) {
     EXPECT_TRUE(found);
 }
 
-/// \brief The mount region exempts only the parts the root lies within `r` of: an arm short enough
+/// \brief Inside the mount region a part the root is not within `r` of still counts: the short arm
+///   of `NearTheRootOnlyThePartsTheRootTouchesAreExempt` hanging toward the head, on a hand-made
+///   body whose helmet grows down and out toward the root until the arm comes within `r` of it
+///   while the root stays at least `r` from it, gives a `k_arm_body` violation against the head.
+TEST(ArmHangViolationsTest, NearTheRootAPartTheRootDoesNotTouchStillCounts) {
+    double const r = static_cast<double>(k_utility_arm_segment_radius.numerical_value_in(mm));
+    std::size_t const head = toUnderlying(BodyPartKind::k_head);
+    for (suit::SuitType const suit : k_suits) {
+        ArmLayout const row = suitArmLayout(suit);
+        bool counted = false;
+        int tried = 0;
+        for (I32 grow = 0; grow <= 600 && !counted; grow += 10) {
+            ArmLayout layout = row;
+            layout.body.helmet_half.up += grow * mm;
+            layout.body.helmet_half.forward += grow * mm;
+            layout.body.helmet_half.right += grow * mm;
+            BodyLandmarks const land = bodyLandmarks(layout.body);
+            double const dy = static_cast<double>(
+                (land.head_center.forward - layout.root.forward).numerical_value_in(mm));
+            double const dz =
+                static_cast<double>((land.head_center.up - layout.root.up).numerical_value_in(mm));
+            double a = std::atan2(-dy, dz) * 180.0 / std::numbers::pi;
+            if (a < 0.0) a += 360.0;
+            layout.hang.segment1_back = static_cast<I32>(std::lround(a)) * deg;
+            layout.hang.segment2_back = layout.hang.segment1_back;
+            layout.segment_length = 30 * mm;
+            std::array<BodyPart, k_body_part_max> const body = buildBody(layout.body);
+            if (bodyPartOutsideMm(body[head],
+                                  static_cast<double>(layout.root.right.numerical_value_in(mm)),
+                                  static_cast<double>(layout.root.forward.numerical_value_in(mm)),
+                                  static_cast<double>(layout.root.up.numerical_value_in(mm))) < r) {
+                break;
+            }
+            ++tried;
+            for (ArmViolation const& x : armHangViolations(layout, suit)) {
+                counted = counted || (x.kind == ArmViolationKind::k_arm_body && x.side == 1 &&
+                                      x.obstacle == head);
+            }
+        }
+        EXPECT_GT(tried, 0) << suit::name(suit);
+        EXPECT_TRUE(counted) << suit::name(suit);
+    }
+}
+
+/// \brief The mount region exempts the parts the root lies within `r` of: an arm short enough
 ///   to stay within `2 r` of the root (two 30 mm segments), hanging forward and up toward the head,
-///   never counts against a part the root lies within `r` of, on every suit. (No part the root is
-///   not within `r` of lies within reach of this arm on the rows, so the counting side is shown by
-///   `SegmentsDrivenForwardIntoTheBodyGiveAnArmBodyViolation`.)
+///   never counts against a part the root lies within `r` of, on every suit.
 TEST(ArmHangViolationsTest, NearTheRootOnlyThePartsTheRootTouchesAreExempt) {
     double const r = static_cast<double>(k_utility_arm_segment_radius.numerical_value_in(mm));
     for (suit::SuitType const suit : k_suits) {

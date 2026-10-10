@@ -492,9 +492,9 @@ TEST(BodyPartOutsideMmBoxTest, TheTopAndBottomFaceCentresAreOnTheSurfaceInEveryC
     }
 }
 
+// Sharp boxes, top half depth 30: the bottom face's half depth is the taper, the top keeps 30, and
+// the width is untouched.
 TEST(BodyPartOutsideMmBoxTest, AForwardTaperNarrowsOrWidensTheBottomInDepthOnly) {
-    // Sharp boxes, top half depth 30: the bottom face's half depth is the taper, the top keeps 30,
-    // and the width is untouched.
     BodyPart const plain = depthBox(at(0, 0, 0), at(40, 30, 50), 0, 0, 0);
     BodyPart const narrower = depthBox(at(0, 0, 0), at(40, 30, 50), 0, 18, 0);
     BodyPart const wider = depthBox(at(0, 0, 0), at(40, 30, 50), 0, 42, 0);
