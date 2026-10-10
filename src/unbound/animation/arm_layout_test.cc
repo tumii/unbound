@@ -656,8 +656,9 @@ TEST(ArmHangViolationsTest, ARailgunHungIntoAStowGivesAGunStowViolation) {
 
 /// \brief The mount region exempts only the parts the root lies within `r` of: an arm short enough
 ///   to stay within `2 r` of the root (two 30 mm segments), hanging forward and up toward the head,
-///   never counts against a part the root lies within `r` of, on every suit, and on the light it
-///   still counts against a part the root is not within `r` of.
+///   never counts against a part the root lies within `r` of, on every suit. (No part the root is
+///   not within `r` of lies within reach of this arm on the rows, so the counting side is shown by
+///   `SegmentsDrivenForwardIntoTheBodyGiveAnArmBodyViolation`.)
 TEST(ArmHangViolationsTest, NearTheRootOnlyThePartsTheRootTouchesAreExempt) {
     double const r = static_cast<double>(k_utility_arm_segment_radius.numerical_value_in(mm));
     for (suit::SuitType const suit : k_suits) {
@@ -681,14 +682,11 @@ TEST(ArmHangViolationsTest, NearTheRootOnlyThePartsTheRootTouchesAreExempt) {
                 static_cast<double>(layout.root.forward.numerical_value_in(mm)),
                 static_cast<double>(layout.root.up.numerical_value_in(mm)));
         };
-        int counted = 0;
         for (ArmViolation const& x : armHangViolations(layout, suit)) {
             if (x.kind != ArmViolationKind::k_arm_body || x.side != 1) continue;
             ASSERT_LT(x.obstacle, body.size());
             EXPECT_GE(root_outside(x.obstacle), r) << suit::name(suit) << " part " << x.obstacle;
-            ++counted;
         }
-        if (suit == suit::SuitType::k_light) EXPECT_GT(counted, 0);
     }
 }
 
