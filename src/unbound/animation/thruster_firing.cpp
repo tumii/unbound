@@ -67,6 +67,7 @@ Bounds solidBounds(BodyPart const& part, double grow) {
         case BodyPartShape::k_box: {
             Vec3<double> half = pointOf(part.half_extents) + Vec3<double>{grow, grow, grow};
             half.x = std::max(half.x, mmOf(part.taper_bottom_half_right) + grow);
+            half.y = std::max(half.y, mmOf(part.taper_bottom_half_forward) + grow);
             return {a - half, a + half};
         }
     }

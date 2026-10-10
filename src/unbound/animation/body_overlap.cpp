@@ -78,7 +78,8 @@ RestBounds restBounds(BodyPart const& part) {
         case BodyPartShape::k_box:
             return about(
                 a, {std::max(mmOf(part.half_extents.right), mmOf(part.taper_bottom_half_right)),
-                    mmOf(part.half_extents.forward), mmOf(part.half_extents.up)});
+                    std::max(mmOf(part.half_extents.forward), mmOf(part.taper_bottom_half_forward)),
+                    mmOf(part.half_extents.up)});
     }
     return about(a, {radius, radius, radius});
 }

@@ -241,6 +241,8 @@ BodySolid solidOf(BodyPart const& part, std::size_t index) {
             P h = pointMm(part.half_extents);
             h.x = std::max(
                 h.x, static_cast<double>(part.taper_bottom_half_right.numerical_value_in(mm)));
+            h.y = std::max(
+                h.y, static_cast<double>(part.taper_bottom_half_forward.numerical_value_in(mm)));
             return {part, a, lengthOf(h), index};
         }
     }

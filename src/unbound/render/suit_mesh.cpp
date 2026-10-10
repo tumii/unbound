@@ -1609,6 +1609,8 @@ std::pair<P3, P3> partBoundsLocal(BodyPart const& part, FrameOffsetMm joint) {
     P3 half = halfSizes(part.half_extents);
     half.x =
         std::max(half.x, static_cast<double>(part.taper_bottom_half_right.numerical_value_in(mm)));
+    half.z = std::max(half.z,
+                      static_cast<double>(part.taper_bottom_half_forward.numerical_value_in(mm)));
     if (part.shape == BodyPartShape::k_sphere) half = P3{1.0, 1.0, 1.0} * radiusMm(part);
     return {a - half, a + half};
 }

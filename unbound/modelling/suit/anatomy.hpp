@@ -45,23 +45,31 @@ struct MuscleSolid {
 ///   host part. Every solid's kind is its host's kind. Count: 31 with `k_muscle_specs`.
 /// \detail Per right (or centre) solid, with `H = anatomyHost(suit, host_index)`, `spec` its row,
 ///   `n` the unit seat direction:
-///   - reference sizes: a box host's `(right, forward, up)` half extents about its centre `a`,
-///     except that on a `k_pelvis` host with a non-zero `taper_bottom_half_right` the `right`
-///     reference is the box's half width at the anchor's own height, `bottom + (top - bottom) *
-///     (1 + anchor_up / 100) / 2` (`top = half_extents.right`, `bottom =
-///     taper_bottom_half_right`, real arithmetic), so the pelvis muscles follow its taper); a
-///     capsule host's length `L = |b - a|`, axis `u = (b - a) / L`, and at `t = anchor_up / 100`
-///     the axis point `a + u L t` and radius `r_t = radius + (end_radius - radius) t`;
-///   - anchor `Q`: a box host's centre plus each anchor percent of the matching half extent; a
-///     capsule host's axis point plus `anchor_right / 100 * r_t` along right and `anchor_forward /
-///     100 * r_t` along forward;
-///   - semi-axes: a box host's semi percent of each half extent; on a capsule host the body axis
-///     with the largest `|u|` component takes its percent of `L`, the other two theirs of `r_t`;
+///   - reference sizes, torso host (`k_chest`, `k_abdomen`, `k_pelvis`, the box hosts): its
+///     joint span `[lo, hi]` (chest `chest_joint_up .. shoulder_up`, abdomen `abdomen_joint_up ..
+///     chest_joint_up`, pelvis `crotch_up .. abdomen_joint_up`), `c = (lo + hi) / 2`, `s = (hi -
+///     lo) / 2`; the anchor height `u_A = c + anchor_up / 100 * s`; `w(u)` and `d(u)` the host
+///     box's half width and half depth at height `u`, linear between its bottom face (the bottom
+///     taper, `taper_bottom_half_right` / `taper_bottom_half_forward`, or the top value when 0) at
+///     `a.up - half_extents.up` and its top face (`half_extents.right` / `half_extents.forward`)
+///     at `a.up + half_extents.up` (real arithmetic). The right, forward and up references are
+///     `w(u_A)`, `d(u_A)` and `s`. So the muscles follow both tapers and sit on the joints, not on
+///     the telescoped box. A capsule host: its length `L = |b - a|`, axis `u = (b - a) / L`, and
+///     at `t = anchor_up / 100` the axis point `a + u L t` and radius `r_t = radius + (end_radius
+///     - radius) t`;
+///   - anchor `Q`: a torso host's `(anchor_right / 100 * w(u_A), a.forward + anchor_forward / 100
+///     * d(u_A), u_A)`; a capsule host's axis point plus `anchor_right / 100 * r_t` along right
+///     and `anchor_forward / 100 * r_t` along forward;
+///   - semi-axes: a torso host's semi percents of `w(u_A)`, `d(u_A)` and `s`; on a capsule host
+///     the body axis with the largest `|u|` component takes its percent of `L`, the other two
+///     theirs of `r_t`;
 ///   - `h = proud_percent * muscleReliefPercent(suit) * drawnInflation(host kind, inflation) /
 ///     10000` (mm, real);
 ///   - `apex = Q + n t_h`, the smallest `t_h >= 0` with `bodyPartOutsideMm(H, Q + n t_h) >= h`,
-///     by bisection to 1e-5 mm on `[0, 2 * the largest reference size + h]` (where `n` is not the
-///     surface normal the apex therefore stands further along `n` than the surface point plus `h`);
+///     by bisection to 1e-5 mm on `[0, 2 * R + h]`, `R` the largest of a torso host's half extents
+///     and its two bottom sizes (`taper_bottom_half_right`, `taper_bottom_half_forward`), and of a
+///     capsule host's `L`, `radius` and `end_radius` (where `n` is not the surface normal the apex
+///     therefore stands further along `n` than the surface point plus `h`);
 ///   - the semi-axes are rounded to the nearest mm (half away from zero), each at least 1 mm;
 ///     with `s_n` the rounded semi-axis along `n`'s axis, the solid's centre is `apex - n s_n`
 ///     rounded to the nearest mm per component (half away from zero), so the solid's extent along
@@ -73,7 +81,8 @@ struct MuscleSolid {
 ///   `k_center` solid has centre `right == 0`. Deterministic. Table check: every anchor must lie
 ///   strictly inside its host and the search interval must reach `h`; a `k_muscle_specs` row that
 ///   breaks either aborts the program at the first call (the shipped table keeps both on every
-///   suit).
+///   suit). Consequence on the shipped `k_muscle_specs`: every torso muscle's solid has its
+///   vertical extent (`center.up ± half_extents.up`) inside its host's joint span within 1 mm.
 /// \pre `suit` valid.
 [[nodiscard]] std::vector<MuscleSolid> muscleSolids(suit::SuitType suit);
 

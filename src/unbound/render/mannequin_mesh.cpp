@@ -60,6 +60,7 @@ BodyBounds partBounds(BodyPart const& part) {
         case BodyPartShape::k_box: {
             std::array<double, 3> half = bodyPointOf(part.half_extents);
             half[0] = std::max(half[0], mmOf(part.taper_bottom_half_right));
+            half[1] = std::max(half[1], mmOf(part.taper_bottom_half_forward));
             return boundsAbout(a, half);
         }
     }
@@ -89,6 +90,9 @@ double mannequinCellMm(BodyPart const& part) {
             curvature = std::min({h[0], h[1], h[2]});
             if (part.taper_bottom_half_right > 0 * mm) {
                 curvature = std::min(curvature, mmOf(part.taper_bottom_half_right));
+            }
+            if (part.taper_bottom_half_forward > 0 * mm) {
+                curvature = std::min(curvature, mmOf(part.taper_bottom_half_forward));
             }
             break;
         }

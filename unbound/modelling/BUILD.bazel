@@ -208,6 +208,7 @@ cc_test(
     name = "suit_geometry_test",
     srcs = ["suit/suit_geometry_test.cc"],
     deps = [
+        ":body_solid",
         ":frame_offset",
         ":suit",
         ":weapon",
