@@ -264,7 +264,7 @@ std::vector<FieldDescriptor> spectatorElementFieldDescriptors() {
     return fields;
 }
 
-// The keys both editors show only behind their "advanced options" tick (developer 2026-10-01):
+// The keys both editors show only behind their "advanced options" tick:
 // fine-tuning and bookkeeping a player rarely touches. Keep in step with the list in
 // FieldDescriptor::advanced's comment (game_config_fields.hpp).
 constexpr std::array<std::string_view, 25> k_advanced_keys = {

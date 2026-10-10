@@ -60,7 +60,7 @@ struct FieldDescriptor {
     // click away from being edited into a collision.
     bool hidden = false;
     // True for a field both EDITORS show only while their "advanced options" tick is on
-    // (fine-tuning and bookkeeping; developer 2026-10-01). Exactly these 25 keys, no others:
+    // (fine-tuning and bookkeeping). Exactly these 25 keys, no others:
     // tutorial_completed, spectator_fly_speed_mps, spectator_fly_boost,
     // spectator_flyto_max_speed_mps, spectator_flyto_accel_mps2, spectator_flyto_turn_dps,
     // glow_percent, third_1_distance_m, third_1_height_m, third_1_side_m, third_2_distance_m,

@@ -109,7 +109,7 @@ TEST(ReplayFileNameTest, TheEpochIsFormattedInUtc) {
 }
 
 TEST(ReplayFileNameTest, AKnownSecondIsFormattedInUtc) {
-    // 1700000000 is 2023-11-14 22:13:20 UTC.
+    // 1700000000 s after the epoch is 20231114-221320 UTC.
     EXPECT_EQ(replayFileName(Header{Role::k_client, Fidelity::k_high, "cave", k_now}, false),
               "20231114-221320-cave-client-high.ubreplay");
 }

@@ -1,0 +1,11 @@
+# Event log layout, timing constants and plate polish
+
+Area: hud/ui
+Where: defaultHudLines(), configs/default.hud.cfg, game_config.hpp seed; ui/event_log, hud; src/unbound/ui/event_log.hpp, render:view_tuning; event feed plate, centre announcement, ms/fps readouts
+
+One unit of work: event log layout, timing constants and plate polish. Done when every item below is fixed or explicitly decided, and tests cover the changed behaviour where practical.
+
+- [ ] (a) **Event-log default box ends under the Speed column**: The eventlog default box (top-right, 520 wide, inset 16) ends under the Speed column, so the last word of a long line sits over the speed bar (`hud_match_first_720_r2/300.png`). Shrink the width or add a left offset so it ends left of the speed column: one number in `defaultHudLines()`/`configs/default.hud.cfg`/the `game_config.hpp` seed. The chat element also overlaps the centred announce feed at 1280 wide.
+- [ ] (b) **Event log: plate always full size; fade tail; wording taste**: The plate is the full 240 px box even with four lines (size to content). The fade tail (alpha < 0.3) is screen noise; the log reads newest-at-top while chat reads newest-at-bottom; a saturated dark player colour fades faster than the tone words; "k.o.'d out" is hard to parse at font 16 and flattens self-splash vs fell-off-map (detail 250/251/self all print it); the two feeds share one band and palette with no hierarchy; scoreboard names stay uncoloured while both feeds colour them.
+- [ ] (c) **ui/event_log.hpp duplicates k_chat_line_hold_s/fade_s by value**: `ui/event_log.hpp` duplicates `k_chat_line_hold_s`/`k_chat_line_fade_s` by value because `ui` may not depend on the render tuning leaf (`render:view_tuning`). Move the constants to a leaf both may use.
+- [ ] (d) **Event feed legibility: plate height steps, dark announcement, ms/fps without halo**: The plate's bottom edge steps 22 px whenever a line arrives or expires (unjudged in motion); the oldest centre announcement goes nearly black over bright ground now that its outline stays opaque; pre-existing: the `ms` / `fps` readouts have no halo and wash out to about 1.3:1 over bright terrain. Up to four hues in one feed line is loud for a competitive config, and the tint resolver reads the canonical palettes, so a future local colour override must treat the feed as a consumer.

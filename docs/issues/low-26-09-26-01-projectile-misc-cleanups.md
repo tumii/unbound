@@ -1,0 +1,9 @@
+# Projectile table duplication, stuck rounds, crossing velocity
+
+Area: physics
+Where: CRTP projectile classes; projectile attach to deployable; projectile crossing hit
+
+Three small projectile fixes; done when each is fixed with a test.
+- [ ] (a) CRTP projectile classes duplicate the body table: The CRTP projectile classes duplicate the body table; derive from one table.
+- [ ] (b) Rounds stuck on a destroyed deployable stay in the air: Rounds stuck on a deployable stay in the air when the deployable is destroyed. Detach them (let them fall) when the host is destroyed.
+- [ ] (c) Crossing-hit velocity is the segment average: The hit velocity of a crossing hit is the segment average, so an early stick understates speed (direction is right). Use the velocity at the hit point.

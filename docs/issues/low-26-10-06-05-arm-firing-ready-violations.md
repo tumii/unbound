@@ -1,0 +1,10 @@
+# Arm firing/ready pose clip violations and clearance promise
+
+Area: arms/animation
+Where: armFiringViolations, utility arm layout; k_arm_body; armReadyViolations; LargeDrawClearanceTest (deleted), k_gun_body
+
+Developer decisions; done when decided.
+- [ ] (a) Decide: utility-arm firing pose clips head/neck/yoke/chest at steep pitches: Acceptance A3 is met on no suit. Firing violations (grouped in `armFiringViolations`' Doxygen): 185 / 195 / 326 - arm segments clip the head, neck, yoke and chest at steep pitches, plus gun-arm and unreached cases at +-89. Worst picture: the light's arm through its helmet at +70/+80. A6 is measured on every suit (12.41 / 12.38 / 12.84 deg per pitch degree near -88; the light's elbow snap shows between pitch -89 and -88). Options: a wider `l` range than [150, 450], a different arm base, a wider start set for the local firing descent (earlier walked anchors reached 129/164/72), or accepting the clips at extreme pitches. Developer to decide.
+- [ ] (b) Decide: k_arm_body root-region exclusion rule: The `k_arm_body` root-region exclusion (inside 2r of the root only the parts the root lies within r of are ignored) needs the developer's confirmation.
+- [ ] (c) Decide: arm-ready pose clips head/yoke/stows (122/176/215 violations): Acceptance A3 is met on no suit - 122 / 176 / 215 violations (light: arm into head 45 / yoke 13, gun through stows 27; medium: arm into yoke 104, gun into head 22, arm and gun through stows 18 / 13; heavy: side -1 impaler limbs into the arm 62, arm into body 101), grouped in `armReadyViolations`' Doxygen. Most visible: the medium's railgun through the helmet crown mid-draw at -89; the heavy mortar grazes the left helmet edge at -89.
+- [ ] (d) Large-gun draw 20 mm helmet clearance promise dropped: `LargeDrawClearanceTest` (every large gun keeps 20 mm from the helmet during the draw at -45..+45) was deleted with `k_large_draw_bow_mm`. A3 was meant to replace it but is not met and `k_gun_body` only detects penetration. No side -1 `k_gun_body` at -45..+45 in the current rows. Restore a clearance test.

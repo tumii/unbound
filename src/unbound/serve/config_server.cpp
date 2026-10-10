@@ -293,7 +293,7 @@ function makeRow(parent, field, key, value) {
   parent.append(row);
 }
 
-// -- HUD tab (PLAN-hud-layout): one text row per hud_element_N line, a colour input + alpha
+// -- HUD tab: one text row per hud_element_N line, a colour input + alpha
 // slider per #RRGGBB[AA] token found in it, and a live preview canvas the row edits and drags
 // both redraw. Mirrors src/unbound/render/hud_layout.hpp's grammar just enough for a box-level
 // preview -- pixel-exact drawing is the C++ side's job (renderer_test), not this JS.
@@ -403,7 +403,7 @@ function hudContentRect(ctx, tokens) {
 // enough to click, small enough to look like the tiny crosshair it stands in for).
 const k_hud_crosshair_marker_px = 24;
 
-// PLAN-spectator-hud: which of the hud domain's two 64-line layouts the rows and the preview show
+// Which of the hud domain's two 64-line layouts the rows and the preview show
 // -- 'player' (hud_element_N) or 'spectator' (spectator_element_N) -- or 'crosshair', the
 // crosshair editor alone (no HUD elements, no drag).
 let hudLayoutKind = 'player';
@@ -467,7 +467,7 @@ function hudElementsFromValues(ctx) {
   return elements;
 }
 
-// -- crosshair panel (PLAN-hud-crosshair-file): the crosshair lives in its own file, edited as
+// -- crosshair panel: the crosshair lives in its own file, edited as
 // `xh_<i>` rows (never part of `keyOrder`/`serializeDomain`, so a plain Save never touches them --
 // they are saved separately through crosshairSaveAs). `crosshairRowCount` rows, `values['xh_' + i]`
 // each, mirror render/hud_layout.hpp's parseCrosshairFile/crosshairCandidates/resolveCrosshairGroup
@@ -1361,7 +1361,7 @@ function renderDomainForm(domain) {
   }
 }
 
-// -- loadouts tab (PLAN-loadout-screen-v2): nine two-column cards, pickers left (the same
+// -- loadouts tab: nine two-column cards, pickers left (the same
 // `loadout_N_...` schema fields/`values` every other tab uses, so save/load/`values[]` are
 // untouched), stats right, computed from `/loadout_tables` -- the same tables the in-game screen
 // reads through physics/loadout_stats.hpp, so the two never show different numbers.
@@ -1383,7 +1383,7 @@ function loadoutWeaponInfo(token) {
   return loadoutTables.weapons.find(w => w.token === token);
 }
 
-// PLAN-night8-shock-lance: the melee slot's own table (blade/shock lance), a separate list from
+// The melee slot's own table (blade/shock lance), a separate list from
 // loadoutTables.weapons (the four numbered positions' own list, which excludes every melee-
 // category token).
 function loadoutMeleeInfo(token) {
@@ -1626,7 +1626,7 @@ function renderLoadoutRightColumn(right, suit, currentTokens, armItemToken, armW
       row => row.label + ' ' + '\u25CF'.repeat(row.filled) +
              '\u25CB'.repeat(row.pips - row.filled));
 
-  // PLAN-night8-shock-lance: focusSlot === 'melee' shows the melee slot's own stat lines --
+  // focusSlot === 'melee' shows the melee slot's own stat lines --
   // mirrors game/loadout_stats.hpp's meleeStatLines (name, "per hit <n> (armor)", "knockback <n>
   // N·s", then for a shock weapon "Energy cost <n>", "Hit: <pct> % of target energy, overcharge
   // <s> s").
@@ -1720,7 +1720,7 @@ function renderLoadoutCard(i) {
                      renderLoadoutsTab();
                    });
 
-  // PLAN-night8-shock-lance: the melee slot's own combo, ahead of the numbered positions (it is
+  // The melee slot's own combo, ahead of the numbered positions (it is
   // always present, on every suit) -- no 'none' option, the melee slot may never sit empty.
   loadoutSelectRow(left, 'melee', meleeKey,
                    loadoutTables.melee_weapons.map(m => ({ value: m.token, label: m.name })),
@@ -1806,8 +1806,8 @@ function renderLoadoutsTab() {
 }
 
 // The three ordinary Play buttons grey out until the player's own
-// tutorial_completed field reads 1 -- csvs/unbound - progression.csv's core
-// tutorials are "kind-of obligatory". Re-run after the player form renders
+// tutorial_completed field reads 1: the core tutorials are
+// "kind-of obligatory". Re-run after the player form renders
 // and on every edit of that one field.
 function refreshPlayButtons() {
   const field = document.getElementById('k_tutorial_completed');
@@ -2098,7 +2098,7 @@ async function startConnect() {
   }
   await start('connect ' + address);
 }
-// The replays tab (PLAN-replay-browser): the recorded files of the replays directory, a Watch
+// The replays tab: the recorded files of the replays directory, a Watch
 // button per file, and a minimap preview drawn by drawWatchFrame from /replay_overview. At most
 // one preview request is in flight; a slider move during it is requested when it returns.
 let replayFile = null;

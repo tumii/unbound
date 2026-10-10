@@ -309,7 +309,7 @@ TEST(CompactPodsRowsTest, TheMainClusterLiesUnderTheStowFloorOnTheMedium) {
             out << suit::name(suit) << " " << roleName(g.role) << " " << sideName(g.side)
                 << " top above the stow floor";
             if (suit == suit::SuitType::k_heavy) {
-                std::printf("[measured] %s (D34)\n", out.str().c_str());
+                std::printf("[measured] %s\n", out.str().c_str());
             } else {
                 ADD_FAILURE() << out.str();
             }
@@ -320,7 +320,7 @@ TEST(CompactPodsRowsTest, TheMainClusterLiesUnderTheStowFloorOnTheMedium) {
         0);
     ThrusterCandidate const heavy = suitThrusterCandidate(suit::SuitType::k_heavy);
     std::printf(
-        "[measured] heavy stow fit %lld, excess %lld (deferred stows, D34)\n",
+        "[measured] heavy stow fit %lld, excess %lld (deferred stows)\n",
         static_cast<long long>(stowFitDepthMm(suit::SuitType::k_heavy, heavy)),
         static_cast<long long>(thrusterLayoutExcess(suit::SuitType::k_heavy, heavy, k_flame)));
 }
