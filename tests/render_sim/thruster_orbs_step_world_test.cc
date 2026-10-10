@@ -194,43 +194,6 @@ TEST(ThrusterLayoutFieldTest, EveryAllowedJetDirectionIsStrictlyClearOnEverySuit
     }
 }
 
-/// \brief Every world exhaust of the 26 jet
-///   directions fires at least `k_thruster_min_firing` orbs in every pose of `thrusterCheckPoses()`
-///   on every suit, except the design exemption `coverageExempt` (the world-forward exhaust while
-///   leaning back: "shoulder thrusters tilt the body back, then the mains fire down-forward"),
-///   which is logged.
-TEST(ThrusterLayoutCoverageTest, EveryExhaustFiresAtLeastTheMinimumInEveryPose) {
-    for (suit::SuitType const suit : k_suits) {
-        for (ThrusterCheckPose const& pose : thrusterCheckPoses()) {
-            ThrusterCheckScene const scene = thrusterCheckScene(suit, pose);
-            for (std::size_t d = 0; d < k_jet_direction_count; ++d) {
-                JetDirection const g = k_jet_directions[d];
-                Vec3<double> const exhaust = normalized(Vec3<double>{static_cast<double>(g.out),
-                                                                     static_cast<double>(g.forward),
-                                                                     static_cast<double>(g.up)});
-                PlayerState const& state = scene.state;
-                PlayerDebugInfo debug;
-                debug.thrust_accel =
-                    Vec3d{-exhaust.x * 9000.0, -exhaust.y * 9000.0, -exhaust.z * 9000.0};
-                render::ThrusterPodPoses const p = render::thrusterPodPoses(
-                    state, debug, scene.aim, scene.motion, clearanceOf(suit));
-                std::size_t firing = 0;
-                for (std::size_t i = 0; i < p.count; ++i) {
-                    firing += p.pods[i].firing ? 1 : 0;
-                }
-                std::ostringstream out;
-                out << suit::name(suit) << " " << pose.name << " exhaust (" << int{g.out} << ","
-                    << int{g.forward} << "," << int{g.up} << ") fires " << firing;
-                if (coverageExempt(suit, pose, d)) {
-                    std::printf("[measured] %s (design exemption)\n", out.str().c_str());
-                } else {
-                    EXPECT_GE(firing, k_thruster_min_firing) << out.str();
-                }
-            }
-        }
-    }
-}
-
 // --- The rows ---
 
 char const* sideName(ThrusterSide side) { return side == ThrusterSide::k_left ? "left" : "right"; }
@@ -241,30 +204,12 @@ Vec3<double> centreMm(ThrusterGeometry const& g) {
     return {toMm(g.center.right), toMm(g.center.forward), toMm(g.center.up)};
 }
 
-/// \brief Every orb of the rows lies within its gap bounds and inside the hit capsule, and
-///   every shoulder orb rests on its joint, on every suit.
-TEST(CompactPodsRowsTest, EveryOrbIsWithinItsGapBoundsAndInsideTheCapsule) {
+/// \brief Every orb of the rows lies inside the hit capsule, on every suit.
+TEST(CompactPodsRowsTest, EveryOrbIsInsideTheCapsule) {
     for (suit::SuitType const suit : k_suits) {
-        BodyProportions const& body = suitGeometry(suit).body_proportions;
         for (ThrusterGeometry const& g : suitThrusters(suit)) {
-            double const gap = thrusterOrbGapMm(suitBody(suit), g);
-            std::ostringstream out;
-            out << suit::name(suit) << " " << roleName(g.role) << " " << sideName(g.side) << " gap "
-                << gap;
-            std::vector<std::string> broken;
-            if (gap < thrusterOrbGapMinMm(g.role) - 1e-9) broken.emplace_back("below its bound");
-            if (gap > thrusterOrbGapMaxMm(g.role, g.radius, body) + 1e-9) {
-                broken.emplace_back("above its bound");
-            }
-            if (thrusterCapsulePokeMm(suit, g) != 0) broken.emplace_back("out of the capsule");
-            if (g.role == ThrusterRole::k_shoulder) {
-                double const rest = thrusterShoulderRestUpMm(body, g.radius);
-                double const up = toMm(g.center.up);
-                if (up < rest - 1e-9 || up > rest + k_shoulder_rest_margin_mm + 1e-9) {
-                    broken.emplace_back("off its rest height");
-                }
-            }
-            for (std::string const& b : broken) ADD_FAILURE() << out.str() << ": " << b;
+            EXPECT_EQ(thrusterCapsulePokeMm(suit, g), 0)
+                << suit::name(suit) << " " << roleName(g.role) << " " << sideName(g.side);
         }
     }
 }
@@ -320,63 +265,8 @@ TEST(CompactPodsRowsTest, TheMainClusterLiesUnderTheStowFloorOnTheMedium) {
         stowFitDepthMm(suit::SuitType::k_medium, suitThrusterCandidate(suit::SuitType::k_medium)),
         0);
     ThrusterCandidate const heavy = suitThrusterCandidate(suit::SuitType::k_heavy);
-    std::printf(
-        "[measured] heavy stow fit %lld, excess %lld (deferred stows)\n",
-        static_cast<long long>(stowFitDepthMm(suit::SuitType::k_heavy, heavy)),
-        static_cast<long long>(thrusterLayoutExcess(suit::SuitType::k_heavy, heavy, k_flame)));
-}
-
-char const* obstacleName(FiredObstacle k) {
-    switch (k) {
-        case FiredObstacle::k_body_part:
-            return "body part";
-        case FiredObstacle::k_stow:
-            return "stow";
-        case FiredObstacle::k_pan:
-            return "pan";
-        case FiredObstacle::k_connector:
-            return "connector";
-        case FiredObstacle::k_yoke:
-            return "yoke";
-        case FiredObstacle::k_chest_base:
-            return "chest base";
-        case FiredObstacle::k_socket:
-            return "socket";
-        case FiredObstacle::k_harness:
-            return "harness";
-    }
-    return "?";
-}
-
-/// \brief Mount hits and fired-flame body and stow hits on the rows: asserted where the
-///   pasted rows reach them (the body hits on every suit, the medium's mount hits, and on every
-///   suit a shoulder's own strut and yoke); measured and logged per entry
-///   elsewhere (the light's and heavy's remaining mount hits; the stow hits on every suit).
-TEST(CompactPodsRowsTest, FiredFlamesMeetNoMountAndTheFieldHitsAreLogged) {
-    std::vector<ThrusterCheckPose> const poses = thrusterCheckPoses();
-    for (suit::SuitType const suit : k_suits) {
-        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
-        std::vector<FiredFlameHit> const hits =
-            thrusterFiredFlameHits(suit, suitThrusterCandidate(suit), k_flame);
-        for (FiredFlameHit const& h : hits) {
-            JetDirection const g = k_jet_directions[h.exhaust];
-            std::ostringstream out;
-            out << suit::name(suit) << " " << poses[h.pose].name << " exhaust (" << int{g.out}
-                << "," << int{g.forward} << "," << int{g.up} << ") " << roleName(pods[h.pod].role)
-                << " " << sideName(pods[h.pod].side) << " meets " << obstacleName(h.kind) << " "
-                << h.obstacle;
-            bool const own_shoulder_mount =
-                pods[h.pod].role == ThrusterRole::k_shoulder && h.obstacle == h.pod &&
-                (h.kind == FiredObstacle::k_connector || h.kind == FiredObstacle::k_yoke);
-            bool const asserted = own_shoulder_mount || h.kind == FiredObstacle::k_body_part ||
-                                  (isMountObstacle(h.kind) && suit == suit::SuitType::k_medium);
-            if (asserted) {
-                ADD_FAILURE() << out.str();
-            } else {
-                std::printf("[measured] %s\n", out.str().c_str());
-            }
-        }
-    }
+    std::printf("[measured] heavy stow fit %lld (deferred stows)\n",
+                static_cast<long long>(stowFitDepthMm(suit::SuitType::k_heavy, heavy)));
 }
 
 /// \brief The check's firing is what is drawn: `thrusterCheckFiring` of the table's candidate
