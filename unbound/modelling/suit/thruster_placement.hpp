@@ -195,6 +195,8 @@ static_assert(k_thruster_pod_radius + (k_thruster_pod_radius / 2) + k_thruster_e
 ///   of 5, the shoulder's `up` being a multiple of 5 itself. Pure, constexpr.
 /// \pre `type` valid; `p` is a row's proportions (`k_suit_geometry_inputs`), on which every
 ///   `right` is positive and `right + R <= describe(type).radius` (static_asserted per row).
+/// \todo ISSUE 26-10-10-02 Thruster stow-violation and placement-rule tests pass vacuously or
+/// cannot be written
 [[nodiscard]] constexpr ThrusterLayout derivedThrusterLayout(suit::SuitType type,
                                                              BodyProportions const& p) {
     using detail::ceilToFive;
