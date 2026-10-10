@@ -546,15 +546,14 @@ cc_library(
     ],
 )
 
-# The mesh-mode thruster mounts (struts and Y-yokes, pans and bosses, arm
-# sockets, the chest-and-pack solid) as exact solids at rest, for the table or a candidate layout.
+# The mesh-mode thruster mounts (stalks, arm
+# sockets, the chest-and-pack solid) as exact solids at rest.
 cc_library(
     name = "thruster_mount",
     srcs = ["thruster_mount.cpp"],
     hdrs = ["thruster_mount.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":thruster_firing",
         ":weapon_parts",
         "//src/unbound/core",
         "//unbound/common:enum",
@@ -587,8 +586,8 @@ cc_test(
     ],
 )
 
-# The checks of a thruster layout (compactness, stow keep-out and fit, the fired
-# flames over the 9-pose set) and the keys tools/thruster_layout minimises.
+# The checks of a thruster layout (capsule, stow fit, the stow field of fire, the firing rule over
+# the 9-pose set).
 cc_library(
     name = "thruster_layout_check",
     srcs = ["thruster_layout_check.cpp"],
@@ -601,15 +600,12 @@ cc_library(
         ":skeleton_frame",
         ":thruster_clearance",
         ":thruster_firing",
-        ":thruster_mount",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",
         "//unbound/common:units",
-        "//unbound/modelling:body_solid",
-        "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
     ],
 )

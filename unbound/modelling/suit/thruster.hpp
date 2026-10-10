@@ -4,9 +4,10 @@
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 
-// Data leaf: one suit thruster orb. The per-suit table is in suit_geometry.hpp, the forbidden jet
-// directions per role in thruster_field.hpp; the firing rule (`thrusterFiring`) is presentation and
-// lives in animation/thruster_firing.hpp.
+// Data leaf: one suit thruster orb and the sizes every orb shares. The placement rules are in
+// thruster_placement.hpp, the per-suit table in suit_geometry.hpp, the forbidden jet directions per
+// role in thruster_field.hpp; the firing rule (`thrusterFiring`) is presentation and lives in
+// animation/thruster_firing.hpp.
 namespace unbound {
 inline namespace modelling {
 
@@ -16,23 +17,24 @@ inline namespace modelling {
 ///   `center.right == 0`.
 enum class ThrusterSide : U8 { k_left, k_right };
 
-/// \brief What a thruster orb is; it sets the orb's forbidden jet directions
-///   (`thrusterForbiddenMask`, thruster_field.hpp) and its carrying bone (`thrusterBone`). Mains
-///   sit behind the lower back: `k_main_lower` the inner pair (every suit), `k_main_upper` steep
-///   up-outward of it (medium, heavy), `k_main_lower_outer` flat up-outward of the lower pair and
-///   `k_main_upper_outer` flat up-outward of the upper pair (heavy). `k_shoulder` over and behind
-///   the shoulders; `k_hip` at waist height inward of the shoulders (heavy); `k_ankle_outer`
-///   backward-outward of the ankle (medium, heavy), `k_ankle_inner` its twin on the inner side
-///   (heavy).
+/// \brief What a thruster orb is; it sets the orb's field of fire (`thrusterForbiddenMask`,
+///   thruster_field.hpp), its carrying bone (`thrusterBone`) and its placement rule
+///   (`derivedThrusterLayout`, thruster_placement.hpp). Bottom row of mains at the lower back:
+///   `k_main_lower` (inner pair, every suit), `k_main_lower_outer` (outer pair, heavy);
+///   `k_main_upper` up and out of the outermost bottom-row pair (medium, heavy); `k_main_rear`
+///   behind and above the bottom row, between its two pairs (heavy); `k_shoulder` behind and beside
+///   the shoulders, above the joint; `k_waist` beside the waist above the mains (heavy);
+///   `k_foot_rear` behind the shin at the ankle (medium, heavy); `k_foot_outer` outside the shin at
+///   the same height, set back so the waist orb above fires down past it (heavy).
 enum class ThrusterRole : U8 {
     k_main_lower,
     k_main_upper,
     k_main_lower_outer,
-    k_main_upper_outer,
+    k_main_rear,
     k_shoulder,
-    k_hip,
-    k_ankle_outer,
-    k_ankle_inner
+    k_waist,
+    k_foot_rear,
+    k_foot_outer
 };
 
 /// \brief One thruster orb: `center` in the body frame (origin at the feet; `right`/`forward`
@@ -46,6 +48,23 @@ struct ThrusterGeometry {
     constexpr bool operator==(ThrusterGeometry const&) const = default;
 };
 
+/// \brief The ball radius of every thruster orb on every suit (Ø80); its exhaust (dish rim and
+///   flame outlet) has radius `k_pod_outlet_radius_share * k_thruster_pod_radius` = half of it.
+inline constexpr MilliMeterI32 k_thruster_pod_radius = 40 * mm;
+
+/// \brief The clearance (mm) an exhaust column keeps beyond its own radius from every obstacle.
+inline constexpr MilliMeterI32 k_thruster_exhaust_margin = 5 * mm;
+
+/// \brief Extra clearance (mm) every placement rule keeps beyond the exhaust checks, so no
+///   rule-placed orb meets a check at equality (engineering).
+inline constexpr MilliMeterI32 k_thruster_layout_slack = 5 * mm;
+
+/// \brief The flame length every exhaust check sweeps (render draws flames this long).
+inline constexpr MilliMeterI32 k_thruster_flame_length = 3000 * mm;
+
+/// \brief A stalk's radius as a share of the orb radius (the exhaust radius).
+inline constexpr double k_thruster_stalk_radius_share = 0.5;
+
 /// \brief An orb's glowing cut-out as shares of its ball radius `r`, in the orb frame (`+z` the
 ///   exhaust, origin the ball centre): the rim is the circle of radius `k_pod_outlet_radius_share *
 ///   r` on the ball, and the deepest point of the spherical dish, where the flame leaves at the
@@ -53,13 +72,13 @@ struct ThrusterGeometry {
 ///   render/suit_mesh.hpp (`buildThrusterOrb`, `thrusterPodOutlet`) and
 ///   animation/thruster_firing.hpp (`thrusterFlameRadiusMm`, `flameObstaclePart`,
 ///   `flameClearsOrb`).
-inline constexpr double k_pod_outlet_radius_share = 0.6;
+inline constexpr double k_pod_outlet_radius_share = 0.5;
 inline constexpr double k_pod_outlet_depth_share = 0.55;
 
 /// \brief The orb's cut-out rim height (share of the ball radius `r`): the rim circle of radius
 ///   `k_pod_outlet_radius_share * r` lies on the ball at `z = k_pod_rim_height_share * r`
-///   (static_asserted: the two squares sum to 1 within 1e-12).
-inline constexpr double k_pod_rim_height_share = 0.8;
+///   (`sqrt(1 - 0.5²)`; static_asserted: the two squares sum to 1 within 1e-12).
+inline constexpr double k_pod_rim_height_share = 0.8660254037844386;
 static_assert((k_pod_outlet_radius_share * k_pod_outlet_radius_share) +
                           (k_pod_rim_height_share * k_pod_rim_height_share) - 1.0 <
                       1e-12 &&

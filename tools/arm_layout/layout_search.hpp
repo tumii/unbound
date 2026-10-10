@@ -80,10 +80,10 @@ struct ArmSearchResult {
 ///     +40}` mm (`g0` half the right `k_shoulder` orb's `right`, rounded to 5 mm), each with the
 ///     pack's `backpack_top_half_right = max(k_reference_backpack_top_half_right[type], g +
 ///     k_utility_arm_segment_radius)` and admissible
-///     only when `thrusterFieldViolations(buildBody(body), suitThrusters(type), 3000 mm)` is empty;
-///     otherwise the root `right` 0 on the reference pack. Every other body field and every input
-///     the layout model reads (orbs, stows, eye, shoulder) are the table's, which the search never
-///     writes.
+///     only when `thrusterFieldViolations(type, buildBody(body), suitThrusters(type), 3000 mm)` is
+///     empty; otherwise the root `right` 0 on the reference pack. Every other body field and every
+///     input the layout model reads (orbs, stows, eye, shoulder) are the table's, which the search
+///     never writes.
 ///   - Firing descent per root, state `(l, right_shoulder, fire_hint)`: objective
 ///   `(armFiringViolations
 ///     size, firingScore)` lexicographic; moves in this order: `l` -10, +10, -20, +20, -40, +40;

@@ -597,14 +597,6 @@ render:backend_3d -> render:mount_mesh
 render:backend_3d -> render:arm_mesh
 render:entity_effects -> render:arm_mesh
 
-# The thruster layout search tool (tools sit above every module): it reads the suit rows and
-# relations (modelling, common), the strict-field check (animation) and the render's flame length
-# (render:entity_visual_tuning). Never linked into a shipped binary.
-tools/thruster_layout -> animation
-tools/thruster_layout -> common
-tools/thruster_layout -> modelling
-tools/thruster_layout -> render:entity_visual_tuning
-
 # The weapon-arm layout search tool (tools sit above every module): it reads the suit rows
 # (modelling, common), the layout model and the strict-field check (animation). Never linked into a
 # shipped binary.
