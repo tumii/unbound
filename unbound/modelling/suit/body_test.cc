@@ -38,7 +38,8 @@ TorsoBlock grown(TorsoBlock block, MilliMeterI32 by) {
     return {.top_half_right = block.top_half_right + by,
             .bottom_half_right = block.bottom_half_right + by,
             .half_forward = block.half_forward + by,
-            .rounding = block.rounding};
+            .rounding = block.rounding,
+            .bottom_half_forward = block.bottom_half_forward + by};
 }
 
 // A hand-made row: the light suit's proportions with every height raised and every size grown by
@@ -406,10 +407,11 @@ TEST(BodyTest, TorsoBlocksSpanTheirJointHeights) {
             EXPECT_LE(overlap, extension + 1 * mm);
         };
         spans(chest, p.chest_joint_up, p.shoulder_up);
-        spans(abdomen, p.abdomen_joint_up, p.chest_joint_up + p.abdomen.rounding);
-        spans(pelvis, p.crotch_up, p.abdomen_joint_up + p.pelvis.rounding);
-        meet(pelvis, abdomen, p.pelvis.rounding);
-        meet(abdomen, chest, p.abdomen.rounding);
+        spans(abdomen, p.abdomen_joint_up,
+              p.chest_joint_up + p.chest.rounding + p.abdomen.rounding);
+        spans(pelvis, p.crotch_up, p.abdomen_joint_up + p.abdomen.rounding + p.pelvis.rounding);
+        meet(pelvis, abdomen, p.abdomen.rounding + p.pelvis.rounding);
+        meet(abdomen, chest, p.chest.rounding + p.abdomen.rounding);
         EXPECT_EQ(chest.a.up, land.chest_center_up);
         EXPECT_EQ(backpack.a.forward, land.backpack_forward);
         EXPECT_EQ(backpack.a.up - backpack.half_extents.up, land.backpack_bottom);
@@ -698,8 +700,7 @@ TEST(BodyLandmarksTest, EveryFieldIsItsDocumentedExpression) {
             l.head_reach,
             std::max({p.helmet_half.right, p.helmet_half.forward, p.helmet_half.up}) + p.inflation);
         EXPECT_EQ(l.head_front, p.helmet_forward + p.helmet_half.forward + p.inflation);
-        EXPECT_EQ(l.waist_back,
-                  -(std::max(p.abdomen.half_forward, p.pelvis.half_forward) + p.inflation / 2));
+        EXPECT_EQ(l.waist_back, -(torsoHalfForwardAt(p, p.backpack_bottom_up) + p.inflation / 2));
         EXPECT_EQ(l.backpack_bottom, p.backpack_bottom_up);
         EXPECT_EQ(l.backpack_top, p.yoke_bottom_up);
         EXPECT_EQ(l.backpack_center_up,
@@ -1148,7 +1149,11 @@ TEST(SuitBodyTest, NoGrooveOpensAtEitherTorsoSeam) {
                 double const hi = (lower.a.up + lower.half_extents.up).numerical_value_in(mm);
                 double const z = seam.up.numerical_value_in(mm);
                 double const w = std::floor(bottom + ((top - bottom) * (z - lo) / (hi - lo)));
-                double const d = lower.half_extents.forward.numerical_value_in(mm);
+                double const top_d = lower.half_extents.forward.numerical_value_in(mm);
+                double const bottom_d = lower.taper_bottom_half_forward > 0 * mm
+                                            ? lower.taper_bottom_half_forward.numerical_value_in(mm)
+                                            : top_d;
+                double const d = std::floor(bottom_d + ((top_d - bottom_d) * (z - lo) / (hi - lo)));
                 std::vector<std::pair<double, double>> samples;
                 for (double const x : {0.0, std::floor(w / 2), w - 1}) samples.emplace_back(x, 0.0);
                 for (double const y : {0.0, std::floor(d / 2), d - 1}) samples.emplace_back(0.0, y);

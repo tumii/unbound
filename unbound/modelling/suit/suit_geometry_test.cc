@@ -1145,8 +1145,11 @@ TEST(SuitProportionsTest, P2ThePelvisIsAVBetweenTheThighs) {
 TEST(SuitProportionsTest, P3TheTelescopedExtensionsStayInsideTheirNeighbours) {
     for (suit::SuitType const t : k_suits) {
         BodyProportions const& p = suitGeometry(t).body_proportions;
-        EXPECT_LT(p.abdomen.rounding, p.shoulder_up - p.chest_joint_up) << suit::name(t);
-        EXPECT_LT(p.pelvis.rounding, p.chest_joint_up - p.abdomen_joint_up) << suit::name(t);
+        EXPECT_LE(p.chest_joint_up + p.chest.rounding + p.abdomen.rounding,
+                  p.shoulder_up - p.chest.rounding)
+            << suit::name(t);
+        EXPECT_LT(p.abdomen_joint_up + p.abdomen.rounding + p.pelvis.rounding, p.chest_joint_up)
+            << suit::name(t);
     }
 }
 
