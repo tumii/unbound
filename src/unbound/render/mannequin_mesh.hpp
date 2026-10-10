@@ -93,6 +93,7 @@ inline constexpr std::size_t k_mannequin_suit_triangle_max = 60000;
 ///   order. Budget: the 30 meshes together have at most `k_mannequin_suit_triangle_max` triangles
 ///   on every suit.
 /// \pre `suit` valid.
+/// \todo ISSUE 26-10-11-01 Body pictures: pre-existing look leftovers
 [[nodiscard]] std::array<EntityMeshData, k_body_part_max> buildMannequinMeshes(suit::SuitType suit);
 
 }  // namespace unbound::render3d

@@ -192,6 +192,7 @@ Vec3<Length> onBone(BodyPartPose const& part, FrameOffsetMm const& joint, double
 // then fully up: every torso and leg part is drawn with a non-empty mesh in body mode and in mesh
 // mode, the hip ball stays hidden inside the posed thigh, and the abdomen's front and back at the
 // middle of its joint span stay inside the posed torso blocks.
+// ISSUE 26-10-11-02 Body smoke probes cannot catch a seam gap
 TEST(MannequinStepWorldSmokeTest, AStandingHeavyAndLightKeepTheHipBallHiddenAndTheWaistClosed) {
     constexpr std::array<suit::SuitType, 2> k_standing = {suit::SuitType::k_heavy,
                                                           suit::SuitType::k_light};
