@@ -212,6 +212,7 @@ struct ScaleMailShape {
 ///   `i + 1` is farther from the axis than the outer vertices of row `i` at the same
 ///   along-coordinate. When every ring's centre and `axis_a` lie in a plane `P` and `axis_b` is
 ///   orthogonal to `P`, the mesh is mirror-symmetric in `P` as a set of triangles. Deterministic.
+/// \todo ISSUE 26-10-10-04 Dark humanoid-shaped patches on the back of mesh-mode legs
 [[nodiscard]] EntityMeshData buildScaleMail(ScaleMailShape const& shape,
                                             std::span<KeepOutSphere const> keep_out);
 

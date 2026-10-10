@@ -272,6 +272,22 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
   - Worktree and branch: removed. The parked pack-mounts worktree `agent-a5221ce7ec4ba9cdf` is kept: its branch has unmerged WIP, so deleting it is the developer's call.
   - Journals: `.handover/compact-pods.md` folded via the coder's reports, deleted with the worktree.
 
+### PLAN-thruster-relocation
+
+- Result: one Ø80 pod on every suit, every orb placed by rule from `BodyProportions` (`derivedThrusterLayout`), per-suit fields of fire with zero rest exhaust hits on orbs, body and stows (asserted on every suit). Plain stalks replace the mounts, and the layout search tool is deleted (+1650/-5288). The kernel hash is unchanged. Two design stops were answered by the developer (O23, O24), plus one contract-gap round (relation tests, not counted against the budget) and comment-only nits. Art critic: no blockers.
+- MERGED `c0b8664`, main green: `bazel test //...` 358/358, `//:smoke` 1/1, unused deps clean (639 targets), docs refs clean.
+- Write-back:
+  - STATUS: touched (Thrusters bullet rewritten; modelling, utility-arm and suit_model bullets).
+  - ISSUES: touched. The coder closed `low-26-09-29-04`, `low-26-10-05-03` and `low-26-10-05-08`. New: `low-26-10-10-01` (belt mains vs stows, measured), `-02` (vacuous stow-violation tests, unwritable monotonicity tests), `-03` (art should-fix: heavy backpedal dark, medium pack edge below the mains, shoulder stalk length, lean shots), `-04` (dark patches on mesh legs, pre-existing). Trimmed: `low-26-10-05-01` (a)(c), `low-26-10-01-16` (c), `low-26-10-01-04` (b)(c), `nit-26-10-05-07` (b).
+  - PLAYTEST: touched (P-REN-09 rewritten for the new layout, plus an arm/gun-vs-orb check).
+  - KEYS: unchanged (no bindings).
+  - MAP: touched (modelling `thruster_placement.hpp`; animation thrusters; render `mount_mesh`; `tools/thruster_layout` removed).
+  - Plan file: deleted (design in `git show e2449e3:docs/plans/PLAN-thruster-relocation.md`).
+  - Worktree and branch: removed.
+  - Journals: none.
+- Taste for the developer: the heavy jetting up is a curtain of about 12 parallel flames; chase-camera foot flames on `forward_left_down` look as if they cross the other foot's orbs (they do not); looking down while jetting up drops the mains (light/medium) or the shoulders (heavy), pre-existing.
+- Arm/gun vs new orbs (input for PLAN-high-base-short-arm and step 5): the heavy waist flame runs behind or through the right forearm and the held pistol; heavy carrier fingers overlap the upper-main and waist orbs at rest; the light/medium forward shoulder flames run at neck height through the held rifle.
+
 ## Points of attention (session 2026-10-06)
 
 - Search-driven plans stop on design conflicts the planner could not foresee (three stops here). The answers came fastest when the coder measured the developer's proposed alternative before I asked.

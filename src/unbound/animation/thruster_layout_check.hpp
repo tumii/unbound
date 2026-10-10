@@ -130,6 +130,8 @@ struct ThrusterCheckFiring {
 ///   Sorted by `(pod, direction, obstacle)`. Empty on a suit without stows and on every suit's rows
 ///   at `k_thruster_flame_length`. Pure, deterministic.
 /// \pre `suit` valid; `length >= 0`.
+/// \todo ISSUE 26-10-10-02 Thruster stow-violation and placement-rule tests pass vacuously or
+/// cannot be written
 [[nodiscard]] std::vector<FieldViolation> suitThrusterStowViolations(suit::SuitType suit,
                                                                      MilliMeterF64 length);
 

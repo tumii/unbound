@@ -41,6 +41,8 @@ struct ThrusterStalk {
 ///   `to` lies strictly inside the drawn body (`bodyPartOutsideMm < 0` for some part of
 ///   `suitBody(suit)`). Pure.
 /// \pre `suit` valid.
+/// \todo ISSUE 26-10-10-03 Thruster layout: heavy backpedal, medium pack edge, shoulder stalk
+/// length, lean shots
 [[nodiscard]] std::vector<ThrusterStalk> thrusterStalks(suit::SuitType suit);
 
 /// \brief One arm socket: the root `root` (body frame, mm) of an arm on the pack and the arm's

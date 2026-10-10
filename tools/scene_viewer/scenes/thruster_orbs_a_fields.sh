@@ -3,6 +3,7 @@
 # (--suit-model body), at 1280x720 (720p only). Every action is held 800 ms from 0 and shot at 300
 # (idle at 100): idle, up, down, forward, back, left, back_up (on the light the mains fire down and
 # the shoulder orbs forward), forward_left_down, look_down_up (view pitched -60 while jetting up).
+# ISSUE 26-10-10-03 the lean cases show no lean (see the issue).
 # Leaning bodies, spawned in the air, held 1600 ms and shot at 1500: lean_forward, lean_left,
 # lean_back_up. Plus `up` once with the mesh suit model. Output:
 # <out>/<suit>_<size>_<case>/<camera>/.

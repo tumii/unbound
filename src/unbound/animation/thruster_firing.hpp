@@ -244,6 +244,8 @@ struct ThrusterFire {
 ///   exactly one orb allowing `exhaust`, that orb fires. Nothing here guarantees a firing orb;
 ///   whether every exhaust finds one on a suit is the layout's property (measured, asserted by
 ///   the thruster layout check). Pure, deterministic.
+/// \todo ISSUE 26-10-10-03 Thruster layout: heavy backpedal, medium pack edge, shoulder stalk
+/// length, lean shots
 [[nodiscard]] std::array<ThrusterFire, k_max_thrusters> thrusterFiring(
     suit::SuitType suit, ThrusterClearance const& clearance, std::span<ThrusterPodInput const> pods,
     Vec3<double> const& heading_forward, Vec3<double> const& exhaust, bool lit,
