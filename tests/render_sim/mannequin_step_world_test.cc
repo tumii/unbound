@@ -22,16 +22,23 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
+#include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/entity_effects.hpp"
+#include "src/unbound/render/entity_vertex.hpp"
+#include "src/unbound/render/mannequin_mesh.hpp"
+#include "src/unbound/render/suit_mesh.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/body_proportions.hpp"
+#include "unbound/modelling/suit/skeleton.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
 
 namespace unbound {
 namespace {
@@ -168,6 +175,151 @@ TEST(MannequinStepWorldSmokeTest, ThreeSuitsWalkSkiAndLookUpAndDownWithoutClippi
     for (std::size_t i = 0; i < k_suits.size(); ++i) {
         EXPECT_TRUE(walked[i]) << suit::name(k_suits[i]);
         EXPECT_TRUE(skied[i]) << suit::name(k_suits[i]);
+    }
+}
+
+// `offset` (body frame, mm) on the posed bone of `part`, whose rest joint is `joint`.
+Vec3<Length> onBone(BodyPartPose const& part, FrameOffsetMm const& joint, double right,
+                    double forward, double up) {
+    double const r = right - static_cast<double>(joint.right.numerical_value_in(mm));
+    double const f = forward - static_cast<double>(joint.forward.numerical_value_in(mm));
+    double const u = up - static_cast<double>(joint.up.numerical_value_in(mm));
+    Vec3<double> const d = part.frame_right * r + part.frame_forward * f + part.frame_up * u;
+    return part.frame_origin + Vec3<Length>{d.x * mm, d.y * mm, d.z * mm};
+}
+
+// A standing heavy and a standing light, stepped by stepWorld for one second looking fully down,
+// then fully up: every torso and leg part is drawn with a non-empty mesh in body mode and in mesh
+// mode, the hip ball stays hidden inside the posed thigh, and the abdomen's front and back at the
+// middle of its joint span stay inside the posed torso blocks.
+TEST(MannequinStepWorldSmokeTest, AStandingHeavyAndLightKeepTheHipBallHiddenAndTheWaistClosed) {
+    constexpr std::array<suit::SuitType, 2> k_standing = {suit::SuitType::k_heavy,
+                                                          suit::SuitType::k_light};
+    auto const leg_or_torso = [](BodyPartKind k) {
+        return k == BodyPartKind::k_chest || k == BodyPartKind::k_abdomen ||
+               k == BodyPartKind::k_pelvis || k == BodyPartKind::k_hip_joint ||
+               k == BodyPartKind::k_thigh || k == BodyPartKind::k_knee_joint ||
+               k == BodyPartKind::k_shin || k == BodyPartKind::k_ankle_joint ||
+               k == BodyPartKind::k_foot;
+    };
+    render::SuitMeshTable const meshes = madeUpSuitMeshTable();
+    for (suit::SuitType const t : k_standing) {
+        std::array<render3d::EntityMeshData, k_body_part_max> const body_mode =
+            render3d::buildMannequinMeshes(t);
+        std::array<render3d::SuitPartMeshes, k_body_part_max> const mesh_mode =
+            render3d::buildSuitMeshes(t);
+        for (std::size_t p = 0; p < k_body_part_max; ++p) {
+            if (!leg_or_torso(suitBody(t)[p].kind)) continue;
+            EXPECT_FALSE(body_mode[p].indices.empty()) << suit::name(t) << " part " << p;
+            EXPECT_FALSE(mesh_mode[p].base.indices.empty()) << suit::name(t) << " part " << p;
+        }
+    }
+    int const ticks = static_cast<int>(std::lround(1.0 / k_physics_tick.numerical_value_in(s)));
+    std::vector<std::array<double, 3>> directions;
+    for (int x = -1; x <= 1; ++x) {
+        for (int y = -1; y <= 1; ++y) {
+            for (int z = -1; z <= 1; ++z) {
+                if (x == 0 && y == 0 && z == 0) continue;
+                double const n = std::sqrt(static_cast<double>((x * x) + (y * y) + (z * z)));
+                directions.push_back({x / n, y / n, z / n});
+            }
+        }
+    }
+    GameMap const map = flatFloor();
+    for (double const pitch : {-89.0, 89.0}) {
+        WorldState world;
+        world.constraint = freeHeading();
+        for (std::size_t i = 0; i < k_standing.size(); ++i) {
+            PlayerState agent;
+            agent.agent_id = i + 1;
+            agent.suit_type = k_standing[i];
+            agent.vitals.energy = suit::describe(k_standing[i]).energy;
+            agent.vitals.armor = suit::describe(k_standing[i]).armor;
+            agent.body.position =
+                Vec3Point<ExactLength>{0 * mm, static_cast<std::int64_t>(4000 * i) * mm, 0 * mm};
+            agent.body.prev_position = agent.body.position;
+            agent.body.grounded = true;
+            world.agents.push_back(agent);
+        }
+        for (int tick = 0; tick < ticks; ++tick) {
+            WorldInput input;
+            for (std::size_t i = 0; i < k_standing.size(); ++i) {
+                PlayerInputState in;
+                in.controls.view_pitch = pitchToQuantum(pitch * k_deg);
+                input.agent_inputs.push_back(in);
+            }
+            world = stepWorld(world, input, map);
+        }
+        ASSERT_EQ(world.agents.size(), k_standing.size());
+        for (PlayerState const& state : world.agents) {
+            suit::SuitType const t = state.suit_type;
+            SCOPED_TRACE(::testing::Message() << suit::name(t) << " pitch " << pitch);
+            Vec3<double> const aim_dir = aimDirFromViewAngles(state);
+            WeaponAim const aim =
+                weaponAim(state, eyePoint(state) + aim_dir * (10'000.0 * mm), aim_dir);
+            BodyMotion const motion = bodyMotionTarget(state, aim);
+
+            auto const s_index = static_cast<std::size_t>(t);
+            std::vector<render::SuitMeshDraw> const draws = render::suitMeshDraws(
+                state, aim, world.tick, motion, meshes, render::SuitMeshScope::k_whole, false);
+            BodyPartPoses const drawn = posedBodyPartPoses(state, aim, world.tick, motion);
+            ASSERT_EQ(drawn.count, k_body_part_max);
+            for (std::size_t p = 0; p < drawn.count; ++p) {
+                if (!leg_or_torso(drawn.parts[p].kind)) continue;
+                bool found = false;
+                for (render::SuitMeshDraw const& d : draws) {
+                    found = found || d.mesh == meshes.base_mesh[s_index][p];
+                }
+                EXPECT_TRUE(found) << "part " << p;
+            }
+
+            BodyPartPoses const core = bodyPartPosesOn(
+                state, posedSkeleton(state, aim, world.tick, motion), BodyLayer::k_core);
+            ASSERT_EQ(core.count, k_body_part_max);
+            auto const index = [&](BodyPartKind kind, BodySide side) {
+                for (std::size_t p = 0; p < core.count; ++p) {
+                    if (core.parts[p].kind == kind && core.parts[p].side == side) return p;
+                }
+                return core.count;
+            };
+            for (BodySide const side : {BodySide::k_left, BodySide::k_right}) {
+                std::size_t const ball = index(BodyPartKind::k_hip_joint, side);
+                std::size_t const thigh = index(BodyPartKind::k_thigh, side);
+                ASSERT_LT(ball, core.count);
+                ASSERT_LT(thigh, core.count);
+                double const r = core.parts[ball].radius.numerical_value_in(mm);
+                for (std::array<double, 3> const& d : directions) {
+                    Vec3<Length> const probe =
+                        core.parts[ball].a +
+                        Vec3<Length>{r * d[0] * mm, r * d[1] * mm, r * d[2] * mm};
+                    EXPECT_LT(
+                        posedBodyPartOutsideMm(state, BodyLayer::k_core, core.parts[thigh], probe),
+                        0.0)
+                        << (side == BodySide::k_left ? "left" : "right");
+                }
+            }
+
+            BodyProportions const& prop = suitGeometry(t).body_proportions;
+            std::size_t const abdomen = index(BodyPartKind::k_abdomen, BodySide::k_center);
+            ASSERT_LT(abdomen, core.count);
+            FrameOffsetMm const joint = suitSkeleton(t).joint[toUnderlying(
+                bodyPartBones(BodyPartKind::k_abdomen, BodySide::k_center).bone)];
+            MilliMeterI32 const mid = (prop.abdomen_joint_up + prop.chest_joint_up) / 2;
+            double const front = torsoHalfForwardAt(prop, mid).numerical_value_in(mm) - 1.5;
+            for (double const sign : {1.0, -1.0}) {
+                Vec3<Length> const probe = onBone(core.parts[abdomen], joint, 0.0, sign * front,
+                                                  mid.numerical_value_in(mm));
+                double inside = 1e9;
+                for (BodyPartKind const kind :
+                     {BodyPartKind::k_chest, BodyPartKind::k_abdomen, BodyPartKind::k_pelvis}) {
+                    std::size_t const block = index(kind, BodySide::k_center);
+                    ASSERT_LT(block, core.count);
+                    inside = std::min(inside, posedBodyPartOutsideMm(state, BodyLayer::k_core,
+                                                                     core.parts[block], probe));
+                }
+                EXPECT_LT(inside, 0.0) << (sign > 0 ? "front" : "back");
+            }
+        }
     }
 }
 
