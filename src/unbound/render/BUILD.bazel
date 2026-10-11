@@ -880,6 +880,7 @@ cc_test(
     deps = [
         ":structure_mesh",
         "//src/unbound/world",
+        "//src/unbound/world:structure_contains",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
