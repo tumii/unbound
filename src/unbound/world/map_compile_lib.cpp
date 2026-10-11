@@ -684,6 +684,7 @@ bool pieceOverlapsCut(StructurePrimitive const& host, CutPiece const& p,
 
 std::string formatMm(double v) {
     std::ostringstream out;
+    out.precision(17);
     out << v;
     return out.str();
 }

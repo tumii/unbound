@@ -153,7 +153,8 @@ void buildRegionIndex(GameMap* map);
 GameMap loadMap(std::string const& path);
 
 /// \brief Writes a GameMap to disk in the .fpsmap binary format.
-/// \detail Used by map generation tools, not by the running game.
+/// \detail Used by map generation tools, not by the running game. Every StructurePrimitive field,
+///   including the render-only grid_offset_x/y/z_mm, round-trips through saveMap/loadMap.
 void saveMap(GameMap const& map, std::string const& path);
 
 /// \brief Samples layer 0's height and normal at world (x, y), given in
