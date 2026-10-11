@@ -8,6 +8,7 @@
 #include <optional>
 #include <stdexcept>
 
+#include "src/unbound/world/box_section.hpp"
 #include "src/unbound/world/terrain_square.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 
@@ -648,6 +649,36 @@ GroundSample sampleGround(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 
 
 namespace {
 
+// Narrows the admissible t range [*t_lo, *t_hi] (t = 0 bottom, 1 top) by one side constraint
+// `bottom_slack + t * inset_slack >= 0`, where bottom_slack is the point's distance inside the
+// side at the bottom and inset_slack how fast that distance changes with t.
+void narrowTaperRange(double bottom_slack, double inset_slack, double* t_lo, double* t_hi) {
+    if (inset_slack == 0.0) {
+        if (bottom_slack < 0.0) *t_hi = -1.0;
+        return;
+    }
+    double const t_edge = -bottom_slack / inset_slack;
+    if (inset_slack > 0.0) {
+        *t_lo = std::max(*t_lo, t_edge);
+    } else {
+        *t_hi = std::min(*t_hi, t_edge);
+    }
+}
+
+// Top z (mm) of a tapered box at local (lx, ly): the highest local height whose cross-section
+// (boxSectionAt) still holds the point, or nullopt when no height in [-half_z, half_z] does.
+std::optional<double> taperedBoxTopMm(StructurePrimitive const& s, double lx, double ly) {
+    double t_lo = 0.0;
+    double t_hi = 1.0;
+    narrowTaperRange(lx + s.half_x_mm, -s.top_inset_neg_x_mm, &t_lo, &t_hi);
+    narrowTaperRange(s.half_x_mm - lx, -s.top_inset_pos_x_mm, &t_lo, &t_hi);
+    narrowTaperRange(ly + s.half_y_mm, -s.top_inset_neg_y_mm, &t_lo, &t_hi);
+    narrowTaperRange(s.half_y_mm - ly, -s.top_inset_pos_y_mm, &t_lo, &t_hi);
+    if (t_hi < t_lo) return std::nullopt;
+    if (t_hi >= 1.0) return s.center_z_mm + s.half_z_mm;
+    return s.center_z_mm - s.half_z_mm + t_hi * 2.0 * s.half_z_mm;
+}
+
 // Top z (mm) of `s`'s surface at world (x, y), or nullopt when the point lies
 // outside its horizontal footprint. Local frame per the primitive convention:
 // lx along the yawed local x (an arc's radial direction), ly along local y
@@ -661,6 +692,7 @@ std::optional<double> structureTopMm(StructurePrimitive const& s, double x_mm, d
     double const ly = -sin_yaw * dx + cos_yaw * dy;
     switch (s.kind) {
         case StructureKind::k_box:
+            if (boxIsTapered(s)) return taperedBoxTopMm(s, lx, ly);
             if (std::abs(lx) > s.half_x_mm || std::abs(ly) > s.half_y_mm) return std::nullopt;
             return s.center_z_mm + s.half_z_mm;
         case StructureKind::k_wedge:

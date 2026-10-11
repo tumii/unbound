@@ -22,7 +22,14 @@ BoundingSphere boundingSphere(StructurePrimitive const& s) {
     Vec3<Length> const center{s.center_x_mm * mm, s.center_y_mm * mm, s.center_z_mm * mm};
     double reach = 0.0;
     switch (s.kind) {
-        case StructureKind::k_box:
+        case StructureKind::k_box: {
+            double const reach_x =
+                s.half_x_mm + std::max({0.0, -s.top_inset_neg_x_mm, -s.top_inset_pos_x_mm});
+            double const reach_y =
+                s.half_y_mm + std::max({0.0, -s.top_inset_neg_y_mm, -s.top_inset_pos_y_mm});
+            reach = std::sqrt(reach_x * reach_x + reach_y * reach_y + s.half_z_mm * s.half_z_mm);
+            break;
+        }
         case StructureKind::k_wedge:
             reach = std::sqrt(s.half_x_mm * s.half_x_mm + s.half_y_mm * s.half_y_mm +
                               s.half_z_mm * s.half_z_mm);

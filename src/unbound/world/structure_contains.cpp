@@ -4,6 +4,8 @@
 #include <cmath>
 #include <numbers>
 
+#include "src/unbound/world/box_section.hpp"
+
 namespace unbound {
 
 namespace {
@@ -23,8 +25,14 @@ LocalPoint toLocal(StructurePrimitive const& s, Vec3<double> const& point_mm) {
 }
 
 bool boxContains(StructurePrimitive const& s, LocalPoint const& p) {
-    return std::abs(p.x) <= s.half_x_mm && std::abs(p.y) <= s.half_y_mm &&
-           std::abs(p.z) <= s.half_z_mm;
+    if (!boxIsTapered(s)) {
+        return std::abs(p.x) <= s.half_x_mm && std::abs(p.y) <= s.half_y_mm &&
+               std::abs(p.z) <= s.half_z_mm;
+    }
+    if (std::abs(p.z) > s.half_z_mm) return false;
+    BoxSectionMm const section = boxSectionAt(s, p.z);
+    return p.x >= section.min_x_mm && p.x <= section.max_x_mm && p.y >= section.min_y_mm &&
+           p.y <= section.max_y_mm;
 }
 
 bool wedgeContains(StructurePrimitive const& s, LocalPoint const& p) {
