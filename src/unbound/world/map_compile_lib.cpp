@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "json.hpp"
+#include "src/unbound/world/box_section.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/structure_reflect.hpp"
 #include "src/unbound/world/volume_sample.hpp"
@@ -433,6 +434,28 @@ std::optional<SkyboxSource> parseSkybox(json const& doc) {
     return out;
 }
 
+// A box's optional "top_inset_mm": [neg_x, pos_x, neg_y, pos_y] or "top_scale": s (0 < s; every
+// inset becomes (1 - s) * that axis's half extent). Neither key leaves the insets 0.
+void parseBoxTopInsets(json const& s, StructurePrimitive* box) {
+    if (s.contains("top_inset_mm")) {
+        json const& insets = s.at("top_inset_mm");
+        if (!insets.is_array() || insets.size() != 4) {
+            fail("structure.top_inset_mm must be an array of 4 numbers");
+        }
+        box->top_inset_neg_x_mm = readNumber(insets[0], "structure.top_inset_mm[0]");
+        box->top_inset_pos_x_mm = readNumber(insets[1], "structure.top_inset_mm[1]");
+        box->top_inset_neg_y_mm = readNumber(insets[2], "structure.top_inset_mm[2]");
+        box->top_inset_pos_y_mm = readNumber(insets[3], "structure.top_inset_mm[3]");
+    } else if (s.contains("top_scale")) {
+        double const scale = readNumber(s.at("top_scale"), "structure.top_scale");
+        if (!(scale > 0.0)) fail("structure.top_scale must be > 0");
+        box->top_inset_neg_x_mm = (1.0 - scale) * box->half_x_mm;
+        box->top_inset_pos_x_mm = (1.0 - scale) * box->half_x_mm;
+        box->top_inset_neg_y_mm = (1.0 - scale) * box->half_y_mm;
+        box->top_inset_pos_y_mm = (1.0 - scale) * box->half_y_mm;
+    }
+}
+
 StructurePrimitive parseStructure(json const& s, StructurePlacement* placement) {
     std::string const kind = readString(requireMember(s, "kind", "structure"), "structure.kind");
 
@@ -456,6 +479,15 @@ StructurePrimitive parseStructure(json const& s, StructurePlacement* placement) 
         placement->outline_color = parseLayerRgba(s.at("outline_color"), "structure.outline_color");
     }
 
+    bool const has_top_inset = s.contains("top_inset_mm");
+    bool const has_top_scale = s.contains("top_scale");
+    if (has_top_inset && has_top_scale) {
+        fail("structure.top_inset_mm and structure.top_scale are exclusive");
+    }
+    if ((has_top_inset || has_top_scale) && kind != "box") {
+        fail("structure.top_inset_mm and structure.top_scale apply only to a box");
+    }
+
     if (kind == "box" || kind == "wedge") {
         out.kind = kind == "box" ? StructureKind::k_box : StructureKind::k_wedge;
         double half[3];
@@ -463,6 +495,10 @@ StructurePrimitive parseStructure(json const& s, StructurePlacement* placement) 
         out.half_x_mm = half[0];
         out.half_y_mm = half[1];
         out.half_z_mm = half[2];
+        if (out.kind == StructureKind::k_box) {
+            parseBoxTopInsets(s, &out);
+            if (!boxShapeValid(out)) fail("structure top face has no area");
+        }
     } else if (kind == "arc") {
         out.kind = StructureKind::k_arc;
         out.radius_mm =
@@ -1126,6 +1162,10 @@ json structureToJson(StructurePrimitive const& s, StructurePlacement const& plac
         case StructureKind::k_wedge:
             j["kind"] = s.kind == StructureKind::k_box ? "box" : "wedge";
             j["half_mm"] = {s.half_x_mm, s.half_y_mm, s.half_z_mm};
+            if (s.kind == StructureKind::k_box && boxIsTapered(s)) {
+                j["top_inset_mm"] = {s.top_inset_neg_x_mm, s.top_inset_pos_x_mm,
+                                     s.top_inset_neg_y_mm, s.top_inset_pos_y_mm};
+            }
             break;
         case StructureKind::k_arc:
             j["kind"] = "arc";

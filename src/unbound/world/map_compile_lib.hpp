@@ -107,8 +107,8 @@ struct ManifestSpec {
     std::vector<RegionPlacement> region_placements;  // one per region, same order
     std::vector<MapZone> zones;  // "zones": named capturable areas, never mirror-expanded
     std::vector<SpawnZone> spawn_zones;
-    std::vector<ZonePlacement> zone_placements;  // one per spawn zone, same order
-    std::vector<MapObjective> objectives;        // initialFlags reads k_flag_stand ones
+    std::vector<ZonePlacement> zone_placements;            // one per spawn zone, same order
+    std::vector<MapObjective> objectives;                  // initialFlags reads k_flag_stand ones
     std::vector<ObjectivePlacement> objective_placements;  // one per objective, same order
     std::vector<RegionPoint> region_points;  // shared pool, polygon footprints index into it
     std::optional<SkyboxSource> skybox;      // absent = no skybox
@@ -193,6 +193,14 @@ struct LayerImage {
 /// frustum
 /// accept ground_relative, mirror, the three colour keys and yaw_deg (stored, ignored by the
 /// shape) like every kind.
+/// A box may carry either `"top_inset_mm": [neg_x, pos_x, neg_y, pos_y]` (mapped to the four
+/// top_inset_* fields; not an array of 4 -> `structure.top_inset_mm must be an array of 4
+/// numbers`) or `"top_scale": s` (`0 < s`, else `structure.top_scale must be > 0`), which sets
+/// each axis's two insets to `(1 - s) * half` of that axis (s > 1 gives negative insets, an
+/// overhanging top). Both keys fail `structure.top_inset_mm and structure.top_scale are
+/// exclusive`; either key on a non-box fails `structure.top_inset_mm and structure.top_scale
+/// apply only to a box`; a box failing boxShapeValid (a half extent <= 0, or a top face with no
+/// area) fails `structure top face has no area`.
 ManifestSpec parseManifest(std::string const& json_text);
 
 /// \brief Loads a 16-bit grayscale PNG. Rejects 8-bit (or otherwise
@@ -353,7 +361,9 @@ QuantizedLayer quantizeLayer(MapLayer const& layer);
 ///   equal fields. A frustum structure writes "kind": "frustum", "center_mm",
 ///   "bottom_radius_mm", "top_radius_mm" and "half_height_mm"; a sphere writes "kind":
 ///   "sphere", "center_mm" and "radius_mm" (all of them always; "yaw_deg" only when non-zero, as
-///   for every kind); both survive parseManifest(serializeManifest(spec)) with equal fields. The
+///   for every kind); both survive parseManifest(serializeManifest(spec)) with equal fields. A
+///   tapered box (boxIsTapered) also writes "top_inset_mm" as [neg_x, pos_x, neg_y, pos_y] (never
+///   "top_scale"); a plain box omits it; both re-parse to equal fields. The
 ///   top-level `structure_fill_color`/
 ///   `structure_grid_color`/`structure_outline_color` keys are emitted only for the components of
 ///   `spec.structure_style` that differ from `StructureStyle{}`; each structure's `fill_color`/
