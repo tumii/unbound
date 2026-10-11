@@ -45,6 +45,7 @@
 //src/unbound/physics:movement_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/physics:muzzle_alignment_smoke_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/physics:muzzle_alignment_smoke_test -> //unbound/game:loadout  # used without include: InventorySlot at src/unbound/physics/muzzle_alignment_smoke_test.cc:69
+//src/unbound/physics:pipe_collision_test -> //src/unbound/physics:sim  # link: the capsule overlap functions its :types header collision.hpp declares are defined in collision.cpp in :sim
 //src/unbound/physics:projectile_contact_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/physics:projectile_identity_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/physics:projectile_map_edge_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
