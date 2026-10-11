@@ -62,11 +62,11 @@ struct PendingKillCam {
 
 /// \brief The kill-cam a kill `event` of the local player with `cause` should start, for a session
 ///   with the respawn delay (spawn hold) `respawn_delay` and the live buffer's head `head`.
-/// \detail `{*killCamViewer(cause, event), head, killCamLead(respawn_delay), cause,
-///   event.detail}` when
-///   `kill_cam` is on, `killCamViewer` has a value (not for `k_suicide`; the killer for
-///   `k_killed`, the victim itself for `k_crater`) and the lead is positive (none for a respawn
-///   delay of 1 s or less); nullopt otherwise. Pure.
+/// \detail When `kill_cam` is on, `killCamViewer` has a value (not for `k_suicide`; the killer
+///   for `k_killed`, the victim itself for `k_crater`) and the lead is positive (none for a
+///   respawn delay of 1 s or less):
+///   `{*killCamViewer(cause, event), head, killCamLead(respawn_delay), cause, event.detail}`;
+///   nullopt otherwise. Pure.
 /// \pre `respawn_delay >= 0`.
 [[nodiscard]] std::optional<PendingKillCam> pendingKillCamFor(DeathCause cause,
                                                               MatchEventData const& event,

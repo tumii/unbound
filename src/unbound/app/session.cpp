@@ -85,6 +85,7 @@ constexpr std::int64_t k_tick_ns = 10'000'000;  // 100 Hz
 // render-side by the CorrectionSmoother below.
 constexpr int k_simulated_ping_ms = 60;  // round-trip; 0 disables the client path
 constexpr int k_snapshot_hz = 20;        // server -> client snapshot cadence
+static_assert(toNanos(app::k_killcam_round_end_slack_ns) == 1'000'000'000 / k_snapshot_hz);
 
 // How many ticks ahead the throwaway look-ahead sim runs to lead explosion
 // sounds (see lookAheadExplosions): ~30ms of audio lead at 100Hz. Kept short --
@@ -345,12 +346,14 @@ void recordDeducedBounces(std::vector<BounceEvent> const& own,
 ///   `{true, "live", reader start, head, head, 100, false, viewerAt(head), live, at live}` while
 ///   `watching` with a reader, inactive otherwise; `live_scene` is published with tape {1,
 ///   `spool->live_epoch_ns`} and `live_view` is published. The muted sound sink is drained every
-///   call. Before the step and only with a live reader: a pending kill-cam starts
-///   (`startKillCam(reader start, head, death time, lead, shot)`, the shot `fatalShotTime` over
-///   the one-shots of the `k_killcam_shot_search_ns` before the death for `k_killed`, the death
-///   for every other cause) when its viewer has a body in the
-///   buffer at the kill-cam's start (max(reader start, death - lead)) or at the death, and is
-///   dropped either way; the newest new
+///   call. Before the step and only with a live reader: a pending `k_killed` kill-cam waits
+///   (stays pending) while `head < death + k_killcam_round_end_slack_ns`, so the fatal round's
+///   end is in the buffer. Then it starts, as
+///   `startKillCam(reader start, head, death time, lead, shot)` with the shot
+///   `fatalShotTime(oneShotsBetween(death - k_killcam_shot_search_ns, death +
+///   k_killcam_round_end_slack_ns), ...)` for `k_killed` and the death for every other cause,
+///   when its viewer has a body in the buffer at the kill-cam's start
+///   (max(reader start, death - lead)) or at the death, and is dropped either way; the newest new
 ///   `killcam_requests` entry (nullable) then interacts with or leaves it, and `release_requested`
 ///   leaves it. Without a reader the pending kill-cam is dropped. A step that ends a kill-cam on
 ///   its own counts one more `KillCamView::ends`. While a kill-cam is spooled, the live local
@@ -395,7 +398,10 @@ void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
         spool->pending_killcam.reset();
         spool->state = SpoolState{};
     } else {
-        if (spool->pending_killcam) {
+        bool const awaits_round_end =
+            spool->pending_killcam && spool->pending_killcam->cause == app::DeathCause::k_killed &&
+            head < spool->pending_killcam->death_time + app::k_killcam_round_end_slack_ns;
+        if (spool->pending_killcam && !awaits_round_end) {
             NanosecondI64 const death = spool->pending_killcam->death_time;
             NanosecondI64 const lead = spool->pending_killcam->lead;
             NanosecondI64 const from = std::max(reader->start(), death - lead);
@@ -404,7 +410,8 @@ void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
                 NanosecondI64 const shot =
                     pending.cause == app::DeathCause::k_killed
                         ? fatalShotTime(
-                              reader->oneShotsBetween(death - app::k_killcam_shot_search_ns, death),
+                              reader->oneShotsBetween(death - app::k_killcam_shot_search_ns,
+                                                      death + app::k_killcam_round_end_slack_ns),
                               pending.viewer_id, pending.kill_detail, death)
                         : death;
                 spool->state = startKillCam(reader->start(), head, death, lead, shot);
