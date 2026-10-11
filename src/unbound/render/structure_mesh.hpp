@@ -115,12 +115,18 @@ struct StructurePlanarFace {
 ///   endpoints inset `k_outline_edge_inset_mm` toward the midpoint) lies within
 ///   `k_outline_coplanar_plane_tol_mm` of, and inside (inclusive), some face in `faces` whose
 ///   `structure_index` differs from `face.structure_index` and whose normal agrees with `face`'s
-///   within `k_outline_coplanar_normal_tol`. A face in `faces` with the same `structure_index` as
-///   `face` (including `face` itself) never counts. Pure.
+///   within `k_outline_coplanar_normal_tol`, and that face is visible there: the sample moved
+///   `k_outline_touch_tolerance_mm` along `face`'s normal lies inside (structureContainsPoint,
+///   surface inclusive) no primitive of `solids`. A face in `faces` with the same `structure_index`
+///   as `face` (including `face` itself) never counts, and a buried coplanar face (one another
+///   solid sits on) never continues the crease -- so where pieces of a cut box meet on a shared
+///   visible face the seam is suppressed, while a tunnel's concave inside edges (floor or ceiling
+///   meeting a wall) keep their outline. Empty `solids` = no visibility check. Pure.
 /// \pre `a` and `b` are consecutive corners of `face` (an edge of it).
 [[nodiscard]] bool creaseContinues(StructurePlanarFace const& face, std::array<float, 3> const& a,
                                    std::array<float, 3> const& b,
-                                   std::span<StructurePlanarFace const> faces);
+                                   std::span<StructurePlanarFace const> faces,
+                                   std::span<StructurePrimitive const> solids = {});
 
 /// \brief Builds the combined mesh for every primitive in `map.structures`. Returns an empty mesh
 ///   (no vertices, no indices, no batches) when there are none.
@@ -128,7 +134,9 @@ struct StructurePlanarFace {
 ///   primitive. A box emits its six planar faces (four sides, top, bottom) from the eight corners
 ///   of `boxSectionAt(±half_z)`, so a tapered box's sides lean; every one is a
 ///   StructurePlanarFace, each face normal is that face's outward unit normal, and
-///   `local_position` is the corner's yaw-local (x, y, z). Crease edges (finite `edge_mm`): every
+///   `local_position` is the corner's yaw-local (x, y, z) plus (grid_offset_x_mm, grid_offset_y_mm,
+///   grid_offset_z_mm) -- a box's or wedge's `local_position` includes its `grid_offset_*`, which
+///   no other kind reads. Crease edges (finite `edge_mm`): every
 ///   edge of a box or wedge face; on an arc the
 ///   two rims of each shell, the inner/outer arcs of each end ring, every edge of a straight end
 ///   cap, the rims of a rounded lip and the sweep-end edges of shells/rings/lips; never a
@@ -136,7 +144,8 @@ struct StructurePlanarFace {
 ///   `sweep_rad <= 0` contributes no geometry (its batch has `index_count 0`). `arc_segments` is
 ///   the per-arc tessellation count (clamped to a minimum of 2). Once every structure's geometry is
 ///   built, a crease edge of a box/wedge face or an arc straight end cap for which creaseContinues
-///   holds (against the collected StructurePlanarFace set of every OTHER structure) is downgraded
+///   holds (against the collected StructurePlanarFace set of every OTHER structure, with
+///   `solids` = `map.structures`) is downgraded
 ///   to `k_no_edge_mm` on that edge's slot, on every vertex of that face -- so two touching
 ///   structures read as one silhouette instead of two. A frustum (yaw ignored) emits `n =
 ///   max(3, arc_segments)` side facets (quads; triangles up to the apex when top_radius_mm is 0)

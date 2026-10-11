@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -49,6 +51,14 @@ struct LayerSource {
     LayerStyle style;  // parsed from the layer's optional colour keys; bakeMap copies it verbatim
 };
 
+/// \brief One cut of a box structure: a box in the host's yaw-local frame, centred
+///   `center_mm` from the host's centre (x, y, z) with half extents `half_mm`; vertical sides,
+///   no yaw of its own.
+struct BoxCut {
+    std::array<double, 3> center_mm{};
+    std::array<double, 3> half_mm{};
+};
+
 /// \brief One structure record's placement flags, parallel to
 /// ManifestSpec::structures.
 /// \detail Applied by bakeMap.
@@ -58,6 +68,7 @@ struct StructurePlacement {
     std::optional<LayerRgba> fill_color;  // "fill_color": overrides ManifestSpec::structure_style
     std::optional<LayerRgba> grid_color;  // "grid_color"
     std::optional<LayerRgba> outline_color;  // "outline_color"
+    std::vector<BoxCut> cuts;                // "cuts": subtracted at bake (expandBoxCuts)
 };
 
 /// \brief One region record's placement flags, parallel to
@@ -201,7 +212,11 @@ struct LayerImage {
 /// exclusive`; either key on a non-box fails `structure.top_inset_mm and structure.top_scale
 /// apply only to a box`; a box with a half extent <= 0 fails `structure.half_mm must be > 0 on
 /// a box`; a box whose top extents are not positive (boxShapeValid false with positive halves)
-/// fails `structure top face has no area`.
+/// fails `structure top face has no area`. A box may carry `"cuts": [{"center_mm": [x, y, z],
+/// "half_mm": [hx, hy, hz]}, ...]` (host-local mm, into StructurePlacement::cuts in order); "cuts"
+/// on any other kind fails `structure.cuts: only a box can be cut`, a non-array fails
+/// `structure.cuts must be an array`, and a cut half extent <= 0 fails `structure.cuts.half_mm
+/// must be > 0`.
 ManifestSpec parseManifest(std::string const& json_text);
 
 /// \brief Loads a 16-bit grayscale PNG. Rejects 8-bit (or otherwise
@@ -296,7 +311,13 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// \detail `images[i]` pairs with `spec.layers[i]`. `kind_masks[i]`
 /// (optional, empty = none) marks that layer's holes -- every vertical
 /// face is a region's boundary (world/region.hpp), never baked from
-/// the mask. Structures are mirrored per the active seams through
+/// the mask. A box whose placement has `cuts` is first replaced by expandBoxCuts(host, cuts,
+/// authored index) -- after its style and ground_relative z (sampled at the host's centre) are
+/// resolved -- and each piece is then emitted followed by its own mirror copies; cuts on a
+/// non-box placement fail `structure.cuts: only a box can be cut`. Each piece's grid_offset_* is
+/// the host's own grid_offset_* plus the piece's local offset from the host centre; an uncut
+/// structure keeps its grid_offset_* unchanged. The seam warning stays one per
+/// authored structure. Structures are mirrored per the active seams through
 /// reflectStructureX/reflectStructureY (structure_reflect.hpp): each copy's centre and yaw
 /// reflect and a box swaps its local-y top insets (top_inset_neg_y_mm <-> top_inset_pos_y_mm),
 /// so for every point p structureContainsPoint(copy, reflected p) equals
@@ -336,6 +357,41 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
                 std::vector<std::vector<std::uint8_t>> const& kind_masks = {},
                 std::optional<SkyboxImage> const& skybox_image = std::nullopt);
 
+/// \brief `host` minus `cuts`, as boxes that tile exactly the remaining solid.
+/// \detail All coordinates are host-local: x, y in the host's yaw frame and z, each relative to
+///   the host's centre. Cuts are applied in order; each cut splits every current piece it
+///   overlaps (positive volume overlap; touching is not overlap) and keeps the others whole, in
+///   place in the piece list. Splitting piece P by cut C:
+///   1. The split planes are C's six faces (x = cx0, cx1; y = cy0, cy1; z = cz0, cz1 in the
+///      host-local frame), each used only if it passes strictly inside P's extent on its axis
+///      (P's max over its height range for x/y).
+///   2. P's z range is cut at the used z planes into bands. In each band the used x planes and
+///      then the used y planes split it into a grid of cells. Every cell's x and y bounds are
+///      either a cut plane (a vertical face) or P's own side (keeping P's lean, rescaled to the
+///      band). A used plane that lies on or outside P's side at both band ends does not split
+///      that band.
+///   3. A cell inside C is dropped; every other cell becomes a piece.
+///   A cut plane x = c may not cross P's own sloped x side within a band: either c lies strictly
+///   inside that side at both band ends, or on or outside it at both, or the bake fails with
+///   "structure <i> cut <k>: plane x = <c> mm crosses the host's sloped side between z = <a> and
+///   <b> mm" (a, b the band's host-local z bounds; same for y; touching the side at exactly one
+///   band end while inside at the other counts as crossing). A cut that overlaps no piece fails
+///   "structure <i> cut <k> misses its host". A host that loses all its volume fails "structure
+///   <i> is cut away entirely". <i> is `structure_index`, <k> the 0-based index into `cuts`;
+///   every message carries the bake's "map_compile: " prefix.
+///   Every piece is a k_box with the host's yaw, style and kind-independent fields, its centre
+///   and half extents the cell's bottom rectangle and z range (mapped back to world), its four
+///   insets such that `boxSectionAt(piece, z)` equals the cell's section at every z, and
+///   `grid_offset = piece local centre - host local centre (+ host's own grid offset)`.
+///   No cuts -> {host} unchanged. Pieces come in a fixed order: by band bottom-up, then x, then y
+///   (a later cut replaces each piece it splits with its sub-pieces at that piece's position).
+///   Pure.
+/// \pre `host.kind == StructureKind::k_box`, `boxShapeValid(host)`, every cut half extent > 0.
+/// \throws std::runtime_error with the messages above (the bake's fail()).
+[[nodiscard]] std::vector<StructurePrimitive> expandBoxCuts(StructurePrimitive const& host,
+                                                            std::vector<BoxCut> const& cuts,
+                                                            std::size_t structure_index);
+
 /// \brief Full pipeline: read the manifest file, parse it, load each
 /// layer's PNG (resolved relative to the manifest's directory), load the
 /// skybox's equirect image when the manifest names one, and bake.
@@ -370,7 +426,9 @@ QuantizedLayer quantizeLayer(MapLayer const& layer);
 ///   "sphere", "center_mm" and "radius_mm" (all of them always; "yaw_deg" only when non-zero, as
 ///   for every kind); both survive parseManifest(serializeManifest(spec)) with equal fields. A
 ///   tapered box (boxIsTapered) also writes "top_inset_mm" as [neg_x, pos_x, neg_y, pos_y] (never
-///   "top_scale"); a plain box omits it; both re-parse to equal fields. The
+///   "top_scale"); a plain box omits it; both re-parse to equal fields. A structure whose
+///   placement has `cuts` writes them as "cuts" (omitted when empty) and re-parses to equal cuts.
+///   The
 ///   top-level `structure_fill_color`/
 ///   `structure_grid_color`/`structure_outline_color` keys are emitted only for the components of
 ///   `spec.structure_style` that differ from `StructureStyle{}`; each structure's `fill_color`/
@@ -393,11 +451,14 @@ void writeHeightmapPng(std::string const& path, LayerImage const& image);
 /// "<name>_layerN_kind.png" mask -- heights are total, so the mask is the
 /// only carrier).
 /// \detail The structure and region lists export 1:1 (absolute z/mm,
-/// mirror none). `map.play_bounds`/`map.bounds_style` round-trip through the manifest's
-/// "play_bounds" (see serializeManifest). `spec.structure_style = map.structure_style`; a
-/// structure's placement optional (`fill_color`/`grid_color`/`outline_color`) is set only where
-/// that component of `map.structures[i].style` differs from `map.structure_style`'s. Zones,
-/// spawn zones and objectives also export 1:1 in map order: each zone with its footprint, kind
+/// mirror none): a cut host exports as its baked pieces, with no "cuts" key. grid_offset_* is not
+/// exported (the manifest has no key for it), so re-baking an exported cut map loses the grid
+/// phase at the seams between pieces.
+/// `map.play_bounds`/`map.bounds_style` round-trip through the manifest's "play_bounds" (see
+/// serializeManifest). `spec.structure_style = map.structure_style`; a structure's placement
+/// optional (`fill_color`/`grid_color`/`outline_color`) is set only where that component of
+/// `map.structures[i].style` differs from `map.structure_style`'s. Zones, spawn zones and
+/// objectives also export 1:1 in map order: each zone with its footprint, kind
 /// ("capture"/"course"), owner, name and z_span; each spawn zone with its footprint, team, zone
 /// link and z_span, unmirrored (default placement, no "mirror" key); each objective verbatim.
 /// \throws std::runtime_error on failure.

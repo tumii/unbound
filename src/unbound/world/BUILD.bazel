@@ -432,7 +432,39 @@ cc_test(
         "//maps:riverdance_t2_fpsmap",
     ],
     deps = [
+        ":structure_contains",
         ":world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Box cuts: expandBoxCuts tiling, order and errors; manifest, bake, mirror and export of "cuts";
+# the render-only grid offset through flipLocalY and the .fpsmap round trip.
+cc_test(
+    name = "box_cuts_test",
+    srcs = ["box_cuts_test.cc"],
+    deps = [
+        ":map_compile_lib",
+        ":structure_contains",
+        ":structure_reflect",
+        ":world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The mesh of a cut host: outlines on the solid's creases only, every piece gridded in the
+# host's frame. Its world -> render test edge has the same rationale as structure_style_smoke_test
+# below: it needs :map_compile_lib, which is not visible from render/.
+cc_test(
+    name = "box_cuts_mesh_test",
+    srcs = ["box_cuts_mesh_test.cc"],
+    deps = [
+        ":map_compile_lib",
+        ":structure_contains",
+        ":world",
+        "//src/unbound/render:structure_mesh",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
