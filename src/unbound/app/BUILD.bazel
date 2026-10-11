@@ -115,6 +115,7 @@ cc_library(
         "//src/unbound/world:overview_terrain",
         "//src/unbound/world:score_rules",
         "//unbound/common:suit",
+        "//unbound/common:weapon",
         "//unbound/game:match_phase",
     ],
 )
