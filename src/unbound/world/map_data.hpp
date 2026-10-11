@@ -172,15 +172,19 @@ GroundSample sampleGround(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 
 ///   (x, y) lies inside a spawn zone that carries a `z_span` (the first such zone in map order,
 ///   pointInOrOnPlanShape, boundary included for every shape), the result is the highest candidate
 ///   whose height lies within that span (inclusive); if no candidate does, or no such zone covers
-///   (x, y), the highest candidate overall. Box/wedge tops are exact; an arc uses its outer shell
-///   as a full ring (sweep ignored -- a spawn over a missing top quarter starts at ring height and
-///   drops in). Spawn-time only, never the hot path.
-///   A frustum (yaw ignored) contributes its top height at (x, y), with rho the horizontal
-///   distance from its axis: the flat top (center_z + half_z) when rho <= top_radius_mm; the
-///   conical side's height `center_z - half_z + (radius_mm - rho) / (radius_mm - top_radius_mm) *
-///   2 half_z` when top_radius_mm < rho <= radius_mm (only possible when the bottom is the wider
-///   end); nothing beyond. A sphere contributes `center_z + sqrt(R^2 - rho^2)` for rho <= R,
-///   nothing beyond.
+///   (x, y), the highest candidate overall. Box/wedge tops are exact. A tapered box (any
+///   top inset non-zero) contributes, at its yaw-local (x, y), the highest local height z in
+///   [-half_z, half_z] at which (x, y) lies inside `boxSectionAt(box, z)`: the top z inside the
+///   top rectangle (and, under an overhanging side with a negative inset, wherever the point is
+///   under the top face), the height where the point meets a sloped side between the top
+///   rectangle and the footprint for a positive inset, nothing where no height holds the point; an
+///   arc uses its outer shell as a full ring (sweep ignored -- a spawn over a missing top quarter
+///   starts at ring height and drops in). Spawn-time only, never the hot path. A frustum (yaw
+///   ignored) contributes its top height at (x, y), with rho the horizontal distance from its axis:
+///   the flat top (center_z + half_z) when rho <= top_radius_mm; the conical side's height
+///   `center_z - half_z + (radius_mm - rho) / (radius_mm - top_radius_mm) * 2 half_z` when
+///   top_radius_mm < rho <= radius_mm (only possible when the bottom is the wider end); nothing
+///   beyond. A sphere contributes `center_z + sqrt(R^2 - rho^2)` for rho <= R, nothing beyond.
 /// \todo ISSUE 26-07-31-03 Fix spawnSurfaceHeight for upper layers and partial arcs
 MilliMeterF64 spawnSurfaceHeight(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm);
 

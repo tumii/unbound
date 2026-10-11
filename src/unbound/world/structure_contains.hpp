@@ -7,7 +7,9 @@ namespace unbound {
 
 /// \brief Whether `point_mm` lies inside `structure` (surface inclusive).
 /// \detail Worked in the structure's yaw-local frame (world - center, rotated by -yaw_rad).
-///   Box: inside its local half-extents on all three axes. Wedge: inside the box footprint
+///   Box: |local z| <= half_z and local (x, y) inside `boxSectionAt(box, local z)` (each side
+///   inclusive); a plain box (no top inset) is inside its local half-extents on all three axes,
+///   as before. Wedge: inside the box footprint
 ///   (|local x| <= half_x, |local y| <= half_y, local z >= -half_z) AND on the solid side of
 ///   the slanted top face (local z <= local x * half_z / half_x, the ramp rising from
 ///   -half_z at local -x to +half_z at local +x). Pipe (k_arc): within the extrusion span
