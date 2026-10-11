@@ -540,6 +540,7 @@ cc_test(
     deps = [
         ":map_compile_lib",
         ":structure_contains",
+        ":structure_footprint",
         ":structure_reflect",
         ":world",
         "//src/unbound/core",
