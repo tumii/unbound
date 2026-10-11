@@ -125,6 +125,58 @@ TEST(HangScoreTest, IsTheDocumentedFormulaOnHandMadeLayouts) {
     }
 }
 
+// --- the root start ---
+
+TEST(ArmRootStartAdmissibleTest, RejectsARootThatBreaksAConstexprRuleOrSitsInTheHelmet) {
+    for (suit::SuitType const type :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        FrameOffsetMm const start = armRootStart(type);
+        FrameOffsetMm odd = start;
+        odd.up = odd.up + 1 * mm;
+        EXPECT_FALSE(armRootStartAdmissible(type, odd)) << suit::name(type);
+        FrameOffsetMm helmet = bodyLandmarks(suitGeometry(type).body_proportions).head_center;
+        helmet.right = start.right;
+        EXPECT_FALSE(armRootStartAdmissible(type, helmet)) << suit::name(type);
+    }
+}
+
+// The start is admissible, on the centre plane without a large carrier, and at its `right` no
+// admissible root lies higher, nor at its height further forward.
+TEST(ArmRootStartTest, IsAdmissibleAndTheHighestThenForemostAtItsRight) {
+    I64 const r = mmOf(k_utility_arm_segment_radius);
+    for (suit::SuitType const type :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        SCOPED_TRACE(suit::name(type));
+        FrameOffsetMm const s = armRootStart(type);
+        EXPECT_TRUE(armRootStartAdmissible(type, s));
+        EXPECT_EQ(mmOf(s.right) % 5, 0);
+        EXPECT_EQ(mmOf(s.forward) % 5, 0);
+        EXPECT_EQ(mmOf(s.up) % 5, 0);
+        if (suit::describe(type).capacity.large == 0) {
+            EXPECT_EQ(s.right, 0 * mm);
+        } else {
+            EXPECT_GT(s.right, 0 * mm);
+        }
+        EXPECT_EQ(armRootStart(type), s);
+        BodyProportions const& p = suitGeometry(type).body_proportions;
+        I64 const top = mmOf(p.yoke_bottom_up + (2 * p.yoke_half.up) + (p.inflation / 2)) + r;
+        I64 const back = -mmOf(p.neck_radius + (p.inflation / 2)) - r;
+        auto const probe = [&](I64 forward, I64 up) {
+            return FrameOffsetMm{.right = s.right,
+                                 .forward = static_cast<I32>(forward) * mm,
+                                 .up = static_cast<I32>(up) * mm};
+        };
+        for (I64 up = mmOf(s.up) + 5; up <= top; up += 5) {
+            for (I64 f = back - (back % 5 + 5) % 5; f >= back - 600; f -= 5) {
+                EXPECT_FALSE(armRootStartAdmissible(type, probe(f, up))) << f << " " << up;
+            }
+        }
+        for (I64 f = mmOf(s.forward) + 5; f <= back; f += 5) {
+            EXPECT_FALSE(armRootStartAdmissible(type, probe(f, mmOf(s.up)))) << f;
+        }
+    }
+}
+
 /// \brief The light run at the shortest segment length (its stages end early, so the run stays
 ///   short), searched once for the whole suite.
 class LightSearchTest : public ::testing::Test {
