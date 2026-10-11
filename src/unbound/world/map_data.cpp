@@ -62,6 +62,7 @@ namespace {
 //     11x double  z_min_mm, z_max_mm, center_x/y_mm, radius_mm,
 //                 ax/ay/bx/by_mm, half_width_mm
 //     uint32  first_point, point_count
+//     uint8   has_style; when 1: 12x float style: fill r/g/b/a, grid r/g/b/a, outline r/g/b/a
 //   uint32    region_point_count
 //   per point: double x_mm, double y_mm
 //   uint32    region_index_offset_count
@@ -277,6 +278,16 @@ void saveMap(GameMap const& map, std::string const& path) {
         writeRaw(out, r.half_width_mm);
         writeRaw(out, r.first_point);
         writeRaw(out, r.point_count);
+        writeRaw(out, static_cast<std::uint8_t>(r.style.has_value() ? 1 : 0));
+        if (r.style.has_value()) {
+            for (LayerRgba const* c :
+                 {&r.style->fill_color, &r.style->grid_color, &r.style->outline_color}) {
+                writeRaw(out, c->r);
+                writeRaw(out, c->g);
+                writeRaw(out, c->b);
+                writeRaw(out, c->a);
+            }
+        }
     }
 
     writeRaw(out, static_cast<std::uint32_t>(map.region_points.size()));
@@ -513,6 +524,18 @@ GameMap loadMap(std::string const& path) {
         readRaw(in, r.half_width_mm);
         readRaw(in, r.first_point);
         readRaw(in, r.point_count);
+        std::uint8_t has_style = 0;
+        readRaw(in, has_style);
+        if (has_style != 0) {
+            StructureStyle style;
+            for (LayerRgba* c : {&style.fill_color, &style.grid_color, &style.outline_color}) {
+                readRaw(in, c->r);
+                readRaw(in, c->g);
+                readRaw(in, c->b);
+                readRaw(in, c->a);
+            }
+            r.style = style;
+        }
     }
 
     std::uint32_t region_point_count = 0;
