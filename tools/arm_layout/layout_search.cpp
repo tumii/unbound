@@ -131,14 +131,6 @@ std::size_t readyAssertedCount(suit::SuitType type, std::vector<ArmViolation> co
         [type](ArmViolation const& v) { return armReadyViolationAsserted(type, v); }));
 }
 
-/// \brief The number of entries of `violations` of `idleTiltViolations(·, type)` with
-///   `idleTiltViolationAsserted`.
-std::size_t idleAssertedCount(suit::SuitType type, std::vector<ArmViolation> const& violations) {
-    return static_cast<std::size_t>(std::count_if(
-        violations.begin(), violations.end(),
-        [type](ArmViolation const& v) { return idleTiltViolationAsserted(type, v); }));
-}
-
 /// \brief The component moves: each of right, forward, up by -5, +5, -10, +10, -20, +20, -40, +40
 ///   mm (the steps of `steps`).
 std::vector<FrameOffsetMm> offsetMoves(FrameOffsetMm o, std::initializer_list<int> steps,
@@ -405,7 +397,7 @@ std::vector<ArmHang> hangGrid(suit::SuitType type, ArmLayout const& base) {
 std::optional<DegreeI32> idleTilt(suit::SuitType type, ArmLayout base) {
     for (I32 tilt = 0; tilt <= 90; tilt += 5) {
         base.idle_tilt_back = tilt * deg;
-        if (idleAssertedCount(type, idleTiltViolations(base, type)) == 0) return tilt * deg;
+        if (idleTiltViolations(base, type).empty()) return tilt * deg;
     }
     return std::nullopt;
 }
@@ -582,9 +574,7 @@ ArmSearchResult resultOf(suit::SuitType type, ArmLayout const& layout, bool foun
     result.firing_asserted = assertedCount(firing);
     result.firing_total = firing.size();
     result.hang_violations = armHangViolations(layout, type).size();
-    std::vector<ArmViolation> const idle = idleTiltViolations(layout, type);
-    result.idle_violations = idleAssertedCount(type, idle);
-    result.idle_total = idle.size();
+    result.idle_violations = idleTiltViolations(layout, type).size();
     result.ready_asserted = readyAssertedCount(type, ready);
     result.ready_total = ready.size();
     result.hand_violations =
@@ -662,14 +652,18 @@ bool armRootStartAdmissible(suit::SuitType type, FrameOffsetMm root) {
     double const keep = static_cast<double>(k_utility_arm_segment_radius.numerical_value_in(mm)) +
                         k_arm_head_margin_mm;
     bool const large = suit::describe(type).capacity.large > 0;
+    BodyLandmarks const land = bodyLandmarks(suitGeometry(type).body_proportions);
+    double const head_sphere = static_cast<double>(land.head_reach.numerical_value_in(mm)) + keep;
     for (I32 const pitch : k_arm_layout_pitches) {
         PlayerState const state = armLayoutState(type, pitch);
         SkeletonPose const torso = armLayoutTorso(type, pitch);
         BodyPartPoses const poses = bodyPartPosesOn(state, torso);
+        Vec3<Length> const head_center = restPointOn(type, torso, Bone::k_head, land.head_center);
         for (double const side : {1.0, -1.0}) {
             if (side < 0.0 && !large) continue;
             Vec3<Length> const at = restPointOn(type, torso, Bone::k_chest,
                                                 side > 0.0 ? root : mirroredAcrossRight(root));
+            if (magnitude(at - head_center).numerical_value_in(mm) < head_sphere) return false;
             for (std::size_t i = 0; i < poses.count; ++i) {
                 BodyPartKind const kind = poses.parts[i].kind;
                 if (kind != BodyPartKind::k_head && kind != BodyPartKind::k_jaw) continue;
