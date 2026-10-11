@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <utility>
 #include <vector>
 
@@ -1194,6 +1195,189 @@ TEST(CapsuleStructureOverlapTest, DispatchEqualsThePerKindCall) {
         EXPECT_QUANTITY_EQ(sk.penetration, sd.penetration);
         EXPECT_QUANTITY_EQ(sk.contact.x, sd.contact.x);
     }
+}
+
+// --- capsuleBoxOverlap: tapered boxes ---
+//
+// A 1 m half-cube whose +x side is inset by `inset` at the top: that side is the plane through
+// (1000, y, -1000) and (1000 - inset, y, 1000). Its outward normal is computed here from the
+// face's two edge directions, independently of the kernel.
+
+namespace {
+
+struct Plane {
+    Vec3<double> n;  // outward unit normal
+    double d = 0.0;  // dot(n, p) == d on the plane
+};
+
+StructurePrimitive taperedPosX(double inset, double yaw = 0.0) {
+    StructurePrimitive s = box(0, 0, 0, 1000, 1000, 1000, yaw);
+    s.top_inset_pos_x_mm = inset;
+    return s;
+}
+
+Plane posXFace(double inset) {
+    // Edge directions: along y (0, 1, 0) and up the slope (-inset, 0, 2000).
+    Vec3<double> const along{0.0, 1.0, 0.0};
+    Vec3<double> const up{-inset, 0.0, 2000.0};
+    Vec3<double> n{along.y * up.z - along.z * up.y, along.z * up.x - along.x * up.z,
+                   along.x * up.y - along.y * up.x};
+    double const len = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
+    n = {n.x / len, n.y / len, n.z / len};
+    if (n.x < 0.0) n = {-n.x, -n.y, -n.z};  // away from the centre
+    return {n, n.x * 1000.0 + n.z * -1000.0};
+}
+
+double signedDistance(Plane const& p, double x, double y, double z) {
+    return p.n.x * x + p.n.y * y + p.n.z * z - p.d;
+}
+
+}  // namespace
+
+TEST(CapsuleTaperedBoxOverlapTest, RestingOnTheTopFaceGetsUpwardNormal) {
+    StructurePrimitive s = taperedPosX(400.0);
+    s.top_inset_neg_x_mm = 200.0;
+    s.top_inset_neg_y_mm = -100.0;
+    Vec3<Length> const c = pos(0, 0, 1200);
+    Vec3<double> normal{};
+    Length penetration{};
+    Vec3<Length> contact{};
+    ASSERT_TRUE(capsuleBoxOverlap(c, c, 300.0 * mm, s, &normal, &penetration, &contact));
+    EXPECT_NEAR(normal.x, 0.0, 1e-9);
+    EXPECT_NEAR(normal.y, 0.0, 1e-9);
+    EXPECT_NEAR(normal.z, 1.0, 1e-9);
+    EXPECT_NEAR(asMm(penetration), 100.0, 1e-6);
+    EXPECT_NEAR(asMm(contact.z), 1000.0, 1e-6);
+}
+
+TEST(CapsuleTaperedBoxOverlapTest, SphereAgainstASlopedSideGetsThatFacesNormal) {
+    for (double inset : {400.0, -400.0}) {
+        Plane const face = posXFace(inset);
+        // The face's own point at z = 0, then 200 mm out along its normal.
+        double const fx = 1000.0 - inset / 2.0;
+        Vec3<Length> const c = pos(fx + face.n.x * 200.0, 0, face.n.z * 200.0);
+        Vec3<double> normal{};
+        Length penetration{};
+        Vec3<Length> contact{};
+        ASSERT_TRUE(capsuleBoxOverlap(c, c, 300.0 * mm, taperedPosX(inset), &normal, &penetration,
+                                      &contact))
+            << inset;
+        EXPECT_NEAR(normal.x, face.n.x, 1e-9) << inset;
+        EXPECT_NEAR(normal.y, 0.0, 1e-9) << inset;
+        EXPECT_NEAR(normal.z, face.n.z, 1e-9) << inset;
+        EXPECT_EQ(normal.z > 0.0, inset > 0.0) << "tilted up for a positive inset, down otherwise";
+        EXPECT_NEAR(asMm(penetration), 100.0, 1e-6) << inset;
+        EXPECT_NEAR(asMm(contact.x), fx, 1e-6) << inset;
+        EXPECT_NEAR(asMm(contact.z), 0.0, 1e-6) << inset;
+    }
+}
+
+TEST(CapsuleTaperedBoxOverlapTest, YawedSlopedSideRotatesItsNormalIntoWorld) {
+    double const yaw = 0.6;
+    double const cy = std::cos(yaw);
+    double const sy = std::sin(yaw);
+    Plane const face = posXFace(400.0);
+    double const lx = 800.0 + face.n.x * 200.0;
+    double const lz = face.n.z * 200.0;
+    Vec3<Length> const c = pos(cy * lx, sy * lx, lz);
+    Vec3<double> normal{};
+    Length penetration{};
+    ASSERT_TRUE(capsuleBoxOverlap(c, c, 300.0 * mm, taperedPosX(400.0, yaw), &normal, &penetration,
+                                  nullptr));
+    EXPECT_NEAR(normal.x, cy * face.n.x, 1e-9);
+    EXPECT_NEAR(normal.y, sy * face.n.x, 1e-9);
+    EXPECT_NEAR(normal.z, face.n.z, 1e-9);
+    EXPECT_NEAR(asMm(penetration), 100.0, 1e-6);
+}
+
+TEST(CapsuleTaperedBoxOverlapTest, OutsideCapsuleDistanceMatchesTheFacePlane) {
+    // An upright capsule beside the up-tilted +x face: its bottom end is the axis point nearest
+    // the solid, and that point's projection lands inside the face.
+    Plane const face = posXFace(400.0);
+    double const x0 = 1010.0;
+    Vec3<Length> const bottom = pos(x0, 0, -300);
+    Vec3<Length> const top = pos(x0, 0, 300);
+    double const dist = signedDistance(face, x0, 0.0, -300.0);
+    ASSERT_GT(dist, 0.0);
+    ASSERT_LT(dist, 300.0);
+    Vec3<double> normal{};
+    Length penetration{};
+    Vec3<Length> contact{};
+    ASSERT_TRUE(capsuleBoxOverlap(bottom, top, 300.0 * mm, taperedPosX(400.0), &normal,
+                                  &penetration, &contact));
+    EXPECT_NEAR(asMm(penetration), 300.0 - dist, 1e-6);
+    EXPECT_NEAR(normal.x, face.n.x, 1e-9);
+    EXPECT_NEAR(normal.z, face.n.z, 1e-9);
+    EXPECT_NEAR(signedDistance(face, asMm(contact.x), asMm(contact.y), asMm(contact.z)), 0.0, 1e-6);
+}
+
+TEST(CapsuleTaperedBoxOverlapTest, AxisInsideNearASlopedSideIsPushedOutThroughIt) {
+    Plane const face = posXFace(400.0);
+    Vec3<Length> const c = pos(850, 0, -500);
+    double const depth = -signedDistance(face, 850.0, 0.0, -500.0);
+    ASSERT_GT(depth, 0.0);
+    Vec3<double> normal{};
+    Length penetration{};
+    Vec3<Length> contact{};
+    ASSERT_TRUE(
+        capsuleBoxOverlap(c, c, 300.0 * mm, taperedPosX(400.0), &normal, &penetration, &contact));
+    EXPECT_NEAR(normal.x, face.n.x, 1e-9);
+    EXPECT_NEAR(normal.y, 0.0, 1e-9);
+    EXPECT_NEAR(normal.z, face.n.z, 1e-9);
+    EXPECT_NEAR(asMm(penetration), 300.0 + depth, 1e-6);
+    EXPECT_NEAR(asMm(contact.x), 850.0 + face.n.x * depth, 1e-6);
+    EXPECT_NEAR(asMm(contact.z), -500.0 + face.n.z * depth, 1e-6);
+}
+
+TEST(CapsuleTaperedBoxOverlapTest, OutputsUntouchedOnAMiss) {
+    Vec3<Length> const c = pos(5000, 0, 0);
+    Vec3<double> normal{7.0, 8.0, 9.0};
+    Length penetration = 42.0 * mm;
+    Vec3<Length> contact = pos(1, 2, 3);
+    EXPECT_FALSE(
+        capsuleBoxOverlap(c, c, 300.0 * mm, taperedPosX(400.0), &normal, &penetration, &contact));
+    EXPECT_EQ(normal.x, 7.0);
+    EXPECT_EQ(normal.y, 8.0);
+    EXPECT_EQ(normal.z, 9.0);
+    EXPECT_QUANTITY_EQ(penetration, 42.0 * mm);
+    EXPECT_QUANTITY_EQ(contact.x, 1.0 * mm);
+    EXPECT_QUANTITY_EQ(contact.z, 3.0 * mm);
+}
+
+// Plain-box regression: seeded spheres whose centre lies outside the box but within the radius
+// of it match the closest-point construction (clamp to the half extents).
+TEST(CapsuleTaperedBoxOverlapTest, PlainBoxOutsideSpheresMatchTheClampConstruction) {
+    StructurePrimitive const b = box(0, 0, 0, 1000, 600, 800);
+    std::uint32_t state = 12345u;
+    auto next = [&state] {
+        state = state * 1664525u + 1013904223u;
+        return static_cast<double>(state >> 8) / static_cast<double>(1u << 24);
+    };
+    int checked = 0;
+    for (int i = 0; i < 400; ++i) {
+        double const x = -1400.0 + 2800.0 * next();
+        double const y = -1000.0 + 2000.0 * next();
+        double const z = -1200.0 + 2400.0 * next();
+        double const qx = std::clamp(x, -1000.0, 1000.0);
+        double const qy = std::clamp(y, -600.0, 600.0);
+        double const qz = std::clamp(z, -800.0, 800.0);
+        double const d = std::sqrt((x - qx) * (x - qx) + (y - qy) * (y - qy) + (z - qz) * (z - qz));
+        if (d < 1.0 || d >= 299.0) continue;
+        ++checked;
+        Vec3<Length> const c = pos(x, y, z);
+        Vec3<double> normal{};
+        Length penetration{};
+        Vec3<Length> contact{};
+        ASSERT_TRUE(capsuleBoxOverlap(c, c, 300.0 * mm, b, &normal, &penetration, &contact)) << i;
+        EXPECT_NEAR(asMm(penetration), 300.0 - d, 1e-6) << i;
+        EXPECT_NEAR(normal.x, (x - qx) / d, 1e-9) << i;
+        EXPECT_NEAR(normal.y, (y - qy) / d, 1e-9) << i;
+        EXPECT_NEAR(normal.z, (z - qz) / d, 1e-9) << i;
+        EXPECT_NEAR(asMm(contact.x), qx, 1e-6) << i;
+        EXPECT_NEAR(asMm(contact.y), qy, 1e-6) << i;
+        EXPECT_NEAR(asMm(contact.z), qz, 1e-6) << i;
+    }
+    EXPECT_GT(checked, 20);
 }
 
 }  // namespace unbound
