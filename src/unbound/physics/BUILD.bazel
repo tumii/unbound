@@ -243,6 +243,20 @@ cc_test(
     ],
 )
 
+# capsuleArcOverlap on a sloped arc and capsuleBendOverlap, against the level arc's solve.
+cc_test(
+    name = "pipe_collision_test",
+    srcs = ["pipe_collision_test.cc"],
+    deps = [
+        ":sim",
+        "//src/unbound/core",
+        "//src/unbound/testing:quantity_matchers",
+        "//src/unbound/world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # ski_field.hpp's pure functions.
 cc_test(
     name = "ski_field_test",
