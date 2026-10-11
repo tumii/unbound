@@ -9,6 +9,7 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/world/layer_style.hpp"
+#include "src/unbound/world/region.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 #include "src/unbound/world/structure_style.hpp"
 #include "src/unbound/world/terrain_square.hpp"
@@ -776,6 +777,36 @@ TEST(MapFormatTest, CircleBoundsFrustumAndSphereRoundTripThroughTheBinary) {
         EXPECT_DOUBLE_EQ(a.radius_mm, b.radius_mm) << i;
         EXPECT_DOUBLE_EQ(a.top_radius_mm, b.top_radius_mm) << i;
     }
+}
+
+TEST(MapDataTest, RoundTripPreservesRegionStyleSetAndAbsent) {
+    GameMap map = makeMap();
+    Region styled;
+    styled.radius_mm = 1000.0;
+    StructureStyle style;
+    style.fill_color = LayerRgba{0.1f, 0.2f, 0.3f, 0.4f};
+    style.grid_color = LayerRgba{0.5f, 0.6f, 0.7f, 0.8f};
+    style.outline_color = LayerRgba{1.0f, 0.0f, 0.5f, 1.0f};
+    styled.style = style;
+    map.regions.push_back(styled);
+    Region plain;
+    plain.radius_mm = 2000.0;
+    map.regions.push_back(plain);
+    Region all_default;
+    all_default.radius_mm = 3000.0;
+    all_default.style = StructureStyle{};
+    map.regions.push_back(all_default);
+
+    std::string const path = tempPath("region_style.fpsmap");
+    saveMap(map, path);
+    GameMap const loaded = loadMap(path);
+
+    ASSERT_EQ(loaded.regions.size(), 3u);
+    ASSERT_TRUE(loaded.regions[0].style.has_value());
+    EXPECT_EQ(*loaded.regions[0].style, style);
+    EXPECT_FALSE(loaded.regions[1].style.has_value());
+    ASSERT_TRUE(loaded.regions[2].style.has_value());
+    EXPECT_EQ(*loaded.regions[2].style, StructureStyle{});
 }
 
 }  // namespace

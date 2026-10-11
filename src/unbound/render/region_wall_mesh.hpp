@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "src/unbound/render/structure_mesh.hpp"
 #include "src/unbound/render/terrain_mesh.hpp"
 #include "src/unbound/world/map_data.hpp"
 
@@ -15,8 +16,9 @@
 // because it is literally the same analytic curve the sim's solidIntervals/
 // nearestBoundaries consume, tessellated once and shared with
 // terrain_mesh.cpp's region surface clip. Output is in the same TerrainVertex
-// layout terrain/structure meshes use, so it uploads through the same pass
-// with zero renderer changes.
+// layout terrain meshes use, so it uploads through the terrain pass. A region
+// with a Region::style is built instead by buildStyledRegionWallMesh, in the
+// StructureVertex layout, and drawn by the structure pass in that style.
 //
 // Orientation follows Region::sign: a k_void region (a shaft) has its rock
 // OUTSIDE the footprint, so the visible face points INWARD (toward the loop's
@@ -54,7 +56,31 @@ struct RegionWallMesh {
 /// \brief Builds the combined wall mesh for every region in `map.regions`, tessellated at
 ///   `arc_length_mm` (see regionBoundaryLoop).
 /// \detail A region whose loop is unresolvable (a degenerate span somewhere on its boundary)
-///   contributes no geometry. Returns an empty mesh when there are no regions.
+///   contributes no geometry. Regions with a `style` are drawn by buildStyledRegionWallMesh
+///   instead and contribute nothing here. Returns an empty mesh when there are no unstyled
+///   regions.
 [[nodiscard]] RegionWallMesh buildRegionWallMesh(GameMap const& map, double arc_length_mm = 300.0);
+
+/// \brief The walls of every region with a `style`, in the structure vertex layout, one batch
+///   per styled region (map order) carrying that style.
+/// \detail Geometry is exactly buildRegionWallMesh's for that region (same loop, same
+///   orientation by sign, same per-vertex z, same caps, same triangles in the same order), as
+///   StructureVertex quads/triangles:
+///   - position and flat normal as there;
+///   - `local_position` on a wall = (distance along the loop from its first vertex in mm, 0,
+///     z - the loop's lowest bottom z), so structure.frag draws vertical lines every 1 m along
+///     the wall and horizontal lines every 1 m up it; on a cap = (x - the loop's vertex centroid
+///     x, y - centroid y, z - the loop's lowest bottom z);
+///   - edge distances: a wall quad's bottom and top edges (the rims) are crease edges (slots 0
+///     and 1: 0 on the vertices of that rim, the perpendicular distance to that rim's line on the
+///     others); its two vertical edges are tessellation seams (slots 2 and 3, `k_no_edge_mm`); a
+///     cap triangle's boundary edge is a crease (slot 0), its fan spokes are not (slots 1-3,
+///     `k_no_edge_mm`).
+///   A region whose loop is unresolvable contributes no geometry and no batch; a styled region
+///   whose loop resolves but whose every segment is degenerate keeps its batch with
+///   `index_count` 0. Batches are contiguous and cover every index. No styled region -> an
+///   empty mesh (no vertices, indices or batches). Pure.
+[[nodiscard]] StructureMesh buildStyledRegionWallMesh(GameMap const& map,
+                                                      double arc_length_mm = 300.0);
 
 }  // namespace unbound::render3d

@@ -159,7 +159,11 @@ struct LayerImage {
 /// missing key keeps `spec.structure_style` at `StructureStyle{}`). Each structure object may
 /// carry `fill_color`, `grid_color`, `outline_color` (same rule, `structure.<key>: expected
 /// [r, g, b, a] in [0, 1]` otherwise); a missing key leaves the matching `StructurePlacement`
-/// optional absent (inherit the map default at bake).
+/// optional absent (inherit the map default at bake). Each region object may carry
+/// `fill_color`, `grid_color`, `outline_color` (same rule, `region.<key>: expected [r, g, b, a]
+/// in [0, 1]` otherwise); any of them present sets `Region::style`, its absent members at
+/// `StructureStyle{}`'s defaults (so a missing `outline_color` means no outline); none present
+/// leaves `Region::style` nullopt. Mirror copies of a region carry its style.
 /// \throws std::runtime_error with a descriptive message on any schema
 /// error. An optional top-level "play_bounds" object carries the play-area rectangle and its
 /// style: `x_mm`/`y_mm` (each `[min, max]`, two numbers, min < max --
@@ -517,9 +521,12 @@ QuantizedLayer quantizeLayer(MapLayer const& layer);
 ///   `structure_grid_color`/`structure_outline_color` keys are emitted only for the components of
 ///   `spec.structure_style` that differ from `StructureStyle{}`; each structure's `fill_color`/
 ///   `grid_color`/`outline_color` key is emitted only when its `StructurePlacement` optional is
-///   present. Each `spec.zones[i]` emits its footprint keys, `"kind"`, `"name"`, and `"owner"`
-///   only when non-zero, `"kind"` as `"capture"` or `"course"`, and `"z_span_mm"` `[min, max]`
-///   only when set; each linked spawn zone emits `"zone"` (its `zone_index`) alongside its
+///   present. A region with a `style` emits `grid_color`/`outline_color` only where they differ
+///   from `StructureStyle{}`'s and `fill_color` where it differs or where neither of the other
+///   two is emitted (so an all-default style still re-parses as styled); an unstyled region emits
+///   none of the three. Each `spec.zones[i]` emits its footprint keys, `"kind"`, `"name"`, and
+///   `"owner"` only when non-zero, `"kind"` as `"capture"` or `"course"`, and `"z_span_mm"` `[min,
+///   max]` only when set; each linked spawn zone emits `"zone"` (its `zone_index`) alongside its
 ///   `"team"`, and every spawn zone emits `"z_span_mm"` only when set.
 /// \todo ISSUE 26-07-31-04 Map compiler: layer-0 placement, zone mirror, z rounding, polygon rule
 std::string serializeManifest(ManifestSpec const& spec);
@@ -543,7 +550,8 @@ void writeHeightmapPng(std::string const& path, LayerImage const& image);
 /// `map.play_bounds`/`map.bounds_style` round-trip through the manifest's "play_bounds" (see
 /// serializeManifest). `spec.structure_style = map.structure_style`; a structure's placement
 /// optional (`fill_color`/`grid_color`/`outline_color`) is set only where that component of
-/// `map.structures[i].style` differs from `map.structure_style`'s. Zones, spawn zones and
+/// `map.structures[i].style` differs from `map.structure_style`'s. Each region's `style`
+/// exports with it (serializeManifest's region colour rule). Zones, spawn zones and
 /// objectives also export 1:1 in map order: each zone with its footprint, kind
 /// ("capture"/"course"), owner, name and z_span; each spawn zone with its footprint, team, zone
 /// link and z_span, unmirrored (default placement, no "mirror" key); each objective verbatim.

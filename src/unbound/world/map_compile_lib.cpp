@@ -337,6 +337,19 @@ Region parseRegion(json const& r, std::vector<RegionPoint>* points) {
     out.z_min_mm = optNumber(r, "z_min_mm", 0.0, "region.z_min_mm");
     out.z_max_mm = optNumber(r, "z_max_mm", 0.0, "region.z_max_mm");
     setPlanShape(&out, parsePlanShape(r, "region", points));
+    if (r.contains("fill_color") || r.contains("grid_color") || r.contains("outline_color")) {
+        StructureStyle style;
+        if (r.contains("fill_color")) {
+            style.fill_color = parseLayerRgba(r.at("fill_color"), "region.fill_color");
+        }
+        if (r.contains("grid_color")) {
+            style.grid_color = parseLayerRgba(r.at("grid_color"), "region.grid_color");
+        }
+        if (r.contains("outline_color")) {
+            style.outline_color = parseLayerRgba(r.at("outline_color"), "region.outline_color");
+        }
+        out.style = style;
+    }
     return out;
 }
 
@@ -1906,6 +1919,17 @@ json regionToJson(Region const& r, std::vector<RegionPoint> const& points,
         j["z_max_mm"] = r.z_max_mm;
     }
     if (!placement.mirror) j["mirror"] = false;
+    if (r.style.has_value()) {
+        StructureStyle const default_style;
+        bool const fill_differs = !(r.style->fill_color == default_style.fill_color);
+        bool const grid_differs = !(r.style->grid_color == default_style.grid_color);
+        bool const outline_differs = !(r.style->outline_color == default_style.outline_color);
+        if (fill_differs || !(grid_differs || outline_differs)) {
+            j["fill_color"] = layerRgbaToJson(r.style->fill_color);
+        }
+        if (grid_differs) j["grid_color"] = layerRgbaToJson(r.style->grid_color);
+        if (outline_differs) j["outline_color"] = layerRgbaToJson(r.style->outline_color);
+    }
     return j;
 }
 

@@ -4078,5 +4078,150 @@ TEST(MapCompilePipe, ExportWritesBowlsAsBendsAndKeepsTheSlope) {
     EXPECT_NEAR(back.structures[2].sweep_start_rad, map.structures[2].sweep_start_rad, 1e-9);
 }
 
+// --- region style ------------------------------------------------------------
+
+std::string regionStyleManifest(std::string const& colour_keys) {
+    return R"json({ "cell_size_mm": 1000, "mirror": "e",
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 },
+                  { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "regions": [ { "shape": "circle", "sign": "void", "extent": "layer_gap", "base_layer": 0,
+                     "center_mm": [0, 0], "radius_mm": 1000)json" +
+           colour_keys + " } ] }";
+}
+
+TEST(MapCompileRegionStyle, NoColourKeyLeavesRegionUnstyled) {
+    ManifestSpec const spec = parseManifest(regionStyleManifest(""));
+    ASSERT_EQ(spec.regions.size(), 1u);
+    EXPECT_FALSE(spec.regions[0].style.has_value());
+}
+
+TEST(MapCompileRegionStyle, AllThreeKeysParseIntoStyle) {
+    ManifestSpec const spec = parseManifest(regionStyleManifest(
+        R"(, "fill_color": [0.25, 0.5, 0.75, 1], "grid_color": [0.5, 0.5, 0.5, 0.5],)"
+        R"( "outline_color": [1, 0, 0, 1])"));
+    ASSERT_EQ(spec.regions.size(), 1u);
+    ASSERT_TRUE(spec.regions[0].style.has_value());
+    StructureStyle const& s = *spec.regions[0].style;
+    EXPECT_EQ(s.fill_color, (LayerRgba{0.25f, 0.5f, 0.75f, 1.0f}));
+    EXPECT_EQ(s.grid_color, (LayerRgba{0.5f, 0.5f, 0.5f, 0.5f}));
+    EXPECT_EQ(s.outline_color, (LayerRgba{1.0f, 0.0f, 0.0f, 1.0f}));
+}
+
+TEST(MapCompileRegionStyle, AnySingleKeyStylesRegionAndOthersTakeDefaults) {
+    for (char const* key : {"fill_color", "grid_color", "outline_color"}) {
+        ManifestSpec const spec = parseManifest(
+            regionStyleManifest(std::string(", \"") + key + "\": [0.25, 0.5, 0.75, 1]"));
+        ASSERT_EQ(spec.regions.size(), 1u) << key;
+        ASSERT_TRUE(spec.regions[0].style.has_value()) << key;
+        StructureStyle const& s = *spec.regions[0].style;
+        LayerRgba const set{0.25f, 0.5f, 0.75f, 1.0f};
+        StructureStyle const defaults;
+        EXPECT_EQ(s.fill_color, std::string(key) == "fill_color" ? set : defaults.fill_color)
+            << key;
+        EXPECT_EQ(s.grid_color, std::string(key) == "grid_color" ? set : defaults.grid_color)
+            << key;
+        EXPECT_EQ(s.outline_color,
+                  std::string(key) == "outline_color" ? set : defaults.outline_color)
+            << key;
+    }
+}
+
+TEST(MapCompileRegionStyle, RejectsMalformedColourNamingTheKey) {
+    for (char const* bad :
+         {R"(, "grid_color": [0.1, 0.2, 0.3])", R"(, "grid_color": [0.1, "x", 0.3, 0.4])",
+          R"(, "grid_color": [0.1, 0.2, 0.3, 1.5])"}) {
+        try {
+            (void)parseManifest(regionStyleManifest(bad));
+            ADD_FAILURE() << "expected a rejection for " << bad;
+        } catch (std::runtime_error const& e) {
+            EXPECT_NE(std::string(e.what()).find("region.grid_color"), std::string::npos)
+                << e.what();
+        }
+    }
+}
+
+TEST(MapCompileRegionStyle, MirrorCopiesCarryTheStyle) {
+    ManifestSpec spec = flatSlabSpec();
+    spec.mirror = MirrorMode::k_e;
+    Region styled = makeCircleRegion(2000.0, 500.0, 800.0);
+    StructureStyle style;
+    style.fill_color = LayerRgba{0.25f, 0.5f, 0.75f, 1.0f};
+    style.outline_color = LayerRgba{1.0f, 0.0f, 0.0f, 1.0f};
+    styled.style = style;
+    addRegion(&spec, styled);
+    addRegion(&spec, makeCircleRegion(2000.0, -1000.0, 600.0));
+    GameMap const map = bakeMap(spec, flatSlabImages());
+
+    std::size_t styled_count = 0;
+    std::size_t plain_count = 0;
+    for (Region const& r : map.regions) {
+        if (r.style.has_value()) {
+            ++styled_count;
+            EXPECT_EQ(*r.style, style);
+        } else {
+            ++plain_count;
+        }
+    }
+    EXPECT_EQ(styled_count, 2u);
+    EXPECT_EQ(plain_count, 2u);
+}
+
+TEST(MapCompileRegionStyle, SerializeRoundTripsStyledUnstyledAndAllDefault) {
+    ManifestSpec spec = flatSlabSpec();
+    Region custom = makeCircleRegion(-2000.0, 0.0, 800.0);
+    StructureStyle style;
+    style.grid_color = LayerRgba{0.25f, 0.5f, 0.75f, 1.0f};
+    custom.style = style;
+    addRegion(&spec, custom);
+    addRegion(&spec, makeCircleRegion(0.0, 0.0, 800.0));
+    Region all_default = makeCircleRegion(2000.0, 0.0, 800.0);
+    all_default.style = StructureStyle{};
+    addRegion(&spec, all_default);
+
+    ManifestSpec const p = parseManifest(serializeManifest(spec));
+    ASSERT_EQ(p.regions.size(), 3u);
+    ASSERT_TRUE(p.regions[0].style.has_value());
+    EXPECT_EQ(*p.regions[0].style, style);
+    EXPECT_FALSE(p.regions[1].style.has_value());
+    ASSERT_TRUE(p.regions[2].style.has_value());
+    EXPECT_EQ(*p.regions[2].style, StructureStyle{});
+}
+
+TEST(MapCompileRegionStyle, UnstyledRegionSerializesNoColourKey) {
+    ManifestSpec spec = flatSlabSpec();
+    addRegion(&spec, makeCircleRegion(0.0, 0.0, 800.0));
+    std::string const json = serializeManifest(spec);
+    for (char const* key : {"\"fill_color\"", "\"grid_color\"", "\"outline_color\""}) {
+        EXPECT_EQ(json.find(key), std::string::npos) << key;
+    }
+}
+
+TEST(MapCompileRegionStyle, ExportMapRoundTripsRegionStyle) {
+    ManifestSpec spec = flatSlabSpec();
+    Region styled = makeCircleRegion(-2000.0, 0.0, 800.0);
+    StructureStyle style;
+    style.fill_color = LayerRgba{0.25f, 0.5f, 0.75f, 1.0f};
+    style.outline_color = LayerRgba{1.0f, 0.0f, 0.0f, 1.0f};
+    styled.style = style;
+    addRegion(&spec, styled);
+    addRegion(&spec, makeCircleRegion(2000.0, 0.0, 800.0));
+    Region all_default = makeCircleRegion(0.0, 3000.0, 800.0);
+    all_default.style = StructureStyle{};
+    addRegion(&spec, all_default);
+    GameMap const src = bakeMap(spec, flatSlabImages());
+
+    std::string const dir = tempDir() + "/exp_region_style";
+    exportMap(src, dir, "rs");
+    GameMap const re = compileMap(dir + "/rs.json");
+
+    ASSERT_EQ(re.regions.size(), src.regions.size());
+    for (std::size_t i = 0; i < src.regions.size(); ++i) {
+        ASSERT_EQ(re.regions[i].style.has_value(), src.regions[i].style.has_value()) << i;
+        if (src.regions[i].style.has_value()) {
+            EXPECT_EQ(*re.regions[i].style, *src.regions[i].style) << i;
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound
