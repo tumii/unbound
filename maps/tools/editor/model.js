@@ -105,7 +105,8 @@
   }
 
   /** \brief A region record (manifest keys, every field present with defaults filled in) from a
-   *   parsed manifest region object. Pure. */
+   *   parsed manifest region object; `fill_color`/`grid_color`/`outline_color` are copies of the
+   *   manifest's arrays, `null` when absent (any of them set = a styled region). Pure. */
   function regionRecordFromManifest(r) {
     var out = planShapeFromManifest(r);
     out.sign = r.sign;
@@ -114,11 +115,16 @@
     out.z_min_mm = r.z_min_mm || 0;
     out.z_max_mm = r.z_max_mm || 0;
     out.mirror = r.mirror === undefined ? true : !!r.mirror;
+    out.fill_color = r.fill_color ? r.fill_color.slice() : null;
+    out.grid_color = r.grid_color ? r.grid_color.slice() : null;
+    out.outline_color = r.outline_color ? r.outline_color.slice() : null;
     return out;
   }
 
-  /** \brief The inverse of regionRecordFromManifest: manifest keys with defaults omitted, exactly
-   *   as serializeManifest's regionToJson. Pure. */
+  /** \brief The inverse of regionRecordFromManifest: manifest keys with defaults omitted, as
+   *   serializeManifest's regionToJson, except that each non-null colour key is written even
+   *   where it equals the default (regionToJson omits default components); either re-parses to
+   *   the same style. Pure. */
   function regionRecordToManifest(r) {
     var out = planShapeToManifest(r);
     out.sign = r.sign;
@@ -129,6 +135,9 @@
       out.z_max_mm = r.z_max_mm;
     }
     if (r.mirror === false) out.mirror = false;
+    if (r.fill_color) out.fill_color = r.fill_color.slice();
+    if (r.grid_color) out.grid_color = r.grid_color.slice();
+    if (r.outline_color) out.outline_color = r.outline_color.slice();
     return out;
   }
 

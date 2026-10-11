@@ -13,13 +13,12 @@
 // Structure draw pass for the 3D render path.
 //
 // Owns the structure graphics pipeline plus one vertex + one index GPU buffer
-// holding the whole buildStructureMesh(map) (structures are few -- no chunking),
-// uploaded once at construction. render() records one indexed draw per run of
-// equal style (mergeStructureBatches) into a caller-provided render pass. Uses
-// its own vertex shader (structure.vert, a copy of terrain.vert plus a
-// per-vertex structure-local grid coordinate and crease-edge distance
-// passthrough) and structure.frag (terrain palette/light/fog, a
-// structure-local grid and a crease-edge outline, both tunable per structure).
+// holding the whole buildStructureMesh(map) followed by buildStyledRegionWallMesh(map)
+// (structures and styled regions are few -- no chunking), uploaded once at construction. render()
+// records one indexed draw per run of equal style (mergeStructureBatches) into a caller-provided
+// render pass. Uses its own vertex shader (structure.vert, a copy of terrain.vert plus a per-vertex
+// structure-local grid coordinate and crease-edge distance passthrough) and structure.frag (terrain
+// palette/light/fog, a structure-local grid and a crease-edge outline, both tunable per structure).
 //
 // Render-layer code is untyped -- no mp-units cross into render3d.
 
@@ -63,9 +62,10 @@ static_assert(sizeof(StructureFragUniforms) == 80);
 /// \todo ISSUE 26-09-13-02 Fix structure outline, thin-structure and grid style issues
 class StructureRenderer {
    public:
-    /// \brief Builds the structure mesh from `map`, uploads it, and creates the pipeline matching
-    ///   `color_format`/`depth_format`. A map with no structures yields an empty renderer whose
-    ///   render() is a no-op.
+    /// \brief Builds the structure mesh and the styled region wall mesh from `map` (the walls'
+    ///   batches after the structures'), uploads them, and creates the pipeline matching
+    ///   `color_format`/`depth_format`. A map with no structures and no styled region yields an
+    ///   empty renderer whose render() is a no-op.
     /// \pre `device` must outlive this renderer.
     /// \throws std::runtime_error on any GPU-object failure.
     StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color_format,

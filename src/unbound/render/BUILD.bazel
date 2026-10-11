@@ -842,6 +842,7 @@ cc_library(
     hdrs = ["region_wall_mesh.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":structure_mesh",
         ":terrain_mesh",
         "//src/unbound/world",
     ],
@@ -852,6 +853,7 @@ cc_test(
     srcs = ["region_wall_mesh_test.cc"],
     deps = [
         ":region_wall_mesh",
+        ":structure_mesh",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world",
         "@googletest//:gtest",
@@ -1602,6 +1604,7 @@ cc_library(
     hdrs = ["structure_renderer.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":region_wall_mesh",
         ":structure_frag",
         ":structure_mesh",
         ":structure_vert",

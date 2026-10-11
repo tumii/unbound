@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "src/unbound/render/region_wall_mesh.hpp"
 #include "src/unbound/render/structure_frag.spv.h"
 #include "src/unbound/render/structure_vert.spv.h"
 
@@ -99,7 +100,16 @@ StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
     m_min_height_mm = range.min_mm;
     m_max_height_mm = range.max_mm;
 
-    StructureMesh const mesh = buildStructureMesh(map);
+    StructureMesh mesh = buildStructureMesh(map);
+    StructureMesh const walls = buildStyledRegionWallMesh(map);
+    std::uint32_t const vertex_offset = static_cast<std::uint32_t>(mesh.vertices.size());
+    std::uint32_t const index_offset = static_cast<std::uint32_t>(mesh.indices.size());
+    mesh.vertices.insert(mesh.vertices.end(), walls.vertices.begin(), walls.vertices.end());
+    for (std::uint32_t i : walls.indices) mesh.indices.push_back(vertex_offset + i);
+    for (StructureBatch b : walls.batches) {
+        b.first_index += index_offset;
+        mesh.batches.push_back(b);
+    }
     m_draws = mergeStructureBatches(mesh.batches);
 
     std::uint32_t const vertex_bytes =
