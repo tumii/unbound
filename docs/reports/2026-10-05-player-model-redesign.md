@@ -2,6 +2,8 @@
 
 Next: D46, O28
 
+Developer rule (2026-10-11 morning): the short-arm heavy search then running is the last run over ~10 minutes started without the developer's approval. Any longer search or sweep is proposed (what, why, expected duration) and waits.
+
 Source: `docs/backlog/remodelling-prompt.md` (five steps). The developer refines each step with the planner, one step at a time, and the planner is reset between steps. The orchestrator holds the big picture, hands each step to the planner, and runs the resulting plans one subagent at a time.
 Steps handed to the planner:
 - Step 1 → PLAN-mannequin-skeleton, PLAN-joint-limits
