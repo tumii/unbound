@@ -8,7 +8,9 @@ hills, a 400 m central mountain ridge along x and four 300 m corner hills). Laye
 one slab. Heights are total everywhere: openings into the lower floor are `void` regions through
 the slab (`layer_gap`, base_layer 1) -- an S-shaped canyon splitting the mountain W-E and four
 round entrances -- and the round stadium ends of the lower floor are four `solid` corner lobes
-between layers 0 and 1 (`layer_gap`, base_layer 0). The heightmaps themselves are never holed.
+between layers 0 and 1 (`layer_gap`, base_layer 0), joined along the long sides (|y| <= 100 m) by
+two 4 m solid side walls in the same style, so the lower floor sees sky only through the canyon
+and the entrances. The heightmaps themselves are never holed.
 
 Upper floor: two flag towers (tapered, a tunnel cut through each at flag height 200 m), four
 sloped flag pipes falling from the corner hills to 50 m before each flag, four sloped midline
@@ -50,6 +52,7 @@ HILL_SKIRT_M = 90.0
 
 STADIUM_RADIUS_M = 400.0
 STADIUM_STRAIGHT_M = 100.0
+SIDE_WALL_M = 4.0
 
 TOWER_Y_M = 450.0
 TOWER_HALF_M = 15.0
@@ -334,6 +337,16 @@ def stadium_lobes():
             }
             region.update(LOBE_STYLE)
             out.append(region)
+    for sx in (-1, 1):
+        inner = sx * (HALF_X - SIDE_WALL_M)
+        pts = [(inner, -STADIUM_STRAIGHT_M), (sx * HALF_X, -STADIUM_STRAIGHT_M),
+               (sx * HALF_X, STADIUM_STRAIGHT_M), (inner, STADIUM_STRAIGHT_M)]
+        region = {
+            "shape": "polygon", "sign": "solid", "extent": "layer_gap", "base_layer": 0,
+            "points_mm": [[mm(x), mm(y)] for x, y in ccw(pts)],
+        }
+        region.update(LOBE_STYLE)
+        out.append(region)
     return out
 
 
