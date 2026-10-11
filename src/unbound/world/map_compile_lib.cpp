@@ -943,11 +943,10 @@ std::vector<StructurePrimitive> bowlEndsFor(StructurePrimitive const& arc, bool 
 namespace {
 
 /// \brief One pipe end the join pass can match: the end cross-section's centre, the direction the
-/// pipe
-///   leaves through it, the section's local +x and its angle range in that frame, the shape keys
-///   that must agree, and the grid bookkeeping (the along-grid value there minus the structure's
-///   grid_offset_y_mm, and whether it grows leaving through this end; `grid_continues` false where
-///   the grid cannot be carried on).
+///   pipe leaves through it, the section's local +x and its angle range in that frame, the shape
+///   keys that must agree, and the grid bookkeeping (the along-grid value there minus the
+///   structure's grid_offset_y_mm, and whether it grows leaving through this end;
+///   `grid_continues` false where the grid cannot be carried on).
 struct PipeEnd {
     std::size_t structure = 0;
     bool marks_start = false;
