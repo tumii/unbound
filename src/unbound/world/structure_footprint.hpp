@@ -23,16 +23,20 @@ struct StructureFootprint {
 
 /// \brief Footprint of `s`. Pure.
 /// \detail Box/wedge: half extents `half_x_mm` x `half_y_mm` about the centre, rotated by
-///   `yaw_rad`, `top_z_mm = center_z_mm + half_z_mm`. Arc: `R_out = radius_mm + (arc_concave ?
-///   thickness_mm : 0)`, half extents `R_out` (local x) x `length_mm / 2` (local y), `top_z_mm =
-///   center_z_mm + R_out * max(-cos(theta))` over theta in {sweep_start_rad, sweep_start_rad +
-///   sweep_rad, pi if pi lies within [sweep_start_rad, sweep_start_rad + sweep_rad]} -- a full ring
-///   (sweep_rad >= 2 pi) therefore reaches `center_z + R_out`. A zero-extent primitive yields four
-///   coincident corners (not an error). Corners are counter-clockwise when viewed north-up.
-///   Frustum: the axis-aligned square of half extent max(radius_mm, top_radius_mm) about the
-///   centre, `top_z_mm = center_z_mm + half_z_mm`. Sphere: the axis-aligned square of half extent
-///   radius_mm, `top_z_mm = center_z_mm + radius_mm`. Yaw ignored for both (a conservative quad,
-///   not the true disc); corners in the same order as the other kinds.
+///   `yaw_rad`, `top_z_mm = center_z_mm + half_z_mm`. A box's quad is the per-side max of its
+///   bottom and top extents: a side with a negative top inset (an overhang) reaches out by
+///   -inset, a side with a positive inset stays at the bottom extent; local min_x = -half_x +
+///   min(0, top_inset_neg_x), max_x = half_x - min(0, top_inset_pos_x), likewise y. Arc: `R_out =
+///   radius_mm + (arc_concave ? thickness_mm : 0)`, half extents `R_out` (local x) x `length_mm /
+///   2` (local y), `top_z_mm = center_z_mm + R_out * max(-cos(theta))` over theta in
+///   {sweep_start_rad, sweep_start_rad + sweep_rad, pi if pi lies within [sweep_start_rad,
+///   sweep_start_rad + sweep_rad]} -- a full ring (sweep_rad >= 2 pi) therefore reaches `center_z +
+///   R_out`. A zero-extent primitive yields four coincident corners (not an error). Corners are
+///   counter-clockwise when viewed north-up. Frustum: the axis-aligned square of half extent
+///   max(radius_mm, top_radius_mm) about the centre, `top_z_mm = center_z_mm + half_z_mm`. Sphere:
+///   the axis-aligned square of half extent radius_mm, `top_z_mm = center_z_mm + radius_mm`. Yaw
+///   ignored for both (a conservative quad, not the true disc); corners in the same order as the
+///   other kinds.
 [[nodiscard]] StructureFootprint structureFootprint(StructurePrimitive const& s);
 
 }  // namespace unbound

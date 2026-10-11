@@ -8,6 +8,7 @@
 #include <span>
 #include <vector>
 
+#include "src/unbound/world/box_section.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 
 namespace unbound::render3d {
@@ -276,26 +277,35 @@ bool addFacetedTri(StructureMesh& mesh, LocalToWorld const& x, Vec3d const& l0, 
     return swapped;
 }
 
-void addBox(StructureMesh& mesh, LocalToWorld const& x, double hx, double hy, double hz,
+void addBox(StructureMesh& mesh, LocalToWorld const& x, StructurePrimitive const& box,
             std::size_t structure_index, std::vector<StructurePlanarFace>* faces,
             std::vector<FaceEdgeSlots>* slots) {
-    // Eight corners in the primitive's local frame.
-    Vec3d const c000{-hx, -hy, -hz}, c100{hx, -hy, -hz}, c110{hx, hy, -hz}, c010{-hx, hy, -hz};
-    Vec3d const c001{-hx, -hy, hz}, c101{hx, -hy, hz}, c111{hx, hy, hz}, c011{-hx, hy, hz};
-    // addQuad auto-orients winding, so each face just needs its four coplanar
-    // corners and its outward normal. Every box edge is a crease.
-    addFacetedQuad(mesh, x, c100, c110, c111, c101, {1, 0, 0}, structure_index, faces,
-                   slots);  // +x
-    addFacetedQuad(mesh, x, c000, c010, c011, c001, {-1, 0, 0}, structure_index, faces,
-                   slots);  // -x
-    addFacetedQuad(mesh, x, c010, c110, c111, c011, {0, 1, 0}, structure_index, faces,
-                   slots);  // +y
-    addFacetedQuad(mesh, x, c000, c100, c101, c001, {0, -1, 0}, structure_index, faces,
-                   slots);  // -y
-    addFacetedQuad(mesh, x, c001, c101, c111, c011, {0, 0, 1}, structure_index, faces,
-                   slots);  // +z top
-    addFacetedQuad(mesh, x, c000, c100, c110, c010, {0, 0, -1}, structure_index, faces,
-                   slots);  // -z bottom
+    double const hz = box.half_z_mm;
+    BoxSectionMm const lo = boxSectionAt(box, -hz);
+    BoxSectionMm const hi = boxSectionAt(box, hz);
+    Vec3d const c000{lo.min_x_mm, lo.min_y_mm, -hz}, c100{lo.max_x_mm, lo.min_y_mm, -hz};
+    Vec3d const c110{lo.max_x_mm, lo.max_y_mm, -hz}, c010{lo.min_x_mm, lo.max_y_mm, -hz};
+    Vec3d const c001{hi.min_x_mm, hi.min_y_mm, hz}, c101{hi.max_x_mm, hi.min_y_mm, hz};
+    Vec3d const c111{hi.max_x_mm, hi.max_y_mm, hz}, c011{hi.min_x_mm, hi.max_y_mm, hz};
+    double const rise = 2.0 * hz;
+    Vec3d const n_pos_x = box.top_inset_pos_x_mm == 0.0
+                              ? Vec3d{1, 0, 0}
+                              : normalize({1.0, 0.0, box.top_inset_pos_x_mm / rise});
+    Vec3d const n_neg_x = box.top_inset_neg_x_mm == 0.0
+                              ? Vec3d{-1, 0, 0}
+                              : normalize({-1.0, 0.0, box.top_inset_neg_x_mm / rise});
+    Vec3d const n_pos_y = box.top_inset_pos_y_mm == 0.0
+                              ? Vec3d{0, 1, 0}
+                              : normalize({0.0, 1.0, box.top_inset_pos_y_mm / rise});
+    Vec3d const n_neg_y = box.top_inset_neg_y_mm == 0.0
+                              ? Vec3d{0, -1, 0}
+                              : normalize({0.0, -1.0, box.top_inset_neg_y_mm / rise});
+    addFacetedQuad(mesh, x, c100, c110, c111, c101, n_pos_x, structure_index, faces, slots);
+    addFacetedQuad(mesh, x, c000, c010, c011, c001, n_neg_x, structure_index, faces, slots);
+    addFacetedQuad(mesh, x, c010, c110, c111, c011, n_pos_y, structure_index, faces, slots);
+    addFacetedQuad(mesh, x, c000, c100, c101, c001, n_neg_y, structure_index, faces, slots);
+    addFacetedQuad(mesh, x, c001, c101, c111, c011, {0, 0, 1}, structure_index, faces, slots);
+    addFacetedQuad(mesh, x, c000, c100, c110, c010, {0, 0, -1}, structure_index, faces, slots);
 }
 
 // Wedge: box footprint whose top face slopes from z=-hz at local -x up to
@@ -663,8 +673,7 @@ StructureMesh buildStructureMesh(GameMap const& map, int arc_segments) {
                              {s.center_x_mm, s.center_y_mm, s.center_z_mm}};
         switch (s.kind) {
             case StructureKind::k_box:
-                addBox(mesh, x, s.half_x_mm, s.half_y_mm, s.half_z_mm, s_idx, &planar_faces,
-                       &planar_face_slots);
+                addBox(mesh, x, s, s_idx, &planar_faces, &planar_face_slots);
                 break;
             case StructureKind::k_wedge:
                 addWedge(mesh, x, s.half_x_mm, s.half_y_mm, s.half_z_mm, s_idx, &planar_faces,
