@@ -80,12 +80,19 @@ char const* kindName(ArmViolationKind kind) {
     return "?";
 }
 
-/// \brief Prints `violations` of the predicate `what` as `what side weapon pitch kind obstacle
-///   asserted|measured`, one per line; `banded` entries are asserted by `armViolationAsserted`,
-///   the others whole.
-void printViolations(char const* what, std::vector<ArmViolation> const& violations, bool banded) {
+/// \brief How `printViolations` marks an entry asserted: whole, by the fire band, by the ready
+///   exemptions or by the idle exemptions.
+enum class Rule : unsigned char { k_whole, k_band, k_ready, k_idle };
+
+/// \brief Prints `violations` of the predicate `what` of suit `type` as `what side weapon pitch
+///   kind obstacle asserted|measured`, one per line, the mark by `rule`.
+void printViolations(suit::SuitType type, char const* what,
+                     std::vector<ArmViolation> const& violations, Rule rule) {
     for (ArmViolation const& v : violations) {
-        bool const asserted = !banded || armViolationAsserted(v);
+        bool const asserted = rule == Rule::k_whole   ? true
+                              : rule == Rule::k_band  ? armViolationAsserted(v)
+                              : rule == Rule::k_ready ? armReadyViolationAsserted(type, v)
+                                                      : idleTiltViolationAsserted(type, v);
         std::printf("%s %d %s %d %s %zu %s\n", what, v.side,
                     std::string(weapon::name(v.weapon)).c_str(), v.pitch_deg, kindName(v.kind),
                     v.obstacle, asserted ? "asserted" : "measured");
@@ -143,18 +150,20 @@ void printResult(suit::SuitType type, tools::ArmSearchResult const& result, bool
         "deg}},\n",
         degOf(layout.ready.large_via_hint.polar), degOf(layout.ready.large_via_hint.azimuth));
     std::printf(
-        "found %d firing %zu/%zu hang %zu idle %zu ready %zu/%zu hand %zu root %zu score_f %lld "
+        "found %d firing %zu/%zu hang %zu idle %zu/%zu ready %zu/%zu hand %zu root %zu score_f "
+        "%lld "
         "score_h %lld score_r %lld\n",
         result.found ? 1 : 0, result.firing_asserted, result.firing_total, result.hang_violations,
-        result.idle_violations, result.ready_asserted, result.ready_total, result.hand_violations,
-        armRootViolations(layout, type).size(), static_cast<long long>(result.score_f),
-        static_cast<long long>(result.score_h), static_cast<long long>(result.score_r));
+        result.idle_violations, result.idle_total, result.ready_asserted, result.ready_total,
+        result.hand_violations, armRootViolations(layout, type).size(),
+        static_cast<long long>(result.score_f), static_cast<long long>(result.score_h),
+        static_cast<long long>(result.score_r));
     if (!verbose) return;
-    printViolations("root", armRootViolations(layout, type), false);
-    printViolations("firing", armFiringViolations(layout, type), true);
-    printViolations("hang", armHangViolations(layout, type), false);
-    printViolations("idle", idleTiltViolations(layout, type), false);
-    printViolations("ready", armReadyViolations(layout, type), true);
+    printViolations(type, "root", armRootViolations(layout, type), Rule::k_whole);
+    printViolations(type, "firing", armFiringViolations(layout, type), Rule::k_band);
+    printViolations(type, "hang", armHangViolations(layout, type), Rule::k_whole);
+    printViolations(type, "idle", idleTiltViolations(layout, type), Rule::k_idle);
+    printViolations(type, "ready", armReadyViolations(layout, type), Rule::k_ready);
     for (HandMountViolation const& v :
          handMountViolations(type, suitGeometry(type).body_proportions,
                              result.firing[toUnderlying(FiringMount::k_hand)],

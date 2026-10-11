@@ -503,7 +503,9 @@ TEST(ArmReadyViolationCountTest, IsTheListsAssertedCountCappedAtOneAboveTheLimit
             withVia(row, bodyLandmarks(suitGeometry(suit).body_proportions).head_center);
         std::vector<ArmViolation> const v = armReadyViolations(layout, suit);
         auto const n =
-            static_cast<std::size_t>(std::count_if(v.begin(), v.end(), armViolationAsserted));
+            static_cast<std::size_t>(std::count_if(v.begin(), v.end(), [suit](auto const& x) {
+                return armReadyViolationAsserted(suit, x);
+            }));
         ASSERT_GT(n, 3u) << suit::name(suit);
         for (std::size_t const limit : {std::size_t{0}, std::size_t{3}, n - 1, n, n + 10}) {
             EXPECT_EQ(armReadyViolationCount(layout, suit, limit), std::min(n, limit + 1))

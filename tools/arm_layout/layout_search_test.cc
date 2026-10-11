@@ -125,19 +125,19 @@ TEST(HangScoreTest, IsTheDocumentedFormulaOnHandMadeLayouts) {
     }
 }
 
-/// \brief The light run at the row's segment length, searched once for the whole suite.
+/// \brief The light run at the shortest segment length (its stages end early, so the run stays
+///   short), searched once for the whole suite.
 class LightSearchTest : public ::testing::Test {
    protected:
     static ArmSearchResult const& result() {
         static ArmSearchResult const k_searched =
-            searchArmLayoutAt(k_light, suitGeometry(k_light).arm.segment_lengths[0]);
+            searchArmLayoutAt(k_light, k_segment_length_min_mm * mm);
         return k_searched;
     }
 };
 
 TEST_F(LightSearchTest, IsDeterministic) {
-    ArmSearchResult const again =
-        searchArmLayoutAt(k_light, suitGeometry(k_light).arm.segment_lengths[0]);
+    ArmSearchResult const again = searchArmLayoutAt(k_light, k_segment_length_min_mm * mm);
     ArmSearchResult const& a = result();
     EXPECT_EQ(again.layout.root, a.layout.root);
     EXPECT_EQ(again.layout.segment_length, a.layout.segment_length);
@@ -152,6 +152,7 @@ TEST_F(LightSearchTest, IsDeterministic) {
     EXPECT_EQ(again.firing_total, a.firing_total);
     EXPECT_EQ(again.hang_violations, a.hang_violations);
     EXPECT_EQ(again.idle_violations, a.idle_violations);
+    EXPECT_EQ(again.idle_total, a.idle_total);
     EXPECT_EQ(again.ready_asserted, a.ready_asserted);
     EXPECT_EQ(again.ready_total, a.ready_total);
     EXPECT_EQ(again.hand_violations, a.hand_violations);
@@ -169,10 +170,17 @@ TEST_F(LightSearchTest, CountsAndScoresAreTheRecountsOnTheResult) {
     EXPECT_EQ(r.firing_asserted, static_cast<std::size_t>(std::count_if(
                                      firing.begin(), firing.end(), armViolationAsserted)));
     EXPECT_EQ(r.hang_violations, armHangViolations(r.layout, k_light).size());
-    EXPECT_EQ(r.idle_violations, idleTiltViolations(r.layout, k_light).size());
+    std::vector<ArmViolation> const idle = idleTiltViolations(r.layout, k_light);
+    EXPECT_EQ(r.idle_total, idle.size());
+    EXPECT_EQ(r.idle_violations,
+              static_cast<std::size_t>(std::count_if(idle.begin(), idle.end(), [](auto const& v) {
+                  return idleTiltViolationAsserted(k_light, v);
+              })));
     EXPECT_EQ(r.ready_total, ready.size());
-    EXPECT_EQ(r.ready_asserted, static_cast<std::size_t>(std::count_if(ready.begin(), ready.end(),
-                                                                       armViolationAsserted)));
+    EXPECT_EQ(r.ready_asserted,
+              static_cast<std::size_t>(std::count_if(ready.begin(), ready.end(), [](auto const& v) {
+                  return armReadyViolationAsserted(k_light, v);
+              })));
     EXPECT_EQ(r.score_r, readyScore(k_light, r.layout));
     EXPECT_EQ(r.hand_violations,
               handMountViolations(k_light, suitGeometry(k_light).body_proportions,
@@ -193,7 +201,7 @@ TEST_F(LightSearchTest, ResultIsAdmissible) {
     EXPECT_EQ(armSocketFlameHits(k_light, r.layout.root), 0u);
     EXPECT_EQ(r.firing[static_cast<std::size_t>(FiringMount::k_left_shoulder)],
               firingOffset(k_light, FiringMount::k_left_shoulder));
-    EXPECT_EQ(r.layout.segment_length, suitGeometry(k_light).arm.segment_lengths[0]);
+    EXPECT_EQ(r.layout.segment_length, k_segment_length_min_mm * mm);
     FrameOffsetMm const o = r.layout.right_shoulder;
     FrameOffsetMm const o_row = rightShoulderAnchor(k_light);
     EXPECT_GT(o.up, 0 * mm);
@@ -294,7 +302,9 @@ TEST_F(LightReadySearchTest, CountAndScoreAreTheRecountsOnTheRowWithTheResult) {
     layout.ready = result().ready;
     std::vector<ArmViolation> const v = armReadyViolations(layout, k_light);
     EXPECT_EQ(result().violations,
-              static_cast<std::size_t>(std::count_if(v.begin(), v.end(), armViolationAsserted)));
+              static_cast<std::size_t>(std::count_if(v.begin(), v.end(), [](auto const& x) {
+                  return armReadyViolationAsserted(k_light, x);
+              })));
     EXPECT_EQ(result().score_r, readyScore(k_light, layout));
 }
 

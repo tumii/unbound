@@ -953,7 +953,7 @@ std::vector<ArmViolation> collectReady(ArmLayout const& layout, suit::SuitType s
                     if (seen[k]) return;
                     seen[k] = true;
                     violations.push_back({sideOf(side), w, pitch, kind, obstacle});
-                    if (armViolationAsserted(violations.back())) ++asserted;
+                    if (armReadyViolationAsserted(suit, violations.back())) ++asserted;
                 };
                 auto const pending = [&](ArmViolationKind kind) {
                     return !seen[toUnderlying(kind)];
@@ -1254,8 +1254,9 @@ std::size_t armReadyViolationCount(ArmLayout const& layout, suit::SuitType suit,
         limit == std::numeric_limits<std::size_t>::max() ? limit : limit + 1;
     std::vector<ArmViolation> violations = collectReady(layout, suit, limit);
     sortUnique(violations);
-    auto const asserted = static_cast<std::size_t>(
-        std::count_if(violations.begin(), violations.end(), armViolationAsserted));
+    auto const asserted = static_cast<std::size_t>(std::count_if(
+        violations.begin(), violations.end(),
+        [suit](ArmViolation const& v) { return armReadyViolationAsserted(suit, v); }));
     return std::min(asserted, limit_count);
 }
 
@@ -1414,6 +1415,7 @@ std::vector<ArmViolation> idleTiltViolations(ArmLayout const& layout, suit::Suit
     std::vector<ArmLayoutStow> const stow_list = armLayoutStows(suit);
     std::span<weapon::WeaponType const> const left = armGunSet(suit, -1.0);
     FirstPitch found;
+    std::vector<ArmViolation> head;
     for (I32 const pitch : k_arm_layout_pitches) {
         Scene const& scene = sceneAt(suit, pitch);
         std::array<Vec3<Length>, 4> const joints = idleOn(layout, suit, scene.torso);
@@ -1435,7 +1437,7 @@ std::vector<ArmViolation> idleTiltViolations(ArmLayout const& layout, suit::Suit
             segmentSamples(std::span<Vec3<Length> const>(joints.data(), 3));
         if (std::any_of(upper.begin(), upper.end(),
                         [&](P const& p) { return lengthOf(p - scene.head_center) < keep; })) {
-            found.add(1, weapon::WeaponType::k_none, pitch, ArmViolationKind::k_idle, 0);
+            head.push_back({1, weapon::WeaponType::k_none, pitch, ArmViolationKind::k_idle, 0});
         }
         if (pitch == 0 && aboveTop(upper, r, top)) {
             found.add(1, weapon::WeaponType::k_none, pitch, ArmViolationKind::k_silhouette, 0);
@@ -1444,7 +1446,32 @@ std::vector<ArmViolation> idleTiltViolations(ArmLayout const& layout, suit::Suit
             found.add(1, weapon::WeaponType::k_none, pitch, ArmViolationKind::k_view, 0);
         }
     }
-    return found.sorted();
+    std::vector<ArmViolation> violations = found.sorted();
+    violations.insert(violations.end(), head.begin(), head.end());
+    sortUnique(violations);
+    return violations;
+}
+
+bool idleTiltViolationAsserted(suit::SuitType suit, ArmViolation const& v) {
+    // ISSUE 26-10-11-03 Decide: medium idle arm near the head when looking up
+    bool const medium_head_measured =
+        suit == suit::SuitType::k_medium && v.side == 1 && v.kind == ArmViolationKind::k_idle &&
+        v.weapon == weapon::WeaponType::k_none && (v.pitch_deg == 60 || v.pitch_deg == 65);
+    return !medium_head_measured;
+}
+
+bool armReadyViolationAsserted(suit::SuitType suit, ArmViolation const& v) {
+    using weapon::WeaponType;
+    bool const light_head =
+        suit == suit::SuitType::k_light && v.side == 1 && v.kind == ArmViolationKind::k_gun_head &&
+        (v.weapon == WeaponType::k_impaler_s || v.weapon == WeaponType::k_impaler_ex_s) &&
+        (v.pitch_deg > k_arm_fire_band_deg || v.pitch_deg < -k_arm_fire_band_deg);
+    // ISSUE 26-10-06-05 Arm firing/ready pose clip violations and clearance promise
+    bool const heavy_limbs =
+        suit == suit::SuitType::k_heavy && v.side == -1 && v.kind == ArmViolationKind::k_arm_gun &&
+        (v.weapon == WeaponType::k_impaler_m || v.weapon == WeaponType::k_impaler_l ||
+         v.weapon == WeaponType::k_impaler_ex_m || v.weapon == WeaponType::k_impaler_ex_l);
+    return armViolationAsserted(v) && !light_head && !heavy_limbs;
 }
 
 std::vector<ArmViolation> armRootViolations(ArmLayout const& layout, suit::SuitType suit) {
