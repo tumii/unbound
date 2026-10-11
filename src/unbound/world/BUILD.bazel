@@ -439,6 +439,21 @@ cc_test(
     ],
 )
 
+# Box cuts: expandBoxCuts tiling, order and errors; manifest, bake, mirror and export of "cuts";
+# the render-only grid offset through flipLocalY and the .fpsmap round trip.
+cc_test(
+    name = "box_cuts_test",
+    srcs = ["box_cuts_test.cc"],
+    deps = [
+        ":map_compile_lib",
+        ":structure_contains",
+        ":structure_reflect",
+        ":world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "map_compile_test",
     srcs = ["map_compile_test.cc"],
