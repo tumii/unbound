@@ -1,6 +1,6 @@
 # Run log 2026-10-11: killcam, misc playtest findings, skatepark chain
 
-Next: D9, O2
+Next: D10, O2
 
 Plans in this run (all developer-approved 2026-10-11): PLAN-killcam-slowmo, PLAN-misc-playtest-findings, and the skatepark chain in order PLAN-tapered-box (T1), PLAN-structure-cuts (T2), PLAN-pipe-slope-bend (T3, High pair), PLAN-region-style (T4), PLAN-skatepark-map (T5).
 Out of scope by the developer's word: PLAN-armor-refit and its `.handover/armor-handover.md` (waits for the developer and the planner).
@@ -15,6 +15,7 @@ Out of scope by the developer's word: PLAN-armor-refit and its `.handover/armor-
 - D6 (PLAN-structure-cuts, art critic): DC T2 sets no structure outline colour, so the outline half of the plan (seam suppression, rim and inside-edge creases) cannot be photographed. It is pinned by `box_cuts_mesh_test` and the direct `creaseContinues` tests, and the visual check is a playtest step with outlines on; no throwaway map build was made for pictures.
 - D7 (PLAN-pipe-slope-bend, art critic should-fix): corners and bowls read faceted at the 15° revolution step (flat shading bands about 9.5 m wide on a R 30 m outer wall, kinked rims). The plan sets `k_bend_step_rad` = π/12 explicitly, so it is not changed in this branch; filed as an issue for the developer to decide a finer or arc-length-based step.
 - D8 (PLAN-pipe-slope-bend, re-review N1): the bowl-join fix halves every bowl's section segments, which cracks a hand-placed bowl joined at one end to a one-sided pipe. No map has one and the round budget was spent; filed as issue 26-10-11-11 (a) and named in the T5 coder brief instead of a third round. The plan's "`k_arc_segments` steps around the cross-section" for bowls is read as "the arc's angular step" (half the count over half the section).
+- D9 (PLAN-region-style): no art critic for T4 itself. No shipped map has a styled region until T5's skatepark, and unstyled walls are pinned unchanged by the mesh tests; T5's critic run judges the styled walls on their first real map.
 
 ## Open points (O)
 
@@ -72,3 +73,13 @@ MERGED 8876f42, 366 targets + smoke green.
 - MAP: touched, world: `pipe_bend.hpp`, `structure_primitive.hpp` lists bend.
 - plan: deleted. Worktree and branch: removed. Journals: `.handover/pipe-slope-bend.md` (worktree-only, folded here) removed with the worktree.
 
+
+### PLAN-region-style (T4)
+A region can carry its own structure style (manifest `fill_color`/`grid_color`/`outline_color`, fpsmap, export, mirror, editor); styled region walls are drawn by the structure pass with grid and rim outlines, unstyled ones exactly as before. One fix round, comments only (a false editor doc claim, a missing brief, inline comments). No art critic (D9). Accepted deviations for the planner: an all-default style still exports `fill_color`, caps grid in plan from the loop centroid, a degenerate styled region keeps an empty batch, the editor gained a "styled" checkbox; "bake identically" means same content, one extra byte per region.
+MERGED 93b42ee, 366 targets + smoke green.
+- STATUS: touched "Rendering" (Structures style overrides per region; Terrain: styled walls in the structure pass).
+- issues: touched, low-26-09-12-02 (d) editor/C++ default grid colour mismatch (link at `DEFAULT_STRUCTURE_GRID_COLOR` in `model.js`); none closed.
+- PLAYTEST: unchanged, the plan's region steps run on T5's skatepark and are filed with T5.
+- KEYS: unchanged, no bindings.
+- MAP: unchanged, no header added or moved (new dependency edges are inside render).
+- plan: deleted. Worktree and branch: removed. Journals: none.
