@@ -842,6 +842,7 @@ cc_library(
     hdrs = ["region_wall_mesh.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":structure_mesh",
         ":terrain_mesh",
         "//src/unbound/world",
     ],
