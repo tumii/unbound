@@ -152,7 +152,6 @@ TEST_F(LightSearchTest, IsDeterministic) {
     EXPECT_EQ(again.firing_total, a.firing_total);
     EXPECT_EQ(again.hang_violations, a.hang_violations);
     EXPECT_EQ(again.idle_violations, a.idle_violations);
-    EXPECT_EQ(again.idle_total, a.idle_total);
     EXPECT_EQ(again.ready_asserted, a.ready_asserted);
     EXPECT_EQ(again.ready_total, a.ready_total);
     EXPECT_EQ(again.hand_violations, a.hand_violations);
@@ -170,12 +169,7 @@ TEST_F(LightSearchTest, CountsAndScoresAreTheRecountsOnTheResult) {
     EXPECT_EQ(r.firing_asserted, static_cast<std::size_t>(std::count_if(
                                      firing.begin(), firing.end(), armViolationAsserted)));
     EXPECT_EQ(r.hang_violations, armHangViolations(r.layout, k_light).size());
-    std::vector<ArmViolation> const idle = idleTiltViolations(r.layout, k_light);
-    EXPECT_EQ(r.idle_total, idle.size());
-    EXPECT_EQ(r.idle_violations,
-              static_cast<std::size_t>(std::count_if(idle.begin(), idle.end(), [](auto const& v) {
-                  return idleTiltViolationAsserted(k_light, v);
-              })));
+    EXPECT_EQ(r.idle_violations, idleTiltViolations(r.layout, k_light).size());
     EXPECT_EQ(r.ready_total, ready.size());
     EXPECT_EQ(r.ready_asserted,
               static_cast<std::size_t>(std::count_if(ready.begin(), ready.end(), [](auto const& v) {

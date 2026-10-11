@@ -1415,7 +1415,6 @@ std::vector<ArmViolation> idleTiltViolations(ArmLayout const& layout, suit::Suit
     std::vector<ArmLayoutStow> const stow_list = armLayoutStows(suit);
     std::span<weapon::WeaponType const> const left = armGunSet(suit, -1.0);
     FirstPitch found;
-    std::vector<ArmViolation> head;
     for (I32 const pitch : k_arm_layout_pitches) {
         Scene const& scene = sceneAt(suit, pitch);
         std::array<Vec3<Length>, 4> const joints = idleOn(layout, suit, scene.torso);
@@ -1437,7 +1436,7 @@ std::vector<ArmViolation> idleTiltViolations(ArmLayout const& layout, suit::Suit
             segmentSamples(std::span<Vec3<Length> const>(joints.data(), 3));
         if (std::any_of(upper.begin(), upper.end(),
                         [&](P const& p) { return lengthOf(p - scene.head_center) < keep; })) {
-            head.push_back({1, weapon::WeaponType::k_none, pitch, ArmViolationKind::k_idle, 0});
+            found.add(1, weapon::WeaponType::k_none, pitch, ArmViolationKind::k_idle, 0);
         }
         if (pitch == 0 && aboveTop(upper, r, top)) {
             found.add(1, weapon::WeaponType::k_none, pitch, ArmViolationKind::k_silhouette, 0);
@@ -1446,18 +1445,7 @@ std::vector<ArmViolation> idleTiltViolations(ArmLayout const& layout, suit::Suit
             found.add(1, weapon::WeaponType::k_none, pitch, ArmViolationKind::k_view, 0);
         }
     }
-    std::vector<ArmViolation> violations = found.sorted();
-    violations.insert(violations.end(), head.begin(), head.end());
-    sortUnique(violations);
-    return violations;
-}
-
-bool idleTiltViolationAsserted(suit::SuitType suit, ArmViolation const& v) {
-    // ISSUE 26-10-11-03 Decide: medium idle arm near the head when looking up
-    bool const medium_head_measured =
-        suit == suit::SuitType::k_medium && v.side == 1 && v.kind == ArmViolationKind::k_idle &&
-        v.weapon == weapon::WeaponType::k_none && (v.pitch_deg == 60 || v.pitch_deg == 65);
-    return !medium_head_measured;
+    return found.sorted();
 }
 
 bool armReadyViolationAsserted(suit::SuitType suit, ArmViolation const& v) {

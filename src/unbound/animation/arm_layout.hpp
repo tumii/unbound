@@ -478,23 +478,16 @@ struct ArmLayoutHang {
 ///     -1)` hanging as `armLayoutHang(layout, suit, gun, -1, p)` places it (fold 1), one per gun
 ///     (side -1, `weapon` that gun, kind `k_idle`, `obstacle` its index);
 ///   - (c) a sample of segments 1 or 2 nearer than `L.head_reach + r + k_arm_head_margin_mm` to
-///     the posed head centre `restPointOn(suit, T, k_head, L.head_center)`, one violation per
-///     pitch at which it occurs (side +1, `weapon` `k_none`, kind `k_idle`, `obstacle` 0, that
-///     pitch);
+///     the posed head centre `restPointOn(suit, T, k_head, L.head_center)`, one violation (side
+///     +1, `weapon` `k_none`, kind `k_idle`, `obstacle` 0);
 ///   - (d) at pitch 0 only, a sample of segments 1 or 2 whose `up + r` exceeds `L.head_center.up +
 ///     L.head_reach` (the drawn helmet's top), one violation (side +1, `weapon` `k_none`, kind
 ///     `k_silhouette`, `obstacle` 0);
 ///   - (e) a view ray sample (as `armFiringViolations`) within `r` of a segment axis of the
 ///     three-segment arm, one violation (side +1, `weapon` `k_none`, kind `k_view`, `obstacle` 0).
-///   Every entry but clause (c)'s carries the first pitch in set order at which it occurs.
+///   Each entry carries the first pitch in set order at which it occurs.
 [[nodiscard]] std::vector<ArmViolation> idleTiltViolations(ArmLayout const& layout,
                                                            suit::SuitType suit);
-
-/// \brief Whether idle violation `v` of `idleTiltViolations(·, suit)` is asserted: every entry
-///   except, on the medium, clause (c) (kind `k_idle`, `weapon` `k_none`, side +1) at pitches 60
-///   and 65 of the look set, which is measured. Pure.
-/// \pre `suit` valid.
-[[nodiscard]] bool idleTiltViolationAsserted(suit::SuitType suit, ArmViolation const& v);
 
 /// \brief The `k_root` violations of `layout.root` at rest (side +1; on a suit with a large carrier
 ///   also its mirror, recorded on side -1), each with `weapon` `k_none` and pitch 0, against the

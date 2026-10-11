@@ -60,7 +60,10 @@ inline constexpr I32 k_segment_length_step_mm = 10;
 ///   (`restPointOn(type, T, k_chest, root)`, and on a suit with a large carrier also its mirror)
 ///   lies at least `k_utility_arm_segment_radius + k_arm_head_margin_mm` outside the drawn
 ///   `k_head` and `k_jaw` placed on `T` (`posedBodyPartOutsideMm` of
-///   `bodyPartPosesOn(armLayoutState(type, p), T)`): the root keeps the hang's head margin at
+///   `bodyPartPosesOn(armLayoutState(type, p), T)`) and at least `L.head_reach +
+///   k_utility_arm_segment_radius + k_arm_head_margin_mm` from the head centre carried by the head
+///   of `T` (`restPointOn(type, T, k_head, L.head_center)`, `L = bodyLandmarks(row's
+///   body_proportions)`): the root keeps the hang's head margin and the idle arm's head clause at
 ///   every look. Pure.
 /// \pre `type` valid.
 [[nodiscard]] bool armRootStartAdmissible(suit::SuitType type, FrameOffsetMm root);
@@ -106,8 +109,8 @@ inline constexpr I32 k_segment_length_step_mm = 10;
 /// \brief A searched layout with its five firing offsets (indexed by `FiringMount`; `k_throw` is
 ///   `{}`, as in the input rows), whether every stage passed (`found`), the recounts of the
 ///   predicates on `layout` (`firing_asserted` the entries with `armViolationAsserted`,
-///   `ready_asserted` those with `armReadyViolationAsserted`, `idle_violations` those with
-///   `idleTiltViolationAsserted`, `*_total` every entry) and its scores.
+///   `ready_asserted` those with `armReadyViolationAsserted`, `*_total` every entry) and its
+///   scores.
 struct ArmSearchResult {
     ArmLayout layout;
     std::array<FrameOffsetMm, static_cast<std::size_t>(FiringMount::k_count)> firing;
@@ -116,7 +119,6 @@ struct ArmSearchResult {
     std::size_t firing_total;
     std::size_t hang_violations;
     std::size_t idle_violations;
-    std::size_t idle_total;
     std::size_t ready_asserted;
     std::size_t ready_total;
     std::size_t hand_violations;
@@ -194,7 +196,7 @@ struct ArmReadySearchResult {
 ///      of them are scanned in that order, and the first `k_hang_ready_tries` with no
 ///      `armHangViolations` are kept. The stage passes when one is kept.
 ///   3. Idle tilt, per kept hang in order: the smallest multiple of 5 in [0, 90] with no
-///      `idleTiltViolations` entry with `idleTiltViolationAsserted` (it depends on the hang only
+///      `idleTiltViolations` (it depends on the hang only
 ///      through the large arm's hanging guns). A hang without one is dropped. The stage passes when
 ///      a hang keeps a tilt.
 ///   4. Ready, per remaining hang in order: `searchArmReady(type, layout with that hang and
