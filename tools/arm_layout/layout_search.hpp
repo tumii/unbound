@@ -39,6 +39,10 @@ inline constexpr std::size_t k_hang_ready_tries = 4;
 ///   pack-edge root before the root moved onto the yoke (engineering start).
 inline constexpr I32 k_heavy_root_right_start_mm = 200;
 
+/// \brief The grid step (degrees) of the extra hint starts of the firing descent: polar 0, 30,
+///   ..., 180 crossed with azimuth -180, -150, ..., 150 (84 starts).
+inline constexpr I32 k_hint_start_grid_deg = 30;
+
 /// \brief The segment lengths (mm) the search tries, in order: 150, 160, ..., 450.
 inline constexpr I32 k_segment_length_min_mm = 150;
 inline constexpr I32 k_segment_length_max_mm = 450;
@@ -50,14 +54,21 @@ inline constexpr I32 k_segment_length_step_mm = 10;
 }
 
 /// \brief Whether `root` is an admissible start root of `type`, ignoring the flame check: it keeps
-///   `armRootRelationsHold(row's body_proportions, describe(type).capacity, root)` and
-///   `armRootViolations` of a layout with that root is empty. Pure.
+///   `armRootRelationsHold(row's body_proportions, describe(type).capacity, root)`,
+///   `armRootViolations` of a layout with that root is empty, and at every pitch `p` of
+///   `k_arm_layout_pitches` the root carried by the chest of `T = armLayoutTorso(type, p)`
+///   (`restPointOn(type, T, k_chest, root)`, and on a suit with a large carrier also its mirror)
+///   lies at least `k_utility_arm_segment_radius + k_arm_head_margin_mm` outside the drawn
+///   `k_head` and `k_jaw` placed on `T` (`posedBodyPartOutsideMm` of
+///   `bodyPartPosesOn(armLayoutState(type, p), T)`): the root keeps the hang's head margin at
+///   every look. Pure.
 /// \pre `type` valid.
 [[nodiscard]] bool armRootStartAdmissible(suit::SuitType type, FrameOffsetMm root);
 
 /// \brief The root the firing descent starts from and `firingScore` measures from, body frame:
 ///   among the roots with every component a multiple of 5 mm that are `armRootStartAdmissible`
-///   (the constexpr root rules and the at-rest root clauses, not the flame check), at `right` 0 on
+///   (the constexpr root rules, the at-rest root clauses and the head margin at every look, not
+///   the flame check), at `right` 0 on
 ///   a suit without a large carrier, and on one with a large carrier at the first `right` of
 ///   `k_heavy_root_right_start_mm`, then that minus 5, plus 5, minus 10, plus 10, ... (every
 ///   positive multiple of 5 up to `describe(type).radius`) that has one: the one with the largest
@@ -94,8 +105,9 @@ inline constexpr I32 k_segment_length_step_mm = 10;
 
 /// \brief A searched layout with its five firing offsets (indexed by `FiringMount`; `k_throw` is
 ///   `{}`, as in the input rows), whether every stage passed (`found`), the recounts of the
-///   predicates on `layout` (`*_asserted` the entries with `armViolationAsserted`, `*_total` every
-///   entry) and its scores.
+///   predicates on `layout` (`firing_asserted` the entries with `armViolationAsserted`,
+///   `ready_asserted` those with `armReadyViolationAsserted`, `idle_violations` those with
+///   `idleTiltViolationAsserted`, `*_total` every entry) and its scores.
 struct ArmSearchResult {
     ArmLayout layout;
     std::array<FrameOffsetMm, static_cast<std::size_t>(FiringMount::k_count)> firing;
@@ -104,6 +116,7 @@ struct ArmSearchResult {
     std::size_t firing_total;
     std::size_t hang_violations;
     std::size_t idle_violations;
+    std::size_t idle_total;
     std::size_t ready_asserted;
     std::size_t ready_total;
     std::size_t hand_violations;
@@ -125,7 +138,8 @@ struct ArmReadySearchResult {
 /// \detail The state `x = (via_level.right, .forward, .up, via_pitch.right, .forward, .up)`
 ///   together with the via hints (`via_hint` polar and azimuth, and on a suit with a large carrier
 ///   `large_via_hint` polar and azimuth) descends on the objective `(the number of entries of
-///   armReadyViolations(layout, type) with armViolationAsserted, readyScore(type, layout))`,
+///   armReadyViolations(layout, type) with armReadyViolationAsserted, readyScore(type,
+///   layout))`,
 ///   lexicographic. Moves, in this order: each component of `x` in turn by -10, +10, -20, +20,
 ///   -40, +40, -80, +80 mm, then each hint angle in turn by -5, +5, -15, +15 degrees. A move is
 ///   admissible iff the result keeps `ArmReadyPath`'s ranges (`via_level.up` in [0,
@@ -167,9 +181,11 @@ struct ArmReadySearchResult {
 ///      least that of the previous suit's row (`firingOffset(previous, k_right_shoulder)`; none on
 ///      the light), and the hint keeps polar in [0, 180] and azimuth in [-180, 180]. Every
 ///      admissible move is evaluated (in parallel threads), the best (earliest on ties) is applied
-///      only when strictly better, until none improves. Four starts, each with the root
-///      `armRootStart(type)`, the anchor offset (each component's magnitude raised to the previous
-///      suit's where it is below it) and the hint (45, 90), (0, 0), (90, 90), (45, 0); the best
+///      only when strictly better, until none improves. 88 starts, each with the root
+///      `armRootStart(type)` and the anchor offset (each component's magnitude raised to the
+///      previous suit's where it is below it), with the hints (45, 90), (0, 0), (90, 90), (45, 0)
+///      and then the 84 of the `k_hint_start_grid_deg` grid (polar ascending, then azimuth
+///      ascending); the best
 ///      final by (count, score, start order) is kept. The stage passes when its count is 0.
 ///   2. Hang. Every `(a1, a2)` in {0, 5, ..., 180}^2 whose arm alone is clear (no `k_arm_body`,
 ///      `k_arm_head`, `k_arm_orb`, `k_arm_stow`, `k_silhouette` or arm `k_view` (obstacle 0) among
@@ -178,8 +194,9 @@ struct ArmReadySearchResult {
 ///      of them are scanned in that order, and the first `k_hang_ready_tries` with no
 ///      `armHangViolations` are kept. The stage passes when one is kept.
 ///   3. Idle tilt, per kept hang in order: the smallest multiple of 5 in [0, 90] with no
-///      `idleTiltViolations` (it depends on the hang only through the large arm's hanging guns).
-///      A hang without one is dropped. The stage passes when a hang keeps a tilt.
+///      `idleTiltViolations` entry with `idleTiltViolationAsserted` (it depends on the hang only
+///      through the large arm's hanging guns). A hang without one is dropped. The stage passes when
+///      a hang keeps a tilt.
 ///   4. Ready, per remaining hang in order: `searchArmReady(type, layout with that hang and
 ///      tilt)`. The first whose count is 0 wins; with none, the one with the fewest (earliest on
 ///      ties).

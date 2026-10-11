@@ -18,6 +18,8 @@
 #include <vector>
 
 #include "src/unbound/animation/arm_layout.hpp"
+#include "src/unbound/animation/body_pose.hpp"
+#include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/thruster_layout_check.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
@@ -119,6 +121,22 @@ std::vector<T> parallelMap(std::size_t n, F const& f) {
 std::size_t assertedCount(std::vector<ArmViolation> const& violations) {
     return static_cast<std::size_t>(
         std::count_if(violations.begin(), violations.end(), armViolationAsserted));
+}
+
+/// \brief The number of entries of `violations` of `armReadyViolations(·, type)` with
+///   `armReadyViolationAsserted`.
+std::size_t readyAssertedCount(suit::SuitType type, std::vector<ArmViolation> const& violations) {
+    return static_cast<std::size_t>(std::count_if(
+        violations.begin(), violations.end(),
+        [type](ArmViolation const& v) { return armReadyViolationAsserted(type, v); }));
+}
+
+/// \brief The number of entries of `violations` of `idleTiltViolations(·, type)` with
+///   `idleTiltViolationAsserted`.
+std::size_t idleAssertedCount(suit::SuitType type, std::vector<ArmViolation> const& violations) {
+    return static_cast<std::size_t>(std::count_if(
+        violations.begin(), violations.end(),
+        [type](ArmViolation const& v) { return idleTiltViolationAsserted(type, v); }));
 }
 
 /// \brief The component moves: each of right, forward, up by -5, +5, -10, +10, -20, +20, -40, +40
@@ -230,10 +248,15 @@ FiringState firingDescent(suit::SuitType type, ArmLayout const& base) {
         return Evaluation{assertedCount(armFiringViolations(layout, type)),
                           firingScore(type, layout)};
     };
-    std::array<ArmFireHint, 4> const starts = {ArmFireHint{.polar = 45 * deg, .azimuth = 90 * deg},
-                                               ArmFireHint{.polar = 0 * deg, .azimuth = 0 * deg},
-                                               ArmFireHint{.polar = 90 * deg, .azimuth = 90 * deg},
-                                               ArmFireHint{.polar = 45 * deg, .azimuth = 0 * deg}};
+    std::vector<ArmFireHint> starts = {ArmFireHint{.polar = 45 * deg, .azimuth = 90 * deg},
+                                       ArmFireHint{.polar = 0 * deg, .azimuth = 0 * deg},
+                                       ArmFireHint{.polar = 90 * deg, .azimuth = 90 * deg},
+                                       ArmFireHint{.polar = 45 * deg, .azimuth = 0 * deg}};
+    for (I32 polar = 0; polar <= 180; polar += k_hint_start_grid_deg) {
+        for (I32 azimuth = -180; azimuth < 180; azimuth += k_hint_start_grid_deg) {
+            starts.push_back(ArmFireHint{.polar = polar * deg, .azimuth = azimuth * deg});
+        }
+    }
     std::optional<std::pair<Evaluation, FiringState>> best;
     for (std::size_t start = 0; start < starts.size(); ++start) {
         FiringState state{.root = armRootStart(type),
@@ -382,7 +405,7 @@ std::vector<ArmHang> hangGrid(suit::SuitType type, ArmLayout const& base) {
 std::optional<DegreeI32> idleTilt(suit::SuitType type, ArmLayout base) {
     for (I32 tilt = 0; tilt <= 90; tilt += 5) {
         base.idle_tilt_back = tilt * deg;
-        if (idleTiltViolations(base, type).empty()) return tilt * deg;
+        if (idleAssertedCount(type, idleTiltViolations(base, type)) == 0) return tilt * deg;
     }
     return std::nullopt;
 }
@@ -473,7 +496,8 @@ ArmReadySearchResult readyDescent(suit::SuitType type, ArmLayout const& base,
                                   ArmReadyPath const& start, std::size_t start_index) {
     ArmLayout layout = base;
     layout.ready = start;
-    Evaluation current{assertedCount(armReadyViolations(layout, type)), readyScore(type, layout)};
+    Evaluation current{readyAssertedCount(type, armReadyViolations(layout, type)),
+                       readyScore(type, layout)};
     std::fprintf(stderr, "[arm_layout] %s ready start s%zu: %zu asserted, score %lld\n",
                  suitName(type), start_index + 1, current.count,
                  static_cast<long long>(current.score));
@@ -558,8 +582,10 @@ ArmSearchResult resultOf(suit::SuitType type, ArmLayout const& layout, bool foun
     result.firing_asserted = assertedCount(firing);
     result.firing_total = firing.size();
     result.hang_violations = armHangViolations(layout, type).size();
-    result.idle_violations = idleTiltViolations(layout, type).size();
-    result.ready_asserted = assertedCount(ready);
+    std::vector<ArmViolation> const idle = idleTiltViolations(layout, type);
+    result.idle_violations = idleAssertedCount(type, idle);
+    result.idle_total = idle.size();
+    result.ready_asserted = readyAssertedCount(type, ready);
     result.ready_total = ready.size();
     result.hand_violations =
         handMountViolations(type, suitGeometry(type).body_proportions, hand, sidearm).size();
@@ -632,7 +658,28 @@ bool armRootStartAdmissible(suit::SuitType type, FrameOffsetMm root) {
     }
     ArmLayout layout = suitArmLayout(type);
     layout.root = root;
-    return armRootViolations(layout, type).empty();
+    if (!armRootViolations(layout, type).empty()) return false;
+    double const keep = static_cast<double>(k_utility_arm_segment_radius.numerical_value_in(mm)) +
+                        k_arm_head_margin_mm;
+    bool const large = suit::describe(type).capacity.large > 0;
+    for (I32 const pitch : k_arm_layout_pitches) {
+        PlayerState const state = armLayoutState(type, pitch);
+        SkeletonPose const torso = armLayoutTorso(type, pitch);
+        BodyPartPoses const poses = bodyPartPosesOn(state, torso);
+        for (double const side : {1.0, -1.0}) {
+            if (side < 0.0 && !large) continue;
+            Vec3<Length> const at = restPointOn(type, torso, Bone::k_chest,
+                                                side > 0.0 ? root : mirroredAcrossRight(root));
+            for (std::size_t i = 0; i < poses.count; ++i) {
+                BodyPartKind const kind = poses.parts[i].kind;
+                if (kind != BodyPartKind::k_head && kind != BodyPartKind::k_jaw) continue;
+                if (posedBodyPartOutsideMm(state, BodyLayer::k_drawn, poses.parts[i], at) < keep) {
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
 }
 
 FrameOffsetMm armRootStart(suit::SuitType type) {
