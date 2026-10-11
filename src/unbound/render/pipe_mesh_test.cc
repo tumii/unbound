@@ -269,6 +269,50 @@ TEST(PipeMesh, TheAlongGridContinuesFromAnArcIntoItsEndBowl) {
     EXPECT_GT(expectAlongGridContinues(mesh, 0, 1), 0);
 }
 
+namespace {
+
+// The start bowl bowlEndsFor documents for `arc`'s -y end (its section on the -u side).
+StructurePrimitive startBowlOf(StructurePrimitive const& arc) {
+    StructurePrimitive b = endBowlOf(arc);
+    b.center_x_mm = arc.center_x_mm + std::sin(arc.yaw_rad) * arc.length_mm / 2.0;
+    b.center_y_mm = arc.center_y_mm - std::cos(arc.yaw_rad) * arc.length_mm / 2.0;
+    b.sweep_start_rad = -b.sweep_rad;
+    return b;
+}
+
+}  // namespace
+
+TEST(PipeMesh, TheAlongGridContinuesThroughBothBowlsOfAnArc) {
+    StructurePrimitive a = halfPipe(1000.0, 2000.0, 0.3);
+    a.grid_offset_y_mm = 250.0;
+    a.start_joined = true;
+    a.end_joined = true;
+    StructurePrimitive start = startBowlOf(a);
+    StructurePrimitive end = endBowlOf(a);
+    for (StructurePrimitive* b : {&start, &end}) b->start_joined = b->end_joined = true;
+    start.grid_offset_y_mm = -k_len / 2.0 + a.grid_offset_y_mm;  // the arc's start coordinate
+    end.grid_offset_y_mm = k_len / 2.0 + a.grid_offset_y_mm;
+    StructureMesh const mesh = buildStructureMesh(mapOf({start, a, end}));
+    EXPECT_GT(expectAlongGridContinues(mesh, 0, 1), 0);
+    EXPECT_GT(expectAlongGridContinues(mesh, 1, 2), 0);
+}
+
+TEST(PipeMesh, AJoinedBowlHasNoEndCrossSectionAndNoRimCreaseAtItsJoinPlane) {
+    StructurePrimitive const a = halfPipe(1000.0, 2000.0, 0.3);
+    Vec3<double> const along{-std::sin(a.yaw_rad), std::cos(a.yaw_rad), 0.0};
+    for (StructurePrimitive open : {startBowlOf(a), endBowlOf(a)}) {
+        StructurePrimitive joined = open;
+        joined.start_joined = joined.end_joined = true;
+        Vec3<double> const origin{open.center_x_mm, open.center_y_mm, 0.0};
+        StructureMesh const m_open = buildStructureMesh(mapOf({open}));
+        StructureMesh const m_joined = buildStructureMesh(mapOf({joined}));
+        EXPECT_TRUE(hasFaceInPlane(m_open, 0, origin, along)) << open.sweep_start_rad;
+        EXPECT_TRUE(hasCreaseOnPlane(m_open, 0, origin, along)) << open.sweep_start_rad;
+        EXPECT_FALSE(hasFaceInPlane(m_joined, 0, origin, along)) << open.sweep_start_rad;
+        EXPECT_FALSE(hasCreaseOnPlane(m_joined, 0, origin, along)) << open.sweep_start_rad;
+    }
+}
+
 TEST(PipeMesh, ASlopedArcsVerticesLieOnItsShearedSolid) {
     StructurePrimitive arc = halfPipe(0.0, 0.0, 0.5);
     arc.slope = 1.0 / 3.0;
