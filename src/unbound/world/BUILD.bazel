@@ -123,6 +123,21 @@ cc_test(
     ],
 )
 
+# The tapered box through every world-side query (section, validity, containment, mirror,
+# footprint, spawn height).
+cc_test(
+    name = "tapered_box_test",
+    srcs = ["tapered_box_test.cc"],
+    deps = [
+        ":structure_contains",
+        ":structure_footprint",
+        ":structure_reflect",
+        ":world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "structure_contains_test",
     srcs = ["structure_contains_test.cc"],
