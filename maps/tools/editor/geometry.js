@@ -105,11 +105,46 @@
     };
   }
 
+  /** \brief The local plan extent {minX, maxX, minY, maxY} (mm, yaw-local) of a bend record: the
+   *   bounding box of the annular sector its tube covers, radii [bend_radius_mm - R,
+   *   bend_radius_mm + R] (a bowl, bend_radius_mm 0: [0, R]) with R = radius_mm + (concave ?
+   *   thickness_mm : 0), over the revolution angles [0, bend_deg] counter-clockwise from local +x
+   *   ([180, 180 + bend_deg] for a bowl whose cross-section lies on the -u side, sin(sweep_start +
+   *   sweep / 2) < 0) -- the bake's structureFootprint rule. Pure. */
+  function bendLocalExtent(s) {
+    var tubeR = s.radius_mm + (s.concave === false ? 0 : s.thickness_mm);
+    var bendR = s.bend_radius_mm;
+    var midDeg = (s.sweep_start_deg || 0) + s.sweep_deg / 2;
+    var minusSide = bendR === 0 && Math.sin(midDeg * Math.PI / 180) < 0;
+    var a0 = minusSide ? Math.PI : 0;
+    var a1 = a0 + s.bend_deg * Math.PI / 180;
+    var rIn = bendR > 0 ? Math.max(0, bendR - tubeR) : 0;
+    var rOut = bendR + tubeR;
+    var ext = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
+    function include(r, a) {
+      var x = r * Math.cos(a);
+      var y = r * Math.sin(a);
+      ext.minX = Math.min(ext.minX, x);
+      ext.maxX = Math.max(ext.maxX, x);
+      ext.minY = Math.min(ext.minY, y);
+      ext.maxY = Math.max(ext.maxY, y);
+    }
+    [a0, a1].forEach(function (a) {
+      include(rIn, a);
+      include(rOut, a);
+    });
+    var quarter = Math.PI / 2;
+    for (var k = Math.ceil(a0 / quarter); k * quarter <= a1; k += 1) include(rOut, k * quarter);
+    return ext;
+  }
+
   /** \brief The yawed-footprint + z-span AABB of a structure record. Box/wedge: the 4 rotated
    *   footprint corners of half_mm[0..1] (a box: of boxLocalExtent, so an overhanging top widens
    *   it); z = center_z +- half_mm[2]. Arc: footprint is the outer
    *   shell's axis-aligned box (local x in [-R, R], local y in [-length/2, length/2], R =
-   *   radius_mm + (concave ? thickness_mm : 0)) then yawed; z = center_z +- R. Frustum: the
+   *   radius_mm + (concave ? thickness_mm : 0)) then yawed; z = center_z +- (R + |slope| *
+   *   length_mm / 2) (a sloped arc's ends rise and fall). Bend: bendLocalExtent yawed; z =
+   *   center_z +- R. Frustum: the
    *   square of half extent max(bottom_radius_mm, top_radius_mm), z = center_z +- half_height_mm.
    *   Sphere: the square of half extent radius_mm, z = center_z +- radius_mm. Both ignore yaw.
    *  \detail `terrainZAt(x, y)` supplies layer-0 terrain height; added to center_z when
@@ -141,11 +176,20 @@
 
     var thickness = s.concave === false ? 0 : s.thickness_mm;
     var radiusOuter = s.radius_mm + thickness;
+    if (s.kind === "bend") {
+      var bendFootprint = footprintAabbOfLocalExtent(cx, cy, bendLocalExtent(s), yawDeg);
+      return {
+        minX: bendFootprint.minX, maxX: bendFootprint.maxX,
+        minY: bendFootprint.minY, maxY: bendFootprint.maxY,
+        minZ: cz - radiusOuter, maxZ: cz + radiusOuter,
+      };
+    }
+    var rise = Math.abs(s.slope || 0) * s.length_mm / 2;
     var arcFootprint = footprintAabbOfHalfExtents(cx, cy, radiusOuter, s.length_mm / 2, yawDeg);
     return {
       minX: arcFootprint.minX, maxX: arcFootprint.maxX,
       minY: arcFootprint.minY, maxY: arcFootprint.maxY,
-      minZ: cz - radiusOuter, maxZ: cz + radiusOuter,
+      minZ: cz - radiusOuter - rise, maxZ: cz + radiusOuter + rise,
     };
   }
 
