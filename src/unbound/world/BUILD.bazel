@@ -519,6 +519,17 @@ cc_test(
 )
 
 cc_test(
+    name = "skatepark_map_test",
+    srcs = ["skatepark_map_test.cc"],
+    data = ["//maps:skatepark_fpsmap"],
+    deps = [
+        ":world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "drop_map_test",
     srcs = ["drop_map_test.cc"],
     data = ["//maps:drop_fpsmap"],
