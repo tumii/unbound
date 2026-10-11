@@ -1,6 +1,6 @@
 # Run log 2026-10-11: killcam, misc playtest findings, skatepark chain
 
-Next: D4, O2
+Next: D7, O2
 
 Plans in this run (all developer-approved 2026-10-11): PLAN-killcam-slowmo, PLAN-misc-playtest-findings, and the skatepark chain in order PLAN-tapered-box (T1), PLAN-structure-cuts (T2), PLAN-pipe-slope-bend (T3, High pair), PLAN-region-style (T4), PLAN-skatepark-map (T5).
 Out of scope by the developer's word: PLAN-armor-refit and its `.handover/armor-handover.md` (waits for the developer and the planner).
@@ -10,6 +10,9 @@ Out of scope by the developer's word: PLAN-armor-refit and its `.handover/armor-
 - D1 (PLAN-killcam-slowmo, reviewer finding 2): K1 reads "the fatal round". On a joiner, game events arrive in snapshot-period batches after the kill match event, so the fatal round's end is recorded up to one batch period after the death. `fatalShotTime` accepts end events up to that slack after the death; the shot time stays at or before the death.
 - D2 (PLAN-killcam-slowmo): to honour D1, a pending `k_killed` kill-cam now waits until the buffer head passes death + 50 ms before it starts (inside the shell's 300 ms start grace). A skip or interact request during that wait is a no-op; accepted as is.
 - D3 (PLAN-misc-playtest-findings): no art critic. The visible parts are the visibility gate of the existing Player Debug window (the scene viewer forces it by flag, so pictures would not change) and a 1 m earlier flag reach (a timing a still cannot judge); both are playtest steps.
+- D4 (PLAN-structure-cuts, reviewer finding 1): the tunnel's concave inside edges (floor and ceiling against the walls) keep their outline. A buried coplanar piece face must not count as a crease continuation; the plan's "Over-corrected: tunnel edges without outline" and the old four-box flagstand set the intent. Fixed in round 1 rather than filed.
+- D5 (PLAN-structure-cuts, re-review finding A): the round-1 crease rule is all-or-nothing per edge, so a third structure resting on one sample point of a seam between two touching coplanar structures brings the whole seam line back. Not measurable across the 18 shipped maps from the sandbox; filed as an accepted-risk issue with a playtest look instead of a third round.
+- D6 (PLAN-structure-cuts, art critic): DC T2 sets no structure outline colour, so the outline half of the plan (seam suppression, rim and inside-edge creases) cannot be photographed. It is pinned by `box_cuts_mesh_test` and the direct `creaseContinues` tests, and the visual check is a playtest step with outlines on; no throwaway map build was made for pictures.
 
 ## Open points (O)
 
@@ -45,5 +48,15 @@ MERGED f082d93, 360 targets + smoke green.
 - PLAYTEST: touched, P-MAP-13, P-MAP-14.
 - KEYS: unchanged, no bindings.
 - MAP: touched, world gains `box_section.hpp` and `:structure_reflect`.
+- plan: deleted. Worktree and branch: removed. Journals: none.
+
+### PLAN-structure-cuts (T2)
+A box's manifest `cuts` are carved out at bake into box pieces with render-only grid offsets that keep one grid phase. Each DC T2 flagstand is now one tapered tower with a flag tunnel. One fix round: the tunnel's concave inside edges kept their outline (D4), plus .fpsmap layout and grid-offset contract sentences; a direct `creaseContinues` test followed. Art critic: no artifacts, the grid is continuous across seams, and outlines are unverifiable on this map (D6). Taste for the developer: at 0.9 the towers read as plain blocks next to the strongly tapered Tribes 2 original, and the flag window sits under a thin 2 m roof.
+MERGED 0090f0c, 362 targets + smoke green.
+- STATUS: touched "Simulation core" (Structures bullet: cuts).
+- issues: touched, filed low-26-10-11-09 (link at `creaseContinues`); extended low-26-09-13-02 (c) and (d).
+- PLAYTEST: touched, P-MAP-13 reworded for the one-piece tower, P-MAP-15, P-MAP-16.
+- KEYS: unchanged, no bindings.
+- MAP: unchanged, no public header added or moved (new test files only; `expandBoxCuts` lives in `map_compile_lib.hpp`).
 - plan: deleted. Worktree and branch: removed. Journals: none.
 
