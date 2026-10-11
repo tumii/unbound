@@ -2997,6 +2997,7 @@ int main(int argc, char** argv) {
                     leave_mouselook();
                 }
             }
+            // ISSUE 26-10-11-07 Dash and F3 comment nits
             // F3 toggles the debug overlay (3D: force widget + at-ego ground
             // normal; 2D: force arrows) in both backends now; k_playing only,
             // like F5 above.
