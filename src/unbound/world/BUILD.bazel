@@ -3,6 +3,7 @@ load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 cc_library(
     name = "world",
     srcs = [
+        "box_section.cpp",
         "map_data.cpp",
         "play_bounds.cpp",
         "spawn_zone.cpp",
@@ -10,6 +11,7 @@ cc_library(
         "volume_sample.cpp",
     ],
     hdrs = [
+        "box_section.hpp",
         "layer_style.hpp",
         "map_data.hpp",
         "play_bounds.hpp",
@@ -36,6 +38,16 @@ cc_library(
         ":world",
         "//src/unbound/core",
     ],
+)
+
+# Mirror helpers for a StructurePrimitive (local-y flip, world x/y reflections) that keep a
+# primitive's local-y asymmetry.
+cc_library(
+    name = "structure_reflect",
+    srcs = ["structure_reflect.cpp"],
+    hdrs = ["structure_reflect.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":world"],
 )
 
 # Plan-view footprint of one StructurePrimitive (a convex quad plus its highest z) -- pure
@@ -107,6 +119,21 @@ cc_test(
     deps = [
         ":world",
         "//src/unbound/testing:map_fixtures",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The tapered box through every world-side query (section, validity, containment, mirror,
+# footprint, spawn height).
+cc_test(
+    name = "tapered_box_test",
+    srcs = ["tapered_box_test.cc"],
+    deps = [
+        ":structure_contains",
+        ":structure_footprint",
+        ":structure_reflect",
+        ":world",
+        "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )
@@ -361,6 +388,7 @@ cc_library(
     hdrs = ["map_compile_lib.hpp"],
     deps = [
         ":game_mode",
+        ":structure_reflect",
         ":world",
         "//third_party/json",
         "//third_party/stb:stb_image",

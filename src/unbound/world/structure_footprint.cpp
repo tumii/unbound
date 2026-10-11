@@ -5,20 +5,39 @@
 #include <cmath>
 #include <numbers>
 
+#include "src/unbound/world/box_section.hpp"
+
 namespace unbound {
 
 namespace {
 
-std::array<FootprintPoint, 4> rotatedRect(double center_x_mm, double center_y_mm, double half_x_mm,
-                                          double half_y_mm, double yaw_rad) {
+std::array<FootprintPoint, 4> rotatedRect(double center_x_mm, double center_y_mm,
+                                          BoxSectionMm const& local, double yaw_rad) {
     double const cos_yaw = std::cos(yaw_rad);
     double const sin_yaw = std::sin(yaw_rad);
     auto const to_world = [&](double local_x, double local_y) -> FootprintPoint {
         return {center_x_mm + cos_yaw * local_x - sin_yaw * local_y,
                 center_y_mm + sin_yaw * local_x + cos_yaw * local_y};
     };
-    return {to_world(half_x_mm, half_y_mm), to_world(-half_x_mm, half_y_mm),
-            to_world(-half_x_mm, -half_y_mm), to_world(half_x_mm, -half_y_mm)};
+    return {to_world(local.max_x_mm, local.max_y_mm), to_world(local.min_x_mm, local.max_y_mm),
+            to_world(local.min_x_mm, local.min_y_mm), to_world(local.max_x_mm, local.min_y_mm)};
+}
+
+std::array<FootprintPoint, 4> rotatedRect(double center_x_mm, double center_y_mm, double half_x_mm,
+                                          double half_y_mm, double yaw_rad) {
+    return rotatedRect(center_x_mm, center_y_mm,
+                       BoxSectionMm{.min_x_mm = -half_x_mm,
+                                    .max_x_mm = half_x_mm,
+                                    .min_y_mm = -half_y_mm,
+                                    .max_y_mm = half_y_mm},
+                       yaw_rad);
+}
+
+BoxSectionMm boxPlanExtent(StructurePrimitive const& s) {
+    return {.min_x_mm = -s.half_x_mm + std::min(0.0, s.top_inset_neg_x_mm),
+            .max_x_mm = s.half_x_mm - std::min(0.0, s.top_inset_pos_x_mm),
+            .min_y_mm = -s.half_y_mm + std::min(0.0, s.top_inset_neg_y_mm),
+            .max_y_mm = s.half_y_mm - std::min(0.0, s.top_inset_pos_y_mm)};
 }
 
 bool piWithinSweep(double sweep_start_rad, double sweep_rad) {
@@ -43,6 +62,9 @@ StructureFootprint structureFootprint(StructurePrimitive const& s) {
     StructureFootprint result;
     switch (s.kind) {
         case StructureKind::k_box:
+            result.corners = rotatedRect(s.center_x_mm, s.center_y_mm, boxPlanExtent(s), s.yaw_rad);
+            result.top_z_mm = s.center_z_mm + s.half_z_mm;
+            break;
         case StructureKind::k_wedge:
             result.corners =
                 rotatedRect(s.center_x_mm, s.center_y_mm, s.half_x_mm, s.half_y_mm, s.yaw_rad);

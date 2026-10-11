@@ -1,12 +1,15 @@
 #include "src/unbound/physics/collision.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <numbers>
 #include <numeric>
 #include <utility>
 #include <vector>
+
+#include "src/unbound/world/box_section.hpp"
 
 namespace unbound {
 
@@ -463,12 +466,179 @@ bool finishStructureHit(LocalAxis const& a, StructurePrimitive const& s,
     return true;
 }
 
+// One planar face of a tapered box in its local frame: outward unit normal, plane offset (a
+// point q is on the solid side when dot(normal, q) <= offset) and its four corners.
+struct HexFace {
+    Vec3<double> normal;
+    double offset = 0.0;
+    std::array<Vec3<double>, 4> corners;
+};
+
+// The six faces of a tapered box: bottom, top, then the -y, +x, +y, -x sides.
+std::array<HexFace, 6> taperedBoxFaces(StructurePrimitive const& box) {
+    double const hz = box.half_z_mm;
+    BoxSectionMm const lo = boxSectionAt(box, -hz);
+    BoxSectionMm const hi = boxSectionAt(box, hz);
+    std::array<Vec3<double>, 4> const b{
+        Vec3<double>{lo.min_x_mm, lo.min_y_mm, -hz}, Vec3<double>{lo.max_x_mm, lo.min_y_mm, -hz},
+        Vec3<double>{lo.max_x_mm, lo.max_y_mm, -hz}, Vec3<double>{lo.min_x_mm, lo.max_y_mm, -hz}};
+    std::array<Vec3<double>, 4> const t{
+        Vec3<double>{hi.min_x_mm, hi.min_y_mm, hz}, Vec3<double>{hi.max_x_mm, hi.min_y_mm, hz},
+        Vec3<double>{hi.max_x_mm, hi.max_y_mm, hz}, Vec3<double>{hi.min_x_mm, hi.max_y_mm, hz}};
+    auto const side = [&](Vec3<double> const& axis, double half, double inset,
+                          std::array<Vec3<double>, 4> const& corners) {
+        double const slope = inset / (2.0 * hz);
+        Vec3<double> const raw = axis + Vec3<double>{0.0, 0.0, slope};
+        double const len = std::sqrt(dot(raw, raw));
+        return HexFace{raw / len, (half - 0.5 * inset) / len, corners};
+    };
+    return {
+        HexFace{{0.0, 0.0, -1.0}, hz, {b[0], b[3], b[2], b[1]}},
+        HexFace{{0.0, 0.0, 1.0}, hz, {t[0], t[1], t[2], t[3]}},
+        side({0.0, -1.0, 0.0}, box.half_y_mm, box.top_inset_neg_y_mm, {b[0], b[1], t[1], t[0]}),
+        side({1.0, 0.0, 0.0}, box.half_x_mm, box.top_inset_pos_x_mm, {b[1], b[2], t[2], t[1]}),
+        side({0.0, 1.0, 0.0}, box.half_y_mm, box.top_inset_pos_y_mm, {b[2], b[3], t[3], t[2]}),
+        side({-1.0, 0.0, 0.0}, box.half_x_mm, box.top_inset_neg_x_mm, {b[3], b[0], t[0], t[3]})};
+}
+
+// Closest pair between segments p0-p1 and q0-q1: {point on p, point on q}.
+std::pair<Vec3<double>, Vec3<double>> closestSegmentPair(Vec3<double> const& p0,
+                                                         Vec3<double> const& p1,
+                                                         Vec3<double> const& q0,
+                                                         Vec3<double> const& q1) {
+    Vec3<double> const d1 = p1 - p0;
+    Vec3<double> const d2 = q1 - q0;
+    Vec3<double> const r = p0 - q0;
+    double const a = dot(d1, d1);
+    double const e = dot(d2, d2);
+    double const f = dot(d2, r);
+    if (a <= 1e-12 && e <= 1e-12) return {p0, q0};
+    double s = 0.0;
+    double t = 0.0;
+    if (a <= 1e-12) {
+        t = std::clamp(f / e, 0.0, 1.0);
+    } else {
+        double const c = dot(d1, r);
+        if (e <= 1e-12) {
+            s = std::clamp(-c / a, 0.0, 1.0);
+        } else {
+            double const b = dot(d1, d2);
+            double const denom = a * e - b * b;
+            s = denom > 1e-12 ? std::clamp((b * f - c * e) / denom, 0.0, 1.0) : 0.0;
+            t = (b * s + f) / e;
+            if (t < 0.0) {
+                t = 0.0;
+                s = std::clamp(-c / a, 0.0, 1.0);
+            } else if (t > 1.0) {
+                t = 1.0;
+                s = std::clamp((b - c) / a, 0.0, 1.0);
+            }
+        }
+    }
+    return {p0 + d1 * s, q0 + d2 * t};
+}
+
+// Whether `q`, already in `face`'s plane, lies inside its convex quad (boundary inclusive).
+bool insideFaceQuad(HexFace const& face, Vec3<double> const& q) {
+    for (std::size_t i = 0; i < face.corners.size(); ++i) {
+        Vec3<double> const& a = face.corners[i];
+        Vec3<double> const& b = face.corners[(i + 1) % face.corners.size()];
+        if (dot(cross(b - a, q - a), face.normal) < -1e-9) return false;
+    }
+    return true;
+}
+
+// Exact upright-capsule test against a tapered box in its local frame (see capsuleBoxOverlap).
+bool capsuleTaperedBoxLocal(LocalAxis const& a, double radius_mm, StructurePrimitive const& box,
+                            Vec3<double>* n_local, double* pen_mm, Vec3<double>* contact_local) {
+    std::array<HexFace, 6> const faces = taperedBoxFaces(box);
+
+    double z_lo = a.bz;
+    double z_hi = a.tz;
+    bool blocked = false;
+    for (HexFace const& face : faces) {
+        double const planar = face.normal.x * a.px + face.normal.y * a.py;
+        if (std::abs(face.normal.z) < 1e-12) {
+            blocked = blocked || planar > face.offset;
+            continue;
+        }
+        double const z_edge = (face.offset - planar) / face.normal.z;
+        if (face.normal.z > 0.0) {
+            z_hi = std::min(z_hi, z_edge);
+        } else {
+            z_lo = std::max(z_lo, z_edge);
+        }
+    }
+
+    if (!blocked && z_hi >= z_lo) {
+        Vec3<double> const mid{a.px, a.py, 0.5 * (z_lo + z_hi)};
+        double best_depth = std::numeric_limits<double>::max();
+        std::size_t exit_face = 0;
+        for (std::size_t i = 0; i < faces.size(); ++i) {
+            double const depth = faces[i].offset - dot(faces[i].normal, mid);
+            if (depth < best_depth) {
+                best_depth = depth;
+                exit_face = i;
+            }
+        }
+        *n_local = faces[exit_face].normal;
+        *pen_mm = radius_mm + best_depth;
+        *contact_local = mid + faces[exit_face].normal * best_depth;
+        return true;
+    }
+
+    Vec3<double> const s0{a.px, a.py, a.bz};
+    Vec3<double> const s1{a.px, a.py, a.tz};
+    double best_sq = std::numeric_limits<double>::max();
+    Vec3<double> axis_pt = s0;
+    Vec3<double> solid_pt = s0;
+    auto const consider = [&](Vec3<double> const& on_axis, Vec3<double> const& on_solid) {
+        Vec3<double> const delta = on_axis - on_solid;
+        double const d_sq = dot(delta, delta);
+        if (d_sq < best_sq) {
+            best_sq = d_sq;
+            axis_pt = on_axis;
+            solid_pt = on_solid;
+        }
+    };
+    for (HexFace const& face : faces) {
+        for (Vec3<double> const& end : {s0, s1}) {
+            Vec3<double> const projected =
+                end - face.normal * (dot(face.normal, end) - face.offset);
+            if (insideFaceQuad(face, projected)) consider(end, projected);
+        }
+        for (std::size_t i = 0; i < face.corners.size(); ++i) {
+            auto const [on_axis, on_edge] = closestSegmentPair(
+                s0, s1, face.corners[i], face.corners[(i + 1) % face.corners.size()]);
+            consider(on_axis, on_edge);
+        }
+    }
+    double const dist = std::sqrt(best_sq);
+    if (dist >= radius_mm) return false;
+    Vec3<double> const delta = axis_pt - solid_pt;
+    *n_local = dist > 1e-9 ? delta / dist : Vec3<double>{0.0, 0.0, 1.0};
+    *pen_mm = radius_mm - dist;
+    *contact_local = solid_pt;
+    return true;
+}
+
 }  // namespace
 
 bool capsuleBoxOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
                        Length radius, StructurePrimitive const& box, Vec3<double>* normal,
                        Length* penetration, Vec3<Length>* contact_point) {
     LocalAxis const a = toLocalAxis(capsule_bottom, capsule_top, box);
+    if (boxIsTapered(box)) {
+        Vec3<double> n_local;
+        double pen_mm = 0.0;
+        Vec3<double> contact_local;
+        if (!capsuleTaperedBoxLocal(a, radius.numerical_value_in(mm), box, &n_local, &pen_mm,
+                                    &contact_local)) {
+            return false;
+        }
+        return finishStructureHit(a, box, n_local, pen_mm, contact_local, normal, penetration,
+                                  contact_point);
+    }
     double const hx = box.half_x_mm;
     double const hz = box.half_z_mm;
     V2 const poly[4] = {{-hx, -hz}, {hx, -hz}, {hx, hz}, {-hx, hz}};  // CCW in x-z

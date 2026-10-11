@@ -125,7 +125,11 @@ struct StructurePlanarFace {
 /// \brief Builds the combined mesh for every primitive in `map.structures`. Returns an empty mesh
 ///   (no vertices, no indices, no batches) when there are none.
 /// \detail One StructureBatch per structure in `map.structures` order, `style` copied from the
-///   primitive. Crease edges (finite `edge_mm`): every edge of a box or wedge face; on an arc the
+///   primitive. A box emits its six planar faces (four sides, top, bottom) from the eight corners
+///   of `boxSectionAt(±half_z)`, so a tapered box's sides lean; every one is a
+///   StructurePlanarFace, each face normal is that face's outward unit normal, and
+///   `local_position` is the corner's yaw-local (x, y, z). Crease edges (finite `edge_mm`): every
+///   edge of a box or wedge face; on an arc the
 ///   two rims of each shell, the inner/outer arcs of each end ring, every edge of a straight end
 ///   cap, the rims of a rounded lip and the sweep-end edges of shells/rings/lips; never a
 ///   tessellation seam; a closed ring (sweep >= 2*pi) has no sweep-end edges. An arc with
@@ -145,6 +149,9 @@ struct StructurePlanarFace {
 ///   latitude * R, R), latitude 0 at the equator. Every frustum/sphere vertex lies on the
 ///   primitive's surface (within float rounding) and every face normal is that flat facet's
 ///   outward normal. Neither kind contributes StructurePlanarFaces.
+/// \pre Every tapered box in `map.structures` (boxIsTapered) has `half_z_mm > 0` (boxSectionAt
+/// divides by it; the bake
+///   guarantees it through boxShapeValid). A plain box has no such requirement.
 [[nodiscard]] StructureMesh buildStructureMesh(GameMap const& map,
                                                int arc_segments = k_arc_segments);
 

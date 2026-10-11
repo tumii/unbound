@@ -8,6 +8,7 @@
 #include <optional>
 #include <stdexcept>
 
+#include "src/unbound/world/box_section.hpp"
 #include "src/unbound/world/terrain_square.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 
@@ -45,6 +46,7 @@ namespace {
 //     uint8   arc_edge
 //     double  sweep_start_rad
 //     double  top_radius_mm
+//     4x double top_inset_neg_x/pos_x/neg_y/pos_y (mm)
 //     12x float style: fill r/g/b/a, grid r/g/b/a, outline r/g/b/a
 //   uint32    region_count
 //   per region:
@@ -224,6 +226,10 @@ void saveMap(GameMap const& map, std::string const& path) {
         writeRaw(out, static_cast<std::uint8_t>(s.arc_edge));
         writeRaw(out, s.sweep_start_rad);
         writeRaw(out, s.top_radius_mm);
+        writeRaw(out, s.top_inset_neg_x_mm);
+        writeRaw(out, s.top_inset_pos_x_mm);
+        writeRaw(out, s.top_inset_neg_y_mm);
+        writeRaw(out, s.top_inset_pos_y_mm);
         writeRaw(out, s.style.fill_color.r);
         writeRaw(out, s.style.fill_color.g);
         writeRaw(out, s.style.fill_color.b);
@@ -438,6 +444,10 @@ GameMap loadMap(std::string const& path) {
         s.arc_edge = static_cast<ArcEdge>(edge);
         readRaw(in, s.sweep_start_rad);
         readRaw(in, s.top_radius_mm);
+        readRaw(in, s.top_inset_neg_x_mm);
+        readRaw(in, s.top_inset_pos_x_mm);
+        readRaw(in, s.top_inset_neg_y_mm);
+        readRaw(in, s.top_inset_pos_y_mm);
         readRaw(in, s.style.fill_color.r);
         readRaw(in, s.style.fill_color.g);
         readRaw(in, s.style.fill_color.b);
@@ -639,6 +649,42 @@ GroundSample sampleGround(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 
 
 namespace {
 
+// An admissible range of t (t = 0 bottom, 1 top); empty when hi < lo.
+struct TaperRange {
+    double lo = 0.0;
+    double hi = 1.0;
+};
+
+// `range` narrowed by one side constraint `bottom_slack + t * inset_slack >= 0`, where
+// bottom_slack is the point's distance inside the side at the bottom and inset_slack how fast
+// that distance changes with t.
+TaperRange narrowTaperRange(TaperRange range, double bottom_slack, double inset_slack) {
+    if (inset_slack == 0.0) {
+        if (bottom_slack < 0.0) range.hi = -1.0;
+        return range;
+    }
+    double const t_edge = -bottom_slack / inset_slack;
+    if (inset_slack > 0.0) {
+        range.lo = std::max(range.lo, t_edge);
+    } else {
+        range.hi = std::min(range.hi, t_edge);
+    }
+    return range;
+}
+
+// Top z (mm) of a tapered box at local (lx, ly): the highest local height whose cross-section
+// (boxSectionAt) still holds the point, or nullopt when no height in [-half_z, half_z] does.
+std::optional<double> taperedBoxTopMm(StructurePrimitive const& s, double lx, double ly) {
+    TaperRange range;
+    range = narrowTaperRange(range, lx + s.half_x_mm, -s.top_inset_neg_x_mm);
+    range = narrowTaperRange(range, s.half_x_mm - lx, -s.top_inset_pos_x_mm);
+    range = narrowTaperRange(range, ly + s.half_y_mm, -s.top_inset_neg_y_mm);
+    range = narrowTaperRange(range, s.half_y_mm - ly, -s.top_inset_pos_y_mm);
+    if (range.hi < range.lo) return std::nullopt;
+    if (range.hi >= 1.0) return s.center_z_mm + s.half_z_mm;
+    return s.center_z_mm - s.half_z_mm + range.hi * 2.0 * s.half_z_mm;
+}
+
 // Top z (mm) of `s`'s surface at world (x, y), or nullopt when the point lies
 // outside its horizontal footprint. Local frame per the primitive convention:
 // lx along the yawed local x (an arc's radial direction), ly along local y
@@ -652,6 +698,7 @@ std::optional<double> structureTopMm(StructurePrimitive const& s, double x_mm, d
     double const ly = -sin_yaw * dx + cos_yaw * dy;
     switch (s.kind) {
         case StructureKind::k_box:
+            if (boxIsTapered(s)) return taperedBoxTopMm(s, lx, ly);
             if (std::abs(lx) > s.half_x_mm || std::abs(ly) > s.half_y_mm) return std::nullopt;
             return s.center_z_mm + s.half_z_mm;
         case StructureKind::k_wedge:

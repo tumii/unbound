@@ -9,6 +9,7 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/structure_contains.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 #include "src/unbound/world/structure_style.hpp"
 
@@ -847,6 +848,79 @@ TEST(StructureMeshRevolutionTest, YawChangesNothing) {
         EXPECT_EQ(a.vertices[i].position, b.vertices[i].position) << i;
         EXPECT_EQ(a.vertices[i].normal, b.vertices[i].normal) << i;
     }
+}
+
+// --- tapered box ---------------------------------------------------------------
+
+StructurePrimitive taperedBoxAt(double cx, double cy, double cz) {
+    StructurePrimitive s = boxAt(cx, cy, cz, 2000.0, 1000.0, 1500.0);
+    s.top_inset_neg_x_mm = 300.0;
+    s.top_inset_pos_x_mm = 300.0;
+    return s;
+}
+
+TEST(StructureMeshTaperedBoxTest, SixPlanarFacesOnTheSolidSurfaceFacingOutward) {
+    StructurePrimitive s = boxAt(500.0, -700.0, 2000.0, 2000.0, 1000.0, 1500.0);
+    s.top_inset_neg_x_mm = 300.0;
+    s.top_inset_pos_x_mm = -200.0;
+    s.top_inset_neg_y_mm = 100.0;
+    s.top_inset_pos_y_mm = 250.0;
+    s.yaw_rad = 0.5;
+    StructureMesh const mesh = buildStructureMesh(mapWith({s}));
+    EXPECT_EQ(mesh.indices.size(), 36u);
+    expectConsistentWindingAndUnitNormals(mesh);
+
+    std::vector<std::array<float, 3>> normals;
+    for (StructureVertex const& v : mesh.vertices) {
+        bool seen = false;
+        for (auto const& n : normals) seen = seen || normalNear(v.normal, n[0], n[1], n[2]);
+        if (!seen) normals.push_back(v.normal);
+
+        Vec3f const p = toVec3f(v.position);
+        Vec3f const c{s.center_x_mm, s.center_y_mm, s.center_z_mm};
+        Vec3f const out = sub(p, c);
+        EXPECT_GT(dotV(toVec3f(v.normal), out), 0.0) << "normal points away from the centre";
+        // On the surface: a hair toward the centre is solid, a hair away is not.
+        constexpr double k_f = 1e-3;
+        EXPECT_TRUE(
+            structureContainsPoint(s, {p.x - out.x * k_f, p.y - out.y * k_f, p.z - out.z * k_f}))
+            << p.x << "," << p.y << "," << p.z;
+        EXPECT_FALSE(
+            structureContainsPoint(s, {p.x + out.x * k_f, p.y + out.y * k_f, p.z + out.z * k_f}))
+            << p.x << "," << p.y << "," << p.z;
+    }
+    EXPECT_EQ(normals.size(), 6u);
+}
+
+// Two tapered boxes side by side along y whose sloped +x faces are coplanar: the edge where the
+// first box's +x face meets the second's is suppressed, on that face's vertices only once each.
+TEST(StructureMeshTaperedBoxTest, CoplanarSlopedFacesSuppressTheSharedEdge) {
+    StructurePrimitive const a = taperedBoxAt(0.0, -1000.0, 0.0);
+    StructurePrimitive const b = taperedBoxAt(0.0, 1000.0, 0.0);
+    StructureMesh const solo = buildStructureMesh(mapWith({a}));
+    StructureMesh const combined = buildStructureMesh(mapWith({a, b}));
+    ASSERT_GE(combined.vertices.size(), solo.vertices.size());
+
+    int sloped_pos_x_suppressed = 0;
+    int sloped_pos_x_vertices = 0;
+    for (std::size_t i = 0; i < solo.vertices.size(); ++i) {
+        StructureVertex const& base_v = solo.vertices[i];
+        StructureVertex const& comb_v = combined.vertices[i];
+        EXPECT_TRUE(edgeMmIsBaselineOrSuppressed(base_v.edge_mm, comb_v.edge_mm)) << i;
+        bool const sloped_pos_x = base_v.normal[0] > 0.5f && base_v.normal[2] > 0.01f;
+        if (!sloped_pos_x) continue;
+        ++sloped_pos_x_vertices;
+        int const suppressed = suppressedComponentCount(base_v.edge_mm, comb_v.edge_mm);
+        EXPECT_LE(suppressed, 1) << i;
+        sloped_pos_x_suppressed += suppressed;
+        if (suppressed == 1) {
+            int slot = 0;
+            while (comb_v.edge_mm[slot] == base_v.edge_mm[slot]) ++slot;
+            EXPECT_EQ(comb_v.edge_mm[slot], k_no_edge_mm);
+        }
+    }
+    EXPECT_EQ(sloped_pos_x_vertices, 4);
+    EXPECT_EQ(sloped_pos_x_suppressed, 4);
 }
 
 }  // namespace
