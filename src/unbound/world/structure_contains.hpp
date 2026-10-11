@@ -25,7 +25,14 @@ namespace unbound {
 ///   Frustum (k_frustum, world axes, yaw ignored): center_z - half_z <= z <= center_z + half_z
 ///   and the horizontal distance from the axis is at most the radius linearly interpolated
 ///   between radius_mm (bottom) and top_radius_mm (top) at that z. Sphere (k_sphere, yaw
-///   ignored): |point - centre| <= radius_mm. Both surface inclusive.
+///   ignored): |point - centre| <= radius_mm. Both surface inclusive. Bend (k_bend): with
+///   bendMeridianAt(bend, x, y) = (phi, s, in_range) (pipe_bend.hpp), the point is inside iff
+///   in_range (phi <= bend_rad) and (s, z - center_z) lies inside the arc cross-section the same
+///   fields describe (the shell band and sweep test plus the rounded lips above), surface
+///   inclusive -- except that a bowl's sweep end on the bend axis (bendSweepEndFaced false) has
+///   no lip. So a corner with bend_rad = 2*pi is the torus whose containment is that of the arc
+///   cross-section at (d - bend_radius_mm, z - center_z) for every phi, and a point on a bowl's
+///   axis is tested at s = 0 in the phi = 0 half-plane.
 /// \pre A tapered box (boxIsTapered) has `half_z_mm > 0` (boxSectionAt divides by it; the bake
 ///   guarantees it through boxShapeValid). A plain box has no such requirement.
 [[nodiscard]] bool structureContainsPoint(StructurePrimitive const& structure,
