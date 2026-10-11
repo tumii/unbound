@@ -355,6 +355,41 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
                 std::vector<std::vector<std::uint8_t>> const& kind_masks = {},
                 std::optional<SkyboxImage> const& skybox_image = std::nullopt);
 
+/// \brief `host` minus `cuts`, as boxes that tile exactly the remaining solid.
+/// \detail All coordinates are host-local: x, y in the host's yaw frame and z, each relative to
+///   the host's centre. Cuts are applied in order; each cut splits every current piece it
+///   overlaps (positive volume overlap; touching is not overlap) and keeps the others whole, in
+///   place in the piece list. Splitting piece P by cut C:
+///   1. The split planes are C's six faces (x = cx0, cx1; y = cy0, cy1; z = cz0, cz1 in the
+///      host-local frame), each used only if it passes strictly inside P's extent on its axis
+///      (P's max over its height range for x/y).
+///   2. P's z range is cut at the used z planes into bands. In each band the used x planes and
+///      then the used y planes split it into a grid of cells. Every cell's x and y bounds are
+///      either a cut plane (a vertical face) or P's own side (keeping P's lean, rescaled to the
+///      band). A used plane that lies on or outside P's side at both band ends does not split
+///      that band.
+///   3. A cell inside C is dropped; every other cell becomes a piece.
+///   A cut plane x = c may not cross P's own sloped x side within a band: either c lies strictly
+///   inside that side at both band ends, or on or outside it at both, or the bake fails with
+///   "structure <i> cut <k>: plane x = <c> mm crosses the host's sloped side between z = <a> and
+///   <b> mm" (a, b the band's host-local z bounds; same for y; touching the side at exactly one
+///   band end while inside at the other counts as crossing). A cut that overlaps no piece fails
+///   "structure <i> cut <k> misses its host". A host that loses all its volume fails "structure
+///   <i> is cut away entirely". <i> is `structure_index`, <k> the 0-based index into `cuts`;
+///   every message carries the bake's "map_compile: " prefix.
+///   Every piece is a k_box with the host's yaw, style and kind-independent fields, its centre
+///   and half extents the cell's bottom rectangle and z range (mapped back to world), its four
+///   insets such that `boxSectionAt(piece, z)` equals the cell's section at every z, and
+///   `grid_offset = piece local centre - host local centre (+ host's own grid offset)`.
+///   No cuts -> {host} unchanged. Pieces come in a fixed order: by band bottom-up, then x, then y
+///   (a later cut replaces each piece it splits with its sub-pieces at that piece's position).
+///   Pure.
+/// \pre `host.kind == StructureKind::k_box`, `boxShapeValid(host)`, every cut half extent > 0.
+/// \throws std::runtime_error with the messages above (the bake's fail()).
+[[nodiscard]] std::vector<StructurePrimitive> expandBoxCuts(StructurePrimitive const& host,
+                                                            std::vector<BoxCut> const& cuts,
+                                                            std::size_t structure_index);
+
 /// \brief Full pipeline: read the manifest file, parse it, load each
 /// layer's PNG (resolved relative to the manifest's directory), load the
 /// skybox's equirect image when the manifest names one, and bake.
