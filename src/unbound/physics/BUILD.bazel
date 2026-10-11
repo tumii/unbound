@@ -249,6 +249,7 @@ cc_test(
     srcs = ["pipe_collision_test.cc"],
     deps = [
         ":sim",
+        ":types",
         "//src/unbound/core",
         "//src/unbound/testing:quantity_matchers",
         "//src/unbound/world",
