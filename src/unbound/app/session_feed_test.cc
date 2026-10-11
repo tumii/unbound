@@ -625,7 +625,7 @@ TEST(KillCamSpoolTest, OrdinarySpoolingNeverCarriesAKillCam) {
 
 // --- the kill-cam's slow motion: startKillCam with a shot and nextSpoolState --------------------
 
-constexpr std::int64_t k_wall_step = k_s / 100;  // 10 ms
+constexpr std::int64_t k_wall_step = k_s / 100;
 
 int curveAt(NanosecondI64 position, NanosecondI64 shot, NanosecondI64 death) {
     return app::killCamSlowMotionPercent(position, shot, death);
@@ -833,10 +833,30 @@ TEST(FatalShotTimeTest, AFireOfTheSameIdByAnotherOwnerIsIgnored) {
     EXPECT_QUANTITY_EQ(at(k_kill_at - (3 * k_s)), shotOf(msgs));
 }
 
-TEST(FatalShotTimeTest, AnEndAfterTheDeathIsIgnored) {
+TEST(FatalShotTimeTest, AnEndPastTheSlackAfterTheDeathIsIgnored) {
+    NanosecondI64 const past = at(k_kill_at) + app::k_killcam_round_end_slack_ns + at(1);
     std::vector<replay::TimedMessage> const msgs = {
         events(k_kill_at - (2 * k_s), {gameEvent(NetEventKind::k_fire)}),
-        events(k_kill_at + k_s, {gameEvent(NetEventKind::k_despawn)})};
+        replay::TimedMessage{past, encodeGameEvents({gameEvent(NetEventKind::k_despawn)})}};
+    EXPECT_QUANTITY_EQ(at(k_kill_at), shotOf(msgs));
+}
+
+TEST(FatalShotTimeTest, AnEndWithinTheSlackAfterTheDeathCounts) {
+    for (NanosecondI64 const end :
+         {at(k_kill_at) + at(1), at(k_kill_at) + app::k_killcam_round_end_slack_ns}) {
+        std::vector<replay::TimedMessage> const msgs = {
+            events(k_kill_at - (2 * k_s), {gameEvent(NetEventKind::k_fire)}),
+            replay::TimedMessage{end, encodeGameEvents({gameEvent(NetEventKind::k_despawn)})}};
+        EXPECT_QUANTITY_EQ(at(k_kill_at - (2 * k_s)), shotOf(msgs));
+    }
+}
+
+TEST(FatalShotTimeTest, AFireAfterTheDeathNeverCounts) {
+    NanosecondI64 const late_fire = at(k_kill_at) + (app::k_killcam_round_end_slack_ns / 2);
+    std::vector<replay::TimedMessage> const msgs = {
+        replay::TimedMessage{late_fire, encodeGameEvents({gameEvent(NetEventKind::k_fire)})},
+        replay::TimedMessage{at(k_kill_at) + app::k_killcam_round_end_slack_ns,
+                             encodeGameEvents({gameEvent(NetEventKind::k_despawn)})}};
     EXPECT_QUANTITY_EQ(at(k_kill_at), shotOf(msgs));
 }
 

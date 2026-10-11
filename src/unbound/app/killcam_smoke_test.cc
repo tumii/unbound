@@ -393,12 +393,17 @@ TEST(KillCamSmokeTest, ADiscKillSlowsIntoTheShotAndRecoversAfterTheDeath) {
     fire.weapon = k_disc;
     NetGameEvent despawn = fire;
     despawn.kind = NetEventKind::k_despawn;
+    MatchEventData kill;
+    kill.kind = MatchEventKind::k_kill;
+    kill.subject_agent = k_killer + 1;
+    kill.other_agent = k_killer;
+    kill.detail = static_cast<std::uint8_t>(k_disc);
     std::vector<replay::TimedMessage> const one_shots = {
         replay::TimedMessage{fired, encodeGameEvents({fire})},
-        replay::TimedMessage{death, encodeGameEvents({despawn})}};
+        replay::TimedMessage{death, encodeGameEvents({despawn})},
+        replay::TimedMessage{death, encodeMatchEvent(kill)}};
 
-    NanosecondI64 const shot =
-        fatalShotTime(one_shots, k_killer, static_cast<std::uint8_t>(k_disc), death);
+    NanosecondI64 const shot = fatalShotTime(one_shots, k_killer, kill.detail, death);
     EXPECT_QUANTITY_EQ(fired, shot);
 
     SpoolState spool = startKillCam(start, death, death, lead(), shot);
