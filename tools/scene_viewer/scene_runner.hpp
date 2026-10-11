@@ -56,7 +56,8 @@ inline constexpr double k_aim_distance_mm = 10'000.0;
 ///   which is volume-aware over every terrain layer, structure and region exactly like a real
 ///   fall from height would resolve; `classifyVolumeContact` documents `ground` as absent only for
 ///   an unbounded solid column (nothing to stand on at all), so this falls back to
-///   `spawnSurfaceHeight` (layer-0 terrain plus structure primitives only) for that
+///   `spawnSurfaceHeight` (layer-0 terrain, climbed to the top of its solid run when buried, or a
+///   higher structure top) for that
 ///   vanishingly-unlikely case, and never fails to place `state` somewhere.
 /// \todo ISSUE 26-09-03-17 Scene viewer: spawn slot, spawn placement, ego and bot colours
 [[nodiscard]] PlayerState spawnOnSurface(GameMap const& map, PlayerState state);

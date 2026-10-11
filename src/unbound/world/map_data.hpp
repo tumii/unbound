@@ -169,13 +169,23 @@ void saveMap(GameMap const& map, std::string const& path);
 /// smooth bilinear blend of all four, and never a single flat cell height.
 GroundSample sampleGround(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm);
 
-/// \brief Highest surface a spawn at world (x, y) should stand on.
-/// \detail Candidates are layer-0 terrain and the top of every structure covering (x, y). When
-///   (x, y) lies inside a spawn zone that carries a `z_span` (the first such zone in map order,
-///   pointInOrOnPlanShape, boundary included for every shape), the result is the highest candidate
-///   whose height lies within that span (inclusive); if no candidate does, or no such zone covers
-///   (x, y), the highest candidate overall. Box/wedge tops are exact. A tapered box (any
-///   top inset non-zero) contributes, at its yaw-local (x, y), the highest local height z in
+/// \brief The surface a spawn at world (x, y) should stand on: the climbed ground or a higher
+///   structure top.
+/// \detail The ground candidate starts at layer-0 terrain (sampleGround). When that height is
+///   buried -- it lies inside a solid interval of solidIntervals(map, x, y) at least 1 mm below
+///   that interval's top (lower bound absent or at most the height) -- it climbs to the top of
+///   that one contiguous solid run; an interval with no top (rock to +infinity) leaves it where it
+///   is. Where layer 0 is open (the usual case, and every cave column: the cave floor is the top of
+///   the lowest run, with the cavern above it) the ground candidate is layer-0 terrain unchanged,
+///   so a spawn under a ceiling stays under it and never lands on the slab above. Where layer 0
+///   lies inside a solid region (a solid fill between floor and ceiling under a mountain) it
+///   becomes the top of that run, e.g. the upper terrain over the fill. The other candidates are
+///   the top of every structure covering (x, y). When (x, y) lies inside a spawn zone that carries
+///   a `z_span` (the first such zone in map order, pointInOrOnPlanShape, boundary included for
+///   every shape), the result is the highest candidate whose height lies within that span
+///   (inclusive); if no candidate does, or no such zone covers (x, y), the highest candidate
+///   overall. Box/wedge tops are exact. A tapered box (any top inset non-zero) contributes, at its
+///   yaw-local (x, y), the highest local height z in
 ///   [-half_z, half_z] at which (x, y) lies inside `boxSectionAt(box, z)`: the top z inside the
 ///   top rectangle (and, under an overhanging side with a negative inset, wherever the point is
 ///   under the top face), the height where the point meets a sloped side between the top
@@ -195,7 +205,7 @@ GroundSample sampleGround(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 
 /// \pre Every tapered box in `map.structures` (boxIsTapered) has `half_z_mm > 0` (boxSectionAt
 /// divides by it; the bake
 ///   guarantees it through boxShapeValid). A plain box has no such requirement.
-/// \todo ISSUE 26-07-31-03 Fix spawnSurfaceHeight for upper layers and partial arcs
+/// \todo ISSUE 26-07-31-03 Fix spawnSurfaceHeight for upper ledges and partial arcs
 MilliMeterF64 spawnSurfaceHeight(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm);
 
 }  // namespace unbound
