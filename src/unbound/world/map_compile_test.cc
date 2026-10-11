@@ -3835,5 +3835,248 @@ TEST(MapCompileTaperedBox, ExportOfAPlainBoxOmitsTopInset) {
     EXPECT_EQ(serializeManifest(spec).find("top_inset_mm"), std::string::npos);
 }
 
+// --- sloped arcs, bowl ends and bends ----------------------------------------------------------
+
+std::string pipeManifest(std::string const& structures, char const* mirror = "none") {
+    return manifestWith(std::string(R"json("mirror": ")json") + mirror +
+                        R"json(", "structures": [ )json" + structures + " ]");
+}
+
+constexpr char const* k_half_pipe_keys =
+    R"json("kind": "arc", "center_mm": [1000, 2000, 6000], "radius_mm": 6000, "sweep_deg": 180,
+       "sweep_start_deg": -90, "length_mm": 20000, "yaw_deg": 20)json";
+
+// The half-pipe object with `extra` keys (each with a leading comma) added.
+std::string halfPipeObject(std::string const& extra) {
+    return std::string("{ ") + k_half_pipe_keys + extra + " }";
+}
+std::string halfPipeWith(std::string const& extra) { return pipeManifest(halfPipeObject(extra)); }
+
+// The same half-pipe placed elsewhere.
+constexpr char const* k_far_half_pipe_keys =
+    R"json("kind": "arc", "center_mm": [9000, -30000, 6000], "radius_mm": 6000, "sweep_deg": 180,
+       "sweep_start_deg": -90, "length_mm": 20000, "yaw_deg": 20)json";
+
+constexpr char const* k_bend_keys =
+    R"json("kind": "bend", "center_mm": [-3000, 500, 6000], "radius_mm": 6000, "sweep_deg": 180,
+       "sweep_start_deg": -90, "bend_radius_mm": 20000, "bend_deg": 90, "yaw_deg": 30)json";
+
+std::string bendWith(std::string const& keys) { return pipeManifest("{ " + keys + " }"); }
+
+// Whether `copy` contains every sampled point within a pipe's reach of `original` exactly where
+// `original` contains it after the point is mirrored by (sx, sy).
+bool pipeMirrorsContainment(StructurePrimitive const& original, StructurePrimitive const& copy,
+                            double sx, double sy) {
+    double const reach = original.bend_radius_mm + original.length_mm / 2.0 + 8000.0;
+    int solid = 0;
+    for (double x = -reach; x <= reach; x += 397.3) {
+        for (double y = -reach; y <= reach; y += 401.9) {
+            for (double z = -7000.0; z <= 7000.0; z += 173.1) {
+                Vec3<double> const p{original.center_x_mm + x, original.center_y_mm + y,
+                                     original.center_z_mm + z};
+                bool const in = structureContainsPoint(original, p);
+                solid += in ? 1 : 0;
+                if (structureContainsPoint(copy, {sx * p.x, sy * p.y, p.z}) != in) return false;
+            }
+        }
+    }
+    return solid > 0;
+}
+
+TEST(MapCompilePipe, ParsesSlopeAndBowlEnds) {
+    ManifestSpec const sloped = parseManifest(halfPipeWith(R"(, "slope": 0.25)"));
+    ASSERT_EQ(sloped.structures.size(), 1u);
+    EXPECT_DOUBLE_EQ(sloped.structures[0].slope, 0.25);
+    EXPECT_FALSE(sloped.placements[0].bowl_start || sloped.placements[0].bowl_end);
+    EXPECT_DOUBLE_EQ(parseManifest(halfPipeWith("")).structures[0].slope, 0.0);
+
+    struct Case {
+        char const* value;
+        bool start;
+        bool end;
+    };
+    for (Case const c : {Case{"none", false, false}, Case{"start", true, false},
+                         Case{"end", false, true}, Case{"both", true, true}}) {
+        ManifestSpec const spec =
+            parseManifest(halfPipeWith(std::string(R"(, "bowl_ends": ")") + c.value + "\""));
+        EXPECT_EQ(spec.placements[0].bowl_start, c.start) << c.value;
+        EXPECT_EQ(spec.placements[0].bowl_end, c.end) << c.value;
+    }
+}
+
+TEST(MapCompilePipe, RejectsBadSlopeAndBowlEnds) {
+    expectParseError(
+        halfPipeWith(R"(, "bowl_ends": "middle")"),
+        R"(structure.bowl_ends: unknown value "middle" (expected none|start|end|both))");
+    expectParseError(halfPipeWith(R"(, "bowl_ends": "end", "slope": 0.1)"),
+                     "structure.bowl_ends needs a level pipe");
+    expectParseError(pipeManifest(R"json({ "kind": "arc", "center_mm": [0, 0, 0], "radius_mm": 6000,
+            "sweep_deg": 180, "length_mm": 1000, "bowl_ends": "both" })json"),
+                     "structure.bowl_ends needs a sweep centred below the axis");
+    expectParseError(pipeManifest(R"json({ "kind": "arc", "center_mm": [0, 0, 0], "radius_mm": 6000,
+            "sweep_deg": 270, "sweep_start_deg": -135, "length_mm": 1000, "bowl_ends": "both" })json"),
+                     "structure.bowl_ends needs a sweep of at most 180 degrees");
+    // Checked in order: a sloped, off-centre pipe reports the slope first.
+    expectParseError(pipeManifest(R"json({ "kind": "arc", "center_mm": [0, 0, 0], "radius_mm": 6000,
+            "sweep_deg": 270, "length_mm": 1000, "slope": 0.1, "bowl_ends": "both" })json"),
+                     "structure.bowl_ends needs a level pipe");
+    std::string const box =
+        R"json({ "kind": "box", "center_mm": [0, 0, 0], "half_mm": [1000, 1000, 1000])json";
+    expectParseError(pipeManifest(box + R"(, "slope": 0.1 })"),
+                     "structure.slope: only an arc can slope");
+    expectParseError(pipeManifest(box + R"(, "bowl_ends": "both" })"),
+                     "structure.bowl_ends: only an arc has bowl ends");
+}
+
+TEST(MapCompilePipe, ParsesABendWithItsDefaults) {
+    ManifestSpec const spec = parseManifest(bendWith(k_bend_keys));
+    ASSERT_EQ(spec.structures.size(), 1u);
+    StructurePrimitive const& b = spec.structures[0];
+    EXPECT_EQ(b.kind, StructureKind::k_bend);
+    EXPECT_DOUBLE_EQ(b.center_x_mm, -3000.0);
+    EXPECT_DOUBLE_EQ(b.radius_mm, 6000.0);
+    EXPECT_NEAR(b.sweep_rad, k_pi, 1e-12);
+    EXPECT_NEAR(b.sweep_start_rad, -k_pi / 2.0, 1e-12);
+    EXPECT_DOUBLE_EQ(b.bend_radius_mm, 20000.0);
+    EXPECT_NEAR(b.bend_rad, k_pi / 2.0, 1e-12);
+    EXPECT_NEAR(b.yaw_rad, 30.0 * k_pi / 180.0, 1e-12);
+    EXPECT_TRUE(b.arc_concave);
+    EXPECT_DOUBLE_EQ(b.thickness_mm, 300.0);
+    EXPECT_EQ(b.arc_edge, ArcEdge::k_straight);
+
+    ManifestSpec const plain = parseManifest(bendWith(
+        R"json("kind": "bend", "center_mm": [0, 0, 0], "radius_mm": 6000, "sweep_deg": 90,
+            "bend_radius_mm": 0, "bend_deg": 180)json"));
+    EXPECT_DOUBLE_EQ(plain.structures[0].sweep_start_rad, 0.0);
+    EXPECT_DOUBLE_EQ(plain.structures[0].bend_radius_mm, 0.0);
+}
+
+TEST(MapCompilePipe, RejectsABadBendInTheDocumentedOrder) {
+    auto bend = [](std::string const& keys) {
+        return bendWith(R"json("kind": "bend", "center_mm": [0, 0, 0], )json" + keys);
+    };
+    expectParseError(bend(R"("radius_mm": 0, "thickness_mm": -1, "sweep_deg": 90,
+                             "bend_radius_mm": 20000, "bend_deg": 90)"),
+                     "structure.radius_mm must be > 0");
+    expectParseError(bend(R"("radius_mm": 6000, "thickness_mm": -1, "sweep_deg": 0,
+                             "bend_radius_mm": 20000, "bend_deg": 90)"),
+                     "structure.thickness_mm must be >= 0 on a bend");
+    expectParseError(bend(R"("radius_mm": 6000, "sweep_deg": 0, "bend_radius_mm": 20000,
+                             "bend_deg": 0)"),
+                     "structure.sweep_deg must be > 0 on a bend");
+    expectParseError(bend(R"("radius_mm": 6000, "sweep_deg": 90, "bend_radius_mm": -1,
+                             "bend_deg": 0)"),
+                     "structure.bend_deg must be in (0, 360]");
+    expectParseError(bend(R"("radius_mm": 6000, "sweep_deg": 90, "bend_radius_mm": 20000,
+                             "bend_deg": 361)"),
+                     "structure.bend_deg must be in (0, 360]");
+    expectParseError(bend(R"("radius_mm": 6000, "sweep_deg": 90, "bend_radius_mm": -1,
+                             "bend_deg": 90)"),
+                     "structure.bend_radius_mm must be >= 0");
+    expectParseError(bend(R"("radius_mm": 6000, "sweep_deg": 90, "bend_radius_mm": 6100,
+                             "bend_deg": 90)"),
+                     "structure.bend_radius_mm must be >= radius_mm (+ thickness_mm when concave): "
+                     "the tube may not cross its own axis");
+    // A convex corner needs only radius_mm.
+    EXPECT_NO_THROW(parseManifest(bend(R"("radius_mm": 6000, "sweep_deg": 90, "concave": false,
+                                          "bend_radius_mm": 6100, "bend_deg": 90)")));
+    expectParseError(bend(R"("radius_mm": 6000, "sweep_deg": 90, "sweep_start_deg": -45,
+                             "bend_radius_mm": 0, "bend_deg": 180)"),
+                     "structure: a bowl (bend_radius_mm 0) needs its cross-section on one side of "
+                     "its axis");
+    EXPECT_NO_THROW(parseManifest(bend(R"("radius_mm": 6000, "sweep_deg": 90,
+                                          "sweep_start_deg": -90, "bend_radius_mm": 0,
+                                          "bend_deg": 180)")));
+    expectParseError(bend(R"("sweep_deg": 90, "bend_radius_mm": 0)"),
+                     R"(structure: missing required field)");
+}
+
+TEST(MapCompilePipe, SerializeRoundTripsSlopeBowlEndsAndBends) {
+    ManifestSpec const spec = parseManifest(pipeManifest(
+        halfPipeObject(R"(, "slope": -0.2)") + ", " + halfPipeObject(R"(, "bowl_ends": "start")") +
+        ", { " + k_bend_keys + R"(, "edge": "rounded", "thickness_mm": 450 })"));
+    ManifestSpec const back = parseManifest(serializeManifest(spec));
+    ASSERT_EQ(back.structures.size(), 3u);
+    EXPECT_DOUBLE_EQ(back.structures[0].slope, -0.2);
+    EXPECT_TRUE(back.placements[1].bowl_start);
+    EXPECT_FALSE(back.placements[1].bowl_end);
+    EXPECT_DOUBLE_EQ(back.structures[1].slope, 0.0);
+    StructurePrimitive const& a = spec.structures[2];
+    StructurePrimitive const& b = back.structures[2];
+    EXPECT_EQ(b.kind, StructureKind::k_bend);
+    EXPECT_DOUBLE_EQ(b.center_x_mm, a.center_x_mm);
+    EXPECT_DOUBLE_EQ(b.radius_mm, a.radius_mm);
+    EXPECT_DOUBLE_EQ(b.thickness_mm, 450.0);
+    EXPECT_EQ(b.arc_edge, ArcEdge::k_rounded);
+    EXPECT_NEAR(b.sweep_rad, a.sweep_rad, 1e-9);
+    EXPECT_NEAR(b.sweep_start_rad, a.sweep_start_rad, 1e-9);
+    EXPECT_DOUBLE_EQ(b.bend_radius_mm, a.bend_radius_mm);
+    EXPECT_NEAR(b.bend_rad, a.bend_rad, 1e-9);
+    EXPECT_NEAR(b.yaw_rad, a.yaw_rad, 1e-9);
+}
+
+TEST(MapCompilePipe, BakeAddsJoinedBowlsAfterTheirArc) {
+    GameMap const map = bakeMap(parseManifest(halfPipeWith(R"(, "bowl_ends": "both")")),
+                                {makeImage(2, 2, {10, 10, 10, 10})});
+    ASSERT_EQ(map.structures.size(), 3u);
+    EXPECT_EQ(map.structures[0].kind, StructureKind::k_arc);
+    StructurePrimitive unjoined = map.structures[0];
+    unjoined.start_joined = false;
+    unjoined.end_joined = false;
+    std::vector<StructurePrimitive> const want = bowlEndsFor(unjoined, true, true);
+    ASSERT_EQ(want.size(), 2u);
+    for (std::size_t i = 0; i < 2; ++i) {
+        StructurePrimitive const& b = map.structures[i + 1];
+        EXPECT_EQ(b.kind, StructureKind::k_bend) << i;
+        EXPECT_NEAR(b.center_x_mm, want[i].center_x_mm, 1e-6) << i;
+        EXPECT_NEAR(b.center_y_mm, want[i].center_y_mm, 1e-6) << i;
+        EXPECT_NEAR(b.sweep_start_rad, want[i].sweep_start_rad, 1e-12) << i;
+        EXPECT_TRUE(b.start_joined && b.end_joined) << i;
+    }
+    EXPECT_TRUE(map.structures[0].start_joined && map.structures[0].end_joined);
+}
+
+TEST(MapCompilePipe, MirroredSlopedArcsBendsAndBowlsKeepContainmentAndJoins) {
+    GameMap const map =
+        bakeMap(parseManifest(pipeManifest(halfPipeObject(R"(, "slope": 0.3)") + ", { " +
+                                               k_bend_keys + " }, { " + k_far_half_pipe_keys +
+                                               R"(, "bowl_ends": "both" })",
+                                           "e")),
+                {makeImage(2, 2, {10, 10, 10, 10})});
+    // Each authored structure (each bowl included) is followed by its mirror copy.
+    ASSERT_EQ(map.structures.size(), 10u);
+    for (std::size_t i = 0; i < map.structures.size(); i += 2) {
+        StructurePrimitive const& s = map.structures[i];
+        StructurePrimitive const& m = map.structures[i + 1];
+        EXPECT_EQ(m.kind, s.kind) << i;
+        EXPECT_TRUE(pipeMirrorsContainment(s, m, -1.0, 1.0)) << i;
+    }
+    for (std::size_t i = 4; i < 10; ++i) {
+        EXPECT_TRUE(map.structures[i].start_joined && map.structures[i].end_joined) << i;
+    }
+}
+
+TEST(MapCompilePipe, ExportWritesBowlsAsBendsAndKeepsTheSlope) {
+    GameMap const map =
+        bakeMap(parseManifest(pipeManifest(halfPipeObject(R"(, "slope": 0.3)") + ", { " +
+                                           k_far_half_pipe_keys + R"(, "bowl_ends": "end" })")),
+                {makeImage(2, 2, {10, 10, 10, 10})});
+    ASSERT_EQ(map.structures.size(), 3u);
+    std::string const dir = tempDir() + "/exp_pipes";
+    exportMap(map, dir, "p");
+    std::ifstream in(dir + "/p.json");
+    std::stringstream text;
+    text << in.rdbuf();
+    EXPECT_EQ(text.str().find("bowl_ends"), std::string::npos);
+    ManifestSpec const back = parseManifest(text.str());
+    ASSERT_EQ(back.structures.size(), 3u);
+    EXPECT_DOUBLE_EQ(back.structures[0].slope, 0.3);
+    EXPECT_EQ(back.structures[1].kind, StructureKind::k_arc);
+    EXPECT_FALSE(back.placements[1].bowl_start || back.placements[1].bowl_end);
+    EXPECT_EQ(back.structures[2].kind, StructureKind::k_bend);
+    EXPECT_NEAR(back.structures[2].center_y_mm, map.structures[2].center_y_mm, 1e-3);
+    EXPECT_NEAR(back.structures[2].sweep_start_rad, map.structures[2].sweep_start_rad, 1e-9);
+}
+
 }  // namespace
 }  // namespace unbound
