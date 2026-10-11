@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -10,6 +11,7 @@
 
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/match_event.hpp"
+#include "unbound/common/playback_speed.hpp"
 #include "unbound/common/units.hpp"
 
 // killcam.hpp: the input classification, the texts and the SPAWN NOW
@@ -667,6 +669,89 @@ TEST(RectContainsTest, IncludesTheEdgesAndExcludesOutside) {
 TEST(RectContainsTest, TheButtonsCentreIsInsideTheButton) {
     ScreenRect const r = spawnButtonRect(1280, 720);
     EXPECT_TRUE(rectContains(r, r.x + (r.width / 2.0f), r.y + (r.height / 2.0f)));
+}
+
+// --- killCamSlowMotionPercent -----------------------------------------------------------------
+
+constexpr NanosecondI64 k_one_ns = NanosecondI64{1 * ns};
+constexpr NanosecondI64 k_death_at = NanosecondI64{100'000'000'000 * ns};
+constexpr NanosecondI64 k_shot_at = k_death_at - (k_killcam_slow_ramp_down_ns * 2);
+
+int slow(NanosecondI64 position) {
+    return killCamSlowMotionPercent(position, k_shot_at, k_death_at);
+}
+
+TEST(KillCamSlowMotionPercentTest, FullSpeedWellBeforeTheRampAndUpToItsStart) {
+    EXPECT_EQ(slow(k_shot_at - (k_killcam_slow_ramp_down_ns * 2)), 100);
+    EXPECT_EQ(slow(k_shot_at - k_killcam_slow_ramp_down_ns), 100);
+}
+
+TEST(KillCamSlowMotionPercentTest, SlowFromTheShotToTheDeathInclusive) {
+    EXPECT_EQ(slow(k_shot_at), k_killcam_slow_percent);
+    EXPECT_EQ(slow(k_shot_at + ((k_death_at - k_shot_at) / 2)), k_killcam_slow_percent);
+    EXPECT_EQ(slow(k_death_at), k_killcam_slow_percent);
+}
+
+TEST(KillCamSlowMotionPercentTest, FullSpeedFromTheRampUpsEndOn) {
+    EXPECT_EQ(slow(k_death_at + k_killcam_slow_ramp_up_ns), 100);
+    EXPECT_EQ(slow(k_death_at + (k_killcam_slow_ramp_up_ns * 4)), 100);
+}
+
+TEST(KillCamSlowMotionPercentTest, OneNanosecondInsideEachRampEndStaysInTheBand) {
+    for (NanosecondI64 const p :
+         {k_shot_at - k_killcam_slow_ramp_down_ns + k_one_ns, k_shot_at - k_one_ns,
+          k_death_at + k_one_ns, k_death_at + k_killcam_slow_ramp_up_ns - k_one_ns}) {
+        int const r = slow(p);
+        EXPECT_GE(r, k_killcam_slow_percent);
+        EXPECT_LE(r, 100);
+        EXPECT_EQ(snappedPlaybackPercent(r), r);
+    }
+    // Next to the full-speed ends it is not slower than next to the slow ends.
+    EXPECT_GE(slow(k_shot_at - k_killcam_slow_ramp_down_ns + k_one_ns), slow(k_shot_at - k_one_ns));
+    EXPECT_GE(slow(k_death_at + k_killcam_slow_ramp_up_ns - k_one_ns), slow(k_death_at + k_one_ns));
+}
+
+TEST(KillCamSlowMotionPercentTest, RampDownIsNonIncreasingAndRampUpNonDecreasing) {
+    NanosecondI64 const down_step = k_killcam_slow_ramp_down_ns / 50;
+    int prev = slow(k_shot_at - k_killcam_slow_ramp_down_ns);
+    for (NanosecondI64 p = k_shot_at - k_killcam_slow_ramp_down_ns; p <= k_shot_at;
+         p += down_step) {
+        int const r = slow(p);
+        EXPECT_LE(r, prev);
+        EXPECT_GE(r, k_killcam_slow_percent);
+        EXPECT_EQ(snappedPlaybackPercent(r), r);
+        prev = r;
+    }
+    NanosecondI64 const up_step = k_killcam_slow_ramp_up_ns / 50;
+    prev = slow(k_death_at);
+    for (NanosecondI64 p = k_death_at; p <= k_death_at + k_killcam_slow_ramp_up_ns; p += up_step) {
+        int const r = slow(p);
+        EXPECT_GE(r, prev);
+        EXPECT_LE(r, 100);
+        EXPECT_EQ(snappedPlaybackPercent(r), r);
+        prev = r;
+    }
+}
+
+TEST(KillCamSlowMotionPercentTest, EachRampsMidpointFollowsTheDocumentedFormula) {
+    int const s = k_killcam_slow_percent;
+    EXPECT_EQ(slow(k_shot_at - (k_killcam_slow_ramp_down_ns / 2)),
+              snappedPlaybackPercent(static_cast<int>(std::lround(100 + ((s - 100) * 0.5)))));
+    EXPECT_EQ(slow(k_death_at + (k_killcam_slow_ramp_up_ns / 2)),
+              snappedPlaybackPercent(static_cast<int>(std::lround(s + ((100 - s) * 0.5)))));
+}
+
+TEST(KillCamSlowMotionPercentTest, AShotAtTheDeathIsSlowOnlyAtTheDeathWithRampsOnBothSides) {
+    auto at_death = [](NanosecondI64 p) {
+        return killCamSlowMotionPercent(p, k_death_at, k_death_at);
+    };
+    EXPECT_EQ(at_death(k_death_at), k_killcam_slow_percent);
+    EXPECT_GT(at_death(k_death_at - (k_killcam_slow_ramp_down_ns / 2)), k_killcam_slow_percent);
+    EXPECT_LT(at_death(k_death_at - (k_killcam_slow_ramp_down_ns / 2)), 100);
+    EXPECT_GT(at_death(k_death_at + (k_killcam_slow_ramp_up_ns / 2)), k_killcam_slow_percent);
+    EXPECT_LT(at_death(k_death_at + (k_killcam_slow_ramp_up_ns / 2)), 100);
+    EXPECT_EQ(at_death(k_death_at - k_killcam_slow_ramp_down_ns), 100);
+    EXPECT_EQ(at_death(k_death_at + k_killcam_slow_ramp_up_ns), 100);
 }
 
 }  // namespace
