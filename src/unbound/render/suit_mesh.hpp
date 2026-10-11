@@ -7,14 +7,15 @@
 
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/loft_mesh.hpp"
+#include "src/unbound/render/plate_mesh.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 
-// Generated suit meshes: the two mesh builders every suit layer is made of -- a smooth loft through
-// elliptical rings and a hard-edged solid from planar faces --, the armour pieces built from them
-// (chevrons, surface chevrons, scale mail, shells, thruster orbs), and two layers per body part of
-// a suit: the base (anatomy undersuit, joints, helmet shell, boots, pack) and the armour on top.
+// Generated suit meshes: the armour pieces built on the loft (render/loft_mesh.hpp) and plate
+// (render/plate_mesh.hpp) builders (chevrons, scale mail, shells, thruster orbs), and two layers
+// per body part of a suit: the base (anatomy undersuit, joints, helmet shell, boots, pack) and the
+// armour on top.
 // Built in code at start-up; no SDL, no file format. Mesh convention
 // (EntityRenderer::addRigidMesh): local axes `(x, y, z) = (right, up, forward)`, millimetres at
 // true size, counter-clockwise winding seen from outside in that coordinate space.
@@ -35,47 +36,14 @@ inline constexpr int k_pod_dish_rings = 4;
 ///   into, so the notch follows the sphere's outline (engineering: about 5 mm strips on the shin
 ///   tube).
 inline constexpr int k_tube_keep_out_strips = 8;
-/// \brief Facets per wing of every chevron of a suit mesh (`ChevronShape::facets`): enough that a
-///   wing follows the curve of the part it sits on.
-inline constexpr int k_chevron_facets = 4;
-/// \brief How deep a surface chevron's V is, as a share of its length (`buildSurfaceChevron`):
-///   shallow enough that a chevron covers `length (1 - 2 k_surface_chevron_point_share)` along its
-///   run everywhere, more than a scale-mail row's pitch, so neighbouring rows and runs lap.
-inline constexpr double k_surface_chevron_point_share = 1.0 / 8.0;
-/// \brief The V depth share of the chevrons of a single-column run (straps, breast band, dorsal
-///   ridge), which only need `length (1 - k_run_chevron_point_share)` of cover per pitch: deeper,
-///   so the run reads as chevrons.
-inline constexpr double k_run_chevron_point_share = 1.0 / 4.0;
 /// \brief A limb segment's radius at its far joint as a share of its radius at its near joint.
 inline constexpr double k_limb_taper = 4.0 / 5.0;
 /// \brief The most vertices one body part's mesh may have.
 /// \todo ISSUE 26-10-06-00 Chest base and pack exceed the undersuit triangle budget
 inline constexpr std::size_t k_suit_mesh_vertex_max = 32000;
-/// \brief A joint sphere's drawn radius as a share of its primitive radius.
-inline constexpr float k_joint_draw_share = 3.0f / 5.0f;
 /// \brief How far (mm) a suit mesh vertex may lie outside its part's primitive solid: the float
 ///   rounding of integer-mm solids.
 inline constexpr float k_suit_mesh_envelope_tolerance_mm = 0.5f;
-
-/// \brief One planar, convex face of a faceted solid: its corners in order, counter-clockwise
-///   seen from outside, and its tone.
-struct FacetedFace {
-    std::vector<std::array<float, 3>> corners;
-    MeshTone tone = MeshTone::k_primary;
-};
-
-/// \brief A hard-edged mesh of `faces`: every face has its own vertices, all with the face's
-///   flat normal and tone, fanned from its first corner.
-/// \pre every face planar and convex, its corners counter-clockwise seen from outside. A face
-///   with fewer than 3 corners is skipped (it adds nothing).
-/// \detail Faces are emitted in order. A face of `n` corners gives `n` vertices (its corners in
-///   order, each with the face's unit normal, the direction from which the corners run
-///   counter-clockwise, and the face's tone) and `n - 2` triangles `(0, k, k + 1)` for `k = 1 ..
-///   n - 2` of its own vertices, each counter-clockwise seen from outside. When the faces enclose
-///   a solid the mesh is closed in the sense that every geometric edge has two faces (vertices
-///   are not shared between faces), and its enclosed volume is positive.
-/// \todo ISSUE 26-09-28-07 Close mesh-mode test gaps and code nits
-[[nodiscard]] EntityMeshData buildFacetedSolid(std::span<FacetedFace const> faces);
 
 /// \brief One chevron on the front (`+z`) of a virtual box centred on the origin with half
 ///   extents `half` (x right, y up, z forward): its point on the centre line at height `top_y -
@@ -123,42 +91,6 @@ struct ChevronShape {
 ///   `|y| <= half.y`, `z <= half.z (1 + max_k g_k) + lift + thickness`.
 /// \todo ISSUE 26-10-03-00 Fix heavy plate artifacts, glow lips and dorsal ridge
 [[nodiscard]] EntityMeshData buildChevron(ChevronShape const& chevron);
-
-/// \brief A small chevron laid on a surface: its leading point `tip` (mm), pointing along the unit
-///   tangent `toward`, the surface's outward unit normal `normal` at the tip (orthogonal to
-///   `toward`), `width` across, `length` along, `thickness`, `lift`.
-struct SurfaceChevron {
-    std::array<float, 3> tip{};
-    std::array<float, 3> toward{};
-    std::array<float, 3> normal{};
-    float width = 0.0f;
-    float length = 0.0f;
-    float thickness = 0.0f;
-    float lift = 0.0f;
-    MeshTone tone = MeshTone::k_primary;
-    MeshTone lip_tone = MeshTone::k_primary;
-    float point_share = static_cast<float>(k_surface_chevron_point_share);
-};
-
-/// \brief Two closed, hard-edged wings meeting at the tip.
-/// \pre `width`, `length`, `thickness` positive, `lift >= 0`, `0 <= point_share <= 1/2`;
-///   `toward`, `normal` unit and orthogonal. Returns an empty mesh when `width`, `length` or
-///   `thickness` is not positive, `lift < 0` or `point_share` is outside [0, 1/2]; non-unit or
-///   non-orthogonal axes give an unspecified result.
-/// \detail In the tip's frame (`A = cross(normal, toward)` across, `T = toward`, `N = normal`),
-///   with `d = point_share * length`: the leading V runs from the tip `(0, 0)`
-///   to the ends `(+-width / 2, -d)`, the trailing V is the leading one moved `-(length - d)`
-///   along `T`, so the chevron spans `[-length, 0]` along `T` and covers `length - d` along `T`
-///   at every across position (`length - 2 d` between any two across positions' covers). A corner
-///   at along-coordinate `y` has its inner face at `lift * (-y / length)` along `N` (0 at the tip,
-///   `lift` at the trailing ends) and its outer face `thickness` further out. Each wing is
-///   `buildFacetedSolid` of its 6 planar quads (24 vertices, 12 triangles); the `+A` wing first.
-///   The trailing quad of each wing (4 vertices) has `lip_tone`, the others `tone`. `vertices =
-///   48`, `triangles = 24`. Every vertex's `N`-coordinate is in `[0, lift + thickness]`; every
-///   inner-face vertex's is `lift * (-y / length)` exactly (1e-3 mm). Mirror-symmetric in the
-///   plane through the tip spanned by `T` and `N`. Each wing is closed and wound counter-clockwise
-///   seen from outside.
-[[nodiscard]] EntityMeshData buildSurfaceChevron(SurfaceChevron const& chevron);
 
 /// \brief A sphere the armour keeps out of (mm, the frame of the mesh being built).
 struct KeepOutSphere {
@@ -217,7 +149,10 @@ struct ScaleMailShape {
                                             std::span<KeepOutSphere const> keep_out);
 
 /// \brief A faceted partial tube on the segment `start` -> `end` (mm), centred around the unit
-///   direction `side` (orthogonal to the segment), with a V-shaped start edge.
+///   direction `side` (orthogonal to the segment), with a V-shaped start edge. The tube is conic:
+///   its circle's radius at along-coordinate `x` (from `start`) is `radius + (end_radius' - radius)
+///   x / L` (`L = |end - start|`, `end_radius'` = `end_radius`, or `radius` when `end_radius` is
+///   0).
 struct TubeShellShape {
     std::array<float, 3> start{};
     std::array<float, 3> end{};
@@ -228,14 +163,23 @@ struct TubeShellShape {
     float thickness = 0.0f;
     float start_point = 0.0f;  ///< > 0: a tip past `start`; < 0: a notch into the shell
     MeshTone tone = MeshTone::k_primary;
+    float end_radius = 0.0f;  ///< the radius at `end`; 0: equal to `radius`
 };
 
 /// \brief The shell's facets as separate closed, hard-edged slabs, each cut around `keep_out`.
-/// \pre `facets >= 2` and even; `0 < arc <= 1`; `0 < thickness < radius`; `start != end`; `side`
-///   unit and orthogonal to the segment; `start_point > -L` (`L = |end - start|`); every sphere
-///   radius positive. Returns an empty mesh when `facets < 2`, `facets` odd, `radius <= 0`,
-///   `thickness <= 0` or `start == end`. A non-unit or non-orthogonal `side` is unspecified.
-/// \detail With `u` the unit direction start -> end, angle `θ` about the segment measured from
+/// \pre `facets >= 2` and even; `0 < arc <= 1`; `0 < thickness < min(radius, end_radius')`;
+///   `start != end`; `side` unit and orthogonal to the segment; `start_point > -L` (`L = |end -
+///   start|`); every sphere radius positive. Returns an empty mesh when `facets < 2`, `facets` odd,
+///   `radius <= 0`, `thickness <= 0` or `start == end`. A non-unit or non-orthogonal `side` is
+///   unspecified.
+/// \detail Conic shells: every clause below holds with the interpolated radius `r(x)` (struct
+///   `TubeShellShape`) in place of `radius`, at each point's along-coordinate `x` (a start-profile
+///   corner at `x = p(θ)` lies on the circle of `r(p(θ))`); the outer face of a facet or strip is
+///   planar (its two boundary lines meet at the cone's apex). The keep-out distance `d` of a strip
+///   or facet is then the least distance from the sphere centre's projection to the cross-section
+///   over every radius between `r(0)` and `r(L)` (so a cut never leaves a vertex inside a sphere).
+///   With `end_radius` 0 (or equal to `radius`) the mesh is bit for bit the cylindrical one below.
+///   With `u` the unit direction start -> end, angle `θ` about the segment measured from
 ///   `side` (positive toward `cross(u, side)`), `H = π * arc`: facet `k` (`k = 0 .. facets - 1`,
 ///   emitted in that order) spans `θ ∈ [-H + 2Hk/facets, -H + 2H(k+1)/facets]`; `θ = 0` is a facet
 ///   boundary. The start profile is `p(θ) = -start_point * (1 - |θ| / H)` along `u` from `start`
@@ -540,5 +484,12 @@ struct SuitPartMeshes {
 ///   limb. Deterministic: two calls give identical meshes.
 /// \todo ISSUE 26-10-11-00 Chest armour rings keep the untapered chest depth
 [[nodiscard]] std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit);
+
+/// \brief The largest `armorBoundOutsideMm(suit, i, v)` (render/armor_fit.hpp) over the vertices
+///   `v` of part `i`'s armour layer of `buildSuitMeshes(suit)` moved into the body frame (`v` plus
+///   the part's bone rest joint, local `(x, y, z) = (right, up, forward)`); for `k_foot` over its
+///   base layer (the boot) as well; `-infinity` without vertices. Builds the suit's meshes.
+/// \pre `suit` valid; `i < suitCoreBody(suit).size()`.
+[[nodiscard]] double armorEnvelopeExcessMm(suit::SuitType suit, std::size_t i);
 
 }  // namespace unbound::render3d
