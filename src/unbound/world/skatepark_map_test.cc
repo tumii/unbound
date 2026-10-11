@@ -478,7 +478,8 @@ TEST(SkateparkMapTest, StadiumLobesAreStyledSolidFillsOutsideTheCave) {
         EXPECT_TRUE(r.style.has_value());
         RegionPoint const a = planShapeAnchorMm(planShapeOf(r), map.region_points);
         forEachSample([&](double x, double y) {
-            if (insideStadium(x, y, -1.0 * k_m)) {
+            // The cave: the stadium minus the 4 m side walls along the long map edges.
+            if (insideStadium(x, y, -1.0 * k_m) && std::abs(x) < 395.0 * k_m) {
                 EXPECT_FALSE(pointInRegionFootprint(map, r, x, y))
                     << "lobe reaches " << x << "," << y;
             }
@@ -486,6 +487,15 @@ TEST(SkateparkMapTest, StadiumLobesAreStyledSolidFillsOutsideTheCave) {
         quadrants |= 1 << ((a.x_mm > 0 ? 1 : 0) + (a.y_mm > 0 ? 2 : 0));
     }
     EXPECT_EQ(quadrants, 0b1111);
+    // The side walls close the cave's long sides: solid at the edge, open just inside.
+    for (double const side : {-1.0, 1.0}) {
+        double const wx = side * 398.0 * k_m;
+        double const ox = side * 390.0 * k_m;
+        EXPECT_TRUE(volumeSolid(wx, 0.0, (layerAt(0, wx, 0.0) + layerAt(1, wx, 0.0)) / 2.0))
+            << "side " << side;
+        EXPECT_FALSE(volumeSolid(ox, 0.0, (layerAt(0, ox, 0.0) + layerAt(1, ox, 0.0)) / 2.0))
+            << "side " << side;
+    }
     // A map corner is filled between the floor and the ceiling; the cave centre is open.
     double const x = 390.0 * k_m;
     double const y = 490.0 * k_m;
