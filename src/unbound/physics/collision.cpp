@@ -833,8 +833,11 @@ bool capsuleArcOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& c
     LocalAxis const a = toLocalAxis(capsule_bottom, capsule_top, arc);
     double const y_half = arc.length_mm * 0.5;
     double const cy = std::clamp(a.py, -y_half, y_half);
+    bool const level = arc.slope == 0.0;
+    double const lift = level ? 0.0 : arc.slope * cy;
     ArcSectionNearest const near =
-        arcSectionNearest(arcSectionOf(arc), a.px, a.bz, a.tz, a.py - cy);
+        level ? arcSectionNearest(arcSectionOf(arc), a.px, a.bz, a.tz, a.py - cy)
+              : arcSectionNearest(arcSectionOf(arc), a.px, a.bz - lift, a.tz - lift, a.py - cy);
 
     double const dist = std::sqrt(near.dist2);
     double const radius_mm = radius.numerical_value_in(mm);
@@ -849,7 +852,18 @@ bool capsuleArcOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& c
             ? Vec3<double>{sign * delta.x / dist, sign * delta.y / dist, sign * delta.z / dist}
             : Vec3<double>{0.0, 0.0, 1.0};
     double const pen_mm = inside ? radius_mm + dist : radius_mm - dist;
-    return finishStructureHit(a, arc, n_local, pen_mm, solid_pt, normal, penetration,
+    if (level) {
+        return finishStructureHit(a, arc, n_local, pen_mm, solid_pt, normal, penetration,
+                                  contact_point);
+    }
+    Vec3<double> const lifted_pt{solid_pt.x, solid_pt.y, solid_pt.z + lift};
+    if (std::abs(a.py) > y_half) {
+        return finishStructureHit(a, arc, n_local, pen_mm, lifted_pt, normal, penetration,
+                                  contact_point);
+    }
+    double const k = std::sqrt(1.0 + arc.slope * arc.slope * n_local.z * n_local.z);
+    Vec3<double> const sheared_n{n_local.x / k, -arc.slope * n_local.z / k, n_local.z / k};
+    return finishStructureHit(a, arc, sheared_n, pen_mm / k, lifted_pt, normal, penetration,
                               contact_point);
 }
 

@@ -59,9 +59,10 @@ bool angleInSweep(double phi, double start, double sweep) {
     return d <= sweep;
 }
 
-bool arcContains(StructurePrimitive const& s, LocalPoint const& p) {
+bool arcContains(StructurePrimitive const& s, LocalPoint const& p_sheared) {
     double const y_half = s.length_mm * 0.5;
-    if (std::abs(p.y) > y_half) return false;
+    if (std::abs(p_sheared.y) > y_half) return false;
+    LocalPoint const p{p_sheared.x, p_sheared.y, p_sheared.z - s.slope * p_sheared.y};
 
     double const thickness = std::max(0.0, s.thickness_mm);
     double const r_lo = s.arc_concave ? s.radius_mm : std::max(0.0, s.radius_mm - thickness);

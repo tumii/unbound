@@ -94,20 +94,25 @@ StructureVertex makeVertex(Vec3d const& p, Vec3d const& n, Vec3d const& g,
         edge_mm};
 }
 
-// Yaw-about-+z transform from a primitive's local frame to world millimetres; `grid_offset` is
-// added to a local point to give its grid-local coordinate (non-zero only for a cut box/wedge).
+// Yaw-about-+z transform from a primitive's local frame to world millimetres, after the shear z +=
+// slope * y (non-zero only for a sloped arc); `grid_offset` is added to a local point to give its
+// grid-local coordinate (non-zero only for a cut box/wedge).
 struct LocalToWorld {
     double cos_yaw = 1.0;
     double sin_yaw = 0.0;
     Vec3d center{};
     Vec3d grid_offset{};
+    double slope = 0.0;
 
     Vec3d point(Vec3d const& l) const {
+        double const z = slope == 0.0 ? l.z : l.z + slope * l.y;
         return {cos_yaw * l.x - sin_yaw * l.y + center.x, sin_yaw * l.x + cos_yaw * l.y + center.y,
-                l.z + center.z};
+                z + center.z};
     }
     Vec3d normal(Vec3d const& n) const {
-        return {cos_yaw * n.x - sin_yaw * n.y, sin_yaw * n.x + cos_yaw * n.y, n.z};
+        Vec3d const sheared = slope == 0.0 ? n : normalize({n.x, n.y - slope * n.z, n.z});
+        return {cos_yaw * sheared.x - sin_yaw * sheared.y,
+                sin_yaw * sheared.x + cos_yaw * sheared.y, sheared.z};
     }
 };
 
@@ -697,7 +702,8 @@ StructureMesh buildStructureMesh(GameMap const& map, int arc_segments) {
                              {s.center_x_mm, s.center_y_mm, s.center_z_mm},
                              has_grid_offset
                                  ? Vec3d{s.grid_offset_x_mm, s.grid_offset_y_mm, s.grid_offset_z_mm}
-                                 : Vec3d{}};
+                                 : Vec3d{},
+                             s.kind == StructureKind::k_arc ? s.slope : 0.0};
         switch (s.kind) {
             case StructureKind::k_box:
                 addBox(mesh, x, s, s_idx, &planar_faces, &planar_face_slots);

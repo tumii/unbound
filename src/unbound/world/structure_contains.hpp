@@ -19,7 +19,9 @@ namespace unbound {
 ///   [sweep_start_rad, sweep_start_rad + sweep_rad] (a sweep_rad >= 2*pi covers every angle),
 ///   or (b) arc_edge is k_rounded and the point falls within the rounded lip disc (radius
 ///   (outer - inner) / 2, centered at the shell midline along one sweep end's radial
-///   direction) that fills in the corner a straight cut would leave empty. Pure.
+///   direction) that fills in the corner a straight cut would leave empty. A sloped arc (slope !=
+///   0) is the level arc sheared along local y: the point (x, y, z) is inside iff (x, y, z -
+///   slope * y) is inside the same arc with slope 0. Pure.
 ///   Frustum (k_frustum, world axes, yaw ignored): center_z - half_z <= z <= center_z + half_z
 ///   and the horizontal distance from the axis is at most the radius linearly interpolated
 ///   between radius_mm (bottom) and top_radius_mm (top) at that z. Sphere (k_sphere, yaw

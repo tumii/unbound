@@ -31,12 +31,12 @@ struct StructureFootprint {
 ///   2` (local y), `top_z_mm = center_z_mm + R_out * max(-cos(theta))` over theta in
 ///   {sweep_start_rad, sweep_start_rad + sweep_rad, pi if pi lies within [sweep_start_rad,
 ///   sweep_start_rad + sweep_rad]} -- a full ring (sweep_rad >= 2 pi) therefore reaches `center_z +
-///   R_out`. A zero-extent primitive yields four coincident corners (not an error). Corners are
-///   counter-clockwise when viewed north-up. Frustum: the axis-aligned square of half extent
-///   max(radius_mm, top_radius_mm) about the centre, `top_z_mm = center_z_mm + half_z_mm`. Sphere:
-///   the axis-aligned square of half extent radius_mm, `top_z_mm = center_z_mm + radius_mm`. Yaw
-///   ignored for both (a conservative quad, not the true disc); corners in the same order as the
-///   other kinds.
+///   R_out`; a sloped arc adds |slope| * length_mm / 2 (its highest end). A zero-extent primitive
+///   yields four coincident corners (not an error). Corners are counter-clockwise when viewed
+///   north-up. Frustum: the axis-aligned square of half extent max(radius_mm, top_radius_mm) about
+///   the centre, `top_z_mm = center_z_mm + half_z_mm`. Sphere: the axis-aligned square of half
+///   extent radius_mm, `top_z_mm = center_z_mm + radius_mm`. Yaw ignored for both (a conservative
+///   quad, not the true disc); corners in the same order as the other kinds.
 [[nodiscard]] StructureFootprint structureFootprint(StructurePrimitive const& s);
 
 }  // namespace unbound
