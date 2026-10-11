@@ -10,7 +10,8 @@ namespace unbound {
 /// \detail A closed set: buildings/blocks, ramps, pipes, towers/cones and balls. Serialized as
 /// the record's leading tag byte.
 enum class StructureKind : std::uint8_t {
-    k_box = 0,      ///< OrientedBox: axis-aligned block, yawed about +z.
+    k_box = 0,      ///< Oriented block, yawed about +z; its top face may be inset per side (a
+                    ///< tapered tower).
     k_wedge = 1,    ///< Wedge: a box with one face sloped (a ramp).
     k_arc = 2,      ///< ArcSegment: an extruded, thick-walled circular pipe.
     k_frustum = 3,  ///< Vertical truncated cone about the +z axis through (center_x, center_y):
@@ -85,6 +86,16 @@ struct StructurePrimitive {
 
     // Frustum: the top face's radius (radius_mm is the bottom's). Default 0.
     double top_radius_mm = 0.0;
+
+    // Box: how far each side of the top face sits inward of the bottom face's side, measured
+    // horizontally in the yaw-local frame (negative = outward, the top overhangs). The side face at
+    // local -x runs from x = -half_x_mm at z = -half_z_mm to x = -half_x_mm + top_inset_neg_x_mm at
+    // z = +half_z_mm; likewise +x (x = half_x_mm - top_inset_pos_x_mm at the top), -y and +y. All
+    // four 0 = a plain box. Read only for k_box.
+    double top_inset_neg_x_mm = 0.0;
+    double top_inset_pos_x_mm = 0.0;
+    double top_inset_neg_y_mm = 0.0;
+    double top_inset_pos_y_mm = 0.0;
 
     // Effective draw style; bakeMap resolves the manifest's per-structure
     // colour keys against GameMap::structure_style. Read by render only; the
