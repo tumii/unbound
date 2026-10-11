@@ -1363,6 +1363,7 @@ cc_library(
         "//src/unbound/physics:types",
         "//src/unbound/world",
         "//src/unbound/world:overview_terrain",
+        "//src/unbound/world:structure_footprint",
         "//src/unbound/world:team_palette",
         "//third_party/sdl3",
         "//unbound/common:suit",

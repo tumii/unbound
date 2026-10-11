@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <numbers>
 #include <span>
 #include <vector>
 
@@ -44,6 +45,10 @@ inline constexpr int k_sphere_rings = 12;
 /// \brief A rounded pipe lip's semicircular profile is split into this many quads.
 inline constexpr int k_arc_edge_segments = 6;
 
+/// \brief A bend's revolution is split into equal steps of at most this angle (radians), at
+///   least two.
+inline constexpr double k_bend_step_rad = std::numbers::pi / 12.0;
+
 /// \brief Distance value marking "no crease edge here" in StructureVertex::edge_mm.
 inline constexpr float k_no_edge_mm = 1.0e9f;
 
@@ -71,11 +76,12 @@ inline constexpr float k_outline_edge_inset_mm = 5.0f;
 /// \detail `local_position` is the coordinate structure.frag grids every 1 m along, in each
 ///   primitive's own frame (fixes the grid to a yawed structure's edges instead of world x/y): for
 ///   a box or wedge it is the vertex's own pre-yaw, pre-translate local (x, y, z); for an arc it is
-///   (arc length in mm from the primitive's sweep start, the local axis position, the radial
-///   distance from the axis) -- so gridding it on x reads as lines along the pipe's length, on z as
-///   rings around it, and the shader's existing axis-parallel guard (evaluated on the local
-///   normal `structure_mesh.cpp` derives from `local_position`'s own screen-space derivatives)
-///   skips whichever of the three is aligned with the face's own normal.
+///   (arc length in mm from the primitive's sweep start, the local axis position plus
+///   grid_offset_y_mm, the radial distance from the axis), for a bend the same three around and
+///   along its revolved tube (buildStructureMesh) -- so gridding it on x reads as lines along the
+///   pipe's length, on z as rings around it, and the shader's existing axis-parallel guard
+///   (evaluated on the local normal `structure_mesh.cpp` derives from `local_position`'s own
+///   screen-space derivatives) skips whichever of the three is aligned with the face's own normal.
 struct StructureVertex {
     std::array<float, 3> position{};
     std::array<float, 3> normal{};
@@ -135,12 +141,15 @@ struct StructurePlanarFace {
 ///   of `boxSectionAt(±half_z)`, so a tapered box's sides lean; every one is a
 ///   StructurePlanarFace, each face normal is that face's outward unit normal, and
 ///   `local_position` is the corner's yaw-local (x, y, z) plus (grid_offset_x_mm, grid_offset_y_mm,
-///   grid_offset_z_mm) -- a box's or wedge's `local_position` includes its `grid_offset_*`, which
-///   no other kind reads. Crease edges (finite `edge_mm`): every
-///   edge of a box or wedge face; on an arc the
-///   two rims of each shell, the inner/outer arcs of each end ring, every edge of a straight end
-///   cap, the rims of a rounded lip and the sweep-end edges of shells/rings/lips; never a
-///   tessellation seam; a closed ring (sweep >= 2*pi) has no sweep-end edges. An arc with
+///   grid_offset_z_mm) -- a box's or wedge's `local_position` includes its `grid_offset_*`; an
+///   arc's and a bend's include only grid_offset_y_mm (added to the along coordinate, see
+///   StructureVertex and the bend rule below); frustums and spheres read none. Crease edges
+///   (finite `edge_mm`): every edge of a box or wedge face; on an arc the two rims of each shell,
+///   the inner/outer arcs of each end ring, every edge of a straight end cap, the rims of a
+///   rounded lip and the sweep-end edges of shells/rings/lips; never a tessellation seam; a closed
+///   ring (sweep >= 2*pi) has no sweep-end edges. An arc end that is joined (start_joined: local y
+///   = -length/2, end_joined: +length/2) has no end ring, and none of its shell, lip or straight
+///   cap rims at that end is a crease. An arc with
 ///   `sweep_rad <= 0` contributes no geometry (its batch has `index_count 0`). A sloped arc
 ///   (slope != 0) emits the level arc's faces with every vertex's local z raised by slope * local
 ///   y before the yaw (each face stays planar), each face normal the outward normal of the
@@ -161,6 +170,30 @@ struct StructurePlanarFace {
 ///   latitude * R, R), latitude 0 at the equator. Every frustum/sphere vertex lies on the
 ///   primitive's surface (within float rounding) and every face normal is that flat facet's
 ///   outward normal. Neither kind contributes StructurePlanarFaces.
+///   A bend (k_bend) revolves its cross-section -- inner and outer shell (a single ride shell for
+///   a zero wall), each split into max(2, arc_segments) segments across the sweep, and a straight
+///   cut or a rounded lip of k_arc_edge_segments segments at each faced sweep end
+///   (bendSweepEndFaced: a bowl's sweep end on its axis has none) -- over [0, bend_rad] in
+///   max(2, ceil(bend_rad / k_bend_step_rad)) equal steps, one flat quad per segment and step (a
+///   triangle where a profile point lies on the bend axis), plus the planar end cross-section (the
+///   ring between the shells across the sweep) at phi = 0 and at phi = bend_rad unless that end
+///   is joined. Every bend vertex lies on the solid's surface and every face normal points out of
+///   the solid. Crease edges: the shell and lip rims at an unjoined end (the profile edges at phi
+///   = 0 and bend_rad), the faced sweep-end edges where shells meet a cut or lip, and the end
+///   cross-section's inner/outer arcs and faced sweep-end radials; never a revolution or profile
+///   seam. `local_position` of a corner (bend_radius_mm > 0): (r * (angle - ref), bend_radius_mm
+///   * phi + grid_offset_y_mm, r), r and angle the vertex's radial distance and arc angle about
+///   the tube's centreline in its meridian plane (as an arc's), ref the sweep start for shells and
+///   end cross-sections and the sweep-end angle for that end's cut or lip -- so a corner whose
+///   start is joined to a level arc's end with grid_offset_y_mm = that arc's end coordinate
+///   (length/2 + its grid_offset_y_mm) continues the arc's grid. Of a bowl (bend_radius_mm == 0),
+///   with h = bend_rad / 2, the vertex's horizontal offset p from the axis, e1 = u(h - pi/2), e2 =
+///   u(h) and angle = atan2(p . e1, -z): (r * (angle - ref), grid_offset_y_mm + p . e2, r), ref
+///   = min(sweep_start_rad, -(sweep_start_rad + sweep_rad)) for shells and end cross-sections and
+///   the lip's end angle times sin(h - phi) for a cut or lip -- with bend_rad = pi exactly the
+///   grid of the level arc whose cross-section is the bowl's mirrored about its axis, continued
+///   past the bowl's join plane. Bends contribute no StructurePlanarFaces. A bend with sweep_rad
+///   <= 0 or bend_rad <= 0 contributes no geometry.
 /// \pre Every tapered box in `map.structures` (boxIsTapered) has `half_z_mm > 0` (boxSectionAt
 /// divides by it; the bake
 ///   guarantees it through boxShapeValid). A plain box has no such requirement.

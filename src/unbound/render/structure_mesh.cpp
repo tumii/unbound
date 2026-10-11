@@ -5,10 +5,12 @@
 #include <cmath>
 #include <cstddef>
 #include <numbers>
+#include <optional>
 #include <span>
 #include <vector>
 
 #include "src/unbound/world/box_section.hpp"
+#include "src/unbound/world/pipe_bend.hpp"
 #include "src/unbound/world/structure_contains.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 
@@ -207,8 +209,9 @@ bool addArcLocalQuad(StructureMesh& mesh, LocalToWorld const& x, Vec3d const& l0
                      Vec3d const& l2, Vec3d const& l3, Vec3d const& ln, double start,
                      std::array<bool, 4> const& crease = k_all_edges4) {
     return addQuad(mesh, x.point(l0), x.point(l1), x.point(l2), x.point(l3), x.normal(ln),
-                   arcGridLocal(l0, start), arcGridLocal(l1, start), arcGridLocal(l2, start),
-                   arcGridLocal(l3, start), crease);
+                   arcGridLocal(l0, start) + x.grid_offset, arcGridLocal(l1, start) + x.grid_offset,
+                   arcGridLocal(l2, start) + x.grid_offset, arcGridLocal(l3, start) + x.grid_offset,
+                   crease);
 }
 
 // Per-face bookkeeping alongside a collected StructurePlanarFace: where its corners' vertices sit
@@ -341,12 +344,14 @@ Vec3d arcRadial(double a) { return {std::sin(a), 0.0, -std::cos(a)}; }
 Vec3d arcTangent(double a) { return {std::cos(a), 0.0, std::sin(a)}; }
 
 // One cylindrical shell of a pipe at `radius`, its outward normal facing away
-// from the axis when `sign` is +1, toward it when -1. The two rim edges
-// (y = +-half_len) are always a crease; the seams between segments are not,
+// from the axis when `sign` is +1, toward it when -1. The rim edges at
+// y = -half_len / +half_len are a crease when `rim_neg` / `rim_pos` (false at a
+// joined end); the seams between segments are not,
 // except the two sweep-end edges (segment 0's start, the last segment's end)
 // which are a crease unless the pipe is `closed` (no sweep ends then).
 void addArcShell(StructureMesh& mesh, LocalToWorld const& x, double radius, double start,
-                 double sweep, double half_len, int segs, double sign, bool closed) {
+                 double sweep, double half_len, int segs, double sign, bool closed, bool rim_neg,
+                 bool rim_pos) {
     double const da = sweep / static_cast<double>(segs);
     for (int i = 0; i < segs; ++i) {
         double const a0 = start + static_cast<double>(i) * da;
@@ -358,7 +363,8 @@ void addArcShell(StructureMesh& mesh, LocalToWorld const& x, double radius, doub
         Vec3d const p2{radius * d1.x, half_len, radius * d1.z};
         Vec3d const p3{radius * d1.x, -half_len, radius * d1.z};
         Vec3d const dm = arcRadial((a0 + a1) * 0.5);
-        std::array<bool, 4> const crease{i == 0 && !closed, true, i == segs - 1 && !closed, true};
+        std::array<bool, 4> const crease{i == 0 && !closed, rim_pos, i == segs - 1 && !closed,
+                                         rim_neg};
         addArcLocalQuad(mesh, x, p0, p1, p2, p3, {sign * dm.x, 0.0, sign * dm.z}, start, crease);
     }
 }
@@ -384,22 +390,22 @@ void addArcEndRing(StructureMesh& mesh, LocalToWorld const& x, double r_lo, doub
 
 // The finished edge at one sweep end (angle `a`, whose outward tangent is
 // `tan_sign * arcTangent(a)`): either a flat radial cut joining the two
-// shells (all four edges a crease), or a rounded lip -- a half-cylinder of
-// radius (r_hi-r_lo)/2 bulging outward (its two rim edges a crease, the
-// profile seams between quads not, except where the first/last quad meets a
-// shell).
+// shells (its edges along the length a crease, its rims at y = -/+half_len
+// when `rim_neg` / `rim_pos`), or a rounded lip -- a half-cylinder of radius
+// (r_hi-r_lo)/2 bulging outward (its rims likewise, the profile seams between
+// quads not, except where the first/last quad meets a shell).
 void addArcEndCap(StructureMesh& mesh, LocalToWorld const& x, double a, double r_lo, double r_hi,
-                  double half_len, double tan_sign, ArcEdge edge, int cap_segs,
-                  std::size_t structure_index, std::vector<StructurePlanarFace>* faces,
-                  std::vector<FaceEdgeSlots>* slots) {
+                  double half_len, double tan_sign, ArcEdge edge, int cap_segs, bool rim_neg,
+                  bool rim_pos, std::size_t structure_index,
+                  std::vector<StructurePlanarFace>* faces, std::vector<FaceEdgeSlots>* slots) {
     Vec3d const rad = arcRadial(a);
     Vec3d const out_tan{tan_sign * arcTangent(a).x, 0.0, tan_sign * arcTangent(a).z};
     if (edge == ArcEdge::k_straight) {
         auto const base = static_cast<std::uint32_t>(mesh.vertices.size());
-        bool const swapped = addArcLocalQuad(mesh, x, {r_lo * rad.x, -half_len, r_lo * rad.z},
-                                             {r_hi * rad.x, -half_len, r_hi * rad.z},
-                                             {r_hi * rad.x, half_len, r_hi * rad.z},
-                                             {r_lo * rad.x, half_len, r_lo * rad.z}, out_tan, a);
+        bool const swapped = addArcLocalQuad(
+            mesh, x, {r_lo * rad.x, -half_len, r_lo * rad.z},
+            {r_hi * rad.x, -half_len, r_hi * rad.z}, {r_hi * rad.x, half_len, r_hi * rad.z},
+            {r_lo * rad.x, half_len, r_lo * rad.z}, out_tan, a, {rim_neg, true, rim_pos, true});
         collectPlanarQuadFace(mesh, base, swapped, structure_index, faces, slots);
         return;
     }
@@ -417,7 +423,7 @@ void addArcEndCap(StructureMesh& mesh, LocalToWorld const& x, double a, double r
         Vec3d const u0 = profile(static_cast<double>(i) * dphi);
         Vec3d const u1 = profile(static_cast<double>(i + 1) * dphi);
         Vec3d const nm = profile((static_cast<double>(i) + 0.5) * dphi);
-        std::array<bool, 4> const crease{i == 0, true, i == cap_segs - 1, true};
+        std::array<bool, 4> const crease{i == 0, rim_pos, i == cap_segs - 1, rim_neg};
         addArcLocalQuad(mesh, x, {center.x + half_t * u0.x, -half_len, center.z + half_t * u0.z},
                         {center.x + half_t * u0.x, half_len, center.z + half_t * u0.z},
                         {center.x + half_t * u1.x, half_len, center.z + half_t * u1.z},
@@ -428,8 +434,9 @@ void addArcEndCap(StructureMesh& mesh, LocalToWorld const& x, double a, double r
 
 // Arc: a thick-walled pipe. The ride surface stays at `radius`; the wall's
 // other shell sits `thickness` away on the non-ride side (outward for a concave
-// ride, inward for convex). Inner + outer shells, two annular end faces, and a
-// finished edge (flat or rounded) at each sweep end. A non-positive sweep
+// ride, inward for convex). Inner + outer shells, two annular end faces (none at
+// a joined end, whose rims are no crease either), and a finished edge (flat or
+// rounded) at each sweep end. A non-positive sweep
 // contributes no geometry.
 void addArc(StructureMesh& mesh, LocalToWorld const& x, StructurePrimitive const& arc, int segments,
             std::size_t structure_index, std::vector<StructurePlanarFace>* faces,
@@ -444,23 +451,28 @@ void addArc(StructureMesh& mesh, LocalToWorld const& x, StructurePrimitive const
     double const r_lo = arc.arc_concave ? arc.radius_mm : std::max(0.0, arc.radius_mm - thickness);
     double const r_hi = arc.arc_concave ? arc.radius_mm + thickness : arc.radius_mm;
 
+    bool const rim_neg = !arc.start_joined;
+    bool const rim_pos = !arc.end_joined;
+
     // Degenerate (zero) wall: a single ride shell, normal on the ride side.
     if (r_hi - r_lo < 1e-6) {
         addArcShell(mesh, x, arc.radius_mm, start, sweep, half_len, segs,
-                    arc.arc_concave ? -1.0 : 1.0, closed);
+                    arc.arc_concave ? -1.0 : 1.0, closed, rim_neg, rim_pos);
         return;
     }
 
-    addArcShell(mesh, x, r_lo, start, sweep, half_len, segs, -1.0, closed);  // inner
-    addArcShell(mesh, x, r_hi, start, sweep, half_len, segs, 1.0, closed);   // outer
+    addArcShell(mesh, x, r_lo, start, sweep, half_len, segs, -1.0, closed, rim_neg, rim_pos);
+    addArcShell(mesh, x, r_hi, start, sweep, half_len, segs, 1.0, closed, rim_neg, rim_pos);
     if (closed) return;  // a closed ring has no end faces or edge lips
-    addArcEndRing(mesh, x, r_lo, r_hi, start, sweep, half_len, segs, 1.0);
-    addArcEndRing(mesh, x, r_lo, r_hi, start, sweep, -half_len, segs, -1.0);
+    if (!arc.end_joined) addArcEndRing(mesh, x, r_lo, r_hi, start, sweep, half_len, segs, 1.0);
+    if (!arc.start_joined) {
+        addArcEndRing(mesh, x, r_lo, r_hi, start, sweep, -half_len, segs, -1.0);
+    }
     int const cap_segs = std::max(2, k_arc_edge_segments);
-    addArcEndCap(mesh, x, start, r_lo, r_hi, half_len, -1.0, arc.arc_edge, cap_segs,
-                 structure_index, faces, slots);
-    addArcEndCap(mesh, x, start + sweep, r_lo, r_hi, half_len, 1.0, arc.arc_edge, cap_segs,
-                 structure_index, faces, slots);
+    addArcEndCap(mesh, x, start, r_lo, r_hi, half_len, -1.0, arc.arc_edge, cap_segs, rim_neg,
+                 rim_pos, structure_index, faces, slots);
+    addArcEndCap(mesh, x, start + sweep, r_lo, r_hi, half_len, 1.0, arc.arc_edge, cap_segs, rim_neg,
+                 rim_pos, structure_index, faces, slots);
 }
 
 Vec3d toVec3d(std::array<float, 3> const& a) {
@@ -655,6 +667,240 @@ void addSphere(StructureMesh& mesh, StructurePrimitive const& s, int segments) {
     }
 }
 
+/// \brief One polyline of a bend's cross-section, in the section plane (x = s along u(phi), z up,
+///   both relative to the centreline), to be revolved.
+/// \detail `hints[i]` is an in-plane direction with a positive component along segment i's
+///   outward normal. `crease_first`/`crease_last`: whether the revolution edge through the first /
+///   last point is a crease. `lip_ref`: the grid reference angle of a sweep-end lip or cut (its end
+///   angle); empty for a shell, which grids from the sweep start.
+struct BendProfile {
+    std::vector<Vec3d> points;
+    std::vector<Vec3d> hints;
+    bool crease_first = false;
+    bool crease_last = false;
+    std::optional<double> lip_ref;
+};
+
+/// \brief A bend's frame: world placement of a section point at revolution angle phi, and its
+///   grid-local coordinate.
+struct BendFrame {
+    StructurePrimitive const* bend = nullptr;
+    double side = 1.0;
+
+    Vec3d u(double phi) const {
+        return {std::cos(bend->yaw_rad + phi), std::sin(bend->yaw_rad + phi), 0.0};
+    }
+    Vec3d tangent(double phi) const {
+        return {-std::sin(bend->yaw_rad + phi), std::cos(bend->yaw_rad + phi), 0.0};
+    }
+    Vec3d point(double phi, Vec3d const& section) const {
+        Vec3d const dir = u(phi);
+        double const reach = bend->bend_radius_mm + section.x;
+        return {bend->center_x_mm + reach * dir.x, bend->center_y_mm + reach * dir.y,
+                bend->center_z_mm + section.z};
+    }
+    Vec3d liftHint(double phi, Vec3d const& hint) const {
+        Vec3d const dir = u(phi);
+        return {hint.x * dir.x, hint.x * dir.y, hint.z};
+    }
+
+    /// \brief The grid coordinate of section point `section` at angle `phi`.
+    /// \detail Corner: (r * (angle - ref), bend_radius_mm * phi + grid_offset_y_mm, r) with r and
+    ///   angle the point's radial distance and arc angle about the tube centre (as arcGridLocal)
+    ///   and ref the lip's end angle or the sweep start. Bowl, with h = bend_rad / 2, the point's
+    ///   horizontal offset p = s * u(phi) and the reference directions e1 = u(h - pi/2), e2 = u(h):
+    ///   angle = atan2(p . e1, -z), (r * (angle - ref), grid_offset_y_mm + p . e2, r), ref =
+    ///   min(sweep_start, -(sweep_start + sweep)) for a shell and lip_ref * sin(h - phi) for a lip
+    ///   -- the grid of the level arc whose cross-section is the bowl's mirrored about its axis,
+    ///   continued past that arc's end.
+    Vec3d grid(double phi, Vec3d const& section, std::optional<double> lip_ref) const {
+        double const radial = std::sqrt(section.x * section.x + section.z * section.z);
+        if (bend->bend_radius_mm > 0.0) {
+            double const angle = std::atan2(section.x, -section.z);
+            double const ref = lip_ref.value_or(bend->sweep_start_rad);
+            return {radial * (angle - ref), bend->bend_radius_mm * phi + bend->grid_offset_y_mm,
+                    radial};
+        }
+        double const half = 0.5 * bend->bend_rad;
+        double const across = section.x * std::sin(half - phi);
+        double const along = section.x * std::cos(phi - half);
+        double const angle = std::atan2(across, -section.z);
+        double const ref =
+            lip_ref.has_value()
+                ? *lip_ref * std::sin(half - phi)
+                : std::min(bend->sweep_start_rad, -(bend->sweep_start_rad + bend->sweep_rad));
+        return {radial * (angle - ref), bend->grid_offset_y_mm + along, radial};
+    }
+};
+
+/// \brief Revolves `profile` over [0, bend_rad] in `steps` equal steps: one flat quad per
+///   profile segment and step (a triangle where a profile point lies on the bend axis), each
+///   normal the facet's outward normal.
+/// \detail Crease edges: the revolution edges through the profile's first / last point when
+///   `crease_first` / `crease_last`, and the profile edges at phi = 0 / bend_rad (the rims) unless
+///   that end is joined; never a revolution or profile seam.
+void revolveBendProfile(StructureMesh& mesh, BendFrame const& f, BendProfile const& profile,
+                        int steps) {
+    StructurePrimitive const& b = *f.bend;
+    std::size_t const last = profile.points.size() - 1;
+    for (int j = 0; j < steps; ++j) {
+        double const phi0 = b.bend_rad * static_cast<double>(j) / static_cast<double>(steps);
+        double const phi1 = b.bend_rad * static_cast<double>(j + 1) / static_cast<double>(steps);
+        double const phi_mid = 0.5 * (phi0 + phi1);
+        bool const rim_start = j == 0 && !b.start_joined;
+        bool const rim_end = j == steps - 1 && !b.end_joined;
+        for (std::size_t i = 0; i < last; ++i) {
+            Vec3d const& s0 = profile.points[i];
+            Vec3d const& s1 = profile.points[i + 1];
+            Vec3d const c00 = f.point(phi0, s0);
+            Vec3d const c01 = f.point(phi1, s0);
+            Vec3d const c11 = f.point(phi1, s1);
+            Vec3d const c10 = f.point(phi0, s1);
+            Vec3d const g00 = f.grid(phi0, s0, profile.lip_ref);
+            Vec3d const g01 = f.grid(phi1, s0, profile.lip_ref);
+            Vec3d const g11 = f.grid(phi1, s1, profile.lip_ref);
+            Vec3d const g10 = f.grid(phi0, s1, profile.lip_ref);
+            Vec3d const hint = f.liftHint(phi_mid, profile.hints[i]);
+            bool const first_crease = i == 0 && profile.crease_first;
+            bool const last_crease = i + 1 == last && profile.crease_last;
+            bool const s0_on_axis = std::abs(b.bend_radius_mm + s0.x) < 1e-9;
+            bool const s1_on_axis = std::abs(b.bend_radius_mm + s1.x) < 1e-9;
+            if (s0_on_axis && s1_on_axis) continue;
+            if (s0_on_axis) {
+                addTri(mesh, c01, c11, c10, facetNormal(c01, c11, c10, hint), g01, g11, g10,
+                       {rim_end, last_crease, rim_start});
+            } else if (s1_on_axis) {
+                addTri(mesh, c00, c01, c11, facetNormal(c00, c01, c11, hint), g00, g01, g11,
+                       {first_crease, rim_end, rim_start});
+            } else {
+                Vec3d const n = normalize(cross(c11 - c00, c10 - c01));
+                addQuad(mesh, c00, c01, c11, c10, dot(n, hint) < 0.0 ? n * -1.0 : n, g00, g01, g11,
+                        g10, {first_crease, rim_end, last_crease, rim_start});
+            }
+        }
+    }
+}
+
+/// \brief The planar end cross-section of a bend at `phi` (0 or bend_rad): the ring between the
+///   two shells across the sweep, its normal pointing out of the solid along -/+ side *
+///   tangent(phi), the r_lo/r_hi arcs and the faced sweep-end radials a crease.
+void addBendEndRing(StructureMesh& mesh, BendFrame const& f, double r_lo, double r_hi, int segs,
+                    double phi, double out_sign, bool start_faced, bool end_faced) {
+    StructurePrimitive const& b = *f.bend;
+    double const da = b.sweep_rad / static_cast<double>(segs);
+    Vec3d const t = f.tangent(phi);
+    Vec3d const hint = t * (out_sign * f.side);
+    for (int i = 0; i < segs; ++i) {
+        Vec3d const d0 = arcRadial(b.sweep_start_rad + static_cast<double>(i) * da);
+        Vec3d const d1 = arcRadial(b.sweep_start_rad + static_cast<double>(i + 1) * da);
+        std::array<Vec3d, 4> const section{
+            Vec3d{r_lo * d0.x, 0.0, r_lo * d0.z}, Vec3d{r_hi * d0.x, 0.0, r_hi * d0.z},
+            Vec3d{r_hi * d1.x, 0.0, r_hi * d1.z}, Vec3d{r_lo * d1.x, 0.0, r_lo * d1.z}};
+        std::array<Vec3d, 4> p{};
+        std::array<Vec3d, 4> g{};
+        for (std::size_t k = 0; k < 4; ++k) {
+            p[k] = f.point(phi, section[k]);
+            g[k] = f.grid(phi, section[k], std::nullopt);
+        }
+        addQuad(mesh, p[0], p[1], p[2], p[3], hint, g[0], g[1], g[2], g[3],
+                {i == 0 && start_faced, true, i == segs - 1 && end_faced, true});
+    }
+}
+
+/// \brief The profile of a bend's finished sweep end at angle `a` (outward tangent `tan_sign *
+///   arcTangent(a)`): a straight radial cut from r_lo to r_hi, or a rounded lip's semicircle of
+///   `cap_segs` segments bulging along the outward tangent; both edges where it meets the shells
+///   a crease.
+BendProfile bendEndCapProfile(double a, double r_lo, double r_hi, double tan_sign, ArcEdge edge,
+                              int cap_segs) {
+    Vec3d const rad = arcRadial(a);
+    Vec3d const out_tan{tan_sign * arcTangent(a).x, 0.0, tan_sign * arcTangent(a).z};
+    BendProfile profile;
+    profile.crease_first = true;
+    profile.crease_last = true;
+    profile.lip_ref = a;
+    if (edge == ArcEdge::k_straight) {
+        profile.points = {rad * r_lo, rad * r_hi};
+        profile.hints = {out_tan};
+        return profile;
+    }
+    double const r_mid = 0.5 * (r_lo + r_hi);
+    double const half_t = 0.5 * (r_hi - r_lo);
+    auto const dir = [&](double phi) { return rad * std::cos(phi) + out_tan * std::sin(phi); };
+    double const dphi = std::numbers::pi / static_cast<double>(cap_segs);
+    for (int i = 0; i <= cap_segs; ++i) {
+        profile.points.push_back(rad * r_mid + dir(static_cast<double>(i) * dphi) * half_t);
+    }
+    for (int i = 0; i < cap_segs; ++i) {
+        profile.hints.push_back(dir((static_cast<double>(i) + 0.5) * dphi));
+    }
+    return profile;
+}
+
+/// \brief A cylindrical shell's profile at `radius` across the sweep in `segs` segments, its
+///   outward side away from the tube axis for `sign` +1, toward it for -1.
+BendProfile bendShellProfile(StructurePrimitive const& b, double radius, int segs, double sign,
+                             bool crease_first, bool crease_last) {
+    BendProfile profile;
+    profile.crease_first = crease_first;
+    profile.crease_last = crease_last;
+    double const da = b.sweep_rad / static_cast<double>(segs);
+    for (int i = 0; i <= segs; ++i) {
+        profile.points.push_back(arcRadial(b.sweep_start_rad + static_cast<double>(i) * da) *
+                                 radius);
+    }
+    for (int i = 0; i < segs; ++i) {
+        profile.hints.push_back(arcRadial(b.sweep_start_rad + (static_cast<double>(i) + 0.5) * da) *
+                                sign);
+    }
+    return profile;
+}
+
+/// \brief Emits a k_bend: the cross-section's shells, faced sweep-end cuts or lips, and the end
+///   cross-sections at phi = 0 and bend_rad unless joined, revolved in max(2, ceil(bend_rad /
+///   k_bend_step_rad)) steps. A non-positive sweep or revolution contributes no geometry.
+void addBend(StructureMesh& mesh, StructurePrimitive const& b, int segments) {
+    if (b.sweep_rad <= 0.0 || b.bend_rad <= 0.0) return;
+    int const segs = std::max(2, segments);
+    int const steps = std::max(2, static_cast<int>(std::ceil(b.bend_rad / k_bend_step_rad)));
+    BendFrame const f{&b, bendSectionSide(b)};
+    bool const closed = b.sweep_rad >= 2.0 * std::numbers::pi - 1e-9;
+    double const end_angle = b.sweep_start_rad + b.sweep_rad;
+    bool const start_faced = !closed && bendSweepEndFaced(b, b.sweep_start_rad);
+    bool const end_faced = !closed && bendSweepEndFaced(b, end_angle);
+    double const thickness = std::max(0.0, b.thickness_mm);
+    double const r_lo = b.arc_concave ? b.radius_mm : std::max(0.0, b.radius_mm - thickness);
+    double const r_hi = b.arc_concave ? b.radius_mm + thickness : b.radius_mm;
+
+    if (r_hi - r_lo < 1e-6) {
+        revolveBendProfile(mesh, f,
+                           bendShellProfile(b, b.radius_mm, segs, b.arc_concave ? -1.0 : 1.0,
+                                            start_faced, end_faced),
+                           steps);
+        return;
+    }
+    revolveBendProfile(mesh, f, bendShellProfile(b, r_lo, segs, -1.0, start_faced, end_faced),
+                       steps);
+    revolveBendProfile(mesh, f, bendShellProfile(b, r_hi, segs, 1.0, start_faced, end_faced),
+                       steps);
+    int const cap_segs = std::max(2, k_arc_edge_segments);
+    if (start_faced) {
+        revolveBendProfile(
+            mesh, f, bendEndCapProfile(b.sweep_start_rad, r_lo, r_hi, -1.0, b.arc_edge, cap_segs),
+            steps);
+    }
+    if (end_faced) {
+        revolveBendProfile(
+            mesh, f, bendEndCapProfile(end_angle, r_lo, r_hi, 1.0, b.arc_edge, cap_segs), steps);
+    }
+    if (!b.start_joined) {
+        addBendEndRing(mesh, f, r_lo, r_hi, segs, 0.0, -1.0, start_faced, end_faced);
+    }
+    if (!b.end_joined) {
+        addBendEndRing(mesh, f, r_lo, r_hi, segs, b.bend_rad, 1.0, start_faced, end_faced);
+    }
+}
+
 }  // namespace
 
 // ISSUE 26-10-11-09 Box cuts: export, order and flag-tunnel readability
@@ -697,12 +943,14 @@ StructureMesh buildStructureMesh(GameMap const& map, int arc_segments) {
         auto const first_index = static_cast<std::uint32_t>(mesh.indices.size());
         bool const has_grid_offset =
             s.kind == StructureKind::k_box || s.kind == StructureKind::k_wedge;
+        Vec3d const grid_offset =
+            has_grid_offset ? Vec3d{s.grid_offset_x_mm, s.grid_offset_y_mm, s.grid_offset_z_mm}
+            : s.kind == StructureKind::k_arc ? Vec3d{0.0, s.grid_offset_y_mm, 0.0}
+                                             : Vec3d{};
         LocalToWorld const x{std::cos(s.yaw_rad),
                              std::sin(s.yaw_rad),
                              {s.center_x_mm, s.center_y_mm, s.center_z_mm},
-                             has_grid_offset
-                                 ? Vec3d{s.grid_offset_x_mm, s.grid_offset_y_mm, s.grid_offset_z_mm}
-                                 : Vec3d{},
+                             grid_offset,
                              s.kind == StructureKind::k_arc ? s.slope : 0.0};
         switch (s.kind) {
             case StructureKind::k_box:
@@ -722,6 +970,7 @@ StructureMesh buildStructureMesh(GameMap const& map, int arc_segments) {
                 addSphere(mesh, s, std::max(3, arc_segments));
                 break;
             case StructureKind::k_bend:
+                addBend(mesh, s, arc_segments);
                 break;
         }
         auto const index_count = static_cast<std::uint32_t>(mesh.indices.size()) - first_index;
