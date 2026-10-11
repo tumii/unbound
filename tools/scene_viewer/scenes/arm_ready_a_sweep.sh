@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The ready of the arm guns sampled across its 400 ms duration, mid detail (--suit-model body),
-# 1280x720: every suit looks to pitch <p> at 0 (<p> in -89, 0, 89) and first switches to the
+# 1280x720: every suit looks to pitch <p> at 0 (<p> in -89, -60, 0, 60, 89) and first switches to the
 # hand-held small gun (slot 2 at 0, so no robot-carried gun is drawn; the default loadout's current
 # slot may be the heavy's mortar), then draws the arm-slot railgun (slot 5 at 400), shot at 400,
 # 480, 560, 640, 720 and 800 ms (tau 0, 0.2, ..., 1), from the side, the back and the front. The
@@ -42,7 +42,7 @@ shoot() {
 }
 
 for suit in light medium heavy; do
-    for pitch in -89 0 89; do
+    for pitch in -89 -60 0 60 89; do
         shoot "$suit" slot5 "$pitch" "switch:2@0,switch:5@400" "400,480,560,640,720,800" "$@"
         if [ "$suit" = heavy ]; then
             shoot "$suit" slot4 "$pitch" "switch:2@0,switch:4@400" "400,480,560,640,720,800" "$@"
