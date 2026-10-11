@@ -35,6 +35,7 @@
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/box_section.hpp"
+#include "src/unbound/world/structure_footprint.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
@@ -1034,8 +1035,31 @@ void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
                 }
                 break;
             }
-            case StructureKind::k_bend:
+            case StructureKind::k_bend: {
+                StructureFootprint const f = structureFootprint(sp);
+                double const fc_x = 0.5 * (f.corners[0].x_mm + f.corners[2].x_mm);
+                double const fc_y = 0.5 * (f.corners[0].y_mm + f.corners[2].y_mm);
+                double const hx = 0.5 * std::hypot(f.corners[0].x_mm - f.corners[1].x_mm,
+                                                   f.corners[0].y_mm - f.corners[1].y_mm);
+                double const hy = 0.5 * std::hypot(f.corners[1].x_mm - f.corners[2].x_mm,
+                                                   f.corners[1].y_mm - f.corners[2].y_mm);
+                auto const span = sliceRectSpan(slice, fc_x, fc_y, sp.yaw_rad, hx, hy);
+                if (!span) break;
+                int const k_samples = 32;
+                double z_min = 1e18, z_max = -1e18;
+                for (int i = 0; i <= k_samples; ++i) {
+                    double const a =
+                        sp.sweep_start_rad + sp.sweep_rad * static_cast<double>(i) / k_samples;
+                    double const lz = -sp.radius_mm * std::cos(a);
+                    z_min = std::min(z_min, lz);
+                    z_max = std::max(z_max, lz);
+                }
+                double const z0 = cz + z_min, z1 = cz + z_max;
+                fillSliceQuad(renderer, camera,
+                              {span->first, span->second, span->second, span->first},
+                              {z0, z0, z1, z1}, fill_color, outline_color, outline_thickness_px);
                 break;
+            }
         }
     }
 }
