@@ -65,6 +65,8 @@ SIDE_WALL_M = 4.0
 STADIUM_RADIUS_M = HALF_X - SIDE_WALL_M
 STADIUM_STRAIGHT_M = 100.0
 STADIUM_ARC_STEP_DEG = 0.5
+STADIUM_OVERLAP_DEG = 2.0
+STADIUM_OVERLAP_BACK_M = 0.2
 
 TOWER_Y_M = 450.0
 TOWER_HALF_M = 15.0
@@ -78,6 +80,7 @@ ROOF_SHAFT_HALF_M = 4.0
 ROOF_SHAFT_OVERLAP_M = 1.0
 TOWER_GRID_ALPHA = 0.85
 TOWER_GRID_MUTE = 0.5
+# A copy of src/unbound/world/team_palette.hpp teamHue (team 1 red, team 2 blue): change both.
 TEAM_HUES = {1: (0.95, 0.30, 0.25), 2: (0.25, 0.55, 1.00)}
 
 UPPER_RADIUS_M = 12.0
@@ -205,18 +208,77 @@ def upper_m(x, y):
     return min(u + (HILL_HEIGHT_M - u) * h, start_cut_m(x, y))
 
 
+def shell_offset_m(lateral):
+    """The start pipes' outer shell height relative to the pipe axis at `lateral` m from it
+    (inside the shell's plan width), or None outside it."""
+    r = UPPER_RADIUS_M + UPPER_WALL_M
+    if lateral >= r:
+        return None
+    return -math.sqrt(r * r - lateral * lateral)
+
+
+def bed_profile():
+    """The bedding profile across a start pipe, relative to its axis, at the lateral distances
+    the 4 m grid nodes take (the pipes lie on half-cell lines, so nodes sit at 2, 6, 10, ... m):
+    inside the shell each node as high as it can be with every chord between neighbouring nodes
+    at least START_CUT_CLEARANCE_M below the shell; outside it the rim height plus
+    START_CUT_BANK m per m. The terrain is piecewise linear across a cell, so bedding the nodes on
+    this profile keeps every point of it under the shell and as close to it as the grid allows."""
+    r = UPPER_RADIUS_M + UPPER_WALL_M
+    lats = [CELL_M / 2.0 + CELL_M * i for i in range(int(r // CELL_M) + 2)]
+    prof = {}
+    for lat in lats:
+        off = shell_offset_m(lat)
+        prof[lat] = (off - START_CUT_CLEARANCE_M) if off is not None else START_CUT_BANK * (lat - r)
+    segments = [(-lats[0], lats[0])] + list(zip(lats, lats[1:]))
+    for _ in range(1000):
+        worst = 0.0
+        for l0, l1 in segments:
+            h0, h1 = prof[abs(l0)], prof[abs(l1)]
+            for k in range(1, 100):
+                t = k / 100.0
+                lat = abs(l0 + (l1 - l0) * t)
+                off = shell_offset_m(lat)
+                if off is None:
+                    continue
+                excess = h0 + (h1 - h0) * t - (off - START_CUT_CLEARANCE_M)
+                if excess > worst:
+                    worst = excess
+                    fix = (abs(l0) if t < 0.5 else abs(l1), excess)
+        if worst <= 1e-9:
+            return prof
+        prof[fix[0]] -= fix[1] + 1e-6
+    raise SystemExit("bed profile did not settle")
+
+
+BED_PROFILE = bed_profile()
+
+
 def start_cut_m(x, y):
-    """The highest the upper terrain may rise at (|x|, |y|) so no start pipe is buried: the
-    pipe's outer shell bottom less START_CUT_CLEARANCE_M under its footprint widened by
-    START_CUT_MARGIN_M on every side, rising START_CUT_BANK m per m beyond that."""
+    """The highest the upper terrain may rise at grid node (|x|, |y|) so no start pipe is buried:
+    along a pipe, the pipe axis plus BED_PROFILE at the node's lateral distance (the terrain
+    beds the pipe's outer shell from below); past either end, the shell bottom less
+    START_CUT_CLEARANCE_M over the footprint widened by START_CUT_MARGIN_M, rising
+    START_CUT_BANK m per m beyond that."""
     half = UPPER_RADIUS_M + UPPER_WALL_M + START_CUT_MARGIN_M
     limit = float("inf")
     for along, lateral in ((x - FLAG_PIPE_NEAR_M, abs(y - TOWER_Y_M)),
                            (y - MIDLINE_NEAR_M, abs(x - MIDLINE_X_M))):
         a = min(UPPER_LENGTH_M, max(0.0, along))
+        axis = UPPER_LOW_M + UPPER_SLOPE * a + UPPER_RADIUS_M
+        if a == along:
+            key = round(lateral, 6)
+            if key in BED_PROFILE:
+                limit = min(limit, axis + BED_PROFILE[key])
+                continue
+            if lateral < max(BED_PROFILE):
+                raise SystemExit("node at %.2f m from a start pipe is off the bed profile" % lateral)
+            r = UPPER_RADIUS_M + UPPER_WALL_M
+            limit = min(limit, axis + START_CUT_BANK * (lateral - r))
+            continue
         beyond = max(0.0, abs(along - a) - START_CUT_MARGIN_M)
         dist = math.hypot(max(0.0, lateral - half), beyond)
-        bottom = UPPER_LOW_M + UPPER_SLOPE * a - UPPER_WALL_M - START_CUT_CLEARANCE_M
+        bottom = axis - UPPER_RADIUS_M - UPPER_WALL_M - START_CUT_CLEARANCE_M
         limit = min(limit, bottom + START_CUT_BANK * dist)
     return limit
 
@@ -463,23 +525,32 @@ def region_polygon(pts, sign, base_layer, style):
 def stadium_walls():
     """One solid C-shaped polygon per map half: the round stadium ends (centre (0, +-100 m),
     radius STADIUM_RADIUS_M) joined by the straight side wall x = +-STADIUM_RADIUS_M, flush with
-    the arcs, out to the map edge."""
+    the arcs, out to the map edge. Each half reaches STADIUM_OVERLAP_DEG past x = 0 into the
+    other half, its arc there STADIUM_OVERLAP_BACK_M behind the other half's wall, so the round
+    ends show one continuous wall across x = 0 and neither half's end face is exposed."""
     out = []
-    steps = int(round(90.0 / STADIUM_ARC_STEP_DEG))
+    step = STADIUM_ARC_STEP_DEG
+    steps = int(round(90.0 / step))
+    over = int(round(STADIUM_OVERLAP_DEG / step))
+    r = STADIUM_RADIUS_M
+    back = r + STADIUM_OVERLAP_BACK_M
+    edge_x = -back * math.sin(math.radians(STADIUM_OVERLAP_DEG))
+
+    def arc(radius, centre_y, degrees):
+        return [(radius * math.cos(math.radians(d)), centre_y + radius * math.sin(math.radians(d)))
+                for d in degrees]
+
     for sx in (-1, 1):
-        r = STADIUM_RADIUS_M
-        outer = [(0.0, -HALF_Y), (HALF_X, -HALF_Y), (HALF_X, HALF_Y), (0.0, HALF_Y)]
+        outer = [(edge_x, -HALF_Y), (HALF_X, -HALF_Y), (HALF_X, HALF_Y), (edge_x, HALF_Y)]
         pts = []
         for i in range(len(outer) - 1):
             pts += densify(outer[i], outer[i + 1], CELL_M)
-        pts.append((0.0, HALF_Y))
-        pts += [(r * math.cos(math.radians(90.0 - STADIUM_ARC_STEP_DEG * k)),
-                 STADIUM_STRAIGHT_M + r * math.sin(math.radians(90.0 - STADIUM_ARC_STEP_DEG * k)))
-                for k in range(steps)]
+        pts.append(outer[-1])
+        pts += arc(back, STADIUM_STRAIGHT_M, [90.0 + step * k for k in range(over, -1, -1)])
+        pts += arc(r, STADIUM_STRAIGHT_M, [90.0 - step * k for k in range(steps)])
         pts += densify((r, STADIUM_STRAIGHT_M), (r, -STADIUM_STRAIGHT_M), CELL_M)
-        pts += [(r * math.cos(math.radians(-STADIUM_ARC_STEP_DEG * k)),
-                 -STADIUM_STRAIGHT_M + r * math.sin(math.radians(-STADIUM_ARC_STEP_DEG * k)))
-                for k in range(steps + 1)]
+        pts += arc(r, -STADIUM_STRAIGHT_M, [-step * k for k in range(steps + 1)])
+        pts += arc(back, -STADIUM_STRAIGHT_M, [-90.0 - step * k for k in range(over + 1)])
         out.append(region_polygon([(sx * x, y) for x, y in pts], "solid", 2, LOBE_STYLE))
     return out
 
