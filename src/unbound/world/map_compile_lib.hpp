@@ -311,7 +311,11 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// \detail `images[i]` pairs with `spec.layers[i]`. `kind_masks[i]`
 /// (optional, empty = none) marks that layer's holes -- every vertical
 /// face is a region's boundary (world/region.hpp), never baked from
-/// the mask. Structures are mirrored per the active seams through
+/// the mask. A box whose placement has `cuts` is first replaced by expandBoxCuts(host, cuts,
+/// authored index) -- after its style and ground_relative z (sampled at the host's centre) are
+/// resolved -- and each piece is then emitted followed by its own mirror copies; cuts on a
+/// non-box placement fail `structure.cuts: only a box can be cut`. The seam warning stays one per
+/// authored structure. Structures are mirrored per the active seams through
 /// reflectStructureX/reflectStructureY (structure_reflect.hpp): each copy's centre and yaw
 /// reflect and a box swaps its local-y top insets (top_inset_neg_y_mm <-> top_inset_pos_y_mm),
 /// so for every point p structureContainsPoint(copy, reflected p) equals
