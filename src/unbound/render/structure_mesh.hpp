@@ -47,6 +47,7 @@ inline constexpr int k_arc_edge_segments = 6;
 
 /// \brief A bend's revolution is split into equal steps of at most this angle (radians), at
 ///   least two.
+/// \todo ISSUE 26-10-11-12 Decide: corners and bowls look faceted at the 15° step
 inline constexpr double k_bend_step_rad = std::numbers::pi / 12.0;
 
 /// \brief Distance value marking "no crease edge here" in StructureVertex::edge_mm.

@@ -1057,6 +1057,7 @@ bool pipeEndsJoin(PipeEnd const& a, PipeEnd const& b, StructurePrimitive const& 
 
 }  // namespace
 
+// ISSUE 26-10-11-11 Pipes and bends: join and mesh leftovers
 void markJoinedPipeEnds(std::vector<StructurePrimitive>* structures) {
     std::vector<PipeEnd> const ends = collectPipeEnds(*structures);
     std::vector<std::pair<std::size_t, std::size_t>> joins;

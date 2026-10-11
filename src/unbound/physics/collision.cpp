@@ -832,6 +832,7 @@ ArcSectionNearest arcSectionNearest(ArcSection const& sec, double s, double bz, 
 // so it can neither fall through the ride surface, pass through the wall from
 // behind, nor tunnel a sweep-end lip. `arc_concave` only selects the ride face
 // for Phase 2 support; both shells are solid obstacles here.
+// ISSUE 26-10-11-10 Arc end face: soft contact past an arc's end
 bool capsuleArcOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
                        Length radius, StructurePrimitive const& arc, Vec3<double>* normal,
                        Length* penetration, Vec3<Length>* contact_point) {
