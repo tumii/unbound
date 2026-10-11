@@ -339,8 +339,9 @@ def stadium_lobes():
             out.append(region)
     for sx in (-1, 1):
         inner = sx * (HALF_X - SIDE_WALL_M)
-        pts = [(inner, -STADIUM_STRAIGHT_M), (sx * HALF_X, -STADIUM_STRAIGHT_M),
-               (sx * HALF_X, STADIUM_STRAIGHT_M), (inner, STADIUM_STRAIGHT_M)]
+        steps = int(round(2.0 * STADIUM_STRAIGHT_M / CELL_M))
+        ys = [-STADIUM_STRAIGHT_M + 2.0 * STADIUM_STRAIGHT_M * i / steps for i in range(steps + 1)]
+        pts = [(inner, y) for y in ys] + [(sx * HALF_X, y) for y in reversed(ys)]
         region = {
             "shape": "polygon", "sign": "solid", "extent": "layer_gap", "base_layer": 0,
             "points_mm": [[mm(x), mm(y)] for x, y in ccw(pts)],
