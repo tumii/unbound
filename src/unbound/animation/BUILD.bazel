@@ -1495,6 +1495,37 @@ cc_test(
     ],
 )
 
+# Per suit, with bodyMotionTarget: draw the arm gun (and the heavy's large slot), look -60 -> +60,
+# stow, look to -89 and +89 through stepWorld; finite poses, exact lengths, in-band body clearance,
+# no gun in the helmet or jaw and a clear view ray at every frame.
+cc_test(
+    name = "arm_base_smoke_test",
+    size = "large",
+    srcs = ["arm_base_smoke_test.cc"],
+    deps = [
+        ":arm_layout",
+        ":body",
+        ":body_motion",
+        ":body_motion_drive",
+        ":carrier_arm",
+        ":pose",
+        ":weapon",
+        ":weapon_progress",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:loadout",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The ease, the pure ready solve on hand-made inputs, the via, and
 # armReadyPose against armReadySolve of its documented inputs.
 cc_test(
