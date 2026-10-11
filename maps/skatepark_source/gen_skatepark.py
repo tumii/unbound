@@ -2,30 +2,40 @@
 """Generates the "skatepark" CTF map: a two-floor neon skatepark, 800 m (x, west-east) by
 1000 m (y, south-north), team 1 south.
 
-Layer doctrine (bottom-up): layer 0 = lower floor (flat at 20 m with four shallow dips);
-layer 1 = cave ceiling (the slab underside, a ragged 44-56 m); layer 2 = upper floor (flowing
-hills, a 400 m central mountain ridge along x and four 300 m corner hills). Layers 1 and 2 bound
-one slab. Heights are total everywhere: openings into the lower floor are `void` regions through
-the slab (`layer_gap`, base_layer 1) -- an S-shaped canyon splitting the mountain W-E and four
-round entrances -- and the round stadium ends of the lower floor are four `solid` corner lobes
-between layers 0 and 1 (`layer_gap`, base_layer 0), joined along the long sides (|y| <= 100 m) by
-two 4 m solid side walls in the same style, so the lower floor sees sky only through the canyon
-and the entrances. The heightmaps themselves are never holed.
+Layer doctrine (bottom-up), five layers bounding three solids:
+- layer 0 = pit floor (flat at 14 m) and layer 1 = its coincident twin: together the bottom of
+  the lower floor's own slab, so (-inf, layer 2] is solid wherever no pit is cut;
+- layer 2 = lower floor (flat at 20 m with four shallow dips);
+- layer 3 = cave ceiling (the upper slab's underside, a ragged 44-56 m);
+- layer 4 = upper floor (flowing hills, a 400 m central mountain ridge along x and four 300 m
+  corner hills), its terrain lowered along the start pipes so no hill rises into a pipe.
+Heights are total everywhere and the heightmaps are never holed; every opening is a region:
+- pits: `void`, `layer_gap`, base_layer 1 polygons cut the lower floor down to the pit floor
+  under every course pipe, bowl and corner and under the spine, so every lower-floor element
+  sits below the floor with its rim flush with it;
+- the round stadium ends and the long side walls: one `solid`, `layer_gap`, base_layer 2
+  C-shaped polygon per map half (east, west), between the lower floor and the ceiling;
+- an S-shaped canyon splitting the mountain W-E and four round entrances: `void`, `layer_gap`,
+  base_layer 3 regions through the upper slab, the only places the lower floor sees sky.
 
-Upper floor: two flag towers (tapered, a tunnel cut through each at flag height 200 m), four
-sloped flag pipes falling from the corner hills to 50 m before each flag, four sloped midline
-pipes falling toward y = 0, and a line of ten wall-run walls per side across the midline.
-Lower floor: an E-W divider with a quarter-pipe spine on each face and a half-pipe course
-(straights with bowl ends, U and L chains of straights and corners). Every course chain is
-authored counter-clockwise (seen from +z) through its corner, each arc yawed along that travel
-direction (yaw = heading - 90 degrees), so the bake's join pass joins every end and carries the
-grid across every join.
+Upper floor: two flag towers (tapered, a tunnel cut through each at flag height 200 m and a shaft
+from the roof down to the flag, the grid in the muted team colour), four sloped flag pipes
+falling from the corner hills to 50 m before each flag, four sloped midline pipes falling toward
+y = 0, a line of seven alternating left/right wall-run walls per side across the midline, and
+from each tower roof a wall-run way of three irregular lines of walls toward the central
+mountain. Lower floor: a sunken spine (an E-W divider fin with a quarter pipe on each face, and a
+quarter pipe up to the floor on each side of the trench) and a half-pipe course (straights with
+bowl ends, U and L chains of straights and corners). Every course chain is authored
+counter-clockwise (seen from +z) through its corner, each arc yawed along that travel direction
+(yaw = heading - 90 degrees), so the bake's join pass joins every end and carries the grid across
+every join. The sky is a smoky grey equirect skybox.
 
 Everything is mirror-symmetric in x and in y except the canyon, which is 180-degree rotation
 symmetric. All structures are written explicitly ("mirror": "none").
 
-Deterministic (no RNG). Outputs (next to this script): skatepark.json and
-skatepark_layer{0,1,2}.png. Run from anywhere: python3 maps/skatepark_source/gen_skatepark.py
+Deterministic (no RNG). Outputs (next to this script): skatepark.json,
+skatepark_layer{0,1,2,3,4}.png and skatepark_sky.png. Run from anywhere:
+python3 maps/skatepark_source/gen_skatepark.py
 """
 import json
 import math
@@ -41,6 +51,7 @@ HALF_Y = 500.0
 Z_STEP_MM = 10
 
 FLOOR_M = 20.0
+PIT_FLOOR_M = 14.0
 DIP_CENTER = (120.0, 320.0)
 DIP_DEPTH_M = 3.0
 DIP_RADIUS_M = 25.0
@@ -50,9 +61,10 @@ HILL_HEIGHT_M = 300.0
 HILL_OUTER_M = 140.0
 HILL_SKIRT_M = 90.0
 
-STADIUM_RADIUS_M = 400.0
-STADIUM_STRAIGHT_M = 100.0
 SIDE_WALL_M = 4.0
+STADIUM_RADIUS_M = HALF_X - SIDE_WALL_M
+STADIUM_STRAIGHT_M = 100.0
+STADIUM_ARC_STEP_DEG = 0.5
 
 TOWER_Y_M = 450.0
 TOWER_HALF_M = 15.0
@@ -62,6 +74,11 @@ TUNNEL_FLOOR_M = 200.0
 TUNNEL_HEIGHT_M = 8.0
 TUNNEL_HALF_Y_M = 6.0
 TUNNEL_HALF_X_M = 16.0
+ROOF_SHAFT_HALF_M = 4.0
+ROOF_SHAFT_OVERLAP_M = 1.0
+TOWER_GRID_ALPHA = 0.85
+TOWER_GRID_MUTE = 0.5
+TEAM_HUES = {1: (0.95, 0.30, 0.25), 2: (0.25, 0.55, 1.00)}
 
 UPPER_RADIUS_M = 12.0
 UPPER_WALL_M = 0.5
@@ -74,18 +91,39 @@ FLAG_PIPE_NEAR_M = 50.0
 MIDLINE_X_M = 350.0
 MIDLINE_FAR_M = 400.0
 MIDLINE_NEAR_M = 100.0
+START_CUT_MARGIN_M = 4.0
+START_CUT_BANK = 1.0
+START_CUT_CLEARANCE_M = 0.05
 
-WALL_HALF_M = (0.25, 5.0, 2.0)
-WALL_Y_M = [-90.0 + 20.0 * i for i in range(10)]
+WALL_HALF_M = (0.25, 10.0, 4.0)
+WALL_Y_M = [-75.0 + 25.0 * i for i in range(7)]
+WALL_SIDE_OFFSET_M = 5.0
+WALL_STEP_M = 2.0
 
-DIVIDER_HALF_M = (400.0, 0.5, 2.5)
-SPINE_RADIUS_M = 5.0
+WAY_START_Y_M = 430.0
+WAY_LINE_X_M = 14.0
+WAY_TOP_BOTTOM_M = 212.0
+WAY_END_BOTTOM_M = 196.0
+WAY_END_Y_M = 170.0
+WAY_CLEARANCE_M = 3.0
+WAY_CENTRE = ([16, 10, 20, 12, 18, 8, 14, 22, 10, 16],
+              [8, 12, 6, 14, 9, 11, 7, 13, 10],
+              [3, 2, 4, 2.5, 3.5, 2, 3, 4, 2.5, 3])
+WAY_SIDE = ([10, 18, 8, 22, 12, 16, 10, 14, 20, 9, 15],
+            [14, 7, 12, 8, 13, 6, 10, 9, 11, 8],
+            [2, 3.5, 2.5, 4, 3, 2, 3.5, 2.5, 4, 3, 2])
+
+SPINE_RADIUS_M = 6.0
 SPINE_WALL_M = 0.3
-SPINE_Y_M = 5.5
+DIVIDER_HALF_M = (HALF_X - SIDE_WALL_M, 0.5, (FLOOR_M - PIT_FLOOR_M) / 2.0)
+SPINE_Y_M = DIVIDER_HALF_M[1] + SPINE_RADIUS_M
+TRENCH_RAMP_Y_M = SPINE_Y_M + 4.0
+TRENCH_HALF_Y_M = TRENCH_RAMP_Y_M + SPINE_RADIUS_M + SPINE_WALL_M
 
 COURSE_RADIUS_M = 6.0
 COURSE_WALL_M = 0.3
-COURSE_AXIS_Z_M = FLOOR_M + COURSE_RADIUS_M
+COURSE_AXIS_Z_M = FLOOR_M
+COURSE_PIT_HALF_M = COURSE_RADIUS_M + COURSE_WALL_M
 
 CANYON_AMPLITUDE_M = 60.0
 CANYON_HALF_LENGTH_M = 250.0
@@ -96,6 +134,11 @@ ENTRANCE_RADIUS_M = 25.0
 SPAWN_CENTER = (372.0, 420.0)
 SPAWN_RADIUS_M = 14.0
 
+SKY_SIZE = (256, 128)
+SKY_ZENITH = (0.30, 0.31, 0.33)
+SKY_HORIZON = (0.46, 0.46, 0.47)
+SKY_FACE_SIZE = 128
+
 STRUCTURE_STYLE = {
     "structure_fill_color": [0.22, 0.22, 0.24, 1.0],
     "structure_grid_color": [0.0, 0.0, 0.0, 0.85],
@@ -104,10 +147,14 @@ STRUCTURE_STYLE = {
 BORDER_COLOR = [0.62, 0.20, 0.95, 1.0]
 LAYER_STYLES = [
     ([0.45, 0.45, 0.47, 1.0], [0.25, 0.25, 0.27, 0.5], [0.30, 0.30, 0.32, 0.2]),
+    ([0.45, 0.45, 0.47, 1.0], [0.25, 0.25, 0.27, 0.5], [0.30, 0.30, 0.32, 0.2]),
+    ([0.45, 0.45, 0.47, 1.0], [0.25, 0.25, 0.27, 0.5], [0.30, 0.30, 0.32, 0.2]),
     ([0.36, 0.25, 0.16, 1.0], [0.22, 0.15, 0.09, 0.5], [0.25, 0.17, 0.10, 0.3]),
     ([0.06, 0.06, 0.07, 1.0], [0.25, 0.25, 0.27, 0.6], [0.15, 0.15, 0.17, 0.3]),
 ]
-LOBE_STYLE = {"fill_color": [0.45, 0.45, 0.47, 1.0], "grid_color": [0.25, 0.25, 0.27, 0.5]}
+LOBE_STYLE = {"fill_color": [0.45, 0.45, 0.47, 1.0], "grid_color": [0.25, 0.25, 0.27, 0.5],
+              "outline_color": [0.25, 0.25, 0.27, 1.0]}
+PIT_STYLE = LOBE_STYLE
 HOLE_FILL = [0.08, 0.08, 0.09, 1.0]
 CANYON_STYLE = {"fill_color": HOLE_FILL, "grid_color": [1.0, 0.75, 0.2, 0.5],
                 "outline_color": [1.0, 0.45, 0.05, 1.0]}
@@ -155,7 +202,23 @@ def upper_m(x, y):
     u = base * (1.0 - w) + ridge * w
     d = math.hypot(x - HILL_CENTER[0], y - HILL_CENTER[1])
     h = smooth((HILL_OUTER_M - d) / HILL_SKIRT_M)
-    return u + (HILL_HEIGHT_M - u) * h
+    return min(u + (HILL_HEIGHT_M - u) * h, start_cut_m(x, y))
+
+
+def start_cut_m(x, y):
+    """The highest the upper terrain may rise at (|x|, |y|) so no start pipe is buried: the
+    pipe's outer shell bottom less START_CUT_CLEARANCE_M under its footprint widened by
+    START_CUT_MARGIN_M on every side, rising START_CUT_BANK m per m beyond that."""
+    half = UPPER_RADIUS_M + UPPER_WALL_M + START_CUT_MARGIN_M
+    limit = float("inf")
+    for along, lateral in ((x - FLAG_PIPE_NEAR_M, abs(y - TOWER_Y_M)),
+                           (y - MIDLINE_NEAR_M, abs(x - MIDLINE_X_M))):
+        a = min(UPPER_LENGTH_M, max(0.0, along))
+        beyond = max(0.0, abs(along - a) - START_CUT_MARGIN_M)
+        dist = math.hypot(max(0.0, lateral - half), beyond)
+        bottom = UPPER_LOW_M + UPPER_SLOPE * a - UPPER_WALL_M - START_CUT_CLEARANCE_M
+        limit = min(limit, bottom + START_CUT_BANK * dist)
+    return limit
 
 
 def node_xy(ix, iy):
@@ -246,6 +309,13 @@ def upper_terrain_grid():
     return quantise(upper_m)
 
 
+def muted_team_grid(team):
+    hue = TEAM_HUES[team]
+    grey = STRUCTURE_STYLE["structure_fill_color"]
+    return [round(TOWER_GRID_MUTE * c + (1.0 - TOWER_GRID_MUTE) * g, 4)
+            for c, g in zip(hue, grey)] + [TOWER_GRID_ALPHA]
+
+
 def tower(sy, upper):
     cy = sy * TOWER_Y_M
     lowest = min(
@@ -255,6 +325,9 @@ def tower(sy, upper):
     center_z = (bottom + TOWER_TOP_M) / 2.0
     half_z = (TOWER_TOP_M - bottom) / 2.0
     tunnel_z = TUNNEL_FLOOR_M + TUNNEL_HEIGHT_M / 2.0 - center_z
+    shaft_bottom = TUNNEL_FLOOR_M + TUNNEL_HEIGHT_M - ROOF_SHAFT_OVERLAP_M
+    shaft_top = TOWER_TOP_M + ROOF_SHAFT_OVERLAP_M
+    shaft_z = (shaft_bottom + shaft_top) / 2.0 - center_z
     return {
         "kind": "box",
         "center_mm": [0, mm(cy), mm(center_z)],
@@ -262,7 +335,11 @@ def tower(sy, upper):
         "top_scale": TOWER_TOP_SCALE,
         "cuts": [{"center_mm": [0, 0, mm(tunnel_z)],
                   "half_mm": [mm(TUNNEL_HALF_X_M), mm(TUNNEL_HALF_Y_M),
-                              mm(TUNNEL_HEIGHT_M / 2.0)]}],
+                              mm(TUNNEL_HEIGHT_M / 2.0)]},
+                 {"center_mm": [0, 0, mm(shaft_z)],
+                  "half_mm": [mm(ROOF_SHAFT_HALF_M), mm(ROOF_SHAFT_HALF_M),
+                              mm((shaft_top - shaft_bottom) / 2.0)]}],
+        "grid_color": muted_team_grid(1 if sy < 0 else 2),
     }
 
 
@@ -280,39 +357,87 @@ def upper_structures(upper):
             low = (sx * MIDLINE_X_M, sy * MIDLINE_NEAR_M)
             high = (sx * MIDLINE_X_M, sy * MIDLINE_FAR_M)
             out.append(straight(low, high, center_axis, sec, slope=UPPER_SLOPE))
+    end_y = abs(WALL_Y_M[0])
+    pitch = WALL_Y_M[1] - WALL_Y_M[0]
     for sx in (-1, 1):
-        for y in WALL_Y_M:
-            bottom = UPPER_LOW_M - 2.0 * (90.0 - abs(y)) / 20.0
-            out.append({
-                "kind": "box",
-                "center_mm": [mm(sx * MIDLINE_X_M), mm(y), mm(bottom + WALL_HALF_M[2])],
-                "half_mm": [mm(h) for h in WALL_HALF_M],
-            })
+        for i, y in enumerate(WALL_Y_M):
+            bottom = UPPER_LOW_M - WALL_STEP_M * (end_y - abs(y)) / pitch
+            x = sx * (MIDLINE_X_M + WALL_SIDE_OFFSET_M * (1 if i % 2 == 0 else -1))
+            out.append(wall_box(x, y, bottom, WALL_HALF_M))
+    for sy in (-1, 1):
+        for x, pattern in ((0.0, WAY_CENTRE), (-WAY_LINE_X_M, WAY_SIDE),
+                           (WAY_LINE_X_M, WAY_SIDE)):
+            out += way_line(x, sy, pattern, upper)
+    return out
+
+
+def wall_box(x, y, bottom, half):
+    return {
+        "kind": "box",
+        "center_mm": [mm(x), mm(y), mm(bottom + half[2])],
+        "half_mm": [mm(h) for h in half],
+    }
+
+
+def way_line(x, sy, pattern, upper):
+    """One line of the tower-to-mountain wall-run way: walls of the pattern's lengths, gaps and
+    half heights from WAY_START_Y_M toward y = 0, their bottoms falling linearly with the wall
+    centre's |y| from WAY_TOP_BOTTOM_M to WAY_END_BOTTOM_M."""
+    lengths, gaps, halves = pattern
+    out = []
+    y = WAY_START_Y_M
+    for i, length in enumerate(lengths):
+        centre = y - length / 2.0
+        t = (centre - WAY_END_Y_M) / (WAY_START_Y_M - WAY_END_Y_M)
+        bottom = round(2.0 * (WAY_END_BOTTOM_M + (WAY_TOP_BOTTOM_M - WAY_END_BOTTOM_M) * t)) / 2.0
+        ground = max(bilinear_m(upper, x + dx, sy * (centre + dy))
+                     for dx in (-1.0, 0.0, 1.0)
+                     for dy in [length / 2.0 * k / 4.0 for k in range(-4, 5)])
+        if bottom < ground + WAY_CLEARANCE_M:
+            raise SystemExit("way wall at x %.1f, |y| %.1f sits %.1f m above ground"
+                             % (x, centre, bottom - ground))
+        out.append(wall_box(x, sy * centre, bottom, (0.25, length / 2.0, halves[i])))
+        if i < len(gaps):
+            y -= length + gaps[i]
     return out
 
 
 def lower_structures():
     out = [{
         "kind": "box",
-        "center_mm": [0, 0, mm(FLOOR_M + DIVIDER_HALF_M[2])],
+        "center_mm": [0, 0, mm(PIT_FLOOR_M + DIVIDER_HALF_M[2])],
         "half_mm": [mm(h) for h in DIVIDER_HALF_M],
     }]
     spine = section(SPINE_RADIUS_M, SPINE_WALL_M, 0, 90)
-    top = FLOOR_M + 2.0 * DIVIDER_HALF_M[2]
-    out.append(straight((-HALF_X, SPINE_Y_M), (HALF_X, SPINE_Y_M), top, spine))
-    out.append(straight((HALF_X, -SPINE_Y_M), (-HALF_X, -SPINE_Y_M), top, spine))
+    reach = DIVIDER_HALF_M[0]
+    for sy in (-1, 1):
+        y = sy * SPINE_Y_M
+        out.append(straight((-sy * reach, y), (sy * reach, y), FLOOR_M, spine))
+    for sy in (-1, 1):
+        y = sy * TRENCH_RAMP_Y_M
+        out.append(straight((sy * reach, y), (-sy * reach, y), FLOOR_M, spine))
     sec = section(COURSE_RADIUS_M, COURSE_WALL_M, -90, 180)
+    for path in course_paths():
+        if path[0] == "straight":
+            _, a, b = path
+            out.append(straight(a, b, COURSE_AXIS_Z_M, sec, bowl_ends="both"))
+        else:
+            out += course_chain(*path[1:])
+    return out
+
+
+def course_paths():
+    """Every course piece as ("straight", a, b) or ("chain", bowl_a, join_a, centre, join_b,
+    bowl_b, bend_deg) in plan metres."""
+    out = [("straight", (-80.0, sy * 200.0), (80.0, sy * 200.0)) for sy in (-1, 1)]
     for sy in (-1, 1):
-        out.append(straight((-80.0, sy * 200.0), (80.0, sy * 200.0), COURSE_AXIS_Z_M, sec,
-                            bowl_ends="both"))
-    for sy in (-1, 1):
-        out += course_chain((40.0, sy * 300.0), (40.0, sy * 360.0), (0.0, sy * 360.0),
-                            (-40.0, sy * 360.0), (-40.0, sy * 300.0), 180)
+        out.append(("chain", (40.0, sy * 300.0), (40.0, sy * 360.0), (0.0, sy * 360.0),
+                    (-40.0, sy * 360.0), (-40.0, sy * 300.0), 180))
     for sx in (-1, 1):
         for sy in (-1, 1):
-            out += course_chain((sx * 320.0, sy * 120.0), (sx * 320.0, sy * 220.0),
-                                (sx * 300.0, sy * 220.0), (sx * 300.0, sy * 240.0),
-                                (sx * 220.0, sy * 240.0), 90)
+            out.append(("chain", (sx * 320.0, sy * 120.0), (sx * 320.0, sy * 220.0),
+                        (sx * 300.0, sy * 220.0), (sx * 300.0, sy * 240.0),
+                        (sx * 220.0, sy * 240.0), 90))
     return out
 
 
@@ -321,33 +446,101 @@ def ccw(points):
     return points if area > 0 else points[::-1]
 
 
-def stadium_lobes():
+def densify(a, b, step):
+    n = max(1, int(math.ceil(math.hypot(b[0] - a[0], b[1] - a[1]) / step)))
+    return [(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n) for i in range(n)]
+
+
+def region_polygon(pts, sign, base_layer, style):
+    region = {
+        "shape": "polygon", "sign": sign, "extent": "layer_gap", "base_layer": base_layer,
+        "points_mm": [[mm(x), mm(y)] for x, y in ccw(pts)],
+    }
+    region.update(style)
+    return region
+
+
+def stadium_walls():
+    """One solid C-shaped polygon per map half: the round stadium ends (centre (0, +-100 m),
+    radius STADIUM_RADIUS_M) joined by the straight side wall x = +-STADIUM_RADIUS_M, flush with
+    the arcs, out to the map edge."""
     out = []
+    steps = int(round(90.0 / STADIUM_ARC_STEP_DEG))
     for sx in (-1, 1):
-        for sy in (-1, 1):
-            pts = []
-            for k in range(46):
-                a = math.radians(2 * k)
-                pts.append((sx * STADIUM_RADIUS_M * math.cos(a),
-                            sy * (STADIUM_STRAIGHT_M + STADIUM_RADIUS_M * math.sin(a))))
-            pts.append((sx * HALF_X, sy * HALF_Y))
-            region = {
-                "shape": "polygon", "sign": "solid", "extent": "layer_gap", "base_layer": 0,
-                "points_mm": [[mm(x), mm(y)] for x, y in ccw(pts)],
-            }
-            region.update(LOBE_STYLE)
-            out.append(region)
-    for sx in (-1, 1):
-        inner = sx * (HALF_X - SIDE_WALL_M)
-        steps = int(round(2.0 * STADIUM_STRAIGHT_M / CELL_M))
-        ys = [-STADIUM_STRAIGHT_M + 2.0 * STADIUM_STRAIGHT_M * i / steps for i in range(steps + 1)]
-        pts = [(inner, y) for y in ys] + [(sx * HALF_X, y) for y in reversed(ys)]
-        region = {
-            "shape": "polygon", "sign": "solid", "extent": "layer_gap", "base_layer": 0,
-            "points_mm": [[mm(x), mm(y)] for x, y in ccw(pts)],
-        }
-        region.update(LOBE_STYLE)
-        out.append(region)
+        r = STADIUM_RADIUS_M
+        outer = [(0.0, -HALF_Y), (HALF_X, -HALF_Y), (HALF_X, HALF_Y), (0.0, HALF_Y)]
+        pts = []
+        for i in range(len(outer) - 1):
+            pts += densify(outer[i], outer[i + 1], CELL_M)
+        pts.append((0.0, HALF_Y))
+        pts += [(r * math.cos(math.radians(90.0 - STADIUM_ARC_STEP_DEG * k)),
+                 STADIUM_STRAIGHT_M + r * math.sin(math.radians(90.0 - STADIUM_ARC_STEP_DEG * k)))
+                for k in range(steps)]
+        pts += densify((r, STADIUM_STRAIGHT_M), (r, -STADIUM_STRAIGHT_M), CELL_M)
+        pts += [(r * math.cos(math.radians(-STADIUM_ARC_STEP_DEG * k)),
+                 -STADIUM_STRAIGHT_M + r * math.sin(math.radians(-STADIUM_ARC_STEP_DEG * k)))
+                for k in range(steps + 1)]
+        out.append(region_polygon([(sx * x, y) for x, y in pts], "solid", 2, LOBE_STYLE))
+    return out
+
+
+def offset_outline(centreline, half):
+    """The closed outline of a ribbon of half-width `half` along `centreline` (a list of (x, y)
+    points, at least two), with a round cap of radius `half` at both ends."""
+    def normal(i):
+        a = centreline[max(0, i - 1)]
+        b = centreline[min(len(centreline) - 1, i + 1)]
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        n = math.hypot(dx, dy)
+        return -dy / n, dx / n
+
+    def cap(p, n, sign):
+        a0 = math.atan2(sign * -n[1], sign * -n[0])
+        return [(p[0] + half * math.cos(a0 + math.radians(5.0 * k)),
+                 p[1] + half * math.sin(a0 + math.radians(5.0 * k))) for k in range(1, 36)]
+
+    right = [(p[0] - half * normal(i)[0], p[1] - half * normal(i)[1])
+             for i, p in enumerate(centreline)]
+    left = [(p[0] + half * normal(i)[0], p[1] + half * normal(i)[1])
+            for i, p in enumerate(centreline)]
+    last = len(centreline) - 1
+    return (right + cap(centreline[last], normal(last), 1.0) + left[::-1]
+            + cap(centreline[0], normal(0), -1.0))
+
+
+def chain_centreline(bowl_a, join_a, centre, join_b, bowl_b, bend_deg):
+    pts = densify(bowl_a, join_a, CELL_M)
+    r = math.hypot(join_a[0] - centre[0], join_a[1] - centre[1])
+    a0 = math.atan2(join_a[1] - centre[1], join_a[0] - centre[0])
+    a1 = math.atan2(join_b[1] - centre[1], join_b[0] - centre[0])
+    tx, ty = join_a[0] - bowl_a[0], join_a[1] - bowl_a[1]
+    turn = math.radians(bend_deg) if (join_a[0] - centre[0]) * ty - (join_a[1] - centre[1]) * tx > 0 \
+        else -math.radians(bend_deg)
+    assert abs(math.remainder(a0 + turn - a1, 2.0 * math.pi)) < 1e-9
+    steps = int(math.ceil(bend_deg / 2.0))
+    pts += [(centre[0] + r * math.cos(a0 + turn * k / steps),
+             centre[1] + r * math.sin(a0 + turn * k / steps)) for k in range(steps)]
+    pts += densify(join_b, bowl_b, CELL_M) + [bowl_b]
+    return pts
+
+
+def pits():
+    """Void pits from the lower floor down to the pit floor: one per course piece (its outer
+    shell's footprint with round bowl caps) and the spine trench."""
+    out = []
+    for path in course_paths():
+        if path[0] == "straight":
+            line = densify(path[1], path[2], CELL_M) + [path[2]]
+        else:
+            line = chain_centreline(*path[1:])
+        out.append(region_polygon(offset_outline(line, COURSE_PIT_HALF_M), "void", 1, PIT_STYLE))
+    reach = DIVIDER_HALF_M[0]
+    corners = [(-reach, -TRENCH_HALF_Y_M), (reach, -TRENCH_HALF_Y_M), (reach, TRENCH_HALF_Y_M),
+               (-reach, TRENCH_HALF_Y_M)]
+    trench = []
+    for i in range(4):
+        trench += densify(corners[i], corners[(i + 1) % 4], CELL_M)
+    out.append(region_polygon(trench, "void", 1, PIT_STYLE))
     return out
 
 
@@ -390,7 +583,7 @@ def canyon():
     nx, ny = normal(xs[0])
     pts += cap(xs[0], (nx, ny), (-nx, -ny))
     region = {
-        "shape": "polygon", "sign": "void", "extent": "layer_gap", "base_layer": 1,
+        "shape": "polygon", "sign": "void", "extent": "layer_gap", "base_layer": 3,
         "points_mm": [[mm(x), mm(y)] for x, y in ccw(pts)],
     }
     region.update(CANYON_STYLE)
@@ -401,7 +594,7 @@ def entrances():
     out = []
     for (x, y), rgb in ENTRANCES:
         out.append({
-            "shape": "circle", "sign": "void", "extent": "layer_gap", "base_layer": 1,
+            "shape": "circle", "sign": "void", "extent": "layer_gap", "base_layer": 3,
             "center_mm": [mm(x), mm(y)], "radius_mm": mm(ENTRANCE_RADIUS_M),
             "fill_color": HOLE_FILL,
             "grid_color": [rgb[0], rgb[1], rgb[2], 0.35],
@@ -410,9 +603,31 @@ def entrances():
     return out
 
 
+def write_sky(path):
+    """A smoky grey equirect sky, 8-bit RGB: SKY_ZENITH at the top row, SKY_HORIZON at the middle
+    row and below."""
+    width, height = SKY_SIZE
+
+    def chunk(tag, data):
+        body = tag + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+
+    rows = []
+    for row in range(height):
+        t = min(1.0, row / (height / 2.0))
+        rgb = bytes(round(255.0 * (z + (h - z) * t)) for z, h in zip(SKY_ZENITH, SKY_HORIZON))
+        rows.append(b"\x00" + rgb * width)
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n")
+        f.write(chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)))
+        f.write(chunk(b"IDAT", zlib.compress(b"".join(rows), 9)))
+        f.write(chunk(b"IEND", b""))
+
+
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
-    layers = [quantise(floor_m), quantise(ceiling_m), upper_terrain_grid()]
+    pit = quantise(lambda x, y: PIT_FLOOR_M)
+    layers = [pit, pit, quantise(floor_m), quantise(ceiling_m), upper_terrain_grid()]
     manifest_layers = []
     for i, grid in enumerate(layers):
         name = "skatepark_layer%d.png" % i
@@ -432,8 +647,11 @@ def main():
                         "color": BORDER_COLOR},
     }
     manifest.update(STRUCTURE_STYLE)
-    manifest["structures"] = upper_structures(layers[2]) + lower_structures()
-    manifest["regions"] = stadium_lobes() + [canyon()] + entrances()
+    manifest["structures"] = upper_structures(layers[4]) + lower_structures()
+    manifest["regions"] = pits() + stadium_walls() + [canyon()] + entrances()
+    write_sky(os.path.join(here, "skatepark_sky.png"))
+    manifest["skybox"] = {"equirect": "skatepark_sky.png", "face_size": SKY_FACE_SIZE,
+                          "yaw_deg": 0.0}
     manifest["spawn_zones"] = [
         {"shape": "circle", "center_mm": [mm(sx * SPAWN_CENTER[0]), mm(sy * SPAWN_CENTER[1])],
          "radius_mm": mm(SPAWN_RADIUS_M), "team": 1 if sy < 0 else 2}

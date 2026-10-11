@@ -29,7 +29,15 @@ namespace {
 using namespace mp_units::si::unit_symbols;
 
 constexpr double k_m = 1000.0;                          // mm per m
-constexpr double k_upper_floor_split_mm = 100.0 * k_m;  // lower floor ~20-56 m, upper >= 80 m
+constexpr double k_upper_floor_split_mm = 100.0 * k_m;  // lower floor ~14-56 m, upper >= 80 m
+
+// Layer roles: 0 and 1 the pit floor and its coincident twin, 2 the lower floor, 3 the ceiling,
+// 4 the upper floor.
+constexpr std::size_t k_pit_layer = 0;
+constexpr std::size_t k_pit_twin_layer = 1;
+constexpr std::size_t k_floor_layer = 2;
+constexpr std::size_t k_ceiling_layer = 3;
+constexpr std::size_t k_upper_layer = 4;
 
 GameMap const& skateparkMap() {
     static GameMap const k_map = loadMap("maps/skatepark.fpsmap");
@@ -60,6 +68,11 @@ bool volumeSolid(double x_mm, double y_mm, double z_mm) {
     return intervalsHold(solidIntervals(skateparkMap(), x_mm * mm, y_mm * mm), z_mm);
 }
 
+// Halfway between the lower floor and the ceiling at (x, y).
+double caveMid(double x_mm, double y_mm) {
+    return (layerAt(k_floor_layer, x_mm, y_mm) + layerAt(k_ceiling_layer, x_mm, y_mm)) / 2.0;
+}
+
 bool solidAt(double x_mm, double y_mm, double z_mm) {
     return structureSolid(x_mm, y_mm, z_mm) || volumeSolid(x_mm, y_mm, z_mm);
 }
@@ -73,10 +86,11 @@ bool nearALayer(double x_mm, double y_mm, double z_mm, double band_mm) {
     return false;
 }
 
-// The open cave: |y| <= 100 m, or within 400 m of (0, +-100 m) (the stadium's round ends).
+// The open cave: |x| <= 396 m and |y| <= 100 m, or within 396 m of (0, +-100 m) (the stadium's
+// round ends, flush with its straight side walls).
 bool insideStadium(double x_mm, double y_mm, double tol_mm) {
-    return std::abs(y_mm) <= 100.0 * k_m + tol_mm ||
-           std::hypot(x_mm, std::abs(y_mm) - 100.0 * k_m) <= 400.0 * k_m + tol_mm;
+    return (std::abs(y_mm) <= 100.0 * k_m + tol_mm && std::abs(x_mm) <= 396.0 * k_m + tol_mm) ||
+           std::hypot(x_mm, std::abs(y_mm) - 100.0 * k_m) <= 396.0 * k_m + tol_mm;
 }
 
 // 10 m sample grid, offset off the authored round numbers so no sample sits exactly on a face.
@@ -129,9 +143,9 @@ MapObjective const* flagOf(std::uint8_t team) {
 
 // --- Acceptance 2: extent, bounds, flags ---
 
-TEST(SkateparkMapTest, LoadsWithThreeLayersAndTwoFlags) {
+TEST(SkateparkMapTest, LoadsWithFiveLayersAndTwoFlags) {
     GameMap const& map = skateparkMap();
-    EXPECT_EQ(map.layers.size(), 3u);
+    EXPECT_EQ(map.layers.size(), 5u);
     EXPECT_EQ(map.objectives.size(), 2u);
 }
 
@@ -185,12 +199,16 @@ TEST(SkateparkMapTest, AtEachFlagTheTunnelIsAirSevenMetresUpAndSolidOneMetreBelo
     }
 }
 
-// Width of the structure-solid run through (x, y0) along y at height z.
-double solidWidthAlongY(double x_mm, double y0_mm, double z_mm) {
+// Width of the span `pieces` hold through (x, y0) along y at height z, outermost to outermost.
+double solidWidthAlongY(std::vector<StructurePrimitive> const& pieces, double x_mm, double y0_mm,
+                        double z_mm) {
     double lo = std::numeric_limits<double>::infinity();
     double hi = -std::numeric_limits<double>::infinity();
     for (double dy = -40.0 * k_m; dy <= 40.0 * k_m; dy += 20.0) {
-        if (structureSolid(x_mm, y0_mm + dy, z_mm)) {
+        Vec3<double> const p{x_mm, y0_mm + dy, z_mm};
+        if (std::ranges::any_of(pieces, [&](StructurePrimitive const& s) {
+                return structureContainsPoint(s, p);
+            })) {
             lo = std::min(lo, dy);
             hi = std::max(hi, dy);
         }
@@ -202,19 +220,21 @@ TEST(SkateparkMapTest, EachFlagTowerIsTenPercentNarrowerAtItsTop) {
     for (std::uint8_t const team : {std::uint8_t{1}, std::uint8_t{2}}) {
         MapObjective const* f = flagOf(team);
         ASSERT_NE(f, nullptr);
-        // The tower's vertical extent: every box whose footprint holds the flag column.
+        // The tower: every box (cut piece) centred within 20 m of the flag column.
+        std::vector<StructurePrimitive> tower;
         double bottom = std::numeric_limits<double>::infinity();
         double top = -std::numeric_limits<double>::infinity();
         for (StructurePrimitive const& s : skateparkMap().structures) {
             if (s.kind != StructureKind::k_box) continue;
             if (std::hypot(s.center_x_mm - f->x_mm, s.center_y_mm - f->y_mm) > 20.0 * k_m) continue;
+            tower.push_back(s);
             bottom = std::min(bottom, s.center_z_mm - s.half_z_mm);
             top = std::max(top, s.center_z_mm + s.half_z_mm);
         }
         ASSERT_LT(bottom, top) << "no tower at team " << int{team} << "'s flag";
         EXPECT_GT(top, f->z_mm + 8.0 * k_m) << "the tower closes over the tunnel";
-        double const w_bottom = solidWidthAlongY(f->x_mm, f->y_mm, bottom + 10.0);
-        double const w_top = solidWidthAlongY(f->x_mm, f->y_mm, top - 10.0);
+        double const w_bottom = solidWidthAlongY(tower, f->x_mm, f->y_mm, bottom + 10.0);
+        double const w_top = solidWidthAlongY(tower, f->x_mm, f->y_mm, top - 10.0);
         ASSERT_GT(w_bottom, 0.0);
         EXPECT_NEAR(w_top / w_bottom, 0.9, 0.005) << "team " << int{team};
     }
@@ -303,17 +323,19 @@ TEST(SkateparkMapTest,
 
 TEST(SkateparkMapTest, SlabIsAtLeastTwentyMetresAndTheStadiumCaveAtLeastTwentyMetresHigh) {
     GameMap const& map = skateparkMap();
-    ASSERT_EQ(map.layers.size(), 3u);
+    ASSERT_EQ(map.layers.size(), 5u);
     double const step = map.cell_size_m * k_m;
     double const hx = map.width_m * k_m / 2.0;
     double const hy = map.depth_m * k_m / 2.0;
     int failures = 0;
     for (double x = -hx; x <= hx + 1.0; x += step) {
         for (double y = -hy; y <= hy + 1.0; y += step) {
-            double const f = layerAt(0, x, y);
-            double const c = layerAt(1, x, y);
-            double const u = layerAt(2, x, y);
-            bool ok = f <= c && c <= u && u - c >= 20.0 * k_m;
+            double const p = layerAt(k_pit_layer, x, y);
+            double const twin = layerAt(k_pit_twin_layer, x, y);
+            double const f = layerAt(k_floor_layer, x, y);
+            double const c = layerAt(k_ceiling_layer, x, y);
+            double const u = layerAt(k_upper_layer, x, y);
+            bool ok = p == twin && twin <= f && f <= c && c <= u && u - c >= 20.0 * k_m;
             if (insideStadium(x, y, 0.0)) ok = ok && c - f >= 20.0 * k_m;
             if (!ok && ++failures <= 10) {
                 ADD_FAILURE() << x << "," << y << ": F " << f << " C " << c << " U " << u;
@@ -410,7 +432,7 @@ TEST(SkateparkMapTest, EveryLowerStructureLiesInsideTheStadiumClearOfEntrancesAn
             for (double dy = -reach; dy <= reach; dy += 1.0 * k_m) {
                 double const x = s.center_x_mm + dx;
                 double const y = s.center_y_mm + dy;
-                for (double z = 20.4 * k_m; z <= 32.5 * k_m; z += 1.5 * k_m) {
+                for (double z = 14.2 * k_m; z <= 19.9 * k_m; z += 0.95 * k_m) {
                     if (!structureContainsPoint(s, {x, y, z})) continue;
                     bool ok = insideStadium(x, y, 500.0);
                     for (Region const* e : entrances) {
@@ -442,7 +464,8 @@ TEST(SkateparkMapTest, CanyonAndEntrancesAreStyledVoidShaftsWithDistinctOutlines
     for (Region const& r : map.regions) {
         if (r.sign != RegionSign::k_void) continue;
         EXPECT_EQ(r.extent, RegionExtent::k_layer_gap);
-        EXPECT_EQ(r.base_layer, 1u);
+        EXPECT_TRUE(r.base_layer == k_pit_twin_layer || r.base_layer == k_ceiling_layer);
+        if (r.base_layer != k_ceiling_layer) continue;  // a pit in the lower floor
         EXPECT_TRUE(r.style.has_value());
         (r.shape == RegionShape::k_circle ? entrances : canyons).push_back(&r);
     }
@@ -470,39 +493,39 @@ TEST(SkateparkMapTest, CanyonAndEntrancesAreStyledVoidShaftsWithDistinctOutlines
 
 TEST(SkateparkMapTest, StadiumLobesAreStyledSolidFillsOutsideTheCave) {
     GameMap const& map = skateparkMap();
-    int quadrants = 0;
+    int halves = 0;
+    std::optional<StructureStyle> first_style;
     for (Region const& r : map.regions) {
         if (r.sign != RegionSign::k_solid) continue;
-        EXPECT_EQ(r.base_layer, 0u);
+        EXPECT_EQ(r.base_layer, k_floor_layer);
         EXPECT_EQ(r.extent, RegionExtent::k_layer_gap);
         EXPECT_TRUE(r.style.has_value());
+        if (!first_style) first_style = r.style;
+        EXPECT_EQ(r.style, first_style) << "the round ends and the side walls share one style";
         RegionPoint const a = planShapeAnchorMm(planShapeOf(r), map.region_points);
         forEachSample([&](double x, double y) {
-            // The cave: the stadium minus the 4 m side walls along the long map edges.
-            if (insideStadium(x, y, -1.0 * k_m) && std::abs(x) < 395.0 * k_m) {
+            if (insideStadium(x, y, -1.0 * k_m)) {
                 EXPECT_FALSE(pointInRegionFootprint(map, r, x, y))
                     << "lobe reaches " << x << "," << y;
             }
         });
-        quadrants |= 1 << ((a.x_mm > 0 ? 1 : 0) + (a.y_mm > 0 ? 2 : 0));
+        halves |= 1 << (a.x_mm > 0 ? 1 : 0);
     }
-    EXPECT_EQ(quadrants, 0b1111);
+    EXPECT_EQ(halves, 0b11);
     // The side walls close the cave's long sides: solid at the edge, open just inside.
     for (double const side : {-1.0, 1.0}) {
         double const wx = side * 398.0 * k_m;
         double const ox = side * 390.0 * k_m;
-        EXPECT_TRUE(volumeSolid(wx, 0.0, (layerAt(0, wx, 0.0) + layerAt(1, wx, 0.0)) / 2.0))
-            << "side " << side;
-        EXPECT_FALSE(volumeSolid(ox, 0.0, (layerAt(0, ox, 0.0) + layerAt(1, ox, 0.0)) / 2.0))
-            << "side " << side;
+        EXPECT_TRUE(volumeSolid(wx, 0.0, caveMid(wx, 0.0))) << "side " << side;
+        EXPECT_FALSE(volumeSolid(ox, 50.0 * k_m, caveMid(ox, 50.0 * k_m))) << "side " << side;
     }
     // A map corner is filled between the floor and the ceiling; the cave centre is open.
     double const x = 390.0 * k_m;
     double const y = 490.0 * k_m;
-    EXPECT_TRUE(volumeSolid(x, y, (layerAt(0, x, y) + layerAt(1, x, y)) / 2.0));
+    EXPECT_TRUE(volumeSolid(x, y, caveMid(x, y)));
     double const cx = 100.0 * k_m;
     double const cy = 150.0 * k_m;
-    EXPECT_FALSE(volumeSolid(cx, cy, (layerAt(0, cx, cy) + layerAt(1, cx, cy)) / 2.0));
+    EXPECT_FALSE(volumeSolid(cx, cy, caveMid(cx, cy)));
 }
 
 // --- spawnSurfaceHeight on this map ---
@@ -511,16 +534,16 @@ TEST(SkateparkMapTest, ACaveColumnSpawnsOnTheLowerFloorUnderTheCeiling) {
     GameMap const& map = skateparkMap();
     double const x = 100.0 * k_m;
     double const y = 150.0 * k_m;
-    EXPECT_DOUBLE_EQ(spawnSurfaceHeight(map, x * mm, y * mm).numerical_value_in(mm),
-                     sampleGround(map, x * mm, y * mm).height_mm.numerical_value_in(mm));
+    EXPECT_NEAR(spawnSurfaceHeight(map, x * mm, y * mm).numerical_value_in(mm),
+                layerAt(k_floor_layer, x, y), 1.0);
 }
 
 TEST(SkateparkMapTest, AFilledCornerColumnSpawnsOnTheUpperTerrain) {
     GameMap const& map = skateparkMap();
     double const x = 390.0 * k_m;
     double const y = 490.0 * k_m;
-    EXPECT_NEAR(spawnSurfaceHeight(map, x * mm, y * mm).numerical_value_in(mm), layerAt(2, x, y),
-                1.0);
+    EXPECT_NEAR(spawnSurfaceHeight(map, x * mm, y * mm).numerical_value_in(mm),
+                layerAt(k_upper_layer, x, y), 1.0);
 }
 
 // --- Acceptance 9: every suit spawns and stands ---
@@ -542,7 +565,8 @@ TEST(SkateparkMapTest, EverySuitSpawnedForEitherTeamStandsOnItsHillFor100Ticks) 
                 double const surface =
                     spawnSurfaceHeight(map, p.x_mm * mm, p.y_mm * mm).numerical_value_in(mm);
                 // On the upper floor, not in the cave below it.
-                EXPECT_GE(surface, layerAt(2, p.x_mm, p.y_mm) - 1.0) << "team " << int{team};
+                EXPECT_GE(surface, layerAt(k_upper_layer, p.x_mm, p.y_mm) - 1.0)
+                    << "team " << int{team};
 
                 WorldState world;
                 world.constraint = freeHeading();  // the 3D game
