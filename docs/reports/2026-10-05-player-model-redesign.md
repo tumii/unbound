@@ -1,6 +1,6 @@
 # Run log 2026-10-05: player-model redesign
 
-Next: D49, O29
+Next: D50, O29
 
 Developer rule (2026-10-11 morning): the short-arm heavy search then running is the last run over ~10 minutes started without the developer's approval. Any longer search or sweep is proposed (what, why, expected duration) and waits.
 Developer rule (same morning): after PLAN-armor-refit the run ends. No small issue fixes; the log is closed and the next work starts as a new run with its own log.
@@ -72,6 +72,8 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
 - **D47** (short-arm): the full search reproduction (A2) is a `manual` target and was not run (est. light 45 min, medium 1 h, heavy 5-6 h); the in-suite light fixture at l 150 stays.
 
 - **D48** (short-arm review): ratified three search deviations reviewer_high found: the heavy root start is sought from `right` 200 (main's real heavy root), not the plan's 215; stage 3 (idle) runs per collected hang, since the heavy's idle depends on its hang; the hang grid's arm-alone filter also drops `k_arm_head`. The light D43 exemption and the D46 socket gap get issue links at write-back.
+
+- **D49** (short-arm contract round): three contract gaps are left after the free round and filed as one issue at write-back instead of a second round: `k_view` at −89 is tested on the light only (the steep-aim mount basis is not documented well enough to place a gun on the view ray from the header), A8's 200-point body-distance tie is untested, and `k_root` obstacle 2 (neck) has no hand-made break. The implementation matches the Doxygen on all three (reviewer_high read it).
 
 ## Open points (O)
 
