@@ -1603,6 +1603,7 @@ cc_library(
     hdrs = ["structure_renderer.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":region_wall_mesh",
         ":structure_frag",
         ":structure_mesh",
         ":structure_vert",
