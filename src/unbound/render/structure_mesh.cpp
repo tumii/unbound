@@ -652,6 +652,7 @@ void addSphere(StructureMesh& mesh, StructurePrimitive const& s, int segments) {
 
 }  // namespace
 
+// ISSUE 26-10-11-09 Box cuts: export, order and flag-tunnel readability
 bool creaseContinues(StructurePlanarFace const& face, std::array<float, 3> const& a,
                      std::array<float, 3> const& b, std::span<StructurePlanarFace const> faces,
                      std::span<StructurePrimitive const> solids) {
