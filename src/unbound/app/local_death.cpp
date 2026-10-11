@@ -28,7 +28,7 @@ std::optional<PendingKillCam> pendingKillCamFor(DeathCause cause, MatchEventData
     std::optional<std::uint64_t> const viewer = killCamViewer(cause, event);
     NanosecondI64 const lead = killCamLead(respawn_delay);
     if (!viewer || toNanos(lead) <= 0) return std::nullopt;
-    return PendingKillCam{*viewer, head, lead, cause};
+    return PendingKillCam{*viewer, head, lead, cause, event.detail};
 }
 
 }  // namespace unbound::app
