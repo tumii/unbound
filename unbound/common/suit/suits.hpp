@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>        // for array, to_array
+#include <cstddef>      // for size_t
 #include <optional>     // for optional, nullopt
 #include <string_view>  // for string_view
 
@@ -18,9 +19,11 @@ namespace suit {
 /// \detail Invariants checked by static_assert next to the table: one entry per SuitType, keyed by
 ///   index. For every row: mass, radius, energy, energy_regen_per_second and air_drag > 0;
 ///   height > 2 * radius (a valid capsule); 0 < dash_energy_cost <= energy (a full pool affords a
-///   dash); thruster_count >= 1; slot_switch_duration > 0. Every suit's dash costs 4/5 of its
-///   energy pool, `dash_energy_cost * 5 == energy * 4` (one strong dash per full pool; the faster
-///   regen of the lighter suits gives them more dashes per minute).
+///   dash); thruster_count >= 1; slot_switch_duration > 0. The dash's share of the pool rises
+///   strictly from light to medium to heavy (`a.dash_energy_cost * b.energy <
+///   b.dash_energy_cost * a.energy` for each lighter a before heavier b; light 1/2, medium 13/20,
+///   heavy 4/5), so the light affords more, weaker dashes per full pool (two) than the heavy (one
+///   strong one).
 inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
     {
         {//
@@ -34,8 +37,8 @@ inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
          .armor = 500,
          .energy = 1000,
          .energy_regen_per_second = 500,
-         // 80 % of the pool for every suit
-         .dash_energy_cost = 800,
+         // 50 % of the pool
+         .dash_energy_cost = 500,
          .thruster_count = 2,
          // relative air drag 1x the 2e-6/mm base
          .air_drag = 2e-6 / mm,
@@ -55,8 +58,8 @@ inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
          .armor = 1500,
          .energy = 2000,
          .energy_regen_per_second = 750,
-         // 80 % of the pool for every suit
-         .dash_energy_cost = 1600,
+         // 65 % of the pool
+         .dash_energy_cost = 1300,
          .thruster_count = 4,
          // relative air drag 2x the 2e-6/mm base
          .air_drag = 4e-6 / mm,
@@ -76,7 +79,7 @@ inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
          .armor = 3500,
          .energy = 4000,
          .energy_regen_per_second = 1000,
-         // 80 % of the pool for every suit
+         // 80 % of the pool
          .dash_energy_cost = 3200,
          .thruster_count = 8,
          // relative air drag 4x the 2e-6/mm base
@@ -107,12 +110,14 @@ static_assert(
     "every suit row keeps the documented invariants");
 static_assert(
     [] {
-        for (SuitDescription const& d : k_suits) {
-            if (d.dash_energy_cost * 5 != d.energy * 4) return false;
+        for (std::size_t i = 1; i < k_suits.size(); ++i) {
+            SuitDescription const& a = k_suits[i - 1];
+            SuitDescription const& b = k_suits[i];
+            if (a.dash_energy_cost * b.energy >= b.dash_energy_cost * a.energy) return false;
         }
         return true;
     }(),
-    "every suit's dash costs 4/5 of its energy pool");
+    "a heavier suit's dash takes a larger share of its pool");
 
 /// \brief All static properties of `t`.
 /// \pre `t` is `k_light`, `k_medium` or `k_heavy`; `k_count` or any other byte is undefined

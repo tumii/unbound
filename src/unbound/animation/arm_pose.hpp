@@ -106,7 +106,7 @@ struct ArmPose {
 /// \brief How far past the grab radius (horizontal) the arm starts reaching for a flag
 /// (presentation only,
 ///   the grab radius is unchanged).
-inline constexpr MilliMeterF64 k_flag_reach_lead_mm = 2000.0 * mm;
+inline constexpr MilliMeterF64 k_flag_reach_lead_mm = 3000.0 * mm;
 
 /// \brief How far the pulled-in flag's pole clears the suit capsule while it swings around the
 ///   body (`flagPullInGrip`). Engineering.

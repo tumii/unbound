@@ -32,7 +32,8 @@ struct SuitDescription {
     I32 armor;             ///< armor hitpoints at spawn
     I32 energy;            ///< energy pool
     I32 energy_regen_per_second;
-    I32 dash_energy_cost;  ///< energy one dash spends: 4/5 of `energy` for every row
+    I32 dash_energy_cost;  ///< energy one dash spends; its share of `energy` rises with the suit
+                           ///< (see `k_suits`)
     U8 thruster_count;
     PerMilliMeterF64 air_drag;  ///< times speed times velocity gives the drag deceleration
     WeaponCapacity capacity;

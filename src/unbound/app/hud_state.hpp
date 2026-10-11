@@ -165,6 +165,7 @@ struct ShellHudInputs {
     HudKeyLevels keys;
     HudWeaponKeyLabels weapon_keys;
     HudKeyLabels key_labels;
+    /// The F3 debug state (main.cpp's debug_overlay_visible); gates the Player Debug window.
     bool show_debug_panel = true;
     OverviewFrame const* overview = nullptr;
     OverviewTerrain const* overview_terrain = nullptr;

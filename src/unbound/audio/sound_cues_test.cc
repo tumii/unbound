@@ -151,6 +151,24 @@ TEST(CueRecipeTest, ChaingunFireFitsInsideItsCooldown) {
     }
 }
 
+TEST(CueRecipeTest, ChaingunFireOpensWithAFallingSineThump) {
+    for (WeaponType const w :
+         {WeaponType::k_chaingun_s, WeaponType::k_chaingun_m, WeaponType::k_chaingun_l}) {
+        SynthRecipe const r = cueRecipe(cue(SoundKind::k_fire, w));
+        ASSERT_GE(r.layers.size(), 1u) << static_cast<int>(w);
+        EXPECT_EQ(r.layers[0].wave, Waveform::k_sine) << static_cast<int>(w);
+        EXPECT_LT(r.layers[0].end_hz, r.layers[0].start_hz) << static_cast<int>(w);
+    }
+}
+
+TEST(CueRecipeTest, ChaingunFireIsBelowThePistol) {
+    double const pistol = cueRecipe(cue(SoundKind::k_fire, WeaponType::k_pistol)).nominal_hz;
+    for (WeaponType const w :
+         {WeaponType::k_chaingun_s, WeaponType::k_chaingun_m, WeaponType::k_chaingun_l}) {
+        EXPECT_LT(cueRecipe(cue(SoundKind::k_fire, w)).nominal_hz, pistol) << static_cast<int>(w);
+    }
+}
+
 TEST(CueRecipeTest, ExplosionPayloadsDiffer) {
     SynthRecipe const explosive =
         cueRecipe(cue(SoundKind::k_explosion, WeaponType::k_grenade_impact_explosive));
