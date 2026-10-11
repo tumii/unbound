@@ -154,7 +154,8 @@ GameMap loadMap(std::string const& path);
 
 /// \brief Writes a GameMap to disk in the .fpsmap binary format.
 /// \detail Used by map generation tools, not by the running game. Every StructurePrimitive field,
-///   including the render-only grid_offset_x/y/z_mm, round-trips through saveMap/loadMap.
+///   including the render-only grid_offset_x/y/z_mm, start_joined and end_joined, and the pipe
+///   fields slope, bend_radius_mm and bend_rad, round-trips through saveMap/loadMap.
 void saveMap(GameMap const& map, std::string const& path);
 
 /// \brief Samples layer 0's height and normal at world (x, y), given in
@@ -180,7 +181,12 @@ GroundSample sampleGround(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 
 ///   under the top face), the height where the point meets a sloped side between the top
 ///   rectangle and the footprint for a positive inset, nothing where no height holds the point; an
 ///   arc uses its outer shell as a full ring (sweep ignored -- a spawn over a missing top quarter
-///   starts at ring height and drops in). Spawn-time only, never the hot path. A frustum (yaw
+///   starts at ring height and drops in), a sloped one that ring lifted by slope * local y. A bend
+///   likewise uses its outer shell as a full ring around its centreline: where the plan-view
+///   point lies within r_out = radius_mm + (arc_concave ? thickness_mm : 0) of the centreline
+///   (for a bowl, within r_out of the axis) at a revolution angle in [0, bend_rad], it contributes
+///   center_z + sqrt(r_out^2 - e^2), e the in-plane distance from the centreline; nothing
+///   elsewhere. Spawn-time only, never the hot path. A frustum (yaw
 ///   ignored) contributes its top height at (x, y), with rho the horizontal distance from its axis:
 ///   the flat top (center_z + half_z) when rho <= top_radius_mm; the conical side's height
 ///   `center_z - half_z + (radius_mm - rho) / (radius_mm - top_radius_mm) * 2 half_z` when

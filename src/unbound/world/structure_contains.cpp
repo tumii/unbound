@@ -3,8 +3,10 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <utility>
 
 #include "src/unbound/world/box_section.hpp"
+#include "src/unbound/world/pipe_bend.hpp"
 
 namespace unbound {
 
@@ -59,10 +61,12 @@ bool angleInSweep(double phi, double start, double sweep) {
     return d <= sweep;
 }
 
-bool arcContains(StructurePrimitive const& s, LocalPoint const& p) {
-    double const y_half = s.length_mm * 0.5;
-    if (std::abs(p.y) > y_half) return false;
-
+/// \brief Whether in-plane point (x, z), relative to the pipe axis, lies inside the cross-section
+///   `s` reads from its arc fields (surface inclusive), a rounded lip counted only at a sweep end
+///   that is faced (`start_faced`, `end_faced`).
+bool sectionContains(StructurePrimitive const& s, double x, double z, bool start_faced,
+                     bool end_faced) {
+    LocalPoint const p{x, 0.0, z};
     double const thickness = std::max(0.0, s.thickness_mm);
     double const r_lo = s.arc_concave ? s.radius_mm : std::max(0.0, s.radius_mm - thickness);
     double const r_hi = s.arc_concave ? s.radius_mm + thickness : s.radius_mm;
@@ -78,7 +82,9 @@ bool arcContains(StructurePrimitive const& s, LocalPoint const& p) {
     double const half_t = 0.5 * (r_hi - r_lo);
     if (half_t < 1e-6) return false;
     double const r_mid = 0.5 * (r_lo + r_hi);
-    for (double end : {s.sweep_start_rad, s.sweep_start_rad + s.sweep_rad}) {
+    for (auto const& [end, faced] : {std::pair{s.sweep_start_rad, start_faced},
+                                     std::pair{s.sweep_start_rad + s.sweep_rad, end_faced}}) {
+        if (!faced) continue;
         double const cx = r_mid * std::sin(end);
         double const cz = -r_mid * std::cos(end);
         double const dx = p.x - cx;
@@ -86,6 +92,23 @@ bool arcContains(StructurePrimitive const& s, LocalPoint const& p) {
         if (std::sqrt(dx * dx + dz * dz) <= half_t) return true;
     }
     return false;
+}
+
+/// \brief Arc containment in its yaw-local frame: within the extrusion and, after the shear is
+///   undone (z - slope * y), inside the cross-section.
+bool arcContains(StructurePrimitive const& s, LocalPoint const& p) {
+    if (std::abs(p.y) > s.length_mm * 0.5) return false;
+    return sectionContains(s, p.x, p.z - s.slope * p.y, true, true);
+}
+
+/// \brief Bend containment: the point's meridian half-plane must carry the cross-section, and its
+///   in-plane coordinates lie inside it (a bowl's on-axis sweep end has no lip).
+bool bendContains(StructurePrimitive const& s, Vec3<double> const& point_mm) {
+    BendMeridian const m = bendMeridianAt(s, point_mm.x, point_mm.y);
+    if (!m.in_range) return false;
+    return sectionContains(s, m.s_mm, point_mm.z - s.center_z_mm,
+                           bendSweepEndFaced(s, s.sweep_start_rad),
+                           bendSweepEndFaced(s, s.sweep_start_rad + s.sweep_rad));
 }
 
 /// \brief Frustum containment in world axes (yaw ignored): within the height span and no farther
@@ -123,6 +146,8 @@ bool structureContainsPoint(StructurePrimitive const& structure, Vec3<double> co
             return frustumContains(structure, point_mm);
         case StructureKind::k_sphere:
             return sphereContains(structure, point_mm);
+        case StructureKind::k_bend:
+            return bendContains(structure, point_mm);
     }
     return false;
 }

@@ -9,6 +9,7 @@
 #include <stdexcept>
 
 #include "src/unbound/world/box_section.hpp"
+#include "src/unbound/world/pipe_bend.hpp"
 #include "src/unbound/world/terrain_square.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 
@@ -48,6 +49,11 @@ namespace {
 //     double  top_radius_mm
 //     4x double top_inset_neg_x/pos_x/neg_y/pos_y (mm)
 //     3x double grid_offset_x/y/z (mm)
+//     double  slope
+//     double  bend_radius_mm
+//     double  bend_rad
+//     uint8   start_joined
+//     uint8   end_joined
 //     12x float style: fill r/g/b/a, grid r/g/b/a, outline r/g/b/a
 //   uint32    region_count
 //   per region:
@@ -234,6 +240,11 @@ void saveMap(GameMap const& map, std::string const& path) {
         writeRaw(out, s.grid_offset_x_mm);
         writeRaw(out, s.grid_offset_y_mm);
         writeRaw(out, s.grid_offset_z_mm);
+        writeRaw(out, s.slope);
+        writeRaw(out, s.bend_radius_mm);
+        writeRaw(out, s.bend_rad);
+        writeRaw(out, static_cast<std::uint8_t>(s.start_joined ? 1 : 0));
+        writeRaw(out, static_cast<std::uint8_t>(s.end_joined ? 1 : 0));
         writeRaw(out, s.style.fill_color.r);
         writeRaw(out, s.style.fill_color.g);
         writeRaw(out, s.style.fill_color.b);
@@ -455,6 +466,15 @@ GameMap loadMap(std::string const& path) {
         readRaw(in, s.grid_offset_x_mm);
         readRaw(in, s.grid_offset_y_mm);
         readRaw(in, s.grid_offset_z_mm);
+        readRaw(in, s.slope);
+        readRaw(in, s.bend_radius_mm);
+        readRaw(in, s.bend_rad);
+        std::uint8_t start_joined = 0;
+        readRaw(in, start_joined);
+        s.start_joined = start_joined != 0;
+        std::uint8_t end_joined = 0;
+        readRaw(in, end_joined);
+        s.end_joined = end_joined != 0;
         readRaw(in, s.style.fill_color.r);
         readRaw(in, s.style.fill_color.g);
         readRaw(in, s.style.fill_color.b);
@@ -720,7 +740,7 @@ std::optional<double> structureTopMm(StructurePrimitive const& s, double x_mm, d
             double const r_out =
                 s.radius_mm + (s.arc_concave ? std::max(0.0, s.thickness_mm) : 0.0);
             if (std::abs(ly) > 0.5 * s.length_mm || std::abs(lx) > r_out) return std::nullopt;
-            return s.center_z_mm + std::sqrt(r_out * r_out - lx * lx);
+            return s.center_z_mm + std::sqrt(r_out * r_out - lx * lx) + s.slope * ly;
         }
         case StructureKind::k_frustum: {
             double const rho = std::sqrt(dx * dx + dy * dy);
@@ -735,6 +755,13 @@ std::optional<double> structureTopMm(StructurePrimitive const& s, double x_mm, d
             double const rho_sq = dx * dx + dy * dy;
             if (rho_sq > s.radius_mm * s.radius_mm) return std::nullopt;
             return s.center_z_mm + std::sqrt(s.radius_mm * s.radius_mm - rho_sq);
+        }
+        case StructureKind::k_bend: {
+            double const r_out =
+                s.radius_mm + (s.arc_concave ? std::max(0.0, s.thickness_mm) : 0.0);
+            BendMeridian const m = bendMeridianAt(s, x_mm, y_mm);
+            if (!m.in_range || std::abs(m.s_mm) > r_out) return std::nullopt;
+            return s.center_z_mm + std::sqrt(r_out * r_out - m.s_mm * m.s_mm);
         }
     }
     return std::nullopt;

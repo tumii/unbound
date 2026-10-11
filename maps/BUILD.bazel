@@ -177,6 +177,16 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
+# "pipe_park": a flat dev floor with a sloped half-pipe, an L and a U chain of straights and
+# corners, and a straight with bowl ends. See maps/pipe_park_source/gen_pipe_park.py.
+genrule(
+    name = "pipe_park_fpsmap_gen",
+    srcs = glob(["pipe_park_source/**"]),
+    outs = ["pipe_park.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location pipe_park_source/pipe_park.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
 # The slice-wars valley: five slice zones north to south, each with a linked
 # spawn zone per team, a hill (flag stand on its plateau) at either end. See
 # maps/slice_valley_source/gen_slice_valley.py.
@@ -223,6 +233,12 @@ filegroup(
 filegroup(
     name = "drop_fpsmap",
     srcs = [":drop.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "pipe_park_fpsmap",
+    srcs = [":pipe_park.fpsmap"],
     visibility = ["//visibility:public"],
 )
 
@@ -311,6 +327,7 @@ filegroup(
         ":drydock_ta.fpsmap",
         ":katabatic_t2.fpsmap",
         ":katabatic_ta.fpsmap",
+        ":pipe_park.fpsmap",
         ":raindance_t1.fpsmap",
         ":raindance_t2.fpsmap",
         ":raindance_ta.fpsmap",
