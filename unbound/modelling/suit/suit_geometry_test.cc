@@ -268,6 +268,45 @@ TEST(SuitAttachmentTest, ArmRootRestsOnTheYokeRightOfCentreOnlyWithALargeCarrier
     }
 }
 
+// The multiple of 5 mm nearest `v` strictly below (`down`) or strictly above it.
+MilliMeterI32 fiveStrictly(MilliMeterI32 v, bool down) {
+    I32 const x = v.numerical_value_in(mm);
+    I32 const floor5 = x >= 0 ? x - (x % 5) : x - (((x % 5) + 5) % 5);
+    if (down) return (floor5 == x ? x - 5 : floor5) * mm;
+    return (floor5 + 5) * mm;
+}
+
+// Each constexpr root rule rejects a root that breaks only it.
+TEST(ArmRootRelationsHoldTest, RejectsARootThatBreaksOneRule) {
+    MilliMeterI32 const r = k_utility_arm_segment_radius;
+    for (suit::SuitType const t : k_suits) {
+        SCOPED_TRACE(suit::name(t));
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        suit::WeaponCapacity const& cap = suit::describe(t).capacity;
+        FrameOffsetMm const row = suitGeometry(t).arm.root;
+        ASSERT_TRUE(armRootRelationsHold(p, cap, row));
+        FrameOffsetMm below = row;
+        below.up = fiveStrictly(p.shoulder_up, true);
+        EXPECT_FALSE(armRootRelationsHold(p, cap, below));
+        MilliMeterI32 const yoke_top = p.yoke_bottom_up + (2 * p.yoke_half.up) + (p.inflation / 2);
+        FrameOffsetMm above = row;
+        above.up = fiveStrictly(yoke_top + r, false);
+        EXPECT_FALSE(armRootRelationsHold(p, cap, above));
+        FrameOffsetMm at_neck = row;
+        at_neck.forward = fiveStrictly(-(p.neck_radius + (p.inflation / 2)), false) - 5 * mm;
+        EXPECT_FALSE(armRootRelationsHold(p, cap, at_neck));
+        FrameOffsetMm side = row;
+        side.right = cap.large > 0 ? 0 * mm : 5 * mm;
+        EXPECT_FALSE(armRootRelationsHold(p, cap, side));
+        for (int c = 0; c < 3; ++c) {
+            FrameOffsetMm off = row;
+            MilliMeterI32& v = c == 0 ? off.right : c == 1 ? off.forward : off.up;
+            v = v + 1 * mm;
+            EXPECT_FALSE(armRootRelationsHold(p, cap, off)) << "component " << c;
+        }
+    }
+}
+
 // A hand-made layout of three pairs (radii and positions arbitrary but valid).
 constexpr ThrusterLayout k_hand_made_layout{
     .pod_radius = 30 * mm,
