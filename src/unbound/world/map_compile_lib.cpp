@@ -456,6 +456,28 @@ void parseBoxTopInsets(json const& s, StructurePrimitive* box) {
     }
 }
 
+// A box's "cuts": [{"center_mm": [x, y, z], "half_mm": [hx, hy, hz]}, ...] in host-local mm; every
+// half extent must be > 0.
+std::vector<BoxCut> parseBoxCuts(json const& cuts) {
+    if (!cuts.is_array()) fail("structure.cuts must be an array");
+    std::vector<BoxCut> out;
+    for (json const& c : cuts) {
+        BoxCut cut;
+        double center[3];
+        double half[3];
+        readVec3Mm(requireMember(c, "center_mm", "structure.cuts"), "structure.cuts.center_mm",
+                   center);
+        readVec3Mm(requireMember(c, "half_mm", "structure.cuts"), "structure.cuts.half_mm", half);
+        for (int axis = 0; axis < 3; ++axis) {
+            if (!(half[axis] > 0.0)) fail("structure.cuts.half_mm must be > 0");
+            cut.center_mm[axis] = center[axis];
+            cut.half_mm[axis] = half[axis];
+        }
+        out.push_back(cut);
+    }
+    return out;
+}
+
 StructurePrimitive parseStructure(json const& s, StructurePlacement* placement) {
     std::string const kind = readString(requireMember(s, "kind", "structure"), "structure.kind");
 
@@ -486,6 +508,11 @@ StructurePrimitive parseStructure(json const& s, StructurePlacement* placement) 
     }
     if ((has_top_inset || has_top_scale) && kind != "box") {
         fail("structure.top_inset_mm and structure.top_scale apply only to a box");
+    }
+
+    if (s.contains("cuts")) {
+        if (kind != "box") fail("structure.cuts: only a box can be cut");
+        placement->cuts = parseBoxCuts(s.at("cuts"));
     }
 
     if (kind == "box" || kind == "wedge") {
@@ -1196,6 +1223,14 @@ json structureToJson(StructurePrimitive const& s, StructurePlacement const& plac
     if (placement.fill_color) j["fill_color"] = layerRgbaToJson(*placement.fill_color);
     if (placement.grid_color) j["grid_color"] = layerRgbaToJson(*placement.grid_color);
     if (placement.outline_color) j["outline_color"] = layerRgbaToJson(*placement.outline_color);
+    if (!placement.cuts.empty()) {
+        json cuts = json::array();
+        for (BoxCut const& c : placement.cuts) {
+            cuts.push_back({{"center_mm", {c.center_mm[0], c.center_mm[1], c.center_mm[2]}},
+                            {"half_mm", {c.half_mm[0], c.half_mm[1], c.half_mm[2]}}});
+        }
+        j["cuts"] = cuts;
+    }
     return j;
 }
 

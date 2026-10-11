@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -49,6 +51,14 @@ struct LayerSource {
     LayerStyle style;  // parsed from the layer's optional colour keys; bakeMap copies it verbatim
 };
 
+/// \brief One cut of a box structure: a box in the host's yaw-local frame, centred
+///   `center_mm` from the host's centre (x, y, z) with half extents `half_mm`; vertical sides,
+///   no yaw of its own.
+struct BoxCut {
+    std::array<double, 3> center_mm{};
+    std::array<double, 3> half_mm{};
+};
+
 /// \brief One structure record's placement flags, parallel to
 /// ManifestSpec::structures.
 /// \detail Applied by bakeMap.
@@ -58,6 +68,7 @@ struct StructurePlacement {
     std::optional<LayerRgba> fill_color;  // "fill_color": overrides ManifestSpec::structure_style
     std::optional<LayerRgba> grid_color;  // "grid_color"
     std::optional<LayerRgba> outline_color;  // "outline_color"
+    std::vector<BoxCut> cuts;                // "cuts": subtracted at bake (expandBoxCuts)
 };
 
 /// \brief One region record's placement flags, parallel to
@@ -201,7 +212,11 @@ struct LayerImage {
 /// exclusive`; either key on a non-box fails `structure.top_inset_mm and structure.top_scale
 /// apply only to a box`; a box with a half extent <= 0 fails `structure.half_mm must be > 0 on
 /// a box`; a box whose top extents are not positive (boxShapeValid false with positive halves)
-/// fails `structure top face has no area`.
+/// fails `structure top face has no area`. A box may carry `"cuts": [{"center_mm": [x, y, z],
+/// "half_mm": [hx, hy, hz]}, ...]` (host-local mm, into StructurePlacement::cuts in order); "cuts"
+/// on any other kind fails `structure.cuts: only a box can be cut`, a non-array fails
+/// `structure.cuts must be an array`, and a cut half extent <= 0 fails `structure.cuts.half_mm
+/// must be > 0`.
 ManifestSpec parseManifest(std::string const& json_text);
 
 /// \brief Loads a 16-bit grayscale PNG. Rejects 8-bit (or otherwise
@@ -370,7 +385,9 @@ QuantizedLayer quantizeLayer(MapLayer const& layer);
 ///   "sphere", "center_mm" and "radius_mm" (all of them always; "yaw_deg" only when non-zero, as
 ///   for every kind); both survive parseManifest(serializeManifest(spec)) with equal fields. A
 ///   tapered box (boxIsTapered) also writes "top_inset_mm" as [neg_x, pos_x, neg_y, pos_y] (never
-///   "top_scale"); a plain box omits it; both re-parse to equal fields. The
+///   "top_scale"); a plain box omits it; both re-parse to equal fields. A structure whose
+///   placement has `cuts` writes them as "cuts" (omitted when empty) and re-parses to equal cuts.
+///   The
 ///   top-level `structure_fill_color`/
 ///   `structure_grid_color`/`structure_outline_color` keys are emitted only for the components of
 ///   `spec.structure_style` that differ from `StructureStyle{}`; each structure's `fill_color`/
@@ -393,11 +410,12 @@ void writeHeightmapPng(std::string const& path, LayerImage const& image);
 /// "<name>_layerN_kind.png" mask -- heights are total, so the mask is the
 /// only carrier).
 /// \detail The structure and region lists export 1:1 (absolute z/mm,
-/// mirror none). `map.play_bounds`/`map.bounds_style` round-trip through the manifest's
-/// "play_bounds" (see serializeManifest). `spec.structure_style = map.structure_style`; a
-/// structure's placement optional (`fill_color`/`grid_color`/`outline_color`) is set only where
-/// that component of `map.structures[i].style` differs from `map.structure_style`'s. Zones,
-/// spawn zones and objectives also export 1:1 in map order: each zone with its footprint, kind
+/// mirror none): a cut host exports as its baked pieces, with no "cuts" key.
+/// `map.play_bounds`/`map.bounds_style` round-trip through the manifest's "play_bounds" (see
+/// serializeManifest). `spec.structure_style = map.structure_style`; a structure's placement
+/// optional (`fill_color`/`grid_color`/`outline_color`) is set only where that component of
+/// `map.structures[i].style` differs from `map.structure_style`'s. Zones, spawn zones and
+/// objectives also export 1:1 in map order: each zone with its footprint, kind
 /// ("capture"/"course"), owner, name and z_span; each spawn zone with its footprint, team, zone
 /// link and z_span, unmirrored (default placement, no "mirror" key); each objective verbatim.
 /// \throws std::runtime_error on failure.
