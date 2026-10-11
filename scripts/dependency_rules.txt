@@ -592,6 +592,7 @@ render:arm_mesh -> render:plate_mesh
 render:armor_fit -> animation
 render:armor_fit -> common
 render:armor_fit -> modelling
+render:armor_fit -> render:entity_vertex
 render:armor_fit -> render:plate_mesh
 render:suit_mesh -> render:armor_fit
 # The mount meshes from animation's mount solids; the suit meshes and the effects (yoke draws) use
