@@ -189,6 +189,18 @@ std::vector<std::pair<int, int>> sweptAabbOverlapPairs(std::vector<Aabb> const& 
 /// \brief Whether the upright capsule overlaps `box` (a `StructureKind::k_box`).
 /// \detail See the "Structure primitives" section comment above for the shared frame convention and
 ///   output-parameter semantics.
+///   A tapered box (`boxIsTapered`) is the convex solid whose horizontal section at local height z
+///   is `boxSectionAt(box, z)`; its four side faces are planar (a side's bottom and top edges are
+///   parallel lines).
+///   Outside: true when the axis segment comes closer than `radius`; penetration = radius -
+///   distance, the normal points from the nearest solid point toward the segment (+z when the
+///   two coincide), the contact is that point.
+///   Axis inside the solid: pushed out through the face of least depth at the midpoint of the
+///   axis's overlap with the solid; penetration = radius + depth, the normal is that face's
+///   outward normal (tilted up for a positive inset, down for a negative one), the contact is the
+///   exit point (midpoint + normal * depth).
+///   With all insets 0 the results are exactly the plain-box results: the box is solved as the
+///   x-z rectangle extruded along local y, the exit taken through the face of least depth.
 /// \pre `box.kind == StructureKind::k_box`.
 bool capsuleBoxOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
                        Length radius, StructurePrimitive const& box, Vec3<double>* normal,
