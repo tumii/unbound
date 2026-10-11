@@ -93,11 +93,13 @@ StructureVertex makeVertex(Vec3d const& p, Vec3d const& n, Vec3d const& g,
         edge_mm};
 }
 
-// Yaw-about-+z transform from a primitive's local frame to world millimetres.
+// Yaw-about-+z transform from a primitive's local frame to world millimetres; `grid_offset` is
+// added to a local point to give its grid-local coordinate (non-zero only for a cut box/wedge).
 struct LocalToWorld {
     double cos_yaw = 1.0;
     double sin_yaw = 0.0;
     Vec3d center{};
+    Vec3d grid_offset{};
 
     Vec3d point(Vec3d const& l) const {
         return {cos_yaw * l.x - sin_yaw * l.y + center.x, sin_yaw * l.x + cos_yaw * l.y + center.y,
@@ -158,13 +160,14 @@ bool addTri(StructureMesh& mesh, Vec3d p0, Vec3d p1, Vec3d p2, Vec3d const& n, V
 
 // Adds a quad given LOCAL corners + LOCAL outward normal, transformed to world, reporting the same
 // winding-swap flag as addQuad. The grid-local coordinate baked into each vertex is the corner's
-// own local Cartesian position (box/wedge and every flat arc feature use this identity mapping;
-// addArcLocalQuad below overrides it for an arc's curved shells).
+// own local Cartesian position plus x.grid_offset (box/wedge and every flat arc feature use this
+// identity mapping; addArcLocalQuad below overrides it for an arc's curved shells).
 bool addLocalQuad(StructureMesh& mesh, LocalToWorld const& x, Vec3d const& l0, Vec3d const& l1,
                   Vec3d const& l2, Vec3d const& l3, Vec3d const& ln,
                   std::array<bool, 4> const& crease = k_all_edges4) {
-    return addQuad(mesh, x.point(l0), x.point(l1), x.point(l2), x.point(l3), x.normal(ln), l0, l1,
-                   l2, l3, crease);
+    return addQuad(mesh, x.point(l0), x.point(l1), x.point(l2), x.point(l3), x.normal(ln),
+                   l0 + x.grid_offset, l1 + x.grid_offset, l2 + x.grid_offset, l3 + x.grid_offset,
+                   crease);
 }
 
 // Adds a triangle given LOCAL corners + LOCAL outward normal, transformed to world, reporting the
@@ -173,7 +176,8 @@ bool addLocalQuad(StructureMesh& mesh, LocalToWorld const& x, Vec3d const& l0, V
 bool addLocalTri(StructureMesh& mesh, LocalToWorld const& x, Vec3d const& l0, Vec3d const& l1,
                  Vec3d const& l2, Vec3d const& ln,
                  std::array<bool, 3> const& crease = k_all_edges3) {
-    return addTri(mesh, x.point(l0), x.point(l1), x.point(l2), x.normal(ln), l0, l1, l2, crease);
+    return addTri(mesh, x.point(l0), x.point(l1), x.point(l2), x.normal(ln), l0 + x.grid_offset,
+                  l1 + x.grid_offset, l2 + x.grid_offset, crease);
 }
 
 // Maps a local Cartesian point on an arc's own surface to the grid-local coordinate structure.frag
@@ -668,9 +672,14 @@ StructureMesh buildStructureMesh(GameMap const& map, int arc_segments) {
     for (std::size_t s_idx = 0; s_idx < map.structures.size(); ++s_idx) {
         StructurePrimitive const& s = map.structures[s_idx];
         auto const first_index = static_cast<std::uint32_t>(mesh.indices.size());
+        bool const has_grid_offset =
+            s.kind == StructureKind::k_box || s.kind == StructureKind::k_wedge;
         LocalToWorld const x{std::cos(s.yaw_rad),
                              std::sin(s.yaw_rad),
-                             {s.center_x_mm, s.center_y_mm, s.center_z_mm}};
+                             {s.center_x_mm, s.center_y_mm, s.center_z_mm},
+                             has_grid_offset
+                                 ? Vec3d{s.grid_offset_x_mm, s.grid_offset_y_mm, s.grid_offset_z_mm}
+                                 : Vec3d{}};
         switch (s.kind) {
             case StructureKind::k_box:
                 addBox(mesh, x, s, s_idx, &planar_faces, &planar_face_slots);
