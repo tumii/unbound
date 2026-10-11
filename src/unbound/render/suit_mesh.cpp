@@ -13,6 +13,7 @@
 #include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
+#include "src/unbound/render/armor_fit.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/mannequin_mesh.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
@@ -288,12 +289,12 @@ EntityMeshData hexahedronTriangleMesh(std::array<P3, 8> const& corner, MeshTone 
 constexpr std::size_t k_hexahedron_top_first_vertex = 18;
 constexpr std::size_t k_hexahedron_top_vertices = 6;
 
-/// \brief The bottom (`-y`) quad's index in `k_hexahedron_faces`.
-constexpr std::size_t k_hexahedron_bottom_face = 2;
-
 /// \brief The shortest piece (mm) a tube shell facet keeps, and the margin past the start profile
 ///   a keep-out interval must begin at for the profile piece to stay.
 constexpr double k_tube_min_piece_mm = 1.0;
+/// \brief Golden-section steps of a conic tube shell's keep-out distance over its radii (the
+///   bracket shrinks to below 1e-6 of the radius ratio range).
+constexpr int k_conic_search_steps = 40;
 /// \brief The shin chevrons reach `L / k_shin_overshoot_divisor` above the knee.
 constexpr double k_shin_overshoot_divisor = 6.0;
 
@@ -1133,35 +1134,6 @@ std::size_t rightTwin(std::span<BodyPart const> body, std::size_t index) {
 
 }  // namespace
 
-EntityMeshData buildFacetedSolid(std::span<FacetedFace const> faces) {
-    EntityMeshData mesh;
-    for (FacetedFace const& face : faces) {
-        std::size_t const corner_count = face.corners.size();
-        if (corner_count < 3) continue;
-        P3 newell{};
-        for (std::size_t i = 0; i < corner_count; ++i) {
-            P3 const current = toP3(face.corners[i]);
-            P3 const next = toP3(face.corners[(i + 1) % corner_count]);
-            newell = newell + P3{(current.y - next.y) * (current.z + next.z),
-                                 (current.z - next.z) * (current.x + next.x),
-                                 (current.x - next.x) * (current.y + next.y)};
-        }
-        std::array<float, 3> const normal = toFloat3(unitOrZero(newell));
-        auto const base = static_cast<std::uint32_t>(mesh.vertices.size());
-        for (std::array<float, 3> const& corner : face.corners) {
-            mesh.vertices.push_back(EntityVertex{.position = corner,
-                                                 .normal = normal,
-                                                 .tone = static_cast<std::uint32_t>(face.tone)});
-        }
-        for (std::size_t k = 1; k + 1 < corner_count; ++k) {
-            mesh.indices.push_back(base);
-            mesh.indices.push_back(base + static_cast<std::uint32_t>(k));
-            mesh.indices.push_back(base + static_cast<std::uint32_t>(k + 1));
-        }
-    }
-    return mesh;
-}
-
 EntityMeshData buildChevron(ChevronShape const& chevron) {
     P3 const half = toP3(chevron.half);
     if (half.x <= 0.0 || half.y <= 0.0 || half.z <= 0.0 || chevron.height <= 0.0f ||
@@ -1208,53 +1180,6 @@ EntityMeshData buildChevron(ChevronShape const& chevron) {
         appendMesh(mesh, piece);
     }
     appendMesh(mesh, mirroredInX(mesh));
-    return mesh;
-}
-
-EntityMeshData buildSurfaceChevron(SurfaceChevron const& chevron) {
-    if (!(chevron.width > 0.0f) || !(chevron.length > 0.0f) || !(chevron.thickness > 0.0f) ||
-        !(chevron.lift >= 0.0f) || !(chevron.point_share >= 0.0f) ||
-        !(chevron.point_share <= 0.5f)) {
-        return {};
-    }
-    P3 const tip = toP3(chevron.tip);
-    P3 const toward = toP3(chevron.toward);
-    P3 const normal = toP3(chevron.normal);
-    P3 const across = crossP(normal, toward);
-    double const length = chevron.length;
-    double const point_depth = static_cast<double>(chevron.point_share) * length;
-    double const half_width = static_cast<double>(chevron.width) / 2.0;
-    auto const point = [&](double a, double y, bool outer) {
-        double const n = (static_cast<double>(chevron.lift) * (-y / length)) +
-                         (outer ? chevron.thickness : 0.0f);
-        return tip + (across * a) + (toward * y) + (normal * n);
-    };
-    EntityMeshData mesh;
-    for (double const side : {1.0, -1.0}) {
-        std::array<P3, 8> corner{};
-        for (std::size_t bits = 0; bits < corner.size(); ++bits) {
-            bool const at_end = (bits & 1U) != 0U;
-            bool const leading = (bits & 2U) != 0U;
-            bool const outer = (bits & 4U) != 0U;
-            double const a = at_end ? side * half_width : 0.0;
-            double const y = (at_end ? -point_depth : 0.0) - (leading ? 0.0 : length - point_depth);
-            corner[bits] = point(a, y, outer);
-        }
-        P3 centroid{};
-        for (P3 const& c : corner) centroid = centroid + (c * (1.0 / 8.0));
-        std::array<FacetedFace, 6> faces{};
-        for (std::size_t f = 0; f < k_hexahedron_faces.size(); ++f) {
-            std::array<std::size_t, 4> q = k_hexahedron_faces[f];
-            P3 const face_normal = crossP(corner[q[1]] - corner[q[0]], corner[q[2]] - corner[q[0]]);
-            P3 const face_center =
-                (corner[q[0]] + corner[q[1]] + corner[q[2]] + corner[q[3]]) * 0.25;
-            if (dotP(face_normal, face_center - centroid) < 0.0) std::reverse(q.begin(), q.end());
-            for (std::size_t const index : q) faces[f].corners.push_back(toFloat3(corner[index]));
-            bool const trailing = f == k_hexahedron_bottom_face;
-            faces[f].tone = trailing ? chevron.lip_tone : chevron.tone;
-        }
-        appendMesh(mesh, buildFacetedSolid(faces));
-    }
     return mesh;
 }
 
@@ -1353,6 +1278,8 @@ EntityMeshData buildTubeShell(TubeShellShape const& shell,
     P3 const side = toP3(shell.side);
     P3 const side_normal = crossP(axis, side);
     double const radius = shell.radius;
+    double const end_radius = shell.end_radius > 0.0f ? shell.end_radius : shell.radius;
+    bool const conic = end_radius != radius;
     double const thickness = shell.thickness;
     double const half_arc = std::numbers::pi * static_cast<double>(shell.arc);
     double const start_point = shell.start_point;
@@ -1363,13 +1290,41 @@ EntityMeshData buildTubeShell(TubeShellShape const& shell,
     auto const radial = [&](double theta) {
         return (side * std::cos(theta)) + (side_normal * std::sin(theta));
     };
+    auto const at_along = [&](P3 const& edge, double along) {
+        if (!conic) return edge;
+        return edge * ((radius + ((end_radius - radius) * along / length)) / radius);
+    };
+    auto const section_distance = [&](std::array<P3, 4> const& section, P3 const& point) {
+        if (!conic) return sectionDistance(section, point);
+        P3 const inset = section[3] - section[0];
+        auto const scaled = [&](double share) {
+            std::array<P3, 4> const outer{section[0] * share, section[1] * share,
+                                          (section[1] * share) + inset,
+                                          (section[0] * share) + inset};
+            return sectionDistance(outer, point);
+        };
+        double low = std::min(1.0, end_radius / radius);
+        double high = std::max(1.0, end_radius / radius);
+        double const golden = (std::sqrt(5.0) - 1.0) / 2.0;
+        for (int i = 0; i < k_conic_search_steps; ++i) {
+            double const left = high - (golden * (high - low));
+            double const right = low + (golden * (high - low));
+            if (scaled(left) <= scaled(right)) {
+                high = right;
+            } else {
+                low = left;
+            }
+        }
+        return std::min({scaled(low), scaled(high), scaled(std::min(1.0, end_radius / radius)),
+                         scaled(std::max(1.0, end_radius / radius))});
+    };
     EntityMeshData mesh;
     auto const reaches = [&](KeepOutSphere const& sphere, std::array<P3, 4> const& section,
                              double profile_low) {
         P3 const offset = toP3(sphere.center) - start;
         double const along = dotP(offset, axis);
         double const reach = sphere.radius;
-        return sectionDistance(section, offset - (axis * along)) < reach &&
+        return section_distance(section, offset - (axis * along)) < reach &&
                along + reach > profile_low && along - reach < length;
     };
     for (int k = 0; k < shell.facets; ++k) {
@@ -1398,7 +1353,7 @@ EntityMeshData buildTubeShell(TubeShellShape const& shell,
                 P3 const offset = toP3(sphere.center) - start;
                 double const along = dotP(offset, axis);
                 double const reach = sphere.radius;
-                double const apart = sectionDistance(section, offset - (axis * along));
+                double const apart = section_distance(section, offset - (axis * along));
                 if (!(apart < reach)) continue;
                 double const chord = std::sqrt((reach * reach) - (apart * apart));
                 double const low = along - chord;
@@ -1412,9 +1367,10 @@ EntityMeshData buildTubeShell(TubeShellShape const& shell,
                 double const s1 = std::max(p1, cut_before);
                 double const e = std::min(length, cut_after);
                 if (e - s0 < k_tube_min_piece_mm || e - s1 < k_tube_min_piece_mm) return;
-                std::array<P3, 4> const outer{
-                    start + (axis * s0) + edge0, start + (axis * s1) + edge1,
-                    start + (axis * e) + edge1, start + (axis * e) + edge0};
+                std::array<P3, 4> const outer{start + (axis * s0) + at_along(edge0, s0),
+                                              start + (axis * s1) + at_along(edge1, s1),
+                                              start + (axis * e) + at_along(edge1, e),
+                                              start + (axis * e) + at_along(edge0, e)};
                 appendMesh(mesh, prismMesh(outer, inset, out, shell.tone));
             };
             bool keeps_profile = true;
@@ -1766,6 +1722,26 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
             SuitPartMeshes{.base = mirroredInX(twin.base), .armor = mirroredInX(twin.armor)};
     }
     return meshes;
+}
+
+double armorEnvelopeExcessMm(suit::SuitType suit, std::size_t i) {
+    BodyPart const& part = suitCoreBody(suit)[i];
+    FrameOffsetMm const joint =
+        suitSkeleton(suit).joint[toUnderlying(bodyPartBones(part.kind, part.side).bone)];
+    SuitPartMeshes const meshes = buildSuitMeshes(suit)[i];
+    double worst = -std::numeric_limits<double>::infinity();
+    auto const measure = [&](EntityMeshData const& mesh) {
+        for (EntityVertex const& vertex : mesh.vertices) {
+            std::array<double, 3> const p{
+                static_cast<double>(vertex.position[0]) + mmD(joint.right),
+                static_cast<double>(vertex.position[2]) + mmD(joint.forward),
+                static_cast<double>(vertex.position[1]) + mmD(joint.up)};
+            worst = std::max(worst, armorBoundOutsideMm(suit, i, p));
+        }
+    };
+    measure(meshes.armor);
+    if (part.kind == BodyPartKind::k_foot) measure(meshes.base);
+    return worst;
 }
 
 }  // namespace unbound::render3d

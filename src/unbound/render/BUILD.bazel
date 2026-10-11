@@ -1114,6 +1114,39 @@ cc_library(
     ],
 )
 
+# The plate builders (faceted solid, surface chevron, draped chevron), kept out of suit_mesh so
+# the armour fit can build plates without a cycle.
+cc_library(
+    name = "plate_mesh",
+    srcs = ["plate_mesh.cpp"],
+    hdrs = ["plate_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":entity_vertex",
+    ],
+)
+
+# Where the mesh-mode armour lies: cast solids and casts, keep-outs, plate thicknesses, the
+# envelope bound. Pure.
+cc_library(
+    name = "armor_fit",
+    srcs = ["armor_fit.cpp"],
+    hdrs = ["armor_fit.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":entity_vertex",
+        ":plate_mesh",
+        "//src/unbound/animation:thruster_mount",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:anatomy",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
 # The thruster mounts as meshes (stalk tubes, arm sockets).
 cc_library(
     name = "mount_mesh",
@@ -1155,10 +1188,12 @@ cc_library(
     hdrs = ["suit_mesh.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":armor_fit",
         ":entity_vertex",
         ":entity_visual_tuning",
         ":loft_mesh",
         ":mount_mesh",
+        ":plate_mesh",
         ":surface_nets",
         "//src/unbound/animation:thruster_firing",
         "//src/unbound/animation:thruster_mount",
@@ -1725,6 +1760,7 @@ cc_library(
     deps = [
         ":entity_vertex",
         ":loft_mesh",
+        ":plate_mesh",
         ":suit_mesh",
         "//src/unbound/animation:weapon_parts",
         "//unbound/common:suit",
