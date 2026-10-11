@@ -50,17 +50,20 @@ struct LocalDeathTracker {
 
 /// \brief A kill of the local player that should start a kill-cam on the next publish: whose
 ///   first person replays, the recording time the kill event entered the buffer, how much before
-///   it replays (> 0) and the death's cause.
+///   it replays (> 0), the death's cause and the kill's `MatchEventData::detail` (the raw
+///   `WeaponType` byte, or k_kill_detail_melee / _environment / _collision).
 struct PendingKillCam {
     std::uint64_t viewer_id = 0;
     NanosecondI64 death_time{};
     NanosecondI64 lead{};
     DeathCause cause = DeathCause::k_killed;
+    std::uint8_t kill_detail = 0;
 };
 
 /// \brief The kill-cam a kill `event` of the local player with `cause` should start, for a session
 ///   with the respawn delay (spawn hold) `respawn_delay` and the live buffer's head `head`.
-/// \detail `{*killCamViewer(cause, event), head, killCamLead(respawn_delay), cause}` when
+/// \detail `{*killCamViewer(cause, event), head, killCamLead(respawn_delay), cause,
+///   event.detail}` when
 ///   `kill_cam` is on, `killCamViewer` has a value (not for `k_suicide`; the killer for
 ///   `k_killed`, the victim itself for `k_crater`) and the lead is positive (none for a respawn
 ///   delay of 1 s or less); nullopt otherwise. Pure.
