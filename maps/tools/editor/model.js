@@ -215,7 +215,9 @@
   /** \brief A structure record (manifest keys, defaults filled in) from a parsed manifest
    *   structure object. A box record always carries `top_inset_mm` (four numbers, default
    *   [0, 0, 0, 0]; a manifest "top_scale" is converted to insets) and `cuts` (an array of
-   *   `{center_mm, half_mm}` in host-local mm, copied; [] when the manifest has none). Pure. */
+   *   `{center_mm, half_mm}` in host-local mm, copied; [] when the manifest has none). An arc
+   *   record carries `slope` (default 0) and `bowl_ends` (default "none"); a bend record the
+   *   arc's cross-section keys plus `bend_radius_mm` and `bend_deg`. Pure. */
   function structureRecordFromManifest(s) {
     var out = {
       kind: s.kind,
@@ -240,6 +242,17 @@
       out.concave = s.concave === undefined ? true : !!s.concave;
       out.thickness_mm = s.thickness_mm === undefined ? 300 : s.thickness_mm;
       out.edge = s.edge || "straight";
+      out.slope = s.slope || 0;
+      out.bowl_ends = s.bowl_ends || "none";
+    } else if (s.kind === "bend") {
+      out.radius_mm = s.radius_mm;
+      out.sweep_deg = s.sweep_deg;
+      out.sweep_start_deg = s.sweep_start_deg || 0;
+      out.concave = s.concave === undefined ? true : !!s.concave;
+      out.thickness_mm = s.thickness_mm === undefined ? 300 : s.thickness_mm;
+      out.edge = s.edge || "straight";
+      out.bend_radius_mm = s.bend_radius_mm;
+      out.bend_deg = s.bend_deg;
     } else if (s.kind === "frustum") {
       out.bottom_radius_mm = s.bottom_radius_mm;
       out.top_radius_mm = s.top_radius_mm;
@@ -277,6 +290,17 @@
       if (s.concave === false) out.concave = false;
       if (s.thickness_mm !== undefined && s.thickness_mm !== 300) out.thickness_mm = s.thickness_mm;
       if (s.edge && s.edge !== "straight") out.edge = s.edge;
+      if (s.slope) out.slope = s.slope;
+      if (s.bowl_ends && s.bowl_ends !== "none") out.bowl_ends = s.bowl_ends;
+    } else if (s.kind === "bend") {
+      out.radius_mm = s.radius_mm;
+      out.sweep_deg = s.sweep_deg;
+      if (s.sweep_start_deg) out.sweep_start_deg = s.sweep_start_deg;
+      if (s.concave === false) out.concave = false;
+      if (s.thickness_mm !== undefined && s.thickness_mm !== 300) out.thickness_mm = s.thickness_mm;
+      if (s.edge && s.edge !== "straight") out.edge = s.edge;
+      out.bend_radius_mm = s.bend_radius_mm;
+      out.bend_deg = s.bend_deg;
     } else if (s.kind === "frustum") {
       out.bottom_radius_mm = s.bottom_radius_mm;
       out.top_radius_mm = s.top_radius_mm;
@@ -641,6 +665,27 @@
         if (!(s.radius_mm > 0)) findings.push(where + ": radius_mm must be > 0");
         if (!(s.length_mm > 0)) findings.push(where + ": length_mm must be > 0");
         if (!(s.thickness_mm > 0)) findings.push(where + ": thickness_mm must be > 0");
+        if (s.bowl_ends && s.bowl_ends !== "none") {
+          if (s.slope) findings.push(where + ": bowl_ends needs a level pipe");
+          if (Math.abs(s.sweep_start_deg + s.sweep_deg / 2) > 1e-6) {
+            findings.push(where + ": bowl_ends needs a sweep centred below the axis");
+          }
+          if (s.sweep_deg > 180) findings.push(where + ": bowl_ends needs a sweep of at most 180 degrees");
+        }
+      } else if (s.kind === "bend") {
+        if (!(s.radius_mm > 0)) findings.push(where + ": radius_mm must be > 0");
+        if (!(s.thickness_mm >= 0)) findings.push(where + ": thickness_mm must be >= 0 on a bend");
+        if (!(s.sweep_deg > 0)) findings.push(where + ": sweep_deg must be > 0 on a bend");
+        if (!(s.bend_deg > 0 && s.bend_deg <= 360)) findings.push(where + ": bend_deg must be in (0, 360]");
+        if (!(s.bend_radius_mm >= 0)) findings.push(where + ": bend_radius_mm must be >= 0");
+        if (s.bend_radius_mm > 0 && s.bend_radius_mm < s.radius_mm + (s.concave ? s.thickness_mm : 0)) {
+          findings.push(where + ": bend_radius_mm must be >= radius_mm (+ thickness_mm when concave)");
+        }
+        var sweepEnd = s.sweep_start_deg + s.sweep_deg;
+        if (s.bend_radius_mm === 0 && !((s.sweep_start_deg >= 0 && sweepEnd <= 180) ||
+                                        (s.sweep_start_deg >= -180 && sweepEnd <= 0))) {
+          findings.push(where + ": a bowl needs its cross-section within [0, 180] or [-180, 0] degrees");
+        }
       } else if (s.kind === "frustum") {
         if (!(s.bottom_radius_mm > 0)) findings.push(where + ": bottom_radius_mm must be > 0");
         if (!(s.top_radius_mm >= 0)) findings.push(where + ": top_radius_mm must be >= 0");
