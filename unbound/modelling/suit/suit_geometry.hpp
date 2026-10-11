@@ -105,7 +105,9 @@ struct ArmReadyPath {
 };
 
 /// \brief The utility arm, body frame: `root` the centre of its base joint ball, resting on the
-///   drawn yoke behind the neck at or above shoulder height (`armRootRelationsHold`; side +1, the
+///   drawn yoke (`bodyPartOutsideMm` of the drawn `k_yoke` at `root` in `[0, segment_radius]`, the
+///   attachment clause of animation's `armRootViolations`) behind the neck at or above shoulder
+///   height (`armRootRelationsHold`; side +1, the
 ///   heavy's large arm is its mirror twin, `derivedCarrierArms`); `segment_lengths` root to hand,
 ///   `{l, l, k_utility_arm_hand_segment_length}` (the weapon arm is the first two, `l` each; joint
 ///   1, between the two equal ones, is a hinge); drawn with `segment_radius`; `idle_tilt_back` how
