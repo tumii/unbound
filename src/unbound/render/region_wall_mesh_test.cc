@@ -1,13 +1,19 @@
 #include "src/unbound/render/region_wall_mesh.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <limits>
+#include <optional>
+#include <vector>
 
 #include "gtest/gtest.h"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/render/structure_mesh.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/region.hpp"
+#include "src/unbound/world/structure_style.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 
 namespace unbound::render3d {
@@ -207,6 +213,259 @@ TEST(RegionWallMeshTest, NoRegionsProducesEmptyMesh) {
     RegionWallMesh const mesh = buildRegionWallMesh(map);
     EXPECT_TRUE(mesh.vertices.empty());
     EXPECT_TRUE(mesh.indices.empty());
+}
+
+// --- styled region walls -----------------------------------------------------
+
+StructureStyle styleA() {
+    StructureStyle s;
+    s.fill_color = LayerRgba{0.2f, 0.4f, 0.6f, 1.0f};
+    s.outline_color = LayerRgba{1.0f, 0.0f, 0.0f, 1.0f};
+    return s;
+}
+StructureStyle styleB() {
+    StructureStyle s;
+    s.grid_color = LayerRgba{0.1f, 0.9f, 0.1f, 1.0f};
+    return s;
+}
+
+// The divider cavern with: [0] a styled void circle through the floor/ceiling gap, [1] an unstyled
+// void circle, [2] the divider made a styled k_z_span solid floating above the floor (caps at
+// both ends).
+GameMap mixedStyledMap() {
+    GameMap map = halfHeightDivider();
+    Region divider = map.regions.at(0);
+    divider.extent = RegionExtent::k_z_span;
+    divider.z_min_mm = 500.0;
+    divider.z_max_mm = 2500.0;
+    divider.style = styleB();
+    map.regions.clear();
+
+    Region styled_shaft;
+    styled_shaft.shape = RegionShape::k_circle;
+    styled_shaft.sign = RegionSign::k_void;
+    styled_shaft.extent = RegionExtent::k_layer_gap;
+    styled_shaft.base_layer = 0;
+    styled_shaft.center_x_mm = -4000.0;
+    styled_shaft.center_y_mm = 4000.0;
+    styled_shaft.radius_mm = 1500.0;
+    styled_shaft.style = styleA();
+    Region plain_shaft = styled_shaft;
+    plain_shaft.center_x_mm = 4000.0;
+    plain_shaft.style = std::nullopt;
+
+    map.regions.push_back(styled_shaft);
+    map.regions.push_back(plain_shaft);
+    map.regions.push_back(divider);
+    buildRegionIndex(&map);
+    return map;
+}
+
+// `map` with only regions[i], unstyled.
+GameMap onlyRegionUnstyled(GameMap map, std::size_t i) {
+    Region r = map.regions.at(i);
+    r.style = std::nullopt;
+    map.regions = {r};
+    buildRegionIndex(&map);
+    return map;
+}
+
+bool isCapVertex(StructureVertex const& v) { return std::abs(v.normal[2]) > 0.99f; }
+
+TEST(StyledRegionWallMeshTest, OneBatchPerStyledRegionInMapOrderWithItsStyle) {
+    StructureMesh const mesh = buildStyledRegionWallMesh(mixedStyledMap());
+    ASSERT_EQ(mesh.batches.size(), 2u);
+    EXPECT_EQ(mesh.batches[0].style, styleA());
+    EXPECT_EQ(mesh.batches[1].style, styleB());
+    EXPECT_EQ(mesh.batches[0].first_index, 0u);
+    EXPECT_EQ(mesh.batches[1].first_index, mesh.batches[0].index_count);
+    EXPECT_EQ(mesh.batches[0].index_count + mesh.batches[1].index_count, mesh.indices.size());
+    EXPECT_GT(mesh.batches[0].index_count, 0u);
+    EXPECT_GT(mesh.batches[1].index_count, 0u);
+}
+
+TEST(StyledRegionWallMeshTest, EachBatchMatchesTheUnstyledWallOfThatRegionAlone) {
+    GameMap const map = mixedStyledMap();
+    StructureMesh const mesh = buildStyledRegionWallMesh(map);
+    ASSERT_EQ(mesh.batches.size(), 2u);
+    std::size_t const styled_regions[2] = {0, 2};
+    for (std::size_t b = 0; b < 2; ++b) {
+        RegionWallMesh const ref = buildRegionWallMesh(onlyRegionUnstyled(map, styled_regions[b]));
+        StructureBatch const& batch = mesh.batches[b];
+        ASSERT_EQ(batch.index_count, ref.indices.size()) << "batch " << b;
+        for (std::size_t k = 0; k < ref.indices.size(); ++k) {
+            StructureVertex const& sv = mesh.vertices[mesh.indices[batch.first_index + k]];
+            TerrainVertex const& tv = ref.vertices[ref.indices[k]];
+            for (std::size_t c = 0; c < 3; ++c) {
+                EXPECT_NEAR(sv.position[c], tv.position[c], 1e-3f) << "batch " << b << " idx " << k;
+                EXPECT_NEAR(sv.normal[c], tv.normal[c], 1e-5f) << "batch " << b << " idx " << k;
+            }
+        }
+    }
+}
+
+TEST(StyledRegionWallMeshTest, ZSpanSolidBatchHasCapsAtBothEnds) {
+    StructureMesh const mesh = buildStyledRegionWallMesh(mixedStyledMap());
+    ASSERT_EQ(mesh.batches.size(), 2u);
+    bool up = false;
+    bool down = false;
+    StructureBatch const& batch = mesh.batches[1];
+    for (std::size_t k = 0; k < batch.index_count; ++k) {
+        StructureVertex const& v = mesh.vertices[mesh.indices[batch.first_index + k]];
+        if (v.normal[2] > 0.99f) up = true;
+        if (v.normal[2] < -0.99f) down = true;
+    }
+    EXPECT_TRUE(up);
+    EXPECT_TRUE(down);
+}
+
+TEST(StyledRegionWallMeshTest, UnstyledWallMeshSkipsStyledRegions) {
+    GameMap const map = mixedStyledMap();
+    RegionWallMesh const all = buildRegionWallMesh(map);
+    RegionWallMesh const plain_only = buildRegionWallMesh(onlyRegionUnstyled(map, 1));
+    ASSERT_FALSE(plain_only.indices.empty());
+    ASSERT_EQ(all.indices.size(), plain_only.indices.size());
+    for (std::size_t k = 0; k < all.indices.size(); ++k) {
+        TerrainVertex const& a = all.vertices[all.indices[k]];
+        TerrainVertex const& p = plain_only.vertices[plain_only.indices[k]];
+        for (std::size_t c = 0; c < 3; ++c) {
+            EXPECT_NEAR(a.position[c], p.position[c], 1e-3f) << k;
+        }
+    }
+}
+
+TEST(StyledRegionWallMeshTest, AllRegionsStyledLeavesUnstyledMeshEmpty) {
+    GameMap map = flatSlabWithShaft();
+    for (Region& r : map.regions) r.style = StructureStyle{};
+    RegionWallMesh const mesh = buildRegionWallMesh(map);
+    EXPECT_TRUE(mesh.vertices.empty());
+    EXPECT_TRUE(mesh.indices.empty());
+    EXPECT_FALSE(buildStyledRegionWallMesh(map).indices.empty());
+}
+
+TEST(StyledRegionWallMeshTest, NoStyledRegionGivesEmptyMesh) {
+    for (GameMap const& map : {flatSlabWithShaft(), convergingGap()}) {
+        StructureMesh const mesh = buildStyledRegionWallMesh(map);
+        EXPECT_TRUE(mesh.vertices.empty());
+        EXPECT_TRUE(mesh.indices.empty());
+        EXPECT_TRUE(mesh.batches.empty());
+    }
+}
+
+TEST(StyledRegionWallMeshTest, WallRimsAreCreasesAndVerticalSeamsAreNot) {
+    StructureMesh const mesh = buildStyledRegionWallMesh(mixedStyledMap());
+    ASSERT_FALSE(mesh.indices.empty());
+    std::size_t wall_vertices = 0;
+    for (std::size_t t = 0; t + 2 < mesh.indices.size(); t += 3) {
+        StructureVertex const* v[3] = {&mesh.vertices[mesh.indices[t]],
+                                       &mesh.vertices[mesh.indices[t + 1]],
+                                       &mesh.vertices[mesh.indices[t + 2]]};
+        if (isCapVertex(*v[0])) continue;
+        for (StructureVertex const* p : v) {
+            ++wall_vertices;
+            // Every wall vertex lies on exactly one rim: 0 there, a finite distance to the other.
+            EXPECT_TRUE((p->edge_mm[0] == 0.0f) != (p->edge_mm[1] == 0.0f))
+                << p->edge_mm[0] << " " << p->edge_mm[1];
+            EXPECT_LT(std::max(p->edge_mm[0], p->edge_mm[1]), k_no_edge_mm);
+            EXPECT_EQ(p->edge_mm[2], k_no_edge_mm);
+            EXPECT_EQ(p->edge_mm[3], k_no_edge_mm);
+        }
+    }
+    EXPECT_GT(wall_vertices, 0u);
+}
+
+TEST(StyledRegionWallMeshTest, CapBoundaryIsACreaseAndFanSpokesAreNot) {
+    StructureMesh const mesh = buildStyledRegionWallMesh(mixedStyledMap());
+    std::size_t cap_triangles = 0;
+    for (std::size_t t = 0; t + 2 < mesh.indices.size(); t += 3) {
+        StructureVertex const* v[3] = {&mesh.vertices[mesh.indices[t]],
+                                       &mesh.vertices[mesh.indices[t + 1]],
+                                       &mesh.vertices[mesh.indices[t + 2]]};
+        if (!isCapVertex(*v[0])) continue;
+        ++cap_triangles;
+        int on_boundary = 0;
+        for (StructureVertex const* p : v) {
+            if (p->edge_mm[0] == 0.0f) ++on_boundary;
+            EXPECT_LT(p->edge_mm[0], k_no_edge_mm);
+            EXPECT_EQ(p->edge_mm[1], k_no_edge_mm);
+            EXPECT_EQ(p->edge_mm[2], k_no_edge_mm);
+            EXPECT_EQ(p->edge_mm[3], k_no_edge_mm);
+        }
+        EXPECT_EQ(on_boundary, 2);  // the boundary edge's two ends; the fan hub is off it
+    }
+    EXPECT_GT(cap_triangles, 0u);
+}
+
+TEST(StyledRegionWallMeshTest, WallLocalPositionRunsAlongTheLoopAndUpFromItsLowestRim) {
+    StructureMesh const mesh = buildStyledRegionWallMesh(mixedStyledMap());
+    ASSERT_FALSE(mesh.batches.empty());
+    for (StructureBatch const& batch : mesh.batches) {
+        float min_bottom = std::numeric_limits<float>::max();
+        for (std::size_t k = 0; k < batch.index_count; ++k) {
+            StructureVertex const& v = mesh.vertices[mesh.indices[batch.first_index + k]];
+            if (!isCapVertex(v)) min_bottom = std::min(min_bottom, v.position[2]);
+        }
+        float prev_min_x = -1.0f;
+        float min_local_z = std::numeric_limits<float>::max();
+        for (std::size_t t = 0; t + 2 < batch.index_count; t += 3) {
+            StructureVertex const* v[3];
+            for (std::size_t c = 0; c < 3; ++c) {
+                v[c] = &mesh.vertices[mesh.indices[batch.first_index + t + c]];
+            }
+            if (isCapVertex(*v[0])) continue;
+            float tri_min_x = std::numeric_limits<float>::max();
+            for (std::size_t a = 0; a < 3; ++a) {
+                EXPECT_NEAR(v[a]->local_position[1], 0.0f, 1e-3f);
+                EXPECT_NEAR(v[a]->local_position[2], v[a]->position[2] - min_bottom, 1e-2f);
+                min_local_z = std::min(min_local_z, v[a]->local_position[2]);
+                tri_min_x = std::min(tri_min_x, v[a]->local_position[0]);
+                // Within one wall triangle (one straight loop segment) the along-loop coordinate
+                // differs by the plan distance between the two vertices.
+                for (std::size_t b = a + 1; b < 3; ++b) {
+                    float const dx = v[a]->position[0] - v[b]->position[0];
+                    float const dy = v[a]->position[1] - v[b]->position[1];
+                    EXPECT_NEAR(std::abs(v[a]->local_position[0] - v[b]->local_position[0]),
+                                std::sqrt(dx * dx + dy * dy), 1e-2f);
+                }
+            }
+            EXPECT_GE(tri_min_x, prev_min_x - 1e-3f) << "along-loop coordinate went backwards";
+            prev_min_x = tri_min_x;
+        }
+        EXPECT_NEAR(min_local_z, 0.0f, 1e-3f);
+        EXPECT_GT(prev_min_x, 0.0f);  // advanced past the loop's first vertex
+    }
+}
+
+TEST(StyledRegionWallMeshTest, CapLocalPositionIsCentredInPlanAndUpFromLowestRim) {
+    StructureMesh const mesh = buildStyledRegionWallMesh(mixedStyledMap());
+    ASSERT_EQ(mesh.batches.size(), 2u);
+    StructureBatch const& batch = mesh.batches[1];  // the z-span divider
+    float min_bottom = std::numeric_limits<float>::max();
+    for (std::size_t k = 0; k < batch.index_count; ++k) {
+        StructureVertex const& v = mesh.vertices[mesh.indices[batch.first_index + k]];
+        if (!isCapVertex(v)) min_bottom = std::min(min_bottom, v.position[2]);
+    }
+    std::optional<float> off_x;
+    std::optional<float> off_y;
+    std::size_t cap_vertices = 0;
+    for (std::size_t k = 0; k < batch.index_count; ++k) {
+        StructureVertex const& v = mesh.vertices[mesh.indices[batch.first_index + k]];
+        if (!isCapVertex(v)) continue;
+        ++cap_vertices;
+        float const ox = v.position[0] - v.local_position[0];
+        float const oy = v.position[1] - v.local_position[1];
+        if (!off_x) {
+            off_x = ox;
+            off_y = oy;
+        }
+        EXPECT_NEAR(ox, *off_x, 1e-2f);  // one plan-view origin for the whole loop
+        EXPECT_NEAR(oy, *off_y, 1e-2f);
+        EXPECT_NEAR(v.local_position[2], v.position[2] - min_bottom, 1e-2f);
+    }
+    ASSERT_GT(cap_vertices, 0u);
+    // The divider's footprint is point-symmetric about the origin, so its vertex centroid is there.
+    EXPECT_NEAR(*off_x, 0.0f, 1.0f);
+    EXPECT_NEAR(*off_y, 0.0f, 1.0f);
 }
 
 }  // namespace
