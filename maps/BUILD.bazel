@@ -187,6 +187,17 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
+# "skatepark": the two-floor neon skatepark CTF map (flag towers with tunnels, sloped pipes,
+# a canyon and round entrances down to a lower floor of bowls, corners and a spine). See
+# maps/skatepark_source/gen_skatepark.py.
+genrule(
+    name = "skatepark_fpsmap_gen",
+    srcs = glob(["skatepark_source/**"]),
+    outs = ["skatepark.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location skatepark_source/skatepark.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
 # The slice-wars valley: five slice zones north to south, each with a linked
 # spawn zone per team, a hill (flag stand on its plateau) at either end. See
 # maps/slice_valley_source/gen_slice_valley.py.
@@ -239,6 +250,12 @@ filegroup(
 filegroup(
     name = "pipe_park_fpsmap",
     srcs = [":pipe_park.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "skatepark_fpsmap",
+    srcs = [":skatepark.fpsmap"],
     visibility = ["//visibility:public"],
 )
 
@@ -333,6 +350,7 @@ filegroup(
         ":raindance_ta.fpsmap",
         ":riverdance_t2.fpsmap",
         ":rolling_hills_1600x1600.fpsmap",
+        ":skatepark.fpsmap",
         ":slice_valley.fpsmap",
         ":testbed.fpsmap",
         ":tutorial.fpsmap",

@@ -292,6 +292,7 @@ cc_test(
     srcs = ["map_data_test.cc"],
     deps = [
         ":world",
+        "//src/unbound/testing:map_fixtures",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -513,6 +514,21 @@ cc_test(
     srcs = ["play_bounds_test.cc"],
     deps = [
         ":world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "skatepark_map_test",
+    srcs = ["skatepark_map_test.cc"],
+    data = ["//maps:skatepark_fpsmap"],
+    deps = [
+        ":structure_contains",
+        ":world",
+        "//src/unbound/physics:sim",
+        "//src/unbound/server:spawn_select",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

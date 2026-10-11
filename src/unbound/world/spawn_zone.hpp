@@ -58,8 +58,10 @@ struct MapZone {
 ///   it (a closed zone serves nobody) and, when `team_id == 0`, the zone's owner is the team it
 ///   serves; a numbered `team_id` serves that team while the zone is open (effectiveSpawnZoneTeam).
 ///   `k_spawn_zone_unlinked` keeps today's meaning of `team_id` alone. `z_span` present: a spawn
-///   standing anywhere in this footprint stands on the highest surface whose top lies in the span
-///   (spawnSurfaceHeight). Absent: the highest surface, as before.
+///   standing anywhere in this footprint stands on the highest spawnSurfaceHeight candidate (the
+///   climbed layer-0 ground or a structure top) that lies in the span. Absent: the highest
+///   candidate. Neither reaches an upper layer over open layer-0 ground (a cave floor stays the
+///   spawn surface under its ceiling).
 struct SpawnZone {
     PlanShape footprint;
     std::uint8_t team_id = 0;
