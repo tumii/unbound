@@ -1,6 +1,9 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
+
+#include "src/unbound/world/structure_style.hpp"
 
 namespace unbound {
 
@@ -70,7 +73,7 @@ struct PlanShape {
 /// \brief An analytic plan-view shape that overrides base solidity (from
 /// layer parity) inside its footprint, over the vertical span `extent`
 /// names.
-/// \detail Flat POD -- no pointers, no variant; a polygon's vertices live
+/// \detail No pointers; one optional render style. A polygon's vertices live
 /// outside the record, indexed by [first_point, first_point + point_count)
 /// into GameMap::region_points.
 /// \todo ISSUE 26-08-03-01 Region boundary limits: vertical walls, top climb, re-probe
@@ -107,6 +110,11 @@ struct Region {
     // point_count) into GameMap::region_points, tracing a simple polygon.
     std::uint32_t first_point = 0;
     std::uint32_t point_count = 0;
+
+    // Render only: when set, this region's walls are drawn by the structure pass in this style
+    // (fill, 1 m grid, rim outline) instead of the terrain pass; unset = today's look. The sim
+    // never reads it.
+    std::optional<StructureStyle> style;
 };
 
 /// \brief A region's footprint alone.
