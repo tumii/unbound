@@ -97,6 +97,14 @@ struct StructurePrimitive {
     double top_inset_neg_y_mm = 0.0;
     double top_inset_pos_y_mm = 0.0;
 
+    // Render only: added to a box's or wedge's local grid coordinate (structure_mesh's
+    // local_position), so the pieces a cut splits one host into keep the host's 1 m grid phase.
+    // The bake sets it on cut pieces (piece centre minus host centre, in the shared local frame);
+    // 0 everywhere else. The sim never reads it.
+    double grid_offset_x_mm = 0.0;
+    double grid_offset_y_mm = 0.0;
+    double grid_offset_z_mm = 0.0;
+
     // Effective draw style; bakeMap resolves the manifest's per-structure
     // colour keys against GameMap::structure_style. Read by render only; the
     // sim never reads this field.
