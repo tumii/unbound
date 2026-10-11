@@ -67,6 +67,8 @@ STADIUM_STRAIGHT_M = 100.0
 STADIUM_ARC_STEP_DEG = 0.5
 STADIUM_OVERLAP_DEG = 2.0
 STADIUM_OVERLAP_BACK_M = 0.2
+CORNER_SLIVER_M = 0.01
+CORNER_TURN_DEG = 15.0
 
 TOWER_Y_M = 450.0
 TOWER_HALF_M = 15.0
@@ -513,10 +515,31 @@ def densify(a, b, step):
     return [(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n) for i in range(n)]
 
 
+def sharpen_corners(pts):
+    """`pts` with a vertex CORNER_SLIVER_M before every corner turning more than CORNER_TURN_DEG.
+    The region wall mesh shades each wall segment with the mean of its own and the next segment's
+    normal, so the segment before a sharp corner would show as a darker band; the extra vertex
+    shrinks that segment to a sliver."""
+    out = []
+    n = len(pts)
+    for i, p in enumerate(pts):
+        a = pts[i - 1]
+        b = pts[(i + 1) % n]
+        ix, iy = p[0] - a[0], p[1] - a[1]
+        ox, oy = b[0] - p[0], b[1] - p[1]
+        li, lo = math.hypot(ix, iy), math.hypot(ox, oy)
+        if li > 4.0 * CORNER_SLIVER_M and lo > 0.0:
+            cos_turn = (ix * ox + iy * oy) / (li * lo)
+            if cos_turn < math.cos(math.radians(CORNER_TURN_DEG)):
+                out.append((p[0] - ix / li * CORNER_SLIVER_M, p[1] - iy / li * CORNER_SLIVER_M))
+        out.append(p)
+    return out
+
+
 def region_polygon(pts, sign, base_layer, style):
     region = {
         "shape": "polygon", "sign": sign, "extent": "layer_gap", "base_layer": base_layer,
-        "points_mm": [[mm(x), mm(y)] for x, y in ccw(pts)],
+        "points_mm": [[mm(x), mm(y)] for x, y in sharpen_corners(ccw(pts))],
     }
     region.update(style)
     return region
