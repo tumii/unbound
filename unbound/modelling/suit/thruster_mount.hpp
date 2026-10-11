@@ -20,8 +20,7 @@ inline constexpr std::array<double, 3> k_socket_radius_share{0.6, 0.85, 0.954};
 inline constexpr std::array<double, 3> k_socket_radius_extra_mm{0.0, 0.0, 3.0};
 
 /// \brief How far (mm) an arm socket's axis lies forward of its arm root, toward the body
-///   (engineering knob): the root rests on the drawn yoke, and the cup's bottom lies inside the
-///   drawn yoke or the integrated pack.
+///   (engineering knob): the root rests on the drawn yoke.
 inline constexpr double k_socket_sink_mm = 2.0;
 
 }  // namespace modelling

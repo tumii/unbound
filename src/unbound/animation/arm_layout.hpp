@@ -348,8 +348,21 @@ struct ArmLayoutHang {
 ///   - `k_gun_orb`: a gun sample lies strictly inside an orb;
 ///   - `k_view`: a view ray sample lies within `r` of a segment axis of the drawn arm (obstacle 0),
 ///     else strictly inside a part of the held gun (obstacle 1).
-///   Measured on the table's layout: the entries with `armViolationAsserted` are logged by the
-///   tests.
+///   On the table's layout no entry is `armViolationAsserted`. The entries outside the band are
+///   measured, not promised (22 on the light, 22 on the medium, 74 on the heavy), grouped as
+///   `(side, kind, obstacle): guns, pitches` (body parts by `suitBody` index, orbs by
+///   `suitThrusters` index):
+///   - light: (+1, `k_arm_body`, yoke 3) and (+1, `k_arm_orb`, orb 3): every gun at -89 (the
+///     grapple only the first); (+1, `k_arm_gun`): chaingun S at 65..85, grenade launcher S at
+///     70..85.
+///   - medium: (+1, `k_arm_body`, yoke 3): every gun at -89; (+1, `k_arm_gun`): every gun at -89,
+///     grenade launcher S and railgun also up to 85.
+///   - heavy: (both sides, `k_unreached`): every gun at -89; (-1, `k_arm_body`, part 8): the
+///     medium guns and the mortar at -89..-80; (+1, `k_arm_body`, part 19): the small guns at
+///     -89..-85; (both sides, `k_arm_gun`): every gun at -89, some also at -85.
+///   The drawn arm's continuity outside the band (each segment's turn per whole pitch degree) is
+///   measured: worst 7.73 degrees below and 4.21 above on the light, 10.76 and 2.40 on the medium,
+///   15.30 and 4.73 on the heavy.
 /// \todo ISSUE 26-10-06-05 Arm firing/ready pose clip violations and clearance promise
 [[nodiscard]] std::vector<ArmViolation> armFiringViolations(ArmLayout const& layout,
                                                             suit::SuitType suit);
@@ -439,8 +452,20 @@ struct ArmLayoutHang {
 ///   - `k_long`: the gun centre's path (the sum of its 100 steps) longer than `2 * |D.held.center -
 ///     H.gun.center| + 200 mm` (`obstacle` 0), else the effector's path longer than `2 * |T1 - E0|
 ///     + 200 mm` (`obstacle` 1; `E0 = H.joint[2]`, `T1 = P(1)`).
-///   Ordering and duplicates as `armFiringViolations`. Measured on the table's layout: the entries
-///   with `armViolationAsserted` are logged by the tests.
+///   Ordering and duplicates as `armFiringViolations`. On the table's layout no entry is
+///   `armReadyViolationAsserted`. The rest is measured, not promised (29 on the light, 21 on the
+///   medium, 123 on the heavy), grouped as `(side, kind, obstacle): guns, pitches`:
+///   - light: (+1, `k_arm_body`, yoke 3) and (+1, `k_arm_orb`, orb 3): every gun at -89; (+1,
+///     `k_arm_stow`, stows 2, 3, 4, 8): most guns at 75..89; (+1, `k_arm_gun`): chaingun S and
+///     grenade launcher S at 75; (+1, `k_gun_head`): impaler S and EX S at -89 (the light's ready
+///     residual); one `k_uneven` (railgun, 89).
+///   - medium: (+1, `k_arm_body`, yoke 3): every gun at -89; (+1, `k_arm_gun`): every gun at -89,
+///     the impalers S and EX S and grenade launcher S up to -75; (+1, `k_uneven`): railgun and
+///     grapple at -89.
+///   - heavy: (both sides, `k_unreached`): every gun at -89; (-1, `k_arm_gun`): impaler M, L, EX M
+///     and EX L at every pitch (the heavy's ready residual), the other large-arm guns at -89..-75;
+///     (-1, `k_arm_body`, part 8) and (+1, `k_arm_body`, part 19): most guns at -89; (+1,
+///     `k_arm_gun`) and (both sides, `k_uneven`): most guns at -89.
 [[nodiscard]] std::vector<ArmViolation> armReadyViolations(ArmLayout const& layout,
                                                            suit::SuitType suit);
 

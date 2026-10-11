@@ -400,7 +400,7 @@ struct FlagReach {
 ///   `grappleMuzzlePoint(state, aim.frame)`; at weight 1, on every cast tick and while the cord is
 ///   attached, the box is exactly it). In between the gun pitches over and slides through the
 ///   claws as `armReadySolve` documents; clearance, rail contact, evenness and detour over that
-///   path are measured, not met; see `armReadyViolations` of animation/arm_layout.hpp. Pure.
+///   path are promised as `armReadyViolationAsserted` states (see `armReadyViolations`). Pure.
 /// \pre `aim.frame` unit; `state.arm.item` is `k_weapon` (with the arm slot occupied) or
 ///   `k_grapple`; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
@@ -508,12 +508,9 @@ struct FlagReach {
 ///   phase): for grenade, protector and flag arms with `flags` empty, at yaws 0/90/180/270 degrees
 ///   and pitch 0, every point of every segment axis stays outside every `suitBody` part except the
 ///   backpack (the arm's mount), each grown by `segment_radius`, on every suit, except these parts,
-///   measured, not promised on the slim pack (the
-///   root on the pack's top rear edge lies within `segment_radius` of
-///   the chest on every suit): the yoke and the chest on every suit (up to 31.07 and 19.71 mm deep
-///   on the light, 36.66 and 13.86 mm on the medium, 52.02 and 26.54 mm on the heavy, measured
-///   on the searched layout rows), the head on the light and medium (9.25 and 1.52 mm) and the
-///   heavy's right shoulder joint and right upper arm (12.12 and 6.12 mm).
+///   measured, not promised (the root rests on the yoke): the yoke and the chest (up to 18.11 and
+///   1.78 mm deep on the light, 17.39 and 0 mm on the medium, 1.81 and 0 mm on the heavy, measured
+///   on the searched layout rows) and the head on the light (8.40 mm).
 ///   Motion. `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
