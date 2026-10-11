@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "gtest/gtest.h"
+#include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/layer_style.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
@@ -807,6 +808,78 @@ TEST(MapDataTest, RoundTripPreservesRegionStyleSetAndAbsent) {
     EXPECT_FALSE(loaded.regions[1].style.has_value());
     ASSERT_TRUE(loaded.regions[2].style.has_value());
     EXPECT_EQ(*loaded.regions[2].style, StructureStyle{});
+}
+
+// --- the climbed layer-0 ground ---
+
+double spawnAt(GameMap const& map, double x_mm, double y_mm) {
+    return spawnSurfaceHeight(map, x_mm * mm, y_mm * mm).numerical_value_in(mm);
+}
+
+// A cave column: layer 0 is open (void up to the ceiling), so the floor stands, not the slab top.
+TEST(SpawnSurfaceClimbTest, ACaveColumnUnderACeilingStaysOnTheFloor) {
+    GameMap const map = flatSlabWithShaft();
+    EXPECT_DOUBLE_EQ(spawnAt(map, 6000.0, 0.0), 0.0);
+}
+
+TEST(SpawnSurfaceClimbTest, AShaftColumnStaysOnTheFloor) {
+    GameMap const map = flatSlabWithShaft();
+    EXPECT_DOUBLE_EQ(spawnAt(map, 0.0, 0.0), 0.0);
+}
+
+// A solid fill between floor and ceiling joins the slab above into one run: its top is the spawn.
+TEST(SpawnSurfaceClimbTest, AFloorBuriedUnderAGapFillClimbsToTheTopOfTheRun) {
+    GameMap map = flatSlabWithShaft();
+    Region fill;
+    fill.shape = RegionShape::k_circle;
+    fill.sign = RegionSign::k_solid;
+    fill.extent = RegionExtent::k_layer_gap;
+    fill.base_layer = 0;
+    fill.center_x_mm = 5000.0;
+    fill.center_y_mm = 5000.0;
+    fill.radius_mm = 2000.0;
+    map.regions.push_back(fill);
+    buildRegionIndex(&map);
+    EXPECT_DOUBLE_EQ(spawnAt(map, 5000.0, 5000.0), 4000.0);
+    EXPECT_DOUBLE_EQ(spawnAt(map, -5000.0, -5000.0), 0.0) << "outside the fill: unchanged";
+}
+
+// A fill that stops below the ceiling: the run ends at the fill top.
+TEST(SpawnSurfaceClimbTest, AFloorUnderAPartialFillClimbsOnlyToTheFillTop) {
+    GameMap const map = halfHeightDivider();
+    EXPECT_NEAR(spawnAt(map, 0.0, 0.0), 2500.0, 1e-6);
+    EXPECT_DOUBLE_EQ(spawnAt(map, 0.0, 4000.0), 0.0);
+}
+
+// In the strip the run ends at the mid layer (the shaft carved the slab above it).
+TEST(SpawnSurfaceClimbTest, TheClimbStopsWhereTheRunEndsEvenWithLayersAbove) {
+    GameMap const map = tiltedSlabWithSolidGapWall();
+    double const x = 2000.0;
+    double const floor = sampleGround(map, x * mm, 0.0 * mm).height_mm.numerical_value_in(mm);
+    EXPECT_NEAR(spawnAt(map, x, 0.0), floor + 2000.0, 1.0);
+    // Outside the strip the floor is open under the mid layer.
+    double const floor_out =
+        sampleGround(map, x * mm, 5000.0 * mm).height_mm.numerical_value_in(mm);
+    EXPECT_NEAR(spawnAt(map, x, 5000.0), floor_out, 1e-6);
+}
+
+// A fill up to an unclosed ceiling makes rock to +infinity: no top to climb to.
+TEST(SpawnSurfaceClimbTest, ARunWithNoTopLeavesTheFloorWhereItIs) {
+    GameMap const map = verticalSideCavern();
+    EXPECT_DOUBLE_EQ(spawnAt(map, 8000.0, 0.0), 0.0);
+}
+
+// The climbed ground is one candidate; a higher structure top still wins.
+TEST(SpawnSurfaceClimbTest, AHigherStructureTopStillBeatsTheClimbedGround) {
+    GameMap map = halfHeightDivider();
+    StructurePrimitive box;
+    box.kind = StructureKind::k_box;
+    box.center_z_mm = 4000.0;
+    box.half_x_mm = 1000.0;
+    box.half_y_mm = 1000.0;
+    box.half_z_mm = 500.0;
+    map.structures.push_back(box);
+    EXPECT_DOUBLE_EQ(spawnAt(map, 0.0, 0.0), 4500.0);
 }
 
 }  // namespace
