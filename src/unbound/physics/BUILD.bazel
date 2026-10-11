@@ -257,6 +257,22 @@ cc_test(
     ],
 )
 
+# A joined pipe chain ridden through the contact queries and step(), light and heavy.
+cc_test(
+    name = "pipe_skate_test",
+    srcs = ["pipe_skate_test.cc"],
+    deps = [
+        ":sim",
+        "//src/unbound/core",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:quantity_matchers",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # ski_field.hpp's pure functions.
 cc_test(
     name = "ski_field_test",
