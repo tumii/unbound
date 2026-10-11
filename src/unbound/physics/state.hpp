@@ -60,6 +60,7 @@ struct AgentBody {
     /// projectiles with it (same role as ProjectileState::prev_position).
     Vec3Point<ExactLength> prev_position;
     /// mm/s (typed authoritative state).
+    /// \todo ISSUE 26-10-11-06 step(): how the authoritative velocity is quantised is unstated
     Vec3<ExactSpeed> velocity;
     bool grounded = false;
     /// Walking support on a structure: true when this tick's step() ended with the capsule in

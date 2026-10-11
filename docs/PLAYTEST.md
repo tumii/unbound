@@ -23,14 +23,9 @@ Settings: local roam on `maps/rolling_hills_1600x1600.fpsmap` (NW speed park), `
   - Matched slope landing is free; landing ~30 deg off the slope at 50 m/s hurts clearly more. Over: ordinary ski transitions cost armor.
 - P-MOV-09 Crash: light rams the heavy bot at 40 m/s: light loses clearly more armor (wrong: equal or heavy more). Teammates (tdm, friendly fire off): both bounce, no armor loss, no pass-through. Judge crash split by centre of mass vs equal halves, map-edge wall damage, heavy dash-down self-damage.
 - P-MOV-10 Damage feel: TTK acceptable? Medium carrying three pistols acceptable?
-- P-MOV-11 Dash bar: each suit at full energy, double-tap jet + direction: one dash empties the bar to ~1/5; light ready in ~3.2 s (1.6 overcharge + 1.6 regen), heavy ~6.4 s; light dashes more often, each weaker. Wrong: two dashes per bar.
-  - HUD shows " OC" after a dash.
-  - Heavy dash into a wall costs ~13-19 % armor (fair, or exempt?).
-  - Arm inert for the overcharge (1.6/2.1/3.2 s); carrier with `dash_while_carrying = true` drops the flag: acceptable?
-- P-MOV-12 Dash feel: heavy vertical lunge (~32 m/s, 3.2 s dead arm, `k_dash_jet_efficiency`) acceptable?
-  - Hovering, double-tap up: small hop, light most, heavy barely (wrong: heavy rockets tens of metres; Over: nobody gains height).
-  - Jet up 1 s then dash: light rises fastest; suits do not feel identical.
-  - Light (~5.3 m/s dash) still clears the tutorial "Dash over the wall" with an up-forward dash (if not, wall height is a map-editor change).
+- P-MOV-11 Dash shares (`testbed`, `bots 1`, tdm, `respawn_delay_s 3`, 3D mesh, then repeat in 2D), each suit at full energy, double-tap jet + direction: light: one dash leaves half the bar, a second right away empties it, each visibly weaker than before (5/8), ready again ~2 s per dash, energy bar shows two dash marks (half and full); medium: one dash leaves ~1/3 bar, no second dash until it refills to 65 % (one mark at 65 %); heavy unchanged (one mark at 80 %, ~32 m/s up-lunge, 3.2 s dead arm) (Wrong: light still one dash per bar, medium two; Over: light dashes too weak to matter in a fight, or two chained light dashes feel like a teleport).
+  - Tutorial "Dash over the wall" as light with an up-forward dash still clears it; if not, report it (the fix is a map edit, not the dash).
+  - HUD shows " OC" after a dash; hovering, double-tap up: small hop, light most, heavy barely.
 
 ## WPN Weapons, projectiles, deployables, grapple, flag physics
 Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
@@ -200,6 +195,7 @@ Settings: local or `--host`, `suit_model = body` or `mesh`, third person (Z), si
   - Draw and stow at -60, 0, +60 (heavy: direct large<->arm switch): one smooth 0.4 s motion. Throw a grenade level and at -60: leaves the arm's hand in front of the body.
   - Silhouette (judge): the medium's arm rises up the helmet's back like a fin, the heavy's twin first segments stand as posts beside the head, the idle arm runs back as a long boom (medium ~0.7 m behind the back), the drawn gun rides above the helmet at level aim, the light's hanging railgun hides the head from behind. Acceptable?
 
+- P-ARM-20 Flag reach lead: light with grenades and medium with mines walk toward a dropped enemy flag on flat ground: the utility arm starts extending at about 4.5 m horizontal distance (1 m earlier than before) and is on the flag at the grab; same with the flag at home (Wrong: no change; Over: the arm reaches while you are clearly passing by).
 ## REN Rendering 3D (suits, effects, visuals)
 Settings: local roam, 3D, bots on, 720p and 1080p, third person (Z); `suit_model` in graphics (`capsule`, `body`, `mesh`; default `mesh`).
 
@@ -310,6 +306,7 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
   - Save, reopen: row keeps the deployable. Wrong: Protector/Marker in the Arm combo; INVALID tag after a pick.
 - P-HUD-11 Esc handling: N, open a weapon combo, Esc: only the list closes; Esc again closes the screen, no settings menu; once more opens the menu. Click into the loadout name field, Esc: only leaves the field; hold Esc: screen closes, menu does NOT open from key repeat.
 
+- P-HUD-12 Player Debug window and F3 (3D, then 2D): no Player Debug window at start; F3 shows the window and the force widget/arrows, F3 again hides both; spectating (F8) the window stays as last toggled (Wrong: the window shows at start, or F3 toggles only one of the two).
 ## AUD Audio
 Settings: headphones, default `master_volume_percent`, 3D view. Nothing in the sound design pass (every gain, recipe, the Doppler exaggeration) has been heard yet: judge the whole mix.
 
@@ -330,6 +327,7 @@ Settings: headphones, default `master_volume_percent`, 3D view. Nothing in the s
   - Keypad + to 400 %: high, short, no pile-up. Wrong: doubled sounds after a direction change, sounds continuing after a jump.
   - Live spool (`spectator_rewind_buffer = true`, watch, Left to rewind, End to go live): old sounds cut cleanly both ways.
 
+- P-AUD-11 Chaingun fire (S, M, L): hold fire at a wall in first and third person, then a bot firing at you from 20 m: a deep, punchy "brrrt", louder than before but not over disc fire or explosions; L deepest, S tightest; remote fire duller and quieter (Wrong: the old hiss/click; Over: a boomy rumble that masks other cues, or barely audible on laptop speakers; name the speaker type).
 ## NET Netcode
 Settings: two real machines on a LAN where possible, else `--host` + `--connect 127.0.0.1`; local `./play` runs the 60 ms simulated-ping client path. Two instances on one machine need different configs (`UNBOUND_CONFIG_DIR=/tmp/ub2 ./play --connect ...`).
 

@@ -98,7 +98,7 @@ spectator third/freelook it dollies.
 | Close the loadout screen (with a combo list open: only the list; in the name field: only leaves the field) | Escape | loadout screen |
 | Cycle window mode (borderless, fullscreen, windowed); saved as graphics `window_mode`; ignored while chat is open | F11 / Alt+Enter | anywhere |
 | Fly camera (debug): WASD, Space/E up, C/Q down, LShift x4, mouse look | F5 | in game only; ignored while spectating |
-| Force widget / debug overlay (starts hidden; also the 2D force arrows) | F3 | in game only |
+| Force widget / debug overlay and the Player Debug window (start hidden; also the 2D force arrows) | F3 | in game only |
 | Spectator HUD: click a player row to glide to them; click or drag the timeline to seek; transport buttons and speed dial (drag the bar under it for -400..+400 % in 5 % steps; live watching ignores 100 % and above) | LMB | spectating or replay, cursor free |
 | Spectator: look around (free fly, freelook orbit) | hold RMB | spectating or replay; LMB picks in top view or free fly |
 
