@@ -1,6 +1,6 @@
 # Run log 2026-10-05: player-model redesign
 
-Next: D48, O29
+Next: D49, O29
 
 Developer rule (2026-10-11 morning): the short-arm heavy search then running is the last run over ~10 minutes started without the developer's approval. Any longer search or sweep is proposed (what, why, expected duration) and waits.
 Developer rule (same morning): after PLAN-armor-refit the run ends. No small issue fixes; the log is closed and the next work starts as a new run with its own log.
@@ -70,6 +70,8 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
 
 - **D46** (short-arm): the A9 socket burial fails on the light (7.12 mm outside the pack) and the medium (12.45 mm); both are ~32 mm outside the yoke, roots on the yoke's back face just above the pack top. Kept asserted on the heavy, `[measured]` on light and medium; issue filed at write-back. A re-search with burial as a root constraint is long and needs the developer (O28).
 - **D47** (short-arm): the full search reproduction (A2) is a `manual` target and was not run (est. light 45 min, medium 1 h, heavy 5-6 h); the in-suite light fixture at l 150 stays.
+
+- **D48** (short-arm review): ratified three search deviations reviewer_high found: the heavy root start is sought from `right` 200 (main's real heavy root), not the plan's 215; stage 3 (idle) runs per collected hang, since the heavy's idle depends on its hang; the hang grid's arm-alone filter also drops `k_arm_head`. The light D43 exemption and the D46 socket gap get issue links at write-back.
 
 ## Open points (O)
 
