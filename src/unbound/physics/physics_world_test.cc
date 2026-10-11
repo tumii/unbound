@@ -3867,7 +3867,9 @@ void expectDashFromRestMatchesTheSuit(suit::SuitType suit) {
     PlayerState const next = step(state, dashRightInput(), k_step_now, map).state;
 
     EXPECT_GT(next.body.velocity.x, dashImpulse(suit, 0.0) * 0.9) << suit::displayName(suit);
-    EXPECT_LE(next.body.velocity.x, dashImpulse(suit, 0.0) * 1.0) << suit::displayName(suit);
+    // The authoritative velocity is quantised to whole mm/s, so it may round up by one quantum.
+    EXPECT_LE(next.body.velocity.x, dashImpulse(suit, 0.0) + 1.0 * mm / s)
+        << suit::displayName(suit);
     // step() doc: the dash deducts exactly dashEnergyCost() and its own tick still regenerates like
     // any tick whose prev is not overcharged, so the price is the difference from an idle tick,
     // taken a little below full so the cap on the idle tick's regen does not hide it.
