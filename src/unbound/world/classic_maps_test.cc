@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/world/box_section.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
@@ -427,6 +428,29 @@ TEST(DangerousCrossingT2BasesTest, EachBaseIsFourBoxesWithASideToSideOpeningAndT
                 << "team " << int{objective.team_id}
                 << ": the opening should still be clear further along local y";
         }
+    }
+}
+
+// dangerous_crossing_t2's flagstand base (the lowest box under each flag) is a tapered box whose
+// top face is 0.9 x its bottom extent along both local axes -- a relation, not its baked size.
+TEST(DangerousCrossingT2BasesTest, EachFlagstandBaseTapersToNineTenthsAtTheTop) {
+    GameMap const map = loadMap(mapPath("dangerous_crossing_t2"));
+    ASSERT_EQ(map.objectives.size(), 2u);
+    for (MapObjective const& objective : map.objectives) {
+        StructurePrimitive const* base = nullptr;
+        for (StructurePrimitive const& structure : map.structures) {
+            if (structure.kind != StructureKind::k_box) continue;
+            if (!boxFootprintContains(structure, objective.x_mm, objective.y_mm)) continue;
+            if (base == nullptr || structure.center_z_mm < base->center_z_mm) base = &structure;
+        }
+        ASSERT_NE(base, nullptr) << "team " << int{objective.team_id} << ": no base box";
+        EXPECT_TRUE(boxIsTapered(*base)) << "team " << int{objective.team_id};
+        BoxSectionMm const bottom = boxSectionAt(*base, -base->half_z_mm);
+        BoxSectionMm const top = boxSectionAt(*base, base->half_z_mm);
+        EXPECT_NEAR(top.max_x_mm - top.min_x_mm, 0.9 * (bottom.max_x_mm - bottom.min_x_mm), 1.0)
+            << "team " << int{objective.team_id};
+        EXPECT_NEAR(top.max_y_mm - top.min_y_mm, 0.9 * (bottom.max_y_mm - bottom.min_y_mm), 1.0)
+            << "team " << int{objective.team_id};
     }
 }
 
