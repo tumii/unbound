@@ -240,6 +240,17 @@
           ctx.strokeRect(topMinX, -topMaxY, topMaxX - topMinX, topMaxY - topMinY);
           ctx.restore();
         }
+        if (s.kind === "box" && s.cuts && s.cuts.length > 0) {
+          ctx.save();
+          ctx.strokeStyle = "rgb(240,170,90)";
+          ctx.setLineDash([3, 3]);
+          s.cuts.forEach(function (c) {
+            var cutMinX = (c.center_mm[0] - c.half_mm[0]) * pxPerMm;
+            var cutMaxY = (c.center_mm[1] + c.half_mm[1]) * pxPerMm;
+            ctx.strokeRect(cutMinX, -cutMaxY, 2 * c.half_mm[0] * pxPerMm, 2 * c.half_mm[1] * pxPerMm);
+          });
+          ctx.restore();
+        }
         if (s.kind === "wedge") {
           ctx.beginPath();
           ctx.moveTo(0, 0);

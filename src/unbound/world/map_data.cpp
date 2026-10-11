@@ -47,6 +47,7 @@ namespace {
 //     double  sweep_start_rad
 //     double  top_radius_mm
 //     4x double top_inset_neg_x/pos_x/neg_y/pos_y (mm)
+//     3x double grid_offset_x/y/z (mm)
 //     12x float style: fill r/g/b/a, grid r/g/b/a, outline r/g/b/a
 //   uint32    region_count
 //   per region:
@@ -230,6 +231,9 @@ void saveMap(GameMap const& map, std::string const& path) {
         writeRaw(out, s.top_inset_pos_x_mm);
         writeRaw(out, s.top_inset_neg_y_mm);
         writeRaw(out, s.top_inset_pos_y_mm);
+        writeRaw(out, s.grid_offset_x_mm);
+        writeRaw(out, s.grid_offset_y_mm);
+        writeRaw(out, s.grid_offset_z_mm);
         writeRaw(out, s.style.fill_color.r);
         writeRaw(out, s.style.fill_color.g);
         writeRaw(out, s.style.fill_color.b);
@@ -448,6 +452,9 @@ GameMap loadMap(std::string const& path) {
         readRaw(in, s.top_inset_pos_x_mm);
         readRaw(in, s.top_inset_neg_y_mm);
         readRaw(in, s.top_inset_pos_y_mm);
+        readRaw(in, s.grid_offset_x_mm);
+        readRaw(in, s.grid_offset_y_mm);
+        readRaw(in, s.grid_offset_z_mm);
         readRaw(in, s.style.fill_color.r);
         readRaw(in, s.style.fill_color.g);
         readRaw(in, s.style.fill_color.b);

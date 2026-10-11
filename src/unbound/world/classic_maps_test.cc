@@ -13,9 +13,11 @@
 // from it), so this contract checks the flag-to-flag distance and the
 // opposite-halves rule instead of "equidistant from the centre".
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <numbers>
 #include <string>
 #include <vector>
 
@@ -24,6 +26,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
+#include "src/unbound/world/structure_contains.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 
 namespace unbound {
@@ -188,7 +191,7 @@ TEST_P(ClassicMapsTest, EveryStructureIsWellFormedAndInsideTheMap) {
                 EXPECT_GT(structure.radius_mm, 0.0);
                 EXPECT_GT(structure.length_mm, 0.0);
                 EXPECT_GT(structure.sweep_rad, 0.0);
-                EXPECT_LE(structure.sweep_rad, 2.0 * 3.14159265358979323846);
+                EXPECT_LE(structure.sweep_rad, 2.0 * std::numbers::pi);
                 break;
         }
         EXPECT_GE(structure.center_x_mm, -half_w_mm);
@@ -308,149 +311,134 @@ TEST_P(ClassicMapsTest, ArxNovenaHasAtLeastOneAqueductArcAsAPointSymmetricPair) 
     }
 }
 
-// dangerous_crossing_t2's bases: each base is the
-// original 16m x 16m x 24m block volume, tunnelled 5m x 5m through it 2m below the top, running
-// SIDE TO SIDE along the block's own local y -- modelled as four boxes (a bottom slab, a ceiling
-// cap, and two walls flanking the opening), with the flag stand on the tunnel floor. Checks
-// relations only (never the block's own pinned position/extents, which are retuned by
-// hand): the opening exists, the stand sits above the slab and below the cap, inside the block's
-// own footprint, and the opening's own walls run along local y rather than local x.
-TEST(DangerousCrossingT2BasesTest, EachBaseIsFourBoxesWithASideToSideOpeningAndTheFlagOnItsFloor) {
-    GameMap const map = loadMap(mapPath("dangerous_crossing_t2"));
-    ASSERT_EQ(map.objectives.size(), 2u);
+// dangerous_crossing_t2's flagstands: each is one cut tower -- a tapered box the bake splits into
+// pieces around a tunnel at flag height. Relations only: every box around the flag shares one yaw;
+// the flag sits on solid ground inside the tower's footprint; the tunnel is open at the flag,
+// 2.5 m above it, and along the tower's local y; the tower is solid beside the tunnel along local
+// x and above it.
+struct CutTower {
+    std::vector<StructurePrimitive const*> pieces;
+    double yaw_rad = 0.0;
+    double top_z_mm = 0.0;
+};
+
+CutTower cutTowerAt(GameMap const& map, MapObjective const& objective) {
     double const flag_to_flag_mm = std::hypot(map.objectives[1].x_mm - map.objectives[0].x_mm,
                                               map.objectives[1].y_mm - map.objectives[0].y_mm);
-    // Comfortably bigger than a base block's own footprint (its side walls sit roughly a
-    // half-footprint off center) yet a small fraction of the base-to-base gap, so it can never
-    // pull in the OTHER base or an unrelated structure (bridge deck, spawn pad).
     double const cluster_radius_mm = 0.1 * flag_to_flag_mm;
+    CutTower tower;
+    for (StructurePrimitive const& structure : map.structures) {
+        if (structure.kind != StructureKind::k_box) continue;
+        double const d_mm = std::hypot(structure.center_x_mm - objective.x_mm,
+                                       structure.center_y_mm - objective.y_mm);
+        if (d_mm > cluster_radius_mm) continue;
+        tower.pieces.push_back(&structure);
+        tower.top_z_mm = std::max(tower.top_z_mm, boxTopZ(structure));
+    }
+    if (!tower.pieces.empty()) tower.yaw_rad = tower.pieces.front()->yaw_rad;
+    return tower;
+}
 
+bool towerContains(CutTower const& tower, Vec3<double> const& p) {
+    return std::ranges::any_of(tower.pieces, [&](StructurePrimitive const* piece) {
+        return structureContainsPoint(*piece, p);
+    });
+}
+
+// The world point at (local_x, local_y) of the tower's frame about the flag, at height z.
+Vec3<double> towerPoint(CutTower const& tower, MapObjective const& objective, double local_x_mm,
+                        double local_y_mm, double z_mm) {
+    double const c = std::cos(tower.yaw_rad);
+    double const s = std::sin(tower.yaw_rad);
+    return {objective.x_mm + c * local_x_mm - s * local_y_mm,
+            objective.y_mm + s * local_x_mm + c * local_y_mm, z_mm};
+}
+
+TEST(DangerousCrossingT2BasesTest, EachFlagstandIsOneCutTowerWithATunnelAtTheFlag) {
+    GameMap const map = loadMap(mapPath("dangerous_crossing_t2"));
+    ASSERT_EQ(map.objectives.size(), 2u);
+    constexpr double k_headroom_mm = 2500.0;
     for (MapObjective const& objective : map.objectives) {
-        std::vector<StructurePrimitive const*> base_boxes;
-        for (StructurePrimitive const& structure : map.structures) {
-            if (structure.kind != StructureKind::k_box) continue;
-            double const d_mm = std::hypot(structure.center_x_mm - objective.x_mm,
-                                           structure.center_y_mm - objective.y_mm);
-            if (d_mm <= cluster_radius_mm) base_boxes.push_back(&structure);
+        CutTower const tower = cutTowerAt(map, objective);
+        ASSERT_GE(tower.pieces.size(), 2u) << "team " << int{objective.team_id};
+        for (StructurePrimitive const* piece : tower.pieces) {
+            EXPECT_NEAR(std::remainder(piece->yaw_rad - tower.yaw_rad, 2.0 * std::numbers::pi), 0.0,
+                        1e-9)
+                << "team " << int{objective.team_id} << ": one tower, one yaw";
         }
-        ASSERT_EQ(base_boxes.size(), 4u)
-            << "team " << int{objective.team_id} << ": expected the four-box tunnelled base";
+        double const flag_z = objective.z_mm;
+        double const air_z = flag_z + k_headroom_mm;
 
-        std::vector<StructurePrimitive const*> spanning;  // contain the flag's own (x, y)
-        std::vector<StructurePrimitive const*> flanking;  // do not
-        for (StructurePrimitive const* box : base_boxes) {
-            (boxFootprintContains(*box, objective.x_mm, objective.y_mm) ? spanning : flanking)
-                .push_back(box);
+        EXPECT_TRUE(towerContains(tower, towerPoint(tower, objective, 0.0, 0.0, flag_z - 500.0)))
+            << "team " << int{objective.team_id} << ": solid under the flag";
+        EXPECT_FALSE(towerContains(tower, towerPoint(tower, objective, 0.0, 0.0, air_z)))
+            << "team " << int{objective.team_id} << ": the tunnel is open at the flag";
+
+        double half_extent_mm = 0.0;
+        for (StructurePrimitive const* p : tower.pieces) {
+            half_extent_mm = std::max(half_extent_mm, std::hypot(p->center_x_mm - objective.x_mm,
+                                                                 p->center_y_mm - objective.y_mm) +
+                                                          std::hypot(p->half_x_mm, p->half_y_mm));
         }
-        ASSERT_EQ(spanning.size(), 2u) << "team " << int{objective.team_id}
-                                       << ": expected the slab and cap to span the flag's own "
-                                          "footprint";
-        ASSERT_EQ(flanking.size(), 2u)
-            << "team " << int{objective.team_id} << ": expected two walls flanking the opening";
-
-        StructurePrimitive const* floor =
-            spanning[0]->center_z_mm < spanning[1]->center_z_mm ? spanning[0] : spanning[1];
-        StructurePrimitive const* ceiling = floor == spanning[0] ? spanning[1] : spanning[0];
-
-        // The flag stand sits on the tunnel floor: seated on the slab's own top face, clear
-        // above its own bottom, and clear below the ceiling cap's own underside -- a real
-        // opening to stand in, not a sliver.
-        EXPECT_NEAR(objective.z_mm, boxTopZ(*floor), 5.0)
-            << "team " << int{objective.team_id} << ": the flag should be seated on the floor";
-        EXPECT_LT(boxBottomZ(*floor), objective.z_mm);
-        EXPECT_GT(boxBottomZ(*ceiling), objective.z_mm)
-            << "team " << int{objective.team_id} << ": headroom below the ceiling cap";
-
-        // Both the floor and the ceiling cap cover the flag's own horizontal position -- it
-        // stands inside the block's own footprint, not off to one side of it.
-        EXPECT_TRUE(boxFootprintContains(*floor, objective.x_mm, objective.y_mm));
-        EXPECT_TRUE(boxFootprintContains(*ceiling, objective.x_mm, objective.y_mm));
-
-        // The two flanking boxes are the tunnel's own side walls: their own vertical span
-        // overlaps the gap between the floor's top and the ceiling's underside (the tunnel's own
-        // height), they sit on OPPOSITE sides of the flag along the floor's own local x (one at
-        // a positive offset, one negative), and both stay centered (near-zero local y offset) --
-        // walling off local x while leaving local y clear, i.e. the opening runs SIDE TO SIDE
-        // along local y, not front to back.
-        double local_x_sign_sum = 0.0;
-        for (StructurePrimitive const* wall : flanking) {
-            EXPECT_TRUE(boxOverlapsZRange(*wall, boxTopZ(*floor), boxBottomZ(*ceiling)))
-                << "team " << int{objective.team_id}
-                << ": a flanking box should occupy the tunnel's own height band";
-            LocalXY const local = toBoxLocal(*floor, wall->center_x_mm, wall->center_y_mm);
-            EXPECT_LT(std::abs(local.y_mm), floor->half_y_mm * 0.1)
-                << "team " << int{objective.team_id}
-                << ": a flanking wall should stay centered along the block's own local y";
-            EXPECT_GT(std::abs(local.x_mm), 0.0)
-                << "team " << int{objective.team_id}
-                << ": a flanking wall should sit off to one side along local x";
-            local_x_sign_sum += local.x_mm > 0.0 ? 1.0 : -1.0;
+        double solid_neg_x = 0.0;
+        double solid_pos_x = 0.0;
+        for (double x = 100.0; x < half_extent_mm; x += 100.0) {
+            if (solid_pos_x == 0.0 &&
+                towerContains(tower, towerPoint(tower, objective, x, 0.0, air_z))) {
+                solid_pos_x = x;
+            }
+            if (solid_neg_x == 0.0 &&
+                towerContains(tower, towerPoint(tower, objective, -x, 0.0, air_z))) {
+                solid_neg_x = x;
+            }
         }
-        EXPECT_EQ(local_x_sign_sum, 0.0) << "team " << int{objective.team_id}
-                                         << ": the two flanking walls should sit on opposite "
-                                            "sides";
+        EXPECT_GT(solid_pos_x, 0.0) << "team " << int{objective.team_id} << ": wall at +x";
+        EXPECT_GT(solid_neg_x, 0.0) << "team " << int{objective.team_id} << ": wall at -x";
 
-        // Each wall box is `ground_relative`, independently sampling terrain height at its OWN
-        // (x, y) -- team 1's steeper local slope can leave its two walls ~0.95 m below and
-        // ~2.35 m above the base/roof's own frame if that is mishandled (team 2's own equivalent
-        // slope error is ~50-60 mm, invisible). The tolerance below sits comfortably
-        // above that known, accepted per-map terrain noise yet far below the ~1-2 m the actual
-        // defect produced, so it holds both teams to the same relation without pinning either
-        // wall's own baked number: level with each other, and reaching the full tunnel height
-        // band (down to the slab's own top, up to the ceiling cap's own underside) with no
-        // gross gap.
-        constexpr double k_wall_frame_slack_mm = 200.0;
-        EXPECT_NEAR(flanking[0]->center_z_mm, flanking[1]->center_z_mm, k_wall_frame_slack_mm)
-            << "team " << int{objective.team_id}
-            << ": the two flanking walls should bake level with each other";
-        for (StructurePrimitive const* wall : flanking) {
-            EXPECT_LE(boxBottomZ(*wall), boxTopZ(*floor) + k_wall_frame_slack_mm)
+        for (double y = -half_extent_mm; y <= half_extent_mm; y += 250.0) {
+            EXPECT_FALSE(towerContains(tower, towerPoint(tower, objective, 0.0, y, air_z)))
                 << "team " << int{objective.team_id}
-                << ": a flanking wall should reach down to the slab's own top, no gross gap";
-            EXPECT_GE(boxTopZ(*wall), boxBottomZ(*ceiling) - k_wall_frame_slack_mm)
-                << "team " << int{objective.team_id}
-                << ": a flanking wall should reach up to the ceiling cap's own underside, no "
-                   "gross gap";
+                << ": the tunnel runs along local y, y = " << y;
         }
 
-        // The opening persists along the run of local y (not just at the flag's own point): a
-        // point offset from the block's own center along local y, still well inside the
-        // floor/ceiling's own footprint, stays clear of both flanking walls.
-        double const probe_local_y_mm = floor->half_y_mm * 0.7;
-        double const cos_yaw = std::cos(floor->yaw_rad);
-        double const sin_yaw = std::sin(floor->yaw_rad);
-        double const probe_x_mm = floor->center_x_mm - probe_local_y_mm * sin_yaw;
-        double const probe_y_mm = floor->center_y_mm + probe_local_y_mm * cos_yaw;
-        ASSERT_TRUE(boxFootprintContains(*floor, probe_x_mm, probe_y_mm))
-            << "test setup: the probe point should stay inside the block's own footprint";
-        for (StructurePrimitive const* wall : flanking) {
-            EXPECT_FALSE(boxFootprintContains(*wall, probe_x_mm, probe_y_mm))
-                << "team " << int{objective.team_id}
-                << ": the opening should still be clear further along local y";
+        bool solid_above = false;
+        for (double z = air_z; z < tower.top_z_mm; z += 100.0) {
+            solid_above =
+                solid_above || towerContains(tower, towerPoint(tower, objective, 0.0, 0.0, z));
         }
+        EXPECT_TRUE(solid_above) << "team " << int{objective.team_id} << ": a roof over the flag";
     }
 }
 
-// dangerous_crossing_t2's flagstand base (the lowest box under each flag) is a tapered box whose
-// top face is 0.9 x its bottom extent along both local axes -- a relation, not its baked size.
-TEST(DangerousCrossingT2BasesTest, EachFlagstandBaseTapersToNineTenthsAtTheTop) {
+// dangerous_crossing_t2's flagstand tower is tapered: its top face (the section of the pieces at
+// the tower's top) is 0.9 x its bottom face along both local axes -- a relation, not its size.
+TEST(DangerousCrossingT2BasesTest, EachFlagstandTowerTapersToNineTenthsAtTheTop) {
     GameMap const map = loadMap(mapPath("dangerous_crossing_t2"));
     ASSERT_EQ(map.objectives.size(), 2u);
     for (MapObjective const& objective : map.objectives) {
-        StructurePrimitive const* base = nullptr;
-        for (StructurePrimitive const& structure : map.structures) {
-            if (structure.kind != StructureKind::k_box) continue;
-            if (!boxFootprintContains(structure, objective.x_mm, objective.y_mm)) continue;
-            if (base == nullptr || structure.center_z_mm < base->center_z_mm) base = &structure;
-        }
-        ASSERT_NE(base, nullptr) << "team " << int{objective.team_id} << ": no base box";
-        EXPECT_TRUE(boxIsTapered(*base)) << "team " << int{objective.team_id};
-        BoxSectionMm const bottom = boxSectionAt(*base, -base->half_z_mm);
-        BoxSectionMm const top = boxSectionAt(*base, base->half_z_mm);
-        EXPECT_NEAR(top.max_x_mm - top.min_x_mm, 0.9 * (bottom.max_x_mm - bottom.min_x_mm), 1.0)
-            << "team " << int{objective.team_id};
-        EXPECT_NEAR(top.max_y_mm - top.min_y_mm, 0.9 * (bottom.max_y_mm - bottom.min_y_mm), 1.0)
-            << "team " << int{objective.team_id};
+        CutTower const tower = cutTowerAt(map, objective);
+        ASSERT_FALSE(tower.pieces.empty()) << "team " << int{objective.team_id};
+        double bottom_z = tower.top_z_mm;
+        for (StructurePrimitive const* p : tower.pieces)
+            bottom_z = std::min(bottom_z, boxBottomZ(*p));
+        auto const extent = [&](double z_mm, bool at_top) {
+            double min_x = 1e18, max_x = -1e18, min_y = 1e18, max_y = -1e18;
+            for (StructurePrimitive const* p : tower.pieces) {
+                double const face_z = at_top ? boxTopZ(*p) : boxBottomZ(*p);
+                if (std::abs(face_z - z_mm) > 1.0) continue;
+                LocalXY const c = toBoxLocal(*tower.pieces.front(), p->center_x_mm, p->center_y_mm);
+                BoxSectionMm const s = boxSectionAt(*p, at_top ? p->half_z_mm : -p->half_z_mm);
+                min_x = std::min(min_x, c.x_mm + s.min_x_mm);
+                max_x = std::max(max_x, c.x_mm + s.max_x_mm);
+                min_y = std::min(min_y, c.y_mm + s.min_y_mm);
+                max_y = std::max(max_y, c.y_mm + s.max_y_mm);
+            }
+            return std::array<double, 2>{max_x - min_x, max_y - min_y};
+        };
+        std::array<double, 2> const bottom = extent(bottom_z, false);
+        std::array<double, 2> const top = extent(tower.top_z_mm, true);
+        EXPECT_NEAR(top[0], 0.9 * bottom[0], 1.0) << "team " << int{objective.team_id};
+        EXPECT_NEAR(top[1], 0.9 * bottom[1], 1.0) << "team " << int{objective.team_id};
     }
 }
 

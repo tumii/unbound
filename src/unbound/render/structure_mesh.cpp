@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "src/unbound/world/box_section.hpp"
+#include "src/unbound/world/structure_contains.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 
 namespace unbound::render3d {
@@ -93,11 +94,13 @@ StructureVertex makeVertex(Vec3d const& p, Vec3d const& n, Vec3d const& g,
         edge_mm};
 }
 
-// Yaw-about-+z transform from a primitive's local frame to world millimetres.
+// Yaw-about-+z transform from a primitive's local frame to world millimetres; `grid_offset` is
+// added to a local point to give its grid-local coordinate (non-zero only for a cut box/wedge).
 struct LocalToWorld {
     double cos_yaw = 1.0;
     double sin_yaw = 0.0;
     Vec3d center{};
+    Vec3d grid_offset{};
 
     Vec3d point(Vec3d const& l) const {
         return {cos_yaw * l.x - sin_yaw * l.y + center.x, sin_yaw * l.x + cos_yaw * l.y + center.y,
@@ -158,13 +161,14 @@ bool addTri(StructureMesh& mesh, Vec3d p0, Vec3d p1, Vec3d p2, Vec3d const& n, V
 
 // Adds a quad given LOCAL corners + LOCAL outward normal, transformed to world, reporting the same
 // winding-swap flag as addQuad. The grid-local coordinate baked into each vertex is the corner's
-// own local Cartesian position (box/wedge and every flat arc feature use this identity mapping;
-// addArcLocalQuad below overrides it for an arc's curved shells).
+// own local Cartesian position plus x.grid_offset (box/wedge and every flat arc feature use this
+// identity mapping; addArcLocalQuad below overrides it for an arc's curved shells).
 bool addLocalQuad(StructureMesh& mesh, LocalToWorld const& x, Vec3d const& l0, Vec3d const& l1,
                   Vec3d const& l2, Vec3d const& l3, Vec3d const& ln,
                   std::array<bool, 4> const& crease = k_all_edges4) {
-    return addQuad(mesh, x.point(l0), x.point(l1), x.point(l2), x.point(l3), x.normal(ln), l0, l1,
-                   l2, l3, crease);
+    return addQuad(mesh, x.point(l0), x.point(l1), x.point(l2), x.point(l3), x.normal(ln),
+                   l0 + x.grid_offset, l1 + x.grid_offset, l2 + x.grid_offset, l3 + x.grid_offset,
+                   crease);
 }
 
 // Adds a triangle given LOCAL corners + LOCAL outward normal, transformed to world, reporting the
@@ -173,7 +177,8 @@ bool addLocalQuad(StructureMesh& mesh, LocalToWorld const& x, Vec3d const& l0, V
 bool addLocalTri(StructureMesh& mesh, LocalToWorld const& x, Vec3d const& l0, Vec3d const& l1,
                  Vec3d const& l2, Vec3d const& ln,
                  std::array<bool, 3> const& crease = k_all_edges3) {
-    return addTri(mesh, x.point(l0), x.point(l1), x.point(l2), x.normal(ln), l0, l1, l2, crease);
+    return addTri(mesh, x.point(l0), x.point(l1), x.point(l2), x.normal(ln), l0 + x.grid_offset,
+                  l1 + x.grid_offset, l2 + x.grid_offset, crease);
 }
 
 // Maps a local Cartesian point on an arc's own surface to the grid-local coordinate structure.frag
@@ -478,15 +483,26 @@ bool pointOnFacePlaneAndInside(Vec3d const& p, StructurePlanarFace const& g) {
     return true;
 }
 
+// Whether `p` lies inside (surface inclusive) any primitive of `solids`.
+bool insideAnySolid(Vec3d const& p, std::span<StructurePrimitive const> solids) {
+    return std::ranges::any_of(solids, [&](StructurePrimitive const& s) {
+        return structureContainsPoint(s, Vec3<double>{p.x, p.y, p.z});
+    });
+}
+
 // Whether some face of `faces`, belonging to a structure other than `own_structure_index` and
 // whose normal agrees with `n_f` within k_outline_coplanar_normal_tol, covers sample point `p`
-// (pointOnFacePlaneAndInside).
+// (pointOnFacePlaneAndInside) and is visible there: `p` moved k_outline_touch_tolerance_mm along
+// `n_f` is inside no primitive of `solids`.
 bool sampleCoveredByAnyOtherFace(Vec3d const& p, std::size_t own_structure_index,
-                                 std::span<StructurePlanarFace const> faces, Vec3d const& n_f) {
+                                 std::span<StructurePlanarFace const> faces, Vec3d const& n_f,
+                                 std::span<StructurePrimitive const> solids) {
     for (StructurePlanarFace const& g : faces) {
         if (g.structure_index == own_structure_index) continue;
         if (dot(toVec3d(g.normal), n_f) <= 1.0 - k_outline_coplanar_normal_tol) continue;
-        if (pointOnFacePlaneAndInside(p, g)) return true;
+        if (!pointOnFacePlaneAndInside(p, g)) continue;
+        if (insideAnySolid(p + n_f * k_outline_touch_tolerance_mm, solids)) return false;
+        return true;
     }
     return false;
 }
@@ -494,6 +510,7 @@ bool sampleCoveredByAnyOtherFace(Vec3d const& p, std::size_t own_structure_index
 // Suppresses (sets to k_no_edge_mm) every collected face's edge for which creaseContinues holds,
 // on that edge's component across every vertex of that face.
 void suppressContinuedCreases(std::vector<StructurePlanarFace> const& faces,
+                              std::span<StructurePrimitive const> solids,
                               std::vector<FaceEdgeSlots> const& slots,
                               std::vector<StructureVertex>* vertices) {
     std::span<StructurePlanarFace const> const all_faces(faces);
@@ -502,7 +519,8 @@ void suppressContinuedCreases(std::vector<StructurePlanarFace> const& faces,
         FaceEdgeSlots const& edge_slots = slots[f];
         std::size_t const count = face.corners.size();
         for (std::size_t i = 0; i < count; ++i) {
-            if (!creaseContinues(face, face.corners[i], face.corners[(i + 1) % count], all_faces)) {
+            if (!creaseContinues(face, face.corners[i], face.corners[(i + 1) % count], all_faces,
+                                 solids)) {
                 continue;
             }
             std::uint8_t const component = edge_slots.component[i];
@@ -635,7 +653,8 @@ void addSphere(StructureMesh& mesh, StructurePrimitive const& s, int segments) {
 }  // namespace
 
 bool creaseContinues(StructurePlanarFace const& face, std::array<float, 3> const& a,
-                     std::array<float, 3> const& b, std::span<StructurePlanarFace const> faces) {
+                     std::array<float, 3> const& b, std::span<StructurePlanarFace const> faces,
+                     std::span<StructurePrimitive const> solids) {
     Vec3d const va = toVec3d(a);
     Vec3d const vb = toVec3d(b);
     Vec3d const n_f = toVec3d(face.normal);
@@ -655,7 +674,9 @@ bool creaseContinues(StructurePlanarFace const& face, std::array<float, 3> const
     std::array<Vec3d, 3> const sample_bases{midpoint, inset_toward(va), inset_toward(vb)};
     for (Vec3d const& base : sample_bases) {
         Vec3d const sample = base + outward * k_outline_touch_tolerance_mm;
-        if (!sampleCoveredByAnyOtherFace(sample, face.structure_index, faces, n_f)) return false;
+        if (!sampleCoveredByAnyOtherFace(sample, face.structure_index, faces, n_f, solids)) {
+            return false;
+        }
     }
     return true;
 }
@@ -668,9 +689,14 @@ StructureMesh buildStructureMesh(GameMap const& map, int arc_segments) {
     for (std::size_t s_idx = 0; s_idx < map.structures.size(); ++s_idx) {
         StructurePrimitive const& s = map.structures[s_idx];
         auto const first_index = static_cast<std::uint32_t>(mesh.indices.size());
+        bool const has_grid_offset =
+            s.kind == StructureKind::k_box || s.kind == StructureKind::k_wedge;
         LocalToWorld const x{std::cos(s.yaw_rad),
                              std::sin(s.yaw_rad),
-                             {s.center_x_mm, s.center_y_mm, s.center_z_mm}};
+                             {s.center_x_mm, s.center_y_mm, s.center_z_mm},
+                             has_grid_offset
+                                 ? Vec3d{s.grid_offset_x_mm, s.grid_offset_y_mm, s.grid_offset_z_mm}
+                                 : Vec3d{}};
         switch (s.kind) {
             case StructureKind::k_box:
                 addBox(mesh, x, s, s_idx, &planar_faces, &planar_face_slots);
@@ -692,7 +718,7 @@ StructureMesh buildStructureMesh(GameMap const& map, int arc_segments) {
         auto const index_count = static_cast<std::uint32_t>(mesh.indices.size()) - first_index;
         mesh.batches.push_back(StructureBatch{first_index, index_count, s.style});
     }
-    suppressContinuedCreases(planar_faces, planar_face_slots, &mesh.vertices);
+    suppressContinuedCreases(planar_faces, map.structures, planar_face_slots, &mesh.vertices);
     return mesh;
 }
 

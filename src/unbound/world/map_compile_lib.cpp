@@ -456,6 +456,28 @@ void parseBoxTopInsets(json const& s, StructurePrimitive* box) {
     }
 }
 
+// A box's "cuts": [{"center_mm": [x, y, z], "half_mm": [hx, hy, hz]}, ...] in host-local mm; every
+// half extent must be > 0.
+std::vector<BoxCut> parseBoxCuts(json const& cuts) {
+    if (!cuts.is_array()) fail("structure.cuts must be an array");
+    std::vector<BoxCut> out;
+    for (json const& c : cuts) {
+        BoxCut cut;
+        double center[3];
+        double half[3];
+        readVec3Mm(requireMember(c, "center_mm", "structure.cuts"), "structure.cuts.center_mm",
+                   center);
+        readVec3Mm(requireMember(c, "half_mm", "structure.cuts"), "structure.cuts.half_mm", half);
+        for (int axis = 0; axis < 3; ++axis) {
+            if (!(half[axis] > 0.0)) fail("structure.cuts.half_mm must be > 0");
+            cut.center_mm[axis] = center[axis];
+            cut.half_mm[axis] = half[axis];
+        }
+        out.push_back(cut);
+    }
+    return out;
+}
+
 StructurePrimitive parseStructure(json const& s, StructurePlacement* placement) {
     std::string const kind = readString(requireMember(s, "kind", "structure"), "structure.kind");
 
@@ -486,6 +508,11 @@ StructurePrimitive parseStructure(json const& s, StructurePlacement* placement) 
     }
     if ((has_top_inset || has_top_scale) && kind != "box") {
         fail("structure.top_inset_mm and structure.top_scale apply only to a box");
+    }
+
+    if (s.contains("cuts")) {
+        if (kind != "box") fail("structure.cuts: only a box can be cut");
+        placement->cuts = parseBoxCuts(s.at("cuts"));
     }
 
     if (kind == "box" || kind == "wedge") {
@@ -593,8 +620,227 @@ std::uint32_t authoredIndex(std::uint32_t final_j, std::uint32_t authored_n, boo
     return static_cast<std::uint32_t>(seam_at_high ? center - off : off);
 }
 
-// Resolve ground_relative z against the (already mirror-expanded) terrain, then
-// emit each structure plus its reflected copies across the active seams.
+// A piece of a cut host in host-local coordinates: its z range and, per side, either a cut plane
+// (a vertical face) or nullopt for the host's own (possibly sloped) side.
+struct CutPiece {
+    double z0 = 0.0;
+    double z1 = 0.0;
+    std::optional<double> min_x;
+    std::optional<double> max_x;
+    std::optional<double> min_y;
+    std::optional<double> max_y;
+};
+
+// The section of a piece at one host-local height.
+struct PieceSection {
+    double min_x = 0.0;
+    double max_x = 0.0;
+    double min_y = 0.0;
+    double max_y = 0.0;
+};
+
+PieceSection pieceSectionAt(StructurePrimitive const& host, CutPiece const& p, double z) {
+    BoxSectionMm const h = boxSectionAt(host, z);
+    return {p.min_x.value_or(h.min_x_mm), p.max_x.value_or(h.max_x_mm),
+            p.min_y.value_or(h.min_y_mm), p.max_y.value_or(h.max_y_mm)};
+}
+
+// Narrows the open z interval (*lo, *hi) to where a + b * z > 0.
+void narrowPositive(double a, double b, double* lo, double* hi) {
+    if (b == 0.0) {
+        if (!(a > 0.0)) *hi = *lo;
+        return;
+    }
+    double const root = -a / b;
+    if (b > 0.0) {
+        *lo = std::max(*lo, root);
+    } else {
+        *hi = std::min(*hi, root);
+    }
+}
+
+// The cut box as host-local bounds (x0, x1, y0, y1, z0, z1).
+std::array<double, 6> cutBounds(BoxCut const& cut) {
+    return {cut.center_mm[0] - cut.half_mm[0], cut.center_mm[0] + cut.half_mm[0],
+            cut.center_mm[1] - cut.half_mm[1], cut.center_mm[1] + cut.half_mm[1],
+            cut.center_mm[2] - cut.half_mm[2], cut.center_mm[2] + cut.half_mm[2]};
+}
+
+// Whether piece `p` and the cut box `c` share positive volume: some z strictly inside both z
+// ranges where p's section strictly overlaps the cut's rectangle. Every side is linear in z.
+bool pieceOverlapsCut(StructurePrimitive const& host, CutPiece const& p,
+                      std::array<double, 6> const& c) {
+    double lo = std::max(p.z0, c[4]);
+    double hi = std::min(p.z1, c[5]);
+    if (!(lo < hi)) return false;
+    PieceSection const s0 = pieceSectionAt(host, p, 0.0);
+    PieceSection const s1 = pieceSectionAt(host, p, 1.0);
+    narrowPositive(c[1] - s0.min_x, -(s1.min_x - s0.min_x), &lo, &hi);
+    narrowPositive(s0.max_x - c[0], s1.max_x - s0.max_x, &lo, &hi);
+    narrowPositive(c[3] - s0.min_y, -(s1.min_y - s0.min_y), &lo, &hi);
+    narrowPositive(s0.max_y - c[2], s1.max_y - s0.max_y, &lo, &hi);
+    return lo < hi;
+}
+
+std::string formatMm(double v) {
+    std::ostringstream out;
+    out.precision(17);
+    out << v;
+    return out.str();
+}
+
+// The planes among `planes` that split the band [z_a, z_b] of a piece on one horizontal axis,
+// ascending; `side_lo`/`side_hi` give the piece's two sides on that axis at a height. A plane
+// inside at one band end and not at the other crosses a sloped side and fails the bake.
+template <typename SideLo, typename SideHi>
+std::vector<double> bandPlanes(std::vector<double> const& planes, double z_a, double z_b,
+                               SideLo side_lo, SideHi side_hi, char axis, std::size_t structure,
+                               std::size_t cut) {
+    std::vector<double> used;
+    for (double const c : planes) {
+        bool const inside_lo_a = c > side_lo(z_a);
+        bool const inside_lo_b = c > side_lo(z_b);
+        bool const inside_hi_a = c < side_hi(z_a);
+        bool const inside_hi_b = c < side_hi(z_b);
+        if (inside_lo_a != inside_lo_b || inside_hi_a != inside_hi_b) {
+            fail("structure " + std::to_string(structure) + " cut " + std::to_string(cut) +
+                 ": plane " + axis + " = " + formatMm(c) +
+                 " mm crosses the host's sloped side between z = " + formatMm(z_a) + " and " +
+                 formatMm(z_b) + " mm");
+        }
+        if (inside_lo_a && inside_hi_a) used.push_back(c);
+    }
+    std::ranges::sort(used);
+    return used;
+}
+
+// Splits piece `p` by the cut box `c` into the cells outside the cut, ordered by band
+// (bottom-up), then x, then y.
+std::vector<CutPiece> splitPiece(StructurePrimitive const& host, CutPiece const& p,
+                                 std::array<double, 6> const& c, std::size_t structure,
+                                 std::size_t cut) {
+    PieceSection const bottom = pieceSectionAt(host, p, p.z0);
+    PieceSection const top = pieceSectionAt(host, p, p.z1);
+    double const extent_min_x = std::min(bottom.min_x, top.min_x);
+    double const extent_max_x = std::max(bottom.max_x, top.max_x);
+    double const extent_min_y = std::min(bottom.min_y, top.min_y);
+    double const extent_max_y = std::max(bottom.max_y, top.max_y);
+    std::vector<double> x_planes;
+    std::vector<double> y_planes;
+    std::vector<double> z_bounds{p.z0};
+    for (double const v : {c[0], c[1]}) {
+        if (extent_min_x < v && v < extent_max_x) x_planes.push_back(v);
+    }
+    for (double const v : {c[2], c[3]}) {
+        if (extent_min_y < v && v < extent_max_y) y_planes.push_back(v);
+    }
+    for (double const v : {c[4], c[5]}) {
+        if (p.z0 < v && v < p.z1) z_bounds.push_back(v);
+    }
+    z_bounds.push_back(p.z1);
+    std::ranges::sort(z_bounds);
+
+    auto const section = [&](double z) { return pieceSectionAt(host, p, z); };
+    std::vector<CutPiece> out;
+    for (std::size_t band = 0; band + 1 < z_bounds.size(); ++band) {
+        double const z_a = z_bounds[band];
+        double const z_b = z_bounds[band + 1];
+        std::vector<double> const xs = bandPlanes(
+            x_planes, z_a, z_b, [&](double z) { return section(z).min_x; },
+            [&](double z) { return section(z).max_x; }, 'x', structure, cut);
+        std::vector<double> const ys = bandPlanes(
+            y_planes, z_a, z_b, [&](double z) { return section(z).min_y; },
+            [&](double z) { return section(z).max_y; }, 'y', structure, cut);
+        std::vector<std::optional<double>> x_bounds{p.min_x};
+        x_bounds.insert(x_bounds.end(), xs.begin(), xs.end());
+        x_bounds.push_back(p.max_x);
+        std::vector<std::optional<double>> y_bounds{p.min_y};
+        y_bounds.insert(y_bounds.end(), ys.begin(), ys.end());
+        y_bounds.push_back(p.max_y);
+        double const z_mid = 0.5 * (z_a + z_b);
+        PieceSection const mid = section(z_mid);
+        for (std::size_t ix = 0; ix + 1 < x_bounds.size(); ++ix) {
+            for (std::size_t iy = 0; iy + 1 < y_bounds.size(); ++iy) {
+                CutPiece const cell{
+                    z_a, z_b, x_bounds[ix], x_bounds[ix + 1], y_bounds[iy], y_bounds[iy + 1]};
+                double const x_mid =
+                    0.5 * (cell.min_x.value_or(mid.min_x) + cell.max_x.value_or(mid.max_x));
+                double const y_mid =
+                    0.5 * (cell.min_y.value_or(mid.min_y) + cell.max_y.value_or(mid.max_y));
+                bool const inside_cut = c[0] < x_mid && x_mid < c[1] && c[2] < y_mid &&
+                                        y_mid < c[3] && c[4] < z_mid && z_mid < c[5];
+                if (!inside_cut) out.push_back(cell);
+            }
+        }
+    }
+    return out;
+}
+
+// The world box of one host-local piece (see expandBoxCuts).
+StructurePrimitive pieceToBox(StructurePrimitive const& host, CutPiece const& p) {
+    PieceSection const bottom = pieceSectionAt(host, p, p.z0);
+    PieceSection const top = pieceSectionAt(host, p, p.z1);
+    double const local_x = 0.5 * (bottom.min_x + bottom.max_x);
+    double const local_y = 0.5 * (bottom.min_y + bottom.max_y);
+    double const local_z = 0.5 * (p.z0 + p.z1);
+    double const cos_yaw = std::cos(host.yaw_rad);
+    double const sin_yaw = std::sin(host.yaw_rad);
+    StructurePrimitive piece = host;
+    piece.center_x_mm = host.center_x_mm + cos_yaw * local_x - sin_yaw * local_y;
+    piece.center_y_mm = host.center_y_mm + sin_yaw * local_x + cos_yaw * local_y;
+    piece.center_z_mm = host.center_z_mm + local_z;
+    piece.half_x_mm = 0.5 * (bottom.max_x - bottom.min_x);
+    piece.half_y_mm = 0.5 * (bottom.max_y - bottom.min_y);
+    piece.half_z_mm = 0.5 * (p.z1 - p.z0);
+    piece.top_inset_neg_x_mm = top.min_x - bottom.min_x;
+    piece.top_inset_pos_x_mm = bottom.max_x - top.max_x;
+    piece.top_inset_neg_y_mm = top.min_y - bottom.min_y;
+    piece.top_inset_pos_y_mm = bottom.max_y - top.max_y;
+    piece.grid_offset_x_mm = host.grid_offset_x_mm + local_x;
+    piece.grid_offset_y_mm = host.grid_offset_y_mm + local_y;
+    piece.grid_offset_z_mm = host.grid_offset_z_mm + local_z;
+    return piece;
+}
+
+}  // namespace
+
+std::vector<StructurePrimitive> expandBoxCuts(StructurePrimitive const& host,
+                                              std::vector<BoxCut> const& cuts,
+                                              std::size_t structure_index) {
+    if (cuts.empty()) return {host};
+    std::vector<CutPiece> pieces{CutPiece{-host.half_z_mm, host.half_z_mm}};
+    for (std::size_t k = 0; k < cuts.size(); ++k) {
+        std::array<double, 6> const c = cutBounds(cuts[k]);
+        std::vector<CutPiece> next;
+        bool hit = false;
+        for (CutPiece const& p : pieces) {
+            if (!pieceOverlapsCut(host, p, c)) {
+                next.push_back(p);
+                continue;
+            }
+            hit = true;
+            std::vector<CutPiece> const split = splitPiece(host, p, c, structure_index, k);
+            next.insert(next.end(), split.begin(), split.end());
+        }
+        if (!hit) {
+            fail("structure " + std::to_string(structure_index) + " cut " + std::to_string(k) +
+                 " misses its host");
+        }
+        pieces = std::move(next);
+    }
+    if (pieces.empty())
+        fail("structure " + std::to_string(structure_index) + " is cut away entirely");
+    std::vector<StructurePrimitive> out;
+    out.reserve(pieces.size());
+    for (CutPiece const& p : pieces) out.push_back(pieceToBox(host, p));
+    return out;
+}
+
+namespace {
+
+// Resolve ground_relative z against the (already mirror-expanded) terrain at the host's centre,
+// split a cut box into its pieces (expandBoxCuts, named by the authored index), then emit each
+// piece followed by its reflected copies across the active seams.
 // ISSUE 26-07-31-04 Map compiler: layer-0 placement, zone mirror, z rounding, polygon rule
 std::vector<StructurePrimitive> placeStructures(GameMap const& map, ManifestSpec const& spec,
                                                 MirrorAxes const& axes) {
@@ -611,8 +857,16 @@ std::vector<StructurePrimitive> placeStructures(GameMap const& map, ManifestSpec
             s.center_z_mm += sampleGround(map, s.center_x_mm * mm, s.center_y_mm * mm)
                                  .height_mm.numerical_value_in(mm);
         }
-        out.push_back(s);
-        if (!placement.mirror) continue;
+        if (s.kind != StructureKind::k_box && !placement.cuts.empty()) {
+            fail("structure.cuts: only a box can be cut");
+        }
+        std::vector<StructurePrimitive> const pieces = s.kind == StructureKind::k_box
+                                                           ? expandBoxCuts(s, placement.cuts, i)
+                                                           : std::vector<StructurePrimitive>{s};
+        if (!placement.mirror) {
+            out.insert(out.end(), pieces.begin(), pieces.end());
+            continue;
+        }
 
         bool const on_x_seam = std::abs(s.center_x_mm) < k_seam_eps_mm;
         bool const on_y_seam = std::abs(s.center_y_mm) < k_seam_eps_mm;
@@ -621,9 +875,12 @@ std::vector<StructurePrimitive> placeStructures(GameMap const& map, ManifestSpec
                       << " lies on a mirror seam; its reflected copy coincides with it "
                          "(set \"mirror\": false to suppress)\n";
         }
-        if (axes.x) out.push_back(reflectStructureX(s));
-        if (axes.y) out.push_back(reflectStructureY(s));
-        if (axes.x && axes.y) out.push_back(reflectStructureY(reflectStructureX(s)));
+        for (StructurePrimitive const& piece : pieces) {
+            out.push_back(piece);
+            if (axes.x) out.push_back(reflectStructureX(piece));
+            if (axes.y) out.push_back(reflectStructureY(piece));
+            if (axes.x && axes.y) out.push_back(reflectStructureY(reflectStructureX(piece)));
+        }
     }
     return out;
 }
@@ -1196,6 +1453,14 @@ json structureToJson(StructurePrimitive const& s, StructurePlacement const& plac
     if (placement.fill_color) j["fill_color"] = layerRgbaToJson(*placement.fill_color);
     if (placement.grid_color) j["grid_color"] = layerRgbaToJson(*placement.grid_color);
     if (placement.outline_color) j["outline_color"] = layerRgbaToJson(*placement.outline_color);
+    if (!placement.cuts.empty()) {
+        json cuts = json::array();
+        for (BoxCut const& c : placement.cuts) {
+            cuts.push_back({{"center_mm", {c.center_mm[0], c.center_mm[1], c.center_mm[2]}},
+                            {"half_mm", {c.half_mm[0], c.half_mm[1], c.half_mm[2]}}});
+        }
+        j["cuts"] = cuts;
+    }
     return j;
 }
 
