@@ -904,6 +904,53 @@
     addField(labelText, input);
   }
 
+  /** \brief A text field holding `value` as JSON; on change a value that parses (and that
+   *   `validate` accepts, returning null) is committed, otherwise the error text is shown inline
+   *   under the field and nothing is committed. */
+  function addJsonField(labelText, value, validate, onCommit) {
+    var input = document.createElement("textarea");
+    input.rows = 3;
+    input.value = JSON.stringify(value);
+    var error = document.createElement("div");
+    error.className = "field-error";
+    error.style.color = "rgb(220,80,80)";
+    input.addEventListener("change", function () {
+      var parsed;
+      try {
+        parsed = JSON.parse(input.value);
+      } catch (e) {
+        error.textContent = e.message;
+        return;
+      }
+      var problem = validate(parsed);
+      if (problem) {
+        error.textContent = problem;
+        return;
+      }
+      error.textContent = "";
+      onCommit(parsed);
+    });
+    addField(labelText, input);
+    dom.propertyPanel.appendChild(error);
+  }
+
+  /** \brief Null when `cuts` is an array of {center_mm: [3 numbers], half_mm: [3 numbers > 0]},
+   *   else a message naming the first bad entry. */
+  function cutsProblem(cuts) {
+    if (!Array.isArray(cuts)) return "cuts must be an array";
+    for (var i = 0; i < cuts.length; i++) {
+      var c = cuts[i];
+      var isTriple = function (v) {
+        return Array.isArray(v) && v.length === 3 && v.every(function (n) { return typeof n === "number"; });
+      };
+      if (!c || !isTriple(c.center_mm) || !isTriple(c.half_mm)) {
+        return "cut " + i + ": needs center_mm and half_mm, 3 numbers each";
+      }
+      if (!c.half_mm.every(function (n) { return n > 0; })) return "cut " + i + ": half_mm must be > 0";
+    }
+    return null;
+  }
+
   function addSelectField(labelText, options, value, onCommit) {
     var select = document.createElement("select");
     options.forEach(function (opt) {
@@ -1064,6 +1111,12 @@
               r.top_inset_mm = t;
               return r;
             });
+          });
+        });
+        addJsonField("cuts (host-local mm)", record.cuts || [], cutsProblem, function (v) {
+          updateSelectedRecord(function (r) {
+            r.cuts = v.map(function (c) { return { center_mm: c.center_mm.slice(), half_mm: c.half_mm.slice() }; });
+            return r;
           });
         });
       }

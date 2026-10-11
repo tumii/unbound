@@ -214,7 +214,8 @@
 
   /** \brief A structure record (manifest keys, defaults filled in) from a parsed manifest
    *   structure object. A box record always carries `top_inset_mm` (four numbers, default
-   *   [0, 0, 0, 0]; a manifest "top_scale" is converted to insets). Pure. */
+   *   [0, 0, 0, 0]; a manifest "top_scale" is converted to insets) and `cuts` (an array of
+   *   `{center_mm, half_mm}` in host-local mm, copied; [] when the manifest has none). Pure. */
   function structureRecordFromManifest(s) {
     var out = {
       kind: s.kind,
@@ -225,7 +226,12 @@
     };
     if (s.kind === "box" || s.kind === "wedge") {
       out.half_mm = s.half_mm.slice();
-      if (s.kind === "box") out.top_inset_mm = topInsetFromManifest(s);
+      if (s.kind === "box") {
+        out.top_inset_mm = topInsetFromManifest(s);
+        out.cuts = (s.cuts || []).map(function (c) {
+          return { center_mm: c.center_mm.slice(), half_mm: c.half_mm.slice() };
+        });
+      }
     } else if (s.kind === "arc") {
       out.radius_mm = s.radius_mm;
       out.length_mm = s.length_mm;
@@ -249,7 +255,7 @@
 
   /** \brief The inverse of structureRecordFromManifest: manifest keys with defaults omitted,
    *   exactly as serializeManifest's structureToJson; a box writes "top_inset_mm" only when one
-   *   of its insets is non-zero. Pure. */
+   *   of its insets is non-zero and "cuts" only when it has at least one. Pure. */
   function structureRecordToManifest(s) {
     var out = { kind: s.kind, center_mm: s.center_mm.slice() };
     if (s.yaw_deg) out.yaw_deg = s.yaw_deg;
@@ -257,6 +263,11 @@
       out.half_mm = s.half_mm.slice();
       if (s.kind === "box" && s.top_inset_mm && s.top_inset_mm.some(function (v) { return v !== 0; })) {
         out.top_inset_mm = s.top_inset_mm.slice();
+      }
+      if (s.kind === "box" && s.cuts && s.cuts.length > 0) {
+        out.cuts = s.cuts.map(function (c) {
+          return { center_mm: c.center_mm.slice(), half_mm: c.half_mm.slice() };
+        });
       }
     } else if (s.kind === "arc") {
       out.radius_mm = s.radius_mm;
