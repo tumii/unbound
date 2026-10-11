@@ -263,6 +263,7 @@ cc_library(
     deps = [
         ":death_cause",
         "//src/unbound/world:match_event",
+        "//unbound/common:playback_speed",
         "//unbound/common:units",
     ],
 )
