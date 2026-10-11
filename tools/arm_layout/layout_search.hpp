@@ -35,8 +35,8 @@ inline constexpr I64 k_firing_window_mm = 400;
 ///   (engineering).
 inline constexpr std::size_t k_hang_ready_tries = 4;
 
-/// \brief The heavy root's `right` (mm) the root start is sought from first: the heavy row's
-///   pack-edge root before the root moved onto the yoke (engineering start).
+/// \brief The `right` (mm) at which `armRootStart` first seeks the root of a suit with a large
+///   carrier, before trying the neighbouring multiples of 5 (engineering start).
 inline constexpr I32 k_heavy_root_right_start_mm = 200;
 
 /// \brief The grid step (degrees) of the extra hint starts of the firing descent: polar 0, 30,
@@ -75,7 +75,13 @@ inline constexpr I32 k_segment_length_step_mm = 10;
 ///   a suit without a large carrier, and on one with a large carrier at the first `right` of
 ///   `k_heavy_root_right_start_mm`, then that minus 5, plus 5, minus 10, plus 10, ... (every
 ///   positive multiple of 5 up to `describe(type).radius`) that has one: the one with the largest
-///   `up`, then the largest `forward`. Deterministic; the result depends only on the row's body.
+///   `up`, then the largest `forward`. The candidates at one `right` are `up` from the largest the
+///   constexpr root rules allow (`Y_top + r`, rounded down to a multiple of 5) down to
+///   `shoulder_up`, and `forward` from the largest they allow (`-(neck_radius + inflation / 2) -
+///   r`, rounded down to a multiple of 5) down to 400 mm behind that (an engineering bound of the
+///   start grid; the drawn yoke's back face lies well within it on every row, so an admissible
+///   root, which lies within `r` of the yoke, is never cut off). Deterministic; the result
+///   depends only on the row's body.
 /// \pre `type` valid; an admissible root exists (else the search's stop condition; the result is
 ///   then the first candidate tried at the start `right`: `forward` and `up` the largest the
 ///   constexpr root rules allow, rounded down to multiples of 5 mm).

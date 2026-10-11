@@ -119,7 +119,9 @@ inline constexpr double k_arm_head_margin_mm = 20.0;
 ///   armLayoutState(suit, pitch_deg), (0, cos p, sin p), armLayoutMotion(pitch_deg))` (`p` in
 ///   radians). Its chest carries the root, the hang, the idle arm, the stows, the chest-borne orbs
 ///   and the ready via; its head carries `k_head` and `k_jaw`. At pitch 0 it is the rest skeleton:
-///   every bone's axes are the unit axes `(1, 0, 0)`, `(0, 1, 0)`, `(0, 0, 1)`. Pure.
+///   every bone's axes are the unit axes `(1, 0, 0)`, `(0, 1, 0)`, `(0, 0, 1)`. At a negative
+///   pitch the chest bends forward (`lookPose`'s torso pitch), at a positive one it leans back.
+///   Pure.
 /// \pre `suit` valid; `pitch_deg` finite.
 [[nodiscard]] SkeletonPose armLayoutTorso(suit::SuitType suit, double pitch_deg);
 
@@ -360,9 +362,11 @@ struct ArmLayoutHang {
 ///   - heavy: (both sides, `k_unreached`): every gun at -89; (-1, `k_arm_body`, part 8): the
 ///     medium guns and the mortar at -89..-80; (+1, `k_arm_body`, part 19): the small guns at
 ///     -89..-85; (both sides, `k_arm_gun`): every gun at -89, some also at -85.
-///   The drawn arm's continuity outside the band (each segment's turn per whole pitch degree) is
-///   measured: worst 7.73 degrees below and 4.21 above on the light, 10.76 and 2.40 on the medium,
-///   15.30 and 4.73 on the heavy.
+///   Continuity: on the table's layout, for every covered gun and side, each of the drawn arm's
+///   two segments (`armLayoutDrawn`'s chain) turns by at most 10 degrees between consecutive
+///   whole-degree pitches `p` and `p + 1` with `-k_arm_fire_band_deg <= p < k_arm_fire_band_deg`
+///   (the in-band elbow never flips). Outside the band the turn is measured: worst 7.73 degrees
+///   below and 4.21 above on the light, 10.76 and 2.40 on the medium, 15.30 and 4.73 on the heavy.
 /// \todo ISSUE 26-10-06-05 Arm firing/ready pose clip violations and clearance promise
 [[nodiscard]] std::vector<ArmViolation> armFiringViolations(ArmLayout const& layout,
                                                             suit::SuitType suit);
@@ -499,9 +503,8 @@ struct ArmLayoutHang {
 ///     solid grown by 10 mm, the arm by `r + 10`), one violation per stow (side +1, `weapon` the
 ///     stow's weapon, kind `k_idle`, `obstacle` the stow's index);
 ///   - (b') with a large carrier, a sample within `r + 20 mm` of a part of a gun of
-///   `armGunSet(suit,
-///     -1)` hanging as `armLayoutHang(layout, suit, gun, -1, p)` places it (fold 1), one per gun
-///     (side -1, `weapon` that gun, kind `k_idle`, `obstacle` its index);
+///     `armGunSet(suit, -1)` hanging as `armLayoutHang(layout, suit, gun, -1, p)` places it (fold
+///     1), one per gun (side -1, `weapon` that gun, kind `k_idle`, `obstacle` its index);
 ///   - (c) a sample of segments 1 or 2 nearer than `L.head_reach + r + k_arm_head_margin_mm` to
 ///     the posed head centre `restPointOn(suit, T, k_head, L.head_center)`, one violation (side
 ///     +1, `weapon` `k_none`, kind `k_idle`, `obstacle` 0);
