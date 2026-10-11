@@ -314,7 +314,9 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// the mask. A box whose placement has `cuts` is first replaced by expandBoxCuts(host, cuts,
 /// authored index) -- after its style and ground_relative z (sampled at the host's centre) are
 /// resolved -- and each piece is then emitted followed by its own mirror copies; cuts on a
-/// non-box placement fail `structure.cuts: only a box can be cut`. The seam warning stays one per
+/// non-box placement fail `structure.cuts: only a box can be cut`. Each piece's grid_offset_* is
+/// the host's own grid_offset_* plus the piece's local offset from the host centre; an uncut
+/// structure keeps its grid_offset_* unchanged. The seam warning stays one per
 /// authored structure. Structures are mirrored per the active seams through
 /// reflectStructureX/reflectStructureY (structure_reflect.hpp): each copy's centre and yaw
 /// reflect and a box swaps its local-y top insets (top_inset_neg_y_mm <-> top_inset_pos_y_mm),
@@ -449,7 +451,9 @@ void writeHeightmapPng(std::string const& path, LayerImage const& image);
 /// "<name>_layerN_kind.png" mask -- heights are total, so the mask is the
 /// only carrier).
 /// \detail The structure and region lists export 1:1 (absolute z/mm,
-/// mirror none): a cut host exports as its baked pieces, with no "cuts" key.
+/// mirror none): a cut host exports as its baked pieces, with no "cuts" key. grid_offset_* is not
+/// exported (the manifest has no key for it), so re-baking an exported cut map loses the grid
+/// phase at the seams between pieces.
 /// `map.play_bounds`/`map.bounds_style` round-trip through the manifest's "play_bounds" (see
 /// serializeManifest). `spec.structure_style = map.structure_style`; a structure's placement
 /// optional (`fill_color`/`grid_color`/`outline_color`) is set only where that component of

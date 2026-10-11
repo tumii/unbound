@@ -871,6 +871,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/world",
+        "//src/unbound/world:structure_contains",
     ],
 )
 

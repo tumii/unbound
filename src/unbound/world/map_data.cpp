@@ -47,6 +47,7 @@ namespace {
 //     double  sweep_start_rad
 //     double  top_radius_mm
 //     4x double top_inset_neg_x/pos_x/neg_y/pos_y (mm)
+//     3x double grid_offset_x/y/z (mm)
 //     12x float style: fill r/g/b/a, grid r/g/b/a, outline r/g/b/a
 //   uint32    region_count
 //   per region:
