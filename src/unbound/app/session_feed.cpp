@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <exception>
+#include <stdexcept>
 #include <unordered_map>
 #include <utility>
 
@@ -15,6 +16,7 @@
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "unbound/common/playback_speed.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
 
 namespace unbound {
 
@@ -154,21 +156,25 @@ replay::PlaybackClock killCamCommand(PlaybackCommand const& command, replay::Pla
     return clock;
 }
 
-/// \brief Step 3 of nextSpoolState for a kill-cam: plays on, and ends it on its own at its end
-///   unless interacted.
+/// \brief Step 3 of nextSpoolState for a kill-cam: plays on, along the slow-motion curve and
+///   ending on its own at its end unless interacted.
 SpoolState advanceKillCam(SpoolState state, NanosecondI64 wall) {
     replay::PlaybackClock& clock = *state.clock;
     if (state.killcam->interacted) {
         if (!clock.paused()) clock.advance(wall);
         return state;
     }
+    NanosecondI64 const death = state.killcam->end - (app::k_killcam_tail_ns * ns);
+    NanosecondI64 const shot = state.killcam->shot_time;
     if (clock.paused() && clock.position() < clock.end()) clock.togglePause();
+    clock.setSpeed(app::killCamSlowMotionPercent(clock.position(), shot, death));
     clock.advance(wall);
     if (clock.position() >= state.killcam->end) {
         SpoolState ended;
         ended.killcam_ended = true;
         return ended;
     }
+    clock.setSpeed(app::killCamSlowMotionPercent(clock.position(), shot, death));
     return state;
 }
 
@@ -379,11 +385,56 @@ void SpoolPublisher::reset() {
 }
 
 SpoolState startKillCam(NanosecondI64 start, NanosecondI64 head, NanosecondI64 death_time,
-                        NanosecondI64 lead) {
+                        NanosecondI64 lead, std::optional<NanosecondI64> shot_time) {
+    NanosecondI64 const shot = shot_time.value_or(death_time);
     SpoolState state;
     state.clock = spooledAt(start, head, death_time - lead);
-    state.killcam = KillCamSpool{death_time + app::k_killcam_tail_ns * ns, false};
+    state.clock->setSpeed(app::killCamSlowMotionPercent(state.clock->position(), shot, death_time));
+    state.killcam = KillCamSpool{death_time + app::k_killcam_tail_ns * ns, false, shot};
     return state;
+}
+
+NanosecondI64 fatalShotTime(std::vector<replay::TimedMessage> const& one_shots,
+                            std::uint64_t killer, std::uint8_t kill_detail,
+                            NanosecondI64 death_time) {
+    if (kill_detail >= static_cast<std::uint8_t>(weapon::WeaponType::k_count) ||
+        kill_detail == static_cast<std::uint8_t>(weapon::WeaponType::k_none)) {
+        return death_time;
+    }
+    auto const weapon_type = static_cast<weapon::WeaponType>(kill_detail);
+    std::vector<std::pair<NanosecondI64, std::vector<NetGameEvent>>> batches;
+    for (replay::TimedMessage const& message : one_shots) {
+        if (message.time > death_time + app::k_killcam_round_end_slack_ns) continue;
+        try {
+            if (messageType(message.datagram) != MessageType::k_game_events) continue;
+            batches.emplace_back(message.time, decodeGameEvents(message.datagram));
+        } catch (std::runtime_error const&) {
+            continue;
+        }
+    }
+    std::optional<std::pair<NanosecondI64, std::uint64_t>> round_end;
+    for (auto const& [time, events] : batches) {
+        for (NetGameEvent const& event : events) {
+            bool const ends =
+                event.kind == NetEventKind::k_explosion || event.kind == NetEventKind::k_despawn;
+            if (!ends || event.owner != killer || event.weapon != weapon_type) continue;
+            if (!round_end || time >= round_end->first)
+                round_end.emplace(time, event.projectile_id);
+        }
+    }
+    if (!round_end) return death_time;
+    std::optional<NanosecondI64> fired;
+    for (auto const& [time, events] : batches) {
+        if (time > round_end->first || time > death_time) continue;
+        for (NetGameEvent const& event : events) {
+            if (event.kind != NetEventKind::k_fire || event.owner != killer ||
+                event.projectile_id != round_end->second || event.weapon != weapon_type) {
+                continue;
+            }
+            if (!fired || time >= *fired) fired = time;
+        }
+    }
+    return fired.value_or(death_time);
 }
 
 SpoolState interactKillCam(SpoolState state) {

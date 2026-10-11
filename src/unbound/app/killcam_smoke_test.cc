@@ -11,6 +11,7 @@
 #include "src/unbound/app/session_feed.hpp"
 #include "src/unbound/app/session_view.hpp"
 #include "src/unbound/audio/sound_queue.hpp"
+#include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
@@ -27,6 +28,7 @@
 #include "src/unbound/world/match_event.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
 
 // Kill-cam smoke: a GameHost (the host's ego, one bot, one joiner) feeds a client-role
 // RecordingSession with a live buffer, as in live_spooling_smoke_test. The joiner is the local
@@ -372,6 +374,66 @@ TEST(KillCamSmokeTest, ASuicideRequestIsASuicideAndTheSameKillWithoutTheFlagRepl
     match.iterate();
     ASSERT_TRUE(match.published) << "the crater replay published nothing";
     EXPECT_TRUE(match.publishedHas(match.me)) << "the victim's past body is in the replay";
+}
+
+// The slow motion end to end through the shell's pure entry points: a disc round fired 1.5 s
+// before the kill and despawned at it, found by fatalShotTime, slows the kill-cam into the shot.
+TEST(KillCamSmokeTest, ADiscKillSlowsIntoTheShotAndRecoversAfterTheDeath) {
+    constexpr std::uint64_t k_killer = 3;
+    constexpr std::uint64_t k_round = 41;
+    constexpr weapon::WeaponType k_disc = weapon::WeaponType::k_disc_launcher_s;
+    NanosecondI64 const start = at(0);
+    NanosecondI64 const death = at(20 * k_s);
+    NanosecondI64 const fired = death - at(1'500'000'000);
+
+    NetGameEvent fire;
+    fire.kind = NetEventKind::k_fire;
+    fire.owner = k_killer;
+    fire.projectile_id = k_round;
+    fire.weapon = k_disc;
+    NetGameEvent despawn = fire;
+    despawn.kind = NetEventKind::k_despawn;
+    MatchEventData kill;
+    kill.kind = MatchEventKind::k_kill;
+    kill.subject_agent = k_killer + 1;
+    kill.other_agent = k_killer;
+    kill.detail = static_cast<std::uint8_t>(k_disc);
+    std::vector<replay::TimedMessage> const one_shots = {
+        replay::TimedMessage{fired, encodeGameEvents({fire})},
+        replay::TimedMessage{death, encodeGameEvents({despawn})},
+        replay::TimedMessage{death, encodeMatchEvent(kill)}};
+
+    NanosecondI64 const shot = fatalShotTime(one_shots, k_killer, kill.detail, death);
+    EXPECT_QUANTITY_EQ(fired, shot);
+
+    SpoolState spool = startKillCam(start, death, death, lead(), shot);
+    ASSERT_TRUE(spool.clock.has_value());
+    ASSERT_TRUE(spool.killcam.has_value());
+    NanosecondI64 const span = spool.killcam->end - spool.clock->position();
+    NanosecondI64 const far_head = spool.killcam->end + at(10 * k_s);
+    NanosecondI64 const wall_step = at(k_s / 100);
+
+    std::int64_t wall_steps = 0;
+    int prev_before_shot = spool.clock->percent();
+    bool saw_shot = false;
+    while (spool.clock && wall_steps < 100'000) {
+        spool = nextSpoolState(std::move(spool), std::nullopt, true, start, far_head, wall_step);
+        ++wall_steps;
+        if (!spool.clock) break;
+        NanosecondI64 const p = spool.clock->position();
+        int const percent = spool.clock->percent();
+        if (p < shot) {
+            EXPECT_LE(percent, prev_before_shot) << "the speed never rises before the shot";
+            prev_before_shot = percent;
+        } else if (!saw_shot) {
+            saw_shot = true;
+            EXPECT_EQ(percent, app::k_killcam_slow_percent) << "first step at the shot";
+        }
+        if (p >= death + app::k_killcam_slow_ramp_up_ns) EXPECT_EQ(percent, 100);
+    }
+    EXPECT_TRUE(saw_shot);
+    EXPECT_TRUE(spool.killcam_ended) << "the kill-cam ends on its own";
+    EXPECT_GT(wall_step * wall_steps, span);
 }
 
 }  // namespace

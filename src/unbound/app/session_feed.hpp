@@ -167,15 +167,18 @@ class SpoolPublisher {
     std::optional<bool> m_forward;
 };
 
-/// \brief The kill-cam part of a spooled state: where it ends on its own and
-///   whether the player has interacted with it.
+/// \brief The kill-cam part of a spooled state: where it ends on its own, when the fatal shot was
+///   fired and whether the player has interacted with it.
 /// \todo ISSUE 26-09-30-37 Spooling untested paths and unmeasured tick cost
 struct KillCamSpool {
     /// The recording time the kill-cam ends at without interaction (death + k_killcam_tail_ns).
     NanosecondI64 end{};
     /// Set by the first playback command or `interactKillCam`; an interacted kill-cam never ends
-    /// on its own.
+    /// on its own and its speed is the player's.
     bool interacted = false;
+    /// The recording time of the fatal shot (`fatalShotTime`; the death time when there is none);
+    /// never after `end - k_killcam_tail_ns`.
+    NanosecondI64 shot_time{};
 };
 
 /// \brief A live thread's spooling state: live when
@@ -194,14 +197,41 @@ struct SpoolState {
 
 /// \brief A kill-cam over the live buffer [start, head] for a death at recording time
 ///   `death_time` that replays `lead` before it (`lead` is `app::killCamLead` of the respawn
-///   delay).
+///   delay), slowing into the shot fired at `shot_time` (nullopt: the death time).
 /// \detail A spooled state that replays `[max(start, death_time - lead), death_time +
 ///   k_killcam_tail_ns]`: its clock spans [start, head] at max(start, death_time - lead)
-///   (clamped to head), 100 %, playing, with `killcam = {death_time + k_killcam_tail_ns, not
-///   interacted}` and `killcam_ended` false. Pure.
-/// \pre lead > 0; start <= head.
+///   (clamped to head), playing, at `app::killCamSlowMotionPercent(that position, shot,
+///   death_time)`, with `killcam = {death_time + k_killcam_tail_ns, not interacted, shot}` and
+///   `killcam_ended` false (shot = `shot_time.value_or(death_time)`). Pure.
+/// \pre lead > 0; start <= head; `shot_time` (when set) <= death_time.
 [[nodiscard]] SpoolState startKillCam(NanosecondI64 start, NanosecondI64 head,
-                                      NanosecondI64 death_time, NanosecondI64 lead);
+                                      NanosecondI64 death_time, NanosecondI64 lead,
+                                      std::optional<NanosecondI64> shot_time = std::nullopt);
+
+/// \brief The recording time the round that killed the local player was fired, for a kill by
+///   `killer` with `MatchEventData::detail` `kill_detail` that entered the buffer at `death_time`,
+///   from `one_shots` (file order; the caller passes
+///   `ReplayReader::oneShotsBetween(death_time - k_killcam_shot_search_ns, death_time +
+///   k_killcam_round_end_slack_ns)`).
+/// \detail Only messages with `time <= death_time + k_killcam_round_end_slack_ns` whose
+///   `messageType` is `k_game_events` and that decode (`decodeGameEvents`; a datagram that
+///   throws is skipped, never rethrown) count; within a message, events in their order.
+///   1. `kill_detail >= toUnderlying(weapon::WeaponType::k_count)` (melee, environment,
+///      collision) or `kill_detail` naming `k_none` -> `death_time`.
+///   2. The fatal round: of the `k_explosion` and `k_despawn` events with `owner == killer` and
+///      `weapon` == the kill's weapon in messages up to `death_time +
+///      k_killcam_round_end_slack_ns` (a joiner records the round's end up to one game-event
+///      batch after the kill), the last one (latest message time, last in order on a tie).
+///      None -> `death_time`.
+///   3. The shot: of the `k_fire` events with the same owner (`killer`), the fatal round's
+///      `projectile_id` and the kill's weapon, in messages at or before both the fatal round's
+///      message and `death_time` (by time), the last one. Its message's time is the result;
+///      none -> `death_time`.
+///   Events of other kinds (`k_attach`, `k_bounce`), other owners or other weapons never count.
+///   The result is never after `death_time`. Pure.
+[[nodiscard]] NanosecondI64 fatalShotTime(std::vector<replay::TimedMessage> const& one_shots,
+                                          std::uint64_t killer, std::uint8_t kill_detail,
+                                          NanosecondI64 death_time);
 
 /// \brief `state` with its kill-cam marked interacted (a camera key, the look button or a HUD
 ///   click the thread does not see as a playback command). Any other state is returned unchanged.
@@ -225,8 +255,13 @@ struct SpoolState {
 ///   3. Spooled, not a kill-cam, and not paused: `advance(wall)`; then a positive speed at `head`
 ///      ("forward play reaches the head") is live. A kill-cam not interacted with: when paused
 ///      below the clock's end (it was paused at an earlier head that has since grown), it plays
-///      on (`togglePause`); then `advance(wall)`; a position at or past its `killcam.end` is live
-///      with `killcam_ended`. An interacted kill-cam: `advance(wall)` unless paused; reaching
+///      on (`togglePause`); its speed is set to `app::killCamSlowMotionPercent(position, shot,
+///      death)` (death = `killcam.end - k_killcam_tail_ns`, shot = `killcam.shot_time`); then
+///      `advance(wall)`; a position at or past its `killcam.end` is live with `killcam_ended`;
+///      otherwise the speed is set again for the new position, so a returned un-interacted
+///      kill-cam's `clock->percent()` always equals the curve at its `clock->position()`. A
+///      step with a playback command marks it interacted (step 4): from then on the speed
+///      changes only by commands. An interacted kill-cam: `advance(wall)` unless paused; reaching
 ///      `head` pauses there (the clock's own end rule) and never goes live.
 ///   A kill-cam's command (step 4) acts as from spooled and marks it interacted, except that
 ///   where the spooled rule would go live (k_toggle_pause while paused at `head` with a positive

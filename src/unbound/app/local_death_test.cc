@@ -118,6 +118,22 @@ TEST(PendingKillCamForTest, ACraterFollowsTheVictim) {
     EXPECT_EQ(p->cause, DeathCause::k_crater);
 }
 
+TEST(PendingKillCamForTest, CarriesTheKillsDetail) {
+    MatchEventData by_other = kill(k_me, k_other);
+    by_other.detail = k_kill_detail_melee;
+    std::optional<PendingKillCam> const killed =
+        pendingKillCamFor(DeathCause::k_killed, by_other, true, ms(3000), ms(1));
+    ASSERT_TRUE(killed.has_value());
+    EXPECT_EQ(killed->kill_detail, by_other.detail);
+
+    MatchEventData crater = kill(k_me, k_me);
+    crater.detail = k_kill_detail_environment;
+    std::optional<PendingKillCam> const cratered =
+        pendingKillCamFor(DeathCause::k_crater, crater, true, ms(3000), ms(1));
+    ASSERT_TRUE(cratered.has_value());
+    EXPECT_EQ(cratered->kill_detail, crater.detail);
+}
+
 TEST(PendingKillCamForTest, ASuicideStartsNone) {
     EXPECT_FALSE(pendingKillCamFor(DeathCause::k_suicide, kill(k_me, k_me), true, ms(3000), ms(1))
                      .has_value());
