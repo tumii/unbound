@@ -199,8 +199,22 @@
     return out;
   }
 
+  /** \brief A box's four top insets [neg_x, pos_x, neg_y, pos_y] (mm) from a parsed manifest
+   *   structure: its "top_inset_mm" copied, else "top_scale" s converted to (1 - s) * half of each
+   *   axis, else [0, 0, 0, 0]. Pure. */
+  function topInsetFromManifest(s) {
+    if (s.top_inset_mm) return s.top_inset_mm.slice();
+    if (s.top_scale !== undefined) {
+      var insetX = (1 - s.top_scale) * s.half_mm[0];
+      var insetY = (1 - s.top_scale) * s.half_mm[1];
+      return [insetX, insetX, insetY, insetY];
+    }
+    return [0, 0, 0, 0];
+  }
+
   /** \brief A structure record (manifest keys, defaults filled in) from a parsed manifest
-   *   structure object. Pure. */
+   *   structure object. A box record always carries `top_inset_mm` (four numbers, default
+   *   [0, 0, 0, 0]; a manifest "top_scale" is converted to insets). Pure. */
   function structureRecordFromManifest(s) {
     var out = {
       kind: s.kind,
@@ -211,6 +225,7 @@
     };
     if (s.kind === "box" || s.kind === "wedge") {
       out.half_mm = s.half_mm.slice();
+      if (s.kind === "box") out.top_inset_mm = topInsetFromManifest(s);
     } else if (s.kind === "arc") {
       out.radius_mm = s.radius_mm;
       out.length_mm = s.length_mm;
@@ -233,12 +248,16 @@
   }
 
   /** \brief The inverse of structureRecordFromManifest: manifest keys with defaults omitted,
-   *   exactly as serializeManifest's structureToJson. Pure. */
+   *   exactly as serializeManifest's structureToJson; a box writes "top_inset_mm" only when one
+   *   of its insets is non-zero. Pure. */
   function structureRecordToManifest(s) {
     var out = { kind: s.kind, center_mm: s.center_mm.slice() };
     if (s.yaw_deg) out.yaw_deg = s.yaw_deg;
     if (s.kind === "box" || s.kind === "wedge") {
       out.half_mm = s.half_mm.slice();
+      if (s.kind === "box" && s.top_inset_mm && s.top_inset_mm.some(function (v) { return v !== 0; })) {
+        out.top_inset_mm = s.top_inset_mm.slice();
+      }
     } else if (s.kind === "arc") {
       out.radius_mm = s.radius_mm;
       out.length_mm = s.length_mm;
@@ -602,6 +621,11 @@
         s.half_mm.forEach(function (h) {
           if (!(h > 0)) findings.push(where + ": half_mm must be > 0");
         });
+        var inset = s.top_inset_mm || [0, 0, 0, 0];
+        if (s.kind === "box" &&
+            (!(2 * s.half_mm[0] - inset[0] - inset[1] > 0) || !(2 * s.half_mm[1] - inset[2] - inset[3] > 0))) {
+          findings.push(where + ": top face has no area");
+        }
       } else if (s.kind === "arc") {
         if (!(s.radius_mm > 0)) findings.push(where + ": radius_mm must be > 0");
         if (!(s.length_mm > 0)) findings.push(where + ": length_mm must be > 0");

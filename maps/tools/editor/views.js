@@ -229,6 +229,17 @@
         var hx = s.half_mm[0] * pxPerMm;
         var hy = s.half_mm[1] * pxPerMm;
         ctx.strokeRect(-hx, -hy, hx * 2, hy * 2);
+        var inset = s.kind === "box" ? s.top_inset_mm : null;
+        if (inset && inset.some(function (v) { return v !== 0; })) {
+          var topMinX = (-s.half_mm[0] + inset[0]) * pxPerMm;
+          var topMaxX = (s.half_mm[0] - inset[1]) * pxPerMm;
+          var topMinY = (-s.half_mm[1] + inset[2]) * pxPerMm;
+          var topMaxY = (s.half_mm[1] - inset[3]) * pxPerMm;
+          ctx.save();
+          ctx.setLineDash([6, 4]);
+          ctx.strokeRect(topMinX, -topMaxY, topMaxX - topMinX, topMaxY - topMinY);
+          ctx.restore();
+        }
         if (s.kind === "wedge") {
           ctx.beginPath();
           ctx.moveTo(0, 0);

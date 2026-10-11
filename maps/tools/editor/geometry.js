@@ -15,11 +15,15 @@
   }
 
   function footprintAabbOfHalfExtents(centerX, centerY, halfX, halfY, yawDeg) {
+    return footprintAabbOfLocalExtent(centerX, centerY, { minX: -halfX, maxX: halfX, minY: -halfY, maxY: halfY }, yawDeg);
+  }
+
+  function footprintAabbOfLocalExtent(centerX, centerY, local, yawDeg) {
     var corners = [
-      rotateLocal(-halfX, -halfY, yawDeg),
-      rotateLocal(halfX, -halfY, yawDeg),
-      rotateLocal(halfX, halfY, yawDeg),
-      rotateLocal(-halfX, halfY, yawDeg),
+      rotateLocal(local.minX, local.minY, yawDeg),
+      rotateLocal(local.maxX, local.minY, yawDeg),
+      rotateLocal(local.maxX, local.maxY, yawDeg),
+      rotateLocal(local.minX, local.maxY, yawDeg),
     ];
     var minX = Infinity;
     var maxX = -Infinity;
@@ -88,8 +92,22 @@
     return found === 4;
   }
 
+  /** \brief The local plan extent {minX, maxX, minY, maxY} (mm, yaw-local) of a box record: the
+   *   per-side max of its bottom (+-half_mm) and top (inset by top_inset_mm [neg_x, pos_x, neg_y,
+   *   pos_y]) rectangles. A missing top_inset_mm counts as all zero. Pure. */
+  function boxLocalExtent(s) {
+    var inset = s.top_inset_mm || [0, 0, 0, 0];
+    return {
+      minX: -s.half_mm[0] + Math.min(0, inset[0]),
+      maxX: s.half_mm[0] - Math.min(0, inset[1]),
+      minY: -s.half_mm[1] + Math.min(0, inset[2]),
+      maxY: s.half_mm[1] - Math.min(0, inset[3]),
+    };
+  }
+
   /** \brief The yawed-footprint + z-span AABB of a structure record. Box/wedge: the 4 rotated
-   *   footprint corners of half_mm[0..1]; z = center_z +- half_mm[2]. Arc: footprint is the outer
+   *   footprint corners of half_mm[0..1] (a box: of boxLocalExtent, so an overhanging top widens
+   *   it); z = center_z +- half_mm[2]. Arc: footprint is the outer
    *   shell's axis-aligned box (local x in [-R, R], local y in [-length/2, length/2], R =
    *   radius_mm + (concave ? thickness_mm : 0)) then yawed; z = center_z +- R. Frustum: the
    *   square of half extent max(bottom_radius_mm, top_radius_mm), z = center_z +- half_height_mm.
@@ -103,7 +121,9 @@
     var yawDeg = s.yaw_deg || 0;
 
     if (s.kind === "box" || s.kind === "wedge") {
-      var footprint = footprintAabbOfHalfExtents(cx, cy, s.half_mm[0], s.half_mm[1], yawDeg);
+      var footprint = s.kind === "box"
+        ? footprintAabbOfLocalExtent(cx, cy, boxLocalExtent(s), yawDeg)
+        : footprintAabbOfHalfExtents(cx, cy, s.half_mm[0], s.half_mm[1], yawDeg);
       return {
         minX: footprint.minX, maxX: footprint.maxX, minY: footprint.minY, maxY: footprint.maxY,
         minZ: cz - s.half_mm[2], maxZ: cz + s.half_mm[2],
