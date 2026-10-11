@@ -1205,9 +1205,10 @@ TEST(CapsuleStructureOverlapTest, DispatchEqualsThePerKindCall) {
 
 namespace {
 
+// A plane as its outward unit normal n and offset d: dot(n, p) == d on the plane.
 struct Plane {
-    Vec3<double> n;  // outward unit normal
-    double d = 0.0;  // dot(n, p) == d on the plane
+    Vec3<double> n;
+    double d = 0.0;
 };
 
 StructurePrimitive taperedPosX(double inset, double yaw = 0.0) {
@@ -1224,7 +1225,7 @@ Plane posXFace(double inset) {
                    along.x * up.y - along.y * up.x};
     double const len = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
     n = {n.x / len, n.y / len, n.z / len};
-    if (n.x < 0.0) n = {-n.x, -n.y, -n.z};  // away from the centre
+    if (n.x < 0.0) n = {-n.x, -n.y, -n.z};
     return {n, n.x * 1000.0 + n.z * -1000.0};
 }
 

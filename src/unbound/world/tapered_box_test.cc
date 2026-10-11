@@ -117,8 +117,8 @@ TEST(BoxShapeValidTest, InsetsSummingToTheFullWidthAreInvalid) {
     // half_x 2000, half_y 1000: full widths 4000 and 2000.
     EXPECT_FALSE(boxShapeValid(tapered(2500.0, 1500.0, 0.0, 0.0)));
     EXPECT_FALSE(boxShapeValid(tapered(0.0, 0.0, 1200.0, 800.0)));
-    EXPECT_FALSE(boxShapeValid(tapered(3000.0, 1500.0, 0.0, 0.0)));  // beyond
-    EXPECT_TRUE(boxShapeValid(tapered(2499.0, 1500.0, 0.0, 0.0)));   // just short
+    EXPECT_FALSE(boxShapeValid(tapered(3000.0, 1500.0, 0.0, 0.0)));
+    EXPECT_TRUE(boxShapeValid(tapered(2499.0, 1500.0, 0.0, 0.0)));
 }
 
 TEST(BoxShapeValidTest, AZeroHalfExtentIsInvalid) {
@@ -154,8 +154,9 @@ TEST(TaperedBoxContainsTest, TopFaceCentreInsideJustAboveOutside) {
 }
 
 TEST(TaperedBoxContainsTest, NegativeInsetOverhangInsideNearTopOutsideNearBottom) {
-    StructurePrimitive const b = tapered(0.0, -500.0, 0.0, 0.0);  // +x side leans out
-    double const x = 2300.0;                                      // beyond the bottom footprint
+    // The +x side leans out; x lies beyond the bottom footprint.
+    StructurePrimitive const b = tapered(0.0, -500.0, 0.0, 0.0);
+    double const x = 2300.0;
     EXPECT_TRUE(structureContainsPoint(b, pt(x, 0, 950.0)));
     EXPECT_FALSE(structureContainsPoint(b, pt(x, 0, -950.0)));
 }
@@ -360,12 +361,23 @@ TEST(TaperedBoxSpawnSurfaceTest, OverTheSlopedRimLandsOnTheSlopedFace) {
     StructurePrimitive b = tapered(400.0, 400.0, 200.0, 200.0);
     b.center_z_mm = 50'000.0;
     map.structures.push_back(b);
-    double const x = b.half_x_mm - 150.0;  // between the top edge (-400) and the footprint edge
+    // Between the top edge (400 mm in) and the footprint edge.
+    double const x = b.half_x_mm - 150.0;
     double const h = spawnSurfaceHeight(map, x * mm, 0.0 * mm).numerical_value_in(mm);
     EXPECT_GT(h, b.center_z_mm - b.half_z_mm);
     EXPECT_LT(h, b.center_z_mm + b.half_z_mm);
     EXPECT_TRUE(structureContainsPoint(b, pt(x, 0.0, h - 1e-6)));
     EXPECT_FALSE(structureContainsPoint(b, pt(x, 0.0, h + 1.0)));
+}
+
+TEST(TaperedBoxSpawnSurfaceTest, UnderAnOverhangingSideIsTheTopHeight) {
+    GameMap map = flatMap();
+    StructurePrimitive b = tapered(0.0, -500.0, 0.0, 0.0);
+    b.center_z_mm = 50'000.0;
+    map.structures.push_back(b);
+    double const x = b.half_x_mm + 250.0;
+    EXPECT_NEAR(spawnSurfaceHeight(map, x * mm, 0.0 * mm).numerical_value_in(mm),
+                b.center_z_mm + b.half_z_mm, 1e-6);
 }
 
 }  // namespace
