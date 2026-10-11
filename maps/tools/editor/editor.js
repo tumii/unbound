@@ -1198,6 +1198,26 @@
       addNumberField("z_max_mm", record.z_max_mm, function (v) { updateSelectedRecord(function (r) { r.z_max_mm = v; return r; }); });
     }
     addCheckboxField("mirror", record.mirror, function (v) { updateSelectedRecord(function (r) { r.mirror = v; return r; }); });
+    var styled = !!(record.fill_color || record.grid_color || record.outline_color);
+    addCheckboxField("styled", styled, function (v) {
+      updateSelectedRecord(function (r) {
+        r.fill_color = v ? Editor.model.DEFAULT_STRUCTURE_FILL_COLOR.slice() : null;
+        r.grid_color = null;
+        r.outline_color = null;
+        return r;
+      });
+    });
+    if (styled) {
+      addColorField("fill_color", record.fill_color, Editor.model.DEFAULT_STRUCTURE_FILL_COLOR, function (v) {
+        updateSelectedRecord(function (r) { r.fill_color = v; return r; });
+      });
+      addColorField("grid_color", record.grid_color, Editor.model.DEFAULT_STRUCTURE_GRID_COLOR, function (v) {
+        updateSelectedRecord(function (r) { r.grid_color = v; return r; });
+      });
+      addColorField("outline_color", record.outline_color, Editor.model.DEFAULT_STRUCTURE_OUTLINE_COLOR, function (v) {
+        updateSelectedRecord(function (r) { r.outline_color = v; return r; });
+      });
+    }
     renderShapeFields(record);
   }
 
