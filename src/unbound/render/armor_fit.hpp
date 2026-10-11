@@ -4,7 +4,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
+#include <vector>
 
+#include "src/unbound/render/plate_mesh.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 
@@ -110,6 +113,53 @@ struct SurfacePoint {
 ///   every socket of `armSockets(suit)`. So the armour steps around the orbs, the stalks and the
 ///   sockets. Pure. \pre `suit` valid.
 [[nodiscard]] double armorKeepOutMm(suit::SuitType suit, std::array<double, 3> const& p);
+
+/// \brief Every mail scale of part `i`, body frame, row by row (increasing `s`), column by column
+///   (increasing angle), after the hidden and keep-out cuts; empty when `mailSurface(suit, i)` is
+///   nullopt. A left part's scales are its right twin's mirrored across `right == 0` (`tip`,
+///   `toward`, `normal` with `right` negated), in the same order.
+/// \detail With the layout's `L = scale_length`, `ov = scale_overlap_percent / 100`, `ts =
+///   scale_thickness`, `w0 = scale_width` and the surface's range length `S = s_end - s_begin`:
+///   pitch `p = L (1 - ov)`, `m = round((S - L) / p)` (half up), `f = S / (L + m p)`, `L' = f L`,
+///   `p' = f p`; `R = S >= L ? m + 1 : 0` rows, row `r`'s tips at `s_r = s_begin + L' + r p'`.
+///   Row `r`'s perimeter `C_r` is the length of the closed polyline through `castSurface(s_r - L'
+///   / 2, 2 pi k / 64)`, `k = 0 .. 63`, where only consecutive successful casts (cyclically) add
+///   their distance; `rho_r = C_r / (2 pi)`; `n_r = max(3, round(C_r / w0), ceil(pi / acos(rho_r /
+///   (rho_r + ts))))` columns (round half up). Scale `j` of row `r`: `theta = 2 pi (j + (r odd ?
+///   1/2 : 0)) / n_r`; tip `T = castSurface(s_r, theta)`, trailing point `B = castSurface(s_r - L',
+///   theta)` (the scale is left out when either is nullopt); `toward = unit(T - B)`, `length = |T -
+///   B|`, `normal` the cast normal at `T` made orthogonal to `toward` and unit, `width = (C_r /
+///   n_r) (1 + 2 k_surface_chevron_point_share)`, `thickness = ts`, `lift = 2 ts` (0 on row 0),
+///   `tone = lip_tone = k_primary`, the default point share. Cuts, on the scale's
+///   `buildSurfaceChevron` mesh: on the torso kinds (`k_yoke`, `k_chest`, `k_abdomen`,
+///   `k_pelvis`) a scale every vertex of which has `chestBaseOutsideMm < 0` is left out (hidden
+///   under the pack); on every part a scale any vertex of which has `armorKeepOutMm < 0` is left
+///   out. Nothing else is cut (the frontal stack lies on uncut mail). Every tip satisfies `0 <=
+///   mailCastOutsideMm <= 0.01`. Deterministic.
+/// \pre `suit` valid; `i < suitCoreBody(suit).size()`.
+[[nodiscard]] std::vector<SurfaceChevron> mailScales(suit::SuitType suit, std::size_t i);
+
+/// \brief The required coverage samples of part `i` (body frame) that lie under no scale of
+///   `scales`, in sample order; empty means gapless. Empty when `mailSurface(suit, i)` is nullopt.
+/// \detail With the surface's `L'` and `d' = k_surface_chevron_point_share * L'` (`mailScales`),
+///   samples are `castSurface(s, theta)` for `s = s_begin + d' + 5 k` up to `s_end - d'`
+///   (`k = 0, 1, ...`; the first and the last row's V depth belongs to the neighbouring part, the
+///   flex ring or the helmet) and `theta = 5 k / rho(s)` below `2 pi`, `rho(s)` the 64-angle
+///   perimeter at `s` (as `mailScales`) over `2 pi`. A sample is required when all hold: its normal
+///   is within 45° of horizontal (`|normal.up| <= sin 45°`); on a limb segment it lies at least
+///   `f_j` from the centre of each of the part's flex joints (`mailSurface`); on a torso kind
+///   `chestBaseOutsideMm >= -0.5` there; `armorKeepOutMm >= scale_length` there. A required
+///   sample `q` (normal `n_q`) is covered by a scale when `dot(n_q, normal) > 0` and, with `a =
+///   (q - tip) . cross(normal, toward)` and `y = (q - tip) . toward` (its projection along the
+///   scale's normal onto the tip plane) and `d = point_share * length`, `|a| <= width / 2` and
+///   `-(length - d) - d |2 a / width| <= y <= -d |2 a / width|` (inside the V outline of the
+///   scale's inner face). Only mail counts as cover. Deterministic.
+/// \pre `suit` valid; `i < suitCoreBody(suit).size()`.
+[[nodiscard]] std::vector<std::array<double, 3>> mailGapsOf(suit::SuitType suit, std::size_t i,
+                                                            std::span<SurfaceChevron const> scales);
+
+/// \brief `mailGapsOf(suit, i, mailScales(suit, i))`. \pre as `mailGapsOf`.
+[[nodiscard]] std::vector<std::array<double, 3>> mailGaps(suit::SuitType suit, std::size_t i);
 
 /// \brief The plate pieces whose thickness the room left between the undersuit and the envelope
 ///   sets (`armorPieceThickness`).

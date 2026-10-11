@@ -1134,6 +1134,7 @@ cc_library(
     hdrs = ["armor_fit.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":entity_vertex",
         ":plate_mesh",
         "//src/unbound/animation:thruster_mount",
         "//unbound/common:enum",
