@@ -1,6 +1,7 @@
 #include "src/unbound/app/killcam.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 namespace unbound::app {
 
@@ -91,7 +92,34 @@ KillCamInput classifyUngated(KillCamInputEvent const& event, KillCamBindings con
     return KillCamInput::k_ignore;
 }
 
+/// \brief `snappedPlaybackPercent(lround(from + (to - from) * fraction))`.
+int interpolatedPercent(int from, int to, double fraction) {
+    double const value = static_cast<double>(from) + (static_cast<double>(to - from) * fraction);
+    return snappedPlaybackPercent(static_cast<int>(std::lround(value)));
+}
+
 }  // namespace
+
+int killCamSlowMotionPercent(NanosecondI64 position, NanosecondI64 shot_time,
+                             NanosecondI64 death_time) {
+    std::int64_t const at = toNanos(position);
+    std::int64_t const ramp_down = toNanos(k_killcam_slow_ramp_down_ns);
+    std::int64_t const ramp_up = toNanos(k_killcam_slow_ramp_up_ns);
+    std::int64_t const shot = toNanos(shot_time);
+    std::int64_t const death = toNanos(death_time);
+    if (at <= shot - ramp_down) return 100;
+    if (at < shot) {
+        double const f =
+            static_cast<double>(at - (shot - ramp_down)) / static_cast<double>(ramp_down);
+        return interpolatedPercent(100, k_killcam_slow_percent, f);
+    }
+    if (at <= death) return k_killcam_slow_percent;
+    if (at < death + ramp_up) {
+        double const g = static_cast<double>(at - death) / static_cast<double>(ramp_up);
+        return interpolatedPercent(k_killcam_slow_percent, 100, g);
+    }
+    return 100;
+}
 
 NanosecondI64 killCamLead(NanosecondI64 respawn_delay) {
     NanosecondI64 const after_margin = respawn_delay - k_killcam_lead_respawn_margin_ns;
