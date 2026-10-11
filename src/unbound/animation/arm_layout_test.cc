@@ -968,6 +968,7 @@ TEST(ArmFiringViolationsTest, AnOffsetAtTheEyeDrivesTheGunIntoTheHelmetInTheBand
 
 // An arm-gun offset that centres the drawn railgun 300 mm down the view ray at -89 (moved there by
 // correcting the offset along the held box's own axes) gives `k_view` there.
+// ISSUE 26-10-11-04 Arm layout contract tests left loose
 TEST(ArmFiringViolationsTest, AnOffsetCentringTheGunOnTheViewRayGivesAViewViolationAtMinus89) {
     int placed = 0;
     for (suit::SuitType const suit : k_suits) {
