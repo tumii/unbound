@@ -313,6 +313,58 @@ TEST(PipeMesh, AJoinedBowlHasNoEndCrossSectionAndNoRimCreaseAtItsJoinPlane) {
     }
 }
 
+namespace {
+
+// Positions of batch `i`'s vertices lying on the plane through `origin` with normal `axis`.
+std::vector<Vec3<double>> verticesOnPlane(StructureMesh const& mesh, std::size_t i,
+                                          Vec3<double> origin, Vec3<double> axis) {
+    std::vector<Vec3<double>> out;
+    for (StructureVertex const& v : batchVertices(mesh, i)) {
+        if (std::abs(dot(asVec(v.position) - origin, axis)) <= 0.01)
+            out.push_back(asVec(v.position));
+    }
+    return out;
+}
+
+// Whether every point of `from` has a point of `to` at the same position (within float rounding).
+bool everyPointMatched(std::vector<Vec3<double>> const& from, std::vector<Vec3<double>> const& to) {
+    for (Vec3<double> const& p : from) {
+        bool found = false;
+        for (Vec3<double> const& q : to) {
+            if (magnitude(p - q) <= 0.01) {
+                found = true;
+                break;
+            }
+        }
+        if (!found) return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+TEST(PipeMesh, AJoinedBowlsJoinPlaneVerticesAreTheArcEndRimsAtAnEvenSegmentCount) {
+    for (int segments : {k_arc_segments, 8}) {
+        StructurePrimitive a = halfPipe(1000.0, 2000.0, 0.3);
+        a.start_joined = a.end_joined = true;
+        StructurePrimitive start = startBowlOf(a);
+        StructurePrimitive end = endBowlOf(a);
+        for (StructurePrimitive* b : {&start, &end}) b->start_joined = b->end_joined = true;
+        StructureMesh const mesh = buildStructureMesh(mapOf({start, a, end}), segments);
+        Vec3<double> const along{-std::sin(a.yaw_rad), std::cos(a.yaw_rad), 0.0};
+        for (std::size_t bowl : {std::size_t{0}, std::size_t{2}}) {
+            StructurePrimitive const& b = bowl == 0 ? start : end;
+            Vec3<double> const origin{b.center_x_mm, b.center_y_mm, 0.0};
+            std::vector<Vec3<double>> const bowl_pts = verticesOnPlane(mesh, bowl, origin, along);
+            std::vector<Vec3<double>> const arc_pts = verticesOnPlane(mesh, 1, origin, along);
+            ASSERT_FALSE(bowl_pts.empty()) << segments << " bowl " << bowl;
+            ASSERT_FALSE(arc_pts.empty()) << segments << " bowl " << bowl;
+            EXPECT_TRUE(everyPointMatched(bowl_pts, arc_pts)) << segments << " bowl " << bowl;
+            EXPECT_TRUE(everyPointMatched(arc_pts, bowl_pts)) << segments << " bowl " << bowl;
+        }
+    }
+}
+
 TEST(PipeMesh, ASlopedArcsVerticesLieOnItsShearedSolid) {
     StructurePrimitive arc = halfPipe(0.0, 0.0, 0.5);
     arc.slope = 1.0 / 3.0;
