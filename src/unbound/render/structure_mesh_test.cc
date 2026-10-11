@@ -867,7 +867,7 @@ TEST(StructureMeshTaperedBoxTest, SixPlanarFacesOnTheSolidSurfaceFacingOutward) 
     s.top_inset_pos_y_mm = 250.0;
     s.yaw_rad = 0.5;
     StructureMesh const mesh = buildStructureMesh(mapWith({s}));
-    EXPECT_EQ(mesh.indices.size(), 36u);  // 6 faces x 2 triangles x 3
+    EXPECT_EQ(mesh.indices.size(), 36u);
     expectConsistentWindingAndUnitNormals(mesh);
 
     std::vector<std::array<float, 3>> normals;

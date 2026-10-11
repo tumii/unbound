@@ -3768,6 +3768,68 @@ TEST(MapCompileTaperedBox, ExportRoundTripsTheInsets) {
     EXPECT_DOUBLE_EQ(b.half_x_mm, a.half_x_mm);
 }
 
+TEST(MapCompileTaperedBox, RejectsANonPositiveHalfWithItsOwnMessage) {
+    for (char const* half : {"[0, 1000, 500]", "[2000, -1, 500]", "[2000, 1000, 0]"}) {
+        expectParseError(manifestWith(std::string(R"json("structures": [ { "kind": "box",
+            "center_mm": [0, 0, 0], "half_mm": )json") +
+                                      half + " } ]"),
+                         "structure.half_mm must be > 0 on a box");
+    }
+}
+
+StructurePrimitive asymmetricTaperedBox(double cx, double cy, double cz) {
+    StructurePrimitive s = makeBox(cx, cy, cz, 0.3);
+    s.top_inset_neg_x_mm = 300.0;
+    s.top_inset_pos_x_mm = -150.0;
+    s.top_inset_neg_y_mm = 50.0;
+    s.top_inset_pos_y_mm = 450.0;
+    return s;
+}
+
+// Whether `copy` contains every sampled point around `original` exactly where `original`
+// contains it after the point is mirrored by (sx, sy).
+bool mirrorsContainment(StructurePrimitive const& original, StructurePrimitive const& copy,
+                        double sx, double sy) {
+    int solid = 0;
+    for (double x = -1300.0; x <= 1300.0; x += 97.3) {
+        for (double y = -1300.0; y <= 1300.0; y += 101.9) {
+            for (double z = -1100.0; z <= 1100.0; z += 113.1) {
+                Vec3<double> const p{original.center_x_mm + x, original.center_y_mm + y,
+                                     original.center_z_mm + z};
+                bool const in = structureContainsPoint(original, p);
+                solid += in ? 1 : 0;
+                if (structureContainsPoint(copy, {sx * p.x, sy * p.y, p.z}) != in) return false;
+            }
+        }
+    }
+    return solid > 0;
+}
+
+TEST(MapCompileTaperedBox, BakeMirrorKeepsAnAsymmetricTaperedBoxsContainment) {
+    ManifestSpec spec = specWithLayers(1000.0, {{0.0, 1.0}});
+    spec.mirror = MirrorMode::k_ne;
+    addStructure(&spec, asymmetricTaperedBox(2500.0, 1800.0, 3000.0), {});
+    GameMap const map = bakeMap(spec, {makeImage(2, 2, {10, 10, 10, 10})});
+    ASSERT_EQ(map.structures.size(), 4u);
+    StructurePrimitive const& original = map.structures[0];
+    for (auto [sx, sy] : {std::pair{-1.0, 1.0}, std::pair{1.0, -1.0}, std::pair{-1.0, -1.0}}) {
+        bool found = false;
+        for (StructurePrimitive const& copy : map.structures) {
+            found = found || mirrorsContainment(original, copy, sx, sy);
+        }
+        EXPECT_TRUE(found) << "no copy mirrors the original by (" << sx << ", " << sy << ")";
+    }
+}
+
+TEST(MapCompileTaperedBox, FlipXKeepsAnAsymmetricTaperedBoxsContainment) {
+    GameMap map = threeByTwoMap();
+    map.structures.push_back(asymmetricTaperedBox(500.0, -300.0, 100.0));
+    StructurePrimitive const original = map.structures[0];
+    GameMap const result = transformMapOrientation(std::move(map), true, 0);
+    ASSERT_EQ(result.structures.size(), 1u);
+    EXPECT_TRUE(mirrorsContainment(original, result.structures[0], -1.0, 1.0));
+}
+
 TEST(MapCompileTaperedBox, ExportOfAPlainBoxOmitsTopInset) {
     ManifestSpec const spec = parseManifest(boxWith(""));
     EXPECT_EQ(serializeManifest(spec).find("top_inset_mm"), std::string::npos);
