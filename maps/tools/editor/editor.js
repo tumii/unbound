@@ -1054,6 +1054,19 @@
           });
         });
       });
+      if (record.kind === "box") {
+        var inset = record.top_inset_mm || [0, 0, 0, 0];
+        ["top inset -x", "top inset +x", "top inset -y", "top inset +y"].forEach(function (label, i) {
+          addNumberField(label, inset[i], function (v) {
+            updateSelectedRecord(function (r) {
+              var t = (r.top_inset_mm || [0, 0, 0, 0]).slice();
+              t[i] = v;
+              r.top_inset_mm = t;
+              return r;
+            });
+          });
+        });
+      }
     } else if (record.kind === "frustum") {
       addNumberField("bottom_radius_mm", record.bottom_radius_mm, function (v) {
         updateSelectedRecord(function (r) { r.bottom_radius_mm = v; return r; });
