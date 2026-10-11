@@ -94,6 +94,8 @@ bool sectionContains(StructurePrimitive const& s, double x, double z, bool start
     return false;
 }
 
+/// \brief Arc containment in its yaw-local frame: within the extrusion and, after the shear is
+///   undone (z - slope * y), inside the cross-section.
 bool arcContains(StructurePrimitive const& s, LocalPoint const& p) {
     if (std::abs(p.y) > s.length_mm * 0.5) return false;
     return sectionContains(s, p.x, p.z - s.slope * p.y, true, true);

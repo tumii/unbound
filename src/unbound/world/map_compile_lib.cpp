@@ -208,7 +208,8 @@ MirrorMode parseMirror(std::string const& text) {
     fail("manifest.mirror: unknown value \"" + text + "\" (expected none|n|e|s|w|ne|nw|se|sw)");
 }
 
-// An arc's "bowl_ends": none|start|end|both, into the placement's two bowl flags.
+/// \brief An arc's "bowl_ends" (none|start|end|both) into the placement's two bowl flags; any
+///   other value fails `structure.bowl_ends: unknown value "<v>" (expected none|start|end|both)`.
 void parseBowlEnds(std::string const& text, StructurePlacement* placement) {
     if (text != "none" && text != "start" && text != "end" && text != "both") {
         fail("structure.bowl_ends: unknown value \"" + text + "\" (expected none|start|end|both)");
@@ -217,7 +218,8 @@ void parseBowlEnds(std::string const& text, StructurePlacement* placement) {
     placement->bowl_end = text == "end" || text == "both";
 }
 
-// The bend validity rules, each failing with the rule it breaks.
+/// \brief Fails with the first bend validity rule `b` breaks (the messages parseManifest
+///   documents); returns normally for a valid bend.
 void validateBend(StructurePrimitive const& b) {
     constexpr double k_angle_tol = 1e-9;
     if (!(b.radius_mm > 0.0)) fail("structure.radius_mm must be > 0");
@@ -940,11 +942,12 @@ std::vector<StructurePrimitive> bowlEndsFor(StructurePrimitive const& arc, bool 
 
 namespace {
 
-// One pipe end the join pass can match: the end cross-section's centre, the direction the pipe
-// leaves through it, the section's local +x and its angle range in that frame, the shape keys
-// that must agree, and the grid bookkeeping (the along-grid value there minus the structure's
-// grid_offset_y_mm, and whether it grows leaving through this end; `grid_continues` false where
-// the grid cannot be carried on).
+/// \brief One pipe end the join pass can match: the end cross-section's centre, the direction the
+/// pipe
+///   leaves through it, the section's local +x and its angle range in that frame, the shape keys
+///   that must agree, and the grid bookkeeping (the along-grid value there minus the structure's
+///   grid_offset_y_mm, and whether it grows leaving through this end; `grid_continues` false where
+///   the grid cannot be carried on).
 struct PipeEnd {
     std::size_t structure = 0;
     bool marks_start = false;
@@ -960,7 +963,8 @@ struct PipeEnd {
     bool grid_grows_outward = false;
 };
 
-// Every end of `structures` the join pass considers, as PipeEnd records.
+/// \brief Every end of `structures` the join pass considers (markJoinedPipeEnds), as PipeEnd
+///   records.
 std::vector<PipeEnd> collectPipeEnds(std::vector<StructurePrimitive> const& structures) {
     constexpr double k_two_pi = 2.0 * std::numbers::pi;
     std::vector<PipeEnd> ends;
@@ -1028,7 +1032,7 @@ std::vector<PipeEnd> collectPipeEnds(std::vector<StructurePrimitive> const& stru
     return ends;
 }
 
-// Whether `a` and `b` meet as one seamless pipe (the join rule of markJoinedPipeEnds).
+/// \brief Whether `a` and `b` meet as one seamless pipe (the join rule of markJoinedPipeEnds).
 bool pipeEndsJoin(PipeEnd const& a, PipeEnd const& b, StructurePrimitive const& sa,
                   StructurePrimitive const& sb) {
     constexpr double k_center_tol_mm = 1.0;

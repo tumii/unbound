@@ -58,8 +58,9 @@ double arcTopZOffset(double sweep_start_rad, double sweep_rad) {
     return top;
 }
 
-// The bounding rectangle, in the bend's yaw frame, of the plan-view sector its tube covers: radii
-// [R - r_out, R + r_out] (a bowl: [0, r_out]) over the revolution range on the section's side.
+/// \brief The bounding rectangle, in the bend's yaw frame, of the plan-view sector its tube
+///   covers: radii [R - r_out, R + r_out] (a bowl: [0, r_out]) over the revolution range on the
+///   section's side.
 BoxSectionMm bendPlanExtent(StructurePrimitive const& s, double r_out) {
     constexpr double k_quarter = 0.5 * std::numbers::pi;
     double const a0 = bendSectionSide(s) > 0.0 ? 0.0 : std::numbers::pi;

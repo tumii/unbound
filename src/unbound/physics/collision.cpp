@@ -699,10 +699,10 @@ bool angleInSweep(double phi, double start, double sweep) {
 
 namespace {
 
-// A pipe's cross-section in its own plane (s along the section's local x, z up, both relative to
-// the pipe axis): the annular sector between r_lo and r_hi over [start, start + sweep], finished
-// with a straight cut or a rounded lip at each sweep end that has a face (`start_face`,
-// `end_face`). A closed ring has no sweep ends.
+/// \brief A pipe's cross-section in its own plane (s along the section's local x, z up, both
+///   relative to the pipe axis): the annular sector between r_lo and r_hi over [start, start +
+///   sweep], finished with a straight cut or a rounded lip at each sweep end that has a face
+///   (`start_face`, `end_face`). A closed ring has no sweep ends.
 struct ArcSection {
     double r_lo = 0.0;
     double r_hi = 0.0;
@@ -714,7 +714,7 @@ struct ArcSection {
     bool end_face = true;
 };
 
-// The cross-section an arc or bend reads from its shared fields, every sweep end faced.
+/// \brief The cross-section an arc or bend reads from its shared fields, every sweep end faced.
 ArcSection arcSectionOf(StructurePrimitive const& s) {
     double const thickness = std::max(0.0, s.thickness_mm);
     ArcSection sec;
@@ -727,10 +727,10 @@ ArcSection arcSectionOf(StructurePrimitive const& s) {
     return sec;
 }
 
-// The nearest pair between a vertical segment (in-plane s, z over [bz, tz], at perpendicular
-// offset w from the section's plane) and the section's boundary: the squared 3D distance, the
-// segment's z at the pair, the boundary point, and whether that segment point lies inside the
-// section (w ignored).
+/// \brief The nearest pair between a vertical segment (in-plane s, z over [bz, tz], at
+///   perpendicular offset w from the section's plane) and the section's boundary: the squared 3D
+///   distance, the segment's z at the pair, the boundary point, and whether that segment point
+///   lies inside the section (w ignored).
 struct ArcSectionNearest {
     double dist2 = 0.0;
     double axis_z = 0.0;
@@ -738,9 +738,13 @@ struct ArcSectionNearest {
     bool inside = false;
 };
 
-// The cross-section's 2D contact: every candidate boundary point (shell feet and arc endpoints,
-// each faced sweep end's straight cut or sampled rounded lip) against the vertical segment, the
-// nearest kept, then the inside test at its segment point.
+/// \brief The cross-section's contact with the vertical segment at in-plane s over [bz, tz] and
+///   perpendicular offset w: the level arc's in-plane solve.
+/// \detail Every candidate boundary point (each shell's radial feet of the segment's ends, its
+///   mid z and its circle crossings, the shell arc endpoints, each faced sweep end's straight cut
+///   or its rounded lip sampled at 9 points) is paired with its nearest segment z; the pair of
+///   least squared distance (w folded in) is kept, then `inside` tests that segment point against
+///   the shell band and sweep or a faced end's lip disc.
 ArcSectionNearest arcSectionNearest(ArcSection const& sec, double s, double bz, double tz,
                                     double w) {
     double const half_t = 0.5 * (sec.r_hi - sec.r_lo);
