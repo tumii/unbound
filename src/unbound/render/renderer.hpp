@@ -113,7 +113,10 @@ void drawPlayBounds2D(SDL_Renderer* renderer, Camera const& camera, GameMap cons
 /// \brief Draws each of `structures`'s intersection with the vertical slice plane as a filled,
 ///   outlined cross-section (2D is a horizontal cut, so this is all it can honestly show of a
 ///   structure), in `fill_color`/`outline_color` at `outline_thickness_px`.
-/// \detail Box cuts are exact rectangles, wedges exact trapezoids; arcs are approximated by their
+/// \detail Plain box cuts are exact rectangles; a tapered box (`boxIsTapered`) draws the exact
+///   convex polygon in which the slice plane cuts its hexahedron (the plane's crossings of the
+///   twelve edges, ordered around their centroid), nothing when fewer than three crossings
+///   exist; wedges are exact trapezoids; arcs are approximated by their
 ///   bounding cross-section. `outline_thickness_px <= 1.0` draws a plain 1px loop; a larger value
 ///   grows the loop outward from its own centroid in ~0.5px steps. Call after drawGround so the
 ///   silhouettes sit over the terrain curtain. `drawDeployableSlices` (below) reuses this for a
