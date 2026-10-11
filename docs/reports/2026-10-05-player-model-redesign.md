@@ -1,6 +1,6 @@
 # Run log 2026-10-05: player-model redesign
 
-Next: D45, O28
+Next: D46, O28
 
 Source: `docs/backlog/remodelling-prompt.md` (five steps). The developer refines each step with the planner, one step at a time, and the planner is reset between steps. The orchestrator holds the big picture, hands each step to the planner, and runs the resulting plans one subagent at a time.
 Steps handed to the planner:
@@ -62,7 +62,8 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
 - D42 (PLAN-high-base-short-arm, coder stop 1): with the search exactly as specified, stage 1 never clears on any suit at any `l` (150-450): the highest admissible root touches the posed helmet when looking up, and 5-20 mm root steps leave the count flat. Two engineering amendments are adopted; neither changes a promise. (A) A root is admissible only while it stays r + 20 clear of the posed helmet and jaw at every pitch of the set. (B) Stage 1 adds 88 hint starts on a 30 deg grid.
 - D43 (same stop): two ready-stage residuals become measured, not asserted, and are filed: the light impaler S / EX S pass through the helmet at -89 while readying (`k_gun_head`, outside the fire band), and the heavy impaler M/L/EX limbs open into the large arm while readying (side -1 `k_arm_gun`, the known issue 26-10-06-05 (c)). The search still takes the shortest `l` at which everything asserted is clean.
 - D44 (same stop): the medium has no solution under the plan's rules. Firing needs `l` 450, and at 450 idle clause (c) (head centre) fails at look 60-65 for every tilt. G1 (root on the yoke) and G3 (shortest `l`) are kept; the medium's idle clause (c) at those pitches is measured instead of asserted. Filed as a Decide issue: the developer picks which rule gives (the idle shape, the clause (c) margin or the root region).
-- O27: ratify or overturn D44 (the medium idle arm near the head at look 60-65).
+- O27 [WITHDRAWN]: D44 was superseded by D45 before landing; nothing to ratify.
+- D45 (same plan, coder stop 1 again): D44 was sized on the first failing look only; the medium idle clause (c) actually fails at looks 10-89 for every tilt. Adopted A': a root is admissible only while it also stays `head_reach + r + 20` from the posed head centre at every look (idle clause (c)'s sphere applied to the root). The medium then has a clean solution at `l` 450 (firing, hang, idle, ready, hand, root all 0 asserted). D44's exemption and its Decide issue are dropped; no promise is relaxed for the medium.
 
 ## Open points (O)
 
