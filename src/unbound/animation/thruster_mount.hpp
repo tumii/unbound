@@ -69,6 +69,7 @@ struct ArmSocket {
 ///   k_socket_radius_extra_mm[k]`, and the axis point `k_socket_depth_share[2] j` below the root
 ///   (`j = socket.joint_radius_mm`): exact signed distance, negative inside. Pure.
 /// \pre `socket.joint_radius_mm > 0`.
+/// \todo ISSUE 26-10-11-03 Arm socket cup outside the pack on the light and medium
 [[nodiscard]] double armSocketOutsideMm(ArmSocket const& socket, double r, double f, double u);
 
 /// \brief The integrated pack of proportions `body`: the pack part (`buildBody(body)`'s

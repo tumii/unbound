@@ -10,3 +10,4 @@ Pre-existing items the art critic saw on the body pictures. Done when each is fi
 - [ ] (d) The pack reads near-black, not the undersuit tone that `thruster_orbs_c_pack.sh` calls correct.
 - [ ] (e) The light's cyan ground splash when thrusting up hides its legs completely at 2 m (`thruster_orbs_b_close.sh`, `light_*_up`, back camera).
 - [ ] (f) The heavy shows a dark ball or notch at waist height on the torso's flank (front camera at 3 m, side profile); identify what it is.
+- [ ] (g) Looking up to +60 at rest, the medium's free left human arm sticks straight forward (`arm_base_a_rest_look.sh`, side camera).

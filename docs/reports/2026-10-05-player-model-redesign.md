@@ -1,6 +1,6 @@
 # Run log 2026-10-05: player-model redesign
 
-Next: D50, O29
+Next: D50, O30
 
 Developer rule (2026-10-11 morning): the short-arm heavy search then running is the last run over ~10 minutes started without the developer's approval. Any longer search or sweep is proposed (what, why, expected duration) and waits.
 Developer rule (same morning): after PLAN-armor-refit the run ends. No small issue fixes; the log is closed and the next work starts as a new run with its own log.
@@ -123,6 +123,7 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
 - O24 [ANSWERED 2026-10-10] (PLAN-thruster-relocation, stop 2, A4): with belt-height mains the unchanged `derivedStowFloor` seats the small stow 6 mm into the medium's `k_main_upper` ball; moving the orb cannot fix it (down breaks D5, up adds stow-field hits). Same cause: `carrier_arm_pose_test` medium carrier 3 enters slot 3's rest box by 6 mm. Developer: both measured on the medium (and ball-vs-stow on the heavy), asserted on the light; the step 5 stow re-lay owns them.
 - O25 [ANSWERED 2026-10-10] (session): unattended mode from here. The orchestrator takes stops on its own (logged as D), continues the queue (body-flow, high-base-short-arm, armor-refit), then other ready plans. Then low-hanging issue fixes, oldest first, that need no plan and no human decision: one subagent at a time, no High pair, preferably sonnet. No debt critic today.
 - **O28** (short-arm): socket burial on light/medium: re-search with burial as a root constraint (long run, needs approval), change the socket geometry (out of the plan's scope), or accept the measured gap.
+- **O29** (short-arm, art critic taste): the high base passes every measured promise, but the pictures show the silhouette the plan called wrong: the medium's arm rises up the helmet's back like a fin, the heavy's twin first segments stand as posts beside the head, the idle arm runs back as a long boom (medium ~0.7 m behind the back; heavy a gallows frame), the drawn arm gun rides above the helmet at level aim (taller outline, nameplate on it), the light's hanging railgun hides the head from behind. PLAYTEST P-ARM-19 asks for the in-game judgement.
 
 ## Plans
 
@@ -332,6 +333,12 @@ Taste for the developer:
 - the abdomen ledge at +89 looks more stepped than on main (filed with the chest armour);
 - the reviewer's wording nit: the `waist_back` comment says "near" where the test proves exact equality.
 Not photographed: the in-game motion (walk, ski) and the first-person view; they are in P-REN-03.
+
+### PLAN-high-base-short-arm
+
+MERGED 0e48db5, 359 tests + smoke, unused deps clean (641), docs refs clean. High pair; one free contract-gap round (header Doxygen + tester breaks, smoke scenario), reviewer_high re-review mergeable; art critic mergeable after the heavy idle-arm margin was measured (elbow ball 3.4 mm under the helmet top). The utility-arm root sits on the yoke behind the neck, the arm is judged on the look-posed body, and the searched shortest arms are light 310, medium 450, heavy 340 mm (D42, D43, D45-D49).
+Update checklist: STATUS touched: utility-arm bullet (45627 bytes, O26). Issues: new 26-10-11-03 (socket burial, D46) and 26-10-11-04 (loose contract tests, D49 + reviewer F1/F2/F4) with code links; 26-10-05-01 (b)(c), 26-10-06-04 (a) updated; 26-10-06-05 rewritten to the D43 exemptions and the clearance promise; 26-10-03-04 (a) nameplate on the raised gun, new (c) drawn gun reads stowed at +30/+60; 26-10-11-01 new (g). PLAYTEST touched: new P-ARM-19, P-ARM-12 roots. KEYS unchanged: no bindings. MAP unchanged: headers only modified. Plan deleted; worktree and branch removed; journals were in the worktree's `.handover/`.
+Taste for the developer: O29; the arm gun never shows in first person; the arm reads as sprouting from the crown seen from the front. Reviewer nits not acted on: 400 mm start depth restated rather than named, smoke test literals and size large, inline comments in tests, plan-criterion labels in test comments.
 
 ## Points of attention (session 2026-10-06)
 

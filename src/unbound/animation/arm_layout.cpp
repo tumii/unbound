@@ -1450,6 +1450,7 @@ std::vector<ArmViolation> idleTiltViolations(ArmLayout const& layout, suit::Suit
 
 bool armReadyViolationAsserted(suit::SuitType suit, ArmViolation const& v) {
     using weapon::WeaponType;
+    // ISSUE 26-10-06-05 Arm firing/ready pose clip violations and clearance promise
     bool const light_head =
         suit == suit::SuitType::k_light && v.side == 1 && v.kind == ArmViolationKind::k_gun_head &&
         (v.weapon == WeaponType::k_impaler_s || v.weapon == WeaponType::k_impaler_ex_s) &&
