@@ -4,8 +4,9 @@
 
 namespace unbound {
 
-/// \brief `s` with its local y axis reversed in place (centre and yaw unchanged): the shape
-///   mirrored across its own local x-z plane.
+/// \brief `s` with its local y axis reversed in place: the shape mirrored across its own local
+///   x-z plane. The centre never moves; yaw_rad is unchanged for every kind but k_bend, whose
+///   revolution range is re-expressed by a yaw turn (see below).
 /// \detail k_box: swaps top_inset_neg_y_mm and top_inset_pos_y_mm. k_arc: negates slope and
 ///   swaps start_joined with end_joined (its ends trade places). k_bend with bend_radius_mm > 0:
 ///   yaw_rad -= bend_rad (the mirrored revolution range [-bend_rad, 0] restarted at its new phi =

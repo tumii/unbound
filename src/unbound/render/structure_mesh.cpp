@@ -98,7 +98,7 @@ StructureVertex makeVertex(Vec3d const& p, Vec3d const& n, Vec3d const& g,
 
 // Yaw-about-+z transform from a primitive's local frame to world millimetres, after the shear z +=
 // slope * y (non-zero only for a sloped arc); `grid_offset` is added to a local point to give its
-// grid-local coordinate (non-zero only for a cut box/wedge).
+// grid-local coordinate (a cut box's or wedge's grid_offset_*, an arc's grid_offset_y_mm alone).
 struct LocalToWorld {
     double cos_yaw = 1.0;
     double sin_yaw = 0.0;
@@ -684,21 +684,26 @@ struct BendProfile {
 /// \brief A bend's frame: world placement of a section point at revolution angle phi, and its
 ///   grid-local coordinate.
 struct BendFrame {
-    StructurePrimitive const* bend = nullptr;
+    StructurePrimitive const& bend;
     double side = 1.0;
 
+    /// \brief The world horizontal unit direction u(phi) = (cos(yaw + phi), sin(yaw + phi), 0).
     Vec3d u(double phi) const {
-        return {std::cos(bend->yaw_rad + phi), std::sin(bend->yaw_rad + phi), 0.0};
+        return {std::cos(bend.yaw_rad + phi), std::sin(bend.yaw_rad + phi), 0.0};
     }
+    /// \brief u(phi) turned +90 degrees about +z: the direction of increasing phi.
     Vec3d tangent(double phi) const {
-        return {-std::sin(bend->yaw_rad + phi), std::cos(bend->yaw_rad + phi), 0.0};
+        return {-std::sin(bend.yaw_rad + phi), std::cos(bend.yaw_rad + phi), 0.0};
     }
+    /// \brief The world position of in-plane section point (x = s, z) at angle phi: centre +
+    ///   (bend_radius_mm + s) * u(phi), height center_z + z.
     Vec3d point(double phi, Vec3d const& section) const {
         Vec3d const dir = u(phi);
-        double const reach = bend->bend_radius_mm + section.x;
-        return {bend->center_x_mm + reach * dir.x, bend->center_y_mm + reach * dir.y,
-                bend->center_z_mm + section.z};
+        double const reach = bend.bend_radius_mm + section.x;
+        return {bend.center_x_mm + reach * dir.x, bend.center_y_mm + reach * dir.y,
+                bend.center_z_mm + section.z};
     }
+    /// \brief In-plane direction `hint` (x along u, z up) as a world vector at angle phi.
     Vec3d liftHint(double phi, Vec3d const& hint) const {
         Vec3d const dir = u(phi);
         return {hint.x * dir.x, hint.x * dir.y, hint.z};
@@ -715,21 +720,20 @@ struct BendFrame {
     ///   continued past that arc's end.
     Vec3d grid(double phi, Vec3d const& section, std::optional<double> lip_ref) const {
         double const radial = std::sqrt(section.x * section.x + section.z * section.z);
-        if (bend->bend_radius_mm > 0.0) {
+        if (bend.bend_radius_mm > 0.0) {
             double const angle = std::atan2(section.x, -section.z);
-            double const ref = lip_ref.value_or(bend->sweep_start_rad);
-            return {radial * (angle - ref), bend->bend_radius_mm * phi + bend->grid_offset_y_mm,
+            double const ref = lip_ref.value_or(bend.sweep_start_rad);
+            return {radial * (angle - ref), bend.bend_radius_mm * phi + bend.grid_offset_y_mm,
                     radial};
         }
-        double const half = 0.5 * bend->bend_rad;
+        double const half = 0.5 * bend.bend_rad;
         double const across = section.x * std::sin(half - phi);
         double const along = section.x * std::cos(phi - half);
         double const angle = std::atan2(across, -section.z);
-        double const ref =
-            lip_ref.has_value()
-                ? *lip_ref * std::sin(half - phi)
-                : std::min(bend->sweep_start_rad, -(bend->sweep_start_rad + bend->sweep_rad));
-        return {radial * (angle - ref), bend->grid_offset_y_mm + along, radial};
+        double const ref = lip_ref.has_value() ? *lip_ref * std::sin(half - phi)
+                                               : std::min(bend.sweep_start_rad,
+                                                          -(bend.sweep_start_rad + bend.sweep_rad));
+        return {radial * (angle - ref), bend.grid_offset_y_mm + along, radial};
     }
 };
 
@@ -741,7 +745,7 @@ struct BendFrame {
 ///   that end is joined; never a revolution or profile seam.
 void revolveBendProfile(StructureMesh& mesh, BendFrame const& f, BendProfile const& profile,
                         int steps) {
-    StructurePrimitive const& b = *f.bend;
+    StructurePrimitive const& b = f.bend;
     std::size_t const last = profile.points.size() - 1;
     for (int j = 0; j < steps; ++j) {
         double const phi0 = b.bend_rad * static_cast<double>(j) / static_cast<double>(steps);
@@ -786,7 +790,7 @@ void revolveBendProfile(StructureMesh& mesh, BendFrame const& f, BendProfile con
 ///   tangent(phi), the r_lo/r_hi arcs and the faced sweep-end radials a crease.
 void addBendEndRing(StructureMesh& mesh, BendFrame const& f, double r_lo, double r_hi, int segs,
                     double phi, double out_sign, bool start_faced, bool end_faced) {
-    StructurePrimitive const& b = *f.bend;
+    StructurePrimitive const& b = f.bend;
     double const da = b.sweep_rad / static_cast<double>(segs);
     Vec3d const t = f.tangent(phi);
     Vec3d const hint = t * (out_sign * f.side);
@@ -863,7 +867,7 @@ void addBend(StructureMesh& mesh, StructurePrimitive const& b, int segments) {
     if (b.sweep_rad <= 0.0 || b.bend_rad <= 0.0) return;
     int const segs = std::max(2, segments);
     int const steps = std::max(2, static_cast<int>(std::ceil(b.bend_rad / k_bend_step_rad)));
-    BendFrame const f{&b, bendSectionSide(b)};
+    BendFrame const f{b, bendSectionSide(b)};
     bool const closed = b.sweep_rad >= 2.0 * std::numbers::pi - 1e-9;
     double const end_angle = b.sweep_start_rad + b.sweep_rad;
     bool const start_faced = !closed && bendSweepEndFaced(b, b.sweep_start_rad);

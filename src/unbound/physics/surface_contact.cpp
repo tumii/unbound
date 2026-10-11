@@ -53,8 +53,6 @@ BoundingSphere boundingSphere(StructurePrimitive const& s) {
             reach = s.radius_mm;
             break;
         case StructureKind::k_bend: {
-            // Every bend point is within the outer shell radius of its centreline, the
-            // centreline within bend_radius_mm of the centre.
             double const r_out = s.radius_mm + std::max(0.0, s.thickness_mm);
             double const r_plan = s.bend_radius_mm + r_out;
             reach = std::sqrt(r_plan * r_plan + r_out * r_out);
