@@ -128,7 +128,9 @@ struct StructurePlanarFace {
 ///   primitive. A box emits its six planar faces (four sides, top, bottom) from the eight corners
 ///   of `boxSectionAt(±half_z)`, so a tapered box's sides lean; every one is a
 ///   StructurePlanarFace, each face normal is that face's outward unit normal, and
-///   `local_position` is the corner's yaw-local (x, y, z). Crease edges (finite `edge_mm`): every
+///   `local_position` is the corner's yaw-local (x, y, z) plus (grid_offset_x_mm, grid_offset_y_mm,
+///   grid_offset_z_mm) -- a box's or wedge's `local_position` includes its `grid_offset_*`, which
+///   no other kind reads. Crease edges (finite `edge_mm`): every
 ///   edge of a box or wedge face; on an arc the
 ///   two rims of each shell, the inner/outer arcs of each end ring, every edge of a straight end
 ///   cap, the rims of a rounded lip and the sweep-end edges of shells/rings/lips; never a
