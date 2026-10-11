@@ -269,4 +269,79 @@ TEST(PipeSkate, ASkiHeldSuitRidesTheChainIntoTheBowlAndBack) {
     }
 }
 
+namespace {
+
+// One level half-pipe A along +y with a bowl at each end, laid out as bowlEndsFor documents: the
+// start bowl on the -u side at y = -L/2, the end bowl on the u side at y = +L/2.
+GameMap bowledPipeMap() {
+    GameMap map = chainMap();
+    StructurePrimitive const a = halfPipe(0.0, 0.0, 0.0);
+    StructurePrimitive start = a;
+    start.kind = StructureKind::k_bend;
+    start.length_mm = 0.0;
+    start.center_y_mm = -k_len / 2.0;
+    start.bend_radius_mm = 0.0;
+    start.bend_rad = k_pi;
+    start.sweep_rad = a.sweep_rad / 2.0;
+    start.sweep_start_rad = -start.sweep_rad;
+    StructurePrimitive end = start;
+    end.center_y_mm = k_len / 2.0;
+    end.sweep_start_rad = 0.0;
+    map.structures = {a, start, end};
+    return map;
+}
+
+}  // namespace
+
+// A ski-held suit rides A into the start bowl and the end bowl, setting off each way: it climbs
+// each bowl and comes back, and every tick finds the pipe, turns its normal under 2 degrees,
+// stays below the rims and is never left 2 mm or more inside a structure.
+TEST(PipeSkate, ASkiHeldSuitRidesIntoBothBowlsEitherWay) {
+    GameMap const map = bowledPipeMap();
+    for (suit::SuitType suit : k_suits) {
+        for (double dir : {-1.0, 1.0}) {
+            std::string const name = std::string(suit::name(suit)) + (dir < 0 ? " -y" : " +y");
+            Capsule const capsule = suitCapsule(suit);
+            double const r = capsule.radius_mm.numerical_value_in(mm);
+            double const layer = Length{k_ski_layer}.numerical_value_in(mm);
+            PlayerState s = skierAt(suit, {0.0, 0.0, layer}, {0.0, dir * 10.0, 0.0});
+            s.body.ski_heading = Vec3<double>{0.0, dir, 0.0};
+            PlayerInputState in;
+            in.controls.ski_held = true;
+            in.controls.view_yaw = dir < 0 ? 49152 : 16384;
+            MovementConstraint const constraint = freeHeading();
+            Vec3<double> prev_normal{0.0, 0.0, 1.0};
+            bool in_start = false;
+            bool in_end = false;
+            bool back_from_first = false;
+            for (int tick = 1; tick <= 900; ++tick) {
+                TickPoint const now =
+                    tickFromNanos(static_cast<std::int64_t>(tick) * k_physics_tick_ns);
+                in.controls.tick = now;
+                s = step(s, in, now, map, constraint, map.structures).state;
+                Vec3<double> const f = feetMm(s);
+                in_start = in_start || f.y < -k_len / 2.0;
+                in_end = in_end || f.y > k_len / 2.0;
+                bool const first = dir < 0 ? in_start : in_end;
+                back_from_first =
+                    back_from_first || (first && std::abs(f.y) < k_len / 2.0 - 2000.0);
+                EXPECT_LT(f.z, k_cz) << name << " tick " << tick;
+                Deepest const d =
+                    deepestContact(map.structures, f + Vec3<double>{0.0, 0.0, r}, capsule);
+                if (d.found) EXPECT_LT(d.contact.penetration, 2.0 * mm) << name << " tick " << tick;
+                SkiSurface const surface =
+                    skiSurface(map, map.structures, Vec3<Length>{f.x * mm, f.y * mm, f.z * mm},
+                               capsule, skiUp(s));
+                ASSERT_TRUE(surface.found) << name << " tick " << tick;
+                EXPECT_LT(angleBetween(surface.normal, prev_normal), 2.0 * k_deg)
+                    << name << " tick " << tick;
+                prev_normal = surface.normal;
+            }
+            EXPECT_TRUE(in_start) << name;
+            EXPECT_TRUE(in_end) << name;
+            EXPECT_TRUE(back_from_first) << name;
+        }
+    }
+}
+
 }  // namespace unbound
