@@ -1126,6 +1126,26 @@ cc_library(
     ],
 )
 
+# Where the mesh-mode armour lies: cast solids and casts, keep-outs, plate thicknesses, the
+# envelope bound. Pure.
+cc_library(
+    name = "armor_fit",
+    srcs = ["armor_fit.cpp"],
+    hdrs = ["armor_fit.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":plate_mesh",
+        "//src/unbound/animation:thruster_mount",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:anatomy",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
 # The thruster mounts as meshes (stalk tubes, arm sockets).
 cc_library(
     name = "mount_mesh",
@@ -1167,6 +1187,7 @@ cc_library(
     hdrs = ["suit_mesh.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":armor_fit",
         ":entity_vertex",
         ":entity_visual_tuning",
         ":loft_mesh",
