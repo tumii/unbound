@@ -69,6 +69,8 @@ struct StructurePlacement {
     std::optional<LayerRgba> grid_color;  // "grid_color"
     std::optional<LayerRgba> outline_color;  // "outline_color"
     std::vector<BoxCut> cuts;                // "cuts": subtracted at bake (expandBoxCuts)
+    bool bowl_start = false;                 // arc "bowl_ends" start|both: bowlEndsFor at bake
+    bool bowl_end = false;                   // arc "bowl_ends" end|both
 };
 
 /// \brief One region record's placement flags, parallel to
@@ -200,7 +202,7 @@ struct LayerImage {
 /// readNumber's message (`structure.<key>: expected a number`, e.g. `structure.bottom_radius_mm:
 /// expected a number`), as does a non-number play-area radius (`manifest.play_bounds.radius_mm:
 /// expected a number`). An unknown kind fails with
-/// `structure.kind: unknown value "<v>" (expected box|wedge|arc|frustum|sphere)`. Sphere and
+/// `structure.kind: unknown value "<v>" (expected box|wedge|arc|frustum|sphere|bend)`. Sphere and
 /// frustum
 /// accept ground_relative, mirror, the three colour keys and yaw_deg (stored, ignored by the
 /// shape) like every kind.
@@ -217,6 +219,27 @@ struct LayerImage {
 /// on any other kind fails `structure.cuts: only a box can be cut`, a non-array fails
 /// `structure.cuts must be an array`, and a cut half extent <= 0 fails `structure.cuts.half_mm
 /// must be > 0`.
+/// An arc may carry `"slope": s` (a number, default 0, into StructurePrimitive::slope) and
+/// `"bowl_ends": "none" | "start" | "end" | "both"` (default none, into
+/// StructurePlacement::bowl_start / bowl_end; any other string fails `structure.bowl_ends:
+/// unknown value "<v>" (expected none|start|end|both)`). Bowl ends other than none need slope ==
+/// 0 (`structure.bowl_ends needs a level pipe`), sweep_start_rad == -sweep_rad / 2 within 1e-9
+/// (`structure.bowl_ends needs a sweep centred below the axis`) and sweep_rad <= pi + 1e-9
+/// (`structure.bowl_ends needs a sweep of at most 180 degrees`), checked in that order. "slope"
+/// on any other kind fails `structure.slope: only an arc can slope` and "bowl_ends"
+/// `structure.bowl_ends: only an arc has bowl ends`. Kind "bend" (StructureKind::k_bend) reads
+/// the arc's cross-section keys -- required "radius_mm" and "sweep_deg", optional
+/// "sweep_start_deg" (0), "concave" (true), "thickness_mm" (300), "edge" (straight) -- plus
+/// required "bend_radius_mm" and "bend_deg" (degrees, into bend_rad), and fails, in this order,
+/// `structure.radius_mm must be > 0`, `structure.thickness_mm must be >= 0 on a bend`,
+/// `structure.sweep_deg must be > 0 on a bend`, `structure.bend_deg must be in (0, 360]`,
+/// `structure.bend_radius_mm must be >= 0`; a corner (bend_radius_mm > 0) with bend_radius_mm <
+/// radius_mm + (concave ? thickness_mm : 0) fails `structure.bend_radius_mm must be >= radius_mm
+/// (+ thickness_mm when concave): the tube may not cross its own axis`; a bowl (bend_radius_mm
+/// 0) whose sweep [sweep_start, sweep_start + sweep] lies neither within [0, 180] nor within
+/// [-180, 0] degrees (1e-9 rad slack) fails `structure: a bowl (bend_radius_mm 0) needs its
+/// cross-section on one side of its axis (sweep_start_deg to sweep_start_deg + sweep_deg within
+/// [0, 180] or [-180, 0])`. A bend accepts the common keys like every kind.
 ManifestSpec parseManifest(std::string const& json_text);
 
 /// \brief Loads a 16-bit grayscale PNG. Rejects 8-bit (or otherwise
@@ -314,7 +337,12 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// the mask. A box whose placement has `cuts` is first replaced by expandBoxCuts(host, cuts,
 /// authored index) -- after its style and ground_relative z (sampled at the host's centre) are
 /// resolved -- and each piece is then emitted followed by its own mirror copies; cuts on a
-/// non-box placement fail `structure.cuts: only a box can be cut`. Each piece's grid_offset_* is
+/// non-box placement fail `structure.cuts: only a box can be cut`. An arc whose placement has
+/// bowl_start / bowl_end is followed, after its own z is resolved, by bowlEndsFor(arc,
+/// bowl_start, bowl_end), each bowl then emitted with its own mirror copies like a cut piece.
+/// After mirror expansion, markJoinedPipeEnds runs over the whole structure list (before
+/// transformMapOrientation, whose reflectStructureX keeps the joined flags and grid offsets
+/// consistent through flipLocalY). Each piece's grid_offset_* is
 /// the host's own grid_offset_* plus the piece's local offset from the host centre; an uncut
 /// structure keeps its grid_offset_* unchanged. The seam warning stays one per
 /// authored structure. Structures are mirrored per the active seams through
@@ -392,6 +420,57 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
                                                             std::vector<BoxCut> const& cuts,
                                                             std::size_t structure_index);
 
+/// \brief The bowl bends `bowl_ends` adds to level arc `arc` (0, 1 or 2, start first).
+/// \detail Each bowl is a copy of `arc` (style, radius, thickness, concave, edge, yaw and centre z
+///   kept) made a k_bend with bend_radius_mm 0, bend_rad = pi, sweep_rad = arc.sweep_rad / 2,
+///   length_mm and slope 0, grid offsets 0 and joined flags false, centred on the arc's axis at
+///   that end (centre + (-sin yaw, cos yaw) * (+-length_mm / 2)). The end bowl (local y =
+///   +length/2) has sweep_start_rad 0: its cross-section lies on the u side, u(0) = the arc's
+///   local +x, and its counter-clockwise half-turn sweeps through the arc's +y beyond the end.
+///   The start bowl (local y = -length/2) has sweep_start_rad = -sweep_rad: its cross-section lies
+///   on the -u side, again with u(0) = the arc's local +x, so its half-turn's material sweeps
+///   through the arc's -y beyond the start. Either way the bowl's phi = 0 and phi = pi
+///   half-planes together carry exactly the arc's end cross-section, its two halves
+///   (markJoinedPipeEnds then joins them). Pure.
+/// \pre `arc.kind == StructureKind::k_arc`, `arc.slope == 0`, `arc.sweep_start_rad ==
+///   -arc.sweep_rad / 2`, `arc.sweep_rad <= pi` (the bake checks them at parse).
+[[nodiscard]] std::vector<StructurePrimitive> bowlEndsFor(StructurePrimitive const& arc,
+                                                          bool at_start, bool at_end);
+
+/// \brief Marks joined ends in `structures` (arcs and bends) in place, and carries the
+///   along-grid across joins. Pure apart from the in-place write.
+/// \detail Ends considered: each level arc's two ends (local y = -/+length_mm / 2; a sloped arc
+///   never joins), each bend's two ends (phi = 0 and bend_rad), and for a bowl (bend_radius_mm 0)
+///   with |bend_rad - pi| <= 1e-6 whose cross-section reaches its axis (sweep_start_rad 0 on the
+///   u side, sweep_start_rad + sweep_rad 0 on the -u side, within 1e-6) also both its ends
+///   together as one. Each end has a centre (arc: its axis point there; bend: centre +
+///   bend_radius_mm * u(phi), at center_z), an outward direction (arc: -/+ local y; bend: -side *
+///   tangent(0) at its start and +side * tangent(bend_rad) at its end, tangent(phi) = u(phi)
+///   turned +90 degrees, side = bendSectionSide), a local +x (arc: its local x; bend: u(phi); the
+///   combined bowl end: u(0)) and its section's angle range in that frame ([sweep_start,
+///   sweep_start + sweep]; the combined bowl end: [-reach, reach], reach the bowl's sweep_rad).
+///   Two ends join when their centres lie within 1 mm, their outward directions sum to a vector
+///   of length <= 1e-6 (opposite), radius_mm and thickness_mm agree within 1e-6 and arc_concave
+///   is equal, and the one's angle range mapped onto the other's local x (unchanged when the
+///   two local x agree, [-hi, -lo] when they are opposite) matches it within 1e-6 rad (start
+///   modulo 2*pi, and width; two closed rings, sweep_rad >= 2*pi, always match, a closed and an
+///   open one never). Both ends then get their joined flag(s) set (start_joined / end_joined; the
+///   combined bowl end sets both); flags are only ever set, never cleared.
+///   Along-grid: an end's grid value is the structure's along coordinate there -- arc: -/+
+///   length_mm / 2 + grid_offset_y_mm, growing out of its +y end; corner: grid_offset_y_mm at
+///   phi = 0 and bend_radius_mm * bend_rad + grid_offset_y_mm at bend_rad, growing out of its
+///   end; half-turn bowl: grid_offset_y_mm at both, growing out of it when its section is on the
+///   -u side, into it on the u side (other bowls carry no grid). Structures are visited arcs
+///   first, then corners, then bowls, each in list order; an unvisited one keeps its own
+///   grid_offset_y_mm and its joins are followed outward: across a join where one end's grid
+///   grows outward and the other's inward, the not yet visited partner's grid_offset_y_mm is set
+///   so that its grid value at that end equals the visited one's, and it is visited in turn. So a
+///   bend joined at its start to an arc's end gets grid_offset_y_mm = that arc's length_mm / 2 +
+///   grid_offset_y_mm, an arc joined at its start to a corner's end continues the corner's
+///   grid, and a bowl from bowlEndsFor continues its arc's; joins of two ends whose grids grow
+///   the same way carry no grid.
+void markJoinedPipeEnds(std::vector<StructurePrimitive>* structures);
+
 /// \brief Full pipeline: read the manifest file, parse it, load each
 /// layer's PNG (resolved relative to the manifest's directory), load the
 /// skybox's equirect image when the manifest names one, and bake.
@@ -428,6 +507,11 @@ QuantizedLayer quantizeLayer(MapLayer const& layer);
 ///   tapered box (boxIsTapered) also writes "top_inset_mm" as [neg_x, pos_x, neg_y, pos_y] (never
 ///   "top_scale"); a plain box omits it; both re-parse to equal fields. A structure whose
 ///   placement has `cuts` writes them as "cuts" (omitted when empty) and re-parses to equal cuts.
+///   An arc writes "slope" when non-zero and "bowl_ends" ("start", "end" or "both") when its
+///   placement asks for bowls; a bend writes "kind": "bend", "center_mm", "radius_mm",
+///   "sweep_deg", "bend_radius_mm" and "bend_deg" always and "sweep_start_deg", "concave",
+///   "thickness_mm", "edge" when not the default (as an arc); all re-parse to equal fields (angles
+///   up to the degree round trip).
 ///   The
 ///   top-level `structure_fill_color`/
 ///   `structure_grid_color`/`structure_outline_color` keys are emitted only for the components of
@@ -451,7 +535,9 @@ void writeHeightmapPng(std::string const& path, LayerImage const& image);
 /// "<name>_layerN_kind.png" mask -- heights are total, so the mask is the
 /// only carrier).
 /// \detail The structure and region lists export 1:1 (absolute z/mm,
-/// mirror none): a cut host exports as its baked pieces, with no "cuts" key. grid_offset_* is not
+/// mirror none): a cut host exports as its baked pieces, with no "cuts" key; an arc's bowls export
+/// as the bends they baked to, never as "bowl_ends", and a sloped arc writes its "slope". Joined
+/// flags are not exported (the bake recomputes them). grid_offset_* is not
 /// exported (the manifest has no key for it), so re-baking an exported cut map loses the grid
 /// phase at the seams between pieces.
 /// `map.play_bounds`/`map.bounds_style` round-trip through the manifest's "play_bounds" (see

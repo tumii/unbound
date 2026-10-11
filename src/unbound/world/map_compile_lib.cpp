@@ -8,15 +8,18 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <numbers>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "json.hpp"
 #include "src/unbound/world/box_section.hpp"
 #include "src/unbound/world/game_mode.hpp"
+#include "src/unbound/world/pipe_bend.hpp"
 #include "src/unbound/world/structure_reflect.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "stb_image.h"
@@ -203,6 +206,44 @@ MirrorMode parseMirror(std::string const& text) {
     if (text == "se") return MirrorMode::k_se;
     if (text == "sw") return MirrorMode::k_sw;
     fail("manifest.mirror: unknown value \"" + text + "\" (expected none|n|e|s|w|ne|nw|se|sw)");
+}
+
+// An arc's "bowl_ends": none|start|end|both, into the placement's two bowl flags.
+void parseBowlEnds(std::string const& text, StructurePlacement* placement) {
+    if (text != "none" && text != "start" && text != "end" && text != "both") {
+        fail("structure.bowl_ends: unknown value \"" + text + "\" (expected none|start|end|both)");
+    }
+    placement->bowl_start = text == "start" || text == "both";
+    placement->bowl_end = text == "end" || text == "both";
+}
+
+// The bend validity rules, each failing with the rule it breaks.
+void validateBend(StructurePrimitive const& b) {
+    constexpr double k_angle_tol = 1e-9;
+    if (!(b.radius_mm > 0.0)) fail("structure.radius_mm must be > 0");
+    if (!(b.thickness_mm >= 0.0)) fail("structure.thickness_mm must be >= 0 on a bend");
+    if (!(b.sweep_rad > 0.0)) fail("structure.sweep_deg must be > 0 on a bend");
+    if (!(b.bend_rad > 0.0 && b.bend_rad <= 2.0 * k_pi + k_angle_tol)) {
+        fail("structure.bend_deg must be in (0, 360]");
+    }
+    if (!(b.bend_radius_mm >= 0.0)) fail("structure.bend_radius_mm must be >= 0");
+    if (b.bend_radius_mm > 0.0) {
+        double const reach = b.radius_mm + (b.arc_concave ? b.thickness_mm : 0.0);
+        if (b.bend_radius_mm < reach) {
+            fail(
+                "structure.bend_radius_mm must be >= radius_mm (+ thickness_mm when concave): "
+                "the tube may not cross its own axis");
+        }
+        return;
+    }
+    double const end = b.sweep_start_rad + b.sweep_rad;
+    bool const u_side = b.sweep_start_rad >= -k_angle_tol && end <= k_pi + k_angle_tol;
+    bool const minus_u_side = b.sweep_start_rad >= -k_pi - k_angle_tol && end <= k_angle_tol;
+    if (!u_side && !minus_u_side) {
+        fail(
+            "structure: a bowl (bend_radius_mm 0) needs its cross-section on one side of its "
+            "axis (sweep_start_deg to sweep_start_deg + sweep_deg within [0, 180] or [-180, 0])");
+    }
 }
 
 ArcEdge parseEdge(std::string const& text) {
@@ -514,6 +555,10 @@ StructurePrimitive parseStructure(json const& s, StructurePlacement* placement) 
         if (kind != "box") fail("structure.cuts: only a box can be cut");
         placement->cuts = parseBoxCuts(s.at("cuts"));
     }
+    if (s.contains("slope") && kind != "arc") fail("structure.slope: only an arc can slope");
+    if (s.contains("bowl_ends") && kind != "arc") {
+        fail("structure.bowl_ends: only an arc has bowl ends");
+    }
 
     if (kind == "box" || kind == "wedge") {
         out.kind = kind == "box" ? StructureKind::k_box : StructureKind::k_wedge;
@@ -543,6 +588,34 @@ StructurePrimitive parseStructure(json const& s, StructurePlacement* placement) 
         out.arc_concave = optBool(s, "concave", true, "structure.concave");
         out.thickness_mm = optNumber(s, "thickness_mm", 300.0, "structure.thickness_mm");
         out.arc_edge = parseEdge(optString(s, "edge", "straight", "structure.edge"));
+        out.slope = optNumber(s, "slope", 0.0, "structure.slope");
+        parseBowlEnds(optString(s, "bowl_ends", "none", "structure.bowl_ends"), placement);
+        if (placement->bowl_start || placement->bowl_end) {
+            if (out.slope != 0.0) fail("structure.bowl_ends needs a level pipe");
+            if (std::abs(out.sweep_start_rad + 0.5 * out.sweep_rad) > 1e-9) {
+                fail("structure.bowl_ends needs a sweep centred below the axis");
+            }
+            if (out.sweep_rad > k_pi + 1e-9) {
+                fail("structure.bowl_ends needs a sweep of at most 180 degrees");
+            }
+        }
+    } else if (kind == "bend") {
+        out.kind = StructureKind::k_bend;
+        out.radius_mm =
+            readNumber(requireMember(s, "radius_mm", "structure"), "structure.radius_mm");
+        out.sweep_rad =
+            readNumber(requireMember(s, "sweep_deg", "structure"), "structure.sweep_deg") *
+            k_deg_to_rad;
+        out.sweep_start_rad =
+            optNumber(s, "sweep_start_deg", 0.0, "structure.sweep_start_deg") * k_deg_to_rad;
+        out.arc_concave = optBool(s, "concave", true, "structure.concave");
+        out.thickness_mm = optNumber(s, "thickness_mm", 300.0, "structure.thickness_mm");
+        out.arc_edge = parseEdge(optString(s, "edge", "straight", "structure.edge"));
+        out.bend_radius_mm =
+            readNumber(requireMember(s, "bend_radius_mm", "structure"), "structure.bend_radius_mm");
+        out.bend_rad = readNumber(requireMember(s, "bend_deg", "structure"), "structure.bend_deg") *
+                       k_deg_to_rad;
+        validateBend(out);
     } else if (kind == "frustum") {
         out.kind = StructureKind::k_frustum;
         out.radius_mm = readNumber(requireMember(s, "bottom_radius_mm", "structure"),
@@ -561,7 +634,7 @@ StructurePrimitive parseStructure(json const& s, StructurePlacement* placement) 
         if (!(out.radius_mm > 0.0)) fail("structure.radius_mm must be > 0");
     } else {
         fail("structure.kind: unknown value \"" + kind +
-             "\" (expected box|wedge|arc|frustum|sphere)");
+             "\" (expected box|wedge|arc|frustum|sphere|bend)");
     }
     return out;
 }
@@ -836,6 +909,204 @@ std::vector<StructurePrimitive> expandBoxCuts(StructurePrimitive const& host,
     return out;
 }
 
+std::vector<StructurePrimitive> bowlEndsFor(StructurePrimitive const& arc, bool at_start,
+                                            bool at_end) {
+    double const half_len = 0.5 * arc.length_mm;
+    double const axis_x = -std::sin(arc.yaw_rad);
+    double const axis_y = std::cos(arc.yaw_rad);
+    auto const bowl_at = [&](double along_mm, bool minus_side) {
+        StructurePrimitive b = arc;
+        b.kind = StructureKind::k_bend;
+        b.center_x_mm = arc.center_x_mm + axis_x * along_mm;
+        b.center_y_mm = arc.center_y_mm + axis_y * along_mm;
+        b.length_mm = 0.0;
+        b.slope = 0.0;
+        b.bend_radius_mm = 0.0;
+        b.bend_rad = std::numbers::pi;
+        b.sweep_rad = 0.5 * arc.sweep_rad;
+        b.sweep_start_rad = minus_side ? -b.sweep_rad : 0.0;
+        b.grid_offset_x_mm = 0.0;
+        b.grid_offset_y_mm = 0.0;
+        b.grid_offset_z_mm = 0.0;
+        b.start_joined = false;
+        b.end_joined = false;
+        return b;
+    };
+    std::vector<StructurePrimitive> out;
+    if (at_start) out.push_back(bowl_at(-half_len, true));
+    if (at_end) out.push_back(bowl_at(half_len, false));
+    return out;
+}
+
+namespace {
+
+// One pipe end the join pass can match: the end cross-section's centre, the direction the pipe
+// leaves through it, the section's local +x and its angle range in that frame, the shape keys
+// that must agree, and the grid bookkeeping (the along-grid value there minus the structure's
+// grid_offset_y_mm, and whether it grows leaving through this end; `grid_continues` false where
+// the grid cannot be carried on).
+struct PipeEnd {
+    std::size_t structure = 0;
+    bool marks_start = false;
+    bool marks_end = false;
+    std::array<double, 3> center{};
+    std::array<double, 2> outward{};
+    std::array<double, 2> local_x{};
+    double angle_lo = 0.0;
+    double angle_hi = 0.0;
+    bool closed = false;
+    bool grid_continues = false;
+    double grid_own = 0.0;
+    bool grid_grows_outward = false;
+};
+
+// Every end of `structures` the join pass considers, as PipeEnd records.
+std::vector<PipeEnd> collectPipeEnds(std::vector<StructurePrimitive> const& structures) {
+    constexpr double k_two_pi = 2.0 * std::numbers::pi;
+    std::vector<PipeEnd> ends;
+    for (std::size_t i = 0; i < structures.size(); ++i) {
+        StructurePrimitive const& s = structures[i];
+        if (s.kind != StructureKind::k_arc && s.kind != StructureKind::k_bend) continue;
+        if (s.kind == StructureKind::k_arc && s.slope != 0.0) continue;
+        PipeEnd base;
+        base.structure = i;
+        base.angle_lo = s.sweep_start_rad;
+        base.angle_hi = s.sweep_start_rad + s.sweep_rad;
+        base.closed = s.sweep_rad >= k_two_pi - 1e-9;
+        if (s.kind == StructureKind::k_arc) {
+            double const half_len = 0.5 * s.length_mm;
+            std::array<double, 2> const x_dir{std::cos(s.yaw_rad), std::sin(s.yaw_rad)};
+            std::array<double, 2> const y_dir{-std::sin(s.yaw_rad), std::cos(s.yaw_rad)};
+            for (double const sign : {-1.0, 1.0}) {
+                PipeEnd e = base;
+                e.marks_start = sign < 0.0;
+                e.marks_end = sign > 0.0;
+                e.center = {s.center_x_mm + y_dir[0] * sign * half_len,
+                            s.center_y_mm + y_dir[1] * sign * half_len, s.center_z_mm};
+                e.outward = {y_dir[0] * sign, y_dir[1] * sign};
+                e.local_x = x_dir;
+                e.grid_continues = true;
+                e.grid_own = sign * half_len;
+                e.grid_grows_outward = sign > 0.0;
+                ends.push_back(e);
+            }
+            continue;
+        }
+        double const side = bendSectionSide(s);
+        bool const bowl = s.bend_radius_mm == 0.0;
+        bool const half_turn_bowl = bowl && std::abs(s.bend_rad - std::numbers::pi) <= 1e-6;
+        for (bool const at_start : {true, false}) {
+            double const phi = at_start ? 0.0 : s.bend_rad;
+            std::array<double, 2> const u{std::cos(s.yaw_rad + phi), std::sin(s.yaw_rad + phi)};
+            std::array<double, 2> const t{-u[1], u[0]};
+            double const out_sign = at_start ? -side : side;
+            PipeEnd e = base;
+            e.marks_start = at_start;
+            e.marks_end = !at_start;
+            e.center = {s.center_x_mm + u[0] * s.bend_radius_mm,
+                        s.center_y_mm + u[1] * s.bend_radius_mm, s.center_z_mm};
+            e.outward = {t[0] * out_sign, t[1] * out_sign};
+            e.local_x = u;
+            e.grid_continues = !bowl || half_turn_bowl;
+            e.grid_own = bowl || at_start ? 0.0 : s.bend_radius_mm * s.bend_rad;
+            e.grid_grows_outward = bowl ? side < 0.0 : !at_start;
+            ends.push_back(e);
+        }
+        bool const touches_axis =
+            side > 0.0 ? std::abs(base.angle_lo) <= 1e-6 : std::abs(base.angle_hi) <= 1e-6;
+        if (half_turn_bowl && touches_axis) {
+            PipeEnd e = ends.back();
+            e.marks_start = true;
+            e.marks_end = true;
+            e.local_x = {std::cos(s.yaw_rad), std::sin(s.yaw_rad)};
+            double const reach = side > 0.0 ? base.angle_hi : -base.angle_lo;
+            e.angle_lo = -reach;
+            e.angle_hi = reach;
+            ends.push_back(e);
+        }
+    }
+    return ends;
+}
+
+// Whether `a` and `b` meet as one seamless pipe (the join rule of markJoinedPipeEnds).
+bool pipeEndsJoin(PipeEnd const& a, PipeEnd const& b, StructurePrimitive const& sa,
+                  StructurePrimitive const& sb) {
+    constexpr double k_center_tol_mm = 1.0;
+    constexpr double k_tol = 1e-6;
+    constexpr double k_two_pi = 2.0 * std::numbers::pi;
+    double const dx = a.center[0] - b.center[0];
+    double const dy = a.center[1] - b.center[1];
+    double const dz = a.center[2] - b.center[2];
+    if (std::sqrt(dx * dx + dy * dy + dz * dz) > k_center_tol_mm) return false;
+    if (std::hypot(a.outward[0] + b.outward[0], a.outward[1] + b.outward[1]) > k_tol) {
+        return false;
+    }
+    if (std::abs(sa.radius_mm - sb.radius_mm) > k_tol) return false;
+    if (std::abs(sa.thickness_mm - sb.thickness_mm) > k_tol) return false;
+    if (sa.arc_concave != sb.arc_concave) return false;
+    if (a.closed || b.closed) return a.closed && b.closed;
+    bool const same_x = a.local_x[0] * b.local_x[0] + a.local_x[1] * b.local_x[1] > 0.0;
+    double const b_lo = same_x ? b.angle_lo : -b.angle_hi;
+    double const b_hi = same_x ? b.angle_hi : -b.angle_lo;
+    if (std::abs((a.angle_hi - a.angle_lo) - (b_hi - b_lo)) > k_tol) return false;
+    return std::abs(std::remainder(a.angle_lo - b_lo, k_two_pi)) <= k_tol;
+}
+
+}  // namespace
+
+void markJoinedPipeEnds(std::vector<StructurePrimitive>* structures) {
+    std::vector<PipeEnd> const ends = collectPipeEnds(*structures);
+    std::vector<std::pair<std::size_t, std::size_t>> joins;
+    for (std::size_t i = 0; i < ends.size(); ++i) {
+        for (std::size_t j = i + 1; j < ends.size(); ++j) {
+            if (!pipeEndsJoin(ends[i], ends[j], (*structures)[ends[i].structure],
+                              (*structures)[ends[j].structure])) {
+                continue;
+            }
+            joins.emplace_back(i, j);
+            for (PipeEnd const* e : {&ends[i], &ends[j]}) {
+                StructurePrimitive& s = (*structures)[e->structure];
+                if (e->marks_start) s.start_joined = true;
+                if (e->marks_end) s.end_joined = true;
+            }
+        }
+    }
+
+    auto const rank = [&](std::size_t index) {
+        StructurePrimitive const& s = (*structures)[index];
+        if (s.kind == StructureKind::k_arc) return 0;
+        return s.bend_radius_mm > 0.0 ? 1 : 2;
+    };
+    std::vector<std::size_t> order;
+    for (std::size_t i = 0; i < structures->size(); ++i) order.push_back(i);
+    std::ranges::stable_sort(order, {}, rank);
+
+    std::vector<bool> fixed(structures->size(), false);
+    for (std::size_t const anchor : order) {
+        if (fixed[anchor]) continue;
+        fixed[anchor] = true;
+        std::vector<std::size_t> queue{anchor};
+        while (!queue.empty()) {
+            std::size_t const current = queue.back();
+            queue.pop_back();
+            for (auto const& [i, j] : joins) {
+                for (auto const& [from, to] : {std::pair{i, j}, std::pair{j, i}}) {
+                    PipeEnd const& known = ends[from];
+                    PipeEnd const& next = ends[to];
+                    if (known.structure != current || fixed[next.structure]) continue;
+                    if (!known.grid_continues || !next.grid_continues) continue;
+                    if (known.grid_grows_outward == next.grid_grows_outward) continue;
+                    double const target =
+                        known.grid_own + (*structures)[known.structure].grid_offset_y_mm;
+                    (*structures)[next.structure].grid_offset_y_mm = target - next.grid_own;
+                    fixed[next.structure] = true;
+                    queue.push_back(next.structure);
+                }
+            }
+        }
+    }
+}
+
 namespace {
 
 // Resolve ground_relative z against the (already mirror-expanded) terrain at the host's centre,
@@ -860,9 +1131,14 @@ std::vector<StructurePrimitive> placeStructures(GameMap const& map, ManifestSpec
         if (s.kind != StructureKind::k_box && !placement.cuts.empty()) {
             fail("structure.cuts: only a box can be cut");
         }
-        std::vector<StructurePrimitive> const pieces = s.kind == StructureKind::k_box
-                                                           ? expandBoxCuts(s, placement.cuts, i)
-                                                           : std::vector<StructurePrimitive>{s};
+        std::vector<StructurePrimitive> pieces = s.kind == StructureKind::k_box
+                                                     ? expandBoxCuts(s, placement.cuts, i)
+                                                     : std::vector<StructurePrimitive>{s};
+        if (s.kind == StructureKind::k_arc && (placement.bowl_start || placement.bowl_end)) {
+            std::vector<StructurePrimitive> const bowls =
+                bowlEndsFor(s, placement.bowl_start, placement.bowl_end);
+            pieces.insert(pieces.end(), bowls.begin(), bowls.end());
+        }
         if (!placement.mirror) {
             out.insert(out.end(), pieces.begin(), pieces.end());
             continue;
@@ -1436,6 +1712,12 @@ json structureToJson(StructurePrimitive const& s, StructurePlacement const& plac
             if (!s.arc_concave) j["concave"] = false;
             if (s.thickness_mm != 300.0) j["thickness_mm"] = s.thickness_mm;
             if (s.arc_edge != ArcEdge::k_straight) j["edge"] = "rounded";
+            if (s.slope != 0.0) j["slope"] = s.slope;
+            if (placement.bowl_start || placement.bowl_end) {
+                j["bowl_ends"] = placement.bowl_start && placement.bowl_end ? "both"
+                                 : placement.bowl_start                     ? "start"
+                                                                            : "end";
+            }
             break;
         case StructureKind::k_frustum:
             j["kind"] = "frustum";
@@ -1448,6 +1730,15 @@ json structureToJson(StructurePrimitive const& s, StructurePlacement const& plac
             j["radius_mm"] = s.radius_mm;
             break;
         case StructureKind::k_bend:
+            j["kind"] = "bend";
+            j["radius_mm"] = s.radius_mm;
+            j["sweep_deg"] = s.sweep_rad / k_deg_to_rad;
+            if (s.sweep_start_rad != 0.0) j["sweep_start_deg"] = s.sweep_start_rad / k_deg_to_rad;
+            if (!s.arc_concave) j["concave"] = false;
+            if (s.thickness_mm != 300.0) j["thickness_mm"] = s.thickness_mm;
+            if (s.arc_edge != ArcEdge::k_straight) j["edge"] = "rounded";
+            j["bend_radius_mm"] = s.bend_radius_mm;
+            j["bend_deg"] = s.bend_rad / k_deg_to_rad;
             break;
     }
     if (placement.ground_relative) j["ground_relative"] = true;
@@ -2258,6 +2549,7 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
 
     validateLayerOrder(map);
     map.structures = placeStructures(map, spec, axes);
+    markJoinedPipeEnds(&map.structures);
 
     map.region_points = spec.region_points;
     map.regions = placeRegions(spec, axes, &map.region_points);
