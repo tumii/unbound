@@ -1,6 +1,6 @@
 # PLAN-armor-refit: gapless scale mail on the muscled undersuit, one delicate frontal chevron stack from the neck to the crotch, every plate draped inside the armour envelope
 
-Status: ready (re-planned 2026-10-06 against segments 1-4 and PLAN-body-flow; developer approved 2026-10-06)
+Status: blocked (stop condition 2 at step 3: A2 mail coverage and the mail layer bound fail with every knob at its limit; steps 1-3 are green on branch `worktree-agent-aeab05e7ceb777380`, worktree `.claude/worktrees/agent-aeab05e7ceb777380`, journal in its `.handover/`; needs the planner and the developer on the mail design)
 High pair: yes (the scale-mail generator is rewritten from loft rings to ray casts onto the anatomy surface, with a coverage proof; every plate becomes a draped piece under a hard envelope; mail must avoid the compact-pods mounts and the short-arm socket)
 Backlog source: docs/backlog/remodelling-prompt.md, "Step 4: Revisit the high model", item 4b (the medium "alpha" and "beta" parts; plan 4 of 4 of step 4). It replaces the version approved on 2026-10-05 (`git show 2595a93:docs/plans/PLAN-armor-refit.md`), which predates the re-plan order of 2026-10-06 (run log `docs/reports/2026-10-05-player-model-redesign.md` D28).
 Concept sources:
