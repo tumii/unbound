@@ -100,3 +100,4 @@
 //src/unbound/animation:hand_pose_test -> //src/unbound/physics:sim  # link: stepWorld and the other kernel functions its :types headers declare are defined in :sim
 //src/unbound/animation:gripper_pose_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld at src/unbound/animation/gripper_pose_test.cc (GripperSmokeTest)
 //src/unbound/physics:midair_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; resolveProjectileCollisions and stepWorld in the test
+//src/unbound/animation:arm_base_smoke_test -> //src/unbound/physics:sim  # link: stepWorld is defined in :sim, which also re-exports :types; stepWorld in the smoke test

@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # The settled arm-gun firing poses across the pitch range, mid detail (--suit-model body), 1280x720:
 # every suit draws the arm-slot railgun (switch to slot 5 at 0), looks to pitch <p> at 600 and is
-# shot at 1400, for <p> in -89, -45, 0, 45, 89, from the side and the front; the heavy also draws
+# shot at 1400, for <p> in -89, -60, -30, 0, 30, 60, 89, from the side and the front; the heavy also draws
 # the mortar on its left twin arm (slot 4).
 # Loadouts as arm_layout_a_hang.sh. Output: <out>/<suit>_slot<n>/pitch<p>/<camera>/.
-# Correct: the arm holds the gun's rail at every pitch; at straight down the arm reaches around
-# the head and the gun points down in front; nothing passes through the body or the head; the
-# elbow never flips between pitches.
+# Correct: from -60 to +60 the arm holds the gun's rail and nothing passes through the head, body,
+# pack, orbs or stows, and the elbow never flips between pitches; at -89 and +89 contact with the
+# yoke, neck or chest and a short slip of the claws are accepted, but no gun or arm segment enters
+# the helmet.
 # Wrong: claws off the rail, the gun through the chest or helmet, an elbow jump.
 # Not judged here: the motion while drawing.
 # Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
@@ -29,7 +30,7 @@ for suit in light medium heavy; do
     slots="5"
     if [ "$suit" = heavy ]; then slots="5 4"; fi
     for slot in $slots; do
-        for pitch in -89 -45 0 45 89; do
+        for pitch in -89 -60 -30 0 30 60 89; do
             for camera in side front; do
                 "$V" --out "$out/${suit}_slot$slot/pitch$pitch/$camera" --suit "$suit" \
                     --suit-model body --arm-item weapon --weapons "$(loadout "$suit")" \

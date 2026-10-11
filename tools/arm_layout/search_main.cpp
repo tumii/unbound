@@ -1,3 +1,4 @@
+#include <charconv>
 #include <cstddef>
 #include <cstdio>
 #include <optional>
@@ -26,9 +27,9 @@ long long degOf(DegreeI32 v) { return v.numerical_value_in(deg); }
 /// \brief Prints the usage line and returns the error exit code.
 int usage() {
     std::fprintf(stderr,
-                 "usage: search --suit light|medium|heavy [--ready] [--verbose]\n"
-                 "Prints the searched arm fields and firing offsets of the row as C++ to paste;\n"
-                 "with --ready the searched ready via (.arm_ready) instead.\n");
+                 "usage: search --suit light|medium|heavy [--l <mm>] [--verbose]\n"
+                 "Prints the searched arm fields and firing offsets of the row as C++ to paste\n"
+                 "(the shortest arm that passes; with --l the stages at that segment length).\n");
     return 2;
 }
 
@@ -65,15 +66,35 @@ char const* kindName(ArmViolationKind kind) {
             return "k_uneven";
         case ArmViolationKind::k_long:
             return "k_long";
+        case ArmViolationKind::k_gun_head:
+            return "k_gun_head";
+        case ArmViolationKind::k_arm_head:
+            return "k_arm_head";
+        case ArmViolationKind::k_view:
+            return "k_view";
+        case ArmViolationKind::k_silhouette:
+            return "k_silhouette";
+        case ArmViolationKind::k_root:
+            return "k_root";
     }
     return "?";
 }
 
-/// \brief Prints `violations` as `side weapon pitch kind obstacle`, one per line.
-void printViolations(std::vector<ArmViolation> const& violations) {
+/// \brief How `printViolations` marks an entry asserted: whole, by the fire band or by the ready
+///   exemptions.
+enum class Rule : unsigned char { k_whole, k_band, k_ready };
+
+/// \brief Prints `violations` of the predicate `what` of suit `type` as `what side weapon pitch
+///   kind obstacle asserted|measured`, one per line, the mark by `rule`.
+void printViolations(suit::SuitType type, char const* what,
+                     std::vector<ArmViolation> const& violations, Rule rule) {
     for (ArmViolation const& v : violations) {
-        std::printf("%d %s %d %s %zu\n", v.side, std::string(weapon::name(v.weapon)).c_str(),
-                    v.pitch_deg, kindName(v.kind), v.obstacle);
+        bool const asserted = rule == Rule::k_whole  ? true
+                              : rule == Rule::k_band ? armViolationAsserted(v)
+                                                     : armReadyViolationAsserted(type, v);
+        std::printf("%s %d %s %d %s %zu %s\n", what, v.side,
+                    std::string(weapon::name(v.weapon)).c_str(), v.pitch_deg, kindName(v.kind),
+                    v.obstacle, asserted ? "asserted" : "measured");
     }
 }
 
@@ -84,49 +105,95 @@ void printOffset(FrameOffsetMm o) {
         mmOf(o.right), mmOf(o.forward), mmOf(o.up));
 }
 
-/// \brief Prints one ready via component triple.
+/// \brief Prints one via component triple.
 void printTriple(char const* name, FrameOffsetMm o, char const* tail) {
     std::printf("%s{.right = %lld * mm, .forward = %lld * mm, .up = %lld * mm}%s\n", name,
                 mmOf(o.right), mmOf(o.forward), mmOf(o.up), tail);
 }
 
-/// \brief The `--ready` stage: prints `.arm_ready = {...}` to paste, the count and the score, and
-///   with `verbose` every remaining violation.
-int printReady(suit::SuitType type, bool verbose) {
-    tools::ArmReadySearchResult const result = tools::searchArmReady(type);
-    printTriple("                    .arm_ready = {.via_level = ", result.ready.via_level, ",");
-    printTriple("                                  .via_pitch = ", result.ready.via_pitch, ",");
-    std::printf(
-        "                                  .via_hint = {.polar = %lld * deg, .azimuth = %lld * "
-        "deg},\n",
-        degOf(result.ready.via_hint.polar), degOf(result.ready.via_hint.azimuth));
-    std::printf(
-        "                                  .large_via_hint = {.polar = %lld * deg, .azimuth = %lld "
-        "* deg}},\n",
-        degOf(result.ready.large_via_hint.polar), degOf(result.ready.large_via_hint.azimuth));
-    std::printf("ready %zu score_r %lld\n", result.violations,
-                static_cast<long long>(result.score_r));
-    if (verbose) {
-        ArmLayout layout = suitArmLayout(type);
-        layout.ready = result.ready;
-        printViolations(armReadyViolations(layout, type));
+/// \brief Prints `result` as the row's C++ to paste, its counts and scores, and with `verbose`
+///   every violation.
+void printResult(suit::SuitType type, tools::ArmSearchResult const& result, bool verbose) {
+    ArmLayout const& layout = result.layout;
+    std::printf("                    .firing = {{\n");
+    for (std::size_t m = 0; m < result.firing.size(); ++m) {
+        if (static_cast<FiringMount>(m) == FiringMount::k_throw) {
+            std::printf("                        {},\n");
+            continue;
+        }
+        printOffset(result.firing[m]);
     }
-    return 0;
+    std::printf("                    }},\n");
+    std::printf("                    .idle_tilt_back = %lld * deg,\n",
+                degOf(layout.idle_tilt_back));
+    printTriple("                    .arm_root = ", layout.root, ",");
+    std::printf("                    .weapon_arm_segment_length = %lld * mm,\n",
+                mmOf(layout.segment_length));
+    std::printf(
+        "                    .arm_hang = {.segment1_back = %lld * deg,\n"
+        "                                 .segment2_back = %lld * deg,\n"
+        "                                 .rear_drop = %lld * mm},\n",
+        degOf(layout.hang.segment1_back), degOf(layout.hang.segment2_back),
+        mmOf(layout.hang.rear_drop));
+    std::printf(
+        "                    .arm_fire_hint = {.polar = %lld * deg, .azimuth = %lld * deg},\n",
+        degOf(layout.fire_hint.polar), degOf(layout.fire_hint.azimuth));
+    printTriple("                    .arm_ready =\n                        {.via_level = ",
+                layout.ready.via_level, ",");
+    printTriple("                         .via_pitch = ", layout.ready.via_pitch, ",");
+    std::printf(
+        "                         .via_hint = {.polar = %lld * deg, .azimuth = %lld * deg},\n",
+        degOf(layout.ready.via_hint.polar), degOf(layout.ready.via_hint.azimuth));
+    std::printf(
+        "                         .large_via_hint = {.polar = %lld * deg, .azimuth = %lld * "
+        "deg}},\n",
+        degOf(layout.ready.large_via_hint.polar), degOf(layout.ready.large_via_hint.azimuth));
+    std::printf(
+        "found %d firing %zu/%zu hang %zu idle %zu ready %zu/%zu hand %zu root %zu score_f "
+        "%lld "
+        "score_h %lld score_r %lld\n",
+        result.found ? 1 : 0, result.firing_asserted, result.firing_total, result.hang_violations,
+        result.idle_violations, result.ready_asserted, result.ready_total, result.hand_violations,
+        armRootViolations(layout, type).size(), static_cast<long long>(result.score_f),
+        static_cast<long long>(result.score_h), static_cast<long long>(result.score_r));
+    if (!verbose) return;
+    printViolations(type, "root", armRootViolations(layout, type), Rule::k_whole);
+    printViolations(type, "firing", armFiringViolations(layout, type), Rule::k_band);
+    printViolations(type, "hang", armHangViolations(layout, type), Rule::k_whole);
+    printViolations(type, "idle", idleTiltViolations(layout, type), Rule::k_whole);
+    printViolations(type, "ready", armReadyViolations(layout, type), Rule::k_ready);
+    for (HandMountViolation const& v :
+         handMountViolations(type, suitGeometry(type).body_proportions,
+                             result.firing[toUnderlying(FiringMount::k_hand)],
+                             result.firing[toUnderlying(FiringMount::k_sidearm)])) {
+        std::printf("hand %d %s %d\n", static_cast<int>(v.carrier),
+                    std::string(weapon::name(v.weapon)).c_str(), v.pitch_deg);
+    }
 }
 
 }  // namespace
 
-/// \brief `search --suit light|medium|heavy [--ready] [--verbose]`.
+/// \brief `search --suit light|medium|heavy [--l <mm>] [--verbose]`.
 int main(int argc, char** argv) {
     std::vector<std::string_view> const args(argv + 1, argv + argc);
     std::optional<suit::SuitType> type;
+    std::optional<int> length;
     bool verbose = false;
-    bool ready = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         if (args[i] == "--verbose") {
             verbose = true;
-        } else if (args[i] == "--ready") {
-            ready = true;
+        } else if (args[i] == "--l" && i + 1 < args.size()) {
+            std::string_view const value = args[++i];
+            int parsed = 0;
+            auto const [end, error] =
+                std::from_chars(value.data(), value.data() + value.size(), parsed);
+            if (error != std::errc{} || end != value.data() + value.size()) return usage();
+            if (parsed < tools::k_segment_length_min_mm ||
+                parsed > tools::k_segment_length_max_mm ||
+                parsed % tools::k_segment_length_step_mm != 0) {
+                return usage();
+            }
+            length = parsed;
         } else if (args[i] == "--suit" && i + 1 < args.size()) {
             if (type.has_value()) return usage();
             std::string_view const name = args[++i];
@@ -139,50 +206,9 @@ int main(int argc, char** argv) {
         }
     }
     if (!type.has_value()) return usage();
-    if (ready) return printReady(*type, verbose);
-    tools::ArmSearchResult const result = tools::searchArmLayout(*type);
-    ArmLayout const& layout = result.layout;
-    if (suit::describe(*type).capacity.large > 0) {
-        std::printf("                            .backpack_top_half_right = %lld * mm,\n",
-                    mmOf(layout.body.backpack_top_half_right));
-    }
-    std::printf("                    .firing = {{\n");
-    for (std::size_t m = 0; m < result.firing.size(); ++m) {
-        if (static_cast<FiringMount>(m) == FiringMount::k_throw) {
-            std::printf("                        {},\n");
-            continue;
-        }
-        printOffset(result.firing[m]);
-    }
-    std::printf("                    }},\n");
-    std::printf("                    .idle_tilt_back = %lld * deg,\n",
-                degOf(layout.idle_tilt_back));
-    std::printf("                    .arm_root_right = %lld * mm,\n", mmOf(layout.root.right));
-    std::printf("                    .weapon_arm_segment_length = %lld * mm,\n",
-                mmOf(layout.segment_length));
-    std::printf(
-        "                    .arm_hang = {.segment1_back = %lld * deg,\n"
-        "                                 .segment2_back = %lld * deg,\n"
-        "                                 .rear_drop = %lld * mm},\n",
-        degOf(layout.hang.segment1_back), degOf(layout.hang.segment2_back),
-        mmOf(layout.hang.rear_drop));
-    std::printf(
-        "                    .arm_fire_hint = {.polar = %lld * deg, .azimuth = %lld * deg},\n",
-        degOf(layout.fire_hint.polar), degOf(layout.fire_hint.azimuth));
-    std::printf("firing %zu hang %zu idle %zu hand %zu score_f %lld score_h %lld\n",
-                result.firing_violations, result.hang_violations, result.idle_violations,
-                result.hand_violations, static_cast<long long>(result.score_f),
-                static_cast<long long>(result.score_h));
-    if (verbose) {
-        printViolations(armFiringViolations(layout, *type));
-        printViolations(armHangViolations(layout, *type));
-        printViolations(idleTiltViolations(layout, *type));
-        for (HandMountViolation const& v : handMountViolations(
-                 *type, layout.body, result.firing[toUnderlying(FiringMount::k_hand)],
-                 result.firing[toUnderlying(FiringMount::k_sidearm)])) {
-            std::printf("hand %d %s %d\n", static_cast<int>(v.carrier),
-                        std::string(weapon::name(v.weapon)).c_str(), v.pitch_deg);
-        }
-    }
+    tools::ArmSearchResult const result = length.has_value()
+                                              ? tools::searchArmLayoutAt(*type, *length * mm)
+                                              : tools::searchArmLayout(*type);
+    printResult(*type, result, verbose);
     return 0;
 }

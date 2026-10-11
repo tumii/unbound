@@ -1,8 +1,8 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
-# The deterministic search for every suit's weapon-arm layout (segment length, arm-gun firing
-# offset, fire hint, hang, idle tilt, the heavy's root and pack top width) and its hand-held mounts,
-# against animation:arm_layout. Tool only; nothing in the game links it.
+# The deterministic search for every suit's weapon-arm layout (the root on the yoke, the shortest
+# segment length, arm-gun firing offset, fire hint, hang, idle tilt and ready via) and its hand-held
+# mounts, against animation:arm_layout. Tool only; nothing in the game links it.
 cc_library(
     name = "layout_search",
     srcs = ["layout_search.cpp"],
@@ -10,7 +10,9 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/animation:arm_layout",
-        "//src/unbound/animation:thruster_firing",
+        "//src/unbound/animation:body",
+        "//src/unbound/animation:skeleton_frame",
+        "//src/unbound/animation:thruster_layout_check",
         "//src/unbound/core",
         "//unbound/common:enum",
         "//unbound/common:fundamental_types",
@@ -43,8 +45,27 @@ cc_test(
     deps = [
         ":layout_search",
         "//src/unbound/animation:arm_layout",
+        "//src/unbound/animation:thruster_layout_check",
         "//src/unbound/core",
         "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The rows are the search's output, every suit, the shortest passing l (A2). Each suit's search
+# takes half an hour or more, past a large test's timeout, so it runs by hand only.
+cc_test(
+    name = "layout_search_reproduction_test",
+    size = "enormous",
+    srcs = ["layout_search_reproduction_test.cc"],
+    tags = ["manual"],
+    deps = [
+        ":layout_search",
+        "//src/unbound/animation:arm_layout",
         "//unbound/common:suit",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",

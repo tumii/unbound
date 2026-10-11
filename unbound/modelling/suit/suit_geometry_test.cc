@@ -243,20 +243,67 @@ TEST(SuitAttachmentTest, FootOrbsSitAtTheAnkleTheOuterLevelWithAndOutwardOfTheRe
     }
 }
 
-TEST(SuitAttachmentTest, ArmRootIsOnTheBackpacksTopRearEdgeRightOfCentreOnlyWithALargeCarrier) {
+// The root keeps its constexpr rules and rests on the drawn yoke (its outside distance in [0, r]),
+// on the centre plane without a large carrier and right of it with one, the large arm its twin.
+TEST(SuitAttachmentTest, ArmRootRestsOnTheYokeRightOfCentreOnlyWithALargeCarrier) {
+    double const r = static_cast<double>(k_utility_arm_segment_radius.numerical_value_in(mm));
     for (suit::SuitType const t : k_suits) {
-        BodyPart const& backpack = bodyCenterPart(t, BodyPartKind::k_backpack);
-        FrameOffsetMm const root = suitGeometry(t).arm.root;
-        MilliMeterI32 const expected_right = suit::describe(t).capacity.large > 0
-                                                 ? -suitGeometry(t).carriers.large_arm.root.right
-                                                 : backpack.a.right;
-        EXPECT_EQ(root.right, expected_right) << suit::name(t);
-        EXPECT_EQ(root.forward, backpack.a.forward - backpack.half_extents.forward)
+        SuitGeometry const& g = suitGeometry(t);
+        FrameOffsetMm const root = g.arm.root;
+        EXPECT_TRUE(armRootRelationsHold(g.body_proportions, suit::describe(t).capacity, root))
             << suit::name(t);
-        EXPECT_EQ(root.up, bodyLandmarks(suitGeometry(t).body_proportions).backpack_top)
-            << suit::name(t);
-        EXPECT_LE(absMm(root.up - (backpack.a.up + backpack.half_extents.up)), 1 * mm)
-            << suit::name(t);
+        BodyPart const& yoke = bodyCenterPart(t, BodyPartKind::k_yoke);
+        double const outside =
+            bodyPartOutsideMm(yoke, static_cast<double>(root.right.numerical_value_in(mm)),
+                              static_cast<double>(root.forward.numerical_value_in(mm)),
+                              static_cast<double>(root.up.numerical_value_in(mm)));
+        EXPECT_GE(outside, 0.0) << suit::name(t);
+        EXPECT_LE(outside, r) << suit::name(t);
+        if (suit::describe(t).capacity.large > 0) {
+            EXPECT_GT(root.right, 0 * mm) << suit::name(t);
+            EXPECT_EQ(g.carriers.large_arm.root, mirroredAcrossRight(root)) << suit::name(t);
+        } else {
+            EXPECT_EQ(root.right, 0 * mm) << suit::name(t);
+        }
+    }
+}
+
+// The multiple of 5 mm nearest `v` strictly below (`down`) or strictly above it.
+MilliMeterI32 fiveStrictly(MilliMeterI32 v, bool down) {
+    I32 const x = v.numerical_value_in(mm);
+    I32 const floor5 = x >= 0 ? x - (x % 5) : x - (((x % 5) + 5) % 5);
+    if (down) return (floor5 == x ? x - 5 : floor5) * mm;
+    return (floor5 + 5) * mm;
+}
+
+// Each constexpr root rule rejects a root that breaks only it.
+TEST(ArmRootRelationsHoldTest, RejectsARootThatBreaksOneRule) {
+    MilliMeterI32 const r = k_utility_arm_segment_radius;
+    for (suit::SuitType const t : k_suits) {
+        SCOPED_TRACE(suit::name(t));
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        suit::WeaponCapacity const& cap = suit::describe(t).capacity;
+        FrameOffsetMm const row = suitGeometry(t).arm.root;
+        ASSERT_TRUE(armRootRelationsHold(p, cap, row));
+        FrameOffsetMm below = row;
+        below.up = fiveStrictly(p.shoulder_up, true);
+        EXPECT_FALSE(armRootRelationsHold(p, cap, below));
+        MilliMeterI32 const yoke_top = p.yoke_bottom_up + (2 * p.yoke_half.up) + (p.inflation / 2);
+        FrameOffsetMm above = row;
+        above.up = fiveStrictly(yoke_top + r, false);
+        EXPECT_FALSE(armRootRelationsHold(p, cap, above));
+        FrameOffsetMm at_neck = row;
+        at_neck.forward = fiveStrictly(-(p.neck_radius + (p.inflation / 2)), false) - 5 * mm;
+        EXPECT_FALSE(armRootRelationsHold(p, cap, at_neck));
+        FrameOffsetMm side = row;
+        side.right = cap.large > 0 ? 0 * mm : 5 * mm;
+        EXPECT_FALSE(armRootRelationsHold(p, cap, side));
+        for (int c = 0; c < 3; ++c) {
+            FrameOffsetMm off = row;
+            MilliMeterI32& v = c == 0 ? off.right : c == 1 ? off.forward : off.up;
+            v = v + 1 * mm;
+            EXPECT_FALSE(armRootRelationsHold(p, cap, off)) << "component " << c;
+        }
     }
 }
 
@@ -275,10 +322,12 @@ constexpr ThrusterLayout k_hand_made_layout{
 
 TEST(MakeSuitGeometryTest, TheThrustersAreTheDerivedLayoutsOrbs) {
     SuitGeometry const& light = suitGeometry(suit::SuitType::k_light);
-    SuitGeometryInputs const in{.type = light.type,
-                                .body_proportions = light.body_proportions,
-                                .firing = light.firing,
-                                .weapon_arm_segment_length = 200 * mm};
+    SuitGeometryInputs const in{
+        .type = light.type,
+        .body_proportions = light.body_proportions,
+        .firing = light.firing,
+        .arm_root = {.right = 0 * mm, .forward = -150 * mm, .up = 1500 * mm},
+        .weapon_arm_segment_length = 200 * mm};
     SuitGeometry const made = makeSuitGeometry(in);
     ThrusterLayout const layout = derivedThrusterLayout(in.type, in.body_proportions);
     EXPECT_EQ(made.thruster_entries, thrusterEntries(layout));
@@ -286,7 +335,7 @@ TEST(MakeSuitGeometryTest, TheThrustersAreTheDerivedLayoutsOrbs) {
     EXPECT_EQ(made.body, buildBody(in.body_proportions));
     EXPECT_EQ(made.core_body, buildCoreBody(in.body_proportions));
     EXPECT_EQ(made.eye_height, in.body_proportions.eye_up);
-    EXPECT_EQ(made.arm.root, derivedArmRoot(in.body_proportions, 0 * mm));
+    EXPECT_EQ(made.arm.root, in.arm_root);
 }
 
 // -- Carrier arms and rests ------------------------
@@ -424,34 +473,16 @@ TEST(SuitCarriersTest, LightHasOnlyTheSmallPairMediumAddsTheMediumPairHeavyHasAl
     EXPECT_GT(heavy.large_arm.segment_count, 0);
 }
 
-TEST(DerivedArmRootTest, RecomputesFromTheDocumentedFormulaOnAndRightOfCentre) {
-    for (suit::SuitType const t : k_suits) {
-        BodyProportions const& p = suitGeometry(t).body_proportions;
-        BodyLandmarks const land = bodyLandmarks(p);
-        for (MilliMeterI32 const right : {0 * mm, 120 * mm}) {
-            FrameOffsetMm const root = derivedArmRoot(p, right);
-            EXPECT_EQ(root.right, right) << suit::name(t);
-            EXPECT_EQ(root.forward, land.backpack_rear) << suit::name(t);
-            EXPECT_EQ(root.up, land.backpack_top) << suit::name(t);
-        }
-    }
-}
-
-// The root on the pack's top rear edge, on the centre plane
-// without a large carrier, right of it and on the pack's top with one; the large arm its twin.
+// The root on the centre plane without a large carrier, right of it with one; the large arm its
+// twin.
 TEST(SuitGeometryTest, UtilityArmRootAndRadiusAreDerivedPerSuit) {
     for (suit::SuitType const t : k_suits) {
         SuitGeometry const& g = suitGeometry(t);
-        EXPECT_EQ(g.arm.root, derivedArmRoot(g.body_proportions, g.arm.root.right))
-            << suit::name(t);
         EXPECT_EQ(g.arm.segment_radius, k_utility_arm_segment_radius) << suit::name(t);
         if (suit::describe(t).capacity.large == 0) {
             EXPECT_EQ(g.arm.root.right, 0 * mm) << suit::name(t);
         } else {
             EXPECT_GT(g.arm.root.right, 0 * mm) << suit::name(t);
-            EXPECT_LE(g.arm.root.right + k_utility_arm_segment_radius,
-                      g.body_proportions.backpack_top_half_right)
-                << suit::name(t);
             EXPECT_EQ(g.carriers.large_arm.root, mirroredAcrossRight(g.arm.root)) << suit::name(t);
             EXPECT_EQ(g.carriers.large_arm.segment_length, g.arm.segment_lengths[0])
                 << suit::name(t);
@@ -548,11 +579,11 @@ TEST(UtilityArmGeometryTest, ReleaseOffsetGrowsWithTheSegmentLength) {
     }
 }
 
-TEST(UtilityArmGeometryTest, IdleTiltBackIsAMultipleOfFiveDegreesWithinAnEighthTurn) {
+TEST(UtilityArmGeometryTest, IdleTiltBackIsAMultipleOfFiveDegreesWithinAQuarterTurn) {
     for (suit::SuitType const t : k_suits) {
         auto const theta = suitGeometry(t).arm.idle_tilt_back.numerical_value_in(deg);
         EXPECT_GE(theta, 0) << suit::name(t);
-        EXPECT_LE(theta, 45) << suit::name(t);
+        EXPECT_LE(theta, 90) << suit::name(t);
         EXPECT_EQ(theta % 5, 0) << suit::name(t);
     }
 }
