@@ -7,6 +7,7 @@ namespace unbound {
 
 StructurePrimitive flipLocalY(StructurePrimitive s) {
     if (s.kind == StructureKind::k_box) std::swap(s.top_inset_neg_y_mm, s.top_inset_pos_y_mm);
+    s.grid_offset_y_mm = -s.grid_offset_y_mm;
     return s;
 }
 

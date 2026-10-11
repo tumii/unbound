@@ -7,7 +7,8 @@ namespace unbound {
 /// \brief `s` with its local y axis reversed in place (centre and yaw unchanged): the shape
 ///   mirrored across its own local x-z plane.
 /// \detail k_box: swaps top_inset_neg_y_mm and top_inset_pos_y_mm. Every other kind is already
-///   symmetric across its local x-z plane and comes back unchanged. Pure.
+///   symmetric across its local x-z plane in shape. Every kind also negates grid_offset_y_mm (the
+///   render-only grid phase follows the flipped local y); nothing else changes. Pure.
 [[nodiscard]] StructurePrimitive flipLocalY(StructurePrimitive s);
 
 /// \brief `s` reflected across the world plane x = 0.
