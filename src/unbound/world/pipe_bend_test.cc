@@ -16,6 +16,7 @@
 #include "src/unbound/world/map_compile_lib.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_contains.hpp"
+#include "src/unbound/world/structure_footprint.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 #include "src/unbound/world/structure_reflect.hpp"
 
@@ -607,6 +608,83 @@ TEST(PipeMapData, ASpawnOverABendStandsOnItsOuterRing) {
     EXPECT_QUANTITY_NEAR(spawnSurfaceHeight(map, x * mm, y * mm), (2000.0 + r_out) * mm, 1.0 * mm);
     // Outside the revolution range only the floor is left.
     EXPECT_LT(spawnSurfaceHeight(map, -k_corner_r * mm, 0.0 * mm), 2000.0 * mm);
+}
+
+// --- footprint and spawn top ---
+
+namespace {
+
+// Whether plan point (x, y) lies inside the counter-clockwise convex quad, within tol mm.
+bool insideQuad(StructureFootprint const& f, double x, double y, double tol) {
+    for (std::size_t i = 0; i < 4; ++i) {
+        FootprintPoint const a = f.corners[i];
+        FootprintPoint const b = f.corners[(i + 1) % 4];
+        double const ex = b.x_mm - a.x_mm;
+        double const ey = b.y_mm - a.y_mm;
+        double const len = std::hypot(ex, ey);
+        if (len == 0.0) continue;
+        double const cross = (ex * (y - a.y_mm) - ey * (x - a.x_mm)) / len;  // >= 0: left of edge
+        if (cross < -tol) return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+TEST(PipeFootprint, CoversThePlanProjectionAndTopOfEverySampledSolidPoint) {
+    StructurePrimitive up = halfPipe(3000.0, -1500.0, 6000.0, 0.6);
+    up.slope = 1.0 / 3.0;
+    StructurePrimitive down = up;
+    down.slope = -1.0 / 3.0;
+    StructurePrimitive partial_sweep = corner(500.0, 800.0, 6000.0, -0.7, 3.0 * k_pi / 2.0);
+    partial_sweep.sweep_start_rad = 0.0;
+    partial_sweep.sweep_rad = k_pi / 2.0;
+    StructurePrimitive full_ring = corner(500.0, 800.0, 6000.0, 1.2, k_pi / 3.0);
+    full_ring.sweep_start_rad = 0.0;
+    full_ring.sweep_rad = 2.0 * k_pi;
+    std::vector<StructurePrimitive> const shapes = {
+        up,
+        down,
+        corner(1000.0, -2000.0, 6000.0, 0.4, k_pi / 2.0),
+        corner(0.0, 0.0, 6000.0, 2.5, 3.0 * k_pi / 2.0),
+        partial_sweep,
+        full_ring,
+        bowl(0.0, k_pi / 2.0, k_pi),
+        bowl(-k_pi / 2.0, k_pi / 2.0, k_pi),
+        bowl(0.0, k_pi / 2.0, k_pi / 3.0),
+        bowl(-k_pi / 2.0, k_pi / 4.0, 2.0 * k_pi / 3.0),
+    };
+    for (std::size_t i = 0; i < shapes.size(); ++i) {
+        StructurePrimitive const& s = shapes[i];
+        StructureFootprint const f = structureFootprint(s);
+        double const reach = s.bend_radius_mm + s.length_mm / 2.0 + k_pipe_r + k_wall + 500.0;
+        double const half_z = k_pipe_r + k_wall + std::abs(s.slope) * s.length_mm / 2.0 + 500.0;
+        int inside = 0;
+        for (Vec3<double> const& p : samplesAround(s, reach, half_z, 20000, 3)) {
+            if (!structureContainsPoint(s, p)) continue;
+            ++inside;
+            EXPECT_TRUE(insideQuad(f, p.x, p.y, 1e-6))
+                << "shape " << i << " at " << p.x << ", " << p.y << ", " << p.z;
+            EXPECT_LE(p.z, f.top_z_mm + 1e-6) << "shape " << i;
+        }
+        EXPECT_GT(inside, 0) << "shape " << i;
+    }
+}
+
+TEST(PipeMapData, ASpawnOverASlopedArcStandsOnItsLiftedRing) {
+    GameMap map = flatFloor();
+    StructurePrimitive arc = halfPipe(0.0, 0.0, 2000.0, 0.0);
+    arc.slope = 1.0 / 3.0;
+    map.structures = {arc};
+    double const r_out = k_pipe_r + k_wall;
+    for (double y : {-5000.0, 0.0, 5000.0}) {
+        EXPECT_QUANTITY_NEAR(spawnSurfaceHeight(map, 0.0 * mm, y * mm),
+                             (2000.0 + arc.slope * y + r_out) * mm, 1.0 * mm)
+            << y;
+    }
+    // Stepping uphill raises the spawn.
+    EXPECT_LT(spawnSurfaceHeight(map, 2000.0 * mm, -3000.0 * mm),
+              spawnSurfaceHeight(map, 2000.0 * mm, 3000.0 * mm));
 }
 
 }  // namespace unbound
