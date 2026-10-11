@@ -1,6 +1,6 @@
 # Run log 2026-10-05: player-model redesign
 
-Next: D46, O28
+Next: D48, O29
 
 Developer rule (2026-10-11 morning): the short-arm heavy search then running is the last run over ~10 minutes started without the developer's approval. Any longer search or sweep is proposed (what, why, expected duration) and waits.
 Developer rule (same morning): after PLAN-armor-refit the run ends. No small issue fixes; the log is closed and the next work starts as a new run with its own log.
@@ -68,6 +68,9 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
 - O27 [WITHDRAWN]: D44 was superseded by D45 before landing; nothing to ratify.
 - D45 (same plan, coder stop 1 again): D44 was sized on the first failing look only; the medium idle clause (c) actually fails at looks 10-89 for every tilt. Adopted A': a root is admissible only while it also stays `head_reach + r + 20` from the posed head centre at every look (idle clause (c)'s sphere applied to the root). The medium then has a clean solution at `l` 450 (firing, hang, idle, ready, hand, root all 0 asserted). D44's exemption and its Decide issue are dropped; no promise is relaxed for the medium.
 
+- **D46** (short-arm): the A9 socket burial fails on the light (7.12 mm outside the pack) and the medium (12.45 mm); both are ~32 mm outside the yoke, roots on the yoke's back face just above the pack top. Kept asserted on the heavy, `[measured]` on light and medium; issue filed at write-back. A re-search with burial as a root constraint is long and needs the developer (O28).
+- **D47** (short-arm): the full search reproduction (A2) is a `manual` target and was not run (est. light 45 min, medium 1 h, heavy 5-6 h); the in-suite light fixture at l 150 stays.
+
 ## Open points (O)
 
 - O1 [ANSWERED 2026-10-06: accepted; standing rule: any firing position or trajectory FOLLOWS the redesign] (PLAN-mannequin-skeleton, reviewer G2): the kernel change is larger than the plan's "no other kernel change". Thrown items spawn from `derivedThrowOffset(derivedArmRoot)`, which reads the backpack landmarks and so moved 10 / 15 / 5 mm back and 18 / 15 / 25 mm down (light / medium / heavy). Implied by D2 of the plan; recorded here and in STATUS at write-back.
@@ -115,6 +118,7 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
 - O23 [ANSWERED 2026-10-10] (PLAN-thruster-relocation, stop 1, A2): the heavy waist's straight-down exhaust passed 20 mm from the `k_foot_outer` centre (needs 65). Options: V1 waist rule clears the foot twin (waist to forward -70), V2 foot_outer to forward -70. Developer: V2 (foot_outer at (270, -70, 180)).
 - O24 [ANSWERED 2026-10-10] (PLAN-thruster-relocation, stop 2, A4): with belt-height mains the unchanged `derivedStowFloor` seats the small stow 6 mm into the medium's `k_main_upper` ball; moving the orb cannot fix it (down breaks D5, up adds stow-field hits). Same cause: `carrier_arm_pose_test` medium carrier 3 enters slot 3's rest box by 6 mm. Developer: both measured on the medium (and ball-vs-stow on the heavy), asserted on the light; the step 5 stow re-lay owns them.
 - O25 [ANSWERED 2026-10-10] (session): unattended mode from here. The orchestrator takes stops on its own (logged as D), continues the queue (body-flow, high-base-short-arm, armor-refit), then other ready plans. Then low-hanging issue fixes, oldest first, that need no plan and no human decision: one subagent at a time, no High pair, preferably sonnet. No debt critic today.
+- **O28** (short-arm): socket burial on light/medium: re-search with burial as a root constraint (long run, needs approval), change the socket geometry (out of the plan's scope), or accept the measured gap.
 
 ## Plans
 
