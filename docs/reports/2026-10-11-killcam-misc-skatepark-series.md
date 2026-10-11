@@ -37,3 +37,13 @@ MERGED 44f4750, 359 targets + smoke green.
 - MAP: unchanged, no header added, moved or deleted.
 - plan: deleted. Worktree and branch: removed. Journals: none.
 
+### PLAN-tapered-box (T1)
+Boxes take per-side top insets (`top_inset_mm` / `top_scale`): containment, collision, footprint, spawn top, 3D mesh, 2D slice, bake mirroring and the editor plan view agree on one convex solid, and plain boxes are unchanged (kernel hash untouched). DC T2's flagstand bases taper to 0.9, with team 1's ground-relative walls re-seated in z, a justified deviation from the plan's "keep z". One header-only round closed the confirmed contract gap on mirroring and added the `half_z > 0` precondition; it did not count against the budget. Art critic: mergeable, no blockers. Taste for the developer: both towers are plain grey grid boxes with no team landmark, and the first-person weapon covers about the lower-right quarter of the frame.
+MERGED f082d93, 360 targets + smoke green.
+- STATUS: touched "Simulation core" (Structures bullet).
+- issues: touched, filed low-26-10-11-08 (link at `fillSlicePolygon`); none closed.
+- PLAYTEST: touched, P-MAP-13, P-MAP-14.
+- KEYS: unchanged, no bindings.
+- MAP: touched, world gains `box_section.hpp` and `:structure_reflect`.
+- plan: deleted. Worktree and branch: removed. Journals: none.
+

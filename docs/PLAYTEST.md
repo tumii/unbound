@@ -525,6 +525,10 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Open `drop`: dashed circle bounds, circles for towers/spheres, own inspector fields; move a small sphere, save, undo: `map_pack.py check` clean, `play_bounds` and structure keys unchanged; revert the source.
 - P-MAP-12 Scene viewer: `bash tools/scene_viewer/scenes/trace_a_two_agents.sh`: first invocation prints `event damage 0 1 ...` lines, second exits 0.
 
+- P-MAP-13 Tapered flagstands (server `map_path maps/dangerous_crossing_t2.fpsmap`, 3D, any suit): fly to each flagstand: the tower visibly narrows toward the top and the roof and walls sit on it without overhang (Wrong: straight tower, floating roof edge, z-fighting; Over: lean visible from across the map). Stand inside the opening: the walls meet the base-top floor without a gap (not photographed).
+  - Ski off the tower top across a sloped side: you slide down the face like a steep ramp, no snag at the face edges; wall-lock (ski + side key) on a tower side holds along the slanted face.
+  - 2D view (`view_mode` 2D) through a flagstand: the tower's cut is a trapezoid, not a rectangle (not photographable).
+- P-MAP-14 Editor tapered box (`./run_map_editor`, open dangerous_crossing_t2): the base box shows four inset fields and a dashed top outline in the plan view; change one, save, reopen: kept. The editor JS was never run in the sandbox, so also watch the browser console for errors.
 ## WIN Windows and packaging
 - P-WIN-01 Windows portable build (`WINDOWS.md`): sound steps P-AUD-01, P-AUD-03, P-AUD-10 give the same result with no extra latency.
 - P-WIN-02 Windows 1920x1080, busy fight: note FPS with `glow_percent` 0 vs 100 (report both). Host with 16 bots, all heavy if the loadout allows (~50k-vertex scale-mail suits): frame rate vs `suit_model = body` and start-up to the first 3D frame (clearance tables ~36 ms); add scale-mail LOD if it hurts.

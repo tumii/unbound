@@ -769,6 +769,7 @@ void fillSliceQuad(SDL_Renderer* renderer, Camera const& camera, std::array<doub
 // Fills a convex polygon given as (slice-coord, world-z) points in any order around its interior
 // (sorted here by angle about their centroid), then strokes its outline the same way
 // fillSliceQuad does. Fewer than three points draw nothing.
+// ISSUE 26-10-11-08 Tapered box: untested paths and small leftovers
 void fillSlicePolygon(SDL_Renderer* renderer, Camera const& camera,
                       std::vector<std::pair<double, double>> points, SDL_FColor fill_color,
                       SDL_FColor outline_color, float outline_thickness_px) {
