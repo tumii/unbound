@@ -432,6 +432,7 @@ cc_test(
         "//maps:riverdance_t2_fpsmap",
     ],
     deps = [
+        ":structure_contains",
         ":world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
