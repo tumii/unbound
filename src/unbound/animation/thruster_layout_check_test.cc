@@ -251,5 +251,44 @@ TEST(SuitThrusterStowViolationsTest, ALongerFlameNeverMeetsFewerStows) {
     }
 }
 
+// A root moved onto an allowed exhaust axis of a shoulder orb, 100 mm out of its outlet, puts the
+// socket in that flame.
+TEST(ArmSocketFlameHitsTest, ARootOnAShoulderOrbsFlameAxisIsHit) {
+    for (suit::SuitType const suit : k_suits) {
+        bool tried = false;
+        for (ThrusterGeometry const& orb : suitThrusters(suit)) {
+            if (orb.role != ThrusterRole::k_shoulder || tried) continue;
+            U32 const forbidden = thrusterForbiddenMask(suit, orb.role);
+            for (std::size_t k = 0; k < k_jet_direction_count && !tried; ++k) {
+                if ((forbidden >> k) & 1U) continue;
+                tried = true;
+                Vec3<double> const d = thrusterJetDirection(k, orb.side);
+                double const out =
+                    (k_pod_outlet_depth_share * orb.radius.numerical_value_in(mm)) + 100.0;
+                auto const at = [&](MilliMeterI32 c, double dk) {
+                    return static_cast<I32>(std::lround(c.numerical_value_in(mm) + (dk * out))) *
+                           mm;
+                };
+                FrameOffsetMm const root{.right = at(orb.center.right, d.x),
+                                         .forward = at(orb.center.forward, d.y),
+                                         .up = at(orb.center.up, d.z)};
+                EXPECT_GT(armSocketFlameHits(suit, root), 0u)
+                    << suit::name(suit) << " direction " << k;
+            }
+        }
+        EXPECT_TRUE(tried) << suit::name(suit);
+    }
+}
+
+TEST(ArmSocketFlameHitsTest, IsZeroOnEveryRowsRootAndDeterministic) {
+    for (suit::SuitType const suit : k_suits) {
+        FrameOffsetMm const root = suitGeometry(suit).arm.root;
+        EXPECT_EQ(armSocketFlameHits(suit, root), 0u) << suit::name(suit);
+        FrameOffsetMm moved = root;
+        moved.up = moved.up + 400 * mm;
+        EXPECT_EQ(armSocketFlameHits(suit, moved), armSocketFlameHits(suit, moved));
+    }
+}
+
 }  // namespace
 }  // namespace unbound
