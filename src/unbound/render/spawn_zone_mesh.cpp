@@ -27,6 +27,7 @@ namespace {
     return r;
 }
 
+// ISSUE 26-10-11-14 Layer-0 readers assume layer 0 is the surface you stand on
 [[nodiscard]] TerrainVertex groundVertex(GameMap const& map, double x_mm, double y_mm,
                                          double lift_mm) {
     GroundSample const g = sampleGround(map, milliMetersF64(x_mm), milliMetersF64(y_mm));

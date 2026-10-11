@@ -44,6 +44,7 @@ Vec3<double> skiUp(PlayerState const&) { return Vec3<double>{0.0, 0.0, 1.0}; }
 
 Length skiLockMinHeight(Length radius) { return radius * std::sin(k_ski_lock_board_lean); }
 
+// ISSUE 26-10-11-14 Layer-0 readers assume layer 0 is the surface you stand on
 Length skiLockBoardClearance(GameMap const& map, Vec3<Length> const& feet,
                              Vec3<double> const& normal, Length radius) {
     if (map.layers.empty()) return Length{std::numeric_limits<double>::infinity() * mm};

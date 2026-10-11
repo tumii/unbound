@@ -11,6 +11,7 @@ std::uint8_t OverviewTerrain::at(std::uint32_t col, std::uint32_t row) const {
     return shade[static_cast<std::size_t>(row) * cols + col];
 }
 
+// ISSUE 26-10-11-14 Layer-0 readers assume layer 0 is the surface you stand on
 OverviewTerrain buildOverviewTerrain(GameMap const& map, std::uint32_t cols, std::uint32_t rows) {
     OverviewTerrain terrain;
     terrain.cols = cols;
