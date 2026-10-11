@@ -5,6 +5,7 @@ cc_library(
     srcs = [
         "box_section.cpp",
         "map_data.cpp",
+        "pipe_bend.cpp",
         "play_bounds.cpp",
         "spawn_zone.cpp",
         "terrain_square.cpp",
@@ -14,6 +15,7 @@ cc_library(
         "box_section.hpp",
         "layer_style.hpp",
         "map_data.hpp",
+        "pipe_bend.hpp",
         "play_bounds.hpp",
         "region.hpp",
         "spawn_zone.hpp",
@@ -526,6 +528,24 @@ cc_test(
         "//src/unbound/physics:sim",
         "//src/unbound/server:spawn_select",
         "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The sloped arc and the k_bend through pipe_bend.hpp, containment, mirror, bowls and joins.
+cc_test(
+    name = "pipe_bend_test",
+    srcs = ["pipe_bend_test.cc"],
+    deps = [
+        ":map_compile_lib",
+        ":structure_contains",
+        ":structure_footprint",
+        ":structure_reflect",
+        ":world",
+        "//src/unbound/core",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

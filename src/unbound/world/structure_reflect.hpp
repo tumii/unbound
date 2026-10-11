@@ -4,11 +4,20 @@
 
 namespace unbound {
 
-/// \brief `s` with its local y axis reversed in place (centre and yaw unchanged): the shape
-///   mirrored across its own local x-z plane.
-/// \detail k_box: swaps top_inset_neg_y_mm and top_inset_pos_y_mm. Every other kind is already
-///   symmetric across its local x-z plane in shape. Every kind also negates grid_offset_y_mm (the
-///   render-only grid phase follows the flipped local y); nothing else changes. Pure.
+/// \brief `s` with its local y axis reversed in place: the shape mirrored across its own local
+///   x-z plane. The centre never moves; yaw_rad is unchanged for every kind but k_bend, whose
+///   revolution range is re-expressed by a yaw turn (see below).
+/// \detail k_box: swaps top_inset_neg_y_mm and top_inset_pos_y_mm. k_arc: negates slope and
+///   swaps start_joined with end_joined (its ends trade places). k_bend with bend_radius_mm > 0:
+///   yaw_rad -= bend_rad (the mirrored revolution range [-bend_rad, 0] restarted at its new phi =
+///   0), grid_offset_y_mm = -(bend_radius_mm * bend_rad + grid_offset_y_mm), joined flags
+///   swapped. k_bend with bend_radius_mm == 0 (a bowl): the cross-section moves to the other side
+///   of the axis, sweep_start_rad = -(sweep_start_rad + sweep_rad) (the cross-section angles
+///   mirrored), yaw_rad += pi - bend_rad, grid_offset_y_mm negated, joined flags swapped -- the
+///   same solid as the corner rule would give, chosen so the bowl's render grid stays the mirror
+///   image of the original's. Wedge, frustum and sphere are symmetric across their local x-z plane
+///   in shape. Every kind other than the corner bend negates grid_offset_y_mm (the render-only
+///   grid phase follows the flipped local y); nothing else changes. Pure.
 [[nodiscard]] StructurePrimitive flipLocalY(StructurePrimitive s);
 
 /// \brief `s` reflected across the world plane x = 0.

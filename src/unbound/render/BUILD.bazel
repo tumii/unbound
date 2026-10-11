@@ -887,6 +887,20 @@ cc_test(
     ],
 )
 
+# buildStructureMesh for bends, sloped arcs and joined pipe ends, against structureContainsPoint.
+cc_test(
+    name = "pipe_mesh_test",
+    srcs = ["pipe_mesh_test.cc"],
+    deps = [
+        ":structure_mesh",
+        "//src/unbound/core",
+        "//src/unbound/world",
+        "//src/unbound/world:structure_contains",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Pure spawn-zone overlay builder: every authored SpawnZone's footprint through
 # the one tessellator (regionBoundaryLoop), draped over the ground as a filled
 # disc. BOTH render paths consume this one build (the 2D bird's-eye projects the
@@ -1363,6 +1377,7 @@ cc_library(
         "//src/unbound/physics:types",
         "//src/unbound/world",
         "//src/unbound/world:overview_terrain",
+        "//src/unbound/world:structure_footprint",
         "//src/unbound/world:team_palette",
         "//third_party/sdl3",
         "//unbound/common:suit",

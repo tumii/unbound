@@ -1146,6 +1146,27 @@
       addSelectField("edge", ["straight", "rounded"], record.edge, function (v) {
         updateSelectedRecord(function (r) { r.edge = v; return r; });
       });
+      addNumberField("slope", record.slope || 0, function (v) { updateSelectedRecord(function (r) { r.slope = v; return r; }); });
+      addSelectField("bowl_ends", ["none", "start", "end", "both"], record.bowl_ends || "none", function (v) {
+        updateSelectedRecord(function (r) { r.bowl_ends = v; return r; });
+      });
+    } else if (record.kind === "bend") {
+      addNumberField("radius_mm", record.radius_mm, function (v) { updateSelectedRecord(function (r) { r.radius_mm = v; return r; }); });
+      addNumberField("sweep_deg", record.sweep_deg, function (v) { updateSelectedRecord(function (r) { r.sweep_deg = v; return r; }); });
+      addNumberField("sweep_start_deg", record.sweep_start_deg, function (v) {
+        updateSelectedRecord(function (r) { r.sweep_start_deg = v; return r; });
+      });
+      addCheckboxField("concave", record.concave, function (v) { updateSelectedRecord(function (r) { r.concave = v; return r; }); });
+      addNumberField("thickness_mm", record.thickness_mm, function (v) {
+        updateSelectedRecord(function (r) { r.thickness_mm = v; return r; });
+      });
+      addSelectField("edge", ["straight", "rounded"], record.edge, function (v) {
+        updateSelectedRecord(function (r) { r.edge = v; return r; });
+      });
+      addNumberField("bend_radius_mm", record.bend_radius_mm, function (v) {
+        updateSelectedRecord(function (r) { r.bend_radius_mm = v; return r; });
+      });
+      addNumberField("bend_deg", record.bend_deg, function (v) { updateSelectedRecord(function (r) { r.bend_deg = v; return r; }); });
     }
     addColorField(
       "fill_color", record.fill_color,

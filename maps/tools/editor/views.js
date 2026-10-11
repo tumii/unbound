@@ -225,6 +225,27 @@
         ctx.beginPath();
         ctx.arc(0, 0, outerR, 0, Math.PI * ((s.sweep_deg || 180) / 180));
         ctx.stroke();
+      } else if (s.kind === "bend") {
+        var tubeR = (s.radius_mm + (s.concave === false ? 0 : s.thickness_mm)) * pxPerMm;
+        var bendR = s.bend_radius_mm * pxPerMm;
+        var midDeg = (s.sweep_start_deg || 0) + s.sweep_deg / 2;
+        var startRad = s.bend_radius_mm === 0 && Math.sin(midDeg * Math.PI / 180) < 0 ? Math.PI : 0;
+        var endRad = startRad + s.bend_deg * Math.PI / 180;
+        var innerR = Math.max(0, bendR - tubeR);
+        ctx.beginPath();
+        ctx.arc(0, 0, bendR + tubeR, -endRad, -startRad);
+        ctx.lineTo(innerR * Math.cos(startRad), -innerR * Math.sin(startRad));
+        if (innerR > 0) ctx.arc(0, 0, innerR, -startRad, -endRad, true);
+        ctx.closePath();
+        ctx.stroke();
+        if (bendR > 0) {
+          ctx.save();
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath();
+          ctx.arc(0, 0, bendR, -endRad, -startRad);
+          ctx.stroke();
+          ctx.restore();
+        }
       } else {
         var hx = s.half_mm[0] * pxPerMm;
         var hy = s.half_mm[1] * pxPerMm;

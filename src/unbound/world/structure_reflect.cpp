@@ -6,8 +6,33 @@
 namespace unbound {
 
 StructurePrimitive flipLocalY(StructurePrimitive s) {
-    if (s.kind == StructureKind::k_box) std::swap(s.top_inset_neg_y_mm, s.top_inset_pos_y_mm);
-    s.grid_offset_y_mm = -s.grid_offset_y_mm;
+    switch (s.kind) {
+        case StructureKind::k_box:
+            std::swap(s.top_inset_neg_y_mm, s.top_inset_pos_y_mm);
+            s.grid_offset_y_mm = -s.grid_offset_y_mm;
+            break;
+        case StructureKind::k_arc:
+            s.slope = -s.slope;
+            s.grid_offset_y_mm = -s.grid_offset_y_mm;
+            std::swap(s.start_joined, s.end_joined);
+            break;
+        case StructureKind::k_bend:
+            if (s.bend_radius_mm > 0.0) {
+                s.yaw_rad -= s.bend_rad;
+                s.grid_offset_y_mm = -(s.bend_radius_mm * s.bend_rad + s.grid_offset_y_mm);
+            } else {
+                s.yaw_rad += std::numbers::pi - s.bend_rad;
+                s.sweep_start_rad = -(s.sweep_start_rad + s.sweep_rad);
+                s.grid_offset_y_mm = -s.grid_offset_y_mm;
+            }
+            std::swap(s.start_joined, s.end_joined);
+            break;
+        case StructureKind::k_wedge:
+        case StructureKind::k_frustum:
+        case StructureKind::k_sphere:
+            s.grid_offset_y_mm = -s.grid_offset_y_mm;
+            break;
+    }
     return s;
 }
 

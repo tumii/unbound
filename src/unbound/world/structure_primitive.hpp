@@ -7,8 +7,8 @@
 namespace unbound {
 
 /// \brief Which shape a StructurePrimitive is.
-/// \detail A closed set: buildings/blocks, ramps, pipes, towers/cones and balls. Serialized as
-/// the record's leading tag byte.
+/// \detail A closed set: buildings/blocks, ramps, pipes, towers/cones, balls and pipe
+/// corners/bowls. Serialized as the record's leading tag byte.
 enum class StructureKind : std::uint8_t {
     k_box = 0,      ///< Oriented block, yawed about +z; its top face may be inset per side (a
                     ///< tapered tower).
@@ -18,6 +18,16 @@ enum class StructureKind : std::uint8_t {
                     ///< radius_mm at z = center_z - half_z, top_radius_mm at center_z + half_z;
                     ///< equal radii = cylinder, top_radius_mm 0 = cone. Ignores yaw_rad.
     k_sphere = 4,   ///< Sphere of radius_mm about the centre. Ignores yaw_rad.
+    k_bend = 5,     ///< A pipe cross-section (the arc's: ride radius, thickness, sweep, concave,
+                    ///< edge) revolved about the vertical axis through (center_x, center_y) by
+                    ///< bend_rad, its centreline a horizontal circle of radius bend_radius_mm at
+                    ///< z = center_z. At revolution angle phi (0 at the yaw direction,
+                    ///< counter-clockwise seen from +z) the cross-section lies in the vertical
+                    ///< plane along u(phi) = (cos(yaw+phi), sin(yaw+phi)), with the arc's local
+                    ///< +x = u(phi) and local +z = up, centred bend_radius_mm out along u.
+                    ///< bend_radius_mm > 0: a corner. bend_radius_mm = 0: a bowl, whose
+                    ///< cross-section lies on one side of the axis (angles within [0, pi]: the
+                    ///< u side; within [-pi, 0]: the -u side).
 };
 
 /// \brief How a pipe's sweep ENDS are finished, where the inner and outer
@@ -81,7 +91,7 @@ struct StructurePrimitive {
     // for a convex one. Default 300mm.
     double thickness_mm = 300.0;
 
-    // Arc: how each sweep end is finished (flat cut vs rounded lip).
+    // Arc and bend: how each sweep end is finished (flat cut vs rounded lip).
     ArcEdge arc_edge = ArcEdge::k_straight;
 
     // Frustum: the top face's radius (radius_mm is the bottom's). Default 0.
@@ -100,11 +110,29 @@ struct StructurePrimitive {
     // Render only: added to a box's or wedge's local grid coordinate (structure_mesh's
     // local_position), so the pieces a cut splits one host into keep the host's 1 m grid phase.
     // The bake adds it on cut pieces (piece centre minus host centre, in the shared local frame,
-    // plus the host's own offset); any other structure keeps the value it was given (0 by
-    // default). Round-trips through the .fpsmap (saveMap/loadMap). The sim never reads it.
+    // plus the host's own offset). An arc or bend reads only grid_offset_y_mm, added to its along
+    // coordinate; the bake's join pass (markJoinedPipeEnds) sets it so a joined pipe's grid
+    // continues. Any other structure keeps the value it was given (0 by default). Round-trips
+    // through the .fpsmap (saveMap/loadMap). The sim never reads it.
     double grid_offset_x_mm = 0.0;
     double grid_offset_y_mm = 0.0;
     double grid_offset_z_mm = 0.0;
+
+    // Arc: the axis rises `slope` mm per mm along local +y (a sheared pipe: every cross-section
+    // stays vertical, in its plane local y = const, lifted by slope * local y). 0 = level.
+    double slope = 0.0;
+
+    // Bend: centreline radius (0 = a bowl) and revolution angle in (0, 2*pi]. Its cross-section is
+    // read from radius_mm, sweep_start_rad, sweep_rad, arc_concave, thickness_mm and arc_edge
+    // exactly as an arc's; length_mm and slope are unused.
+    double bend_radius_mm = 0.0;
+    double bend_rad = 0.0;
+
+    // Arc and bend, render only: whether the start / end cross-section (arc: local y = -length/2 /
+    // +length/2; bend: phi = 0 / phi = bend_rad) is joined to another pipe's end (set by the
+    // bake): no end ring there and no outline on the rims at that end.
+    bool start_joined = false;
+    bool end_joined = false;
 
     // Effective draw style; bakeMap resolves the manifest's per-structure
     // colour keys against GameMap::structure_style. Read by render only; the

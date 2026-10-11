@@ -36,9 +36,11 @@ BoundingSphere boundingSphere(StructurePrimitive const& s) {
             break;
         case StructureKind::k_arc: {
             // Every arc point is within the outer shell radius of the axis, the
-            // axis within half its length of the center. The wall extends the
+            // axis within half its length of the center (and, sloped, within
+            // |slope| * length / 2 of the centre's height). The wall extends the
             // thickness outward past radius_mm for a concave ride.
-            double const r_out = s.radius_mm + std::max(0.0, s.thickness_mm);
+            double const r_out =
+                s.radius_mm + std::max(0.0, s.thickness_mm) + std::abs(s.slope) * s.length_mm * 0.5;
             reach = std::sqrt(r_out * r_out + 0.25 * s.length_mm * s.length_mm);
             break;
         }
@@ -50,6 +52,12 @@ BoundingSphere boundingSphere(StructurePrimitive const& s) {
         case StructureKind::k_sphere:
             reach = s.radius_mm;
             break;
+        case StructureKind::k_bend: {
+            double const r_out = s.radius_mm + std::max(0.0, s.thickness_mm);
+            double const r_plan = s.bend_radius_mm + r_out;
+            reach = std::sqrt(r_plan * r_plan + r_out * r_out);
+            break;
+        }
     }
     return {center, reach * mm};
 }

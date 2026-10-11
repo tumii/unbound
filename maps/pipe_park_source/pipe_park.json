@@ -1,0 +1,163 @@
+{
+  "name": "pipe_park",
+  "cell_size_mm": 1000,
+  "layers": [
+    {
+      "heightmap": "pipe_park_layer0.png",
+      "z_zero_mm": 0,
+      "z_step_mm": 1
+    }
+  ],
+  "structures": [
+    {
+      "kind": "arc",
+      "center_mm": [
+        -70000,
+        0,
+        26300
+      ],
+      "yaw_deg": 0,
+      "length_mm": 120000,
+      "radius_mm": 6000,
+      "thickness_mm": 300,
+      "sweep_deg": 180,
+      "sweep_start_deg": -90,
+      "slope": 0.3333333333333333
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -70000,
+        65000.0,
+        20150.0
+      ],
+      "half_mm": [
+        6000,
+        5000.0,
+        20150.0
+      ]
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        0,
+        -75000,
+        6300
+      ],
+      "yaw_deg": 0,
+      "length_mm": 30000,
+      "radius_mm": 6000,
+      "thickness_mm": 300,
+      "sweep_deg": 180,
+      "sweep_start_deg": -90
+    },
+    {
+      "kind": "bend",
+      "center_mm": [
+        -20000,
+        -60000,
+        6300
+      ],
+      "yaw_deg": 0,
+      "bend_radius_mm": 20000,
+      "bend_deg": 90,
+      "radius_mm": 6000,
+      "thickness_mm": 300,
+      "sweep_deg": 180,
+      "sweep_start_deg": -90
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        -35000,
+        -40000,
+        6300
+      ],
+      "yaw_deg": 90,
+      "length_mm": 30000,
+      "radius_mm": 6000,
+      "thickness_mm": 300,
+      "sweep_deg": 180,
+      "sweep_start_deg": -90
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        10000,
+        -5000,
+        6300
+      ],
+      "yaw_deg": 0,
+      "length_mm": 30000,
+      "radius_mm": 6000,
+      "thickness_mm": 300,
+      "sweep_deg": 180,
+      "sweep_start_deg": -90
+    },
+    {
+      "kind": "bend",
+      "center_mm": [
+        -20000,
+        10000,
+        6300
+      ],
+      "yaw_deg": 0,
+      "bend_radius_mm": 30000,
+      "bend_deg": 180,
+      "radius_mm": 6000,
+      "thickness_mm": 300,
+      "sweep_deg": 180,
+      "sweep_start_deg": -90
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        -50000,
+        -5000,
+        6300
+      ],
+      "yaw_deg": 180,
+      "length_mm": 30000,
+      "radius_mm": 6000,
+      "thickness_mm": 300,
+      "sweep_deg": 180,
+      "sweep_start_deg": -90
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        75000,
+        0,
+        6300
+      ],
+      "yaw_deg": 0,
+      "length_mm": 60000,
+      "radius_mm": 6000,
+      "thickness_mm": 300,
+      "sweep_deg": 180,
+      "sweep_start_deg": -90,
+      "bowl_ends": "both"
+    }
+  ],
+  "spawn_zones": [
+    {
+      "shape": "circle",
+      "center_mm": [
+        40000,
+        -60000
+      ],
+      "radius_mm": 3000,
+      "team": 1
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        20000,
+        60000
+      ],
+      "radius_mm": 3000,
+      "team": 2
+    }
+  ],
+  "objectives": []
+}
