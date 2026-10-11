@@ -346,7 +346,9 @@ void recordDeducedBounces(std::vector<BounceEvent> const& own,
 ///   `watching` with a reader, inactive otherwise; `live_scene` is published with tape {1,
 ///   `spool->live_epoch_ns`} and `live_view` is published. The muted sound sink is drained every
 ///   call. Before the step and only with a live reader: a pending kill-cam starts
-///   (`startKillCam(reader start, head, death time, lead)`) when its viewer has a body in the
+///   (`startKillCam(reader start, head, death time, lead, shot)`, the shot `fatalShotTime` over
+///   the one-shots of the `k_killcam_shot_search_ns` before the death for `k_killed`, the death
+///   for every other cause) when its viewer has a body in the
 ///   buffer at the kill-cam's start (max(reader start, death - lead)) or at the death, and is
 ///   dropped either way; the newest new
 ///   `killcam_requests` entry (nullable) then interacts with or leaves it, and `release_requested`
@@ -398,7 +400,14 @@ void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
             NanosecondI64 const lead = spool->pending_killcam->lead;
             NanosecondI64 const from = std::max(reader->start(), death - lead);
             if (killerInBuffer(*reader, spool->pending_killcam->viewer_id, from, death)) {
-                spool->state = startKillCam(reader->start(), head, death, lead);
+                app::PendingKillCam const& pending = *spool->pending_killcam;
+                NanosecondI64 const shot =
+                    pending.cause == app::DeathCause::k_killed
+                        ? fatalShotTime(
+                              reader->oneShotsBetween(death - app::k_killcam_shot_search_ns, death),
+                              pending.viewer_id, pending.kill_detail, death)
+                        : death;
+                spool->state = startKillCam(reader->start(), head, death, lead, shot);
                 spool->viewer_id = spool->pending_killcam->viewer_id;
                 spool->cause = spool->pending_killcam->cause;
             }
