@@ -50,6 +50,8 @@ BoundingSphere boundingSphere(StructurePrimitive const& s) {
         case StructureKind::k_sphere:
             reach = s.radius_mm;
             break;
+        case StructureKind::k_bend:
+            break;
     }
     return {center, reach * mm};
 }

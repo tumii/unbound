@@ -90,6 +90,8 @@ StructureFootprint structureFootprint(StructurePrimitive const& s) {
                 rotatedRect(s.center_x_mm, s.center_y_mm, s.radius_mm, s.radius_mm, 0.0);
             result.top_z_mm = s.center_z_mm + s.radius_mm;
             break;
+        case StructureKind::k_bend:
+            break;
     }
     return result;
 }

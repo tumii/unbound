@@ -1447,6 +1447,8 @@ json structureToJson(StructurePrimitive const& s, StructurePlacement const& plac
             j["kind"] = "sphere";
             j["radius_mm"] = s.radius_mm;
             break;
+        case StructureKind::k_bend:
+            break;
     }
     if (placement.ground_relative) j["ground_relative"] = true;
     if (!placement.mirror) j["mirror"] = false;
