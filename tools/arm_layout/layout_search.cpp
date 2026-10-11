@@ -7,15 +7,20 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
+#include <map>
+#include <mutex>
 #include <optional>
 #include <span>
-#include <string>
 #include <thread>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/animation/arm_layout.hpp"
-#include "src/unbound/animation/thruster_firing.hpp"
+#include "src/unbound/animation/body_pose.hpp"
+#include "src/unbound/animation/skeleton_frame.hpp"
+#include "src/unbound/animation/thruster_layout_check.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "unbound/common/enum.hpp"
@@ -23,19 +28,18 @@
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
-#include "unbound/modelling/suit/thruster.hpp"
 
 namespace unbound::tools {
 namespace {
 
 using Firing = std::array<FrameOffsetMm, static_cast<std::size_t>(FiringMount::k_count)>;
 
-/// \brief The thruster flame length the heavy pack's widening is checked with.
-constexpr MilliMeterF64 k_pack_check_flame_mm = 3000.0 * mm;
-
-/// \brief The hang grid's engineering cap on evaluated candidates (high enough that every arm-clear
-///   candidate is scanned).
+/// \brief The hang grid's engineering cap on scanned candidates.
 constexpr std::size_t k_hang_candidate_cap = 200000;
+
+/// \brief How far (mm) behind the neck's back the root start is sought at most (engineering bound
+///   of the start grid; the yoke's back face lies well within it on every row).
+constexpr I32 k_root_start_depth_mm = 400;
 
 /// \brief `v` in whole mm.
 I64 mmOf(MilliMeterI32 v) { return v.numerical_value_in(mm); }
@@ -56,11 +60,18 @@ char const* suitName(suit::SuitType type) {
     return "heavy";
 }
 
-/// \brief The suit searched before `type` (light before medium before heavy), if any.
+/// \brief The suit before `type` (light before medium before heavy), if any.
 std::optional<suit::SuitType> previousSuit(suit::SuitType type) {
     if (type == suit::SuitType::k_medium) return suit::SuitType::k_light;
     if (type == suit::SuitType::k_heavy) return suit::SuitType::k_medium;
     return std::nullopt;
+}
+
+/// \brief The previous suit's row's firing offset at `mount`, if `type` has a previous suit.
+std::optional<FrameOffsetMm> previousRowOffset(suit::SuitType type, FiringMount mount) {
+    std::optional<suit::SuitType> const before = previousSuit(type);
+    if (!before.has_value()) return std::nullopt;
+    return firingOffset(*before, mount);
 }
 
 /// \brief Whether `value`'s magnitude is at least `floor`'s on every component.
@@ -91,12 +102,42 @@ I64 l1(FrameOffsetMm a, FrameOffsetMm b) {
            std::abs(mmOf(a.up - b.up));
 }
 
+/// \brief `f(i)` for every `i` in `[0, n)`, evaluated in parallel threads, in index order.
+template <typename T, typename F>
+std::vector<T> parallelMap(std::size_t n, F const& f) {
+    std::vector<T> results(n);
+    std::atomic<std::size_t> next{0};
+    auto const work = [&] {
+        for (std::size_t i = next++; i < n; i = next++) results[i] = f(i);
+    };
+    unsigned const threads = std::max(1U, std::thread::hardware_concurrency());
+    std::vector<std::thread> workers;
+    for (unsigned t = 0; t < threads; ++t) workers.emplace_back(work);
+    for (std::thread& worker : workers) worker.join();
+    return results;
+}
+
+/// \brief The number of entries of `violations` with `armViolationAsserted`.
+std::size_t assertedCount(std::vector<ArmViolation> const& violations) {
+    return static_cast<std::size_t>(
+        std::count_if(violations.begin(), violations.end(), armViolationAsserted));
+}
+
+/// \brief The number of entries of `violations` of `armReadyViolations(·, type)` with
+///   `armReadyViolationAsserted`.
+std::size_t readyAssertedCount(suit::SuitType type, std::vector<ArmViolation> const& violations) {
+    return static_cast<std::size_t>(std::count_if(
+        violations.begin(), violations.end(),
+        [type](ArmViolation const& v) { return armReadyViolationAsserted(type, v); }));
+}
+
 /// \brief The component moves: each of right, forward, up by -5, +5, -10, +10, -20, +20, -40, +40
-///   mm.
-std::vector<FrameOffsetMm> offsetMoves(FrameOffsetMm o) {
+///   mm (the steps of `steps`).
+std::vector<FrameOffsetMm> offsetMoves(FrameOffsetMm o, std::initializer_list<int> steps,
+                                       int components) {
     std::vector<FrameOffsetMm> moves;
-    for (int component = 0; component < 3; ++component) {
-        for (int const step : {5, 10, 20, 40}) {
+    for (int component = 0; component < components; ++component) {
+        for (int const step : steps) {
             for (int const sign : {-1, 1}) {
                 FrameOffsetMm m = o;
                 MilliMeterI32 const d = (sign * step) * mm;
@@ -110,9 +151,28 @@ std::vector<FrameOffsetMm> offsetMoves(FrameOffsetMm o) {
     return moves;
 }
 
+/// \brief The root moves of the firing descent: forward, up, then (with a large carrier) right,
+///   each by -5, +5, -10, +10, -20, +20 mm.
+std::vector<FrameOffsetMm> rootMoves(FrameOffsetMm o, bool large) {
+    std::vector<FrameOffsetMm> moves;
+    for (int component = 0; component < (large ? 3 : 2); ++component) {
+        for (int const step : {5, 10, 20}) {
+            for (int const sign : {-1, 1}) {
+                FrameOffsetMm m = o;
+                MilliMeterI32 const d = (sign * step) * mm;
+                if (component == 0) m.forward += d;
+                if (component == 1) m.up += d;
+                if (component == 2) m.right += d;
+                moves.push_back(m);
+            }
+        }
+    }
+    return moves;
+}
+
 /// \brief The firing descent's state.
 struct FiringState {
-    MilliMeterI32 l;
+    FrameOffsetMm root;
     FrameOffsetMm right_shoulder;
     ArmFireHint hint;
 };
@@ -126,55 +186,83 @@ struct Evaluation {
     }
 };
 
-/// \brief `layout` with the firing descent state `s` (`l`, right shoulder, hint) in place.
+/// \brief `layout` with the firing descent state `s` (root, right shoulder, hint) in place.
 ArmLayout withState(ArmLayout layout, FiringState const& s) {
-    layout.segment_length = s.l;
+    layout.root = s.root;
     layout.right_shoulder = s.right_shoulder;
     layout.fire_hint = s.hint;
     return layout;
 }
 
-/// \brief The firing descent from the four starts on `base` (its body and root).
-FiringState firingDescent(suit::SuitType type, ArmLayout const& base,
-                          std::optional<FrameOffsetMm> floor) {
-    BodyProportions const& p = base.body;
-    FrameOffsetMm const row = rightShoulderAnchor(type);
-    MilliMeterI32 const radius = suit::describe(type).radius;
-    auto const admissible = [&](FiringState const& s) {
-        I64 const l = mmOf(s.l);
+/// \brief The admissible roots of the firing descent of `type`, memoised (the flame check is the
+///   expensive part).
+class RootAdmissibility {
+   public:
+    /// \brief For suit `type`.
+    explicit RootAdmissibility(suit::SuitType type) : m_type(type) {}
+
+    /// \brief Whether `root` is admissible: `armRootStartAdmissible` and no socket flame hit.
+    bool operator()(FrameOffsetMm root) {
+        auto const key = std::tuple{mmOf(root.right), mmOf(root.forward), mmOf(root.up)};
+        auto const found = m_known.find(key);
+        if (found != m_known.end()) return found->second;
+        bool const admissible =
+            armRootStartAdmissible(m_type, root) && armSocketFlameHits(m_type, root) == 0;
+        m_known.emplace(key, admissible);
+        return admissible;
+    }
+
+   private:
+    suit::SuitType m_type;
+    std::map<std::tuple<I64, I64, I64>, bool> m_known;
+};
+
+/// \brief Stage 1: the root and firing descent from the four starts on `base`.
+FiringState firingDescent(suit::SuitType type, ArmLayout const& base) {
+    FrameOffsetMm const anchor = rightShoulderAnchor(type);
+    std::optional<FrameOffsetMm> const floor =
+        previousRowOffset(type, FiringMount::k_right_shoulder);
+    I64 const radius = mmOf(suit::describe(type).radius);
+    bool const large = suit::describe(type).capacity.large > 0;
+    RootAdmissibility root_ok(type);
+    auto const shoulder_ok = [&](FiringState const& s) {
         FrameOffsetMm const o = s.right_shoulder;
         I32 const polar = s.hint.polar.numerical_value_in(deg);
         I32 const azimuth = s.hint.azimuth.numerical_value_in(deg);
-        return l >= 150 && l <= 450 && o.up > 0 * mm && o.forward > 0 * mm &&
-               magnitudeOf(o.right) < mmOf(radius) &&
-               std::abs(mmOf(o.right - row.right)) <= k_firing_window_mm &&
-               std::abs(mmOf(o.forward - row.forward)) <= k_firing_window_mm &&
-               std::abs(mmOf(o.up - row.up)) <= k_firing_window_mm && grows(o, floor) &&
+        return o.up > 0 * mm && o.forward > 0 * mm && magnitudeOf(o.right) < radius &&
+               std::abs(mmOf(o.right - anchor.right)) <= k_firing_window_mm &&
+               std::abs(mmOf(o.forward - anchor.forward)) <= k_firing_window_mm &&
+               std::abs(mmOf(o.up - anchor.up)) <= k_firing_window_mm && grows(o, floor) &&
                polar >= 0 && polar <= 180 && azimuth >= -180 && azimuth <= 180;
     };
     auto const evaluate = [&](FiringState const& s) {
         ArmLayout const layout = withState(base, s);
-        return Evaluation{armFiringViolations(layout, type).size(), firingScore(type, layout)};
+        return Evaluation{assertedCount(armFiringViolations(layout, type)),
+                          firingScore(type, layout)};
     };
-    MilliMeterI32 const l0 = ((p.upper_arm_length + p.forearm_length + 10 * mm) / 20) * 10;
-    std::array<ArmFireHint, 4> const starts = {ArmFireHint{.polar = 45 * deg, .azimuth = 90 * deg},
-                                               ArmFireHint{.polar = 0 * deg, .azimuth = 0 * deg},
-                                               ArmFireHint{.polar = 90 * deg, .azimuth = 90 * deg},
-                                               ArmFireHint{.polar = 45 * deg, .azimuth = 0 * deg}};
+    std::vector<ArmFireHint> starts = {ArmFireHint{.polar = 45 * deg, .azimuth = 90 * deg},
+                                       ArmFireHint{.polar = 0 * deg, .azimuth = 0 * deg},
+                                       ArmFireHint{.polar = 90 * deg, .azimuth = 90 * deg},
+                                       ArmFireHint{.polar = 45 * deg, .azimuth = 0 * deg}};
+    for (I32 polar = 0; polar <= 180; polar += k_hint_start_grid_deg) {
+        for (I32 azimuth = -180; azimuth < 180; azimuth += k_hint_start_grid_deg) {
+            starts.push_back(ArmFireHint{.polar = polar * deg, .azimuth = azimuth * deg});
+        }
+    }
     std::optional<std::pair<Evaluation, FiringState>> best;
     for (std::size_t start = 0; start < starts.size(); ++start) {
-        FiringState state{.l = l0, .right_shoulder = raisedTo(row, floor), .hint = starts[start]};
+        FiringState state{.root = armRootStart(type),
+                          .right_shoulder = raisedTo(anchor, floor),
+                          .hint = starts[start]};
         Evaluation current = evaluate(state);
         for (;;) {
             std::vector<FiringState> moves;
-            for (int const step : {10, 20, 40}) {
-                for (int const sign : {-1, 1}) {
-                    FiringState m = state;
-                    m.l += (sign * step) * mm;
-                    moves.push_back(m);
-                }
+            for (FrameOffsetMm const& r : rootMoves(state.root, large)) {
+                FiringState m = state;
+                m.root = r;
+                moves.push_back(m);
             }
-            for (FrameOffsetMm const& o : offsetMoves(state.right_shoulder)) {
+            for (FrameOffsetMm const& o : offsetMoves(state.right_shoulder, {5, 10, 20, 40}, 3)) {
                 FiringState m = state;
                 m.right_shoulder = o;
                 moves.push_back(m);
@@ -190,20 +278,29 @@ FiringState firingDescent(suit::SuitType type, ArmLayout const& base,
                     }
                 }
             }
-            std::optional<std::pair<Evaluation, FiringState>> step_best;
+            std::vector<FiringState> admissible;
             for (FiringState const& m : moves) {
-                if (!admissible(m)) continue;
-                Evaluation const e = evaluate(m);
-                if (!step_best.has_value() || e < step_best->first) step_best = {e, m};
+                if (shoulder_ok(m) && root_ok(m.root)) admissible.push_back(m);
             }
-            if (!step_best.has_value() || !(step_best->first < current)) break;
-            current = step_best->first;
-            state = step_best->second;
+            std::vector<Evaluation> const evaluations = parallelMap<Evaluation>(
+                admissible.size(), [&](std::size_t i) { return evaluate(admissible[i]); });
+            std::optional<std::size_t> step_best;
+            for (std::size_t i = 0; i < admissible.size(); ++i) {
+                if (!step_best.has_value() || evaluations[i] < evaluations[*step_best]) {
+                    step_best = i;
+                }
+            }
+            if (!step_best.has_value() || !(evaluations[*step_best] < current)) break;
+            current = evaluations[*step_best];
+            state = admissible[*step_best];
         }
         std::fprintf(stderr,
-                     "[arm_layout] %s start %zu: l %lld, hint (%d, %d), right shoulder (%lld, "
-                     "%lld, %lld): %zu violations, score %lld\n",
-                     suitName(type), start + 1, static_cast<long long>(mmOf(state.l)),
+                     "[arm_layout] %s l %lld start %zu: root (%lld, %lld, %lld), hint (%d, %d), "
+                     "right shoulder (%lld, %lld, %lld): %zu asserted, score %lld\n",
+                     suitName(type), static_cast<long long>(mmOf(base.segment_length)), start + 1,
+                     static_cast<long long>(mmOf(state.root.right)),
+                     static_cast<long long>(mmOf(state.root.forward)),
+                     static_cast<long long>(mmOf(state.root.up)),
                      state.hint.polar.numerical_value_in(deg),
                      state.hint.azimuth.numerical_value_in(deg),
                      static_cast<long long>(mmOf(state.right_shoulder.right)),
@@ -215,103 +312,105 @@ FiringState firingDescent(suit::SuitType type, ArmLayout const& base,
     return best->second;
 }
 
-/// \brief Whether `kind` is one of the hang grid's arm-alone kinds (`k_arm_body`, `k_arm_orb`,
-///   `k_arm_stow`).
-bool isArmKind(ArmViolationKind kind) {
-    return kind == ArmViolationKind::k_arm_body || kind == ArmViolationKind::k_arm_orb ||
-           kind == ArmViolationKind::k_arm_stow;
+/// \brief Whether `kind` with `obstacle` is one of the hang grid's arm-alone kinds.
+bool isArmAlone(ArmViolationKind kind, std::size_t obstacle) {
+    return kind == ArmViolationKind::k_arm_body || kind == ArmViolationKind::k_arm_head ||
+           kind == ArmViolationKind::k_arm_orb || kind == ArmViolationKind::k_arm_stow ||
+           kind == ArmViolationKind::k_silhouette ||
+           (kind == ArmViolationKind::k_view && obstacle == 0);
 }
 
-/// \brief The hang grid on `base` (its `l` fixed).
-ArmHang hangGrid(suit::SuitType type, ArmLayout const& base) {
+/// \brief Stage 2: the first `k_hang_ready_tries` clear hangs on `base` (its `l` fixed).
+std::vector<ArmHang> hangGrid(suit::SuitType type, ArmLayout const& base) {
+    std::vector<std::pair<I32, I32>> pairs;
+    for (I32 a1 = 0; a1 <= 180; a1 += 5) {
+        for (I32 a2 = 0; a2 <= 180; a2 += 5) pairs.emplace_back(a1, a2);
+    }
+    std::vector<char> const clear = parallelMap<char>(pairs.size(), [&](std::size_t i) {
+        ArmLayout layout = base;
+        layout.hang = ArmHang{.segment1_back = pairs[i].first * deg,
+                              .segment2_back = pairs[i].second * deg,
+                              .rear_drop = 0 * mm};
+        std::vector<ArmViolation> const violations = armHangViolations(layout, type);
+        return static_cast<char>(
+            std::none_of(violations.begin(), violations.end(),
+                         [](ArmViolation const& v) { return isArmAlone(v.kind, v.obstacle); }));
+    });
     struct Candidate {
         I64 score;
         I32 a1;
         I32 a2;
         I32 drop;
     };
-    std::vector<Candidate> candidates;
-    for (I32 a1 = 0; a1 <= 180; a1 += 5) {
-        for (I32 a2 = 0; a2 <= 180; a2 += 5) {
+    std::vector<std::pair<I32, I32>> clear_pairs;
+    for (std::size_t i = 0; i < pairs.size(); ++i) {
+        if (clear[i] != 0) clear_pairs.push_back(pairs[i]);
+    }
+    std::vector<std::vector<Candidate>> const per_pair =
+        parallelMap<std::vector<Candidate>>(clear_pairs.size(), [&](std::size_t i) {
+            std::vector<Candidate> out;
             ArmLayout layout = base;
-            layout.hang =
-                ArmHang{.segment1_back = a1 * deg, .segment2_back = a2 * deg, .rear_drop = 0 * mm};
-            std::vector<ArmViolation> const violations = armHangViolations(layout, type);
-            if (std::any_of(violations.begin(), violations.end(),
-                            [](ArmViolation const& v) { return isArmKind(v.kind); })) {
-                continue;
-            }
             for (I32 drop = -200; drop <= 1000; drop += 10) {
-                layout.hang.rear_drop = drop * mm;
-                candidates.push_back({hangScore(type, layout), a1, a2, drop});
+                layout.hang = ArmHang{.segment1_back = clear_pairs[i].first * deg,
+                                      .segment2_back = clear_pairs[i].second * deg,
+                                      .rear_drop = drop * mm};
+                out.push_back(
+                    {hangScore(type, layout), clear_pairs[i].first, clear_pairs[i].second, drop});
             }
-        }
+            return out;
+        });
+    std::vector<Candidate> candidates;
+    for (std::vector<Candidate> const& c : per_pair) {
+        candidates.insert(candidates.end(), c.begin(), c.end());
     }
     std::sort(candidates.begin(), candidates.end(), [](Candidate const& a, Candidate const& b) {
         return std::tie(a.score, a.a1, a.a2, a.drop) < std::tie(b.score, b.a1, b.a2, b.drop);
     });
-    std::optional<std::pair<std::size_t, ArmHang>> fewest;
     std::size_t const limit = std::min(candidates.size(), k_hang_candidate_cap);
-    for (std::size_t i = 0; i < limit; ++i) {
-        ArmHang const hang{.segment1_back = candidates[i].a1 * deg,
-                           .segment2_back = candidates[i].a2 * deg,
-                           .rear_drop = candidates[i].drop * mm};
-        ArmLayout layout = base;
-        layout.hang = hang;
-        std::size_t const count = armHangViolations(layout, type).size();
-        if (count == 0) return hang;
-        if (!fewest.has_value() || count < fewest->first) fewest = {count, hang};
+    std::size_t const chunk = 4 * std::max(1U, std::thread::hardware_concurrency());
+    std::vector<ArmHang> kept;
+    for (std::size_t begin = 0; begin < limit && kept.size() < k_hang_ready_tries; begin += chunk) {
+        std::size_t const end = std::min(limit, begin + chunk);
+        std::vector<char> const ok = parallelMap<char>(end - begin, [&](std::size_t i) {
+            Candidate const& c = candidates[begin + i];
+            ArmLayout layout = base;
+            layout.hang = ArmHang{
+                .segment1_back = c.a1 * deg, .segment2_back = c.a2 * deg, .rear_drop = c.drop * mm};
+            return static_cast<char>(armHangViolations(layout, type).empty());
+        });
+        for (std::size_t i = 0; i < ok.size() && kept.size() < k_hang_ready_tries; ++i) {
+            if (ok[i] == 0) continue;
+            Candidate const& c = candidates[begin + i];
+            kept.push_back(ArmHang{.segment1_back = c.a1 * deg,
+                                   .segment2_back = c.a2 * deg,
+                                   .rear_drop = c.drop * mm});
+        }
     }
-    std::fprintf(stderr, "[arm_layout] %s: no clear hang among %zu candidates (%zu arm-clear)\n",
-                 suitName(type), limit, candidates.size());
-    return fewest.has_value() ? fewest->second : base.hang;
+    std::fprintf(stderr,
+                 "[arm_layout] %s l %lld hang: %zu arm-clear pairs, %zu candidates, %zu kept\n",
+                 suitName(type), static_cast<long long>(mmOf(base.segment_length)),
+                 clear_pairs.size(), candidates.size(), kept.size());
+    return kept;
 }
 
-/// \brief The smallest idle tilt for `base`.
-DegreeI32 idleTilt(suit::SuitType type, ArmLayout base) {
-    std::optional<std::pair<std::size_t, DegreeI32>> fewest;
-    for (I32 tilt = 0; tilt <= 45; tilt += 5) {
+/// \brief Stage 3: the smallest multiple of 5 in [0, 90] with no idle violation on `base`, if any.
+std::optional<DegreeI32> idleTilt(suit::SuitType type, ArmLayout base) {
+    for (I32 tilt = 0; tilt <= 90; tilt += 5) {
         base.idle_tilt_back = tilt * deg;
-        std::size_t const count = idleTiltViolations(base, type).size();
-        if (count == 0) return tilt * deg;
-        if (!fewest.has_value() || count < fewest->first) fewest = {count, tilt * deg};
+        if (idleTiltViolations(base, type).empty()) return tilt * deg;
     }
-    return fewest->second;
-}
-
-/// \brief One searched arm (no hand mounts yet) with its counts and scores.
-struct ArmCandidate {
-    ArmLayout layout;
-    std::size_t violations;
-    I64 cost;
-};
-
-/// \brief The firing descent, hang grid and idle tilt on `base`, with the violation total and the
-///   cost `score_f + score_h + root_cost`.
-ArmCandidate searchArm(suit::SuitType type, ArmLayout base, std::optional<FrameOffsetMm> floor,
-                       I64 root_cost) {
-    FiringState const firing = firingDescent(type, base, floor);
-    ArmLayout layout = withState(base, firing);
-    layout.hang = hangGrid(type, layout);
-    layout.idle_tilt_back = idleTilt(type, layout);
-    std::size_t const violations = armFiringViolations(layout, type).size() +
-                                   armHangViolations(layout, type).size() +
-                                   idleTiltViolations(layout, type).size();
-    return {layout, violations, firingScore(type, layout) + hangScore(type, layout) + root_cost};
+    return std::nullopt;
 }
 
 /// \brief The hand-mount descent.
-std::pair<FrameOffsetMm, FrameOffsetMm> handMounts(suit::SuitType type, BodyProportions const& body,
-                                                   std::optional<Firing> const& previous) {
+std::pair<FrameOffsetMm, FrameOffsetMm> handMounts(suit::SuitType type) {
+    BodyProportions const& body = suitGeometry(type).body_proportions;
     FrameOffsetMm const row_hand = firingOffset(type, FiringMount::k_hand);
     FrameOffsetMm const row_sidearm = firingOffset(type, FiringMount::k_sidearm);
     I64 const radius = mmOf(suit::describe(type).radius);
-    std::optional<FrameOffsetMm> const hand_floor =
-        previous.has_value() ? std::optional{(*previous)[toUnderlying(FiringMount::k_hand)]}
-                             : std::nullopt;
+    std::optional<FrameOffsetMm> const hand_floor = previousRowOffset(type, FiringMount::k_hand);
     std::optional<FrameOffsetMm> const sidearm_floor =
-        previous.has_value() ? std::optional{(*previous)[toUnderlying(FiringMount::k_sidearm)]}
-                             : std::nullopt;
+        previousRowOffset(type, FiringMount::k_sidearm);
     auto const admissible = [&](FrameOffsetMm hand, FrameOffsetMm sidearm) {
         return hand.right > 0 * mm && hand.up < 0 * mm && hand.forward > 0 * mm &&
                magnitudeOf(hand.right) < radius && sidearm.right > 0 * mm && sidearm.up < 0 * mm &&
@@ -329,7 +428,8 @@ std::pair<FrameOffsetMm, FrameOffsetMm> handMounts(suit::SuitType type, BodyProp
     for (int which = 0; which < 2; ++which) {
         for (;;) {
             std::optional<std::pair<Evaluation, FrameOffsetMm>> step_best;
-            for (FrameOffsetMm const& o : offsetMoves(which == 0 ? hand : sidearm)) {
+            for (FrameOffsetMm const& o :
+                 offsetMoves(which == 0 ? hand : sidearm, {5, 10, 20, 40}, 3)) {
                 FrameOffsetMm const h = which == 0 ? o : hand;
                 FrameOffsetMm const s = which == 0 ? sidearm : o;
                 if (!admissible(h, s)) continue;
@@ -346,16 +446,251 @@ std::pair<FrameOffsetMm, FrameOffsetMm> handMounts(suit::SuitType type, BodyProp
     return {hand, sidearm};
 }
 
+/// \brief `v` rounded to the nearest multiple of 10 mm, half away from zero.
+MilliMeterI32 roundedTen(double v_mm) {
+    return static_cast<I32>(std::round(v_mm / 10.0) * 10.0) * mm;
+}
+
+/// \brief The six components of a ready via in descent order.
+std::array<MilliMeterI32*, 6> readyComponents(ArmReadyPath& ready) {
+    return {&ready.via_level.right, &ready.via_level.forward, &ready.via_level.up,
+            &ready.via_pitch.right, &ready.via_pitch.forward, &ready.via_pitch.up};
+}
+
+/// \brief Whether `ready` keeps `ArmReadyPath`'s ranges.
+bool readyAdmissible(ArmReadyPath const& ready) {
+    auto const within = [](MilliMeterI32 v) {
+        return std::abs(mmOf(v)) <= k_arm_ready_via_limit_mm;
+    };
+    auto const angle_within = [](DegreeI32 v, I64 low, I64 high) {
+        I64 const value = v.numerical_value_in(deg);
+        return low <= value && value <= high;
+    };
+    I64 const up = mmOf(ready.via_level.up);
+    return within(ready.via_level.right) && within(ready.via_level.forward) && up >= 0 &&
+           up <= k_arm_ready_via_height_limit_mm && within(ready.via_pitch.right) &&
+           within(ready.via_pitch.forward) && within(ready.via_pitch.up) &&
+           angle_within(ready.via_hint.polar, 0, 180) &&
+           angle_within(ready.via_hint.azimuth, -180, 180) &&
+           angle_within(ready.large_via_hint.polar, 0, 180) &&
+           angle_within(ready.large_via_hint.azimuth, -180, 180);
+}
+
+/// \brief The via hint angles of `ready` in descent order: `via_hint` polar and azimuth, then
+///   `large_via_hint` polar and azimuth.
+std::array<DegreeI32*, 4> readyHintComponents(ArmReadyPath& ready) {
+    return {&ready.via_hint.polar, &ready.via_hint.azimuth, &ready.large_via_hint.polar,
+            &ready.large_via_hint.azimuth};
+}
+
+/// \brief The ready descent from `start` on `base`.
+ArmReadySearchResult readyDescent(suit::SuitType type, ArmLayout const& base,
+                                  ArmReadyPath const& start, std::size_t start_index) {
+    ArmLayout layout = base;
+    layout.ready = start;
+    Evaluation current{readyAssertedCount(type, armReadyViolations(layout, type)),
+                       readyScore(type, layout)};
+    std::fprintf(stderr, "[arm_layout] %s ready start s%zu: %zu asserted, score %lld\n",
+                 suitName(type), start_index + 1, current.count,
+                 static_cast<long long>(current.score));
+    while (true) {
+        std::vector<ArmReadyPath> candidates;
+        for (std::size_t component = 0; component < 6; ++component) {
+            for (int const step : {10, 20, 40, 80}) {
+                for (int const sign : {-1, 1}) {
+                    ArmReadyPath candidate = layout.ready;
+                    *readyComponents(candidate)[component] += (sign * step) * mm;
+                    if (readyAdmissible(candidate)) candidates.push_back(candidate);
+                }
+            }
+        }
+        std::size_t const hint_components = suit::describe(type).capacity.large > 0 ? 4 : 2;
+        for (std::size_t component = 0; component < hint_components; ++component) {
+            for (int const step : {5, 15}) {
+                for (int const sign : {-1, 1}) {
+                    ArmReadyPath candidate = layout.ready;
+                    *readyHintComponents(candidate)[component] += (sign * step) * deg;
+                    if (readyAdmissible(candidate)) candidates.push_back(candidate);
+                }
+            }
+        }
+        std::vector<std::optional<Evaluation>> const evaluations =
+            parallelMap<std::optional<Evaluation>>(
+                candidates.size(), [&](std::size_t i) -> std::optional<Evaluation> {
+                    ArmLayout trial = layout;
+                    trial.ready = candidates[i];
+                    std::size_t const count = armReadyViolationCount(trial, type, current.count);
+                    if (count > current.count) return std::nullopt;
+                    return Evaluation{count, readyScore(type, trial)};
+                });
+        std::optional<std::pair<Evaluation, ArmReadyPath>> best;
+        for (std::size_t i = 0; i < candidates.size(); ++i) {
+            if (!evaluations[i].has_value()) continue;
+            if (!best.has_value() || *evaluations[i] < best->first) {
+                best = std::pair{*evaluations[i], candidates[i]};
+            }
+        }
+        if (!best.has_value() || !(best->first < current)) break;
+        current = best->first;
+        layout.ready = best->second;
+    }
+    std::fprintf(
+        stderr,
+        "[arm_layout] %s ready s%zu: level (%lld, %lld, %lld) pitch (%lld, %lld, %lld) hint "
+        "(%lld, %lld) large hint (%lld, %lld): %zu asserted, score %lld\n",
+        suitName(type), start_index + 1, static_cast<long long>(mmOf(layout.ready.via_level.right)),
+        static_cast<long long>(mmOf(layout.ready.via_level.forward)),
+        static_cast<long long>(mmOf(layout.ready.via_level.up)),
+        static_cast<long long>(mmOf(layout.ready.via_pitch.right)),
+        static_cast<long long>(mmOf(layout.ready.via_pitch.forward)),
+        static_cast<long long>(mmOf(layout.ready.via_pitch.up)),
+        static_cast<long long>(layout.ready.via_hint.polar.numerical_value_in(deg)),
+        static_cast<long long>(layout.ready.via_hint.azimuth.numerical_value_in(deg)),
+        static_cast<long long>(layout.ready.large_via_hint.polar.numerical_value_in(deg)),
+        static_cast<long long>(layout.ready.large_via_hint.azimuth.numerical_value_in(deg)),
+        current.count, static_cast<long long>(current.score));
+    return ArmReadySearchResult{
+        .ready = layout.ready, .violations = current.count, .score_r = current.score};
+}
+
+/// \brief The result of `layout` for `type`: the firing offsets with the hand mounts `hand`,
+///   `sidearm`, `found`, the recounts and the scores.
+ArmSearchResult resultOf(suit::SuitType type, ArmLayout const& layout, bool found,
+                         FrameOffsetMm hand, FrameOffsetMm sidearm) {
+    ArmSearchResult result{};
+    result.layout = layout;
+    result.found = found;
+    result.firing = suitGeometry(type).firing;
+    result.firing[toUnderlying(FiringMount::k_throw)] = FrameOffsetMm{};
+    result.firing[toUnderlying(FiringMount::k_hand)] = hand;
+    result.firing[toUnderlying(FiringMount::k_sidearm)] = sidearm;
+    result.firing[toUnderlying(FiringMount::k_right_shoulder)] = layout.right_shoulder;
+    if (suit::describe(type).capacity.large > 0) {
+        result.firing[toUnderlying(FiringMount::k_left_shoulder)] =
+            mirroredAcrossRight(layout.right_shoulder);
+    }
+    std::vector<ArmViolation> const firing = armFiringViolations(layout, type);
+    std::vector<ArmViolation> const ready = armReadyViolations(layout, type);
+    result.firing_asserted = assertedCount(firing);
+    result.firing_total = firing.size();
+    result.hang_violations = armHangViolations(layout, type).size();
+    result.idle_violations = idleTiltViolations(layout, type).size();
+    result.ready_asserted = readyAssertedCount(type, ready);
+    result.ready_total = ready.size();
+    result.hand_violations =
+        handMountViolations(type, suitGeometry(type).body_proportions, hand, sidearm).size();
+    result.score_f = firingScore(type, layout);
+    result.score_h = hangScore(type, layout);
+    result.score_r = readyScore(type, layout);
+    return result;
+}
+
+/// \brief `v` rounded down to a multiple of 5.
+I64 floorFive(I64 v) { return v >= 0 ? (v / 5) * 5 : -(((-v) + 4) / 5) * 5; }
+
+/// \brief The first root `armRootStart` tries at `right`: the largest `up` and `forward` the
+///   constexpr root rules allow, rounded down to multiples of 5 mm.
+FrameOffsetMm firstRootCandidate(suit::SuitType type, I64 right) {
+    BodyProportions const& p = suitGeometry(type).body_proportions;
+    I64 const r = mmOf(k_utility_arm_segment_radius);
+    I64 const top = mmOf(p.yoke_bottom_up + (2 * p.yoke_half.up) + (p.inflation / 2)) + r;
+    I64 const behind = -mmOf(p.neck_radius + (p.inflation / 2)) - r;
+    return {.right = static_cast<I32>(right) * mm,
+            .forward = static_cast<I32>(floorFive(behind)) * mm,
+            .up = static_cast<I32>(floorFive(top)) * mm};
+}
+
+/// \brief The admissible start root of `type` with the largest `up`, then the largest `forward`,
+///   at `right`, if any.
+std::optional<FrameOffsetMm> startAt(suit::SuitType type, I64 right) {
+    FrameOffsetMm const first = firstRootCandidate(type, right);
+    I64 const shoulder = mmOf(suitGeometry(type).body_proportions.shoulder_up);
+    for (I64 up = mmOf(first.up); up >= shoulder; up -= 5) {
+        for (I64 forward = mmOf(first.forward);
+             forward >= mmOf(first.forward) - k_root_start_depth_mm; forward -= 5) {
+            FrameOffsetMm const root{.right = first.right,
+                                     .forward = static_cast<I32>(forward) * mm,
+                                     .up = static_cast<I32>(up) * mm};
+            if (armRootStartAdmissible(type, root)) return root;
+        }
+    }
+    return std::nullopt;
+}
+
+/// \brief `armRootStart(type)`, computed.
+FrameOffsetMm computeRootStart(suit::SuitType type) {
+    if (suit::describe(type).capacity.large == 0) {
+        if (std::optional<FrameOffsetMm> const root = startAt(type, 0)) return *root;
+        std::fprintf(stderr, "[arm_layout] %s: no admissible root\n", suitName(type));
+        return firstRootCandidate(type, 0);
+    }
+    I64 const start = k_heavy_root_right_start_mm;
+    I64 const radius = mmOf(suit::describe(type).radius);
+    for (I64 offset = 0; start - offset > 0 || start + offset <= radius; offset += 5) {
+        std::vector<I64> const rights = offset == 0
+                                            ? std::vector<I64>{start}
+                                            : std::vector<I64>{start - offset, start + offset};
+        for (I64 const right : rights) {
+            if (right <= 0 || right > radius) continue;
+            if (std::optional<FrameOffsetMm> const root = startAt(type, right)) return *root;
+        }
+    }
+    std::fprintf(stderr, "[arm_layout] %s: no admissible root\n", suitName(type));
+    return firstRootCandidate(type, start);
+}
+
 }  // namespace
 
+bool armRootStartAdmissible(suit::SuitType type, FrameOffsetMm root) {
+    if (!armRootRelationsHold(suitGeometry(type).body_proportions, suit::describe(type).capacity,
+                              root)) {
+        return false;
+    }
+    ArmLayout layout = suitArmLayout(type);
+    layout.root = root;
+    if (!armRootViolations(layout, type).empty()) return false;
+    double const keep = static_cast<double>(k_utility_arm_segment_radius.numerical_value_in(mm)) +
+                        k_arm_head_margin_mm;
+    bool const large = suit::describe(type).capacity.large > 0;
+    BodyLandmarks const land = bodyLandmarks(suitGeometry(type).body_proportions);
+    double const head_sphere = static_cast<double>(land.head_reach.numerical_value_in(mm)) + keep;
+    for (I32 const pitch : k_arm_layout_pitches) {
+        PlayerState const state = armLayoutState(type, pitch);
+        SkeletonPose const torso = armLayoutTorso(type, pitch);
+        BodyPartPoses const poses = bodyPartPosesOn(state, torso);
+        Vec3<Length> const head_center = restPointOn(type, torso, Bone::k_head, land.head_center);
+        for (double const side : {1.0, -1.0}) {
+            if (side < 0.0 && !large) continue;
+            Vec3<Length> const at = restPointOn(type, torso, Bone::k_chest,
+                                                side > 0.0 ? root : mirroredAcrossRight(root));
+            if (magnitude(at - head_center).numerical_value_in(mm) < head_sphere) return false;
+            for (std::size_t i = 0; i < poses.count; ++i) {
+                BodyPartKind const kind = poses.parts[i].kind;
+                if (kind != BodyPartKind::k_head && kind != BodyPartKind::k_jaw) continue;
+                if (posedBodyPartOutsideMm(state, BodyLayer::k_drawn, poses.parts[i], at) < keep) {
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
+FrameOffsetMm armRootStart(suit::SuitType type) {
+    static std::array<std::once_flag, 3> once;
+    static std::array<FrameOffsetMm, 3> starts{};
+    std::size_t const s = toUnderlying(type);
+    std::call_once(once[s], [type, s] { starts[s] = computeRootStart(type); });
+    return starts[s];
+}
+
 I64 firingScore(suit::SuitType type, ArmLayout const& layout) {
-    I64 const reach = mmOf(layout.body.upper_arm_length + layout.body.forearm_length);
-    return (4 * std::abs((2 * mmOf(layout.segment_length)) - reach)) +
-           (2 * l1(layout.right_shoulder, rightShoulderAnchor(type)));
+    return (2 * l1(layout.right_shoulder, rightShoulderAnchor(type))) +
+           l1(layout.root, armRootStart(type));
 }
 
 I64 hangScore(suit::SuitType type, ArmLayout const& layout) {
-    BodyLandmarks const land = bodyLandmarks(layout.body);
+    BodyLandmarks const land = bodyLandmarks(suitGeometry(type).body_proportions);
     double const pack_top = static_cast<double>(mmOf(land.backpack_top));
     double const pack_bottom = static_cast<double>(mmOf(land.backpack_bottom));
     double const pack_rear = static_cast<double>(mmOf(land.backpack_rear));
@@ -412,126 +747,7 @@ I64 readyScore(suit::SuitType type, ArmLayout const& layout) {
     return total;
 }
 
-namespace {
-
-/// \brief `v` rounded to the nearest multiple of 10 mm, half away from zero.
-MilliMeterI32 roundedTen(double v_mm) {
-    return static_cast<I32>(std::round(v_mm / 10.0) * 10.0) * mm;
-}
-
-/// \brief The six components of a ready via in descent order.
-std::array<MilliMeterI32*, 6> readyComponents(ArmReadyPath& ready) {
-    return {&ready.via_level.right, &ready.via_level.forward, &ready.via_level.up,
-            &ready.via_pitch.right, &ready.via_pitch.forward, &ready.via_pitch.up};
-}
-
-/// \brief Whether `ready` keeps `ArmReadyPath`'s ranges.
-bool readyAdmissible(ArmReadyPath const& ready) {
-    auto const within = [](MilliMeterI32 v) {
-        return std::abs(mmOf(v)) <= k_arm_ready_via_limit_mm;
-    };
-    auto const angle_within = [](DegreeI32 v, I64 low, I64 high) {
-        I64 const value = v.numerical_value_in(deg);
-        return low <= value && value <= high;
-    };
-    I64 const up = mmOf(ready.via_level.up);
-    return within(ready.via_level.right) && within(ready.via_level.forward) && up >= 0 &&
-           up <= k_arm_ready_via_height_limit_mm && within(ready.via_pitch.right) &&
-           within(ready.via_pitch.forward) && within(ready.via_pitch.up) &&
-           angle_within(ready.via_hint.polar, 0, 180) &&
-           angle_within(ready.via_hint.azimuth, -180, 180) &&
-           angle_within(ready.large_via_hint.polar, 0, 180) &&
-           angle_within(ready.large_via_hint.azimuth, -180, 180);
-}
-
-/// \brief The via hint angles of `ready` in descent order: `via_hint` polar and azimuth, then
-///   `large_via_hint` polar and azimuth.
-std::array<DegreeI32*, 4> readyHintComponents(ArmReadyPath& ready) {
-    return {&ready.via_hint.polar, &ready.via_hint.azimuth, &ready.large_via_hint.polar,
-            &ready.large_via_hint.azimuth};
-}
-
-/// \brief The ready descent from `start` on `base`.
-ArmReadySearchResult readyDescent(suit::SuitType type, ArmLayout const& base,
-                                  ArmReadyPath const& start, std::size_t start_index) {
-    ArmLayout layout = base;
-    layout.ready = start;
-    Evaluation current{armReadyViolations(layout, type).size(), readyScore(type, layout)};
-    std::fprintf(stderr, "[arm_layout] %s ready start s%zu: %zu violations, score %lld\n",
-                 suitName(type), start_index + 1, current.count,
-                 static_cast<long long>(current.score));
-    while (true) {
-        std::vector<ArmReadyPath> candidates;
-        for (std::size_t component = 0; component < 6; ++component) {
-            for (int const step : {10, 20, 40, 80}) {
-                for (int const sign : {-1, 1}) {
-                    ArmReadyPath candidate = layout.ready;
-                    *readyComponents(candidate)[component] += (sign * step) * mm;
-                    if (readyAdmissible(candidate)) candidates.push_back(candidate);
-                }
-            }
-        }
-        std::size_t const hint_components = suit::describe(type).capacity.large > 0 ? 4 : 2;
-        for (std::size_t component = 0; component < hint_components; ++component) {
-            for (int const step : {5, 15}) {
-                for (int const sign : {-1, 1}) {
-                    ArmReadyPath candidate = layout.ready;
-                    *readyHintComponents(candidate)[component] += (sign * step) * deg;
-                    if (readyAdmissible(candidate)) candidates.push_back(candidate);
-                }
-            }
-        }
-        std::vector<std::optional<Evaluation>> evaluations(candidates.size());
-        std::atomic<std::size_t> next{0};
-        auto const work = [&] {
-            for (std::size_t i = next++; i < candidates.size(); i = next++) {
-                ArmLayout trial = layout;
-                trial.ready = candidates[i];
-                std::size_t const count = armReadyViolationCount(trial, type, current.count);
-                if (count > current.count) continue;
-                evaluations[i] = Evaluation{count, readyScore(type, trial)};
-            }
-        };
-        std::vector<std::thread> workers;
-        unsigned const threads = std::max(1U, std::thread::hardware_concurrency());
-        for (unsigned t = 0; t < threads; ++t) workers.emplace_back(work);
-        for (std::thread& worker : workers) worker.join();
-        std::optional<std::pair<Evaluation, ArmReadyPath>> best;
-        for (std::size_t i = 0; i < candidates.size(); ++i) {
-            if (!evaluations[i].has_value()) continue;
-            if (!best.has_value() || *evaluations[i] < best->first) {
-                best = std::pair{*evaluations[i], candidates[i]};
-            }
-        }
-        if (!best.has_value() || !(best->first < current)) break;
-        current = best->first;
-        layout.ready = best->second;
-        std::fprintf(
-            stderr,
-            "[arm_layout] %s ready s%zu: level (%lld, %lld, %lld) pitch (%lld, %lld, "
-            "%lld) hint (%lld, %lld) large hint (%lld, %lld): %zu violations, score "
-            "%lld\n",
-            suitName(type), start_index + 1,
-            static_cast<long long>(mmOf(layout.ready.via_level.right)),
-            static_cast<long long>(mmOf(layout.ready.via_level.forward)),
-            static_cast<long long>(mmOf(layout.ready.via_level.up)),
-            static_cast<long long>(mmOf(layout.ready.via_pitch.right)),
-            static_cast<long long>(mmOf(layout.ready.via_pitch.forward)),
-            static_cast<long long>(mmOf(layout.ready.via_pitch.up)),
-            static_cast<long long>(layout.ready.via_hint.polar.numerical_value_in(deg)),
-            static_cast<long long>(layout.ready.via_hint.azimuth.numerical_value_in(deg)),
-            static_cast<long long>(layout.ready.large_via_hint.polar.numerical_value_in(deg)),
-            static_cast<long long>(layout.ready.large_via_hint.azimuth.numerical_value_in(deg)),
-            current.count, static_cast<long long>(current.score));
-    }
-    return ArmReadySearchResult{
-        .ready = layout.ready, .violations = current.count, .score_r = current.score};
-}
-
-}  // namespace
-
-ArmReadySearchResult searchArmReady(suit::SuitType type) {
-    ArmLayout const base = suitArmLayout(type);
+ArmReadySearchResult searchArmReady(suit::SuitType type, ArmLayout const& base) {
     double const height_mm = static_cast<double>(mmOf(suit::describe(type).height));
     weapon::WeaponType const first = armGunSet(type, 1.0).front();
     ArmReadyPose const hang = armLayoutReady(base, type, first, 1.0, 0.0, 0.0);
@@ -539,11 +755,9 @@ ArmReadySearchResult searchArmReady(suit::SuitType type) {
     WeaponPart const rail = *weaponRail(first, weapon::WeaponCategoryType::k_arm);
     Vec3<Length> const middle =
         (hang.joint[2] + railClawAnchor(drawn.gun, rail, drawn.slide)) * 0.5;
-    FrameOffsetMm const shoulder = firingOffset(type, FiringMount::k_right_shoulder);
-    double const shoulder_right = static_cast<double>(mmOf(shoulder.right));
+    double const shoulder_right = static_cast<double>(mmOf(base.right_shoulder.right));
     double const root_right = static_cast<double>(mmOf(base.root.right));
     double const root_forward = static_cast<double>(mmOf(base.root.forward));
-    ArmFireHint const fire_hint = suitGeometry(type).arm.fire_hint;
     ArmFireHint const outward{.polar = 90 * deg, .azimuth = 90 * deg};
     auto const level = [](double right, double forward, double up, ArmFireHint hint) {
         return ArmReadyPath{.via_level = {.right = roundedTen(right),
@@ -554,7 +768,7 @@ ArmReadySearchResult searchArmReady(suit::SuitType type) {
                             .large_via_hint = hint};
     };
     std::vector<ArmReadyPath> starts;
-    for (ArmFireHint const hint : {fire_hint, outward}) {
+    for (ArmFireHint const hint : {base.fire_hint, outward}) {
         starts.push_back(level(middle.x.numerical_value_in(mm), middle.y.numerical_value_in(mm),
                                height_mm, hint));
         starts.push_back(level(shoulder_right, root_forward, height_mm + 100.0, hint));
@@ -572,78 +786,67 @@ ArmReadySearchResult searchArmReady(suit::SuitType type) {
     return *best;
 }
 
+ArmSearchResult searchArmLayoutAt(suit::SuitType type, MilliMeterI32 l) {
+    ArmLayout layout = suitArmLayout(type);
+    layout.segment_length = l;
+    layout.root = armRootStart(type);
+    layout.right_shoulder = rightShoulderAnchor(type);
+    auto const finish = [&](bool found) {
+        auto const [hand, sidearm] = handMounts(type);
+        return resultOf(type, layout, found, hand, sidearm);
+    };
+    FiringState const firing = firingDescent(type, layout);
+    layout = withState(layout, firing);
+    if (assertedCount(armFiringViolations(layout, type)) != 0) return finish(false);
+    std::vector<ArmHang> const hangs = hangGrid(type, layout);
+    if (hangs.empty()) return finish(false);
+    std::vector<ArmLayout> tilted;
+    for (ArmHang const& hang : hangs) {
+        ArmLayout candidate = layout;
+        candidate.hang = hang;
+        if (std::optional<DegreeI32> const tilt = idleTilt(type, candidate)) {
+            candidate.idle_tilt_back = *tilt;
+            tilted.push_back(candidate);
+        }
+    }
+    std::fprintf(stderr, "[arm_layout] %s l %lld idle: %zu of %zu hangs keep a tilt\n",
+                 suitName(type), static_cast<long long>(mmOf(l)), tilted.size(), hangs.size());
+    if (tilted.empty()) {
+        layout.hang = hangs.front();
+        return finish(false);
+    }
+    std::optional<std::pair<std::size_t, ArmLayout>> best;
+    for (ArmLayout const& candidate : tilted) {
+        ArmReadySearchResult const ready = searchArmReady(type, candidate);
+        ArmLayout readied = candidate;
+        readied.ready = ready.ready;
+        std::fprintf(stderr, "[arm_layout] %s l %lld ready: %zu asserted\n", suitName(type),
+                     static_cast<long long>(mmOf(l)), ready.violations);
+        if (!best.has_value() || ready.violations < best->first) best = {ready.violations, readied};
+        if (ready.violations == 0) break;
+    }
+    layout = best->second;
+    return finish(best->first == 0);
+}
+
 ArmSearchResult searchArmLayout(suit::SuitType type) {
-    std::optional<Firing> previous;
-    if (std::optional<suit::SuitType> const before = previousSuit(type)) {
-        previous = searchArmLayout(*before).firing;
-    }
-    std::optional<FrameOffsetMm> const floor =
-        previous.has_value()
-            ? std::optional{(*previous)[toUnderlying(FiringMount::k_right_shoulder)]}
-            : std::nullopt;
-    ArmLayout row = suitArmLayout(type);
-    row.body.backpack_top_half_right = k_reference_backpack_top_half_right[toUnderlying(type)];
-    row.root = derivedArmRoot(row.body, 0 * mm);
-    std::optional<ArmCandidate> best;
-    if (suit::describe(type).capacity.large > 0) {
-        std::span<ThrusterGeometry const> const orbs = suitThrusters(type);
-        MilliMeterI32 shoulder_right{};
-        for (ThrusterGeometry const& orb : orbs) {
-            if (orb.role == ThrusterRole::k_shoulder && orb.side == ThrusterSide::k_right) {
-                shoulder_right = orb.center.right;
-            }
+    std::optional<ArmSearchResult> best;
+    for (I32 l = k_segment_length_min_mm; l <= k_segment_length_max_mm;
+         l += k_segment_length_step_mm) {
+        ArmSearchResult const result = searchArmLayoutAt(type, l * mm);
+        std::size_t const total = result.firing_asserted + result.hang_violations +
+                                  result.idle_violations + result.ready_asserted;
+        std::fprintf(stderr,
+                     "[arm_layout] %s l %d: found %d, firing %zu, hang %zu, idle %zu, ready %zu\n",
+                     suitName(type), l, result.found ? 1 : 0, result.firing_asserted,
+                     result.hang_violations, result.idle_violations, result.ready_asserted);
+        if (result.found) return result;
+        if (!best.has_value() || total < best->firing_asserted + best->hang_violations +
+                                             best->idle_violations + best->ready_asserted) {
+            best = result;
         }
-        I64 const g0 = ((mmOf(shoulder_right) + 5) / 10) * 5;
-        for (I64 const offset : {0, -10, 10, -20, 20, -40, 40}) {
-            I64 const g = g0 + offset;
-            ArmLayout base = row;
-            MilliMeterI32 const root_right = static_cast<I32>(g) * mm;
-            base.body.backpack_top_half_right = std::max(row.body.backpack_top_half_right,
-                                                         root_right + k_utility_arm_segment_radius);
-            std::size_t const fields =
-                thrusterFieldViolations(type, buildBody(base.body), orbs, k_pack_check_flame_mm)
-                    .size();
-            std::fprintf(stderr, "[arm_layout] %s root %lld mm, pack top %lld mm: %zu fields\n",
-                         suitName(type), static_cast<long long>(g),
-                         static_cast<long long>(mmOf(base.body.backpack_top_half_right)), fields);
-            if (fields != 0) continue;
-            base.root = derivedArmRoot(base.body, root_right);
-            ArmCandidate const candidate = searchArm(type, base, floor, 2 * std::abs(g - g0));
-            std::fprintf(stderr, "[arm_layout] %s root %lld mm: %zu violations, cost %lld\n",
-                         suitName(type), static_cast<long long>(g), candidate.violations,
-                         static_cast<long long>(candidate.cost));
-            if (!best.has_value() || std::tie(candidate.violations, candidate.cost) <
-                                         std::tie(best->violations, best->cost)) {
-                best = candidate;
-            }
-        }
-        if (!best.has_value()) {
-            std::fprintf(stderr, "[arm_layout] %s: no admissible root candidate\n", suitName(type));
-            best = searchArm(type, row, floor, 0);
-        }
-    } else {
-        best = searchArm(type, row, floor, 0);
     }
-    ArmLayout const& layout = best->layout;
-    auto const [hand, sidearm] = handMounts(type, layout.body, previous);
-    ArmSearchResult result{};
-    result.layout = layout;
-    result.firing = suitGeometry(type).firing;
-    result.firing[toUnderlying(FiringMount::k_throw)] = FrameOffsetMm{};
-    result.firing[toUnderlying(FiringMount::k_hand)] = hand;
-    result.firing[toUnderlying(FiringMount::k_sidearm)] = sidearm;
-    result.firing[toUnderlying(FiringMount::k_right_shoulder)] = layout.right_shoulder;
-    if (suit::describe(type).capacity.large > 0) {
-        result.firing[toUnderlying(FiringMount::k_left_shoulder)] =
-            mirroredAcrossRight(layout.right_shoulder);
-    }
-    result.firing_violations = armFiringViolations(layout, type).size();
-    result.hang_violations = armHangViolations(layout, type).size();
-    result.idle_violations = idleTiltViolations(layout, type).size();
-    result.hand_violations = handMountViolations(type, layout.body, hand, sidearm).size();
-    result.score_f = firingScore(type, layout);
-    result.score_h = hangScore(type, layout);
-    return result;
+    return *best;
 }
 
 }  // namespace unbound::tools

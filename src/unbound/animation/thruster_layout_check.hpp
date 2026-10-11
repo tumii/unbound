@@ -16,6 +16,7 @@
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "unbound/common/fundamental_types.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 
@@ -134,5 +135,20 @@ struct ThrusterCheckFiring {
 /// cannot be written
 [[nodiscard]] std::vector<FieldViolation> suitThrusterStowViolations(suit::SuitType suit,
                                                                      MilliMeterF64 length);
+
+/// \brief How many rest exhausts of `suit` meet the arm socket under `root`: the count of pairs
+///   `(orb i, allowed jet direction k)` of `suitThrusters(suit)` (centre `c_i` in mm, radius `r`,
+///   side `s_i`; `k` allowed when its bit is clear in `thrusterForbiddenMask(suit, role_i)`) for
+///   which, with `d = thrusterJetDirection(k, s_i)` and the exhaust column's samples `a_m =
+///   min(k_exhaust_sample_step_mm * m, k_thruster_flame_length)` for `m = 0, 1, ...` up to and
+///   including the flame length, some point `p_m = c_i + d (k_pod_outlet_depth_share r + a_m)` has
+///   `armSocketOutsideMm(S, p_m) < k_pod_outlet_radius_share * r + k_thruster_clearance_margin_mm`
+///   for the socket `S = ArmSocket{root, j}` (`j` the joint radius `armSockets` gives the utility
+///   arm, `segment_radius * k_arm_elbow_joint_radius_scale`) or, on a suit with a large carrier
+///   (`describe(suit).capacity.large > 0`), for its mirror `ArmSocket{mirroredAcrossRight(root),
+///   j}`. Each pair counts once. The body is at rest (the sockets and orbs in the body frame).
+///   Pure, deterministic.
+/// \pre `suit` valid.
+[[nodiscard]] std::size_t armSocketFlameHits(suit::SuitType suit, FrameOffsetMm root);
 
 }  // namespace unbound

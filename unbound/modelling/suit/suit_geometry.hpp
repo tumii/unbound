@@ -104,7 +104,10 @@ struct ArmReadyPath {
     constexpr bool operator==(ArmReadyPath const&) const = default;
 };
 
-/// \brief The utility arm, body frame: `root` its base on the pack's top rear edge (side +1; the
+/// \brief The utility arm, body frame: `root` the centre of its base joint ball, resting on the
+///   drawn yoke (`bodyPartOutsideMm` of the drawn `k_yoke` at `root` in `[0, segment_radius]`, the
+///   attachment clause of animation's `armRootViolations`) behind the neck at or above shoulder
+///   height (`armRootRelationsHold`; side +1, the
 ///   heavy's large arm is its mirror twin, `derivedCarrierArms`); `segment_lengths` root to hand,
 ///   `{l, l, k_utility_arm_hand_segment_length}` (the weapon arm is the first two, `l` each; joint
 ///   1, between the two equal ones, is a hinge); drawn with `segment_radius`; `idle_tilt_back` how
@@ -114,8 +117,9 @@ struct ArmReadyPath {
 ///   and `hangingWeaponPose`); `fire_hint` the drawn weapon arm's elbow hint (`ArmFireHint`,
 ///   `railArmPose`); `ready` the via of the ready path between the hang and the drawn pose
 ///   (`ArmReadyPath`, animation's `armReadyPose`; the heavy's large arm uses its mirror).
-/// \detail `idle_tilt_back` is the smallest multiple of 5 degrees in [0, 45] for which, at level
-///   aim and yaw 0, with the stows of every weapon `carrierClass` can put on the suit's small
+/// \detail `idle_tilt_back` is the smallest multiple of 5 degrees in [0, 90] for which, at every
+///   view pitch of the look schedule (animation's `k_arm_layout_pitches`, the body posed by the
+///   look) and yaw 0, with the stows of every weapon `carrierClass` can put on the suit's small
 ///   carrier (side arm, small) and medium carrier (side arm, small, medium) except the ball
 ///   launcher (`swingKeyframe(..., k_stow)` of animation/handover_pose.hpp, folded envelope, each
 ///   with its drawn trigger box as a second solid), every stow solid grown by 10 mm: (a) no point
@@ -123,23 +127,25 @@ struct ArmReadyPath {
 ///   solid; (b') on a suit with a large carrier, no point of those axes, grown by `segment_radius`
 ///   + 10 mm, enters a gun hanging on side -1 (every gun of animation's `armGunSet(suit, -1)`,
 ///   `hangingWeaponPose`), each grown by 10 mm; (c) segments 1 and 2 of the idle arm keep
-///   `L.head_reach + segment_radius + 20 mm` from the head centre `L.head_center` (`L =
-///   bodyLandmarks(body_proportions)`). The hanging guns' own clearance (against the stows, the
+///   `L.head_reach + segment_radius + 20 mm` from the posed head centre (`L.head_center` carried
+///   by the head bone, `L = bodyLandmarks(body_proportions)`); and (d) at level aim no point of
+///   segments 1 and 2, grown by `segment_radius`, rises above the drawn helmet's top
+///   (`L.head_center.up + L.head_reach`); (e) the view ray stays clear of the idle arm (animation's
+///   `idleTiltViolations`). The hanging guns' own clearance (against the stows, the
 ///   body, the pack, the orbs and each other) is the hang promise of animation's
 ///   `armHangViolations`.
 ///
 ///   The stow layout that makes the rule solvable on every suit: the medium stow's top face sits
-///   `k_medium_stow_drop` below the pack's top, because the utility root on the pack's top rear
-///   edge would otherwise sit inside every medium stow at any tilt; the small stow is rolled with
+///   `k_medium_stow_drop` below the pack's top; the small stow is rolled with
 ///   its grip (and trigger box) facing back, away from the pack (the gun rotated so the grip
 ///   points backwards); the medium stow keeps its grip toward the pack, where the
 ///   trigger box lies hidden inside the pack's upper, wider part. No stow sinks into the pack. The
 ///   ball launcher (a 310 mm cube folded, a development tool) is exempt: no tilt clears it.
 ///
-///   Sources: `segment_lengths[0..1]`, `hang`, `fire_hint`, `idle_tilt_back` and the heavy's root
-///   `right` are searched by `//tools/arm_layout:search`, which also
-///   checks the rule above (`idleTiltViolations`); `ready` by its `--ready` stage on the row's
-///   other fields (`searchArmReady`).
+///   Sources: the root on the yoke is a developer decision; `root`, `segment_lengths[0..1]` (the
+///   shortest `l` that passes), `hang`, `fire_hint`, `idle_tilt_back` and `ready` are the output
+///   of `//tools/arm_layout:search` (`searchArmLayout`), which also checks the rule above
+///   (`idleTiltViolations`).
 struct ArmGeometry {
     FrameOffsetMm root;
     std::array<MilliMeterI32, 3> segment_lengths;
@@ -213,9 +219,8 @@ inline constexpr U8 k_carrier_large_segment_count = 2;
 inline constexpr MilliMeterI32 k_stow_gap = 5 * mm;
 
 /// \brief How far below the pack's top face the medium stow's top face sits:
-///   `k_utility_arm_segment_radius + 20 mm`, so the utility arm's root on the pack's top rear edge
-///   keeps its segment radius plus the `idle_tilt_back` rule's two 10 mm margins off every medium
-///   stow.
+///   `k_utility_arm_segment_radius + 20 mm` (the segment radius plus the `idle_tilt_back` rule's
+///   two 10 mm margins).
 inline constexpr MilliMeterI32 k_medium_stow_drop = k_utility_arm_segment_radius + 20 * mm;
 
 /// \brief The carrier arms of proportions `p` for capacity `capacity` (`L = bodyLandmarks(p)`):
@@ -466,16 +471,6 @@ struct SuitGeometry {
     return std::min(floor, bodyLandmarks(body).backpack_top - (1 * mm));
 }
 
-/// \brief The utility-arm root of `p`: `(root_right, bodyLandmarks(p).backpack_rear,
-///   bodyLandmarks(p).backpack_top)`, the pack's top rear edge (the top centre of the
-///   backpack directly behind the player's neck), `root_right` right of centre (0 on the light and
-///   medium; searched on the heavy). Pure.
-[[nodiscard]] constexpr FrameOffsetMm derivedArmRoot(BodyProportions const& p,
-                                                     MilliMeterI32 root_right) {
-    BodyLandmarks const land = bodyLandmarks(p);
-    return {.right = root_right, .forward = land.backpack_rear, .up = land.backpack_top};
-}
-
 /// \brief The throw release point in the aim frame (origin at the eye) of an arm rooted at `root`
 ///   with release offset `release`, for an eye resting at `eye` (all body frame): `root + release
 ///   - eye` componentwise, so at a level aim the throw leaves from the arm's fling-end tip wherever
@@ -487,6 +482,29 @@ struct SuitGeometry {
             .up = root.up + release.up - eye.up};
 }
 
+/// \brief Whether `root` keeps the constexpr root rules of a suit with body `p` and capacity
+///   `capacity`: every component a multiple of 5 mm; `root.right == 0` when `capacity.large == 0`
+///   and `root.right > 0` otherwise; `p.shoulder_up <= root.up <= Y_top + r`; `root.forward <=
+///   -(p.neck_radius + p.inflation / 2) - r`; with `Y_top = p.yoke_bottom_up + 2 * p.yoke_half.up +
+///   p.inflation / 2` (the drawn yoke's top) and `r = k_utility_arm_segment_radius`. So the root
+///   sits at or above shoulder height, at most one segment radius above the drawn yoke, and at
+///   least one segment radius behind the drawn neck's back. Pure integer arithmetic (`/`
+///   truncates toward zero).
+[[nodiscard]] constexpr bool armRootRelationsHold(BodyProportions const& p,
+                                                  suit::WeaponCapacity const& capacity,
+                                                  FrameOffsetMm root) {
+    auto const step_of_five = [](MilliMeterI32 v) { return v.numerical_value_in(mm) % 5 == 0; };
+    if (!step_of_five(root.right) || !step_of_five(root.forward) || !step_of_five(root.up)) {
+        return false;
+    }
+    bool const side_ok = capacity.large == 0 ? root.right == 0 * mm : root.right > 0 * mm;
+    MilliMeterI32 const yoke_top = p.yoke_bottom_up + (2 * p.yoke_half.up) + (p.inflation / 2);
+    MilliMeterI32 const behind_neck =
+        -(p.neck_radius + (p.inflation / 2)) - k_utility_arm_segment_radius;
+    return side_ok && p.shoulder_up <= root.up &&
+           root.up <= yoke_top + k_utility_arm_segment_radius && root.forward <= behind_neck;
+}
+
 /// \brief The literal inputs of one `SuitGeometry` row; everything else is derived.
 struct SuitGeometryInputs {
     suit::SuitType type;
@@ -494,7 +512,7 @@ struct SuitGeometryInputs {
     std::array<FrameOffsetMm, static_cast<std::size_t>(FiringMount::k_count)> firing;
     std::array<MilliMeterI32, 3> carrier_segment_lengths;
     DegreeI32 idle_tilt_back;
-    MilliMeterI32 arm_root_right;
+    FrameOffsetMm arm_root;
     MilliMeterI32 weapon_arm_segment_length;
     ArmHang arm_hang;
     ArmFireHint arm_fire_hint;
@@ -509,7 +527,7 @@ struct SuitGeometryInputs {
 ///   the input `firing`; the throw entry plays no part); with `T = derivedThrusterLayout(type,
 ///   body_proportions)`, `thrusters = derivedThrusters(T)` and `thruster_entries =
 ///   thrusterEntries(T)`; `arm
-///   = {derivedArmRoot(body_proportions, arm_root_right), {l, l,
+///   = {arm_root, {l, l,
 ///   k_utility_arm_hand_segment_length}, k_utility_arm_segment_radius, idle_tilt_back, arm_hang,
 ///   arm_fire_hint, arm_ready}`; `body = buildBody(body_proportions)`; `core_body =
 ///   buildCoreBody(body_proportions)`; `eyes` and `optics` as `SuitGeometry` states; `skeleton =
@@ -522,7 +540,7 @@ struct SuitGeometryInputs {
     suit::SuitDescription const& description = suit::describe(in.type);
     MilliMeterI32 const eye_height = in.body_proportions.eye_up;
     MilliMeterI32 const l = in.weapon_arm_segment_length;
-    FrameOffsetMm const arm_root = derivedArmRoot(in.body_proportions, in.arm_root_right);
+    FrameOffsetMm const arm_root = in.arm_root;
     ThrusterLayout const thrusters = derivedThrusterLayout(in.type, in.body_proportions);
     MilliMeterI32 const stow_floor_up = derivedStowFloor(in.body_proportions, thrusters);
     std::array<FrameOffsetMm, static_cast<std::size_t>(FiringMount::k_count)> firing = in.firing;
@@ -657,23 +675,23 @@ inline constexpr std::array
                     .firing = {{
                         {.right = 150 * mm, .forward = 550 * mm, .up = -150 * mm},
                         {.right = -210 * mm, .forward = 400 * mm, .up = 305 * mm},
-                        {.right = 245 * mm, .forward = 120 * mm, .up = 225 * mm},
+                        {.right = 230 * mm, .forward = 30 * mm, .up = 260 * mm},
                         {},
                         {.right = 105 * mm, .forward = 710 * mm, .up = -115 * mm},
                     }},
                     .carrier_segment_lengths = {{100 * mm, 0 * mm, 0 * mm}},
-                    .idle_tilt_back = 10 * deg,
-                    .arm_root_right = 0 * mm,
+                    .idle_tilt_back = 65 * deg,
+                    .arm_root = {.right = 0 * mm, .forward = -140 * mm, .up = 1465 * mm},
                     .weapon_arm_segment_length = 310 * mm,
-                    .arm_hang = {.segment1_back = 10 * deg,
-                                 .segment2_back = 165 * deg,
-                                 .rear_drop = 430 * mm},
-                    .arm_fire_hint = {.polar = 15 * deg, .azimuth = 150 * deg},
+                    .arm_hang = {.segment1_back = 65 * deg,
+                                 .segment2_back = 170 * deg,
+                                 .rear_drop = 280 * mm},
+                    .arm_fire_hint = {.polar = 120 * deg, .azimuth = -150 * deg},
                     .arm_ready =
-                        {.via_level = {.right = 230 * mm, .forward = -770 * mm, .up = 1880 * mm},
-                         .via_pitch = {.right = -70 * mm, .forward = -80 * mm, .up = -260 * mm},
-                         .via_hint = {.polar = 15 * deg, .azimuth = 150 * deg},
-                         .large_via_hint = {.polar = 15 * deg, .azimuth = 150 * deg}},
+                        {.via_level = {.right = 220 * mm, .forward = -560 * mm, .up = 1720 * mm},
+                         .via_pitch = {.right = 0 * mm, .forward = 0 * mm, .up = -80 * mm},
+                         .via_hint = {.polar = 105 * deg, .azimuth = 90 * deg},
+                         .large_via_hint = {.polar = 90 * deg, .azimuth = 90 * deg}},
                 },
                 SuitGeometryInputs{
                     .type = suit::SuitType::k_medium,
@@ -745,23 +763,23 @@ inline constexpr std::array
                     .firing = {{
                         {.right = 170 * mm, .forward = 600 * mm, .up = -170 * mm},
                         {.right = -270 * mm, .forward = 370 * mm, .up = 270 * mm},
-                        {.right = 355 * mm, .forward = 150 * mm, .up = 225 * mm},
+                        {.right = 270 * mm, .forward = 50 * mm, .up = 370 * mm},
                         {},
                         {.right = 165 * mm, .forward = 740 * mm, .up = -165 * mm},
                     }},
                     .carrier_segment_lengths = {{110 * mm, 180 * mm, 0 * mm}},
-                    .idle_tilt_back = 10 * deg,
-                    .arm_root_right = 0 * mm,
+                    .idle_tilt_back = 50 * deg,
+                    .arm_root = {.right = 0 * mm, .forward = -175 * mm, .up = 1615 * mm},
                     .weapon_arm_segment_length = 450 * mm,
-                    .arm_hang = {.segment1_back = 15 * deg,
-                                 .segment2_back = 170 * deg,
-                                 .rear_drop = 650 * mm},
-                    .arm_fire_hint = {.polar = 105 * deg, .azimuth = 120 * deg},
+                    .arm_hang = {.segment1_back = 45 * deg,
+                                 .segment2_back = 175 * deg,
+                                 .rear_drop = 730 * mm},
+                    .arm_fire_hint = {.polar = 80 * deg, .azimuth = -150 * deg},
                     .arm_ready =
-                        {.via_level = {.right = 350 * mm, .forward = -350 * mm, .up = 2260 * mm},
-                         .via_pitch = {.right = 0 * mm, .forward = -150 * mm, .up = -80 * mm},
-                         .via_hint = {.polar = 75 * deg, .azimuth = 45 * deg},
-                         .large_via_hint = {.polar = 90 * deg, .azimuth = 90 * deg}},
+                        {.via_level = {.right = 170 * mm, .forward = -620 * mm, .up = 1990 * mm},
+                         .via_pitch = {.right = 10 * mm, .forward = 0 * mm, .up = -170 * mm},
+                         .via_hint = {.polar = 50 * deg, .azimuth = -135 * deg},
+                         .large_via_hint = {.polar = 80 * deg, .azimuth = -150 * deg}},
                 },
                 SuitGeometryInputs{
                     .type = suit::SuitType::k_heavy,
@@ -832,24 +850,24 @@ inline constexpr std::array
                         },
                     .firing = {{
                         {.right = 200 * mm, .forward = 650 * mm, .up = -200 * mm},
-                        {.right = -425 * mm, .forward = 250 * mm, .up = 225 * mm},
-                        {.right = 425 * mm, .forward = 250 * mm, .up = 225 * mm},
+                        {.right = -420 * mm, .forward = 295 * mm, .up = 375 * mm},
+                        {.right = 420 * mm, .forward = 295 * mm, .up = 375 * mm},
                         {},
                         {.right = 230 * mm, .forward = 770 * mm, .up = -205 * mm},
                     }},
                     .carrier_segment_lengths = {{130 * mm, 210 * mm, 0 * mm}},
-                    .idle_tilt_back = 0 * deg,
-                    .arm_root_right = 200 * mm,
-                    .weapon_arm_segment_length = 450 * mm,
-                    .arm_hang = {.segment1_back = 15 * deg,
-                                 .segment2_back = 170 * deg,
-                                 .rear_drop = 550 * mm},
-                    .arm_fire_hint = {.polar = 80 * deg, .azimuth = 110 * deg},
+                    .idle_tilt_back = 25 * deg,
+                    .arm_root = {.right = 230 * mm, .forward = -150 * mm, .up = 1850 * mm},
+                    .weapon_arm_segment_length = 340 * mm,
+                    .arm_hang = {.segment1_back = 65 * deg,
+                                 .segment2_back = 175 * deg,
+                                 .rear_drop = 730 * mm},
+                    .arm_fire_hint = {.polar = 75 * deg, .azimuth = -120 * deg},
                     .arm_ready =
-                        {.via_level = {.right = 580 * mm, .forward = -400 * mm, .up = 2420 * mm},
-                         .via_pitch = {.right = 0 * mm, .forward = 0 * mm, .up = -320 * mm},
-                         .via_hint = {.polar = 55 * deg, .azimuth = 75 * deg},
-                         .large_via_hint = {.polar = 60 * deg, .azimuth = 75 * deg}},
+                        {.via_level = {.right = 500 * mm, .forward = -620 * mm, .up = 2370 * mm},
+                         .via_pitch = {.right = -80 * mm, .forward = 40 * mm, .up = -270 * mm},
+                         .via_hint = {.polar = 60 * deg, .azimuth = -120 * deg},
+                         .large_via_hint = {.polar = 60 * deg, .azimuth = -120 * deg}},
                 },
             });
 
@@ -867,15 +885,17 @@ inline constexpr std::array
 ///   - Arm, with `l = arm.segment_lengths[0]`:
 ///     `arm.segment_lengths == {l, l, k_utility_arm_hand_segment_length}`, `l` a multiple of 10 mm
 ///     in [150, 450]; `arm.segment_radius == k_utility_arm_segment_radius`; `arm.idle_tilt_back` a
-///     multiple of 5 degrees in [0, 45]; `arm.hang.segment1_back` and `.segment2_back` multiples
+///     multiple of 5 degrees in [0, 90]; `arm.hang.segment1_back` and `.segment2_back` multiples
 ///     of 5 degrees in [0, 180]; `arm.hang.rear_drop` a multiple of 10 mm in [-200, 1000];
 ///     `arm.fire_hint.polar` in [0, 180] and `.azimuth` in [-180, 180], both multiples of 5
 ///     degrees; `arm.ready` keeps the steps and ranges documented on `ArmReadyPath`. A suit without
 ///     a large carrier has `arm.root.right == 0`; one with a large carrier has `arm.root.right >
-///     0`, `arm.root.right + k_utility_arm_segment_radius <= backpack_top_half_right` (the base
-///     sits on the pack's top) and `firing[k_left_shoulder]
+///     0`, and `firing[k_left_shoulder]
 ///     == mirroredAcrossRight(firing[k_right_shoulder])` (twin arms, twin mounts).
-///   - `arm.root.forward < 0` and `describe(type).height / 2 < arm.root.up < eye_height`.
+///   - `arm.root.forward < 0` and `describe(type).height / 2 < arm.root.up < eye_height`;
+///     `armRootRelationsHold(body_proportions, describe(type).capacity, arm.root)` (the root at
+///     or above shoulder height, at most one segment radius above the drawn yoke, behind the
+///     neck).
 ///   - `firing[k_hand]`: `right > 0`, `up < 0`, `forward > 0`. Both shoulders: `up > 0`,
 ///     `forward > 0`. For the hand and both shoulders, `|right| < describe(type).radius`.
 ///   - `firing[k_throw].right > 0` and `firing[k_throw] == derivedThrowOffset(arm.root,
@@ -899,8 +919,7 @@ inline constexpr std::array
 ///     drawn back at the abdomen's top depth, which the side-profile line puts up to 21 mm in front
 ///     of the chest's top depth on the shipped rows).
 ///   - Skeleton: the clauses documented on `suitSkeleton`.
-///   - Attachments: `arm.root == (arm.root.right, backpack_rear, backpack_top)`
-///     (`derivedArmRoot`); the large arm's root is `mirroredAcrossRight(arm.root)` (the twin);
+///   - Attachments: the large arm's root is `mirroredAcrossRight(arm.root)` (the twin);
 ///     both pair roots have `right == backpackHalfRightAt(body_proportions, root.up)`; the small
 ///     pair's root and the small stow rest on `stow_floor_up == derivedStowFloor(body_proportions,
 ///     layout)`; `body_proportions.backpack_bottom_up <=
@@ -992,9 +1011,9 @@ inline constexpr std::array
 ///   height is the mannequin's (`eye_up`); the hand firing position is a fixed table, kept by
 ///   `//tools/arm_layout:search`'s hand-mount descent (no hand-held gun clips the core body at any
 ///   pitch of `k_arm_layout_pitches`, `handMountViolations`); the right-shoulder (arm-gun)
-///   position is that search's output, anchored on the fixed hand table and the reference pack
-///   with the 400 mm window (`k_right_shoulder_anchors`): light (245, 120, 225), medium (355, 150,
-///   225), heavy (425, 250, 225); on the heavy the left-shoulder (large carrier) position is its
+///   position is that search's output, anchored with the 400 mm window
+///   (`k_right_shoulder_anchors`): light (230, 30, 260), medium (270, 50, 370), heavy (420, 295,
+///   375); on the heavy the left-shoulder (large carrier) position is its
 ///   mirror (twin arms, twin mounts; static_asserted); on the light and medium, which have no
 ///   large carrier and never fire from it, the left-shoulder entries are the probe values (-210,
 ///   400, 305) and (-270, 370, 270); the throw position is derived (`derivedThrowOffset`: the
@@ -1011,38 +1030,38 @@ inline constexpr std::array
 ///   `idle_tilt_back` are solved values, and every attachment rule below that fails on the
 ///   mannequin is measured, not promised; the pack rows: the pack is a slab
 ///   (`backpack_half_forward`), its top half width about the mean of the core chest's top and
-///   bottom half widths (on the heavy 235 mm, to carry the utility root at 200 mm right of centre),
+///   bottom half widths (on the heavy 235 mm),
 ///   its rounding `backpack_half_forward - 3`, its bottom never above `k_pack_bottom_up_cap`
 ///   (static_asserted); the orbs are `derivedThrusters(derivedThrusterLayout(type,
 ///   body_proportions))` (thruster_placement.hpp); the stow floor (`derivedStowFloor`,
-///   `stow_floor_up`) is the top of the highest main orb, capped below the pack's top; utility-arm
-///   root is derived from the pack (`derivedArmRoot`, its `right` the input `arm_root_right`); the
+///   `stow_floor_up`) is the top of the highest main orb, capped below the pack's top; the
 ///   utility arm's radius and hand segment are the same on every suit
-///   (`k_utility_arm_segment_radius`, `k_utility_arm_hand_segment_length`); the weapon-arm segment
-///   length `l`, `arm_root_right`, `arm_hang`, `arm_fire_hint` and `idle_tilt_back` are
-///   `//tools/arm_layout:search`'s output, `idle_tilt_back` by the rule on `ArmGeometry`;
-///   `arm_ready` is `search --suit <suit> --ready`'s output (with the via hints and the forward
-///   pitch branch of the ready solve); the sidearm position is a point in front of the eye, within
-///   the right arm's reach: the pistol's grip at about 80 % of `upper_arm_length + forearm_length`
-///   from the right shoulder joint, half the `shoulder_half_width` right of the axis, 30 mm above
-///   the shoulder, rounded to 5 mm. The carrier roots and the hand-over and swing anchors are
-///   derived (`derivedCarrierArms`, `derivedHandover`, `derivedSwing`); the pair segment lengths
-///   (light 100; medium 110, 180; heavy 130, 210 mm, with the pair roots on the pack's bottom and
-///   top side edges) are each the smallest multiple of 10 mm greater than `backpack_half_forward +
-///   2 * segment_radius` (the first segment ends behind the pack) for which, for every weapon
-///   `carrierClass` can put on the pair except the ball launcher (a development tool, exempt like
-///   its stow; small pair: side arm and small; medium pair: side arm, small and medium), every
-///   target the pair holds (`carrierArmPoses`: the stow's front and aft ends at rest; the equip's
-///   aft end at the `k_hand_over` key; the unequip's front end at the `k_hand_back` and `k_hip_up`
-///   keys; mirrored for the medium pair) lay within 9/10 of four segments from the holding
-///   member's waypoint `joint[1]` at level aim, the medium pair's length at least the small
-///   pair's. The hand-over key sits beside the right hip for both pairs; the pairs' reach to it is
-///   measured, not promised. Their minimality is measured, not promised: on the slim pack 10 mm
-///   shorter would still hold the medium pair's targets on the medium (by 94.6 mm) and the heavy
-///   (by 114.0 mm), not the small pair's. The 9/10 margin is measured, not promised: every target
-///   stays within four segments, but the small pair's hand-over and hand-back targets of the disc
-///   and shuriken launchers S lie up to 372.6 mm (light, of 360) and 407.0 mm (medium, of 396)
-///   from the waypoint. The large arm is the utility arm's mirror twin (its weapon arm, `l`).
+///   (`k_utility_arm_segment_radius`, `k_utility_arm_hand_segment_length`); the utility-arm root
+///   `arm_root`, the weapon-arm segment length `l`, `arm_hang`, `arm_fire_hint`,
+///   `idle_tilt_back` and `arm_ready` and the right-shoulder (arm-gun) position are
+///   `//tools/arm_layout:search`'s output (`searchArmLayout`, the rows searched in the order light,
+///   medium, heavy), `idle_tilt_back` by the rule on `ArmGeometry`; the sidearm position is a point
+///   in front of the eye, within the right arm's reach: the pistol's grip at about 80 % of
+///   `upper_arm_length + forearm_length` from the right shoulder joint, half the
+///   `shoulder_half_width` right of the axis, 30 mm above the shoulder, rounded to 5 mm. The
+///   carrier roots and the hand-over and swing anchors are derived (`derivedCarrierArms`,
+///   `derivedHandover`, `derivedSwing`); the pair segment lengths (light 100; medium 110, 180;
+///   heavy 130, 210 mm, with the pair roots on the pack's bottom and top side edges) are each the
+///   smallest multiple of 10 mm greater than `backpack_half_forward + 2 * segment_radius` (the
+///   first segment ends behind the pack) for which, for every weapon `carrierClass` can put on the
+///   pair except the ball launcher (a development tool, exempt like its stow; small pair: side arm
+///   and small; medium pair: side arm, small and medium), every target the pair holds
+///   (`carrierArmPoses`: the stow's front and aft ends at rest; the equip's aft end at the
+///   `k_hand_over` key; the unequip's front end at the `k_hand_back` and `k_hip_up` keys; mirrored
+///   for the medium pair) lay within 9/10 of four segments from the holding member's waypoint
+///   `joint[1]` at level aim, the medium pair's length at least the small pair's. The hand-over key
+///   sits beside the right hip for both pairs; the pairs' reach to it is measured, not promised.
+///   Their minimality is measured, not promised: on the slim pack 10 mm shorter would still hold
+///   the medium pair's targets on the medium (by 94.6 mm) and the heavy (by 114.0 mm), not the
+///   small pair's. The 9/10 margin is measured, not promised: every target stays within four
+///   segments, but the small pair's hand-over and hand-back targets of the disc and shuriken
+///   launchers S lie up to 372.6 mm (light, of 360) and 407.0 mm (medium, of 396) from the
+///   waypoint. The large arm is the utility arm's mirror twin (its weapon arm, `l`).
 /// \todo ISSUE 26-09-30-18 Weapon pose and suit geometry doc bounds
 inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
     makeSuitGeometry(k_suit_geometry_inputs[0]),
@@ -1804,7 +1823,7 @@ namespace detail {
 
 /// \brief Whether `row.arm` keeps the arm clauses documented on `k_suit_geometries`:
 ///   the segment shape, the angle and length steps and
-///   ranges, the ready via's steps and range, and the root's side rule.
+///   ranges, the ready via's steps and range, the root's side rule and `armRootRelationsHold`.
 [[nodiscard]] constexpr bool armHolds(SuitGeometry const& row) {
     ArmGeometry const& arm = row.arm;
     MilliMeterI32 const l = arm.segment_lengths[0];
@@ -1815,7 +1834,7 @@ namespace detail {
         return false;
     }
     if (l_mm % 10 != 0 || l_mm < 150 || l_mm > 450) return false;
-    if (!fiveDegreeStepIn(arm.idle_tilt_back, 0, 45) ||
+    if (!fiveDegreeStepIn(arm.idle_tilt_back, 0, 90) ||
         !fiveDegreeStepIn(arm.hang.segment1_back, 0, 180) ||
         !fiveDegreeStepIn(arm.hang.segment2_back, 0, 180) ||
         !fiveDegreeStepIn(arm.fire_hint.polar, 0, 180) ||
@@ -1825,10 +1844,11 @@ namespace detail {
     I32 const drop_mm = arm.hang.rear_drop.numerical_value_in(mm);
     if (drop_mm % 10 != 0 || drop_mm < -200 || drop_mm > 1000) return false;
     if (!detail::armReadyPathHolds(arm.ready)) return false;
+    if (!armRootRelationsHold(row.body_proportions, suit::describe(row.type).capacity, arm.root)) {
+        return false;
+    }
     if (suit::describe(row.type).capacity.large == 0) return arm.root.right == 0 * mm;
     return arm.root.right > 0 * mm &&
-           arm.root.right + k_utility_arm_segment_radius <=
-               row.body_proportions.backpack_top_half_right &&
            row.firing[toUnderlying(FiringMount::k_left_shoulder)] ==
                mirroredAcrossRight(row.firing[toUnderlying(FiringMount::k_right_shoulder)]);
 }
@@ -1870,7 +1890,6 @@ namespace detail {
         return false;
     }
 
-    if (row.arm.root != derivedArmRoot(p, row.arm.root.right)) return false;
     if (thrown != derivedThrowOffset(row.arm.root,
                                      derivedArmReleaseOffset(row.arm.segment_lengths[0]),
                                      eyeRestPoint(p))) {

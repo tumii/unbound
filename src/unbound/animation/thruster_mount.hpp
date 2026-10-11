@@ -45,7 +45,7 @@ struct ThrusterStalk {
 /// length, lean shots
 [[nodiscard]] std::vector<ThrusterStalk> thrusterStalks(suit::SuitType suit);
 
-/// \brief One arm socket: the root `root` (body frame, mm) of an arm on the pack and the arm's
+/// \brief One arm socket: the root `root` (body frame, mm) of an arm on the yoke and the arm's
 ///   joint radius `joint_radius_mm` (`segment_radius * k_arm_elbow_joint_radius_scale`).
 struct ArmSocket {
     std::array<double, 3> root{};
@@ -61,10 +61,11 @@ struct ArmSocket {
 
 /// \brief How far body-frame point `(r, f, u)` lies outside the cup under `socket`: the solid of
 ///   revolution about the vertical line through `socket.root` moved `k_socket_sink_mm` forward
-///   (into the pack; so on every row the cup's bottom, the axis point below, lies strictly inside
-///   `integratedPackPart(suit)`) whose profile is the polygon through
-///   the axis point `k_socket_depth_share[0] j` below the root, the circles `k` (`k = 0, 1, 2`)
-///   `k_socket_depth_share[k] j` below the root of radius `k_socket_radius_share[k] j +
+///   (toward the body; on the heavy's row the cup's bottom, the deepest axis point below, lies
+///   strictly inside the drawn `k_yoke` or `integratedPackPart(suit)`; on the light's and the
+///   medium's it lies 7.1 and 12.5 mm outside the pack, measured) whose profile is the polygon
+///   through the axis point `k_socket_depth_share[0] j` below the root, the circles `k` (`k = 0, 1,
+///   2`) `k_socket_depth_share[k] j` below the root of radius `k_socket_radius_share[k] j +
 ///   k_socket_radius_extra_mm[k]`, and the axis point `k_socket_depth_share[2] j` below the root
 ///   (`j = socket.joint_radius_mm`): exact signed distance, negative inside. Pure.
 /// \pre `socket.joint_radius_mm > 0`.

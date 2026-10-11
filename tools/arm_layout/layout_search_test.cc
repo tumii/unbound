@@ -1,6 +1,7 @@
-// layout_search.hpp: firingScore and hangScore against their documented formulas on hand-made
-// layouts, and the light search run: deterministic, its counts the recounts of the predicates on
-// its result, admissible, and no worse than the row it starts from. Never pins a searched value.
+// layout_search.hpp: firingScore, hangScore and readyScore against their documented formulas on
+// hand-made layouts, the root start (admissible, highest then foremost on its grid), and the light
+// search and ready runs: deterministic, their counts the recounts of the predicates on their
+// results, admissible. Never pins a searched value.
 
 #include "tools/arm_layout/layout_search.hpp"
 
@@ -14,6 +15,7 @@
 #include <string>
 
 #include "src/unbound/animation/arm_layout.hpp"
+#include "src/unbound/animation/thruster_layout_check.hpp"
 #include "src/unbound/core/units.hpp"
 #include "unbound/common/fundamental_types.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -36,9 +38,8 @@ I64 l1(FrameOffsetMm a, FrameOffsetMm b) {
 }
 
 I64 expectedFiringScore(suit::SuitType type, ArmLayout const& layout) {
-    I64 const arm = mmOf(layout.body.upper_arm_length) + mmOf(layout.body.forearm_length);
-    return (4 * std::llabs((2 * mmOf(layout.segment_length)) - arm)) +
-           (2 * l1(layout.right_shoulder, tools::rightShoulderAnchor(type)));
+    return (2 * l1(layout.right_shoulder, tools::rightShoulderAnchor(type))) +
+           l1(layout.root, armRootStart(type));
 }
 
 TEST(FiringScoreTest, IsTheDocumentedFormulaOnHandMadeLayouts) {
@@ -52,30 +53,33 @@ TEST(FiringScoreTest, IsTheDocumentedFormulaOnHandMadeLayouts) {
         EXPECT_EQ(firingScore(type, layout), expectedFiringScore(type, layout));
         layout.segment_length = 440 * mm;
         layout.right_shoulder.forward = layout.right_shoulder.forward + 120 * mm;
+        layout.root.up = layout.root.up - 25 * mm;
         EXPECT_EQ(firingScore(type, layout), expectedFiringScore(type, layout));
     }
 }
 
-/// \brief From a length 60 mm below half the arm, so `2 l` stays below the arm length after
-///   every move.
-TEST(FiringScoreTest, AnOffsetMoveCostsTwiceItsSizeAndALengthMoveEightTimes) {
+/// \brief From the anchor and the root start, an offset move costs twice its size, a root move
+///   once, and the segment length nothing.
+TEST(FiringScoreTest, AnOffsetMoveCostsTwiceItsSizeARootMoveOnceAndALengthMoveNothing) {
     ArmLayout base = suitArmLayout(k_light);
-    I64 const arm = mmOf(base.body.upper_arm_length) + mmOf(base.body.forearm_length);
-    base.segment_length = MilliMeterI32{(arm / 2 - 60) * mm};
-    I64 const s0 = firingScore(k_light, base);
+    base.right_shoulder = rightShoulderAnchor(k_light);
+    base.root = armRootStart(k_light);
+    EXPECT_EQ(firingScore(k_light, base), 0);
     for (I32 const delta : {-40, -5, 10, 40}) {
         ArmLayout moved = base;
         moved.right_shoulder.forward = moved.right_shoulder.forward + delta * mm;
-        EXPECT_EQ(std::llabs(firingScore(k_light, moved) - s0), 2 * std::llabs(delta)) << delta;
+        EXPECT_EQ(firingScore(k_light, moved), 2 * std::llabs(delta)) << delta;
+        ArmLayout rooted = base;
+        rooted.root.up = rooted.root.up + delta * mm;
+        EXPECT_EQ(firingScore(k_light, rooted), std::llabs(delta)) << delta;
         ArmLayout longer = base;
         longer.segment_length = longer.segment_length + delta * mm;
-        ASSERT_LT(2 * mmOf(longer.segment_length), arm);
-        EXPECT_EQ(std::llabs(firingScore(k_light, longer) - s0), 8 * std::llabs(delta)) << delta;
+        EXPECT_EQ(firingScore(k_light, longer), 0) << delta;
     }
 }
 
 double expectedHangScore(suit::SuitType type, ArmLayout const& layout) {
-    BodyLandmarks const land = bodyLandmarks(layout.body);
+    BodyLandmarks const land = bodyLandmarks(suitGeometry(type).body_proportions);
     double const height = static_cast<double>(suit::describe(type).height.numerical_value_in(mm));
     double sum = 0.0;
     for (double const side : {1.0, -1.0}) {
@@ -122,17 +126,71 @@ TEST(HangScoreTest, IsTheDocumentedFormulaOnHandMadeLayouts) {
     }
 }
 
-/// \brief The light run, searched once for the whole suite.
+// --- the root start ---
+
+TEST(ArmRootStartAdmissibleTest, RejectsARootThatBreaksAConstexprRuleOrSitsInTheHelmet) {
+    for (suit::SuitType const type :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        FrameOffsetMm const start = armRootStart(type);
+        FrameOffsetMm odd = start;
+        odd.up = odd.up + 1 * mm;
+        EXPECT_FALSE(armRootStartAdmissible(type, odd)) << suit::name(type);
+        FrameOffsetMm helmet = bodyLandmarks(suitGeometry(type).body_proportions).head_center;
+        helmet.right = start.right;
+        EXPECT_FALSE(armRootStartAdmissible(type, helmet)) << suit::name(type);
+    }
+}
+
+// The start is admissible, on the centre plane without a large carrier, and at its `right` no
+// admissible root lies higher, nor at its height further forward.
+TEST(ArmRootStartTest, IsAdmissibleAndTheHighestThenForemostAtItsRight) {
+    I64 const r = mmOf(k_utility_arm_segment_radius);
+    for (suit::SuitType const type :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        SCOPED_TRACE(suit::name(type));
+        FrameOffsetMm const s = armRootStart(type);
+        EXPECT_TRUE(armRootStartAdmissible(type, s));
+        EXPECT_EQ(mmOf(s.right) % 5, 0);
+        EXPECT_EQ(mmOf(s.forward) % 5, 0);
+        EXPECT_EQ(mmOf(s.up) % 5, 0);
+        if (suit::describe(type).capacity.large == 0) {
+            EXPECT_EQ(s.right, 0 * mm);
+        } else {
+            EXPECT_GT(s.right, 0 * mm);
+        }
+        EXPECT_EQ(armRootStart(type), s);
+        BodyProportions const& p = suitGeometry(type).body_proportions;
+        I64 const top = mmOf(p.yoke_bottom_up + (2 * p.yoke_half.up) + (p.inflation / 2)) + r;
+        I64 const back = -mmOf(p.neck_radius + (p.inflation / 2)) - r;
+        auto const probe = [&](I64 forward, I64 up) {
+            return FrameOffsetMm{.right = s.right,
+                                 .forward = static_cast<I32>(forward) * mm,
+                                 .up = static_cast<I32>(up) * mm};
+        };
+        for (I64 up = mmOf(s.up) + 5; up <= top; up += 5) {
+            for (I64 f = back - (back % 5 + 5) % 5; f >= back - 400; f -= 5) {
+                EXPECT_FALSE(armRootStartAdmissible(type, probe(f, up))) << f << " " << up;
+            }
+        }
+        for (I64 f = mmOf(s.forward) + 5; f <= back; f += 5) {
+            EXPECT_FALSE(armRootStartAdmissible(type, probe(f, mmOf(s.up)))) << f;
+        }
+    }
+}
+
+/// \brief The light run at the shortest segment length (its stages end early, so the run stays
+///   short), searched once for the whole suite.
 class LightSearchTest : public ::testing::Test {
    protected:
     static ArmSearchResult const& result() {
-        static ArmSearchResult const k_searched = searchArmLayout(k_light);
+        static ArmSearchResult const k_searched =
+            searchArmLayoutAt(k_light, k_segment_length_min_mm * mm);
         return k_searched;
     }
 };
 
 TEST_F(LightSearchTest, IsDeterministic) {
-    ArmSearchResult const again = searchArmLayout(k_light);
+    ArmSearchResult const again = searchArmLayoutAt(k_light, k_segment_length_min_mm * mm);
     ArmSearchResult const& a = result();
     EXPECT_EQ(again.layout.root, a.layout.root);
     EXPECT_EQ(again.layout.segment_length, a.layout.segment_length);
@@ -140,25 +198,40 @@ TEST_F(LightSearchTest, IsDeterministic) {
     EXPECT_EQ(again.layout.hang, a.layout.hang);
     EXPECT_EQ(again.layout.idle_tilt_back, a.layout.idle_tilt_back);
     EXPECT_EQ(again.layout.right_shoulder, a.layout.right_shoulder);
-    EXPECT_EQ(again.layout.body.backpack_top_half_right, a.layout.body.backpack_top_half_right);
+    EXPECT_EQ(again.layout.ready, a.layout.ready);
     EXPECT_EQ(again.firing, a.firing);
-    EXPECT_EQ(again.firing_violations, a.firing_violations);
+    EXPECT_EQ(again.found, a.found);
+    EXPECT_EQ(again.firing_asserted, a.firing_asserted);
+    EXPECT_EQ(again.firing_total, a.firing_total);
     EXPECT_EQ(again.hang_violations, a.hang_violations);
     EXPECT_EQ(again.idle_violations, a.idle_violations);
+    EXPECT_EQ(again.ready_asserted, a.ready_asserted);
+    EXPECT_EQ(again.ready_total, a.ready_total);
     EXPECT_EQ(again.hand_violations, a.hand_violations);
     EXPECT_EQ(again.score_f, a.score_f);
     EXPECT_EQ(again.score_h, a.score_h);
+    EXPECT_EQ(again.score_r, a.score_r);
 }
 
 TEST_F(LightSearchTest, CountsAndScoresAreTheRecountsOnTheResult) {
     ArmSearchResult const& r = result();
     auto const at = [&](FiringMount m) { return r.firing[static_cast<std::size_t>(m)]; };
-    EXPECT_EQ(r.firing_violations, armFiringViolations(r.layout, k_light).size());
+    std::vector<ArmViolation> const firing = armFiringViolations(r.layout, k_light);
+    std::vector<ArmViolation> const ready = armReadyViolations(r.layout, k_light);
+    EXPECT_EQ(r.firing_total, firing.size());
+    EXPECT_EQ(r.firing_asserted, static_cast<std::size_t>(std::count_if(
+                                     firing.begin(), firing.end(), armViolationAsserted)));
     EXPECT_EQ(r.hang_violations, armHangViolations(r.layout, k_light).size());
     EXPECT_EQ(r.idle_violations, idleTiltViolations(r.layout, k_light).size());
+    EXPECT_EQ(r.ready_total, ready.size());
+    EXPECT_EQ(r.ready_asserted,
+              static_cast<std::size_t>(std::count_if(ready.begin(), ready.end(), [](auto const& v) {
+                  return armReadyViolationAsserted(k_light, v);
+              })));
+    EXPECT_EQ(r.score_r, readyScore(k_light, r.layout));
     EXPECT_EQ(r.hand_violations,
-              handMountViolations(k_light, r.layout.body, at(FiringMount::k_hand),
-                                  at(FiringMount::k_sidearm))
+              handMountViolations(k_light, suitGeometry(k_light).body_proportions,
+                                  at(FiringMount::k_hand), at(FiringMount::k_sidearm))
                   .size());
     EXPECT_EQ(r.score_f, firingScore(k_light, r.layout));
     EXPECT_EQ(r.score_h, hangScore(k_light, r.layout));
@@ -168,16 +241,14 @@ TEST_F(LightSearchTest, CountsAndScoresAreTheRecountsOnTheResult) {
 
 TEST_F(LightSearchTest, ResultIsAdmissible) {
     ArmSearchResult const& r = result();
-    SuitGeometry const& row = suitGeometry(k_light);
     I64 const radius = suit::describe(k_light).radius.numerical_value_in(mm);
-    // The light has no large carrier: the row's root (right 0) and the row's body.
+    // armRootRelationsHold: without a large carrier the root's `right` is 0.
     EXPECT_EQ(r.layout.root.right, 0 * mm);
-    EXPECT_EQ(r.layout.body.backpack_top_half_right, row.body_proportions.backpack_top_half_right);
+    EXPECT_TRUE(armRootStartAdmissible(k_light, r.layout.root));
+    EXPECT_EQ(armSocketFlameHits(k_light, r.layout.root), 0u);
     EXPECT_EQ(r.firing[static_cast<std::size_t>(FiringMount::k_left_shoulder)],
               firingOffset(k_light, FiringMount::k_left_shoulder));
-    I64 const l = mmOf(r.layout.segment_length);
-    EXPECT_GE(l, 150);
-    EXPECT_LE(l, 450);
+    EXPECT_EQ(r.layout.segment_length, k_segment_length_min_mm * mm);
     FrameOffsetMm const o = r.layout.right_shoulder;
     FrameOffsetMm const o_row = rightShoulderAnchor(k_light);
     EXPECT_GT(o.up, 0 * mm);
@@ -194,7 +265,7 @@ TEST_F(LightSearchTest, ResultIsAdmissible) {
     EXPECT_LE(azimuth, 180);
     I32 const tilt = r.layout.idle_tilt_back.numerical_value_in(deg);
     EXPECT_GE(tilt, 0);
-    EXPECT_LE(tilt, 45);
+    EXPECT_LE(tilt, 90);
     EXPECT_EQ(tilt % 5, 0);
     FrameOffsetMm const hand = r.firing[static_cast<std::size_t>(FiringMount::k_hand)];
     FrameOffsetMm const sidearm = r.firing[static_cast<std::size_t>(FiringMount::k_sidearm)];
@@ -260,13 +331,14 @@ TEST(ReadyScoreTest, AViaFarOffThePathScoresHigher) {
 class LightReadySearchTest : public ::testing::Test {
    protected:
     static ArmReadySearchResult const& result() {
-        static ArmReadySearchResult const k_searched = searchArmReady(k_light);
+        static ArmReadySearchResult const k_searched =
+            searchArmReady(k_light, suitArmLayout(k_light));
         return k_searched;
     }
 };
 
 TEST_F(LightReadySearchTest, IsDeterministic) {
-    ArmReadySearchResult const again = searchArmReady(k_light);
+    ArmReadySearchResult const again = searchArmReady(k_light, suitArmLayout(k_light));
     EXPECT_EQ(again.ready, result().ready);
     EXPECT_EQ(again.violations, result().violations);
     EXPECT_EQ(again.score_r, result().score_r);
@@ -275,7 +347,11 @@ TEST_F(LightReadySearchTest, IsDeterministic) {
 TEST_F(LightReadySearchTest, CountAndScoreAreTheRecountsOnTheRowWithTheResult) {
     ArmLayout layout = suitArmLayout(k_light);
     layout.ready = result().ready;
-    EXPECT_EQ(result().violations, armReadyViolations(layout, k_light).size());
+    std::vector<ArmViolation> const v = armReadyViolations(layout, k_light);
+    EXPECT_EQ(result().violations,
+              static_cast<std::size_t>(std::count_if(v.begin(), v.end(), [](auto const& x) {
+                  return armReadyViolationAsserted(k_light, x);
+              })));
     EXPECT_EQ(result().score_r, readyScore(k_light, layout));
 }
 
