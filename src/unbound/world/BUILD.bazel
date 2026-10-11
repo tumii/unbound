@@ -292,6 +292,7 @@ cc_test(
     srcs = ["map_data_test.cc"],
     deps = [
         ":world",
+        "//src/unbound/testing:map_fixtures",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
