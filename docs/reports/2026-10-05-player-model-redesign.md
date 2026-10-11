@@ -1,6 +1,6 @@
 # Run log 2026-10-05: player-model redesign
 
-Next: D50, O30
+Next: D51, O31
 
 Developer rule (2026-10-11 morning): the short-arm heavy search then running is the last run over ~10 minutes started without the developer's approval. Any longer search or sweep is proposed (what, why, expected duration) and waits.
 Developer rule (same morning): after PLAN-armor-refit the run ends. No small issue fixes; the log is closed and the next work starts as a new run with its own log.
@@ -75,6 +75,8 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
 
 - **D49** (short-arm contract round): three contract gaps are left after the free round and filed as one issue at write-back instead of a second round: `k_view` at −89 is tested on the light only (the steep-aim mount basis is not documented well enough to place a gun on the view ray from the header), A8's 200-point body-distance tie is untested, and `k_root` obstacle 2 (neck) has no hand-made break. The implementation matches the Doxygen on all three (reviewer_high read it).
 
+- **D50** (armor-refit): coder_high hit stop condition 2 at step 3; the plan is set to blocked and the branch parked (steps 1-3 green), and steps 4-6 were not started although they do not depend on the mail, so the next run starts from one planner decision rather than a half-built armour. The run ends here, per the developer.
+
 ## Open points (O)
 
 - O1 [ANSWERED 2026-10-06: accepted; standing rule: any firing position or trajectory FOLLOWS the redesign] (PLAN-mannequin-skeleton, reviewer G2): the kernel change is larger than the plan's "no other kernel change". Thrown items spawn from `derivedThrowOffset(derivedArmRoot)`, which reads the backpack landmarks and so moved 10 / 15 / 5 mm back and 18 / 15 / 25 mm down (light / medium / heavy). Implied by D2 of the plan; recorded here and in STATUS at write-back.
@@ -124,6 +126,7 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
 - O25 [ANSWERED 2026-10-10] (session): unattended mode from here. The orchestrator takes stops on its own (logged as D), continues the queue (body-flow, high-base-short-arm, armor-refit), then other ready plans. Then low-hanging issue fixes, oldest first, that need no plan and no human decision: one subagent at a time, no High pair, preferably sonnet. No debt critic today.
 - **O28** (short-arm): socket burial on light/medium: re-search with burial as a root constraint (long run, needs approval), change the socket geometry (out of the plan's scope), or accept the measured gap.
 - **O29** (short-arm, art critic taste): the high base passes every measured promise, but the pictures show the silhouette the plan called wrong: the medium's arm rises up the helmet's back like a fin, the heavy's twin first segments stand as posts beside the head, the idle arm runs back as a long boom (medium ~0.7 m behind the back; heavy a gallows frame), the drawn arm gun rides above the helmet at level aim (taller outline, nameplate on it), the light's hanging railgun hides the head from behind. PLAYTEST P-ARM-19 asks for the in-game judgement.
+- **O30** (armor-refit, for the planner): mail design. Gap samples at defaults medium/heavy: neck 46/3, yoke 99/20, chest 138/61, pelvis 104/152 (limbs ~0-2); at knob limits still chest 95/62, yoke 126/35, pelvis 54/42. Causes: equal-angle columns on a box torso (chest top corners), the yoke's sloping trapezius and short range, the crotch and inner thighs. Arc-length columns (tried) clear most of the chest only. The layer bound (`4 ts + 0.5` = 12.5 mm) measures 14-31 mm on every part: flat scales over tight curvature. Questions: arc-length columns; a yoke axis or dropping the yoke from coverage; a crotch exemption or a different pelvis cast; a larger layer bound, draped scales or narrower scales; whether steps 4-6 (stack, pieces, R5, smoke) go ahead first.
 
 ## Plans
 
@@ -340,8 +343,22 @@ MERGED 0e48db5, 359 tests + smoke, unused deps clean (641), docs refs clean. Hig
 Update checklist: STATUS touched: utility-arm bullet (45627 bytes, O26). Issues: new 26-10-11-03 (socket burial, D46) and 26-10-11-04 (loose contract tests, D49 + reviewer F1/F2/F4) with code links; 26-10-05-01 (b)(c), 26-10-06-04 (a) updated; 26-10-06-05 rewritten to the D43 exemptions and the clearance promise; 26-10-03-04 (a) nameplate on the raised gun, new (c) drawn gun reads stowed at +30/+60; 26-10-11-01 new (g). PLAYTEST touched: new P-ARM-19, P-ARM-12 roots. KEYS unchanged: no bindings. MAP unchanged: headers only modified. Plan deleted; worktree and branch removed; journals were in the worktree's `.handover/`.
 Taste for the developer: O29; the arm gun never shows in first person; the arm reads as sprouting from the crown seen from the front. Reviewer nits not acted on: 400 mm start depth restated rather than named, smoke test literals and size large, inline comments in tests, plan-criterion labels in test comments.
 
+### PLAN-armor-refit
+
+Not merged: stopped on stop condition 2 at step 3 (D50, O30). Branch `worktree-agent-aeab05e7ceb777380` holds steps 1-3, green (359 + smoke, deps and docs clean): the `render:plate_mesh` leaf, `render:armor_fit` with the cast solids, keep-outs, bounds and `mailScales`/`mailGaps` (not yet wired into `buildSuitMeshes`). Baseline armour envelope excess (today's armour, mm, light/medium/heavy): chest 7.78/22.86/11.75, abdomen -/14.99/1.99, shin 21.62/20.26/2.07; kernel hash `0x6db74f0eb58d3f5e`, helmet layer hashes in the coder's report and journal.
+Update checklist: STATUS unchanged: nothing merged. Issues unchanged: 26-10-11-00, 26-10-05-01 (a)(b), 26-10-10-03 (e) stay open. PLAYTEST, KEYS, MAP unchanged. Plan status set to blocked. Worktree and branch kept for the resumed plan.
+
 ## Points of attention (session 2026-10-06)
 
 - Search-driven plans stop on design conflicts the planner could not foresee (three stops here). The answers came fastest when the coder measured the developer's proposed alternative before I asked.
 - A coder tried `git commit --amend`, which was refused. The agent files could restate "no amend" for coders.
 - The art critic needs close 1080p mesh shots for mounts; the plan's 720p scripts at 3 m were too small to judge from.
+
+## Points of attention (session 2026-10-11, run closed)
+
+- The developer capped unattended runs: no single run over ~10 minutes without approval. The short-arm heavy search (about an hour, plus earlier hour-long medium and light searches and repeated re-runs after each rule amendment) burned most of the night for one plan. Search-driven plans should state expected run times per step, and the planner should prefer analytic placement or a coarse-to-fine search over brute force.
+- Rule amendments mid-search (D42, D44 then D45) each forced a re-run. Exemptions sized on the first failing case (D44) were wrong; measure the full failing range before granting one.
+- The tester can only pin what a header documents; steep-aim mount geometry (`detail::mountPoint`) undocumented left `k_view` tested on one suit. Plans that ask for hand-made breaks should name the public function that places the part.
+- Art-critic extra batches paid off once (the heavy idle-arm margin); asking the coder for one measurement settled a picture question cheaply.
+- Plans whose design rests on an unproven geometric promise (armour coverage A2) should prove it on a probe before the plan is called ready; armor-refit stopped at step 3 on exactly that.
+- Run closed after armor-refit's stop. Open for the developer: O26, O28, O29, O30.
