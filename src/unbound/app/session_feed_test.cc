@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -26,6 +27,7 @@
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/match_event.hpp"
 #include "unbound/common/playback_speed.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
 
 // session_feed.hpp: applyViewMessage, the view-only messages of a recorded stream landing in the
 // builder and the stream state.
@@ -619,6 +621,271 @@ TEST(KillCamSpoolTest, OrdinarySpoolingNeverCarriesAKillCam) {
     s = step(s, cmd(PlaybackCommandKind::k_jump_to, k_head));
     EXPECT_FALSE(s.clock.has_value());
     EXPECT_FALSE(s.killcam_ended);
+}
+
+// --- the kill-cam's slow motion: startKillCam with a shot and nextSpoolState --------------------
+
+constexpr std::int64_t k_wall_step = k_s / 100;  // 10 ms
+
+int curveAt(NanosecondI64 position, NanosecondI64 shot, NanosecondI64 death) {
+    return app::killCamSlowMotionPercent(position, shot, death);
+}
+
+TEST(StartKillCamTest, WithoutAShotRunsAtTheCurvesSpeedForAShotAtTheDeath) {
+    SpoolState const s = killCam();
+    ASSERT_TRUE(s.clock.has_value());
+    ASSERT_TRUE(s.killcam.has_value());
+    EXPECT_EQ(s.clock->percent(), curveAt(s.clock->position(), at(k_death), at(k_death)));
+    EXPECT_QUANTITY_EQ(at(k_death), s.killcam->shot_time);
+}
+
+TEST(StartKillCamTest, AShotAtTheStartPositionStartsSlow) {
+    NanosecondI64 const begin = at(k_death) - app::k_killcam_lead_cap_ns;
+    SpoolState const s =
+        startKillCam(at(k_start), at(k_head), at(k_death), app::k_killcam_lead_cap_ns, begin);
+    ASSERT_TRUE(s.clock.has_value());
+    ASSERT_TRUE(s.killcam.has_value());
+    EXPECT_QUANTITY_EQ(begin, s.clock->position());
+    EXPECT_EQ(s.clock->percent(), app::k_killcam_slow_percent);
+    EXPECT_QUANTITY_EQ(begin, s.killcam->shot_time);
+    EXPECT_FALSE(s.clock->paused());
+}
+
+TEST(StartKillCamTest, AStartInsideTheRampDownStartsBelowFullSpeed) {
+    NanosecondI64 const begin = at(k_death) - app::k_killcam_lead_cap_ns;
+    NanosecondI64 const shot =
+        std::min(begin + (app::k_killcam_slow_ramp_down_ns / 2), at(k_death));
+    SpoolState const s =
+        startKillCam(at(k_start), at(k_head), at(k_death), app::k_killcam_lead_cap_ns, shot);
+    ASSERT_TRUE(s.clock.has_value());
+    ASSERT_TRUE(s.killcam.has_value());
+    EXPECT_EQ(s.clock->percent(), curveAt(begin, shot, at(k_death)));
+    EXPECT_LT(s.clock->percent(), 100);
+    EXPECT_QUANTITY_EQ(shot, s.killcam->shot_time);
+}
+
+TEST(KillCamSpoolTest, UninteractedItFollowsTheCurveAndEndsOnItsOwn) {
+    NanosecondI64 const shot = at(k_death) - (app::k_killcam_lead_cap_ns / 2);
+    SpoolState s =
+        startKillCam(at(k_start), at(k_head), at(k_death), app::k_killcam_lead_cap_ns, shot);
+    std::int64_t const far_head = k_head + (100 * k_s);
+    int iterations = 0;
+    while (s.clock && iterations < 100'000) {
+        s = step(s, std::nullopt, far_head, k_wall_step);
+        ++iterations;
+        if (s.clock) {
+            EXPECT_FALSE(s.killcam_ended);
+            EXPECT_EQ(s.clock->percent(), curveAt(s.clock->position(), shot, at(k_death)))
+                << iterations;
+        }
+    }
+    EXPECT_FALSE(s.clock.has_value());
+    EXPECT_TRUE(s.killcam_ended);
+}
+
+TEST(KillCamSpoolTest, AShotAtTheDeathTakesMoreWallTimeThanTheRecordedSpan) {
+    SpoolState s = killCam();
+    ASSERT_TRUE(s.clock.has_value());
+    ASSERT_TRUE(s.killcam.has_value());
+    NanosecondI64 const span = s.killcam->end - s.clock->position();
+    std::int64_t const far_head = k_head + (100 * k_s);
+    std::int64_t wall = 0;
+    while (s.clock && wall < 1000 * k_s) {
+        s = step(s, std::nullopt, far_head, k_wall_step);
+        wall += k_wall_step;
+    }
+    EXPECT_TRUE(s.killcam_ended);
+    EXPECT_GT(at(wall), span);
+}
+
+TEST(KillCamSpoolTest, AfterACommandTheCurveNoLongerSetsTheSpeed) {
+    NanosecondI64 const shot = at(k_death) - (app::k_killcam_lead_cap_ns / 2);
+    SpoolState s =
+        startKillCam(at(k_start), at(k_head), at(k_death), app::k_killcam_lead_cap_ns, shot);
+    s = step(s, cmd(PlaybackCommandKind::k_slower), k_head + (100 * k_s));
+    ASSERT_TRUE(s.clock.has_value());
+    int const chosen = s.clock->percent();
+    for (int i = 0; i < 400 && s.clock; ++i) {
+        s = step(s, std::nullopt, k_head + (100 * k_s), k_wall_step);
+        ASSERT_TRUE(s.clock.has_value());
+        EXPECT_EQ(s.clock->percent(), chosen) << i;
+    }
+}
+
+TEST(KillCamSpoolTest, InteractedTheCurveNoLongerSetsTheSpeed) {
+    NanosecondI64 const shot = at(k_death) - (app::k_killcam_lead_cap_ns / 2);
+    SpoolState s = interactKillCam(
+        startKillCam(at(k_start), at(k_head), at(k_death), app::k_killcam_lead_cap_ns, shot));
+    ASSERT_TRUE(s.clock.has_value());
+    int const kept = s.clock->percent();
+    for (int i = 0; i < 400 && s.clock; ++i) {
+        s = step(s, std::nullopt, k_head + (100 * k_s), k_wall_step);
+        ASSERT_TRUE(s.clock.has_value());
+        EXPECT_EQ(s.clock->percent(), kept) << i;
+    }
+}
+
+TEST(KillCamSpoolTest, PausedBelowTheEndItResumesAtTheCurvesSpeed) {
+    // The buffer's head is the death: playing on pauses it there.
+    SpoolState s = step(killCam(), std::nullopt, k_head, 10 * k_s);
+    ASSERT_TRUE(s.clock.has_value());
+    ASSERT_TRUE(s.clock->paused());
+    s = step(s, std::nullopt, k_head + k_s, 0);
+    ASSERT_TRUE(s.clock.has_value());
+    EXPECT_FALSE(s.clock->paused());
+    EXPECT_EQ(s.clock->percent(), curveAt(s.clock->position(), at(k_death), at(k_death)));
+}
+
+// --- fatalShotTime ---------------------------------------------------------------------------
+
+constexpr std::uint64_t k_killer = 5;
+constexpr std::uint64_t k_bystander = 6;
+constexpr std::uint64_t k_round = 77;
+constexpr weapon::WeaponType k_disc = weapon::WeaponType::k_disc_launcher_s;
+constexpr weapon::WeaponType k_other_weapon = weapon::WeaponType::k_disc_launcher_m;
+constexpr std::uint8_t k_disc_detail = static_cast<std::uint8_t>(k_disc);
+constexpr std::int64_t k_kill_at = 50 * k_s;
+
+NetGameEvent gameEvent(NetEventKind kind, std::uint64_t owner = k_killer,
+                       std::uint64_t id = k_round, weapon::WeaponType w = k_disc) {
+    NetGameEvent e;
+    e.kind = kind;
+    e.owner = owner;
+    e.projectile_id = id;
+    e.weapon = w;
+    return e;
+}
+
+replay::TimedMessage events(std::int64_t t, std::vector<NetGameEvent> const& list) {
+    return replay::TimedMessage{at(t), encodeGameEvents(list)};
+}
+
+NanosecondI64 shotOf(std::vector<replay::TimedMessage> const& msgs,
+                     std::uint8_t detail = k_disc_detail) {
+    return fatalShotTime(msgs, k_killer, detail, at(k_kill_at));
+}
+
+std::vector<replay::TimedMessage> aDirectHit() {
+    return {events(k_kill_at - (2 * k_s), {gameEvent(NetEventKind::k_fire)}),
+            events(k_kill_at, {gameEvent(NetEventKind::k_despawn)})};
+}
+
+TEST(FatalShotTimeTest, NonWeaponKillsAreTheDeath) {
+    for (std::uint8_t const d :
+         {k_kill_detail_melee, k_kill_detail_environment, k_kill_detail_collision,
+          static_cast<std::uint8_t>(weapon::WeaponType::k_none)}) {
+        EXPECT_QUANTITY_EQ(at(k_kill_at), shotOf(aDirectHit(), d)) << int{d};
+    }
+}
+
+TEST(FatalShotTimeTest, ADespawnMatchIsItsFiresTime) {
+    EXPECT_QUANTITY_EQ(at(k_kill_at - (2 * k_s)), shotOf(aDirectHit()));
+}
+
+TEST(FatalShotTimeTest, AnExplosionMatchIsItsFiresTime) {
+    std::vector<replay::TimedMessage> const msgs = {
+        events(k_kill_at - (3 * k_s), {gameEvent(NetEventKind::k_fire)}),
+        events(k_kill_at - k_s, {gameEvent(NetEventKind::k_explosion)})};
+    EXPECT_QUANTITY_EQ(at(k_kill_at - (3 * k_s)), shotOf(msgs));
+}
+
+TEST(FatalShotTimeTest, TheLaterEndingRoundWinsOverALaterFire) {
+    // Round 1 fired first but ended last; round 2 fired later and ended earlier.
+    std::vector<replay::TimedMessage> const msgs = {
+        events(k_kill_at - (4 * k_s), {gameEvent(NetEventKind::k_fire, k_killer, 1)}),
+        events(k_kill_at - (3 * k_s), {gameEvent(NetEventKind::k_fire, k_killer, 2)}),
+        events(k_kill_at - (2 * k_s), {gameEvent(NetEventKind::k_despawn, k_killer, 2)}),
+        events(k_kill_at - k_s, {gameEvent(NetEventKind::k_despawn, k_killer, 1)})};
+    EXPECT_QUANTITY_EQ(at(k_kill_at - (4 * k_s)), shotOf(msgs));
+}
+
+TEST(FatalShotTimeTest, AnotherOwnersOrWeaponsEndIsIgnored) {
+    std::vector<replay::TimedMessage> msgs = aDirectHit();
+    msgs.push_back(events(k_kill_at - k_s, {gameEvent(NetEventKind::k_fire, k_bystander, 99)}));
+    msgs.push_back(
+        events(k_kill_at - k_s, {gameEvent(NetEventKind::k_fire, k_killer, 98, k_other_weapon)}));
+    msgs.push_back(events(k_kill_at, {gameEvent(NetEventKind::k_despawn, k_bystander, 99)}));
+    msgs.push_back(
+        events(k_kill_at, {gameEvent(NetEventKind::k_despawn, k_killer, 98, k_other_weapon)}));
+    EXPECT_QUANTITY_EQ(at(k_kill_at - (2 * k_s)), shotOf(msgs));
+}
+
+TEST(FatalShotTimeTest, AFireOfTheSameIdWithAnotherWeaponIsIgnored) {
+    std::vector<replay::TimedMessage> msgs = aDirectHit();
+    msgs.insert(msgs.begin() + 1, events(k_kill_at - k_s, {gameEvent(NetEventKind::k_fire, k_killer,
+                                                                     k_round, k_other_weapon)}));
+    EXPECT_QUANTITY_EQ(at(k_kill_at - (2 * k_s)), shotOf(msgs));
+}
+
+TEST(FatalShotTimeTest, AnEndOfTheSameIdByAnotherOwnerOrWeaponIsIgnored) {
+    std::vector<replay::TimedMessage> msgs = aDirectHit();
+    msgs.push_back(events(k_kill_at, {gameEvent(NetEventKind::k_despawn, k_bystander)}));
+    msgs.push_back(
+        events(k_kill_at, {gameEvent(NetEventKind::k_despawn, k_killer, k_round, k_other_weapon)}));
+    EXPECT_QUANTITY_EQ(at(k_kill_at - (2 * k_s)), shotOf(msgs));
+}
+
+TEST(FatalShotTimeTest, AFireOfTheSameIdByAnotherOwnerIsIgnored) {
+    std::vector<replay::TimedMessage> const msgs = {
+        events(k_kill_at - (3 * k_s), {gameEvent(NetEventKind::k_fire)}),
+        events(k_kill_at - (2 * k_s), {gameEvent(NetEventKind::k_fire, k_bystander)}),
+        events(k_kill_at, {gameEvent(NetEventKind::k_despawn)})};
+    EXPECT_QUANTITY_EQ(at(k_kill_at - (3 * k_s)), shotOf(msgs));
+}
+
+TEST(FatalShotTimeTest, AnEndAfterTheDeathIsIgnored) {
+    std::vector<replay::TimedMessage> const msgs = {
+        events(k_kill_at - (2 * k_s), {gameEvent(NetEventKind::k_fire)}),
+        events(k_kill_at + k_s, {gameEvent(NetEventKind::k_despawn)})};
+    EXPECT_QUANTITY_EQ(at(k_kill_at), shotOf(msgs));
+}
+
+TEST(FatalShotTimeTest, AFireOnlyAfterTheEndIsTheDeath) {
+    std::vector<replay::TimedMessage> const msgs = {
+        events(k_kill_at - (2 * k_s), {gameEvent(NetEventKind::k_despawn)}),
+        events(k_kill_at - k_s, {gameEvent(NetEventKind::k_fire)})};
+    EXPECT_QUANTITY_EQ(at(k_kill_at), shotOf(msgs));
+}
+
+TEST(FatalShotTimeTest, NoEndEventIsTheDeath) {
+    EXPECT_QUANTITY_EQ(at(k_kill_at), shotOf({}));
+    std::vector<replay::TimedMessage> const fire_only = {
+        events(k_kill_at - (2 * k_s), {gameEvent(NetEventKind::k_fire)})};
+    EXPECT_QUANTITY_EQ(at(k_kill_at), shotOf(fire_only));
+}
+
+TEST(FatalShotTimeTest, BouncesAndAttachesAreNotEnds) {
+    std::vector<replay::TimedMessage> const msgs = {
+        events(k_kill_at - (2 * k_s), {gameEvent(NetEventKind::k_fire)}),
+        events(k_kill_at - k_s,
+               {gameEvent(NetEventKind::k_bounce), gameEvent(NetEventKind::k_attach)})};
+    EXPECT_QUANTITY_EQ(at(k_kill_at), shotOf(msgs));
+}
+
+TEST(FatalShotTimeTest, GarbageDatagramsAreSkippedAndTheRestStillCounts) {
+    std::vector<std::byte> truncated = encodeGameEvents({gameEvent(NetEventKind::k_despawn)});
+    truncated.resize(truncated.size() / 2);
+    std::vector<replay::TimedMessage> const msgs = {
+        events(k_kill_at - (2 * k_s), {gameEvent(NetEventKind::k_fire)}),
+        replay::TimedMessage{at(k_kill_at - k_s), encodeStats({})},
+        replay::TimedMessage{at(k_kill_at - k_s), {}},
+        replay::TimedMessage{at(k_kill_at - k_s), truncated},
+        events(k_kill_at, {gameEvent(NetEventKind::k_despawn)})};
+    NanosecondI64 result{};
+    EXPECT_NO_THROW(result = shotOf(msgs));
+    EXPECT_QUANTITY_EQ(at(k_kill_at - (2 * k_s)), result);
+}
+
+TEST(FatalShotTimeTest, NeverAfterTheDeath) {
+    std::vector<std::vector<replay::TimedMessage>> const cases = {
+        aDirectHit(),
+        {},
+        {events(k_kill_at + k_s, {gameEvent(NetEventKind::k_fire)}),
+         events(k_kill_at + (2 * k_s), {gameEvent(NetEventKind::k_despawn)})},
+        {events(k_kill_at, {gameEvent(NetEventKind::k_fire), gameEvent(NetEventKind::k_despawn)})}};
+    for (auto const& msgs : cases) {
+        EXPECT_LE(shotOf(msgs), at(k_kill_at));
+    }
 }
 
 // --- SpoolPublisher's first publish ---------------------------
