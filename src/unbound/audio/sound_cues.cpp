@@ -104,10 +104,10 @@ SynthRecipe chaingunFire(WeaponType w) {
     double const total_ms = k_chaingun_cue_share * cooldown_ms - k_chaingun_cue_margin_ms;
     double const click_ms = std::min(4.0, total_ms);
     SynthRecipe recipe{
-        {noise(FilterKind::k_bandpass, 3200.0, 3200.0, 0.0, total_ms - 0.5, 0.9, 2.0, 0.5),
-         tone(Waveform::k_square, 1800.0, 1800.0, 0.0, click_ms - 0.2, 0.35, 0.2)},
-        0.22,
-        1800.0};
+        {tone(Waveform::k_sine, 160.0, 55.0, total_ms, total_ms - 0.5, 1.0, 0.5),
+         noise(FilterKind::k_lowpass, 2500.0, 800.0, click_ms, click_ms - 0.2, 0.35, 0.707, 0.3)},
+        0.32,
+        160.0};
     return sized(std::move(recipe), WeaponType::k_chaingun_s, w);
 }
 

@@ -280,11 +280,9 @@ struct HudState {
     ///   (`crosshair_launch_elevation_rad`); `buildHudState` leaves it 0. The rings drawn with the
     ///   crosshair (overcharge, hurt) stay at the element's own anchor.
     float crosshair_offset_y_px = 0.0f;
-    /// \brief Gates the free-floating "Player Debug" ImGui window (`drawPlayerDebugPanel`), drawn
-    ///   unconditionally by both backends' `drawFrame` otherwise. Defaults to true so the game's
-    ///   own always-on debug window is unaffected; `tools/scene_viewer` is the one caller that
-    ///   sets this false by default (true only under `--debug-panel`), since a scripted screenshot
-    ///   has no interactive dev watching it.
+    /// \brief Gates the free-floating "Player Debug" ImGui window (`drawPlayerDebugPanel`) in both
+    ///   backends' `drawFrame`. The game passes its F3 debug state (hidden until F3, toggled with
+    ///   the force widget); `tools/scene_viewer` sets it from `--debug-panel`. Defaults to true.
     bool show_debug_panel = true;
     /// \brief This frame's overview (overview/overview.hpp), built by the render loop from the same
     ///   snapshot the rest of the HUD reads; nullptr = no minimap this frame. Non-owning, like

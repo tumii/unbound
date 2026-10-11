@@ -3,6 +3,9 @@
 #include <gtest/gtest.h>
 
 #include <cctype>
+#include <cstddef>
+#include <cstdint>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -29,6 +32,26 @@ TEST(DescribeTest, EachRowKeepsTheDocumentedInvariants) {
         EXPECT_LE(d.dash_energy_cost, d.energy) << d.name;
         EXPECT_GE(d.thruster_count, 1) << d.name;
     }
+}
+
+TEST(DescribeTest, DashShareOfThePoolStrictlyRisesLightMediumHeavy) {
+    for (std::size_t i = 0; i + 1 < std::size(k_all); ++i) {
+        SuitDescription const& a = describe(k_all[i]);
+        SuitDescription const& b = describe(k_all[i + 1]);
+        // a.cost / a.energy < b.cost / b.energy, cross-multiplied to stay exact.
+        EXPECT_LT(static_cast<std::int64_t>(a.dash_energy_cost) * b.energy,
+                  static_cast<std::int64_t>(b.dash_energy_cost) * a.energy)
+            << a.name << " vs " << b.name;
+    }
+}
+
+TEST(DescribeTest, AFullPoolAffordsADashAndTheLightAffordsMoreThanTheHeavy) {
+    for (SuitType const t : k_all) {
+        EXPECT_GE(describe(t).energy / describe(t).dash_energy_cost, 1) << name(t);
+    }
+    SuitDescription const& light = describe(SuitType::k_light);
+    SuitDescription const& heavy = describe(SuitType::k_heavy);
+    EXPECT_GT(light.energy / light.dash_energy_cost, heavy.energy / heavy.dash_energy_cost);
 }
 
 TEST(SuitNameTest, NamesAndDisplayNamesArePairwiseDistinct) {
