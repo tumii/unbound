@@ -38,28 +38,33 @@ inline constexpr NanosecondI64 k_killcam_skip_respawn_margin_ns = 1'000'000'000 
 /// \brief How long before the fatal shot an un-interacted kill-cam starts slowing down
 ///   (recording time).
 inline constexpr NanosecondI64 k_killcam_slow_ramp_down_ns = 1'000'000'000 * ns;
-/// \brief The kill-cam's playback speed, in percent, from the fatal shot to the death.
+/// \brief The kill-cam's playback speed, in percent, from the fatal shot to the death: a valid
+///   playback speed below 100.
 inline constexpr int k_killcam_slow_percent = 25;
 static_assert(snappedPlaybackPercent(k_killcam_slow_percent) == k_killcam_slow_percent);
+static_assert(k_killcam_slow_percent < 100);
 /// \brief How long after the death (recording time) the kill-cam takes to get back to 100 %.
 inline constexpr NanosecondI64 k_killcam_slow_ramp_up_ns = 250'000'000 * ns;
 /// \brief How far before the death `fatalShotTime` looks for the fatal round's events.
 inline constexpr NanosecondI64 k_killcam_shot_search_ns = 10'000'000'000 * ns;
+/// \brief How long after the death the fatal round's end event may enter the buffer: one
+///   game-event batch period. A host sends its joiners the game events on the snapshot cadence
+///   (20 Hz) but the kill as soon as it happens, so a joiner records the round's end up to one
+///   snapshot period after the kill; app/session.cpp asserts it equals that period.
+inline constexpr NanosecondI64 k_killcam_round_end_slack_ns = 50'000'000 * ns;
 
 /// \brief The playback speed, in percent, of an un-interacted kill-cam at recording time
 ///   `position`, for a fatal shot fired at `shot_time` and a death at `death_time`.
 /// \detail With D = k_killcam_slow_ramp_down_ns, U = k_killcam_slow_ramp_up_ns and
-///   S = k_killcam_slow_percent:
+///   S = k_killcam_slow_percent (a valid speed, S < 100):
 ///   - `position <= shot_time - D`: 100;
-///   - `shot_time - D < position < shot_time`: `snappedPlaybackPercent(lround(100 + (S - 100) *
-///   f))`
-///     with `f = (position - (shot_time - D)) / D` (as double): falls from 100 toward S,
-///     non-increasing in `position`;
+///   - `shot_time - D < position < shot_time`, with `f = (position - (shot_time - D)) / D` (as
+///     double): falls from 100 toward S, non-increasing in `position`:
+///     `snappedPlaybackPercent(lround(100 + (S - 100) * f))`;
 ///   - `shot_time <= position <= death_time`: S;
-///   - `death_time < position < death_time + U`: `snappedPlaybackPercent(lround(S + (100 - S) *
-///   g))`
-///     with `g = (position - death_time) / U` (as double): rises from S toward 100,
-///     non-decreasing in `position`;
+///   - `death_time < position < death_time + U`, with `g = (position - death_time) / U` (as
+///     double): rises from S toward 100, non-decreasing in `position`:
+///     `snappedPlaybackPercent(lround(S + (100 - S) * g))`;
 ///   - `position >= death_time + U`: 100.
 ///   Every result is a valid playback speed in [S, 100] (`snappedPlaybackPercent(r) == r`).
 ///   `shot_time == death_time` is the normal case for melee, environment and ram kills and

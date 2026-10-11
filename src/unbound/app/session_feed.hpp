@@ -210,19 +210,23 @@ struct SpoolState {
 
 /// \brief The recording time the round that killed the local player was fired, for a kill by
 ///   `killer` with `MatchEventData::detail` `kill_detail` that entered the buffer at `death_time`,
-///   from `one_shots` (`ReplayReader::oneShotsBetween(death_time - k_killcam_shot_search_ns,
-///   death_time)`, file order).
-/// \detail Only messages with `time <= death_time` whose `messageType` is `k_game_events` and that
-///   decode (`decodeGameEvents`; a datagram that throws is skipped, never rethrown) count; within
-///   a message, events in their order.
+///   from `one_shots` (file order; the caller passes
+///   `ReplayReader::oneShotsBetween(death_time - k_killcam_shot_search_ns, death_time +
+///   k_killcam_round_end_slack_ns)`).
+/// \detail Only messages with `time <= death_time + k_killcam_round_end_slack_ns` whose
+///   `messageType` is `k_game_events` and that decode (`decodeGameEvents`; a datagram that
+///   throws is skipped, never rethrown) count; within a message, events in their order.
 ///   1. `kill_detail >= toUnderlying(weapon::WeaponType::k_count)` (melee, environment,
 ///      collision) or `kill_detail` naming `k_none` -> `death_time`.
 ///   2. The fatal round: of the `k_explosion` and `k_despawn` events with `owner == killer` and
-///      `weapon` == the kill's weapon, the last one (latest message time, last in order on a tie).
+///      `weapon` == the kill's weapon in messages up to `death_time +
+///      k_killcam_round_end_slack_ns` (a joiner records the round's end up to one game-event
+///      batch after the kill), the last one (latest message time, last in order on a tie).
 ///      None -> `death_time`.
-///   3. The shot: of the `k_fire` events with `owner == killer` and the fatal round's
-///      `projectile_id` in messages at or before the fatal round's message (by time), the last
-///      one. Its message's time is the result; none -> `death_time`.
+///   3. The shot: of the `k_fire` events with the same owner (`killer`), the fatal round's
+///      `projectile_id` and the kill's weapon, in messages at or before both the fatal round's
+///      message and `death_time` (by time), the last one. Its message's time is the result;
+///      none -> `death_time`.
 ///   Events of other kinds (`k_attach`, `k_bounce`), other owners or other weapons never count.
 ///   The result is never after `death_time`. Pure.
 [[nodiscard]] NanosecondI64 fatalShotTime(std::vector<replay::TimedMessage> const& one_shots,

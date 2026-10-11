@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <exception>
+#include <stdexcept>
 #include <unordered_map>
 #include <utility>
 
@@ -403,11 +404,11 @@ NanosecondI64 fatalShotTime(std::vector<replay::TimedMessage> const& one_shots,
     auto const weapon_type = static_cast<weapon::WeaponType>(kill_detail);
     std::vector<std::pair<NanosecondI64, std::vector<NetGameEvent>>> batches;
     for (replay::TimedMessage const& message : one_shots) {
-        if (message.time > death_time) continue;
+        if (message.time > death_time + app::k_killcam_round_end_slack_ns) continue;
         try {
             if (messageType(message.datagram) != MessageType::k_game_events) continue;
             batches.emplace_back(message.time, decodeGameEvents(message.datagram));
-        } catch (std::exception const&) {
+        } catch (std::runtime_error const&) {
             continue;
         }
     }
@@ -424,10 +425,10 @@ NanosecondI64 fatalShotTime(std::vector<replay::TimedMessage> const& one_shots,
     if (!round_end) return death_time;
     std::optional<NanosecondI64> fired;
     for (auto const& [time, events] : batches) {
-        if (time > round_end->first) continue;
+        if (time > round_end->first || time > death_time) continue;
         for (NetGameEvent const& event : events) {
             if (event.kind != NetEventKind::k_fire || event.owner != killer ||
-                event.projectile_id != round_end->second) {
+                event.projectile_id != round_end->second || event.weapon != weapon_type) {
                 continue;
             }
             if (!fired || time >= *fired) fired = time;
