@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <numbers>
 
 #include "src/unbound/world/box_section.hpp"
+#include "src/unbound/world/pipe_bend.hpp"
 
 namespace unbound {
 
@@ -56,6 +58,36 @@ double arcTopZOffset(double sweep_start_rad, double sweep_rad) {
     return top;
 }
 
+// The bounding rectangle, in the bend's yaw frame, of the plan-view sector its tube covers: radii
+// [R - r_out, R + r_out] (a bowl: [0, r_out]) over the revolution range on the section's side.
+BoxSectionMm bendPlanExtent(StructurePrimitive const& s, double r_out) {
+    constexpr double k_quarter = 0.5 * std::numbers::pi;
+    double const a0 = bendSectionSide(s) > 0.0 ? 0.0 : std::numbers::pi;
+    double const a1 = a0 + s.bend_rad;
+    double const r_in = s.bend_radius_mm > 0.0 ? std::max(0.0, s.bend_radius_mm - r_out) : 0.0;
+    double const r_outer = s.bend_radius_mm + r_out;
+    BoxSectionMm box{.min_x_mm = std::numeric_limits<double>::max(),
+                     .max_x_mm = std::numeric_limits<double>::lowest(),
+                     .min_y_mm = std::numeric_limits<double>::max(),
+                     .max_y_mm = std::numeric_limits<double>::lowest()};
+    auto const include = [&](double r, double a) {
+        double const x = r * std::cos(a);
+        double const y = r * std::sin(a);
+        box = {.min_x_mm = std::min(box.min_x_mm, x),
+               .max_x_mm = std::max(box.max_x_mm, x),
+               .min_y_mm = std::min(box.min_y_mm, y),
+               .max_y_mm = std::max(box.max_y_mm, y)};
+    };
+    for (double const a : {a0, a1}) {
+        include(r_in, a);
+        include(r_outer, a);
+    }
+    for (double k = std::ceil(a0 / k_quarter); k * k_quarter <= a1; k += 1.0) {
+        include(r_outer, k * k_quarter);
+    }
+    return box;
+}
+
 }  // namespace
 
 StructureFootprint structureFootprint(StructurePrimitive const& s) {
@@ -92,8 +124,14 @@ StructureFootprint structureFootprint(StructurePrimitive const& s) {
                 rotatedRect(s.center_x_mm, s.center_y_mm, s.radius_mm, s.radius_mm, 0.0);
             result.top_z_mm = s.center_z_mm + s.radius_mm;
             break;
-        case StructureKind::k_bend:
+        case StructureKind::k_bend: {
+            double const r_out =
+                s.radius_mm + (s.arc_concave ? std::max(0.0, s.thickness_mm) : 0.0);
+            result.corners =
+                rotatedRect(s.center_x_mm, s.center_y_mm, bendPlanExtent(s, r_out), s.yaw_rad);
+            result.top_z_mm = s.center_z_mm + r_out;
             break;
+        }
     }
     return result;
 }

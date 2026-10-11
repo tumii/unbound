@@ -5,6 +5,7 @@ cc_library(
     srcs = [
         "box_section.cpp",
         "map_data.cpp",
+        "pipe_bend.cpp",
         "play_bounds.cpp",
         "spawn_zone.cpp",
         "terrain_square.cpp",
@@ -14,6 +15,7 @@ cc_library(
         "box_section.hpp",
         "layer_style.hpp",
         "map_data.hpp",
+        "pipe_bend.hpp",
         "play_bounds.hpp",
         "region.hpp",
         "spawn_zone.hpp",

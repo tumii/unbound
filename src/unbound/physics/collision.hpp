@@ -177,7 +177,8 @@ std::vector<std::pair<int, int>> sweptAabbOverlapPairs(std::vector<Aabb> const& 
 // on a true return.
 //
 // The frustum and the sphere are solids of revolution about a vertical axis and ignore yaw; their
-// tests work in world axes directly (see each test).
+// tests work in world axes directly (see each test). The bend is the arc's cross-section revolved
+// about a vertical axis; its test works in the meridian half-plane (see capsuleBendOverlap).
 //
 // The arc is a solid thick-walled pipe: the annular sector between its inner
 // and outer shells, extruded, finished with a straight or rounded lip at each
@@ -237,6 +238,41 @@ bool capsuleWedgeOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const&
 bool capsuleArcOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
                        Length radius, StructurePrimitive const& arc, Vec3<double>* normal,
                        Length* penetration, Vec3<Length>* contact_point);
+
+/// \brief Whether the upright capsule overlaps `bend` (a StructureKind::k_bend: the arc's
+///   cross-section revolved about a vertical axis).
+/// \detail Exact against the revolved solid. With (phi, s, in_range) = bendMeridianAt(bend,
+///   axis x, axis y) (pipe_bend.hpp) and the axis's z span [bz, tz] relative to center_z:
+///   In range (phi in [0, bend_rad]): solved in the meridian half-plane through the bend axis and
+///   the capsule axis, where the bend's section is the arc cross-section (shells, sweep-end cuts
+///   or rounded lips; a bowl's sweep end on the axis has none, bendSweepEndFaced) and the capsule
+///   axis is the vertical segment at in-plane coordinate s -- exactly capsuleArcOverlap's in-plane
+///   solve for a level arc at the same (s, z): true when the segment comes closer than `radius`
+///   to the section (penetration = radius - distance, the in-plane normal from the nearest
+///   section point toward the segment, +z when they coincide) or when the segment's nearest point
+///   lies inside the section (penetration = radius + depth to the nearest face, the normal that
+///   face's outward in-plane normal). The in-plane normal (n_s, n_z) is lifted to (n_s * u(phi),
+///   n_z), u(phi) = (cos(yaw + phi), sin(yaw + phi)); the contact is the in-plane section point
+///   (c_s, c_z) placed at centre + (bend_radius_mm + c_s) * u(phi) and height center_z + c_z. So a
+///   capsule resting on a concave corner's floor gets a normal of about +z, one against its outer
+///   wall a normal pointing back toward the bend axis.
+///   Out of range: against the nearer (by 3D distance) of the two end cross-sections, each the
+///   planar section in the vertical plane through the bend axis along u(0) or u(bend_rad): the
+///   segment is projected onto that plane (in-plane s' = its distance along u minus
+///   bend_radius_mm, perpendicular offset w along u rotated +90 degrees), the distance is
+///   sqrt(d2^2 + w^2) with d2 the in-plane distance to the section (0 when the projection lies
+///   inside it), true when that is below `radius`, penetration = radius - distance, the normal
+///   pointing from the nearest section point toward the segment (+z when they coincide), the
+///   contact that section point.
+///   A capsule on a bowl's axis (d == 0) is solved in the phi = 0 half-plane. Outputs (normal,
+///   penetration, nullable contact) are written only on a true return.
+/// \pre `bend.kind == StructureKind::k_bend`; radius_mm > 0, thickness_mm >= 0, sweep_rad > 0,
+///   0 < bend_rad <= 2*pi; a corner (bend_radius_mm > 0) has bend_radius_mm >= radius_mm +
+///   (arc_concave ? thickness_mm : 0); a bowl (bend_radius_mm == 0) has its section angles
+///   within [0, pi] or within [-pi, 0]; capsule axis upright (bottom and top share x and y).
+bool capsuleBendOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
+                        Length radius, StructurePrimitive const& bend, Vec3<double>* normal,
+                        Length* penetration, Vec3<Length>* contact_point);
 
 /// \brief Whether the upright capsule overlaps `frustum` (a solid StructureKind::k_frustum).
 /// \detail Exact, yaw ignored: solved in the meridian plane through the frustum's axis and the

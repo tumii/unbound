@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "src/unbound/world/box_section.hpp"
+#include "src/unbound/world/pipe_bend.hpp"
 
 namespace unbound {
 
@@ -867,6 +868,79 @@ bool capsuleArcOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& c
                               contact_point);
 }
 
+bool capsuleBendOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
+                        Length radius, StructurePrimitive const& bend, Vec3<double>* normal,
+                        Length* penetration, Vec3<Length>* contact_point) {
+    double const axis_x = capsule_bottom.x.numerical_value_in(mm);
+    double const axis_y = capsule_bottom.y.numerical_value_in(mm);
+    double const bottom_z = capsule_bottom.z.numerical_value_in(mm) - bend.center_z_mm;
+    double const top_z = capsule_top.z.numerical_value_in(mm) - bend.center_z_mm;
+    double const bz = std::min(bottom_z, top_z);
+    double const tz = std::max(bottom_z, top_z);
+    double const radius_mm = radius.numerical_value_in(mm);
+    ArcSection sec = arcSectionOf(bend);
+    sec.start_face = bendSweepEndFaced(bend, bend.sweep_start_rad);
+    sec.end_face = bendSweepEndFaced(bend, bend.sweep_start_rad + bend.sweep_rad);
+
+    auto const write = [&](Vec3<double> const& n, double pen_mm, double ux, double uy,
+                           V2 contact_sz) {
+        *normal = n;
+        *penetration = pen_mm * mm;
+        if (contact_point != nullptr) {
+            double const reach = bend.bend_radius_mm + contact_sz.x;
+            *contact_point = Vec3<Length>{(bend.center_x_mm + ux * reach) * mm,
+                                          (bend.center_y_mm + uy * reach) * mm,
+                                          (bend.center_z_mm + contact_sz.z) * mm};
+        }
+        return true;
+    };
+
+    BendMeridian const m = bendMeridianAt(bend, axis_x, axis_y);
+    if (m.in_range) {
+        ArcSectionNearest const near = arcSectionNearest(sec, m.s_mm, bz, tz, 0.0);
+        double const dist = std::sqrt(near.dist2);
+        if (!near.inside && dist >= radius_mm) return false;
+        double const sign = near.inside ? -1.0 : 1.0;
+        V2 const n2 = dist > 1e-9 ? V2{sign * (m.s_mm - near.surf.x) / dist,
+                                       sign * (near.axis_z - near.surf.z) / dist}
+                                  : V2{0.0, 1.0};
+        double const pen_mm = near.inside ? radius_mm + dist : radius_mm - dist;
+        return write({n2.x * m.u_x, n2.x * m.u_y, n2.z}, pen_mm, m.u_x, m.u_y, near.surf);
+    }
+
+    double const off_x = axis_x - bend.center_x_mm;
+    double const off_y = axis_y - bend.center_y_mm;
+    double best_dist = std::numeric_limits<double>::max();
+    Vec3<double> best_delta{};
+    V2 best_surf;
+    double best_ux = 1.0;
+    double best_uy = 0.0;
+    for (double phi_end : {0.0, bend.bend_rad}) {
+        double const ux = std::cos(bend.yaw_rad + phi_end);
+        double const uy = std::sin(bend.yaw_rad + phi_end);
+        double const s = off_x * ux + off_y * uy - bend.bend_radius_mm;
+        double const w = -off_x * uy + off_y * ux;
+        ArcSectionNearest const near = arcSectionNearest(sec, s, bz, tz, w);
+        V2 const surf = near.inside ? V2{s, near.axis_z} : near.surf;
+        double const dist = near.inside ? std::abs(w) : std::sqrt(near.dist2);
+        if (dist < best_dist) {
+            best_dist = dist;
+            best_surf = surf;
+            best_ux = ux;
+            best_uy = uy;
+            double const ds = s - surf.x;
+            double const dz = near.axis_z - surf.z;
+            best_delta = {ds * ux - w * uy, ds * uy + w * ux, dz};
+        }
+    }
+    if (best_dist >= radius_mm) return false;
+    Vec3<double> const n = best_dist > 1e-9
+                               ? Vec3<double>{best_delta.x / best_dist, best_delta.y / best_dist,
+                                              best_delta.z / best_dist}
+                               : Vec3<double>{0.0, 0.0, 1.0};
+    return write(n, radius_mm - best_dist, best_ux, best_uy, best_surf);
+}
+
 bool capsuleFrustumOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
                            Length radius, StructurePrimitive const& frustum, Vec3<double>* normal,
                            Length* penetration, Vec3<Length>* contact_point) {
@@ -965,7 +1039,8 @@ bool capsuleStructureOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> co
             return capsuleSphereOverlap(capsule_bottom, capsule_top, radius, structure, normal,
                                         penetration, contact_point);
         case StructureKind::k_bend:
-            return false;
+            return capsuleBendOverlap(capsule_bottom, capsule_top, radius, structure, normal,
+                                      penetration, contact_point);
     }
     return false;
 }
