@@ -91,6 +91,7 @@ struct CapTriangle {
     float nz = 1.0f;
 };
 
+/// \brief The loop vertex p in plan view at height z, as a float world position (mm).
 std::array<float, 3> loopPoint(BoundaryLoopVertex const& p, double z) {
     return {static_cast<float>(p.x_mm.numerical_value_in(mm)),
             static_cast<float>(p.y_mm.numerical_value_in(mm)), static_cast<float>(z)};
@@ -106,7 +107,7 @@ std::array<float, 3> loopPoint(BoundaryLoopVertex const& p, double z) {
 template <typename TriFn>
 void emitCap(GameMap const& map, Region const& region, std::vector<BoundaryLoopVertex> const& loop,
              bool top, TriFn&& on_triangle) {
-    std::size_t const n = loop.size() - 1;  // unique vertices (loop is closed)
+    std::size_t const n = loop.size() - 1;
     if (n < 3) return;
 
     double cx = 0.0, cy = 0.0;
@@ -139,11 +140,12 @@ void emitCap(GameMap const& map, Region const& region, std::vector<BoundaryLoopV
 
 // Every face of one region's walls and caps, in emission order: one WallQuad per non-degenerate
 // loop segment, then the top cap's triangles, then the bottom cap's (each when needsCap).
+// `loop` is closed (last vertex == first), so it has loop.size() - 1 unique vertices.
 template <typename QuadFn, typename TriFn>
 void emitRegionFaces(GameMap const& map, Region const& region,
                      std::vector<BoundaryLoopVertex> const& loop, QuadFn&& on_quad,
                      TriFn&& on_triangle) {
-    std::size_t const n = loop.size() - 1;  // unique vertices (loop is closed)
+    std::size_t const n = loop.size() - 1;
     std::vector<double> along(n + 1, 0.0);
     for (std::size_t i = 0; i < n; ++i) {
         double const dx = (loop[i + 1].x_mm - loop[i].x_mm).numerical_value_in(mm);
@@ -189,8 +191,8 @@ void emitRegionFaces(GameMap const& map, Region const& region,
         on_quad(q);
     }
 
-    if (needsCap(region, /*top=*/true)) emitCap(map, region, loop, true, on_triangle);
-    if (needsCap(region, /*top=*/false)) emitCap(map, region, loop, false, on_triangle);
+    if (needsCap(region, true)) emitCap(map, region, loop, true, on_triangle);
+    if (needsCap(region, false)) emitCap(map, region, loop, false, on_triangle);
 }
 
 // Perpendicular distance (mm) from `p` to the line through `a` and `b`.
@@ -213,7 +215,7 @@ RegionWallMesh buildRegionWallMesh(GameMap const& map, double arc_length_mm) {
     for (Region const& region : map.regions) {
         if (region.style.has_value()) continue;
         std::vector<BoundaryLoopVertex> const loop = regionBoundaryLoop(map, region, arc_length_mm);
-        if (loop.size() < 4) continue;  // unresolvable span somewhere on the boundary
+        if (loop.size() < 4) continue;
 
         auto const on_quad = [&](WallQuad const& q) {
             std::uint32_t const base = static_cast<std::uint32_t>(mesh.vertices.size());
@@ -239,7 +241,7 @@ StructureMesh buildStyledRegionWallMesh(GameMap const& map, double arc_length_mm
     for (Region const& region : map.regions) {
         if (!region.style.has_value()) continue;
         std::vector<BoundaryLoopVertex> const loop = regionBoundaryLoop(map, region, arc_length_mm);
-        if (loop.size() < 4) continue;  // unresolvable span somewhere on the boundary
+        if (loop.size() < 4) continue;
 
         double lowest_z = std::numeric_limits<double>::infinity();
         double cx = 0.0, cy = 0.0;

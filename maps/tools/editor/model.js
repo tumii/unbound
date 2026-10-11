@@ -121,8 +121,10 @@
     return out;
   }
 
-  /** \brief The inverse of regionRecordFromManifest: manifest keys with defaults omitted, exactly
-   *   as serializeManifest's regionToJson; each non-null colour key is written. Pure. */
+  /** \brief The inverse of regionRecordFromManifest: manifest keys with defaults omitted, as
+   *   serializeManifest's regionToJson, except that each non-null colour key is written even
+   *   where it equals the default (regionToJson omits default components); either re-parses to
+   *   the same style. Pure. */
   function regionRecordToManifest(r) {
     var out = planShapeToManifest(r);
     out.sign = r.sign;
