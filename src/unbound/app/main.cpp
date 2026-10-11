@@ -4537,6 +4537,7 @@ int main(int argc, char** argv) {
         // --- HUD snapshot for the backend's overlays ---
         unbound::app::ShellHudInputs shell_hud_inputs;
         shell_hud_inputs.spectating = spectating;
+        shell_hud_inputs.show_debug_panel = debug_overlay_visible;
         shell_hud_inputs.followed = followed;
         shell_hud_inputs.app_mode = app_mode;
         shell_hud_inputs.pending_suit_type = pending_loadout.suit;
