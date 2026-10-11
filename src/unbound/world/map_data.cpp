@@ -739,7 +739,7 @@ std::optional<double> structureTopMm(StructurePrimitive const& s, double x_mm, d
             double const r_out =
                 s.radius_mm + (s.arc_concave ? std::max(0.0, s.thickness_mm) : 0.0);
             if (std::abs(ly) > 0.5 * s.length_mm || std::abs(lx) > r_out) return std::nullopt;
-            return s.center_z_mm + std::sqrt(r_out * r_out - lx * lx);
+            return s.center_z_mm + std::sqrt(r_out * r_out - lx * lx) + s.slope * ly;
         }
         case StructureKind::k_frustum: {
             double const rho = std::sqrt(dx * dx + dy * dy);

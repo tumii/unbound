@@ -75,7 +75,9 @@ StructureFootprint structureFootprint(StructurePrimitive const& s) {
                 s.radius_mm + (s.arc_concave ? std::max(0.0, s.thickness_mm) : 0.0);
             result.corners =
                 rotatedRect(s.center_x_mm, s.center_y_mm, r_out, s.length_mm * 0.5, s.yaw_rad);
-            result.top_z_mm = s.center_z_mm + r_out * arcTopZOffset(s.sweep_start_rad, s.sweep_rad);
+            result.top_z_mm = s.center_z_mm +
+                              r_out * arcTopZOffset(s.sweep_start_rad, s.sweep_rad) +
+                              std::abs(s.slope) * s.length_mm * 0.5;
             break;
         }
         case StructureKind::k_frustum: {

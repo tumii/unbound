@@ -984,10 +984,17 @@ void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
                 double const fc_y = sp.center_y_mm + std::sin(sp.yaw_rad) * off_x;
                 auto const span = sliceRectSpan(slice, fc_x, fc_y, sp.yaw_rad, hx, hl);
                 if (!span) break;
+                auto const lift = [&](double s) {
+                    double const wx = slice.origin.x + slice.direction.x * s - sp.center_x_mm;
+                    double const wy = slice.origin.y + slice.direction.y * s - sp.center_y_mm;
+                    return sp.slope * (-std::sin(sp.yaw_rad) * wx + std::cos(sp.yaw_rad) * wy);
+                };
+                double const lift_lo = lift(span->first), lift_hi = lift(span->second);
                 double const z0 = cz + z_min, z1 = cz + z_max;
                 fillSliceQuad(renderer, camera,
                               {span->first, span->second, span->second, span->first},
-                              {z0, z0, z1, z1}, fill_color, outline_color, outline_thickness_px);
+                              {z0 + lift_lo, z0 + lift_hi, z1 + lift_hi, z1 + lift_lo}, fill_color,
+                              outline_color, outline_thickness_px);
                 break;
             }
             case StructureKind::k_frustum: {

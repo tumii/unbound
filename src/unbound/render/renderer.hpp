@@ -117,18 +117,20 @@ void drawPlayBounds2D(SDL_Renderer* renderer, Camera const& camera, GameMap cons
 ///   convex polygon in which the slice plane cuts its hexahedron (the plane's crossings of the
 ///   twelve edges, ordered around their centroid), nothing when fewer than three crossings
 ///   exist; wedges are exact trapezoids; arcs are approximated by their
-///   bounding cross-section. `outline_thickness_px <= 1.0` draws a plain 1px loop; a larger value
-///   grows the loop outward from its own centroid in ~0.5px steps. Call after drawGround so the
-///   silhouettes sit over the terrain curtain. `drawDeployableSlices` (below) reuses this for a
-///   single deployable's own solid, so its box cross-section is drawn identically to a map
-///   structure's.
-///   With `d` the horizontal distance from the slice line to a frustum's axis or a sphere's
-///   centre and `s0` the slice coordinate of the foot of that perpendicular: a frustum draws the
-///   straight-sided quad joining its bottom chord `s0 +- sqrt(r_b^2 - d^2)` at the bottom z to
-///   its top chord `s0 +- sqrt(r_t^2 - d^2)` at the top z (the true section has hyperbolic sides;
-///   this is an approximation), an end at or beyond its disc's radius collapsing to the
-///   point `(s0, z*)` with `r(z*) = d`, nothing when `d >= max(r_b, r_t)`; a sphere draws a filled,
-///   outlined circle at `(s0, center_z)` of radius `sqrt(R^2 - d^2)`, nothing when `d >= R`.
+///   bounding cross-section, a sloped arc's lifted by slope * local y at each end of the span (a
+///   parallelogram); a bend is approximated by its bounding cross-section's z extent over the span
+///   where the slice crosses its plan-view footprint rectangle (structureFootprint).
+///   `outline_thickness_px <= 1.0` draws a plain 1px loop; a larger value grows the loop outward
+///   from its own centroid in ~0.5px steps. Call after drawGround so the silhouettes sit over the
+///   terrain curtain. `drawDeployableSlices` (below) reuses this for a single deployable's own
+///   solid, so its box cross-section is drawn identically to a map structure's. With `d` the
+///   horizontal distance from the slice line to a frustum's axis or a sphere's centre and `s0` the
+///   slice coordinate of the foot of that perpendicular: a frustum draws the straight-sided quad
+///   joining its bottom chord `s0 +- sqrt(r_b^2 - d^2)` at the bottom z to its top chord `s0 +-
+///   sqrt(r_t^2 - d^2)` at the top z (the true section has hyperbolic sides; this is an
+///   approximation), an end at or beyond its disc's radius collapsing to the point `(s0, z*)` with
+///   `r(z*) = d`, nothing when `d >= max(r_b, r_t)`; a sphere draws a filled, outlined circle at
+///   `(s0, center_z)` of radius `sqrt(R^2 - d^2)`, nothing when `d >= R`.
 void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
                          std::span<StructurePrimitive const> structures, Slice const& slice,
                          SDL_FColor fill_color, SDL_FColor outline_color,

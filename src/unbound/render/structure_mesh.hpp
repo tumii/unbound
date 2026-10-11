@@ -141,7 +141,10 @@ struct StructurePlanarFace {
 ///   two rims of each shell, the inner/outer arcs of each end ring, every edge of a straight end
 ///   cap, the rims of a rounded lip and the sweep-end edges of shells/rings/lips; never a
 ///   tessellation seam; a closed ring (sweep >= 2*pi) has no sweep-end edges. An arc with
-///   `sweep_rad <= 0` contributes no geometry (its batch has `index_count 0`). `arc_segments` is
+///   `sweep_rad <= 0` contributes no geometry (its batch has `index_count 0`). A sloped arc
+///   (slope != 0) emits the level arc's faces with every vertex's local z raised by slope * local
+///   y before the yaw (each face stays planar), each face normal the outward normal of the
+///   sheared face, and the level arc's `local_position`. `arc_segments` is
 ///   the per-arc tessellation count (clamped to a minimum of 2). Once every structure's geometry is
 ///   built, a crease edge of a box/wedge face or an arc straight end cap for which creaseContinues
 ///   holds (against the collected StructurePlanarFace set of every OTHER structure, with

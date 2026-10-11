@@ -220,6 +220,19 @@ bool capsuleWedgeOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const&
 ///   pipe).
 /// \detail See the "Structure primitives" section comment above for the shared frame convention and
 ///   output-parameter semantics.
+///   Level arc (slope == 0): the capsule axis, at local y = py, is solved in the cross-section
+///   plane at cy = clamp(py, -length/2, length/2) as a 2D vertical segment against the annular
+///   sector (with its lips), the perpendicular offset py - cy folded into the distance.
+///   Sloped arc (slope != 0, the sheared pipe whose cross-section at local y is lifted by slope *
+///   y): the same solve with the segment shifted down by slope * cy, giving the level result's
+///   local normal n = (n_x, n_y, n_z), penetration p and contact c. With the axis within the
+///   extrusion (|py| <= length/2, so n_y = 0) the normal becomes (n_x, -slope * n_z, n_z) / k
+///   with k = sqrt(1 + slope^2 * n_z^2) -- the sheared surface's true normal at the contact, so
+///   a capsule resting on the floor of a concave pipe gets a normal component along -y *
+///   sign(slope), pointing downhill -- and the penetration p / k (the push along that normal
+///   that clears the 2D overlap). Beyond an end (|py| > length/2) the normal and penetration are
+///   the level ones against the lifted end cross-section. Either way the contact is c lifted by
+///   slope * cy. At slope 0 the outputs are exactly the level ones.
 /// \pre `arc.kind == StructureKind::k_arc`.
 bool capsuleArcOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
                        Length radius, StructurePrimitive const& arc, Vec3<double>* normal,
