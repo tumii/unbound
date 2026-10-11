@@ -863,9 +863,14 @@ BendProfile bendShellProfile(StructurePrimitive const& b, double radius, int seg
 /// \brief Emits a k_bend: the cross-section's shells, faced sweep-end cuts or lips, and the end
 ///   cross-sections at phi = 0 and bend_rad unless joined, revolved in max(2, ceil(bend_rad /
 ///   k_bend_step_rad)) steps. A non-positive sweep or revolution contributes no geometry.
+/// \detail A corner splits its sweep into max(2, segments) segments, as an arc does. A bowl covers
+///   half of the mirrored cross-section an arc it closes carries, so it takes half that count
+///   (rounded up): its section points then fall on the arc's, and the shells meet without
+///   T-junctions at the join plane.
 void addBend(StructureMesh& mesh, StructurePrimitive const& b, int segments) {
     if (b.sweep_rad <= 0.0 || b.bend_rad <= 0.0) return;
-    int const segs = std::max(2, segments);
+    int const arc_segs = std::max(2, segments);
+    int const segs = b.bend_radius_mm > 0.0 ? arc_segs : (arc_segs + 1) / 2;
     int const steps = std::max(2, static_cast<int>(std::ceil(b.bend_rad / k_bend_step_rad)));
     BendFrame const f{b, bendSectionSide(b)};
     bool const closed = b.sweep_rad >= 2.0 * std::numbers::pi - 1e-9;

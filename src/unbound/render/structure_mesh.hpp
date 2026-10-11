@@ -171,7 +171,10 @@ struct StructurePlanarFace {
 ///   primitive's surface (within float rounding) and every face normal is that flat facet's
 ///   outward normal. Neither kind contributes StructurePlanarFaces.
 ///   A bend (k_bend) revolves its cross-section -- inner and outer shell (a single ride shell for
-///   a zero wall), each split into max(2, arc_segments) segments across the sweep, and a straight
+///   a zero wall), each split into max(2, arc_segments) segments across the sweep for a corner and
+///   (max(2, arc_segments) + 1) / 2 for a bowl (half the count over half the mirrored section, so
+///   a bowl from bowlEndsFor places its section points exactly where its arc's end rim has them
+///   for an even count, the join free of T-junctions), and a straight
 ///   cut or a rounded lip of k_arc_edge_segments segments at each faced sweep end
 ///   (bendSweepEndFaced: a bowl's sweep end on its axis has none) -- over [0, bend_rad] in
 ///   max(2, ceil(bend_rad / k_bend_step_rad)) equal steps, one flat quad per segment and step (a
