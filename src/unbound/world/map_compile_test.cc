@@ -3627,7 +3627,7 @@ TEST(MapCompileRevolution, RejectsEachInvalidOrMissingKeyWithItsMessage) {
         R"(structure: missing required field "radius_mm")");
     expectParseError(
         manifestWith(R"json("structures": [ { "kind": "torus", "center_mm": [0, 0, 0] } ])json"),
-        R"(structure.kind: unknown value "torus" (expected box|wedge|arc|frustum|sphere))");
+        R"(structure.kind: unknown value "torus" (expected box|wedge|arc|frustum|sphere|bend))");
 }
 
 TEST(MapCompileRevolution, RejectsANonNumberRadiusWithExpectedANumber) {
