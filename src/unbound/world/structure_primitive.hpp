@@ -110,8 +110,10 @@ struct StructurePrimitive {
     // Render only: added to a box's or wedge's local grid coordinate (structure_mesh's
     // local_position), so the pieces a cut splits one host into keep the host's 1 m grid phase.
     // The bake adds it on cut pieces (piece centre minus host centre, in the shared local frame,
-    // plus the host's own offset); any other structure keeps the value it was given (0 by
-    // default). Round-trips through the .fpsmap (saveMap/loadMap). The sim never reads it.
+    // plus the host's own offset). An arc or bend reads only grid_offset_y_mm, added to its along
+    // coordinate; the bake's join pass (markJoinedPipeEnds) sets it so a joined pipe's grid
+    // continues. Any other structure keeps the value it was given (0 by default). Round-trips
+    // through the .fpsmap (saveMap/loadMap). The sim never reads it.
     double grid_offset_x_mm = 0.0;
     double grid_offset_y_mm = 0.0;
     double grid_offset_z_mm = 0.0;
