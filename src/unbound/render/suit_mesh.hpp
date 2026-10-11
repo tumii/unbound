@@ -485,4 +485,11 @@ struct SuitPartMeshes {
 /// \todo ISSUE 26-10-11-00 Chest armour rings keep the untapered chest depth
 [[nodiscard]] std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit);
 
+/// \brief The largest `armorBoundOutsideMm(suit, i, v)` (render/armor_fit.hpp) over the vertices
+///   `v` of part `i`'s armour layer of `buildSuitMeshes(suit)` moved into the body frame (`v` plus
+///   the part's bone rest joint, local `(x, y, z) = (right, up, forward)`); for `k_foot` over its
+///   base layer (the boot) as well; `-infinity` without vertices. Builds the suit's meshes.
+/// \pre `suit` valid; `i < suitCoreBody(suit).size()`.
+[[nodiscard]] double armorEnvelopeExcessMm(suit::SuitType suit, std::size_t i);
+
 }  // namespace unbound::render3d

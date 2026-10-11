@@ -13,6 +13,7 @@
 #include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
+#include "src/unbound/render/armor_fit.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/mannequin_mesh.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
@@ -1721,6 +1722,26 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
             SuitPartMeshes{.base = mirroredInX(twin.base), .armor = mirroredInX(twin.armor)};
     }
     return meshes;
+}
+
+double armorEnvelopeExcessMm(suit::SuitType suit, std::size_t i) {
+    BodyPart const& part = suitCoreBody(suit)[i];
+    FrameOffsetMm const joint =
+        suitSkeleton(suit).joint[toUnderlying(bodyPartBones(part.kind, part.side).bone)];
+    SuitPartMeshes const meshes = buildSuitMeshes(suit)[i];
+    double worst = -std::numeric_limits<double>::infinity();
+    auto const measure = [&](EntityMeshData const& mesh) {
+        for (EntityVertex const& vertex : mesh.vertices) {
+            std::array<double, 3> const p{
+                static_cast<double>(vertex.position[0]) + mmD(joint.right),
+                static_cast<double>(vertex.position[2]) + mmD(joint.forward),
+                static_cast<double>(vertex.position[1]) + mmD(joint.up)};
+            worst = std::max(worst, armorBoundOutsideMm(suit, i, p));
+        }
+    };
+    measure(meshes.armor);
+    if (part.kind == BodyPartKind::k_foot) measure(meshes.base);
+    return worst;
 }
 
 }  // namespace unbound::render3d

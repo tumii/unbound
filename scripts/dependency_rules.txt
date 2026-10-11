@@ -587,6 +587,13 @@ render:arm_mesh -> render:loft_mesh
 render:plate_mesh -> render:entity_vertex
 render:suit_mesh -> render:plate_mesh
 render:arm_mesh -> render:plate_mesh
+# The armour fit (cast solids, keep-outs, plate placement) reads the suit's modelling data and the
+# thruster mounts; the suit meshes lay their armour with it.
+render:armor_fit -> animation
+render:armor_fit -> common
+render:armor_fit -> modelling
+render:armor_fit -> render:plate_mesh
+render:suit_mesh -> render:armor_fit
 # The mount meshes from animation's mount solids; the suit meshes and the effects (yoke draws) use
 # them.
 render:mount_mesh -> animation
