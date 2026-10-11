@@ -22,6 +22,8 @@ inline constexpr std::int64_t k_max_cue_duration_ns = 2'000'000'000;
 ///     throw (every k_grenade_*, k_mine_*, k_ground_mine_*, k_flag_throw); other (k_none, k_melee,
 ///     k_shock_lance). Recipes of two families differ; within a sized family nominal_hz strictly
 ///     falls s > m > l. A chaingun's recipeDurationNs <= 0.6 x weapon::describe(w).cooldown.
+///     The chaingun family's first layer is a k_sine whose end_hz < start_hz (a falling
+///     thump), and every chaingun's nominal_hz is below the pistol's (local origin).
 ///   - k_explosion: by weapon::payload(weapon): explosive, impulse, shock (others as explosive);
 ///     the three differ. Within one payload a larger blastCentreHitpoints(weapon)
 ///     (unbound/game/damage.hpp, the blast load) gives nominal_hz not higher, duration not shorter
