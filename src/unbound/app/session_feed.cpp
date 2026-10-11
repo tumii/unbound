@@ -394,6 +394,7 @@ SpoolState startKillCam(NanosecondI64 start, NanosecondI64 head, NanosecondI64 d
     return state;
 }
 
+// ISSUE 26-10-11-05 Kill-cam fatal-shot search: slack residuals
 NanosecondI64 fatalShotTime(std::vector<replay::TimedMessage> const& one_shots,
                             std::uint64_t killer, std::uint8_t kill_detail,
                             NanosecondI64 death_time) {

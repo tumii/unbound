@@ -445,6 +445,13 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - First join: spawn screen where Escape/M only nag (blinking own zones, "SELECT A SPAWN POSITION" after team + loadout) and the Settings button opens the menu; a drag arrow (not dots) follows the pick in 3D and 2D (contrast ok on bright terrain/dark zone fills?).
   - Local play: falls and K zoom out, bot kills land in play at once; do bots jump/reset at your death (acceptable?).
 
+- P-REP-12 Kill-cam slow motion (`respawn_delay_s 3`, `kill_cam 1`, tdm with `bots 2`, 3D, mesh suits), let a disc bot kill you from ~30-40 m: the kill-cam opens at normal speed and eases down over about a second until the disc leaves the bot's launcher; the disc flies at quarter speed; on the hit the speed comes back almost at once; the cam ends about half a second later; sounds slow and drop in pitch with the picture (Wrong: constant speed, a visible jump in speed, the slowest moment not at the shot; Over: so slow the death is never reached before you click, with 3 s it should end ~1 s past "ready").
+  - Chaingun kill: the slowest stretch is just before the death; the replay never stalls or stutters.
+  - Mortar kill at long range: the round's flight is slow the whole time and the kill-cam lasts noticeably longer.
+  - Crater (jet up high, fall without jetting): your own replay slows into the impact, then the zoom-out starts.
+  - `respawn_delay_s 1.5` (0.5 s lead): the kill-cam starts already slowed and is short.
+  - In a slowed kill-cam press a speed key: the speed changes by one step and stays (no curve pulling it back); pause and jump work as before; the skip gate (P-REP-10) is unchanged.
+- P-REP-13 Kill-cam slow motion as a joiner (`--connect` to a host, killed by the host's disc): same slowdown as P-REP-12, with the slowest moment at the host's shot (Wrong: the whole kill-cam at 25 %, or no slowdown at all: the fatal round was missed, see issue 26-10-11-05).
 ## CFG Config and front end
 - P-CFG-01 In-game menu (Escape): live rebinds, sensitivity, identity apply and feel right.
 - P-CFG-02 Advanced options: Esc hides glow %, third-person distance/height/side, FOV step/transition, spectator speeds, `tutorial_completed`, raw hud/loadout lines; hud section keeps "Edit in browser", loadouts "Open loadout screen"; a section with only advanced fields says "(advanced fields hidden)".
