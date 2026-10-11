@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <limits>
 #include <numbers>
 #include <optional>
 #include <span>
@@ -23,10 +24,13 @@
 
 #include "src/unbound/animation/arm_pose.hpp"
 #include "src/unbound/animation/arm_rig.hpp"
+#include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/carrier_arm_pose.hpp"
 #include "src/unbound/animation/handover_pose.hpp"
 #include "src/unbound/animation/rail_arm.hpp"
+#include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/thruster_layout_check.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/core/units.hpp"
@@ -701,6 +705,242 @@ TEST(ArmLayoutViolationsTest, EveryListIsSortedAndDeterministic) {
         EXPECT_EQ(armFiringViolations(layout, suit), f);
         EXPECT_EQ(armHangViolations(layout, suit), h);
         EXPECT_EQ(idleTiltViolations(layout, suit), i);
+    }
+}
+
+// --- the posed model: motion and torso ---
+
+TEST(ArmLayoutMotionTest, IsTheRestAtZeroAndTheLookPoseElsewhere) {
+    EXPECT_EQ(armLayoutMotion(0.0), BodyMotion{});
+    for (double const p : {-89.0, -60.0, 60.0, 89.0}) {
+        EXPECT_EQ(armLayoutMotion(p), applyLookPose(BodyMotion{}, p * std::numbers::pi / 180.0))
+            << p;
+    }
+}
+
+TEST(ArmLayoutTorsoTest, AtZeroEveryBoneHasTheUnitAxes) {
+    for (suit::SuitType const suit : k_suits) {
+        SkeletonPose const t = armLayoutTorso(suit, 0.0);
+        for (BoneFrame const& b : t.bones) {
+            EXPECT_LT(magnitude(b.right - Vec3<double>{1.0, 0.0, 0.0}), 1e-12) << suit::name(suit);
+            EXPECT_LT(magnitude(b.forward - Vec3<double>{0.0, 1.0, 0.0}), 1e-12)
+                << suit::name(suit);
+            EXPECT_LT(magnitude(b.up - Vec3<double>{0.0, 0.0, 1.0}), 1e-12) << suit::name(suit);
+        }
+    }
+}
+
+// Looking straight down bends the chest forward, and the head turns against the chest about the
+// chest's right by the motion's head pitch.
+TEST(ArmLayoutTorsoTest, LookingDownBendsTheChestForwardAndPitchesTheHeadAsTheMotionSays) {
+    for (suit::SuitType const suit : k_suits) {
+        SkeletonPose const t = armLayoutTorso(suit, -89.0);
+        BoneFrame const& chest = t.bones[toUnderlying(Bone::k_chest)];
+        BoneFrame const& head = t.bones[toUnderlying(Bone::k_head)];
+        EXPECT_LT(chest.forward.z, 0.0) << suit::name(suit);
+        double const pitch = armLayoutMotion(-89.0).head_pitch;
+        EXPECT_NEAR(angleDeg(head.forward, chest.forward),
+                    std::abs(pitch) * 180.0 / std::numbers::pi, 1e-6)
+            << suit::name(suit);
+        if (pitch != 0.0) {
+            EXPECT_EQ(dot(head.forward, chest.up) > 0.0, pitch > 0.0) << suit::name(suit);
+        }
+        EXPECT_NEAR(dot(head.right, chest.right), 1.0, 1e-9) << suit::name(suit);
+    }
+}
+
+// --- the asserted set ---
+
+TEST(ArmViolationAssertedTest, IsTheBandOrAHeadOrViewKindAtEveryPitch) {
+    for (I32 const p : {-89, -61, -60, 0, 60, 61, 89}) {
+        for (ArmViolationKind const k :
+             {ArmViolationKind::k_arm_body, ArmViolationKind::k_view, ArmViolationKind::k_gun_head,
+              ArmViolationKind::k_arm_head}) {
+            ArmViolation const v{.side = 1,
+                                 .weapon = WeaponType::k_railgun,
+                                 .pitch_deg = p,
+                                 .kind = k,
+                                 .obstacle = 0};
+            bool const in_band = p >= -60 && p <= 60;
+            EXPECT_EQ(armViolationAsserted(v), in_band || k != ArmViolationKind::k_arm_body)
+                << "pitch " << p << " kind " << static_cast<int>(k);
+        }
+    }
+}
+
+// --- the root clauses ---
+
+std::size_t partIndex(suit::SuitType suit, BodyPartKind kind) {
+    std::array<BodyPart, k_body_part_max> const& body = suitGeometry(suit).body;
+    for (std::size_t i = 0; i < body.size(); ++i) {
+        if (body[i].kind == kind) return i;
+    }
+    return body.size();
+}
+
+TEST(ArmRootViolationsTest, ARootTwoRadiiBehindTheYokeIsOffTheAttachment) {
+    double const r = lengthMm(MilliMeterF64{k_utility_arm_segment_radius});
+    for (suit::SuitType const suit : k_suits) {
+        ArmLayout layout = suitArmLayout(suit);
+        layout.root.forward = layout.root.forward - 2 * k_utility_arm_segment_radius;
+        BodyPart const& yoke = suitGeometry(suit).body[partIndex(suit, BodyPartKind::k_yoke)];
+        ASSERT_GT(
+            bodyPartOutsideMm(yoke, static_cast<double>(layout.root.right.numerical_value_in(mm)),
+                              static_cast<double>(layout.root.forward.numerical_value_in(mm)),
+                              static_cast<double>(layout.root.up.numerical_value_in(mm))),
+            r)
+            << suit::name(suit);
+        std::vector<ArmViolation> const v = armRootViolations(layout, suit);
+        EXPECT_TRUE(std::is_sorted(v.begin(), v.end()));
+        EXPECT_TRUE(std::any_of(v.begin(), v.end(), [](ArmViolation const& x) {
+            return x.side == 1 && x.kind == ArmViolationKind::k_root && x.obstacle == 0 &&
+                   x.pitch_deg == 0 && x.weapon == WeaponType::k_none;
+        })) << suit::name(suit);
+        bool const large = suit::describe(suit).capacity.large > 0;
+        EXPECT_EQ(
+            std::any_of(v.begin(), v.end(), [](ArmViolation const& x) { return x.side == -1; }),
+            large)
+            << suit::name(suit);
+    }
+}
+
+TEST(ArmRootViolationsTest, ARootInTheHelmetIsTooCloseToTheHead) {
+    for (suit::SuitType const suit : k_suits) {
+        ArmLayout layout = suitArmLayout(suit);
+        BodyLandmarks const land = bodyLandmarks(suitGeometry(suit).body_proportions);
+        layout.root = land.head_center;
+        if (suit::describe(suit).capacity.large > 0) layout.root.right = 5 * mm;
+        std::vector<ArmViolation> const v = armRootViolations(layout, suit);
+        EXPECT_TRUE(std::any_of(v.begin(), v.end(), [](ArmViolation const& x) {
+            return x.side == 1 && x.kind == ArmViolationKind::k_root && x.obstacle == 1;
+        })) << suit::name(suit);
+    }
+}
+
+// --- the head, the mount region and the silhouette on hand-made hangs ---
+
+// The hang angle (degrees, whole) that points a hanging segment from the rest root at `target`.
+I32 hangAngleToward(FrameOffsetMm root, FrameOffsetMm target) {
+    double const dy = static_cast<double>((target.forward - root.forward).numerical_value_in(mm));
+    double const dz = static_cast<double>((target.up - root.up).numerical_value_in(mm));
+    double a = std::atan2(-dy, dz) * 180.0 / std::numbers::pi;
+    if (a < 0.0) a += 360.0;
+    return static_cast<I32>(std::lround(a)) % 360;
+}
+
+// The 41 samples of the segment from `a` to `b` (body frame, mm).
+std::vector<Vec3<double>> segmentSamples(Vec3<double> a, Vec3<double> b) {
+    std::vector<Vec3<double>> out;
+    for (int i = 0; i <= 40; ++i) out.push_back(a + (b - a) * (i / 40.0));
+    return out;
+}
+
+// The smallest outside distance (mm) of `part` at rest over the samples of the hang's segments.
+double nearestMm(BodyPart const& part, ArmLayoutHang const& h) {
+    double best = std::numeric_limits<double>::infinity();
+    for (std::size_t s = 0; s < 2; ++s) {
+        Vec3<double> const a{lengthMm(h.joint[s].x), lengthMm(h.joint[s].y),
+                             lengthMm(h.joint[s].z)};
+        Vec3<double> const b{lengthMm(h.joint[s + 1].x), lengthMm(h.joint[s + 1].y),
+                             lengthMm(h.joint[s + 1].z)};
+        for (Vec3<double> const& p : segmentSamples(a, b)) {
+            best = std::min(best, bodyPartOutsideMm(part, p.x, p.y, p.z));
+        }
+    }
+    return best;
+}
+
+// A hang aimed through the helmet counts against the head as `k_arm_head` (never exempt) and
+// never as `k_arm_body`, on every suit whose hang plane meets the helmet (the heavy's root is off
+// the centre plane).
+TEST(ArmHangViolationsTest, AnArmThroughTheHelmetIsAnArmHeadViolationNotAnArmBodyOne) {
+    double const r = lengthMm(MilliMeterF64{k_utility_arm_segment_radius});
+    int tried = 0;
+    for (suit::SuitType const suit : k_suits) {
+        ArmLayout layout = suitArmLayout(suit);
+        BodyLandmarks const land = bodyLandmarks(suitGeometry(suit).body_proportions);
+        I32 const a = hangAngleToward(layout.root, land.head_center);
+        layout.hang.segment1_back = a * deg;
+        layout.hang.segment2_back = a * deg;
+        std::size_t const head = partIndex(suit, BodyPartKind::k_head);
+        std::size_t const jaw = partIndex(suit, BodyPartKind::k_jaw);
+        std::array<BodyPart, k_body_part_max> const& body = suitGeometry(suit).body;
+        ArmLayoutHang const h = armLayoutHang(layout, suit, WeaponType::k_railgun, 1.0);
+        if (nearestMm(body[head], h) >= r && nearestMm(body[jaw], h) >= r) continue;
+        ++tried;
+        std::vector<ArmViolation> const v = armHangViolations(layout, suit);
+        EXPECT_TRUE(std::any_of(v.begin(), v.end(), [&](ArmViolation const& x) {
+            return x.side == 1 && x.kind == ArmViolationKind::k_arm_head &&
+                   (x.obstacle == head || x.obstacle == jaw);
+        })) << suit::name(suit);
+        EXPECT_FALSE(std::any_of(v.begin(), v.end(), [&](ArmViolation const& x) {
+            return x.kind == ArmViolationKind::k_arm_body &&
+                   (x.obstacle == head || x.obstacle == jaw);
+        })) << suit::name(suit);
+    }
+    EXPECT_GT(tried, 0);
+}
+
+// Exemption E3 with an arm short enough to stay within `2 r` of the root: pointed down into the
+// yoke the root rests on it counts nothing against the yoke; pointed at the neck (on every suit
+// whose hang plane comes within `r` of it) it counts `k_arm_body` against the neck.
+TEST(ArmHangViolationsTest, TheMountRegionExemptsTheYokeButNotTheNeck) {
+    double const r = lengthMm(MilliMeterF64{k_utility_arm_segment_radius});
+    bool any_neck = false;
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        std::array<BodyPart, k_body_part_max> const& body = suitGeometry(suit).body;
+        std::size_t const yoke = partIndex(suit, BodyPartKind::k_yoke);
+        std::size_t const neck = partIndex(suit, BodyPartKind::k_neck);
+        ASSERT_LT(yoke, body.size());
+        ASSERT_LT(neck, body.size());
+        ArmLayout base = suitArmLayout(suit);
+        base.segment_length = 30 * mm;
+        ASSERT_LT(60.0, 2.0 * r);
+
+        ArmLayout down = base;
+        down.hang.segment1_back = 180 * deg;
+        down.hang.segment2_back = 180 * deg;
+        ASSERT_LT(nearestMm(body[yoke], armLayoutHang(down, suit, WeaponType::k_railgun, 1.0)), r);
+        for (ArmViolation const& x : armHangViolations(down, suit)) {
+            EXPECT_FALSE(x.kind == ArmViolationKind::k_arm_body && x.side == 1 &&
+                         x.obstacle == yoke)
+                << "pitch " << x.pitch_deg;
+        }
+
+        bool tried = false;
+        for (I32 a = 0; a < 360 && !tried; a += 5) {
+            ArmLayout toward = base;
+            toward.hang.segment1_back = a * deg;
+            toward.hang.segment2_back = a * deg;
+            if (nearestMm(body[neck], armLayoutHang(toward, suit, WeaponType::k_railgun, 1.0)) >=
+                r) {
+                continue;
+            }
+            tried = true;
+            std::vector<ArmViolation> const v = armHangViolations(toward, suit);
+            EXPECT_TRUE(std::any_of(v.begin(), v.end(),
+                                    [&](ArmViolation const& x) {
+                                        return x.kind == ArmViolationKind::k_arm_body &&
+                                               x.side == 1 && x.obstacle == neck;
+                                    }))
+                << "angle " << a;
+        }
+        any_neck = any_neck || tried;
+    }
+    EXPECT_TRUE(any_neck) << "no short hang comes within r of the neck on any suit";
+}
+
+TEST(ArmHangViolationsTest, BothSegmentsStraightUpRiseAboveTheHelmet) {
+    for (suit::SuitType const suit : k_suits) {
+        ArmLayout layout = suitArmLayout(suit);
+        layout.hang.segment1_back = 0 * deg;
+        layout.hang.segment2_back = 0 * deg;
+        std::vector<ArmViolation> const v = armHangViolations(layout, suit);
+        EXPECT_TRUE(std::any_of(v.begin(), v.end(), [](ArmViolation const& x) {
+            return x.side == 1 && x.kind == ArmViolationKind::k_silhouette && x.pitch_deg == 0 &&
+                   x.obstacle == 0;
+        })) << suit::name(suit);
     }
 }
 
