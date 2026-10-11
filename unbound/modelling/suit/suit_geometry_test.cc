@@ -243,20 +243,28 @@ TEST(SuitAttachmentTest, FootOrbsSitAtTheAnkleTheOuterLevelWithAndOutwardOfTheRe
     }
 }
 
-TEST(SuitAttachmentTest, ArmRootIsOnTheBackpacksTopRearEdgeRightOfCentreOnlyWithALargeCarrier) {
+// The root keeps its constexpr rules and rests on the drawn yoke (its outside distance in [0, r]),
+// on the centre plane without a large carrier and right of it with one, the large arm its twin.
+TEST(SuitAttachmentTest, ArmRootRestsOnTheYokeRightOfCentreOnlyWithALargeCarrier) {
+    double const r = static_cast<double>(k_utility_arm_segment_radius.numerical_value_in(mm));
     for (suit::SuitType const t : k_suits) {
-        BodyPart const& backpack = bodyCenterPart(t, BodyPartKind::k_backpack);
-        FrameOffsetMm const root = suitGeometry(t).arm.root;
-        MilliMeterI32 const expected_right = suit::describe(t).capacity.large > 0
-                                                 ? -suitGeometry(t).carriers.large_arm.root.right
-                                                 : backpack.a.right;
-        EXPECT_EQ(root.right, expected_right) << suit::name(t);
-        EXPECT_EQ(root.forward, backpack.a.forward - backpack.half_extents.forward)
+        SuitGeometry const& g = suitGeometry(t);
+        FrameOffsetMm const root = g.arm.root;
+        EXPECT_TRUE(armRootRelationsHold(g.body_proportions, suit::describe(t).capacity, root))
             << suit::name(t);
-        EXPECT_EQ(root.up, bodyLandmarks(suitGeometry(t).body_proportions).backpack_top)
-            << suit::name(t);
-        EXPECT_LE(absMm(root.up - (backpack.a.up + backpack.half_extents.up)), 1 * mm)
-            << suit::name(t);
+        BodyPart const& yoke = bodyCenterPart(t, BodyPartKind::k_yoke);
+        double const outside =
+            bodyPartOutsideMm(yoke, static_cast<double>(root.right.numerical_value_in(mm)),
+                              static_cast<double>(root.forward.numerical_value_in(mm)),
+                              static_cast<double>(root.up.numerical_value_in(mm)));
+        EXPECT_GE(outside, 0.0) << suit::name(t);
+        EXPECT_LE(outside, r) << suit::name(t);
+        if (suit::describe(t).capacity.large > 0) {
+            EXPECT_GT(root.right, 0 * mm) << suit::name(t);
+            EXPECT_EQ(g.carriers.large_arm.root, mirroredAcrossRight(root)) << suit::name(t);
+        } else {
+            EXPECT_EQ(root.right, 0 * mm) << suit::name(t);
+        }
     }
 }
 

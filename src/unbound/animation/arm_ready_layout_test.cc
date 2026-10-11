@@ -516,22 +516,30 @@ TEST(ArmReadyViolationCountTest, IsTheListsAssertedCountCappedAtOneAboveTheLimit
 
 // --- measured, not promised: logged ---
 
-// A3 on the rows is measured: the counts are logged, not asserted.
-TEST(ArmReadyMeasuredTest, LogsTheRowsReadyViolationCounts) {
+// A6: no ready violation of a row is in the asserted set (armReadyViolationAsserted: the band,
+// the head and view kinds at every pitch, the ready stage's two measured residuals excepted); the
+// rest is measured and logged.
+TEST(ArmReadyPromiseTest, NoRowsReadyViolationIsAsserted) {
     for (suit::SuitType const suit : k_suits) {
         std::vector<ArmViolation> const v = armReadyViolations(suitArmLayout(suit), suit);
         std::map<std::string, int> by_kind;
+        std::size_t asserted = 0;
         for (ArmViolation const& x : v) {
+            if (armReadyViolationAsserted(suit, x)) {
+                ++asserted;
+                ADD_FAILURE() << where(suit, x.weapon, x.side, x.pitch_deg, 0.0) << " "
+                              << kindName(x.kind) << " obstacle " << x.obstacle;
+                continue;
+            }
             ++by_kind[std::to_string(x.side) + " " + kindName(x.kind)];
         }
+        EXPECT_EQ(asserted, 0u) << suit::name(suit);
         std::string groups;
         for (auto const& [k, n] : by_kind) groups += " [" + k + ": " + std::to_string(n) + "]";
-        std::size_t const asserted =
-            static_cast<std::size_t>(std::count_if(v.begin(), v.end(), armViolationAsserted));
-        std::printf("[measured] A6 ready %s: %zu violations, %zu in the asserted set;%s\n",
-                    std::string(suit::name(suit)).c_str(), v.size(), asserted, groups.c_str());
-        RecordProperty(std::string("a3_ready_") + std::string(suit::name(suit)),
-                       static_cast<int>(v.size()));
+        std::printf("[measured] A6 ready %s: %zu measured;%s\n",
+                    std::string(suit::name(suit)).c_str(), v.size() - asserted, groups.c_str());
+        RecordProperty(std::string("a6_measured_") + std::string(suit::name(suit)),
+                       static_cast<int>(v.size() - asserted));
     }
 }
 

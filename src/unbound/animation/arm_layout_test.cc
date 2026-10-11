@@ -27,6 +27,7 @@
 #include "src/unbound/animation/carrier_arm_pose.hpp"
 #include "src/unbound/animation/handover_pose.hpp"
 #include "src/unbound/animation/rail_arm.hpp"
+#include "src/unbound/animation/thruster_layout_check.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
@@ -490,37 +491,39 @@ TEST(HandOverRestClearanceTest, NoStowSetGunAtTheHandOverKeyEntersTheDrawnBody) 
 
 // --- the promises on the rows ---
 
-// The entries of `v`, one per line, after a `[measured]` tag naming the suit and `what`.
-void logViolations(std::vector<ArmViolation> const& v, suit::SuitType suit, char const* what) {
-    std::printf("[measured] %s %s: %zu violations\n", std::string(suit::name(suit)).c_str(), what,
-                v.size());
-    for (ArmViolation const& x : v) {
-        std::printf("[measured] %s %s: side %d %s pitch %d kind %d obstacle %zu\n",
-                    std::string(suit::name(suit)).c_str(), what, x.side,
-                    std::string(weapon::name(x.weapon)).c_str(), x.pitch_deg,
-                    static_cast<int>(x.kind), x.obstacle);
-    }
-}
-
-// A4 on the rows is measured until the rows are searched on the look-posed model: logged.
-TEST(ArmLayoutMeasuredTest, LogsTheRowsHangViolations) {
+// A4: every covered gun hangs clear at every look on every suit (the silhouette cap and the view
+// ray included).
+TEST(ArmLayoutPromiseTest, EveryRowsHangHasNoViolationAtAnyLook) {
     for (suit::SuitType const suit : k_suits) {
         std::vector<ArmViolation> const v = armHangViolations(suitArmLayout(suit), suit);
-        EXPECT_TRUE(std::is_sorted(v.begin(), v.end())) << suit::name(suit);
-        logViolations(v, suit, "hang");
+        EXPECT_TRUE(v.empty()) << suit::name(suit) << ": " << v.size() << " violations";
     }
 }
 
-// A5 on the rows is measured until the rows are searched on the look-posed model: logged; the
-// row's tilt keeps its range and step.
-TEST(ArmLayoutMeasuredTest, LogsTheRowsIdleTiltViolations) {
+// A5: the row's idle tilt is clear at every look and is the smallest clear multiple of 5 in
+// [0, 90].
+TEST(ArmLayoutPromiseTest, EveryRowsIdleTiltIsClearAndTheSmallestClearMultipleOfFive) {
     for (suit::SuitType const suit : k_suits) {
-        ArmLayout const layout = suitArmLayout(suit);
-        logViolations(idleTiltViolations(layout, suit), suit, "idle tilt");
+        ArmLayout layout = suitArmLayout(suit);
+        EXPECT_TRUE(idleTiltViolations(layout, suit).empty()) << suit::name(suit);
         I32 const row = layout.idle_tilt_back.numerical_value_in(deg);
         EXPECT_GE(row, 0);
         EXPECT_LE(row, 90);
         EXPECT_EQ(row % 5, 0);
+        for (I32 t = 0; t < row; t += 5) {
+            layout.idle_tilt_back = t * deg;
+            EXPECT_FALSE(idleTiltViolations(layout, suit).empty())
+                << suit::name(suit) << " tilt " << t;
+        }
+    }
+}
+
+// A1: the row's root breaks no at-rest root clause and no rest exhaust meets its socket.
+TEST(ArmLayoutPromiseTest, EveryRowsRootRestsOnTheYokeClearOfHeadNeckAndFlames) {
+    for (suit::SuitType const suit : k_suits) {
+        ArmLayout const layout = suitArmLayout(suit);
+        EXPECT_TRUE(armRootViolations(layout, suit).empty()) << suit::name(suit);
+        EXPECT_EQ(armSocketFlameHits(suit, layout.root), 0u) << suit::name(suit);
     }
 }
 
@@ -703,56 +706,69 @@ TEST(ArmLayoutViolationsTest, EveryListIsSortedAndDeterministic) {
 
 // --- measured, not promised: logged ---
 
-// A3 on the rows is measured: the counts are logged, not asserted.
-TEST(ArmLayoutMeasuredTest, LogsTheRowsFiringViolationCounts) {
+// A3: no firing violation of a row is in the asserted set; the rest is measured and logged.
+TEST(ArmLayoutPromiseTest, NoRowsFiringViolationIsAsserted) {
     for (suit::SuitType const suit : k_suits) {
         std::vector<ArmViolation> const v = armFiringViolations(suitArmLayout(suit), suit);
         EXPECT_TRUE(std::is_sorted(v.begin(), v.end()));
-        std::size_t const asserted =
-            static_cast<std::size_t>(std::count_if(v.begin(), v.end(), armViolationAsserted));
-        std::printf("[measured] A3 %s: %zu firing violations, %zu in the asserted set\n",
-                    std::string(suit::name(suit)).c_str(), v.size(), asserted);
-        RecordProperty(std::string("a3_") + std::string(suit::name(suit)),
-                       static_cast<int>(v.size()));
+        std::vector<ArmViolation> asserted;
+        for (ArmViolation const& x : v) {
+            if (armViolationAsserted(x)) asserted.push_back(x);
+        }
+        EXPECT_TRUE(asserted.empty()) << suit::name(suit) << ": " << asserted.size();
+        std::printf("[measured] A3 %s: %zu firing violations outside the band\n",
+                    std::string(suit::name(suit)).c_str(), v.size() - asserted.size());
+        RecordProperty(std::string("a3_measured_") + std::string(suit::name(suit)),
+                       static_cast<int>(v.size() - asserted.size()));
     }
 }
 
-// A6: the drawn arm's segments turn at most 10 degrees per whole pitch degree: measured (logged) on
-// every suit (the heavy reaches 12.84 deg).
-TEST(ArmLayoutContinuityTest, TheDrawnArmsWorstTurnPerPitchDegreeIsMeasuredOnEverySuit) {
-    for (suit::SuitType const suit : k_suits) {
-        ArmLayout const layout = suitArmLayout(suit);
-        double worst = 0.0;
-        std::string worst_at;
-        for (double const side : sides(suit)) {
-            for (WeaponType const w : armGunSet(suit, side)) {
-                ArmLayoutDrawn prev = armLayoutDrawn(layout, suit, w, side, -89.0);
-                for (int p = -88; p <= 89; ++p) {
-                    ArmLayoutDrawn const next = armLayoutDrawn(layout, suit, w, side, p);
-                    for (std::size_t s = 0; s < 2; ++s) {
-                        double const a = angleDeg(
-                            Vec3<double>{
-                                lengthMm(prev.arm.chain.joint[s + 1].x - prev.arm.chain.joint[s].x),
-                                lengthMm(prev.arm.chain.joint[s + 1].y - prev.arm.chain.joint[s].y),
-                                lengthMm(prev.arm.chain.joint[s + 1].z -
-                                         prev.arm.chain.joint[s].z)},
-                            Vec3<double>{
-                                lengthMm(next.arm.chain.joint[s + 1].x - next.arm.chain.joint[s].x),
-                                lengthMm(next.arm.chain.joint[s + 1].y - next.arm.chain.joint[s].y),
-                                lengthMm(next.arm.chain.joint[s + 1].z -
-                                         next.arm.chain.joint[s].z)});
-                        if (a > worst) {
-                            worst = a;
-                            worst_at = where(suit, w, side, p - 1);
-                        }
+// The largest turn (degrees) of either drawn segment between consecutive whole-degree pitches from
+// `from` to `to`, over every covered gun and side, with where it happens.
+std::pair<double, std::string> worstDrawnTurn(suit::SuitType suit, int from, int to) {
+    ArmLayout const layout = suitArmLayout(suit);
+    double worst = 0.0;
+    std::string worst_at;
+    for (double const side : sides(suit)) {
+        for (WeaponType const w : armGunSet(suit, side)) {
+            ArmLayoutDrawn prev = armLayoutDrawn(layout, suit, w, side, from);
+            for (int p = from + 1; p <= to; ++p) {
+                ArmLayoutDrawn const next = armLayoutDrawn(layout, suit, w, side, p);
+                for (std::size_t s = 0; s < 2; ++s) {
+                    double const a = angleDeg(
+                        Vec3<double>{
+                            lengthMm(prev.arm.chain.joint[s + 1].x - prev.arm.chain.joint[s].x),
+                            lengthMm(prev.arm.chain.joint[s + 1].y - prev.arm.chain.joint[s].y),
+                            lengthMm(prev.arm.chain.joint[s + 1].z - prev.arm.chain.joint[s].z)},
+                        Vec3<double>{
+                            lengthMm(next.arm.chain.joint[s + 1].x - next.arm.chain.joint[s].x),
+                            lengthMm(next.arm.chain.joint[s + 1].y - next.arm.chain.joint[s].y),
+                            lengthMm(next.arm.chain.joint[s + 1].z - next.arm.chain.joint[s].z)});
+                    if (a > worst) {
+                        worst = a;
+                        worst_at = where(suit, w, side, p - 1);
                     }
-                    prev = next;
                 }
+                prev = next;
             }
         }
-        std::printf("[measured] A6 %s: worst %.2f deg at %s\n",
-                    std::string(suit::name(suit)).c_str(), worst, worst_at.c_str());
-        EXPECT_TRUE(std::isfinite(worst)) << worst_at;
+    }
+    return {worst, worst_at};
+}
+
+// A7: inside the band the drawn arm's segments turn at most 10 degrees per whole pitch degree;
+// outside it the worst turn is measured and logged.
+TEST(ArmLayoutContinuityTest, TheDrawnArmTurnsAtMostTenDegreesPerPitchDegreeInTheBand) {
+    for (suit::SuitType const suit : k_suits) {
+        auto const [band, band_at] =
+            worstDrawnTurn(suit, -k_arm_fire_band_deg, k_arm_fire_band_deg);
+        EXPECT_LE(band, 10.0) << band_at;
+        auto const [low, low_at] = worstDrawnTurn(suit, -89, -k_arm_fire_band_deg);
+        auto const [high, high_at] = worstDrawnTurn(suit, k_arm_fire_band_deg, 89);
+        std::printf("[measured] A7 %s: worst %.2f deg at %s below the band, %.2f deg at %s above\n",
+                    std::string(suit::name(suit)).c_str(), low, low_at.c_str(), high,
+                    high_at.c_str());
+        EXPECT_TRUE(std::isfinite(low) && std::isfinite(high));
     }
 }
 

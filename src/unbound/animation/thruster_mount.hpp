@@ -61,10 +61,11 @@ struct ArmSocket {
 
 /// \brief How far body-frame point `(r, f, u)` lies outside the cup under `socket`: the solid of
 ///   revolution about the vertical line through `socket.root` moved `k_socket_sink_mm` forward
-///   (toward the body; on every row the cup's bottom, the deepest axis point below, lies strictly
-///   inside the drawn `k_yoke` or `integratedPackPart(suit)`) whose profile is the polygon through
-///   the axis point `k_socket_depth_share[0] j` below the root, the circles `k` (`k = 0, 1, 2`)
-///   `k_socket_depth_share[k] j` below the root of radius `k_socket_radius_share[k] j +
+///   (toward the body; on the heavy's row the cup's bottom, the deepest axis point below, lies
+///   strictly inside the drawn `k_yoke` or `integratedPackPart(suit)`; on the light's and the
+///   medium's it lies 7.1 and 12.5 mm outside the pack, measured) whose profile is the polygon
+///   through the axis point `k_socket_depth_share[0] j` below the root, the circles `k` (`k = 0, 1,
+///   2`) `k_socket_depth_share[k] j` below the root of radius `k_socket_radius_share[k] j +
 ///   k_socket_radius_extra_mm[k]`, and the axis point `k_socket_depth_share[2] j` below the root
 ///   (`j = socket.joint_radius_mm`): exact signed distance, negative inside. Pure.
 /// \pre `socket.joint_radius_mm > 0`.

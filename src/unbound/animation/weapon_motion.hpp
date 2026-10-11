@@ -628,11 +628,10 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   `armReadyPose(state, aim, -1, w, tau, motion).gun` (arm_ready_pose.hpp, `w` the slot's weapon)
 ///   with `tau = t` as the current slot (exactly `heldWeaponPose(state, aim)` from `t = 1`), `tau
 ///   = 1 - t_out` as the just-left previous slot (`t_out < 1`) and `tau = 0` (its idle pose, the
-///   hang) otherwise; the path's clearance is measured, not met; see `armReadyViolations` of
-///   animation/arm_layout.hpp.
-///   A pair-carried slot (`carrierClass` `k_small` or `k_medium`; the same rule for both)
-///   swings past the right hip instead, with `K(key) =
-///   swingKeyframe(state, aim, slot, key, motion)` (`S` = `k_stow`, its idle pose; `H` =
+///   hang) otherwise; the path's clearance is promised as `armReadyViolationAsserted` states; see
+///   `armReadyViolations` of animation/arm_layout.hpp. A pair-carried slot (`carrierClass`
+///   `k_small` or `k_medium`; the same rule for both) swings past the right hip instead, with
+///   `K(key) = swingKeyframe(state, aim, slot, key, motion)` (`S` = `k_stow`, its idle pose; `H` =
 ///   `k_hand_over`, muzzle down beside the right hip; `M` = `k_front_turned`, `B` = `k_hand_back`,
 ///   `V` = `k_hip_up`) and `blend = blendWeaponPose`: current (equip, `G = heldWeaponPose(state,
 ///   aim)`) -> `blend(S, H, 2t)` for `t <= 1/2`, `blend(H, G, 2t - 1)` for `1/2 < t < 1`, exactly

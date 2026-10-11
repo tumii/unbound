@@ -1447,6 +1447,7 @@ cc_test(
         ":handover",
         ":pose",
         ":rail_arm",
+        ":thruster_layout_check",
         ":weapon",
         "//src/unbound/core",
         "//src/unbound/physics:types",
