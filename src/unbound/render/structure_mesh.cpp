@@ -867,6 +867,7 @@ BendProfile bendShellProfile(StructurePrimitive const& b, double radius, int seg
 ///   half of the mirrored cross-section an arc it closes carries, so it takes half that count
 ///   (rounded up): its section points then fall on the arc's, and the shells meet without
 ///   T-junctions at the join plane.
+// ISSUE 26-10-11-11 Pipes and bends: join and mesh leftovers
 void addBend(StructureMesh& mesh, StructurePrimitive const& b, int segments) {
     if (b.sweep_rad <= 0.0 || b.bend_rad <= 0.0) return;
     int const arc_segs = std::max(2, segments);

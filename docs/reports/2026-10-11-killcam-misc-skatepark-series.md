@@ -1,6 +1,6 @@
 # Run log 2026-10-11: killcam, misc playtest findings, skatepark chain
 
-Next: D7, O2
+Next: D9, O2
 
 Plans in this run (all developer-approved 2026-10-11): PLAN-killcam-slowmo, PLAN-misc-playtest-findings, and the skatepark chain in order PLAN-tapered-box (T1), PLAN-structure-cuts (T2), PLAN-pipe-slope-bend (T3, High pair), PLAN-region-style (T4), PLAN-skatepark-map (T5).
 Out of scope by the developer's word: PLAN-armor-refit and its `.handover/armor-handover.md` (waits for the developer and the planner).
@@ -13,6 +13,8 @@ Out of scope by the developer's word: PLAN-armor-refit and its `.handover/armor-
 - D4 (PLAN-structure-cuts, reviewer finding 1): the tunnel's concave inside edges (floor and ceiling against the walls) keep their outline. A buried coplanar piece face must not count as a crease continuation; the plan's "Over-corrected: tunnel edges without outline" and the old four-box flagstand set the intent. Fixed in round 1 rather than filed.
 - D5 (PLAN-structure-cuts, re-review finding A): the round-1 crease rule is all-or-nothing per edge, so a third structure resting on one sample point of a seam between two touching coplanar structures brings the whole seam line back. Not measurable across the 18 shipped maps from the sandbox; filed as an accepted-risk issue with a playtest look instead of a third round.
 - D6 (PLAN-structure-cuts, art critic): DC T2 sets no structure outline colour, so the outline half of the plan (seam suppression, rim and inside-edge creases) cannot be photographed. It is pinned by `box_cuts_mesh_test` and the direct `creaseContinues` tests, and the visual check is a playtest step with outlines on; no throwaway map build was made for pictures.
+- D7 (PLAN-pipe-slope-bend, art critic should-fix): corners and bowls read faceted at the 15° revolution step (flat shading bands about 9.5 m wide on a R 30 m outer wall, kinked rims). The plan sets `k_bend_step_rad` = π/12 explicitly, so it is not changed in this branch; filed as an issue for the developer to decide a finer or arc-length-based step.
+- D8 (PLAN-pipe-slope-bend, re-review N1): the bowl-join fix halves every bowl's section segments, which cracks a hand-placed bowl joined at one end to a one-sided pipe. No map has one and the round budget was spent; filed as issue 26-10-11-11 (a) and named in the T5 coder brief instead of a third round. The plan's "`k_arc_segments` steps around the cross-section" for bowls is read as "the arc's angular step" (half the count over half the section).
 
 ## Open points (O)
 
@@ -59,4 +61,14 @@ MERGED 0090f0c, 362 targets + smoke green.
 - KEYS: unchanged, no bindings.
 - MAP: unchanged, no public header added or moved (new test files only; `expandBoxCuts` lives in `map_compile_lib.hpp`).
 - plan: deleted. Worktree and branch: removed. Journals: none.
+
+### PLAN-pipe-slope-bend (T3, High pair)
+Pipes can slope along their axis, a new `bend` primitive gives level corners and bowls, `bowl_ends` closes a straight with half-ball bowls at bake, and the bake joins pipe ends that meet head-on with no seam and a carried grid; dev map `pipe_park`. Two fix rounds, tie-breaker not used: round 1 the unused-deps gate, Doxygen and comment fixes and four test gaps (−u bowl collision, both-ends bowl mesh, bounding-sphere brute force, footprints); round 2 the art critic's blocker, pinholes at the bowl-to-straight join (T-junctions), fixed by matching the bowl's section vertices to the arc's (D8). Should-fix faceting of corners at the plan's 15° step filed for the developer (D7); taste: a corner's far-rim outline is faint.
+MERGED 8876f42, 366 targets + smoke green.
+- STATUS: touched "Simulation core" (Structures bullet: slope, bend, bowl_ends, joins, `pipe_park`); trimmed Scene viewer and Arm wording to stay under 45 KiB.
+- issues: touched, filed low-26-10-11-10 (link at `capsuleArcOverlap`), low-26-10-11-11 (links at `addBend`, `markJoinedPipeEnds`), low-26-10-11-12 (link at `k_bend_step_rad`); low-26-07-20-01 (a) narrowed to pitch/roll and sloped joins.
+- PLAYTEST: touched, P-MAP-17 (skiing), P-MAP-18 (look and the unphotographed 2D view), P-MAP-19 (editor).
+- KEYS: unchanged, no bindings.
+- MAP: touched, world: `pipe_bend.hpp`, `structure_primitive.hpp` lists bend.
+- plan: deleted. Worktree and branch: removed. Journals: `.handover/pipe-slope-bend.md` (worktree-only, folded here) removed with the worktree.
 
