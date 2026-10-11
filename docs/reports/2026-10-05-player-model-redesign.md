@@ -345,8 +345,8 @@ Taste for the developer: O29; the arm gun never shows in first person; the arm r
 
 ### PLAN-armor-refit
 
-Not merged: stopped on stop condition 2 at step 3 (D50, O30). Branch `worktree-agent-aeab05e7ceb777380` holds steps 1-3, green (359 + smoke, deps and docs clean): the `render:plate_mesh` leaf, `render:armor_fit` with the cast solids, keep-outs, bounds and `mailScales`/`mailGaps` (not yet wired into `buildSuitMeshes`). Baseline armour envelope excess (today's armour, mm, light/medium/heavy): chest 7.78/22.86/11.75, abdomen -/14.99/1.99, shin 21.62/20.26/2.07; kernel hash `0x6db74f0eb58d3f5e`, helmet layer hashes in the coder's report and journal.
-Update checklist: STATUS unchanged: nothing merged. Issues unchanged: 26-10-11-00, 26-10-05-01 (a)(b), 26-10-10-03 (e) stay open. PLAYTEST, KEYS, MAP unchanged. Plan status set to blocked. Worktree and branch kept for the resumed plan.
+MERGED d301174 as status quo on the developer's word (steps 1-3 only, unreviewed and without tester pass), 359 tests + smoke, unused deps clean (643), docs refs clean. Stopped on stop condition 2 at step 3 (D50, O30); handover for the re-plan in `.handover/armor-handover.md`. Steps 1-3 green (359 + smoke, deps and docs clean): the `render:plate_mesh` leaf, `render:armor_fit` with the cast solids, keep-outs, bounds and `mailScales`/`mailGaps` (not yet wired into `buildSuitMeshes`). Baseline armour envelope excess (today's armour, mm, light/medium/heavy): chest 7.78/22.86/11.75, abdomen -/14.99/1.99, shin 21.62/20.26/2.07; kernel hash `0x6db74f0eb58d3f5e`, helmet layer hashes in the coder's report and journal.
+Update checklist: STATUS unchanged: nothing merged. Issues unchanged: 26-10-11-00, 26-10-05-01 (a)(b), 26-10-10-03 (e) stay open. PLAYTEST, KEYS unchanged. MAP touched: render mesh builders (`plate_mesh`, `armor_fit`). Plan status blocked, pointing at the handover. Worktree and branch removed; journal and probe folded into the handover.
 
 ## Points of attention (session 2026-10-06)
 
