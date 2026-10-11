@@ -34,6 +34,7 @@
 #include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
+#include "src/unbound/world/box_section.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
@@ -765,6 +766,114 @@ void fillSliceQuad(SDL_Renderer* renderer, Camera const& camera, std::array<doub
     }
 }
 
+// Fills a convex polygon given as (slice-coord, world-z) points in any order around its interior
+// (sorted here by angle about their centroid), then strokes its outline the same way
+// fillSliceQuad does. Fewer than three points draw nothing.
+void fillSlicePolygon(SDL_Renderer* renderer, Camera const& camera,
+                      std::vector<std::pair<double, double>> points, SDL_FColor fill_color,
+                      SDL_FColor outline_color, float outline_thickness_px) {
+    if (points.size() < 3) return;
+    double centre_s = 0.0;
+    double centre_z = 0.0;
+    for (auto const& [ps, pz] : points) {
+        centre_s += ps;
+        centre_z += pz;
+    }
+    centre_s /= static_cast<double>(points.size());
+    centre_z /= static_cast<double>(points.size());
+    std::ranges::sort(points, [&](auto const& a, auto const& b) {
+        return std::atan2(a.second - centre_z, a.first - centre_s) <
+               std::atan2(b.second - centre_z, b.first - centre_s);
+    });
+
+    std::vector<SDL_FPoint> screen;
+    screen.reserve(points.size());
+    for (auto const& [ps, pz] : points) screen.push_back(worldToScreen(camera, ps, pz));
+    SDL_FPoint const centroid = worldToScreen(camera, centre_s, centre_z);
+
+    std::vector<SDL_Vertex> verts;
+    verts.reserve(screen.size() + 1);
+    verts.push_back({centroid, fill_color, SDL_FPoint{0.0f, 0.0f}});
+    for (SDL_FPoint const& q : screen) verts.push_back({q, fill_color, SDL_FPoint{0.0f, 0.0f}});
+    std::vector<int> idx;
+    idx.reserve(screen.size() * 3);
+    int const n = static_cast<int>(screen.size());
+    for (int i = 0; i < n; ++i) {
+        idx.push_back(0);
+        idx.push_back(1 + i);
+        idx.push_back(1 + (i + 1) % n);
+    }
+    SDL_RenderGeometry(renderer, nullptr, verts.data(), static_cast<int>(verts.size()), idx.data(),
+                       static_cast<int>(idx.size()));
+
+    SDL_SetRenderDrawColorFloat(renderer, outline_color.r, outline_color.g, outline_color.b,
+                                outline_color.a);
+    int const steps =
+        std::max(1, static_cast<int>(std::lround((outline_thickness_px - 1.0f) * 2.0f)) + 1);
+    std::vector<SDL_FPoint> loop(screen.size() + 1);
+    for (int step = 0; step < steps; ++step) {
+        float const grow = static_cast<float>(step) * 0.5f;
+        for (int i = 0; i < n; ++i) {
+            SDL_FPoint const dir{screen[i].x - centroid.x, screen[i].y - centroid.y};
+            float const len = std::sqrt(dir.x * dir.x + dir.y * dir.y);
+            float const scale = len > 1e-6f ? (len + grow) / len : 1.0f;
+            loop[i] = SDL_FPoint{centroid.x + dir.x * scale, centroid.y + dir.y * scale};
+        }
+        loop[n] = loop[0];
+        SDL_RenderLines(renderer, loop.data(), n + 1);
+    }
+}
+
+// The (slice-coord, world-z) points where the vertical slice plane cuts the twelve edges of a
+// tapered box: the corners of its exact convex cross-section (unordered, possibly repeated).
+std::vector<std::pair<double, double>> taperedBoxSlicePoints(Slice const& slice,
+                                                             StructurePrimitive const& box) {
+    double const cos_yaw = std::cos(box.yaw_rad);
+    double const sin_yaw = std::sin(box.yaw_rad);
+    double const hz = box.half_z_mm;
+    std::array<Vec3d, 8> corners{};
+    for (int level = 0; level < 2; ++level) {
+        double const local_z = level == 0 ? -hz : hz;
+        BoxSectionMm const section = boxSectionAt(box, local_z);
+        std::array<std::pair<double, double>, 4> const local{
+            std::pair{section.min_x_mm, section.min_y_mm},
+            std::pair{section.max_x_mm, section.min_y_mm},
+            std::pair{section.max_x_mm, section.max_y_mm},
+            std::pair{section.min_x_mm, section.max_y_mm}};
+        for (int i = 0; i < 4; ++i) {
+            auto const [lx, ly] = local[i];
+            corners[level * 4 + i] =
+                Vec3d{box.center_x_mm + cos_yaw * lx - sin_yaw * ly,
+                      box.center_y_mm + sin_yaw * lx + cos_yaw * ly, box.center_z_mm + local_z};
+        }
+    }
+    auto const side_of = [&](Vec3d const& q) {
+        return (q.x - slice.origin.x) * slice.direction.y -
+               (q.y - slice.origin.y) * slice.direction.x;
+    };
+    std::vector<std::pair<double, double>> points;
+    auto const cut = [&](int a, int b) {
+        double const fa = side_of(corners[a]);
+        double const fb = side_of(corners[b]);
+        if ((fa > 0.0 && fb > 0.0) || (fa < 0.0 && fb < 0.0)) return;
+        if (fa == fb) {
+            for (Vec3d const& q : {corners[a], corners[b]}) {
+                points.emplace_back(sliceCoordinate(slice, q.x, q.y), q.z);
+            }
+            return;
+        }
+        double const t = fa / (fa - fb);
+        Vec3d const q = corners[a] + (corners[b] - corners[a]) * t;
+        points.emplace_back(sliceCoordinate(slice, q.x, q.y), q.z);
+    };
+    for (int i = 0; i < 4; ++i) {
+        cut(i, (i + 1) % 4);
+        cut(4 + i, 4 + (i + 1) % 4);
+        cut(i, 4 + i);
+    }
+    return points;
+}
+
 }  // namespace
 
 void drawPlayBounds2D(SDL_Renderer* renderer, Camera const& camera, GameMap const& map,
@@ -813,8 +922,11 @@ void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
         double const cz = sp.center_z_mm;
         switch (sp.kind) {
             case StructureKind::k_box: {
-                // Vertical sides + horizontal top/bottom (yaw only) -> the cut
-                // is an exact rectangle: z spans the box, s spans the footprint.
+                if (boxIsTapered(sp)) {
+                    fillSlicePolygon(renderer, camera, taperedBoxSlicePoints(slice, sp), fill_color,
+                                     outline_color, outline_thickness_px);
+                    break;
+                }
                 auto const span = sliceRectSpan(slice, sp.center_x_mm, sp.center_y_mm, sp.yaw_rad,
                                                 sp.half_x_mm, sp.half_y_mm);
                 if (!span) break;
