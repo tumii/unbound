@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <numbers>
 #include <string>
 #include <vector>
 
@@ -190,7 +191,7 @@ TEST_P(ClassicMapsTest, EveryStructureIsWellFormedAndInsideTheMap) {
                 EXPECT_GT(structure.radius_mm, 0.0);
                 EXPECT_GT(structure.length_mm, 0.0);
                 EXPECT_GT(structure.sweep_rad, 0.0);
-                EXPECT_LE(structure.sweep_rad, 2.0 * 3.14159265358979323846);
+                EXPECT_LE(structure.sweep_rad, 2.0 * std::numbers::pi);
                 break;
         }
         EXPECT_GE(structure.center_x_mm, -half_w_mm);
@@ -361,7 +362,7 @@ TEST(DangerousCrossingT2BasesTest, EachFlagstandIsOneCutTowerWithATunnelAtTheFla
         CutTower const tower = cutTowerAt(map, objective);
         ASSERT_GE(tower.pieces.size(), 2u) << "team " << int{objective.team_id};
         for (StructurePrimitive const* piece : tower.pieces) {
-            EXPECT_NEAR(std::remainder(piece->yaw_rad - tower.yaw_rad, 2.0 * 3.14159265358979), 0.0,
+            EXPECT_NEAR(std::remainder(piece->yaw_rad - tower.yaw_rad, 2.0 * std::numbers::pi), 0.0,
                         1e-9)
                 << "team " << int{objective.team_id} << ": one tower, one yaw";
         }

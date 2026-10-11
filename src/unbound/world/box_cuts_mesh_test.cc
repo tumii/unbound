@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <numbers>
 #include <vector>
 
 #include "src/unbound/render/structure_mesh.hpp"
@@ -14,8 +15,8 @@
 
 // The mesh of a cut host -- a tapered, yawed box with a tunnel through local y, split by
 // expandBoxCuts -- read as one solid: outlines only on the solid's real creases (the host's
-// silhouette and the tunnel's rims), none on the seams between pieces, and every piece gridded in
-// the host's own frame.
+// silhouette, the tunnel's rims and its concave inside edges), none on the seams between pieces,
+// and every piece gridded in the host's own frame.
 namespace unbound {
 namespace {
 
@@ -139,7 +140,7 @@ int solidDirectionsAround(CutHostMesh const& m, V p, V d) {
     V const w = unit(cross(d, u));
     int n = 0;
     for (int i = 0; i < 16; ++i) {
-        double const a = (i + 0.5) * 2.0 * 3.14159265358979323846 / 16.0;
+        double const a = (i + 0.5) * 2.0 * std::numbers::pi / 16.0;
         n += solidAt(m, p + 30.0 * (std::cos(a) * u + std::sin(a) * w)) ? 1 : 0;
     }
     return n;
@@ -170,7 +171,7 @@ TEST(CutHostMeshTest, NoOutlineLiesOnASeamBetweenPieces) {
     EXPECT_EQ(seams, 0);
 }
 
-TEST(CutHostMeshTest, TheHostsSilhouetteAndTheTunnelsRimsKeepTheirOutline) {
+TEST(CutHostMeshTest, TheHostsSilhouetteAndTheTunnelsRimsAndInsideEdgesKeepTheirOutline) {
     CutHostMesh const m = buildCutHost();
     std::vector<Segment> const segments = outlinedSegments(m);
     StructurePrimitive const& h = m.host;
@@ -204,6 +205,11 @@ TEST(CutHostMeshTest, TheHostsSilhouetteAndTheTunnelsRimsKeepTheirOutline) {
         creases.push_back({{cx0, side_y(cz1, pos), cz1}, {cx1, side_y(cz1, pos), cz1}});
         creases.push_back({{cx0, side_y(cz0, pos), cz0}, {cx0, side_y(cz1, pos), cz1}});
         creases.push_back({{cx1, side_y(cz0, pos), cz0}, {cx1, side_y(cz1, pos), cz1}});
+    }
+    for (double x : {cx0, cx1}) {
+        for (double z : {cz0, cz1}) {
+            creases.push_back({{x, side_y(z, false), z}, {x, side_y(z, true), z}});
+        }
     }
     for (Segment const& c : creases) {
         for (double f : {0.3, 0.7}) {

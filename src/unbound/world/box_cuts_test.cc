@@ -314,7 +314,7 @@ TEST(ExpandBoxCutsTest, ACutCoveringTheHostCutsItAwayEntirely) {
 
 TEST(ExpandBoxCutsTest, APlaneCrossingTheSlopedSideFailsNamingThePlane) {
     StructurePrimitive h = standardHost();
-    h.top_inset_neg_x_mm = 400.0;  // the -x side leans from -2000 at the bottom to -1600 on top
+    h.top_inset_neg_x_mm = 400.0;
     std::string const what = errorOf(h, {cut(-2500.0, 0.0, 0.0, 700.0, 3000.0, 3000.0)});
     ASSERT_FALSE(what.empty());
     EXPECT_NE(what.find("map_compile: "), std::string::npos) << what;
@@ -325,7 +325,7 @@ TEST(ExpandBoxCutsTest, APlaneCrossingTheSlopedSideFailsNamingThePlane) {
 
 TEST(ExpandBoxCutsTest, APlaneTouchingTheSlopedSideAtOneBandEndCountsAsCrossing) {
     StructurePrimitive h = standardHost();
-    h.top_inset_pos_y_mm = 400.0;  // the +y side leans from 1500 at the bottom to 1100 on top
+    h.top_inset_pos_y_mm = 400.0;
     std::string const what = errorOf(h, {cut(0.0, 1500.0, 0.0, 3000.0, 400.0, 3000.0)});
     EXPECT_NE(what.find("structure 3 cut 0: plane y = 1100"), std::string::npos) << what;
 }
@@ -497,6 +497,22 @@ TEST(MapCompileCutsTest, AnEastMirrorCopyOfEachPieceFollowsItAndNegatesItsYGridO
         EXPECT_DOUBLE_EQ(copy.grid_offset_y_mm, -piece.grid_offset_y_mm) << i;
         EXPECT_DOUBLE_EQ(copy.grid_offset_z_mm, piece.grid_offset_z_mm) << i;
     }
+}
+
+TEST(MapCompileCutsTest, AnUncutBoxKeepsItsHandSetGridOffsetThroughTheBake) {
+    ManifestSpec spec = flatSpec();
+    StructurePrimitive s = standardHost();
+    s.center_z_mm = 3000.0;
+    s.grid_offset_x_mm = 250.0;
+    s.grid_offset_y_mm = -125.5;
+    s.grid_offset_z_mm = 40.0;
+    spec.structures.push_back(s);
+    spec.placements.push_back({});
+    GameMap const map = bakeMap(spec, {flatImage()});
+    ASSERT_EQ(map.structures.size(), 1u);
+    EXPECT_DOUBLE_EQ(map.structures[0].grid_offset_x_mm, s.grid_offset_x_mm);
+    EXPECT_DOUBLE_EQ(map.structures[0].grid_offset_y_mm, s.grid_offset_y_mm);
+    EXPECT_DOUBLE_EQ(map.structures[0].grid_offset_z_mm, s.grid_offset_z_mm);
 }
 
 TEST(MapCompileCutsTest, PieceGridOffsetsSurviveTheFpsmapRoundTrip) {
