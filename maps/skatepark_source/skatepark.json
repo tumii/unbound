@@ -1721,6 +1721,78 @@
     },
     {
       "shape": "polygon",
+      "sign": "solid",
+      "extent": "layer_gap",
+      "base_layer": 0,
+      "points_mm": [
+        [
+          -396000,
+          100000
+        ],
+        [
+          -400000,
+          100000
+        ],
+        [
+          -400000,
+          -100000
+        ],
+        [
+          -396000,
+          -100000
+        ]
+      ],
+      "fill_color": [
+        0.45,
+        0.45,
+        0.47,
+        1.0
+      ],
+      "grid_color": [
+        0.25,
+        0.25,
+        0.27,
+        0.5
+      ]
+    },
+    {
+      "shape": "polygon",
+      "sign": "solid",
+      "extent": "layer_gap",
+      "base_layer": 0,
+      "points_mm": [
+        [
+          396000,
+          -100000
+        ],
+        [
+          400000,
+          -100000
+        ],
+        [
+          400000,
+          100000
+        ],
+        [
+          396000,
+          100000
+        ]
+      ],
+      "fill_color": [
+        0.45,
+        0.45,
+        0.47,
+        1.0
+      ],
+      "grid_color": [
+        0.25,
+        0.25,
+        0.27,
+        0.5
+      ]
+    },
+    {
+      "shape": "polygon",
       "sign": "void",
       "extent": "layer_gap",
       "base_layer": 1,
