@@ -1,6 +1,6 @@
 # Run log 2026-10-11: killcam, misc playtest findings, skatepark chain
 
-Next: D16, O4
+Next: D19, O4
 
 Plans in this run (all developer-approved 2026-10-11): PLAN-killcam-slowmo, PLAN-misc-playtest-findings, and the skatepark chain in order PLAN-tapered-box (T1), PLAN-structure-cuts (T2), PLAN-pipe-slope-bend (T3, High pair), PLAN-region-style (T4), PLAN-skatepark-map (T5).
 Out of scope by the developer's word: PLAN-armor-refit and its `.handover/armor-handover.md` (waits for the developer and the planner).
@@ -22,11 +22,14 @@ Out of scope by the developer's word: PLAN-armor-refit and its `.handover/armor-
 - D13 (PLAN-skatepark-map, art critic blocker 2): dashed outlines along floor contacts and patchy region rims are the outline renderer, not the map; filed as issue 26-09-13-02 (e) instead of holding the map.
 - D14 (PLAN-skatepark-map): a narrow third fix round, against the two-round budget: the round-2 strips had a flat top (one 200 m edge, wall tops follow the ceiling only at loop vertices), leaving sky slivers. Same finding as round 2, coder and critic agreed on cause and fix (densify to 4 m), so it ran under the developer's "decide" instruction instead of stopping. Resolved.
 - D15 (PLAN-skatepark-map): stopped before a fourth round. The critic rates the corner lobes' own wall tops (the plan's 2° arc, about 14 m between vertices against a 4 m ceiling grid) as a blocker: 1-3 px sky slits where the ceiling crests between vertices, and a 4 m recess where each strip meets its lobe. Not merged; see O2.
+- D16: the developer's eight skatepark items went to the T5 coder as new scope, outside the round budget. Their two fix rounds (the x = 0 seam overlap and pipe bedding, then the corner-shading sliver) used up the budget for that scope; no tie-breaker was needed.
+- D17: the roof shaft, the wall-run wall size and both ends of the tower ways cannot be photographed: the first-person pitch rendered level at 85°, and the top camera is clamped (ISSUE 26-09-03-15). The data shows the shaft open, so they were merged as PLAYTEST steps P-MAP-21/22, not held.
+- D18: the engine corner-shading defect is worked around in the generator (10 mm slivers) and filed as low-26-10-11-13, not fixed in render; this plan does not touch the engine.
 
 ## Open points (O)
 
 - O1: no `docs/reports/` file records a debt-critic run. One is offered for the next attended session.
-- O2: PLAN-skatepark-map is not merged. Branch `worktree-agent-adf5c68249cc73d98` (worktree kept), all gates green (367 + smoke), reviewer mergeable; one art blocker open (D15). Recommendation: one more generator-only round, the lobe arcs at <= 4 m vertex spacing (about 0.5°) and the strip's inner edge meeting the lobe arc flush, then a re-shoot (`/tmp/unbound_sv/skatepark/r3.sh` plus a close shot along a lobe wall) and merge. Say go, or accept the slits and merge as is.
+- O2 (resolved by the developer's answer below; merged as 7fdbd74): PLAN-skatepark-map was not merged. Branch `worktree-agent-adf5c68249cc73d98` (worktree kept), all gates green (367 + smoke), reviewer mergeable; one art blocker open (D15). Recommendation: one more generator-only round, the lobe arcs at <= 4 m vertex spacing (about 0.5°) and the strip's inner edge meeting the lobe arc flush, then a re-shoot (`/tmp/unbound_sv/skatepark/r3.sh` plus a close shot along a lobe wall) and merge. Say go, or accept the slits and merge as is.
 - O3: skatepark look, for you to decide since the plan fixes the colours: the dull-black 400 m central mountain barely separates from the default dark sky seen from the spawn hills; the canyon and entrance walls read black from below with the yellow-orange grid barely visible. Taste: the lobe walls' fine grid buzzes at range, the round stadium wall shows its flat segments, the far flag pipe reads as a free-floating tube. Unphotographed (scene viewer cannot raise the ego above the upper field): flag stands, canyon and entrance rims from above, the purple border; these are for the plan's PrintScreen step.
 - Developer answer to O2/O3 (in chat): go, with an expanded round on the T5 branch. The stadium seams get matching style, no contour lines and no ceiling gaps. The start ramps no longer clip the hills. The wall-ride walls are doubled in length and height and alternate sides. The sky gets a smoky grey. The flag-tower grids get a muted team colour. The lower-floor elements are sunk below ground, preferably by extrusion from the terrain. Each tower gets a shaft from the roof to the flag and an irregular three-line wall-run way to the central hill. This is new developer scope, not a fix round; it goes to the T5 coder (resumed).
 
@@ -93,9 +96,15 @@ MERGED 93b42ee, 366 targets + smoke green.
 - MAP: unchanged, no header added or moved (new dependency edges are inside render).
 - plan: deleted. Worktree and branch: removed. Journals: none.
 
-### PLAN-skatepark-map (T5): not merged
-The two-floor skatepark is built (generator, 3 layers, 83 structures, styled regions, every lower-course join carrying the grid), plus `spawnSurfaceHeight` climbing a buried layer-0 ground to the top of its solid run (D10, D11; only the four skatepark spawn anchors of 67 move). Rounds: 1 the unused-deps allowlist and doc nits; 2 the open long sides closed (D12); 3 the strips' flat tops (D14). One art blocker remains (D15, O2). Tester: 25 tests, no defects; reviewer: mergeable; art critic: one blocker.
-- Not merged: no MERGED line, docs not updated (STATUS, PLAYTEST steps for the plan and T4's region steps, issue 26-07-31-03 narrowing ride with the branch or go in with the merge).
+### PLAN-skatepark-map (T5)
+A two-floor skatepark (five layers): the lower course is sunk into void-region pits, and the stadium walls run round into straight in one style. On top are flag towers with roof shafts and three-line wall-run ways to the central mountain, start pipes bedded in the hills, alternating double wall-run walls, team-tinted tower grids and a smoky grey per-map sky. `spawnSurfaceHeight` now climbs a buried layer-0 ground. It held for one art blocker, then took the developer's eight items plus two fix rounds; the final tester, reviewer and art critic verdicts were all mergeable.
+MERGED 7fdbd74, 367 targets + smoke green.
+- STATUS: touched "Maps, world, editor, tools" (skatepark, the ground-spawn rule); trimmed wording in Structures, Kill-cam, Flag and Thrusters to stay under the cap.
+- issues: touched. Filed low-26-10-11-13 (polygon corner shading), -14 (layer-0 readers), -15 (baked tower team colours) and nit-26-10-11-16 (leftovers), each with code links. Issue 26-07-31-03 was narrowed on the branch.
+- PLAYTEST: touched, P-MAP-20..24 (skatepark) and P-REN-20 (styled regions, from T4).
+- KEYS: unchanged, no bindings.
+- MAP: unchanged, no header added or moved (map_data.hpp, spawn_zone.hpp and scene_runner.hpp modified only).
+- plan: deleted. Worktree and branch: removed. Journals: none.
 
 ## Points of attention
 
@@ -108,4 +117,5 @@ The two-floor skatepark is built (generator, 3 layers, 83 structures, styled reg
 - Orchestrator: `cd /ai/unbound` before a `SendMessage` to an agent whose worktree the session stands in; `main` is read-only while standing in a worktree, so run-log edits wait until after `ExitWorktree`.
 - Sandbox: a read-only empty `.git/config.lock` makes every `git branch -d` print a harmless "could not lock config file" warning.
 - Load: the joint_limit animation tests and the collision_performance smoke fail on timing under parallel agent builds; every agent reran them alone.
-
+- Scene viewer: a scripted first-person pitch of 85° rendered level (shaft shots), so vertical features cannot be photographed either; this is worth a look next to ISSUE 26-09-03-15.
+- Shading: an artifact can look like geometry; ask the coder to check the data first, then the mesh shading, before moving geometry (the first seam round moved geometry for nothing).

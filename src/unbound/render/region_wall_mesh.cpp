@@ -142,6 +142,7 @@ void emitCap(GameMap const& map, Region const& region, std::vector<BoundaryLoopV
 // loop segment, then the top cap's triangles, then the bottom cap's (each when needsCap).
 // `loop` is closed (last vertex == first), so it has loop.size() - 1 unique vertices.
 template <typename QuadFn, typename TriFn>
+// ISSUE 26-10-11-13 Polygon region walls shaded with the next edge's normal
 void emitRegionFaces(GameMap const& map, Region const& region,
                      std::vector<BoundaryLoopVertex> const& loop, QuadFn&& on_quad,
                      TriFn&& on_triangle) {

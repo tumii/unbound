@@ -83,6 +83,7 @@ ROOF_SHAFT_OVERLAP_M = 1.0
 TOWER_GRID_ALPHA = 0.85
 TOWER_GRID_MUTE = 0.5
 # A copy of src/unbound/world/team_palette.hpp teamHue (team 1 red, team 2 blue): change both.
+# ISSUE 26-10-11-15 Skatepark tower grids carry baked team RGB
 TEAM_HUES = {1: (0.95, 0.30, 0.25), 2: (0.25, 0.55, 1.00)}
 
 UPPER_RADIUS_M = 12.0
@@ -515,6 +516,7 @@ def densify(a, b, step):
     return [(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n) for i in range(n)]
 
 
+# ISSUE 26-10-11-13 Polygon region walls shaded with the next edge's normal
 def sharpen_corners(pts):
     """`pts` with a vertex CORNER_SLIVER_M before every corner turning more than CORNER_TURN_DEG.
     The region wall mesh shades each wall segment with the mean of its own and the next segment's
@@ -697,6 +699,7 @@ def entrances():
     return out
 
 
+# ISSUE 26-10-11-16 Skatepark generator and test leftovers
 def write_sky(path):
     """A smoky grey equirect sky, 8-bit RGB: SKY_ZENITH at the top row, SKY_HORIZON at the middle
     row and below."""

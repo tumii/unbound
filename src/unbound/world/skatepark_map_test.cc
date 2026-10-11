@@ -420,6 +420,7 @@ TEST(SkateparkMapTest, EveryLowerStructureLiesInsideTheStadiumClearOfEntrancesAn
             entrances.push_back(&r);
     }
     ASSERT_FALSE(entrances.empty());
+    // ISSUE 26-10-11-16 Skatepark generator and test leftovers
     // The four floor dips (layer 0), radius 25 m.
     constexpr double k_dips[][2] = {{120, 320}, {-120, 320}, {120, -320}, {-120, -320}};
     int failures = 0;
