@@ -1,6 +1,6 @@
 # Run log 2026-10-05: player-model redesign
 
-Next: D42, O27
+Next: D45, O28
 
 Source: `docs/backlog/remodelling-prompt.md` (five steps). The developer refines each step with the planner, one step at a time, and the planner is reset between steps. The orchestrator holds the big picture, hands each step to the planner, and runs the resulting plans one subagent at a time.
 Steps handed to the planner:
@@ -59,6 +59,10 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
 - D40 (PLAN-body-flow, reviewer F3): the heavy utility arm now goes 6.12 mm into its own right upper arm on the throw path (was <= 0.5). On the new body this case is logged instead of asserted. The demotion is accepted rather than counted as a stop: the throw rule is outside this plan, and PLAN-high-base-short-arm re-does the arm next. Issue 26-10-06-04 (a) is updated with the new numbers.
 - D41 (PLAN-body-flow, reviewer F4): the light-witness clause of the arm-root exemption test no longer exists on the new rows. The tester restores the "only" half with a hand-made layout instead of the plan's "asserted again exactly as merged".
 - O26 (STATUS size): after the body write-back `docs/STATUS.md` is 45540 bytes, under 45 KiB (46080) but over 45000. Still open from the previous plan: does the cap mean KiB? If it means 45000, the orchestrator trims at the next write-back.
+- D42 (PLAN-high-base-short-arm, coder stop 1): with the search exactly as specified, stage 1 never clears on any suit at any `l` (150-450): the highest admissible root touches the posed helmet when looking up, and 5-20 mm root steps leave the count flat. Two engineering amendments are adopted; neither changes a promise. (A) A root is admissible only while it stays r + 20 clear of the posed helmet and jaw at every pitch of the set. (B) Stage 1 adds 88 hint starts on a 30 deg grid.
+- D43 (same stop): two ready-stage residuals become measured, not asserted, and are filed: the light impaler S / EX S pass through the helmet at -89 while readying (`k_gun_head`, outside the fire band), and the heavy impaler M/L/EX limbs open into the large arm while readying (side -1 `k_arm_gun`, the known issue 26-10-06-05 (c)). The search still takes the shortest `l` at which everything asserted is clean.
+- D44 (same stop): the medium has no solution under the plan's rules. Firing needs `l` 450, and at 450 idle clause (c) (head centre) fails at look 60-65 for every tilt. G1 (root on the yoke) and G3 (shortest `l`) are kept; the medium's idle clause (c) at those pitches is measured instead of asserted. Filed as a Decide issue: the developer picks which rule gives (the idle shape, the clause (c) margin or the root region).
+- O27: ratify or overturn D44 (the medium idle arm near the head at look 60-65).
 
 ## Open points (O)
 
