@@ -16,6 +16,7 @@
 
 #include "json.hpp"
 #include "src/unbound/world/game_mode.hpp"
+#include "src/unbound/world/structure_reflect.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "stb_image.h"
 
@@ -553,21 +554,6 @@ std::uint32_t authoredIndex(std::uint32_t final_j, std::uint32_t authored_n, boo
     return static_cast<std::uint32_t>(seam_at_high ? center - off : off);
 }
 
-// Every primitive is symmetric across its local x-z plane (the frustum and the sphere about
-// every vertical plane through their axis), so a world reflection closes over the set as a
-// position + yaw transform (seam at 0); the yaw a frustum or sphere picks up is ignored.
-StructurePrimitive reflectX(StructurePrimitive s) {
-    s.center_x_mm = -s.center_x_mm;
-    s.yaw_rad = k_pi - s.yaw_rad;
-    return s;
-}
-
-StructurePrimitive reflectY(StructurePrimitive s) {
-    s.center_y_mm = -s.center_y_mm;
-    s.yaw_rad = -s.yaw_rad;
-    return s;
-}
-
 // Resolve ground_relative z against the (already mirror-expanded) terrain, then
 // emit each structure plus its reflected copies across the active seams.
 // ISSUE 26-07-31-04 Map compiler: layer-0 placement, zone mirror, z rounding, polygon rule
@@ -596,9 +582,9 @@ std::vector<StructurePrimitive> placeStructures(GameMap const& map, ManifestSpec
                       << " lies on a mirror seam; its reflected copy coincides with it "
                          "(set \"mirror\": false to suppress)\n";
         }
-        if (axes.x) out.push_back(reflectX(s));
-        if (axes.y) out.push_back(reflectY(s));
-        if (axes.x && axes.y) out.push_back(reflectY(reflectX(s)));
+        if (axes.x) out.push_back(reflectStructureX(s));
+        if (axes.y) out.push_back(reflectStructureY(s));
+        if (axes.x && axes.y) out.push_back(reflectStructureY(reflectStructureX(s)));
     }
     return out;
 }
@@ -1737,7 +1723,7 @@ GameMap transformMapOrientation(GameMap map, bool flip_x, int quarter_turns) {
     if (quarter_turns % 2 == 1) std::swap(map.width_m, map.depth_m);
 
     for (StructurePrimitive& s : map.structures) {
-        if (flip_x) s = reflectX(s);
+        if (flip_x) s = reflectStructureX(s);
         for (int i = 0; i < quarter_turns; ++i) s = rotateStructureOnce(s);
         if (flip_x || quarter_turns != 0) s.yaw_rad = std::remainder(s.yaw_rad, 2.0 * k_pi);
     }
