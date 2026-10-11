@@ -1,12 +1,16 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <random>
+#include <span>
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/collision.hpp"
+#include "src/unbound/physics/surface_contact.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/pipe_bend.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
@@ -318,6 +322,172 @@ TEST(BendOverlap, TheStructureDispatchRoutesABend) {
     ASSERT_TRUE(direct.hit);
     EXPECT_QUANTITY_EQ(penetration, direct.penetration);
     EXPECT_EQ(normal.z, direct.normal.z);
+}
+
+// --- a -u-side bowl (every start bowl, every mirrored end bowl) ---
+
+namespace {
+
+// A -u-side half-turn bowl: section angles [-pi/2, 0], material on the -u side of its axis.
+StructurePrimitive minusUBowl(double yaw) {
+    StructurePrimitive s = bowl();
+    s.yaw_rad = yaw;
+    s.sweep_start_rad = -k_pi / 2.0;
+    s.sweep_rad = k_pi / 2.0;
+    return s;
+}
+
+// The level arc with `b`'s own cross-section, its local frame the in-plane (s, z - center_z).
+StructurePrimitive sectionArcOf(StructurePrimitive b) {
+    b.kind = StructureKind::k_arc;
+    b.center_x_mm = 0.0;
+    b.center_y_mm = 0.0;
+    b.center_z_mm = 0.0;
+    b.yaw_rad = 0.0;
+    b.length_mm = 100000.0;
+    b.bend_radius_mm = 0.0;
+    b.bend_rad = 0.0;
+    return b;
+}
+
+}  // namespace
+
+TEST(MinusUBowlOverlap, InRangeIsTheArcSolveAtNegativeS) {
+    for (StructurePrimitive b : {minusUBowl(0.4), minusUBowl(-2.0)}) {
+        b.arc_edge = ArcEdge::k_rounded;
+        StructurePrimitive const section = sectionArcOf(b);
+        for (double phi : {0.3, 1.5, 2.9}) {
+            double const ux = std::cos(b.yaw_rad + phi);
+            double const uy = std::sin(b.yaw_rad + phi);
+            for (Probe const& p : sectionProbes()) {
+                double const s = -std::abs(p.x);  // the -u half carries the section
+                double const x = b.center_x_mm + s * ux;
+                double const y = b.center_y_mm + s * uy;
+                BendMeridian const m = bendMeridianAt(b, x, y);
+                ASSERT_TRUE(m.in_range) << p.name;
+                Hit const a = arcAt(section, m.s_mm, 0.0, p.z - k_cz);
+                Hit const h = bendAt(b, x, y, p.z);
+                ASSERT_EQ(h.hit, a.hit) << p.name << " phi " << phi;
+                if (!a.hit) continue;
+                EXPECT_QUANTITY_NEAR(h.penetration, a.penetration, 1e-6 * mm) << p.name;
+                EXPECT_NEAR(h.normal.x, a.normal.x * m.u_x, 1e-9) << p.name;
+                EXPECT_NEAR(h.normal.y, a.normal.x * m.u_y, 1e-9) << p.name;
+                EXPECT_NEAR(h.normal.z, a.normal.z, 1e-9) << p.name;
+            }
+        }
+    }
+}
+
+TEST(MinusUBowlOverlap, TheFloorPushesUpAndTheWallBackTowardTheAxis) {
+    StructurePrimitive const b = minusUBowl(0.0);
+    double const psi = 3.0 * k_pi / 2.0;  // the -u side at phi = pi/2: world -y of the axis
+    Hit const floor = bendAt(b, b.center_x_mm + 1500.0 * std::cos(psi),
+                             b.center_y_mm + 1500.0 * std::sin(psi), k_cz - k_pipe_r + 450.0);
+    ASSERT_TRUE(floor.hit);
+    EXPECT_GT(floor.normal.z, 0.9);
+    double const d = k_pipe_r - k_body_r + 30.0;
+    Hit const wall = bendAt(b, b.center_x_mm + d * std::cos(psi), b.center_y_mm + d * std::sin(psi),
+                            k_cz - 600.0);
+    ASSERT_TRUE(wall.hit);
+    EXPECT_GT(wall.normal.y, 0.9);  // back toward the axis, +y
+}
+
+TEST(MinusUBowlOverlap, JustPastTheJoinPlaneTouchesTheEndSections) {
+    // yaw 0: the material lies at y <= 0; both end sections are in the plane y = 0, the phi = 0
+    // one at -x of the axis and the phi = pi one at +x.
+    StructurePrimitive b = minusUBowl(0.0);
+    b.center_x_mm = 0.0;
+    b.center_y_mm = 0.0;
+    double const s = 3000.0;
+    double const z = k_cz - std::sqrt(std::pow(k_pipe_r + k_wall / 2.0, 2) - s * s);  // in the wall
+    double const gap = 100.0;
+    for (double x : {-s, s}) {
+        Hit const h = bendAt(b, x, gap, z);
+        ASSERT_TRUE(h.hit) << x;
+        EXPECT_NEAR(h.normal.y, 1.0, 1e-9) << x;
+        EXPECT_QUANTITY_NEAR(h.penetration, (k_body_r - gap) * mm, 1e-6 * mm) << x;
+        EXPECT_FALSE(bendAt(b, x, k_body_r + 50.0, z).hit) << x;
+    }
+}
+
+TEST(MinusUBowlOverlap, OnTheAxisTheFloorPushesUp) {
+    StructurePrimitive const b = minusUBowl(0.4);
+    double const sink = 20.0;
+    Hit const h = bendAt(b, b.center_x_mm, b.center_y_mm, k_cz - k_pipe_r + k_body_r - sink);
+    ASSERT_TRUE(h.hit);
+    EXPECT_NEAR(h.normal.z, 1.0, 1e-9);
+    EXPECT_QUANTITY_NEAR(h.penetration, sink * mm, 1e-6 * mm);
+}
+
+TEST(MinusUBowlOverlap, ItIsTheUBowlTurnedHalfAWay) {
+    // The -u bowl at yaw is the same solid as the u bowl at yaw + pi (sections mirrored): every
+    // capsule gets the same result. R = 0 here; the corner cases above cover R > 0.
+    StructurePrimitive const minus = minusUBowl(0.4);
+    StructurePrimitive u = bowl();
+    u.yaw_rad = 0.4 + k_pi;
+    u.sweep_start_rad = 0.0;
+    for (double psi : {0.2, 1.7, 3.3, 4.9}) {
+        for (Probe const& p : sectionProbes()) {
+            double const d = std::abs(p.x) + 200.0;
+            double const x = minus.center_x_mm + d * std::cos(minus.yaw_rad + psi);
+            double const y = minus.center_y_mm + d * std::sin(minus.yaw_rad + psi);
+            Hit const a = bendAt(minus, x, y, p.z);
+            Hit const c = bendAt(u, x, y, p.z);
+            ASSERT_EQ(a.hit, c.hit) << p.name << " psi " << psi;
+            if (!a.hit) continue;
+            EXPECT_QUANTITY_NEAR(a.penetration, c.penetration, 1e-6 * mm) << p.name;
+            EXPECT_NEAR(a.normal.x, c.normal.x, 1e-9) << p.name;
+            EXPECT_NEAR(a.normal.y, c.normal.y, 1e-9) << p.name;
+            EXPECT_NEAR(a.normal.z, c.normal.z, 1e-9) << p.name;
+        }
+    }
+}
+
+// --- the bounding-sphere reject never drops a contact ---
+
+TEST(PipeContactQuery, NeverMissesAContactTheExactTestFinds) {
+    StructurePrimitive up = halfPipe(1.0 / 3.0);
+    up.length_mm = 200000.0;
+    up.yaw_rad = 0.6;
+    StructurePrimitive down = up;
+    down.slope = -1.0 / 3.0;
+    StructurePrimitive rounded_corner = corner(0.4, 3.0 * k_pi / 2.0);
+    rounded_corner.arc_edge = ArcEdge::k_rounded;
+    std::vector<StructurePrimitive> const shapes = {
+        up, down, rounded_corner, corner(-1.0, 2.0 * k_pi), bowl(), minusUBowl(0.4)};
+    std::mt19937 rng(17);
+    std::uniform_real_distribution<double> unit(-1.0, 1.0);
+    for (std::size_t i = 0; i < shapes.size(); ++i) {
+        StructurePrimitive const& s = shapes[i];
+        double const half_y = s.length_mm / 2.0;
+        double const reach = s.bend_radius_mm + k_pipe_r + k_wall + k_body_r + 200.0;
+        double const ca = std::cos(s.yaw_rad);
+        double const sa = std::sin(s.yaw_rad);
+        int hits = 0;
+        for (int n = 0; n < 6000; ++n) {
+            // Local samples biased to the extremes: the far ends of a long pipe, the outer rim.
+            double const ly = half_y > 0.0
+                                  ? (unit(rng) > 0.0 ? 1.0 : -1.0) * half_y + unit(rng) * (reach)
+                                  : unit(rng) * reach;
+            double const lx = unit(rng) * reach;
+            double const lz = s.slope * std::clamp(ly, -half_y, half_y) + unit(rng) * reach;
+            double const x = s.center_x_mm + ca * lx - sa * ly;
+            double const y = s.center_y_mm + sa * lx + ca * ly;
+            double const z = s.center_z_mm + lz - k_body_h / 2.0;
+            Vec3<double> normal{};
+            Length penetration{};
+            bool const exact =
+                capsuleStructureOverlap(pos(x, y, z), pos(x, y, z + k_body_h), k_body_r * mm, s,
+                                        &normal, &penetration, nullptr);
+            std::span<StructurePrimitive const> const one(&s, 1);
+            bool const queried =
+                !queryStructureContacts(one, pos(x, y, z), pos(x, y, z + k_body_h), k_body_r * mm)
+                     .empty();
+            EXPECT_EQ(queried, exact) << "shape " << i << " at " << x << ", " << y << ", " << z;
+            hits += exact ? 1 : 0;
+        }
+        EXPECT_GT(hits, 0) << "shape " << i;
+    }
 }
 
 }  // namespace unbound
