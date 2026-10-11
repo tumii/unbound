@@ -1,8 +1,8 @@
-// arm_layout.hpp: the pitch set, armGunSet, the model state and
-// aim, the model's drawn and hanging poses against the runtime (A7), the hang and idle-tilt
-// promises on the table's rows (A4, A5), the hand-mount clearance (A9), the violation kinds on
-// hand-made breaks, and the measured firing clearance (A3) and drawn continuity (A6), from the
-// header's Doxygen.
+// arm_layout.hpp: the pitch set, armGunSet, the model state, motion, torso and aim, the model's
+// drawn and hanging poses against the runtime (A8), the root, hang and idle-tilt promises on the
+// table's rows (A1, A4, A5), the hand-mount clearance, the asserted set, the violation kinds on
+// hand-made breaks, the firing clearance in the band (A3) and the drawn continuity in the band
+// (A7), with the outside-band residuals logged, from the header's Doxygen.
 
 #include "src/unbound/animation/arm_layout.hpp"
 
@@ -738,6 +738,8 @@ TEST(ArmLayoutTorsoTest, LookingDownBendsTheChestForwardAndPitchesTheHeadAsTheMo
         BoneFrame const& chest = t.bones[toUnderlying(Bone::k_chest)];
         BoneFrame const& head = t.bones[toUnderlying(Bone::k_head)];
         EXPECT_LT(chest.forward.z, 0.0) << suit::name(suit);
+        EXPECT_GT(armLayoutTorso(suit, 89.0).bones[toUnderlying(Bone::k_chest)].forward.z, 0.0)
+            << suit::name(suit) << " leans back looking up";
         double const pitch = armLayoutMotion(-89.0).head_pitch;
         EXPECT_NEAR(angleDeg(head.forward, chest.forward),
                     std::abs(pitch) * 180.0 / std::numbers::pi, 1e-6)
@@ -944,7 +946,91 @@ TEST(ArmHangViolationsTest, BothSegmentsStraightUpRiseAboveTheHelmet) {
     }
 }
 
-// --- measured, not promised: logged ---
+// --- firing breaks of the head and view kinds ---
+
+bool hasAt(std::vector<ArmViolation> const& v, ArmViolationKind kind, auto pitch_ok) {
+    return std::any_of(v.begin(), v.end(), [&](ArmViolation const& x) {
+        return x.side == 1 && x.kind == kind && pitch_ok(x.pitch_deg);
+    });
+}
+
+// The arm-gun offset at the eye puts the held gun into the helmet at band pitches.
+TEST(ArmFiringViolationsTest, AnOffsetAtTheEyeDrivesTheGunIntoTheHelmetInTheBand) {
+    for (suit::SuitType const suit : k_suits) {
+        ArmLayout layout = suitArmLayout(suit);
+        layout.right_shoulder = FrameOffsetMm{};
+        std::vector<ArmViolation> const v = armFiringViolations(layout, suit);
+        EXPECT_TRUE(hasAt(v, ArmViolationKind::k_gun_head, [](I32 p) {
+            return std::abs(p) <= k_arm_fire_band_deg;
+        })) << suit::name(suit);
+    }
+}
+
+// An arm-gun offset that centres the drawn railgun 300 mm down the view ray at -89 (moved there by
+// correcting the offset along the held box's own axes) gives `k_view` there.
+TEST(ArmFiringViolationsTest, AnOffsetCentringTheGunOnTheViewRayGivesAViewViolationAtMinus89) {
+    int placed = 0;
+    for (suit::SuitType const suit : k_suits) {
+        ArmLayout layout = suitArmLayout(suit);
+        WeaponAim const aim = armLayoutAim(suit, -89.0);
+        Vec3<Length> const eye = aim.target - aim.frame * k_arm_layout_target_mm;
+        Vec3<Length> const want = eye + aim.frame * (300.0 * mm);
+        auto const whole = [](Length v) { return static_cast<I32>(std::lround(lengthMm(v))) * mm; };
+        WeaponBoxPose const start =
+            armLayoutDrawn(layout, suit, WeaponType::k_railgun, 1.0, -89.0).held;
+        for (int i = 0; i < 30; ++i) {
+            WeaponBoxPose const held =
+                armLayoutDrawn(layout, suit, WeaponType::k_railgun, 1.0, -89.0).held;
+            Vec3<Length> const e = (want - held.center) * 0.5;
+            layout.right_shoulder.right = layout.right_shoulder.right + whole(dot(e, start.right));
+            layout.right_shoulder.forward =
+                layout.right_shoulder.forward + whole(dot(e, start.forward));
+            layout.right_shoulder.up = layout.right_shoulder.up + whole(dot(e, start.up));
+        }
+        WeaponBoxPose const held =
+            armLayoutDrawn(layout, suit, WeaponType::k_railgun, 1.0, -89.0).held;
+        if (distanceMm(held.center, want) >= 20.0) {
+            std::printf("[skipped] %s: the offset correction did not centre the gun (%.1f mm)\n",
+                        std::string(suit::name(suit)).c_str(), distanceMm(held.center, want));
+            continue;
+        }
+        ++placed;
+        std::vector<ArmViolation> const v = armFiringViolations(layout, suit);
+        EXPECT_TRUE(std::any_of(v.begin(), v.end(), [](ArmViolation const& x) {
+            return x.side == 1 && x.weapon == WeaponType::k_railgun && x.pitch_deg == -89 &&
+                   x.kind == ArmViolationKind::k_view;
+        })) << suit::name(suit);
+    }
+    EXPECT_GT(placed, 0);
+}
+
+// A fire hint pointing from the root at the head centre turns the elbow into the helmet when
+// looking up (+80, outside the band), on the suits whose root is on the centre plane.
+TEST(ArmFiringViolationsTest, AHintTowardTheHeadTurnsTheElbowIntoTheHelmetLookingUp) {
+    for (suit::SuitType const suit : {suit::SuitType::k_light, suit::SuitType::k_medium}) {
+        ArmLayout layout = suitArmLayout(suit);
+        BodyLandmarks const land = bodyLandmarks(suitGeometry(suit).body_proportions);
+        Vec3<double> const d = normalized(Vec3<double>{
+            static_cast<double>(
+                (land.head_center.right - layout.root.right).numerical_value_in(mm)),
+            static_cast<double>(
+                (land.head_center.forward - layout.root.forward).numerical_value_in(mm)),
+            static_cast<double>((land.head_center.up - layout.root.up).numerical_value_in(mm))});
+        layout.fire_hint = ArmFireHint{
+            .polar = static_cast<I32>(std::lround(std::acos(d.z) * 180.0 / std::numbers::pi)) * deg,
+            .azimuth =
+                static_cast<I32>(std::lround(std::atan2(d.x, d.y) * 180.0 / std::numbers::pi)) *
+                deg};
+        std::vector<ArmViolation> const v = armFiringViolations(layout, suit);
+        EXPECT_TRUE(hasAt(v, ArmViolationKind::k_arm_head, [](I32 p) { return p == 80; }))
+            << suit::name(suit);
+        for (ArmViolation const& x : v) {
+            if (x.kind == ArmViolationKind::k_arm_head) EXPECT_TRUE(armViolationAsserted(x));
+        }
+    }
+}
+
+// --- the rows' firing clearance and continuity: asserted in the band, logged outside ---
 
 // A3: no firing violation of a row is in the asserted set; the rest is measured and logged.
 TEST(ArmLayoutPromiseTest, NoRowsFiringViolationIsAsserted) {

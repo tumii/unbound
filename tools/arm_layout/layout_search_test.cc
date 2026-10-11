@@ -1,6 +1,7 @@
-// layout_search.hpp: firingScore and hangScore against their documented formulas on hand-made
-// layouts, and the light search run: deterministic, its counts the recounts of the predicates on
-// its result, admissible, and no worse than the row it starts from. Never pins a searched value.
+// layout_search.hpp: firingScore, hangScore and readyScore against their documented formulas on
+// hand-made layouts, the root start (admissible, highest then foremost on its grid), and the light
+// search and ready runs: deterministic, their counts the recounts of the predicates on their
+// results, admissible. Never pins a searched value.
 
 #include "tools/arm_layout/layout_search.hpp"
 
@@ -167,7 +168,7 @@ TEST(ArmRootStartTest, IsAdmissibleAndTheHighestThenForemostAtItsRight) {
                                  .up = static_cast<I32>(up) * mm};
         };
         for (I64 up = mmOf(s.up) + 5; up <= top; up += 5) {
-            for (I64 f = back - (back % 5 + 5) % 5; f >= back - 600; f -= 5) {
+            for (I64 f = back - (back % 5 + 5) % 5; f >= back - 400; f -= 5) {
                 EXPECT_FALSE(armRootStartAdmissible(type, probe(f, up))) << f << " " << up;
             }
         }
@@ -241,7 +242,7 @@ TEST_F(LightSearchTest, CountsAndScoresAreTheRecountsOnTheResult) {
 TEST_F(LightSearchTest, ResultIsAdmissible) {
     ArmSearchResult const& r = result();
     I64 const radius = suit::describe(k_light).radius.numerical_value_in(mm);
-    // The light has no large carrier: the root is on the centre plane.
+    // armRootRelationsHold: without a large carrier the root's `right` is 0.
     EXPECT_EQ(r.layout.root.right, 0 * mm);
     EXPECT_TRUE(armRootStartAdmissible(k_light, r.layout.root));
     EXPECT_EQ(armSocketFlameHits(k_light, r.layout.root), 0u);

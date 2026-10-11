@@ -1,8 +1,8 @@
 // arm_layout.hpp, the ready model: the pitch set, armLayoutReady
-// against its documented formula and against the runtime's armReadyPose (A5), the ready violation
+// against its documented formula and against the runtime's armReadyPose (A8), the ready violation
 // kinds on hand-made breaks, the evenness rule against its documented formula, the early-stop
-// count, ordering and determinism, and the rows' ready violations (A3) measured and logged, not
-// asserted. Never pins a via value.
+// count, ordering and determinism, armReadyViolationAsserted's two residual exemptions, and the
+// rows' ready violations (A6): none asserted, the rest logged. Never pins a via value.
 
 #include <gtest/gtest.h>
 
@@ -514,7 +514,59 @@ TEST(ArmReadyViolationCountTest, IsTheListsAssertedCountCappedAtOneAboveTheLimit
     }
 }
 
-// --- measured, not promised: logged ---
+// --- armReadyViolationAsserted ---
+
+ArmViolation entry(I32 side, WeaponType w, I32 pitch, ArmViolationKind kind) {
+    return ArmViolation{.side = side, .weapon = w, .pitch_deg = pitch, .kind = kind, .obstacle = 0};
+}
+
+// The light's helmet residual: impaler S and EX S side +1 `k_gun_head` outside the band only.
+TEST(ArmReadyViolationAssertedTest, TheLightsImpalerHeadResidualIsExemptOnlyOutsideTheBand) {
+    suit::SuitType const light = suit::SuitType::k_light;
+    for (WeaponType const w : {WeaponType::k_impaler_s, WeaponType::k_impaler_ex_s}) {
+        EXPECT_TRUE(armReadyViolationAsserted(light, entry(1, w, 0, ArmViolationKind::k_gun_head)));
+        EXPECT_TRUE(
+            armReadyViolationAsserted(light, entry(1, w, 60, ArmViolationKind::k_gun_head)));
+        EXPECT_FALSE(
+            armReadyViolationAsserted(light, entry(1, w, -89, ArmViolationKind::k_gun_head)));
+        EXPECT_FALSE(
+            armReadyViolationAsserted(light, entry(1, w, 75, ArmViolationKind::k_gun_head)));
+        // Another kind on the same gun follows armViolationAsserted.
+        EXPECT_TRUE(armReadyViolationAsserted(light, entry(1, w, -89, ArmViolationKind::k_view)));
+        EXPECT_TRUE(
+            armReadyViolationAsserted(light, entry(1, w, -89, ArmViolationKind::k_arm_head)));
+        // The same entry on the medium is asserted.
+        EXPECT_TRUE(armReadyViolationAsserted(suit::SuitType::k_medium,
+                                              entry(1, w, -89, ArmViolationKind::k_gun_head)));
+    }
+    // The same entry on another gun is asserted.
+    EXPECT_TRUE(armReadyViolationAsserted(
+        light, entry(1, WeaponType::k_railgun, -89, ArmViolationKind::k_gun_head)));
+}
+
+// The heavy's large-arm residual: the four impalers' side -1 `k_arm_gun` at every pitch.
+TEST(ArmReadyViolationAssertedTest, TheHeavysLargeImpalerArmGunResidualIsExemptOnSideMinusOneOnly) {
+    suit::SuitType const heavy = suit::SuitType::k_heavy;
+    for (WeaponType const w : {WeaponType::k_impaler_m, WeaponType::k_impaler_l,
+                               WeaponType::k_impaler_ex_m, WeaponType::k_impaler_ex_l}) {
+        for (I32 const p : {-89, 0, 60, 89}) {
+            EXPECT_FALSE(
+                armReadyViolationAsserted(heavy, entry(-1, w, p, ArmViolationKind::k_arm_gun)))
+                << p;
+            EXPECT_EQ(
+                armReadyViolationAsserted(heavy, entry(-1, w, p, ArmViolationKind::k_arm_body)),
+                armViolationAsserted(entry(-1, w, p, ArmViolationKind::k_arm_body)))
+                << p;
+            EXPECT_EQ(armReadyViolationAsserted(heavy, entry(1, w, p, ArmViolationKind::k_arm_gun)),
+                      armViolationAsserted(entry(1, w, p, ArmViolationKind::k_arm_gun)))
+                << p;
+        }
+    }
+    EXPECT_TRUE(armReadyViolationAsserted(
+        heavy, entry(-1, WeaponType::k_mortar, 0, ArmViolationKind::k_arm_gun)));
+}
+
+// --- the rows: asserted, the residuals logged ---
 
 // A6: no ready violation of a row is in the asserted set (armReadyViolationAsserted: the band,
 // the head and view kinds at every pitch, the ready stage's two measured residuals excepted); the
