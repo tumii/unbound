@@ -199,8 +199,9 @@ struct LayerImage {
 /// each axis's two insets to `(1 - s) * half` of that axis (s > 1 gives negative insets, an
 /// overhanging top). Both keys fail `structure.top_inset_mm and structure.top_scale are
 /// exclusive`; either key on a non-box fails `structure.top_inset_mm and structure.top_scale
-/// apply only to a box`; a box failing boxShapeValid (a half extent <= 0, or a top face with no
-/// area) fails `structure top face has no area`.
+/// apply only to a box`; a box with a half extent <= 0 fails `structure.half_mm must be > 0 on
+/// a box`; a box whose top extents are not positive (boxShapeValid false with positive halves)
+/// fails `structure top face has no area`.
 ManifestSpec parseManifest(std::string const& json_text);
 
 /// \brief Loads a 16-bit grayscale PNG. Rejects 8-bit (or otherwise
@@ -268,7 +269,9 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// \brief The whole baked map reflected east<->west when `flip_x`, then turned `quarter_turns`
 ///   times as rotatePointQuarterTurns turns a point: every layer's grid, normals and kinds,
 ///   width_m/depth_m (swapped on an odd turn count), structures (centre + yaw, yaw wrapped with
-///   std::remainder(yaw, 2*pi) into [-pi, pi]), regions, spawn zones and zones (footprints; polygon
+///   std::remainder(yaw, 2*pi) into [-pi, pi]; a flip goes through reflectStructureX, so a box
+///   also swaps its top_inset_neg_y_mm and top_inset_pos_y_mm and a tapered box's containment
+///   mirrors with it), regions, spawn zones and zones (footprints; polygon
 ///   points rewritten in place, a flip
 ///   reversing each polygon's own vertex order), objectives (x, y), play_bounds (when set: a
 ///   rectangle's two corners (min, min) and (max, max) transformed the same way and re-normalised
@@ -293,8 +296,12 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// \detail `images[i]` pairs with `spec.layers[i]`. `kind_masks[i]`
 /// (optional, empty = none) marks that layer's holes -- every vertical
 /// face is a region's boundary (world/region.hpp), never baked from
-/// the mask. Places spec.regions (mirrored per the active seams, like
-/// structures) onto the map, validates them, and builds the region index
+/// the mask. Structures are mirrored per the active seams through
+/// reflectStructureX/reflectStructureY (structure_reflect.hpp): each copy's centre and yaw
+/// reflect and a box swaps its local-y top insets (top_inset_neg_y_mm <-> top_inset_pos_y_mm),
+/// so for every point p structureContainsPoint(copy, reflected p) equals
+/// structureContainsPoint(original, p), tapered boxes included. Places spec.regions (mirrored
+/// per the active seams, like structures) onto the map, validates them, and builds the region index
 /// against the final (mirrored) extent. `skybox_image`, when set, pairs
 /// with `spec.skybox` (both present or both absent -- a mismatch fails
 /// loudly) and is baked via `bakeSkybox` into `GameMap::skybox`; absent

@@ -149,6 +149,9 @@ struct StructurePlanarFace {
 ///   latitude * R, R), latitude 0 at the equator. Every frustum/sphere vertex lies on the
 ///   primitive's surface (within float rounding) and every face normal is that flat facet's
 ///   outward normal. Neither kind contributes StructurePlanarFaces.
+/// \pre Every tapered box in `map.structures` (boxIsTapered) has `half_z_mm > 0` (boxSectionAt
+/// divides by it; the bake
+///   guarantees it through boxShapeValid). A plain box has no such requirement.
 [[nodiscard]] StructureMesh buildStructureMesh(GameMap const& map,
                                                int arc_segments = k_arc_segments);
 

@@ -497,6 +497,9 @@ StructurePrimitive parseStructure(json const& s, StructurePlacement* placement) 
         out.half_z_mm = half[2];
         if (out.kind == StructureKind::k_box) {
             parseBoxTopInsets(s, &out);
+            if (!(out.half_x_mm > 0.0 && out.half_y_mm > 0.0 && out.half_z_mm > 0.0)) {
+                fail("structure.half_mm must be > 0 on a box");
+            }
             if (!boxShapeValid(out)) fail("structure top face has no area");
         }
     } else if (kind == "arc") {

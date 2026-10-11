@@ -649,34 +649,40 @@ GroundSample sampleGround(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 
 
 namespace {
 
-// Narrows the admissible t range [*t_lo, *t_hi] (t = 0 bottom, 1 top) by one side constraint
-// `bottom_slack + t * inset_slack >= 0`, where bottom_slack is the point's distance inside the
-// side at the bottom and inset_slack how fast that distance changes with t.
-void narrowTaperRange(double bottom_slack, double inset_slack, double* t_lo, double* t_hi) {
+// An admissible range of t (t = 0 bottom, 1 top); empty when hi < lo.
+struct TaperRange {
+    double lo = 0.0;
+    double hi = 1.0;
+};
+
+// `range` narrowed by one side constraint `bottom_slack + t * inset_slack >= 0`, where
+// bottom_slack is the point's distance inside the side at the bottom and inset_slack how fast
+// that distance changes with t.
+TaperRange narrowTaperRange(TaperRange range, double bottom_slack, double inset_slack) {
     if (inset_slack == 0.0) {
-        if (bottom_slack < 0.0) *t_hi = -1.0;
-        return;
+        if (bottom_slack < 0.0) range.hi = -1.0;
+        return range;
     }
     double const t_edge = -bottom_slack / inset_slack;
     if (inset_slack > 0.0) {
-        *t_lo = std::max(*t_lo, t_edge);
+        range.lo = std::max(range.lo, t_edge);
     } else {
-        *t_hi = std::min(*t_hi, t_edge);
+        range.hi = std::min(range.hi, t_edge);
     }
+    return range;
 }
 
 // Top z (mm) of a tapered box at local (lx, ly): the highest local height whose cross-section
 // (boxSectionAt) still holds the point, or nullopt when no height in [-half_z, half_z] does.
 std::optional<double> taperedBoxTopMm(StructurePrimitive const& s, double lx, double ly) {
-    double t_lo = 0.0;
-    double t_hi = 1.0;
-    narrowTaperRange(lx + s.half_x_mm, -s.top_inset_neg_x_mm, &t_lo, &t_hi);
-    narrowTaperRange(s.half_x_mm - lx, -s.top_inset_pos_x_mm, &t_lo, &t_hi);
-    narrowTaperRange(ly + s.half_y_mm, -s.top_inset_neg_y_mm, &t_lo, &t_hi);
-    narrowTaperRange(s.half_y_mm - ly, -s.top_inset_pos_y_mm, &t_lo, &t_hi);
-    if (t_hi < t_lo) return std::nullopt;
-    if (t_hi >= 1.0) return s.center_z_mm + s.half_z_mm;
-    return s.center_z_mm - s.half_z_mm + t_hi * 2.0 * s.half_z_mm;
+    TaperRange range;
+    range = narrowTaperRange(range, lx + s.half_x_mm, -s.top_inset_neg_x_mm);
+    range = narrowTaperRange(range, s.half_x_mm - lx, -s.top_inset_pos_x_mm);
+    range = narrowTaperRange(range, ly + s.half_y_mm, -s.top_inset_neg_y_mm);
+    range = narrowTaperRange(range, s.half_y_mm - ly, -s.top_inset_pos_y_mm);
+    if (range.hi < range.lo) return std::nullopt;
+    if (range.hi >= 1.0) return s.center_z_mm + s.half_z_mm;
+    return s.center_z_mm - s.half_z_mm + range.hi * 2.0 * s.half_z_mm;
 }
 
 // Top z (mm) of `s`'s surface at world (x, y), or nullopt when the point lies

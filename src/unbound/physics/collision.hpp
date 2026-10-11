@@ -202,6 +202,8 @@ std::vector<std::pair<int, int>> sweptAabbOverlapPairs(std::vector<Aabb> const& 
 ///   With all insets 0 the results are exactly the plain-box results: the box is solved as the
 ///   x-z rectangle extruded along local y, the exit taken through the face of least depth.
 /// \pre `box.kind == StructureKind::k_box`.
+/// \pre A tapered box (boxIsTapered) has `half_z_mm > 0` (boxSectionAt divides by it; the bake
+///   guarantees it through boxShapeValid). A plain box has no such requirement.
 bool capsuleBoxOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
                        Length radius, StructurePrimitive const& box, Vec3<double>* normal,
                        Length* penetration, Vec3<Length>* contact_point);

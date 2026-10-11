@@ -24,6 +24,8 @@ namespace unbound {
 ///   and the horizontal distance from the axis is at most the radius linearly interpolated
 ///   between radius_mm (bottom) and top_radius_mm (top) at that z. Sphere (k_sphere, yaw
 ///   ignored): |point - centre| <= radius_mm. Both surface inclusive.
+/// \pre A tapered box (boxIsTapered) has `half_z_mm > 0` (boxSectionAt divides by it; the bake
+///   guarantees it through boxShapeValid). A plain box has no such requirement.
 [[nodiscard]] bool structureContainsPoint(StructurePrimitive const& structure,
                                           Vec3<double> const& point_mm);
 
