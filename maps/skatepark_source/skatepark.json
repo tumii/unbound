@@ -2410,37 +2410,37 @@
     {
       "shape": "circle",
       "center_mm": [
-        -340000,
-        -435000
+        -372000,
+        -420000
       ],
-      "radius_mm": 45000,
+      "radius_mm": 14000,
       "team": 1
     },
     {
       "shape": "circle",
       "center_mm": [
-        340000,
-        -435000
+        372000,
+        -420000
       ],
-      "radius_mm": 45000,
+      "radius_mm": 14000,
       "team": 1
     },
     {
       "shape": "circle",
       "center_mm": [
-        -340000,
-        435000
+        -372000,
+        420000
       ],
-      "radius_mm": 45000,
+      "radius_mm": 14000,
       "team": 2
     },
     {
       "shape": "circle",
       "center_mm": [
-        340000,
-        435000
+        372000,
+        420000
       ],
-      "radius_mm": 45000,
+      "radius_mm": 14000,
       "team": 2
     }
   ],
