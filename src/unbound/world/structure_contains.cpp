@@ -123,6 +123,8 @@ bool structureContainsPoint(StructurePrimitive const& structure, Vec3<double> co
             return frustumContains(structure, point_mm);
         case StructureKind::k_sphere:
             return sphereContains(structure, point_mm);
+        case StructureKind::k_bend:
+            return false;
     }
     return false;
 }

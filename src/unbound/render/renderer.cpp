@@ -1027,6 +1027,8 @@ void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
                 }
                 break;
             }
+            case StructureKind::k_bend:
+                break;
         }
     }
 }
