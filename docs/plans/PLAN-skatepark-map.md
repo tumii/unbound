@@ -1,6 +1,6 @@
 # PLAN-skatepark-map: the two-floor neon skatepark
 
-Status: ready (developer approved 2026-10-11; T5 of the skatepark chain, runs after PLAN-region-style is merged)
+Status: implemented on branch worktree-agent-adf5c68249cc73d98, not merged: one art blocker open (corner-lobe wall tops leave sky slits; lobe arcs need <= 4 m vertex spacing); side walls at |x| 396..400 and spawn circles r 14 at (±372, ±420) added in review
 High pair: no
 Backlog source: docs/backlog/add-attachment-playtest-map.md, section "new map: skatepark" (quoted in full in that file; every numbered rule below cites its line).
 Concept sources:

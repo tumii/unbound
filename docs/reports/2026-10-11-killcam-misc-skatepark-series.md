@@ -1,6 +1,6 @@
 # Run log 2026-10-11: killcam, misc playtest findings, skatepark chain
 
-Next: D10, O2
+Next: D16, O4
 
 Plans in this run (all developer-approved 2026-10-11): PLAN-killcam-slowmo, PLAN-misc-playtest-findings, and the skatepark chain in order PLAN-tapered-box (T1), PLAN-structure-cuts (T2), PLAN-pipe-slope-bend (T3, High pair), PLAN-region-style (T4), PLAN-skatepark-map (T5).
 Out of scope by the developer's word: PLAN-armor-refit and its `.handover/armor-handover.md` (waits for the developer and the planner).
@@ -16,10 +16,18 @@ Out of scope by the developer's word: PLAN-armor-refit and its `.handover/armor-
 - D7 (PLAN-pipe-slope-bend, art critic should-fix): corners and bowls read faceted at the 15° revolution step (flat shading bands about 9.5 m wide on a R 30 m outer wall, kinked rims). The plan sets `k_bend_step_rad` = π/12 explicitly, so it is not changed in this branch; filed as an issue for the developer to decide a finer or arc-length-based step.
 - D8 (PLAN-pipe-slope-bend, re-review N1): the bowl-join fix halves every bowl's section segments, which cracks a hand-placed bowl joined at one end to a one-sided pipe. No map has one and the round budget was spent; filed as issue 26-10-11-11 (a) and named in the T5 coder brief instead of a third round. The plan's "`k_arc_segments` steps around the cross-section" for bowls is read as "the arc's angular step" (half the count over half the section).
 - D9 (PLAN-region-style): no art critic for T4 itself. No shipped map has a styled region until T5's skatepark, and unstyled walls are pinned unchanged by the mesh tests; T5's critic run judges the styled walls on their first real map.
+- D10 (PLAN-skatepark-map): `spawnSurfaceHeight` read only layer 0 and structure tops (issue 26-07-31-03 (a)), so every skatepark spawn started inside a solid hill lobe at 20 m and was pushed up to 300 m over about a second. The SpawnZone contract already promised "the highest surface", so (a) is fixed inside T5 rather than shipping the map with it; the coder reports every shipped map whose spawn height moves.
+- D11 (PLAN-skatepark-map, following D10): "the highest surface" would have moved the under-ceiling spawns of cave_stress and testbed onto the slab above. Chosen rule: start at the layer-0 surface; only when it is buried in solid, climb to the top of that solid run; then the max with structure tops as before. Unchanged wherever layer 0 is open; the skatepark gets its 300 m hills. The skatepark spawn circles shrank to radius 14 m at (±372, ±420) to stay clear of the flag and midline pipes (plan S4 said radius 45 at (±340, ±435)).
+- D12 (PLAN-skatepark-map, art critic blocker): the plan's open cave (|y| <= 100) reached the map's long edges with nothing between floor and ceiling, so the sky showed from the lower floor. Closed by two styled solid strips at |x| 396..400 m (lobe style), as round 2.
+- D13 (PLAN-skatepark-map, art critic blocker 2): dashed outlines along floor contacts and patchy region rims are the outline renderer, not the map; filed as issue 26-09-13-02 (e) instead of holding the map.
+- D14 (PLAN-skatepark-map): a narrow third fix round, against the two-round budget: the round-2 strips had a flat top (one 200 m edge, wall tops follow the ceiling only at loop vertices), leaving sky slivers. Same finding as round 2, coder and critic agreed on cause and fix (densify to 4 m), so it ran under the developer's "decide" instruction instead of stopping. Resolved.
+- D15 (PLAN-skatepark-map): stopped before a fourth round. The critic rates the corner lobes' own wall tops (the plan's 2° arc, about 14 m between vertices against a 4 m ceiling grid) as a blocker: 1-3 px sky slits where the ceiling crests between vertices, and a 4 m recess where each strip meets its lobe. Not merged; see O2.
 
 ## Open points (O)
 
 - O1: no `docs/reports/` file records a debt-critic run. One is offered for the next attended session.
+- O2: PLAN-skatepark-map is not merged. Branch `worktree-agent-adf5c68249cc73d98` (worktree kept), all gates green (367 + smoke), reviewer mergeable; one art blocker open (D15). Recommendation: one more generator-only round, the lobe arcs at <= 4 m vertex spacing (about 0.5°) and the strip's inner edge meeting the lobe arc flush, then a re-shoot (`/tmp/unbound_sv/skatepark/r3.sh` plus a close shot along a lobe wall) and merge. Say go, or accept the slits and merge as is.
+- O3: skatepark look, for you to decide since the plan fixes the colours: the dull-black 400 m central mountain barely separates from the default dark sky seen from the spawn hills; the canyon and entrance walls read black from below with the yellow-orange grid barely visible. Taste: the lobe walls' fine grid buzzes at range, the round stadium wall shows its flat segments, the far flag pipe reads as a free-floating tube. Unphotographed (scene viewer cannot raise the ego above the upper field): flag stands, canyon and entrance rims from above, the purple border; these are for the plan's PrintScreen step.
 
 ## Plans
 
@@ -83,3 +91,20 @@ MERGED 93b42ee, 366 targets + smoke green.
 - KEYS: unchanged, no bindings.
 - MAP: unchanged, no header added or moved (new dependency edges are inside render).
 - plan: deleted. Worktree and branch: removed. Journals: none.
+
+### PLAN-skatepark-map (T5): not merged
+The two-floor skatepark is built (generator, 3 layers, 83 structures, styled regions, every lower-course join carrying the grid), plus `spawnSurfaceHeight` climbing a buried layer-0 ground to the top of its solid run (D10, D11; only the four skatepark spawn anchors of 67 move). Rounds: 1 the unused-deps allowlist and doc nits; 2 the open long sides closed (D12); 3 the strips' flat tops (D14). One art blocker remains (D15, O2). Tester: 25 tests, no defects; reviewer: mergeable; art critic: one blocker.
+- Not merged: no MERGED line, docs not updated (STATUS, PLAYTEST steps for the plan and T4's region steps, issue 26-07-31-03 narrowing ride with the branch or go in with the merge).
+
+## Points of attention
+
+- Plans: map plans should state how region walls meet layers (wall tops follow layer heights only at loop vertices, so every region edge under a ragged layer needs vertices at the layer's grid spacing) and close every cave edge explicitly; both T5 blockers came from that.
+- Plans: a plan's "keep z" rule fails for moved ground_relative boxes, and test contracts named files that `map_compile_lib` visibility forbids (T1/T2).
+- Plans: T3 fixed a tessellation step (15°) that the art critic found too coarse; leave such constants to the coder with a visual criterion.
+- Maps without an outline colour (DC T2) make outline work unphotographable; the T2 art check had to become a playtest step.
+- Scene viewer: the ego cannot be placed at a chosen height, and inside a two-floor stadium a ground spawn lands on the lower floor, so upper fields of layered maps are unphotographable except from spots where layer 0 is buried. A `--spawn-z` (or `--spawn-layer`) flag would close this; the top camera is still clamped (issue 26-09-03-15).
+- Agents: a coder's hand-back sometimes does not arrive as a message (check `git log` on the branch); a coder left running background test jobs keeps its worktree locked after reporting.
+- Orchestrator: `cd /ai/unbound` before a `SendMessage` to an agent whose worktree the session stands in; `main` is read-only while standing in a worktree, so run-log edits wait until after `ExitWorktree`.
+- Sandbox: a read-only empty `.git/config.lock` makes every `git branch -d` print a harmless "could not lock config file" warning.
+- Load: the joint_limit animation tests and the collision_performance smoke fail on timing under parallel agent builds; every agent reran them alone.
+
