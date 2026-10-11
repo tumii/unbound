@@ -202,7 +202,8 @@ TEST(ArmLayoutReadyTest, OnTheTablesLayoutItIsTheRuntimesReadyPose) {
                 for (I32 const p : k_arm_ready_pitches) {
                     PlayerState const s = readyState(suit, w, side, p);
                     WeaponAim const aim = armLayoutAim(suit, p);
-                    for (double const tau : {0.0, 0.25, 0.5, 0.75, 1.0}) {
+                    for (int k = 0; k <= 10; ++k) {
+                        double const tau = k / 10.0;
                         expectReadyNear(armLayoutReady(layout, suit, w, side, p, tau),
                                         armReadyPose(s, aim, side, w, tau, armLayoutMotion(p)),
                                         1e-6, where(suit, w, side, p, tau));
