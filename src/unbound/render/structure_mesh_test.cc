@@ -426,6 +426,45 @@ TEST(StructureMeshTest, CreaseContinuesFalseForEdgeWithNoNeighbour) {
     EXPECT_FALSE(creaseContinues(f, f.corners[1], f.corners[2], empty_faces));
 }
 
+// The neighbour face of (a) and the solid it tops: a box spanning x 1000..3000, y -1000..1000,
+// z -500..500.
+StructurePlanarFace neighbourTopFace() {
+    return quadFace({1000.0f, -1000.0f, 500.0f}, {3000.0f, -1000.0f, 500.0f},
+                    {3000.0f, 1000.0f, 500.0f}, {1000.0f, 1000.0f, 500.0f}, {0.0f, 0.0f, 1.0f}, 1);
+}
+
+StructurePrimitive solidBox(double cx, double cy, double cz, double hx, double hy, double hz) {
+    StructurePrimitive s = box();
+    s.center_x_mm = cx;
+    s.center_y_mm = cy;
+    s.center_z_mm = cz;
+    s.half_x_mm = hx;
+    s.half_y_mm = hy;
+    s.half_z_mm = hz;
+    return s;
+}
+
+// (h) the neighbour's coplanar face is visible (its own solid lies below it, another one far
+// away) -> true.
+TEST(StructureMeshTest, CreaseContinuesTrueForAVisibleCoplanarFaceGivenSolids) {
+    StructurePlanarFace const f = touchingTopFaceF();
+    std::array<StructurePlanarFace, 1> const faces{neighbourTopFace()};
+    std::array<StructurePrimitive, 2> const solids{
+        solidBox(2000.0, 0.0, 0.0, 1000.0, 1000.0, 500.0),
+        solidBox(20000.0, 0.0, 0.0, 1000.0, 1000.0, 500.0)};
+    EXPECT_TRUE(creaseContinues(f, f.corners[1], f.corners[2], faces, solids));
+}
+
+// (i) another solid sits on the neighbour's coplanar face, burying it -> false.
+TEST(StructureMeshTest, CreaseContinuesFalseForABuriedCoplanarFace) {
+    StructurePlanarFace const f = touchingTopFaceF();
+    std::array<StructurePlanarFace, 1> const faces{neighbourTopFace()};
+    std::array<StructurePrimitive, 2> const solids{
+        solidBox(2000.0, 0.0, 0.0, 1000.0, 1000.0, 500.0),
+        solidBox(2000.0, 0.0, 1000.0, 1000.0, 1000.0, 500.0)};
+    EXPECT_FALSE(creaseContinues(f, f.corners[1], f.corners[2], faces, solids));
+}
+
 // --- buildStructureMesh outline suppression --
 
 StructurePrimitive boxAt(double center_x_mm, double center_y_mm, double center_z_mm,
