@@ -844,8 +844,31 @@ cc_library(
     hdrs = ["region_wall_mesh.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":structure_mesh",
+        ":region_wall_faces",
         ":terrain_mesh",
+        "//src/unbound/world",
+    ],
+)
+
+# Region wall face emitter: the layout-independent quads and cap triangles of one region's
+# boundary loop, shared by region_wall_mesh and styled_region_wall_mesh. World only.
+cc_library(
+    name = "region_wall_faces",
+    srcs = ["region_wall_faces.cpp"],
+    hdrs = ["region_wall_faces.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/unbound/world"],
+)
+
+# Styled region walls in the StructureVertex layout, one batch per styled region.
+cc_library(
+    name = "styled_region_wall_mesh",
+    srcs = ["styled_region_wall_mesh.cpp"],
+    hdrs = ["styled_region_wall_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":region_wall_faces",
+        ":structure_mesh",
         "//src/unbound/world",
     ],
 )
@@ -856,6 +879,7 @@ cc_test(
     deps = [
         ":region_wall_mesh",
         ":structure_mesh",
+        ":styled_region_wall_mesh",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world",
         "@googletest//:gtest",
@@ -1606,10 +1630,10 @@ cc_library(
     hdrs = ["structure_renderer.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":region_wall_mesh",
         ":structure_frag",
         ":structure_mesh",
         ":structure_vert",
+        ":styled_region_wall_mesh",
         ":terrain_mesh",
         "//src/unbound/overview:overview_structures",
         "//src/unbound/world",
