@@ -1778,5 +1778,176 @@ TEST(CarrierLargeArmTest, TheDrawnLargeArmDoesNotSnapAcrossPitchAndItsDrawIsMeas
     EXPECT_GT(checked, 0);
 }
 
+// --- switch smoke ---
+
+// The fullest hand-held loadout of `suit`: its positions filled from the side arm up, each carrier
+// class to its capacity, the melee slot with the melee weapon.
+Loadout fullestLoadout(suit::SuitType suit) {
+    Loadout loadout;
+    loadout.suit = suit;
+    loadout.weapons.fill(weapon::WeaponType::k_none);
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = weapon::WeaponType::k_melee;
+    std::size_t position = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+    std::size_t const end = position + suit::weaponPositionCount(suit);
+    for (Category const c :
+         {Category::k_side_arm, Category::k_small, Category::k_medium, Category::k_large}) {
+        for (int n = 0; n < capacityOf(suit, c) && position < end; ++n) {
+            loadout.weapons[position++] = firstOf(c);
+        }
+    }
+    return loadout;
+}
+
+WorldState switchWorld(Loadout const& loadout) {
+    PlayerState agent;
+    agent.agent_id = k_agent;
+    agent.suit_type = loadout.suit;
+    agent.vitals.energy = suit::describe(agent.suit_type).energy;
+    agent.vitals.armor = suit::describe(agent.suit_type).armor;
+    agent.body.grounded = true;
+    agent.loadout.weapons = loadout.weapons;
+    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+        agent.slots.magazine_rounds[i] = magazineRounds(agent.loadout.weapons[i]);
+    }
+    agent.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    agent.slots.previous = agent.slots.current;
+    WorldState world;
+    world.agents.push_back(agent);
+    return world;
+}
+
+// Every pair member of `poses` is finite, every link exactly its segment length, every pin exactly
+// the link thickness, every link normal unit and orthogonal to its link (relative 1e-9).
+void expectExactPairLinks(CarrierArmPoses const& poses, suit::SuitType suit) {
+    for (std::size_t i = 0; i < poses.count; ++i) {
+        CarrierArmPose const& arm = poses.arms[i];
+        if (arm.carrier != Category::k_small && arm.carrier != Category::k_medium) continue;
+        CarrierArmGeometry const& g = carrierGeometry(suit, arm.carrier);
+        double const l = lengthMm(MilliMeterF64{g.segment_length});
+        double const tau = lengthMm(MilliMeterF64{g.link_thickness});
+        for (std::size_t k = 0; k <= arm.segment_count; ++k) {
+            ASSERT_TRUE(std::isfinite(lengthMm(arm.joint[k].x)) &&
+                        std::isfinite(lengthMm(arm.joint[k].y)) &&
+                        std::isfinite(lengthMm(arm.joint[k].z)))
+                << "arm " << i << " joint " << k;
+        }
+        for (std::size_t k = 0; k < arm.segment_count; ++k) {
+            Vec3<Length> const link = arm.link_end[k] - arm.joint[k];
+            EXPECT_NEAR(lengthMm(magnitude(link)), l, l * 1e-9) << "arm " << i << " link " << k;
+            Vec3<double> const n = arm.link_normal[k];
+            EXPECT_NEAR(magnitude(n), 1.0, 1e-9) << "arm " << i << " normal " << k;
+            EXPECT_NEAR(dot(n, normalized(link)), 0.0, 1e-9) << "arm " << i << " normal " << k;
+            if (k >= 1) {
+                EXPECT_NEAR(lengthMm(magnitude(arm.joint[k] - arm.link_end[k - 1])), tau,
+                            tau * 1e-9)
+                    << "arm " << i << " pin " << k;
+            }
+        }
+    }
+}
+
+// The holder of `slot`'s gun at half its switch (equip: the right member; unequip: the member on
+// the return key's side, the right one for a side-arm draw) is on its end of the drawn box whenever
+// it holds (reached). Returns whether it held.
+bool holderOnTargetAtHalf(PlayerState const& state, InventorySlot slot, bool equip) {
+    std::int64_t const duration =
+        equip ? toNanos(slotSwitchDuration(state.suit_type, state.loadout.weapons, slot))
+              : toNanos(suit::describe(state.suit_type).slot_switch_duration);
+    TickPoint const half = *state.slots.switched_at + (duration / 2) * ns;
+    EXPECT_EQ(equip ? slotSwitchProgress(state, half) : slotStowProgress(state, half), 0.5);
+    WeaponAim const aim = weaponAimOf(state);
+    CarrierArmPoses const poses = carrierArmPoses(state, aim, half);
+    auto const boxes = weaponBoxPoses(state, aim, half);
+    std::optional<WeaponBoxPose> const& box = boxes[static_cast<std::size_t>(slot)];
+    EXPECT_TRUE(box.has_value());
+    if (!box.has_value()) return false;
+    Category const c = carrierClass(state.suit_type, state.loadout.weapons, slot);
+    bool const side_arm_draw =
+        carrierClass(state.suit_type, state.loadout.weapons,
+                     static_cast<InventorySlot>(state.slots.current)) == Category::k_side_arm;
+    BodySide const holder = equip || side_arm_draw || returnsBesideOwnFlank(state, slot)
+                                ? BodySide::k_right
+                                : BodySide::k_left;
+    for (std::size_t i = 0; i < poses.count; ++i) {
+        CarrierArmPose const& arm = poses.arms[i];
+        if (arm.carrier != c || arm.side != holder) continue;
+        if (!arm.holding) return false;
+        EXPECT_LE(lengthMm(magnitude(arm.joint[arm.segment_count] - attachPoint(*box, arm))),
+                  lengthMm(Length{k_arm_chain_target_tolerance_mm}));
+        return true;
+    }
+    ADD_FAILURE() << "no holder";
+    return false;
+}
+
+// Smoke, through stepWorld: each suit with its fullest hand-held loadout switches through every
+// ordered pair of its occupied hand-held slots at view pitches -45, 0 and 45. Every frame's pair
+// links are finite and exact; at half of every switch the pair holder of a pair-carried gun is on
+// its end of the gun whenever it holds (reach at the keys is measured, not promised: the misses
+// are logged).
+TEST(CarrierArmsSmokeTest, EverySwitchOfTheFullestLoadoutKeepsExactLinksAndTheHolderOnItsTarget) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const suit : k_suits) {
+        Loadout const loadout = fullestLoadout(suit);
+        ASSERT_TRUE(validateLoadout(loadout)) << suit::name(suit);
+        std::vector<std::uint8_t> slots = {static_cast<std::uint8_t>(InventorySlot::k_melee)};
+        for (InventorySlot const p : k_positions) {
+            if (loadout.weapons[static_cast<std::size_t>(p)] != weapon::WeaponType::k_none) {
+                slots.push_back(static_cast<std::uint8_t>(p));
+            }
+        }
+        int const switch_ticks = static_cast<int>(
+            toNanos(suit::describe(suit).slot_switch_duration) / k_physics_tick_ns);
+        int held = 0;
+        int missed = 0;
+        for (double const pitch : {-45.0, 0.0, 45.0}) {
+            WorldState world = switchWorld(loadout);
+            PlayerInputState in;
+            in.controls.view_pitch = pitchToQuantum(pitch * std::numbers::pi / 180.0);
+            for (std::uint8_t const from : slots) {
+                for (std::uint8_t const to : slots) {
+                    if (from == to) continue;
+                    for (std::uint8_t const target : {from, to}) {
+                        SCOPED_TRACE(std::string(suit::name(suit)) + " pitch " +
+                                     std::to_string(pitch) + " " + std::to_string(from) + " -> " +
+                                     std::to_string(to) + " now at " + std::to_string(target));
+                        in.intents.select_slot = target;
+                        bool checked_half = false;
+                        for (int t = 0; t < switch_ticks + 10; ++t) {
+                            in.controls.tick = world.tick + k_physics_tick_ns * ns;
+                            WorldInput wi;
+                            wi.agent_inputs.push_back(AgentInput(in));
+                            world = stepWorld(world, wi, map, nullptr, nullptr);
+                            in.intents.select_slot.reset();
+                            PlayerState const* agent = agentIn(world);
+                            ASSERT_NE(agent, nullptr);
+                            expectExactPairLinks(
+                                carrierArmPoses(*agent, weaponAimOf(*agent), world.tick), suit);
+                            if (checked_half || agent->slots.current == agent->slots.previous ||
+                                !agent->slots.switched_at.has_value()) {
+                                continue;
+                            }
+                            checked_half = true;
+                            for (bool const equip : {true, false}) {
+                                auto const slot = static_cast<InventorySlot>(
+                                    equip ? agent->slots.current : agent->slots.previous);
+                                Category const c = carrierClass(suit, agent->loadout.weapons, slot);
+                                if (c != Category::k_small && c != Category::k_medium) continue;
+                                (holderOnTargetAtHalf(*agent, slot, equip) ? held : missed) += 1;
+                            }
+                        }
+                        PlayerState const* agent = agentIn(world);
+                        ASSERT_NE(agent, nullptr);
+                        ASSERT_EQ(agent->slots.current, target);
+                    }
+                }
+            }
+        }
+        std::printf("[measured] carrier-switch-smoke %s: holder reached at half %d, not %d\n",
+                    std::string(suit::name(suit)).c_str(), held, missed);
+        EXPECT_GT(held + missed, 0);
+    }
+}
+
 }  // namespace
 }  // namespace unbound
