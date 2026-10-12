@@ -157,8 +157,9 @@ struct HeldArmReport {
 ///     `k_elbow_joint`, `k_forearm` and `k_hand`:
 ///     - `k_reach` (holds `k_grip` and `k_steady` only): with `P` the arm's palm target
 ///       (`detail::settledHoldTargets(state, aim, H, T)`, `T` that torso) and `f'` its
-///       `hand_forward`, `|P - f' * wristToPalm - shoulder| > k_hold_reach_fraction * R`; depth
-///       the excess;
+///       `hand_forward`, `|P - f' * wristToPalm - shoulder| > k_hold_reach_fraction * R + 1e-6
+///       mm` (the tolerance absorbs the rounding of a steadying wrist that `leftSteadyPoint` puts
+///       on that sphere); depth the excess over that bound;
 ///     - `k_limits`: `withinJointLimits(table, S).limb_ok` of the arm is false and the arm is not
 ///       greenlit: greenlit when `withinAnatomy(table, S).limb_ok` of the arm is true and no pair
 ///       of `O` joins one of the arm's parts with a trunk part (`k_head`, `k_jaw`, `k_neck`,

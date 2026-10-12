@@ -19,6 +19,8 @@
 
 #include "src/unbound/animation/arm_layout.hpp"
 #include "src/unbound/animation/body_pose.hpp"
+#include "src/unbound/animation/held_arm_model.hpp"
+#include "src/unbound/animation/joint_limits.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/thruster_layout_check.hpp"
 #include "src/unbound/core/units.hpp"
@@ -847,6 +849,74 @@ ArmSearchResult searchArmLayout(suit::SuitType type) {
         }
     }
     return *best;
+}
+
+HeldMountSearchResult searchHeldMounts(suit::SuitType type, JointLimitTable const& table,
+                                       MountGrowth growth) {
+    BodyProportions const& body = suitGeometry(type).body_proportions;
+    FrameOffsetMm const row_hand = firingOffset(type, FiringMount::k_hand);
+    FrameOffsetMm const row_sidearm = firingOffset(type, FiringMount::k_sidearm);
+    I64 const radius = mmOf(suit::describe(type).radius);
+    bool const kept = growth == MountGrowth::k_kept;
+    std::optional<FrameOffsetMm> const hand_floor =
+        kept ? previousRowOffset(type, FiringMount::k_hand) : std::nullopt;
+    std::optional<FrameOffsetMm> const sidearm_floor =
+        kept ? previousRowOffset(type, FiringMount::k_sidearm) : std::nullopt;
+    auto const admissible = [&](FrameOffsetMm hand, FrameOffsetMm sidearm) {
+        return hand.right > 0 * mm && hand.up < 0 * mm && hand.forward > 0 * mm &&
+               magnitudeOf(hand.right) < radius && sidearm.right > 0 * mm && sidearm.up < 0 * mm &&
+               sidearm.forward > hand.forward && magnitudeOf(sidearm.right) < radius &&
+               grows(hand, hand_floor) && grows(sidearm, sidearm_floor);
+    };
+    auto const distance = [&](FrameOffsetMm hand, FrameOffsetMm sidearm) {
+        return l1(hand, row_hand) + l1(sidearm, row_sidearm);
+    };
+    auto const evaluate = [&](FrameOffsetMm hand, FrameOffsetMm sidearm) {
+        std::size_t const count =
+            handMountViolations(type, body, hand, sidearm).size() +
+            heldArmReportFor(table, type, HeldCaseSet::k_search, hand, sidearm).violations.size();
+        return Evaluation{count, distance(hand, sidearm)};
+    };
+    FrameOffsetMm hand = row_hand;
+    FrameOffsetMm sidearm = row_sidearm;
+    Evaluation current = evaluate(hand, sidearm);
+    std::fprintf(stderr, "[arm_layout] %s held mounts: start %zu violations\n", suitName(type),
+                 current.count);
+    for (bool moved = true; moved;) {
+        moved = false;
+        for (int which = 0; which < 2; ++which) {
+            for (;;) {
+                std::optional<std::pair<Evaluation, FrameOffsetMm>> step_best;
+                for (FrameOffsetMm const& o :
+                     offsetMoves(which == 0 ? hand : sidearm, {5, 10, 20, 40}, 3)) {
+                    FrameOffsetMm const h = which == 0 ? o : hand;
+                    FrameOffsetMm const s = which == 0 ? sidearm : o;
+                    if (!admissible(h, s)) continue;
+                    Evaluation const e = evaluate(h, s);
+                    if (!step_best.has_value() || e < step_best->first) step_best = {e, o};
+                }
+                if (!step_best.has_value() || !(step_best->first < current)) break;
+                current = step_best->first;
+                (which == 0 ? hand : sidearm) = step_best->second;
+                moved = true;
+                std::fprintf(stderr,
+                             "[arm_layout] %s held mounts: %s (%d, %d, %d), %zu violations, "
+                             "distance %lld\n",
+                             suitName(type), which == 0 ? "hand" : "sidearm",
+                             static_cast<int>(mmOf(step_best->second.right)),
+                             static_cast<int>(mmOf(step_best->second.forward)),
+                             static_cast<int>(mmOf(step_best->second.up)), current.count,
+                             static_cast<long long>(current.score));
+            }
+        }
+    }
+    return HeldMountSearchResult{
+        .hand = hand,
+        .sidearm = sidearm,
+        .mount_violations = handMountViolations(type, body, hand, sidearm).size(),
+        .held_violations =
+            heldArmReportFor(table, type, HeldCaseSet::k_search, hand, sidearm).violations.size(),
+        .distance = distance(hand, sidearm)};
 }
 
 }  // namespace unbound::tools
