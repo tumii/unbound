@@ -178,16 +178,6 @@ constexpr bool k_can_hot_swap = false;
                           static_cast<double>(unbound::toMillimeters(state.body.position.z))};
 }
 
-// The map's own flag-stand objectives, resolved once at map load (and again on a map change) --
-// static map data, like overview_terrain above.
-[[nodiscard]] std::vector<unbound::MapObjective> flagStandObjectives(unbound::GameMap const& map) {
-    std::vector<unbound::MapObjective> stands;
-    for (unbound::MapObjective const& objective : map.objectives) {
-        if (objective.kind == unbound::ObjectiveKind::k_flag_stand) stands.push_back(objective);
-    }
-    return stands;
-}
-
 // Roster lookup by agent id (names/colors for real players; nullptr => a bot).
 [[nodiscard]] unbound::PlayerTag const* findTag(std::vector<unbound::PlayerTag> const& roster,
                                                 std::uint64_t agent_id) {
@@ -3023,10 +3013,9 @@ int main(int argc, char** argv) {
                     leave_mouselook();
                 }
             }
-            // ISSUE 26-10-11-07 Dash and F3 comment nits
-            // F3 toggles the debug overlay (3D: force widget + at-ego ground
-            // normal; 2D: force arrows) in both backends now; k_playing only,
-            // like F5 above.
+            // F3 toggles the debug overlay in both backends (3D: force widget and at-ego
+            // ground normal; 2D: force arrows) and gates the Player Debug window;
+            // k_playing only, like F5 above.
             if (!unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
                 !loadout_screen.open && app_mode == unbound::AppMode::k_playing &&
                 event.type == SDL_EVENT_KEY_DOWN && event.key.scancode == SDL_SCANCODE_F3) {
@@ -4674,8 +4663,6 @@ int main(int argc, char** argv) {
         scene_input.fly_active = fly_active;
         if (fly_active) scene_input.camera_override = fly_pose;
         scene_input.debug_overlay = debug_overlay_visible;
-        scene_input.allow_camera_input =
-            !config_menu.open && !loadout_screen.open && !chat_input_open;
         scene_input.look_heading_yaw = look_heading_yaw;
         scene_input.look_view_pitch = look_view_pitch;
         scene_input.fov_target_deg = fov_target_deg;

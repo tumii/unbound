@@ -3859,15 +3859,15 @@ PlayerInputState dashRightInput() {
     return input;
 }
 
-// Criterion 4: from rest in the air, one dash adds dashImpulse(suit, 0) horizontally, costs exactly
-// dashEnergyCost() and leaves exactly dashOverchargeNs().
+/// \brief Criterion 4: from rest in the air, one dash adds dashImpulse(suit, 0) horizontally
+///   (within one mm/s quantum above, since the authoritative velocity rounds to whole mm/s), costs
+///   exactly dashEnergyCost() and leaves exactly dashOverchargeNs().
 void expectDashFromRestMatchesTheSuit(suit::SuitType suit) {
     GameMap const map = makeFlatTestMap();
     PlayerState const state = airborneAtRestWithFullEnergy(suit);
     PlayerState const next = step(state, dashRightInput(), k_step_now, map).state;
 
     EXPECT_GT(next.body.velocity.x, dashImpulse(suit, 0.0) * 0.9) << suit::displayName(suit);
-    // The authoritative velocity is quantised to whole mm/s, so it may round up by one quantum.
     EXPECT_LE(next.body.velocity.x, dashImpulse(suit, 0.0) + 1.0 * mm / s)
         << suit::displayName(suit);
     // step() doc: the dash deducts exactly dashEnergyCost() and its own tick still regenerates like

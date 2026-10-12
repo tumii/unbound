@@ -1978,7 +1978,6 @@ TEST(SetupRoutesTest, PostPlayersSelectThatCannotWriteIs500) {
             responseBody(httpRequest(port, "POST", "/setup/player", k_player_body));
         ASSERT_FALSE(created.empty());
         std::string const slug = created.substr(0, created.size() - 1);
-        // A directory in active.cfg's place cannot be written, even by root.
         std::filesystem::remove(config_dir + "/active.cfg");
         std::filesystem::create_directories(config_dir + "/active.cfg");
 
@@ -1993,7 +1992,6 @@ TEST(SetupRoutesTest, PostSetupPlayerThatCannotBeWrittenIs400AndKeepsTheActiveSe
     withPanel(config_dir, [&](std::uint16_t port) {
         ASSERT_EQ(statusOf(httpRequest(port, "POST", "/setup/player", k_player_body)), 200);
         std::string const active = snapshotConfigFiles(config_dir).at("active.cfg");
-        // A directory where the new set's domain file belongs cannot be written, even by root.
         std::filesystem::create_directories(config_dir + "/" +
                                             domainFileName("bob", ConfigSection::k_graphics));
 

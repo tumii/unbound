@@ -153,7 +153,6 @@ TEST(InstallPlayerConfigTest, AnUnwritableDomainFileFailsAndLeavesActiveCfgUntou
     std::map<ConfigSection, std::string> original;
     for (ConfigSection const domain : allConfigSections()) original[domain] = "preexisting";
     writeActiveSelection(dir, original);
-    // A directory where a domain file belongs cannot be opened for writing, even by root.
     std::filesystem::create_directories(dir + "/" +
                                         domainFileName("blocked", ConfigSection::k_graphics));
 

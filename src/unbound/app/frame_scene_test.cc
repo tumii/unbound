@@ -53,7 +53,6 @@ TEST(BuildFrameSceneTest, TimingAndCameraFieldsAreCopiedThrough) {
     input.view_mode = ViewMode::k_third;
     input.fly_active = true;
     input.debug_overlay = false;
-    input.allow_camera_input = false;
     input.look_heading_yaw = 1.25;
     input.look_view_pitch = -0.5;
     input.follow_active = true;
@@ -74,7 +73,6 @@ TEST(BuildFrameSceneTest, TimingAndCameraFieldsAreCopiedThrough) {
     EXPECT_EQ(scene.view_mode, input.view_mode);
     EXPECT_EQ(scene.fly_active, input.fly_active);
     EXPECT_EQ(scene.debug_overlay, input.debug_overlay);
-    EXPECT_EQ(scene.allow_camera_input, input.allow_camera_input);
     EXPECT_DOUBLE_EQ(scene.look_heading_yaw, input.look_heading_yaw);
     EXPECT_DOUBLE_EQ(scene.look_view_pitch, input.look_view_pitch);
     EXPECT_EQ(scene.follow_active, input.follow_active);

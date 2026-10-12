@@ -5,6 +5,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <vector>
 
 #include "src/unbound/world/region.hpp"
 
@@ -138,5 +139,9 @@ struct MapObjective {
     double y_mm = 0.0;
     double z_mm = 0.0;
 };
+
+/// \brief The flag-stand objectives of `map.objectives`, in their authored order; empty when the
+///   map authors none.
+[[nodiscard]] std::vector<MapObjective> flagStandObjectives(GameMap const& map);
 
 }  // namespace unbound
