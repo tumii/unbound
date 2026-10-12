@@ -1,6 +1,6 @@
 # Run log 2026-10-12: modelling chain
 
-Next: D5, O4
+Next: D6, O5
 
 Plans in this run, in chain order (developer's word 2026-10-12: "orchestrate the modelling chain, starting with the just landed plan"): PLAN-suit-simple-pass (C0), PLAN-held-arm-reach (C1), PLAN-carrier-pairs (C2), PLAN-weapon-handover (C3), PLAN-arm-actions (C4), PLAN-sidearm-snap (C5), PLAN-link-mesh (C6).
 Out of scope: PLAN-armor-refit (blocked; `.handover/armor-handover.md`), the debt-critic run (offered, not answered).
@@ -11,12 +11,14 @@ Out of scope: PLAN-armor-refit (blocked; `.handover/armor-handover.md`), the deb
 - D2 (C0, reviewer finding 4): the 200 mm arm leaves the railgun unreached at most pitches (medium 35 of 37, heavy 33, light 23; `ArmLayoutSmokeTest` never settles on the medium and heavy), because `firing[k_right_shoulder]` was placed for the old 310-450 mm arms. Beyond the plan's "not reached at some aims", but within its demotion rule; merged with it and filed as issue 26-10-12-00. No plan in the chain moves the utility arm's mounts (C1 moves the human-hand mounts only), see O3.
 - D3 (C0, tester contract gap 1, reviewer confirmed): no recording renderer exists, so "body mode and non-mesh debris draw no pack" is checked by reading code only; filed as an issue (draw seam) rather than added in this plan.
 - D4 (C0): tester contract gaps 2 (outer-foot f = 0 unreachable under the rows' \pre) and 3 ("bit-identical" arm fields, a diff property) rejected by the reviewer; not pursued.
+- D5 (C1): stop condition (1) after step 4. The coder did not paste the searched hand mounts as the stop rule says: the search lowers the count (552/1320/1519 -> 190/244/280) by moving the gun 145-195 mm right, out of the left hand's reach, so the steady disappears at level aim (light: 8 of 10 small guns). The orchestrator agrees; steps 1-4 (bit-identical, no hash change) sit on the branch, nothing merged yet.
 
 ## Open points (O)
 
 - O1: parked worktrees `agent-aafe7bf045ed5da98` (held-arm-reach steps 1-2, from before the arm-length change) and `agent-a5221ce7ec4ba9cdf` (old pack-mounts WIP) are still kept. C1 starts fresh from `main`; deleting them is the developer's call.
 - O2 (C0, art critic taste, not filed): the idle arm hang reads as a hook beside the head with the 400 mm hand dangling behind the back (a "tail rod" from behind); body-mode orbs float with nothing joining them to the suit; the heavy's large-arm box lies against the helmet at +-45 in side view (2D view cannot tell clipping). Pelvis wedge folded into issue 26-10-06-01 (c).
 - O3: the utility arm's own reach (issue 26-10-12-00: the 200 mm arm misses the railgun at most pitches) has no plan; it needs the planner (re-place `firing[k_right_shoulder]` and the hand-set arm rows for 200/200/400).
+- O4 (C1, answered 2026-10-12 by the developer's priorities, recorded as DD-1..DD-5 in the plan): residuals on today's hand mounts need the developer's fix per group: (a) left forearm's wrist end 13/16/20 mm into the gun whenever the palm steadies (209/492/414 entries); (b) hand against hand or left forearm against right hand on short guns, impalers, chainguns, grenade launchers (68/189/314); (c) right hand short by up to 75-173 mm looking up 40-70 deg and steeper (114/236/296). Also: should a re-search keep the full left steady at level aim as a hard rule?
 
 ## Plans
 
