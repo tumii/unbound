@@ -1126,6 +1126,19 @@ int main(int argc, char** argv) {
     // The config set the name dialog installed (its slug), where the key walkthrough and the
     // completion write save; unset until the install succeeds.
     std::optional<std::string> tutorial_config_name;
+    // A player set of one's own already active (the first-start wizard's, or a later pick):
+    // the tutorial adopts it instead of asking for a name, and its key save and completion land
+    // there.
+    if (tutorial_active) {
+        std::string const active_player =
+            unbound::readActiveSelection(config_dir).at(unbound::ConfigSection::k_player);
+        if (!unbound::isProtectedConfigName(active_player)) {
+            tutorial_shell.adoptPlayer(config.player_name);
+            tutorial_config_name = active_player;
+            tutorial_name_dialog_seeded = true;
+            std::printf("[tutorial] playing as config '%s'\n", active_player.c_str());
+        }
+    }
 
     // The physics thread depends on the net role: local single-player, listen-
     // server host, or a client joining a remote host. All three feed the same

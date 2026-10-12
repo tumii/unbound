@@ -84,9 +84,19 @@ class TutorialShell {
     ///   against this call's `now_ns` and the popup this call's view reports.
     TutorialShellActions update(SessionView const& view, ShellEvents const& events);
 
+    /// \brief Takes an existing player set's name as the tutorial's answered name, so the name
+    ///   dialog never opens.
+    /// \detail Latches name_answered with player_name = `player_name` (taken verbatim, no
+    ///   sanitizing). From then on, nameDialogOpen() is false and install_player_config never
+    ///   fires in this run (a later name_confirmed is ignored); appState() reports name_answered
+    ///   and the name. Every other action (key walkthrough, save_keys, write_completion, popups)
+    ///   is unaffected. Calling it after a confirm was already accepted, or a second time,
+    ///   changes nothing. May be called before the first update.
+    void adoptPlayer(std::string player_name);
+
     /// \brief TutorialAppState for the director: name_answered/player_name latched from the
-    ///   accepted confirm; keys_configured latched from key_walkthrough_finished; view/key_names
-    ///   from the last update.
+    ///   accepted confirm or adoptPlayer; keys_configured latched from key_walkthrough_finished;
+    ///   view/key_names from the last update.
     [[nodiscard]] TutorialAppState appState() const;
 
     /// \brief True while the last update's view (inside the tutorial) awaited a name and no
