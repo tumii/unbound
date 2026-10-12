@@ -76,10 +76,12 @@ struct DrivenMotion {
 ///   is in: `n` copies of `weapon` in `k_weapon_1` to `k_weapon_n`, the melee in `k_melee`, every
 ///   other slot empty, the slot `k_weapon_n`, where `n - 1` is the number of carrier classes from
 ///   the category of `weapon` up to but excluding `carrier` that `suit` has (the copies before it
-///   take those carriers, `carrierClass`). So a weapon on its own class's carrier is alone in
-///   `k_weapon_1`. `carrierClass(suit, weapons, slot) == carrier`. Pure.
-/// \pre `suit` valid; the category of `weapon` is `k_side_arm`, `k_small` or `k_medium` and ranks
-///   at or below `carrier`, a class `suit` has (`describe(suit).capacity`).
+///   take those carriers, `carrierClass`). So a weapon on its own class's carrier (any class, the
+///   large one included) is alone in `k_weapon_1`. `carrierClass(suit, weapons, slot) == carrier`.
+///   Pure.
+/// \pre `suit` valid; `carrier` a class `suit` has (`describe(suit).capacity`); either `carrier`
+///   is the category of `weapon`, or that category is `k_side_arm`, `k_small` or `k_medium` and
+///   ranks below `carrier`.
 [[nodiscard]] std::pair<SlotWeapons, InventorySlot> placedOn(suit::SuitType suit,
                                                              weapon::WeaponType weapon,
                                                              weapon::WeaponCategoryType carrier);
@@ -104,15 +106,24 @@ struct HeldArmCase {
 ///   - `k_search`: standing (the grounded, not skiing state of `drivenMotionSet`'s standing family,
 ///     its motion `bodyMotionTarget`) at every pitch of `k_arm_layout_pitches`, ascending, first
 ///     with the laser not shown, then shown (label `"standing pitch <p>"`);
-///   - `k_full`: the `k_search` cases, then, for the largest gun of each of those classes
+///   - `k_full`: the `k_search` cases; then, for every gun on a `k_small` or `k_medium` carrier
+///     whose interval in `steady` (the entry of `suit` and the gun; `k_no_steady_pitch` when none)
+///     is not empty, standing at the two view pitches 2.5 degrees inside its ends (`min_deg + 2.5`,
+///     `max_deg - 2.5`, each only when within [-89, 89]), where the left hand's steady is eased
+///     (`steadyPitchWeight` strictly between 0 and 1), laser not shown then shown (label
+///     `"standing pitch <p>"`); then, for the largest gun of each of those classes
 ///     (`largestWeaponOf(c)` on carrier `c`) and then the pistol on the side-arm carrier, every
-///     state of `drivenMotionSet(suit, weapons, slot)` of its `placedOn` loadout, first with the
-///     laser not shown, then shown.
+///     state of `drivenMotionSet(suit, weapons, slot)` of its `placedOn` loadout but the standing
+///     family (whose pitches `k_search` already holds), first with the laser not shown, then
+///     shown.
 ///   Every case is settled (`slots.switched_at` empty, no reload, no melee swing). The laser is
 ///   shown by `look.laser_on` with `look.laser_warmup_ns = k_laser_warmup_ns` (`laserShown`), not
 ///   shown with both at their defaults. Deterministic. Pure.
 /// \pre `suit` valid.
-[[nodiscard]] std::vector<HeldArmCase> heldCases(suit::SuitType suit, HeldCaseSet set);
+[[nodiscard]] std::vector<HeldArmCase> heldCases(
+    suit::SuitType suit, HeldCaseSet set,
+    std::span<SteadyPitchEntry const> steady = std::span<SteadyPitchEntry const>(
+        k_steady_pitch_intervals.data(), k_steady_pitch_intervals.size()));
 
 /// \brief What a settled hold violates: `k_reach` a gripping or steadying hand's wrist target
 ///   farther than `k_hold_reach_fraction` of the reach from its shoulder; `k_limits` an arm outside
@@ -143,7 +154,8 @@ struct HeldArmReport {
 [[nodiscard]] HeldArmReport heldArmReport(JointLimitTable const& table, suit::SuitType suit,
                                           HeldCaseSet set);
 
-/// \brief The report of `set` (`heldCases(suit, set)`) with every case's held box built from the
+/// \brief The report of `set` (`heldCases(suit, set, steady)`) with every case's held box built
+/// from the
 ///   candidate mounts and the left hand steadying in the candidate steady intervals `steady` (the
 ///   entry of `suit` and the case's weapon; `k_no_steady_pitch` when it has none, so an empty
 ///   `steady` never steadies). Pure, deterministic.
@@ -153,7 +165,7 @@ struct HeldArmReport {
 ///   - the held box `H = detail::weaponPoseAt(detail::mountPoint(feet, aim.frame, o,
 ///     eyeHeightMm(suit), shoulder_up, detail::lookSteepStandoffAt(suit, m, o)), aim, weapon)`
 ///     (`feet` the state's position, `shoulder_up` the suit's); with the row's own mounts `H` is
-///     `firingWeaponPose(state, aim, k_weapon_1)` bit for bit;
+///     `firingWeaponPose(state, aim, slot)` bit for bit, `slot` the case's `placedOn` slot;
 ///   - the arms `A = settledHoldArms(state, aim, H, I, motion)` (`I` the case's interval of
 ///     `steady`) and the pose `S =
 ///     detail::skeletonWithArms(state, aim, A, motion)`;
@@ -212,14 +224,14 @@ struct HeldArmPoseFinding {
     BodyMotion const& motion, HumanArmPoses const& arms, WeaponBoxPose const& held,
     weapon::WeaponType weapon, weapon::WeaponCategoryType carrier);
 
-/// \brief The view pitch (degrees) from which `suit`'s right-hand hold is a measured exemption
-///   rather than a promise (looking up, the right hand falls short of the grip under the mount
-///   rule that never moves a gun further right): 5 degrees below the lowest view pitch of
-///   `heldArmReport(table, suit, k_full)` with a right-arm `k_reach` entry on the suit's own
-///   mounts, so a continuous sweep between the report's 5-degree samples stays inside the
-///   exemption. At and above it every right-arm entry of that report is measured, not asserted.
-///   Measured data: light 40 (the side-arm ball launcher crouching at 45; standing from 65), medium
-///   60, heavy 55. Pure.
+/// \brief The view pitch (degrees) from which `suit`'s right hand may fall short of the grip
+///   (developer decision DD-5): at and above it the right arm's `k_reach` entries of
+///   `heldArmReport(table, suit, k_full)` are measured, not asserted; its `k_limits`, `k_limb` and
+///   `k_arm_gun` entries are asserted at every pitch. 5 degrees below the lowest view pitch with a
+///   right-arm `k_reach` entry on the suit's own mounts, so a continuous sweep between the 5-degree
+///   standing samples stays inside it (the driven motion families are sampled at -45, 0 and 45
+///   only). Measured per suit (the values below); for any other value of `suit` 90 (nothing is
+///   exempt). Pure.
 /// \todo ISSUE 26-10-06-02 Held arm in view ray and reach
 [[nodiscard]] constexpr double heldRightHandExemptFromDeg(suit::SuitType suit) {
     switch (suit) {
@@ -227,10 +239,12 @@ struct HeldArmPoseFinding {
             return 40.0;
         case suit::SuitType::k_medium:
             return 60.0;
+        case suit::SuitType::k_heavy:
+            return 55.0;
         default:
             break;
     }
-    return 55.0;
+    return 90.0;
 }
 
 }  // namespace unbound
