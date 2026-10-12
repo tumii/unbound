@@ -853,7 +853,7 @@ ArmSearchResult searchArmLayout(suit::SuitType type) {
 
 std::size_t rightHandViolations(JointLimitTable const& table, suit::SuitType type,
                                 FrameOffsetMm hand, FrameOffsetMm sidearm) {
-    HeldArmReport const report = heldArmReportFor(table, type, HeldCaseSet::k_search, hand, sidearm,
+    HeldArmReport const report = heldArmReportFor(table, type, HeldCaseSet::k_full, hand, sidearm,
                                                   std::span<SteadyPitchEntry const>{});
     return static_cast<std::size_t>(
         std::count_if(report.violations.begin(), report.violations.end(),

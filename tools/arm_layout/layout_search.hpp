@@ -234,7 +234,7 @@ struct ArmReadySearchResult {
 /// \pre as `searchArmLayoutAt`.
 [[nodiscard]] ArmSearchResult searchArmLayout(suit::SuitType type);
 
-/// \brief The number of right-arm entries of `heldArmReportFor(table, type, k_search, hand,
+/// \brief The number of right-arm entries of `heldArmReportFor(table, type, k_full, hand,
 ///   sidearm, {})`: the right hand's violations with the left hand never steadying. Pure.
 /// \pre `type` valid; `table.suit == type`, well formed.
 [[nodiscard]] std::size_t rightHandViolations(JointLimitTable const& table, suit::SuitType type,
