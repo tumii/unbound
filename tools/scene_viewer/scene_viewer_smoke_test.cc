@@ -221,6 +221,24 @@ TEST(SceneViewerSmokeTest, WritesANonEmptyScreenshotAtTheScriptedTick) {
         << shot << " does not start with the PNG signature";
 }
 
+// Each suit in mesh mode from the side while jetting (orbs, the undersuit without a pack, the stows
+// and the utility arm through the app's draw path) exits 0. Same GPU-less skip as above.
+TEST(SceneViewerSmokeTest, EverySuitInMeshModeFromTheSideWhileJettingExitsZero) {
+    for (char const* suit : {"light", "medium", "heavy"}) {
+        SCOPED_TRACE(suit);
+        std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_mesh_" + suit;
+        std::filesystem::remove_all(out_dir);
+        int const status =
+            runSceneViewer({"--out", out_dir, "--suit", suit, "--suit-model", "mesh", "--camera",
+                            "side", "--do", "0:jet:600@0", "--at", "500"});
+        if (status == 3) {
+            GTEST_SKIP() << "no GPU/display available here: scene_viewer exited 3 (its documented "
+                            "no-device path)";
+        }
+        EXPECT_EQ(status, 0);
+    }
+}
+
 // Two runs of the same script produce byte-identical PNGs -- the determinism the fixed `--at` times
 // and tick stepping (no wall clock in the scene) are supposed to buy. Same GPU-less skip as above.
 TEST(SceneViewerSmokeTest, TwoRunsOfTheSameScriptAreByteIdentical) {

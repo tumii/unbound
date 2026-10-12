@@ -14,16 +14,10 @@ namespace unbound::render3d {
 
 /// \brief The triangle budget of one suit's anatomy undersuit: the base meshes of every part with
 ///   `hasAnatomy` together have at most this many triangles, on every suit.
-/// \todo ISSUE 26-10-06-00 Chest base and pack exceed the undersuit triangle budget
 inline constexpr std::size_t k_undersuit_suit_triangle_max = 60000;
 
 /// \brief The surface-nets cell (mm) of part `part_index`'s undersuit: `mannequinCellMm`
 ///   (render/mannequin_mesh.hpp) of `anatomyHost(suit, part_index)`. Pure.
-/// \detail The host's curvature alone sets the cell: the alternative rule, the minimum over the
-///   host and its muscle solids, would clamp nearly every part to `k_mannequin_cell_min_mm` (the
-///   muscles are elongated ellipsoids) and measure 297608 / 388428 / 504744 triangles per suit
-///   (light, medium, heavy) against `k_undersuit_suit_triangle_max`; the host-only rule measures
-///   43896 / 45456 / 44408. The muscles are therefore resolved at the host's cell.
 /// \pre `suit` valid; `hasAnatomy(suitCoreBody(suit)[part_index].kind)`.
 [[nodiscard]] double undersuitCellMm(suit::SuitType suit, std::size_t part_index);
 
@@ -44,7 +38,7 @@ inline constexpr std::size_t k_undersuit_suit_triangle_max = 60000;
 ///   minus `suitSkeleton(suit).joint[k_head]`): surface nets of `helmetShellOutsideMm` over the
 ///   axis-aligned bounds of the core head ellipsoid and core jaw box, each grown by `inflation -
 ///   plate_thickness`, grown by two cells, cell `mannequinCellMm` of the grown head ellipsoid.
-///   Every vertex `k_primary` (the team-colour shell; its plates stand apart in `k_secondary`).
+///   Every vertex `k_primary` (the team-colour shell).
 ///   Closed, non-empty, deterministic; every vertex within one cell of the shell's surface
 ///   (`|helmetShellOutsideMm| <= cell` at it).
 /// \pre `suit` valid.

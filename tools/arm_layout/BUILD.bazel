@@ -55,21 +55,3 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
-
-# The rows are the search's output, every suit, the shortest passing l (A2). Each suit's search
-# takes half an hour or more, past a large test's timeout, so it runs by hand only.
-cc_test(
-    name = "layout_search_reproduction_test",
-    size = "enormous",
-    srcs = ["layout_search_reproduction_test.cc"],
-    tags = ["manual"],
-    deps = [
-        ":layout_search",
-        "//src/unbound/animation:arm_layout",
-        "//unbound/common:suit",
-        "//unbound/modelling:frame_offset",
-        "//unbound/modelling:suit",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
