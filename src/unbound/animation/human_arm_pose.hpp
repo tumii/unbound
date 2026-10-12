@@ -42,7 +42,7 @@ namespace unbound {
 /// \brief What a human arm does: `k_ready` the static ready pose of `suitBody` (or an arm less than
 /// halfway eased off a steady or a grip toward it, `settledHoldArms`); `k_grip` a hand
 ///   on the held weapon's grip (the right hand; the left hand while it holds an outgoing gun on
-///   its way back beside the left flank); `k_steady` left hand under the held weapon's left edge;
+///   its way back to the left hip); `k_steady` left hand under the held weapon's left edge;
 ///   `k_laser` left arm stretched along the aim (the wrist laser); `k_melee` left hand on the
 ///   sword; `k_reload` left hand working a reload (the pistol's magazine, the shotgun's breech).
 enum class HandHold : std::uint8_t { k_ready, k_grip, k_steady, k_laser, k_melee, k_reload };
@@ -1137,12 +1137,13 @@ namespace detail {
 ///   pair-carried (`k_small` or `k_medium` carrier), with `O(v) = unequipSwingPose(state, aim,
 ///   previous, v)`, `g(v, side) = grip(O(v), previous weapon, side)` and the targets `T_right`,
 ///   `T_left` and holds of the rules above (the incoming slot's):
-///   - The gun is handed back at `t = 1/2` beside its own flank (the right hip, when
-///     `returnsBesideOwnFlank`: the incoming slot needs the left hand) or else beside the left
-///     flank; the same for a small and a medium gun. The hand on that
-///     flank holds it until `t = 1/2`; the incoming slot never needs that hand before `1/2`.
-///   - Right hand holding (the gun beside its own flank): `k_grip` on `g(t, right)` for `t < 1/2`.
-///   - Left hand holding (the gun beside the left flank): the left hand cannot reach a gun still
+///   - The gun is handed back at `t = 1/2` at its return key `K` (`unequipSwingPose`: `O(1/2) =
+///     K`): `k_hand_over` beside the right hip when `returnsBesideOwnFlank` (the incoming slot
+///     needs the left hand), else `k_hand_back` beside the left hip; the same for a small and a
+///     medium gun. The hand on `K`'s side holds it until `t = 1/2`, so at `t = 1/2` its target is
+///     `grip(K, previous weapon, side)`; the incoming slot never needs that hand before `1/2`.
+///   - Right hand holding (`K = k_hand_over`): `k_grip` on `g(t, right)` for `t < 1/2`.
+///   - Left hand holding (`K = k_hand_back`): the left hand cannot reach a gun still
 ///     in the firing pose on every suit, so the right hand holds it first: right `k_grip` on `g(t,
 ///     right)` for `t < k_outgoing_hand_pass` (1/12); left `k_grip` on `blend(T_left, g(t, left), t
 ///     / k_outgoing_hand_pass)` for `t < k_outgoing_hand_pass` and on `g(t, left)` for

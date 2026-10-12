@@ -526,8 +526,7 @@ TEST(MakeSuitGeometryTest, IgnoresTheThrowInputAndDerivesCarriersAndAnchors) {
                                    derivedThrusterLayout(in.type, in.body_proportions))));
     EXPECT_EQ(g.arm.hang, in.arm_hang);
     EXPECT_EQ(g.arm.fire_hint, in.arm_fire_hint);
-    EXPECT_EQ(g.handover, derivedHandover(in.body_proportions));
-    EXPECT_EQ(g.swing, derivedSwing(in.body_proportions));
+    EXPECT_EQ(g.handover, derivedHandover(in.body_proportions, in.handover));
 }
 
 // --- The arm, release offset, hang angle, hand-over and pair lengths ---
@@ -592,29 +591,28 @@ TEST(DerivedHandoverTest, RecomputesFromTheDocumentedFormulaAndIsTheRowsHandover
     for (suit::SuitType const t : k_suits) {
         SuitGeometry const& g = suitGeometry(t);
         BodyProportions const& p = g.body_proportions;
+        HandoverKey const key = k_suit_geometry_inputs[toUnderlying(t)].handover;
         FrameOffsetMm const expected{.right = p.hip_half_width +
                                               std::max(p.hip_joint_radius, p.thigh_radius.start) +
                                               p.inflation + k_stow_gap,
-                                     .forward = k_handover_lead,
-                                     .up = bodyLandmarks(p).hip_up};
-        EXPECT_EQ(derivedHandover(p), expected) << suit::name(t);
+                                     .forward = key.lead,
+                                     .up = bodyLandmarks(p).hip_up + key.rise};
+        EXPECT_EQ(derivedHandover(p, key), expected) << suit::name(t);
         EXPECT_EQ(g.handover, expected) << suit::name(t);
-        EXPECT_EQ(derivedHandover(p).right, derivedSwing(p).right) << suit::name(t);
     }
 }
 
-// The swing anchor beside the right hip.
-TEST(DerivedSwingTest, RecomputesFromTheDocumentedFormulaAndIsTheRowsSwing) {
+// The key {50, 0} is the former fixed key: 50 mm ahead of the hip joints at their height.
+TEST(DerivedHandoverTest, TheStartingKeyIsFiftyAheadAtHipHeight) {
     for (suit::SuitType const t : k_suits) {
-        SuitGeometry const& g = suitGeometry(t);
-        BodyProportions const& p = g.body_proportions;
-        FrameOffsetMm const expected{.right = p.hip_half_width +
-                                              std::max(p.hip_joint_radius, p.thigh_radius.start) +
-                                              p.inflation + k_stow_gap,
-                                     .forward = 0 * mm,
-                                     .up = bodyLandmarks(p).hip_up};
-        EXPECT_EQ(derivedSwing(p), expected) << suit::name(t);
-        EXPECT_EQ(g.swing, expected) << suit::name(t);
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        FrameOffsetMm const anchor = derivedHandover(p, {.lead = 50 * mm, .rise = 0 * mm});
+        EXPECT_EQ(anchor.forward, 50 * mm) << suit::name(t);
+        EXPECT_EQ(anchor.up, bodyLandmarks(p).hip_up) << suit::name(t);
+        FrameOffsetMm const moved = derivedHandover(p, {.lead = 120 * mm, .rise = -30 * mm});
+        EXPECT_EQ(moved.right, anchor.right) << suit::name(t);
+        EXPECT_EQ(moved.forward, 120 * mm) << suit::name(t);
+        EXPECT_EQ(moved.up, anchor.up - 30 * mm) << suit::name(t);
     }
 }
 
@@ -1631,7 +1629,7 @@ TEST(SuitProportionsTest, EveryTorsoRoundingIsBelowItsBottomHalfDepth) {
     }
 }
 
-// --- the hand-over and swing anchors ---
+// --- the hand-over anchor ---
 
 TEST(DerivedHandoverTest, TakesTheLargerOfTheHipBallAndTheThighStart) {
     for (int const ball_over_thigh : {12, -12}) {
@@ -1639,16 +1637,13 @@ TEST(DerivedHandoverTest, TakesTheLargerOfTheHipBallAndTheThighStart) {
         p.hip_joint_radius = p.thigh_radius.start + ball_over_thigh * mm;
         MilliMeterI32 const widest = std::max(p.hip_joint_radius, p.thigh_radius.start);
         MilliMeterI32 const right = p.hip_half_width + widest + p.inflation + k_stow_gap;
-        EXPECT_EQ(derivedHandover(p),
-                  (FrameOffsetMm{.right = right, .forward = k_handover_lead, .up = p.hip_up}))
-            << ball_over_thigh;
-        EXPECT_EQ(derivedSwing(p),
-                  (FrameOffsetMm{.right = right, .forward = 0 * mm, .up = p.hip_up}))
+        EXPECT_EQ(derivedHandover(p, {.lead = 50 * mm, .rise = 0 * mm}),
+                  (FrameOffsetMm{.right = right, .forward = 50 * mm, .up = p.hip_up}))
             << ball_over_thigh;
     }
 }
 
-TEST(DerivedHandoverTest, BothAnchorsLieOutsideTheDrawnRightThighAndHipBall) {
+TEST(DerivedHandoverTest, TheAnchorLiesOutsideTheDrawnRightThighAndHipBall) {
     std::size_t const right_side = k_body_center_part_count + k_body_side_part_count;
     std::size_t const ball = right_side + (toUnderlying(BodyPartKind::k_hip_joint) -
                                            toUnderlying(BodyPartKind::k_shoulder_joint));
@@ -1658,13 +1653,12 @@ TEST(DerivedHandoverTest, BothAnchorsLieOutsideTheDrawnRightThighAndHipBall) {
         std::span<BodyPart const> const body = suitBody(t);
         ASSERT_EQ(body[ball].kind, BodyPartKind::k_hip_joint);
         ASSERT_EQ(body[thigh].kind, BodyPartKind::k_thigh);
-        for (FrameOffsetMm const& anchor : {suitGeometry(t).handover, suitGeometry(t).swing}) {
-            for (std::size_t const i : {ball, thigh}) {
-                EXPECT_GT(bodyPartOutsideMm(body[i], mmOf(anchor.right), mmOf(anchor.forward),
-                                            mmOf(anchor.up)),
-                          0.0)
-                    << suit::name(t) << " part " << i;
-            }
+        FrameOffsetMm const& anchor = suitGeometry(t).handover;
+        for (std::size_t const i : {ball, thigh}) {
+            EXPECT_GT(bodyPartOutsideMm(body[i], mmOf(anchor.right), mmOf(anchor.forward),
+                                        mmOf(anchor.up)),
+                      0.0)
+                << suit::name(t) << " part " << i;
         }
     }
 }

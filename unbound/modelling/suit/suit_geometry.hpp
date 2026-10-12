@@ -29,7 +29,7 @@
 
 // The geometric facts of every suit, in integer mm and whole degrees: the eye height, the
 // thrusters, the utility arm, the five firing positions, the weapon carrier arms and their
-// hand-over and swing anchors, the static body (body.hpp) and the proportions it and the
+// hand-over anchor, the static body (body.hpp) and the proportions it and the
 // attachments are derived from, plus which firing position each carrier class uses. Three frames
 // are used;
 // every field says which: the body frame (origin at the feet, `right`/`forward` along the
@@ -285,55 +285,28 @@ inline constexpr MilliMeterI32 k_medium_stow_drop = k_utility_arm_segment_radius
     };
 }
 
-/// \brief How far ahead of the hip joints' plane the hand-over key holds the grip (engineering: the
-///   grip just ahead of the hip joints' plane).
-inline constexpr MilliMeterI32 k_handover_lead = 50 * mm;
+/// \brief Where the hand-over key holds the grip relative to the hip joints: `lead` ahead of
+///   their plane, `rise` above their height (body frame). Searched (`tools/arm_layout --pairs`).
+struct HandoverKey {
+    MilliMeterI32 lead;
+    MilliMeterI32 rise;
+    constexpr bool operator==(HandoverKey const&) const = default;
+};
 
-/// \brief The hand-over anchor of `p`: `(hip_half_width + max(hip_joint_radius,
-///   thigh_radius.start) + inflation + k_stow_gap, k_handover_lead, bodyLandmarks(p).hip_up)`,
-///   body frame: the plane the hand-over gun's inner face lies on (`derivedSwing`'s, outside the
-///   leg's widest part at the hip, the hip ball or the thigh, whichever is larger, grown by the
-///   full `inflation`, so outside the drawn hip ball and thigh start) and, on it, where its
-///   trigger box centre sits:
-///   `k_handover_lead` ahead of the hip joints at their height, beside the right hip, where the
-///   right hand takes a small- or medium-carrier gun (muzzle down, grip back, right of the right
-///   hip, slightly before the body). Pure integer arithmetic.
-/// \detail The left-flank return keys (`k_front_turned`, `k_hand_back`) do not read it; they use
-///   `derivedHandBack`. The right hand's reach to the gun at this key and the carrier pairs' reach
-///   to it are measured, not promised.
-[[nodiscard]] constexpr FrameOffsetMm derivedHandover(BodyProportions const& p) {
+/// \brief The hand-over anchor of `p` for `key`: `(hip_half_width + max(hip_joint_radius,
+///   thigh_radius.start) + inflation + k_stow_gap, key.lead, bodyLandmarks(p).hip_up + key.rise)`,
+///   body frame: the plane the hand-over gun's inner face lies on (outside the leg's widest part
+///   at the hip, the hip ball or the thigh, whichever is larger, grown by the full `inflation`, so
+///   outside the drawn hip ball and thigh start, plus the gap) and, on it, where its trigger box
+///   centre sits: `key.lead` ahead of the hip joints and `key.rise` above them, beside the right
+///   hip, where the right hand takes a small- or medium-carrier gun (muzzle down, grip back). The
+///   return key `k_hand_back` of animation/handover_pose.hpp sits on its mirror image beside the
+///   left hip. Pure integer arithmetic.
+[[nodiscard]] constexpr FrameOffsetMm derivedHandover(BodyProportions const& p, HandoverKey key) {
     return {.right = p.hip_half_width + std::max(p.hip_joint_radius, p.thigh_radius.start) +
                      p.inflation + k_stow_gap,
-            .forward = k_handover_lead,
-            .up = bodyLandmarks(p).hip_up};
-}
-
-/// \brief The hand-back anchor of `p`, right twin: `(shoulder_half_width + 2 *
-///   (upper_arm_radius.start * 6 / 5), bodyLandmarks(p).backpack_forward / 2,
-///   bodyLandmarks(p).chest_center_up)`, body frame; the left-flank return keys (`k_front_turned`,
-///   `k_hand_back` of animation/handover_pose.hpp) sit on its mirror image beside the left flank,
-///   `2 * (upper_arm_radius.start * 6 / 5)` outside the shoulder joint, half-way between the
-///   backpack's depth centre and the body's centre plane, at chest height. Pure integer arithmetic
-///   (`/` truncates).
-/// \detail The right-hand hand-over is at the right hip (`derivedHandover`); this anchor serves the
-///   left-flank return keys.
-[[nodiscard]] constexpr FrameOffsetMm derivedHandBack(BodyProportions const& p) {
-    BodyLandmarks const land = bodyLandmarks(p);
-    return {.right = p.shoulder_half_width + 2 * (p.upper_arm_radius.start * 6 / 5),
-            .forward = land.backpack_forward / 2,
-            .up = land.chest_center_up};
-}
-
-/// \brief The swing anchor beside the right hip: `(hip_half_width + max(hip_joint_radius,
-///   thigh_radius.start) + inflation + k_stow_gap, 0, bodyLandmarks(p).hip_up)` -- the plane a
-///   gun swung down past the right hip keeps its top face on (the side of the leg's widest part at
-///   the hip, the hip ball or the thigh, grown by the full `inflation`, at or outside the drawn
-///   hip ball and thigh start, plus the gap), at the hip joints' height. Pure integer arithmetic.
-[[nodiscard]] constexpr FrameOffsetMm derivedSwing(BodyProportions const& p) {
-    return {.right = p.hip_half_width + std::max(p.hip_joint_radius, p.thigh_radius.start) +
-                     p.inflation + k_stow_gap,
-            .forward = 0 * mm,
-            .up = bodyLandmarks(p).hip_up};
+            .forward = key.lead,
+            .up = bodyLandmarks(p).hip_up + key.rise};
 }
 
 /// \brief The gap the steep-aim rule keeps between the hand on a gun's grip and the front of the
@@ -428,10 +401,9 @@ derivedSteepStandoffs(
 ///   `carriers` are the weapon carrier arms, in the body frame. `stow_floor_up` is the stow floor
 ///   (`derivedStowFloor` of the row's body and thruster layout `derivedThrusterLayout(type,
 ///   body_proportions)`, body frame `up`): the small carrier
-///   pair's root and the small stow rest on it. `handover` is the hand-over
-///   anchor
-///   (`derivedHandover(body_proportions)`) and `swing` the swing anchor beside the right hip
-///   (`derivedSwing(body_proportions)`), both in the body frame. `hand` is the human right hand
+///   small stow rests on it. `handover` is the hand-over anchor beside the right hip
+///   (`derivedHandover(body_proportions, handover key of the inputs)`), in the body frame. `hand`
+///   is the human right hand
 ///   (`buildHand(body_proportions)`), in the hand frame (hand.hpp).
 /// \todo ISSUE 26-10-05-06 Joint limits constants, helpers and smoke nits
 struct SuitGeometry {
@@ -451,7 +423,6 @@ struct SuitGeometry {
     CarrierArms carriers;
     MilliMeterI32 stow_floor_up;
     FrameOffsetMm handover;
-    FrameOffsetMm swing;
     HandGeometry hand;
 };
 
@@ -522,6 +493,7 @@ struct SuitGeometryInputs {
     ArmHang arm_hang;
     ArmFireHint arm_fire_hint;
     ArmReadyPath arm_ready;
+    HandoverKey handover;
 };
 
 /// \brief The row of `in` (`capacity = suit::describe(type).capacity`, `e =
@@ -539,8 +511,8 @@ struct SuitGeometryInputs {
 ///   buildCoreBody(body_proportions)`; `eyes` and `optics` as `SuitGeometry` states; `skeleton =
 ///   buildSkeleton(body_proportions)`; `stow_floor_up = derivedStowFloor(body_proportions, T)`;
 ///   `carriers = derivedCarrierArms(body_proportions, capacity, carrier_segment_lengths, arm.root,
-///   l, stow_floor_up)`; `handover = derivedHandover(body_proportions)`; `swing =
-///   derivedSwing(body_proportions)`; `hand = buildHand(body_proportions)`.
+///   l, stow_floor_up)`; `handover = derivedHandover(body_proportions, in.handover)`; `hand =
+///   buildHand(body_proportions)`.
 /// \pre `in.type` valid (as `suit::describe`).
 [[nodiscard]] constexpr SuitGeometry makeSuitGeometry(SuitGeometryInputs const& in) {
     suit::SuitDescription const& description = suit::describe(in.type);
@@ -579,8 +551,7 @@ struct SuitGeometryInputs {
         .carriers = derivedCarrierArms(in.body_proportions, description.capacity,
                                        in.carrier_segment_lengths, arm_root, l, stow_floor_up),
         .stow_floor_up = stow_floor_up,
-        .handover = derivedHandover(in.body_proportions),
-        .swing = derivedSwing(in.body_proportions),
+        .handover = derivedHandover(in.body_proportions, in.handover),
         .hand = buildHand(in.body_proportions),
     };
 }
@@ -697,6 +668,7 @@ inline constexpr std::array
                          .via_pitch = {.right = 0 * mm, .forward = 0 * mm, .up = -80 * mm},
                          .via_hint = {.polar = 105 * deg, .azimuth = 90 * deg},
                          .large_via_hint = {.polar = 90 * deg, .azimuth = 90 * deg}},
+                    .handover = {.lead = 50 * mm, .rise = 0 * mm},
                 },
                 SuitGeometryInputs{
                     .type = suit::SuitType::k_medium,
@@ -784,6 +756,7 @@ inline constexpr std::array
                          .via_pitch = {.right = 10 * mm, .forward = 0 * mm, .up = -170 * mm},
                          .via_hint = {.polar = 50 * deg, .azimuth = -135 * deg},
                          .large_via_hint = {.polar = 80 * deg, .azimuth = -150 * deg}},
+                    .handover = {.lead = 50 * mm, .rise = 0 * mm},
                 },
                 SuitGeometryInputs{
                     .type = suit::SuitType::k_heavy,
@@ -871,6 +844,7 @@ inline constexpr std::array
                          .via_pitch = {.right = -80 * mm, .forward = 40 * mm, .up = -270 * mm},
                          .via_hint = {.polar = 60 * deg, .azimuth = -120 * deg},
                          .large_via_hint = {.polar = 60 * deg, .azimuth = -120 * deg}},
+                    .handover = {.lead = 50 * mm, .rise = 0 * mm},
                 },
             });
 
@@ -928,7 +902,7 @@ inline constexpr std::array
 ///     pair's root and the small stow rest on `stow_floor_up == derivedStowFloor(body_proportions,
 ///     layout)`; `body_proportions.backpack_bottom_up <=
 ///     k_pack_bottom_up_cap[type]` (the pack never moves up); `handover ==
-///     derivedHandover(body_proportions)`; `swing == derivedSwing(body_proportions)`.
+///     derivedHandover(body_proportions, the input row's handover)`.
 ///   - Carriers: `small_pair`, `medium_pair`, `large_arm` are present (`segment_count` 5, 5, 2)
 ///     exactly when `describe(type).capacity.small`, `.medium`, `.large` is non-zero, else
 ///     `segment_count == 0`; a present carrier's radius is > 0 and < its segment length; roots
@@ -940,6 +914,8 @@ inline constexpr std::array
 ///     `segment_radius == k_utility_arm_segment_radius`.
 ///     Every input row's `carrier_segment_lengths[2]` is 0 (the large arm's length is not an
 ///     input).
+///   - The hand-over key: every input row's `handover.lead` in [0, 200] mm and `handover.rise` in
+///     [-100, 200] mm, both multiples of 10.
 ///   - Proportions, with `S = stature`, `δ = inflation` and heights
 ///     taken relative to the core sole (`x - δ`):
 ///     - `2δ + S == describe(type).height`.
@@ -1048,8 +1024,8 @@ inline constexpr std::array
 ///   is a point in front of the eye, within the right arm's reach: the pistol's grip at about 80 %
 ///   of `upper_arm_length + forearm_length` from the right shoulder joint, half the
 ///   `shoulder_half_width` right of the axis, 30 mm above the shoulder, rounded to 5 mm. The
-///   carrier roots and the hand-over and swing anchors are derived (`derivedCarrierArms`,
-///   `derivedHandover`, `derivedSwing`); the pair segment lengths (light 100; medium 110, 180;
+///   carrier roots and the hand-over anchor are derived (`derivedCarrierArms`,
+///   `derivedHandover`); the pair segment lengths (light 100; medium 110, 180;
 ///   heavy 130, 210 mm, with the pair roots on the pack's bottom and top side edges) are each the
 ///   smallest multiple of 10 mm greater than `backpack_half_forward + 2 * segment_radius` (the
 ///   first segment ends behind the pack) for which, for every weapon `carrierClass` can put on the
@@ -1137,11 +1113,10 @@ struct SilhouetteTarget {
 ///   The suit's thruster orbs float free of the body (`suitThrusters`: the bottom-row mains behind
 ///   the pack with their tops `mainThrusterDrop` below belt height, the shoulder orbs behind and
 ///   beside the shoulders, the foot orbs at the ankles). The utility-arm root, carrier arms and
-///   swing anchors are derived from the same proportions: the arm root on the backpack's top rear
-///   edge (right of centre on a suit with a large carrier), the small carrier pair on the
+///   hand-over anchor are derived from the same proportions: the arm root on the backpack's top
+///   rear edge (right of centre on a suit with a large carrier), the small carrier pair on the
 ///   backpack's bottom side edges and the medium pair on its top side edges, the large arm on its
-///   top rear edge, the utility root's mirror twin, the hand-over and swing anchors beside the
-///   right hip.
+///   top rear edge, the utility root's mirror twin, the hand-over anchor beside the right hip.
 [[nodiscard]] constexpr std::span<BodyPart const> suitBody(suit::SuitType t) {
     return std::span<BodyPart const>(suitGeometry(t).body);
 }
@@ -1910,7 +1885,6 @@ namespace detail {
                                      eyeRestPoint(p))) {
         return false;
     }
-    if (row.handover != derivedHandover(p) || row.swing != derivedSwing(p)) return false;
     if (!carriersHold(row)) return false;
     if (!steepHolds(row)) return false;
     return bodyHolds(row);
@@ -1977,6 +1951,19 @@ static_assert(
         return true;
     }(),
     "the large arm's length is the utility arm's: every input row leaves it 0");
+static_assert(
+    [] {
+        for (SuitGeometryInputs const& in : k_suit_geometry_inputs) {
+            HandoverKey const key = in.handover;
+            if (key.lead < 0 * mm || key.lead > 200 * mm || key.rise < -100 * mm ||
+                key.rise > 200 * mm || key.lead.numerical_value_in(mm) % 10 != 0 ||
+                key.rise.numerical_value_in(mm) % 10 != 0) {
+                return false;
+            }
+        }
+        return true;
+    }(),
+    "every row's hand-over key has lead in [0, 200] and rise in [-100, 200] mm, multiples of 10");
 static_assert(
     [] {
         for (SuitGeometryInputs const& in : k_suit_geometry_inputs) {

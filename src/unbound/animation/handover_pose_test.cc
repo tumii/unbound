@@ -41,9 +41,8 @@ using Category = weapon::WeaponCategoryType;
 
 constexpr std::array<suit::SuitType, 3> k_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
-constexpr std::array<SwingKey, 5> k_keys = {SwingKey::k_stow, SwingKey::k_hand_over,
-                                            SwingKey::k_front_turned, SwingKey::k_hand_back,
-                                            SwingKey::k_hip_up};
+constexpr std::array<SwingKey, 3> k_keys = {SwingKey::k_stow, SwingKey::k_hand_over,
+                                            SwingKey::k_hand_back};
 constexpr Length k_tol = 1e-6 * mm;
 
 double radians(double degrees) { return degrees * std::numbers::pi / 180.0; }
@@ -219,28 +218,20 @@ TEST(SwingKeyframeTest, SmallCarrierKeysFollowTheDocumentedAxesAndAnchors) {
                                  k_tol)
                 << "trigger box centre at the anchor's height";
 
-            FrameOffsetMm const left_handover =
-                mirroredAcrossRight(derivedHandBack(g.body_proportions));
-            WeaponBoxPose const m = key(SwingKey::k_front_turned);
-            expectDir(r * -1.0, m.forward, "front turned points left");
-            expectDir(k_up, m.up, "front turned upright");
-            expectDir(f, m.right, "front turned right");
-            expectPoint(p(left_handover), m.center - m.forward * m.half_extents.z,
-                        "front turned rear face centre on the left hand-over point");
-
             WeaponBoxPose const b = key(SwingKey::k_hand_back);
-            expectDir(f * -1.0, b.forward, "hand back points back");
-            expectDir(k_up, b.up, "hand back upright");
-            expectDir(r * -1.0, b.right, "hand back right");
-            expectPoint(p(left_handover), b.center + r * b.half_extents.x,
-                        "hand back inner face centre on the mirrored anchor");
-
-            WeaponBoxPose const v = key(SwingKey::k_hip_up);
-            expectDir(k_up, v.forward, "hip up points up");
-            expectDir(r * -1.0, v.up, "hip up top face outward");
-            expectDir(f * -1.0, v.right, "hip up right");
-            expectPoint(p(mirroredAcrossRight(g.swing)), v.center - v.up * v.half_extents.y,
-                        "hip up bottom face centre on the mirrored swing anchor");
+            auto const mirrored_dir = [&](Vec3<double> const& d) {
+                return d - r * (2.0 * dot(d, r));
+            };
+            expectDir(mirrored_dir(ho.forward), b.forward, "hand back: hand-over forward mirrored");
+            expectDir(mirrored_dir(ho.up), b.up, "hand back: hand-over up mirrored");
+            expectDir(mirrored_dir(ho.right) * -1.0, b.right,
+                      "hand back: hand-over right mirrored, then negated");
+            Vec3<Length> const ho_rel = ho.center - origin;
+            expectPoint(origin + ho_rel - r * (2.0 * dot(ho_rel, r)), b.center,
+                        "hand back centre the hand-over centre mirrored");
+            EXPECT_QUANTITY_NEAR(dot(b.center + b.right * b.half_extents.x - origin, r),
+                                 MilliMeterF64{-g.handover.right}, k_tol)
+                << "hand back inner face on the mirrored anchor's plane";
         }
     }
     EXPECT_GT(seen, 0);
