@@ -161,11 +161,14 @@ struct ProjectileState {
     /// other non-bouncing, non-sticking direct hit. Read by stepWorld's blast pass
     /// (HitDelivery::k_own_contact_blast). Optional because the local ego's agent id is 0.
     std::optional<std::uint64_t> struck_agent;
-    /// The tick of the step on which this round's unobstructed motion carried it out of the map
-    /// rectangle (inside is `|x| <= width/2`, `|y| <= depth/2`; a stored whole-mm centre exactly on
-    /// the edge is still inside), empty while it never has. Set once by stepProjectile and never
-    /// cleared by it; cleared only by resolveProjectileCollisions when the round hits an agent on
-    /// the tick it was stamped (see there). Rides the wire.
+    /// The tick of the step that carried this round out of the map rectangle (inside is
+    /// `|x| <= width/2`, `|y| <= depth/2`; a stored whole-mm centre exactly on the edge is still
+    /// inside), empty while it never has. A step with no contact stamps it when its free motion
+    /// leaves the rectangle. A step that hit something stamps it only when the round still
+    /// reached the boundary crossing (within `k_ground_epsilon_mm`) with its velocity pointing
+    /// outward. Set once by stepProjectile and never cleared by it; cleared only by
+    /// resolveProjectileCollisions when the round hits an agent on the tick it was stamped (see
+    /// there). Rides the wire.
     std::optional<TickPoint> left_map_at;
 };
 
