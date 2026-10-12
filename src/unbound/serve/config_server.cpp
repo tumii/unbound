@@ -2601,8 +2601,27 @@ std::string jsonString(std::string const& s) {
             case '\n':
                 out += "\\n";
                 break;
+            case '\r':
+                out += "\\r";
+                break;
+            case '\t':
+                out += "\\t";
+                break;
+            case '\b':
+                out += "\\b";
+                break;
+            case '\f':
+                out += "\\f";
+                break;
             default:
-                out += c;
+                if (static_cast<unsigned char>(c) < 0x20) {
+                    constexpr char k_hex_digits[] = "0123456789abcdef";
+                    out += "\\u00";
+                    out += k_hex_digits[(static_cast<unsigned char>(c) >> 4) & 0xF];
+                    out += k_hex_digits[static_cast<unsigned char>(c) & 0xF];
+                } else {
+                    out += c;
+                }
         }
     }
     out += "\"";
@@ -3389,18 +3408,21 @@ std::string replayOverviewJson(ReplayPanel* panel, std::string const& body) {
     }
 }
 
+/// \brief The status line and body a setup or player route answers with.
 struct SetupReply {
     char const* status = "200 OK";
     std::string body;
 };
 
+/// \brief The 400 "bad setup" reply of a malformed setup request.
 SetupReply badSetup() { return {.status = "400 Bad Request", .body = "bad setup\n"}; }
 
+/// \brief The 409 reply while the active player name is protected.
 SetupReply noPlayerSelected() { return {.status = "409 Conflict", .body = "no player selected\n"}; }
 
-// A setup POST body: one `key=value` per line (a trailing '\r' stripped, empty lines skipped);
-// nullopt on a line without '=' or a key outside `allowed_keys`. A repeated key keeps its last
-// value.
+/// \brief A setup POST body: one `key=value` per line (a trailing '\r' stripped, empty lines
+///   skipped); nullopt on a line without '=' or a key outside `allowed_keys`. A repeated key
+///   keeps its last value.
 std::optional<std::map<std::string, std::string>> parseSetupBody(
     std::string const& body, std::vector<std::string_view> const& allowed_keys) {
     std::map<std::string, std::string> fields;
@@ -3418,6 +3440,7 @@ std::optional<std::map<std::string, std::string>> parseSetupBody(
     return fields;
 }
 
+/// \brief "#RRGGBB" (hex digits of either case) as three channels; nullopt for anything else.
 std::optional<std::array<int, 3>> parseSetupColor(std::string const& text) {
     if (text.size() != 7 || text[0] != '#') return std::nullopt;
     std::array<int, 3> rgb{};
@@ -3429,6 +3452,8 @@ std::optional<std::array<int, 3>> parseSetupColor(std::string const& text) {
     return rgb;
 }
 
+/// \brief A whole decimal int filling all of `text`; nullopt for empty, partial or overflowing
+///   text.
 std::optional<int> parseSetupInt(std::string const& text) {
     int value = 0;
     auto const [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
@@ -3438,13 +3463,15 @@ std::optional<int> parseSetupInt(std::string const& text) {
     return value;
 }
 
-// The player domain's active name, or nullopt while it is the protected "default".
+/// \brief The player domain's active name, or nullopt while it is protected or invalid.
 std::optional<std::string> activePlayerSet(std::string const& config_dir) {
     std::string const name = readActiveSelection(config_dir).at(ConfigSection::k_player);
     if (isProtectedConfigName(name) || !isValidConfigName(name)) return std::nullopt;
     return name;
 }
 
+/// \brief Writes `domains` of `config` to `config_dir`/<name>.<domain>.cfg; false on the first
+///   file that cannot be opened (files written before it stay).
 bool writeSetDomains(std::string const& config_dir, std::string const& name,
                      GameConfig const& config, std::vector<ConfigSection> const& domains) {
     std::error_code ec;
@@ -3457,12 +3484,13 @@ bool writeSetDomains(std::string const& config_dir, std::string const& name,
     return true;
 }
 
+/// \brief 200 "saved" when `written`, else 500 "could not write config".
 SetupReply savedOrFailed(bool written) {
     if (written) return {.status = "200 OK", .body = "saved\n"};
     return {.status = "500 Internal Server Error", .body = "could not write config\n"};
 }
 
-// POST /setup/player.
+/// \brief POST /setup/player: parses the body and creates the player set.
 SetupReply setupPlayer(std::string const& config_dir, std::string const& body) {
     std::optional<std::map<std::string, std::string>> const fields =
         parseSetupBody(body, {"name", "suit", "effect"});
@@ -3479,6 +3507,7 @@ SetupReply setupPlayer(std::string const& config_dir, std::string const& body) {
     return {.status = "200 OK", .body = *slug + "\n"};
 }
 
+/// \brief "low" | "medium" | "high" as a DetailLevel; nullopt for any other token.
 std::optional<DetailLevel> detailLevelFromToken(std::string const& token) {
     if (token == "low") return DetailLevel::k_low;
     if (token == "medium") return DetailLevel::k_medium;
@@ -3486,7 +3515,7 @@ std::optional<DetailLevel> detailLevelFromToken(std::string const& token) {
     return std::nullopt;
 }
 
-// POST /setup/display.
+/// \brief POST /setup/display: applies the display answers to the active set.
 SetupReply setupDisplay(std::string const& config_dir, std::string const& body) {
     std::optional<std::map<std::string, std::string>> const fields =
         parseSetupBody(body, {"width", "height", "window_mode", "detail"});
@@ -3508,7 +3537,7 @@ SetupReply setupDisplay(std::string const& config_dir, std::string const& body) 
                                          {ConfigSection::k_graphics, ConfigSection::k_hud}));
 }
 
-// POST /setup/keys.
+/// \brief POST /setup/keys: applies the key scheme to the active set's input domain.
 SetupReply setupKeys(std::string const& config_dir, std::string const& body) {
     std::string const choice = trimmed(body);
     std::optional<KeyScheme> scheme;
@@ -3524,13 +3553,14 @@ SetupReply setupKeys(std::string const& config_dir, std::string const& body) {
     return savedOrFailed(writeSetDomains(config_dir, *name, updated, {ConfigSection::k_input}));
 }
 
-// POST /setup/finish "skip": tutorial_completed = 1 in the active set's player domain.
+/// \brief POST /setup/finish "skip": tutorial_completed = 1 in the active set's player domain.
 SetupReply setupSkipTutorial(std::string const& config_dir, std::string const& name) {
     GameConfig updated = loadGameConfigNamedSet(config_dir, name);
     updated.tutorial_completed = 1;
     return savedOrFailed(writeSetDomains(config_dir, name, updated, {ConfigSection::k_player}));
 }
 
+/// \brief Three 0..255 channels as upper-case "#RRGGBB".
 std::string hexColor(std::array<int, 3> const& rgb) {
     std::ostringstream out;
     out << '#' << std::uppercase << std::hex << std::setfill('0');
@@ -3538,7 +3568,7 @@ std::string hexColor(std::array<int, 3> const& rgb) {
     return out.str();
 }
 
-// GET /players.
+/// \brief GET /players: the active slug (or null) and every listPlayers entry as JSON.
 std::string playersJson(std::string const& config_dir) {
     std::optional<std::string> const active = activePlayerSet(config_dir);
     std::ostringstream out;
@@ -3789,10 +3819,12 @@ void ConfigServer::servePanel(std::string const& config_dir,
             }
         } else if (request.method == "POST" && request.target == "/players/select") {
             std::string const slug = trimmed(request.body);
-            if (selectPlayer(config_dir, slug)) {
+            if (!isKnownPlayer(config_dir, slug)) {
+                respond(fd, "404 Not Found", "text/plain", "unknown player\n");
+            } else if (selectPlayer(config_dir, slug)) {
                 respond(fd, "200 OK", "text/plain", "selected " + slug + "\n");
             } else {
-                respond(fd, "404 Not Found", "text/plain", "unknown player\n");
+                respond(fd, "500 Internal Server Error", "text/plain", "could not write config\n");
             }
         } else if (request.method == "POST" && request.target == "/query") {
             GameConfig const config = parseGameConfig(mergedConfigText(config_dir));

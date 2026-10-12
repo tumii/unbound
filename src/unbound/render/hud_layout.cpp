@@ -741,6 +741,7 @@ struct FitCandidate {
     HudElement element;
 };
 
+/// \brief Index of the first candidate whose name is `name`; nullopt when none is.
 std::optional<std::size_t> findNamed(std::vector<FitCandidate> const& candidates,
                                      std::string_view name) {
     for (std::size_t i = 0; i < candidates.size(); ++i) {
@@ -754,11 +755,13 @@ struct HudAnchorPoint {
     float y = 0.0f;
 };
 
+/// \brief `e`'s anchor screen reference plus its offset: the point its pivot is placed on.
 HudAnchorPoint anchorPoint(HudElement const& e, float viewport_w, float viewport_h) {
     HudAnchorFraction const frac = anchorFraction(e.anchor);
     return {(frac.x * viewport_w) + e.offset_x, (frac.y * viewport_h) + e.offset_y};
 }
 
+/// \brief "<name>: no room at <w>x<h>" with the viewport rounded to integers.
 std::string noRoomWarning(std::string const& name, float viewport_w, float viewport_h) {
     return name + ": no room at " + std::to_string(std::lround(viewport_w)) + "x" +
            std::to_string(std::lround(viewport_h));
@@ -837,6 +840,7 @@ HudFit fitHudLines(std::array<std::string, 64> const& lines, float viewport_w, f
         }
     }
 
+    // ISSUE 26-10-12-05 HUD fit can push chat and event log into each other on narrow screens
     if (std::optional<std::size_t> const chat = findNamed(input, "chat"); chat && speed_l) {
         HudRect const bar = rect_of(candidates[*speed_l].element);
         HudRect const chat_rect = rect_of(candidates[*chat].element);

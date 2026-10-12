@@ -491,8 +491,9 @@ int main(int argc, char** argv) {
     // browser panel (its setup wizard) instead of playing silently as `default`. The same result
     // is applied to the full parse below.
     bool const setup_needed = unbound::firstStartNeeded(config_dir);
+    bool const configure_before_guard = early_net.configure_first;
     early_net = unbound::app::applyFirstStartGuard(std::move(early_net), setup_needed);
-    if (setup_needed && !early_net.explicit_mode) {
+    if (early_net.configure_first && !configure_before_guard) {
         std::printf("[config] no active.cfg in %s -- opening first-start setup\n",
                     config_dir.c_str());
     }

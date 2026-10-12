@@ -362,17 +362,17 @@ TEST(ApplyKeySchemeTest, SimplifiedAppliesExactlyTheListedOverrides) {
     EXPECT_EQ(out.attach_mode, "hold");
     EXPECT_TRUE(out.attach_with_ski);
 
-    // Undo the listed overrides: what is left must be the defaults' input domain.
+    GameConfig& out_with_overrides_undone = out;
     for (GameConfig::Binding GameConfig::* m :
          {&GameConfig::bind_up_jump_jet, &GameConfig::bind_ski, &GameConfig::bind_jet,
           &GameConfig::bind_up_jump, &GameConfig::bind_ski_down, &GameConfig::bind_up,
           &GameConfig::bind_down}) {
-        out.*m = defaults.*m;
+        out_with_overrides_undone.*m = defaults.*m;
     }
-    out.jet_down_enabled = defaults.jet_down_enabled;
-    out.attach_mode = defaults.attach_mode;
-    out.attach_with_ski = defaults.attach_with_ski;
-    EXPECT_FALSE(domainDiffers(ConfigSection::k_input, out, defaults));
+    out_with_overrides_undone.jet_down_enabled = defaults.jet_down_enabled;
+    out_with_overrides_undone.attach_mode = defaults.attach_mode;
+    out_with_overrides_undone.attach_with_ski = defaults.attach_with_ski;
+    EXPECT_FALSE(domainDiffers(ConfigSection::k_input, out_with_overrides_undone, defaults));
 }
 
 TEST(ApplyKeySchemeTest, BothSchemesLeaveTheOtherFiveDomainsUnchanged) {
