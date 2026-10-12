@@ -259,27 +259,28 @@ struct AgentStep {
 ///   unchanged) raises the resulting slot's cooldown as documented on
 ///   `AgentSlots::cooldown_remaining`. With the equipped slot recovering one tick per tick, a
 ///   switch stamped at tick T admits no local or in-time authored fire of that slot before the
-///   first tick at or after `T + slotSwitchDuration(suit, weapons, new slot)` (20 ms for the
-///   side-arm carrier's slot, `k_robot_arm_draw_duration` (400 ms) for the occupied arm slot and
-///   the large carrier's slot, the suit's 150 ms otherwise), and does not block from that tick on.
-///   A melee swing (E, or fire with the melee slot equipped) and arm throws are not delayed by a
-///   switch. No switch (e.g. right after spawn) means no delay. Late authored `k_fire` actions are
-///   admitted without the cooldown check, so they are not switch-gated either. Spin-up: with `S =
-///   weaponSpinup(w)` of the weapon `w` in the slot current after this tick's switch,
-///   `out.slots.spin_ns`/`spin_rising` follow the rule on `AgentSlots::spin_ns` (0/false when `S ==
-///   0`; from 0 on a tick whose `current` changed, else from `prev.slots.spin_ns`; `+tick` capped
-///   at `S` while `input.controls.fire_held` and the body is not spawn-held, `-tick` floored at 0
-///   otherwise). The fire gate's `spun_up` is `out.slots.spin_ns >= S`, so a local fire and an
-///   in-time authored `k_fire` of a spin-up weapon are refused until the tick its spin reaches `S`;
-///   from rest with fire held the first round leaves on the `S / k_physics_tick_ns`-th held tick.
-///   Late authored `k_fire` actions are not spin-gated (as they are not cooldown-gated). Wrist
-///   laser: after `look.laser_on` and `look.large_laser_off` are set, `out.look.laser_warmup_ns =
-///   nextLaserWarmup(out, now, k_physics_tick_ns)` with `out`'s warm-up still
-///   `prev.look.laser_warmup_ns` (physics/wrist_laser.hpp): it grows by the tick, capped at
-///   `k_laser_warmup_ns`, on every tick `laserWanted(out, now)` holds and is 0 on any other, so
-///   `laserShown` is first true on the 10th consecutive wanted tick. Ski field and movement, with
-///   `up = skiUp(prev)`, `n = s0.normal`, `D` = "a direction key held" (this tick's walk direction
-///   from move_x/move_f through the heading/slice rule is nonzero) and `tick` = k_physics_tick:
+///   first tick at or after `T + slotSwitchDuration(suit, weapons, new slot)` (the short
+///   side-arm duration for the side-arm carrier's slot, `k_robot_arm_draw_duration` for the
+///   occupied arm slot and the large carrier's slot, the suit's `slot_switch_duration` otherwise),
+///   and does not block from that tick on. A melee swing (E, or fire with the melee slot equipped)
+///   and arm throws are not delayed by a switch. No switch (e.g. right after spawn) means no delay.
+///   Late authored `k_fire` actions are admitted without the cooldown check, so they are not
+///   switch-gated either. Spin-up: with `S = weaponSpinup(w)` of the weapon `w` in the slot current
+///   after this tick's switch, `out.slots.spin_ns`/`spin_rising` follow the rule on
+///   `AgentSlots::spin_ns` (0/false when `S == 0`; from 0 on a tick whose `current` changed, else
+///   from `prev.slots.spin_ns`; `+tick` capped at `S` while `input.controls.fire_held` and the body
+///   is not spawn-held, `-tick` floored at 0 otherwise). The fire gate's `spun_up` is
+///   `out.slots.spin_ns >= S`, so a local fire and an in-time authored `k_fire` of a spin-up weapon
+///   are refused until the tick its spin reaches `S`; from rest with fire held the first round
+///   leaves on the `S / k_physics_tick_ns`-th held tick. Late authored `k_fire` actions are not
+///   spin-gated (as they are not cooldown-gated). Wrist laser: after `look.laser_on` and
+///   `look.large_laser_off` are set, `out.look.laser_warmup_ns = nextLaserWarmup(out, now,
+///   k_physics_tick_ns)` with `out`'s warm-up still `prev.look.laser_warmup_ns`
+///   (physics/wrist_laser.hpp): it grows by the tick, capped at `k_laser_warmup_ns`, on every tick
+///   `laserWanted(out, now)` holds and is 0 on any other, so `laserShown` is first true on the 10th
+///   consecutive wanted tick. Ski field and movement, with `up = skiUp(prev)`, `n = s0.normal`, `D`
+///   = "a direction key held" (this tick's walk direction from move_x/move_f through the
+///   heading/slice rule is nonzero) and `tick` = k_physics_tick:
 ///   1. Surface: while `controls.ski_held`, `s0 = skiSurface(map, solids, prev feet,
 ///      suitCapsule(prev.suit_type), up)`; without ski held there is no surface.
 ///   2. Engaged: `effective_skiing = s0.found && !(D && |v_t| < k_ski_min_speed && !lock_wanted)`

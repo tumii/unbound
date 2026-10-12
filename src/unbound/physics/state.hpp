@@ -196,7 +196,6 @@ struct AgentSlots {
     /// The tick `current` last changed; empty until the first change of a life. Starts both the
     /// switch gate (see `cooldown_remaining`) and the swap animation (animation/weapon_motion.hpp
     /// `slotSwitchProgress`).
-    /// \todo ISSUE 26-09-29-15 Fix slot-switch progress and suit-table comments
     std::optional<TickPoint> switched_at;
     /// Each slot's fire cooldown. The *equipped* slot's entry recovers at full speed each tick,
     /// the others at half speed ("passive reload"), regardless of whether that slot is even
@@ -207,7 +206,7 @@ struct AgentSlots {
     /// `max(0, slotSwitchDuration(suit_type, loadout.weapons, s) - (now - switched_at))`, so s
     /// cannot fire before `switched_at + slotSwitchDuration(...)` (a larger remaining fire cooldown
     /// keeps governing). That duration is the destination's: a tenth of the suit's
-    /// `slot_switch_duration` (rounded up to a tick) when s holds the side-arm carrier,
+    /// `slot_switch_duration` (rounded up to a tick) when s is carried by the side-arm carrier,
     /// `k_robot_arm_draw_duration` when s is the occupied arm slot or the large carrier's slot, the
     /// suit's duration otherwise (game/loadout.hpp).
     std::array<NanosecondI64, k_inventory_slot_count> cooldown_remaining{};

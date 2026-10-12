@@ -469,8 +469,14 @@ def runBazelQuery(root: Path) -> str:
     return result.stdout
 
 
-# ISSUE 26-09-25-02 depgraph.py main lacks docstring; exit 2 untested
 def main(argv: list[str]) -> int:
+    r"""\brief Runs the dependency-graph tool and returns the process exit code.
+    \detail Queries bazel for the target graph, then: exit 2 (messages printed) when a
+      `//unbound` and a `//src/unbound` package share a collapsed name (skipped with `--targets`);
+      `--simple` writes the reduced game-only mermaid graph and returns 0; `--check` prints rule
+      violations and returns 1, or returns 0 when clean; otherwise writes the dot and svg graph
+      and returns 0. Output goes to `--out` (default `generated/`).
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--out", default=None)
