@@ -508,9 +508,9 @@ struct FlagReach {
 ///   phase): for grenade, protector and flag arms with `flags` empty, at yaws 0/90/180/270 degrees
 ///   and pitch 0, every point of every segment axis stays outside every `suitBody` part except the
 ///   backpack (the arm's mount), each grown by `segment_radius`, on every suit, except these parts,
-///   measured, not promised (the root rests on the yoke): the yoke and the chest (up to 18.11 and
-///   1.78 mm deep on the light, 17.39 and 0 mm on the medium, 1.81 and 0 mm on the heavy, measured
-///   on the searched layout rows) and the head on the light (8.40 mm).
+///   measured, not promised (the root rests on the yoke): the yoke and the chest (up to 18.13 and
+///   1.78 mm deep on the light, 17.34 and 0 mm on the medium, 1.81 and 0 mm on the heavy, measured
+///   on the shipped rows) and the head on the light and medium (8.37 and 1.17 mm).
 ///   Motion. `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. With the zero motion the result is the unmoved pose;

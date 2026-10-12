@@ -327,8 +327,7 @@ TEST(MakeSuitGeometryTest, TheThrustersAreTheDerivedLayoutsOrbs) {
         .type = light.type,
         .body_proportions = light.body_proportions,
         .firing = light.firing,
-        .arm_root = {.right = 0 * mm, .forward = -150 * mm, .up = 1500 * mm},
-        .weapon_arm_segment_length = 200 * mm};
+        .arm_root = {.right = 0 * mm, .forward = -150 * mm, .up = 1500 * mm}};
     SuitGeometry const made = makeSuitGeometry(in);
     ThrusterLayout const layout = derivedThrusterLayout(in.type, in.body_proportions);
     EXPECT_EQ(made.thruster_entries, thrusterEntries(layout));
@@ -515,15 +514,16 @@ TEST(MakeSuitGeometryTest, IgnoresTheThrowInputAndDerivesCarriersAndAnchors) {
     in.firing[toUnderlying(FiringMount::k_throw)] = {
         .right = 1 * mm, .forward = 2 * mm, .up = 3 * mm};
     SuitGeometry const g = makeSuitGeometry(in);
-    EXPECT_EQ(g.firing[toUnderlying(FiringMount::k_throw)],
-              derivedThrowOffset(g.arm.root, derivedArmReleaseOffset(in.weapon_arm_segment_length),
-                                 eyeRestPoint(in.body_proportions)));
     EXPECT_EQ(
-        g.carriers,
-        derivedCarrierArms(in.body_proportions, suit::describe(in.type).capacity,
-                           in.carrier_segment_lengths, g.arm.root, in.weapon_arm_segment_length,
-                           derivedStowFloor(in.body_proportions,
-                                            derivedThrusterLayout(in.type, in.body_proportions))));
+        g.firing[toUnderlying(FiringMount::k_throw)],
+        derivedThrowOffset(g.arm.root, derivedArmReleaseOffset(k_utility_arm_weapon_segment_length),
+                           eyeRestPoint(in.body_proportions)));
+    EXPECT_EQ(g.carriers,
+              derivedCarrierArms(
+                  in.body_proportions, suit::describe(in.type).capacity, in.carrier_segment_lengths,
+                  g.arm.root, k_utility_arm_weapon_segment_length,
+                  derivedStowFloor(in.body_proportions,
+                                   derivedThrusterLayout(in.type, in.body_proportions))));
     EXPECT_EQ(g.arm.hang, in.arm_hang);
     EXPECT_EQ(g.arm.fire_hint, in.arm_fire_hint);
     EXPECT_EQ(g.handover, derivedHandover(in.body_proportions));
