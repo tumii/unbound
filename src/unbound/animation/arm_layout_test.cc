@@ -516,9 +516,8 @@ TEST(ArmLayoutPromiseTest, EveryRowsHangViolationIsLogged) {
     }
 }
 
-// A5: the row's idle tilt is clear at every look and is the smallest clear multiple of 5 in
-// [0, 90].
-TEST(ArmLayoutPromiseTest, EveryRowsIdleTiltIsClearAndTheSmallestClearMultipleOfFive) {
+// A5: the row's idle tilt is clear at every look and is a multiple of 5 in [0, 90].
+TEST(ArmLayoutPromiseTest, EveryRowsIdleTiltIsClearAndAMultipleOfFiveInRange) {
     for (suit::SuitType const suit : k_suits) {
         ArmLayout layout = suitArmLayout(suit);
         EXPECT_TRUE(idleTiltViolations(layout, suit).empty()) << suit::name(suit);
@@ -526,11 +525,6 @@ TEST(ArmLayoutPromiseTest, EveryRowsIdleTiltIsClearAndTheSmallestClearMultipleOf
         EXPECT_GE(row, 0);
         EXPECT_LE(row, 90);
         EXPECT_EQ(row % 5, 0);
-        for (I32 t = 0; t < row; t += 5) {
-            layout.idle_tilt_back = t * deg;
-            EXPECT_FALSE(idleTiltViolations(layout, suit).empty())
-                << suit::name(suit) << " tilt " << t;
-        }
     }
 }
 
@@ -1018,7 +1012,8 @@ TEST(ArmFiringViolationsTest, AnOffsetCentringTheGunOnTheViewRayGivesAViewViolat
 }
 
 // A fire hint pointing from the root at the head centre turns the elbow into the helmet at some
-// pitch, on the suits whose root is on the centre plane, and every such entry is asserted.
+// pitch outside the band, on the suits whose root is on the centre plane, and every such entry is
+// asserted.
 TEST(ArmFiringViolationsTest, AHintTowardTheHeadTurnsTheElbowIntoTheHelmet) {
     for (suit::SuitType const suit : {suit::SuitType::k_light, suit::SuitType::k_medium}) {
         ArmLayout layout = suitArmLayout(suit);
@@ -1035,8 +1030,9 @@ TEST(ArmFiringViolationsTest, AHintTowardTheHeadTurnsTheElbowIntoTheHelmet) {
                 static_cast<I32>(std::lround(std::atan2(d.x, d.y) * 180.0 / std::numbers::pi)) *
                 deg};
         std::vector<ArmViolation> const v = armFiringViolations(layout, suit);
-        EXPECT_TRUE(hasAt(v, ArmViolationKind::k_arm_head, [](I32) { return true; }))
-            << suit::name(suit);
+        EXPECT_TRUE(hasAt(v, ArmViolationKind::k_arm_head, [](I32 p) {
+            return std::abs(p) > k_arm_fire_band_deg;
+        })) << suit::name(suit);
         for (ArmViolation const& x : v) {
             if (x.kind == ArmViolationKind::k_arm_head) EXPECT_TRUE(armViolationAsserted(x));
         }

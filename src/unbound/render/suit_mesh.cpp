@@ -877,7 +877,6 @@ SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint,
     };
     switch (part.kind) {
         case BodyPartKind::k_head:
-            return {.base = {}, .armor = {}};
         case BodyPartKind::k_yoke:
         case BodyPartKind::k_pelvis:
             return {.base = {}, .armor = {}};

@@ -220,8 +220,9 @@ inline constexpr U8 k_carrier_pair_segment_count = 5;
 /// \brief Segments of the large carrier arm.
 inline constexpr U8 k_carrier_large_segment_count = 2;
 
-/// \brief The gap between a stowed gun's pack-side face and the pack's rear face (a gun's
-///   bottom lies on the backpack; 5 mm keeps the faces from z-fighting).
+/// \brief The gap between a stowed gun's pack-side face and the stow seat
+///   (`BodyLandmarks::stow_seat`, the drawn back at the pack's top); 5 mm keeps the faces from
+///   z-fighting.
 inline constexpr MilliMeterI32 k_stow_gap = 5 * mm;
 
 /// \brief How far below the pack's top face the medium stow's top face sits:
@@ -1041,12 +1042,12 @@ inline constexpr std::array
 ///   `stow_floor_up`) is the top of the highest main orb, capped below the pack's top; the
 ///   utility arm's radius and hand segment are the same on every suit
 ///   (`k_utility_arm_segment_radius`, `k_utility_arm_hand_segment_length`); the utility-arm root
-///   `arm_root`, `arm_fire_hint`, `idle_tilt_back`, `arm_ready`, `arm_hang`'s `rear_drop` and the
-///   right-shoulder (arm-gun) position are hand-set row values; `arm_hang` is straight back, then
-///   straight down (developer decision); the weapon-arm segment length `l` is
-///   `k_utility_arm_weapon_segment_length` (developer decision); the sidearm position is a point
-///   in front of the eye, within the right arm's reach: the pistol's grip at about 80 % of
-///   `upper_arm_length + forearm_length` from the right shoulder joint, half the
+///   `arm_root`, `arm_fire_hint`, `idle_tilt_back`, `arm_ready`, and `arm_hang`'s `rear_drop` are
+///   hand-set row values (the right-shoulder position is the search output stated above);
+///   `arm_hang` is straight back, then straight down (developer decision); the weapon-arm segment
+///   length `l` is `k_utility_arm_weapon_segment_length` (developer decision); the sidearm position
+///   is a point in front of the eye, within the right arm's reach: the pistol's grip at about 80 %
+///   of `upper_arm_length + forearm_length` from the right shoulder joint, half the
 ///   `shoulder_half_width` right of the axis, 30 mm above the shoulder, rounded to 5 mm. The
 ///   carrier roots and the hand-over and swing anchors are derived (`derivedCarrierArms`,
 ///   `derivedHandover`, `derivedSwing`); the pair segment lengths (light 100; medium 110, 180;

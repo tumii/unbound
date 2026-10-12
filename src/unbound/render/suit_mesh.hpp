@@ -381,22 +381,21 @@ struct SuitPartMeshes {
 ///   - `k_chest` (centre `c`, half sizes `half`; `hx' = half.x + S`, `hz' = half.z + S`, `hy =
 ///     half.y`; `x_s = (r_neck + |a.right|) / 2` with `r_neck` the `k_neck` part's radius and `a`
 ///     the right `k_shoulder_joint` part's centre, in the body frame, `e = sqrt(1 - (x_s
-///     / hx')^2)`): base as every anatomy part (above).
-///     Armour
-///     the scale mail (medium/heavy), then the two straps' surface chevrons (`+x` side first; each
-///     `A.scale_width` wide, `A.scale_length` long, `t` thick, `lift = 2 t`, `point_share =
-///     k_run_chevron_point_share`, as the band's below): a top run at `x = +-x_s` on the plane `y =
-///     hy` from `z = -e hz'` forward, `n_top = max(1, floor((2 e hz' - A.scale_length) / p_s) + 1)`
-///     chevrons pointing forward (`normal` up), chevron `k`'s tip at `z = -e hz' + A.scale_length +
-///     k p_s`; then a front run at `(+-x_s, e hz')` pointing down (`normal` the inscribed ellipse's
-///     of half axes `hx'`, `hz'` there), chevron `k`'s tip at `y = hy - A.scale_length - k p_s`,
-///     `n_front = (hy - y_end) >= A.scale_length ? floor((hy - y_end - A.scale_length) / p_s) + 1 :
-///     0` with `y_end = hy / 2` when `A.strap_band_rows > 0`, else `hy - t`; the lips of all but
-///     the first chevron of each run `k_emissive`; then with `A.strap_band_rows > 0` the breast
-///     band: `A.strap_band_rows * n_c` surface chevrons, `n_c = max(1, round(1.6 hx' /
-///     A.scale_width))` columns, column `j`'s tip at `x = -0.8 hx' + (j + 1/2) 1.6 hx' / n_c` on
-///     that ellipse's front (its `normal` there), pointing down, `1.6 hx' / n_c` wide, row `r`'s
-///     tips at `y = hy / 2 - A.scale_length - r p_s`, the lips of rows `>= 1` `k_emissive`; else
+///     / hx')^2)`): base as every anatomy part (above). Armour the scale mail (medium/heavy), then
+///     the two straps' surface chevrons (`+x` side first; each `A.scale_width` wide,
+///     `A.scale_length` long, `t` thick, `lift = 2 t`, `point_share = k_run_chevron_point_share`,
+///     as the band's below): a top run at `x = +-x_s` on the plane `y = hy` from `z = -e hz'`
+///     forward, `n_top = max(1, floor((2 e hz' - A.scale_length) / p_s) + 1)` chevrons pointing
+///     forward (`normal` up), chevron `k`'s tip at `z = -e hz' + A.scale_length + k p_s`; then a
+///     front run at `(+-x_s, e hz')` pointing down (`normal` the inscribed ellipse's of half axes
+///     `hx'`, `hz'` there), chevron `k`'s tip at `y = hy - A.scale_length - k p_s`, `n_front = (hy
+///     - y_end) >= A.scale_length ? floor((hy - y_end - A.scale_length) / p_s) + 1 : 0` with `y_end
+///     = hy / 2` when `A.strap_band_rows > 0`, else `hy - t`; the lips of all but the first chevron
+///     of each run `k_emissive`; then with `A.strap_band_rows > 0` the breast band:
+///     `A.strap_band_rows * n_c` surface chevrons, `n_c = max(1, round(1.6 hx' / A.scale_width))`
+///     columns, column `j`'s tip at `x = -0.8 hx' + (j + 1/2) 1.6 hx' / n_c` on that ellipse's
+///     front (its `normal` there), pointing down, `1.6 hx' / n_c` wide, row `r`'s tips at `y = hy /
+///     2 - A.scale_length - r p_s`, the lips of rows `>= 1` `k_emissive`; else
 ///     (`A.chest_chevrons > 0`) `72 K * A.chest_chevrons` cascade vertices: a cascade down the
 ///     front of the box grown by `S_c = A.scale_mail ? S + t : 0` in `x` and `z` (one plate
 ///     thickness off the scale mail; each lapping the next by `A.chevron_overlap_percent` of its

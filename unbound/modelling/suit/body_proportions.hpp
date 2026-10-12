@@ -180,6 +180,7 @@ struct BodyLandmarks {
 ///   `backpack_rear = backpack_forward - backpack_half_forward` (the backpack's rear face plane);
 ///   `stow_seat = -(torsoHalfForwardAt(p, p.yoke_bottom_up) + inflation / 2)` (the drawn back at
 ///   the pack's top, the stows' seat). Pure integer arithmetic (`/` truncates toward zero).
+/// \pre as `torsoHalfForwardAt`: `crotch_up + pelvis.rounding < shoulder_up - chest.rounding`.
 [[nodiscard]] constexpr BodyLandmarks bodyLandmarks(BodyProportions const& p) {
     MilliMeterI32 const chest_center_up = (p.chest_joint_up + p.shoulder_up) / 2;
     MilliMeterI32 const chest_front = p.chest.half_forward + p.inflation;
