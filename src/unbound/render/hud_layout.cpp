@@ -731,6 +731,133 @@ float followAnnouncementCentreY(HudLayout const& layout, float viewport_w, float
     return ((viewport_h * 0.5f) + score_bottom) * 0.5f;
 }
 
+namespace {
+
+constexpr float k_hud_fit_gap_px = 16.0f;
+constexpr float k_hud_fit_min_length_px = 32.0f;
+
+struct FitCandidate {
+    std::size_t line_index = 0;
+    HudElement element;
+};
+
+std::optional<std::size_t> findNamed(std::vector<FitCandidate> const& candidates,
+                                     std::string_view name) {
+    for (std::size_t i = 0; i < candidates.size(); ++i) {
+        if (candidates[i].element.name == name) return i;
+    }
+    return std::nullopt;
+}
+
+struct HudAnchorPoint {
+    float x = 0.0f;
+    float y = 0.0f;
+};
+
+HudAnchorPoint anchorPoint(HudElement const& e, float viewport_w, float viewport_h) {
+    HudAnchorFraction const frac = anchorFraction(e.anchor);
+    return {(frac.x * viewport_w) + e.offset_x, (frac.y * viewport_h) + e.offset_y};
+}
+
+std::string noRoomWarning(std::string const& name, float viewport_w, float viewport_h) {
+    return name + ": no room at " + std::to_string(std::lround(viewport_w)) + "x" +
+           std::to_string(std::lround(viewport_h));
+}
+
+}  // namespace
+
+HudFit fitHudLines(std::array<std::string, 64> const& lines, float viewport_w, float viewport_h) {
+    HudFit fit{.lines = lines, .warnings = {}};
+    std::vector<FitCandidate> candidates;
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        if (ltrim(lines[i]).empty()) continue;
+        std::variant<HudElement, HudParseError> parsed = parseHudElement(lines[i], i);
+        if (!std::holds_alternative<HudElement>(parsed)) continue;
+        HudElement element = std::get<HudElement>(std::move(parsed));
+        if (!element.enabled) continue;
+        candidates.push_back({.line_index = i, .element = std::move(element)});
+    }
+    std::vector<FitCandidate> const input = candidates;
+    auto const rect_of = [&](HudElement const& e) {
+        return resolveHudRect(e, viewport_w, viewport_h, 0.0f, 0.0f);
+    };
+
+    float status_right = 0.0f;
+    float weapons_left = viewport_w;
+    float groups_top = viewport_h;
+    bool any_status = false;
+    bool any_weapons = false;
+    for (FitCandidate const& c : input) {
+        HudRect const r = rect_of(c.element);
+        if (c.element.group == "status") {
+            status_right = any_status ? std::max(status_right, r.x + r.w) : r.x + r.w;
+            any_status = true;
+        }
+        if (c.element.group == "weapons") {
+            weapons_left = any_weapons ? std::min(weapons_left, r.x) : r.x;
+            any_weapons = true;
+        }
+        if (c.element.group == "status" || c.element.group == "weapons") {
+            groups_top = std::min(groups_top, r.y);
+        }
+    }
+
+    if (std::optional<std::size_t> const compass = findNamed(input, "compass")) {
+        float const cx = anchorPoint(input[*compass].element, viewport_w, viewport_h).x;
+        float const width =
+            (2.0f * std::min(cx - status_right, weapons_left - cx)) - (2.0f * k_hud_fit_gap_px);
+        if (width < k_hud_fit_min_length_px) {
+            fit.warnings.push_back(noRoomWarning("compass", viewport_w, viewport_h));
+        } else {
+            candidates[*compass].element.width = width;
+        }
+    }
+
+    std::optional<std::size_t> const speed_l = findNamed(input, "speed_l");
+    std::optional<std::size_t> const speed_r = findNamed(input, "speed_r");
+    if (speed_l.has_value() || speed_r.has_value()) {
+        std::optional<std::size_t> const minimap = findNamed(input, "minimap");
+        float const top_limit = [&] {
+            if (!minimap.has_value()) return 0.0f;
+            HudRect const r = rect_of(input[*minimap].element);
+            return r.y + r.h;
+        }();
+        float const cy =
+            anchorPoint(input[speed_l.value_or(*speed_r)].element, viewport_w, viewport_h).y;
+        float const height =
+            (2.0f * std::min(cy - top_limit, groups_top - cy)) - (2.0f * k_hud_fit_gap_px);
+        for (std::optional<std::size_t> const bar : {speed_l, speed_r}) {
+            if (!bar.has_value()) continue;
+            if (height < k_hud_fit_min_length_px) {
+                fit.warnings.push_back(
+                    noRoomWarning(input[*bar].element.name, viewport_w, viewport_h));
+            } else {
+                candidates[*bar].element.height = height;
+            }
+        }
+    }
+
+    if (std::optional<std::size_t> const chat = findNamed(input, "chat"); chat && speed_l) {
+        HudRect const bar = rect_of(candidates[*speed_l].element);
+        HudRect const chat_rect = rect_of(candidates[*chat].element);
+        candidates[*chat].element.offset_x += (bar.x + bar.w + k_hud_fit_gap_px) - chat_rect.x;
+    }
+    if (std::optional<std::size_t> const log = findNamed(input, "eventlog"); log && speed_r) {
+        HudRect const bar = rect_of(candidates[*speed_r].element);
+        HudRect const log_rect = rect_of(candidates[*log].element);
+        candidates[*log].element.offset_x += (bar.x - k_hud_fit_gap_px) - (log_rect.x + log_rect.w);
+    }
+
+    for (std::size_t i = 0; i < candidates.size(); ++i) {
+        HudElement const& before = input[i].element;
+        HudElement const& after = candidates[i].element;
+        bool const changed = before.width != after.width || before.height != after.height ||
+                             before.offset_x != after.offset_x;
+        if (changed) fit.lines[candidates[i].line_index] = serializeHudElement(after);
+    }
+    return fit;
+}
+
 bool isCrosshairSelector(std::string_view group) {
     if (group == "default") return true;
     if (group.starts_with("kind:")) {
