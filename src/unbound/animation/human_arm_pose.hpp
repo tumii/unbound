@@ -191,6 +191,20 @@ inline constexpr double k_steady_release_pitch_band = 5.0;
     return s * s * (3.0 - (2.0 * s));
 }
 
+/// \brief The right hand's grip weight at view pitch `pitch_deg` (degrees) for the grip top
+///   `top_deg` (`gripPitchTop`): `e(s)` with `e(s) = 3 s^2 - 2 s^3` and `s = clamp((top_deg +
+///   k_steady_release_pitch_band - pitch_deg) / k_steady_release_pitch_band, 0, 1)`. So 1 at and
+///   below the top, 0 from `k_steady_release_pitch_band` above it on, the smoothstep in between
+///   (1/2 halfway); non-increasing in `pitch_deg` (once off, the hand does not grip again looking
+///   further up), `C^1`. Pure.
+[[nodiscard]] constexpr double gripPitchWeight(std::int16_t top_deg, double pitch_deg) {
+    double const s =
+        std::clamp((static_cast<double>(top_deg) + k_steady_release_pitch_band - pitch_deg) /
+                       k_steady_release_pitch_band,
+                   0.0, 1.0);
+    return s * s * (3.0 - (2.0 * s));
+}
+
 /// \brief `state`'s view pitch in degrees (`pitchFromQuantum(state.look.view_pitch)`), the pitch
 ///   the steady interval is read at. Pure.
 [[nodiscard]] inline double steadyViewPitchDeg(PlayerState const& state) {
@@ -641,14 +655,6 @@ struct HoldTargets {
     bool right_eased = false;
 };
 
-/// \brief The right hand's grip weight for the reach margin `margin` (mm) of its grip wrist target
-///   (`R * k_hold_reach_fraction - |grip wrist target - right shoulder|`, `R` the arm's reach):
-///   `steadyWeight(margin)`, the steady hand's release applied to the grip. So 1 while the grip
-///   wrist target lies `k_steady_release_band` or more inside `k_hold_reach_fraction` of the reach,
-///   0 once it lies at or beyond that fraction (the hand cannot hold the grip comfortably there),
-///   the smoothstep in between (1/2 at half the band). Pure.
-[[nodiscard]] constexpr double gripWeight(MilliMeterF64 margin) { return steadyWeight(margin); }
-
 /// \brief The `k_grip` target of the hand on `side` on `type` posed as `box` (`humanArmPoses`'
 ///   `grip(X, w, side)`): palm `gripPalmPoint(box, type, suit, side)`, `forward = box.forward`, `up
 ///   = box.right * s` (`s = +1` right, `-1` left), `k_trigger` for the right hand and `k_fist` for
@@ -781,12 +787,13 @@ namespace detail {
 ///   `k_ready`, `0 < w < 1/2`). `held` is read only for a `k_side_arm`, `k_small` or `k_medium`
 ///   carrier. `settledHoldArms` solves these targets; `humanArmPoses` starts its switch, reload and
 ///   melee rules from them.
-///   The steady interval is `steady_pitch`.
+///   The steady interval is `steady_pitch`, the right hand's grip top `grip_top_deg`.
 /// \pre as `settledHoldArms`; `torso` is `torsoSkeletonPose(state, aim.frame, motion)`.
 [[nodiscard]] inline HoldTargets settledHoldTargets(PlayerState const& state, WeaponAim const& aim,
                                                     WeaponBoxPose const& held,
                                                     SkeletonPose const& torso,
-                                                    SteadyPitchInterval steady_pitch) {
+                                                    SteadyPitchInterval steady_pitch,
+                                                    std::int16_t grip_top_deg) {
     using Category = weapon::WeaponCategoryType;
     BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
     suit::SuitType const suit = state.suit_type;
@@ -806,10 +813,7 @@ namespace detail {
             targets.grip_box.half_extents = weaponFrameVec(weaponGripHalfExtents(held_weapon));
             targets.right_hold = HandHold::k_grip;
             targets.right = gripTarget(targets.grip_box, held_weapon, suit, BodySide::k_right);
-            double const grip_weight = gripWeight(
-                (reach * k_hold_reach_fraction) -
-                magnitude(targets.right.palm - targets.right.forward * wristToPalm(suit) -
-                          ready_right.shoulder));
+            double const grip_weight = gripPitchWeight(grip_top_deg, steadyViewPitchDeg(state));
             if (grip_weight < 1.0) {
                 HandTarget const ready_right_hand = readyHand(suit, ready_right);
                 targets.right =
@@ -909,18 +913,18 @@ namespace detail {
 ///   Pure.
 /// \detail The eased grip (a developer decision). For a `k_side_arm`, `k_small` or `k_medium`
 ///   carrier, with `G` the right `k_grip` target `grip(B, weapon, right)` and `g =
-///   detail::gripWeight(R * k_hold_reach_fraction - |G.palm - G.forward * o - right shoulder|)`
-///   (the right shoulder `T`'s right upper-arm origin, `o` the wrist-to-palm distance): `g == 1`
-///   keeps the grip target `G` (hold `k_grip`); `g == 0` makes the right arm the ready pose exactly
-///   (hold `k_ready`): the hand has left the grip; in between the right target is
-///   `detail::blendedHand(ready_R, G, g, K.right)`, hold `k_grip` from `g >= 1/2` and `k_ready`
-///   (solved toward the blend) below. So looking steeply up, where the grip moves out of reach, the
-///   right hand eases off it over the last `k_steady_release_band` of comfortable reach instead of
-///   stretching the arm through the gun, and the gun may be held by no hand. `g` is continuous in
-///   the aim and the body motion. With the body motions the game drives (`bodyMotionTarget`) this
-///   happens only looking steeply up (from `heldRightHandExemptFromDeg` of
-///   animation/held_arm_model.hpp); on the upright body (the zero motion) also looking steeply down
-///   with the largest medium guns.
+///   gripPitchWeight(grip_top_deg, steadyViewPitchDeg(state))` (the gun's grip top, compile-time
+///   data `k_grip_pitch_tops` that `tools/arm_layout` searches over every body motion of the held
+///   set): `g == 1` (at and below the top) keeps the grip target `G` (hold `k_grip`); `g == 0`
+///   (from `k_steady_release_pitch_band` above the top up to +89) makes the right arm the ready
+///   pose exactly (hold `k_ready`): the hand has left the grip and the gun may be held by no hand;
+///   in between the right target is `detail::blendedHand(ready_R, G, g, K.right)`, hold `k_grip`
+///   from `g >= 1/2` and `k_ready` (solved toward the blend) below. `g` depends on the view pitch
+///   only: continuous, non-increasing looking further up (no re-grip), 1 at every downward pitch.
+///   Below the top the grip lies within `k_hold_reach_fraction` of the reach for the body motions
+///   the game drives (`bodyMotionTarget`, the held-arm model's full set); on the upright body (the
+///   zero motion) it may not, looking steeply down with the largest medium guns, and the arm then
+///   stretches toward it.
 ///
 ///   The eased steady. For a `k_small` or `k_medium`
 ///   carrier with the laser not shown (`laserShown(state)` false), with `w =
@@ -947,12 +951,28 @@ namespace detail {
 [[nodiscard]] inline HumanArmPoses settledHoldArms(PlayerState const& state, WeaponAim const& aim,
                                                    WeaponBoxPose const& held,
                                                    SteadyPitchInterval steady_pitch,
+                                                   std::int16_t grip_top_deg,
                                                    BodyMotion const& motion = {}) {
     SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, motion);
     BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
-    return detail::solvedHoldArms(state, torso,
-                                  detail::settledHoldTargets(state, aim, held, torso, steady_pitch),
-                                  -chest.right - chest.up, 0.0);
+    return detail::solvedHoldArms(
+        state, torso,
+        detail::settledHoldTargets(state, aim, held, torso, steady_pitch, grip_top_deg),
+        -chest.right - chest.up, 0.0);
+}
+
+/// \brief `settledHoldArms(state, aim, held, steady_pitch, gripPitchTop(state.suit_type, weapon),
+///   motion)` with `weapon` the current slot's: the suit's own grip top. Pure.
+/// \pre as the overload above.
+[[nodiscard]] inline HumanArmPoses settledHoldArms(PlayerState const& state, WeaponAim const& aim,
+                                                   WeaponBoxPose const& held,
+                                                   SteadyPitchInterval steady_pitch,
+                                                   BodyMotion const& motion = {}) {
+    return settledHoldArms(
+        state, aim, held, steady_pitch,
+        gripPitchTop(state.suit_type,
+                     state.loadout.weapons[static_cast<std::size_t>(state.slots.current)]),
+        motion);
 }
 
 /// \brief `settledHoldArms(state, aim, held, steadyPitchInterval(state.suit_type, weapon),
@@ -1073,8 +1093,8 @@ namespace detail {
 ///   grip is `B`'s when `s >= 1/2`, else `A`'s. `ready_T` below is that side's `k_ready` target.
 ///
 ///   Holds from `c_class`: `k_side_arm` -> right `k_grip` on `grip(B, weapon, right)`, eased off
-///   it toward the ready pose where the grip leaves comfortable reach (`settledHoldArms`' eased
-///   grip, `detail::gripWeight`), left `k_ready`; `k_small`/`k_medium` -> right the same eased
+///   it toward the ready pose above the gun's grip top (`settledHoldArms`' eased grip,
+///   `gripPitchWeight`), left `k_ready`; `k_small`/`k_medium` -> right the same eased
 ///   `k_grip` on `grip(B, weapon, right)`, left the
 ///   eased steady of `settledHoldArms` with the gun's steady interval `steadyPitchInterval(suit,
 ///   weapon)` (with `w = min(steadyWeight(steadyMargin(...)), steadyPitchWeight(...))`, the
@@ -1261,7 +1281,8 @@ namespace detail {
         held = firingWeaponPose(state, aim, current);
     }
     detail::HoldTargets targets =
-        detail::settledHoldTargets(state, aim, held, torso, steadyPitchInterval(suit, held_weapon));
+        detail::settledHoldTargets(state, aim, held, torso, steadyPitchInterval(suit, held_weapon),
+                                   gripPitchTop(suit, held_weapon));
     WeaponBoxPose const& grip_box = targets.grip_box;
     HandHold& left_hold = targets.left_hold;
     HandHold& right_hold = targets.right_hold;

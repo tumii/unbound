@@ -35,12 +35,13 @@ long long degOf(DegreeI32 v) { return v.numerical_value_in(deg); }
 int usage() {
     std::fprintf(stderr,
                  "usage: search --suit light|medium|heavy [--l <mm> | --hands [--no-growth] | "
-                 "--steady] [--verbose]\n"
+                 "--steady | --grip] [--verbose]\n"
                  "Prints the searched arm fields and firing offsets of the row as C++ to paste\n"
                  "(the shortest arm that passes; with --l the stages at that segment length;\n"
                  "with --hands only the hand-held mounts against the held-arm model, read from\n"
                  "the suit's baked joint-limit table in the runfiles; with --steady the left\n"
-                 "hand's steady intervals on the row's mounts).\n");
+                 "hand's steady intervals on the row's mounts; with --grip the right hand's grip\n"
+                 "tops on the row's mounts).\n");
     return 2;
 }
 
@@ -248,7 +249,7 @@ int runHands(suit::SuitType type, bool verbose, tools::MountGrowth growth) {
     }
     HeldArmReport const report =
         heldArmReportFor(*table, type, HeldCaseSet::k_full, result.hand, result.sidearm,
-                         std::span<SteadyPitchEntry const>{});
+                         std::span<SteadyPitchEntry const>{}, std::span<GripPitchEntry const>{});
     for (HeldArmViolation const& v : report.violations) {
         if (v.arm != BodySide::k_right) continue;
         std::printf("held %s %s %s %.2f\n", caseLine(v.where).c_str(),
@@ -257,6 +258,26 @@ int runHands(suit::SuitType type, bool verbose, tools::MountGrowth growth) {
     std::printf("greenlit %zu\n", report.greenlit.size());
     for (HeldArmCase const& c : report.greenlit) {
         std::printf("greenlit %s\n", caseLine(c).c_str());
+    }
+    return 0;
+}
+
+/// \brief The grip stage: `searchGripTops` of `type` with its baked table on the row's mounts;
+///   prints the entries ready to paste into `k_grip_pitch_tops`. Returns the exit code (3 when the
+///   table cannot be read).
+int runGrip(suit::SuitType type) {
+    std::optional<JointLimitTable> const table = bakedTable(type);
+    if (!table.has_value()) {
+        std::fprintf(stderr, "search: cannot read the joint-limit table of %s\n",
+                     std::string(suit::name(type)).c_str());
+        return 3;
+    }
+    char const* suit_name = type == suit::SuitType::k_light    ? "k_light"
+                            : type == suit::SuitType::k_medium ? "k_medium"
+                                                               : "k_heavy";
+    for (GripPitchEntry const& e : tools::searchGripTops(type, *table)) {
+        std::printf("    {suit::SuitType::%s, weapon::WeaponType::k_%s, %d},\n", suit_name,
+                    std::string(weapon::name(e.weapon)).c_str(), e.top_deg);
     }
     return 0;
 }
@@ -296,8 +317,8 @@ int runSteady(suit::SuitType type, bool verbose) {
 
 }  // namespace
 
-/// \brief `search --suit light|medium|heavy [--l <mm> | --hands [--no-growth] | --steady]
-/// [--verbose]`.
+/// \brief `search --suit light|medium|heavy [--l <mm> | --hands [--no-growth] | --steady |
+/// --grip] [--verbose]`.
 int main(int argc, char** argv) {
     std::vector<std::string_view> const args(argv + 1, argv + argc);
     std::optional<suit::SuitType> type;
@@ -305,12 +326,15 @@ int main(int argc, char** argv) {
     bool verbose = false;
     bool hands = false;
     bool steady = false;
+    bool grip = false;
     tools::MountGrowth growth = tools::MountGrowth::k_kept;
     for (std::size_t i = 0; i < args.size(); ++i) {
         if (args[i] == "--verbose") {
             verbose = true;
         } else if (args[i] == "--hands") {
             hands = true;
+        } else if (args[i] == "--grip") {
+            grip = true;
         } else if (args[i] == "--steady") {
             steady = true;
         } else if (args[i] == "--no-growth") {
@@ -342,6 +366,8 @@ int main(int argc, char** argv) {
     if (hands && length.has_value()) return usage();
     if (!hands && growth != tools::MountGrowth::k_kept) return usage();
     if (steady && (hands || length.has_value())) return usage();
+    if (grip && (hands || steady || length.has_value())) return usage();
+    if (grip) return runGrip(*type);
     if (steady) return runSteady(*type, verbose);
     if (hands) return runHands(*type, verbose, growth);
     tools::ArmSearchResult const result = length.has_value()

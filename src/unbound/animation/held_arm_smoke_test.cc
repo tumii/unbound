@@ -3,8 +3,8 @@
 // and back over 4 s while standing, and again while walking (forward and back in turns of 0.5 s,
 // so the walker stays on the floor). On every frame humanArmPoses is
 // finite; on every settled frame the right wrist is on its (possibly eased) target within
-// `k_hold_reach_fraction` of the reach, and below the suit's right-hand exemption pitch that target
-// is the grip itself; between consecutive settled frames
+// `k_hold_reach_fraction` of the reach, and at and below the gun's grip top that target is the
+// grip itself; between consecutive settled frames
 // the left palm moves at most 25 mm per tenth of a degree of pitch change (at least one) plus the
 // held gun's own displacement at the palm.
 #include <gtest/gtest.h>
@@ -155,7 +155,8 @@ TEST(HeldArmSmokeTest, SweepingThePitchHoldsTheGripAndEasesTheSteadyingHand) {
                     SkeletonPose const torso = torsoSkeletonPose(*agent, aim.frame, motion);
                     detail::HoldTargets const targets = detail::settledHoldTargets(
                         *agent, aim, gun, torso,
-                        steadyPitchInterval(suit, agent->loadout.weapons[g + 1]));
+                        steadyPitchInterval(suit, agent->loadout.weapons[g + 1]),
+                        gripPitchTop(suit, agent->loadout.weapons[g + 1]));
                     Vec3<Length> const wrist_target =
                         targets.right.palm - arms.right.hand_forward * detail::wristToPalm(suit);
                     EXPECT_LT(magnitude(arms.right.wrist - wrist_target).numerical_value_in(mm),
@@ -164,7 +165,7 @@ TEST(HeldArmSmokeTest, SweepingThePitchHoldsTheGripAndEasesTheSteadyingHand) {
                     EXPECT_LE(magnitude(wrist_target - arms.right.shoulder),
                               reach * k_hold_reach_fraction + 1e-6 * mm)
                         << "pitch " << view_pitch;
-                    if (view_pitch < heldRightHandExemptFromDeg(suit)) {
+                    if (view_pitch <= gripPitchTop(suit, agent->loadout.weapons[g + 1])) {
                         detail::HandTarget const grip =
                             detail::gripTarget(targets.grip_box, agent->loadout.weapons[g + 1],
                                                suit, BodySide::k_right);

@@ -854,7 +854,7 @@ HoldCase heldBy(suit::SuitType suit, weapon::WeaponType w, Category carrier) {
 // target of every hand-held gun but the ball launcher lies beyond the full reach of the right
 // shoulder at every whole-degree view pitch from -89 to +89 (measured; where it does, the settled
 // hold eases the right hand off the grip, `settledHoldArms`; held_arm_model_test asserts the grip
-// below the exemption pitch). The worst shortfall per suit is logged.
+// up to each gun's grip top). The worst shortfall per suit is logged.
 TEST(HumanArmReachTest,
      TheRightShoulderReachesTheGripOfEveryHandHeldWeaponAtEveryPitchUnderTheStandingMotion) {
     for (suit::SuitType const suit : k_suits) {
@@ -2385,20 +2385,21 @@ TEST(HoldReachFractionTest, IsTheSteadyReachFraction) {
     EXPECT_LT(k_hold_reach_fraction, 1.0);
 }
 
-// detail::gripWeight: 1 from k_steady_release_band inside the comfortable reach on, 0 at or past
-// it, the smoothstep (monotone, 1/2 at half the band) in between.
-TEST(GripWeightTest, OneABandInsideComfortableReachZeroAtOrPastItMonotoneBetween) {
-    EXPECT_EQ(detail::gripWeight(k_steady_release_band), 1.0);
-    EXPECT_EQ(detail::gripWeight(k_steady_release_band + 200.0 * mm), 1.0);
-    EXPECT_EQ(detail::gripWeight(0.0 * mm), 0.0);
-    EXPECT_EQ(detail::gripWeight(-30.0 * mm), 0.0);
-    EXPECT_NEAR(detail::gripWeight(k_steady_release_band / 2.0), 0.5, 1e-12);
-    double previous = 0.0;
+// gripPitchWeight: 1 at and below the top, 0 from k_steady_release_pitch_band above it on, the
+// smoothstep (strictly decreasing, 1/2 halfway) in between.
+TEST(GripPitchWeightTest, OneUpToTheTopZeroABandAboveItDecreasingBetween) {
+    std::int16_t const top = 40;
+    double const band = k_steady_release_pitch_band;
+    EXPECT_EQ(gripPitchWeight(top, 40.0), 1.0);
+    EXPECT_EQ(gripPitchWeight(top, -89.0), 1.0);
+    EXPECT_EQ(gripPitchWeight(top, 40.0 + band), 0.0);
+    EXPECT_EQ(gripPitchWeight(top, 89.0), 0.0);
+    EXPECT_NEAR(gripPitchWeight(top, 40.0 + (band / 2.0)), 0.5, 1e-12);
+    double previous = 1.0;
     for (int i = 1; i < 100; ++i) {
-        double const g = detail::gripWeight(k_steady_release_band * (i / 100.0));
-        EXPECT_GT(g, previous) << i;
-        EXPECT_LT(g, 1.0) << i;
-        EXPECT_EQ(g, steadyWeight(k_steady_release_band * (i / 100.0)));
+        double const g = gripPitchWeight(top, 40.0 + (band * (i / 100.0)));
+        EXPECT_LT(g, previous) << i;
+        EXPECT_GT(g, 0.0) << i;
         previous = g;
     }
 }
