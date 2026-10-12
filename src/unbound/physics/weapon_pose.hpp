@@ -558,30 +558,29 @@ namespace detail {
 ///   (first and third person; side view with the target behind its view yaw is not covered), the
 ///   right wrist target the animation package's `humanArmPoses` derives from this pose for the
 ///   right hand's grip (the palm point on the grip, moved back along `pose.forward` by the suit
-///   hand's wrist-to-palm distance) lies within `upper_arm_length + forearm_length` of the right
-///   shoulder of the body posed by the animation package's standing body motion (`bodyMotionTarget`
-///   of a grounded state, whose torso bends and leans with the look, physics/look_rig.hpp), so the
-///   right hand holds the grip, at every view pitch where the grip lies within comfortable reach;
-///   where it does not (looking steeply up), the animation package's settled hold eases the right
-///   hand off the grip toward its resting pose (`settledHoldArms`' eased grip), so the hand may
-///   leave the gun but no arm passes through it; the upright body (the zero motion, the
-///   `body_motion = off` graphics setting) is not covered. The hand and
-///   sidearm mounts start from the search's output (tools/arm_layout `search --hands`, the right
-///   arm of the animation package's held-arm model, `heldArmReport` on its full set within
-///   `k_hold_reach_fraction` of the reach); the rows differ from that output where the airborne
-///   gun clearance above (no gun enters the body leaning in flight) or the view ray below requires
-///   it (the light's side-arm and the medium's hand mount sit further right, the medium's and the
-///   heavy's hand mount higher). The model's right-arm reach entries are measured, not promised,
-///   from the suit's `heldRightHandExemptFromDeg` up (the torso leans back looking up,
-///   physics/look_rig.hpp); its joint-limit, limb and arm-in-gun entries are asserted at every
-///   pitch. View ray (measured, not promised): standing (the drawn body of
-///   `bodyMotionTarget`), view yaws 0, 37 and 200 degrees, every whole view pitch and both quarter
-///   turns, the target 10 m and 1 km out on the view ray, the ray from `eyePoint(state)` along the
-///   view sampled every 5 mm to 3 m: every hand-held gun's box stays off the ray except the
-///   impalers and the ball launcher, whose box the ray crosses over these view pitches: light,
-///   impaler S and EX S on the small carrier -90..+34, ball launcher on the side-arm carrier
-///   -90..+28; medium, impaler S and EX S on the small and medium carriers -90..+27, impaler M and
-///   EX M -90..+37; heavy, impaler M and EX M -89..+29.
+///   hand's wrist-to-palm distance) lies within `k_hold_reach_fraction` of `upper_arm_length +
+///   forearm_length` from the right shoulder of the body posed by the animation package's body
+///   motion (`bodyMotionTarget`: standing, walking, skiing, airborne, crouching, the torso bending
+///   and leaning with the look, physics/look_rig.hpp), so the right hand holds the grip, at every
+///   view pitch below the suit's `heldRightHandExemptFromDeg` (animation/held_arm_model.hpp's
+///   held-arm model, `heldArmReport` on its full set). From that pitch up (looking steeply up, the
+///   torso leaning back) the grip may leave comfortable reach, and there the animation package's
+///   settled hold eases the right hand off the grip toward its resting pose (`settledHoldArms`'
+///   eased grip): the hand may leave the gun, but no arm passes through it. On the upright body
+///   (the zero motion, the `body_motion = off` graphics setting) the grip also leaves comfortable
+///   reach looking steeply down (the medium's and the heavy's chaingun M near -89 degrees), and the
+///   right hand eases off it there too. The hand and sidearm mounts start from the search's output
+///   (tools/arm_layout `search --hands`, the right arm of that model); the rows differ from that
+///   output where the airborne gun clearance above (no gun enters the body leaning in flight) or
+///   the view ray below requires it (the light's side-arm and the medium's hand mount sit further
+///   right, the medium's and the heavy's hand mount higher). View ray (measured, not promised):
+///   standing (the drawn body of `bodyMotionTarget`), view yaws 0, 37 and 200 degrees, every whole
+///   view pitch and both quarter turns, the target 10 m and 1 km out on the view ray, the ray from
+///   `eyePoint(state)` along the view sampled every 5 mm to 3 m: every hand-held gun's box stays
+///   off the ray except the impalers and the ball launcher, whose box the ray crosses over these
+///   view pitches: light, impaler S and EX S on the small carrier -90..+34, ball launcher on the
+///   side-arm carrier -90..+28; medium, impaler S and EX S on the small and medium carriers
+///   -90..+27, impaler M and EX M -90..+37; heavy, impaler M and EX M -89..+29.
 /// \todo ISSUE 26-09-30-18 Weapon pose and suit geometry doc bounds
 /// \todo ISSUE 26-10-01-10 firingWeaponPose rolls the held gun about its barrel below -87 degrees
 /// \todo ISSUE 26-10-01-11 Body motion promises fail in specific cases

@@ -274,8 +274,9 @@ TEST(HeldArmReportTest, IsDeterministicAndSortedByCaseThenArmThenKind) {
 }
 
 // A mount far ahead of the body puts the grip out of the right arm's comfortable reach: the right
-// hand lets the grip go (settledHoldArms' eased grip), so no right-arm k_reach entry is listed.
-TEST(HeldArmReportTest, AMountFarOutOfReachLetsTheRightHandGoInsteadOfOverReaching) {
+// hand lets the grip go (settledHoldArms' eased grip), so no arm enters the gun, and every case
+// lists a right-arm k_reach entry (the hand off the grip), so such a mount scores worse.
+TEST(HeldArmReportTest, AMountFarOutOfReachLetsTheRightHandGoAndIsReportedAsReach) {
     for (suit::SuitType const suit : k_suits) {
         FrameOffsetMm hand = firingOffset(suit, FiringMount::k_hand);
         FrameOffsetMm sidearm = firingOffset(suit, FiringMount::k_sidearm);
@@ -283,9 +284,15 @@ TEST(HeldArmReportTest, AMountFarOutOfReachLetsTheRightHandGoInsteadOfOverReachi
         sidearm.forward += 1500 * mm;
         HeldArmReport const report =
             heldArmReportFor(baked(suit), suit, HeldCaseSet::k_search, hand, sidearm);
-        EXPECT_EQ(rightArmEntries(report, HeldArmViolationKind::k_reach), 0U) << suit::name(suit);
+        EXPECT_EQ(rightArmEntries(report, HeldArmViolationKind::k_reach),
+                  heldCases(suit, HeldCaseSet::k_search).size())
+            << suit::name(suit);
+        EXPECT_EQ(rightArmEntries(report, HeldArmViolationKind::k_arm_gun), 0U) << suit::name(suit);
         for (HeldArmViolation const& v : report.violations) {
-            EXPECT_NE(v.kind, HeldArmViolationKind::k_reach) << caseName(v.where);
+            if (v.kind == HeldArmViolationKind::k_reach) {
+                EXPECT_GT(v.depth_mm, k_steady_release_band.numerical_value_in(mm))
+                    << caseName(v.where);
+            }
         }
     }
 }
@@ -354,7 +361,7 @@ TEST(HeldArmReportTest, OnATableThatBlocksEveryArmDirectionEachGrippingCaseIsLim
     }
 }
 
-// DD-8: the settled hold on the suit's own mounts sends no upper arm, elbow or forearm into the
+// The settled hold on the suit's own mounts sends no upper arm, elbow or forearm into the
 // held gun at any pitch, on a sweep one degree apart (finer than the report's 5-degree grid).
 TEST(HeldArmPoseViolationsTest, NoArmEntersTheHeldGunOnAOneDegreePitchSweep) {
     for (suit::SuitType const suit : k_suits) {
