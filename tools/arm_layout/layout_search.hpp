@@ -2,12 +2,14 @@
 
 #include <array>
 #include <cstddef>
+#include <vector>
 
 #include "src/unbound/animation/arm_layout.hpp"
 #include "src/unbound/animation/joint_limits.hpp"
 #include "unbound/common/fundamental_types.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/steady_pitch.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
 // The deterministic search for a suit's weapon-arm layout (the utility arm's root on the yoke, the
@@ -232,10 +234,16 @@ struct ArmReadySearchResult {
 /// \pre as `searchArmLayoutAt`.
 [[nodiscard]] ArmSearchResult searchArmLayout(suit::SuitType type);
 
+/// \brief The number of right-arm entries of `heldArmReportFor(table, type, k_search, hand,
+///   sidearm, {})`: the right hand's violations with the left hand never steadying. Pure.
+/// \pre `type` valid; `table.suit == type`, well formed.
+[[nodiscard]] std::size_t rightHandViolations(JointLimitTable const& table, suit::SuitType type,
+                                              FrameOffsetMm hand, FrameOffsetMm sidearm);
+
 /// \brief The searched hand-held mounts of a suit: `firing[k_hand]` and `firing[k_sidearm]`, the
 ///   recounts `mount_violations = handMountViolations(type, row's body_proportions, hand,
-///   sidearm).size()` and `held_violations = heldArmReportFor(table, type, k_search, hand,
-///   sidearm).violations.size()`, and `distance` the L1 distance (whole mm) of both from the row's.
+///   sidearm).size()` and `held_violations = rightHandViolations(table, type, hand, sidearm)`, and
+///   `distance` the L1 distance (whole mm) of both from the row's.
 struct HeldMountSearchResult {
     FrameOffsetMm hand;
     FrameOffsetMm sidearm;
@@ -247,25 +255,44 @@ struct HeldMountSearchResult {
 /// \brief Whether `searchHeldMounts` keeps the growth relation against the previous suit's row.
 enum class MountGrowth : U8 { k_kept, k_ignored };
 
-/// \brief The hand-mount descent on `type`'s row against the held-arm model. Deterministic: two
-///   calls give equal results.
+/// \brief The hand-mount descent on `type`'s row against the held-arm model's right hand.
+///   Deterministic: two calls give equal results.
 /// \pre `type` valid; `table.suit == type`, well formed (the suit's baked joint-limit table).
 /// \detail The objective of a pair `(hand, sidearm)` is `(handMountViolations(type, row's
-///   body_proportions, hand, sidearm).size() + heldArmReportFor(table, type, k_search, hand,
-///   sidearm).violations.size(), l1(hand, row hand) + l1(sidearm, row sidearm))`, lexicographic.
-///   A pair is admissible iff `hand.right > 0`, `hand.up < 0`, `hand.forward > 0`, `|hand.right| <
-///   radius`, `sidearm.right > 0`, `sidearm.up < 0`, `sidearm.forward > hand.forward`,
-///   `|sidearm.right| < radius` (`radius = describe(type).radius`) and, with `growth == k_kept`,
-///   each component's magnitude is at least that of the previous suit's row (light before medium
-///   before heavy; none on the light). Start: the row's pair (admissible or not). A pass descends
-///   `hand`, then `sidearm`: each in turn, repeatedly, every admissible move of that mount (each
-///   of right, forward, up by -5, +5, -10, +10, -20, +20, -40, +40 mm, in that order) is
-///   evaluated, and the best (earliest on ties) is applied only when strictly better than the
-///   current pair, until none is. Passes repeat until one applies no move. The result is the
-///   final pair with its recounts; its objective is never above the start's. Prints its progress
-///   (per applied move) to stderr.
+///   body_proportions, hand, sidearm).size() + rightHandViolations(table, type, hand, sidearm),
+///   hand.right + sidearm.right, l1(hand, row hand) + l1(sidearm, row sidearm))`, lexicographic:
+///   among equal counts the gun nearer the centre line wins. A pair is admissible iff `hand.right >
+///   0`, `hand.up < 0`, `hand.forward > 0`, `|hand.right| < radius`, `sidearm.right > 0`,
+///   `sidearm.up < 0`, `sidearm.forward > hand.forward`, `|sidearm.right| < radius` (`radius =
+///   describe(type).radius`), neither mount further right than the row's (`hand.right <= row
+///   hand.right`, `sidearm.right <= row sidearm.right`) and, with `growth == k_kept`, each
+///   component's magnitude is at least that of the previous suit's row (light before medium before
+///   heavy; none on the light). Start: the row's pair. A pass descends `hand`, then `sidearm`: each
+///   in turn, repeatedly, every admissible move of that mount (each of right, forward, up by -5,
+///   +5, -10, +10, -20, +20, -40, +40 mm, in that order) is evaluated, and the best (earliest on
+///   ties) is applied only when strictly better than the current pair, until none is. Passes repeat
+///   until one applies no move. The result's objective is never above the start's. Prints its
+///   progress (per applied move) to stderr.
 [[nodiscard]] HeldMountSearchResult searchHeldMounts(suit::SuitType type,
                                                      JointLimitTable const& table,
                                                      MountGrowth growth = MountGrowth::k_kept);
+
+/// \brief The steady intervals of `type` on its own row mounts, one entry per gun a small or
+///   medium carrier of `type` holds in `heldCases(type, k_full)` (ascending `WeaponType`).
+///   Deterministic.
+/// \pre `type` valid; `table.suit == type`, well formed.
+/// \detail First every gun steadies everywhere (interval `[-1000, 1000]`): a pitch of
+///   `k_arm_layout_pitches` is clean for a gun when no left-arm violation of
+///   `heldArmReportFor(table, type, k_full, row hand, row sidearm, those entries)` with the laser
+///   not shown has that gun and that pitch. The interval is the run of consecutive clean pitches
+///   that contains 0 or, when none does, the longest (the first on ties), from its first to its
+///   last pitch; `k_no_steady_pitch` when no pitch is clean. Then, repeatedly, the report is taken
+///   with these intervals, and each left-arm violation (laser not shown) of a gun at a pitch inside
+///   its interval moves the nearer end past it to the next pitch of `k_arm_layout_pitches` (the
+///   lower end when equally near); an interval whose ends cross becomes `k_no_steady_pitch`; until
+///   a report has no such violation. So the left hand has no violation on `k_full` with the result.
+///   Prints one line per round to stderr.
+[[nodiscard]] std::vector<SteadyPitchEntry> searchSteadyIntervals(suit::SuitType type,
+                                                                  JointLimitTable const& table);
 
 }  // namespace unbound::tools

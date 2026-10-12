@@ -1,5 +1,6 @@
 #pragma once
 
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -15,6 +16,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/steady_pitch.hpp"
 
 // The promise model of the settled hand-held holds: the driven set of body
 // motions, the settled cases built on it, and what each case's two human arms violate (reach, joint
@@ -133,14 +135,17 @@ struct HeldArmReport {
 };
 
 /// \brief `heldArmReportFor(table, suit, set, firingOffset(suit, k_hand), firingOffset(suit,
-///   k_sidearm))`: the report on the suit's own mounts, so every held box is `firingWeaponPose` of
-///   the case. Pure, deterministic.
+///   k_sidearm), k_steady_pitch_intervals)`: the report on the suit's own mounts and steady
+///   intervals, so every held box is `firingWeaponPose` of the case and every hold is
+///   `humanArmPoses`'. Pure, deterministic.
 /// \pre `table.suit == suit`; `table` well formed.
 [[nodiscard]] HeldArmReport heldArmReport(JointLimitTable const& table, suit::SuitType suit,
                                           HeldCaseSet set);
 
 /// \brief The report of `set` (`heldCases(suit, set)`) with every case's held box built from the
-///   candidate mounts. Pure, deterministic.
+///   candidate mounts and the left hand steadying in the candidate steady intervals `steady` (the
+///   entry of `suit` and the case's weapon; `k_no_steady_pitch` when it has none, so an empty
+///   `steady` never steadies). Pure, deterministic.
 /// \pre `table.suit == suit`; `table` well formed.
 /// \detail Per case, with `m = firingMount(carrier)` (`k_sidearm` for a side-arm carrier, `k_hand`
 ///   otherwise) and `o` = `sidearm` or `hand` accordingly:
@@ -148,7 +153,8 @@ struct HeldArmReport {
 ///     eyeHeightMm(suit), shoulder_up, detail::lookSteepStandoffAt(suit, m, o)), aim, weapon)`
 ///     (`feet` the state's position, `shoulder_up` the suit's); with the row's own mounts `H` is
 ///     `firingWeaponPose(state, aim, k_weapon_1)` bit for bit;
-///   - the arms `A = settledHoldArms(state, aim, H, motion)` and the pose `S =
+///   - the arms `A = settledHoldArms(state, aim, H, I, motion)` (`I` the case's interval of
+///     `steady`) and the pose `S =
 ///     detail::skeletonWithArms(state, aim, A, motion)`;
 ///   - every arm that is not the ready pose (hold other than `k_ready`, or a wrist off the
 ///     `torsoSkeletonPose(state, aim.frame, motion)` hand origin of its side: an easing steady) is
@@ -156,7 +162,7 @@ struct HeldArmReport {
 ///     bodySelfOverlaps(state, S, k_core, 2.0)`, the arm's parts are its `k_upper_arm`,
 ///     `k_elbow_joint`, `k_forearm` and `k_hand`:
 ///     - `k_reach` (holds `k_grip` and `k_steady` only): with `P` the arm's palm target
-///       (`detail::settledHoldTargets(state, aim, H, T)`, `T` that torso) and `f'` its
+///       (`detail::settledHoldTargets(state, aim, H, T, I)`, `T` that torso) and `f'` its
 ///       `hand_forward`, `|P - f' * wristToPalm - shoulder| > k_hold_reach_fraction * R + 1e-6
 ///       mm` (the tolerance absorbs the rounding of a steadying wrist that `leftSteadyPoint` puts
 ///       on that sphere); depth the excess over that bound;
@@ -179,8 +185,10 @@ struct HeldArmReport {
 ///   One violation per (case, arm, kind) that occurs. Both lists sorted by (carrier, weapon,
 ///   family, pitch, label, laser), the violations then by (arm `k_left` before `k_right`, kind in
 ///   enum order).
-[[nodiscard]] HeldArmReport heldArmReportFor(JointLimitTable const& table, suit::SuitType suit,
-                                             HeldCaseSet set, FrameOffsetMm hand,
-                                             FrameOffsetMm sidearm);
+[[nodiscard]] HeldArmReport heldArmReportFor(
+    JointLimitTable const& table, suit::SuitType suit, HeldCaseSet set, FrameOffsetMm hand,
+    FrameOffsetMm sidearm,
+    std::span<SteadyPitchEntry const> steady = std::span<SteadyPitchEntry const>(
+        k_steady_pitch_intervals.data(), k_steady_pitch_intervals.size()));
 
 }  // namespace unbound
