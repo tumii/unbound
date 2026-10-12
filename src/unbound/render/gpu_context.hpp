@@ -53,8 +53,9 @@ class GpuContext {
     ///   issuing draws). May be empty (HUD-only frame).
     using SceneDraw = std::function<void(SDL_GPUCommandBuffer*, SDL_GPURenderPass*)>;
 
-    /// \brief Acquires a command buffer and the swapchain texture, renders the scene into the HDR
-    ///   scene target, applies bloom, composites to the output target, draws ImGui, submits.
+    /// \brief Acquires a command buffer and the swapchain texture (none for a hidden window, which
+    ///   renders into the offscreen screenshot texture), renders the scene into the HDR scene
+    ///   target, applies bloom, composites to the output target, draws ImGui, submits.
     /// \pre Call after `ImGui::Render()`.
     /// \detail Pass 1 clears the HDR scene target (k_scene_color_format) to `clear_color` and depth
     ///   to 1.0, then runs `scene_draw` (skipped when the depth texture is unavailable). When
@@ -77,7 +78,6 @@ class GpuContext {
     ///   a hidden window with a null `screenshot_out` still renders (into the same offscreen
     ///   texture) so `scene_draw` still runs, it just captures nothing. The HDR, depth and bloom
     ///   textures are recreated lazily whenever the target size no longer matches them.
-    /// \todo ISSUE 26-09-03-11 GpuContext brief and shader constant prefix
     void renderFrame(SDL_FColor clear_color, float glow_strength, SceneDraw const& scene_draw = {},
                      std::vector<std::uint8_t>* screenshot_out = nullptr);
 

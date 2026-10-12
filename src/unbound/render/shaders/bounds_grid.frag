@@ -30,8 +30,9 @@ const float k_glow_strength = 0.35;
 // k_bounds_overview_alpha (render/bounds_grid_tuning.hpp): unfaded strength on the map-select
 // camera.
 const float k_overview_alpha = 0.6;
-// ISSUE 26-09-03-11 GpuContext brief and shader constant prefix
-const float k_min_line_width_mm = 1e-3;  // clamps fwidth() to avoid /0 on a degenerate derivative
+// Shader-local guard with no C++ tuning counterpart: clamps fwidth() so a degenerate derivative
+// cannot divide by zero.
+const float k_min_line_width_mm = 1e-3;
 // Density fade (identical to structure.frag's lineMask): at a grazing viewing angle fwidth(coord)
 // grows large, so without this the repeating 1m lines merge into a solid sheet instead of thinning
 // out (first-person skiing along the wall, third-person at the edge).
