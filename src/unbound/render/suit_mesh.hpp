@@ -14,8 +14,8 @@
 
 // Generated suit meshes: the armour pieces built on the loft (render/loft_mesh.hpp) and plate
 // (render/plate_mesh.hpp) builders (chevrons, scale mail, shells, thruster orbs), and two layers
-// per body part of a suit: the base (anatomy undersuit, joints, helmet shell, boots, pack) and the
-// armour on top.
+// per body part of a suit: the base (anatomy undersuit, joints, helmet shell, boots, the pack
+// slot's mounts) and the armour on top.
 // Built in code at start-up; no SDL, no file format. Mesh convention
 // (EntityRenderer::addRigidMesh): local axes `(x, y, z) = (right, up, forward)`, millimetres at
 // true size, counter-clockwise winding seen from outside in that coordinate space.
@@ -39,7 +39,6 @@ inline constexpr int k_tube_keep_out_strips = 8;
 /// \brief A limb segment's radius at its far joint as a share of its radius at its near joint.
 inline constexpr double k_limb_taper = 4.0 / 5.0;
 /// \brief The most vertices one body part's mesh may have.
-/// \todo ISSUE 26-10-06-00 Chest base and pack exceed the undersuit triangle budget
 inline constexpr std::size_t k_suit_mesh_vertex_max = 32000;
 /// \brief How far (mm) a suit mesh vertex may lie outside its part's primitive solid: the float
 ///   rounding of integer-mm solids.
@@ -311,15 +310,15 @@ struct SuitPartMeshes {
 ///   its right twin's mirrored, as every left layer below; it equals the left part's own
 ///   `buildUndersuitPartMesh` only up to the surface nets' sampling) of the kinds `k_neck`,
 ///   `k_yoke`, `k_chest`, `k_abdomen`, `k_pelvis`, `k_upper_arm`, `k_forearm`, `k_thigh`, `k_shin`,
-///   except that the `k_chest` base is the chest base and the `k_shin` base carries its ankle
-///   mounts (below); the joint sphere lofts, the ankle, jaw and hand stand-ins, the helmet shell,
-///   the boot and the pack slot's mounts as stated per kind below. Armour: the plates stated per
-///   kind below, in that order; empty (no vertices) exactly when the per-kind rule adds nothing:
-///   always for `k_head`, `k_jaw`, `k_yoke`, `k_pelvis`, `k_elbow_joint`, `k_hand`, `k_hip_joint`,
-///   `k_knee_joint`, `k_ankle_joint`, `k_foot`; for `k_neck`, `k_upper_arm`, `k_thigh` without
-///   scale mail; for `k_abdomen` without scale mail and with `A.abdomen_chevrons == 0` (the light);
-///   for `k_shoulder_joint` with `A.shoulder_chevrons == 0`. No base vertex is `k_secondary`; the
-///   only `k_emissive` base vertices are the pans' lips.
+///   the `k_chest` included (no pack is drawn in any layer), except that the `k_shin` base carries
+///   its ankle mounts (below); the joint sphere lofts, the ankle, jaw and hand stand-ins, the
+///   helmet shell, the boot and the pack slot's mounts as stated per kind below. Armour: the plates
+///   stated per kind below, in that order; empty (no vertices) exactly when the per-kind rule adds
+///   nothing: always for `k_head`, `k_jaw`, `k_yoke`, `k_pelvis`, `k_elbow_joint`, `k_hand`,
+///   `k_hip_joint`, `k_knee_joint`, `k_ankle_joint`, `k_foot`; for `k_neck`, `k_upper_arm`,
+///   `k_thigh` without scale mail; for `k_abdomen` without scale mail and with `A.abdomen_chevrons
+///   == 0` (the light); for `k_shoulder_joint` with `A.shoulder_chevrons == 0`. No base vertex is
+///   `k_secondary`; the only `k_emissive` base vertices are the pans' lips.
 /// \pre `suit` valid.
 /// \detail With `A = armorLayout(suit)`, `t = A.plate_thickness`, `ts = A.scale_thickness`, `S =
 ///   A.scale_mail ? 4 ts : 0`, `p_s = A.scale_length (1 - A.scale_overlap_percent / 100)`, `K =
@@ -327,7 +326,7 @@ struct SuitPartMeshes {
 ///   is the base followed by the armour):
 ///   - the mesh not empty, at most `k_suit_mesh_vertex_max` vertices, unit normals, every tone a
 ///     `MeshTone` value, counter-clockwise seen from outside (positive enclosed volume);
-///   - anatomy base (`hasAnatomy` kinds but `k_chest` and `k_shin`): every vertex lies within
+///   - anatomy base (`hasAnatomy` kinds but `k_shin`): every vertex lies within
 ///     `undersuitCellMm(suit, i)` of the drawn part `suitBody(suit)[i]` (the undersuit fits in the
 ///     drawn part); the envelope clause below holds for the armour only;
 ///   - envelope: every vertex, moved into the body frame, lies within `armorReach(A, kind) +
@@ -343,7 +342,7 @@ struct SuitPartMeshes {
 ///     capsule's end radius, the boot ignores the box's rounding. `k_backpack` has no envelope: its
 ///     slot holds the mounts, which stand off the pack;
 ///   - every plate (chevron, surface chevron, scale, hull, tube facet, boot) is
-///     hard-edged; the joint spheres, the helmet dome, the chest base and the mounts are smooth
+///     hard-edged; the joint spheres, the helmet dome and the mounts are smooth
 ///     (vertices shared between neighbouring triangles);
 ///   - the armour of a part with `undersuitRings` non-empty starts, when `A.scale_mail &&
 ///     scaleMailCovers(kind)`, with exactly `buildScaleMail(
@@ -377,17 +376,13 @@ struct SuitPartMeshes {
 ///     `q` in table order whose orbs ride `k_chest`, the right orb's then the left orb's stalk
 ///     `buildTubeMesh(from, to, radius_mm)` (no emissive vertices), then `buildArmSocketMesh` of
 ///     every `armSockets(suit)` entry
-///     (render/mount_mesh.hpp); armour empty (the cushion, front face and dorsal ridge are gone:
-///     the pack is one surface with the chest base);
+///     (render/mount_mesh.hpp); armour empty (the pack itself is not drawn; it stays the landmark
+///     the orbs, carrier roots and arm roots ride);
 ///   - `k_chest` (centre `c`, half sizes `half`; `hx' = half.x + S`, `hz' = half.z + S`, `hy =
 ///     half.y`; `x_s = (r_neck + |a.right|) / 2` with `r_neck` the `k_neck` part's radius and `a`
 ///     the right `k_shoulder_joint` part's centre, in the body frame, `e = sqrt(1 - (x_s
-///     / hx')^2)`): base the chest base: surface nets of `chestBaseOutsideMm(suit, ·)` (the smooth
-///     union of the chest undersuit and `integratedPackPart(suit)`) over the union of the drawn
-///     chest's and the integrated pack's axis-aligned bounds grown by two cells, cell
-///     `min(undersuitCellMm(suit, i), mannequinCellMm(integratedPackPart(suit)))`, a vertex
-///     `k_primary` where the pack's value is below the undersuit's (the pack region in team
-///     colour), else `k_undersuit`; every vertex within one cell of that solid's surface. Armour
+///     / hx')^2)`): base as every anatomy part (above).
+///     Armour
 ///     the scale mail (medium/heavy), then the two straps' surface chevrons (`+x` side first; each
 ///     `A.scale_width` wide, `A.scale_length` long, `t` thick, `lift = 2 t`, `point_share =
 ///     k_run_chevron_point_share`, as the band's below): a top run at `x = +-x_s` on the plane `y =

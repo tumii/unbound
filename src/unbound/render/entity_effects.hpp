@@ -615,7 +615,8 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 ///   per entry of `suitMeshDraws(state, aim, now, motion, meshes, SuitMeshScope::k_whole,
 ///   mesh_armor)`, in order, one `addRigidMesh(draw.mesh, draw.origin, draw.right, draw.up,
 ///   draw.forward, suitMeshPalette(armor_color, body_color, effect_color),
-///   glowForAlpha(k_glow_suit_seam, 1))`. `k_body`: per part `i`, one
+///   glowForAlpha(k_glow_suit_seam, 1))`. `k_body`: per part `i` except the
+///   `k_backpack` part (the pack is not drawn; the orbs still ride its posed frame), one
 ///   `addRigidMesh(meshes.mannequin_mesh[suit][i], frame_origin, frame_right, frame_up,
 ///   frame_forward, mannequinPalette(armor_color, body_color), 0)` on the part's posed bone frame
 ///   (no glow); the hands are the `k_hand` parts (the fourteen-box hand of animation/hand_pose.hpp
@@ -667,8 +668,11 @@ void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `meshes.armor_mesh[suit_type][part_index]` when it has a value (never affected by
 ///   `FrameScene::mesh_armor`), each in its `palette` with `glowForAlpha(k_glow_suit_seam, 1)`;
 ///   with any other model one mesh, `meshes.mannequin_mesh[suit_type][part_index]` in its
-///   `body_palette` without glow; `addRigidMesh` while the alpha is 1, `addTranslucentRigidMesh`
-///   with that alpha below 1. A piece with `part_index >= k_body_part_max` draws nothing.
+///   `body_palette` without glow, and nothing for a piece whose part is the suit's `k_backpack`
+///   part
+///   (`part.kind`; the pack is not drawn); `addRigidMesh` while the alpha is 1,
+///   `addTranslucentRigidMesh` with that alpha below 1. A piece with `part_index >=
+///   k_body_part_max` draws nothing.
 void addDebris(unbound::render3d::EntityRenderer& entity_renderer,
                std::span<DebrisPiece const> pieces, std::int64_t pose_ns, SuitModel model,
                SuitMeshTable const& meshes);

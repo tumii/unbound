@@ -114,10 +114,9 @@ bool insideIntegratedPack(suit::SuitType suit, std::size_t i, render3d::EntityVe
                v.position[1] + static_cast<double>(joint.up.numerical_value_in(mm))) <= 0.5;
 }
 
-// How far a base vertex `v` of part `i` (kind `kind`) lies off its documented solid: the chest base
-// off `chestBaseOutsideMm`'s surface; a shin base vertex off the drawn shin
-// or its side's ankle mounts, whichever is nearer; every other anatomy base off the drawn part
-// (`drawn`, its posed value).
+// How far a base vertex `v` of part `i` (kind `kind`) lies off its documented solid: a shin base
+// vertex off the drawn shin or its side's ankle mounts, whichever is nearer; every other anatomy
+// base off the drawn part (`drawn`, its posed value).
 double baseValue(suit::SuitType suit, std::size_t i, BodyPartKind kind,
                  render3d::EntityVertex const& v, double drawn) {
     BodyPart const& part = suitCoreBody(suit)[i];
@@ -127,7 +126,6 @@ double baseValue(suit::SuitType suit, std::size_t i, BodyPartKind kind,
     double const r = v.position[0] + static_cast<double>(joint.right.numerical_value_in(mm));
     double const f = v.position[2] + static_cast<double>(joint.forward.numerical_value_in(mm));
     double const u = v.position[1] + static_cast<double>(joint.up.numerical_value_in(mm));
-    if (kind == BodyPartKind::k_chest) return std::fabs(chestBaseOutsideMm(suit, r, f, u));
     if (kind != BodyPartKind::k_shin) return drawn;
     double best = drawn;
     std::span<ThrusterGeometry const> const pods = suitThrusters(suit);

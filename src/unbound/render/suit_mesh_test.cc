@@ -534,9 +534,6 @@ TEST_P(BuildSuitMeshesTest, EveryVertexLiesWithinTheArmourReachOfItsPartsPrimiti
             for (EntityVertex const& v : m_layers[i].base.vertices) {
                 V3 const p = bodyFramePoint(v, joint);
                 double value = outside(drawn, p);
-                if (part.kind == BodyPartKind::k_chest) {
-                    value = std::fabs(chestBaseOutsideMm(GetParam(), p[0], p[1], p[2]));
-                }
                 if (part.kind == BodyPartKind::k_shin) {
                     for (std::size_t m = 0; m < m_stalks.size(); ++m) {
                         if (thrusterBone(suitThrusters(GetParam())[m]) !=
@@ -2923,31 +2920,6 @@ TEST_P(BuildSuitMeshesTest, TheChestCarriesItsDocumentedStrapBandOrCascadeCounts
 
 // A7: the chest base is in team colour where the integrated pack's value is below the chest
 // undersuit's, in undersuit tone elsewhere (vertices within 0.01 mm of the tie are not judged).
-TEST_P(BuildSuitMeshesTest, TheChestBasesPackRegionIsPrimaryAndTheRestUndersuit) {
-    BodyPart const pack = integratedPackPart(GetParam());
-    for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        BodyPart const& part = body()[i];
-        if (part.kind != BodyPartKind::k_chest) continue;
-        FrameOffsetMm const joint = jointOf(part);
-        std::size_t primary = 0;
-        std::size_t undersuit = 0;
-        for (EntityVertex const& v : m_layers[i].base.vertices) {
-            V3 const p = bodyFramePoint(v, joint);
-            double const f = undersuitOutsideMm(GetParam(), i, p[0], p[1], p[2]);
-            double const g = bodyPartOutsideMm(pack, p[0], p[1], p[2]);
-            if (std::fabs(f - g) < 0.01) continue;
-            MeshTone const want = g < f ? MeshTone::k_primary : MeshTone::k_undersuit;
-            EXPECT_EQ(v.tone, static_cast<std::uint32_t>(want))
-                << "pack " << g << " chest " << f << " at " << p[0] << ", " << p[1] << ", " << p[2];
-            (want == MeshTone::k_primary ? primary : undersuit) += 1;
-        }
-        EXPECT_GT(primary, 0u) << "the pack region";
-        EXPECT_GT(undersuit, 0u) << "the chest";
-        return;
-    }
-    ADD_FAILURE() << "no chest";
-}
-
 /// \brief The tip of the downward surface chevron in `m`'s vertices `[first, first + 48)` (mesh
 ///   local): its lowest vertices (the tip on the inner and the outer face), the one nearest the
 ///   vertical axis through `axis` (the inner face, which lies on the body).
