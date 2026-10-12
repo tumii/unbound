@@ -29,7 +29,8 @@ inline constexpr NanosecondI64 k_remote_beam_linger = 200'000'000 * ns;
 /// \todo ISSUE 26-09-26-08 Remote thrown flag, trail timing and short-lived remote rounds
 class RemoteProjectileReconstructor {
    public:
-    /// `local_agent_id` -- skip own shots (those are predicted by GameClient).
+    /// \brief Creates a reconstructor with no tracked rounds that ignores the shots of
+    ///   `local_agent_id` (those are predicted by GameClient).
     explicit RemoteProjectileReconstructor(std::uint64_t local_agent_id);
 
     /// \brief Processes delivered events: spawns a tracked round on `k_fire` from a remote owner
