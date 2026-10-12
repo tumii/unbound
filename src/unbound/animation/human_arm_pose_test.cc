@@ -2685,5 +2685,125 @@ TEST(HumanArmPosesTest, ThroughAPairSwitchTheRightHandGripsAtEveryPitch) {
                 eased_settled);
 }
 
+// --- the elbow hint at the swing keys ---
+
+// A chest bone off the world axes: a turned heading with a bent torso.
+BoneFrame bentChest() {
+    PlayerState const state =
+        holding(suit::SuitType::k_medium, emptyWeapons(), InventorySlot::k_melee);
+    WeaponAim const aim = aimAlong(state, aimDirFromYawPitch(0.7, 0.2));
+    SkeletonPose const torso =
+        torsoSkeletonPose(state, aim.frame, BodyMotion{.root_roll = 0.1, .torso_pitch = 0.3});
+    return torso.bones[toUnderlying(Bone::k_chest)];
+}
+
+void expectVecNear(Vec3<double> const& got, Vec3<double> const& want, double tol) {
+    EXPECT_NEAR(got.x, want.x, tol);
+    EXPECT_NEAR(got.y, want.y, tol);
+    EXPECT_NEAR(got.z, want.z, tol);
+}
+
+TEST(DefaultElbowHintTest, IsOutAndDownOnEachSide) {
+    BoneFrame const chest = bentChest();
+    expectVecNear(detail::defaultElbowHint(chest, BodySide::k_right),
+                  normalized(chest.right - chest.up), 1e-12);
+    expectVecNear(detail::defaultElbowHint(chest, BodySide::k_left),
+                  normalized(chest.right * -1.0 - chest.up), 1e-12);
+}
+
+TEST(KeyElbowHintTest, IsStraightBackOfTheChest) {
+    BoneFrame const chest = bentChest();
+    expectVecNear(detail::keyElbowHint(chest), chest.forward * -1.0, 1e-12);
+}
+
+TEST(BlendedHintTest, IsFromAtZeroToAtOneAndClampsOutside) {
+    BoneFrame const chest = bentChest();
+    Vec3<double> const from = detail::defaultElbowHint(chest, BodySide::k_right);
+    Vec3<double> const to = detail::keyElbowHint(chest);
+    for (double const s : {-1.0, 0.0}) expectVecNear(detail::blendedHint(from, to, s), from, 0.0);
+    for (double const s : {1.0, 2.5}) expectVecNear(detail::blendedHint(from, to, s), to, 0.0);
+}
+
+TEST(BlendedHintTest, InBetweenIsTheUnitWeightedSum) {
+    BoneFrame const chest = bentChest();
+    Vec3<double> const from = detail::defaultElbowHint(chest, BodySide::k_left);
+    Vec3<double> const to = detail::keyElbowHint(chest);
+    for (double const s : {0.1, 0.5, 0.9}) {
+        Vec3<double> const got = detail::blendedHint(from, to, s);
+        EXPECT_NEAR(magnitude(got), 1.0, 1e-12);
+        expectVecNear(got, normalized(from * (1.0 - s) + to * s), 1e-12);
+    }
+}
+
+TEST(BlendedHintTest, OppositeHintsHalfwayGiveTheTarget) {
+    Vec3<double> const from{1.0, 0.0, 0.0};
+    Vec3<double> const to{-1.0, 0.0, 0.0};
+    expectVecNear(detail::blendedHint(from, to, 0.5), to, 0.0);
+}
+
+void expectSameArm(HumanArmPose const& got, HumanArmPose const& want) {
+    EXPECT_LE(magnitude(got.shoulder - want.shoulder).numerical_value_in(mm), 1e-6);
+    EXPECT_LE(magnitude(got.elbow - want.elbow).numerical_value_in(mm), 1e-6);
+    EXPECT_LE(magnitude(got.wrist - want.wrist).numerical_value_in(mm), 1e-6);
+}
+
+// At t = 1/2 of a pair-carried equip from the melee slot the right arm grips the gun at
+// k_hand_over, and at stow progress 1/2 of an unequip to the melee slot the left arm grips it at
+// k_hand_back: each is the arm solved with the key hint (straight back), at a bent and an upright
+// torso.
+TEST(HumanArmKeyHintTest, AtBothKeysTheHoldingArmIsSolvedWithTheKeyHint) {
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        SlotWeapons const weapons = defaultLoadout(suit).weapons;
+        std::int64_t const duration = toNanos(suit::describe(suit).slot_switch_duration);
+        for (InventorySlot const slot : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
+                                         InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
+            weapon::WeaponCategoryType const c = carrierClass(suit, weapons, slot);
+            if (c != weapon::WeaponCategoryType::k_small &&
+                c != weapon::WeaponCategoryType::k_medium) {
+                continue;
+            }
+            weapon::WeaponType const w = weapons[static_cast<std::size_t>(slot)];
+            for (bool const equip : {true, false}) {
+                PlayerState state = holding(suit, weapons, equip ? slot : InventorySlot::k_melee);
+                state.slots.previous =
+                    static_cast<std::uint8_t>(equip ? InventorySlot::k_melee : slot);
+                state.slots.switched_at = k_now - (duration / 2) * ns;
+                ASSERT_EQ(equip ? slotSwitchProgress(state, k_now) : slotStowProgress(state, k_now),
+                          0.5);
+                if (!equip) ASSERT_FALSE(returnsBesideOwnFlank(state, slot));
+                for (double const pitch : {-30.0, 0.0, 30.0}) {
+                    for (double const torso_pitch : {0.0, 0.2}) {
+                        SCOPED_TRACE(std::string(suit::name(suit)) + " slot " +
+                                     std::to_string(static_cast<int>(slot)) +
+                                     (equip ? " equip" : " unequip") + " pitch " +
+                                     std::to_string(pitch) + " torso " +
+                                     std::to_string(torso_pitch));
+                        WeaponAim const aim =
+                            aimAlong(state, aimDirFromYawPitch(0.4, pitch * k_deg));
+                        BodyMotion const motion{.torso_pitch = torso_pitch};
+                        SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, motion);
+                        BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
+                        BodySide const side = equip ? BodySide::k_right : BodySide::k_left;
+                        WeaponBoxPose const key =
+                            equip ? swingKeyframe(state, aim, slot, SwingKey::k_hand_over, motion)
+                                  : swingKeyframe(state, aim, slot, SwingKey::k_hand_back, motion);
+                        HumanArmPose const want = detail::solvedArmPose(
+                            state, detail::readyArmPose(torso, side),
+                            detail::gripTarget(key, w, suit, side), detail::keyElbowHint(chest),
+                            HandHold::k_grip, chest.right);
+                        HumanArmPoses const arms = humanArmPoses(state, aim, k_now, motion);
+                        HumanArmPose const& got = equip ? arms.right : arms.left;
+                        EXPECT_EQ(got.hold, HandHold::k_grip);
+                        expectSameArm(got, want);
+                        ++checked;
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
 }  // namespace
 }  // namespace unbound
