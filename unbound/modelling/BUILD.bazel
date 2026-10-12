@@ -155,6 +155,18 @@ cc_test(
 )
 
 cc_test(
+    name = "steady_pitch_test",
+    srcs = ["suit/steady_pitch_test.cc"],
+    deps = [
+        ":suit",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "rail_claw_test",
     srcs = ["suit/rail_claw_test.cc"],
     deps = [
