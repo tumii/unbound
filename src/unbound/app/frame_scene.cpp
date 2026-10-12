@@ -41,7 +41,6 @@ FrameScene buildFrameScene(FrameSceneInput const& input) {
     scene.fly_active = input.fly_active;
     scene.camera_override = input.camera_override;
     scene.debug_overlay = input.debug_overlay;
-    scene.allow_camera_input = input.allow_camera_input;
     scene.look_heading_yaw = input.look_heading_yaw;
     scene.look_view_pitch = input.look_view_pitch;
     scene.fov_target_deg = input.fov_target_deg;

@@ -3,8 +3,8 @@
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/view_state.hpp"
 
-// Relative mouse mode as a function of the screen state: main.cpp
-// evaluates it once per frame and applies it only on change, so no transition can forget it.
+/// Relative mouse mode as a function of the screen state: main.cpp
+/// evaluates it once per frame and applies it only on change, so no transition can forget it.
 namespace unbound::app {
 
 /// \brief Who may own the mouse this frame (see wantsRelativeMouse).

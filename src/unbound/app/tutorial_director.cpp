@@ -27,6 +27,9 @@ double yMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.bo
 /// \brief `s`'s own world z, millimetres.
 double zMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.body.position.z)); }
 
+/// \brief Simulation ticks per second the respawn delay is converted with.
+constexpr double k_ticks_per_second = 100.0;
+
 /// \brief Whole seconds in `duration` (truncated).
 std::int64_t wholeSeconds(NanosecondI64 duration) {
     constexpr std::int64_t k_ns_per_second = 1'000'000'000;
@@ -387,8 +390,7 @@ void TutorialDirector::afterTick(GameServer const& server, WorldStepEvents const
     if (!ego.has_value() && m_prev_ego.has_value()) ego_died_this_tick = true;
     if (ego_died_this_tick && !m_ego_dead) {
         m_ego_dead = true;
-        // ISSUE 26-09-02-06 App tidy-ups: unused spawn helper, placement of helpers, named
-        double const ticks = m_respawn_delay_s * 100.0;
+        double const ticks = m_respawn_delay_s * k_ticks_per_second;
         m_respawn_ticks_remaining = ticks > 0.0 ? static_cast<std::int64_t>(ticks + 0.5) : 0;
     }
     if (ego.has_value()) m_ego_dead = false;
