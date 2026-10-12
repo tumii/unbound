@@ -273,6 +273,48 @@ struct HudRect {
 [[nodiscard]] float followAnnouncementCentreY(HudLayout const& layout, float viewport_w,
                                               float viewport_h);
 
+/// \brief A HUD layout re-fitted to a viewport, plus what could not be fitted.
+struct HudFit {
+    std::array<std::string, 64> lines;  ///< the input lines with only fitted elements rewritten
+    std::vector<std::string> warnings;  ///< one "<name>: no room at <w>x<h>" per skipped element
+};
+
+/// \brief Re-sizes and re-places the named elements of a player HUD layout so they fill the free
+///   space of a `viewport_w` x `viewport_h` screen without overlapping their neighbours.
+/// \detail Every non-empty line is parsed with parseHudElement; only enabled elements that parse
+///   take part, and rects are `resolveHudRect(e, viewport_w, viewport_h, 0, 0)`. An element "named
+///   N" is the first enabled element (in line order) whose `name` is N. "Group X" is every enabled
+///   element whose `group` is X. The anchor point of an element is its anchor's screen reference
+///   plus its offset (the point resolveHudRect places its pivot on). g = 16 px.
+///   - `compass`: width = 2*min(cx - L, R - cx) - 2g, where cx is its anchor point's x, L the max
+///     right edge (x + w) of group `status` (0 if the group is empty) and R the min left edge of
+///     group `weapons` (viewport_w if empty). Height unchanged.
+///   - `speed_l` and `speed_r` (each one that is present) both get height = 2*min(cy - T, B - cy)
+///     - 2g, where cy is `speed_l`'s anchor point y (`speed_r`'s if `speed_l` is absent), T the
+///     bottom edge (y + h) of `minimap` (0 if absent) and B the min top edge of groups `status`
+///     and `weapons` together (viewport_h if both are empty). Width unchanged.
+///   - `chat`: offset_x moves so its rect's left edge = the fitted `speed_l` rect's right edge + g
+///     (only when `speed_l` is present). Size unchanged.
+///   - `eventlog`: offset_x moves so its rect's right edge = the fitted `speed_r` rect's left edge
+///     - g (only when `speed_r` is present). Size unchanged.
+///   Anything a rule names but the layout lacks or has disabled is skipped silently. Compass and
+///   bar lengths are computed from the input layout. A computed length below 32 px leaves that
+///   element unchanged (for the bars: both bars) and appends "<name>: no room at <w>x<h>" (w, h
+///   the viewport rounded to integers), one per element left unchanged; chat and the event log
+///   are then placed against the unchanged bar. An element whose fitted values equal its input
+///   values keeps its input line; a changed one is rewritten as `serializeHudElement` of the
+///   changed element at its own line index. Every other line, including empty and unparsable
+///   ones, is returned byte for byte. Idempotent: fitting the result again at the same viewport
+///   returns the same lines. Pure.
+///   For the layout the shipped configs/default.hud.cfg carries (status/weapons groups, minimap,
+///   `speed_l`/`speed_r`, chat, eventlog, keys above the compass), fitted at any 16:9 viewport of
+///   at least 1280x720, no two enabled sized elements that share no group intersect. The
+///   GameConfig schema's own hud_element defaults (one right-hand `speed` bar, keys bottom-right)
+///   are outside this guarantee: neither a bar named `speed` nor `keys` is fitted.
+/// \pre viewport_w > 0 && viewport_h > 0.
+[[nodiscard]] HudFit fitHudLines(std::array<std::string, 64> const& lines, float viewport_w,
+                                 float viewport_h);
+
 /// \brief Whether `group` is a crosshair selector: exactly `default`, or `kind:<t>` with `t` a
 ///   weapon::name, `family:<t>` with `t` the `weapon::describe(w).family` of some
 ///   weapon::WeaponType `w` other than k_none, or `weapon:<t>` with `t` a weapon::name other than
