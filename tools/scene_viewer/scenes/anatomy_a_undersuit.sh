@@ -3,10 +3,10 @@
 # the suits' left), medium (the ego, centre) and heavy (agent 2, 2.5 m to the suits' right),
 # standing, facing +x, no gun (the strapped melee weapon only), shot from the front, the side and
 # the back (the side shot offsets them along x), at 1280x720. Output: <out>/<camera>_1280x720/.
-# Correct: a dark undersuit with visible pectorals, lats, abdominals, glutes, biceps, triceps,
-# forearm, thigh and calf muscles; the light reads lean, the medium clearly V-shaped, the heavy
-# massive; a neck that narrows under the heavy's helmet; no trunks under the pelvis; gloved hands of
-# seven boxes. Wrong: bodybuilder bulges, muscles floating off the limbs. Extra arguments after the
+# Correct: a plain, smooth dark undersuit without muscles and without a pack; the light reads lean,
+# the medium clearly V-shaped, the heavy massive; a neck that narrows under the heavy's helmet; no
+# trunks under the pelvis; gloved hands of seven boxes. Wrong: bulges on chest or limbs, a slab on
+# the back. Extra arguments after the
 # output directory go to the scene viewer. Run `bazel build //tools/scene_viewer` first; this only
 # runs the already-built binary.
 set -euo pipefail

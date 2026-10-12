@@ -27,7 +27,6 @@
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/hand.hpp"
-#include "unbound/modelling/suit/muscle.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
 // Test contract for anatomy_mesh.hpp: the undersuit, helmet shell and hand meshes are closed, of

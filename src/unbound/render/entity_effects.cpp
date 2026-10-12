@@ -1024,6 +1024,7 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
         std::array<std::size_t, unbound::k_body_part_max> const& part_meshes =
             mannequinMeshesOf(meshes, state.suit_type);
         for (std::size_t i = 0; i < poses.count; ++i) {
+            if (poses.parts[i].kind == unbound::BodyPartKind::k_backpack) continue;
             addMannequinPart(entity_renderer, part_meshes[i], poses.parts[i], palette);
         }
     }
@@ -1064,6 +1065,7 @@ void addDebris(unbound::render3d::EntityRenderer& entity_renderer,
         if (alpha <= 0.0f) continue;
         if (piece.part_index >= unbound::k_body_part_max) continue;
         bool const mesh_model = model == SuitModel::k_mesh;
+        if (!mesh_model && piece.part.kind == unbound::BodyPartKind::k_backpack) continue;
         auto const s = static_cast<std::size_t>(piece.suit_type);
         std::vector<std::size_t> mesh_indices;
         if (mesh_model) {

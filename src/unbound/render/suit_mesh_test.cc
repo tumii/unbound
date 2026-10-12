@@ -29,7 +29,6 @@
 #include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
-#include "unbound/modelling/suit/muscle.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 
@@ -535,9 +534,6 @@ TEST_P(BuildSuitMeshesTest, EveryVertexLiesWithinTheArmourReachOfItsPartsPrimiti
             for (EntityVertex const& v : m_layers[i].base.vertices) {
                 V3 const p = bodyFramePoint(v, joint);
                 double value = outside(drawn, p);
-                if (part.kind == BodyPartKind::k_chest) {
-                    value = std::fabs(chestBaseOutsideMm(GetParam(), p[0], p[1], p[2]));
-                }
                 if (part.kind == BodyPartKind::k_shin) {
                     for (std::size_t m = 0; m < m_stalks.size(); ++m) {
                         if (thrusterBone(suitThrusters(GetParam())[m]) !=
@@ -606,7 +602,6 @@ std::size_t componentCount(EntityMeshData const& m) {
 }
 
 TEST_P(BuildSuitMeshesTest, TheHelmetOpticsAndPackKeepTheirTones) {
-    ArmorLayout const layout = armorLayout(GetParam());
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         BodyPart const& part = body()[i];
         SCOPED_TRACE(i);
@@ -614,9 +609,8 @@ TEST_P(BuildSuitMeshesTest, TheHelmetOpticsAndPackKeepTheirTones) {
         if (part.kind == BodyPartKind::k_head) {
             EXPECT_EQ(toneCount(m_layers[i].base, MeshTone::k_primary),
                       m_layers[i].base.vertices.size());
-            EXPECT_EQ(toneCount(m_layers[i].armor, MeshTone::k_secondary),
-                      m_layers[i].armor.vertices.size());
-            EXPECT_EQ(componentCount(m), 4u + layout.helmet_crest_plates);
+            EXPECT_TRUE(m_layers[i].armor.vertices.empty());
+            EXPECT_EQ(toneCount(m, MeshTone::k_secondary), 0u);
         } else if (part.kind == BodyPartKind::k_backpack) {
             EXPECT_GT(toneCount(m, MeshTone::k_primary), 0u);
             EXPECT_EQ(toneCount(m, MeshTone::k_emissive), 0u);
@@ -2924,33 +2918,6 @@ TEST_P(BuildSuitMeshesTest, TheChestCarriesItsDocumentedStrapBandOrCascadeCounts
     ADD_FAILURE() << "no chest";
 }
 
-// A7: the chest base is in team colour where the integrated pack's value is below the chest
-// undersuit's, in undersuit tone elsewhere (vertices within 0.01 mm of the tie are not judged).
-TEST_P(BuildSuitMeshesTest, TheChestBasesPackRegionIsPrimaryAndTheRestUndersuit) {
-    BodyPart const pack = integratedPackPart(GetParam());
-    for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        BodyPart const& part = body()[i];
-        if (part.kind != BodyPartKind::k_chest) continue;
-        FrameOffsetMm const joint = jointOf(part);
-        std::size_t primary = 0;
-        std::size_t undersuit = 0;
-        for (EntityVertex const& v : m_layers[i].base.vertices) {
-            V3 const p = bodyFramePoint(v, joint);
-            double const f = undersuitOutsideMm(GetParam(), i, p[0], p[1], p[2]);
-            double const g = bodyPartOutsideMm(pack, p[0], p[1], p[2]);
-            if (std::fabs(f - g) < 0.01) continue;
-            MeshTone const want = g < f ? MeshTone::k_primary : MeshTone::k_undersuit;
-            EXPECT_EQ(v.tone, static_cast<std::uint32_t>(want))
-                << "pack " << g << " chest " << f << " at " << p[0] << ", " << p[1] << ", " << p[2];
-            (want == MeshTone::k_primary ? primary : undersuit) += 1;
-        }
-        EXPECT_GT(primary, 0u) << "the pack region";
-        EXPECT_GT(undersuit, 0u) << "the chest";
-        return;
-    }
-    ADD_FAILURE() << "no chest";
-}
-
 /// \brief The tip of the downward surface chevron in `m`'s vertices `[first, first + 48)` (mesh
 ///   local): its lowest vertices (the tip on the inner and the outer face), the one nearest the
 ///   vertical axis through `axis` (the inner face, which lies on the body).
@@ -3060,16 +3027,6 @@ constexpr std::size_t loftVertices(int rings) {
 constexpr std::size_t loftTriangles(int rings) {
     return (2 * static_cast<std::size_t>(k_loft_segments) * static_cast<std::size_t>(rings - 1)) +
            (2 * static_cast<std::size_t>(k_loft_segments));
-}
-
-TEST_P(BuildSuitMeshesTest, TheHelmetPlatesAreHardEdged) {
-    for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        if (body()[i].kind != BodyPartKind::k_head) continue;
-        ASSERT_FALSE(m_layers[i].armor.vertices.empty());
-        expectHardEdged(m_layers[i].armor);
-        return;
-    }
-    ADD_FAILURE() << "no head";
 }
 
 TEST_P(BuildSuitMeshesTest, JointSpheresAreSmooth) {
@@ -3332,11 +3289,11 @@ TEST(BuildSurfaceChevronTest, TheRunShareStillCoversAPitchForEverySuit) {
 // --- the two layers ---
 
 bool armourAlwaysEmpty(BodyPartKind k) {
-    return k == BodyPartKind::k_backpack || k == BodyPartKind::k_jaw || k == BodyPartKind::k_yoke ||
-           k == BodyPartKind::k_pelvis || k == BodyPartKind::k_elbow_joint ||
-           k == BodyPartKind::k_hand || k == BodyPartKind::k_hip_joint ||
-           k == BodyPartKind::k_knee_joint || k == BodyPartKind::k_ankle_joint ||
-           k == BodyPartKind::k_foot;
+    return k == BodyPartKind::k_backpack || k == BodyPartKind::k_head || k == BodyPartKind::k_jaw ||
+           k == BodyPartKind::k_yoke || k == BodyPartKind::k_pelvis ||
+           k == BodyPartKind::k_elbow_joint || k == BodyPartKind::k_hand ||
+           k == BodyPartKind::k_hip_joint || k == BodyPartKind::k_knee_joint ||
+           k == BodyPartKind::k_ankle_joint || k == BodyPartKind::k_foot;
 }
 
 bool armourIsOnlyScaleMail(BodyPartKind k) {
@@ -3375,12 +3332,13 @@ TEST_P(BuildSuitMeshesTest, TheArmourIsEmptyExactlyForTheDocumentedKinds) {
 
 // A left part's layers are its right twin's mirrored (the mirror test above), so only centre and
 // right parts are compared with `buildUndersuitPartMesh` itself; the shin's base starts with it
-// (its ankle mounts follow) and the chest's is the chest base.
+// (its ankle mounts follow). The chest is no exception: no pack is drawn in any layer.
 TEST_P(BuildSuitMeshesTest, AnAnatomyPartsBaseIsItsUndersuitMesh) {
     int checked = 0;
+    bool chest_checked = false;
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         if (!hasAnatomy(body()[i].kind) || body()[i].side == BodySide::k_left) continue;
-        if (body()[i].kind == BodyPartKind::k_chest) continue;
+        chest_checked = chest_checked || body()[i].kind == BodyPartKind::k_chest;
         ++checked;
         SCOPED_TRACE(i);
         EntityMeshData const undersuit = buildUndersuitPartMesh(GetParam(), i);
@@ -3398,14 +3356,15 @@ TEST_P(BuildSuitMeshesTest, AnAnatomyPartsBaseIsItsUndersuitMesh) {
         }
     }
     EXPECT_GT(checked, 0);
+    EXPECT_TRUE(chest_checked);
 }
 
 TEST_P(BuildSuitMeshesTest, BothHeadLayersLieInsideTheHelmetEnvelope) {
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         if (body()[i].kind != BodyPartKind::k_head) continue;
         FrameOffsetMm const joint = jointOf(body()[i]);
+        ASSERT_FALSE(m_layers[i].base.vertices.empty());
         for (EntityMeshData const* layer : {&m_layers[i].base, &m_layers[i].armor}) {
-            ASSERT_FALSE(layer->vertices.empty());
             double worst = -1e18;
             for (EntityVertex const& v : layer->vertices) {
                 V3 const p = bodyFramePoint(v, joint);
@@ -3413,21 +3372,6 @@ TEST_P(BuildSuitMeshesTest, BothHeadLayersLieInsideTheHelmetEnvelope) {
             }
             EXPECT_LE(worst, 0.5);
         }
-        return;
-    }
-    ADD_FAILURE() << "no head";
-}
-
-TEST_P(BuildSuitMeshesTest, TheHelmetPlatesStandOutOfTheShell) {
-    for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        if (body()[i].kind != BodyPartKind::k_head) continue;
-        FrameOffsetMm const joint = jointOf(body()[i]);
-        double highest = -1e18;
-        for (EntityVertex const& v : m_layers[i].armor.vertices) {
-            V3 const p = bodyFramePoint(v, joint);
-            highest = std::max(highest, helmetShellOutsideMm(GetParam(), p[0], p[1], p[2]));
-        }
-        EXPECT_GT(highest, 0.0);
         return;
     }
     ADD_FAILURE() << "no head";

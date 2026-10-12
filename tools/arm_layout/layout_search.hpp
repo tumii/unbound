@@ -172,8 +172,8 @@ struct ArmReadySearchResult {
 
 /// \brief The stages of the search at the segment length `l` for `type`. Deterministic: two calls
 ///   give equal results.
-/// \pre `type` valid; `l` a multiple of 10 mm in [150, 450]; the rows of the suits before `type`
-///   (light before medium before heavy) already hold their searched values (the growth bound).
+/// \pre `type` valid; `l` a multiple of 10 mm in [150, 450]. Uses the shipped rows of the suits
+///   before `type` (light before medium before heavy) as the growth bound.
 /// \detail The base layout is `suitArmLayout(type)` with `segment_length = l`, `root =
 ///   armRootStart(type)` and `right_shoulder` the anchor. The stages, each run only when the one
 ///   before passed:
@@ -227,10 +227,7 @@ struct ArmReadySearchResult {
 /// \brief `searchArmLayoutAt(type, l)` for the first `l` in 150, 160, ..., 450 whose result is
 ///   `found`; with none, the evaluated result with the fewest asserted violations in total
 ///   (`firing_asserted + hang_violations + idle_violations + ready_asserted`), ties to the shorter
-///   `l`, with `found == false`. Reproducibility: each suit's row (`arm_root`,
-///   `weapon_arm_segment_length`, `arm_hang`, `arm_fire_hint`, `idle_tilt_back`, `arm_ready`,
-///   `firing[k_right_shoulder]` and on a suit with a large carrier `firing[k_left_shoulder]`) is
-///   this result, pasted in the order light, medium, heavy. Deterministic.
+///   `l`, with `found == false`. Deterministic.
 /// \pre as `searchArmLayoutAt`.
 [[nodiscard]] ArmSearchResult searchArmLayout(suit::SuitType type);
 
