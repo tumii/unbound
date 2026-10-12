@@ -1595,6 +1595,56 @@ TEST(GameServerTest, DuelQueuePromotesTwoAndRotatesTheLoserOut) {
     for (std::int64_t score : server.teamScores()) EXPECT_EQ(score, 0) << "fresh match";
 }
 
+// A duelist released between rounds shifts the ladder: the entrant behind it takes the vacated
+// slot during the intermission, can spawn, and the next round goes live.
+TEST(GameServerTest, AnIntermissionPromotesTheQueueHeadWhenADuelistLeaves) {
+    GameServer server(makeFlatMap(), Slice{}, 1024);
+    server.setModeRules(instantDuelRules(2));
+    std::uint64_t const a = server.addAgent(makeDuelist(0.0));
+    std::uint64_t const b = server.addAgent(makeDuelist(3000.0));
+    std::uint64_t const c = server.addAgent(makeDuelist(6000.0));
+    server.joinQueue(a);
+    server.joinQueue(b);
+    server.joinQueue(c);
+    server.tick();
+    server.resetAgent(a, makeDuelist(0.0));
+    server.resetAgent(b, makeDuelist(3000.0));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 8));
+    ASSERT_TRUE(tickUntilKilled(server, a, b, 400));
+    ASSERT_EQ(server.state().phase, MatchPhase::k_intermission);
+    ASSERT_EQ(server.teamOf(c), k_spectator_team);
+
+    server.leaveQueue(b);
+    server.removeAgent(b);
+    for (int t = 0; t < 4; ++t) server.tick();
+    EXPECT_EQ(server.teamOf(c), 2) << "the head of the queue takes the vacated slot";
+    server.resetAgent(c, makeDuelist(6000.0));
+    EXPECT_TRUE(hasAgent(server.state(), c));
+    EXPECT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 8));
+}
+
+// With fewer entrants than duelist slots left after the intermission, the match does not wait
+// for a body that can never come: it returns to warmup.
+TEST(GameServerTest, AnIntermissionWithTooFewEntrantsReturnsToWarmup) {
+    GameServer server(makeFlatMap(), Slice{}, 1024);
+    server.setModeRules(instantDuelRules(2));
+    std::uint64_t const a = server.addAgent(makeDuelist(0.0));
+    std::uint64_t const b = server.addAgent(makeDuelist(3000.0));
+    server.joinQueue(a);
+    server.joinQueue(b);
+    server.tick();
+    server.resetAgent(a, makeDuelist(0.0));
+    server.resetAgent(b, makeDuelist(3000.0));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 8));
+    ASSERT_TRUE(tickUntilKilled(server, a, b, 400));
+    ASSERT_EQ(server.state().phase, MatchPhase::k_intermission);
+
+    server.leaveQueue(b);
+    server.removeAgent(b);
+    EXPECT_TRUE(tickUntilPhase(server, MatchPhase::k_warmup, 8));
+    for (std::int64_t score : server.teamScores()) EXPECT_EQ(score, 0);
+}
+
 // score_limit counts ROUNDS won, so the match runs until one duelist has that
 // many -- an intermission between rounds, not a new match.
 TEST(GameServerTest, MatchEndsWhenADuelistReachesTheRoundScoreLimit) {
