@@ -51,7 +51,6 @@ TEST(ArmorLayoutTest, EverySuitsLayoutKeepsThePerSuitRelations) {
         EXPECT_GE(a.helmet_optics, 6);
         EXPECT_LE(a.helmet_optics, 8);
         EXPECT_GE(a.shin_chevrons, 1);
-        EXPECT_GE(a.helmet_crest_plates, 1);
         EXPECT_TRUE(detail::armorLayoutValid(a));
     }
 }
@@ -67,7 +66,7 @@ TEST(ArmorLayoutTest, ASpanIsValidExactlyStrictlyBetweenZeroAndAHundred) {
 TEST(ArmorLayoutTest, ALayoutBreakingAPerSuitClauseIsNotValid) {
     ArmorLayout const medium = armorLayout(suit::SuitType::k_medium);
     ArmorLayout a = medium;
-    a.helmet_crest_plates = 0;
+    a.helmet_optics = 7;
     EXPECT_FALSE(detail::armorLayoutValid(a));
     a = medium;
     a.shin_chevrons = 0;
