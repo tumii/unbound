@@ -73,6 +73,13 @@ Dash is a double-tap of jet with a direction held, not a binding. Input setting
 is swallowed, because a dash overcharges you and an overcharged carrier drops
 the flag.
 
+The first-start wizard's "simplified" scheme starts from the defaults and binds
+`bind_up_jump_jet` = Mouse Right and `bind_ski` = Space, unbinds `bind_jet`,
+`bind_up_jump`, `bind_ski_down`, `bind_up` and `bind_down`, and sets
+`jet_down_enabled = false`, `attach_mode = hold`, `attach_with_ski = true`:
+one key jumps or jets up, Space skis and attaches, nothing thrusts down.
+"Advanced" is the defaults unchanged.
+
 ## Mouse wheel
 
 With its direction unbound: 2D pixel zoom; 3D dolly in side and third person;
@@ -138,7 +145,7 @@ kill-cam and then do their own job. In play and in the kill-cam any key except
 view, playback, screen, screenshot and window keys releases a held body once
 ready (a press before ready is latched).
 
-## Tutorial (`./play --tutorial`, or first launch while `tutorial_completed = 0`)
+## Tutorial (`./play --tutorial`, the setup wizard's "tutorial", or a launch while `tutorial_completed = 0`)
 
 The course reads your ordinary bindings and gates them per phase: K is suicide
 and respawn at the section spawn; F1-F10, N and M are inert; X and Z are
