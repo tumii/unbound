@@ -19,7 +19,7 @@ namespace unbound {
 //
 // `map.zones` in map order ARE the slices: zones[0] sits at team 1's end, zones[n-1] at team 2's
 // end. The contested slice is the "front" (a zone index); a live zone-owner vector closes every
-// slice but the front (world/spawn_zone.hpp's k_zone_closed), so a linked spawn zone only serves
+// slice but the front (world/game_mode.hpp's k_zone_closed), so a linked spawn zone only serves
 // its team while its slice is the front.
 
 /// \brief How far in front of the defender's flag stand the protector turret is placed, mm --
