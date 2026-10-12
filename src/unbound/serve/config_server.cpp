@@ -3463,11 +3463,12 @@ std::optional<int> parseSetupInt(std::string const& text) {
     return value;
 }
 
-/// \brief The player domain's active name, or nullopt while it is protected or invalid.
+/// \brief The player domain's active name, or nullopt unless it is a known player
+///   (`isKnownPlayer`: valid, not protected, its `.player.cfg` present).
 /// \todo ISSUE 26-10-12-06 First-start setup leftovers
 std::optional<std::string> activePlayerSet(std::string const& config_dir) {
     std::string const name = readActiveSelection(config_dir).at(ConfigSection::k_player);
-    if (isProtectedConfigName(name) || !isValidConfigName(name)) return std::nullopt;
+    if (!isKnownPlayer(config_dir, name)) return std::nullopt;
     return name;
 }
 

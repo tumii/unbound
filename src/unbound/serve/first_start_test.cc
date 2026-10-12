@@ -266,7 +266,6 @@ TEST(CreatePlayerSetTest, AnUnwritableDomainFileFailsAndLeavesActiveCfgUnchanged
     std::optional<std::string> const first = createPlayerSet(dir, "Alice", {1, 2, 3}, {4, 5, 6});
     ASSERT_TRUE(first.has_value());
     std::string const active = readFile(dir + "/active.cfg");
-    // A directory where the new set's domain file belongs cannot be written, even by root.
     std::filesystem::create_directories(dir + "/" +
                                         domainFileName("bob", ConfigSection::k_graphics));
 
@@ -397,17 +396,16 @@ TEST(ApplyKeySchemeTest, SimplifiedAppliesExactlyTheListedOverrides) {
     EXPECT_EQ(out.attach_mode, "hold");
     EXPECT_TRUE(out.attach_with_ski);
 
-    GameConfig& out_with_overrides_undone = out;
     for (GameConfig::Binding GameConfig::* m :
          {&GameConfig::bind_up_jump_jet, &GameConfig::bind_ski, &GameConfig::bind_jet,
           &GameConfig::bind_up_jump, &GameConfig::bind_ski_down, &GameConfig::bind_up,
           &GameConfig::bind_down}) {
-        out_with_overrides_undone.*m = defaults.*m;
+        out.*m = defaults.*m;
     }
-    out_with_overrides_undone.jet_down_enabled = defaults.jet_down_enabled;
-    out_with_overrides_undone.attach_mode = defaults.attach_mode;
-    out_with_overrides_undone.attach_with_ski = defaults.attach_with_ski;
-    EXPECT_FALSE(domainDiffers(ConfigSection::k_input, out_with_overrides_undone, defaults));
+    out.jet_down_enabled = defaults.jet_down_enabled;
+    out.attach_mode = defaults.attach_mode;
+    out.attach_with_ski = defaults.attach_with_ski;
+    EXPECT_FALSE(domainDiffers(ConfigSection::k_input, out, defaults));
 }
 
 TEST(ApplyKeySchemeTest, BothSchemesLeaveTheOtherFiveDomainsUnchanged) {
@@ -534,7 +532,6 @@ TEST(SelectPlayerTest, AnActiveCfgThatCannotBeWrittenReturnsFalse) {
     std::string const dir = seededDir("first_start_select_unwritable");
     std::optional<std::string> const a = createPlayerSet(dir, "Ann", {1, 2, 3}, {4, 5, 6});
     ASSERT_TRUE(a.has_value());
-    // A directory in active.cfg's place cannot be written, even by root.
     std::filesystem::remove(dir + "/active.cfg");
     std::filesystem::create_directories(dir + "/active.cfg");
     ASSERT_TRUE(isKnownPlayer(dir, *a));
