@@ -341,11 +341,20 @@ TEST(MakeSuitGeometryTest, TheThrustersAreTheDerivedLayoutsOrbs) {
 // -- Carrier arms and rests ------------------------
 
 using Category = weapon::WeaponCategoryType;
-
-constexpr std::array<MilliMeterI32, 3> k_any_lengths = {{230 * mm, 290 * mm, 300 * mm}};
+constexpr CarrierPairLayout k_any_small{.root_up = 1250 * mm,
+                                        .root_forward = -200 * mm,
+                                        .segment_count = 4,
+                                        .segment_length = 230 * mm,
+                                        .rest_standoff = 3,
+                                        .key_standoff = 17};
+constexpr CarrierPairLayout k_any_medium{.root_up = 1600 * mm,
+                                         .root_forward = -210 * mm,
+                                         .segment_count = 3,
+                                         .segment_length = 290 * mm,
+                                         .rest_standoff = 0,
+                                         .key_standoff = 23};
 constexpr FrameOffsetMm k_any_arm_root{.right = 150 * mm, .forward = -210 * mm, .up = 1700 * mm};
 constexpr MilliMeterI32 k_any_l = 260 * mm;
-constexpr MilliMeterI32 k_any_floor = 1300 * mm;
 
 TEST(DerivedCarrierArmsTest, PresenceFollowsEachCapacityClassIndependently) {
     BodyProportions const& p = suitGeometry(suit::SuitType::k_heavy).body_proportions;
@@ -354,92 +363,75 @@ TEST(DerivedCarrierArmsTest, PresenceFollowsEachCapacityClassIndependently) {
             for (U8 large = 0; large <= 1; ++large) {
                 suit::WeaponCapacity const capacity{
                     .sidearm = 1, .small = small, .medium = medium, .large = large};
-                CarrierArms const arms = derivedCarrierArms(p, capacity, k_any_lengths,
-                                                            k_any_arm_root, k_any_l, k_any_floor);
-                std::array<std::pair<CarrierArmGeometry const*, U8>, 3> const cases = {{
-                    {&arms.small_pair, small},
-                    {&arms.medium_pair, medium},
-                    {&arms.large_arm, large},
-                }};
-                for (std::size_t i = 0; i < cases.size(); ++i) {
-                    CarrierArmGeometry const& arm = *cases[i].first;
-                    if (cases[i].second == 0) {
-                        EXPECT_EQ(arm.segment_count, 0) << i;
-                        EXPECT_EQ(arm.segment_length, 0 * mm) << i;
-                        EXPECT_EQ(arm.segment_radius, 0 * mm) << i;
-                    } else {
-                        EXPECT_EQ(arm.segment_count, i < 2 ? k_carrier_pair_segment_count
-                                                           : k_carrier_large_segment_count)
-                            << i;
-                        EXPECT_EQ(arm.segment_length, i < 2 ? k_any_lengths[i] : k_any_l) << i;
-                        EXPECT_GT(arm.segment_radius, 0 * mm) << i;
-                    }
+                CarrierArms const arms = derivedCarrierArms(p, capacity, k_any_small, k_any_medium,
+                                                            k_any_arm_root, k_any_l);
+                if (small == 0) EXPECT_EQ(arms.small_pair, CarrierArmGeometry{});
+                if (medium == 0) EXPECT_EQ(arms.medium_pair, CarrierArmGeometry{});
+                if (small > 0) EXPECT_EQ(arms.small_pair.segment_count, k_any_small.segment_count);
+                if (medium > 0) {
+                    EXPECT_EQ(arms.medium_pair.segment_count, k_any_medium.segment_count);
                 }
-                // An absent carrier keeps its root.
-                CarrierArms const full =
-                    derivedCarrierArms(p, {.sidearm = 1, .small = 1, .medium = 1, .large = 1},
-                                       k_any_lengths, k_any_arm_root, k_any_l, k_any_floor);
-                EXPECT_EQ(arms.small_pair.root, full.small_pair.root);
-                EXPECT_EQ(arms.medium_pair.root, full.medium_pair.root);
-                EXPECT_EQ(arms.large_arm.root, full.large_arm.root);
+                if (large == 0) {
+                    EXPECT_EQ(arms.large_arm.segment_count, 0);
+                    EXPECT_EQ(arms.large_arm.segment_length, 0 * mm);
+                    EXPECT_EQ(arms.large_arm.segment_radius, 0 * mm);
+                } else {
+                    EXPECT_EQ(arms.large_arm.segment_count, k_carrier_large_segment_count);
+                    EXPECT_EQ(arms.large_arm.segment_length, k_any_l);
+                }
+                EXPECT_EQ(arms.large_arm.root, mirroredAcrossRight(k_any_arm_root))
+                    << "the large arm keeps its root";
             }
         }
     }
 }
 
-TEST(DerivedCarrierArmsTest, PairsHaveFiveSegmentsAndTheLargeArmTwo) {
-    EXPECT_EQ(k_carrier_pair_segment_count, 5);
-    EXPECT_EQ(k_carrier_large_segment_count, 2);
-}
-
-TEST(DerivedCarrierArmsTest, RootsFollowTheDocumentedFormulaAndOrder) {
+TEST(DerivedCarrierArmsTest, PairsTakeTheirLayoutOnThePacksSideEdgeAndTheirLinkSection) {
     for (suit::SuitType const t : k_suits) {
         BodyProportions const& p = suitGeometry(t).body_proportions;
-        BodyLandmarks const land = bodyLandmarks(p);
-        CarrierArms const arms = derivedCarrierArms(
-            p, {.sidearm = 1, .small = 1, .medium = 1, .large = 1}, k_any_lengths, k_any_arm_root,
-            k_any_l, suitGeometry(t).stow_floor_up);
-        MilliMeterI32 const small_up = suitGeometry(t).stow_floor_up;
-        MilliMeterI32 const medium_up = land.backpack_top;
-        FrameOffsetMm const small{.right = backpackHalfRightAt(p, small_up),
-                                  .forward = land.backpack_forward,
-                                  .up = small_up};
-        FrameOffsetMm const medium{.right = backpackHalfRightAt(p, medium_up),
-                                   .forward = land.backpack_forward,
-                                   .up = medium_up};
-        FrameOffsetMm const large = mirroredAcrossRight(k_any_arm_root);
-        EXPECT_EQ(arms.small_pair.root, small) << suit::name(t);
-        EXPECT_EQ(arms.medium_pair.root, medium) << suit::name(t);
-        EXPECT_EQ(arms.large_arm.root, large) << suit::name(t);
-        EXPECT_LT(arms.small_pair.root.up, arms.medium_pair.root.up) << suit::name(t);
-        EXPECT_GT(arms.small_pair.root.right, 0 * mm) << suit::name(t);
-        EXPECT_GT(arms.medium_pair.root.right, 0 * mm) << suit::name(t);
-        EXPECT_LT(arms.large_arm.root.right, 0 * mm) << suit::name(t);
-    }
-}
-
-TEST(DerivedCarrierArmsTest, RadiiAreTheDocumentedFractionsOfTheUpperArmRadius) {
-    for (suit::SuitType const t : k_suits) {
-        BodyProportions const& p = suitGeometry(t).body_proportions;
-        CarrierArms const arms = derivedCarrierArms(
-            p, {.sidearm = 1, .small = 1, .medium = 1, .large = 1}, k_any_lengths, k_any_arm_root,
-            k_any_l, suitGeometry(t).stow_floor_up);
-        EXPECT_EQ(arms.small_pair.segment_radius, p.upper_arm_radius.start / 4) << suit::name(t);
-        EXPECT_EQ(arms.medium_pair.segment_radius, p.upper_arm_radius.start * 3 / 10)
-            << suit::name(t);
+        CarrierArms const arms =
+            derivedCarrierArms(p, {.sidearm = 1, .small = 1, .medium = 1, .large = 1}, k_any_small,
+                               k_any_medium, k_any_arm_root, k_any_l);
+        for (auto const& [pair, layout, link] :
+             {std::tuple{arms.small_pair, k_any_small, k_small_pair_link},
+              std::tuple{arms.medium_pair, k_any_medium, k_medium_pair_link}}) {
+            EXPECT_EQ(pair.root.right, backpackHalfRightAt(p, layout.root_up)) << suit::name(t);
+            EXPECT_EQ(pair.root.up, layout.root_up) << suit::name(t);
+            EXPECT_EQ(pair.root.forward, layout.root_forward) << suit::name(t);
+            EXPECT_EQ(pair.segment_count, layout.segment_count) << suit::name(t);
+            EXPECT_EQ(pair.segment_length, layout.segment_length) << suit::name(t);
+            EXPECT_EQ(pair.segment_radius, link.width / 2) << suit::name(t);
+            EXPECT_EQ(pair.link_thickness, link.thickness) << suit::name(t);
+            EXPECT_EQ(pair.rest_standoff, layout.rest_standoff) << suit::name(t);
+            EXPECT_EQ(pair.key_standoff, layout.key_standoff) << suit::name(t);
+        }
+        EXPECT_EQ(arms.large_arm.root, mirroredAcrossRight(k_any_arm_root)) << suit::name(t);
         EXPECT_EQ(arms.large_arm.segment_radius, k_utility_arm_segment_radius) << suit::name(t);
-        EXPECT_LT(arms.small_pair.segment_radius, arms.medium_pair.segment_radius);
+        EXPECT_EQ(arms.large_arm.link_thickness, 0 * mm) << suit::name(t);
+        EXPECT_EQ(arms.large_arm.rest_standoff, 0) << suit::name(t);
+        EXPECT_EQ(arms.large_arm.key_standoff, 0) << suit::name(t);
     }
+}
+
+// The link sections are the developer's (small "2 x 1 cm") and the concept's (the medium pair 30 %
+// larger); the pins fit inside the links' clearance capsules.
+TEST(DerivedCarrierArmsTest, LinkSectionsAreTheDocumentedFlatBars) {
+    EXPECT_EQ(k_small_pair_link.width, 20 * mm);
+    EXPECT_EQ(k_small_pair_link.thickness, 10 * mm);
+    EXPECT_EQ(k_medium_pair_link.width, 26 * mm);
+    EXPECT_EQ(k_medium_pair_link.thickness, 12 * mm);
+    EXPECT_EQ(k_carrier_large_segment_count, 2);
+    EXPECT_EQ(k_carrier_pair_max_segments, 5);
 }
 
 TEST(SuitCarriersTest, EachSuitsCarriersAreDerivedAndPresentExactlyPerItsCapacity) {
     for (suit::SuitType const t : k_suits) {
         SuitGeometry const& g = suitGeometry(t);
         suit::WeaponCapacity const& capacity = suit::describe(t).capacity;
-        EXPECT_EQ(g.carriers, derivedCarrierArms(
-                                  g.body_proportions, capacity,
-                                  k_suit_geometry_inputs[toUnderlying(t)].carrier_segment_lengths,
-                                  g.arm.root, g.arm.segment_lengths[0], g.stow_floor_up))
+        SuitGeometryInputs const& in = k_suit_geometry_inputs[toUnderlying(t)];
+        EXPECT_EQ(g.carriers,
+                  derivedCarrierArms(g.body_proportions, capacity, in.small_pair, in.medium_pair,
+                                     g.arm.root, g.arm.segment_lengths[0]))
             << suit::name(t);
         EXPECT_EQ(g.carriers.small_pair.segment_count > 0, capacity.small > 0) << suit::name(t);
         EXPECT_EQ(g.carriers.medium_pair.segment_count > 0, capacity.medium > 0) << suit::name(t);
@@ -451,10 +443,11 @@ TEST(SuitCarriersTest, EachSuitsCarriersAreDerivedAndPresentExactlyPerItsCapacit
             EXPECT_LT(arm->segment_radius, arm->segment_length) << suit::name(t);
         }
         if (g.carriers.medium_pair.segment_count > 0) {
-            EXPECT_LT(g.carriers.small_pair.segment_length, g.carriers.medium_pair.segment_length)
+            EXPECT_LE(g.carriers.small_pair.segment_length, g.carriers.medium_pair.segment_length)
+                << suit::name(t);
+            EXPECT_LT(g.carriers.small_pair.root.up, g.carriers.medium_pair.root.up)
                 << suit::name(t);
         }
-        EXPECT_LE(g.carriers.medium_pair.root.up, g.arm.root.up) << suit::name(t);
     }
 }
 
@@ -518,12 +511,9 @@ TEST(MakeSuitGeometryTest, IgnoresTheThrowInputAndDerivesCarriersAndAnchors) {
         g.firing[toUnderlying(FiringMount::k_throw)],
         derivedThrowOffset(g.arm.root, derivedArmReleaseOffset(k_utility_arm_weapon_segment_length),
                            eyeRestPoint(in.body_proportions)));
-    EXPECT_EQ(g.carriers,
-              derivedCarrierArms(
-                  in.body_proportions, suit::describe(in.type).capacity, in.carrier_segment_lengths,
-                  g.arm.root, k_utility_arm_weapon_segment_length,
-                  derivedStowFloor(in.body_proportions,
-                                   derivedThrusterLayout(in.type, in.body_proportions))));
+    EXPECT_EQ(g.carriers, derivedCarrierArms(in.body_proportions, suit::describe(in.type).capacity,
+                                             in.small_pair, in.medium_pair, g.arm.root,
+                                             k_utility_arm_weapon_segment_length));
     EXPECT_EQ(g.arm.hang, in.arm_hang);
     EXPECT_EQ(g.arm.fire_hint, in.arm_fire_hint);
     EXPECT_EQ(g.handover, derivedHandover(in.body_proportions, in.handover));
@@ -616,17 +606,29 @@ TEST(DerivedHandoverTest, TheStartingKeyIsFiftyAheadAtHipHeight) {
     }
 }
 
-TEST(SuitCarriersTest, PairLengthsFollowTheNumbersRuleAndTheLargeArmIsTheWeaponArm) {
+TEST(SuitCarriersTest, PairLayoutsKeepTheirRangesAndTheLargeArmIsTheWeaponArm) {
     for (suit::SuitType const t : k_suits) {
         SuitGeometry const& g = suitGeometry(t);
         CarrierArms const& c = g.carriers;
+        BodyLandmarks const land = bodyLandmarks(g.body_proportions);
         for (CarrierArmGeometry const* pair : {&c.small_pair, &c.medium_pair}) {
             if (pair->segment_count == 0) continue;
-            EXPECT_EQ(pair->segment_count, k_carrier_pair_segment_count) << suit::name(t);
+            EXPECT_GE(pair->segment_count, 3) << suit::name(t);
+            EXPECT_LE(pair->segment_count, k_carrier_pair_max_segments) << suit::name(t);
             EXPECT_EQ(pair->segment_length.numerical_value_in(mm) % 10, 0) << suit::name(t);
+            EXPECT_GE(pair->segment_length, 60 * mm) << suit::name(t);
+            EXPECT_LE(pair->segment_length, 300 * mm) << suit::name(t);
             EXPECT_GT(pair->segment_length,
                       g.body_proportions.backpack_half_forward + 2 * pair->segment_radius)
                 << suit::name(t);
+            EXPECT_GE(pair->root.up, land.backpack_bottom) << suit::name(t);
+            EXPECT_LE(pair->root.up, land.backpack_top) << suit::name(t);
+            EXPECT_GE(pair->root.forward, land.backpack_rear) << suit::name(t);
+            EXPECT_LE(pair->root.forward, land.backpack_forward) << suit::name(t);
+            EXPECT_EQ(pair->root.up.numerical_value_in(mm) % 10, 0) << suit::name(t);
+            EXPECT_EQ(pair->root.forward.numerical_value_in(mm) % 10, 0) << suit::name(t);
+            EXPECT_LT(pair->rest_standoff, k_carrier_standoff_count) << suit::name(t);
+            EXPECT_LT(pair->key_standoff, k_carrier_standoff_count) << suit::name(t);
         }
         if (c.small_pair.segment_count > 0 && c.medium_pair.segment_count > 0) {
             EXPECT_LE(c.small_pair.segment_length, c.medium_pair.segment_length) << suit::name(t);
@@ -1272,29 +1274,6 @@ TEST(SuitStowFloorTest, EachRowsStowFloorIsDerivedFromItsBodyAndLayout) {
         SuitGeometryInputs const& in = k_suit_geometry_inputs[toUnderlying(t)];
         EXPECT_EQ(suitGeometry(t).stow_floor_up, derivedStowFloor(in.body_proportions, layoutOf(t)))
             << suit::name(t);
-    }
-}
-
-TEST(DerivedCarrierArmsTest, OnlyTheSmallPairRootFollowsTheStowFloor) {
-    for (suit::SuitType const t : k_suits) {
-        BodyProportions const& p = suitGeometry(t).body_proportions;
-        BodyLandmarks const land = bodyLandmarks(p);
-        suit::WeaponCapacity const all{.sidearm = 1, .small = 1, .medium = 1, .large = 1};
-        MilliMeterI32 const low = land.backpack_bottom;
-        MilliMeterI32 const high = land.backpack_bottom + ((land.backpack_top - low) / 2);
-        CarrierArms const a =
-            derivedCarrierArms(p, all, k_any_lengths, k_any_arm_root, k_any_l, low);
-        CarrierArms const b =
-            derivedCarrierArms(p, all, k_any_lengths, k_any_arm_root, k_any_l, high);
-        for (auto const& [arms, floor] : {std::pair{a, low}, std::pair{b, high}}) {
-            EXPECT_EQ(arms.small_pair.root.up, floor) << suit::name(t);
-            EXPECT_EQ(arms.small_pair.root.right, backpackHalfRightAt(p, floor)) << suit::name(t);
-            EXPECT_EQ(arms.small_pair.root.forward, land.backpack_forward) << suit::name(t);
-        }
-        EXPECT_EQ(a.small_pair.segment_count, b.small_pair.segment_count) << suit::name(t);
-        EXPECT_EQ(a.small_pair.segment_radius, b.small_pair.segment_radius) << suit::name(t);
-        EXPECT_EQ(a.medium_pair, b.medium_pair) << suit::name(t);
-        EXPECT_EQ(a.large_arm, b.large_arm) << suit::name(t);
     }
 }
 

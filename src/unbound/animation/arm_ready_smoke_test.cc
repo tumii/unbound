@@ -170,9 +170,18 @@ Frame checkFrame(PlayerState const& s, TickPoint now, Counts& counts, std::strin
         CarrierArmGeometry const& cg = c.carrier == Category::k_small    ? g.carriers.small_pair
                                        : c.carrier == Category::k_medium ? g.carriers.medium_pair
                                                                          : g.carriers.large_arm;
-        checkLengths(c.joint, c.segment_count,
-                     static_cast<double>(cg.segment_length.numerical_value_in(mm)),
-                     what + " carrier " + std::to_string(a));
+        double const carrier_length_mm =
+            static_cast<double>(cg.segment_length.numerical_value_in(mm));
+        if (c.carrier == Category::k_large) {
+            checkLengths(c.joint, c.segment_count, carrier_length_mm,
+                         what + " carrier " + std::to_string(a));
+        } else {
+            for (std::size_t i = 0; i < c.segment_count; ++i) {
+                double const d = lengthMm(magnitude(c.link_end[i] - c.joint[i]));
+                EXPECT_NEAR(d / carrier_length_mm, 1.0, 1e-9)
+                    << what << " carrier " << a << " link " << i;
+            }
+        }
         if (c.carrier == Category::k_large) large_effector = c.joint[2];
     }
 

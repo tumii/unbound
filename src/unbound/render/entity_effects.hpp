@@ -486,21 +486,28 @@ void addHeldThrowable(unbound::render3d::EntityRenderer& entity_renderer,
                       SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType),
                       unbound::BodyMotion const& motion);
 
-/// \brief Every arm of `animation/carrier_arm_pose.hpp`'s `carrierArmPoses(state, aim, now)`: a
-///   sphere of `segment_radius * k_arm_elbow_joint_radius_scale` at every joint but the effector
-///   (`joint[0] .. joint[segment_count - 1]`) and a cylinder of `segment_radius` from `joint[i]` to
-///   `joint[i+1]` per segment (joint centre to joint centre), except the last segment, which ends
-///   at its gripper's `hub_center`; then the arm's gripper of `animation/gripper_pose.hpp`'s
-///   `carrierGripperPoses(state, aim, now)` (same index): a sphere of `hub_radius` at `hub_center`
-///   and each of its `count` digit boxes via `addOrientedBox`. Everything in `body_color` darkened
-///   by `k_arm_darken_scale`. From state alone, so a joined client draws the same. `motion`: the
-///   drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the agent, zero with the
-///   graphics setting `body_motion` off), passed to every pose call. The above is the draw of every
-///   `model` but `k_mesh`; `meshes`, `armor_color` and `effect_color` are not read then. `k_mesh`:
-///   the large arm (`carrier == k_large`) draws as `addArm`'s `k_mesh` branch with
-///   `armMeshDraws(state, aim, now, {}, motion, meshes, RobotArm::k_large)` (meshes in
+/// \brief Every arm of `animation/carrier_arm_pose.hpp`'s `carrierArmPoses(state, aim, now)`, then
+///   the arm's gripper of `animation/gripper_pose.hpp`'s `carrierGripperPoses(state, aim, now)`
+///   (same index): a sphere of `hub_radius` at `hub_center` and each of its `count` digit boxes via
+///   `addOrientedBox`. A pair member (`carrier` `k_small` or `k_medium`), flat links: a sphere of
+///   `segment_radius / 2` at the root `joint[0]`; per link `i` an oriented box from `joint[i]` to
+///   `link_end[i]` (the last link to its gripper's `hub_center` instead), centred between them,
+///   `forward` along the link, `up = link_normal[i]`, `right = cross(forward, up)`, half extents
+///   `(segment_radius, link_thickness / 2, length / 2)` (so `2 * segment_radius` wide and
+///   `link_thickness` thick); per pin `i >= 1` a cylinder of `segment_radius / 2` from `link_end[i
+///   - 1]` to `joint[i]`. The large arm: a sphere of `segment_radius *
+///   k_arm_elbow_joint_radius_scale` at every joint but the effector (`joint[0] ..
+///   joint[segment_count - 1]`) and a cylinder of `segment_radius` from `joint[i]` to `joint[i+1]`
+///   per segment, except the last segment, which ends at its gripper's `hub_center`. Everything in
+///   `body_color` darkened by `k_arm_darken_scale`. From state alone, so a joined client draws the
+///   same. `motion`: the drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the
+///   agent, zero with the graphics setting `body_motion` off), passed to every pose call. The above
+///   is the draw of every `model` but `k_mesh`; `meshes`, `armor_color` and `effect_color` are not
+///   read then. `k_mesh`: the large arm (`carrier == k_large`) draws as `addArm`'s `k_mesh` branch
+///   with `armMeshDraws(state, aim, now, {}, motion, meshes, RobotArm::k_large)` (meshes in
 ///   `suitMeshPalette(armor_color, body_color, effect_color)`, fallbacks as primitives in the
-///   darkened body colour); every other carrier arm (the small and medium pairs) exactly as above.
+///   darkened body colour); the small and medium pairs exactly as above (flat boxes in every
+///   model).
 /// \pre `aim.frame` is a unit vector; as `carrierArmPoses`; for `k_mesh`, `meshes.arm` filled
 ///   for the suit.
 /// \todo ISSUE 26-09-30-01 Fix gripper, hand and held-item art
