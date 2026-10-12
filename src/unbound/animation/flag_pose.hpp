@@ -79,8 +79,8 @@ namespace unbound {
     return FlagPose{pole_bottom, pole_top, tbar_axis, patch_center, cross(up, tbar_axis)};
 }
 
-// unbound::detail rather than a nested pose detail: the helper names are shared with the other
-// unbound::detail helpers, and a second nested detail namespace would make detail:: ambiguous.
+// unbound::detail rather than a nested pose detail: the helpers keep their `unbound::detail`
+// names, which headers outside the animation package already use.
 namespace detail {
 
 /// \brief A point carried through the flag patch's own projection pipeline: camera-space (right,

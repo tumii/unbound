@@ -30,8 +30,8 @@ using KilogramF64 = mp_units::quantity<mp_units::si::kilogram, F64>;
 /// @brief A duration, not an absolute timestamp;
 using NanosecondI64 = mp_units::quantity<mp_units::si::nano<mp_units::si::second>, I64>;
 
-/// Extracts the raw nanosecond count from a NanosecondI64 duration.
-constexpr std::int64_t toNanos(NanosecondI64 t) { return t.numerical_value_in(ns); }
+/// \brief Extracts the raw nanosecond count from a NanosecondI64 duration.
+constexpr I64 toNanos(NanosecondI64 t) { return t.numerical_value_in(ns); }
 
 /// @brief Integer millimetres for authored geometry (suit dimensions, modelling tables); exact,
 ///        and widens implicitly to MilliMeterF64 where real-valued math needs it.

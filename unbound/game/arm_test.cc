@@ -81,7 +81,7 @@ TEST(ArmCapacityTest, WeaponAndGrappleShareTheGrenadePouchSizeLadder) {
     }
 }
 
-TEST(ArmReloadNsTest, WeaponAndGrappleShareTheirOwnDedicatedThirtySecondReload) {
+TEST(ArmReloadNsTest, WeaponAndGrappleShareTheirOwnDedicatedReload) {
     EXPECT_EQ(armReloadNs(ArmItem::k_weapon), k_railgun_reload_ns);
     EXPECT_EQ(armReloadNs(ArmItem::k_grapple),
               extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->pouch_reload);
