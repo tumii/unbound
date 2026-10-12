@@ -11,6 +11,9 @@ cc_library(
     deps = [
         "//src/unbound/animation:arm_layout",
         "//src/unbound/animation:body",
+        "//src/unbound/animation:held_arm_model",
+        "//src/unbound/animation:human_arm",
+        "//src/unbound/animation:joint_limits",
         "//src/unbound/animation:skeleton_frame",
         "//src/unbound/animation:thruster_layout_check",
         "//src/unbound/core",
@@ -25,9 +28,12 @@ cc_library(
 cc_binary(
     name = "search",
     srcs = ["search_main.cpp"],
+    data = ["//src/unbound/animation:joint_limit_tables"],
     deps = [
         ":layout_search",
         "//src/unbound/animation:arm_layout",
+        "//src/unbound/animation:held_arm_model",
+        "//src/unbound/animation:joint_limits",
         "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:weapon",
@@ -49,6 +55,33 @@ cc_test(
         "//src/unbound/core",
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Test contract: the held-arm searches on the light suit (rightHandViolations is the report's
+# right-arm count; steady intervals hold level aim and clear the left arm; the held-mount descent is
+# deterministic, admissible and no worse than the row).
+cc_test(
+    name = "held_search_test",
+    size = "medium",
+    srcs = ["held_search_test.cc"],
+    data = ["//src/unbound/animation:joint_limit_tables"],
+    # The model evaluates its cases on every core; run alone so it does not starve the others.
+    tags = ["exclusive"],
+    deps = [
+        ":layout_search",
+        "//src/unbound/animation:arm_layout",
+        "//src/unbound/animation:held_arm_model",
+        "//src/unbound/animation:human_arm",
+        "//src/unbound/animation:joint_limits",
+        "//src/unbound/core",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "@googletest//:gtest",

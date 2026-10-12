@@ -19,6 +19,9 @@
 
 #include "src/unbound/animation/arm_layout.hpp"
 #include "src/unbound/animation/body_pose.hpp"
+#include "src/unbound/animation/held_arm_model.hpp"
+#include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/joint_limits.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/thruster_layout_check.hpp"
 #include "src/unbound/core/units.hpp"
@@ -847,6 +850,243 @@ ArmSearchResult searchArmLayout(suit::SuitType type) {
         }
     }
     return *best;
+}
+
+std::size_t rightHandViolations(JointLimitTable const& table, suit::SuitType type,
+                                FrameOffsetMm hand, FrameOffsetMm sidearm) {
+    HeldArmReport const report =
+        heldArmReportFor(table, type, HeldCaseSet::k_full, hand, sidearm,
+                         std::span<SteadyPitchEntry const>{}, std::span<GripPitchEntry const>{});
+    return static_cast<std::size_t>(
+        std::count_if(report.violations.begin(), report.violations.end(),
+                      [](HeldArmViolation const& v) { return v.arm == BodySide::k_right; }));
+}
+
+HeldMountSearchResult searchHeldMounts(suit::SuitType type, JointLimitTable const& table,
+                                       MountGrowth growth) {
+    BodyProportions const& body = suitGeometry(type).body_proportions;
+    FrameOffsetMm const row_hand = firingOffset(type, FiringMount::k_hand);
+    FrameOffsetMm const row_sidearm = firingOffset(type, FiringMount::k_sidearm);
+    I64 const radius = mmOf(suit::describe(type).radius);
+    bool const kept = growth == MountGrowth::k_kept;
+    std::optional<FrameOffsetMm> const hand_floor =
+        kept ? previousRowOffset(type, FiringMount::k_hand) : std::nullopt;
+    std::optional<FrameOffsetMm> const sidearm_floor =
+        kept ? previousRowOffset(type, FiringMount::k_sidearm) : std::nullopt;
+    auto const admissible = [&](FrameOffsetMm hand, FrameOffsetMm sidearm) {
+        return hand.right > 0 * mm && hand.up < 0 * mm && hand.forward > 0 * mm &&
+               magnitudeOf(hand.right) < radius && sidearm.right > 0 * mm && sidearm.up < 0 * mm &&
+               sidearm.forward > hand.forward && magnitudeOf(sidearm.right) < radius &&
+               hand.right <= row_hand.right && sidearm.right <= row_sidearm.right &&
+               grows(hand, hand_floor) && grows(sidearm, sidearm_floor);
+    };
+    auto const distance = [&](FrameOffsetMm hand, FrameOffsetMm sidearm) {
+        return l1(hand, row_hand) + l1(sidearm, row_sidearm);
+    };
+    struct Objective {
+        std::size_t count;
+        I64 right;
+        I64 distance;
+        bool operator<(Objective const& other) const {
+            return std::tie(count, right, distance) <
+                   std::tie(other.count, other.right, other.distance);
+        }
+    };
+    auto const evaluate = [&](FrameOffsetMm hand, FrameOffsetMm sidearm) {
+        std::size_t const count = handMountViolations(type, body, hand, sidearm).size() +
+                                  rightHandViolations(table, type, hand, sidearm);
+        return Objective{count, mmOf(hand.right) + mmOf(sidearm.right), distance(hand, sidearm)};
+    };
+    FrameOffsetMm hand = row_hand;
+    FrameOffsetMm sidearm = row_sidearm;
+    Objective current = evaluate(hand, sidearm);
+    std::fprintf(stderr, "[arm_layout] %s held mounts: start %zu right-hand violations\n",
+                 suitName(type), current.count);
+    for (bool moved = true; moved;) {
+        moved = false;
+        for (int which = 0; which < 2; ++which) {
+            for (;;) {
+                std::optional<std::pair<Objective, FrameOffsetMm>> step_best;
+                for (FrameOffsetMm const& o :
+                     offsetMoves(which == 0 ? hand : sidearm, {5, 10, 20, 40}, 3)) {
+                    FrameOffsetMm const h = which == 0 ? o : hand;
+                    FrameOffsetMm const s = which == 0 ? sidearm : o;
+                    if (!admissible(h, s)) continue;
+                    Objective const e = evaluate(h, s);
+                    if (!step_best.has_value() || e < step_best->first) step_best = {e, o};
+                }
+                if (!step_best.has_value() || !(step_best->first < current)) break;
+                current = step_best->first;
+                (which == 0 ? hand : sidearm) = step_best->second;
+                moved = true;
+                std::fprintf(stderr,
+                             "[arm_layout] %s held mounts: %s (%d, %d, %d), %zu violations, "
+                             "right %lld, distance %lld\n",
+                             suitName(type), which == 0 ? "hand" : "sidearm",
+                             static_cast<int>(mmOf(step_best->second.right)),
+                             static_cast<int>(mmOf(step_best->second.forward)),
+                             static_cast<int>(mmOf(step_best->second.up)), current.count,
+                             static_cast<long long>(current.right),
+                             static_cast<long long>(current.distance));
+            }
+        }
+    }
+    return HeldMountSearchResult{
+        .hand = hand,
+        .sidearm = sidearm,
+        .mount_violations = handMountViolations(type, body, hand, sidearm).size(),
+        .held_violations = rightHandViolations(table, type, hand, sidearm),
+        .distance = distance(hand, sidearm)};
+}
+
+std::vector<GripPitchEntry> searchGripTops(suit::SuitType type, JointLimitTable const& table) {
+    FrameOffsetMm const hand = firingOffset(type, FiringMount::k_hand);
+    FrameOffsetMm const sidearm = firingOffset(type, FiringMount::k_sidearm);
+    std::vector<weapon::WeaponType> guns;
+    for (HeldArmCase const& c : heldCases(type, HeldCaseSet::k_full)) {
+        if (std::find(guns.begin(), guns.end(), c.weapon) == guns.end()) guns.push_back(c.weapon);
+    }
+    std::sort(guns.begin(), guns.end());
+    std::vector<GripPitchEntry> entries;
+    for (weapon::WeaponType const w : guns) {
+        entries.push_back({.suit = type, .weapon = w, .top_deg = k_grip_everywhere_deg});
+    }
+    auto const right_violations = [&](std::vector<GripPitchEntry> const& grip) {
+        HeldArmReport const report =
+            heldArmReportFor(table, type, HeldCaseSet::k_full, hand, sidearm,
+                             std::span<SteadyPitchEntry const>{}, grip);
+        std::vector<HeldArmViolation> right;
+        for (HeldArmViolation const& v : report.violations) {
+            if (v.arm == BodySide::k_right) right.push_back(v);
+        }
+        return right;
+    };
+    auto const below = [](double p) {
+        auto const it = std::find_if(k_arm_layout_pitches.rbegin(), k_arm_layout_pitches.rend(),
+                                     [&](I32 g) { return g < p; });
+        return it == k_arm_layout_pitches.rend() ? std::int16_t{-90}
+                                                 : static_cast<std::int16_t>(*it);
+    };
+    for (HeldArmViolation const& v : right_violations(entries)) {
+        for (GripPitchEntry& entry : entries) {
+            if (entry.weapon != v.where.weapon) continue;
+            entry.top_deg = std::min(entry.top_deg, below(v.where.driven.pitch_deg));
+        }
+    }
+    for (;;) {
+        std::vector<HeldArmViolation> const right = right_violations(entries);
+        bool changed = false;
+        for (HeldArmViolation const& v : right) {
+            for (GripPitchEntry& entry : entries) {
+                if (entry.weapon != v.where.weapon) continue;
+                bool const exempt = v.kind == HeldArmViolationKind::k_reach &&
+                                    v.where.driven.pitch_deg > entry.top_deg;
+                if (exempt) continue;
+                std::int16_t const lowered =
+                    below(std::min<double>(entry.top_deg, v.where.driven.pitch_deg));
+                if (lowered < entry.top_deg) {
+                    entry.top_deg = lowered;
+                    changed = true;
+                }
+            }
+        }
+        std::fprintf(stderr, "[arm_layout] %s grip: %zu right-arm entries\n", suitName(type),
+                     right.size());
+        if (!changed) break;
+    }
+    return entries;
+}
+
+std::vector<SteadyPitchEntry> searchSteadyIntervals(suit::SuitType type,
+                                                    JointLimitTable const& table) {
+    FrameOffsetMm const hand = firingOffset(type, FiringMount::k_hand);
+    FrameOffsetMm const sidearm = firingOffset(type, FiringMount::k_sidearm);
+    std::vector<weapon::WeaponType> guns;
+    for (HeldArmCase const& c : heldCases(type, HeldCaseSet::k_full)) {
+        if (c.carrier == weapon::WeaponCategoryType::k_side_arm) continue;
+        if (std::find(guns.begin(), guns.end(), c.weapon) == guns.end()) guns.push_back(c.weapon);
+    }
+    std::sort(guns.begin(), guns.end());
+    auto const steadying_violations = [&](std::vector<SteadyPitchEntry> const& steady) {
+        HeldArmReport const report =
+            heldArmReportFor(table, type, HeldCaseSet::k_full, hand, sidearm, steady);
+        std::vector<HeldArmViolation> left;
+        for (HeldArmViolation const& v : report.violations) {
+            if (v.arm == BodySide::k_left && !v.where.laser) left.push_back(v);
+        }
+        return left;
+    };
+    constexpr SteadyPitchInterval k_everywhere{.min_deg = -1000, .max_deg = 1000};
+    std::vector<SteadyPitchEntry> entries;
+    for (weapon::WeaponType const w : guns) {
+        entries.push_back({.suit = type, .weapon = w, .interval = k_everywhere});
+    }
+    std::vector<HeldArmViolation> const full = steadying_violations(entries);
+    for (SteadyPitchEntry& entry : entries) {
+        std::vector<bool> clean(k_arm_layout_pitches.size(), true);
+        for (HeldArmViolation const& v : full) {
+            if (v.where.weapon != entry.weapon) continue;
+            for (std::size_t i = 0; i < k_arm_layout_pitches.size(); ++i) {
+                if (std::abs(k_arm_layout_pitches[i] - v.where.driven.pitch_deg) < 1e-9) {
+                    clean[i] = false;
+                }
+            }
+        }
+        std::optional<std::pair<std::size_t, std::size_t>> best;
+        for (std::size_t i = 0; i < clean.size();) {
+            if (!clean[i]) {
+                ++i;
+                continue;
+            }
+            std::size_t j = i;
+            while (j + 1 < clean.size() && clean[j + 1]) ++j;
+            if (k_arm_layout_pitches[i] <= 0 && k_arm_layout_pitches[j] >= 0) best = {i, j};
+            i = j + 1;
+        }
+        entry.interval = best.has_value()
+                             ? SteadyPitchInterval{.min_deg = static_cast<std::int16_t>(
+                                                       k_arm_layout_pitches[best->first]),
+                                                   .max_deg = static_cast<std::int16_t>(
+                                                       k_arm_layout_pitches[best->second])}
+                             : k_no_steady_pitch;
+    }
+    for (;;) {
+        std::vector<HeldArmViolation> const left = steadying_violations(entries);
+        bool changed = false;
+        for (SteadyPitchEntry& entry : entries) {
+            SteadyPitchInterval& in = entry.interval;
+            for (HeldArmViolation const& v : left) {
+                if (v.where.weapon != entry.weapon || in.min_deg > in.max_deg) continue;
+                double const p = v.where.driven.pitch_deg;
+                if (p < in.min_deg || p > in.max_deg) continue;
+                if (p - in.min_deg <= in.max_deg - p) {
+                    auto const above =
+                        std::find_if(k_arm_layout_pitches.begin(), k_arm_layout_pitches.end(),
+                                     [&](I32 g) { return g > p; });
+                    in.min_deg = above == k_arm_layout_pitches.end()
+                                     ? std::int16_t{1000}
+                                     : static_cast<std::int16_t>(*above);
+                } else {
+                    auto const below =
+                        std::find_if(k_arm_layout_pitches.rbegin(), k_arm_layout_pitches.rend(),
+                                     [&](I32 g) { return g < p; });
+                    in.max_deg = below == k_arm_layout_pitches.rend()
+                                     ? std::int16_t{-1000}
+                                     : static_cast<std::int16_t>(*below);
+                }
+                if (in.min_deg > in.max_deg) in = k_no_steady_pitch;
+                changed = true;
+            }
+            if (in.min_deg <= in.max_deg && steadyPitchWeight(in, 0.0) < 1.0) {
+                in = k_no_steady_pitch;
+                changed = true;
+            }
+        }
+        std::fprintf(stderr, "[arm_layout] %s steady: %zu left violations in the intervals\n",
+                     suitName(type), left.size());
+        if (!changed) break;
+    }
+    return entries;
 }
 
 }  // namespace unbound::tools

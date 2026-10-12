@@ -1,15 +1,22 @@
 #include <charconv>
 #include <cstddef>
 #include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <iterator>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "src/unbound/animation/arm_layout.hpp"
+#include "src/unbound/animation/held_arm_model.hpp"
+#include "src/unbound/animation/joint_limits.hpp"
 #include "tools/arm_layout/layout_search.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
@@ -27,9 +34,14 @@ long long degOf(DegreeI32 v) { return v.numerical_value_in(deg); }
 /// \brief Prints the usage line and returns the error exit code.
 int usage() {
     std::fprintf(stderr,
-                 "usage: search --suit light|medium|heavy [--l <mm>] [--verbose]\n"
+                 "usage: search --suit light|medium|heavy [--l <mm> | --hands [--no-growth] | "
+                 "--steady | --grip] [--verbose]\n"
                  "Prints the searched arm fields and firing offsets of the row as C++ to paste\n"
-                 "(the shortest arm that passes; with --l the stages at that segment length).\n");
+                 "(the shortest arm that passes; with --l the stages at that segment length;\n"
+                 "with --hands only the hand-held mounts against the held-arm model, read from\n"
+                 "the suit's baked joint-limit table in the runfiles; with --steady the left\n"
+                 "hand's steady intervals on the row's mounts; with --grip the right hand's grip\n"
+                 "tops on the row's mounts).\n");
     return 2;
 }
 
@@ -172,17 +184,161 @@ void printResult(suit::SuitType type, tools::ArmSearchResult const& result, bool
     }
 }
 
+/// \brief The suit's baked joint-limit table from the runfiles
+///   (`src/unbound/animation/joint_limits_<suit>.jlt`), or `nullopt` when it cannot be read or
+///   parsed.
+std::optional<JointLimitTable> bakedTable(suit::SuitType type) {
+    std::string const path =
+        "src/unbound/animation/joint_limits_" + std::string(suit::name(type)) + ".jlt";
+    std::ifstream in(path, std::ios::binary);
+    if (!in.good()) return std::nullopt;
+    std::vector<char> const chars((std::istreambuf_iterator<char>(in)),
+                                  std::istreambuf_iterator<char>());
+    std::vector<std::byte> bytes(chars.size());
+    std::memcpy(bytes.data(), chars.data(), chars.size());
+    return parseJointLimitTable(std::span<std::byte const>(bytes));
+}
+
+/// \brief The enumerator name of `kind`.
+char const* heldKindName(HeldArmViolationKind kind) {
+    switch (kind) {
+        case HeldArmViolationKind::k_reach:
+            return "k_reach";
+        case HeldArmViolationKind::k_limits:
+            return "k_limits";
+        case HeldArmViolationKind::k_limb:
+            return "k_limb";
+        case HeldArmViolationKind::k_arm_gun:
+            return "k_arm_gun";
+    }
+    return "?";
+}
+
+/// \brief One held case as `carrier weapon family pitch laser`, with the label.
+std::string caseLine(HeldArmCase const& c) {
+    char line[160];
+    std::snprintf(line, sizeof(line), "%d %s %d %g %d", static_cast<int>(c.carrier),
+                  std::string(weapon::name(c.weapon)).c_str(), static_cast<int>(c.driven.family),
+                  c.driven.pitch_deg, c.laser ? 1 : 0);
+    return std::string(line) + " (" + c.driven.label + ")";
+}
+
+/// \brief The hand stage: `searchHeldMounts` of `type` with its baked table; prints the two
+///   `.firing` entries to paste (`k_hand` first, `k_sidearm` second), the counts, and with
+///   `verbose` every remaining violation as `carrier weapon family pitch laser arm kind depth` and
+///   the greenlit cases. Returns the exit code (3 when the table cannot be read).
+int runHands(suit::SuitType type, bool verbose, tools::MountGrowth growth) {
+    std::optional<JointLimitTable> const table = bakedTable(type);
+    if (!table.has_value()) {
+        std::fprintf(stderr, "search: cannot read the joint-limit table of %s\n",
+                     std::string(suit::name(type)).c_str());
+        return 3;
+    }
+    tools::HeldMountSearchResult const result = tools::searchHeldMounts(type, *table, growth);
+    std::printf("firing[k_hand]:\n");
+    printOffset(result.hand);
+    std::printf("firing[k_sidearm]:\n");
+    printOffset(result.sidearm);
+    std::printf("mount %zu held %zu distance %lld\n", result.mount_violations,
+                result.held_violations, static_cast<long long>(result.distance));
+    if (!verbose) return 0;
+    for (HandMountViolation const& v : handMountViolations(
+             type, suitGeometry(type).body_proportions, result.hand, result.sidearm)) {
+        std::printf("hand %d %s %d\n", static_cast<int>(v.carrier),
+                    std::string(weapon::name(v.weapon)).c_str(), v.pitch_deg);
+    }
+    HeldArmReport const report =
+        heldArmReportFor(*table, type, HeldCaseSet::k_full, result.hand, result.sidearm,
+                         std::span<SteadyPitchEntry const>{}, std::span<GripPitchEntry const>{});
+    for (HeldArmViolation const& v : report.violations) {
+        if (v.arm != BodySide::k_right) continue;
+        std::printf("held %s %s %s %.2f\n", caseLine(v.where).c_str(),
+                    v.arm == BodySide::k_left ? "left" : "right", heldKindName(v.kind), v.depth_mm);
+    }
+    std::printf("greenlit %zu\n", report.greenlit.size());
+    for (HeldArmCase const& c : report.greenlit) {
+        std::printf("greenlit %s\n", caseLine(c).c_str());
+    }
+    return 0;
+}
+
+/// \brief The grip stage: `searchGripTops` of `type` with its baked table on the row's mounts;
+///   prints the entries ready to paste into `k_grip_pitch_tops`. Returns the exit code (3 when the
+///   table cannot be read).
+int runGrip(suit::SuitType type) {
+    std::optional<JointLimitTable> const table = bakedTable(type);
+    if (!table.has_value()) {
+        std::fprintf(stderr, "search: cannot read the joint-limit table of %s\n",
+                     std::string(suit::name(type)).c_str());
+        return 3;
+    }
+    char const* suit_name = type == suit::SuitType::k_light    ? "k_light"
+                            : type == suit::SuitType::k_medium ? "k_medium"
+                                                               : "k_heavy";
+    for (GripPitchEntry const& e : tools::searchGripTops(type, *table)) {
+        std::printf("    {suit::SuitType::%s, weapon::WeaponType::k_%s, %d},\n", suit_name,
+                    std::string(weapon::name(e.weapon)).c_str(), e.top_deg);
+    }
+    return 0;
+}
+
+/// \brief The steady stage: `searchSteadyIntervals` of `type` with its baked table on the row's
+///   mounts; prints the entries ready to paste into `k_steady_pitch_intervals` and, with `verbose`,
+///   the report of `k_full` with them (every violation and the greenlit count). Returns the exit
+///   code (3 when the table cannot be read).
+int runSteady(suit::SuitType type, bool verbose) {
+    std::optional<JointLimitTable> const table = bakedTable(type);
+    if (!table.has_value()) {
+        std::fprintf(stderr, "search: cannot read the joint-limit table of %s\n",
+                     std::string(suit::name(type)).c_str());
+        return 3;
+    }
+    std::vector<SteadyPitchEntry> const entries = tools::searchSteadyIntervals(type, *table);
+    char const* suit_name = type == suit::SuitType::k_light    ? "k_light"
+                            : type == suit::SuitType::k_medium ? "k_medium"
+                                                               : "k_heavy";
+    for (SteadyPitchEntry const& e : entries) {
+        std::printf(
+            "    {suit::SuitType::%s, weapon::WeaponType::k_%s, {.min_deg = %d, .max_deg = %d}},\n",
+            suit_name, std::string(weapon::name(e.weapon)).c_str(), e.interval.min_deg,
+            e.interval.max_deg);
+    }
+    if (!verbose) return 0;
+    HeldArmReport const report =
+        heldArmReportFor(*table, type, HeldCaseSet::k_full, firingOffset(type, FiringMount::k_hand),
+                         firingOffset(type, FiringMount::k_sidearm), entries);
+    for (HeldArmViolation const& v : report.violations) {
+        std::printf("held %s %s %s %.2f\n", caseLine(v.where).c_str(),
+                    v.arm == BodySide::k_left ? "left" : "right", heldKindName(v.kind), v.depth_mm);
+    }
+    std::printf("greenlit %zu\n", report.greenlit.size());
+    return 0;
+}
+
 }  // namespace
 
-/// \brief `search --suit light|medium|heavy [--l <mm>] [--verbose]`.
+/// \brief `search --suit light|medium|heavy [--l <mm> | --hands [--no-growth] | --steady |
+/// --grip] [--verbose]`.
 int main(int argc, char** argv) {
     std::vector<std::string_view> const args(argv + 1, argv + argc);
     std::optional<suit::SuitType> type;
     std::optional<int> length;
     bool verbose = false;
+    bool hands = false;
+    bool steady = false;
+    bool grip = false;
+    tools::MountGrowth growth = tools::MountGrowth::k_kept;
     for (std::size_t i = 0; i < args.size(); ++i) {
         if (args[i] == "--verbose") {
             verbose = true;
+        } else if (args[i] == "--hands") {
+            hands = true;
+        } else if (args[i] == "--grip") {
+            grip = true;
+        } else if (args[i] == "--steady") {
+            steady = true;
+        } else if (args[i] == "--no-growth") {
+            growth = tools::MountGrowth::k_ignored;
         } else if (args[i] == "--l" && i + 1 < args.size()) {
             std::string_view const value = args[++i];
             int parsed = 0;
@@ -207,6 +363,13 @@ int main(int argc, char** argv) {
         }
     }
     if (!type.has_value()) return usage();
+    if (hands && length.has_value()) return usage();
+    if (!hands && growth != tools::MountGrowth::k_kept) return usage();
+    if (steady && (hands || length.has_value())) return usage();
+    if (grip && (hands || steady || length.has_value())) return usage();
+    if (grip) return runGrip(*type);
+    if (steady) return runSteady(*type, verbose);
+    if (hands) return runHands(*type, verbose, growth);
     tools::ArmSearchResult const result = length.has_value()
                                               ? tools::searchArmLayoutAt(*type, *length * mm)
                                               : tools::searchArmLayout(*type);

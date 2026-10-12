@@ -1,0 +1,350 @@
+// The held-arm promises on the baked joint-limit tables
+// ("src/unbound/animation/joint_limits_<suit>.jlt", :joint_limit_tables) and the suits' own mounts
+// and steady intervals:
+//   A3 heldArmReportFor with the row's mounts and steady intervals is heldArmReport.
+//   A4 heldArmReport on the full set: the left hand has no violation (it steadies only inside its
+//      gun's steady interval); every right-hand violation is a k_reach entry above the case gun's
+//      grip top (gripPitchTop, where the hand eases off the grip); k_limits, k_limb and k_arm_gun
+//      hold at every pitch.
+//   The right hand's grip weight never rises looking further up: non-increasing from level aim to
+//   +89 degrees on a 1-degree sweep, per suit and gun.
+//   A5 each gun's steady interval is one interval (or empty), printed; standing, between view
+//      pitches 0.1 degrees apart within [-85, 85] the left palm moves at most 25 mm.
+//   Report (measured, not asserted): the greenlit count and the first ten greenlit cases; the
+//   k_limits, k_limb and k_arm_gun counts of the pistol's magazine reload, the shotgun's break and
+//   the melee swing at every progress k/20, standing at pitches -45, 0 and 45.
+#include "src/unbound/animation/held_arm_model.hpp"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <iterator>
+#include <numbers>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+#include "src/unbound/animation/body_motion_drive.hpp"
+#include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/joint_limits.hpp"
+#include "src/unbound/animation/weapon_progress.hpp"
+#include "src/unbound/core/angle.hpp"
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
+#include "unbound/common/enum.hpp"
+#include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/melee_table.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/loadout.hpp"
+#include "unbound/modelling/suit/steady_pitch.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
+
+namespace unbound {
+namespace {
+
+using namespace mp_units::si::unit_symbols;
+using Category = weapon::WeaponCategoryType;
+
+constexpr std::array<suit::SuitType, 3> k_suits = {
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
+constexpr double k_deg = std::numbers::pi / 180.0;
+constexpr TickPoint k_now = tickFromNanos(1'000'000'000);
+
+std::vector<std::byte> readBaked(suit::SuitType suit) {
+    std::string const path =
+        "src/unbound/animation/joint_limits_" + std::string(suit::name(suit)) + ".jlt";
+    std::ifstream in(path, std::ios::binary);
+    EXPECT_TRUE(in.good()) << path;
+    std::vector<char> chars((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    std::vector<std::byte> bytes(chars.size());
+    std::memcpy(bytes.data(), chars.data(), chars.size());
+    return bytes;
+}
+
+JointLimitTable const& baked(suit::SuitType suit) {
+    static std::array<std::optional<JointLimitTable>, 3> tables;
+    std::optional<JointLimitTable>& t = tables[toUnderlying(suit)];
+    if (!t) {
+        std::vector<std::byte> const bytes = readBaked(suit);
+        t = parseJointLimitTable(std::span<std::byte const>(bytes));
+    }
+    EXPECT_TRUE(t.has_value()) << suit::name(suit);
+    return *t;
+}
+
+char const* kindName(HeldArmViolationKind kind) {
+    switch (kind) {
+        case HeldArmViolationKind::k_reach:
+            return "reach";
+        case HeldArmViolationKind::k_limits:
+            return "limits";
+        case HeldArmViolationKind::k_limb:
+            return "limb";
+        case HeldArmViolationKind::k_arm_gun:
+            return "arm_gun";
+    }
+    return "?";
+}
+
+std::string caseName(HeldArmCase const& c) {
+    return std::string(weapon::name(c.weapon)) + " carrier " +
+           std::to_string(static_cast<int>(c.carrier)) + " " + c.driven.label +
+           (c.laser ? " laser" : "");
+}
+
+// A3.
+TEST(HeldArmModelTest, TheReportForTheRowsMountsIsTheReport) {
+    for (suit::SuitType const suit : k_suits) {
+        HeldArmReport const a = heldArmReport(baked(suit), suit, HeldCaseSet::k_search);
+        HeldArmReport const b = heldArmReportFor(baked(suit), suit, HeldCaseSet::k_search,
+                                                 firingOffset(suit, FiringMount::k_hand),
+                                                 firingOffset(suit, FiringMount::k_sidearm));
+        ASSERT_EQ(a.violations.size(), b.violations.size()) << suit::name(suit);
+        ASSERT_EQ(a.greenlit.size(), b.greenlit.size()) << suit::name(suit);
+        for (std::size_t i = 0; i < a.violations.size(); ++i) {
+            EXPECT_EQ(a.violations[i].where.driven.label, b.violations[i].where.driven.label);
+            EXPECT_EQ(a.violations[i].arm, b.violations[i].arm);
+            EXPECT_EQ(a.violations[i].kind, b.violations[i].kind);
+            EXPECT_EQ(a.violations[i].depth_mm, b.violations[i].depth_mm);
+        }
+    }
+}
+
+PlayerState standingHolder(suit::SuitType suit, SlotWeapons const& weapons, InventorySlot slot,
+                           double pitch_deg) {
+    PlayerState state;
+    state.suit_type = suit;
+    state.body.position = Vec3Point<ExactLength>{1200 * mm, -700 * mm, 300 * mm};
+    state.body.prev_position = state.body.position;
+    state.body.grounded = true;
+    state.look.view_yaw = yawToQuantum(0.0);
+    state.look.view_pitch = pitchToQuantum(pitch_deg * k_deg);
+    state.loadout.weapons = weapons;
+    state.slots.current = static_cast<std::uint8_t>(slot);
+    return state;
+}
+
+WeaponAim viewAim(PlayerState const& state, double pitch_deg) {
+    Vec3<double> const view = aimDirFromYawPitch(0.0, pitch_deg * k_deg);
+    return weaponAim(state, eyePoint(state) + view * (10'000.0 * mm), view);
+}
+
+// A4.
+TEST(HeldArmModelTest, EverySettledHoldOfTheFullSetIsReachableWithinLimitsAndClipFree) {
+    for (suit::SuitType const suit : k_suits) {
+        HeldArmReport const report = heldArmReport(baked(suit), suit, HeldCaseSet::k_full);
+        int exempted = 0;
+        for (HeldArmViolation const& v : report.violations) {
+            std::string const where = std::string(suit::name(suit)) + " " + caseName(v.where) +
+                                      " " + (v.arm == BodySide::k_left ? "left" : "right") + " " +
+                                      kindName(v.kind);
+            EXPECT_EQ(v.arm, BodySide::k_right) << where;
+            if (v.arm != BodySide::k_right) continue;
+            bool const exempt_reach = v.kind == HeldArmViolationKind::k_reach &&
+                                      v.where.driven.pitch_deg > gripPitchTop(suit, v.where.weapon);
+            EXPECT_TRUE(exempt_reach) << where << " depth " << v.depth_mm;
+            if (exempt_reach) ++exempted;
+        }
+        std::printf(
+            "[measured] held arms %s: %zu cases, %zu violations, %d right-hand reach entries "
+            "above the grip tops, %zu greenlit\n",
+            std::string(suit::name(suit)).c_str(), heldCases(suit, HeldCaseSet::k_full).size(),
+            report.violations.size(), exempted, report.greenlit.size());
+    }
+}
+
+// The grip weight of every hand-held gun of every suit (each carrier) never rises looking
+// further up: humanArmPoses' right arm, standing, 1-degree steps from 0 to 89; the grip weight is
+// read off the right target's distance from the grip (0 on the grip) and checked as a monotone
+// gripPitchWeight, and a right arm off the grip at one pitch is off it at every higher pitch.
+TEST(HeldArmModelTest, TheRightGripNeverReturnsLookingFurtherUp) {
+    for (suit::SuitType const suit : k_suits) {
+        suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
+        for (Category const carrier :
+             {Category::k_side_arm, Category::k_small, Category::k_medium}) {
+            int const count = carrier == Category::k_side_arm ? cap.sidearm
+                              : carrier == Category::k_small  ? cap.small
+                                                              : cap.medium;
+            if (count == 0) continue;
+            for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count);
+                 ++i) {
+                auto const w = static_cast<weapon::WeaponType>(i);
+                Category const own = weapon::category(w);
+                if (own != Category::k_side_arm && own != Category::k_small &&
+                    own != Category::k_medium) {
+                    continue;
+                }
+                if (toUnderlying(own) > toUnderlying(carrier)) continue;
+                auto const [weapons, slot] = placedOn(suit, w, carrier);
+                double previous = 1.0;
+                bool released = false;
+                for (int pitch = 0; pitch <= 89; ++pitch) {
+                    PlayerState const state = standingHolder(suit, weapons, slot, pitch);
+                    double const g =
+                        gripPitchWeight(gripPitchTop(suit, w), steadyViewPitchDeg(state));
+                    EXPECT_LE(g, previous)
+                        << suit::name(suit) << " " << weapon::name(w) << " " << pitch;
+                    previous = g;
+                    WeaponAim const aim = viewAim(state, pitch);
+                    HumanArmPose const right =
+                        humanArmPoses(state, aim, k_now, bodyMotionTarget(state, aim)).right;
+                    bool const on_grip = right.hold == HandHold::k_grip;
+                    if (released) {
+                        EXPECT_FALSE(on_grip) << suit::name(suit) << " " << weapon::name(w)
+                                              << " back on the grip at " << pitch;
+                    }
+                    released = released || !on_grip;
+                }
+            }
+        }
+    }
+}
+
+// A5.
+TEST(HeldArmModelTest, EachGunsSteadyIsOneIntervalAndEasesSmoothly) {
+    for (SteadyPitchEntry const& entry : k_steady_pitch_intervals) {
+        if (entry.interval.min_deg > entry.interval.max_deg) continue;
+        EXPECT_EQ(steadyPitchWeight(entry.interval, 0.0), 1.0)
+            << suit::name(entry.suit) << " " << weapon::name(entry.weapon);
+    }
+    for (suit::SuitType const suit : k_suits) {
+        suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
+        for (Category const carrier : {Category::k_small, Category::k_medium}) {
+            if ((carrier == Category::k_small ? cap.small : cap.medium) == 0) continue;
+            for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count);
+                 ++i) {
+                auto const w = static_cast<weapon::WeaponType>(i);
+                Category const own = weapon::category(w);
+                if (own != Category::k_side_arm && own != Category::k_small &&
+                    own != Category::k_medium) {
+                    continue;
+                }
+                if (toUnderlying(own) > toUnderlying(carrier)) continue;
+                SteadyPitchInterval const interval = steadyPitchInterval(suit, w);
+                std::printf("[measured] steady %s %s carrier %d: [%d, %d]%s\n",
+                            std::string(suit::name(suit)).c_str(),
+                            std::string(weapon::name(w)).c_str(), static_cast<int>(carrier),
+                            interval.min_deg, interval.max_deg,
+                            interval.min_deg > interval.max_deg ? " (empty)" : "");
+                auto const [weapons, slot] = placedOn(suit, w, carrier);
+                std::optional<Vec3<Length>> previous;
+                double largest = 0.0;
+                double largest_at = 0.0;
+                for (int k = -850; k <= 850; ++k) {
+                    double const pitch = k / 10.0;
+                    PlayerState const state = standingHolder(suit, weapons, slot, pitch);
+                    WeaponAim const aim = viewAim(state, pitch);
+                    Vec3<Length> const palm = palmCenter(
+                        suit, humanArmPoses(state, aim, k_now, bodyMotionTarget(state, aim)).left);
+                    if (previous.has_value()) {
+                        double const step = magnitude(palm - *previous).numerical_value_in(mm);
+                        if (step > largest) {
+                            largest = step;
+                            largest_at = pitch;
+                        }
+                    }
+                    previous = palm;
+                }
+                EXPECT_LE(largest, 25.0)
+                    << suit::name(suit) << " " << weapon::name(w) << " carrier "
+                    << static_cast<int>(carrier) << " at " << largest_at;
+            }
+        }
+    }
+}
+
+// The pistol (side-arm carrier) whose magazine reload has run `p`.
+PlayerState pistolReloading(suit::SuitType suit, double pitch_deg, double p) {
+    auto const [weapons, slot] = placedOn(suit, weapon::WeaponType::k_pistol, Category::k_side_arm);
+    PlayerState state = standingHolder(suit, weapons, slot, pitch_deg);
+    NanosecondI64 const total = magazineReload(weapon::WeaponType::k_pistol);
+    state.slots.magazine_reload_remaining[static_cast<std::size_t>(slot)] =
+        static_cast<std::int64_t>(std::llround(static_cast<double>(toNanos(total)) * (1.0 - p))) *
+            ns +
+        1 * ns;
+    return state;
+}
+
+// The shotgun (side-arm carrier) whose break has run `p`.
+PlayerState shotgunBreaking(suit::SuitType suit, double pitch_deg, double p) {
+    auto const [weapons, slot] =
+        placedOn(suit, weapon::WeaponType::k_shotgun, Category::k_side_arm);
+    PlayerState state = standingHolder(suit, weapons, slot, pitch_deg);
+    NanosecondI64 const total = weapon::describe(weapon::WeaponType::k_shotgun).cooldown;
+    state.slots.cooldown_remaining[static_cast<std::size_t>(slot)] =
+        static_cast<std::int64_t>(std::llround(static_cast<double>(toNanos(total)) * (1.0 - p))) *
+            ns +
+        1 * ns;
+    return state;
+}
+
+// The pistol holder swinging its melee weapon, the swing at progress `p`.
+PlayerState swinging(suit::SuitType suit, double pitch_deg, double p) {
+    auto const [weapons, slot] = placedOn(suit, weapon::WeaponType::k_pistol, Category::k_side_arm);
+    PlayerState state = standingHolder(suit, weapons, slot, pitch_deg);
+    weapon::WeaponType const melee = weapons[toUnderlying(InventorySlot::k_melee)];
+    double const cooldown = static_cast<double>(toNanos(meleeCooldown(melee)));
+    double const swing = static_cast<double>(toNanos(meleeOf(melee).swing));
+    state.melee.cooldown_remaining =
+        static_cast<std::int64_t>(std::llround(cooldown - (swing * p))) * ns;
+    state.melee.swing_yaw = state.look.view_yaw;
+    state.melee.swing_pitch = state.look.view_pitch;
+    return state;
+}
+
+// Report (measured): greenlit cases, reload and melee arms.
+TEST(HeldArmModelTest, TheReportIsMeasured) {
+    for (suit::SuitType const suit : k_suits) {
+        HeldArmReport const report = heldArmReport(baked(suit), suit, HeldCaseSet::k_full);
+        std::printf("[measured] greenlit %s: %zu\n", std::string(suit::name(suit)).c_str(),
+                    report.greenlit.size());
+        for (std::size_t i = 0; i < std::min<std::size_t>(10, report.greenlit.size()); ++i) {
+            std::printf("[measured]   greenlit %s\n", caseName(report.greenlit[i]).c_str());
+        }
+        struct Motion {
+            char const* name;
+            PlayerState (*make)(suit::SuitType, double, double);
+        };
+        for (Motion const& m :
+             {Motion{"pistol magazine", pistolReloading}, Motion{"shotgun break", shotgunBreaking},
+              Motion{"melee swing", swinging}}) {
+            std::array<int, 4> counts{};
+            for (double const pitch : {-45.0, 0.0, 45.0}) {
+                for (int k = 0; k <= 20; ++k) {
+                    PlayerState const state = m.make(suit, pitch, k / 20.0);
+                    WeaponAim const aim = viewAim(state, pitch);
+                    BodyMotion const motion = bodyMotionTarget(state, aim);
+                    auto const slot = static_cast<InventorySlot>(state.slots.current);
+                    weapon::WeaponType const w =
+                        state.loadout.weapons[static_cast<std::size_t>(slot)];
+                    for (HeldArmPoseFinding const& f :
+                         heldArmPoseViolations(baked(suit), state, aim, motion,
+                                               humanArmPoses(state, aim, k_now, motion),
+                                               firingWeaponPose(state, aim, slot), w,
+                                               carrierClass(suit, state.loadout.weapons, slot))) {
+                        ++counts[toUnderlying(f.kind)];
+                    }
+                }
+            }
+            std::printf("[measured] %s %s: limits %d, limb %d, arm_gun %d\n",
+                        std::string(suit::name(suit)).c_str(), m.name,
+                        counts[toUnderlying(HeldArmViolationKind::k_limits)],
+                        counts[toUnderlying(HeldArmViolationKind::k_limb)],
+                        counts[toUnderlying(HeldArmViolationKind::k_arm_gun)]);
+        }
+    }
+}
+
+}  // namespace
+}  // namespace unbound

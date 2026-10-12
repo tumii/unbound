@@ -487,6 +487,37 @@ cc_library(
     ],
 )
 
+# The promise model of the settled hand-held holds (drivenMotionSet, heldCases, heldArmReport,
+# heldArmReportFor) that tools/arm_layout searches the hand mounts against and the tests assert.
+# Test and tool time only; nothing in the game links it, and nothing in animation depends on it.
+cc_library(
+    name = "held_arm_model",
+    srcs = ["held_arm_model.cpp"],
+    hdrs = ["held_arm_model.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":arm_layout",
+        ":body",
+        ":body_motion",
+        ":body_motion_drive",
+        ":body_overlap",
+        ":human_arm",
+        ":joint_limits",
+        ":skeleton",
+        ":weapon",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+    ],
+)
+
 cc_library(
     name = "pose",
     hdrs = [
@@ -869,15 +900,14 @@ cc_test(
         ":body_motion",
         ":body_motion_drive",
         ":body_overlap",
+        ":held_arm_model",
         ":skeleton",
-        "//src/unbound/core",
         "//src/unbound/physics:types",
+        "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
-        "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
-        "//unbound/modelling:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1655,6 +1685,87 @@ cc_test(
         "//unbound/game:arm",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The held-arm promises on the baked tables: A3 consistency, A4 (the right hand on the full set,
+# reach exempted above each gun's grip top), A5 (steady intervals, palm steps), the grip's
+# monotonicity and the
+# measured report.
+cc_test(
+    name = "held_arm_model_test",
+    size = "large",
+    srcs = ["held_arm_model_test.cc"],
+    # The model evaluates its cases on every core; run alone so it does not starve the others.
+    tags = ["exclusive"],
+    data = [":joint_limit_tables"],
+    deps = [
+        ":body_motion_drive",
+        ":held_arm_model",
+        ":human_arm",
+        ":joint_limits",
+        ":weapon_progress",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The held-arm model's sets and report from its header: sizes, order, determinism, hand-made
+# mounts, a fully blocked joint-limit table, and the arm-gun clearance on a fine pitch sweep.
+cc_test(
+    name = "held_arm_report_test",
+    size = "medium",
+    srcs = ["held_arm_report_test.cc"],
+    # The model evaluates its cases on every core; run alone so it does not starve the others.
+    tags = ["exclusive"],
+    data = [":joint_limit_tables"],
+    deps = [
+        ":arm_layout",
+        ":body_motion_drive",
+        ":held_arm_model",
+        ":human_arm",
+        ":joint_limits",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The held-arm smoke scenario through stepWorld (pitch sweeps standing and walking).
+cc_test(
+    name = "held_arm_smoke_test",
+    size = "medium",
+    srcs = ["held_arm_smoke_test.cc"],
+    deps = [
+        ":body_motion",
+        ":body_motion_drive",
+        ":held_arm_model",
+        ":human_arm",
+        ":weapon_progress",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:loadout",
+        "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
