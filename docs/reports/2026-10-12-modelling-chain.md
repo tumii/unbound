@@ -1,6 +1,6 @@
 # Run log 2026-10-12: modelling chain
 
-Next: D14, O6
+Next: D14, O7
 
 Side plan: PLAN-first-start-setup (S1).
 Plans in this run, in chain order (developer's word 2026-10-12: "orchestrate the modelling chain, starting with the just landed plan"): PLAN-suit-simple-pass (C0), PLAN-held-arm-reach (C1), PLAN-carrier-pairs (C2), PLAN-weapon-handover (C3), PLAN-arm-actions (C4), PLAN-sidearm-snap (C5), PLAN-link-mesh (C6).
@@ -29,6 +29,7 @@ Out of scope: PLAN-armor-refit (blocked; `.handover/armor-handover.md`), the deb
 - O3: the utility arm's own reach (issue 26-10-12-00: the 200 mm arm misses the railgun at most pitches) has no plan; it needs the planner (re-place `firing[k_right_shoulder]` and the hand-set arm rows for 200/200/400).
 - O4 (C1, answered 2026-10-12 by the developer's priorities, recorded as DD-1..DD-5 in the plan): residuals on today's hand mounts need the developer's fix per group: (a) left forearm's wrist end 13/16/20 mm into the gun whenever the palm steadies (209/492/414 entries); (b) hand against hand or left forearm against right hand on short guns, impalers, chainguns, grenade launchers (68/189/314); (c) right hand short by up to 75-173 mm looking up 40-70 deg and steeper (114/236/296). Also: should a re-search keep the full left steady at level aim as a hard rule?
 - O5 (S1, planner): `GameConfig{}`'s hud defaults differ from `configs/default.hud.cfg`, and `ensureConfigDir` seeds a fresh dir from `GameConfig{}`; such a dir gets a layout that still overlaps after the wizard's fit. Align the schema defaults with the file?
+- O6 (C1, art critic taste, filed only where defects): the light's ball launcher floats unheld from about 35 deg up (its grip top is 30), a common angle against overhead flyers; the right-hand release is brisk (about 30 cm per 2 deg, issue 26-10-12-08 (c)); a rod shows behind the heavy's head in front views (pre-existing, low confidence it is a defect). P-ARM-22 asks for a verdict.
 
 ## Plans
 
@@ -43,4 +44,10 @@ Checklist: STATUS touched (utility arm, carrier arms, thrusters, suit_model); is
 A bare launch without `active.cfg` opens the browser panel on a four-step setup wizard that writes the player's own set (display presets, a one-time HUD fit, simplified or default keys, tutorial or skip), and a nameplate switches players. One fix round (500 scope, no overwrite when every slug is taken, JSON escaping, briefs); art critic: no blockers, the fit clears the 720p compass-over-energy overlap.
 MERGED 58321d6, 368 tests + smoke, unused deps and docs refs clean.
 Checklist: STATUS touched (Config, front end: browser panel, first start; four bullets elsewhere trimmed for the cap); issues touched (new 26-10-12-05 HUD fit on narrow screens and 26-10-12-06 leftovers with links; 26-08-04-05 item (a) dropped); PLAYTEST touched (P-CFG-09..14, the plan's P-SETUP-01..06); KEYS touched (simplified scheme note, tutorial heading); MAP touched (`config:player_set`, `serve:first_start`, `fitHudLines`, `player_config` gone); plan deleted; worktree and branch removed; no journal.
+
+### C1 PLAN-held-arm-reach
+
+The hand mounts are searched for the human right arm (sim change, kernel hash 0x43d0248a44da0a3e), the left hand steadies only inside a per-gun interval containing level aim, and the right hand grips up to a searched per-gun grip top and eases off one-way above it; the impaler grip moved to half the spine's half-length behind centre and a held-arm model asserts grip and no arm clip on the full held set. High pair, two fix rounds, developer decisions DD-6..DD-9 taken in-run (D12, D13); the art critic's 89-degree re-grip blocker closed in round 2.
+MERGED 2bafd17, 373 tests + smoke, unused deps and docs refs clean.
+Checklist: STATUS touched (kernel hash, hands/arms; maps, replay, input, flag, world bullets trimmed for the cap); issues touched (26-10-12-04 filed before merge; new 26-10-12-07 grip-release contracts and 26-10-12-08 release motion with links; 26-09-28-11 closed with its links; 26-10-06-02 and 26-09-28-12 rewritten; 26-09-21-09 edges updated); PLAYTEST touched (P-ARM-03, new P-ARM-22); KEYS unchanged (no bindings); MAP touched (steady_pitch.hpp, held_arm_model.hpp, human_arm_pose, tools/arm_layout); plan deleted; worktree and branch removed; journal folded (its open follow-up is issue 26-10-12-04).
 

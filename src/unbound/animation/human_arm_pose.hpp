@@ -948,6 +948,8 @@ namespace detail {
 ///   the interval is compile-time data (`k_steady_pitch_intervals`), nothing is checked at run
 ///   time.
 /// \pre as `humanArmPoses`; `held`'s axes unit and orthogonal.
+/// \todo ISSUE 26-10-12-07 Held grip release: unchecked hand, unbounded palm step, overclaimed
+/// motions
 [[nodiscard]] inline HumanArmPoses settledHoldArms(PlayerState const& state, WeaponAim const& aim,
                                                    WeaponBoxPose const& held,
                                                    SteadyPitchInterval steady_pitch,
@@ -1241,12 +1243,12 @@ namespace detail {
 ///   Pure.
 /// \todo ISSUE 26-09-30-10 Movable body rig: measure from posed body, tests
 /// \todo ISSUE 26-09-20-11 Melee blade art and hand/latch issues
-/// \todo ISSUE 26-09-28-11 Heavy left steadying hand never holds or lets go
 /// \todo ISSUE 26-09-28-12 Held weapon box vs chest and forearm; insets
 /// \todo ISSUE 26-09-30-11 Steep-aim and heavy first-person art oddities
 /// \todo ISSUE 26-09-30-12 Heavy's right elbow sweeps ~70 degrees while unequipping disc launcher M
 /// \todo ISSUE 26-09-30-13 Promises with thin margins (reach, proportions, body motion)
-/// \todo ISSUE 26-10-06-02 Held arm in view ray and reach
+/// \todo ISSUE 26-10-06-02 Held arm in the view ray at steep pitches
+/// \todo ISSUE 26-10-12-08 Arm release motion: pair-switch snap and brisk releases
 [[nodiscard]] inline HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim,
                                                  TickPoint now, BodyMotion const& motion = {}) {
     using Category = weapon::WeaponCategoryType;
