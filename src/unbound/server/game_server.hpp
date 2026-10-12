@@ -552,7 +552,8 @@ class GameServer {
     /// Accumulated per-agent stats (agent_id -> stats), keyed the same way regardless of uid: a
     ///   reconnect's uid-continuity (see setAgentUid) works by folding the departed row's totals
     ///   into the NEW agent_id's entry here (and erasing the old one), never by changing this
-    ///   map's key. Grows with each new agent id and is kept even after an agent leaves (until a
+    ///   map's key. A row is created by the first tick() or event that
+    ///   names an agent id, and is kept even after an agent leaves (until a
     ///   fold erases its row), so departed players keep their final numbers on a scoreboard (see
     ///   ISSUE 26-09-21-13).
     /// \todo ISSUE 26-09-23-02 Server/session doc and test nits

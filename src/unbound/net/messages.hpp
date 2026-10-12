@@ -375,7 +375,8 @@ struct SessionInfoData {
 ///   reconnects converge; the client feeds the constraint to
 ///   GameClient::setConstraintOverride (a snapshot never carries it) and the
 ///   respawn delay to its own respawn scheduling (app/main.cpp).
-/// \detail Wire order after the type tag: `map_name` (length-prefixed), one byte
+/// \detail Wire order after the type tag: `map_name` (a 1-byte length prefix, then that many
+///   bytes), one byte
 ///   `slice_view_allowed` (1 = true, 0 = false), `respawn_delay_s` and
 ///   `spawn_reservation_distance_m` (8-byte doubles), then the constraint bytes.
 std::vector<std::byte> encodeSessionInfo(SessionInfoData const& info);

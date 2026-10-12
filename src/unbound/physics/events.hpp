@@ -97,10 +97,11 @@ struct DamageEvent {
 /// \brief An agent's armor reached 0 this tick and it was pruned.
 /// \detail `killer` is the source of the fatal damage; it equals `victim` for a self-kill (only own
 ///   or environmental damage that tick). `cause`/`weapon` are copied from the DamageEvent that
-///   `killer` is attributed from (world_step.cpp); a death with no matching DamageEvent this tick
-///   (should not happen -- every armor-zeroing hit goes through applyDamage's events) defaults to
-///   `k_environment`. A surface-impact death is `{victim, victim, k_environment}`; a crash death
-///   is `{other agent, victim, k_collision}`.
+///   `killer` is attributed from: the last DamageEvent this tick
+///   on the victim with `amount > 0` (a zero-amount event never wins attribution); a death with no
+///   matching DamageEvent this tick (should not happen -- every armor-zeroing hit goes through
+///   applyDamage's events) defaults to `k_environment`. A surface-impact death is `{victim, victim,
+///   k_environment}`; a crash death is `{other agent, victim, k_collision}`.
 /// \todo ISSUE 26-09-23-03 Death by being knocked into a wall/ground credits nobody ("k-ed out")
 /// \todo ISSUE 26-09-19-06 Document DeathEvent attribution and FireEvent rounding
 struct DeathEvent {

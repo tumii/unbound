@@ -65,7 +65,10 @@ struct PlayerControls {
 ///   the equipped slot's magazine is partial and no reload runs. `select_slot` is an EDGE: set
 ///   only on the tick a slot key or cycle key resolved to a slot, empty otherwise; step()
 ///   switches when it names an occupied slot other than the current one. The aim point is a
-///   control (`PlayerControls::aim_target`).
+///   control (`PlayerControls::aim_target`). `jump_pressed` is read by step() as a level, not an
+///   edge: a press still asserted on the tick the jump cooldown clears fires then. The keymap
+///   asserts it for one tick per key press (the rising edge), so in play the level and the edge
+///   coincide.
 /// \todo ISSUE 26-09-21-06 Document jump level, ski hover band and state.hpp nits
 struct PlayerIntents {
     bool jump_pressed = false;
