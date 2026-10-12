@@ -94,7 +94,7 @@ namespace detail {
     Vec3<double> offset{};
     switch (key) {
         case SwingKey::k_stow: {
-            anchor = {.right = 0 * mm, .forward = land.backpack_rear - k_stow_gap, .up = {}};
+            anchor = {.right = 0 * mm, .forward = land.stow_seat - k_stow_gap, .up = {}};
             if (carrier == weapon::WeaponCategoryType::k_medium) {
                 forward = r;
                 up = f * -1.0;
@@ -202,19 +202,20 @@ namespace detail {
 ///   detail::headingBasis(aim.frame)`). With `L = bodyLandmarks(suit)`, `G = suitGeometry(suit)`,
 ///   `A = G.handover`, `g = weaponGripHalfExtents(weapon)` (`g.forward` its half length, `g.up`
 ///   its half height) and a box written `{forward, up, right; center}`, the keys are:
-///   - `k_stow`, small carrier: `{-R, F, -U; P(0, L.backpack_rear - k_stow_gap, G.stow_floor_up
+///   - `k_stow`, small carrier: `{-R, F, -U; P(0, L.stow_seat - k_stow_gap, G.stow_floor_up
 ///     + s) - F*y + U*x}` with `s = G.carriers.small_pair.segment_radius + k_stow_gap`: lying
 ///     across the lower pack pointing left, rolled so its top face lies on the plane `k_stow_gap`
-///     behind the pack's rear face and its grip and trigger box face back, away from the pack; its
-///     lower side (the `right` extent is vertical) `s` above the stow floor (`G.stow_floor_up`,
-///     the top of the highest main orb or the pack's bottom, capped 1 mm below the pack's top),
-///     so the small pair's first segment, rooted on the stow floor at the
+///     behind the stow seat (the drawn back at the pack's top) and its grip and trigger box face
+///     back, away from the pack; its lower side (the `right` extent is vertical) `s` above the stow
+///     floor (`G.stow_floor_up`, the top of the highest main orb or the pack's bottom, capped 1 mm
+///     below the pack's top), so the small pair's first segment, rooted on the stow floor at the
 ///     pack's side edge, runs under it and every main orb whose top lies below the cap lies below
 ///     it. Raising the floor by `d` translates the box by `U*d`.
-///   - `k_stow`, medium carrier: `{R, -F, -U; P(0, L.backpack_rear - k_stow_gap, L.backpack_top -
+///   - `k_stow`, medium carrier: `{R, -F, -U; P(0, L.stow_seat - k_stow_gap, L.backpack_top -
 ///     k_medium_stow_drop) - F*y - U*x}`: lying across the upper pack pointing right, its bottom
 ///     face (grip and trigger box toward the pack, the trigger inside the pack's wider upper part)
-///     on the plane `k_stow_gap` behind the pack, its top side `k_medium_stow_drop` below the
+///     on the plane `k_stow_gap` behind the stow seat (the drawn back at the pack's top), its top
+///     side `k_medium_stow_drop` below the
 ///     pack's top; not the small stow's mirror image, because only the small stow is rolled
 ///     grip-back (`ArmGeometry` explains why).
 ///   - `k_hand_over`: `{-U, F, R; P(A) + R*x - U*(2 g.forward / 3) +

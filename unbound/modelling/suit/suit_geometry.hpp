@@ -1233,6 +1233,18 @@ static_assert(eyeInsideHelmet(suitGeometry(suit::SuitType::k_light).body_proport
 static_assert(eyeInsideHelmet(suitGeometry(suit::SuitType::k_medium).body_proportions));
 static_assert(eyeInsideHelmet(suitGeometry(suit::SuitType::k_heavy).body_proportions));
 
+/// \brief Whether the stow seat of `p` lies strictly in front of the pack's rear face
+///   (`bodyLandmarks(p).backpack_rear < bodyLandmarks(p).stow_seat`): the stows sit closer to the
+///   body than the pack's rear face. Static_asserted on every row.
+[[nodiscard]] constexpr bool stowSeatInFrontOfPackRear(BodyProportions const& p) {
+    BodyLandmarks const land = bodyLandmarks(p);
+    return land.backpack_rear < land.stow_seat;
+}
+
+static_assert(stowSeatInFrontOfPackRear(suitGeometry(suit::SuitType::k_light).body_proportions));
+static_assert(stowSeatInFrontOfPackRear(suitGeometry(suit::SuitType::k_medium).body_proportions));
+static_assert(stowSeatInFrontOfPackRear(suitGeometry(suit::SuitType::k_heavy).body_proportions));
+
 /// \brief `suitGeometry(t).skeleton`: `buildSkeleton(body_proportions)` of `t`.
 /// \pre as `suitGeometry`.
 /// \detail Per suit (static_asserted on `k_suit_geometries`), with `body = suitBody(t)` and

@@ -191,8 +191,8 @@ TEST(SwingKeyframeTest, SmallCarrierKeysFollowTheDocumentedAxesAndAnchors) {
             expectDir(k_up * -1.0, s.right, "stow right extent vertical");
             EXPECT_QUANTITY_NEAR(dot(s.center - origin, r), 0.0 * mm, k_tol) << "mirror plane";
             EXPECT_QUANTITY_NEAR(dot(s.center + s.up * s.half_extents.y - origin, f),
-                                 MilliMeterF64{land.backpack_rear - k_stow_gap}, k_tol)
-                << "top face on the gap plane behind the pack";
+                                 MilliMeterF64{land.stow_seat - k_stow_gap}, k_tol)
+                << "top face on the gap plane behind the stow seat";
             EXPECT_QUANTITY_NEAR(
                 dot(s.center + s.right * s.half_extents.x - origin, k_up),
                 MilliMeterF64{g.stow_floor_up + g.carriers.small_pair.segment_radius + k_stow_gap},
@@ -265,7 +265,7 @@ TEST(SwingKeyframeTest, MediumStowPointsRightGripInTopSideBelowThePacksTop) {
             expectDir(k_up * -1.0, s.right, "right extent vertical");
             EXPECT_QUANTITY_NEAR(dot(s.center - origin, h.right), 0.0 * mm, k_tol);
             EXPECT_QUANTITY_NEAR(dot(s.center - s.up * s.half_extents.y - origin, h.horizontal),
-                                 MilliMeterF64{land.backpack_rear - k_stow_gap}, k_tol)
+                                 MilliMeterF64{land.stow_seat - k_stow_gap}, k_tol)
                 << "bottom face on the gap plane";
             EXPECT_QUANTITY_NEAR(dot(s.center - s.right * s.half_extents.x - origin, k_up),
                                  MilliMeterF64{land.backpack_top - k_medium_stow_drop}, k_tol)

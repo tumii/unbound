@@ -154,6 +154,13 @@ struct BodyLandmarks {
     MilliMeterI32 backpack_top;
     MilliMeterI32 backpack_center_up;
     MilliMeterI32 backpack_rear;
+    /// The stowed guns' seat plane (body frame `forward`, mm): `-(torsoHalfForwardAt(p,
+    /// yoke_bottom_up) + inflation / 2)`, the drawn back on the centre plane at the pack's top.
+    /// Where the side-profile line is non-decreasing over the pack's height (every shipped row),
+    /// that is the drawn back's deepest point there. Every stow's pack-side face lies `k_stow_gap`
+    /// behind it. On every shipped row it lies strictly in front of `backpack_rear`
+    /// (static_asserted in suit_geometry.hpp).
+    MilliMeterI32 stow_seat;
 };
 
 /// \brief The landmarks of `p`, each exactly this expression: `chest_center_up = (chest_joint_up +
@@ -170,8 +177,9 @@ struct BodyLandmarks {
 ///   backpack_bottom_up`; `backpack_top = yoke_bottom_up`; `backpack_center_up = backpack_bottom +
 ///   (backpack_top - backpack_bottom) / 2`; `backpack_forward = waist_back -
 ///   backpack_half_forward` (the backpack's depth centre, its front face on `waist_back`);
-///   `backpack_rear = backpack_forward - backpack_half_forward` (the backpack's rear face plane).
-///   Pure integer arithmetic (`/` truncates toward zero).
+///   `backpack_rear = backpack_forward - backpack_half_forward` (the backpack's rear face plane);
+///   `stow_seat = -(torsoHalfForwardAt(p, p.yoke_bottom_up) + inflation / 2)` (the drawn back at
+///   the pack's top, the stows' seat). Pure integer arithmetic (`/` truncates toward zero).
 [[nodiscard]] constexpr BodyLandmarks bodyLandmarks(BodyProportions const& p) {
     MilliMeterI32 const chest_center_up = (p.chest_joint_up + p.shoulder_up) / 2;
     MilliMeterI32 const chest_front = p.chest.half_forward + p.inflation;
@@ -196,6 +204,7 @@ struct BodyLandmarks {
         .backpack_top = backpack_top,
         .backpack_center_up = backpack_bottom + ((backpack_top - backpack_bottom) / 2),
         .backpack_rear = backpack_forward - p.backpack_half_forward,
+        .stow_seat = -(torsoHalfForwardAt(p, p.yoke_bottom_up) + (p.inflation / 2)),
     };
 }
 

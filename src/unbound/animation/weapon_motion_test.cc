@@ -1432,7 +1432,7 @@ TEST(IdleWeaponPoseTest, StowsLieOnTheGapPlaneBehindThePackBottomAndTopAligned) 
                                  " pitch " + std::to_string(pitch));
                     Length const pack_side =
                         dot(pose.center - feet, h.horizontal) + pose.half_extents.y;
-                    EXPECT_QUANTITY_NEAR(pack_side, MilliMeterF64{land.backpack_rear - k_stow_gap},
+                    EXPECT_QUANTITY_NEAR(pack_side, MilliMeterF64{land.stow_seat - k_stow_gap},
                                          k_tol);
                     if (c.carrier == weapon::WeaponCategoryType::k_medium) {
                         EXPECT_QUANTITY_NEAR(pose.center.z - feet.z + pose.half_extents.x,
