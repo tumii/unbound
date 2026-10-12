@@ -56,6 +56,7 @@ namespace {
 
 /// \brief `color`'s r, g, b bytes as an ImU32 at `alpha` in [0, 1] (rounded to the nearest byte);
 ///   `color.a` is ignored. The palette's own bytes, never a float round trip.
+/// \pre 0 <= alpha <= 1.
 /// \todo ISSUE 26-09-30-19 Palette/Hue cleanup and colour doc nits
 ImU32 colorU32FromPalette(Color const& color, float alpha) {
     return IM_COL32(color.r, color.g, color.b, static_cast<int>(alpha * 255.0f + 0.5f));

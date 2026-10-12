@@ -11,7 +11,6 @@
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
-#include "unbound/game/loadout.hpp"
 
 namespace unbound {
 

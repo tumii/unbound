@@ -959,7 +959,6 @@ cc_library(
         "//unbound/game:arm_item",
         "//unbound/common:weapon",
         "//src/unbound/config",
-        "//src/unbound/physics:types",
         "//unbound/common:suit",
     ],
 )
