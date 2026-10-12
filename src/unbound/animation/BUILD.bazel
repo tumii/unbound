@@ -487,6 +487,37 @@ cc_library(
     ],
 )
 
+# The promise model of the settled hand-held holds (drivenMotionSet, heldCases, heldArmReport,
+# heldArmReportFor) that tools/arm_layout searches the hand mounts against and the tests assert.
+# Test and tool time only; nothing in the game links it, and nothing in animation depends on it.
+cc_library(
+    name = "held_arm_model",
+    srcs = ["held_arm_model.cpp"],
+    hdrs = ["held_arm_model.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":arm_layout",
+        ":body",
+        ":body_motion",
+        ":body_motion_drive",
+        ":body_overlap",
+        ":human_arm",
+        ":joint_limits",
+        ":skeleton",
+        ":weapon",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+    ],
+)
+
 cc_library(
     name = "pose",
     hdrs = [
@@ -869,15 +900,14 @@ cc_test(
         ":body_motion",
         ":body_motion_drive",
         ":body_overlap",
+        ":held_arm_model",
         ":skeleton",
-        "//src/unbound/core",
         "//src/unbound/physics:types",
+        "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
-        "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
-        "//unbound/modelling:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
