@@ -1172,10 +1172,16 @@ void GameServer::advanceMatchPhase(WorldStepEvents const& events) {
             // Between rounds of a match still running: back to live as soon as
             // every duelist has spawned again (the intermission IS the respawn
             // window -- an eliminated player is spawnable the moment the round
-            // it lost ends).
+            // it lost ends). A duelist released meanwhile shifts the ladder, so the
+            // entrants behind take the vacated slots here; with fewer entrants than
+            // slots the match is abandoned and warmup follows.
             if (roundBased() && !m_match_over) {
-                if (duelistsPresent()) beginRound();
-                break;
+                promoteFromQueue();
+                if (m_queue.size() >= static_cast<std::size_t>(m_rules.team_count)) {
+                    if (duelistsPresent()) beginRound();
+                    break;
+                }
+                m_match_winner = 0;
             }
             m_world.phase = MatchPhase::k_warmup;
             m_phase_ticks = 0;
