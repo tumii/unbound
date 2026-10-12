@@ -74,7 +74,7 @@ void openLoadoutScreen(LoadoutScreen* screen, GameConfig const& config);
 /// \brief Records that row `row`'s own weapon-slot combo for `slot` just changed: makes `row` the
 ///   screen's `selected_row` and `slot` its `focused_slot` -- the pure half of
 ///   `drawLoadoutScreen`'s per-combo edit handling, exposed so a test can drive it without ImGui. A
-///   suit or arm-item combo change instead clears `focused_slot` to `std::nullopt` (handled inline
+///   suit or arm combo change instead clears `focused_slot` to `std::nullopt` (handled inline
 ///   by `drawLoadoutScreen`, since neither names a particular weapon slot).
 /// \pre `1 <= row && row <= 9`.
 void noteLoadoutEdit(LoadoutScreen* screen, int row, InventorySlot slot);
@@ -153,7 +153,7 @@ void applyUtilityChassis(Loadout& loadout, UtilityChassisOption option,
 ///   (`k_grenade`); every arm pick ends in `setArmChoices` and `sanitizeLoadout`. Then a Select
 ///   button (calls `on_select`, disabled when
 ///   `!loadoutRowValid(row)`) and top-level Save/Revert buttons. Every weapon-slot combo change
-///   (melee included) calls `noteLoadoutEdit`; a suit or arm-item combo change instead clears
+///   (melee included) calls `noteLoadoutEdit`; a suit or arm combo change instead clears
 ///   `focused_slot`; every change runs `sanitizeLoadout` on the row immediately, so its other
 ///   combos never show a weapon/grenade byte the suit or table can't hold. Save writes
 ///   `sanitizeLoadout(row)` (repairing any row still invalid, e.g. one seeded from a hand-edited
