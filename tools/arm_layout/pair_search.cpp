@@ -117,12 +117,43 @@ HandoverKey searchKey(suit::SuitType type, JointLimitTable const& table) {
     return key;
 }
 
+/// \brief A violation count split for the objective: the `k_unreached` entries, ranked first, and
+///   every other entry.
+struct Count {
+    std::size_t unreached = 0;
+    std::size_t other = 0;
+    auto operator<=>(Count const&) const = default;
+};
+
+/// \brief `a + b`, fieldwise.
+Count operator+(Count const& a, Count const& b) {
+    return Count{.unreached = a.unreached + b.unreached, .other = a.other + b.other};
+}
+
+/// \brief `violations` split into a `Count`.
+Count countOf(std::vector<CarrierViolation> const& violations) {
+    Count c;
+    for (CarrierViolation const& v : violations) {
+        if (v.kind == CarrierViolationKind::k_unreached) {
+            ++c.unreached;
+        } else {
+            ++c.other;
+        }
+    }
+    return c;
+}
+
 /// \brief One evaluated pair point: its layout (stand-offs chosen) and objective.
 struct PairPoint {
     CarrierPairLayout layout;
-    std::size_t violations;
+    Count violations;
     I64 score;
 };
+
+/// \brief The objective of `p`: (unreached, other violations, score).
+auto objectiveOf(PairPoint const& p) {
+    return std::make_tuple(p.violations.unreached, p.violations.other, p.score);
+}
 
 /// \brief `layout` with `pair`'s layout replaced by `pair_layout`.
 CarrierLayout withPair(CarrierLayout layout, CarrierPairId pair, CarrierPairLayout pair_layout) {
@@ -144,54 +175,58 @@ struct PairStage {
     bool with_other_pair;
 };
 
-/// \brief The number of `family` violations of `stage`'s pair with `pair_layout`, plus, with the
-///   other pair counted, the other pair's own `family` violations against it.
-std::size_t familyCount(PairStage const& stage, CarrierPairLayout pair_layout,
-                        CarrierStateFamily family) {
+/// \brief The `family` violations of `stage`'s pair with `pair_layout`, plus, with the other pair
+///   counted, the other pair's own `family` violations against it.
+Count familyCount(PairStage const& stage, CarrierPairLayout pair_layout,
+                  CarrierStateFamily family) {
     CarrierLayout const layout = withPair(stage.base, stage.pair, pair_layout);
-    std::size_t count =
-        carrierPairFamilyViolations(layout, stage.type, stage.pair, family, stage.with_other_pair)
-            .size();
+    Count count = countOf(
+        carrierPairFamilyViolations(layout, stage.type, stage.pair, family, stage.with_other_pair));
     if (stage.with_other_pair) {
         CarrierPairId const other =
             stage.pair == CarrierPairId::k_small ? CarrierPairId::k_medium : CarrierPairId::k_small;
-        count += carrierPairFamilyViolations(layout, stage.type, other, family, true).size();
+        count =
+            count + countOf(carrierPairFamilyViolations(layout, stage.type, other, family, true));
     }
     return count;
 }
 
-/// \brief The point of `stage` at `pair_layout` (its stand-offs chosen per family) and its
-///   objective.
-PairPoint evaluatePoint(PairStage const& stage, CarrierPairLayout pair_layout) {
-    std::array<std::size_t, k_carrier_standoff_count> rest{};
-    std::array<std::size_t, k_carrier_standoff_count> key{};
-    parallelFor(2 * k_carrier_standoff_count, [&](std::size_t i) {
-        std::size_t const s = i % k_carrier_standoff_count;
+/// \brief The first stand-off index whose `family` count is the smallest, with every other field
+///   of `pair_layout` kept; `set` writes the index into a candidate.
+template <typename Set>
+std::pair<std::size_t, Count> bestStandoff(PairStage const& stage,
+                                           CarrierPairLayout const& pair_layout,
+                                           CarrierStateFamily family, Set const& set) {
+    std::array<Count, k_carrier_standoff_count> counts{};
+    parallelFor(k_carrier_standoff_count, [&](std::size_t s) {
         CarrierPairLayout candidate = pair_layout;
-        candidate.rest_standoff = static_cast<U8>(s);
-        candidate.key_standoff = static_cast<U8>(s);
-        if (i < k_carrier_standoff_count) {
-            rest[s] = familyCount(stage, candidate, CarrierStateFamily::k_rest);
-        } else {
-            key[s] = familyCount(stage, candidate, CarrierStateFamily::k_key);
-        }
+        set(candidate, static_cast<U8>(s));
+        counts[s] = familyCount(stage, candidate, family);
     });
-    auto const first_min = [](std::array<std::size_t, k_carrier_standoff_count> const& counts) {
-        return static_cast<std::size_t>(std::min_element(counts.begin(), counts.end()) -
-                                        counts.begin());
-    };
-    std::size_t const rest_best = first_min(rest);
-    std::size_t const key_best = first_min(key);
+    auto const best = std::min_element(counts.begin(), counts.end());
+    return {static_cast<std::size_t>(best - counts.begin()), *best};
+}
+
+/// \brief The point of `stage` at `pair_layout` and its objective: the rest stand-off first (the
+///   `k_rest` count, with the key stand-off 0), then the key stand-off with that rest stand-off
+///   (the `k_key` count), then the `k_folded` count with both.
+PairPoint evaluatePoint(PairStage const& stage, CarrierPairLayout pair_layout) {
+    pair_layout.rest_standoff = 0;
+    pair_layout.key_standoff = 0;
+    auto const [rest_best, rest] =
+        bestStandoff(stage, pair_layout, CarrierStateFamily::k_rest,
+                     [](CarrierPairLayout& c, U8 s) { c.rest_standoff = s; });
     pair_layout.rest_standoff = static_cast<U8>(rest_best);
+    auto const [key_best, key] =
+        bestStandoff(stage, pair_layout, CarrierStateFamily::k_key,
+                     [](CarrierPairLayout& c, U8 s) { c.key_standoff = s; });
     pair_layout.key_standoff = static_cast<U8>(key_best);
-    std::size_t const folded = familyCount(stage, pair_layout, CarrierStateFamily::k_folded);
+    Count const folded = familyCount(stage, pair_layout, CarrierStateFamily::k_folded);
     I64 const score =
         (static_cast<I64>(pair_layout.segment_count - 1) * mmOf(pair_layout.segment_length)) +
         (2 * (std::abs(mmOf(pair_layout.root_up) - mmOf(stage.start.root_up)) +
               std::abs(mmOf(pair_layout.root_forward) - mmOf(stage.start.root_forward))));
-    return PairPoint{.layout = pair_layout,
-                     .violations = rest[rest_best] + key[key_best] + folded,
-                     .score = score};
+    return PairPoint{.layout = pair_layout, .violations = rest + key + folded, .score = score};
 }
 
 /// \brief Whether `root_up`, `root_forward` are admissible for `stage`'s pair.
@@ -226,29 +261,31 @@ PairPoint descendRoot(PairStage const& stage, U8 n, I32 length) {
             candidate.root_up = up * mm;
             candidate.root_forward = forward * mm;
             PairPoint const point = evaluatePoint(stage, candidate);
-            if (!best.has_value() ||
-                std::tie(point.violations, point.score) < std::tie(best->violations, best->score)) {
-                best = point;
-            }
+            if (!best.has_value() || objectiveOf(point) < objectiveOf(*best)) best = point;
         }
-        if (!best.has_value() || !(std::tie(best->violations, best->score) <
-                                   std::tie(current.violations, current.score))) {
-            break;
-        }
+        if (!best.has_value() || !(objectiveOf(*best) < objectiveOf(current))) break;
         current = *best;
     }
     std::fprintf(stderr,
-                 "pairs %s %s n %d L %d: root (%d, %d) stand-offs %d/%d, %zu violations, "
-                 "score %lld\n",
+                 "pairs %s %s n %d L %d: root (%d, %d) stand-offs %d/%d, %zu unreached, %zu "
+                 "other, score %lld\n",
                  suitLabel(stage.type), stage.pair == CarrierPairId::k_small ? "small" : "medium",
                  n, length, mmOf(current.layout.root_up), mmOf(current.layout.root_forward),
-                 current.layout.rest_standoff, current.layout.key_standoff, current.violations,
+                 current.layout.rest_standoff, current.layout.key_standoff,
+                 current.violations.unreached, current.violations.other,
                  static_cast<long long>(current.score));
     return current;
 }
 
 /// \brief The smallest multiple of 10 mm strictly greater than `v` mm.
 I32 tenAbove(I32 v) { return ((v / k_pair_length_step_mm) + 1) * k_pair_length_step_mm; }
+
+/// \brief The largest multiple of 10 mm at or below `v` mm.
+I32 tenAtOrBelow(I32 v) {
+    I32 const q = v / k_pair_length_step_mm;
+    I32 const floor = (v < 0 && q * k_pair_length_step_mm != v) ? q - 1 : q;
+    return floor * k_pair_length_step_mm;
+}
 
 /// \brief Stage S or M: the best point of `stage` over `n` and `L`.
 PairPoint searchPair(PairStage const& stage, I32 length_floor) {
@@ -262,20 +299,37 @@ PairPoint searchPair(PairStage const& stage, I32 length_floor) {
         for (I32 length = first; length <= k_pair_length_max_mm; length += k_pair_length_step_mm) {
             PairPoint const point = descendRoot(stage, n, length);
             auto const key = [](PairPoint const& q) {
-                return std::make_tuple(q.violations, q.score, q.layout.segment_count,
-                                       mmOf(q.layout.segment_length));
+                return std::tuple_cat(
+                    objectiveOf(q),
+                    std::make_tuple(q.layout.segment_count, mmOf(q.layout.segment_length)));
             };
             if (!best.has_value() || key(point) < key(*best)) best = point;
-            if (point.violations == 0) break;
+            if (point.violations == Count{}) break;
         }
     }
     return *best;
 }
 
+/// \brief The fixed start of `pair`'s descent on `type` (`searchCarrierPairs`).
+CarrierPairLayout startOf(suit::SuitType type, CarrierPairId pair) {
+    SuitGeometry const& g = suitGeometry(type);
+    BodyLandmarks const land = bodyLandmarks(g.body_proportions);
+    MilliMeterI32 const up = pair == CarrierPairId::k_small ? g.stow_floor_up : land.backpack_top;
+    return CarrierPairLayout{.root_up = tenAtOrBelow(mmOf(up)) * mm,
+                             .root_forward = tenAtOrBelow(mmOf(land.backpack_forward)) * mm,
+                             .segment_count = 0,
+                             .segment_length = 0 * mm,
+                             .rest_standoff = 0,
+                             .key_standoff = 0};
+}
+
 }  // namespace
 
+CarrierPairLayout carrierSearchStart(suit::SuitType type, CarrierPairId pair) {
+    return startOf(type, pair);
+}
+
 CarrierSearchResult searchCarrierPairs(suit::SuitType type, JointLimitTable const& table) {
-    CarrierLayout const row = suitCarrierLayout(type);
     suit::WeaponCapacity const& capacity = suit::describe(type).capacity;
     CarrierLayout layout{.small = {}, .medium = {}, .key = searchKey(type, table)};
     I64 score = keyScore(layout.key);
@@ -283,18 +337,17 @@ CarrierSearchResult searchCarrierPairs(suit::SuitType type, JointLimitTable cons
         PairStage const stage{.type = type,
                               .pair = CarrierPairId::k_small,
                               .base = layout,
-                              .start = row.small,
+                              .start = startOf(type, CarrierPairId::k_small),
                               .with_other_pair = false};
         PairPoint const small = searchPair(stage, 0);
         layout.small = small.layout;
         score += small.score;
     }
     if (capacity.medium > 0) {
-        layout.medium = row.medium;
         PairStage const stage{.type = type,
                               .pair = CarrierPairId::k_medium,
                               .base = layout,
-                              .start = row.medium,
+                              .start = startOf(type, CarrierPairId::k_medium),
                               .with_other_pair = true};
         PairPoint const medium = searchPair(stage, mmOf(layout.small.segment_length));
         layout.medium = medium.layout;

@@ -325,7 +325,7 @@ enum class MountGrowth : U8 { k_kept, k_ignored };
 ///   (`key_violations` of `keyViolations(table, layout.key, type)`, `pair_violations` of
 ///   `carrierPairViolations(table, layout, type)`, which includes the key ones) and its score:
 ///   the key's `|lead - 50| + |rise|` plus, for each present pair, `(segment_count - 1) *
-///   segment_length + 2 * |root - start|_1` (mm; `start` the pair's root in the suit's input row,
+///   segment_length + 2 * |root - start|_1` (mm; `start` the pair's `carrierSearchStart` root,
 ///   `|.|_1` over `root_up` and `root_forward`).
 struct CarrierSearchResult {
     CarrierLayout layout;
@@ -333,6 +333,14 @@ struct CarrierSearchResult {
     std::size_t pair_violations;
     I64 score;
 };
+
+/// \brief The fixed start of `pair`'s root descent on `type`, independent of the suit's input row
+///   (so a rerun after pasting reproduces the paste): `root_up` the largest multiple of 10 mm at or
+///   below the stow floor `suitGeometry(type).stow_floor_up` for the small pair and below
+///   `L.backpack_top` for the medium pair, `root_forward` the largest multiple of 10 mm at or below
+///   `L.backpack_forward` (`L` the suit's `bodyLandmarks`); every other field 0. Pure.
+/// \pre `type` valid.
+[[nodiscard]] CarrierPairLayout carrierSearchStart(suit::SuitType type, CarrierPairId pair);
 
 /// \brief The carrier-pair search on `type`, three stages. Deterministic: two calls give the same
 ///   result. Prints one progress line per stage step to stderr.
@@ -348,16 +356,20 @@ struct CarrierSearchResult {
 ///   - Stage S (the small pair, when the suit has it), with that key: for `n` = 3, 4, 5 and `L`
 ///     from `max(60, the smallest multiple of 10 greater than backpack_half_forward + 2 r)` (`r`
 ///     half the link width) to 300 mm in steps of 10, the descent on `(root_up, root_forward)` from
-///     the row's root with moves 10, 20, 40 and 80 mm; admissible: `root_up` in
-///     `[L.backpack_bottom, L.backpack_top]`, `root_forward` in `[L.backpack_rear,
-///     L.backpack_forward]`, multiples of 10. At each point the rest stand-off is the first index
-///     (0 .. 23) with the fewest `carrierPairFamilyViolations(.., k_rest, false)`, the key
-///     stand-off likewise for `k_key`, and the point's violations are those two minima plus the
-///     `k_folded` count; its objective is (violations, `(n - 1) L + 2 |root - start|_1`). For each
-///     `n` the lengths stop at the first `L` whose descent reaches 0 violations. The best of all
-///     `(n, L)` by (violations, score, n, L) is kept.
+///     `carrierSearchStart(type, k_small)` with moves 10, 20, 40 and 80 mm; admissible: `root_up`
+///     in `[L.backpack_bottom, L.backpack_top]`, `root_forward` in `[L.backpack_rear,
+///     L.backpack_forward]`, multiples of 10. Counts are pairs (`k_unreached` entries, every other
+///     entry), compared lexicographically, so reach ranks before clearance. At each point the rest
+///     stand-off is the first index (0 .. 23) with the smallest count of
+///     `carrierPairFamilyViolations(.., k_rest, false)` (key stand-off 0 meanwhile), then the key
+///     stand-off the first index with the smallest `k_key` count with that rest stand-off, and the
+///     point's count is those two minima plus the `k_folded` count; its objective is (unreached,
+///     other, `(n - 1) L + 2 |root - start|_1`). For each `n` the lengths stop at the first `L`
+///     whose descent reaches no violation. The best of all `(n, L)` by (unreached, other, score,
+///     n, L) is kept.
 ///   - Stage M (the medium pair, when the suit has it), with the key and the small pair fixed: as
-///     Stage S with the medium's link section and row root, `L` from at least the small pair's
+///     Stage S with the medium's link section and `carrierSearchStart(type, k_medium)`, `L` from
+///     at least the small pair's
 ///     length, admissible only with `root_up` above the small pair's, the families counted with the
 ///     other pair (`with_other_pair` true), and the point's violations the medium pair's three
 ///     minima plus the small pair's three family counts with the candidate medium pair as its other
