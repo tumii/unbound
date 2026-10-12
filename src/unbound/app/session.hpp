@@ -18,7 +18,6 @@
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/explosion.hpp"
-#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
