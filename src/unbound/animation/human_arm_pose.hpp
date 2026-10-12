@@ -1064,13 +1064,20 @@ namespace detail {
 ///
 ///   Steady.
 ///   The left hand's steady is eased by its reach margin (`settledHoldArms`), so it never snaps
-///   between the gun and the side. With the standing motion `bodyMotionTarget(state, aim)` of
-///   animation/body_motion_drive.hpp (`body.grounded` set, not skiing), a settled hold, the laser
-///   not shown, the target 10 m out on the view ray and `state.look.view_yaw` the view's yaw, on
-///   the suit's own mounts: at view pitch 0 the weight is 1 for every gun a small or medium carrier
-///   holds (each is steadied at level aim); for each such gun the view pitches with weight 1 form
-///   one interval; and between view pitches 0.1 degrees apart the left palm centre moves at most
-///   25 mm.
+///   between the gun and the side. Measured, not promised (the standing motion
+///   `bodyMotionTarget(state, aim)` of animation/body_motion_drive.hpp, `body.grounded` set, not
+///   skiing, a settled hold, the laser not shown, the target 10 m out on the view ray, view yaw 0,
+///   the suit's own mounts, view pitches -89 to 89 degrees in 0.1-degree steps, every gun on every
+///   small and medium carrier): at view pitch 0 the weight is 1 for every gun except the heavy's
+///   ball launcher (0.79); the interval with weight 1 around level aim ends looking up at 28 to 71
+///   degrees on the light, 11 to 61 on the medium and 26 to 52 on the heavy (the ball launcher and
+///   the side arms first), and starts looking down at -89 except the medium's ball launcher (-17),
+///   the heavy's pistol, shotgun and thumper (-35 to -39) and its impalers (-57); several guns hold
+///   weight 1 on a second interval (a short let-go between about -72 and -37 on the light's ball
+///   launcher, the medium's side arms and the heavy's impalers and grenade launcher M, and a
+///   re-catch from about 87 degrees up on the light and the medium's chainguns); between pitches
+///   0.1 degrees apart the left palm centre moves at most 14.1 mm within [-85, 85] and up to 381
+///   mm beyond (where the held gun itself swings with the aim frame's heading blend).
 ///   Pure.
 /// \todo ISSUE 26-09-30-10 Movable body rig: measure from posed body, tests
 /// \todo ISSUE 26-09-20-11 Melee blade art and hand/latch issues
