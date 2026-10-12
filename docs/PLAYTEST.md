@@ -482,6 +482,16 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Option off: zoomed as fast as unzoomed.
   - Also F5 fly and spectator camera.
 - P-CFG-08 Suit stats: loadout screen shows Light/Medium/Heavy with the same mass, armor, energy, thrusters, weapon slots; heavy equips mortar and large weapons (not limited to two weapon positions), light cannot; HUD armor/energy bars start full; minimap bots read `bot_light`/`bot_medium`/`bot_heavy` with per-suit glyphs. A leftover `bind_spawn_now` line in a config loads with an unknown-key warning.
+- P-CFG-09 First start: `mkdir -p /tmp/ub && cp configs/default.*.cfg /tmp/ub/`, `./play --config-dir /tmp/ub`.
+  - Correct: the browser opens on the setup wizard (name and two colours), no game window. Wrong: the game starts, or the normal tabs show without the wizard.
+  - With `active.cfg` present, or with `--host`/`--play`/`--tutorial`, the game starts as before.
+- P-CFG-10 Setup at 720p: windowed 1280x720, detail low, keys simplified, skip; Play local from the panel.
+  - Correct: 3D first person, no glow, capsule suits; the compass sits between the status and weapons boxes without touching them; both speed bars run from below the minimap to above the boxes and touch nothing; event log and chat stay clear of the bars. Wrong: any overlap. Over-corrected: bars or compass shorter than before (144 px bars, 1024 px compass).
+  - Known: at 720p the event log's backing covers the right end of the centre announcements (issue 26-10-12-05).
+- P-CFG-11 Setup at 1080p: nameplate, "New player…", borderless, high: the same no-overlap rules on a 1920x1080 desktop, mesh suits with glow. Judge whether the full-height speed bars read well in flight or feel like a heavy frame.
+- P-CFG-12 Simplified keys in game: Right mouse on the ground jumps, held in the air jets up; Space skis and, against a steep wall, holds the attach; nothing thrusts downward. Wrong: a key does nothing, or a down-jet happens.
+- P-CFG-13 Tutorial from the wizard: new player, then "tutorial": the 2D tutorial opens with no WELCOME name dialog, the tutor greets you by the wizard name; after completion `ls /tmp/ub` shows no extra set.
+- P-CFG-14 Nameplate (two players): the plate shows the name in the suit colour with an effect-colour border; switching changes the hud, graphics and loadouts tabs to the other player's values and reloads; "Edit…" recolours the plate after save without a wizard and keeps the file names.
 
 ## MAP Maps and tools
 - P-MAP-01 Classic maps (`raindance_t1`, `dangerous_crossing_t1`, `katabatic_ta`, `raindance_ta`, `dangerous_crossing_ta`): original, mirrored or transposed?

@@ -35,3 +35,10 @@ Out of scope: PLAN-armor-refit (blocked; `.handover/armor-handover.md`), the deb
 The mesh suit is a plain undersuit with a plain helmet and no drawn pack, stows sit on the new `stow_seat`, the mains drop 2R/3R/4R and the shoulder orbs set back, and the utility arm is 200/200/400 mm. One fix round (header contracts, three loosened tests, stale scene-script text); the art critic found no blockers, two should-fix reads filed as 26-10-12-02.
 MERGED c5fffa1, 367 tests + smoke, unused deps and docs refs clean.
 Checklist: STATUS touched (utility arm, carrier arms, thrusters, suit_model); issues touched (new 26-10-12-00..03 with links; 26-10-06-01, 26-10-10-03, 26-10-11-03, 26-10-06-05 rewritten; 26-10-06-00 closed by the coder, no dangling link); PLAYTEST touched (P-ARM-05/06/07, P-REN-01/02/03/05/07/09 rewritten, P-ARM-21 added); KEYS unchanged (no bindings); MAP touched (`:anatomy`, `muscle.hpp` gone); plan deleted; worktree and branch removed; journal folded and deleted.
+
+### S1 PLAN-first-start-setup
+
+A bare launch without `active.cfg` opens the browser panel on a four-step setup wizard that writes the player's own set (display presets, a one-time HUD fit, simplified or default keys, tutorial or skip), and a nameplate switches players. One fix round (500 scope, no overwrite when every slug is taken, JSON escaping, briefs); art critic: no blockers, the fit clears the 720p compass-over-energy overlap.
+MERGED 58321d6, 368 tests + smoke, unused deps and docs refs clean.
+Checklist: STATUS touched (Config, front end: browser panel, first start; four bullets elsewhere trimmed for the cap); issues touched (new 26-10-12-05 HUD fit on narrow screens and 26-10-12-06 leftovers with links; 26-08-04-05 item (a) dropped); PLAYTEST touched (P-CFG-09..14, the plan's P-SETUP-01..06); KEYS touched (simplified scheme note, tutorial heading); MAP touched (`config:player_set`, `serve:first_start`, `fitHudLines`, `player_config` gone); plan deleted; worktree and branch removed; no journal.
+
