@@ -1697,6 +1697,8 @@ cc_test(
     name = "held_arm_model_test",
     size = "large",
     srcs = ["held_arm_model_test.cc"],
+    # The model evaluates its cases on every core; run alone so it does not starve the others.
+    tags = ["exclusive"],
     data = [":joint_limit_tables"],
     deps = [
         ":body_motion_drive",
