@@ -15,19 +15,20 @@ namespace unbound {
 ///   stamps it). `move_forward`/`move_back` are consumed only in the unclamped (free-heading) sim
 ///   mode (see MovementConstraint); in clamped (slice) mode the heading is the slice direction
 ///   and movement is the left/right pair. `jet_held`: jets on this tick (the sim still requires
-///   energy). `thrust_z` is the vertical thrust component in {-1, 0, +1}: the thrust vector the
-///   sim resolves is (move_x, move_f, thrust_z) in the ego frame. `ski_held` engages the ski
-///   field (physics/ski_field.hpp); `attach_held` wants the ski field to lock onto a face steeper
-///   than 60 degrees (the wall-run, physics_world.hpp's step()). `view_yaw`: uint16 turns
-///   (1/65536 of a circle, core/angle.hpp convention; every bit pattern valid, wraps).
-///   `view_pitch`: int16 turns, same unit, CLAMPED to [-16384, +16384] (+/- a quarter turn).
-///   `laser_held`: the laser key's state this tick. `step()` copies it into `AgentLook::laser_on`
-///   (so every viewer draws a smaller weapon's laser once it has been held for the warm-up,
-///   `AgentLook::laser_warmup_ns`), and a press -- `laser_held` true while the
-///   previous tick's `laser_on` is false -- made with the large carrier current flips the
-///   dumb-fire latch `AgentLook::large_laser_off` (`nextLargeLaserOff`), which the ballistic aim
-///   reads. The client sends the small-weapon laser (V held, or toggled on with
-///   `marker_laser_toggle`) on other carriers and V's raw level on the large carrier
+///   energy). `thrust_z` is the vertical thrust component in {-1, 0, +1}, set by the key mapper
+///   from up/down alone; `step()` reads it only while `jet_held`. The thrust vector the sim
+///   resolves is (move_x, move_f, thrust_z) in the ego frame. `ski_held` engages the ski field
+///   (physics/ski_field.hpp); `attach_held` wants the ski field to lock onto a face steeper than 60
+///   degrees (the wall-run, physics_world.hpp's step()). `view_yaw`: uint16 turns (1/65536 of a
+///   circle, core/angle.hpp convention; every bit pattern valid, wraps). `view_pitch`: int16 turns,
+///   same unit, CLAMPED to [-16384, +16384] (+/- a quarter turn). `laser_held`: the laser key's
+///   state this tick. `step()` copies it into `AgentLook::laser_on` (so every viewer draws a
+///   smaller weapon's laser once it has been held for the warm-up, `AgentLook::laser_warmup_ns`),
+///   and a press -- `laser_held` true while the previous tick's `laser_on` is false -- made with
+///   the large carrier current flips the dumb-fire latch `AgentLook::large_laser_off`
+///   (`nextLargeLaserOff`), which the ballistic aim reads. The client sends the small-weapon laser
+///   (V held, or toggled on with `marker_laser_toggle`) on other carriers and V's raw level on the
+///   large carrier
 ///   (`app::updateLaserKey`). `fire_held`: the fire key's level this tick. Automatic weapons fire
 ///   on it, and `step()` spins a spin-up weapon while it is held (`AgentSlots::spin_ns`). On the
 ///   wire every tick, so the server spins an authoring client's weapon exactly as its prediction

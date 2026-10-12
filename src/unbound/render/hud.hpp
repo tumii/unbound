@@ -175,13 +175,13 @@ void drawMonospaced(ImDrawList* draw_list, ImVec2 top_left, float font_px, std::
                     std::size_t cells, ImU32 color);
 
 /// \brief Draws one in-flight projectile's overview dot at an already-resolved screen point.
-/// \detail Filled circle, colour `render::colorForProjectileKind(kind)` (render/visuals.hpp) --
+/// \detail Filled circle, colour `projectileHue(kind)` (common/weapon/projectile_palette.hpp) --
 ///   the same per-kind palette the minimap's blast rings and every other projectile drawer read.
 void drawOverviewShotSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px,
                             weapon::ProjectileType kind);
 
 /// \brief Draws one explosion's fading overview ring at an already-resolved screen point.
-/// \detail Unfilled ring, colour `render::colorForProjectileKind(kind)` (render/visuals.hpp) at
+/// \detail Unfilled ring, colour `projectileHue(kind)` (common/weapon/projectile_palette.hpp) at
 ///   `alpha` -- the caller fades `alpha` down over the blast's age (1 = just spawned, 0 = about to
 ///   disappear).
 /// \pre 0 <= alpha <= 1.
