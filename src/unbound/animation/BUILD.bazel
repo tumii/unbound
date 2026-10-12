@@ -516,6 +516,39 @@ cc_library(
     ],
 )
 
+# The carrier-pair promise model (CarrierLayout, carrierLayoutPose, keyViolations,
+# carrierPairViolations) that tools/arm_layout searches the pair layouts and the hand-over key
+# against and the tests assert. Test and tool time only; nothing in the game links it, and nothing
+# in animation depends on it.
+cc_library(
+    name = "carrier_layout",
+    srcs = ["carrier_layout.cpp"],
+    hdrs = ["carrier_layout.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":arm_layout",
+        ":arm_rig",
+        ":body",
+        ":carrier_arm",
+        ":handover",
+        ":held_arm_model",
+        ":human_arm",
+        ":joint_limits",
+        ":skeleton",
+        ":skeleton_frame",
+        ":weapon",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+    ],
+)
+
 cc_library(
     name = "pose",
     hdrs = [
