@@ -669,8 +669,8 @@ class GameServer {
     // The front of the queue that holds the duelist slots, front first.
     [[nodiscard]] std::vector<std::uint64_t> duelists() const;
     // Assigns the front entrants to teams 1..team_count and everyone behind
-    // them to spectators. Warmup-only, so a promotion never lands mid-round.
-    // ISSUE 26-09-23-04 Round-based match can stall in intermission with a spectator queue head
+    // them to spectators. Runs in warmup and in the wait between rounds, so a promotion never
+    // lands mid-round.
     void promoteFromQueue();
     // Every duelist slot filled by an entrant that actually has a body.
     [[nodiscard]] bool duelistsPresent() const;
