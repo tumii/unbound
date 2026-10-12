@@ -76,6 +76,12 @@ TutorialShellActions TutorialShell::update(SessionView const& view, ShellEvents 
     return actions;
 }
 
+void TutorialShell::adoptPlayer(std::string player_name) {
+    if (m_name_answered) return;
+    m_name_answered = true;
+    m_player_name = std::move(player_name);
+}
+
 TutorialAppState TutorialShell::appState() const {
     return TutorialAppState{m_view, m_name_answered, m_player_name, m_key_names, m_keys_configured};
 }

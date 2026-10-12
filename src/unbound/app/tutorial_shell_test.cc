@@ -318,5 +318,75 @@ TEST(TutorialShellAppStateTest, MirrorsTheLastUpdateCallsViewKindAndKeyNames) {
     EXPECT_EQ(shell.appState().key_names.left, "Q");
 }
 
+// -- adoptPlayer ------------------------------------------------------------------------------
+
+TEST(TutorialShellAdoptPlayerTest, AdoptedNameClosesTheDialogOnAnAwaitingNameView) {
+    TutorialShell shell;
+    shell.adoptPlayer("Wizard Name");
+    shell.update(activeTutorialView(), ShellEvents{});
+    EXPECT_FALSE(shell.nameDialogOpen());
+}
+
+TEST(TutorialShellAdoptPlayerTest, AdoptBeforeAndAfterFirstUpdateBothCloseTheDialog) {
+    TutorialShell shell;
+    shell.update(activeTutorialView(), ShellEvents{});
+    ASSERT_TRUE(shell.nameDialogOpen());
+    shell.adoptPlayer("Late");
+    shell.update(activeTutorialView(), ShellEvents{});
+    EXPECT_FALSE(shell.nameDialogOpen());
+}
+
+TEST(TutorialShellAdoptPlayerTest, LaterConfirmNeverInstallsAPlayerConfig) {
+    TutorialShell shell;
+    shell.adoptPlayer("Adopted");
+    ShellEvents named;
+    named.name_confirmed = NameDialogResult{"Other", {}, {}};
+    EXPECT_FALSE(shell.update(activeTutorialView(), named).install_player_config.has_value());
+    EXPECT_FALSE(shell.update(activeTutorialView(), named).install_player_config.has_value());
+    EXPECT_EQ(shell.appState().player_name, "Adopted");
+}
+
+TEST(TutorialShellAdoptPlayerTest, AppStateCarriesTheVerbatimNameAndNameAnswered) {
+    TutorialShell shell;
+    shell.adoptPlayer("  Tumi's  ");
+    shell.update(activeTutorialView(), ShellEvents{});
+    EXPECT_TRUE(shell.appState().name_answered);
+    EXPECT_EQ(shell.appState().player_name, "  Tumi's  ");
+}
+
+TEST(TutorialShellAdoptPlayerTest, OtherLatchesStillFireOnceEach) {
+    TutorialShell shell;
+    shell.adoptPlayer("Adopted");
+    SessionView view = activeTutorialView();
+    view.tutorial->awaiting_keys = true;
+    view.tutorial->completed = true;
+    ShellEvents finished;
+    finished.key_walkthrough_finished = true;
+    TutorialShellActions const first = shell.update(view, finished);
+    EXPECT_TRUE(first.open_key_picker);
+    EXPECT_TRUE(first.save_keys);
+    EXPECT_TRUE(first.write_completion);
+    TutorialShellActions const second = shell.update(view, finished);
+    EXPECT_TRUE(allFalse(second));
+}
+
+TEST(TutorialShellAdoptPlayerTest, AdoptAfterAnAcceptedConfirmChangesNothing) {
+    TutorialShell shell;
+    ShellEvents named;
+    named.name_confirmed = NameDialogResult{"Alice", {}, {}};
+    ASSERT_TRUE(shell.update(activeTutorialView(), named).install_player_config.has_value());
+    shell.adoptPlayer("Bob");
+    shell.adoptPlayer("Carol");
+    EXPECT_EQ(shell.appState().player_name, "Alice");
+    EXPECT_TRUE(shell.appState().name_answered);
+}
+
+TEST(TutorialShellAdoptPlayerTest, SecondAdoptChangesNothing) {
+    TutorialShell shell;
+    shell.adoptPlayer("First");
+    shell.adoptPlayer("Second");
+    EXPECT_EQ(shell.appState().player_name, "First");
+}
+
 }  // namespace
 }  // namespace unbound::app

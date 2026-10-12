@@ -1247,29 +1247,6 @@ cc_test(
     ],
 )
 
-# The player's display name -> saved-config name/uniquing/six-domain install, the tutorial's
-# identity write.
-cc_library(
-    name = "player_config",
-    srcs = ["player_config.cpp"],
-    hdrs = ["player_config.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        "//src/unbound/config",
-    ],
-)
-
-cc_test(
-    name = "player_config_test",
-    srcs = ["player_config_test.cc"],
-    deps = [
-        ":player_config",
-        "//src/unbound/config",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
 # The tutorial's key-setup walkthrough: a stage machine over GameConfig's input domain plus one
 # SDL event at a time. No rendering of its own -- app:shell_panels draws it.
 cc_library(
@@ -1467,7 +1444,6 @@ cc_binary(
         ":cli_args",
         ":launch",
         ":mouselook_pitch",
-        ":player_config",
         ":replay_label",
         ":replay_thread",
         ":screenshot_writer",
@@ -1510,6 +1486,8 @@ cc_binary(
         "//src/unbound/replay:playback",
         "//src/unbound/replay:recording_session",
         "//src/unbound/serve",
+        "//src/unbound/config:player_set",
+        "//src/unbound/serve:first_start",
         "//src/unbound/server:slice_wars",
         "//src/unbound/server:spawn_select",
         "//src/unbound/sync",

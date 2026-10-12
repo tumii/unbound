@@ -10,6 +10,7 @@ cc_library(
     hdrs = ["config_server.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":first_start",
         "//unbound/game:loadout_stats",
         "//unbound/game:damage",
         "//unbound/game:flag",
@@ -39,6 +40,34 @@ cc_library(
     ],
 )
 
+# The first-start setup wizard's model: player-set creation, listing and selection in a config
+# dir, and the pure display/key presets the wizard applies. No sockets.
+cc_library(
+    name = "first_start",
+    srcs = ["first_start.cpp"],
+    hdrs = ["first_start.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/config",
+        "//src/unbound/config:player_set",
+        "//src/unbound/config:window_mode",
+        "//src/unbound/render:hud_layout",
+    ],
+)
+
+cc_test(
+    name = "first_start_test",
+    srcs = ["first_start_test.cc"],
+    deps = [
+        ":first_start",
+        "//src/unbound/config",
+        "//src/unbound/config:window_mode",
+        "//src/unbound/render:hud_layout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "config_server_test",
     srcs = ["config_server_test.cc"],
@@ -53,8 +82,10 @@ cc_test(
         "//unbound/common:weapon",
         "//unbound/common:color",
         "//unbound/common:projectile_palette",
+        ":first_start",
         ":serve",
         "//src/unbound/config",
+        "//src/unbound/config:window_mode",
         "//src/unbound/platform:socket",
         "//src/unbound/platform:socket_types",
         "//src/unbound/overview",
