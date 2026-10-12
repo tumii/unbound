@@ -7,8 +7,7 @@
 
 // The one projectile-body palette, SDL-free so the dedicated server and the
 // browser panel can name the same colours the renderers draw without linking
-// SDL. render/visuals.hpp's colorForProjectileKind derives from this, and
-// serve/config_server.cpp's browser watch view builds its JS colour table
+// SDL. Every renderer and the browser watch view derive their colour tables
 // from it -- never a second, hand-duplicated table.
 
 namespace unbound {

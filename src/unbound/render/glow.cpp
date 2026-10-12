@@ -10,7 +10,7 @@ namespace {
 
 constexpr float k_percent_per_unit = 100.0f;
 
-// ISSUE 26-09-29-17 Debris, disc glow and bloom test/doc gaps
+/// \brief Half of `side` rounded up: the next bloom mip's side for a level `side` pixels wide.
 int ceilHalf(int side) { return (side + 1) / 2; }
 
 }  // namespace

@@ -137,8 +137,8 @@ inline constexpr std::int64_t trailWindowNsForProjectile(weapon::ProjectileType 
 
 // Jet/ego motion trail window.
 inline constexpr std::int64_t k_ego_trail_window_ns = 500'000'000;  // 500ms
-// k_trail_history_retention_ns (render/ended_round.hpp): history deques retain at least the
-// longest window above so a trail can always fade smoothly to its oldest edge.
+/// k_trail_history_retention_ns (render/ended_round.hpp): history deques retain at least the
+/// longest window above so a trail can always fade smoothly to its oldest edge.
 static_assert(k_trail_history_retention_ns >= k_beam_hold_ns + k_beam_fade_ns);
 inline constexpr float k_trail_start_alpha = 0.5f;
 
