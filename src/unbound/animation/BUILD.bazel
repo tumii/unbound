@@ -1718,6 +1718,33 @@ cc_test(
     ],
 )
 
+# The held-arm model's sets and report from its header: sizes, order, determinism, hand-made
+# mounts, a fully blocked joint-limit table, and the arm-gun clearance on a fine pitch sweep.
+cc_test(
+    name = "held_arm_report_test",
+    size = "medium",
+    srcs = ["held_arm_report_test.cc"],
+    # The model evaluates its cases on every core; run alone so it does not starve the others.
+    tags = ["exclusive"],
+    data = [":joint_limit_tables"],
+    deps = [
+        ":arm_layout",
+        ":body_motion_drive",
+        ":held_arm_model",
+        ":human_arm",
+        ":joint_limits",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The held-arm smoke scenario through stepWorld (pitch sweeps standing and walking).
 cc_test(
     name = "held_arm_smoke_test",
