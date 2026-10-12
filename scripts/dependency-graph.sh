@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# ISSUE 26-09-21-09 dependency-graph.sh cannot see third-party edges
 # Thin wrapper: the graph logic lives in scripts/depgraph.py (unit-tested by
 # scripts/depgraph_test.py). --check additionally runs
 # scripts/check_structural_deps.sh's raw bazel-query assertions (label
