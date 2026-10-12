@@ -1,6 +1,6 @@
 # Run log 2026-10-12: modelling chain
 
-Next: D12, O6
+Next: D13, O6
 
 Side plan: PLAN-first-start-setup (S1).
 Plans in this run, in chain order (developer's word 2026-10-12: "orchestrate the modelling chain, starting with the just landed plan"): PLAN-suit-simple-pass (C0), PLAN-held-arm-reach (C1), PLAN-carrier-pairs (C2), PLAN-weapon-handover (C3), PLAN-arm-actions (C4), PLAN-sidearm-snap (C5), PLAN-link-mesh (C6).
@@ -19,6 +19,7 @@ Out of scope: PLAN-armor-refit (blocked; `.handover/armor-handover.md`), the deb
 - D9 (C1, reviewer_high G1): the steady eases in inside the interval over a 5 degree pitch band, not outside it over the 50 mm reach band; accepted as matching DD-2 (it is the clip-safe reading).
 - D10 (C1, reviewer_high G3): the light's DD-5 threshold of 40 degrees (set by a crouching ball-launcher sample) is accepted as "looking steeply up". The exemption covers k_reach only (M1), so no clip is excused by it.
 - D11 (S1): the plan's "schema-default HUD layout" is two layouts (`GameConfig{}`: one `speed` bar, 320 px compass; `configs/default.hud.cfg`: `speed_l`/`speed_r`, 1024 px compass). The no-overlap promise and its tests use the file layout; the schema layout is outside the guarantee.
+- D12 (C1): the steep-up forearm-in-gun residual (M1) is resolved by DD-8, decided by the developer: the right hand eases off the grip past reach; no sim change.
 
 ## Open points (O)
 
