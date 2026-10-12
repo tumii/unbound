@@ -178,16 +178,6 @@ constexpr bool k_can_hot_swap = false;
                           static_cast<double>(unbound::toMillimeters(state.body.position.z))};
 }
 
-// The map's own flag-stand objectives, resolved once at map load (and again on a map change) --
-// static map data, like overview_terrain above.
-[[nodiscard]] std::vector<unbound::MapObjective> flagStandObjectives(unbound::GameMap const& map) {
-    std::vector<unbound::MapObjective> stands;
-    for (unbound::MapObjective const& objective : map.objectives) {
-        if (objective.kind == unbound::ObjectiveKind::k_flag_stand) stands.push_back(objective);
-    }
-    return stands;
-}
-
 // Roster lookup by agent id (names/colors for real players; nullptr => a bot).
 [[nodiscard]] unbound::PlayerTag const* findTag(std::vector<unbound::PlayerTag> const& roster,
                                                 std::uint64_t agent_id) {
