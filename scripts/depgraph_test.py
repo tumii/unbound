@@ -7,6 +7,7 @@ Not a bazel target (an sh_test can't run bazel-inside-bazel): run by hand,
 
 # ISSUE 26-09-25-01 Run scripts/*_test.py under bazel test
 import unittest
+from unittest import mock
 from pathlib import Path
 import sys
 
@@ -123,6 +124,14 @@ class FindNameCollisionsTest(unittest.TestCase):
     def testIgnoresOtherLabels(self):
         labels = ["@core//:core", "//third_party/core:x", "//unbound/stb:x"]
         self.assertEqual(depgraph.findNameCollisions(labels), [])
+
+
+class MainCollisionExitTest(unittest.TestCase):
+    def testReturnsTwoOnPackageNameCollision(self):
+        dot = '"//unbound/core:x" -> "//src/unbound/core:y"\n'
+        with mock.patch.object(depgraph, "runBazelQuery", return_value=dot):
+            with mock.patch("builtins.print"):
+                self.assertEqual(depgraph.main(["--check"]), 2)
 
 
 class ParseDotTest(unittest.TestCase):
