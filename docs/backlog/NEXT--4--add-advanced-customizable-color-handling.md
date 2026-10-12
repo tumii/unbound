@@ -1,4 +1,7 @@
   - there shall be a default color for everything (like teams, weapons, player set their own colors via config,...) but there shall also be the option to override them locally via config.
   - make sure that it is possible, to e.g., config all enemies to always be painted red and all enemy projectiles always have certain colors (rather than their canonical blue, orange, green,...)
   - add option to config to overwrite enemy and friendly colors.
-  - option shall always be: default (aspects are customizable, e.g., player can currently change their color/effect color etc.), canonical (map may define team colors etc., weapons may have their skins at point that modify the colors, players also have the choice to change their effects etc.) 
+  - option shall always be:
+    - default (every player is drawn in their color/effect color etc., teams have default colors (currently red/blue), leading to a tripplet of colors),
+    - canonical (team and weapon colors are all defaulted, no personal color shown, or only mixed into the colors) 
+    - override set colors to player preference (e.g., to mitigate color blindness etc.)
