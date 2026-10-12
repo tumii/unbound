@@ -25,7 +25,10 @@ cc_library(
         "volume_sample.hpp",
     ],
     visibility = ["//visibility:public"],
-    deps = ["//src/unbound/core"],
+    deps = [
+        ":game_mode",
+        "//src/unbound/core",
+    ],
 )
 
 # Point-in-primitive test for a StructurePrimitive, split from :world so a

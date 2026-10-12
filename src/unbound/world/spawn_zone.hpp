@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/region.hpp"
 
 namespace unbound {
@@ -34,10 +35,6 @@ struct ZSpanMm {
 
 /// \brief `SpawnZone::zone_index` for a spawn zone that belongs to the play field (no zone).
 inline constexpr std::int32_t k_spawn_zone_unlinked = -1;
-
-/// \brief A LIVE zone-owner value (never authored) that closes a zone: every spawn zone linked to
-///   it (effectiveSpawnZoneTeam) serves nobody.
-inline constexpr std::uint8_t k_zone_closed = 255;
 
 /// \brief One authored zone: a plan-view footprint, its kind, the team that owns it at map load
 ///   (0 = neutral), a name unique within the map (what a mode and the editor call it) and an

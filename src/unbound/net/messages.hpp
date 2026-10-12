@@ -35,13 +35,13 @@ inline constexpr std::uint64_t k_unspawned_agent_id = 0xFFFFFFFFFFFFFFFFULL;
 ///   spawn, and exchange inputs/snapshots; who a datagram is from/for is the
 ///   transport's PeerId, never part of the message.
 enum class MessageType : std::uint8_t {
-    k_hello = 1,     ///< client -> server: request to join (no body yet)
-    k_welcome = 2,   ///< server -> client: assigned agent id + WorldState (may arrive more than
-                     ///< once per connection -- a server-administered map change re-sends it,
-                     ///< keeping the id but with the body gone; see GameHost::changeMap)
+    k_hello = 1,    ///< client -> server: request to join (no body yet)
+    k_welcome = 2,  ///< server -> client: assigned agent id + WorldState (may arrive more than
+                    ///< once per connection -- a server-administered map change re-sends it,
+                    ///< keeping the id but with the body gone; see GameHost::changeMap)
     /// \todo ISSUE 26-07-06-00 Sub-tick fire offsets and late-input client lead
-    k_inputs = 3,    ///< client -> server: a redundant batch of recent inputs
-    k_snapshot = 4,  ///< server -> client: authoritative WorldState
+    k_inputs = 3,                ///< client -> server: a redundant batch of recent inputs
+    k_snapshot = 4,              ///< server -> client: authoritative WorldState
     k_spawn_request = 5,         ///< client -> server: spawn/respawn me here (server owns spawn)
     k_ping = 6,                  ///< client -> server: latency probe (opaque i64 stamp)
     k_pong = 7,                  ///< server -> client: the ping's stamp echoed verbatim
@@ -52,9 +52,9 @@ enum class MessageType : std::uint8_t {
     k_server_info_request = 12,  ///< anyone -> server: out-of-band browser query
     k_server_info = 13,          ///< server -> querier: name/map/players (never latches)
     /// \todo ISSUE 26-07-19-04 Keep snapshot, stats and game-event datagrams within one MTU
-    k_stats = 14,                ///< server -> client: per-agent scoreboard stats
-    k_session_info = 15,         ///< server -> client: movement clamp + shared respawn delay
-    k_hit_confirm = 16,          ///< server -> client: your shot damaged another agent
+    k_stats = 14,         ///< server -> client: per-agent scoreboard stats
+    k_session_info = 15,  ///< server -> client: movement clamp + shared respawn delay
+    k_hit_confirm = 16,   ///< server -> client: your shot damaged another agent
     // 17 retired: k_spawn_request is the reservation announcement itself,
     // so there is no separate client -> server marker message. Left unnumbered on purpose -- never
     // renumber a retired value.
@@ -247,7 +247,7 @@ struct MatchStateData {
     std::uint32_t round_index = 0;
     std::uint8_t team_count = 0;
     // GameServer::zoneOwners() -- one byte per map zone in map order, each in [0, k_max_teams]
-    // (world/game_mode.hpp) or 255 (world/spawn_zone.hpp's k_zone_closed, live-only, never
+    // (world/game_mode.hpp) or 255 (world/game_mode.hpp's k_zone_closed, live-only, never
     // authored). Empty for a map without zones, or before this server has ever called
     // setModeRules. Capped at 255 entries on the wire, like queue above.
     std::vector<std::uint8_t> zone_owners;
