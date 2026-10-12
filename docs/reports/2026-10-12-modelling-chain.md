@@ -1,6 +1,6 @@
 # Run log 2026-10-12: modelling chain
 
-Next: D15, O7
+Next: D18, O7
 
 Side plan: PLAN-first-start-setup (S1).
 Plans in this run, in chain order (developer's word 2026-10-12: "orchestrate the modelling chain, starting with the just landed plan"): PLAN-suit-simple-pass (C0), PLAN-held-arm-reach (C1), PLAN-carrier-pairs (C2), PLAN-weapon-handover (C3), PLAN-arm-actions (C4), PLAN-sidearm-snap (C5), PLAN-link-mesh (C6).
@@ -22,6 +22,9 @@ Out of scope: PLAN-armor-refit (blocked; `.handover/armor-handover.md`), the deb
 - D12 (C1): the steep-up forearm-in-gun residual (M1) is resolved by DD-8, decided by the developer: the right hand eases off the grip past reach; no sim change.
 - D13 (C1): round 2 stopped on a right-hand release below the exemption pitch (medium/heavy, 45-55 degrees) and a re-grip at 88-89 degrees on every gun; resolved by DD-9, decided by the developer: a per-gun grip interval replaces the per-suit exemption. Counted as the same round 2.
 - D14 (C2): coder_high stopped at stop condition (1), Stage K leaving 54/144/144 `k_hand_limits` key violations because the holding arm's elbow hint flares the arm outside the joint-limit table at both keys; decided by the developer (D-5b-3): fix the elbow hint at the keys, keep held poses frozen, keep the search start, then continue.
+- D15 (unattended, from the developer's instruction): after C2 settles, the chain pauses (C3-C6 build on the pair geometry that stop (2) leaves open and run on the High pair); the run then sweeps issues nit to crit, oldest first, dispatching one Sonnet agent at a time for easy fixes only. No debt critic. Easy fixes take a light path: Sonnet coder in a worktree, my own diff read, merge gate; tester and reviewer only when behaviour changes.
+- D16 (C2): after D-5b-3 the keys are clean (0 violations at {50, 0}), but stop condition (2) leaves 73/214/243 pair violations (mostly own-gun `k_link_stow`, then `k_unreached` at the keys on medium/heavy). Taken without the developer: follow the plan's own fallback (layout pasted, A3 measured), run tester, reviewer_high and art critic on the branch; merge if mergeable and file a Decide issue on the stow/pair geometry, park the branch if the critic blocks on visible clipping.
+- D17 (C2, round 1): reviewer_high found the pair search objective degenerate (a member that cannot reach folds and scores one `k_unreached`, cheaper than reaching and clipping), so on the heavy no pair reaches a key and on the medium the medium pair reaches none, while main's pairs do reach. Taken without the developer: the search ranks reach first (the `k_unreached` count before the other counts), the rows are re-searched and pasted, and the round also carries reviewer must-fix M1-M4 and should-fix S2, S5, S7. A3 stays measured.
 
 ## Open points (O)
 
