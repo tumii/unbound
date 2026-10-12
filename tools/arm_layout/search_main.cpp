@@ -247,7 +247,7 @@ int runHands(suit::SuitType type, bool verbose, tools::MountGrowth growth) {
                     std::string(weapon::name(v.weapon)).c_str(), v.pitch_deg);
     }
     HeldArmReport const report =
-        heldArmReportFor(*table, type, HeldCaseSet::k_search, result.hand, result.sidearm,
+        heldArmReportFor(*table, type, HeldCaseSet::k_full, result.hand, result.sidearm,
                          std::span<SteadyPitchEntry const>{});
     for (HeldArmViolation const& v : report.violations) {
         if (v.arm != BodySide::k_right) continue;
