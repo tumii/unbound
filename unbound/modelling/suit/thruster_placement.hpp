@@ -153,6 +153,27 @@ namespace detail {
 
 inline namespace modelling {
 
+/// \brief How far suit `type`'s main thrusters sit below belt height beyond the bottom row's top
+///   at the belt: light `2 R`, medium `3 R`, heavy `4 R` with `R = k_thruster_pod_radius` (one,
+///   one and a half and two orb diameters). Pure, constexpr.
+/// \pre `type` valid (as `suit::describe`).
+[[nodiscard]] constexpr MilliMeterI32 mainThrusterDrop(suit::SuitType type) {
+    switch (type) {
+        case suit::SuitType::k_light:
+            return 2 * k_thruster_pod_radius;
+        case suit::SuitType::k_medium:
+            return 3 * k_thruster_pod_radius;
+        case suit::SuitType::k_heavy:
+        case suit::SuitType::k_count:
+            break;
+    }
+    return 4 * k_thruster_pod_radius;
+}
+
+/// \brief How far the shoulder orbs sit behind the depth the shoulder rule's capsule bound gives:
+///   one orb diameter.
+inline constexpr MilliMeterI32 k_shoulder_thruster_setback = 2 * k_thruster_pod_radius;
+
 static_assert(k_thruster_pod_radius + (k_thruster_pod_radius / 2) + k_thruster_exhaust_margin +
                       k_thruster_layout_slack >
                   detail::ceilToFive(((3 * detail::wholeMm(k_thruster_pod_radius)) + 1) / 2) * mm,
@@ -164,35 +185,38 @@ static_assert(k_thruster_pod_radius + (k_thruster_pod_radius / 2) + k_thruster_e
 ///   k_thruster_layout_slack`, `K = R + c`, `L = bodyLandmarks(p)`, `⌈·⌉₅`/`⌊·⌋₅` rounding to a
 ///   multiple of 5 mm up/down, integer mm throughout:
 ///   - `d` the smallest multiple of 5 with `2 d² >= K²`; `F_m = ⌊L.backpack_rear - c⌋₅`;
-///     `U_m = p.abdomen_joint_up - R` (every bottom-row ball's top at belt height).
+///     `U_m = p.abdomen_joint_up - R - D` with `D = mainThrusterDrop(type)` (every bottom-row
+///     ball's top `D` below belt height).
 ///   - `k_main_lower = (d, F_m, U_m)`; `k_main_lower_outer = (3 d, F_m, U_m)`.
 ///   - `k_main_upper = B + (⌈K⌉₅, 0, ⌈K⌉₅)`, `B` the `k_main_lower_outer` twin if the suit has one,
 ///     else the `k_main_lower` twin.
 ///   - `k_main_rear = (2 d, F_m - b, U_m + h)`, `h = ⌈3 R / 2⌉₅`, `b` the smallest multiple of 5
 ///     with `b >= d` and `(b - d)² >= 2 (K² - h²)`.
-///   - `k_waist`: `up` = the largest `up` of the main twins plus `2 R`; `right = ⌈max(T + c,
-///     u.right + K)⌉₅` with `T = max(chest.bottom_half_right, abdomen.top_half_right,
-///     abdomen.bottom_half_right, pelvis.top_half_right) + inflation / 2` and `u` the
-///     `k_main_upper` twin; `forward` the largest multiple of 5 that is `<= 0` with `(right -
-///     hip_half_width)² + forward² >= (hip_joint_radius + inflation / 2 + c)²`.
+///   - `k_waist`: `up` = the largest `up` of the main twins plus `D + 2 R` (the waist keeps the
+///     height of a layout without the drop); `right = ⌈max(T + c, u.right + K)⌉₅` with `T =
+///     max(chest.bottom_half_right, abdomen.top_half_right, abdomen.bottom_half_right,
+///     pelvis.top_half_right) + inflation / 2` and `u` the `k_main_upper` twin; `forward = s0`
+///     (below).
 ///   - `k_shoulder`: `right = ⌈max(S + R, chest.top_half_right + inflation / 2 + c, m)⌉₅` with `S`
 ///     = `weaponClassTarget(k_medium).forward` if `describe(type).capacity.medium > 0`, else
 ///     `weaponClassTarget(k_small).forward` if `capacity.small > 0`, else 0, and `m` the largest
 ///     `right` of the suit's other twins whose `thrusterBone` is `k_chest` (0 when none); `up =
-///     ⌈shoulder_up + shoulder_joint_radius + inflation / 2 + c⌉₅`; `forward =
-///     -min(chest.half_forward + inflation / 2, q)` with `q` the largest multiple of 5 such that
-///     `q² + right² <= (describe(type).radius - R)²`.
+///     ⌈shoulder_up + shoulder_joint_radius + inflation / 2 + c⌉₅`; `forward = s0 -
+///     k_shoulder_thruster_setback` with `s0 = -min(chest.half_forward + inflation / 2, q)` and `q`
+///     the largest multiple of 5 such that `q² + right² <= (describe(type).radius - R)²`.
 ///   - `k_foot_rear = (hip_half_width, ⌊min(-(shin_radius.end + inflation / 2 + R), foot_forward -
 ///     foot_half.forward - inflation - c)⌋₅, ankle_up + R)`.
 ///   - `k_foot_outer = (x, f, ankle_up + R)` with `x = hip_half_width + ⌈max(shin_radius.end +
 ///     inflation / 2 + R, foot_half.right + inflation + c)⌉₅` and `f` the largest multiple of 5
-///     that is `<= 0` with `(w.right - x)² + f² >= K²`, `w` the `k_waist` twin (`f = 0` on a suit
-///     without one): back just far enough that the waist's straight-down column clears it.
+///     that is `<= 0` with `(w.right - x)² + (f - w.forward)² >= K²`, `w` the `k_waist` twin (`f =
+///     0` on a suit without one): back just far enough that the waist's straight-down column
+///     clears it.
 ///   Rules a role lacks on `type` are skipped; the waist and the shoulder are evaluated after the
 ///   mains. `inflation / 2` truncates. So every `right` and `forward` is a multiple of 5 except the
 ///   foot pods' `right` (the skeleton's `hip_half_width` plus a multiple of 5), and every `up`
 ///   differs from `abdomen_joint_up` (the mains, the waist) or `ankle_up` (the feet) by a multiple
-///   of 5, the shoulder's `up` being a multiple of 5 itself. Pure, constexpr.
+///   of 5, the shoulder's `up` being a multiple of 5 itself (`D` is a multiple of 5). An orb may
+///   lie outside the hit capsule (presentation only; measured, not promised). Pure, constexpr.
 /// \pre `type` valid; `p` is a row's proportions (`k_suit_geometry_inputs`), on which every
 ///   `right` is positive and `right + R <= describe(type).radius` (static_asserted per row).
 /// \todo ISSUE 26-10-10-02 Thruster stow-violation and placement-rule tests pass vacuously or
@@ -215,7 +239,8 @@ static_assert(k_thruster_pod_radius + (k_thruster_pod_radius / 2) + k_thruster_e
     I64 d = 0;
     while (2 * d * d < k * k) d += 5;
     I64 const f_m = floorToFive(wholeMm(land.backpack_rear) - c);
-    I64 const u_m = wholeMm(p.abdomen_joint_up) - r;
+    I64 const drop = wholeMm(mainThrusterDrop(type));
+    I64 const u_m = wholeMm(p.abdomen_joint_up) - r - drop;
     I64 const step = ceilToFive(k);
     I64 const h = ceilToFive((3 * r + 1) / 2);
     I64 b = d;
@@ -263,11 +288,7 @@ static_assert(k_thruster_pod_radius + (k_thruster_pod_radius / 2) + k_thruster_e
                       wholeMm(p.abdomen.bottom_half_right), wholeMm(p.pelvis.top_half_right)}) +
             half_inflation;
         I64 const right = ceilToFive(std::max(side + c, wholeMm(upper.right) + k));
-        I64 const off = right - wholeMm(p.hip_half_width);
-        I64 const reach = wholeMm(p.hip_joint_radius) + half_inflation + c;
-        I64 forward = 0;
-        while ((off * off) + (forward * forward) < reach * reach) forward -= 5;
-        waist = offsetMm(right, forward, main_top + (2 * r));
+        waist = offsetMm(right, 0, main_top + drop + (2 * r));
         chest_right = std::max(chest_right, right);
     }
 
@@ -285,8 +306,10 @@ static_assert(k_thruster_pod_radius + (k_thruster_pod_radius / 2) + k_thruster_e
     I64 const capsule = wholeMm(description.radius) - r;
     I64 q = 0;
     while (((q + 5) * (q + 5)) + (shoulder_right * shoulder_right) <= capsule * capsule) q += 5;
-    I64 const shoulder_forward = -std::min(wholeMm(p.chest.half_forward) + half_inflation, q);
-    FrameOffsetMm const shoulder = offsetMm(shoulder_right, shoulder_forward, shoulder_up);
+    I64 const capsule_forward = -std::min(wholeMm(p.chest.half_forward) + half_inflation, q);
+    FrameOffsetMm const shoulder = offsetMm(
+        shoulder_right, capsule_forward - wholeMm(k_shoulder_thruster_setback), shoulder_up);
+    waist.forward = static_cast<I32>(capsule_forward) * mm;
 
     I64 const shin = wholeMm(p.shin_radius.end) + half_inflation + r;
     I64 const foot_up = wholeMm(p.ankle_up) + r;
@@ -300,7 +323,11 @@ static_assert(k_thruster_pod_radius + (k_thruster_pod_radius / 2) + k_thruster_e
     I64 outer_forward = 0;
     if (has(ThrusterRole::k_waist)) {
         I64 const dx = wholeMm(waist.right) - outer_right;
-        while ((dx * dx) + (outer_forward * outer_forward) < k * k) outer_forward -= 5;
+        I64 const waist_forward = wholeMm(waist.forward);
+        auto const clear = [&](I64 f) {
+            return (dx * dx) + ((f - waist_forward) * (f - waist_forward)) >= k * k;
+        };
+        while (!clear(outer_forward)) outer_forward -= 5;
     }
     FrameOffsetMm const foot_outer = offsetMm(outer_right, outer_forward, foot_up);
 
