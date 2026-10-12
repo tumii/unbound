@@ -629,8 +629,12 @@ TEST(SuitCarriersTest, PairLayoutsKeepTheirRangesAndTheLargeArmIsTheWeaponArm) {
             EXPECT_EQ(pair->root.forward.numerical_value_in(mm) % 10, 0) << suit::name(t);
             EXPECT_LT(pair->rest_standoff, k_carrier_standoff_count) << suit::name(t);
             EXPECT_LT(pair->key_standoff, k_carrier_standoff_count) << suit::name(t);
+            EXPECT_EQ(pair->root.right, backpackHalfRightAt(g.body_proportions, pair->root.up))
+                << suit::name(t) << ": on the pack's side edge";
         }
         if (c.small_pair.segment_count > 0 && c.medium_pair.segment_count > 0) {
+            EXPECT_LT(c.small_pair.root.up, c.medium_pair.root.up)
+                << suit::name(t) << ": the small pair below the medium pair";
             EXPECT_LE(c.small_pair.segment_length, c.medium_pair.segment_length) << suit::name(t);
             EXPECT_LT(c.small_pair.segment_radius, c.medium_pair.segment_radius) << suit::name(t);
         }
