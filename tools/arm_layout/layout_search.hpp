@@ -235,7 +235,8 @@ struct ArmReadySearchResult {
 [[nodiscard]] ArmSearchResult searchArmLayout(suit::SuitType type);
 
 /// \brief The number of right-arm entries of `heldArmReportFor(table, type, k_full, hand,
-///   sidearm, {})`: the right hand's violations with the left hand never steadying. Pure.
+///   sidearm, {}, {})`: the right hand's violations with the left hand never steadying and the
+///   right hand gripping at every pitch (so a grip out of comfortable reach counts). Pure.
 /// \pre `type` valid; `table.suit == type`, well formed.
 [[nodiscard]] std::size_t rightHandViolations(JointLimitTable const& table, suit::SuitType type,
                                               FrameOffsetMm hand, FrameOffsetMm sidearm);
@@ -277,6 +278,23 @@ enum class MountGrowth : U8 { k_kept, k_ignored };
 [[nodiscard]] HeldMountSearchResult searchHeldMounts(suit::SuitType type,
                                                      JointLimitTable const& table,
                                                      MountGrowth growth = MountGrowth::k_kept);
+
+/// \brief The right hand's grip tops of `type` on its own row mounts, one entry per gun of
+///   `heldCases(type, k_full)` (ascending `WeaponType`; one top for every carrier of the gun).
+///   Deterministic.
+/// \pre `type` valid; `table.suit == type`, well formed.
+/// \detail The left hand never steadies here (an empty `steady`). First every gun grips at every
+///   pitch (`k_grip_everywhere_deg`): each right-arm entry of `heldArmReportFor(table, type,
+///   k_full, row hand, row sidearm, {}, those entries)` lowers its gun's top to the pitch of
+///   `k_arm_layout_pitches` just below the entry's pitch (-90 below the lowest). Then, repeatedly,
+///   the report is taken with these tops (its cases include the eased band 2.5 degrees above each
+///   top, `heldCases`), and every right-arm entry other than a `k_reach` above its gun's top lowers
+///   that top to the pitch of `k_arm_layout_pitches` just below the smaller of the top and the
+///   entry's pitch; until no top moves. So with the result the right arm has no entry on `k_full`
+///   but `k_reach` above its gun's top (the hand easing off or off the grip there). Prints one
+///   line per round to stderr.
+[[nodiscard]] std::vector<GripPitchEntry> searchGripTops(suit::SuitType type,
+                                                         JointLimitTable const& table);
 
 /// \brief The steady intervals of `type` on its own row mounts, one entry per gun a small or
 ///   medium carrier of `type` holds in `heldCases(type, k_full)` (ascending `WeaponType`).

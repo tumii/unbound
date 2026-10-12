@@ -166,8 +166,9 @@ TEST(DrivenMotionSetTest, IsDeterministic) {
 }
 
 // k_search: per gun on each hand-held carrier class the suit has, every layout pitch ascending,
-// laser off then on. k_full adds the eased band per steadied gun and the driven set (but its
-// standing family) for the largest small, the largest medium and the side-arm pistol.
+// laser off then on. k_full adds the eased band per steadied gun, the eased grip band 2.5 degrees
+// above each gun's grip top, and the driven set (but its standing family) for the largest small,
+// the largest medium and the side-arm pistol.
 TEST(HeldCasesTest, CountsAreTheDocumentedOnes) {
     for (suit::SuitType const suit : k_suits) {
         std::size_t search = 0;
@@ -177,6 +178,7 @@ TEST(HeldCasesTest, CountsAreTheDocumentedOnes) {
             if (capacityOf(suit, c) == 0) continue;
             for (weapon::WeaponType const w : gunsOn(c)) {
                 search += k_pitch_count * 2;
+                if (gripPitchTop(suit, w) + 2.5 <= 89.0) band += 2;
                 if (c == Category::k_side_arm) continue;
                 SteadyPitchInterval const iv = steadyPitchInterval(suit, w);
                 if (iv.min_deg > iv.max_deg) continue;

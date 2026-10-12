@@ -77,7 +77,7 @@ TEST(RightHandViolationsTest, IsTheRightArmCountOfTheReportWithoutSteadying) {
                             .forward = rowSidearm().forward,
                             .up = rowSidearm().up})}) {
         HeldArmReport const report =
-            heldArmReportFor(bakedLight(), k_light, HeldCaseSet::k_full, hand, sidearm, {});
+            heldArmReportFor(bakedLight(), k_light, HeldCaseSet::k_full, hand, sidearm, {}, {});
         auto const right = static_cast<std::size_t>(
             std::count_if(report.violations.begin(), report.violations.end(),
                           [](HeldArmViolation const& v) { return v.arm == BodySide::k_right; }));

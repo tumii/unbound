@@ -3,9 +3,11 @@
 // and steady intervals:
 //   A3 heldArmReportFor with the row's mounts and steady intervals is heldArmReport.
 //   A4 heldArmReport on the full set: the left hand has no violation (it steadies only inside its
-//      gun's steady interval); every right-hand violation is a k_reach entry at or above
-//      heldRightHandExemptFromDeg (the measured steep-aim exemption); k_limits, k_limb and
-//      k_arm_gun hold at every pitch.
+//      gun's steady interval); every right-hand violation is a k_reach entry above the case gun's
+//      grip top (gripPitchTop, where the hand eases off the grip); k_limits, k_limb and k_arm_gun
+//      hold at every pitch.
+//   The right hand's grip weight never rises looking further up: non-increasing from level aim to
+//   +89 degrees on a 1-degree sweep, per suit and gun.
 //   A5 each gun's steady interval is one interval (or empty), printed; standing, between view
 //      pitches 0.1 degrees apart within [-85, 85] the left palm moves at most 25 mm.
 //   Report (measured, not asserted): the greenlit count and the first ten greenlit cases; the
@@ -119,36 +121,6 @@ TEST(HeldArmModelTest, TheReportForTheRowsMountsIsTheReport) {
     }
 }
 
-// A4.
-TEST(HeldArmModelTest, EverySettledHoldOfTheFullSetIsReachableWithinLimitsAndClipFree) {
-    for (suit::SuitType const suit : k_suits) {
-        HeldArmReport const report = heldArmReport(baked(suit), suit, HeldCaseSet::k_full);
-        double const exempt = heldRightHandExemptFromDeg(suit);
-        int exempted = 0;
-        double lowest_reach = 1e9;
-        for (HeldArmViolation const& v : report.violations) {
-            std::string const where = std::string(suit::name(suit)) + " " + caseName(v.where) +
-                                      " " + (v.arm == BodySide::k_left ? "left" : "right") + " " +
-                                      kindName(v.kind);
-            EXPECT_EQ(v.arm, BodySide::k_right) << where;
-            if (v.arm != BodySide::k_right) continue;
-            if (v.kind == HeldArmViolationKind::k_reach) {
-                lowest_reach = std::min(lowest_reach, v.where.driven.pitch_deg);
-            }
-            bool const exempt_reach =
-                v.kind == HeldArmViolationKind::k_reach && v.where.driven.pitch_deg >= exempt;
-            EXPECT_TRUE(exempt_reach) << where << " depth " << v.depth_mm;
-            if (exempt_reach) ++exempted;
-        }
-        std::printf(
-            "[measured] held arms %s: %zu cases, %zu violations, %d at or above the %g-degree "
-            "reach exemption (lowest right-hand reach failure at %g), %zu greenlit\n",
-            std::string(suit::name(suit)).c_str(), heldCases(suit, HeldCaseSet::k_full).size(),
-            report.violations.size(), exempted, exempt, lowest_reach, report.greenlit.size());
-        EXPECT_GE(lowest_reach, exempt + 5.0) << suit::name(suit);
-    }
-}
-
 PlayerState standingHolder(suit::SuitType suit, SlotWeapons const& weapons, InventorySlot slot,
                            double pitch_deg) {
     PlayerState state;
@@ -166,6 +138,77 @@ PlayerState standingHolder(suit::SuitType suit, SlotWeapons const& weapons, Inve
 WeaponAim viewAim(PlayerState const& state, double pitch_deg) {
     Vec3<double> const view = aimDirFromYawPitch(0.0, pitch_deg * k_deg);
     return weaponAim(state, eyePoint(state) + view * (10'000.0 * mm), view);
+}
+
+// A4.
+TEST(HeldArmModelTest, EverySettledHoldOfTheFullSetIsReachableWithinLimitsAndClipFree) {
+    for (suit::SuitType const suit : k_suits) {
+        HeldArmReport const report = heldArmReport(baked(suit), suit, HeldCaseSet::k_full);
+        int exempted = 0;
+        for (HeldArmViolation const& v : report.violations) {
+            std::string const where = std::string(suit::name(suit)) + " " + caseName(v.where) +
+                                      " " + (v.arm == BodySide::k_left ? "left" : "right") + " " +
+                                      kindName(v.kind);
+            EXPECT_EQ(v.arm, BodySide::k_right) << where;
+            if (v.arm != BodySide::k_right) continue;
+            bool const exempt_reach = v.kind == HeldArmViolationKind::k_reach &&
+                                      v.where.driven.pitch_deg > gripPitchTop(suit, v.where.weapon);
+            EXPECT_TRUE(exempt_reach) << where << " depth " << v.depth_mm;
+            if (exempt_reach) ++exempted;
+        }
+        std::printf(
+            "[measured] held arms %s: %zu cases, %zu violations, %d right-hand reach entries "
+            "above the grip tops, %zu greenlit\n",
+            std::string(suit::name(suit)).c_str(), heldCases(suit, HeldCaseSet::k_full).size(),
+            report.violations.size(), exempted, report.greenlit.size());
+    }
+}
+
+// The grip weight of every hand-held gun of every suit (each carrier) never rises looking
+// further up: humanArmPoses' right arm, standing, 1-degree steps from 0 to 89; the grip weight is
+// read off the right target's distance from the grip (0 on the grip) and checked as a monotone
+// gripPitchWeight, and a right arm off the grip at one pitch is off it at every higher pitch.
+TEST(HeldArmModelTest, TheRightGripNeverReturnsLookingFurtherUp) {
+    for (suit::SuitType const suit : k_suits) {
+        suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
+        for (Category const carrier :
+             {Category::k_side_arm, Category::k_small, Category::k_medium}) {
+            int const count = carrier == Category::k_side_arm ? cap.sidearm
+                              : carrier == Category::k_small  ? cap.small
+                                                              : cap.medium;
+            if (count == 0) continue;
+            for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count);
+                 ++i) {
+                auto const w = static_cast<weapon::WeaponType>(i);
+                Category const own = weapon::category(w);
+                if (own != Category::k_side_arm && own != Category::k_small &&
+                    own != Category::k_medium) {
+                    continue;
+                }
+                if (toUnderlying(own) > toUnderlying(carrier)) continue;
+                auto const [weapons, slot] = placedOn(suit, w, carrier);
+                double previous = 1.0;
+                bool released = false;
+                for (int pitch = 0; pitch <= 89; ++pitch) {
+                    PlayerState const state = standingHolder(suit, weapons, slot, pitch);
+                    double const g =
+                        gripPitchWeight(gripPitchTop(suit, w), steadyViewPitchDeg(state));
+                    EXPECT_LE(g, previous)
+                        << suit::name(suit) << " " << weapon::name(w) << " " << pitch;
+                    previous = g;
+                    WeaponAim const aim = viewAim(state, pitch);
+                    HumanArmPose const right =
+                        humanArmPoses(state, aim, k_now, bodyMotionTarget(state, aim)).right;
+                    bool const on_grip = right.hold == HandHold::k_grip;
+                    if (released) {
+                        EXPECT_FALSE(on_grip) << suit::name(suit) << " " << weapon::name(w)
+                                              << " back on the grip at " << pitch;
+                    }
+                    released = released || !on_grip;
+                }
+            }
+        }
+    }
 }
 
 // A5.

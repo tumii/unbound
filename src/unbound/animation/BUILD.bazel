@@ -1691,7 +1691,8 @@ cc_test(
 )
 
 # The held-arm promises on the baked tables: A3 consistency, A4 (the right hand on the full set,
-# the steep-aim reach exemption), A5 (steady intervals, palm steps) and the
+# reach exempted above each gun's grip top), A5 (steady intervals, palm steps), the grip's
+# monotonicity and the
 # measured report.
 cc_test(
     name = "held_arm_model_test",
