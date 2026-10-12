@@ -88,9 +88,9 @@ inline constexpr std::size_t k_max_game_events_per_message = 255;
 /// \brief Decodes k_game_events. Throws std::runtime_error on a wrong type tag, a truncated
 ///   payload (the map generation or the count byte missing, or any event cut short), a kind byte
 ///   past `k_bounce`, a
-///   weapon byte at/past `toUnderlying(weapon::WeaponType::k_count)`, or an `attach_offset`
-///   component whose magnitude exceeds `k_max_wire_attach_offset_mm`. `attached_agent` is taken as
-///   sent for every kind. Bytes after the last event are ignored.
+///   weapon byte at/past `toUnderlying(weapon::WeaponType::k_count)`, or a `position` or
+///   `attach_offset` component whose magnitude exceeds `k_max_wire_attach_offset_mm`.
+///   `attached_agent` is taken as sent for every kind. Bytes after the last event are ignored.
 [[nodiscard]] std::vector<NetGameEvent> decodeGameEvents(std::vector<std::byte> const& datagram);
 
 }  // namespace unbound

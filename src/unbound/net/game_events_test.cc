@@ -26,6 +26,7 @@ constexpr std::size_t k_header = 1 + 4 + 1;
 constexpr std::size_t k_event_bytes = 106;
 constexpr std::size_t k_kind_at = 0;
 constexpr std::size_t k_weapon_at = 1 + 8 + 8 + 8;
+constexpr std::size_t k_position_at = k_weapon_at + 1;
 constexpr std::size_t k_attach_offset_at = k_weapon_at + 1 + 24 + 24 + 8;
 
 NetGameEvent eventOf(NetEventKind kind, std::size_t i) {
@@ -141,6 +142,22 @@ TEST(GameEventsCodecTest, DecodeRejectsAnAttachOffsetBeyondTheWireBound) {
                 static_cast<std::uint64_t>(sign * (k_max_wire_attach_offset_mm + 1));
             for (std::size_t b = 0; b < 8; ++b) {
                 dg[k_header + k_attach_offset_at + axis * 8 + b] =
+                    static_cast<std::byte>((bits >> (8 * b)) & 0xFF);
+            }
+            EXPECT_THROW((void)decodeGameEvents(dg), std::runtime_error)
+                << "axis " << axis << " sign " << sign;
+        }
+    }
+}
+
+TEST(GameEventsCodecTest, DecodeRejectsAPositionBeyondTheWireBound) {
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+        for (std::int64_t const sign : {std::int64_t{1}, std::int64_t{-1}}) {
+            std::vector<std::byte> dg = encodeGameEvents({eventOf(NetEventKind::k_attach, 3)});
+            std::uint64_t const bits =
+                static_cast<std::uint64_t>(sign * (k_max_wire_attach_offset_mm + 1));
+            for (std::size_t b = 0; b < 8; ++b) {
+                dg[k_header + k_position_at + axis * 8 + b] =
                     static_cast<std::byte>((bits >> (8 * b)) & 0xFF);
             }
             EXPECT_THROW((void)decodeGameEvents(dg), std::runtime_error)
