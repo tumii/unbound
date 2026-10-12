@@ -509,12 +509,21 @@ void expectHoldTable(PlayerState const& state, WeaponAim const& aim, HumanArmPos
                 expectReadyArm(arms.left, body, BodySide::k_left);
                 break;
             }
+            double const w = steadyWeight(steadyMargin(
+                suit, firingWeaponPose(state, aim, slot),
+                state.loadout.weapons[static_cast<std::size_t>(slot)], c, arms.left.shoulder));
             std::optional<Hand> const steady = steadyHand(state, aim, slot, arms.left.shoulder);
-            if (steady.has_value()) {
+            if (w <= 0.0) {
+                expectReadyArm(arms.left, body, BodySide::k_left);
+            } else if (w >= 1.0) {
+                ASSERT_TRUE(steady.has_value());
                 EXPECT_EQ(arms.left.hold, HandHold::k_steady);
                 expectReachingFor(suit, arms.left, *steady);
             } else {
-                expectReadyArm(arms.left, body, BodySide::k_left);
+                ASSERT_TRUE(steady.has_value());
+                EXPECT_EQ(arms.left.hold, w >= 0.5 ? HandHold::k_steady : HandHold::k_ready);
+                expectReachingFor(suit, arms.left,
+                                  blendHand(readyHand(suit, body, BodySide::k_left), *steady, w));
             }
             break;
         }
@@ -758,6 +767,11 @@ TEST(HumanArmPosesTest, ASteadyingPalmLiesInTheHeldBoxsBottomFacePlane) {
                     aimAlong(state, aimDirFromYawPitch(yaw_deg * k_deg, pitch_deg * k_deg));
                 HumanArmPose const left = humanArmPoses(state, aim, k_now).left;
                 if (left.hold != HandHold::k_steady) continue;
+                double const w = steadyWeight(
+                    steadyMargin(hc.suit, firingWeaponPose(state, aim, hc.slot),
+                                 hc.weapons[static_cast<std::size_t>(hc.slot)],
+                                 carrierClass(hc.suit, hc.weapons, hc.slot), left.shoulder));
+                if (w < 1.0) continue;
                 std::optional<Hand> const steady = steadyHand(state, aim, hc.slot, left.shoulder);
                 ASSERT_TRUE(steady.has_value());
                 if (!reachable(hc.suit, left.shoulder,
@@ -1860,8 +1874,16 @@ TEST(HumanArmInnerReachTest, ASettledHoldTurnsAtMostThePromisedAngle) {
                             hc.suit, arms.right, firingWeaponPose(state, aim, hc.slot).forward);
                     }
                     if (arms.left.hold == HandHold::k_steady) {
+                        WeaponBoxPose const held = firingWeaponPose(state, aim, hc.slot);
+                        double const w = steadyWeight(steadyMargin(
+                            hc.suit, held, hc.weapons[static_cast<std::size_t>(hc.slot)],
+                            carrierClass(hc.suit, hc.weapons, hc.slot), arms.left.shoulder));
+                        Vec3<double> const ready_forward =
+                            readyHand(hc.suit, bodyPartPoses(state, aim.frame), BodySide::k_left)
+                                .forward;
                         expectAtMostTheInnerReachTurn(
-                            hc.suit, arms.left, firingWeaponPose(state, aim, hc.slot).forward);
+                            hc.suit, arms.left,
+                            normalized(ready_forward + (held.forward - ready_forward) * w));
                     }
                     if (arms.left.hold == HandHold::k_laser) {
                         expectAtMostTheInnerReachTurn(hc.suit, arms.left, aim.frame);
