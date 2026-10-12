@@ -632,17 +632,15 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   `armReadyViolations` of animation/arm_layout.hpp. A pair-carried slot (`carrierClass`
 ///   `k_small` or `k_medium`; the same rule for both) swings past the right hip instead, with
 ///   `K(key) = swingKeyframe(state, aim, slot, key, motion)` (`S` = `k_stow`, its idle pose; `H` =
-///   `k_hand_over`, muzzle down beside the right hip; `M` = `k_front_turned`, `B` = `k_hand_back`,
-///   `V` = `k_hip_up`) and `blend = blendWeaponPose`: current (equip, `G = heldWeaponPose(state,
-///   aim)`) -> `blend(S, H, 2t)` for `t <= 1/2`, `blend(H, G, 2t - 1)` for `1/2 < t < 1`, exactly
-///   `G` from `t = 1`; previous (unequip, `t < 1`, `G' = firingWeaponPose(state, aim, slot)`) ->
-///   `blend(G', M, 4t)` for `t <= 1/4`, `blend(M, B, 4t - 1)` for `1/4 < t <= 1/2`, `blend(B, V, 4t
-///   - 2)` for `1/2 < t <= 3/4`, `blend(V, S, 4t - 3)` after. So the equip box is `H` at `t = 1/2`,
-///   the unequip box `M` at `1/4`, `B` at `1/2` and `V` (pointing straight up) at `3/4`, each up to
-///   floating-point rounding of the blend (1e-9); at `t = 0` the equip box is `S` and the unequip
-///   box `G'`. When the current slot needs the left hand (`returnsBesideOwnFlank(state, slot)`: an
-///   incoming large or arm-slot gun) the unequip runs the equip path backwards instead: `blend(G',
-///   H, 2t)` for `t <= 1/2`, `blend(H, S, 2t - 1)` after, beside the right hip. For a switch to
+///   `k_hand_over`, muzzle down beside the right hip; `K` the unequip's return key: `k_hand_back`,
+///   `H`'s mirror image beside the left hip, or `H` itself when `returnsBesideOwnFlank(state,
+///   slot)`, an incoming large or arm-slot gun needing the left hand) and `blend =
+///   blendWeaponPose`: current (equip, `G = heldWeaponPose(state, aim)`) -> `blend(S, H, 2t)` for
+///   `t <= 1/2`, `blend(H, G, 2t - 1)` for `1/2 < t < 1`, exactly `G` from `t = 1`; previous
+///   (unequip, `t < 1`, `G' = firingWeaponPose(state, aim, slot)`) -> `blend(G', K, 2t)` for `t <=
+///   1/2`, `blend(K, S, 2t - 1)` after. So the equip box is `H` and the unequip box `K` at `t =
+///   1/2`, each up to floating-point rounding of the blend (1e-9); at `t = 0` the equip box is `S`
+///   and the unequip box `G'`. For a switch to
 ///   the side-arm carrier the same backwards path runs compressed, reaching `H` at the side-arm
 ///   draw's share of the stow (`unequipSwingPose`). Every `t` of the unequip
 ///   (previous) path in this paragraph is `t_out`: the unequip box is `unequipSwingPose(state, aim,
