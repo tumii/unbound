@@ -10,7 +10,7 @@ Owner of the plan: planner + developer. Coder, tester and reviewer read it; the 
 
 ## Developer decisions
 
-- Inherited (PLAN-held-arm-reach): D-5-2 (speed is the relative rule of PLAN-arm-weapon-ready R5), D-5-3 (test-time promises only; joint-limit table with the anatomy greenlight; no runtime collision check).
+- Inherited (recorded in PLAN-carrier-pairs, "Inherited for step 5"): D-5-2 (speed is the relative rule of PLAN-arm-weapon-ready R5), D-5-3 (test-time promises only; joint-limit table with the anatomy greenlight; no runtime collision check).
 - D-5c-2 (2026-10-05) Reload and melee arm motion get their own plan after 5c (this one). The side-arm snap is plan 5e. Side arms in the utility arm come later (an edge case).
 
 ## Planner decisions for this plan

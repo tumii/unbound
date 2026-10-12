@@ -14,7 +14,7 @@ The draft, quoted:
 
 ## Developer decisions
 
-- Inherited (recorded in PLAN-held-arm-reach): D-5-2 (150 ms; "reasonable speed" is PLAN-arm-weapon-ready's R5 relative rule), D-5-3 (test-time promises only, no runtime collision check; the anatomy greenlight), D-5-4 (choreography kept).
+- Inherited (recorded in PLAN-carrier-pairs, "Inherited for step 5"): D-5-2 (150 ms; "reasonable speed" is PLAN-arm-weapon-ready's R5 relative rule), D-5-3 (test-time promises only, no runtime collision check; the anatomy greenlight), D-5-4 (choreography kept).
 - Inherited (PLAN-carrier-pairs): D-5b-2 (one return key `k_hand_back`, the mirror of `k_hand_over`).
 - D-5c-1 (2026-10-05) Each leg is eased on its own. The gun comes to rest for an instant at the key (the "catch"), and the key poses 5b proves are hit exactly.
 - D-5c-2 (2026-10-05) Reload and melee arm motion are a follow-up plan, not part of 5c. 5a's report already measures them.

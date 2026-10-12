@@ -45,7 +45,6 @@ inline namespace modelling {
 ///   shoulder (large carrier); `k_right_shoulder`: over the right shoulder (arm slot, grapple
 ///   cast); `k_throw`: the utility arm's release point (thrown arm items, flag throw);
 ///   `k_sidearm`: the right hand stretched forward (sidearm carrier).
-/// \todo ISSUE 26-09-28-11 Heavy left steadying hand never holds or lets go
 enum class FiringMount : U8 {
     k_hand,
     k_left_shoulder,
