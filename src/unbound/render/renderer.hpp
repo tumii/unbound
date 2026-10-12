@@ -191,11 +191,10 @@ void drawCourseMarkerSlices(SDL_Renderer* renderer, Camera const& camera,
 ///   function in this file shares).
 /// \pre `aim.frame` is a unit vector.
 ///   `now` is the published world tick the swap animation reads.
-/// \todo ISSUE 26-09-21-04 Render-2D and HUD comment/parameter nits
 void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
              PlayerState const& state, WeaponAim const& aim, TickPoint now,
              std::span<FlagState const> flags, SDL_FColor const& body_color,
-             SDL_FColor const& effect_color, BodyMotion const& motion);
+             SDL_FColor const& effect_color);
 
 /// \brief Draws `state`'s suit on the slice as its collision capsule (the 2D view is a capsule
 ///   world: no body, mesh, hands or debris -- TARGET.md "2D slice view"), with the shield,
@@ -220,12 +219,12 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 ///   like the arm-held box in `deployableColor(1.0)`); the melee-swing trail (`drawMeleeSwing`)
 ///   does not use it, since `meleeBladeReachPose`, which it draws from, is a function of `state`
 ///   alone. The shield border itself only appears while `render::shieldFlashAlpha(state)`
-///   (render/shield_flash.hpp) is > 0
-///   -- i.e. for up to 600 ms after the shield last blocked damage, at that alpha; an undamaged or
-///   merely-regenerating shield draws nothing. Also draws a second, independent border in
-///   `render::k_overcharge_color` while `render::overchargeBlinkOn(isOvercharged(state), now)`
-///   (overcharge_visual.hpp) -- unconditionally, regardless of whether the shield border above is
-///   currently drawing. `now` is the published world tick those sim-timed cues read.
+///   (render/shield_flash.hpp) is > 0 -- i.e. for up to 600 ms after the shield last blocked
+///   damage, at that alpha; an undamaged or merely-regenerating shield draws nothing. Also draws a
+///   second, independent border in `render::k_overcharge_color` while
+///   `render::overchargeBlinkOn(isOvercharged(state), now)` (overcharge_visual.hpp) --
+///   unconditionally, regardless of whether the shield border above is currently drawing. `now` is
+///   the published world tick those sim-timed cues read.
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                 GameMap const& map, PlayerState const& state, WeaponAim const& aim, TickPoint now,
                 std::span<FlagState const> flags, render::SkiDishHold& ski_dish_hold,
