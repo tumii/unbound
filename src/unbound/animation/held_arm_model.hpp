@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/joint_limits.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
@@ -190,5 +191,45 @@ struct HeldArmReport {
     FrameOffsetMm sidearm,
     std::span<SteadyPitchEntry const> steady = std::span<SteadyPitchEntry const>(
         k_steady_pitch_intervals.data(), k_steady_pitch_intervals.size()));
+
+/// \brief One finding of `heldArmPoseViolations`: the arm, the kind and its depth (mm).
+struct HeldArmPoseFinding {
+    BodySide arm = BodySide::k_left;
+    HeldArmViolationKind kind = HeldArmViolationKind::k_limits;
+    double depth_mm = 0.0;
+};
+
+/// \brief The `k_limits`, `k_limb` and `k_arm_gun` predicates of `heldArmReportFor` (no `k_reach`)
+///   on the arms `arms` of `state` posed for `aim` and `motion`, holding `weapon` on `carrier` as
+///   the box `held` (the gun the `k_arm_gun` check measures against): every arm that is not the
+///   ready pose is checked; one finding per (arm, kind) that occurs, the left arm first, kinds in
+///   enum order. A greenlit arm gives no finding. For reloads, melee swings and switches (any pose
+///   `humanArmPoses` makes). Pure, deterministic.
+/// \pre `table.suit == state.suit_type`, well formed; `arms` built on `torsoSkeletonPose(state,
+///   aim.frame, motion)`; `held`'s axes unit and orthogonal.
+[[nodiscard]] std::vector<HeldArmPoseFinding> heldArmPoseViolations(
+    JointLimitTable const& table, PlayerState const& state, WeaponAim const& aim,
+    BodyMotion const& motion, HumanArmPoses const& arms, WeaponBoxPose const& held,
+    weapon::WeaponType weapon, weapon::WeaponCategoryType carrier);
+
+/// \brief The view pitch (degrees) from which `suit`'s right-hand hold is a measured exemption
+///   rather than a promise: the lowest view pitch of `heldArmReport(table, suit, k_full)` with a
+///   right-arm `k_reach` entry on the suit's own mounts (looking up, the right hand falls short of
+///   the grip under the mount rule that never moves a gun further right). At and above it every
+///   right-arm entry of that report is measured, not asserted. Measured data: light 45 (the
+///   side-arm ball launcher crouching; standing from 65), medium 65, heavy 60 (the chaingun M).
+///   Pure.
+/// \todo ISSUE 26-10-06-02 Held arm in view ray and reach
+[[nodiscard]] constexpr double heldRightHandExemptFromDeg(suit::SuitType suit) {
+    switch (suit) {
+        case suit::SuitType::k_light:
+            return 45.0;
+        case suit::SuitType::k_medium:
+            return 65.0;
+        default:
+            break;
+    }
+    return 60.0;
+}
 
 }  // namespace unbound

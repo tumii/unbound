@@ -292,28 +292,17 @@ SteadyPitchInterval intervalIn(std::span<SteadyPitchEntry const> steady, suit::S
     return k_no_steady_pitch;
 }
 
-/// \brief Evaluates one case.
-CaseFinding evaluate(JointLimitTable const& table, HeldArmCase const& c, Mounts const& mounts) {
-    PlayerState const& state = c.driven.state;
-    WeaponAim const& aim = c.driven.aim;
-    BodyMotion const& motion = c.driven.motion;
+/// \brief The findings of the posed `arms` of `state` (the reach only with `targets`).
+CaseFinding poseFinding(JointLimitTable const& table, PlayerState const& state,
+                        WeaponAim const& aim, BodyMotion const& motion, WeaponBoxPose const& held,
+                        weapon::WeaponType weapon, Category carrier, HumanArmPoses const& arms,
+                        detail::HoldTargets const* targets) {
     suit::SuitType const suit = state.suit_type;
     BodyProportions const& p = suitGeometry(suit).body_proportions;
-    bool const side_arm = c.carrier == Category::k_side_arm;
-    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
-    Vec3<Length> const point = detail::mountPoint(
-        feet, aim.frame, side_arm ? mounts.sidearm : mounts.hand, eyeHeightMm(suit),
-        MilliMeterF64{p.shoulder_up}, side_arm ? mounts.sidearm_steep : mounts.hand_steep);
-    WeaponBoxPose const held = detail::weaponPoseAt(point, aim, c.weapon);
     SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, motion);
-    SteadyPitchInterval const interval = intervalIn(mounts.steady, suit, c.weapon);
-    detail::HoldTargets const targets =
-        detail::settledHoldTargets(state, aim, held, torso, interval);
-    HumanArmPoses const arms = settledHoldArms(state, aim, held, interval, motion);
     SkeletonPose const pose = detail::skeletonWithArms(state, aim, arms, motion);
     Length const reach = MilliMeterF64{p.upper_arm_length + p.forearm_length};
     Length const to_palm = detail::wristToPalm(suit);
-
     CaseFinding finding;
     std::optional<JointLimitCheck> limits;
     std::optional<JointLimitCheck> anatomy;
@@ -332,10 +321,11 @@ CaseFinding evaluate(JointLimitTable const& table, HeldArmCase const& c, Mounts 
             limits = withinJointLimits(table, pose);
             overlaps = bodySelfOverlaps(state, pose, BodyLayer::k_core, k_overlap_lattice_mm);
             parts = bodyPartPosesOn(state, pose, BodyLayer::k_core);
-            gun = gunBoxes(weaponPartPoses(held, c.weapon, 0.0, 0.0, 0.0, c.carrier));
+            gun = gunBoxes(weaponPartPoses(held, weapon, 0.0, 0.0, 0.0, carrier));
         }
-        if (arm.hold == HandHold::k_grip || arm.hold == HandHold::k_steady) {
-            Vec3<Length> const palm = left ? targets.left.palm : targets.right.palm;
+        if (targets != nullptr &&
+            (arm.hold == HandHold::k_grip || arm.hold == HandHold::k_steady)) {
+            Vec3<Length> const palm = left ? targets->left.palm : targets->right.palm;
             Length const distance = magnitude(palm - arm.hand_forward * to_palm - arm.shoulder);
             Length const limit = (reach * k_hold_reach_fraction) + k_reach_tolerance;
             if (distance > limit) {
@@ -384,6 +374,27 @@ CaseFinding evaluate(JointLimitTable const& table, HeldArmCase const& c, Mounts 
         }
     }
     return finding;
+}
+
+/// \brief Evaluates one case.
+CaseFinding evaluate(JointLimitTable const& table, HeldArmCase const& c, Mounts const& mounts) {
+    PlayerState const& state = c.driven.state;
+    WeaponAim const& aim = c.driven.aim;
+    BodyMotion const& motion = c.driven.motion;
+    suit::SuitType const suit = state.suit_type;
+    BodyProportions const& p = suitGeometry(suit).body_proportions;
+    bool const side_arm = c.carrier == Category::k_side_arm;
+    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
+    Vec3<Length> const point = detail::mountPoint(
+        feet, aim.frame, side_arm ? mounts.sidearm : mounts.hand, eyeHeightMm(suit),
+        MilliMeterF64{p.shoulder_up}, side_arm ? mounts.sidearm_steep : mounts.hand_steep);
+    WeaponBoxPose const held = detail::weaponPoseAt(point, aim, c.weapon);
+    SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, motion);
+    SteadyPitchInterval const interval = intervalIn(mounts.steady, suit, c.weapon);
+    detail::HoldTargets const targets =
+        detail::settledHoldTargets(state, aim, held, torso, interval);
+    HumanArmPoses const arms = settledHoldArms(state, aim, held, interval, motion);
+    return poseFinding(table, state, aim, motion, held, c.weapon, c.carrier, arms, &targets);
 }
 
 /// \brief The sort key of a case.
@@ -530,6 +541,19 @@ std::vector<HeldArmCase> heldCases(suit::SuitType suit, HeldCaseSet set) {
         appendCases(cases, drivenMotionSet(suit, weapons, slot), carrier, w);
     }
     return cases;
+}
+
+std::vector<HeldArmPoseFinding> heldArmPoseViolations(
+    JointLimitTable const& table, PlayerState const& state, WeaponAim const& aim,
+    BodyMotion const& motion, HumanArmPoses const& arms, WeaponBoxPose const& held,
+    weapon::WeaponType weapon, Category carrier) {
+    CaseFinding const finding =
+        poseFinding(table, state, aim, motion, held, weapon, carrier, arms, nullptr);
+    std::vector<HeldArmPoseFinding> out;
+    for (ArmFinding const& f : finding.violations) {
+        out.push_back({.arm = f.arm, .kind = f.kind, .depth_mm = f.depth_mm});
+    }
+    return out;
 }
 
 HeldArmReport heldArmReport(JointLimitTable const& table, suit::SuitType suit, HeldCaseSet set) {

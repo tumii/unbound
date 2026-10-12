@@ -561,17 +561,16 @@ namespace detail {
 ///   hand's wrist-to-palm distance) lies within `upper_arm_length + forearm_length` of the right
 ///   shoulder of the body posed by the animation package's standing body motion (`bodyMotionTarget`
 ///   of a grounded state, whose torso bends and leans with the look, physics/look_rig.hpp), so the
-///   right hand holds the grip, at every view pitch in [-89, +89] degrees, and on the upright body
-///   (the zero motion, the `body_motion = off` graphics setting: the right `k_shoulder_joint`
-///   centre of `bodyPartPoses(state, aim.frame)`) likewise; where the grip is out of reach the
-///   right arm stretches toward it as the clamped two-bone solve gives. Measured, not promised
-///: on the mannequin body, at whole-degree pitches and four view
-///   yaws, the wrist target lies up to 106.5 mm (light), 102.6 mm (medium) and 122.5 mm (heavy)
-///   beyond reach under the standing motion (the side-arm thumper at +82 and +84, the heavy's
-///   chaingun M at +85: the torso leans back looking up, physics/look_rig.hpp) and up to 64.5 mm
-///   (the light's side-arm thumper at +70), 81.4 and 130.7 mm (the medium's and heavy's chaingun M
-///   at -89, which `lookSteepStandoff` stands clear of the bent body) on the upright body.
-///   View ray (measured, not promised): standing (the drawn body of
+///   right hand holds the grip, at every view pitch from -89 degrees up to the suit's
+///   `heldRightHandExemptFromDeg` (animation/held_arm_model.hpp); the upright body (the zero
+///   motion, the `body_motion = off` graphics setting) is not covered; where the grip is out of
+///   reach the right arm stretches toward it as the clamped two-bone solve gives. The hand and
+///   sidearm mounts are searched (tools/arm_layout `search --hands`) so the right arm of the
+///   animation package's held-arm model (`heldArmReport` on its full set, `k_hold_reach_fraction`
+///   of the reach) has no violation below the suit's `heldRightHandExemptFromDeg` (45 / 65 / 60
+///   degrees up) except the impalers' measured joint-limit residuals in motion; at and above that
+///   pitch the grip is measured, not promised (the torso leans back looking up,
+///   physics/look_rig.hpp). View ray (measured, not promised): standing (the drawn body of
 ///   `bodyMotionTarget`), view yaws 0, 37 and 200 degrees, every whole view pitch and both quarter
 ///   turns, the target 10 m and 1 km out on the view ray, the ray from `eyePoint(state)` along the
 ///   view sampled every 5 mm to 3 m: every hand-held gun's box stays off the ray except the
