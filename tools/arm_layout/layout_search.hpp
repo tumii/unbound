@@ -4,6 +4,7 @@
 #include <cstddef>
 
 #include "src/unbound/animation/arm_layout.hpp"
+#include "src/unbound/animation/joint_limits.hpp"
 #include "unbound/common/fundamental_types.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/modelling/frame_offset.hpp"
@@ -230,5 +231,41 @@ struct ArmReadySearchResult {
 ///   `l`, with `found == false`. Deterministic.
 /// \pre as `searchArmLayoutAt`.
 [[nodiscard]] ArmSearchResult searchArmLayout(suit::SuitType type);
+
+/// \brief The searched hand-held mounts of a suit: `firing[k_hand]` and `firing[k_sidearm]`, the
+///   recounts `mount_violations = handMountViolations(type, row's body_proportions, hand,
+///   sidearm).size()` and `held_violations = heldArmReportFor(table, type, k_search, hand,
+///   sidearm).violations.size()`, and `distance` the L1 distance (whole mm) of both from the row's.
+struct HeldMountSearchResult {
+    FrameOffsetMm hand;
+    FrameOffsetMm sidearm;
+    std::size_t mount_violations;
+    std::size_t held_violations;
+    I64 distance;
+};
+
+/// \brief Whether `searchHeldMounts` keeps the growth relation against the previous suit's row.
+enum class MountGrowth : U8 { k_kept, k_ignored };
+
+/// \brief The hand-mount descent on `type`'s row against the held-arm model. Deterministic: two
+///   calls give equal results.
+/// \pre `type` valid; `table.suit == type`, well formed (the suit's baked joint-limit table).
+/// \detail The objective of a pair `(hand, sidearm)` is `(handMountViolations(type, row's
+///   body_proportions, hand, sidearm).size() + heldArmReportFor(table, type, k_search, hand,
+///   sidearm).violations.size(), l1(hand, row hand) + l1(sidearm, row sidearm))`, lexicographic.
+///   A pair is admissible iff `hand.right > 0`, `hand.up < 0`, `hand.forward > 0`, `|hand.right| <
+///   radius`, `sidearm.right > 0`, `sidearm.up < 0`, `sidearm.forward > hand.forward`,
+///   `|sidearm.right| < radius` (`radius = describe(type).radius`) and, with `growth == k_kept`,
+///   each component's magnitude is at least that of the previous suit's row (light before medium
+///   before heavy; none on the light). Start: the row's pair (admissible or not). A pass descends
+///   `hand`, then `sidearm`: each in turn, repeatedly, every admissible move of that mount (each
+///   of right, forward, up by -5, +5, -10, +10, -20, +20, -40, +40 mm, in that order) is
+///   evaluated, and the best (earliest on ties) is applied only when strictly better than the
+///   current pair, until none is. Passes repeat until one applies no move. The result is the
+///   final pair with its recounts; its objective is never above the start's. Prints its progress
+///   (per applied move) to stderr.
+[[nodiscard]] HeldMountSearchResult searchHeldMounts(suit::SuitType type,
+                                                     JointLimitTable const& table,
+                                                     MountGrowth growth = MountGrowth::k_kept);
 
 }  // namespace unbound::tools

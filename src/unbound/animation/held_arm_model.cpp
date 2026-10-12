@@ -49,6 +49,11 @@ constexpr double k_capsule_sample_mm = 5.0;
 /// \brief How far out on the view ray the driven aim's target lies.
 constexpr Length k_target_distance = 10'000.0 * mm;
 
+/// \brief How far beyond `k_hold_reach_fraction` of the reach a wrist target may lie before
+///   `k_reach` counts it: the steadying wrist sits on that sphere by construction
+///   (`leftSteadyPoint`), and rounding may put it just outside.
+constexpr Length k_reach_tolerance = 1e-6 * mm;
+
 constexpr std::array<char const*, 5> k_family_names = {"standing", "walking", "skiing", "airborne",
                                                        "crouch"};
 
@@ -319,7 +324,7 @@ CaseFinding evaluate(JointLimitTable const& table, HeldArmCase const& c, Mounts 
         if (arm.hold == HandHold::k_grip || arm.hold == HandHold::k_steady) {
             Vec3<Length> const palm = left ? targets.left.palm : targets.right.palm;
             Length const distance = magnitude(palm - arm.hand_forward * to_palm - arm.shoulder);
-            Length const limit = reach * k_hold_reach_fraction;
+            Length const limit = (reach * k_hold_reach_fraction) + k_reach_tolerance;
             if (distance > limit) {
                 finding.violations.push_back({side, HeldArmViolationKind::k_reach,
                                               (distance - limit).numerical_value_in(mm)});
