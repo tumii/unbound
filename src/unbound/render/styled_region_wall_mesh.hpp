@@ -1,0 +1,30 @@
+#pragma once
+
+#include "src/unbound/render/structure_mesh.hpp"
+#include "src/unbound/world/map_data.hpp"
+
+namespace unbound::render3d {
+
+/// \brief The walls of every region with a `style`, in the structure vertex layout, one batch
+///   per styled region (map order) carrying that style.
+/// \detail Geometry is exactly buildRegionWallMesh's for that region (same loop, same
+///   orientation by sign, same per-vertex z, same caps, same triangles in the same order), as
+///   StructureVertex quads/triangles:
+///   - position and flat normal as there;
+///   - `local_position` on a wall = (distance along the loop from its first vertex in mm, 0,
+///     z - the loop's lowest bottom z), so structure.frag draws vertical lines every 1 m along
+///     the wall and horizontal lines every 1 m up it; on a cap = (x - the loop's vertex centroid
+///     x, y - centroid y, z - the loop's lowest bottom z);
+///   - edge distances: a wall quad's bottom and top edges (the rims) are crease edges (slots 0
+///     and 1: 0 on the vertices of that rim, the perpendicular distance to that rim's line on the
+///     others); its two vertical edges are tessellation seams (slots 2 and 3, `k_no_edge_mm`); a
+///     cap triangle's boundary edge is a crease (slot 0), its fan spokes are not (slots 1-3,
+///     `k_no_edge_mm`).
+///   A region whose loop is unresolvable contributes no geometry and no batch; a styled region
+///   whose loop resolves but whose every segment is degenerate keeps its batch with
+///   `index_count` 0. Batches are contiguous and cover every index. No styled region -> an
+///   empty mesh (no vertices, indices or batches). Pure.
+[[nodiscard]] StructureMesh buildStyledRegionWallMesh(GameMap const& map,
+                                                      double arc_length_mm = 300.0);
+
+}  // namespace unbound::render3d

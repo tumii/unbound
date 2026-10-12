@@ -6,9 +6,9 @@
 #include <string>
 #include <vector>
 
-#include "src/unbound/render/region_wall_mesh.hpp"
 #include "src/unbound/render/structure_frag.spv.h"
 #include "src/unbound/render/structure_vert.spv.h"
+#include "src/unbound/render/styled_region_wall_mesh.hpp"
 
 namespace unbound::render3d {
 
