@@ -32,6 +32,7 @@ They amend the plan as follows and override any conflicting line below:
 - DD-5 If the right hand still falls short of the grip looking steeply up under DD-4, the pitches above the lowest failing one are a measured exemption (logged, issue filed), not a stop.
 - DD-6 (after steps 5-7) The impaler right-arm anatomy residual on the driven poses (airborne, skiing, crouch, walking; 2/808/822 entries) is fixed by changing the impaler grip, not accepted as an exception and not by widening the anatomy roll window. Promise C (`weapon_clearance_test`, no gun enters the body airborne) stays.
 - DD-7 (after steps 5-7) The steady interval is the clean run of grid pitches that contains level aim, else empty (no "longest run" fallback): a gun without a clean level-aim run is held one-handed at every pitch.
+- DD-8 (fix round 1) Past the right hand's reach the right hand eases off the grip, the way the steady hand releases: its target is pulled back to a reachable point, so neither the forearm nor the hand enters the held gun at any pitch. The arm-into-gun check (k_arm_gun) is not exempted; the DD-5 exemption stays k_reach only, and a hand off the grip at steep upward aim is accepted. No sim change.
 - Future, not this plan: a second steadying hold on the left of the gun models; the left hand following a target within its constraints instead of snapping.
 
 ## Planner decisions for this plan
