@@ -10,8 +10,8 @@
 # share one frame at a scale that keeps both on screen at once, unlike the side/back framing which
 # loses one or the other past a few hundred ms.
 # Wrong: the rail beam reading as the same green as the mortar shell (it should read minty,
-# blue-leaning) or as a pure cyan/blue; no rail beam in the 700/1800/350/500 frames. Run `bazel build //tools/scene_viewer` first;
-# this only runs the already-built binary.
+# blue-leaning) or as a pure cyan/blue; no rail beam in the 700/1800/350/500 frames. Run
+# `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
