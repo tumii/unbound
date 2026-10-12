@@ -2257,5 +2257,228 @@ TEST(StrideSmokeTest, WalkStopAndWalkBackDriveThePhaseAndTheFeet) {
     }
 }
 
+// steadyPitchInterval: every row of the table is what the lookup returns, no suit lists a gun
+// twice, and a gun without a row has the empty interval.
+TEST(SteadyPitchIntervalTest, TheLookupReturnsEachRowAndTheEmptyIntervalForAnUnlistedGun) {
+    EXPECT_GT(k_no_steady_pitch.min_deg, k_no_steady_pitch.max_deg);
+    for (std::size_t i = 0; i < k_steady_pitch_intervals.size(); ++i) {
+        SteadyPitchEntry const& e = k_steady_pitch_intervals[i];
+        EXPECT_EQ(steadyPitchInterval(e.suit, e.weapon), e.interval)
+            << suit::name(e.suit) << " " << weapon::name(e.weapon);
+        for (std::size_t j = i + 1; j < k_steady_pitch_intervals.size(); ++j) {
+            EXPECT_FALSE(k_steady_pitch_intervals[j].suit == e.suit &&
+                         k_steady_pitch_intervals[j].weapon == e.weapon);
+        }
+    }
+    for (suit::SuitType const suit : k_suits) {
+        EXPECT_EQ(steadyPitchInterval(suit, weapon::WeaponType::k_none), k_no_steady_pitch);
+        EXPECT_EQ(steadyPitchInterval(suit, weapon::WeaponType::k_railgun), k_no_steady_pitch);
+    }
+}
+
+TEST(SteadyPitchWeightTest, AnEmptyIntervalNeverSteadies) {
+    for (double p = -90.0; p <= 90.0; p += 0.5) {
+        EXPECT_EQ(steadyPitchWeight(k_no_steady_pitch, p), 0.0);
+        EXPECT_EQ(steadyPitchWeight({.min_deg = 10, .max_deg = -10}, p), 0.0);
+    }
+}
+
+TEST(SteadyPitchWeightTest, ZeroAtAndOutsideTheEndsOneABandInside) {
+    SteadyPitchInterval const iv{.min_deg = -40, .max_deg = 30};
+    double const band = k_steady_release_pitch_band;
+    EXPECT_EQ(steadyPitchWeight(iv, -40.0), 0.0);
+    EXPECT_EQ(steadyPitchWeight(iv, 30.0), 0.0);
+    EXPECT_EQ(steadyPitchWeight(iv, -60.0), 0.0);
+    EXPECT_EQ(steadyPitchWeight(iv, 50.0), 0.0);
+    EXPECT_EQ(steadyPitchWeight(iv, -40.0 + band), 1.0);
+    EXPECT_EQ(steadyPitchWeight(iv, 30.0 - band), 1.0);
+    EXPECT_EQ(steadyPitchWeight(iv, 0.0), 1.0);
+    EXPECT_NEAR(steadyPitchWeight(iv, -40.0 + (band / 2.0)), 0.5, 1e-12);
+    EXPECT_NEAR(steadyPitchWeight(iv, 30.0 - (band / 2.0)), 0.5, 1e-12);
+}
+
+TEST(SteadyPitchWeightTest, RisesStrictlyThroughTheBandAndIsContinuousAndFlatAtItsEnds) {
+    SteadyPitchInterval const iv{.min_deg = -40, .max_deg = 30};
+    double const band = k_steady_release_pitch_band;
+    double const step = band / 200.0;
+    double previous = steadyPitchWeight(iv, -40.0);
+    for (int i = 1; i < 200; ++i) {
+        double const p = -40.0 + (step * i);
+        double const w = steadyPitchWeight(iv, p);
+        EXPECT_GT(w, previous) << p;
+        EXPECT_LT(w - previous, 2.0 * step / band) << p;  // 3s^2 - 2s^3 has slope at most 3/2
+        previous = w;
+    }
+    double const h = 1e-4;
+    EXPECT_LT(steadyPitchWeight(iv, -40.0 + h) / h, 1e-3);
+    EXPECT_LT((1.0 - steadyPitchWeight(iv, -40.0 + band - h)) / h, 1e-3);
+}
+
+TEST(SteadyPitchWeightTest, ANarrowIntervalSteadiesPartlyButNeverFully) {
+    SteadyPitchInterval const iv{.min_deg = 10, .max_deg = 14};
+    for (double p = 10.5; p < 14.0; p += 0.5) {
+        double const w = steadyPitchWeight(iv, p);
+        EXPECT_GT(w, 0.0) << p;
+        EXPECT_LT(w, 1.0) << p;
+    }
+}
+
+TEST(SteadyWeightTest, ZeroBelowTheBandOneAboveHalfInTheMiddle) {
+    EXPECT_EQ(steadyWeight(-10.0 * mm), 0.0);
+    EXPECT_EQ(steadyWeight(0.0 * mm), 0.0);
+    EXPECT_EQ(steadyWeight(k_steady_release_band), 1.0);
+    EXPECT_EQ(steadyWeight(k_steady_release_band + 100.0 * mm), 1.0);
+    EXPECT_NEAR(steadyWeight(k_steady_release_band / 2.0), 0.5, 1e-12);
+}
+
+TEST(SteadyWeightTest, StrictlyIncreasingInsideTheBandWithZeroSlopeAtItsEnds) {
+    MilliMeterF64 const step = k_steady_release_band / 200.0;
+    double previous = 0.0;
+    for (int i = 1; i < 200; ++i) {
+        double const w = steadyWeight(step * static_cast<double>(i));
+        EXPECT_GT(w, previous) << i;
+        previous = w;
+    }
+    MilliMeterF64 const h = 1e-4 * mm;
+    EXPECT_LT(steadyWeight(h), 1e-6);
+    EXPECT_GT(steadyWeight(k_steady_release_band - h), 1.0 - 1e-6);
+}
+
+TEST(SteadyViewPitchDegTest, IsTheStatesViewPitchInDegrees) {
+    PlayerState state;
+    for (double const deg : {-85.0, -30.0, 0.0, 12.5, 60.0, 85.0}) {
+        state.look.view_pitch = pitchToQuantum(deg * k_deg);
+        EXPECT_DOUBLE_EQ(steadyViewPitchDeg(state),
+                         pitchFromQuantum(state.look.view_pitch) * (180.0 / std::numbers::pi));
+        EXPECT_NEAR(steadyViewPitchDeg(state), deg, 0.1);
+    }
+}
+
+// detail::steadyWristDepth: the larger of the palm's half thickness and the wrist-end forearm
+// radius plus the clearance, so the steadying forearm's wrist end stays out of the gun.
+TEST(SteadyWristDepthTest, ClearsBothThePalmAndTheForearmsWristEnd) {
+    for (suit::SuitType const suit : k_suits) {
+        Length const palm = MilliMeterF64{suitHand(suit).palm_half.up};
+        Length const wrist_end =
+            MilliMeterF64{suitGeometry(suit).body_proportions.forearm_radius.end} +
+            k_steady_wrist_clearance;
+        Length const d = detail::steadyWristDepth(suit);
+        EXPECT_QUANTITY_EQ(d, std::max(palm, wrist_end)) << suit::name(suit);
+    }
+}
+
+// detail::steadyTilt: non-negative, and it lifts the hand's top face at the open hand's reach
+// onto the bottom face plane: x sin(theta) + c cos(theta) == d, 0 when d == c.
+TEST(SteadyTiltTest, LiftsTheTopOfTheOpenHandOntoTheBoxsBottomFacePlane) {
+    for (suit::SuitType const suit : k_suits) {
+        double const theta = detail::steadyTilt(suit);
+        EXPECT_GE(theta, 0.0);
+        Length const x =
+            detail::wristToPalm(suit) + detail::handForwardReach(suit, HandGrip::k_cradle);
+        Length const c = MilliMeterF64{suitHand(suit).palm_half.up};
+        Length const d = detail::steadyWristDepth(suit);
+        if (d == c) {
+            EXPECT_EQ(theta, 0.0) << suit::name(suit);
+        } else if (d <= magnitude(Vec3<Length>{x, c, 0.0 * mm})) {
+            EXPECT_QUANTITY_NEAR(x * std::sin(theta) + c * std::cos(theta), d, 1e-6 * mm)
+                << suit::name(suit);
+        }
+    }
+}
+
+// steadyMargin: 1-Lipschitz in the left shoulder, and positive exactly when leftSteadyPoint finds
+// a wrist on the moved box within the steady reach (away from the rounding band at 0).
+TEST(SteadyMarginTest, IsLipschitzInTheShoulderAndAgreesWithLeftSteadyPoint) {
+    int compared = 0;
+    for (HoldCase const& hc : holdCases()) {
+        PlayerState const state = holding(hc.suit, hc.weapons, hc.slot);
+        weapon::WeaponType const w = hc.weapons[static_cast<std::size_t>(hc.slot)];
+        weapon::WeaponCategoryType const carrier = carrierClass(hc.suit, hc.weapons, hc.slot);
+        if (carrier != weapon::WeaponCategoryType::k_small &&
+            carrier != weapon::WeaponCategoryType::k_medium) {
+            continue;
+        }
+        BodyProportions const& p = suitGeometry(hc.suit).body_proportions;
+        Length const reach = MilliMeterF64{p.upper_arm_length + p.forearm_length};
+        for (Vec3<double> const& view : aimClasses()) {
+            WeaponAim const aim = aimAlong(state, view);
+            WeaponBoxPose const held = firingWeaponPose(state, aim, hc.slot);
+            Vec3<Length> const shoulder = humanArmPoses(state, aim, k_now).left.shoulder;
+            MilliMeterF64 const margin = steadyMargin(hc.suit, held, w, carrier, shoulder);
+            for (Vec3<double> const& dir :
+                 {Vec3<double>{1.0, 0.0, 0.0}, Vec3<double>{0.0, 1.0, 0.0},
+                  Vec3<double>{0.0, 0.0, 1.0}}) {
+                for (Length const move : {-80.0 * mm, 25.0 * mm, 300.0 * mm}) {
+                    MilliMeterF64 const moved =
+                        steadyMargin(hc.suit, held, w, carrier, shoulder + dir * move);
+                    EXPECT_LE(abs(moved - margin), abs(move) + 1e-6 * mm);
+                }
+            }
+            if (abs(margin) < 1e-3 * mm) continue;
+            WeaponBoxPose grip_box = held;
+            grip_box.half_extents = weaponFrameVec(weaponGripHalfExtents(w));
+            bool const found = leftSteadyPoint(detail::steadyBox(hc.suit, grip_box, w, carrier),
+                                               shoulder, reach * k_steady_reach_fraction)
+                                   .has_value();
+            EXPECT_EQ(found, margin > 0.0 * mm) << suit::name(hc.suit) << " " << weapon::name(w);
+            ++compared;
+        }
+    }
+    EXPECT_GT(compared, 0);
+}
+
+// settledHoldArms with an explicit interval: an empty interval leaves the left arm the ready pose
+// for every small and medium gun, and the right hand's grip does not depend on the interval.
+TEST(SettledHoldArmsTest, AnEmptySteadyIntervalLeavesTheLeftArmReadyAndTheRightGripUnchanged) {
+    int checked = 0;
+    for (HoldCase const& hc : holdCases()) {
+        PlayerState const state = holding(hc.suit, hc.weapons, hc.slot);
+        weapon::WeaponCategoryType const carrier = carrierClass(hc.suit, hc.weapons, hc.slot);
+        if (carrier != weapon::WeaponCategoryType::k_small &&
+            carrier != weapon::WeaponCategoryType::k_medium) {
+            continue;
+        }
+        for (Vec3<double> const& view : aimClasses()) {
+            WeaponAim const aim = aimAlong(state, view);
+            WeaponBoxPose const held = firingWeaponPose(state, aim, hc.slot);
+            HumanArmPoses const none = settledHoldArms(state, aim, held, k_no_steady_pitch);
+            HumanArmPoses const all = settledHoldArms(
+                state, aim, held, SteadyPitchInterval{.min_deg = -90, .max_deg = 90});
+            expectReadyArm(none.left, bodyPartPoses(state, aim.frame), BodySide::k_left);
+            EXPECT_EQ(none.right.hold, HandHold::k_grip);
+            EXPECT_EQ(all.right.hold, HandHold::k_grip);
+            expectVecNear(none.right.wrist, all.right.wrist, k_tol);
+            expectVecNear(none.right.elbow, all.right.elbow, k_tol);
+            ++checked;
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// settledHoldArms without an interval is the explicit overload with the suit's own interval of the
+// current gun, and equals humanArmPoses on a settled hold at the firing pose.
+TEST(SettledHoldArmsTest, TheDefaultIntervalIsTheSuitsOwnAndMatchesHumanArmPoses) {
+    for (HoldCase const& hc : holdCases()) {
+        PlayerState const state = holding(hc.suit, hc.weapons, hc.slot);
+        weapon::WeaponType const w = hc.weapons[static_cast<std::size_t>(hc.slot)];
+        for (Vec3<double> const& view : aimClasses()) {
+            WeaponAim const aim = aimAlong(state, view);
+            WeaponBoxPose const held = firingWeaponPose(state, aim, hc.slot);
+            HumanArmPoses const own = settledHoldArms(state, aim, held);
+            HumanArmPoses const explicit_own =
+                settledHoldArms(state, aim, held, steadyPitchInterval(hc.suit, w));
+            HumanArmPoses const runtime = humanArmPoses(state, aim, k_now);
+            for (HumanArmPoses const& other : {explicit_own, runtime}) {
+                EXPECT_EQ(own.left.hold, other.left.hold);
+                EXPECT_EQ(own.right.hold, other.right.hold);
+                expectVecNear(own.left.wrist, other.left.wrist, k_tol);
+                expectVecNear(own.left.elbow, other.left.elbow, k_tol);
+                expectVecNear(own.right.wrist, other.right.wrist, k_tol);
+                expectVecNear(own.right.elbow, other.right.elbow, k_tol);
+            }
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound
