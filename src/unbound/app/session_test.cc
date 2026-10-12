@@ -1132,8 +1132,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessAfterATeamPickAloneInDue
     }  // jthread's destructor requests stop and joins
 
     LocalPlayerView const view = session_view_buffer.read().local;
-    EXPECT_FALSE(view.has_body)
-        << "a team pick alone must not skip loadout and spawn-point";
+    EXPECT_FALSE(view.has_body) << "a team pick alone must not skip loadout and spawn-point";
 }
 
 TEST(JoinFunnelBypassRegressionTest, ListenHostIsBodilessUntilAConfirmedSpawn) {
@@ -1419,6 +1418,7 @@ TEST(JoinFunnelBypassRegressionTest, RemoteJoinerSpawnsOnTheLoadoutsDefaultSlotN
     Loadout const loadout = defaultLoadout(suit::SuitType::k_medium);
     PlayerState const initial_state = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
     WorldState const initial_world;  // no host ego needed for this test
+    // ISSUE 26-09-02-03 App main.cpp comments, session-test literals and tidy include path
     GameHost host(
         map, initial_world, &*host_link,
         [&map](Loadout const& l, double x, double y) {

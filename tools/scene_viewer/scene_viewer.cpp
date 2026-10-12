@@ -280,6 +280,7 @@ struct CameraPlan {
 
 // `--camera third`'s framing: `GameConfig{}`'s default rig for view port `port` (1..3), metres
 // converted to mm, the same values the game's own third-person ports start from.
+// ISSUE 26-09-13-08 Port-to-rig conversion written three times
 [[nodiscard]] unbound::ThirdPersonRig defaultThirdPortRig(int port) {
     unbound::GameConfig const defaults{};
     double const distance_m = port == 1   ? defaults.third_1_distance_m
