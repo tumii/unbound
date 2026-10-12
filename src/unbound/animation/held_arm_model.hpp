@@ -1,0 +1,185 @@
+#pragma once
+
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/joint_limits.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
+#include "unbound/common/fundamental_types.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/weapon/weapon_category_type.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/game/loadout.hpp"
+#include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/body.hpp"
+
+// The promise model of the settled hand-held holds: the driven set of body
+// motions, the settled cases built on it, and what each case's two human arms violate (reach, joint
+// limits, clips with the other limbs and with the held gun), evaluated with the runtime hold rule
+// (`settledHoldArms`) on the suit's own hand mounts or on candidate mounts. Test-time and tool-time
+// only: nothing in the game links it, and the joint-limit table it reads is never loaded at run
+// time. Presentation only; no simulation code reads it.
+namespace unbound {
+
+/// \brief The body-motion families of the driven set.
+enum class HeldMotionFamily : U8 { k_standing, k_walking, k_skiing, k_airborne, k_crouch };
+
+/// \brief One driven state: the player state, its aim, the body motion, its family, the view pitch
+///   (degrees) and a label naming the sample (`"<family> pitch <p><rest>"`, `<family>` one of
+///   `standing`, `walking`, `skiing`, `airborne`, `crouch`).
+struct DrivenMotion {
+    PlayerState state;
+    WeaponAim aim;
+    BodyMotion motion;
+    HeldMotionFamily family = HeldMotionFamily::k_standing;
+    double pitch_deg = 0.0;
+    std::string label;
+};
+
+/// \brief The driven set of `suit` holding `weapons` with `slot` current: every state is
+///   `suit` at feet `(1200, -700, 300)` mm, view yaw 0, the view pitch of the sample, `weapons`,
+///   `slots.current = slot`, grounded unless stated; its aim `weaponAim(state, eye + v * 10 m, v)`
+///   (`eye = eyePoint(state)`, `v = aimDirFromYawPitch(0, pitch)`), its motion
+///   `bodyMotionTarget(state, aim)` with the overrides listed. In this order:
+///   - standing at pitches -89, -60, -45, -30, 0, 30, 45, 60, 89 (label `"standing pitch <p>"`);
+///   - walking at the speeds `k_walk_min_speed + 2 mm/s`, 3000 mm/s and `k_run_top_speed`, in the
+///     8 travel directions `d * 45` degrees (`d` = 0..7; velocity components rounded to whole
+///     mm/s), pitches -45, 0, 45, `stride_phase` `k / 16` (`k` = 0..15) (label `"walking pitch <p>
+///     speed <s> mm/s dir <deg> phase <k>/16"`);
+///   - skiing (`body.skiing`) at pitches -45, 0, 45, unlocked then locked (`body.ski_locked`), the
+///     ski normal world up, tilted 30 degrees toward +y or toward -y (normal index 0, 1, 2), the
+///     foot lift 0 or `maxSkiFootLift(suit)` (label `"skiing pitch <p>[ locked] normal <n>[ foot
+///     lift max]"`);
+///   - airborne (`body.grounded` false) at 0, 10000, 20000 and 40000 mm/s in the 8 directions,
+///     pitches -45, 0, 45 (label `"airborne pitch <p> speed <s> mm/s dir <deg>"`);
+///   - the crouch: skiing at pitches -45, 0, 45 with `drop` the suit's cap
+///     `describe(suit).height * k_crouch_drop_cap_percent / 100` (label `"crouch pitch <p> drop at
+///     the cap"`).
+///   1296 states in all (9 + 1152 + 36 + 96 + 3). Deterministic. Pure.
+/// \pre `suit` valid; `slot < k_inventory_slot_count`.
+[[nodiscard]] std::vector<DrivenMotion> drivenMotionSet(suit::SuitType suit,
+                                                        SlotWeapons const& weapons,
+                                                        InventorySlot slot);
+
+/// \brief The weapon of category `category` with the largest box volume (the product of the three
+///   `weaponBoxHalfExtents` components), the lowest `WeaponType` on ties; `k_none` when no weapon
+///   has that category. Pure.
+[[nodiscard]] weapon::WeaponType largestWeaponOf(weapon::WeaponCategoryType category);
+
+/// \brief A loadout of `suit` that puts `weapon` on a carrier of class `carrier`, and the slot it
+///   is in: `n` copies of `weapon` in `k_weapon_1` to `k_weapon_n`, the melee in `k_melee`, every
+///   other slot empty, the slot `k_weapon_n`, where `n - 1` is the number of carrier classes from
+///   the category of `weapon` up to but excluding `carrier` that `suit` has (the copies before it
+///   take those carriers, `carrierClass`). So a weapon on its own class's carrier is alone in
+///   `k_weapon_1`. `carrierClass(suit, weapons, slot) == carrier`. Pure.
+/// \pre `suit` valid; the category of `weapon` is `k_side_arm`, `k_small` or `k_medium` and ranks
+///   at or below `carrier`, a class `suit` has (`describe(suit).capacity`).
+[[nodiscard]] std::pair<SlotWeapons, InventorySlot> placedOn(suit::SuitType suit,
+                                                             weapon::WeaponType weapon,
+                                                             weapon::WeaponCategoryType carrier);
+
+/// \brief Which cases `heldCases` builds.
+enum class HeldCaseSet : U8 { k_search, k_full };
+
+/// \brief One settled-hold case: a driven state holding the gun `weapon` on its carrier `carrier`
+///   (`placedOn`), `laser` shown or not.
+struct HeldArmCase {
+    DrivenMotion driven;
+    weapon::WeaponCategoryType carrier = weapon::WeaponCategoryType::k_none;
+    weapon::WeaponType weapon = weapon::WeaponType::k_none;
+    bool laser = false;
+};
+
+/// \brief The cases of `set` for `suit`. The guns: for every carrier class `c` of `k_side_arm`,
+///   `k_small`, `k_medium` (in that order) whose capacity `describe(suit).capacity` is non-zero,
+///   every weapon (ascending `WeaponType`) whose category is `k_side_arm`, `k_small` or `k_medium`
+///   and ranks at or below `c`, each on carrier `c` (`placedOn(suit, weapon, c)`; the hand-held
+///   set of `handMountViolations`). Per gun, in that order:
+///   - `k_search`: standing (the grounded, not skiing state of `drivenMotionSet`'s standing family,
+///     its motion `bodyMotionTarget`) at every pitch of `k_arm_layout_pitches`, ascending, first
+///     with the laser not shown, then shown (label `"standing pitch <p>"`);
+///   - `k_full`: the `k_search` cases, then, for the largest gun of each of those classes
+///     (`largestWeaponOf(c)` on carrier `c`) and then the pistol on the side-arm carrier, every
+///     state of `drivenMotionSet(suit, weapons, slot)` of its `placedOn` loadout, first with the
+///     laser not shown, then shown.
+///   Every case is settled (`slots.switched_at` empty, no reload, no melee swing). The laser is
+///   shown by `look.laser_on` with `look.laser_warmup_ns = k_laser_warmup_ns` (`laserShown`), not
+///   shown with both at their defaults. Deterministic. Pure.
+/// \pre `suit` valid.
+[[nodiscard]] std::vector<HeldArmCase> heldCases(suit::SuitType suit, HeldCaseSet set);
+
+/// \brief What a settled hold violates: `k_reach` a gripping or steadying hand's wrist target
+///   farther than `k_hold_reach_fraction` of the reach from its shoulder; `k_limits` an arm outside
+///   the joint-limit table and not greenlit; `k_limb` an arm overlapping the other arm, a leg or
+///   its own shoulder ball; `k_arm_gun` the upper arm, elbow or forearm inside the held gun.
+enum class HeldArmViolationKind : U8 { k_reach, k_limits, k_limb, k_arm_gun };
+
+/// \brief One violation: the case, the arm (`k_left` or `k_right`), the kind and its worst depth
+///   (mm: the reach excess for `k_reach`, 0 for `k_limits`, the overlap depth otherwise).
+struct HeldArmViolation {
+    HeldArmCase where;
+    BodySide arm = BodySide::k_left;
+    HeldArmViolationKind kind = HeldArmViolationKind::k_reach;
+    double depth_mm = 0.0;
+};
+
+/// \brief The violations and the greenlit cases of a set.
+struct HeldArmReport {
+    std::vector<HeldArmViolation> violations;
+    std::vector<HeldArmCase> greenlit;
+};
+
+/// \brief `heldArmReportFor(table, suit, set, firingOffset(suit, k_hand), firingOffset(suit,
+///   k_sidearm))`: the report on the suit's own mounts, so every held box is `firingWeaponPose` of
+///   the case. Pure, deterministic.
+/// \pre `table.suit == suit`; `table` well formed.
+[[nodiscard]] HeldArmReport heldArmReport(JointLimitTable const& table, suit::SuitType suit,
+                                          HeldCaseSet set);
+
+/// \brief The report of `set` (`heldCases(suit, set)`) with every case's held box built from the
+///   candidate mounts. Pure, deterministic.
+/// \pre `table.suit == suit`; `table` well formed.
+/// \detail Per case, with `m = firingMount(carrier)` (`k_sidearm` for a side-arm carrier, `k_hand`
+///   otherwise) and `o` = `sidearm` or `hand` accordingly:
+///   - the held box `H = detail::weaponPoseAt(detail::mountPoint(feet, aim.frame, o,
+///     eyeHeightMm(suit), shoulder_up, detail::lookSteepStandoffAt(suit, m, o)), aim, weapon)`
+///     (`feet` the state's position, `shoulder_up` the suit's); with the row's own mounts `H` is
+///     `firingWeaponPose(state, aim, k_weapon_1)` bit for bit;
+///   - the arms `A = settledHoldArms(state, aim, H, motion)` and the pose `S =
+///     detail::skeletonWithArms(state, aim, A, motion)`;
+///   - every arm that is not the ready pose (hold other than `k_ready`, or a wrist off the
+///     `torsoSkeletonPose(state, aim.frame, motion)` hand origin of its side: an easing steady) is
+///     checked; with `R = upper_arm_length + forearm_length` and the core overlaps `O =
+///     bodySelfOverlaps(state, S, k_core, 2.0)`, the arm's parts are its `k_upper_arm`,
+///     `k_elbow_joint`, `k_forearm` and `k_hand`:
+///     - `k_reach` (holds `k_grip` and `k_steady` only): with `P` the arm's palm target
+///       (`detail::settledHoldTargets(state, aim, H, T)`, `T` that torso) and `f'` its
+///       `hand_forward`, `|P - f' * wristToPalm - shoulder| > k_hold_reach_fraction * R`; depth
+///       the excess;
+///     - `k_limits`: `withinJointLimits(table, S).limb_ok` of the arm is false and the arm is not
+///       greenlit: greenlit when `withinAnatomy(table, S).limb_ok` of the arm is true and no pair
+///       of `O` joins one of the arm's parts with a trunk part (`k_head`, `k_jaw`, `k_neck`,
+///       `k_yoke`, `k_chest`, `k_abdomen`, `k_pelvis`); a greenlit arm lists its case once in
+///       `greenlit` (once per case for both arms); depth 0;
+///     - `k_limb`: a pair of `O` joins one of the arm's parts with a part of the other arm
+///       (`k_shoulder_joint`, `k_upper_arm`, `k_elbow_joint`, `k_forearm`, `k_hand`), a leg part
+///       (`k_hip_joint` to `k_foot`) or the arm's own `k_shoulder_joint`; depth the deepest such
+///       pair's;
+///     - `k_arm_gun`: a sample of the arm's core `k_upper_arm` or `k_forearm` capsule (on its axis
+///       at `ceil(length / 5 mm) + 1` evenly spaced points from start to end, the radius
+///       interpolated linearly between its two radii) or its `k_elbow_joint` sphere (its centre)
+///       has a signed box distance below its radius to a part of `weaponPartPoses(H, weapon, 0, 0,
+///       0, carrier)` (the trigger box included; each part as its oriented box of half extents
+///       `pose.half_extents`, a cylinder's or frustum's radial extents both taken as the larger of
+///       its `x` and `y`); depth the largest radius minus distance. The hands are exempt.
+///   One violation per (case, arm, kind) that occurs. Both lists sorted by (carrier, weapon,
+///   family, pitch, label, laser), the violations then by (arm `k_left` before `k_right`, kind in
+///   enum order).
+[[nodiscard]] HeldArmReport heldArmReportFor(JointLimitTable const& table, suit::SuitType suit,
+                                             HeldCaseSet set, FrameOffsetMm hand,
+                                             FrameOffsetMm sidearm);
+
+}  // namespace unbound
