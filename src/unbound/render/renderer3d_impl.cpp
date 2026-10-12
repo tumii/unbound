@@ -801,7 +801,10 @@ class Renderer3d final : public Renderer {
         weapon::ProjectileType kind = weapon::ProjectileType::k_rail_slug;
     };
 
-    // ISSUE 26-09-07-11 armPose/updateTrails comment blocks and missing \brief on angle helpers
+    /// \brief Advances the projectile and beam trail histories to `s`: clears both on a new round
+    ///   epoch, appends one sample per live non-flag projectile once per new snapshot tick (beam
+    ///   kinds update their beam cache instead), merges ended rounds, then drops samples and
+    ///   beams older than `k_trail_history_retention_ns`.
     void updateTrails(FrameScene const& s) {
         if (s.round_epoch != m_round_epoch) {
             m_projectile_trails.clear();
