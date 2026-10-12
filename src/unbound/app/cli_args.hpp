@@ -68,6 +68,14 @@ struct NetConfig {
 ///   Otherwise returns a copy with configure_first = true (mode stays k_local). Pure.
 [[nodiscard]] NetConfig applyPortableDefaults(NetConfig parsed, bool portable_marker);
 
+/// \brief The launch a config dir without a player gets: a bare start opens the browser panel
+///   (the first-start wizard) first.
+/// \detail Returns `parsed` with `configure_first = true` when `setup_needed &&
+///   !parsed.explicit_mode`; otherwise returns `parsed` unchanged. An explicit mode flag
+///   (--host, --connect, --serve, --play, --tutorial, --replay, --configure) always wins.
+///   Composes with applyPortableDefaults in either order. Pure.
+[[nodiscard]] NetConfig applyFirstStartGuard(NetConfig parsed, bool setup_needed);
+
 }  // namespace unbound::app
 
 #endif  // UNBOUND_APP_CLI_ARGS_HPP
