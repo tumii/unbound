@@ -43,6 +43,30 @@ inline void poseArm(SkeletonPose& pose, SkeletonPose const& rest, HumanArmPose c
 
 }  // namespace detail
 
+namespace detail {
+
+/// \brief `posedSkeleton(state, aim, now, motion)` with its arm bones built from `arms` instead of
+///   `humanArmPoses(state, aim, now, motion)`: the torso skeleton of `motion` with each side's arm
+///   bones written by `poseArm` from that side's `HumanArmPose` of `arms`, by the rules of
+///   `posedSkeleton`'s \detail. `posedSkeleton` calls it, so `posedSkeleton(state, aim, now,
+///   motion) == skeletonWithArms(state, aim, humanArmPoses(state, aim, now, motion), motion)` bit
+///   for bit. Pure.
+/// \pre as `posedSkeleton`; each arm of `arms` as `humanArmPoses` builds them (shoulder on the
+///   torso's upper-arm origin, segments of the suit's lengths or the ready pose's, unit orthogonal
+///   hand axes).
+[[nodiscard]] inline SkeletonPose skeletonWithArms(PlayerState const& state, WeaponAim const& aim,
+                                                   HumanArmPoses const& arms,
+                                                   BodyMotion const& motion = {}) {
+    SkeletonPose const rest = torsoSkeletonPose(state, aim.frame, motion);
+    SkeletonPose pose = rest;
+    poseArm(pose, rest, arms.left, Bone::k_left_upper_arm, Bone::k_left_forearm, Bone::k_left_hand);
+    poseArm(pose, rest, arms.right, Bone::k_right_upper_arm, Bone::k_right_forearm,
+            Bone::k_right_hand);
+    return pose;
+}
+
+}  // namespace detail
+
 /// \brief `state`'s skeleton for `aim` at `now`: the torso skeleton of `motion` with both arms
 ///   posed by `humanArmPoses(state, aim, now, motion)`.
 /// \pre as `humanArmPoses` (`aim.frame` unit; `state.slots.current < k_inventory_slot_count`;
@@ -106,14 +130,7 @@ inline void poseArm(SkeletonPose& pose, SkeletonPose const& rest, HumanArmPose c
 ///   above are unchanged. Pure.
 [[nodiscard]] inline SkeletonPose posedSkeleton(PlayerState const& state, WeaponAim const& aim,
                                                 TickPoint now, BodyMotion const& motion = {}) {
-    SkeletonPose const rest = torsoSkeletonPose(state, aim.frame, motion);
-    HumanArmPoses const arms = humanArmPoses(state, aim, now, motion);
-    SkeletonPose pose = rest;
-    detail::poseArm(pose, rest, arms.left, Bone::k_left_upper_arm, Bone::k_left_forearm,
-                    Bone::k_left_hand);
-    detail::poseArm(pose, rest, arms.right, Bone::k_right_upper_arm, Bone::k_right_forearm,
-                    Bone::k_right_hand);
-    return pose;
+    return detail::skeletonWithArms(state, aim, humanArmPoses(state, aim, now, motion), motion);
 }
 
 }  // namespace unbound
