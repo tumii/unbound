@@ -21,7 +21,8 @@
 // reach, the links' clearance of the body, the pack, the orbs, the stows, the robot arms and
 // their hanging guns, the other pair and the human arms, and the holding human arm at each key.
 // Nothing in the game runs it: the runtime poses the pairs without a clearance test
-// (`carrierArmPoses`), and this model is the proof. The model frame is arm_layout.hpp's (the body
+// (`carrierArmPoses`), and this model measures it (not a promise: it still finds violations on
+// every suit, see `k_suit_geometries`). The model frame is arm_layout.hpp's (the body
 // frame read as world coordinates, `armLayoutState(suit, 0)` with the level aim
 // `armLayoutAim(suit, 0)`); a state's body motion is zero but the torso pitch. Test-time and
 // tool-time only. Pure, deterministic.
@@ -216,6 +217,7 @@ enum class CarrierStateFamily : U8 { k_rest, k_folded, k_key };
 ///   `k_carrier_torso_pitches`. Pure, deterministic.
 /// \pre `table.suit == suit`; `table` well formed; `layout` keeps the relations documented on
 ///   `k_suit_geometries`.
+/// \todo ISSUE 26-10-12-09 Carrier pair clearance and reach measured, not promised
 [[nodiscard]] std::vector<CarrierViolation> carrierPairViolations(JointLimitTable const& table,
                                                                   CarrierLayout const& layout,
                                                                   suit::SuitType suit);

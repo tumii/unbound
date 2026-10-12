@@ -230,10 +230,11 @@ namespace detail {
 ///   - `k_hand_back`: `k_hand_over` mirrored across the mirror plane (every `R` component of every
 ///     axis and of the centre negated, then `right` negated so the box stays right-handed): `{-U,
 ///     F, R; P(mirroredAcrossRight(A)) - R*x - U*b + F*(g.up + k_weapon_trigger_half_extents.up)}`
-///     on the pelvis: muzzle down beside the left hip, grip and trigger box back, its outer face
-///     (`-right`, the gun's left side) on the plane `right = -A.right`, its trigger box centre at
-///     `forward = A.forward`, `up = A.up`. Its rest clearance against the body is
-///     `carrierPairViolations`' `k_key_gun_body` (animation/carrier_layout.hpp).
+///     on the pelvis: muzzle down beside the left hip, grip and trigger box back, its inner face
+///     (`+right`, the gun's right side, toward the body) on the plane `right = -A.right` (its outer
+///     `-right` face `2 x` farther out), its trigger box centre at `forward = A.forward`, `up =
+///     A.up`. Its clearance against the body is `keyViolations`' `k_key_gun_body`
+///     (animation/carrier_layout.hpp), measured on the suits' keys.
 ///   Every key but `k_stow` is the same construction for both carriers
 ///   (medium guns follow the small-carrier switch rules). Both stows lie on the mirror plane
 ///   (centre `right == 0`). When the two stowed guns are together taller than the pack less

@@ -1105,11 +1105,17 @@ inline constexpr std::array
 ///   the pack's side edge, link count and length, stand-offs) and the hand-over key (`handover`)
 ///   are the output of `bazel run //tools/arm_layout:search -- --suit <suit> --pairs`
 ///   (`searchCarrierPairs`: the key first, then the small pair, then the medium pair, each by
-///   (violations, score)); the link sections are `k_small_pair_link` and `k_medium_pair_link`.
-///   Their clearance is measured, not promised: `carrierPairViolations` of animation/
-///   carrier_layout.hpp is not empty on any suit (the key itself is clean: `keyViolations` is
-///   empty on every suit). The large arm is the utility arm's mirror twin (its weapon arm, `l`).
-/// \todo ISSUE 26-10-05-01 Thruster/pack/carrier measured residuals
+///   (unreached, other violations, score)); the link sections are `k_small_pair_link` and
+///   `k_medium_pair_link`. Their reach and clearance are measured, not promised. With the pasted
+///   rows `keyViolations` of animation/carrier_layout.hpp is empty and `carrierPairViolations` has
+///   no `k_unreached` entry on any suit (every pair reaches its stows and both keys), but it has
+///   link clearance entries: light 73 (the small pair's links near its own gun at rest and at
+///   both keys, and near the right forearm at `k_hand_over`), medium 332 (both pairs near their
+///   own guns, the medium pair also into the thighs, the pelvis, the pack and the left forearm at
+///   the keys), heavy 838 (as the medium, and both pairs into the utility and large arms and their
+///   hanging guns, the medium pair also into the orbs). The large arm is the utility arm's mirror
+///   twin (its weapon arm, `l`).
+/// \todo ISSUE 26-10-12-09 Carrier pair clearance and reach measured, not promised
 /// \todo ISSUE 26-09-30-18 Weapon pose and suit geometry doc bounds
 inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
     makeSuitGeometry(k_suit_geometry_inputs[0]),

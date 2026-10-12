@@ -25,7 +25,8 @@
 // with the weapon arm's segment lengths, which clamps the rail of any gun on it in its claws while
 // it hangs muzzle up and slides it through them as it is drawn, by the rail rule of rail_arm.hpp.
 // Posed every frame on the drawn weapon boxes of :weapon, with no clearance test at run time: the
-// pairs' clearance is proven by the promise model (animation/carrier_layout.hpp).
+// pairs' clearance and reach are measured, not promised, by the promise model
+// (animation/carrier_layout.hpp), which still finds violations on every suit.
 // Presentation only; no simulation code reads it. Pure, a function of state (plus a
 // caller-supplied aim and time) alone, so a joined client draws the same.
 namespace unbound {
@@ -85,8 +86,10 @@ struct CarrierArmPoses {
 ///     pack's side, `r` outward).
 ///   - Folded (no `target`, or a target beyond reach without `solve_beyond_reach`): with `d =
 ///     Q.up` when `fold_up`, else `-Q.up`, `P_{k+1} = P_k + d σ_k L` for `k = 1 .. n - 1`, `σ =
-///     +1, -1, +1, ...`, and `ĉ = c Q.right`: consecutive free links (`k >= 1`) exactly
-///     antiparallel, each lying flat on the previous one one thickness further out; every
+///     +1, -1, +1, ...`, and `ĉ = c Q.right`: consecutive free links (`k >= 1`) are exactly
+///     antiparallel (`unit(link_end[k + 1] - joint[k + 1]) == -unit(link_end[k] - joint[k])`
+///     within 1e-9), each lying flat on the previous one and offset from it by exactly
+///     `link_thickness` along `c Q.right` (`joint[k + 1] = link_end[k] + c Q.right τ`); every
 ///     `link_normal[k]` with `k >= 1` is `c Q.right`. `holding` false.
 ///   - Holding `target` (`T`), with `m = n - 1` free links: `u = unit(T - W)` (`-Q.forward` when
 ///     `|T - W|` is below 1e-9 mm); the stand-off `n_s` is candidate `s = standoff` (`0 <= s <
@@ -163,8 +166,12 @@ struct CarrierArmPoses {
 ///     member folded.
 ///   - An empty carrier: both folded.
 ///   No clearance is tested at run time: the per-frame work of a pair is one `solveChain` per
-///   holding member. Clearance and reach of the rest, folded and key poses are proven by the
-///   promise model's `carrierPairViolations` (animation/carrier_layout.hpp).
+///   holding member. Clearance and reach of the rest, folded and key poses are measured, not
+///   promised, by the promise model's `carrierPairViolations` (animation/carrier_layout.hpp; the
+///   residual per suit is stated on `k_suit_geometries`). The holding pose depends only on the
+///   member's root, the chest frame, the pair geometry, the stored stand-off and the target: no
+///   other stow solid, gun box or body part is read, so two states that differ only in the other
+///   slots' guns give the same holding member (bit for bit) as long as its own target is the same.
 ///
 ///   Large arm (the two-segment weapon arm on side -1, the utility arm's mirror twin,
 ///   `segment_count` 2), its slot `s` occupied by weapon `w`: the joints of `armReadyPose(state,
