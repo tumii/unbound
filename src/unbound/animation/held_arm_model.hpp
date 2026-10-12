@@ -230,8 +230,10 @@ struct HeldArmPoseFinding {
 ///   `k_arm_gun` entries are asserted at every pitch. 5 degrees below the lowest view pitch with a
 ///   right-arm `k_reach` entry on the suit's own mounts, so a continuous sweep between the 5-degree
 ///   standing samples stays inside it (the driven motion families are sampled at -45, 0 and 45
-///   only). Measured per suit (the values below); for any other value of `suit` 90 (nothing is
-///   exempt). Pure.
+///   only), measured before the right hand's eased grip (`settledHoldArms`); with it the hand
+///   leaves a grip beyond comfortable reach, so the report holds no right-arm `k_reach` entry and
+///   the exemption is not used. Per suit the values below; for any other value of `suit` 90
+///   (nothing is exempt). Pure.
 /// \todo ISSUE 26-10-06-02 Held arm in view ray and reach
 [[nodiscard]] constexpr double heldRightHandExemptFromDeg(suit::SuitType suit) {
     switch (suit) {

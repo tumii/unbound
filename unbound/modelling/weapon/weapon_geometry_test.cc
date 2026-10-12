@@ -994,8 +994,8 @@ TEST(WeaponTriggerBoxTest, HangsUnderTheRearThirdOfTheGripTouchingItsBottomFace)
         EXPECT_EQ(trigger->shape, WeaponPartShape::k_box) << weapon::name(type);
         EXPECT_EQ(trigger->half_extents, k_weapon_trigger_half_extents) << weapon::name(type);
         EXPECT_EQ(trigger->offset.right, 0 * mm) << weapon::name(type);
-        I32 const rear_thirds = crossbowLimbCount(type) > 0 ? 1 : 2;
-        EXPECT_EQ(trigger->offset.forward, -(g.forward * rear_thirds / 3)) << weapon::name(type);
+        I32 const rear_sixths = crossbowLimbCount(type) > 0 ? 3 : 4;
+        EXPECT_EQ(trigger->offset.forward, -(g.forward * rear_sixths / 6)) << weapon::name(type);
         // Top face on the grip box's bottom face.
         EXPECT_EQ(trigger->offset.up + trigger->half_extents.up, -g.up) << weapon::name(type);
         EXPECT_LT(trigger->offset.forward, 0 * mm) << "behind the centre: " << weapon::name(type);

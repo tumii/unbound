@@ -561,10 +561,11 @@ namespace detail {
 ///   hand's wrist-to-palm distance) lies within `upper_arm_length + forearm_length` of the right
 ///   shoulder of the body posed by the animation package's standing body motion (`bodyMotionTarget`
 ///   of a grounded state, whose torso bends and leans with the look, physics/look_rig.hpp), so the
-///   right hand holds the grip, at every view pitch from -89 degrees up to the suit's
-///   `heldRightHandExemptFromDeg` (animation/held_arm_model.hpp); the upright body (the zero
-///   motion, the `body_motion = off` graphics setting) is not covered; where the grip is out of
-///   reach the right arm stretches toward it as the clamped two-bone solve gives. The hand and
+///   right hand holds the grip, at every view pitch where the grip lies within comfortable reach;
+///   where it does not (looking steeply up), the animation package's settled hold eases the right
+///   hand off the grip toward its resting pose (`settledHoldArms`' eased grip), so the hand may
+///   leave the gun but no arm passes through it; the upright body (the zero motion, the
+///   `body_motion = off` graphics setting) is not covered. The hand and
 ///   sidearm mounts start from the search's output (tools/arm_layout `search --hands`, the right
 ///   arm of the animation package's held-arm model, `heldArmReport` on its full set within
 ///   `k_hold_reach_fraction` of the reach); the rows differ from that output where the airborne
