@@ -30,10 +30,10 @@
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/modelling/suit/anatomy.hpp"
 #include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
-#include "unbound/modelling/suit/muscle.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
 // Every suit's generated meshes, placed by the posed parts' frames

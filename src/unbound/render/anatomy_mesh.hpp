@@ -19,11 +19,6 @@ inline constexpr std::size_t k_undersuit_suit_triangle_max = 60000;
 
 /// \brief The surface-nets cell (mm) of part `part_index`'s undersuit: `mannequinCellMm`
 ///   (render/mannequin_mesh.hpp) of `anatomyHost(suit, part_index)`. Pure.
-/// \detail The host's curvature alone sets the cell: the alternative rule, the minimum over the
-///   host and its muscle solids, would clamp nearly every part to `k_mannequin_cell_min_mm` (the
-///   muscles are elongated ellipsoids) and measure 297608 / 388428 / 504744 triangles per suit
-///   (light, medium, heavy) against `k_undersuit_suit_triangle_max`; the host-only rule measures
-///   43896 / 45456 / 44408. The muscles are therefore resolved at the host's cell.
 /// \pre `suit` valid; `hasAnatomy(suitCoreBody(suit)[part_index].kind)`.
 [[nodiscard]] double undersuitCellMm(suit::SuitType suit, std::size_t part_index);
 

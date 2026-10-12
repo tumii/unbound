@@ -220,7 +220,7 @@ cc_test(
     ],
 )
 
-# The host rule, the muscle seat rule, the undersuit and the helmet shell.
+# The host rule, the undersuit and the helmet shell.
 cc_test(
     name = "anatomy_test",
     srcs = ["suit/anatomy_test.cc"],
@@ -236,20 +236,14 @@ cc_test(
     ],
 )
 
-# The muscle table, the mesh-mode host parts and the undersuit solid.
+# The mesh-mode host parts, the undersuit solid and the helmet shell.
 cc_library(
     name = "anatomy",
     srcs = ["suit/anatomy.cpp"],
-    hdrs = [
-        "suit/anatomy.hpp",
-        "suit/muscle.hpp",
-    ],
+    hdrs = ["suit/anatomy.hpp"],
     deps = [
         ":body_solid",
-        ":frame_offset",
         ":suit",
-        "//unbound/common:enum",
-        "//unbound/common:fundamental_types",
         "//unbound/common:suit",
         "//unbound/common:units",
     ],
