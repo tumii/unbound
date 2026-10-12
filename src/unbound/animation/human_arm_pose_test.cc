@@ -457,10 +457,10 @@ Length steadyInward(suit::SuitType suit) {
 }
 
 // The steady target of humanArmPoses' \detail for the left shoulder `shoulder`: the
-// wrist `leftSteadyPoint` gives on `B` moved down by the palm's half thickness, back by
-// `wrist_to_palm + 2/3 z - m` and inward by `a - t`, the palm `wrist_to_palm` ahead of it,
-// cradling, back of the hand down; nullopt when the edge is out of reach. (`behind` is `2/3 z -
-// m`.)
+// wrist `leftSteadyPoint` gives on `B` moved down by `detail::steadyWristDepth`, back by
+// `wrist_to_palm + 2/3 z - m` and inward by `a - t`, the palm `wrist_to_palm` ahead of it along the
+// hand turned forward-up by `detail::steadyTilt`, cradling, back of the hand down; nullopt when the
+// edge is out of reach. (`behind` is `2/3 z - m`.)
 std::optional<Hand> steadyHand(PlayerState const& state, WeaponAim const& aim, InventorySlot slot,
                                Vec3<Length> const& shoulder) {
     suit::SuitType const suit = state.suit_type;
@@ -469,14 +469,16 @@ std::optional<Hand> steadyHand(PlayerState const& state, WeaponAim const& aim, I
     Length const behind =
         b.half_extents.z * (2.0 / 3.0) -
         steadyAhead(suit, b, state.loadout.weapons[static_cast<std::size_t>(slot)]);
-    shifted.center = b.center - b.up * MilliMeterF64{suitHand(suit).palm_half.up} -
+    shifted.center = b.center - b.up * detail::steadyWristDepth(suit) -
                      b.forward * (toPalm(suit) + behind) + b.right * steadyInward(suit);
     std::optional<Vec3<Length>> const wrist =
         leftSteadyPoint(shifted, shoulder, reachOf(suit) * k_steady_reach_fraction);
     if (!wrist.has_value()) return std::nullopt;
-    return Hand{.palm = *wrist + b.forward * toPalm(suit),
-                .forward = b.forward,
-                .up = b.up * -1.0,
+    double const tilt = detail::steadyTilt(suit);
+    Vec3<double> const forward = b.forward * std::cos(tilt) + b.up * std::sin(tilt);
+    return Hand{.palm = *wrist + forward * toPalm(suit),
+                .forward = forward,
+                .up = b.forward * std::sin(tilt) - b.up * std::cos(tilt),
                 .grip = HandGrip::k_cradle};
 }
 
@@ -753,11 +755,11 @@ TEST(HumanArmPosesTest, APairCarriedGunIsCaughtByTheRightHandPerTheCatchSchedule
     EXPECT_GT(medium_seen, 0);
 }
 
-// humanArmPoses' \detail: a steadying hand on its steady target has the palm's face toward the gun
-// (the face through `palm - hand_up * palm_half.up`) in the held grip box's bottom face plane,
-// `a - t` inward of the box's left face, and its palm centre no more than `m` ahead of the box's
-// centre (the fingertips behind the front face unless the right hand's reach forbids it).
-TEST(HumanArmPosesTest, ASteadyingPalmLiesInTheHeldBoxsBottomFacePlane) {
+// humanArmPoses' \detail: a steadying hand on its steady target has its wrist
+// `detail::steadyWristDepth` below the held grip box's bottom face plane and `a - t` inward of the
+// box's left face, the top of its hand at `o + e` ahead of the wrist on that plane, and its palm
+// centre no more than `m` ahead of the box's centre.
+TEST(HumanArmPosesTest, ASteadyingWristLiesBelowTheHeldBoxsBottomFacePlane) {
     int checked = 0;
     for (HoldCase const& hc : holdCases()) {
         PlayerState const state = holding(hc.suit, hc.weapons, hc.slot);
@@ -780,15 +782,20 @@ TEST(HumanArmPosesTest, ASteadyingPalmLiesInTheHeldBoxsBottomFacePlane) {
                 }
                 ++checked;
                 WeaponBoxPose const b = gripBox(state, aim, hc.slot);
-                Vec3<Length> const face =
-                    palmCenter(hc.suit, left) -
-                    left.hand_up * MilliMeterF64{suitHand(hc.suit).palm_half.up};
-                EXPECT_QUANTITY_NEAR(dot(face - b.center, b.up), -b.half_extents.y, 1e-3 * mm)
+                EXPECT_QUANTITY_NEAR(dot(left.wrist - b.center, b.up),
+                                     -b.half_extents.y - detail::steadyWristDepth(hc.suit),
+                                     1e-3 * mm)
                     << suit::name(hc.suit) << " slot " << static_cast<int>(hc.slot) << " yaw "
                     << yaw_deg << " pitch " << pitch_deg;
-                EXPECT_QUANTITY_NEAR(dot(face - b.center, b.right),
+                EXPECT_QUANTITY_NEAR(dot(left.wrist - b.center, b.right),
                                      -b.half_extents.x + steadyInward(hc.suit), 1e-3 * mm);
-                EXPECT_LE(dot(face - b.center, b.forward),
+                Vec3<Length> const top_front =
+                    left.wrist +
+                    left.hand_forward *
+                        (toPalm(hc.suit) + detail::handForwardReach(hc.suit, HandGrip::k_cradle)) -
+                    left.hand_up * MilliMeterF64{suitHand(hc.suit).palm_half.up};
+                EXPECT_QUANTITY_NEAR(dot(top_front - b.center, b.up), -b.half_extents.y, 1e-3 * mm);
+                EXPECT_LE(dot(palmCenter(hc.suit, left) - b.center, b.forward),
                           steadyAhead(hc.suit, b, hc.weapons[static_cast<std::size_t>(hc.slot)]) +
                               1e-3 * mm);
             }
@@ -1881,9 +1888,12 @@ TEST(HumanArmInnerReachTest, ASettledHoldTurnsAtMostThePromisedAngle) {
                         Vec3<double> const ready_forward =
                             readyHand(hc.suit, bodyPartPoses(state, aim.frame), BodySide::k_left)
                                 .forward;
+                        double const tilt = detail::steadyTilt(hc.suit);
+                        Vec3<double> const steady_forward =
+                            held.forward * std::cos(tilt) + held.up * std::sin(tilt);
                         expectAtMostTheInnerReachTurn(
                             hc.suit, arms.left,
-                            normalized(ready_forward + (held.forward - ready_forward) * w));
+                            normalized(ready_forward + (steady_forward - ready_forward) * w));
                     }
                     if (arms.left.hold == HandHold::k_laser) {
                         expectAtMostTheInnerReachTurn(hc.suit, arms.left, aim.frame);

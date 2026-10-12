@@ -171,6 +171,10 @@ inline constexpr double k_hold_reach_fraction = 19.0 / 20.0;
 ///   degrees of pitch at a 0.6 m reach, so the release reads as a deliberate let-go, not a pop).
 inline constexpr MilliMeterF64 k_steady_release_band = 50.0 * mm;
 
+/// \brief How far the core forearm's wrist end stays below the held grip box's bottom face while
+///   the left hand steadies (`detail::steadyWristDepth`). Engineering.
+inline constexpr MilliMeterF64 k_steady_wrist_clearance = 2.0 * mm;
+
 /// \brief The left hand's steady weight for the reach margin `margin` (`steadyMargin`): `e(s)` with
 ///   `s = clamp(margin / k_steady_release_band, 0, 1)` and `e(s) = 3 s^2 - 2 s^3`. So 0 for `margin
 ///   <= 0`, 1 for `margin >= k_steady_release_band`, 1/2 at half the band, strictly increasing in
@@ -624,10 +628,41 @@ struct HoldTargets {
                       .grip = left_side ? HandGrip::k_fist : HandGrip::k_trigger};
 }
 
+/// \brief How deep below the held grip box's bottom face the steadying wrist sits (`humanArmPoses`'
+///   `k_steady` row, `d`): `max(c, r_e + k_steady_wrist_clearance)` with `c =
+///   suitHand(suit).palm_half.up` and `r_e` the suit's `forearm_radius.end` (the core forearm's
+///   radius at the wrist), so the forearm's wrist end stays out of the gun. Pure.
+/// \pre `suit` valid.
+[[nodiscard]] inline Length steadyWristDepth(suit::SuitType suit) {
+    Length const palm = MilliMeterF64{suitHand(suit).palm_half.up};
+    Length const wrist_end = MilliMeterF64{suitGeometry(suit).body_proportions.forearm_radius.end} +
+                             k_steady_wrist_clearance;
+    return std::max(palm, wrist_end);
+}
+
+/// \brief The angle (radians) the steadying hand is turned forward-up about its own side axis
+///   (`humanArmPoses`' `k_steady` row, `theta`): with `x = wristToPalm(suit) +
+///   handForwardReach(suit, k_cradle)` (the open hand's reach ahead of the wrist), `c =
+///   palm_half.up` and `d = steadyWristDepth(suit)`, `max(0, asin(min(1, d / sqrt(x^2 + c^2))) -
+///   atan2(c, x))`: the turn that lifts the hand's top face, a distance `x` ahead of the wrist,
+///   from `d - c` below the bottom face plane onto it (`x sin(theta) + c cos(theta) == d`). 0 when
+///   `d == c`. Pure.
+/// \pre `suit` valid.
+[[nodiscard]] inline double steadyTilt(suit::SuitType suit) {
+    double const x =
+        (wristToPalm(suit) + handForwardReach(suit, HandGrip::k_cradle)).numerical_value_in(mm);
+    double const c = static_cast<double>(suitHand(suit).palm_half.up.numerical_value_in(mm));
+    double const d = steadyWristDepth(suit).numerical_value_in(mm);
+    double const turn =
+        std::asin(std::min(1.0, d / std::sqrt((x * x) + (c * c)))) - std::atan2(c, x);
+    return std::max(0.0, turn);
+}
+
 /// \brief The `k_steady` row's moved box `B'` of `humanArmPoses` for the grip box `grip_box` (`B`,
-///   its half extents the grip envelope) of `weapon` on `carrier`: `B` with `center - B.up * c -
-///   B.forward * (o + 2/3 z - m) + B.right * (a - t)` in that row's symbols. `leftSteadyPoint`
-///   searches its bottom-left edge for the steadying wrist.
+///   its half extents the grip envelope) of `weapon` on `carrier`: `B` with `center - B.up * d -
+///   B.forward * (o + 2/3 z - m) + B.right * (a - t)` in that row's symbols (`d =
+///   steadyWristDepth(suit)`). `leftSteadyPoint` searches its bottom-left edge for the steadying
+///   wrist.
 /// \pre `grip_box`'s axes unit and orthogonal; `suit` valid; `weaponTriggerBox(weapon, carrier)`
 ///   engaged.
 [[nodiscard]] inline WeaponBoxPose steadyBox(suit::SuitType suit, WeaponBoxPose const& grip_box,
@@ -646,7 +681,7 @@ struct HoldTargets {
     Length const palm_ahead = std::max(before_muzzle, after_right_hand);
     Length const inward = MilliMeterF64{hand.palm_half.right -
                                         hand.digits[toUnderlying(Digit::k_thumb)].half_thickness};
-    steady_box.center = grip_box.center - grip_box.up * MilliMeterF64{hand.palm_half.up} -
+    steady_box.center = grip_box.center - grip_box.up * steadyWristDepth(suit) -
                         grip_box.forward * (to_palm + edge_front - palm_ahead) +
                         grip_box.right * inward;
     return steady_box;
@@ -742,8 +777,13 @@ namespace detail {
                 leftSteadyPoint(steadyBox(suit, targets.grip_box, held_weapon, carrier),
                                 ready_left.shoulder, reach * k_steady_reach_fraction);
             if (!steady.has_value()) break;
-            HandTarget const steady_target = handFromWrist(
-                suit, *steady, targets.grip_box.forward, -targets.grip_box.up, HandGrip::k_cradle);
+            double const tilt = steadyTilt(suit);
+            Vec3<double> const steady_forward =
+                targets.grip_box.forward * std::cos(tilt) + targets.grip_box.up * std::sin(tilt);
+            Vec3<double> const steady_up =
+                targets.grip_box.forward * std::sin(tilt) - targets.grip_box.up * std::cos(tilt);
+            HandTarget const steady_target =
+                handFromWrist(suit, *steady, steady_forward, steady_up, HandGrip::k_cradle);
             if (weight >= 1.0) {
                 targets.left_hold = HandHold::k_steady;
                 targets.left = steady_target;
@@ -903,22 +943,30 @@ namespace detail {
 ///   - `k_steady` on `B` (the whole hand under the fore-end
 ///     and behind the muzzle, the thumb along the gun's side): `P = W + f * o` with `W =
 ///     leftSteadyPoint(B', left shoulder, R * k_steady_reach_fraction)` and `B'` = `B` with
-///     `center - B.up * c - B.forward * (o + 2/3 z - m) + B.right * (a - t)`, where `z =
+///     `center - B.up * d - B.forward * (o + 2/3 z - m) + B.right * (a - t)`, where `d =
+///     detail::steadyWristDepth(suit)` (`max(c, r_e + k_steady_wrist_clearance)`, `r_e` the core
+///     forearm's radius at the wrist), `z =
 ///     B.half_extents.z`, `t` the thumb's half thickness and `m = max(min(2/3 z, z - e), k_t +
 ///     e_t + b)` the palm centre's largest distance ahead of `B`'s centre: `e =
 ///     detail::handForwardReach(suit, k_cradle)` (the open fingers' reach ahead of the palm centre,
 ///     `b` plus the mitt's two lengths), `k_t = weaponTriggerBox(weapon, c_class)->offset.forward`
 ///     (the right hand's palm centre, `gripPalmPoint`, along `B.forward`) and `e_t =
 ///     detail::handForwardReach(suit, k_trigger)` (the gripping right hand's reach ahead of it). So
-///     the reach test is a test on the wrist `W`; `f = B.forward`, `u = -B.up`, `k_cradle`. The
-///     palm lies flat under `B`, its face toward the gun in `B`'s bottom face plane, its thumb-side
-///     edge `t` outside `B`'s left face (`P` is `a - t` inward of the bottom-left edge line), the
-///     thumb raised along that face. At the edge's front end (`W` within reach there) the palm
-///     centre is `m` ahead of `B`'s centre: the fingertips at or behind `B`'s front face when
-///     `min(2/3 z, z - e) >= k_t + e_t + b`, and in every case the steadying hand's rearmost plane
-///     (`m - b`) at or ahead of the settled right hand's foremost plane (`k_t + e_t`), so the two
-///     hands do not overlap; when the two limits conflict (the heavy's 200 mm guns on the current
-///     tables) the second wins and the fingertips pass the front face by `k_t + e_t + b + e - z`.
+///     the reach test is a test on the wrist `W`; with `theta = detail::steadyTilt(suit)`, `f =
+///     B.forward cos(theta) + B.up sin(theta)`, `u = B.forward sin(theta) - B.up cos(theta)`,
+///     `k_cradle`. The wrist lies `d` below `B`'s bottom face plane, so the core forearm's wrist
+///     end stays `k_steady_wrist_clearance` out of the gun, and the hand is turned forward-up by
+///     `theta` so that its top face (`c` above its centre line) rises onto that plane at `x = o +
+///     e` ahead of the wrist (`x sin(theta) + c cos(theta) == d`): no point of the palm or the
+///     fingers lies above the plane, the fingertips' top at most touches it; its thumb-side edge
+///     `t` outside `B`'s left face (`P` is `a - t` inward of the bottom-left edge line), the thumb
+///     raised along that face. At the edge's front end (`W` within reach there) the palm centre is
+///     `m - o (1 - cos(theta))` ahead of `B`'s centre: the fingertips at or behind `B`'s front face
+///     (up to the tilt's `c sin(theta)`) when `min(2/3 z, z - e) >= k_t + e_t + b`, and the
+///     steadying hand's rearmost plane at or ahead of the settled right hand's foremost plane (`k_t
+///     + e_t`) up to the tilt's `(o + b) (1
+///     - cos(theta))`; when the two limits conflict (the heavy's 200 mm guns on the current tables)
+///     the second wins and the fingertips pass the front face by about `k_t + e_t + b + e - z`.
 ///   - `k_laser`: `P = W + f * o` with `W = left shoulder + aim.frame * R *
 ///     k_laser_reach_fraction`; `f = aim.frame`, `u = levelUp(f, heading.right)`, `k_fist`.
 ///   - `k_melee` at swing progress `q`: `P = W + f * o` with `W = meleeHandPoint(state, q,
@@ -1039,11 +1087,10 @@ namespace detail {
 ///   own coordinates about the palm centre (`up` along `hand_up`) the trigger box centre of `w`
 ///   on `X` has `up` strictly between the mitt's distal segment's nearer face (`-(l1 - t_d)`,
 ///   `l1` the mitt's proximal length, `t_d` its half thickness) and the palm's inner face (`-c`);
-///   a `k_steady` hand whose target is the steady target itself has the palm's face toward the
-///   gun (the face through `P - u * c`) in `B`'s bottom face plane, no point strictly inside `B`,
-///   its raised thumb's inner face in `B`'s left face plane, and, when `W` is the edge's front end,
-///   the placement along `B.forward` of the `k_steady` row (fingertips behind the front face
-///   unless the right hand's reach forbids it; never overlapping the settled right hand). Heading
+///   a `k_steady` hand whose target is the steady target itself has its wrist `d` below `B`'s
+///   bottom face plane, no point of its palm or fingers above that plane, its raised thumb's inner
+///   face in `B`'s left face plane, and, when `W` is the edge's front end, the placement along
+///   `B.forward` of the `k_steady` row. Heading
 ///   covariance: turning `aim.frame`, `aim.target` (about the vertical line through the feet),
 ///   `state.look.view_yaw` and `state.melee.swing_yaw` by the same angle about world up turns every
 ///   point and axis about the vertical through the feet (the left hand in a melee swing follows the
