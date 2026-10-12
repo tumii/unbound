@@ -1169,8 +1169,9 @@ namespace detail {
 ///   steady is then the ready pose itself) and `blend(ready_T, T, 2t - 1)` after, keeping its hold
 ///   (a `k_laser` arm rests at the ready pose's target for the first half of the switch, then
 ///   swings up to point). For the side-arm carrier and every other non-pair carrier the same left
-///   target blends as `blend(ready_T, T, t)`. The outgoing gun (no frame leaves a pair-carried gun
-///   without a holder): every `t` in this rule and its sub-rules is `t_out =
+///   target blends as `blend(ready_T, T, t)`. The outgoing gun (a human hand holds it for every
+///   `t < 1/2`; after that its pair's member takes it where it reaches, see below): every `t` in
+///   this rule and its sub-rules is `t_out =
 ///   slotStowProgress(state, now)` (the put-away over the suit's `slot_switch_duration`, equal to
 ///   `t` unless the current slot is the side-arm carrier's or the arm slot); the incoming targets
 ///   `T` it blends toward are those of the rules above at the current slot's `t`. When
@@ -1203,11 +1204,15 @@ namespace detail {
 ///   release blend `s`; the left arm holding an outgoing gun beside the left flank, to the key hint
 ///   by `2t` for `t < 1/2`, then back by `2t - 1` (a melee swing drops it). So at both keys the
 ///   holding arm is solved with the key hint, and no settled hold changes.
-///   From `t = 1/2` the gun's pair holds it (`carrierArmPoses`).
+///   From `t = 1/2` the gun's pair member on `K`'s side targets it (`carrierArmPoses`); it is on
+///   the gun only where the gun's end lies within its reach, which is measured, not promised
+///   (`carrierPairViolations`' `k_unreached`, the residual stated on `k_suit_geometries`), so a
+///   frame after `1/2` may leave the gun without a holder.
 ///   Side-arm draw (the side-arm hand lets go of the weapon
 ///   immediately): when `c_class` is `k_side_arm`, none of the outgoing-gun rules apply at any
-///   `t_out`: no human hand holds the outgoing gun (its pair does from `t_out = 0`,
-///   `carrierArmPoses`), and both hands follow the incoming slot's rules (the right `k_grip` on the
+///   `t_out`: no human hand holds the outgoing gun (its pair's right member reaches for it from
+///   `t_out = 0` and holds it where it reaches, `carrierArmPoses`), and both hands follow the
+///   incoming slot's rules (the right `k_grip` on the
 ///   side arm blending in over `t`, the left `k_ready` or `k_laser`).
 ///
 ///   Reload. While `reloadMotion(state, now)` is engaged with progress `p` (only after a complete
