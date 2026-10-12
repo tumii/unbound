@@ -39,6 +39,21 @@ cc_library(
     ],
 )
 
+# The first-start setup wizard's model: player-set creation, listing and selection in a config
+# dir, and the pure display/key presets the wizard applies. No sockets.
+cc_library(
+    name = "first_start",
+    srcs = ["first_start.cpp"],
+    hdrs = ["first_start.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/config",
+        "//src/unbound/config:player_set",
+        "//src/unbound/config:window_mode",
+        "//src/unbound/render:hud_layout",
+    ],
+)
+
 cc_test(
     name = "config_server_test",
     srcs = ["config_server_test.cc"],
