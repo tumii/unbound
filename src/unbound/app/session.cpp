@@ -1731,7 +1731,6 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             // the lead ramps up, then one), and ship each STAMPED input -- the
             // tick-tag names the exact tick the server must apply it at.
             target_client_ns += k_tick_ns;
-            // ISSUE 26-09-26-12 One input reused for two predict steps doubles an edge
             for (int steps = 0; steps < 2 && toNanos(client->tick()) < target_client_ns; ++steps) {
                 std::vector<AgentDebugSample> predicted_debug;
                 PredictedTick const predicted = client->predict(ego_input, &predicted_debug);

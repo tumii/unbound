@@ -1,6 +1,6 @@
 # Run log 2026-10-12: modelling chain
 
-Next: D20, O8
+Next: D21, O8
 
 Side plan: PLAN-first-start-setup (S1).
 Plans in this run, in chain order (developer's word 2026-10-12: "orchestrate the modelling chain, starting with the just landed plan"): PLAN-suit-simple-pass (C0), PLAN-held-arm-reach (C1), PLAN-carrier-pairs (C2), PLAN-weapon-handover (C3), PLAN-arm-actions (C4), PLAN-sidearm-snap (C5), PLAN-link-mesh (C6).
@@ -27,6 +27,7 @@ Out of scope: PLAN-armor-refit (blocked; `.handover/armor-handover.md`), the deb
 - D17 (C2, round 1): reviewer_high found the pair search objective degenerate (a member that cannot reach folds and scores one `k_unreached`, cheaper than reaching and clipping), so on the heavy no pair reaches a key and on the medium the medium pair reaches none, while main's pairs do reach. Taken without the developer: the search ranks reach first (the `k_unreached` count before the other counts), the rows are re-searched and pasted, and the round also carries reviewer must-fix M1-M4 and should-fix S2, S5, S7. A3 stays measured.
 - D18 (C2): after round 1 the art critic's verdict is "not mergeable, park for the design decision" (medium and heavy blockers, light clean). Per D16 the branch is parked unmerged, the plan set to blocked, worktree and branch kept; no round 2, since the remaining defect is the frozen geometry, not the code (O7). The tester's follow-up for A5/A6 and S5 was not run.
 - D19 (issue sweep, 26-09-21-09): the red dependency-graph check is fixed by splitting `render:region_wall_mesh` into a world-only face emitter and a styled-wall builder that depends on `structure_mesh`, with rule lines for the two new nodes; the alternative (`structure_mesh -> terrain_mesh`) widens an existing node's allowed deps and was not taken. No existing rule is loosened.
+- D20 (issue sweep, 26-09-26-12): the doubled dash from one input reused for two predict steps does not reproduce (the kernel's cooldowns suppress the repeat edge for dash, fire, jump, melee and reload); closed on the regression test `ClientActionsTest.AnInputReusedForTwoPredictStepsDashesOnce`, no latch added.
 
 ## Open points (O)
 
