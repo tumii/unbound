@@ -3334,12 +3334,13 @@ TEST_P(BuildSuitMeshesTest, TheArmourIsEmptyExactlyForTheDocumentedKinds) {
 
 // A left part's layers are its right twin's mirrored (the mirror test above), so only centre and
 // right parts are compared with `buildUndersuitPartMesh` itself; the shin's base starts with it
-// (its ankle mounts follow) and the chest's is the chest base.
+// (its ankle mounts follow). The chest is no exception: no pack is drawn in any layer.
 TEST_P(BuildSuitMeshesTest, AnAnatomyPartsBaseIsItsUndersuitMesh) {
     int checked = 0;
+    bool chest_checked = false;
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         if (!hasAnatomy(body()[i].kind) || body()[i].side == BodySide::k_left) continue;
-        if (body()[i].kind == BodyPartKind::k_chest) continue;
+        chest_checked = chest_checked || body()[i].kind == BodyPartKind::k_chest;
         ++checked;
         SCOPED_TRACE(i);
         EntityMeshData const undersuit = buildUndersuitPartMesh(GetParam(), i);
@@ -3357,6 +3358,7 @@ TEST_P(BuildSuitMeshesTest, AnAnatomyPartsBaseIsItsUndersuitMesh) {
         }
     }
     EXPECT_GT(checked, 0);
+    EXPECT_TRUE(chest_checked);
 }
 
 TEST_P(BuildSuitMeshesTest, BothHeadLayersLieInsideTheHelmetEnvelope) {
