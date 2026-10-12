@@ -3,43 +3,59 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 #include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
 
 // The robotic carrier arms that hold every carried weapon: the small and medium pairs of thin
-// five-segment arms on the backpack's sides, which hold their guns stowed flat across the back
-// front and aft and swing each gun around the hips into the hands and back, and the heavy's large
-// arm, the utility arm's mirror twin on the pack's top rear edge (`derivedCarrierArms`) with the
-// weapon arm's segment lengths, which clamps the rail of any gun on it in its claws while it
-// hangs muzzle up and slides it through them as it is drawn, by the rail rule of
-// rail_arm.hpp. Posed every frame on the drawn
-// weapon boxes of :weapon.
+// flat-linked arms on the backpack's side edges, which hold their guns stowed flat across the back
+// at both ends, fold flat as a stack when the gun is in the hands, and hand a gun to the right hand
+// beside the right hip and take one back from the left hand beside the left hip; and the heavy's
+// large arm, the utility arm's mirror twin on the pack's top rear edge (`derivedCarrierArms`)
+// with the weapon arm's segment lengths, which clamps the rail of any gun on it in its claws while
+// it hangs muzzle up and slides it through them as it is drawn, by the rail rule of rail_arm.hpp.
+// Posed every frame on the drawn weapon boxes of :weapon, with no clearance test at run time: the
+// pairs' clearance is proven by the promise model (animation/carrier_layout.hpp).
 // Presentation only; no simulation code reads it. Pure, a function of state (plus a
 // caller-supplied aim and time) alone, so a joined client draws the same.
 namespace unbound {
 
-/// \brief One posed carrier arm: `joint[0]` the root .. `joint[segment_count]` the effector,
-///   world space; which carrier (`k_small`, `k_medium`, `k_large`) and side (`k_left`/`k_right`
-///   member of a pair, `k_left` for the large arm); drawn `segment_radius`. Joints past
-///   `segment_count` are zero. `holding`: true for a pair member that is on a
-///   target (the gun's front or aft end, by `carrierArmPoses`' rules, within its `4L` reach) and
-///   false otherwise (folded, or a side-arm draw's member reaching toward an end beyond `4L`); true
-///   for the large arm exactly when its carrier's slot is occupied (a weapon box exists for the
-///   slot `carrierArmPoses` documents).
+/// \brief One posed carrier arm, world space: which carrier (`k_small`, `k_medium`, `k_large`)
+///   and side (`k_left`/`k_right` member of a pair, `k_left` for the large arm), its
+///   `segment_count`, `segment_radius` (for a pair half its link width: the clearance capsule of
+///   every link) and `holding`. Entries past `segment_count` are zero.
+///   - The large arm: `joint[0]` the root .. `joint[segment_count]` the effector, consecutive
+///     joints one segment length apart; `link_end`, `link_normal` and `link_thickness` zero.
+///   - A pair member (flat links joined by eccentric pins): `joint[k]` is link `k`'s start for `k
+///     < segment_count` and `joint[segment_count]` the effector; `link_end[k]` link `k`'s end, so
+///     `|link_end[k] - joint[k]|` is the pair's `segment_length` and `link_end[segment_count - 1]
+///     == joint[segment_count]`; pin `k` (`1 <= k < segment_count`) runs from `link_end[k - 1]` to
+///     `joint[k]`, `link_thickness` long; `link_normal[k]` the unit hinge axis, normal to link
+///     `k`'s flat faces (orthogonal to the link), `link_thickness` the flat bar's thickness.
+///   `holding`: true for a pair member whose effector is on a target within reach
+///   (`carrierPairMemberPose`), false otherwise (folded, or a side-arm draw's member reaching
+///   toward a target beyond reach); true for the large arm exactly when its carrier's slot is
+///   occupied (a weapon box exists for the slot `carrierArmPoses` documents).
 struct CarrierArmPose {
     weapon::WeaponCategoryType carrier = weapon::WeaponCategoryType::k_none;
     BodySide side = BodySide::k_center;
-    std::array<Vec3<Length>, 6> joint{};
+    std::array<Vec3<Length>, k_carrier_pair_max_segments + 1> joint{};
     std::uint8_t segment_count = 0;
     Length segment_radius{};
     bool holding = false;
+    std::array<Vec3<Length>, k_carrier_pair_max_segments> link_end{};
+    std::array<Vec3<double>, k_carrier_pair_max_segments> link_normal{};
+    Length link_thickness{};
 };
 
 /// \brief Every present carrier arm of a suit (at most 5: small pair, medium pair, large arm);
@@ -49,118 +65,106 @@ struct CarrierArmPoses {
     std::size_t count = 0;
 };
 
+/// \brief Whether a pair rooted at height `root_up` (body frame) on `suit` folds upward: `2 *
+///   root_up < L.backpack_bottom + L.backpack_top` (`L = bodyLandmarks` of the suit's
+///   proportions), i.e. the root lies below the pack's mid height. Pure.
+/// \pre `suit` valid.
+[[nodiscard]] bool carrierPairFoldsUp(suit::SuitType suit, MilliMeterI32 root_up);
+
+/// \brief One pair member posed on the chest frame `chest` (`Q`): side sign `c` (+1 for `side ==
+///   k_right`, else -1), root `R = root` (world), the pair's `n = pair.segment_count` links of `L
+///   = pair.segment_length`, `r = pair.segment_radius`, `τ = pair.link_thickness`; `carrier`,
+///   `side`, `segment_count`, `segment_radius = r` and `link_thickness = τ` copied into the
+///   result. It is computed as a polyline `P_0 = R`, `P_1 = W`, `P_2 .. P_n` and a unit chain
+///   normal `ĉ`; link `k` (`0 <= k < n`) runs from `joint[k] = P_k + k τ ĉ` to `link_end[k] =
+///   P_{k+1} + k τ ĉ` (every link exactly `L` long, each one thickness further along `ĉ` than the
+///   one before), pin `k` (`k >= 1`) is `τ ĉ` long, `joint[n] = link_end[n - 1] = P_n + (n - 1) τ
+///   ĉ` is the effector, and `link_normal[k]` is `ĉ` made orthogonal to link `k` and normalised
+///   (`Q.up` made orthogonal to it if that is shorter than 1e-9, then `Q.forward`).
+///   - Waypoint: `W = R + Q.right (c r) - Q.forward sqrt(L^2 - r^2)` (straight back along the
+///     pack's side, `r` outward).
+///   - Folded (no `target`, or a target beyond reach without `solve_beyond_reach`): with `d =
+///     Q.up` when `fold_up`, else `-Q.up`, `P_{k+1} = P_k + d σ_k L` for `k = 1 .. n - 1`, `σ =
+///     +1, -1, +1, ...`, and `ĉ = c Q.right`: consecutive free links (`k >= 1`) exactly
+///     antiparallel, each lying flat on the previous one one thickness further out; every
+///     `link_normal[k]` with `k >= 1` is `c Q.right`. `holding` false.
+///   - Holding `target` (`T`), with `m = n - 1` free links: `u = unit(T - W)` (`-Q.forward` when
+///     `|T - W|` is below 1e-9 mm); the stand-off `n_s` is candidate `s = standoff` (`0 <= s <
+///     k_carrier_standoff_count`): `n_0` is `-Q.forward` made orthogonal to `u` and normalised
+///     (`c Q.right` made orthogonal to `u` if that is shorter than 1e-9), `b =
+///     cross(u, n_0)`, `n_s = n_0 cos φ + b sin φ` with `φ = σ_s 15 degrees`, `σ = 0, 1, -1, 2, -2,
+///     ..., 12` (index `s`); the hinge `h = cross(u, n_s)`, negated when `dot(h, c Q.right) < 0`;
+///     the chain normal `ĉ = u α + h sqrt(1 - α^2)` with `α = min(1, m τ / |T - W|)` (1 when `|T
+///     - W|` is below 1e-9 mm). The pins shift the effector by `m τ ĉ`, so the polyline is solved
+///     to `T' = T - m τ ĉ`: `ĉ` is orthogonal to `n_s` and to `T' - W` (for `α < 1`), so the
+///     chain plane through `W` spanned by them is normal to `ĉ`. Reached when `|T' - W| <= m L`.
+///     Then (or, beyond reach, when `solve_beyond_reach`) `P_1 .. P_n = solveChain(W, T', {L x
+///     m}, hint)` with the hint `hint[k] = W + v (k |T' - W| / m) + n_s a [k odd and k < m]`, `v
+///     = unit(T' - W)` (`n_s` when `|T' - W|` is below 1e-9 mm), `a = sqrt(max(0, L^2 - (|T' -
+///     W| / m)^2))`: inner joints alternately on the stand-off line and on the chord, every hint
+///     segment `L` long except, for odd `m`, the last, which runs along the chord. The hint and
+///     the target lie in the chain plane, so the solved links do too: every `link_normal[k]`
+///     with `k >= 1` is `ĉ` and every pin lies along it. `holding` is true exactly when reached,
+///     and then the effector lies within `k_arm_chain_target_tolerance_mm` of `T` whenever
+///     `solveChain` puts `P_n` that close to `T'` (`solveChain`'s documented class: `|T' - W|` in
+///     `[r_in + m L / 4, 9/10 m L]`). Beyond reach with `solve_beyond_reach` the chain points
+///     straight toward `T'` (`holding` false).
+///   Pure, deterministic; no clearance test.
+/// \pre `chest` orthonormal; `3 <= pair.segment_count <= k_carrier_pair_max_segments`, `r <
+///   L`; `standoff < k_carrier_standoff_count`.
+[[nodiscard]] CarrierArmPose carrierPairMemberPose(BoneFrame const& chest,
+                                                   weapon::WeaponCategoryType carrier,
+                                                   BodySide side, Vec3<Length> const& root,
+                                                   CarrierArmGeometry const& pair, bool fold_up,
+                                                   std::optional<Vec3<Length>> const& target,
+                                                   std::uint8_t standoff, bool solve_beyond_reach);
+
 /// \brief The carrier arms of `state` for `aim` at `now`, in the order small left, small right,
 ///   medium left, medium right, large; absent carriers (`segment_count == 0` in
 ///   `suitGeometry(state.suit_type).carriers`) skipped.
 /// \pre `aim.frame` unit; `state.suit_type` valid; `state.slots.current`, `state.slots.previous`
 ///   < `k_inventory_slot_count`; every field of `motion` finite.
-/// \detail With `Sk = torsoSkeletonPose(state, aim.frame, motion)` and `Q` its chest bone:
-///   `h.right = Q.right`, `h.horizontal = Q.forward`, `world_up = Q.up` (with the zero motion
-///   exactly the heading basis `detail::headingBasis(aim.frame)` and world up), `P =
-///   restPointOn(suit, Sk, k_chest, .)` (with the zero motion the point `detail::bodyPoint`
-///   places at `headingBasis(aim.frame)`, within 1e-6 mm), `t = slotSwitchProgress(state, now)`,
-///   `t_out = slotStowProgress(state, now)` and `boxes = weaponBoxPoses(state, aim, now, motion)`.
-///   Every rule below for `s` as the current slot (equip) reads `t`; every rule for `s` as the
+/// \detail With `Sk = torsoSkeletonPose(state, aim.frame, motion)` and `Q` its chest bone (with
+///   the zero motion exactly the heading basis `detail::headingBasis(aim.frame)` and world up),
+///   `P = restPointOn(suit, Sk, k_chest, .)`, `t = slotSwitchProgress(state, now)`, `t_out =
+///   slotStowProgress(state, now)` and `boxes = weaponBoxPoses(state, aim, now, motion)`. Every
+///   rule below for `s` as the current slot (equip) reads `t`; every rule for `s` as the
 ///   just-left previous slot (unequip) reads `t_out` in place of `t`, its window being `t_out < 1`
 ///   (the two are equal unless the current slot is the side-arm carrier's or the arm slot). A
 ///   carrier's slot `s` is the first numbered slot (`k_weapon_1..4`) with
-///   `carrierClass(state.suit_type, state.loadout.weapons, s) == carrier`; `B = boxes[s]`, `(x, y,
-///   z) = B.half_extents`.
+///   `carrierClass(state.suit_type, state.loadout.weapons, s) == carrier`; `B = boxes[s]`, `z =
+///   B.half_extents.z`.
 ///
-///   Pair member (side sign `c` = +1 right, -1 left; `L`, `r` the pair's `segment_length` and
-///   `segment_radius`; root `R = P(root)` with `root` the pair's, `mirroredAcrossRight` of it for
-///   the left member), `segment_count` 5:
-///   - `joint[0] = R`, `joint[1] = R + h.right * (c * r) - h.horizontal * sqrt(L^2 - r^2)` (the
-///     waypoint: straight back along the pack's side, ending behind the pack).
-///   - Folded: with `v = +2r` for the small pair and `-2r` for the medium pair, `joint[k+1] =
-///     joint[k] + h.horizontal * σ_k * sqrt(L^2 - (v/4)^2) + world_up * v/4` with `σ = (+1, -1,
-///     +1, -1)` for `k = 1..4`: a flat zigzag in the vertical plane `c * r` outward of the root,
-///     lying along the pack's side edge the pair is mounted on and stepping two segment radii in
-///     total toward the pack's interior height (the small pair up from the bottom edge, the medium
-///     pair down from the top edge; no member above the pack's top or below its
-///     bottom).
-///   - Target `T` (which member holds what): the gun's ends are
-///     `front = B.center + B.forward * z` and `aft = B.center - B.forward * z`. The front member
-///     is the small pair's left member and the medium pair's right member (the stowed gun points
-///     left resp. right, so its front is on that side), the aft member the other one.
-///     At rest (`s` neither the current slot nor the just-left previous slot with `t < 1`): the
-///     front member on `front`, the aft member on `aft`. Equip (`s` current): the aft member on
-///     `aft` while `t <= 1/2` (it swings the gun down past the hip into the hand); the front
-///     member on `front` only at `t == 0` (it lets go as the switch starts); both folded after
-///     `1/2` and once the switch is done. Unequip (`s` the just-left previous slot, `t < 1`): both
-///     folded while `t < 1/2` (a human hand holds the gun then, `humanArmPoses`); the front member
-///     on `front` from `t >= 1/2` (it takes the gun beside the other flank and brings it back
-///     around the other hip); the aft member folded until the switch ends (at `t = 1` the rest
-///     rule takes over). When the gun comes back along its own equip path
-///     (`returnsBesideOwnFlank`: the current slot needs the hand of the other flank, e.g. every
-///     direct small<->medium switch) the roles swap: the aft member on `aft` from `t >= 1/2` (it
-///     takes the gun at the hand-over key beside its own flank), the front member folded until
-///     the switch ends. So at every `t` of an unequip but a side-arm draw's (below) one holder has
-///     the gun: a human hand for `t < 1/2`, a pair member from `1/2`.
-///     Side-arm draw (the side-arm hand lets go of the outgoing gun
-///     at once): when `carrierClass` of the current slot is `k_side_arm` and `s` is the just-left
-///     previous slot (`t_out < 1`), the gun runs its equip path backwards, compressed
-///     (`unequipSwingPose`: at the hand-over key once `t_out` reaches the side-arm draw's share of
-///     the stow), and the aft member, the one that holds it along that path in an equip, targets
-///     its end of `B` for every `t_out < 1`, from `t_out = 0` (reaching straight toward it while it
-///     is beyond `4L`, below); the front member is folded until the switch ends. No human hand
-///     holds the gun then (`humanArmPoses`). Every other incoming carrier, the arm slot included,
-///     keeps the hand-over above.
-///     An empty carrier, or a member outside its window: no target, folded.
-///   - With a target and `d = |T - joint[1]| <= 4L`: `joint[1..5] = solveChain(joint[1], T, {L,
-///     L, L, L}, hint_n)` for the first of 24 stand-off directions `n` that clears, else the best
-///     one. The directions are unit vectors orthogonal to `u = unit(T - joint[1])`: `n_0` is
-///     `-h.horizontal` made orthogonal to `u` and normalised (`c * h.right` made orthogonal to
-///     `u` if that is shorter than 1e-9), `b = cross(u, n_0)`, and candidate `k = 0..23` is `n_0
-///     cos(phi) + b sin(phi)` with `phi = s_k * 15 degrees`, `s = 0, 1, -1, 2, -2, ..., 12`. The
-///     hint is `hint_n[k] = joint[1] + u * (d k / 4) + n * a * (k odd ? 1 : 0)`, `a = sqrt(L^2 -
-///     (d/4)^2)`: a zigzag whose joints 2 and 4 stand off the chord along `n` and joint 3 lies on
-///     it, every hint segment exactly `L` long (with the stows close
-///     to the waypoints a hint with all three inner joints stood off would fold a joint forward
-///     into the pack). A candidate clears when no sample of its
-///     segments `joint[1..5]` (41 per segment) lies inside the `k_chest`, `k_abdomen` or
-///     `k_backpack` box of the clearance envelope (`envelopePart` of the `suitCoreBody` part with
-///     the suit's `inflation`, at or outside the drawn part; its half extents only, placed like
-///     `bodyPartPosesOn(state, Sk)`), when at rest
-///     (the pair's slot neither current nor the just-left previous slot) every `joint[1..5]` lies
-///     within `max(backpack_top_half_right, z) + 2 * segment_radius` of the mirror plane (the plane
-///     through `Q.origin` normal to `Q.right`; a stowed gun longer
-///     than the pack is wide reaches past its side), and no sample lies within
-///     5 mm of the inside of another pair-carried slot's `weaponBoxPoses` box (the other pair's
-///     stow, or its gun mid-switch). Otherwise the
-///     candidate with the smallest (torso depth or width excess, then rest-box depth + 5 mm, both
-///     floored at 0) is taken, earliest on ties. When `joint[1]` itself lies within 5 mm of the
-///     inside of such a box no candidate can clear, and candidate 0 is taken without solving the
-///     others. At rest and at the unequip's swing keys each holding member meets (`k_hand_back`
-///     at `t = 1/2`, `k_hip_up` at `t = 3/4`) its effector is on `T` within
-///     `k_arm_chain_target_tolerance_mm` for every weapon of its reach set but the ball launcher
-///     (small pair: side arm and small; medium pair: side arm, small and medium) on every suit at
-///     level aim (the pair lengths are chosen for it, `k_suit_geometries`), except the medium
-///     pair at `k_hip_up` (its front member, the right one, reaches across to the left hip since
-///     the medium gun returns along the small's left-flank path): measured, not promised:
-///     up to 853.9 mm from the waypoint against `4L` = 840 mm
-///     (heavy, thumper). The equip's aft end at the hand-over key beside the right hip (`t =
-///     1/2`; both pairs): measured, not promised:
-///     up to 439, 851 and 986 mm from the waypoint on the
-///     light, medium and heavy (`4L` 400, 720, 840 mm). From `t = 1/2` of a return past the right
-///     hip (`returnsBesideOwnFlank`) the aft member's effector lies up to 916 mm off the gun's
-///     aft end (heavy, medium gun): measured, not promised. A target beyond `4L`
-///     leaves the member folded, except for the holding member of a side-arm draw: it is solved the
-///     same way, so its chain points straight toward the target (`solveChain` with `d >= 4L`), and
-///     `holding` is false while the target is beyond `4L`.
-///   Clearance (checked at pitches -45..+45 in 15-degree steps for every reach-set
-///   weapon): at rest, folded and fired, no point of a pair member's segment axes lies strictly
-///   inside the `k_chest` or `k_abdomen` part of `bodyPartPoses` or inside the drawn `k_backpack`
-///   (its box narrowed at every height to the `backpackHalfRightAt` half width: the pair roots sit
-///   on that slanted side, inside the box); folded every pair joint lies within
-///   `backpack_top_half_right + 2 * segment_radius` of the mirror plane, at rest within `max(
-///   backpack_top_half_right, z) + 2 * segment_radius` (`z` the stowed gun's half length). Other
-///   stows: on the light, medium and heavy default loadouts, with each slot drawn in turn and
-///   settled (so every other pair-carried slot stowed), at pitches -45..+45 in 15-degree steps, no
-///   point of a pair member's segment axes (every segment, folded members included) lies inside the
-///   `idleWeaponPose` box of a slot the other pair carries (the large weapon's box does not
-///   count): the small pair's root on the pack's bottom side edge and the medium pair's on its top
-///   side edge keep their first segments and folds below and above the stows.
+///   Pair member (side `k_left` or `k_right`): `carrierPairMemberPose(Q, carrier, side, P(root),
+///   pair, carrierPairFoldsUp(suit, pair.root.up), T, standoff, beyond)` with `pair` the suit's
+///   `small_pair` or `medium_pair`, `root` the pair's root for the right member and
+///   `mirroredAcrossRight` of it for the left one, `T` its target below (none: folded),
+///   `standoff` the pair's `rest_standoff` at rest and its `key_standoff` otherwise, and `beyond`
+///   true only for the holder of a side-arm draw. Each member holds the end of the gun that lies on
+///   its own side at the stow: the small stow points left and the medium stow right, so with
+///   `front = B.center + B.forward z` and `aft = B.center - B.forward z` the small pair's left
+///   member and the medium pair's right member hold `front`, the other members `aft`. Which
+///   members hold:
+///   - At rest (`s` neither the current slot nor the just-left previous slot with `t_out < 1`):
+///     both members, on the stow's two ends.
+///   - Equip (`s` current): the right member while `t <= 1/2` (it carries the gun to the
+///     hand-over key `k_hand_over` beside the right hip, where the right hand takes it at `t =
+///     1/2`); the left member folded throughout; both folded after `1/2` and once the switch is
+///     done.
+///   - Unequip (`s` the just-left previous slot, `t_out < 1`): both folded while `t_out < 1/2` (a
+///     human hand holds the gun then, `humanArmPoses`); from `t_out >= 1/2` the member on the
+///     side of the gun's return key `K` (`unequipSwingPose`): the left member for `k_hand_back`
+///     beside the left hip, the right member for `k_hand_over` when `returnsBesideOwnFlank`; the
+///     other member folded until the switch ends (at `t_out = 1` the rest rule takes over).
+///   - Side-arm draw (the side-arm hand lets go of the outgoing gun at once): when `carrierClass`
+///     of the current slot is `k_side_arm` and `s` is the just-left previous slot (`t_out < 1`),
+///     the right member (the gun returns to `k_hand_over`, `unequipSwingPose`) for every `t_out <
+///     1`, from `t_out = 0`, solved even beyond reach (`holding` false while it is); the left
+///     member folded.
+///   - An empty carrier: both folded.
+///   No clearance is tested at run time: the per-frame work of a pair is one `solveChain` per
+///   holding member. Clearance and reach of the rest, folded and key poses are proven by the
+///   promise model's `carrierPairViolations` (animation/carrier_layout.hpp).
 ///
 ///   Large arm (the two-segment weapon arm on side -1, the utility arm's mirror twin,
 ///   `segment_count` 2), its slot `s` occupied by weapon `w`: the joints of `armReadyPose(state,
@@ -178,22 +182,23 @@ struct CarrierArmPoses {
 ///   not promised on the shipped rows. It never hands over. With the large carrier's slot empty:
 ///   the same forward kinematics, `armForward(weaponArmRoot(state, aim.frame, -1, motion), Q,
 ///   armKeyframeDirections(k_weapon_idle, suit, -1), detail::weaponArmSegmentLengths(suit), 2)`.
+///   Its consecutive joints are exactly their segment length apart (relative 1e-9).
 ///
-///   Consecutive joints are exactly their segment length apart (relative 1e-9). Pure,
-///   deterministic, stateless: two calls with the same arguments give identical bits.
+///   Pure, deterministic, stateless: two calls with the same arguments give identical bits.
 ///
 ///   Motion. `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
 ///   every reach and clearance statement above is for the zero
 ///   motion. For every `motion`, with `C` the rigid map that takes the rest chest frame onto the
-///   posed one: `joint[0]` of every arm, `joint[1]` of every pair member, and every joint of a
-///   folded member, are `C` of their zero-motion points; the large arm's `joint[1]` and `joint[2]`
-///   are `C` of theirs whenever its gun's box is (no gun, or its slot neither current nor the
-///   just-left previous slot: the hanging gun rides on the chest), while a drawn gun's box is
-///   world-referenced; a holding pair member's effector is on
-///   its target within `k_arm_chain_target_tolerance_mm` whenever it was at zero motion and the
-///   target is still within `4L` of `joint[1]`.
+///   posed one: `joint[0]` of every arm, a pair member's `joint[0]` and `link_end[0]` (the
+///   waypoint), and every joint, link end and link normal of a folded member, are `C` of their
+///   zero-motion points and directions; the large arm's `joint[1]` and `joint[2]` are `C` of
+///   theirs whenever its gun's box is (no gun, or its slot neither current nor the just-left
+///   previous slot: the hanging gun rides on the chest), while a drawn gun's box is
+///   world-referenced; a holding pair member's effector is on its target within
+///   `k_arm_chain_target_tolerance_mm` whenever it was at zero motion and the shifted target is
+///   still within reach of the waypoint.
 /// \todo ISSUE 26-09-15-09 Carrier, gripper and utility arm rig nits
 /// \todo ISSUE 26-09-28-16 Heavy impaler holds
 /// \todo ISSUE 26-10-05-01 Thruster/pack/carrier measured residuals
