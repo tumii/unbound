@@ -1971,6 +1971,90 @@ TEST(SetupRoutesTest, PostPlayersSelectSwitchesOrAnswers404) {
     });
 }
 
+TEST(SetupRoutesTest, PostPlayersSelectThatCannotWriteIs500) {
+    std::string const config_dir = firstStartDir("config_server_test_players_select_500");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        std::string const created =
+            responseBody(httpRequest(port, "POST", "/setup/player", k_player_body));
+        ASSERT_FALSE(created.empty());
+        std::string const slug = created.substr(0, created.size() - 1);
+        // A directory in active.cfg's place cannot be written, even by root.
+        std::filesystem::remove(config_dir + "/active.cfg");
+        std::filesystem::create_directories(config_dir + "/active.cfg");
+
+        auto const failed = httpRequest(port, "POST", "/players/select", slug);
+        EXPECT_EQ(statusOf(failed), 500) << *failed;
+        EXPECT_EQ(responseBody(failed), "could not write config\n");
+    });
+}
+
+TEST(SetupRoutesTest, PostSetupPlayerThatCannotBeWrittenIs400AndKeepsTheActiveSet) {
+    std::string const config_dir = firstStartDir("config_server_test_setup_player_unwritable");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        ASSERT_EQ(statusOf(httpRequest(port, "POST", "/setup/player", k_player_body)), 200);
+        std::string const active = snapshotConfigFiles(config_dir).at("active.cfg");
+        // A directory where the new set's domain file belongs cannot be written, even by root.
+        std::filesystem::create_directories(config_dir + "/" +
+                                            domainFileName("bob", ConfigSection::k_graphics));
+
+        auto const rejected =
+            httpRequest(port, "POST", "/setup/player", "name=Bob\nsuit=#000000\neffect=#FFFFFF\n");
+        EXPECT_EQ(statusOf(rejected), 400) << *rejected;
+        EXPECT_EQ(responseBody(rejected), "bad setup\n");
+        EXPECT_EQ(snapshotConfigFiles(config_dir).at("active.cfg"), active);
+    });
+}
+
+TEST(SetupRoutesTest, PostSetupPlayerWithEveryCandidateSlugTakenIs400AndWritesNothing) {
+    std::string const config_dir = firstStartDir("config_server_test_setup_player_all_taken");
+    std::ofstream(config_dir + "/" + domainFileName("alice", ConfigSection::k_player)) << "";
+    for (int n = 2; n <= 99; ++n) {
+        std::ofstream(config_dir + "/" +
+                      domainFileName("alice-" + std::to_string(n), ConfigSection::k_player))
+            << "";
+    }
+    auto const before = snapshotConfigFiles(config_dir);
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const rejected = httpRequest(port, "POST", "/setup/player", k_player_body);
+        EXPECT_EQ(statusOf(rejected), 400) << *rejected;
+        EXPECT_EQ(responseBody(rejected), "bad setup\n");
+    });
+    EXPECT_EQ(snapshotConfigFiles(config_dir), before);
+}
+
+// True when every JSON string literal in `json` is free of raw control bytes (< 0x20), which
+// RFC 8259 forbids; escapes are skipped over.
+bool jsonStringsHaveNoRawControlBytes(std::string const& json) {
+    bool in_string = false;
+    for (std::size_t i = 0; i < json.size(); ++i) {
+        unsigned char const c = static_cast<unsigned char>(json[i]);
+        if (!in_string) {
+            if (c == '"') in_string = true;
+        } else if (c == '\\') {
+            ++i;
+        } else if (c == '"') {
+            in_string = false;
+        } else if (c < 0x20) {
+            return false;
+        }
+    }
+    return !in_string;
+}
+
+TEST(SetupRoutesTest, GetPlayersStaysValidJsonForANameWithControlCharacters) {
+    std::string const config_dir = firstStartDir("config_server_test_players_control_chars");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        ASSERT_EQ(statusOf(httpRequest(port, "POST", "/setup/player",
+                                       "name=Ali\tce\x01\x1f!\nsuit=#000000\neffect=#FFFFFF\n")),
+                  200);
+        auto const players = httpRequest(port, "GET", "/players");
+        EXPECT_EQ(statusOf(players), 200);
+        std::string const body = responseBody(players);
+        EXPECT_TRUE(jsonStringsHaveNoRawControlBytes(body)) << body;
+        EXPECT_NE(body.find("\"name\":\"Ali\\"), std::string::npos) << body;
+    });
+}
+
 TEST(SetupRoutesTest, PageCarriesTheWizardAndNameplateIdsWithTheKeyWizardDisabled) {
     std::string const config_dir = firstStartDir("config_server_test_setup_page");
     withPanel(config_dir, [&](std::uint16_t port) {
