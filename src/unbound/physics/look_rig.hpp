@@ -321,6 +321,54 @@ inline constexpr int k_look_head_outline_samples = 1440;
     return best;
 }
 
+namespace detail {
+
+/// \brief The steep-aim standoff the simulation would use for the hand-held mount `mount` of `suit`
+///   (`k_hand` or `k_sidearm`) with the firing offset `offset` in place of the row's: with `p` the
+///   suit's body proportions, `e = suitGeometry(suit).eye_height`, `h` the held half height
+///   `derivedSteepStandoffs` uses for that mount (`weaponClassTarget(k_side_arm).up` for
+///   `k_sidearm`; for `k_hand` `weaponClassTarget(c).up` with `c = k_medium` when
+///   `describe(suit).capacity.medium > 0`, else `k_small`) and `T = derivedSteepStandoff(p, e,
+///   offset, h)`: `up = T.up`, `down = max(T.down, ceil(max(F_head, F_chest) + clear - lift))` in
+///   the symbols of `lookSteepStandoff` with `o = offset`. With the row's own offset
+///   (`firingOffset(suit, mount)`) this is `lookSteepStandoff(suit, mount)` exactly, which reads
+///   it. Deterministic. Pure.
+/// \pre `suit` valid; `mount` is `k_hand` or `k_sidearm`.
+[[nodiscard]] inline SteepStandoff lookSteepStandoffAt(suit::SuitType suit, FiringMount mount,
+                                                       FrameOffsetMm offset) {
+    auto const mm_of = [](MilliMeterI32 v) {
+        return static_cast<double>(v.numerical_value_in(mm));
+    };
+    SuitGeometry const& geometry = suitGeometry(suit);
+    BodyProportions const& proportions = geometry.body_proportions;
+    BodyLandmarks const land = bodyLandmarks(proportions);
+    LookPose const bent = lookPose(-k_aim_frame_max_elevation);
+    double const chest_front = lookPointOffset(suit, bent, LookCarrier::k_chest,
+                                               FrameOffsetMm{.right = 0 * mm,
+                                                             .forward = land.chest_front,
+                                                             .up = proportions.shoulder_up})
+                                   .forward.numerical_value_in(mm);
+    weapon::WeaponCategoryType const held_class =
+        mount == FiringMount::k_sidearm            ? weapon::WeaponCategoryType::k_side_arm
+        : suit::describe(suit).capacity.medium > 0 ? weapon::WeaponCategoryType::k_medium
+                                                   : weapon::WeaponCategoryType::k_small;
+    FrameOffsetMm const held = weaponClassTarget(held_class);
+    SteepStandoff const rest =
+        derivedSteepStandoff(proportions, geometry.eye_height, offset, held.up);
+    MilliMeterI32 const clear = steepAimClear(held.up);
+    MilliMeterI32 const lift = offset.up + geometry.eye_height - proportions.shoulder_up;
+    double const top = mm_of(proportions.shoulder_up) - mm_of(offset.forward) +
+                       (2.0 * mm_of(held.forward)) + mm_of(k_steep_aim_margin);
+    double const head_front = lookHeadFrontMm(suit, bent, top);
+    double const needed = std::max(head_front, chest_front) +
+                          static_cast<double>(clear.numerical_value_in(mm)) -
+                          static_cast<double>(lift.numerical_value_in(mm));
+    MilliMeterI32 const bent_down = static_cast<I32>(std::ceil(needed)) * mm;
+    return SteepStandoff{.up = rest.up, .down = std::max(rest.down, bent_down)};
+}
+
+}  // namespace detail
+
 /// \brief The steep-aim standoff the simulation uses for `mount` of `suit`: modelling's rest-body
 ///   `firingSteepStandoff(suit, mount)` with `down` raised, where needed, to clear the body bent
 ///   for a vertical downward look.
@@ -344,47 +392,17 @@ inline constexpr int k_look_head_outline_samples = 1440;
 ///   clear - lift))` (rounded up to whole mm). So at a vertical downward aim the barrel line stands
 ///   at least `clear` in front of both the bent head's front and the bent chest's front at shoulder
 ///   height, and never closer than before. Computed once per (suit, mount) on first use
-///   (thread-safe); deterministic. Pure.
+///   (thread-safe) by `detail::lookSteepStandoffAt` with the row's offset; deterministic. Pure.
 [[nodiscard]] inline SteepStandoff lookSteepStandoff(suit::SuitType suit, FiringMount mount) {
     using Table = std::array<std::array<SteepStandoff, toUnderlying(FiringMount::k_count)>,
                              toUnderlying(suit::SuitType::k_count)>;
     static Table const k_table = [] {
-        auto const mm_of = [](MilliMeterI32 v) {
-            return static_cast<double>(v.numerical_value_in(mm));
-        };
         Table built{};
-        LookPose const bent = lookPose(-k_aim_frame_max_elevation);
         for (std::size_t suit_index = 0; suit_index < built.size(); ++suit_index) {
             auto const type = static_cast<suit::SuitType>(suit_index);
-            SuitGeometry const& geometry = suitGeometry(type);
-            BodyProportions const& proportions = geometry.body_proportions;
-            BodyLandmarks const land = bodyLandmarks(proportions);
-            double const chest_front = lookPointOffset(type, bent, LookCarrier::k_chest,
-                                                       FrameOffsetMm{.right = 0 * mm,
-                                                                     .forward = land.chest_front,
-                                                                     .up = proportions.shoulder_up})
-                                           .forward.numerical_value_in(mm);
-            weapon::WeaponCategoryType const hand_class = suit::describe(type).capacity.medium > 0
-                                                              ? weapon::WeaponCategoryType::k_medium
-                                                              : weapon::WeaponCategoryType::k_small;
-            for (auto const [mount_kind, held_class] :
-                 {std::pair{FiringMount::k_hand, hand_class},
-                  std::pair{FiringMount::k_sidearm, weapon::WeaponCategoryType::k_side_arm}}) {
-                SteepStandoff const rest = firingSteepStandoff(type, mount_kind);
-                MilliMeterI32 const clear = steepAimClear(weaponClassTarget(held_class).up);
-                MilliMeterI32 const lift = firingOffset(type, mount_kind).up + geometry.eye_height -
-                                           proportions.shoulder_up;
-                FrameOffsetMm const held = weaponClassTarget(held_class);
-                double const top = mm_of(proportions.shoulder_up) -
-                                   mm_of(firingOffset(type, mount_kind).forward) +
-                                   (2.0 * mm_of(held.forward)) + mm_of(k_steep_aim_margin);
-                double const head_front = lookHeadFrontMm(type, bent, top);
-                double const needed = std::max(head_front, chest_front) +
-                                      static_cast<double>(clear.numerical_value_in(mm)) -
-                                      static_cast<double>(lift.numerical_value_in(mm));
-                MilliMeterI32 const bent_down = static_cast<I32>(std::ceil(needed)) * mm;
+            for (FiringMount const mount_kind : {FiringMount::k_hand, FiringMount::k_sidearm}) {
                 built[suit_index][toUnderlying(mount_kind)] =
-                    SteepStandoff{.up = rest.up, .down = std::max(rest.down, bent_down)};
+                    detail::lookSteepStandoffAt(type, mount_kind, firingOffset(type, mount_kind));
             }
         }
         return built;

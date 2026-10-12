@@ -42,6 +42,7 @@ cc_library(
         "suit/hand.hpp",
         "suit/rail_claw.hpp",
         "suit/skeleton.hpp",
+        "suit/steady_pitch.hpp",
         "suit/suit_geometry.hpp",
         "suit/thruster.hpp",
         "suit/thruster_field.hpp",
@@ -148,6 +149,18 @@ cc_test(
         ":weapon",
         "//unbound/common:enum",
         "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "steady_pitch_test",
+    srcs = ["suit/steady_pitch_test.cc"],
+    deps = [
+        ":suit",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

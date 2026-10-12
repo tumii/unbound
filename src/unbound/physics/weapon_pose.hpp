@@ -558,24 +558,27 @@ namespace detail {
 ///   (first and third person; side view with the target behind its view yaw is not covered), the
 ///   right wrist target the animation package's `humanArmPoses` derives from this pose for the
 ///   right hand's grip (the palm point on the grip, moved back along `pose.forward` by the suit
-///   hand's wrist-to-palm distance) lies within `upper_arm_length + forearm_length` of the right
-///   shoulder of the body posed by the animation package's standing body motion (`bodyMotionTarget`
-///   of a grounded state, whose torso bends and leans with the look, physics/look_rig.hpp), so the
-///   right hand holds the grip, at every view pitch in [-89, +89] degrees, and on the upright body
-///   (the zero motion, the `body_motion = off` graphics setting: the right `k_shoulder_joint`
-///   centre of `bodyPartPoses(state, aim.frame)`) likewise; where the grip is out of reach the
-///   right arm stretches toward it as the clamped two-bone solve gives. Measured, not promised
-///: on the mannequin body, at whole-degree pitches and four view
-///   yaws, the wrist target lies up to 106.5 mm (light), 102.6 mm (medium) and 122.5 mm (heavy)
-///   beyond reach under the standing motion (the side-arm thumper at +82 and +84, the heavy's
-///   chaingun M at +85: the torso leans back looking up, physics/look_rig.hpp) and up to 64.5 mm
-///   (the light's side-arm thumper at +70), 81.4 and 130.7 mm (the medium's and heavy's chaingun M
-///   at -89, which `lookSteepStandoff` stands clear of the bent body) on the upright body.
-///   View ray (measured, not promised): standing (the drawn body of
-///   `bodyMotionTarget`), view yaws 0, 37 and 200 degrees, every whole view pitch and both quarter
-///   turns, the target 10 m and 1 km out on the view ray, the ray from `eyePoint(state)` along the
-///   view sampled every 5 mm to 3 m: every hand-held gun's box stays off the ray except the
-///   impalers and the ball launcher, whose box the ray crosses over these view pitches: light,
+///   hand's wrist-to-palm distance) lies within `k_hold_reach_fraction` of `upper_arm_length +
+///   forearm_length` from the right shoulder of the body posed by the animation package's body
+///   motion (`bodyMotionTarget`: standing, walking, skiing, airborne, crouching, the torso bending
+///   and leaning with the look, physics/look_rig.hpp), so the right hand holds the grip, at every
+///   view pitch up to the gun's grip top (`gripPitchTop`, modelling/suit/steady_pitch.hpp, searched
+///   against the animation package's held-arm model, `heldArmReport` on its full set). Above the
+///   top (looking steeply up, the torso leaning back, the grip leaving comfortable reach) the
+///   animation package's settled hold eases the right hand off the grip toward its resting pose and
+///   keeps it off up to +89 degrees (`settledHoldArms`' eased grip): the hand may leave the gun,
+///   but no arm passes through it. The upright body (the zero motion, the `body_motion = off`
+///   graphics setting) is not covered: there the grip also leaves comfortable reach looking steeply
+///   down (the medium's and the heavy's chaingun M near -89 degrees), and the right arm stretches
+///   toward it. The hand and sidearm mounts start from the search's output (tools/arm_layout
+///   `search --hands`, the right arm of that model); the rows differ from that output where the
+///   airborne gun clearance above (no gun enters the body leaning in flight) or the view ray below
+///   requires it (the light's side-arm and the medium's hand mount sit further right, the medium's
+///   and the heavy's hand mount higher). View ray (measured, not promised): standing (the drawn
+///   body of `bodyMotionTarget`), view yaws 0, 37 and 200 degrees, every whole view pitch and both
+///   quarter turns, the target 10 m and 1 km out on the view ray, the ray from `eyePoint(state)`
+///   along the view sampled every 5 mm to 3 m: every hand-held gun's box stays off the ray except
+///   the impalers and the ball launcher, whose box the ray crosses over these view pitches: light,
 ///   impaler S and EX S on the small carrier -90..+34, ball launcher on the side-arm carrier
 ///   -90..+28; medium, impaler S and EX S on the small and medium carriers -90..+27, impaler M and
 ///   EX M -90..+37; heavy, impaler M and EX M -89..+29.

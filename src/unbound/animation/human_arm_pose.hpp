@@ -26,6 +26,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/hand.hpp"
+#include "unbound/modelling/suit/steady_pitch.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
@@ -38,7 +39,8 @@
 // caller-supplied aim and time) alone.
 namespace unbound {
 
-/// \brief What a human arm does: `k_ready` the static ready pose of `suitBody`; `k_grip` a hand
+/// \brief What a human arm does: `k_ready` the static ready pose of `suitBody` (or an arm less than
+/// halfway eased off a steady or a grip toward it, `settledHoldArms`); `k_grip` a hand
 ///   on the held weapon's grip (the right hand; the left hand while it holds an outgoing gun on
 ///   its way back beside the left flank); `k_steady` left hand under the held weapon's left edge;
 ///   `k_laser` left arm stretched along the aim (the wrist laser); `k_melee` left hand on the
@@ -160,6 +162,68 @@ inline constexpr double k_steady_reach_fraction = 19.0 / 20.0;
 
 /// \brief Fraction of the arm's reach the laser arm stretches to.
 inline constexpr double k_laser_reach_fraction = 49.0 / 50.0;
+
+/// \brief The share of the arm's reach (`upper_arm_length + forearm_length`) within which a
+///   gripping or steadying hand's wrist target must lie for a settled hold: the steadying hand's
+///   own `k_steady_reach_fraction`, so neither arm locks straight. The laser arm
+///   (`k_laser_reach_fraction`) is exempt: it points by design.
+inline constexpr double k_hold_reach_fraction = 19.0 / 20.0;
+
+/// \brief The reach margin over which the left hand's steady eases out (engineering: about 5
+///   degrees of pitch at a 0.6 m reach, so the release reads as a deliberate let-go, not a pop).
+inline constexpr MilliMeterF64 k_steady_release_band = 50.0 * mm;
+
+/// \brief The view-pitch band (degrees) over which the left hand's steady eases in from the ends of
+///   its steady interval (`steadyPitchWeight`): about the pitch the reach band
+///   `k_steady_release_band` spans at a 0.6 m reach. Engineering.
+inline constexpr double k_steady_release_pitch_band = 5.0;
+
+/// \brief The left hand's steady weight at view pitch `pitch_deg` (degrees) for the steady interval
+///   `steady` (`steadyPitchInterval`): 0 when `steady` is empty; else `e(s)` with `e(s) = 3 s^2 - 2
+///   s^3` and `s = clamp(min(pitch_deg - steady.min_deg, steady.max_deg - pitch_deg) /
+///   k_steady_release_pitch_band, 0, 1)`. So 0 at and outside the interval's ends, 1 from
+///   `k_steady_release_pitch_band` inside both ends on, continuous in `pitch_deg`, `C^1`. Pure.
+[[nodiscard]] constexpr double steadyPitchWeight(SteadyPitchInterval steady, double pitch_deg) {
+    if (steady.min_deg > steady.max_deg) return 0.0;
+    double const inside = std::min(pitch_deg - static_cast<double>(steady.min_deg),
+                                   static_cast<double>(steady.max_deg) - pitch_deg);
+    double const s = std::clamp(inside / k_steady_release_pitch_band, 0.0, 1.0);
+    return s * s * (3.0 - (2.0 * s));
+}
+
+/// \brief The right hand's grip weight at view pitch `pitch_deg` (degrees) for the grip top
+///   `top_deg` (`gripPitchTop`): `e(s)` with `e(s) = 3 s^2 - 2 s^3` and `s = clamp((top_deg +
+///   k_steady_release_pitch_band - pitch_deg) / k_steady_release_pitch_band, 0, 1)`. So 1 at and
+///   below the top, 0 from `k_steady_release_pitch_band` above it on, the smoothstep in between
+///   (1/2 halfway); non-increasing in `pitch_deg` (once off, the hand does not grip again looking
+///   further up), `C^1`. Pure.
+[[nodiscard]] constexpr double gripPitchWeight(std::int16_t top_deg, double pitch_deg) {
+    double const s =
+        std::clamp((static_cast<double>(top_deg) + k_steady_release_pitch_band - pitch_deg) /
+                       k_steady_release_pitch_band,
+                   0.0, 1.0);
+    return s * s * (3.0 - (2.0 * s));
+}
+
+/// \brief `state`'s view pitch in degrees (`pitchFromQuantum(state.look.view_pitch)`), the pitch
+///   the steady interval is read at. Pure.
+[[nodiscard]] inline double steadyViewPitchDeg(PlayerState const& state) {
+    return pitchFromQuantum(state.look.view_pitch) * (180.0 / std::numbers::pi);
+}
+
+/// \brief How far the core forearm's wrist end stays below the held grip box's bottom face while
+///   the left hand steadies (`detail::steadyWristDepth`). Engineering.
+inline constexpr MilliMeterF64 k_steady_wrist_clearance = 2.0 * mm;
+
+/// \brief The left hand's steady weight for the reach margin `margin` (`steadyMargin`): `e(s)` with
+///   `s = clamp(margin / k_steady_release_band, 0, 1)` and `e(s) = 3 s^2 - 2 s^3`. So 0 for `margin
+///   <= 0`, 1 for `margin >= k_steady_release_band`, 1/2 at half the band, strictly increasing in
+///   between, with zero slope at both ends of the band (`C^1` in `margin`). Pure.
+[[nodiscard]] constexpr double steadyWeight(MilliMeterF64 margin) {
+    double const s = std::clamp(
+        margin.numerical_value_in(mm) / k_steady_release_band.numerical_value_in(mm), 0.0, 1.0);
+    return s * s * (3.0 - (2.0 * s));
+}
 
 /// \brief How far (mm, along the segment) beyond either end of the steadying edge a reachable
 ///   point still counts as that end (`leftSteadyPoint`), absorbing floating-point rounding.
@@ -574,6 +638,357 @@ namespace detail {
     return posture.effector;
 }
 
+namespace detail {
+
+/// \brief The hand targets of a hold before the arms are solved: the grip box `grip_box` (`B` of
+///   `humanArmPoses`; default for a carrier that is not hand-held), each arm's hold and target, and
+///   `left_eased` / `right_eased`: that arm's target is off the ready target although its hold is
+///   `k_ready` (a steady or a grip easing out with weight below 1/2, `settledHoldArms`), so the
+///   arm is solved toward it.
+struct HoldTargets {
+    WeaponBoxPose grip_box{};
+    HandHold left_hold = HandHold::k_ready;
+    HandTarget left;
+    bool left_eased = false;
+    HandHold right_hold = HandHold::k_ready;
+    HandTarget right;
+    bool right_eased = false;
+};
+
+/// \brief The `k_grip` target of the hand on `side` on `type` posed as `box` (`humanArmPoses`'
+///   `grip(X, w, side)`): palm `gripPalmPoint(box, type, suit, side)`, `forward = box.forward`, `up
+///   = box.right * s` (`s = +1` right, `-1` left), `k_trigger` for the right hand and `k_fist` for
+///   the left.
+/// \pre as `gripPalmPoint`.
+[[nodiscard]] inline HandTarget gripTarget(WeaponBoxPose const& box, weapon::WeaponType type,
+                                           suit::SuitType suit, BodySide side) {
+    bool const left_side = side == BodySide::k_left;
+    return HandTarget{.palm = gripPalmPoint(box, type, suit, side),
+                      .forward = box.forward,
+                      .up = left_side ? -box.right : box.right,
+                      .grip = left_side ? HandGrip::k_fist : HandGrip::k_trigger};
+}
+
+/// \brief How deep below the held grip box's bottom face the steadying wrist sits (`humanArmPoses`'
+///   `k_steady` row, `d`): `max(c, r_e + k_steady_wrist_clearance)` with `c =
+///   suitHand(suit).palm_half.up` and `r_e` the suit's `forearm_radius.end` (the core forearm's
+///   radius at the wrist), so the forearm's wrist end stays out of the gun. Pure.
+/// \pre `suit` valid.
+[[nodiscard]] inline Length steadyWristDepth(suit::SuitType suit) {
+    Length const palm = MilliMeterF64{suitHand(suit).palm_half.up};
+    Length const wrist_end = MilliMeterF64{suitGeometry(suit).body_proportions.forearm_radius.end} +
+                             k_steady_wrist_clearance;
+    return std::max(palm, wrist_end);
+}
+
+/// \brief The angle (radians) the steadying hand is turned forward-up about its own side axis
+///   (`humanArmPoses`' `k_steady` row, `theta`): with `x = wristToPalm(suit) +
+///   handForwardReach(suit, k_cradle)` (the open hand's reach ahead of the wrist), `c =
+///   palm_half.up` and `d = steadyWristDepth(suit)`, `max(0, asin(min(1, d / sqrt(x^2 + c^2))) -
+///   atan2(c, x))`: the turn that lifts the hand's top face, a distance `x` ahead of the wrist,
+///   from `d - c` below the bottom face plane onto it (`x sin(theta) + c cos(theta) == d`). 0 when
+///   `d == c`. Pure.
+/// \pre `suit` valid.
+[[nodiscard]] inline double steadyTilt(suit::SuitType suit) {
+    double const x =
+        (wristToPalm(suit) + handForwardReach(suit, HandGrip::k_cradle)).numerical_value_in(mm);
+    double const c = static_cast<double>(suitHand(suit).palm_half.up.numerical_value_in(mm));
+    double const d = steadyWristDepth(suit).numerical_value_in(mm);
+    double const turn =
+        std::asin(std::min(1.0, d / std::sqrt((x * x) + (c * c)))) - std::atan2(c, x);
+    return std::max(0.0, turn);
+}
+
+/// \brief The `k_steady` row's moved box `B'` of `humanArmPoses` for the grip box `grip_box` (`B`,
+///   its half extents the grip envelope) of `weapon` on `carrier`: `B` with `center - B.up * d -
+///   B.forward * (o + 2/3 z - m) + B.right * (a - t)` in that row's symbols (`d =
+///   steadyWristDepth(suit)`). `leftSteadyPoint` searches its bottom-left edge for the steadying
+///   wrist.
+/// \pre `grip_box`'s axes unit and orthogonal; `suit` valid; `weaponTriggerBox(weapon, carrier)`
+///   engaged.
+[[nodiscard]] inline WeaponBoxPose steadyBox(suit::SuitType suit, WeaponBoxPose const& grip_box,
+                                             weapon::WeaponType weapon,
+                                             weapon::WeaponCategoryType carrier) {
+    HandGeometry const& hand = suitHand(suit);
+    Length const to_palm = MilliMeterF64{hand.wrist_to_palm};
+    WeaponBoxPose steady_box = grip_box;
+    Length const half_length = grip_box.half_extents.z;
+    Length const edge_front = half_length * (2.0 / 3.0);
+    Length const before_muzzle =
+        std::min(edge_front, half_length - handForwardReach(suit, HandGrip::k_cradle));
+    Length const after_right_hand =
+        MilliMeterF64{weaponTriggerBox(weapon, carrier)->offset.forward} +
+        handForwardReach(suit, HandGrip::k_trigger) + MilliMeterF64{hand.palm_half.forward};
+    Length const palm_ahead = std::max(before_muzzle, after_right_hand);
+    Length const inward = MilliMeterF64{hand.palm_half.right -
+                                        hand.digits[toUnderlying(Digit::k_thumb)].half_thickness};
+    steady_box.center = grip_box.center - grip_box.up * steadyWristDepth(suit) -
+                        grip_box.forward * (to_palm + edge_front - palm_ahead) +
+                        grip_box.right * inward;
+    return steady_box;
+}
+
+/// \brief The distance from `point` to the steadying segment of `steady_box`: the segment from
+///   `A = c - forward*(2/3 z) - right*x - up*y` to `F = c + forward*(2/3 z) - right*x - up*y` (`c`
+///   its centre, `(x, y, z)` its half extents) that `leftSteadyPoint` searches; the distance to `A`
+///   when `A == F`. Pure.
+/// \pre `steady_box`'s axes unit and orthogonal.
+[[nodiscard]] inline Length steadySegmentDistance(WeaponBoxPose const& steady_box,
+                                                  Vec3<Length> const& point) {
+    Vec3<Length> const edge_center = steady_box.center -
+                                     steady_box.right * steady_box.half_extents.x -
+                                     steady_box.up * steady_box.half_extents.y;
+    Vec3<Length> const along = steady_box.forward * (steady_box.half_extents.z * (2.0 / 3.0));
+    Vec3<Length> const rear = edge_center - along;
+    Vec3<Length> const segment = along * 2.0;
+    double const length_squared = dot(segment, segment).numerical_value_in(mm * mm);
+    double const t =
+        length_squared <= 0.0
+            ? 0.0
+            : std::clamp(dot(point - rear, segment).numerical_value_in(mm * mm) / length_squared,
+                         0.0, 1.0);
+    return magnitude(rear + segment * t - point);
+}
+
+}  // namespace detail
+
+/// \brief The reach margin of the left hand on the held box `held` of `weapon` on `carrier`:
+///   `R * k_steady_reach_fraction - d_min`, with `R = upper_arm_length + forearm_length` of `suit`
+///   and `d_min` the distance from `left_shoulder` to the steadying
+///   segment `[A, F]` of the `k_steady` row's moved box `B'` (`humanArmPoses`; `B` is `held` with
+///   its half extents replaced by `weaponFrameVec(weaponGripHalfExtents(weapon))`, so only `held`'s
+///   centre and axes are read): the segment `leftSteadyPoint` searches. Non-negative exactly when
+///   `leftSteadyPoint(B', left_shoulder, R * k_steady_reach_fraction)` is not `nullopt`, up to
+///   rounding at 0 and that function's 1e-6 mm end tolerance; positive when a point of the segment
+///   lies strictly within that reach. Continuous in `held` and `left_shoulder` (1-Lipschitz in
+///   `left_shoulder`). Pure.
+/// \pre `held`'s axes unit and orthogonal; `suit` valid; `carrier` is `k_side_arm`, `k_small` or
+///   `k_medium` and carries `weapon` (`weaponTriggerBox(weapon, carrier)` engaged).
+[[nodiscard]] inline MilliMeterF64 steadyMargin(suit::SuitType suit, WeaponBoxPose const& held,
+                                                weapon::WeaponType weapon,
+                                                weapon::WeaponCategoryType carrier,
+                                                Vec3<Length> const& left_shoulder) {
+    BodyProportions const& p = suitGeometry(suit).body_proportions;
+    Length const reach = MilliMeterF64{p.upper_arm_length + p.forearm_length};
+    WeaponBoxPose grip_box = held;
+    grip_box.half_extents = weaponFrameVec(weaponGripHalfExtents(weapon));
+    return (reach * k_steady_reach_fraction) -
+           detail::steadySegmentDistance(detail::steadyBox(suit, grip_box, weapon, carrier),
+                                         left_shoulder);
+}
+
+namespace detail {
+
+/// \brief The settled hold targets of `state`'s current slot with its gun posed as `held`, on the
+///   torso `torso` (`torsoSkeletonPose(state, aim.frame, motion)`): the "Holds from `c_class`" and
+///   laser rules of `humanArmPoses` with `B` = `held` carrying
+///   `weaponFrameVec(weaponGripHalfExtents(weapon))` (`grip_box`), the left hand's steady eased as
+///   `settledHoldArms` states (`left_eased` set exactly when the eased left target has hold
+///   `k_ready`, `0 < w < 1/2`). `held` is read only for a `k_side_arm`, `k_small` or `k_medium`
+///   carrier. `settledHoldArms` solves these targets; `humanArmPoses` starts its switch, reload and
+///   melee rules from them.
+///   The steady interval is `steady_pitch`, the right hand's grip top `grip_top_deg`.
+/// \pre as `settledHoldArms`; `torso` is `torsoSkeletonPose(state, aim.frame, motion)`.
+[[nodiscard]] inline HoldTargets settledHoldTargets(PlayerState const& state, WeaponAim const& aim,
+                                                    WeaponBoxPose const& held,
+                                                    SkeletonPose const& torso,
+                                                    SteadyPitchInterval steady_pitch,
+                                                    std::int16_t grip_top_deg) {
+    using Category = weapon::WeaponCategoryType;
+    BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
+    suit::SuitType const suit = state.suit_type;
+    BodyProportions const& p = suitGeometry(suit).body_proportions;
+    Length const reach = MilliMeterF64{p.upper_arm_length + p.forearm_length};
+    HumanArmPose const ready_left = readyArmPose(torso, BodySide::k_left);
+    HumanArmPose const ready_right = readyArmPose(torso, BodySide::k_right);
+    auto const current = static_cast<InventorySlot>(state.slots.current);
+    weapon::WeaponType const held_weapon = state.loadout.weapons[static_cast<std::size_t>(current)];
+    Category const carrier = carrierClass(suit, state.loadout.weapons, current);
+    HoldTargets targets{.left = readyHand(suit, ready_left), .right = readyHand(suit, ready_right)};
+    switch (carrier) {
+        case Category::k_side_arm:
+        case Category::k_small:
+        case Category::k_medium: {
+            targets.grip_box = held;
+            targets.grip_box.half_extents = weaponFrameVec(weaponGripHalfExtents(held_weapon));
+            targets.right_hold = HandHold::k_grip;
+            targets.right = gripTarget(targets.grip_box, held_weapon, suit, BodySide::k_right);
+            double const grip_weight = gripPitchWeight(grip_top_deg, steadyViewPitchDeg(state));
+            if (grip_weight < 1.0) {
+                HandTarget const ready_right_hand = readyHand(suit, ready_right);
+                targets.right =
+                    blendedHand(ready_right_hand, targets.right, grip_weight, chest.right);
+                targets.right_hold = grip_weight >= 0.5 ? HandHold::k_grip : HandHold::k_ready;
+                targets.right_eased = grip_weight > 0.0 && grip_weight < 0.5;
+                if (grip_weight <= 0.0) targets.right = ready_right_hand;
+            }
+            if (carrier == Category::k_side_arm) break;
+            double const weight = std::min(
+                steadyWeight(steadyMargin(suit, held, held_weapon, carrier, ready_left.shoulder)),
+                steadyPitchWeight(steady_pitch, steadyViewPitchDeg(state)));
+            if (weight <= 0.0) break;
+            std::optional<Vec3<Length>> const steady =
+                leftSteadyPoint(steadyBox(suit, targets.grip_box, held_weapon, carrier),
+                                ready_left.shoulder, reach * k_steady_reach_fraction);
+            if (!steady.has_value()) break;
+            double const tilt = steadyTilt(suit);
+            Vec3<double> const steady_forward =
+                targets.grip_box.forward * std::cos(tilt) + targets.grip_box.up * std::sin(tilt);
+            Vec3<double> const steady_up =
+                targets.grip_box.forward * std::sin(tilt) - targets.grip_box.up * std::cos(tilt);
+            HandTarget const steady_target =
+                handFromWrist(suit, *steady, steady_forward, steady_up, HandGrip::k_cradle);
+            if (weight >= 1.0) {
+                targets.left_hold = HandHold::k_steady;
+                targets.left = steady_target;
+                break;
+            }
+            targets.left = blendedHand(targets.left, steady_target, weight, chest.right);
+            targets.left_hold = weight >= 0.5 ? HandHold::k_steady : HandHold::k_ready;
+            targets.left_eased = weight < 0.5;
+            break;
+        }
+        case Category::k_large:
+        case Category::k_arm:
+        case Category::k_melee:
+        case Category::k_none:
+        case Category::k_count:
+            break;
+    }
+    if (laserShown(state) || carrier == Category::k_arm) {
+        targets.left_hold = HandHold::k_laser;
+        targets.left_eased = false;
+        targets.left =
+            handFromWrist(suit, ready_left.shoulder + aim.frame * (reach * k_laser_reach_fraction),
+                          aim.frame, levelUp(aim.frame, chest.right), HandGrip::k_fist);
+    }
+    return targets;
+}
+
+/// \brief Both arms solved from `targets` on `torso` (the last step of `humanArmPoses`): the left
+///   arm is the ready pose when its hold is `k_ready` and it is not `left_eased`, else
+///   `solvedArmPose` toward `targets.left` with hint `left_hint` for a `k_reload` hold and
+///   `-K.right - K.up` otherwise (`K` the torso's chest), its elbow then moved toward the ready
+///   elbow by `ready_elbow_share` for a `k_reload` hold; the right arm is the ready pose when its
+///   hold is `k_ready` and it is not `right_eased`, else `solvedArmPose` toward `targets.right`
+///   with hint `K.right - K.up`.
+/// \pre `torso` is `torsoSkeletonPose(state, aim.frame, motion)`; the targets' forwards unit.
+[[nodiscard]] inline HumanArmPoses solvedHoldArms(PlayerState const& state,
+                                                  SkeletonPose const& torso,
+                                                  HoldTargets const& targets,
+                                                  Vec3<double> const& left_hint,
+                                                  double ready_elbow_share) {
+    BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
+    HumanArmPose const ready_left = readyArmPose(torso, BodySide::k_left);
+    HumanArmPose const ready_right = readyArmPose(torso, BodySide::k_right);
+    HumanArmPoses poses{.left = ready_left, .right = ready_right};
+    if (targets.left_hold != HandHold::k_ready || targets.left_eased) {
+        Vec3<double> const hint =
+            targets.left_hold == HandHold::k_reload ? left_hint : -chest.right - chest.up;
+        poses.left =
+            solvedArmPose(state, ready_left, targets.left, hint, targets.left_hold, chest.right);
+        if (targets.left_hold == HandHold::k_reload && ready_elbow_share > 0.0) {
+            poses.left.elbow =
+                poses.left.elbow + (ready_left.elbow - poses.left.elbow) * ready_elbow_share;
+        }
+    }
+    if (targets.right_hold != HandHold::k_ready || targets.right_eased) {
+        poses.right = solvedArmPose(state, ready_right, targets.right, chest.right - chest.up,
+                                    targets.right_hold, chest.right);
+    }
+    return poses;
+}
+
+}  // namespace detail
+
+/// \brief Both human arms of a settled hold of `state`'s current slot with its gun posed as `held`
+///   (no switch in progress, no reload, no melee swing), on the body moved by `motion`: the
+///   "Holds from `c_class`" rules of `humanArmPoses` with `B = held` (its half extents replaced by
+///   `weaponFrameVec(weaponGripHalfExtents(weapon))`, the grip envelope), then its laser rule, each
+///   arm solved as `humanArmPoses` solves it. For a `k_large`, `k_arm`, `k_melee` or `k_none`
+///   carrier `held` is ignored (both arms ready, or the laser arm). With `held =
+///   firingWeaponPose(state, aim, current)` this is `humanArmPoses(state, aim, now, motion)` bit
+///   for bit at every `now` with `slotSwitchProgress(state, now) == 1`, no reload engaged and no
+///   melee swing in flight. Every "Consequences" statement of `humanArmPoses` holds for the result.
+///   Pure.
+/// \detail The eased grip (a developer decision). For a `k_side_arm`, `k_small` or `k_medium`
+///   carrier, with `G` the right `k_grip` target `grip(B, weapon, right)` and `g =
+///   gripPitchWeight(grip_top_deg, steadyViewPitchDeg(state))` (the gun's grip top, compile-time
+///   data `k_grip_pitch_tops` that `tools/arm_layout` searches over every body motion of the held
+///   set): `g == 1` (at and below the top) keeps the grip target `G` (hold `k_grip`); `g == 0`
+///   (from `k_steady_release_pitch_band` above the top up to +89) makes the right arm the ready
+///   pose exactly (hold `k_ready`): the hand has left the grip and the gun may be held by no hand;
+///   in between the right target is `detail::blendedHand(ready_R, G, g, K.right)`, hold `k_grip`
+///   from `g >= 1/2` and `k_ready` (solved toward the blend) below. `g` depends on the view pitch
+///   only: continuous, non-increasing looking further up (no re-grip), 1 at every downward pitch.
+///   Below the top the grip lies within `k_hold_reach_fraction` of the reach for the body motions
+///   the game drives (`bodyMotionTarget`, the held-arm model's full set); on the upright body (the
+///   zero motion) it may not, looking steeply down with the largest medium guns, and the arm then
+///   stretches toward it.
+///
+///   The eased steady. For a `k_small` or `k_medium`
+///   carrier with the laser not shown (`laserShown(state)` false), with `w =
+///   min(steadyWeight(steadyMargin(suit, held, weapon, carrier, left shoulder)),
+///   steadyPitchWeight(steady_pitch, steadyViewPitchDeg(state)))` (the left shoulder `T`'s left
+///   upper-arm origin; outside the steady interval, and with an empty one, `w == 0`), `ready_T` the
+///   left `k_ready` target and `steady_T` the `k_steady` target of `humanArmPoses`' table (`W =
+///   leftSteadyPoint(B', left shoulder, R * k_steady_reach_fraction)`; it exists whenever `w > 0`):
+///   - `w == 0` (the margin `<= 0`, or the view pitch at or outside the interval): the left arm is
+///     the ready pose exactly, hold `k_ready`;
+///   - `w == 1` (the margin `>= k_steady_release_band` and the view pitch at least
+///     `k_steady_release_pitch_band` inside the interval): the left target is exactly `steady_T`,
+///     hold `k_steady`;
+///   - `0 < w < 1`: the left target is `detail::blendedHand(ready_T, steady_T, w, K.right)` (its
+///     grip `k_cradle` from `w >= 1/2`, `k_relaxed` below), solved like every non-ready arm (wrist
+///     on `P - f' * o` within reach, the left hint), hold `k_steady` when `w >= 1/2` and `k_ready`
+///     below. Such a `k_ready` arm is not the ready pose: its palm is on the blend.
+///   Should rounding make `leftSteadyPoint` give `nullopt` at a margin just above 0, the arm is the
+///   ready pose. `w` is continuous in the aim, the view pitch and the body motion, so the left hand
+///   eases out of the steady over about 50 mm of margin or 5 degrees of pitch instead of snapping;
+///   the interval is compile-time data (`k_steady_pitch_intervals`), nothing is checked at run
+///   time.
+/// \pre as `humanArmPoses`; `held`'s axes unit and orthogonal.
+[[nodiscard]] inline HumanArmPoses settledHoldArms(PlayerState const& state, WeaponAim const& aim,
+                                                   WeaponBoxPose const& held,
+                                                   SteadyPitchInterval steady_pitch,
+                                                   std::int16_t grip_top_deg,
+                                                   BodyMotion const& motion = {}) {
+    SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, motion);
+    BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
+    return detail::solvedHoldArms(
+        state, torso,
+        detail::settledHoldTargets(state, aim, held, torso, steady_pitch, grip_top_deg),
+        -chest.right - chest.up, 0.0);
+}
+
+/// \brief `settledHoldArms(state, aim, held, steady_pitch, gripPitchTop(state.suit_type, weapon),
+///   motion)` with `weapon` the current slot's: the suit's own grip top. Pure.
+/// \pre as the overload above.
+[[nodiscard]] inline HumanArmPoses settledHoldArms(PlayerState const& state, WeaponAim const& aim,
+                                                   WeaponBoxPose const& held,
+                                                   SteadyPitchInterval steady_pitch,
+                                                   BodyMotion const& motion = {}) {
+    return settledHoldArms(
+        state, aim, held, steady_pitch,
+        gripPitchTop(state.suit_type,
+                     state.loadout.weapons[static_cast<std::size_t>(state.slots.current)]),
+        motion);
+}
+
+/// \brief `settledHoldArms(state, aim, held, steadyPitchInterval(state.suit_type, weapon),
+///   motion)` with `weapon` the current slot's: the settled hold with the suit's own steady
+///   interval of the held gun, as `humanArmPoses` holds it. Pure.
+/// \pre as the overload above.
+[[nodiscard]] inline HumanArmPoses settledHoldArms(PlayerState const& state, WeaponAim const& aim,
+                                                   WeaponBoxPose const& held,
+                                                   BodyMotion const& motion = {}) {
+    return settledHoldArms(
+        state, aim, held,
+        steadyPitchInterval(state.suit_type,
+                            state.loadout.weapons[static_cast<std::size_t>(state.slots.current)]),
+        motion);
+}
+
 /// \brief Both human arms of `state` for `aim` at `now`, on the body moved by `motion`.
 /// \pre `aim.frame` unit; `state.slots.current < k_inventory_slot_count`; `state.suit_type` valid;
 ///   every field of `motion` finite.
@@ -625,7 +1040,10 @@ namespace detail {
 ///     heading.right)` with the zero motion), `k_relaxed`. A `k_ready` arm is exactly the ready
 ///     pose: `shoulder`/`elbow`/`wrist` equal the origins of `T`'s upper arm, forearm and hand
 ///     bones (with the zero motion the `k_elbow_joint` centres and forearm ends of
-///     `bodyPartPoses(state, aim.frame)`), with those axes and grip.
+///     `bodyPartPoses(state, aim.frame)`), with those axes and grip -- except a left arm whose
+///     steady is easing out with weight `0 < w < 1/2` and a right arm easing off the grip with
+///     grip weight `0 < g < 1/2` (both `settledHoldArms`), which keep hold `k_ready` but are
+///     solved toward their blended targets.
 ///   - `k_grip` on a gun pose `X` of weapon `w` (the firing pose `B`, a hand-over key, a blend, an
 ///     unequip pose): `grip(X, w, side)` = `P = gripPalmPoint(X, w, suit, side)`, `f = X.forward`,
 ///     `u = X.right * s`, `k_trigger` for the right hand and `k_fist` for the left. The back of
@@ -633,22 +1051,30 @@ namespace detail {
 ///   - `k_steady` on `B` (the whole hand under the fore-end
 ///     and behind the muzzle, the thumb along the gun's side): `P = W + f * o` with `W =
 ///     leftSteadyPoint(B', left shoulder, R * k_steady_reach_fraction)` and `B'` = `B` with
-///     `center - B.up * c - B.forward * (o + 2/3 z - m) + B.right * (a - t)`, where `z =
+///     `center - B.up * d - B.forward * (o + 2/3 z - m) + B.right * (a - t)`, where `d =
+///     detail::steadyWristDepth(suit)` (`max(c, r_e + k_steady_wrist_clearance)`, `r_e` the core
+///     forearm's radius at the wrist), `z =
 ///     B.half_extents.z`, `t` the thumb's half thickness and `m = max(min(2/3 z, z - e), k_t +
 ///     e_t + b)` the palm centre's largest distance ahead of `B`'s centre: `e =
 ///     detail::handForwardReach(suit, k_cradle)` (the open fingers' reach ahead of the palm centre,
 ///     `b` plus the mitt's two lengths), `k_t = weaponTriggerBox(weapon, c_class)->offset.forward`
 ///     (the right hand's palm centre, `gripPalmPoint`, along `B.forward`) and `e_t =
 ///     detail::handForwardReach(suit, k_trigger)` (the gripping right hand's reach ahead of it). So
-///     the reach test is a test on the wrist `W`; `f = B.forward`, `u = -B.up`, `k_cradle`. The
-///     palm lies flat under `B`, its face toward the gun in `B`'s bottom face plane, its thumb-side
-///     edge `t` outside `B`'s left face (`P` is `a - t` inward of the bottom-left edge line), the
-///     thumb raised along that face. At the edge's front end (`W` within reach there) the palm
-///     centre is `m` ahead of `B`'s centre: the fingertips at or behind `B`'s front face when
-///     `min(2/3 z, z - e) >= k_t + e_t + b`, and in every case the steadying hand's rearmost plane
-///     (`m - b`) at or ahead of the settled right hand's foremost plane (`k_t + e_t`), so the two
-///     hands do not overlap; when the two limits conflict (the heavy's 200 mm guns on the current
-///     tables) the second wins and the fingertips pass the front face by `k_t + e_t + b + e - z`.
+///     the reach test is a test on the wrist `W`; with `theta = detail::steadyTilt(suit)`, `f =
+///     B.forward cos(theta) + B.up sin(theta)`, `u = B.forward sin(theta) - B.up cos(theta)`,
+///     `k_cradle`. The wrist lies `d` below `B`'s bottom face plane, so the core forearm's wrist
+///     end stays `k_steady_wrist_clearance` out of the gun, and the hand is turned forward-up by
+///     `theta` so that its top face (`c` above its centre line) rises onto that plane at `x = o +
+///     e` ahead of the wrist (`x sin(theta) + c cos(theta) == d`): no point of the palm or the
+///     fingers lies above the plane, the fingertips' top at most touches it; its thumb-side edge
+///     `t` outside `B`'s left face (`P` is `a - t` inward of the bottom-left edge line), the thumb
+///     raised along that face. At the edge's front end (`W` within reach there) the palm centre is
+///     `m - o (1 - cos(theta))` ahead of `B`'s centre: the fingertips at or behind `B`'s front face
+///     (up to the tilt's `c sin(theta)`) when `min(2/3 z, z - e) >= k_t + e_t + b`, and the
+///     steadying hand's rearmost plane at or ahead of the settled right hand's foremost plane (`k_t
+///     + e_t`) up to the tilt's `(o + b) (1
+///     - cos(theta))`; when the two limits conflict (the heavy's 200 mm guns on the current tables)
+///     the second wins and the fingertips pass the front face by about `k_t + e_t + b + e - z`.
 ///   - `k_laser`: `P = W + f * o` with `W = left shoulder + aim.frame * R *
 ///     k_laser_reach_fraction`; `f = aim.frame`, `u = levelUp(f, heading.right)`, `k_fist`.
 ///   - `k_melee` at swing progress `q`: `P = W + f * o` with `W = meleeHandPoint(state, q,
@@ -666,13 +1092,24 @@ namespace detail {
 ///   orthogonal to `f` and normalised (`levelUp(f, heading.right)` when shorter than 1e-6); the
 ///   grip is `B`'s when `s >= 1/2`, else `A`'s. `ready_T` below is that side's `k_ready` target.
 ///
-///   Holds from `c_class`: `k_side_arm` -> right `k_grip` on `grip(B, weapon, right)`, left
-///   `k_ready`; `k_small`/`k_medium` -> right `k_grip` on `grip(B, weapon, right)`, left
-///   `k_steady` on `B`, or `k_ready` when `leftSteadyPoint` gives `nullopt`; `k_large`/`k_arm` ->
+///   Holds from `c_class`: `k_side_arm` -> right `k_grip` on `grip(B, weapon, right)`, eased off
+///   it toward the ready pose above the gun's grip top (`settledHoldArms`' eased grip,
+///   `gripPitchWeight`), left `k_ready`; `k_small`/`k_medium` -> right the same eased
+///   `k_grip` on `grip(B, weapon, right)`, left the
+///   eased steady of `settledHoldArms` with the gun's steady interval `steadyPitchInterval(suit,
+///   weapon)` (with `w = min(steadyWeight(steadyMargin(...)), steadyPitchWeight(...))`, the
+///   `k_steady` target on `B` at `w == 1`, the ready pose at
+///   `w == 0`, `blend(ready_T, steady target, w)` between, hold `k_steady` from `w >= 1/2`);
+///   `k_large`/`k_arm` ->
 ///   both `k_ready`; `k_melee`/`k_none` -> both `k_ready`. Then, whenever `laserShown(state)` or
 ///   `c_class == k_arm`, the left arm instead holds `k_laser` for every carrier; the right arm
 ///   keeps its carrier's rule (a side-arm, small or medium gun keeps its right grip while the left
 ///   arm points).
+///   Settled hold. These two rules are `settledHoldArms`: whenever
+///   `slotSwitchProgress(state, now) == 1`, no reload is engaged and no melee swing is in flight,
+///   the result equals `settledHoldArms(state, aim, firingWeaponPose(state, aim, current), motion)`
+///   bit for bit. The switch, reload and melee rules below start from its targets, so a switch's
+///   incoming left target `T` is `settledHoldArms`' left target.
 ///
 ///   Switch. With `t = slotSwitchProgress(state, now) < 1`, a `k_grip`/`k_steady`/`k_laser` target
 ///   `T` becomes `blend(ready_T, T, t)` -- except for a pair-carried current slot (`c_class` is
@@ -680,14 +1117,17 @@ namespace detail {
 ///   key `H = swingKeyframe(state, aim, current, k_hand_over)` beside the right hip; with `C =
 ///   blendWeaponPose(H, B, 2t - 1)` the gun carried from `H` to the firing pose, the same rule for
 ///   both classes (medium guns follow the small-carrier switch rules;
-///   there is no left-hand catch): the right target (`k_grip`) is `blend(ready_T, grip(H, weapon,
-///   right), 2t)` while `t <= 1/2` (its wrist target on `grip(H)` at `t = 1/2`; whether the wrist
-///   reaches it is measured, not promised) and `grip(C, weapon,
-///   right)` after; a `k_steady` or `k_laser` left target `T` is the ready target while `t <= 1/2`
-///   and `blend(ready_T, T, 2t - 1)` after, keeping its hold (a `k_laser` arm rests at the ready
-///   pose's target for the first half of the switch, then swings up to point).
-///   The outgoing gun (no frame leaves a
-///   pair-carried gun without a holder): every `t` in this rule and its sub-rules is `t_out =
+///   there is no left-hand catch): the right target (`k_grip` through the whole switch, not eased
+///   off: a hand that the settled hold eases off the grip lets go only once the switch is complete)
+///   is `blend(ready_T, grip(H, weapon, right), 2t)` while `t <= 1/2` (its wrist target on
+///   `grip(H)` at `t = 1/2`; whether the wrist reaches it is measured, not promised) and `grip(C,
+///   weapon, right)` after; a left target `T` that is not the ready pose (`k_steady`, `k_laser`, or
+///   an easing steady whose hold is `k_ready`) is the ready target while `t <= 1/2` (an easing
+///   steady is then the ready pose itself) and `blend(ready_T, T, 2t - 1)` after, keeping its hold
+///   (a `k_laser` arm rests at the ready pose's target for the first half of the switch, then
+///   swings up to point). For the side-arm carrier and every other non-pair carrier the same left
+///   target blends as `blend(ready_T, T, t)`. The outgoing gun (no frame leaves a pair-carried gun
+///   without a holder): every `t` in this rule and its sub-rules is `t_out =
 ///   slotStowProgress(state, now)` (the put-away over the suit's `slot_switch_duration`, equal to
 ///   `t` unless the current slot is the side-arm carrier's or the arm slot); the incoming targets
 ///   `T` it blends toward are those of the rules above at the current slot's `t`. When
@@ -760,11 +1200,10 @@ namespace detail {
 ///   own coordinates about the palm centre (`up` along `hand_up`) the trigger box centre of `w`
 ///   on `X` has `up` strictly between the mitt's distal segment's nearer face (`-(l1 - t_d)`,
 ///   `l1` the mitt's proximal length, `t_d` its half thickness) and the palm's inner face (`-c`);
-///   a `k_steady` hand whose target is the steady target itself has the palm's face toward the
-///   gun (the face through `P - u * c`) in `B`'s bottom face plane, no point strictly inside `B`,
-///   its raised thumb's inner face in `B`'s left face plane, and, when `W` is the edge's front end,
-///   the placement along `B.forward` of the `k_steady` row (fingertips behind the front face
-///   unless the right hand's reach forbids it; never overlapping the settled right hand). Heading
+///   a `k_steady` hand whose target is the steady target itself has its wrist `d` below `B`'s
+///   bottom face plane, no point of its palm or fingers above that plane, its raised thumb's inner
+///   face in `B`'s left face plane, and, when `W` is the edge's front end, the placement along
+///   `B.forward` of the `k_steady` row. Heading
 ///   covariance: turning `aim.frame`, `aim.target` (about the vertical line through the feet),
 ///   `state.look.view_yaw` and `state.melee.swing_yaw` by the same angle about world up turns every
 ///   point and axis about the vertical through the feet (the left hand in a melee swing follows the
@@ -776,35 +1215,29 @@ namespace detail {
 ///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
 ///   every reach and clearance statement above is for the zero
 ///   motion. For every `motion`: the shoulders are `T`'s upper-arm origins; a `k_ready` arm is
-///   `T`'s arm bones (shoulder, elbow and wrist on the upper-arm, forearm and hand origins); every
-///   `grip` palm target on `B` or on a blend toward it is unchanged by `motion`; the steady check
-///   and the point `leftSteadyPoint` picks on the steadying edge, the reload clamp and the laser
-///   wrist target `W` are measured from `T`'s left shoulder and so follow it); the hand-over key
-///   and the unequip poses the hands grip are `swingKeyframe`
-///   and `unequipSwingPose` with `motion`.
+///   `T`'s arm bones (shoulder, elbow and wrist on the upper-arm, forearm and hand origins), except
+///   an easing steady (`0 < w < 1/2`) or an arm easing off the grip (`0 < g < 1/2`), solved toward
+///   its blend; every
+///   `grip` palm target on `B` or on a blend toward it is unchanged by `motion`; the steady margin
+///   and weight, the point `leftSteadyPoint` picks on the steadying edge, the reload clamp and the
+///   laser wrist target `W` are measured from `T`'s left shoulder and so follow it; the hand-over
+///   key and the unequip poses the hands grip are `swingKeyframe` and `unequipSwingPose` with
+///   `motion`.
 ///
-///   Steadying ranges (measured, not derived). With
-///   the standing motion `bodyMotionTarget(state, aim)` of animation/body_motion_drive.hpp
-///   (`body.grounded` set, not skiing), a settled hold (`slotSwitchProgress(state, now) == 1`, no
-///   reload, no melee swing, the laser not shown), the target 10 m out on the view ray and
-///   `state.look.view_yaw` the view's yaw, the left hand of a small- or medium-carried gun holds
-///   `k_steady` at every view pitch in the gun's range below and may take its non-steadying pose
-///   (`k_ready`) outside it (the hand lets go at steep pitch rather than stretch off the gun).
-///   Pitches below -87 degrees are not covered (the held gun's roll there is out of scope).
-///   Measured at 0.05-degree steps, in degrees, the same on the small
-///   and the medium carrier:
-///   - light: every gun [-87, 89] except the ball launcher [-87, 55].
-///   - medium: every gun [-87, 89] except the ball launcher [-87, 42].
-///   - heavy: pistol [-87, 53], shotgun [-87, 57], thumper [-87, 47], ball launcher [-49, 28],
-///     chaingun S [-87, 67], chaingun M [-87, 60], grenade launcher S [-87, 72]; every other gun
-///     [-87, 89].
-///   (Measured with the waist bend and the 15-degree downward torso share.) On the mannequin body
-///   these ranges are measured, not promised: over the ranges above, at whole-degree pitches and
-///   two view yaws, the left hand is off
-///   `k_steady` at 254 pitches on the light, 1464 on the medium and 1364 on the heavy, first the
-///   pistol at +74, +57 and -87 (the torso leans back looking up and the
-///   hand-held guns stand out further at steep downward looks, `lookSteepStandoff`, and the left
-///   hand lets go there).
+///   Steady. The left hand steadies a gun only inside the gun's steady interval
+///   (`steadyPitchInterval(suit, weapon)`, the compile-time `k_steady_pitch_intervals` that
+///   `tools/arm_layout` searches so the left arm has no violation of animation/held_arm_model.hpp's
+///   `heldArmReport` on its full set, the eased band inside its ends included), eased in over
+///   `k_steady_release_pitch_band` at the interval's ends and by the reach margin, so it never
+///   snaps between the gun and the side. A non-empty interval is the clean run of 5-degree pitches
+///   that contains level aim, with the full steady at level aim; a gun without one has the empty
+///   interval and is held one-handed at every pitch. With
+///   the standing motion `bodyMotionTarget(state, aim)`, a settled hold, the laser not shown, the
+///   target 10 m out on the view ray and view yaw 0, on the suit's own mounts, between view pitches
+///   0.1 degrees apart within [-85, 85] the left palm centre moves at most 25 mm (asserted by
+///   held_arm_model_test), and on the suits' own mounts no upper arm, elbow or forearm enters the
+///   held gun at any whole-degree view pitch, between the model's 5-degree samples too (asserted by
+///   held_arm_report_test).
 ///   Pure.
 /// \todo ISSUE 26-09-30-10 Movable body rig: measure from posed body, tests
 /// \todo ISSUE 26-09-20-11 Melee blade art and hand/latch issues
@@ -836,70 +1269,26 @@ namespace detail {
         return detail::blendedHand(from, to, s, chest.right);
     };
     auto const grip_on = [&](WeaponBoxPose const& box, weapon::WeaponType type, BodySide side) {
-        bool const left_side = side == BodySide::k_left;
-        return HandTarget{.palm = gripPalmPoint(box, type, suit, side),
-                          .forward = box.forward,
-                          .up = left_side ? -box.right : box.right,
-                          .grip = left_side ? HandGrip::k_fist : HandGrip::k_trigger};
+        return detail::gripTarget(box, type, suit, side);
     };
     auto const fist_along = [&](Vec3<Length> const& wrist, Vec3<double> const& forward) {
         return detail::handFromWrist(suit, wrist, forward, detail::levelUp(forward, chest.right),
                                      HandGrip::k_fist);
     };
-    WeaponBoxPose grip_box{};
+    WeaponBoxPose held{};
     if (carrier == Category::k_side_arm || carrier == Category::k_small ||
         carrier == Category::k_medium) {
-        grip_box = firingWeaponPose(state, aim, current);
-        grip_box.half_extents = weaponFrameVec(weaponGripHalfExtents(held_weapon));
+        held = firingWeaponPose(state, aim, current);
     }
-
-    HandHold left_hold = HandHold::k_ready;
-    HandHold right_hold = HandHold::k_ready;
-    HandTarget left = ready_left_hand;
-    HandTarget right = ready_right_hand;
-    switch (carrier) {
-        case Category::k_side_arm:
-        case Category::k_small:
-        case Category::k_medium: {
-            right_hold = HandHold::k_grip;
-            right = grip_on(grip_box, held_weapon, BodySide::k_right);
-            if (carrier == Category::k_side_arm) break;
-            WeaponBoxPose steady_box = grip_box;
-            Length const half_length = grip_box.half_extents.z;
-            Length const edge_front = half_length * (2.0 / 3.0);
-            Length const before_muzzle = std::min(
-                edge_front, half_length - detail::handForwardReach(suit, HandGrip::k_cradle));
-            Length const after_right_hand =
-                MilliMeterF64{weaponTriggerBox(held_weapon, carrier)->offset.forward} +
-                detail::handForwardReach(suit, HandGrip::k_trigger) +
-                MilliMeterF64{hand.palm_half.forward};
-            Length const palm_ahead = std::max(before_muzzle, after_right_hand);
-            Length const inward = MilliMeterF64{
-                hand.palm_half.right - hand.digits[toUnderlying(Digit::k_thumb)].half_thickness};
-            steady_box.center = grip_box.center - grip_box.up * MilliMeterF64{hand.palm_half.up} -
-                                grip_box.forward * (to_palm + edge_front - palm_ahead) +
-                                grip_box.right * inward;
-            std::optional<Vec3<Length>> const steady =
-                leftSteadyPoint(steady_box, ready_left.shoulder, reach * k_steady_reach_fraction);
-            if (steady.has_value()) {
-                left_hold = HandHold::k_steady;
-                left = detail::handFromWrist(suit, *steady, grip_box.forward, -grip_box.up,
-                                             HandGrip::k_cradle);
-            }
-            break;
-        }
-        case Category::k_large:
-        case Category::k_arm:
-        case Category::k_melee:
-        case Category::k_none:
-        case Category::k_count:
-            break;
-    }
-    if (laserShown(state) || carrier == Category::k_arm) {
-        left_hold = HandHold::k_laser;
-        left = fist_along(ready_left.shoulder + aim.frame * (reach * k_laser_reach_fraction),
-                          aim.frame);
-    }
+    detail::HoldTargets targets =
+        detail::settledHoldTargets(state, aim, held, torso, steadyPitchInterval(suit, held_weapon),
+                                   gripPitchTop(suit, held_weapon));
+    WeaponBoxPose const& grip_box = targets.grip_box;
+    HandHold& left_hold = targets.left_hold;
+    HandHold& right_hold = targets.right_hold;
+    HandTarget& left = targets.left;
+    HandTarget& right = targets.right;
+    bool const left_off_ready = left_hold != HandHold::k_ready || targets.left_eased;
 
     double const switch_progress = slotSwitchProgress(state, now);
     bool const pair_carried = carrier == Category::k_small || carrier == Category::k_medium;
@@ -908,19 +1297,20 @@ namespace detail {
             swingKeyframe(state, aim, current, SwingKey::k_hand_over, motion);
         WeaponBoxPose const carried =
             blendWeaponPose(hand_over, grip_box, 2.0 * switch_progress - 1.0);
+        right_hold = HandHold::k_grip;
+        targets.right_eased = false;
         if (switch_progress <= 0.5) {
             right = blend(ready_right_hand, grip_on(hand_over, held_weapon, BodySide::k_right),
                           2.0 * switch_progress);
-            if (left_hold != HandHold::k_ready) left = ready_left_hand;
+            if (left_off_ready) left = ready_left_hand;
+            if (left_hold == HandHold::k_ready) targets.left_eased = false;
         } else {
             right = grip_on(carried, held_weapon, BodySide::k_right);
-            if (left_hold != HandHold::k_ready) {
-                left = blend(ready_left_hand, left, 2.0 * switch_progress - 1.0);
-            }
+            if (left_off_ready) left = blend(ready_left_hand, left, 2.0 * switch_progress - 1.0);
         }
     } else if (switch_progress < 1.0) {
-        if (left_hold != HandHold::k_ready) left = blend(ready_left_hand, left, switch_progress);
-        if (right_hold != HandHold::k_ready) {
+        if (left_off_ready) left = blend(ready_left_hand, left, switch_progress);
+        if (right_hold != HandHold::k_ready || targets.right_eased) {
             right = blend(ready_right_hand, right, switch_progress);
         }
     }
@@ -967,21 +1357,21 @@ namespace detail {
     Vec3<double> left_hint = -chest.right - chest.up;
     double ready_elbow_share = 0.0;
     if (reload.has_value()) {
-        WeaponBoxPose const held = firingWeaponPose(state, aim, current);
+        WeaponBoxPose const reload_held = firingWeaponPose(state, aim, current);
         double const progress = reload->progress;
         HandTarget const normal = left;
         Vec3<Length> point{};
         if (reload->kind == ReloadKind::k_pistol_magazine) {
-            point = detail::pistolMagazineCenter(held, progress)
-                        .value_or(triggerGripPoint(held, weapon::WeaponType::k_pistol));
+            point = detail::pistolMagazineCenter(reload_held, progress)
+                        .value_or(triggerGripPoint(reload_held, weapon::WeaponType::k_pistol));
         } else {
             point = detail::shotgunBreechPoint(
-                held, detail::shotgunBreakShare(progress) * detail::shotgunBreakMaxRad());
+                reload_held, detail::shotgunBreakShare(progress) * detail::shotgunBreakMaxRad());
         }
-        Vec3<Length> const wrist =
-            detail::clampedToReach(ready_left.shoulder, point - held.forward * to_palm, reach);
-        HandTarget const on =
-            detail::handFromWrist(suit, wrist, held.forward, -held.up, HandGrip::k_fist);
+        Vec3<Length> const wrist = detail::clampedToReach(
+            ready_left.shoulder, point - reload_held.forward * to_palm, reach);
+        HandTarget const on = detail::handFromWrist(suit, wrist, reload_held.forward,
+                                                    -reload_held.up, HandGrip::k_fist);
         if (left_hold == HandHold::k_ready) {
             left_hint = detail::readyElbowHint(ready_left, left_hint);
             ready_elbow_share = progress < k_reload_hand_in ? 1.0 - (progress / k_reload_hand_in)
@@ -1004,22 +1394,7 @@ namespace detail {
         left = fist_along(meleeHandPoint(state, *swing, motion),
                           detail::meleeHandDirection(state, *swing));
     }
-
-    HumanArmPoses poses{.left = ready_left, .right = ready_right};
-    if (left_hold != HandHold::k_ready) {
-        Vec3<double> const hint =
-            left_hold == HandHold::k_reload ? left_hint : -chest.right - chest.up;
-        poses.left = detail::solvedArmPose(state, ready_left, left, hint, left_hold, chest.right);
-        if (left_hold == HandHold::k_reload && ready_elbow_share > 0.0) {
-            poses.left.elbow =
-                poses.left.elbow + (ready_left.elbow - poses.left.elbow) * ready_elbow_share;
-        }
-    }
-    if (right_hold != HandHold::k_ready) {
-        poses.right = detail::solvedArmPose(state, ready_right, right, chest.right - chest.up,
-                                            right_hold, chest.right);
-    }
-    return poses;
+    return detail::solvedHoldArms(state, torso, targets, left_hint, ready_elbow_share);
 }
 
 /// \brief The laser box on the back of `state`'s left hand, built into the suit and drawn for

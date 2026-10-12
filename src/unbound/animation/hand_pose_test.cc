@@ -817,10 +817,11 @@ TEST(HandPoseTest, ACradleLaysTheFingersFlatAndRaisesTheThumbTowardThePalmSide) 
     }
 }
 
-// humanArmPoses' `k_steady` consequences for a settled steadying hand on its target (not turned,
-// wrist inside the reach): no point strictly inside `B`, the raised thumb's inner face in `B`'s
-// left face plane; at the edge's front end the hand does not overlap the settled right hand, and
-// when the muzzle limit decides the placement the fingertips are at or behind `B`'s front face.
+// humanArmPoses' `k_steady` consequences for a settled steadying hand on its target (not turned
+// at the inner reach, wrist inside the reach): no point strictly inside `B`, the raised thumb's
+// inner face in `B`'s left face plane; at the edge's front end the hand does not overlap the
+// settled right hand, and when the muzzle limit decides the placement the fingertips are at or
+// behind `B`'s front face.
 TEST(HumanHandPosesTest, ASteadyingHandCradlesTheGunWithoutEnteringItOrTheRightHand) {
     int checked = 0;
     int front_end = 0;
@@ -838,7 +839,10 @@ TEST(HumanHandPosesTest, ASteadyingHandCradlesTheGunWithoutEnteringItOrTheRightH
                 HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
                 if (arms.left.hold != HandHold::k_steady) continue;
                 WeaponBoxPose const b = gripBox(state, aim, hc.slot);
-                if (dot(arms.left.hand_forward, b.forward) < 1.0 - 1e-12) continue;
+                double const tilt = detail::steadyTilt(hc.suit);
+                Vec3<double> const steady_forward =
+                    b.forward * std::cos(tilt) + b.up * std::sin(tilt);
+                if (dot(arms.left.hand_forward, steady_forward) < 1.0 - 1e-12) continue;
                 if (magnitude(arms.left.wrist - arms.left.shoulder) > reach - 1e-3 * mm) continue;
                 ++checked;
                 SCOPED_TRACE(::testing::Message() << suit::name(hc.suit) << " " << weapon::name(w)
@@ -868,7 +872,9 @@ TEST(HumanHandPosesTest, ASteadyingHandCradlesTheGunWithoutEnteringItOrTheRightH
                     MilliMeterF64{g.palm_half.forward};
                 Length const m = std::max(before_muzzle, after_right);
                 Length const ahead = dot(palmCenter(hc.suit, arms.left) - b.center, b.forward);
-                if (abs(ahead - m) > 1e-3 * mm) continue;
+                Length const tilt_back =
+                    MilliMeterF64{suitHand(hc.suit).wrist_to_palm} * (1.0 - std::cos(tilt));
+                if (abs(ahead - (m - tilt_back)) > 1e-3 * mm) continue;
                 ++front_end;
                 for (WeaponBoxPose const& l : hands.left.parts) {
                     for (WeaponBoxPose const& r : hands.right.parts) {
@@ -878,7 +884,9 @@ TEST(HumanHandPosesTest, ASteadyingHandCradlesTheGunWithoutEnteringItOrTheRightH
                 if (before_muzzle >= after_right) {
                     for (WeaponBoxPose const& box : hands.left.parts) {
                         for (Vec3<Length> const& k : corners(box)) {
-                            EXPECT_LE(dot(k - b.center, b.forward), z + 1e-3 * mm);
+                            EXPECT_LE(
+                                dot(k - b.center, b.forward),
+                                z + MilliMeterF64{g.palm_half.up} * std::sin(tilt) + 1e-3 * mm);
                         }
                     }
                 }
