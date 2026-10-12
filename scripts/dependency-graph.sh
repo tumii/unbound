@@ -10,7 +10,6 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 python3 "$here/depgraph.py" "$@"
-# ISSUE 26-09-21-09 dependency-graph.sh --check is red on main (render edges)
 for arg in "$@"; do
     if [ "$arg" = "--check" ]; then
         "$here/check_structural_deps.sh"
