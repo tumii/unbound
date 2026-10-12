@@ -13,6 +13,7 @@
 #include "unbound/common/enum.hpp"
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
@@ -113,8 +114,9 @@ namespace detail {
         }
         case SwingKey::k_hand_over: {
             FrameOffsetMm const grip = weaponGripHalfExtents(weapon);
-            auto const trigger_back =
-                static_cast<double>((grip.forward * 2 / 3).numerical_value_in(mm));
+            auto const trigger_back = static_cast<double>(
+                (-weaponTriggerBox(weapon, weapon::describe(weapon).category)->offset.forward)
+                    .numerical_value_in(mm));
             auto const trigger_below = static_cast<double>(
                 (grip.up + k_weapon_trigger_half_extents.up).numerical_value_in(mm));
             forward = u * -1.0;
@@ -218,12 +220,12 @@ namespace detail {
 ///     side `k_medium_stow_drop` below the
 ///     pack's top; not the small stow's mirror image, because only the small stow is rolled
 ///     grip-back (`ArmGeometry` explains why).
-///   - `k_hand_over`: `{-U, F, R; P(A) + R*x - U*(2 g.forward / 3) +
-///     F*(g.up + k_weapon_trigger_half_extents.up)}` (`2 g.forward / 3` in integer mm, truncating,
-///     as `weaponTriggerBox`): muzzle down beside the right hip, its top face forward so the grip
-///     and the trigger box face back, its right face outward; its inner (`-right`) face lies on
-///     the plane `right = A.right` (`derivedSwing`'s, outside the drawn hip ball) and the centre of
-///     its trigger box (`weaponTriggerBox(weapon, c)`) lies at `forward = A.forward`
+///   - `k_hand_over`: `{-U, F, R; P(A) + R*x - U*b + F*(g.up + k_weapon_trigger_half_extents.up)}`
+///     with `b = -weaponTriggerBox(w, category of w)->offset.forward` (the trigger box's distance
+///     behind the grip box's centre): muzzle down beside the right hip, its top face forward so the
+///     grip and the trigger box face back, its right face outward; its inner (`-right`) face lies
+///     on the plane `right = A.right` (`derivedSwing`'s, outside the drawn hip ball) and the centre
+///     of its trigger box (`weaponTriggerBox(weapon, c)`) lies at `forward = A.forward`
 ///     (`k_handover_lead` ahead of the hip joints), `up = A.up` (their height). Rest clearance:
 ///     at rest (zero motion, level aim) no point of any part of
 ///     `weaponPartPoses(K(k_hand_over), w, 0, 1, 0, c)` (folded, its trigger box included) lies
