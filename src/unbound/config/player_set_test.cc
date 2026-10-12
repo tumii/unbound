@@ -131,7 +131,40 @@ TEST(UniqueConfigNameTest, AThirtyTwoByteTakenBaseStillProducesAValidDistinctNam
     EXPECT_NE(result, base);
 }
 
+TEST(UniqueConfigNameTest, WithBaseAndEveryDashSuffixTakenReturnsDashNinetyNine) {
+    std::string const dir = tempPath("player_set_unique_all_taken");
+    removeAllIfExists(dir);
+    std::filesystem::create_directories(dir);
+    std::ofstream(dir + "/" + domainFileName("alice", ConfigSection::k_player)) << "";
+    for (int n = 2; n <= 99; ++n) {
+        std::ofstream(dir + "/" +
+                      domainFileName("alice-" + std::to_string(n), ConfigSection::k_player))
+            << "";
+    }
+    EXPECT_EQ(uniqueConfigName(dir, "alice"), "alice-99");
+}
+
 // -- installPlayerConfig -------------------------------------------------------------------------
+
+TEST(InstallPlayerConfigTest, AnUnwritableDomainFileFailsAndLeavesActiveCfgUntouched) {
+    std::string const dir = tempPath("player_set_install_unwritable");
+    removeAllIfExists(dir);
+    std::filesystem::create_directories(dir);
+    std::map<ConfigSection, std::string> original;
+    for (ConfigSection const domain : allConfigSections()) original[domain] = "preexisting";
+    writeActiveSelection(dir, original);
+    // A directory where a domain file belongs cannot be opened for writing, even by root.
+    std::filesystem::create_directories(dir + "/" +
+                                        domainFileName("blocked", ConfigSection::k_graphics));
+
+    GameConfig config;
+    EXPECT_FALSE(installPlayerConfig(dir, "blocked", config));
+
+    std::map<ConfigSection, std::string> const selection = readActiveSelection(dir);
+    for (ConfigSection const domain : allConfigSections()) {
+        EXPECT_EQ(selection.at(domain), "preexisting") << configSectionName(domain);
+    }
+}
 
 TEST(InstallPlayerConfigTest, WritesSixFilesSelectsActiveAndRoundTripsThroughLoad) {
     std::string const dir = tempPath("player_set_install_round_trip");
