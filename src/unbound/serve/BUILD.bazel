@@ -10,6 +10,7 @@ cc_library(
     hdrs = ["config_server.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":first_start",
         "//unbound/game:loadout_stats",
         "//unbound/game:damage",
         "//unbound/game:flag",
