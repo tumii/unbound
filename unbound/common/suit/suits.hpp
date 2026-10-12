@@ -21,9 +21,8 @@ namespace suit {
 ///   height > 2 * radius (a valid capsule); 0 < dash_energy_cost <= energy (a full pool affords a
 ///   dash); thruster_count >= 1; slot_switch_duration > 0. The dash's share of the pool rises
 ///   strictly from light to medium to heavy (`a.dash_energy_cost * b.energy <
-///   b.dash_energy_cost * a.energy` for each lighter a before heavier b; light 1/2, medium 13/20,
-///   heavy 4/5), so the light affords more, weaker dashes per full pool (two) than the heavy (one
-///   strong one).
+///   b.dash_energy_cost * a.energy` for each lighter a before heavier b), so the light affords
+///   more, weaker dashes per full pool than the heavy.
 inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
     {
         {//
