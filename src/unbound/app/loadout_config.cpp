@@ -166,10 +166,6 @@ std::string weaponConfigName(weapon::WeaponType weapon) {
 // A position carries no size of its own, so every position offers the
 // SAME choice list (every non-melee table row) -- filtering by what actually fits happens in the
 // loadout screen (weaponFitsLoadout) and nowhere in this schema.
-// ISSUE 26-09-02-03 App dead code and publishWorld/main.cpp nits
-constexpr std::array<InventorySlot, 4> k_weapon_slots = {
-    InventorySlot::k_weapon_1, InventorySlot::k_weapon_2, InventorySlot::k_weapon_3,
-    InventorySlot::k_weapon_4};
 constexpr std::array<char const*, 4> k_weapon_slot_suffixes = {"_weapon_1", "_weapon_2",
                                                                "_weapon_3", "_weapon_4"};
 
