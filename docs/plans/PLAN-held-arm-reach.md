@@ -30,6 +30,8 @@ They amend the plan as follows and override any conflicting line below:
 - DD-3 A5 becomes: each gun's steady interval is one interval (may be empty), printed; the palm moves at most 25 mm per 0.1 deg within +-85 deg. "Steadied at level aim for every small and medium gun" is dropped.
 - DD-4 The hand-mount search may move `firing[k_hand]` and `firing[k_sidearm]` forward, back, up and down, but never further right than today's row value per suit; among equal results it takes the smallest right offset. Its objective counts the right-hand violations; the left hand's are resolved by DD-2.
 - DD-5 If the right hand still falls short of the grip looking steeply up under DD-4, the pitches above the lowest failing one are a measured exemption (logged, issue filed), not a stop.
+- DD-6 (after steps 5-7) The impaler right-arm anatomy residual on the driven poses (airborne, skiing, crouch, walking; 2/808/822 entries) is fixed by changing the impaler grip, not accepted as an exception and not by widening the anatomy roll window. Promise C (`weapon_clearance_test`, no gun enters the body airborne) stays.
+- DD-7 (after steps 5-7) The steady interval is the clean run of grid pitches that contains level aim, else empty (no "longest run" fallback): a gun without a clean level-aim run is held one-handed at every pitch.
 - Future, not this plan: a second steadying hold on the left of the gun models; the left hand following a target within its constraints instead of snapping.
 
 ## Planner decisions for this plan
