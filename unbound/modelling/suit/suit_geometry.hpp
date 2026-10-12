@@ -704,9 +704,9 @@ inline constexpr std::array
                     .small_pair = {.root_up = 1010 * mm,
                                    .root_forward = -130 * mm,
                                    .segment_count = 5,
-                                   .segment_length = 100 * mm,
-                                   .rest_standoff = 0,
-                                   .key_standoff = 0},
+                                   .segment_length = 260 * mm,
+                                   .rest_standoff = 13,
+                                   .key_standoff = 2},
                     .medium_pair = {},
                     .idle_tilt_back = 65 * deg,
                     .arm_root = {.right = 0 * mm, .forward = -140 * mm, .up = 1465 * mm},
@@ -795,17 +795,17 @@ inline constexpr std::array
                         {},
                         {.right = 130 * mm, .forward = 580 * mm, .up = -165 * mm},
                     }},
-                    .small_pair = {.root_up = 1130 * mm,
-                                   .root_forward = -150 * mm,
+                    .small_pair = {.root_up = 990 * mm,
+                                   .root_forward = -160 * mm,
                                    .segment_count = 5,
-                                   .segment_length = 110 * mm,
-                                   .rest_standoff = 0,
-                                   .key_standoff = 0},
-                    .medium_pair = {.root_up = 1570 * mm,
-                                    .root_forward = -150 * mm,
-                                    .segment_count = 5,
-                                    .segment_length = 180 * mm,
-                                    .rest_standoff = 0,
+                                   .segment_length = 220 * mm,
+                                   .rest_standoff = 11,
+                                   .key_standoff = 6},
+                    .medium_pair = {.root_up = 1550 * mm,
+                                    .root_forward = -160 * mm,
+                                    .segment_count = 3,
+                                    .segment_length = 220 * mm,
+                                    .rest_standoff = 7,
                                     .key_standoff = 0},
                     .idle_tilt_back = 50 * deg,
                     .arm_root = {.right = 0 * mm, .forward = -175 * mm, .up = 1615 * mm},
@@ -896,15 +896,15 @@ inline constexpr std::array
                     }},
                     .small_pair = {.root_up = 1210 * mm,
                                    .root_forward = -200 * mm,
-                                   .segment_count = 5,
-                                   .segment_length = 130 * mm,
-                                   .rest_standoff = 0,
+                                   .segment_count = 3,
+                                   .segment_length = 110 * mm,
+                                   .rest_standoff = 9,
                                    .key_standoff = 0},
-                    .medium_pair = {.root_up = 1720 * mm,
-                                    .root_forward = -200 * mm,
-                                    .segment_count = 5,
-                                    .segment_length = 210 * mm,
-                                    .rest_standoff = 0,
+                    .medium_pair = {.root_up = 1580 * mm,
+                                    .root_forward = -210 * mm,
+                                    .segment_count = 3,
+                                    .segment_length = 110 * mm,
+                                    .rest_standoff = 19,
                                     .key_standoff = 0},
                     .idle_tilt_back = 25 * deg,
                     .arm_root = {.right = 230 * mm, .forward = -150 * mm, .up = 1850 * mm},
@@ -1103,10 +1103,13 @@ inline constexpr std::array
 ///   carrier roots and the hand-over anchor are derived (`derivedCarrierArms`,
 ///   `derivedHandover`); the pair layouts (`small_pair`, `medium_pair`: root height and depth on
 ///   the pack's side edge, link count and length, stand-offs) and the hand-over key (`handover`)
-///   carry the former values: the roots at the pack's front side edges (the small one on the stow
-///   floor, the medium one at the pack's top) rounded to 10 mm, five links of the former lengths,
-///   stand-offs 0 and the key {50, 0}; the link sections are `k_small_pair_link` and
-///   `k_medium_pair_link`. The large arm is the utility arm's mirror twin (its weapon arm, `l`).
+///   are the output of `bazel run //tools/arm_layout:search -- --suit <suit> --pairs`
+///   (`searchCarrierPairs`: the key first, then the small pair, then the medium pair, each by
+///   (violations, score)); the link sections are `k_small_pair_link` and `k_medium_pair_link`.
+///   Their clearance is measured, not promised: `carrierPairViolations` of animation/
+///   carrier_layout.hpp is not empty on any suit (the key itself is clean: `keyViolations` is
+///   empty on every suit). The large arm is the utility arm's mirror twin (its weapon arm, `l`).
+/// \todo ISSUE 26-10-05-01 Thruster/pack/carrier measured residuals
 /// \todo ISSUE 26-09-30-18 Weapon pose and suit geometry doc bounds
 inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
     makeSuitGeometry(k_suit_geometry_inputs[0]),
