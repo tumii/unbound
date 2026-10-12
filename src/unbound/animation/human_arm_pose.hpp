@@ -641,10 +641,12 @@ namespace detail {
 namespace detail {
 
 /// \brief The hand targets of a hold before the arms are solved: the grip box `grip_box` (`B` of
-///   `humanArmPoses`; default for a carrier that is not hand-held), each arm's hold and target, and
+///   `humanArmPoses`; default for a carrier that is not hand-held), each arm's hold and target,
 ///   `left_eased` / `right_eased`: that arm's target is off the ready target although its hold is
 ///   `k_ready` (a steady or a grip easing out with weight below 1/2, `settledHoldArms`), so the
-///   arm is solved toward it.
+///   arm is solved toward it, and `left_hint` / `right_hint`: an elbow hint replacing that arm's
+///   default one (`solvedHoldArms`; set only in the switch frames that hold a gun at or toward a
+///   swing key, `humanArmPoses`).
 struct HoldTargets {
     WeaponBoxPose grip_box{};
     HandHold left_hold = HandHold::k_ready;
@@ -653,7 +655,43 @@ struct HoldTargets {
     HandHold right_hold = HandHold::k_ready;
     HandTarget right;
     bool right_eased = false;
+    std::optional<Vec3<double>> left_hint;
+    std::optional<Vec3<double>> right_hint;
 };
+
+/// \brief The default elbow hint of the arm on `side` (`k_left` or `k_right`) on the chest `chest`:
+///   `unit(chest.right - chest.up)` for the right arm, `unit(-chest.right - chest.up)` for the left
+///   (elbow out and down; every settled hold).
+[[nodiscard]] inline Vec3<double> defaultElbowHint(BoneFrame const& chest, BodySide side) {
+    double const s = side == BodySide::k_right ? 1.0 : -1.0;
+    return normalized(chest.right * s - chest.up);
+}
+
+/// \brief The elbow hint of an arm holding a gun at a swing key (`k_hand_over`, `k_hand_back`) on
+///   the chest `chest`, both sides: `-chest.forward` (elbow straight back).
+/// \detail Measured, not hand-set: over the hint directions on a 15-degree grid of polar angle
+///   (from `chest.up`) and azimuth (from `chest.forward`, outward positive, mirrored for the left
+///   arm), the holding arm of animation/carrier_layout.hpp's `keyViolations` at the key `{50, 0}`
+///   (every gun of the largest reach set, both keys, the three torso pitches, every suit) has no
+///   `k_limits`, `k_limb` or `k_arm_gun` finding with `-chest.forward` and with each of its eight
+///   grid neighbours, while the default hint `defaultElbowHint` (elbow out and down) is outside
+///   the joint-limit table in every one of those cases (its roll about 105 degrees off the table's
+///   rest roll).
+[[nodiscard]] inline Vec3<double> keyElbowHint(BoneFrame const& chest) {
+    return chest.forward * -1.0;
+}
+
+/// \brief The hint `from` turned toward `to` by `s` (clamped to [0, 1]): `unit((1 - s) from + s
+///   to)`, `to` when that is shorter than 1e-9. `from` at `s == 0`, `to` at `s == 1`.
+/// \pre `from`, `to` unit.
+[[nodiscard]] inline Vec3<double> blendedHint(Vec3<double> const& from, Vec3<double> const& to,
+                                              double s) {
+    double const c = std::clamp(s, 0.0, 1.0);
+    if (c <= 0.0) return from;
+    if (c >= 1.0) return to;
+    Vec3<double> const mix = from * (1.0 - c) + to * c;
+    return magnitude(mix) < 1e-9 ? to : normalized(mix);
+}
 
 /// \brief The `k_grip` target of the hand on `side` on `type` posed as `box` (`humanArmPoses`'
 ///   `grip(X, w, side)`): palm `gripPalmPoint(box, type, suit, side)`, `forward = box.forward`, `up
@@ -868,10 +906,11 @@ namespace detail {
 /// \brief Both arms solved from `targets` on `torso` (the last step of `humanArmPoses`): the left
 ///   arm is the ready pose when its hold is `k_ready` and it is not `left_eased`, else
 ///   `solvedArmPose` toward `targets.left` with hint `left_hint` for a `k_reload` hold and
-///   `-K.right - K.up` otherwise (`K` the torso's chest), its elbow then moved toward the ready
-///   elbow by `ready_elbow_share` for a `k_reload` hold; the right arm is the ready pose when its
-///   hold is `k_ready` and it is not `right_eased`, else `solvedArmPose` toward `targets.right`
-///   with hint `K.right - K.up`.
+///   `targets.left_hint`, or when that is empty `-K.right - K.up`, otherwise (`K` the torso's
+///   chest), its elbow then moved toward the ready elbow by `ready_elbow_share` for a `k_reload`
+///   hold; the right arm is the ready pose when its hold is `k_ready` and it is not `right_eased`,
+///   else `solvedArmPose` toward `targets.right` with hint `targets.right_hint`, or when that is
+///   empty `K.right - K.up`.
 /// \pre `torso` is `torsoSkeletonPose(state, aim.frame, motion)`; the targets' forwards unit.
 [[nodiscard]] inline HumanArmPoses solvedHoldArms(PlayerState const& state,
                                                   SkeletonPose const& torso,
@@ -883,8 +922,9 @@ namespace detail {
     HumanArmPose const ready_right = readyArmPose(torso, BodySide::k_right);
     HumanArmPoses poses{.left = ready_left, .right = ready_right};
     if (targets.left_hold != HandHold::k_ready || targets.left_eased) {
-        Vec3<double> const hint =
-            targets.left_hold == HandHold::k_reload ? left_hint : -chest.right - chest.up;
+        Vec3<double> const hint = targets.left_hold == HandHold::k_reload
+                                      ? left_hint
+                                      : targets.left_hint.value_or(-chest.right - chest.up);
         poses.left =
             solvedArmPose(state, ready_left, targets.left, hint, targets.left_hold, chest.right);
         if (targets.left_hold == HandHold::k_reload && ready_elbow_share > 0.0) {
@@ -893,7 +933,8 @@ namespace detail {
         }
     }
     if (targets.right_hold != HandHold::k_ready || targets.right_eased) {
-        poses.right = solvedArmPose(state, ready_right, targets.right, chest.right - chest.up,
+        poses.right = solvedArmPose(state, ready_right, targets.right,
+                                    targets.right_hint.value_or(chest.right - chest.up),
                                     targets.right_hold, chest.right);
     }
     return poses;
@@ -1153,6 +1194,15 @@ namespace detail {
 ///     side), T, clamp((t - r) / (e - r), 0, 1))` with `T` its incoming target at `t` and the
 ///     arrival `e` 1/2 for the right hand toward an incoming small or medium gun's hand-over key, 1
 ///     otherwise; it holds its incoming hold, or `k_grip` while that is `k_ready`.
+///   Elbow at the keys: every arm is solved with its default hint (`detail::defaultElbowHint`,
+///   elbow out and down) except an arm holding a gun at or toward a swing key, whose hint turns to
+///   the key hint (`detail::keyElbowHint`, elbow straight back) and back (`detail::blendedHint`):
+///   the right arm of a pair-carried equip, from the default at `t = 0` to the key hint at `t =
+///   1/2` (by `2t`) and back to the default at `t = 1` (by `2t - 1`); the right arm holding an
+///   outgoing gun beside its own flank, to the key hint by `2t` for `t < 1/2`, then back over its
+///   release blend `s`; the left arm holding an outgoing gun beside the left flank, to the key hint
+///   by `2t` for `t < 1/2`, then back by `2t - 1` (a melee swing drops it). So at both keys the
+///   holding arm is solved with the key hint, and no settled hold changes.
 ///   From `t = 1/2` the gun's pair holds it (`carrierArmPoses`).
 ///   Side-arm draw (the side-arm hand lets go of the weapon
 ///   immediately): when `c_class` is `k_side_arm`, none of the outgoing-gun rules apply at any
@@ -1302,6 +1352,12 @@ namespace detail {
             blendWeaponPose(hand_over, grip_box, 2.0 * switch_progress - 1.0);
         right_hold = HandHold::k_grip;
         targets.right_eased = false;
+        Vec3<double> const right_default = detail::defaultElbowHint(chest, BodySide::k_right);
+        Vec3<double> const key_hint = detail::keyElbowHint(chest);
+        targets.right_hint =
+            switch_progress <= 0.5
+                ? detail::blendedHint(right_default, key_hint, 2.0 * switch_progress)
+                : detail::blendedHint(key_hint, right_default, 2.0 * switch_progress - 1.0);
         if (switch_progress <= 0.5) {
             right = blend(ready_right_hand, grip_on(hand_over, held_weapon, BodySide::k_right),
                           2.0 * switch_progress);
@@ -1332,17 +1388,32 @@ namespace detail {
         bool const reverse = returnsBesideOwnFlank(state, previous);
         bool const left_holds = !reverse;
         double const right_release = left_holds ? k_outgoing_hand_pass : 0.5;
+        Vec3<double> const key_hint = detail::keyElbowHint(chest);
         if (stow_progress < right_release) {
             right_hold = HandHold::k_grip;
             right = grip_at(stow_progress, BodySide::k_right);
+            if (reverse) {
+                targets.right_hint =
+                    detail::blendedHint(detail::defaultElbowHint(chest, BodySide::k_right),
+                                        key_hint, 2.0 * stow_progress);
+            }
         } else {
             double const arrival = pair_carried ? 0.5 : 1.0;
             double const s =
                 std::clamp((stow_progress - right_release) / (arrival - right_release), 0.0, 1.0);
             right = blend(grip_at(right_release, BodySide::k_right), right, s);
             if (right_hold == HandHold::k_ready) right_hold = HandHold::k_grip;
+            if (reverse) {
+                targets.right_hint = detail::blendedHint(
+                    key_hint, detail::defaultElbowHint(chest, BodySide::k_right), s);
+            }
         }
         if (left_holds) {
+            Vec3<double> const left_default = detail::defaultElbowHint(chest, BodySide::k_left);
+            targets.left_hint =
+                stow_progress < 0.5
+                    ? detail::blendedHint(left_default, key_hint, 2.0 * stow_progress)
+                    : detail::blendedHint(key_hint, left_default, 2.0 * stow_progress - 1.0);
             if (stow_progress < k_outgoing_hand_pass) {
                 left = blend(left, grip_at(stow_progress, BodySide::k_left),
                              stow_progress / k_outgoing_hand_pass);
@@ -1394,6 +1465,7 @@ namespace detail {
     std::optional<double> const swing = meleeSwingProgress(state);
     if (swing.has_value() && *swing < 1.0) {
         left_hold = HandHold::k_melee;
+        targets.left_hint.reset();
         left = fist_along(meleeHandPoint(state, *swing, motion),
                           detail::meleeHandDirection(state, *swing));
     }

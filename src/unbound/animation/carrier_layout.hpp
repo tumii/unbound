@@ -173,8 +173,8 @@ struct CarrierRobotObstacle {
 ///   torso pitch of `k_carrier_torso_pitches`, with the gun box `B` at `K` (as `carrierLayoutPose`)
 ///   and the holding human arm (the right one at `k_hand_over`, the left one at `k_hand_back`)
 ///   `detail::solvedArmPose(state, ready arm, detail::gripTarget(B, w, suit, side), hint, k_grip,
-///   Q.right)` (`hint` `Q.right - Q.up` for the right arm, `-Q.right - Q.up` for the left, as
-///   `humanArmPoses`), the other arm ready. Member `k_center`, obstacle 0 (a body part's index for
+///   Q.right)` (`hint = detail::keyElbowHint(Q)`, the elbow straight back, as `humanArmPoses` at
+///   the keys), the other arm ready. Member `k_center`, obstacle 0 (a body part's index for
 ///   `k_key_gun_body`, whose samples are a 9 x 9 x 9 grid through each part of
 ///   `weaponPartPoses(B, w, 0, 1, 0, carrier)`). Sorted. Depends only on `key`, the body and the
 ///   joint-limit table, so a gun on both pairs is listed for both. Pure, deterministic.
