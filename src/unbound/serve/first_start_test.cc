@@ -239,6 +239,41 @@ TEST(CreatePlayerSetTest, FailureLeavesAnExistingActiveCfgUnchanged) {
     EXPECT_EQ(readFile(dir + "/active.cfg"), active);
 }
 
+TEST(CreatePlayerSetTest, EveryCandidateSlugTakenFailsAndWritesNothing) {
+    std::string const dir = seededDir("first_start_create_all_taken");
+    std::ofstream(dir + "/" + domainFileName("alice", ConfigSection::k_player)) << "";
+    for (int n = 2; n <= 99; ++n) {
+        std::ofstream(dir + "/" +
+                      domainFileName("alice-" + std::to_string(n), ConfigSection::k_player))
+            << "";
+    }
+    std::map<std::string, std::string> before;
+    for (auto const& entry : std::filesystem::directory_iterator(dir)) {
+        before[entry.path().string()] = readFile(entry.path().string());
+    }
+
+    EXPECT_FALSE(createPlayerSet(dir, "Alice", {1, 2, 3}, {4, 5, 6}).has_value());
+
+    std::map<std::string, std::string> after;
+    for (auto const& entry : std::filesystem::directory_iterator(dir)) {
+        after[entry.path().string()] = readFile(entry.path().string());
+    }
+    EXPECT_EQ(after, before);
+}
+
+TEST(CreatePlayerSetTest, AnUnwritableDomainFileFailsAndLeavesActiveCfgUnchanged) {
+    std::string const dir = seededDir("first_start_create_unwritable");
+    std::optional<std::string> const first = createPlayerSet(dir, "Alice", {1, 2, 3}, {4, 5, 6});
+    ASSERT_TRUE(first.has_value());
+    std::string const active = readFile(dir + "/active.cfg");
+    // A directory where the new set's domain file belongs cannot be written, even by root.
+    std::filesystem::create_directories(dir + "/" +
+                                        domainFileName("bob", ConfigSection::k_graphics));
+
+    EXPECT_FALSE(createPlayerSet(dir, "Bob", {1, 2, 3}, {4, 5, 6}).has_value());
+    EXPECT_EQ(readFile(dir + "/active.cfg"), active);
+}
+
 TEST(CreatePlayerSetTest, ChannelBoundsZeroAnd255AreAccepted) {
     std::string const dir = seededDir("first_start_create_channel_bounds");
     EXPECT_TRUE(createPlayerSet(dir, "Edge", {0, 255, 0}, {255, 0, 255}).has_value());
@@ -440,6 +475,26 @@ TEST(ListPlayersTest, MissingOrMalformedFieldsReadAsTheirSchemaValue) {
         (std::array<int, 3>{schema.effect_color_r, schema.effect_color_g, schema.effect_color_b}));
 }
 
+// -- isKnownPlayer ----------------------------------------------------------------------------
+
+TEST(IsKnownPlayerTest, ACreatedSetIsKnown) {
+    std::string const dir = seededDir("first_start_known_created");
+    std::optional<std::string> const slug = createPlayerSet(dir, "Ann", {1, 2, 3}, {4, 5, 6});
+    ASSERT_TRUE(slug.has_value());
+    EXPECT_TRUE(isKnownPlayer(dir, *slug));
+}
+
+TEST(IsKnownPlayerTest, InvalidProtectedMissingOrNonRegularPlayerFileIsUnknown) {
+    std::string const dir = seededDir("first_start_known_rejects");
+    std::ofstream(dir + "/" + domainFileName("nofile", ConfigSection::k_graphics)) << "";
+    std::filesystem::create_directories(dir + "/" +
+                                        domainFileName("adir", ConfigSection::k_player));
+    for (std::string const name : {"Not Valid!", "", "default", "unknown", "nofile", "adir"}) {
+        EXPECT_FALSE(isKnownPlayer(dir, name)) << name;
+    }
+    EXPECT_FALSE(isKnownPlayer(dir + "/missing", "ann"));
+}
+
 // -- selectPlayer ------------------------------------------------------------------------------
 
 TEST(SelectPlayerTest, ValidSetSwitchesAllDomainsAndFillsMissingFiles) {
@@ -473,6 +528,18 @@ TEST(SelectPlayerTest, FailureOnAFreshDirCreatesNoActiveCfg) {
     EXPECT_FALSE(selectPlayer(dir, "default"));
     EXPECT_FALSE(selectPlayer(dir, "unknown"));
     EXPECT_TRUE(firstStartNeeded(dir));
+}
+
+TEST(SelectPlayerTest, AnActiveCfgThatCannotBeWrittenReturnsFalse) {
+    std::string const dir = seededDir("first_start_select_unwritable");
+    std::optional<std::string> const a = createPlayerSet(dir, "Ann", {1, 2, 3}, {4, 5, 6});
+    ASSERT_TRUE(a.has_value());
+    // A directory in active.cfg's place cannot be written, even by root.
+    std::filesystem::remove(dir + "/active.cfg");
+    std::filesystem::create_directories(dir + "/active.cfg");
+    ASSERT_TRUE(isKnownPlayer(dir, *a));
+
+    EXPECT_FALSE(selectPlayer(dir, *a));
 }
 
 }  // namespace
