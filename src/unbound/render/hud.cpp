@@ -117,11 +117,10 @@ void drawPipRow(ImDrawList* draw_list, ImVec2 bar_origin, ImVec2 bar_end,
         [](std::uint8_t, ImVec2, ImVec2) {});
 }
 
-// The one translucent white progress bar drawn over a whole row's [bar_origin, bar_end] -- the arm
-// row's own charge/cooldown overlay had three copies of this exact rectangle (railgun pouch
-// cooldown, grapple cooldown, grenade/protector charge); an ordinary weapon row's magazine-reload
-// overlay (weaponRowReloadOverlay) draws through this same helper rather than a fourth copy.
-// ISSUE 26-09-21-04 Render-2D and HUD comment/parameter nits
+/// \brief Draws a translucent white progress bar over the left `fraction` of the row spanning
+///   `[bar_origin, bar_end]`: the arm row's charge/cooldown overlay and an ordinary weapon row's
+///   magazine-reload overlay (weaponRowReloadOverlay) share it.
+/// \pre `fraction` in [0, 1].
 void drawProgressOverlay(ImDrawList* draw_list, ImVec2 bar_origin, ImVec2 bar_end, float fraction) {
     draw_list->AddRectFilled(
         bar_origin, ImVec2(bar_origin.x + (bar_end.x - bar_origin.x) * fraction, bar_end.y),
@@ -569,12 +568,12 @@ void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
         drawOverchargePulse(draw_list, snap, hud_state.now, ImVec2(rect.x, rect.y),
                             ImVec2(rect.w, rect.h));
     }
-    // The numeric reading (e.g. "80/100") sits OUTSIDE the bar body (inside, it covered the energy
-    // bar's dash markers): a horizontal bar draws it right-aligned on the caption row, the same row
-    // as the left-aligned stat name, bottoms aligned just above the bar. A vertical bar without
-    // markers (every stat but energy, e.g. the speed bar) sits INSIDE the bar body at the
-    // bottom-right corner (inset k_hud_row_value_inset_px), directly above its unit caption below
-    // the bar; a vertical energy bar, whose markers the value would cover, draws it centred
+    // The numeric reading (e.g. "80/100") sits outside a horizontal bar's body (inside, it covered
+    // the energy bar's dash markers): a horizontal bar draws it right-aligned on the caption row,
+    // the same row as the left-aligned stat name, bottoms aligned just above the bar. A vertical
+    // bar without markers (every stat but energy, e.g. the speed bar) sits INSIDE the bar body at
+    // the bottom-right corner (inset k_hud_row_value_inset_px), directly above its unit caption
+    // below the bar; a vertical energy bar, whose markers the value would cover, draws it centred
     // directly BELOW the bar instead (energy has no unit caption there). Empty for `k_arm`. Haloed
     // (addTextWithHalo).
     if (e.label) {

@@ -479,6 +479,11 @@ Vec3d toVec3d(std::array<float, 3> const& a) {
     return {static_cast<double>(a[0]), static_cast<double>(a[1]), static_cast<double>(a[2])};
 }
 
+// An edge shorter than this (mm) is degenerate and skipped by pointOnFacePlaneAndInside.
+constexpr double k_degenerate_edge_len_mm = 1e-9;
+// How far outside an edge line (mm, signed distance) a point may sit and still count as inside.
+constexpr double k_face_side_tolerance_mm = 1e-6;
+
 // Whether `p` lies within k_outline_coplanar_plane_tol_mm of `g`'s plane and inside (inclusive) its
 // convex polygon, tested via the signed distance of `p` from each of `g`'s edge lines (in `g`'s own
 // plane, using its stored normal for orientation) all agreeing in sign -- `g.corners` is CCW as
@@ -493,9 +498,9 @@ bool pointOnFacePlaneAndInside(Vec3d const& p, StructurePlanarFace const& g) {
         Vec3d const vj = toVec3d(g.corners[(i + 1) % count]);
         Vec3d const edge = vj - vi;
         double const edge_len = std::sqrt(dot(edge, edge));
-        if (edge_len < 1e-9) continue;
+        if (edge_len < k_degenerate_edge_len_mm) continue;
         double const side = dot(cross(edge, p - vi), n) / edge_len;
-        if (side < -1e-6) return false;
+        if (side < -k_face_side_tolerance_mm) return false;
     }
     return true;
 }

@@ -22,10 +22,14 @@ struct PassParams {
 };
 static_assert(sizeof(PassParams) == 16);
 
+/// \brief Throws `std::runtime_error` carrying `what` and `SDL_GetError()`.
 [[noreturn]] void fail(char const* what) {
     throw std::runtime_error(std::string(what) + ": " + SDL_GetError());
 }
 
+/// \brief Creates a SPIR-V `stage` shader (entrypoint `main`) from `code`/`code_len` with the
+/// given uniform-buffer and sampler counts.
+/// \detail Throws `std::runtime_error` when SDL cannot create it.
 SDL_GPUShader* createShader(SDL_GPUDevice* device, SDL_GPUShaderStage stage,
                             unsigned char const* code, std::size_t code_len,
                             Uint32 num_uniform_buffers, Uint32 num_samplers) {
@@ -42,6 +46,9 @@ SDL_GPUShader* createShader(SDL_GPUDevice* device, SDL_GPUShaderStage stage,
     return shader;
 }
 
+/// \brief Creates the fullscreen-triangle pipeline for `vert`/`frag` into one colour target of
+/// `target_format`, no culling and no depth; `additive` blends source plus destination.
+/// \detail Throws `std::runtime_error` when SDL cannot create it.
 SDL_GPUGraphicsPipeline* createFullscreenPipeline(SDL_GPUDevice* device, SDL_GPUShader* vert,
                                                   SDL_GPUShader* frag,
                                                   SDL_GPUTextureFormat target_format,
@@ -75,6 +82,8 @@ SDL_GPUGraphicsPipeline* createFullscreenPipeline(SDL_GPUDevice* device, SDL_GPU
     return pipeline;
 }
 
+/// \brief Creates a single-level 2D `k_scene_color_format` texture of `width` x `height` with
+/// `usage`; null when SDL cannot create it.
 SDL_GPUTexture* createLevelTexture(SDL_GPUDevice* device, std::uint32_t width, std::uint32_t height,
                                    SDL_GPUTextureUsageFlags usage) {
     SDL_GPUTextureCreateInfo info = {};
@@ -89,6 +98,8 @@ SDL_GPUTexture* createLevelTexture(SDL_GPUDevice* device, std::uint32_t width, s
     return SDL_CreateGPUTexture(device, &info);
 }
 
+/// \brief Records one fullscreen-triangle pass into `target` with `pipeline`, sampling `source`
+/// and pushing `params` as fragment uniforms; `load_op` other than load cycles the target.
 void drawFullscreen(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* target, SDL_GPULoadOp load_op,
                     SDL_GPUGraphicsPipeline* pipeline, SDL_GPUTextureSamplerBinding const& source,
                     PassParams const& params) {
@@ -105,6 +116,7 @@ void drawFullscreen(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* target, SDL_GPULo
     SDL_EndGPURenderPass(pass);
 }
 
+/// \brief The pass parameters for sampling `source`: its texel size and `threshold`.
 PassParams texelParams(render::BloomMipSize const& source, float threshold) {
     return PassParams{{1.0f / static_cast<float>(source.width),
                        1.0f / static_cast<float>(source.height), threshold, 0.0f}};

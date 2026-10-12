@@ -137,8 +137,8 @@ static_assert(toNanos(k_arm_throw_swing_ns) % k_physics_tick_ns == 0,
 ///   segment 3 out of the head.
 inline constexpr double k_arm_return_fling_share = 0.65;
 
-// unbound::detail rather than a nested pose detail: the helper names are shared with the other
-// unbound::detail helpers, and a second nested detail namespace would make detail:: ambiguous.
+// unbound::detail rather than a nested pose detail: the helpers keep their `unbound::detail`
+// names, which headers outside the animation package already use.
 namespace detail {
 
 /// \brief The three-segment utility arm from `root` whose hand reaches for `target` with its

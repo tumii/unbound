@@ -58,7 +58,7 @@ NetGameEvent makeExplosionEvent(TickPoint tick, std::uint64_t projectile_id) {
 // independently stepProjectile-stepped reference round with the same inputs.
 TEST(RemoteProjectileReconstructor, TrajectoryParityWithStepProjectile) {
     GameMap const map = makeFlatMap();
-    MovementConstraint const constraint;
+    MovementConstraint const constraint{std::nullopt};
     constexpr int k_steps = 20;
 
     TickPoint const fire_tick = tickFromNanos(100 * k_physics_tick_ns);

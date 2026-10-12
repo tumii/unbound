@@ -85,7 +85,6 @@ inline constexpr double k_event_log_fade_s = 3.0;
 /// rief "melee" for `k_kill_detail_melee`, "the world" for `k_kill_detail_environment` or any
 ///   other byte past the last `weapon::WeaponType`, else the weapon's display name of the raw
 ///   weapon byte.
-/// \todo ISSUE 26-09-26-04 HUD, spectate and ego-view doc nits
 [[nodiscard]] constexpr std::string_view killWeaponName(std::uint8_t detail) {
     if (detail == k_kill_detail_melee) return "melee";
     if (detail < toUnderlying(weapon::WeaponType::k_count)) {

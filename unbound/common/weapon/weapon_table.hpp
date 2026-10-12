@@ -51,7 +51,7 @@ inline namespace common {
 }
 
 /// \brief One shotgun pellet's aim offset, as mixes of the fire direction's right/up basis
-///   (see `spawnFiredProjectile`'s `pellet_index`) -- baked as small `tan`-like fractions rather
+///   (one row of `k_shotgun_pattern`) -- baked as small `tan`-like fractions rather
 ///   than an angle, so pellet spawning stays trig-free.
 struct ShotgunPelletMix {
     double right_mix = 0.0;
@@ -59,14 +59,13 @@ struct ShotgunPelletMix {
 };
 
 /// \brief The shotgun's fixed 6-pellet spread pattern (an engineering choice, ~2 degree cones):
-///   one centred pellet plus five offset around it. Indexed by `spawnFiredProjectile`'s
-///   `pellet_index`.
+///   one centred pellet plus five offset around it. Indexed by the pellet number
+///   of a shot.
 /// \detail Every row's `up_mix` is distinct on purpose: in a clamped (2D) session,
-///   `physics_world.cpp`'s `projectOntoSlice` collapses a projectile's velocity onto the slice
-///   line, which zeroes exactly the `right_mix` axis (perpendicular to the slice) -- only
-///   `up_mix` (vertical) survives. Two rows sharing an `up_mix` would land on the literal same
-///   post-projection trajectory in that mode; keeping all six unique means the fan stays visibly
-///   six-wide in both movement modes.
+///   projecting a projectile's velocity onto the slice line zeroes exactly the `right_mix` axis
+///   (perpendicular to the slice) -- only `up_mix` (vertical) survives. Two rows sharing an
+///   `up_mix` would land on the literal same post-projection trajectory in that mode; keeping all
+///   six unique means the fan stays visibly six-wide in both movement modes.
 /// \todo ISSUE 26-07-19-06 Weapon numbers vs CSV: tuning, mortar row, turn rate, shotgun pattern
 inline constexpr std::array<ShotgunPelletMix, 6> k_shotgun_pattern = {{
     {0.000, 0.000},
