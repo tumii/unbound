@@ -171,6 +171,7 @@ inline namespace modelling {
 }
 
 /// \brief How far the shoulder orbs sit behind the depth the shoulder rule's capsule bound gives:
+/// \todo ISSUE 26-10-12-02 Suit back and up-jet read after the pack was removed
 ///   one orb diameter.
 inline constexpr MilliMeterI32 k_shoulder_thruster_setback = 2 * k_thruster_pod_radius;
 

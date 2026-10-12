@@ -71,6 +71,7 @@ inline constexpr double k_arm_release_lean_deg = 10.0;
 ///   30-degree-down pose).
 inline constexpr double k_arm_follow_through_deg = 30.0;
 
+/// \todo ISSUE 26-10-12-00 Utility arm at 200/200/400 mm leaves the arm gun unreached at most aims
 /// \brief `k_hold_in_view`'s three segment directions as (polar angle from straight up, azimuth
 ///   from forward toward right) in degrees, root to hand. Engineering (derived for
 ///   the 200/200/400 arm by a grid search; segment 2's polar

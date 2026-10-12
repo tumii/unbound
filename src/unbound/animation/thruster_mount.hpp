@@ -41,7 +41,7 @@ struct ThrusterStalk {
 ///   `to` lies strictly inside the drawn body (`bodyPartOutsideMm < 0` for some part of
 ///   `suitBody(suit)`). Pure.
 /// \pre `suit` valid.
-/// \todo ISSUE 26-10-10-03 Thruster layout: heavy backpedal, medium pack edge, shoulder stalk
+/// \todo ISSUE 26-10-10-03 Thruster layout: heavy backpedal, shoulder stalk
 /// length, lean shots
 [[nodiscard]] std::vector<ThrusterStalk> thrusterStalks(suit::SuitType suit);
 
@@ -69,7 +69,7 @@ struct ArmSocket {
 ///   k_socket_radius_extra_mm[k]`, and the axis point `k_socket_depth_share[2] j` below the root
 ///   (`j = socket.joint_radius_mm`): exact signed distance, negative inside. Pure.
 /// \pre `socket.joint_radius_mm > 0`.
-/// \todo ISSUE 26-10-11-03 Arm socket cup outside the pack on the light and medium
+/// \todo ISSUE 26-10-11-03 Arm socket cup outside the yoke on the light and medium
 [[nodiscard]] double armSocketOutsideMm(ArmSocket const& socket, double r, double f, double u);
 
 /// \brief The integrated pack of proportions `body`: the pack part (`buildBody(body)`'s

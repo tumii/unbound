@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# ISSUE 26-10-12-03 Plain-suit pass: tool and scene-script leftovers
 # Each suit with nothing stowed on the pack (`--weapons melee,none,none,none,none,none`), standing,
 # shot from the back and the side at 2.5 m, 1280x720 and 1920x1080, default suit model (mesh).
 # Output: <out>/<suit>_<size>/<camera>/.

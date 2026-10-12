@@ -127,6 +127,7 @@ void printResult(suit::SuitType type, tools::ArmSearchResult const& result, bool
     std::printf("                    .idle_tilt_back = %lld * deg,\n",
                 degOf(layout.idle_tilt_back));
     printTriple("                    .arm_root = ", layout.root, ",");
+    // ISSUE 26-10-12-03 Plain-suit pass: tool and scene-script leftovers
     std::printf("                    .weapon_arm_segment_length = %lld * mm,\n",
                 mmOf(layout.segment_length));
     std::printf(
