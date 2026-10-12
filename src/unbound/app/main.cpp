@@ -51,7 +51,6 @@
 #include "src/unbound/app/mouse_mode.hpp"
 #include "src/unbound/app/mouse_sensitivity.hpp"
 #include "src/unbound/app/mouselook_pitch.hpp"
-#include "src/unbound/app/player_config.hpp"
 #include "src/unbound/app/preview_overlays.hpp"
 #include "src/unbound/app/replay_label.hpp"
 #include "src/unbound/app/replay_thread.hpp"
@@ -73,6 +72,7 @@
 #include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
+#include "src/unbound/config/player_set.hpp"
 #include "src/unbound/config/window_mode.hpp"
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/interp.hpp"
@@ -105,6 +105,7 @@
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/serve/config_server.hpp"
+#include "src/unbound/serve/first_start.hpp"
 #include "src/unbound/server/slice_wars.hpp"
 #include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
@@ -486,6 +487,17 @@ int main(int argc, char** argv) {
         }
     }
 
+    // First start: a config dir without active.cfg has no player yet, so a bare launch opens the
+    // browser panel (its setup wizard) instead of playing silently as `default`. The same result
+    // is applied to the full parse below.
+    bool const setup_needed = unbound::firstStartNeeded(config_dir);
+    bool const configure_before_guard = early_net.configure_first;
+    early_net = unbound::app::applyFirstStartGuard(std::move(early_net), setup_needed);
+    if (early_net.configure_first && !configure_before_guard) {
+        std::printf("[config] no active.cfg in %s -- opening first-start setup\n",
+                    config_dir.c_str());
+    }
+
     // --configure: run the browser panel as a LAUNCHER and nothing else. It
     // edits the same per-domain config text a hand edit would, and each start
     // action spawns an independent game/server child (this binary with
@@ -745,8 +757,9 @@ int main(int argc, char** argv) {
     // render backend (SDL_Renderer <-> SDL_GPU) on the live window. render_mode
     // in unbound.cfg is only the launch default; a swap never writes it back.
     bool render3d = config.render_mode == "3d";
-    NetConfig const net =
-        apply_portable(parseNetConfig(argc, argv, static_cast<std::uint16_t>(config.net_port)));
+    NetConfig const net = unbound::app::applyFirstStartGuard(
+        apply_portable(parseNetConfig(argc, argv, static_cast<std::uint16_t>(config.net_port))),
+        setup_needed);
     // A bad --connect value is caught here, before any window opens or a thread is spawned --
     // connectTo() would otherwise throw on the net thread, which main.cpp never catches.
     if (net.mode == NetMode::k_client && !unbound::UdpChannel::isIpv4Literal(net.host_address)) {
@@ -1114,6 +1127,19 @@ int main(int argc, char** argv) {
     // The config set the name dialog installed (its slug), where the key walkthrough and the
     // completion write save; unset until the install succeeds.
     std::optional<std::string> tutorial_config_name;
+    // A player set of one's own already active (the first-start wizard's, or a later pick):
+    // the tutorial adopts it instead of asking for a name, and its key save and completion land
+    // there.
+    if (tutorial_active) {
+        std::string const active_player =
+            unbound::readActiveSelection(config_dir).at(unbound::ConfigSection::k_player);
+        if (!unbound::isProtectedConfigName(active_player)) {
+            tutorial_shell.adoptPlayer(config.player_name);
+            tutorial_config_name = active_player;
+            tutorial_name_dialog_seeded = true;
+            std::printf("[tutorial] playing as config '%s'\n", active_player.c_str());
+        }
+    }
 
     // The physics thread depends on the net role: local single-player, listen-
     // server host, or a client joining a remote host. All three feed the same
@@ -2272,9 +2298,9 @@ int main(int argc, char** argv) {
                 fresh.effect_color_g = chosen.effect_rgb[1];
                 fresh.effect_color_b = chosen.effect_rgb[2];
                 fresh.player_uid = unbound::generatePlayerUid();
-                std::string const slug = unbound::app::uniqueConfigName(
-                    config_dir, unbound::app::configNameFromPlayerName(chosen.name));
-                if (unbound::app::installPlayerConfig(config_dir, slug, fresh)) {
+                std::string const slug = unbound::uniqueConfigName(
+                    config_dir, unbound::configNameFromPlayerName(chosen.name));
+                if (unbound::installPlayerConfig(config_dir, slug, fresh)) {
                     tutorial_config_name = slug;
                     std::printf("[tutorial] config '%s' is now active\n", slug.c_str());
                 } else {

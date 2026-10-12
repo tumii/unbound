@@ -1,11 +1,11 @@
-#include "src/unbound/app/player_config.hpp"
+#include "src/unbound/config/player_set.hpp"
 
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <system_error>
 
-namespace unbound::app {
+namespace unbound {
 
 namespace {
 
@@ -80,4 +80,4 @@ bool installPlayerConfig(std::string const& dir, std::string const& name,
     return writeActiveSelectionForName(dir, name);
 }
 
-}  // namespace unbound::app
+}  // namespace unbound

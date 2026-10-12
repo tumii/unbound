@@ -204,4 +204,66 @@ TEST(CliArgsTest, ApplyPortableDefaultsIsANoOpWithNoMarkerAndNoExplicitFlag) {
     EXPECT_EQ(result.explicit_mode, bare.explicit_mode);
 }
 
+// -- applyFirstStartGuard. ---------------------------------------------------------------------
+
+void expectSameNetConfig(unbound::app::NetConfig const& a, unbound::app::NetConfig const& b) {
+    EXPECT_EQ(a.mode, b.mode);
+    EXPECT_EQ(a.host_address, b.host_address);
+    EXPECT_EQ(a.port, b.port);
+    EXPECT_EQ(a.configure_first, b.configure_first);
+    EXPECT_EQ(a.tutorial, b.tutorial);
+    EXPECT_EQ(a.config_dir, b.config_dir);
+    EXPECT_EQ(a.config_name, b.config_name);
+    EXPECT_EQ(a.replay_path, b.replay_path);
+    EXPECT_EQ(a.explicit_mode, b.explicit_mode);
+}
+
+TEST(CliArgsTest, FirstStartGuardOnABareLaunchSetsOnlyConfigureFirst) {
+    unbound::app::NetConfig const bare = parse({"--config-dir", "/tmp/ub"});
+    ASSERT_FALSE(bare.explicit_mode);
+    unbound::app::NetConfig const guarded = unbound::app::applyFirstStartGuard(bare, true);
+    EXPECT_TRUE(guarded.configure_first);
+    unbound::app::NetConfig expected = bare;
+    expected.configure_first = true;
+    expectSameNetConfig(guarded, expected);
+}
+
+TEST(CliArgsTest, FirstStartGuardWithoutSetupNeededIsANoOp) {
+    unbound::app::NetConfig const bare = parse({});
+    expectSameNetConfig(unbound::app::applyFirstStartGuard(bare, false), bare);
+    unbound::app::NetConfig const host = parse({"--host"});
+    expectSameNetConfig(unbound::app::applyFirstStartGuard(host, false), host);
+}
+
+TEST(CliArgsTest, FirstStartGuardLeavesEveryExplicitLaunchUnchanged) {
+    for (std::vector<std::string> const& args :
+         std::vector<std::vector<std::string>>{{"--host"},
+                                               {"--connect", "10.0.0.4"},
+                                               {"--serve"},
+                                               {"--play"},
+                                               {"--tutorial"},
+                                               {"--replay", "x.replay"},
+                                               {"--configure"}}) {
+        unbound::app::NetConfig const parsed = parse(args);
+        ASSERT_TRUE(parsed.explicit_mode) << args.front();
+        expectSameNetConfig(unbound::app::applyFirstStartGuard(parsed, true), parsed);
+    }
+}
+
+TEST(CliArgsTest, FirstStartGuardComposesWithPortableDefaultsInEitherOrder) {
+    for (std::vector<std::string> const& args :
+         std::vector<std::vector<std::string>>{{}, {"--play"}, {"--port", "7788"}}) {
+        for (bool const marker : {false, true}) {
+            for (bool const needed : {false, true}) {
+                unbound::app::NetConfig const parsed = parse(args);
+                unbound::app::NetConfig const a = unbound::app::applyFirstStartGuard(
+                    unbound::app::applyPortableDefaults(parsed, marker), needed);
+                unbound::app::NetConfig const b = unbound::app::applyPortableDefaults(
+                    unbound::app::applyFirstStartGuard(parsed, needed), marker);
+                expectSameNetConfig(a, b);
+            }
+        }
+    }
+}
+
 }  // namespace

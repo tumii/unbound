@@ -54,4 +54,11 @@ NetConfig applyPortableDefaults(NetConfig parsed, bool portable_marker) {
     return parsed;
 }
 
+NetConfig applyFirstStartGuard(NetConfig parsed, bool setup_needed) {
+    if (setup_needed && !parsed.explicit_mode) {
+        parsed.configure_first = true;
+    }
+    return parsed;
+}
+
 }  // namespace unbound::app

@@ -1,0 +1,104 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "src/unbound/config/game_config.hpp"
+#include "src/unbound/config/window_mode.hpp"
+
+// The first-start setup wizard's model: whether a config dir still needs a player, the player-set
+// creation and selection the panel's nameplate and wizard drive, and the pure display/key presets
+// the wizard's steps apply. No sockets; the only side effects are the documented file writes in
+// the config dir.
+namespace unbound {
+
+/// \brief The detail level of the setup wizard's display step.
+enum class DetailLevel : std::uint8_t { k_low, k_medium, k_high };
+
+/// \brief The key scheme of the setup wizard's key step.
+enum class KeyScheme : std::uint8_t { k_simplified, k_advanced };
+
+/// \brief One known player of a config dir.
+struct PlayerEntry {
+    std::string config_name;          ///< the set's slug (`<config_name>.player.cfg`)
+    std::string player_name;          ///< that file's player_name
+    std::array<int, 3> suit_rgb{};    ///< player_color channels 0..255
+    std::array<int, 3> effect_rgb{};  ///< effect_color channels 0..255
+};
+
+/// \brief The smallest and largest window size the display step accepts (VGA to 8K).
+inline constexpr int k_setup_min_width = 640;
+inline constexpr int k_setup_max_width = 7680;
+inline constexpr int k_setup_min_height = 480;
+inline constexpr int k_setup_max_height = 4320;
+
+/// \brief Whether `dir` has no player selection yet: true exactly when `dir`/active.cfg does not
+///   exist (a missing dir counts as missing). An existing active.cfg, even one naming "default"
+///   or empty, is false.
+[[nodiscard]] bool firstStartNeeded(std::string const& dir);
+
+/// \brief Creates a fresh player set and makes it active for all six domains.
+/// \detail Starts from loadGameConfigNamedSet(dir, "default"), sets player_name = `name`
+///   with surrounding whitespace (space, tab, CR, LF, VT, FF) trimmed, player_color/effect_color
+///   from the channels, and player_uid = generatePlayerUid(). The slug is uniqueConfigName(dir,
+///   configNameFromPlayerName(trimmed name)); an existing set is never overwritten: when that
+///   slug's `<slug>.player.cfg` already exists (the base and all of `<base>-2`..`<base>-99` are
+///   taken) it returns nullopt and writes nothing. installPlayerConfig then writes the set.
+///   Returns the slug, or nullopt when the trimmed name is empty, a channel is outside 0..255,
+///   every candidate slug is taken, or installPlayerConfig fails (active.cfg is then left as it
+///   was; domain files written before the failure stay). Nothing is written on a nullopt from an
+///   empty name, a bad channel or a taken slug.
+/// \post On success: readActiveSelection(dir) maps every domain to the slug, firstStartNeeded
+///   is false, and the slug is a listPlayers entry.
+[[nodiscard]] std::optional<std::string> createPlayerSet(std::string const& dir,
+                                                         std::string const& name,
+                                                         std::array<int, 3> suit_rgb,
+                                                         std::array<int, 3> effect_rgb);
+
+/// \brief `config` with the display step's answers applied (graphics and hud domains only).
+/// \detail Sets window_width = `width`, window_height = `height` and window_mode =
+///   windowModeToken(`mode`); for every level render_mode = "3d" and view_mode = "first".
+///   Per level:
+///   - k_low: glow_percent 0, suit_model "capsule", death_debris "off";
+///   - k_medium: glow_percent = GameConfig{}.glow_percent, suit_model "body", death_debris "on";
+///   - k_high: glow_percent = GameConfig{}.glow_percent, suit_model "mesh", death_debris "on".
+///   The hud_element_1..64 fields are replaced by fitHudLines(their current values, width,
+///   height).lines. Every other field (spectator_element_* included) is returned unchanged.
+///   Pure.
+/// \pre k_setup_min_width <= width <= k_setup_max_width && k_setup_min_height <= height <=
+///   k_setup_max_height.
+[[nodiscard]] GameConfig applyDisplaySetup(GameConfig config, int width, int height,
+                                           WindowMode mode, DetailLevel detail);
+
+/// \brief `config` with its input domain replaced by a key scheme built on `defaults`.
+/// \detail k_advanced: every input-domain field takes `defaults`' value. k_simplified: the same
+///   as k_advanced, then bind_up_jump_jet = {"Mouse Right", ""}, bind_ski = {"Space", ""},
+///   bind_jet, bind_up_jump, bind_ski_down, bind_up and bind_down = {"", ""} (both slots
+///   unbound), jet_down_enabled = false, attach_mode = "hold", attach_with_ski = true. Fields of
+///   the other five domains are returned unchanged. Pure.
+[[nodiscard]] GameConfig applyKeyScheme(GameConfig config, GameConfig const& defaults,
+                                        KeyScheme scheme);
+
+/// \brief Every player set in `dir`: each name of discoverConfigNames(dir, k_player) except the
+///   protected "default" whose `<name>.player.cfg` exists, read with parseGameConfigDomain (onto
+///   the schema defaults; a field the file lacks or carries malformed reads as its schema value).
+///   Sorted by config_name. A missing dir yields an empty list.
+[[nodiscard]] std::vector<PlayerEntry> listPlayers(std::string const& dir);
+
+/// \brief Whether `config_name` names a selectable player set in `dir`: it passes
+///   isValidConfigName, is not protected, and `dir`/`<config_name>.player.cfg` is a regular file.
+[[nodiscard]] bool isKnownPlayer(std::string const& dir, std::string const& config_name);
+
+/// \brief Makes `config_name` the active set for all six domains.
+/// \detail Returns false, writing nothing, when !isKnownPlayer(dir, config_name). Otherwise
+///   fills in missing domain files (ensureNamedConfigFiles), then writes active.cfg
+///   (writeActiveSelectionForName), and returns true exactly when afterwards all six
+///   `<config_name>.<domain>.cfg` exist and readActiveSelection(dir) maps every domain to
+///   `config_name`. A false from a failed write may leave domain files or a partial active.cfg
+///   behind.
+[[nodiscard]] bool selectPlayer(std::string const& dir, std::string const& config_name);
+
+}  // namespace unbound

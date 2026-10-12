@@ -34,6 +34,7 @@
 #include "src/unbound/replay/reader.hpp"
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
+#include "src/unbound/serve/first_start.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/team_palette.hpp"
@@ -138,9 +139,82 @@ p.dim { color:#778; }
 .loadout-block:first-child { border-top:0; margin-top:0; padding-top:0; }
 .loadout-right .warning { color:#ff4d4d; margin-top:0.4em; }
 #form-hud { max-height:45vh; overflow-y:auto; }
+#player-plate { position:fixed; top:0.8em; right:0.8em; padding:0.3em 0.9em; cursor:pointer;
+                background:#20202e; border:2px solid #888; color:#fff; z-index:20; }
+#player-menu { position:fixed; top:3em; right:0.8em; background:#20202e; border:1px solid #445;
+               padding:0.5em; min-width:14em; display:none; z-index:20; }
+#player-menu.open { display:block; }
+#player-menu .entry { display:block; width:100%; text-align:left; margin:0.15em 0; }
+#player-edit { display:none; margin-top:0.5em; }
+#player-edit.open { display:block; }
+#setup-wizard { position:fixed; inset:0; background:#14141ef2; display:none; z-index:30;
+                overflow-y:auto; }
+#setup-wizard.open { display:block; }
+#setup-wizard .setup-box { max-width:640px; margin:4em auto; padding:1em 1.5em;
+                           border:1px solid #334; background:#181826; }
+.setup-step { display:none; }
+.setup-step.active { display:block; }
+button.action:disabled { background:#333; color:#778; cursor:not-allowed; }
+#setup-resume { display:none; }
 </style></head>
 <body>
 <h1>unbound</h1>
+<div id="player-plate" onclick="togglePlayerMenu()">no player</div>
+<div id="player-menu">
+<div id="player-menu-list"></div>
+<button class="small entry" onclick="openSetupWizard()">New player&hellip;</button>
+<button class="small entry" id="player-edit-open" onclick="openPlayerEdit()">Edit&hellip;</button>
+<div id="player-edit">
+<div class="row"><label>name</label><input id="player-edit-name"></div>
+<div class="row"><label>suit colour</label><input type="color" id="player-edit-suit"></div>
+<div class="row"><label>effect colour</label><input type="color" id="player-edit-effect"></div>
+<button class="small" onclick="savePlayerEdit()">save</button>
+</div>
+</div>
+<div id="setup-wizard"><div class="setup-box">
+<h1>first-start setup</h1>
+<div class="setup-step" id="setup-step-player">
+<p>Who are you? Your name and colours go into your own config set.</p>
+<div class="row"><label>name</label><input id="setup-name" maxlength="64"></div>
+<div class="row"><label>suit colour</label><input type="color" id="setup-suit" value="#FFFFFF"></div>
+<div class="row"><label>effect colour</label><input type="color" id="setup-effect" value="#00FFFF"></div>
+<button class="action" onclick="setupPlayerNext()">Next</button>
+</div>
+<div class="setup-step" id="setup-step-display">
+<p>Display: the HUD is fitted to the size you pick.</p>
+<div class="row"><label>window mode</label><select id="setup-window-mode" onchange="setupDisplayModeChanged()">
+<option value="windowed">windowed</option>
+<option value="borderless" selected>borderless</option>
+<option value="fullscreen">fullscreen</option>
+</select></div>
+<div class="row"><label>resolution</label><select id="setup-resolution">
+<option value="1280x720" selected>1280x720</option>
+<option value="1600x900">1600x900</option>
+<option value="1920x1080">1920x1080</option>
+<option value="2560x1440">2560x1440</option>
+</select><span class="dim" id="setup-screen-size" style="margin-left:0.8em"></span></div>
+<div class="row"><label>detail</label><select id="setup-detail">
+<option value="low">low</option>
+<option value="medium" selected>medium</option>
+<option value="high">high</option>
+</select></div>
+<button class="action" onclick="setupDisplayNext()">Next</button>
+</div>
+<div class="setup-step" id="setup-step-keys">
+<p>Keys. Simplified: right mouse jumps on the ground and jets in the air, Space skis and holds
+an attach, no down-jet. Advanced: the default bindings.</p>
+<button class="action" id="setup-keys-simplified" onclick="setupKeys('simplified')">Simplified</button>
+<button class="action" id="setup-keys-advanced" onclick="setupKeys('advanced')">Advanced</button>
+<button class="action" id="setup-keys-wizard" disabled>Guided setup (coming later)</button>
+<button class="action" id="setup-keys-manual" onclick="setupKeysManual()">Manual</button>
+</div>
+<div class="setup-step" id="setup-step-tutorial">
+<p>Play the tutorial now, or skip it?</p>
+<button class="action" id="setup-tutorial-start" onclick="setupFinish('tutorial')">Tutorial</button>
+<button class="action" id="setup-tutorial-skip" onclick="setupFinish('skip')">Skip</button>
+</div>
+<pre id="setup-status"></pre>
+</div></div>
 <nav>
 <button data-tab="player">player</button>
 <button data-tab="settings">settings</button>
@@ -227,6 +301,7 @@ with the map from the settings tab. Terminate it from the terminal.</p>
 
 <button class="action" onclick="save()">Save</button>
 <button class="small" onclick="quitPanel()">quit panel</button>
+<button class="action" id="setup-resume" onclick="showSetupStep('setup-step-tutorial')">Finish setup</button>
 <pre id="status"></pre>
 
 <script>
@@ -2280,8 +2355,162 @@ function applyAdvancedToggle(on) {
     applyAdvancedToggle(advancedToggle.checked);
   };
 }
+// -- First-start wizard and player nameplate. Each wizard step posts its answers at once (a
+// browser closed mid-way leaves a usable set) and advances only on a 200.
+let playersState = { active: null, players: [] };
+function showSetupStep(id) {
+  document.getElementById('setup-wizard').classList.add('open');
+  document.getElementById('setup-resume').style.display = 'none';
+  for (const step of document.querySelectorAll('.setup-step')) step.classList.remove('active');
+  document.getElementById(id).classList.add('active');
+  document.getElementById('setup-status').textContent = '';
+}
+function closeSetupWizard() {
+  document.getElementById('setup-wizard').classList.remove('open');
+}
+function openSetupWizard() {
+  document.getElementById('player-menu').classList.remove('open');
+  document.getElementById('setup-name').value = '';
+  showSetupStep('setup-step-player');
+}
+async function setupPost(path, body) {
+  const r = await fetch(path, { method: 'POST', body: body });
+  const text = await r.text();
+  if (!r.ok) document.getElementById('setup-status').textContent = text;
+  return r.ok ? text : null;
+}
+async function setupPlayerNext() {
+  const body = 'name=' + document.getElementById('setup-name').value.replace(/[\r\n]/g, ' ') +
+    '\nsuit=' + document.getElementById('setup-suit').value.toUpperCase() +
+    '\neffect=' + document.getElementById('setup-effect').value.toUpperCase() + '\n';
+  if ((await setupPost('/setup/player', body)) === null) return;
+  await loadPlayers();
+  setupDisplayModeChanged();
+  showSetupStep('setup-step-display');
+}
+function setupScreenSize() {
+  const ratio = window.devicePixelRatio || 1;
+  return [Math.round(screen.width * ratio), Math.round(screen.height * ratio)];
+}
+function setupDisplayModeChanged() {
+  const windowed = document.getElementById('setup-window-mode').value === 'windowed';
+  document.getElementById('setup-resolution').disabled = !windowed;
+  const size = setupScreenSize();
+  document.getElementById('setup-screen-size').textContent =
+    windowed ? '' : 'screen: ' + size[0] + 'x' + size[1];
+}
+async function setupDisplayNext() {
+  const mode = document.getElementById('setup-window-mode').value;
+  let size = setupScreenSize();
+  if (mode === 'windowed') {
+    size = document.getElementById('setup-resolution').value.split('x').map(Number);
+  }
+  const body = 'width=' + size[0] + '\nheight=' + size[1] + '\nwindow_mode=' + mode +
+    '\ndetail=' + document.getElementById('setup-detail').value + '\n';
+  if ((await setupPost('/setup/display', body)) === null) return;
+  showSetupStep('setup-step-keys');
+}
+async function setupKeys(scheme) {
+  if ((await setupPost('/setup/keys', scheme)) === null) return;
+  showSetupStep('setup-step-tutorial');
+}
+async function setupKeysManual() {
+  if ((await setupPost('/setup/keys', 'advanced')) === null) return;
+  closeSetupWizard();
+  await load();
+  document.querySelector('nav button[data-tab="bindings"]').click();
+  document.getElementById('setup-resume').style.display = 'inline-block';
+}
+async function setupFinish(choice) {
+  const text = await setupPost('/setup/finish', choice);
+  if (text === null) return;
+  closeSetupWizard();
+  document.getElementById('status').textContent = text;
+  await load();
+}
+async function loadPlayers() {
+  playersState = await (await fetch('/players')).json();
+  const plate = document.getElementById('player-plate');
+  const active = playersState.players.find(p => p.config === playersState.active);
+  if (active) {
+    plate.textContent = active.name;
+    plate.style.color = active.color;
+    plate.style.borderColor = active.effect;
+  } else {
+    plate.textContent = 'no player';
+    plate.style.color = '#FFFFFF';
+    plate.style.borderColor = '#888888';
+  }
+  document.getElementById('player-edit-open').style.display = active ? 'block' : 'none';
+  const list = document.getElementById('player-menu-list');
+  list.innerHTML = '';
+  for (const player of playersState.players) {
+    if (player.config === playersState.active) continue;
+    const button = document.createElement('button');
+    button.className = 'small entry';
+    button.textContent = player.name + ' (' + player.config + ')';
+    button.style.color = player.color;
+    button.onclick = () => selectPlayer(player.config);
+    list.append(button);
+  }
+}
+function togglePlayerMenu() {
+  document.getElementById('player-menu').classList.toggle('open');
+  document.getElementById('player-edit').classList.remove('open');
+}
+async function selectPlayer(config) {
+  const r = await fetch('/players/select', { method: 'POST', body: config });
+  if (!r.ok) {
+    document.getElementById('status').textContent = await r.text();
+    return;
+  }
+  location.reload();
+}
+function openPlayerEdit() {
+  const active = playersState.players.find(p => p.config === playersState.active);
+  if (!active) return;
+  document.getElementById('player-edit-name').value = active.name;
+  document.getElementById('player-edit-suit').value = active.color;
+  document.getElementById('player-edit-effect').value = active.effect;
+  document.getElementById('player-edit').classList.add('open');
+}
+async function savePlayerEdit() {
+  const name = playersState.active;
+  if (name === null) return;
+  const path = '/configs/player/' + name;
+  const text = await (await fetch(path)).text();
+  const replacements = {
+    player_name: document.getElementById('player-edit-name').value.replace(/[\r\n]/g, ' '),
+    player_color: document.getElementById('player-edit-suit').value.toUpperCase(),
+    effect_color: document.getElementById('player-edit-effect').value.toUpperCase(),
+  };
+  const seen = {};
+  const lines = text.split('\n').map(line => {
+    const eq = line.indexOf('=');
+    if (eq < 0 || line.trim().startsWith('#')) return line;
+    const key = line.slice(0, eq).trim();
+    if (!(key in replacements)) return line;
+    seen[key] = true;
+    return key + ' = ' + replacements[key];
+  });
+  for (const key in replacements) {
+    if (!seen[key]) lines.push(key + ' = ' + replacements[key]);
+  }
+  const r = await fetch(path, { method: 'POST', body: lines.join('\n') });
+  document.getElementById('status').textContent = await r.text();
+  document.getElementById('player-edit').classList.remove('open');
+  document.getElementById('player-menu').classList.remove('open');
+  await loadPlayers();
+  await load();
+}
+async function initSetup() {
+  await loadPlayers();
+  const setup = await (await fetch('/setup')).json();
+  if (setup.needed) showSetupStep('setup-step-player');
+}
 document.querySelector('nav button').click();
 load();
+initSetup();
 </script>
 </body></html>
 )HTML";
@@ -2372,8 +2601,27 @@ std::string jsonString(std::string const& s) {
             case '\n':
                 out += "\\n";
                 break;
+            case '\r':
+                out += "\\r";
+                break;
+            case '\t':
+                out += "\\t";
+                break;
+            case '\b':
+                out += "\\b";
+                break;
+            case '\f':
+                out += "\\f";
+                break;
             default:
-                out += c;
+                if (static_cast<unsigned char>(c) < 0x20) {
+                    constexpr char k_hex_digits[] = "0123456789abcdef";
+                    out += "\\u00";
+                    out += k_hex_digits[(static_cast<unsigned char>(c) >> 4) & 0xF];
+                    out += k_hex_digits[static_cast<unsigned char>(c) & 0xF];
+                } else {
+                    out += c;
+                }
         }
     }
     out += "\"";
@@ -3160,6 +3408,185 @@ std::string replayOverviewJson(ReplayPanel* panel, std::string const& body) {
     }
 }
 
+/// \brief The status line and body a setup or player route answers with.
+struct SetupReply {
+    char const* status = "200 OK";
+    std::string body;
+};
+
+/// \brief The 400 "bad setup" reply of a malformed setup request.
+SetupReply badSetup() { return {.status = "400 Bad Request", .body = "bad setup\n"}; }
+
+/// \brief The 409 reply while the active player name is protected.
+SetupReply noPlayerSelected() { return {.status = "409 Conflict", .body = "no player selected\n"}; }
+
+/// \brief A setup POST body: one `key=value` per line (a trailing '\r' stripped, empty lines
+///   skipped); nullopt on a line without '=' or a key outside `allowed_keys`. A repeated key
+///   keeps its last value.
+std::optional<std::map<std::string, std::string>> parseSetupBody(
+    std::string const& body, std::vector<std::string_view> const& allowed_keys) {
+    std::map<std::string, std::string> fields;
+    std::istringstream lines(body);
+    std::string line;
+    while (std::getline(lines, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty()) continue;
+        std::size_t const eq = line.find('=');
+        if (eq == std::string::npos) return std::nullopt;
+        std::string const key = line.substr(0, eq);
+        if (std::ranges::find(allowed_keys, key) == allowed_keys.end()) return std::nullopt;
+        fields[key] = line.substr(eq + 1);
+    }
+    return fields;
+}
+
+/// \brief "#RRGGBB" (hex digits of either case) as three channels; nullopt for anything else.
+std::optional<std::array<int, 3>> parseSetupColor(std::string const& text) {
+    if (text.size() != 7 || text[0] != '#') return std::nullopt;
+    std::array<int, 3> rgb{};
+    for (std::size_t channel = 0; channel < rgb.size(); ++channel) {
+        char const* const begin = text.data() + 1 + (channel * 2);
+        auto const [end, error] = std::from_chars(begin, begin + 2, rgb[channel], 16);
+        if (error != std::errc{} || end != begin + 2) return std::nullopt;
+    }
+    return rgb;
+}
+
+/// \brief A whole decimal int filling all of `text`; nullopt for empty, partial or overflowing
+///   text.
+std::optional<int> parseSetupInt(std::string const& text) {
+    int value = 0;
+    auto const [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+    if (text.empty() || error != std::errc{} || end != text.data() + text.size()) {
+        return std::nullopt;
+    }
+    return value;
+}
+
+/// \brief The player domain's active name, or nullopt while it is protected or invalid.
+std::optional<std::string> activePlayerSet(std::string const& config_dir) {
+    std::string const name = readActiveSelection(config_dir).at(ConfigSection::k_player);
+    if (isProtectedConfigName(name) || !isValidConfigName(name)) return std::nullopt;
+    return name;
+}
+
+/// \brief Writes `domains` of `config` to `config_dir`/<name>.<domain>.cfg; false on the first
+///   file that cannot be opened (files written before it stay).
+bool writeSetDomains(std::string const& config_dir, std::string const& name,
+                     GameConfig const& config, std::vector<ConfigSection> const& domains) {
+    std::error_code ec;
+    std::filesystem::create_directories(config_dir, ec);
+    for (ConfigSection const domain : domains) {
+        std::ofstream file(config_dir + "/" + domainFileName(name, domain), std::ios::trunc);
+        if (!file) return false;
+        file << serializeGameConfigDomain(domain, config);
+    }
+    return true;
+}
+
+/// \brief 200 "saved" when `written`, else 500 "could not write config".
+SetupReply savedOrFailed(bool written) {
+    if (written) return {.status = "200 OK", .body = "saved\n"};
+    return {.status = "500 Internal Server Error", .body = "could not write config\n"};
+}
+
+/// \brief POST /setup/player: parses the body and creates the player set.
+SetupReply setupPlayer(std::string const& config_dir, std::string const& body) {
+    std::optional<std::map<std::string, std::string>> const fields =
+        parseSetupBody(body, {"name", "suit", "effect"});
+    if (!fields || !fields->contains("name") || !fields->contains("suit") ||
+        !fields->contains("effect")) {
+        return badSetup();
+    }
+    std::optional<std::array<int, 3>> const suit = parseSetupColor(fields->at("suit"));
+    std::optional<std::array<int, 3>> const effect = parseSetupColor(fields->at("effect"));
+    if (!suit || !effect) return badSetup();
+    std::optional<std::string> const slug =
+        createPlayerSet(config_dir, fields->at("name"), *suit, *effect);
+    if (!slug) return badSetup();
+    return {.status = "200 OK", .body = *slug + "\n"};
+}
+
+/// \brief "low" | "medium" | "high" as a DetailLevel; nullopt for any other token.
+std::optional<DetailLevel> detailLevelFromToken(std::string const& token) {
+    if (token == "low") return DetailLevel::k_low;
+    if (token == "medium") return DetailLevel::k_medium;
+    if (token == "high") return DetailLevel::k_high;
+    return std::nullopt;
+}
+
+/// \brief POST /setup/display: applies the display answers to the active set.
+SetupReply setupDisplay(std::string const& config_dir, std::string const& body) {
+    std::optional<std::map<std::string, std::string>> const fields =
+        parseSetupBody(body, {"width", "height", "window_mode", "detail"});
+    if (!fields || fields->size() != 4) return badSetup();
+    std::optional<int> const width = parseSetupInt(fields->at("width"));
+    std::optional<int> const height = parseSetupInt(fields->at("height"));
+    std::optional<WindowMode> const mode = windowModeFromToken(fields->at("window_mode"));
+    std::optional<DetailLevel> const detail = detailLevelFromToken(fields->at("detail"));
+    if (!width || !height || !mode || !detail) return badSetup();
+    if (*width < k_setup_min_width || *width > k_setup_max_width || *height < k_setup_min_height ||
+        *height > k_setup_max_height) {
+        return badSetup();
+    }
+    std::optional<std::string> const name = activePlayerSet(config_dir);
+    if (!name) return noPlayerSelected();
+    GameConfig const updated = applyDisplaySetup(loadGameConfigNamedSet(config_dir, *name), *width,
+                                                 *height, *mode, *detail);
+    return savedOrFailed(writeSetDomains(config_dir, *name, updated,
+                                         {ConfigSection::k_graphics, ConfigSection::k_hud}));
+}
+
+/// \brief POST /setup/keys: applies the key scheme to the active set's input domain.
+SetupReply setupKeys(std::string const& config_dir, std::string const& body) {
+    std::string const choice = trimmed(body);
+    std::optional<KeyScheme> scheme;
+    if (choice == "simplified") scheme = KeyScheme::k_simplified;
+    if (choice == "advanced") scheme = KeyScheme::k_advanced;
+    if (!scheme) return badSetup();
+    std::optional<std::string> const name = activePlayerSet(config_dir);
+    if (!name) return noPlayerSelected();
+    GameConfig const defaults =
+        loadGameConfigNamedSet(config_dir, std::string(k_protected_config_name));
+    GameConfig const updated =
+        applyKeyScheme(loadGameConfigNamedSet(config_dir, *name), defaults, *scheme);
+    return savedOrFailed(writeSetDomains(config_dir, *name, updated, {ConfigSection::k_input}));
+}
+
+/// \brief POST /setup/finish "skip": tutorial_completed = 1 in the active set's player domain.
+SetupReply setupSkipTutorial(std::string const& config_dir, std::string const& name) {
+    GameConfig updated = loadGameConfigNamedSet(config_dir, name);
+    updated.tutorial_completed = 1;
+    return savedOrFailed(writeSetDomains(config_dir, name, updated, {ConfigSection::k_player}));
+}
+
+/// \brief Three 0..255 channels as upper-case "#RRGGBB".
+std::string hexColor(std::array<int, 3> const& rgb) {
+    std::ostringstream out;
+    out << '#' << std::uppercase << std::hex << std::setfill('0');
+    for (int const channel : rgb) out << std::setw(2) << channel;
+    return out.str();
+}
+
+/// \brief GET /players: the active slug (or null) and every listPlayers entry as JSON.
+std::string playersJson(std::string const& config_dir) {
+    std::optional<std::string> const active = activePlayerSet(config_dir);
+    std::ostringstream out;
+    out << "{\"active\":" << (active ? jsonString(*active) : std::string("null"))
+        << ",\"players\":[";
+    bool first = true;
+    for (PlayerEntry const& player : listPlayers(config_dir)) {
+        if (!first) out << ",";
+        first = false;
+        out << "{\"config\":" << jsonString(player.config_name)
+            << ",\"name\":" << jsonString(player.player_name)
+            << ",\"color\":" << jsonString(hexColor(player.suit_rgb))
+            << ",\"effect\":" << jsonString(hexColor(player.effect_rgb)) << "}";
+    }
+    out << "]}";
+    return out.str();
+}
+
 }  // namespace
 
 bool isReplayFileName(std::string_view name) {
@@ -3359,6 +3786,45 @@ void ConfigServer::servePanel(std::string const& config_dir,
                     }
                     respond(fd, "200 OK", "text/plain", report);
                 }
+            }
+        } else if (request.method == "GET" && request.target == "/setup") {
+            respond(fd, "200 OK", "application/json",
+                    firstStartNeeded(config_dir) ? "{\"needed\":true}" : "{\"needed\":false}");
+        } else if (request.method == "GET" && request.target == "/players") {
+            respond(fd, "200 OK", "application/json", playersJson(config_dir));
+        } else if (request.method == "POST" && request.target == "/setup/player") {
+            SetupReply const reply = setupPlayer(config_dir, request.body);
+            respond(fd, reply.status, "text/plain", reply.body);
+        } else if (request.method == "POST" && request.target == "/setup/display") {
+            SetupReply const reply = setupDisplay(config_dir, request.body);
+            respond(fd, reply.status, "text/plain", reply.body);
+        } else if (request.method == "POST" && request.target == "/setup/keys") {
+            SetupReply const reply = setupKeys(config_dir, request.body);
+            respond(fd, reply.status, "text/plain", reply.body);
+        } else if (request.method == "POST" && request.target == "/setup/finish") {
+            std::string const choice = trimmed(request.body);
+            std::optional<std::string> const name = activePlayerSet(config_dir);
+            if (choice != "tutorial" && choice != "skip") {
+                SetupReply const reply = badSetup();
+                respond(fd, reply.status, "text/plain", reply.body);
+            } else if (!name) {
+                SetupReply const reply = noPlayerSelected();
+                respond(fd, reply.status, "text/plain", reply.body);
+            } else if (choice == "tutorial") {
+                StartAction const action{StartAction::Mode::k_tutorial, {}, {}};
+                respond(fd, "200 OK", "text/plain", launch(action) + "\n");
+            } else {
+                SetupReply const reply = setupSkipTutorial(config_dir, *name);
+                respond(fd, reply.status, "text/plain", reply.body);
+            }
+        } else if (request.method == "POST" && request.target == "/players/select") {
+            std::string const slug = trimmed(request.body);
+            if (!isKnownPlayer(config_dir, slug)) {
+                respond(fd, "404 Not Found", "text/plain", "unknown player\n");
+            } else if (selectPlayer(config_dir, slug)) {
+                respond(fd, "200 OK", "text/plain", "selected " + slug + "\n");
+            } else {
+                respond(fd, "500 Internal Server Error", "text/plain", "could not write config\n");
             }
         } else if (request.method == "POST" && request.target == "/query") {
             GameConfig const config = parseGameConfig(mergedConfigText(config_dir));

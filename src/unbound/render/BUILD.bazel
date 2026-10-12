@@ -149,8 +149,10 @@ cc_library(
 cc_test(
     name = "hud_layout_test",
     srcs = ["hud_layout_test.cc"],
+    data = ["//configs:default_cfgs"],
     deps = [
         ":hud_layout",
+        "//src/unbound/config",
         ":hud_row_geometry",
         "//unbound/common:weapon",
         "@googletest//:gtest",
