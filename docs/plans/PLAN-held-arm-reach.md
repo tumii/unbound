@@ -21,6 +21,17 @@ The draft, quoted (the part this plan delivers):
 - D-5a-1 The right hand's reach to the grip is fixed by re-searching the hand mounts: `firing[k_hand]` and `firing[k_sidearm]` move, as a sim change with one kernel-hash commit (the PLAN-utility-arm-layout pattern).
 - D-5a-2 The left hand's steady has a computed range per gun, asserted, and at its edges eases to and from the ready pose instead of snapping.
 
+## Developer decisions after stop condition (1) (2026-10-12)
+
+Priorities, in order: (1) the gun is held realistically by the right hand; the second hand is not always needed, light guns may be steadied only in convenient places; (2) the aim stays as central as possible (projectiles leaving 15-20 cm right of the eye are a serious concern); (3) no clipping: better one hand on the gun than a clip; (4) a snapping left hand is the least concern.
+They amend the plan as follows and override any conflicting line below:
+- DD-1 The right hand's settled grip (reach within `k_hold_reach_fraction`, joint limits or greenlight, no clip of the right arm with body, legs or gun) is A4's hard part on `k_full`.
+- DD-2 The left hand is optional. Each gun (per suit) gets a steady pitch interval, possibly empty, computed by the tool and pasted as compile-time data next to the mounts (no runtime collision check, D-5-3). Inside it the left hand steadies clip-free (no `k_arm_gun`, no `k_limb`, within limits) on `k_full`; outside it the weight eases to the ready pose with the step-2 band. First try a steady palm placement that keeps the forearm's wrist end out of the gun; only where that fails does the interval shrink.
+- DD-3 A5 becomes: each gun's steady interval is one interval (may be empty), printed; the palm moves at most 25 mm per 0.1 deg within +-85 deg. "Steadied at level aim for every small and medium gun" is dropped.
+- DD-4 The hand-mount search may move `firing[k_hand]` and `firing[k_sidearm]` forward, back, up and down, but never further right than today's row value per suit; among equal results it takes the smallest right offset. Its objective counts the right-hand violations; the left hand's are resolved by DD-2.
+- DD-5 If the right hand still falls short of the grip looking steeply up under DD-4, the pitches above the lowest failing one are a measured exemption (logged, issue filed), not a stop.
+- Future, not this plan: a second steadying hold on the left of the gun models; the left hand following a target within its constraints instead of snapping.
+
 ## Planner decisions for this plan
 
 - H1 **One hold seam.** The settled two-arm hold for a given held box is a public function, `settledHoldArms`. `humanArmPoses` calls it with `firingWeaponPose`. The promise model and the search call it with a box built from a candidate mount (`detail::weaponPoseAt(detail::mountPoint(...))`, PLAN-utility-arm-layout). So the model evaluates exactly the runtime rule, with no second implementation.
