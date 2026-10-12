@@ -1245,7 +1245,6 @@ cc_test(
     data = [":joint_limit_tables"],
     deps = [
         ":arm_layout",
-        ":body_motion",
         ":carrier_arm",
         ":carrier_layout",
         ":handover",
@@ -1253,7 +1252,6 @@ cc_test(
         ":weapon_progress",
         "//src/unbound/core",
         "//src/unbound/physics:types",
-        "//unbound/common:fundamental_types",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
