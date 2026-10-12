@@ -95,3 +95,23 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Test contract: the carrier-pair search on the light suit (deterministic, recounted, admissible).
+cc_test(
+    name = "carrier_search_test",
+    size = "medium",
+    srcs = ["carrier_search_test.cc"],
+    data = ["//src/unbound/animation:joint_limit_tables"],
+    tags = ["exclusive"],
+    deps = [
+        ":layout_search",
+        "//src/unbound/animation:carrier_layout",
+        "//src/unbound/animation:joint_limits",
+        "//src/unbound/core",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
