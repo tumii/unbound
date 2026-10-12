@@ -4,8 +4,9 @@
 #include "src/unbound/core/vec3.hpp"
 #include "unbound/game/flag.hpp"
 
-// The standing flag's pose (FlagPose, flagPoseAt), split from animation/flag_pose.hpp because the
-// simulation's flag hit volume (physics/flag_hit_volume.cpp) reads it, so it stays below pose.
+// FlagPose, the pose type of every flag (standing, dropped, flying or held), and flagPoseAt, the
+// standing flag's pose. Split from animation/flag_pose.hpp because the simulation's flag hit volume
+// (physics/flag_hit_volume.cpp) reads it, so it must not depend on the animation package.
 
 namespace unbound {
 
