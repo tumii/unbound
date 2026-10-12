@@ -1,6 +1,6 @@
 # Run log 2026-10-12: modelling chain
 
-Next: D18, O7
+Next: D19, O8
 
 Side plan: PLAN-first-start-setup (S1).
 Plans in this run, in chain order (developer's word 2026-10-12: "orchestrate the modelling chain, starting with the just landed plan"): PLAN-suit-simple-pass (C0), PLAN-held-arm-reach (C1), PLAN-carrier-pairs (C2), PLAN-weapon-handover (C3), PLAN-arm-actions (C4), PLAN-sidearm-snap (C5), PLAN-link-mesh (C6).
@@ -25,6 +25,7 @@ Out of scope: PLAN-armor-refit (blocked; `.handover/armor-handover.md`), the deb
 - D15 (unattended, from the developer's instruction): after C2 settles, the chain pauses (C3-C6 build on the pair geometry that stop (2) leaves open and run on the High pair); the run then sweeps issues nit to crit, oldest first, dispatching one Sonnet agent at a time for easy fixes only. No debt critic. Easy fixes take a light path: Sonnet coder in a worktree, my own diff read, merge gate; tester and reviewer only when behaviour changes.
 - D16 (C2): after D-5b-3 the keys are clean (0 violations at {50, 0}), but stop condition (2) leaves 73/214/243 pair violations (mostly own-gun `k_link_stow`, then `k_unreached` at the keys on medium/heavy). Taken without the developer: follow the plan's own fallback (layout pasted, A3 measured), run tester, reviewer_high and art critic on the branch; merge if mergeable and file a Decide issue on the stow/pair geometry, park the branch if the critic blocks on visible clipping.
 - D17 (C2, round 1): reviewer_high found the pair search objective degenerate (a member that cannot reach folds and scores one `k_unreached`, cheaper than reaching and clipping), so on the heavy no pair reaches a key and on the medium the medium pair reaches none, while main's pairs do reach. Taken without the developer: the search ranks reach first (the `k_unreached` count before the other counts), the rows are re-searched and pasted, and the round also carries reviewer must-fix M1-M4 and should-fix S2, S5, S7. A3 stays measured.
+- D18 (C2): after round 1 the art critic's verdict is "not mergeable, park for the design decision" (medium and heavy blockers, light clean). Per D16 the branch is parked unmerged, the plan set to blocked, worktree and branch kept; no round 2, since the remaining defect is the frozen geometry, not the code (O7). The tester's follow-up for A5/A6 and S5 was not run.
 
 ## Open points (O)
 
@@ -34,6 +35,7 @@ Out of scope: PLAN-armor-refit (blocked; `.handover/armor-handover.md`), the deb
 - O4 (C1, answered 2026-10-12 by the developer's priorities, recorded as DD-1..DD-5 in the plan): residuals on today's hand mounts need the developer's fix per group: (a) left forearm's wrist end 13/16/20 mm into the gun whenever the palm steadies (209/492/414 entries); (b) hand against hand or left forearm against right hand on short guns, impalers, chainguns, grenade launchers (68/189/314); (c) right hand short by up to 75-173 mm looking up 40-70 deg and steeper (114/236/296). Also: should a re-search keep the full left steady at level aim as a hard rule?
 - O5 (S1, planner): `GameConfig{}`'s hud defaults differ from `configs/default.hud.cfg`, and `ensureConfigDir` seeds a fresh dir from `GameConfig{}`; such a dir gets a layout that still overlaps after the wizard's fit. Align the schema defaults with the file?
 - O6 (C1, art critic taste, filed only where defects): the light's ball launcher floats unheld from about 35 deg up (its grip top is 30), a common angle against overhead flyers; the right-hand release is brisk (about 30 cm per 2 deg, issue 26-10-12-08 (c)); a rod shows behind the heavy's head in front views (pre-existing, low confidence it is a defect). P-ARM-22 asks for a verdict.
+- O7 (C2, parked): the carrier pairs cannot both reach the keys and stay clear from roots on the pack's side edges. Round 0 (clearance-weighted search): heavy pairs reach no key, medium pair none (guns unheld mid-switch). Round 1 (reach first, D17): every pair reaches, clearance counts light 73, medium 332, heavy 838; the art critic blocks medium and heavy (a pair link through the right forearm and melee rest whenever the small gun is drawn, in the third-person view; on the heavy a link through the gun at `k_hand_back`; a crumpled tangle at rest), light clean. Choices as the critic and coder see them: accept the clipping until the link meshes and 5c as a written deviation; move the roots off the side edges or the keys off {50, 0}; shorten the stows or relax the own-gun rule; or give up a reach target. C3-C6 wait on this. Issue 26-10-12-09 holds the residual.
 
 ## Plans
 
@@ -55,3 +57,7 @@ The hand mounts are searched for the human right arm (sim change, kernel hash 0x
 MERGED 2bafd17, 373 tests + smoke, unused deps and docs refs clean.
 Checklist: STATUS touched (kernel hash, hands/arms; maps, replay, input, flag, world bullets trimmed for the cap); issues touched (26-10-12-04 filed before merge; new 26-10-12-07 grip-release contracts and 26-10-12-08 release motion with links; 26-09-28-11 closed with its links; 26-10-06-02 and 26-09-28-12 rewritten; 26-09-21-09 edges updated); PLAYTEST touched (P-ARM-03, new P-ARM-22); KEYS unchanged (no bindings); MAP touched (steady_pitch.hpp, held_arm_model.hpp, human_arm_pose, tools/arm_layout); plan deleted; worktree and branch removed; journal folded (its open follow-up is issue 26-10-12-04).
 
+### C2 PLAN-carrier-pairs
+
+Parked, not merged. Steps 1-5 are on the branch with the three switch keys, flat-link pairs with stored stand-offs and no runtime clearance test, the promise model and the `--pairs` search; the D-5b-3 key elbow hint clears the keys, and with reach ranked first every pair reaches. The art critic blocks the medium and heavy on visible clipping (O7), so the plan is blocked on the developer's geometry decision.
+Checklist: STATUS unchanged (nothing merged); issues touched (26-10-12-09 pair residual, 26-10-12-10 viewer off-tick shots, both on main); PLAYTEST, KEYS, MAP unchanged (nothing merged); plan status set to blocked; worktree and branch kept; journal kept in the worktree.

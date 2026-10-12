@@ -1,6 +1,6 @@
 # PLAN-carrier-pairs: the auxiliary arms re-derived (side-edge roots, segment count and length, thin flat links with eccentric folds) by a search, clip-free at rest, folded and at the two hand-over keys; one mirrored return key; no runtime collision check
 
-Status: ready (approved by the developer 2026-10-05; runs after PLAN-held-arm-reach is merged)
+Status: blocked (parked on branch `worktree-agent-aa7f764babcaedc5e`, worktree `.claude/worktrees/agent-aa7f764babcaedc5e`: steps 1-5 done with A3 measured, D-5b-3 in, reach-first search; the art critic blocks medium and heavy on pair links through the right forearm with the small gun drawn and through the gun at `k_hand_back`. Needs the developer's decision on the stow/pair geometry, issue 26-10-12-09 and run log 2026-10-12 O7.)
 High pair: yes (a search whose output is pasted into the suit table; a rule rewrite in `carrierArmPoses` that removes its runtime clearance test; the switch-key set shrinks in three animation headers)
 Backlog source: docs/backlog/remodelling-prompt.md, "Step 5: Animate the weapon handover". This is plan 5b of three (5a PLAN-held-arm-reach, 5b this, 5c the handover motion).
 Concept sources:
