@@ -5,8 +5,10 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <fstream>
 #include <initializer_list>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -14,6 +16,8 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/config/game_config.hpp"
+#include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/render/hud_row_geometry.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 
@@ -1568,6 +1572,377 @@ TEST(FollowAnnouncementCentreYTest, TheDefaultLayoutPutsItBetweenTheScoreAndTheC
         float const y = followAnnouncementCentreY(layout, w, h);
         EXPECT_GT(y, bottomOf(*score, w, h)) << w << "x" << h;
         EXPECT_LT(y, h / 2.0f) << w << "x" << h;
+    }
+}
+
+// -- fitHudLines -------------------------------------------------------------------------------
+
+// The 64 hud_element_* values of `config`, in field order (hud_element_1 at index 0).
+std::array<std::string, 64> hudLinesOf(GameConfig const& config) {
+    std::array<std::string, 64> lines{};
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        std::string_view const prefix = "hud_element_";
+        if (!field.key.starts_with(prefix)) continue;
+        int const n = std::stoi(std::string(field.key.substr(prefix.size())));
+        auto const* spec = std::get_if<StringField>(&field.spec);
+        if (spec == nullptr || n < 1 || n > 64) {
+            ADD_FAILURE() << "unexpected hud field " << field.key;
+            continue;
+        }
+        lines[static_cast<std::size_t>(n - 1)] = config.*(spec->member);
+    }
+    return lines;
+}
+
+// The lines the shipped configs/default.hud.cfg carries.
+std::array<std::string, 64> fileHudLines() {
+    std::ifstream file("configs/default.hud.cfg");
+    std::ostringstream text;
+    text << file.rdbuf();
+    EXPECT_FALSE(text.str().empty()) << "configs/default.hud.cfg missing";
+    DomainParseResult const parsed = parseGameConfigDomain(ConfigSection::k_hud, text.str());
+    EXPECT_TRUE(parsed.ok());
+    return hudLinesOf(parsed.config);
+}
+
+std::optional<std::size_t> indexOfName(std::array<std::string, 64> const& lines,
+                                       std::string_view name) {
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        auto const parsed = parseHudElement(lines[i], i);
+        if (auto const* e = std::get_if<HudElement>(&parsed); e && e->enabled && e->name == name) {
+            return i;
+        }
+    }
+    return std::nullopt;
+}
+
+HudRect rectOfName(std::array<std::string, 64> const& lines, std::string_view name, float w,
+                   float h) {
+    std::optional<std::size_t> const i = indexOfName(lines, name);
+    if (!i) {
+        ADD_FAILURE() << "no enabled element named " << name;
+        return HudRect{};
+    }
+    return resolveHudRect(parseOk(lines[*i]), w, h, 0, 0);
+}
+
+bool intersects(HudRect const& a, HudRect const& b) {
+    return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+bool isSized(HudElementType t) {
+    switch (t) {
+        case HudElementType::k_fps:
+        case HudElementType::k_ping:
+        case HudElementType::k_text:
+        case HudElementType::k_line:
+        case HudElementType::k_circle:
+        case HudElementType::k_crosshair:
+        case HudElementType::k_announce:
+            return false;
+        default:
+            return true;
+    }
+}
+
+std::array<std::string, 64> withoutName(std::array<std::string, 64> lines, std::string_view name) {
+    while (std::optional<std::size_t> const i = indexOfName(lines, name)) lines[*i].clear();
+    return lines;
+}
+
+std::array<std::string, 64> withoutGroup(std::array<std::string, 64> lines,
+                                         std::string_view group) {
+    for (std::string& line : lines) {
+        auto const parsed = parseHudElement(line, 0);
+        if (auto const* e = std::get_if<HudElement>(&parsed); e && e->group == group) line.clear();
+    }
+    return lines;
+}
+
+std::array<std::string, 64> withDisabled(std::array<std::string, 64> lines, std::string_view name) {
+    std::optional<std::size_t> const i = indexOfName(lines, name);
+    if (!i) {
+        ADD_FAILURE() << "no enabled element named " << name;
+        return lines;
+    }
+    HudElement e = parseOk(lines[*i]);
+    e.enabled = false;
+    lines[*i] = serializeHudElement(e);
+    return lines;
+}
+
+constexpr std::array<std::pair<float, float>, 4> k_fit_sizes{
+    {{1280.0f, 720.0f}, {1600.0f, 900.0f}, {1920.0f, 1080.0f}, {2560.0f, 1440.0f}}};
+
+constexpr std::array<std::string_view, 5> k_fitted_names{"compass", "speed_l", "speed_r", "chat",
+                                                         "eventlog"};
+
+TEST(FitHudLinesTest, ShippedFileLayoutHasNoOverlapAtEach16x9Size) {
+    std::array<std::string, 64> const input = fileHudLines();
+    for (auto const& [w, h] : k_fit_sizes) {
+        HudFit const fit = fitHudLines(input, w, h);
+        std::vector<HudElement> elements;
+        for (HudElement const& e : parseHudLayout(fit.lines).elements) {
+            if (e.enabled && isSized(e.type)) elements.push_back(e);
+        }
+        for (std::size_t i = 0; i < elements.size(); ++i) {
+            for (std::size_t j = i + 1; j < elements.size(); ++j) {
+                HudElement const& a = elements[i];
+                HudElement const& b = elements[j];
+                if (!a.group.empty() && a.group == b.group) continue;
+                EXPECT_FALSE(
+                    intersects(resolveHudRect(a, w, h, 0, 0), resolveHudRect(b, w, h, 0, 0)))
+                    << a.name << " overlaps " << b.name << " at " << w << "x" << h;
+            }
+        }
+    }
+}
+
+TEST(FitHudLinesTest, ShippedFileLayoutFitsWithoutWarningsAt16x9Sizes) {
+    std::array<std::string, 64> const input = fileHudLines();
+    for (auto const& [w, h] : k_fit_sizes) {
+        EXPECT_TRUE(fitHudLines(input, w, h).warnings.empty()) << w << "x" << h;
+    }
+}
+
+TEST(FitHudLinesTest, BothSpeedBarsGetEqualHeight) {
+    std::array<std::string, 64> const input = fileHudLines();
+    for (auto const& [w, h] : k_fit_sizes) {
+        HudFit const fit = fitHudLines(input, w, h);
+        EXPECT_FLOAT_EQ(rectOfName(fit.lines, "speed_l", w, h).h,
+                        rectOfName(fit.lines, "speed_r", w, h).h)
+            << w << "x" << h;
+    }
+}
+
+TEST(FitHudLinesTest, BarsKeepTheirWidthAndCompassKeepsItsHeight) {
+    std::array<std::string, 64> const input = fileHudLines();
+    for (auto const& [w, h] : k_fit_sizes) {
+        HudFit const fit = fitHudLines(input, w, h);
+        for (std::string_view const name : {"speed_l", "speed_r"}) {
+            EXPECT_FLOAT_EQ(rectOfName(fit.lines, name, w, h).w, rectOfName(input, name, w, h).w);
+        }
+        EXPECT_FLOAT_EQ(rectOfName(fit.lines, "compass", w, h).h,
+                        rectOfName(input, "compass", w, h).h);
+        EXPECT_FLOAT_EQ(rectOfName(fit.lines, "chat", w, h).w, rectOfName(input, "chat", w, h).w);
+        EXPECT_FLOAT_EQ(rectOfName(fit.lines, "eventlog", w, h).h,
+                        rectOfName(input, "eventlog", w, h).h);
+    }
+}
+
+float groupMaxRight(std::array<std::string, 64> const& lines, std::string_view group, float w,
+                    float h) {
+    float r = 0.0f;
+    for (HudElement const& e : parseHudLayout(lines).elements) {
+        if (!e.enabled || e.group != group) continue;
+        HudRect const rect = resolveHudRect(e, w, h, 0, 0);
+        r = std::max(r, rect.x + rect.w);
+    }
+    return r;
+}
+
+float groupMinLeft(std::array<std::string, 64> const& lines, std::string_view group, float w,
+                   float h) {
+    float l = w;
+    for (HudElement const& e : parseHudLayout(lines).elements) {
+        if (!e.enabled || e.group != group) continue;
+        l = std::min(l, resolveHudRect(e, w, h, 0, 0).x);
+    }
+    return l;
+}
+
+// The compass keeps its anchor point as its centre and clears both groups.
+TEST(FitHudLinesTest, CompassStaysCentredOnItsAnchorAndClearsBothGroups) {
+    std::array<std::string, 64> const input = fileHudLines();
+    for (auto const& [w, h] : k_fit_sizes) {
+        HudFit const fit = fitHudLines(input, w, h);
+        HudRect const before = rectOfName(input, "compass", w, h);
+        HudRect const after = rectOfName(fit.lines, "compass", w, h);
+        EXPECT_NEAR(after.x + after.w / 2, before.x + before.w / 2, 0.5f) << w << "x" << h;
+        EXPECT_GT(after.x, groupMaxRight(fit.lines, "status", w, h)) << w << "x" << h;
+        EXPECT_LT(after.x + after.w, groupMinLeft(fit.lines, "weapons", w, h)) << w << "x" << h;
+    }
+}
+
+// With the groups mirrored about a centred compass, its two gaps are equal.
+TEST(FitHudLinesTest, CompassGapsAreEqualWhenTheGroupsAreSymmetricAboutIt) {
+    std::array<std::string, 64> lines{};
+    lines[0] =
+        "type=panel name=status_box group=status anchor=bottom-left offset=16,-16 size=200,100";
+    lines[1] =
+        "type=panel name=weapons_box group=weapons anchor=bottom-right offset=-16,-16 "
+        "size=200,100";
+    lines[2] = "type=compass name=compass anchor=bottom offset=0,-16 size=300,36";
+    for (auto const& [w, h] : k_fit_sizes) {
+        HudFit const fit = fitHudLines(lines, w, h);
+        HudRect const c = rectOfName(fit.lines, "compass", w, h);
+        float const left_gap = c.x - groupMaxRight(fit.lines, "status", w, h);
+        float const right_gap = groupMinLeft(fit.lines, "weapons", w, h) - (c.x + c.w);
+        EXPECT_NEAR(left_gap, right_gap, 0.5f) << w << "x" << h;
+        EXPECT_GT(left_gap, 0.0f);
+    }
+}
+
+TEST(FitHudLinesTest, CompassWidthGrowsWithTheViewport) {
+    std::array<std::string, 64> const input = fileHudLines();
+    float previous = 0.0f;
+    for (auto const& [w, h] : k_fit_sizes) {
+        float const width = rectOfName(fitHudLines(input, w, h).lines, "compass", w, h).w;
+        EXPECT_GE(width, previous) << w << "x" << h;
+        previous = width;
+    }
+}
+
+TEST(FitHudLinesTest, ChatAndEventLogSitOutsideTheirBars) {
+    std::array<std::string, 64> const input = fileHudLines();
+    for (auto const& [w, h] : k_fit_sizes) {
+        HudFit const fit = fitHudLines(input, w, h);
+        HudRect const speed_l = rectOfName(fit.lines, "speed_l", w, h);
+        HudRect const speed_r = rectOfName(fit.lines, "speed_r", w, h);
+        EXPECT_GT(rectOfName(fit.lines, "chat", w, h).x, speed_l.x + speed_l.w);
+        HudRect const log = rectOfName(fit.lines, "eventlog", w, h);
+        EXPECT_LT(log.x + log.w, speed_r.x);
+    }
+}
+
+TEST(FitHudLinesTest, BarsClearTheMinimapAndBothGroups) {
+    std::array<std::string, 64> const input = fileHudLines();
+    for (auto const& [w, h] : k_fit_sizes) {
+        HudFit const fit = fitHudLines(input, w, h);
+        HudRect const minimap = rectOfName(fit.lines, "minimap", w, h);
+        float const groups_top = std::min(rectOfName(fit.lines, "status_box", w, h).y,
+                                          rectOfName(fit.lines, "weapons_box", w, h).y);
+        for (std::string_view const name : {"speed_l", "speed_r"}) {
+            HudRect const bar = rectOfName(fit.lines, name, w, h);
+            EXPECT_GT(bar.y, minimap.y + minimap.h) << name << " at " << w << "x" << h;
+            EXPECT_LT(bar.y + bar.h, groups_top) << name << " at " << w << "x" << h;
+        }
+    }
+}
+
+TEST(FitHudLinesTest, IsIdempotentForTheFileAndSchemaLayouts) {
+    for (std::array<std::string, 64> const& input : {fileHudLines(), hudLinesOf(GameConfig{})}) {
+        for (auto const& [w, h] : k_fit_sizes) {
+            HudFit const once = fitHudLines(input, w, h);
+            EXPECT_EQ(fitHudLines(once.lines, w, h).lines, once.lines) << w << "x" << h;
+        }
+    }
+}
+
+TEST(FitHudLinesTest, LinesOfElementsNoRuleNamesAreUnchanged) {
+    for (std::array<std::string, 64> const& input : {fileHudLines(), hudLinesOf(GameConfig{})}) {
+        for (auto const& [w, h] : k_fit_sizes) {
+            HudFit const fit = fitHudLines(input, w, h);
+            std::vector<std::size_t> fitted;
+            for (std::string_view const name : k_fitted_names) {
+                if (std::optional<std::size_t> const i = indexOfName(input, name)) {
+                    fitted.push_back(*i);
+                }
+            }
+            for (std::size_t i = 0; i < input.size(); ++i) {
+                if (std::find(fitted.begin(), fitted.end(), i) != fitted.end()) continue;
+                EXPECT_EQ(fit.lines[i], input[i]) << "line " << i << " at " << w << "x" << h;
+            }
+        }
+    }
+}
+
+// The schema defaults carry a bar named `speed` and `keys`, neither of which a rule names.
+TEST(FitHudLinesTest, SchemaDefaultSpeedBarAndKeysAreNotFitted) {
+    std::array<std::string, 64> const input = hudLinesOf(GameConfig{});
+    for (auto const& [w, h] : k_fit_sizes) {
+        HudFit const fit = fitHudLines(input, w, h);
+        for (std::string_view const name : {"speed", "keys"}) {
+            if (std::optional<std::size_t> const i = indexOfName(input, name)) {
+                EXPECT_EQ(fit.lines[*i], input[*i]) << name;
+            }
+        }
+    }
+}
+
+TEST(FitHudLinesTest, WithoutCompassTheOtherRulesStillApply) {
+    std::array<std::string, 64> const input = withoutName(fileHudLines(), "compass");
+    HudFit const fit = fitHudLines(input, 1920, 1080);
+    EXPECT_TRUE(fit.warnings.empty());
+    EXPECT_FLOAT_EQ(rectOfName(fit.lines, "speed_l", 1920, 1080).h,
+                    rectOfName(fit.lines, "speed_r", 1920, 1080).h);
+    EXPECT_EQ(fitHudLines(fit.lines, 1920, 1080).lines, fit.lines);
+}
+
+TEST(FitHudLinesTest, WithoutMinimapTheBarsAreNoShorter) {
+    std::array<std::string, 64> const full = fileHudLines();
+    std::array<std::string, 64> const no_minimap = withoutName(full, "minimap");
+    for (auto const& [w, h] : k_fit_sizes) {
+        float const with = rectOfName(fitHudLines(full, w, h).lines, "speed_l", w, h).h;
+        HudFit const fit = fitHudLines(no_minimap, w, h);
+        EXPECT_GE(rectOfName(fit.lines, "speed_l", w, h).h, with) << w << "x" << h;
+        EXPECT_FLOAT_EQ(rectOfName(fit.lines, "speed_l", w, h).h,
+                        rectOfName(fit.lines, "speed_r", w, h).h);
+    }
+}
+
+TEST(FitHudLinesTest, WithoutGroupsTheCompassIsWiderAndBarsNoShorterButOnScreen) {
+    std::array<std::string, 64> const full = fileHudLines();
+    std::array<std::string, 64> const bare = withoutGroup(withoutGroup(full, "status"), "weapons");
+    for (auto const& [w, h] : k_fit_sizes) {
+        HudFit const with = fitHudLines(full, w, h);
+        HudFit const without = fitHudLines(bare, w, h);
+        HudRect const compass = rectOfName(without.lines, "compass", w, h);
+        EXPECT_GT(compass.w, rectOfName(with.lines, "compass", w, h).w);
+        EXPECT_GE(compass.x, 0.0f);
+        EXPECT_LE(compass.x + compass.w, w);
+        HudRect const bar = rectOfName(without.lines, "speed_l", w, h);
+        EXPECT_GE(bar.h, rectOfName(with.lines, "speed_l", w, h).h);
+        EXPECT_LE(bar.y + bar.h, h);
+    }
+}
+
+TEST(FitHudLinesTest, DisabledSpeedLLeavesChatUntouchedAndStillFitsSpeedR) {
+    std::array<std::string, 64> const input = withDisabled(fileHudLines(), "speed_l");
+    std::size_t const chat = *indexOfName(input, "chat");
+    for (auto const& [w, h] : k_fit_sizes) {
+        HudFit const fit = fitHudLines(input, w, h);
+        EXPECT_EQ(fit.lines[chat], input[chat]) << w << "x" << h;
+        HudRect const speed_r = rectOfName(fit.lines, "speed_r", w, h);
+        HudRect const log = rectOfName(fit.lines, "eventlog", w, h);
+        EXPECT_LT(log.x + log.w, speed_r.x);
+    }
+}
+
+TEST(FitHudLinesTest, UnparsableAndEmptyLinesPassThroughByteForByte) {
+    std::array<std::string, 64> input = fileHudLines();
+    input[40] = "type=bogus anchor=nowhere !!";
+    input[41] = "   \t";
+    input[42] = "";
+    input[43] = "type=bar name=compass";  // missing required keys: unparsable
+    HudFit const fit = fitHudLines(input, 1920, 1080);
+    for (std::size_t i = 40; i <= 43; ++i) EXPECT_EQ(fit.lines[i], input[i]) << i;
+}
+
+TEST(FitHudLinesTest, TooSmallViewportLeavesTheCompassAndWarnsOnceByName) {
+    std::array<std::string, 64> const input = fileHudLines();
+    std::size_t const compass = *indexOfName(input, "compass");
+    HudFit const fit = fitHudLines(input, 400, 300);
+    EXPECT_EQ(fit.lines[compass], input[compass]);
+    EXPECT_EQ(std::count(fit.warnings.begin(), fit.warnings.end(),
+                         std::string("compass: no room at 400x300")),
+              1);
+    for (std::string const& warning : fit.warnings) {
+        EXPECT_EQ(std::count(fit.warnings.begin(), fit.warnings.end(), warning), 1) << warning;
+    }
+}
+
+TEST(FitHudLinesTest, TooShortBarsAreBothLeftAndEachWarnedOnce) {
+    std::array<std::string, 64> const input = fileHudLines();
+    std::size_t const l = *indexOfName(input, "speed_l");
+    std::size_t const r = *indexOfName(input, "speed_r");
+    HudFit const fit = fitHudLines(input, 400, 300);
+    EXPECT_EQ(fit.lines[l], input[l]);
+    EXPECT_EQ(fit.lines[r], input[r]);
+    for (std::string const name : {"speed_l", "speed_r"}) {
+        EXPECT_EQ(
+            std::count(fit.warnings.begin(), fit.warnings.end(), name + ": no room at 400x300"), 1)
+            << name;
     }
 }
 
