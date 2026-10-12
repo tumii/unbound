@@ -6,7 +6,6 @@
 
 #include "src/unbound/config/game_config_fields.hpp"
 // ISSUE 26-09-03-08 Render include and BUILD dep hygiene after the header extraction
-#include "src/unbound/physics/weapon.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm_item.hpp"
