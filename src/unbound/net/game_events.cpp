@@ -149,9 +149,19 @@ class Reader {
 ///   `k_max_wire_attach_offset_mm`.
 std::int64_t checkedOffset(Reader& r) {
     std::int64_t const v = r.i64();
-    // ISSUE 26-09-26-07 Carrier position + attach_offset not range-checked
     if (v > k_max_wire_attach_offset_mm || v < -k_max_wire_attach_offset_mm) {
         throw std::runtime_error("net message: attach offset out of range");
+    }
+    return v;
+}
+
+/// \brief The next event-position component; throws when its magnitude exceeds
+///   `k_max_wire_attach_offset_mm`, the same bound the attach offset uses.
+/// \todo ISSUE 26-09-26-07 Carrier position + attach_offset not range-checked
+std::int64_t checkedPosition(Reader& r) {
+    std::int64_t const v = r.i64();
+    if (v > k_max_wire_attach_offset_mm || v < -k_max_wire_attach_offset_mm) {
+        throw std::runtime_error("net message: position out of range");
     }
     return v;
 }
@@ -209,9 +219,9 @@ std::vector<NetGameEvent> decodeGameEvents(std::vector<std::byte> const& datagra
             throw std::runtime_error("net message: bad weapon");
         }
         ev.weapon = static_cast<weapon::WeaponType>(weapon);
-        std::int64_t const px = r.i64();
-        std::int64_t const py = r.i64();
-        std::int64_t const pz = r.i64();
+        std::int64_t const px = checkedPosition(r);
+        std::int64_t const py = checkedPosition(r);
+        std::int64_t const pz = checkedPosition(r);
         ev.position = Vec3Point<ExactLength>{exactLengthFromMm(px), exactLengthFromMm(py),
                                              exactLengthFromMm(pz)};
         std::int64_t const vx = r.i64();

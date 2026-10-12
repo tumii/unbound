@@ -2476,8 +2476,9 @@ int main(int argc, char** argv) {
             }
             // A tutorial dialog (the name dialog or a teaching popup) owns the keyboard and mouse
             // the same way: ImGui above has had the event, nothing further may see it.
-            // ISSUE 26-09-22-01 WELCOME dialog swallows every key including Escape
+            // Escape is not swallowed: it reaches the menu as without the dialog.
             if (tutorial_shell.dialogOpen() &&
+                !(event.type == SDL_EVENT_KEY_DOWN && event.key.scancode == SDL_SCANCODE_ESCAPE) &&
                 (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP ||
                  event.type == SDL_EVENT_TEXT_INPUT || event.type == SDL_EVENT_MOUSE_BUTTON_DOWN)) {
                 continue;
