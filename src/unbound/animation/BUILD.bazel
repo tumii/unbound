@@ -1236,6 +1236,33 @@ cc_test(
 
 # carrierArmPoses (structure, targets, fold, determinism), the reach
 # rule, and the medium default-loadout stepWorld smoke.
+# The carrier-pair promise model: the table's layout and reach sets, its poses against
+# carrierArmPoses, the key violations, hand-made breaks and the table layout's pair violations
+# (logged).
+cc_test(
+    name = "carrier_layout_test",
+    srcs = ["carrier_layout_test.cc"],
+    data = [":joint_limit_tables"],
+    deps = [
+        ":arm_layout",
+        ":body_motion",
+        ":carrier_arm",
+        ":carrier_layout",
+        ":handover",
+        ":joint_limits",
+        ":weapon_progress",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "carrier_arm_pose_test",
     size = "medium",
