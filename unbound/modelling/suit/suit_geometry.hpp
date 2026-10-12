@@ -767,7 +767,7 @@ inline constexpr std::array
                             .backpack_rounding = 17 * mm,
                         },
                     .firing = {{
-                        {.right = 140 * mm, .forward = 570 * mm, .up = -300 * mm},
+                        {.right = 140 * mm, .forward = 570 * mm, .up = -215 * mm},
                         {.right = -270 * mm, .forward = 370 * mm, .up = 270 * mm},
                         {.right = 270 * mm, .forward = 50 * mm, .up = 370 * mm},
                         {},
@@ -854,7 +854,7 @@ inline constexpr std::array
                             .backpack_rounding = 19 * mm,
                         },
                     .firing = {{
-                        {.right = 170 * mm, .forward = 595 * mm, .up = -335 * mm},
+                        {.right = 170 * mm, .forward = 600 * mm, .up = -215 * mm},
                         {.right = -420 * mm, .forward = 295 * mm, .up = 375 * mm},
                         {.right = 420 * mm, .forward = 295 * mm, .up = 375 * mm},
                         {},
