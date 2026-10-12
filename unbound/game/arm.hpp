@@ -223,7 +223,7 @@ struct ArmPouch {
 };
 
 /// \brief The pouch a respawn starts with: `last` (the pouch of the agent's last live tick) aged
-///   by `dead_for` under the refill rule of `step()` for item `new_item` on suit `suit`, then
+///   by `dead_for` under a continuous refill rule for item `new_item` on suit `suit`, then
 ///   clamped to `armCapacity(suit, new_item)`.
 /// \detail With `cap = armCapacity(suit, new_item)`, `r = armReloadNs(new_item)`, `n =
 ///   min(last.items_ready, cap)`, `left = last.refill_remaining` if `n < cap` else 0: if `n ==
@@ -234,9 +234,10 @@ struct ArmPouch {
 ///   added, even 1 ns short of the finish); `dead_for == left` gives `{n + 1, r}` (or `{cap, 0}`
 ///   when `n + 1 == cap`). A running `left` longer than `r` (a refill carried over from an item
 ///   with a longer reload) still has to finish first. `r <= 0` (an item without reload) gives
-///   `{cap, 0}`. Pure, integer arithmetic on ns.
+///   `{cap, 0}`. Unlike `step()`, which spends one tick starting each refill before the countdown
+///   begins, no tick is spent starting a refill here, so a dead refill of an item completes about
+///   one tick sooner than the same refill live. Pure, integer arithmetic on ns.
 /// \pre `dead_for >= 0`; `suit` valid.
-/// \todo ISSUE 26-09-29-06 carriedArmPouch Doxygen overstates the refill rule of step()
 [[nodiscard]] constexpr ArmPouch carriedArmPouch(ArmPouch last, NanosecondI64 dead_for,
                                                  suit::SuitType suit, ArmItem new_item) {
     std::uint8_t const cap = armCapacity(suit, new_item);
