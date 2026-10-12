@@ -1689,3 +1689,54 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The held-arm promises on the baked tables: A3 consistency, A4 (the right hand on the full set,
+# the steep-aim exemption and the impaler residuals), A5 (steady intervals, palm steps) and the
+# measured report.
+cc_test(
+    name = "held_arm_model_test",
+    size = "large",
+    srcs = ["held_arm_model_test.cc"],
+    data = [":joint_limit_tables"],
+    deps = [
+        ":body_motion_drive",
+        ":held_arm_model",
+        ":human_arm",
+        ":joint_limits",
+        ":weapon_progress",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The held-arm smoke scenario through stepWorld (pitch sweeps standing and walking).
+cc_test(
+    name = "held_arm_smoke_test",
+    size = "medium",
+    srcs = ["held_arm_smoke_test.cc"],
+    deps = [
+        ":body_motion",
+        ":body_motion_drive",
+        ":held_arm_model",
+        ":human_arm",
+        ":weapon_progress",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:loadout",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
