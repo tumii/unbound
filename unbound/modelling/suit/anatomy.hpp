@@ -6,9 +6,9 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/modelling/suit/body.hpp"
 
-// The high-detail undersuit's solid: the mesh-mode host parts (the core
-// mannequin with a narrower neck end and pelvis underside), which the render side meshes, and the
-// helmet shell. Double arithmetic; body frame (`right`, `forward`, `up`, mm) as `bodyPartOutsideMm`
+// The high-detail undersuit's solid: the mesh-mode host parts (the core mannequin with a narrower
+// neck end and pelvis underside), which the render side meshes, and the helmet shell. Double
+// arithmetic; body frame (`right`, `forward`, `up`, mm) as `bodyPartOutsideMm`
 // (body_solid.hpp).
 namespace unbound {
 inline namespace modelling {

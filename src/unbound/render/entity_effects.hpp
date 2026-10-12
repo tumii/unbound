@@ -669,8 +669,7 @@ void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `FrameScene::mesh_armor`), each in its `palette` with `glowForAlpha(k_glow_suit_seam, 1)`;
 ///   with any other model one mesh, `meshes.mannequin_mesh[suit_type][part_index]` in its
 ///   `body_palette` without glow, and nothing for a piece whose part is the suit's `k_backpack`
-///   part
-///   (`part.kind`; the pack is not drawn); `addRigidMesh` while the alpha is 1,
+///   part (`part.kind`; the pack is not drawn); `addRigidMesh` while the alpha is 1,
 ///   `addTranslucentRigidMesh` with that alpha below 1. A piece with `part_index >=
 ///   k_body_part_max` draws nothing.
 void addDebris(unbound::render3d::EntityRenderer& entity_renderer,

@@ -2918,8 +2918,6 @@ TEST_P(BuildSuitMeshesTest, TheChestCarriesItsDocumentedStrapBandOrCascadeCounts
     ADD_FAILURE() << "no chest";
 }
 
-// A7: the chest base is in team colour where the integrated pack's value is below the chest
-// undersuit's, in undersuit tone elsewhere (vertices within 0.01 mm of the tie are not judged).
 /// \brief The tip of the downward surface chevron in `m`'s vertices `[first, first + 48)` (mesh
 ///   local): its lowest vertices (the tip on the inner and the outer face), the one nearest the
 ///   vertical axis through `axis` (the inner face, which lies on the body).

@@ -155,8 +155,9 @@ namespace detail {
 ///   `state.arm.item == k_grapple`; every field of `motion` finite.
 /// \detail Body motion: `J`, `B0`, `V`, `hv`, `R` and `Q` follow the chest of `T`; `B1` and `T1`
 ///   are world-referenced. So the hang end rides on the chest and the drawn end is the same for
-///   every `motion`. Clearance, rail contact, evenness and detour over the path are promised as
-///   animation/arm_layout.hpp's `armReadyViolationAsserted` states (see `armReadyViolations`).
+///   every `motion`. Clearance, rail contact, evenness and detour over the path are checked by
+///   animation/arm_layout.hpp's `armReadyViolations`; on the shipped rows they are measured, not
+///   promised (see there).
 ///   Pure.
 [[nodiscard]] ArmReadyPose armReadyPose(PlayerState const& state, WeaponAim const& aim, double side,
                                         weapon::WeaponType type, double tau,
