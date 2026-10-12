@@ -393,6 +393,7 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   - Deaths respawn after 1 s without kill-cam.
   - Whole course completable with the current pistol tuning. Over-capacity loadout in tutorial and a bot match: the kept weapon is the expected one (`sanitizeLoadout` keep-first).
 - P-MOD-11 Tutorial boss: clearly in front for three of its cycles in the 2D view: its six-pellet shotgun volley shows as dots or short streaks after the disc and grenade shots (Wrong: none; Over: bars wider than the disc); does it also fire at a player in front in 3D, or only behind (P-REN-13)?
+- P-MOD-12 Escape in a tutorial dialog: start the tutorial and, with the WELCOME (name) dialog or a teaching popup open, press Escape. Correct: the menu opens as it does without the dialog, and every other key still goes to the dialog only. Wrong: nothing happens (the dialog swallows Escape). Over-corrected: other keys (movement, fire) reach the game behind the dialog.
 
 ## REP Replay, spectating, kill-cam
 Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `spectator_rewind_buffer = true`, testbed, 720p and 1080p; joiner via `--connect`; record settings in the server/player config.
