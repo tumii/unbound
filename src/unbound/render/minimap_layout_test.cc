@@ -315,8 +315,8 @@ TEST(OverviewSuitGlyphTest, LightIsADotWithNoSegmentsAtRadiusPxUngrown) {
 
 TEST(OverviewSuitGlyphTest, LightDotScalesWithRadiusPxAboveItsOwnFloor) {
     // Above the light suit's own min-dot-radius floor (see the next test): the untouched formula,
-    // unaffected by the floor -- this radius_px (10) is already comfortably above the ~6.67 px
-    // crossover so this is really the same case as the *Ungrown* test above, just pinned at a
+    // unaffected by the floor -- this radius_px (8) is already comfortably above the ~6.67 px
+    // crossover so this is really the same case as the *Ungrown* test above, pinned at a
     // second radius_px to show the formula holds generally, not only at exactly 10.
     OverviewSuitGlyph const glyph = overviewSuitGlyph(suit::SuitType::k_light, 8.0f, 1.0f);
     EXPECT_TRUE(glyph.has_dot);

@@ -95,6 +95,10 @@ enum class LifeKind : std::uint8_t {
 /// pins every preset within it.
 inline constexpr std::uint8_t k_max_teams = 4;
 
+/// \brief A LIVE zone-owner value (never authored) that closes a zone: every spawn zone linked to
+///   it (effectiveSpawnZoneTeam) serves nobody.
+inline constexpr std::uint8_t k_zone_closed = 255;
+
 /// \brief Reserved team id for spectators -- outside [0, k_max_teams], never
 /// a real team_id.
 /// \detail Team 0 means "no team" (roam's FFA); a spectator has no body in
