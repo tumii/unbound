@@ -4663,8 +4663,6 @@ int main(int argc, char** argv) {
         scene_input.fly_active = fly_active;
         if (fly_active) scene_input.camera_override = fly_pose;
         scene_input.debug_overlay = debug_overlay_visible;
-        scene_input.allow_camera_input =
-            !config_menu.open && !loadout_screen.open && !chat_input_open;
         scene_input.look_heading_yaw = look_heading_yaw;
         scene_input.look_view_pitch = look_view_pitch;
         scene_input.fov_target_deg = fov_target_deg;
