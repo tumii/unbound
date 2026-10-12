@@ -2,12 +2,15 @@
 // rightHandViolations is the right-arm count of the report without steadying; searchSteadyIntervals
 // gives one interval per steadied gun that holds level aim fully and clears the left arm, the
 // intervals pasted in k_steady_pitch_intervals; searchHeldMounts is deterministic, admissible,
-// never further right than the row and never worse than its start. Never pins a searched value.
+// never further right than the row and never worse than its start; searchGripTops is
+// deterministic, gives one top per held gun, leaves the right arm only easing off above the tops
+// and is what k_grip_pitch_tops holds. Never pins a searched value.
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -145,6 +148,77 @@ TEST_F(LightSteadySearchTest, TheLeftHandHasNoViolationWithTheResult) {
 TEST_F(LightSteadySearchTest, IsWhatTheTableHolds) {
     for (SteadyPitchEntry const& e : *result) {
         EXPECT_EQ(steadyPitchInterval(k_light, e.weapon), e.interval) << weapon::name(e.weapon);
+    }
+}
+
+class LightGripTopSearchTest : public ::testing::Test {
+   protected:
+    static void SetUpTestSuite() {
+        result = new std::vector<GripPitchEntry>(searchGripTops(k_light, bakedLight()));
+    }
+    static void TearDownTestSuite() {
+        delete result;
+        result = nullptr;
+    }
+    static std::vector<GripPitchEntry>* result;
+};
+
+std::vector<GripPitchEntry>* LightGripTopSearchTest::result = nullptr;
+
+TEST_F(LightGripTopSearchTest, IsDeterministic) {
+    std::vector<GripPitchEntry> const again = searchGripTops(k_light, bakedLight());
+    ASSERT_EQ(again.size(), result->size());
+    for (std::size_t i = 0; i < again.size(); ++i) {
+        EXPECT_EQ(again[i].weapon, (*result)[i].weapon);
+        EXPECT_EQ(again[i].top_deg, (*result)[i].top_deg);
+    }
+}
+
+TEST_F(LightGripTopSearchTest, OneEntryPerHeldGunAscending) {
+    std::vector<weapon::WeaponType> guns;
+    for (HeldArmCase const& c : heldCases(k_light, HeldCaseSet::k_full)) {
+        if (std::find(guns.begin(), guns.end(), c.weapon) == guns.end()) guns.push_back(c.weapon);
+    }
+    std::sort(guns.begin(), guns.end());
+    ASSERT_EQ(result->size(), guns.size());
+    for (std::size_t i = 0; i < guns.size(); ++i) {
+        EXPECT_EQ((*result)[i].suit, k_light);
+        EXPECT_EQ((*result)[i].weapon, guns[i]);
+    }
+}
+
+// A top is never raised above gripping everywhere; a lowered one sits on a layout pitch (or -90
+// below the lowest).
+TEST_F(LightGripTopSearchTest, EveryTopIsEverywhereALayoutPitchOrBelowTheLowest) {
+    for (GripPitchEntry const& e : *result) {
+        EXPECT_TRUE(e.top_deg == k_grip_everywhere_deg || e.top_deg == -90 ||
+                    onLayoutPitch(e.top_deg))
+            << weapon::name(e.weapon) << " " << e.top_deg;
+    }
+}
+
+// With the result (and no steadying) the right arm has no entry on k_full but k_reach above its
+// gun's top.
+TEST_F(LightGripTopSearchTest, TheRightArmOnlyEasesOffAboveTheTops) {
+    HeldArmReport const report = heldArmReportFor(bakedLight(), k_light, HeldCaseSet::k_full,
+                                                  rowHand(), rowSidearm(), {}, *result);
+    for (HeldArmViolation const& v : report.violations) {
+        if (v.arm != BodySide::k_right) continue;
+        std::int16_t top = k_grip_everywhere_deg;
+        for (GripPitchEntry const& e : *result) {
+            if (e.weapon == v.where.weapon) top = e.top_deg;
+        }
+        EXPECT_EQ(v.kind, HeldArmViolationKind::k_reach)
+            << weapon::name(v.where.weapon) << " " << v.where.driven.label;
+        EXPECT_GT(v.where.driven.pitch_deg, top)
+            << weapon::name(v.where.weapon) << " " << v.where.driven.label;
+    }
+}
+
+// steady_pitch.hpp: k_grip_pitch_tops holds the search's output for the light suit.
+TEST_F(LightGripTopSearchTest, IsWhatTheTableHolds) {
+    for (GripPitchEntry const& e : *result) {
+        EXPECT_EQ(gripPitchTop(k_light, e.weapon), e.top_deg) << weapon::name(e.weapon);
     }
 }
 
