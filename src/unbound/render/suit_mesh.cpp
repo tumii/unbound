@@ -1373,66 +1373,6 @@ std::vector<LoftRing> undersuitRings(suit::SuitType suit, std::size_t part_index
     return rings;
 }
 
-namespace {
-
-/// \brief The axis-aligned bounds `(low, high)` of box or sphere part `part` in mesh axes about
-///   `joint`.
-std::pair<P3, P3> partBoundsLocal(BodyPart const& part, FrameOffsetMm joint) {
-    P3 const a = localPoint(part.a, joint);
-    P3 half = halfSizes(part.half_extents);
-    half.x =
-        std::max(half.x, static_cast<double>(part.taper_bottom_half_right.numerical_value_in(mm)));
-    half.z = std::max(half.z,
-                      static_cast<double>(part.taper_bottom_half_forward.numerical_value_in(mm)));
-    if (part.shape == BodyPartShape::k_sphere) half = P3{1.0, 1.0, 1.0} * radiusMm(part);
-    return {a - half, a + half};
-}
-
-/// \brief The chest base of `suit` (`buildSuitMeshes`' `k_chest` base): surface nets of
-///   `chestBaseOutsideMm` over the union of the drawn chest's and the integrated pack's bounds,
-///   grown by two cells, cell `min(undersuitCellMm(suit, chest_index),
-///   mannequinCellMm(integratedPackPart(suit)))`, in the chest bone's frame; a vertex is
-///   `k_primary` where the pack term is the smaller argument of the smooth minimum, else
-///   `k_undersuit`.
-EntityMeshData chestBaseMesh(suit::SuitType suit, std::size_t chest_index) {
-    FrameOffsetMm const joint = suitSkeleton(suit).joint[toUnderlying(Bone::k_chest)];
-    BodyPart const pack = integratedPackPart(suit);
-    BodyPart const& chest = suitBody(suit)[chest_index];
-    double const cell = std::min(undersuitCellMm(suit, chest_index), mannequinCellMm(pack));
-    auto const [chest_low, chest_high] = partBoundsLocal(chest, joint);
-    auto const [pack_low, pack_high] = partBoundsLocal(pack, joint);
-    double const grow = 2.0 * cell;
-    P3 const low{std::min(chest_low.x, pack_low.x) - grow, std::min(chest_low.y, pack_low.y) - grow,
-                 std::min(chest_low.z, pack_low.z) - grow};
-    P3 const high{std::max(chest_high.x, pack_high.x) + grow,
-                  std::max(chest_high.y, pack_high.y) + grow,
-                  std::max(chest_high.z, pack_high.z) + grow};
-    SurfaceNetsGrid const grid{.min_mm = {low.x, low.y, low.z},
-                               .cell_mm = cell,
-                               .cells = {static_cast<int>(std::ceil((high.x - low.x) / cell)),
-                                         static_cast<int>(std::ceil((high.y - low.y) / cell)),
-                                         static_cast<int>(std::ceil((high.z - low.z) / cell))}};
-    double const jr = mmD(joint.right);
-    double const jf = mmD(joint.forward);
-    double const ju = mmD(joint.up);
-    EntityMeshData mesh = buildSurfaceNets(
-        [suit, jr, jf, ju](std::array<double, 3> q) {
-            return chestBaseOutsideMm(suit, q[0] + jr, q[2] + jf, q[1] + ju);
-        },
-        grid, MeshTone::k_undersuit);
-    for (EntityVertex& vertex : mesh.vertices) {
-        double const r = vertex.position[0] + jr;
-        double const f = vertex.position[2] + jf;
-        double const u = vertex.position[1] + ju;
-        double const pack_value = bodyPartOutsideMm(pack, r, f, u);
-        double const chest_value = undersuitOutsideMm(suit, chest_index, r, f, u);
-        if (pack_value < chest_value) vertex.tone = static_cast<std::uint32_t>(MeshTone::k_primary);
-    }
-    return mesh;
-}
-
-}  // namespace
-
 std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit) {
     std::span<BodyPart const> const body = suitCoreBody(suit);
     Skeleton const& skeleton = suitSkeleton(suit);
@@ -1482,7 +1422,6 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
     FrameOffsetMm const chest_joint = skeleton.joint[toUnderlying(Bone::k_chest)];
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
         BodyPart const& part = body[i];
-        if (part.kind == BodyPartKind::k_chest) meshes[i].base = chestBaseMesh(suit, i);
         if (part.kind == BodyPartKind::k_backpack) {
             EntityMeshData slot;
             for (std::size_t q = 0; (2 * q) + 1 < pods.size(); ++q) {
