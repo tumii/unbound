@@ -326,7 +326,8 @@ void checkFrame(PlayerState const& s, TickPoint now, std::optional<InventorySlot
             }
         }
         if (worst < r) {
-            std::string const key = what + " part " + std::to_string(b);
+            std::string const key =
+                what.substr(0, what.find(" tick ")) + " part " + std::to_string(b);
             auto const [it, inserted] = checked.arm_near.emplace(key, worst);
             if (!inserted) it->second = std::min(it->second, worst);
         }
