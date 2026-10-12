@@ -61,3 +61,26 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# A player's display name -> saved-config name, uniquing against a dir, and the six-domain install
+# of a player's own config set.
+cc_library(
+    name = "player_set",
+    srcs = ["player_set.cpp"],
+    hdrs = ["player_set.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":config",
+    ],
+)
+
+cc_test(
+    name = "player_set_test",
+    srcs = ["player_set_test.cc"],
+    deps = [
+        ":config",
+        ":player_set",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

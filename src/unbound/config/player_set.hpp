@@ -5,7 +5,7 @@
 
 #include "src/unbound/config/game_config.hpp"
 
-namespace unbound::app {
+namespace unbound {
 
 /// \brief A player's display name rendered into the saved-config name grammar.
 /// \detail ASCII 'A'-'Z' are lowered; every byte that is not [a-z0-9_-] becomes '-'; runs of
@@ -34,4 +34,4 @@ namespace unbound::app {
 [[nodiscard]] bool installPlayerConfig(std::string const& dir, std::string const& name,
                                        GameConfig const& config);
 
-}  // namespace unbound::app
+}  // namespace unbound

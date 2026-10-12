@@ -1,4 +1,4 @@
-#include "src/unbound/app/player_config.hpp"
+#include "src/unbound/config/player_set.hpp"
 
 #include <gtest/gtest.h>
 
@@ -12,9 +12,9 @@
 
 #include "src/unbound/config/game_config_fields.hpp"
 
-// player_config.hpp's own contract: display name -> saved-config-name grammar, uniquing against a
+// player_set.hpp's own contract: display name -> saved-config-name grammar, uniquing against a
 // directory, and the six-domain install + active selection.
-namespace unbound::app {
+namespace unbound {
 namespace {
 
 // The loadouts domain's suit/weapon-slot EnumFields start with EMPTY choices (config stays free
@@ -95,14 +95,14 @@ TEST(ConfigNameFromPlayerNameTest, LeadingNonAlnumBytesAreDroppedNotJustCollapse
 // -- uniqueConfigName ---------------------------------------------------------------------------
 
 TEST(UniqueConfigNameTest, FreeBaseIsReturnedAsIs) {
-    std::string const dir = tempPath("player_config_unique_free");
+    std::string const dir = tempPath("player_set_unique_free");
     removeAllIfExists(dir);
     std::filesystem::create_directories(dir);
     EXPECT_EQ(uniqueConfigName(dir, "alice"), "alice");
 }
 
 TEST(UniqueConfigNameTest, TakenBaseGetsDashTwo) {
-    std::string const dir = tempPath("player_config_unique_taken");
+    std::string const dir = tempPath("player_set_unique_taken");
     removeAllIfExists(dir);
     std::filesystem::create_directories(dir);
     std::ofstream(dir + "/" + domainFileName("alice", ConfigSection::k_player)) << "";
@@ -110,7 +110,7 @@ TEST(UniqueConfigNameTest, TakenBaseGetsDashTwo) {
 }
 
 TEST(UniqueConfigNameTest, BaseAndDashTwoTakenGetsDashThree) {
-    std::string const dir = tempPath("player_config_unique_taken_two");
+    std::string const dir = tempPath("player_set_unique_taken_two");
     removeAllIfExists(dir);
     std::filesystem::create_directories(dir);
     std::ofstream(dir + "/" + domainFileName("alice", ConfigSection::k_player)) << "";
@@ -119,7 +119,7 @@ TEST(UniqueConfigNameTest, BaseAndDashTwoTakenGetsDashThree) {
 }
 
 TEST(UniqueConfigNameTest, AThirtyTwoByteTakenBaseStillProducesAValidDistinctName) {
-    std::string const dir = tempPath("player_config_unique_32byte");
+    std::string const dir = tempPath("player_set_unique_32byte");
     removeAllIfExists(dir);
     std::filesystem::create_directories(dir);
     std::string const base(32, 'a');
@@ -134,7 +134,7 @@ TEST(UniqueConfigNameTest, AThirtyTwoByteTakenBaseStillProducesAValidDistinctNam
 // -- installPlayerConfig -------------------------------------------------------------------------
 
 TEST(InstallPlayerConfigTest, WritesSixFilesSelectsActiveAndRoundTripsThroughLoad) {
-    std::string const dir = tempPath("player_config_install_round_trip");
+    std::string const dir = tempPath("player_set_install_round_trip");
     removeAllIfExists(dir);
 
     GameConfig config;
@@ -168,7 +168,7 @@ TEST(InstallPlayerConfigTest, WritesSixFilesSelectsActiveAndRoundTripsThroughLoa
 }
 
 TEST(InstallPlayerConfigTest, InvalidNameFailsAndLeavesActiveCfgUntouched) {
-    std::string const dir = tempPath("player_config_install_invalid_name");
+    std::string const dir = tempPath("player_set_install_invalid_name");
     removeAllIfExists(dir);
     std::filesystem::create_directories(dir);
     std::map<ConfigSection, std::string> original;
@@ -185,4 +185,4 @@ TEST(InstallPlayerConfigTest, InvalidNameFailsAndLeavesActiveCfgUntouched) {
 }
 
 }  // namespace
-}  // namespace unbound::app
+}  // namespace unbound
