@@ -1,7 +1,8 @@
 # Run log 2026-10-12: modelling chain
 
-Next: D7, O5
+Next: D8, O5
 
+Side plan: PLAN-first-start-setup (S1).
 Plans in this run, in chain order (developer's word 2026-10-12: "orchestrate the modelling chain, starting with the just landed plan"): PLAN-suit-simple-pass (C0), PLAN-held-arm-reach (C1), PLAN-carrier-pairs (C2), PLAN-weapon-handover (C3), PLAN-arm-actions (C4), PLAN-sidearm-snap (C5), PLAN-link-mesh (C6).
 Out of scope: PLAN-armor-refit (blocked; `.handover/armor-handover.md`), the debt-critic run (offered, not answered).
 
@@ -13,6 +14,7 @@ Out of scope: PLAN-armor-refit (blocked; `.handover/armor-handover.md`), the deb
 - D4 (C0): tester contract gaps 2 (outer-foot f = 0 unreachable under the rows' \pre) and 3 ("bit-identical" arm fields, a diff property) rejected by the reviewer; not pursued.
 - D5 (C1): stop condition (1) after step 4. The coder did not paste the searched hand mounts as the stop rule says: the search lowers the count (552/1320/1519 -> 190/244/280) by moving the gun 145-195 mm right, out of the left hand's reach, so the steady disappears at level aim (light: 8 of 10 small guns). The orchestrator agrees; steps 1-4 (bit-identical, no hash change) sit on the branch, nothing merged yet.
 - D6 (C1): steps 5-7 returned with the impaler right-arm residual outside DD-1..DD-5 (stop-condition (2) shape); put to the developer, answered as DD-6 (fix the impaler grip in a fix round) and DD-7 (steady interval contains level aim, else empty), both riding fix round 1.
+- D7: PLAN-first-start-setup (developer: "orchestrate it on the side") runs in parallel with C1; the plan was untracked, so the orchestrator committed it to `main`. File sets are disjoint (app/serve/config/hud_layout vs animation/physics/modelling/arm_layout).
 
 ## Open points (O)
 
