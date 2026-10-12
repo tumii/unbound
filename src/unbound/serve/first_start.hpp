@@ -44,10 +44,13 @@ inline constexpr int k_setup_max_height = 4320;
 /// \detail Starts from loadGameConfigNamedSet(dir, "default"), sets player_name = `name`
 ///   with surrounding whitespace (space, tab, CR, LF, VT, FF) trimmed, player_color/effect_color
 ///   from the channels, and player_uid = generatePlayerUid(). The slug is uniqueConfigName(dir,
-///   configNameFromPlayerName(trimmed name)), so an existing set is never overwritten.
-///   installPlayerConfig then writes it. Returns the slug, or nullopt when the trimmed name is
-///   empty, a channel is outside 0..255, or installPlayerConfig fails (active.cfg is then left
-///   as it was). Nothing is written on a nullopt from an empty name or a bad channel.
+///   configNameFromPlayerName(trimmed name)); an existing set is never overwritten: when that
+///   slug's `<slug>.player.cfg` already exists (the base and all of `<base>-2`..`<base>-99` are
+///   taken) it returns nullopt and writes nothing. installPlayerConfig then writes the set.
+///   Returns the slug, or nullopt when the trimmed name is empty, a channel is outside 0..255,
+///   every candidate slug is taken, or installPlayerConfig fails (active.cfg is then left as it
+///   was; domain files written before the failure stay). Nothing is written on a nullopt from an
+///   empty name, a bad channel or a taken slug.
 /// \post On success: readActiveSelection(dir) maps every domain to the slug, firstStartNeeded
 ///   is false, and the slug is a listPlayers entry.
 [[nodiscard]] std::optional<std::string> createPlayerSet(std::string const& dir,
@@ -85,11 +88,17 @@ inline constexpr int k_setup_max_height = 4320;
 ///   Sorted by config_name. A missing dir yields an empty list.
 [[nodiscard]] std::vector<PlayerEntry> listPlayers(std::string const& dir);
 
+/// \brief Whether `config_name` names a selectable player set in `dir`: it passes
+///   isValidConfigName, is not protected, and `dir`/`<config_name>.player.cfg` is a regular file.
+[[nodiscard]] bool isKnownPlayer(std::string const& dir, std::string const& config_name);
+
 /// \brief Makes `config_name` the active set for all six domains.
-/// \detail Fills in missing domain files first (ensureNamedConfigFiles), then
-///   writeActiveSelectionForName. Returns false, writing nothing, when `config_name` is invalid
-///   (isValidConfigName), protected, or has no `<config_name>.player.cfg` in `dir`; otherwise
-///   returns writeActiveSelectionForName's result.
+/// \detail Returns false, writing nothing, when !isKnownPlayer(dir, config_name). Otherwise
+///   fills in missing domain files (ensureNamedConfigFiles), then writes active.cfg
+///   (writeActiveSelectionForName), and returns true exactly when afterwards all six
+///   `<config_name>.<domain>.cfg` exist and readActiveSelection(dir) maps every domain to
+///   `config_name`. A false from a failed write may leave domain files or a partial active.cfg
+///   behind.
 [[nodiscard]] bool selectPlayer(std::string const& dir, std::string const& config_name);
 
 }  // namespace unbound

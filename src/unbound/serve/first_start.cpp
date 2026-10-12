@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <sstream>
 #include <string_view>
 #include <system_error>
@@ -22,6 +23,7 @@ namespace {
 constexpr std::string_view k_hud_element_prefix = "hud_element_";
 constexpr std::size_t k_hud_line_count = 64;
 
+/// \brief `text` without leading and trailing space, tab, CR, LF, VT and FF.
 std::string trimWhitespace(std::string const& text) {
     constexpr std::string_view k_whitespace = " \t\r\n\v\f";
     std::size_t const begin = text.find_first_not_of(k_whitespace);
@@ -30,8 +32,11 @@ std::string trimWhitespace(std::string const& text) {
     return text.substr(begin, end - begin + 1);
 }
 
+/// \brief Whether `value` is a colour channel, 0..255.
 bool isChannel(int value) { return value >= 0 && value <= 255; }
 
+/// \brief The GameConfig members of hud_element_1..64 in index order, from fieldDescriptors();
+///   nullptr for an index the schema lacks.
 std::vector<std::string GameConfig::*> hudElementMembers() {
     std::vector<std::string GameConfig::*> members(k_hud_line_count, nullptr);
     for (FieldDescriptor const& descriptor : fieldDescriptors()) {
@@ -47,6 +52,8 @@ std::vector<std::string GameConfig::*> hudElementMembers() {
     return members;
 }
 
+/// \brief Copies the field `spec` names from `source` into `target` (all three channels of a
+///   colour).
 void copyField(FieldSpec const& spec, GameConfig& target, GameConfig const& source) {
     std::visit(
         [&](auto const& field) {
@@ -62,6 +69,7 @@ void copyField(FieldSpec const& spec, GameConfig& target, GameConfig const& sour
         spec);
 }
 
+/// \brief The whole text of the file at `path`; empty when it cannot be read.
 std::string readFile(std::string const& path) {
     std::ifstream file(path);
     std::ostringstream text;
@@ -94,6 +102,10 @@ std::optional<std::string> createPlayerSet(std::string const& dir, std::string c
     config.effect_color_b = effect_rgb[2];
     config.player_uid = generatePlayerUid();
     std::string const slug = uniqueConfigName(dir, configNameFromPlayerName(trimmed));
+    std::error_code ec;
+    if (std::filesystem::exists(dir + "/" + domainFileName(slug, ConfigSection::k_player), ec)) {
+        return std::nullopt;
+    }
     if (!installPlayerConfig(dir, slug, config)) return std::nullopt;
     return slug;
 }
@@ -178,14 +190,26 @@ std::vector<PlayerEntry> listPlayers(std::string const& dir) {
     return players;
 }
 
-bool selectPlayer(std::string const& dir, std::string const& config_name) {
+bool isKnownPlayer(std::string const& dir, std::string const& config_name) {
     if (!isValidConfigName(config_name) || isProtectedConfigName(config_name)) return false;
     std::error_code ec;
-    std::string const player_path =
-        dir + "/" + domainFileName(config_name, ConfigSection::k_player);
-    if (!std::filesystem::is_regular_file(player_path, ec)) return false;
+    return std::filesystem::is_regular_file(
+        dir + "/" + domainFileName(config_name, ConfigSection::k_player), ec);
+}
+
+bool selectPlayer(std::string const& dir, std::string const& config_name) {
+    if (!isKnownPlayer(dir, config_name)) return false;
     static_cast<void>(ensureNamedConfigFiles(dir, config_name));
-    return writeActiveSelectionForName(dir, config_name);
+    if (!writeActiveSelectionForName(dir, config_name)) return false;
+    std::error_code ec;
+    bool const files_present = std::ranges::all_of(allConfigSections(), [&](ConfigSection domain) {
+        return std::filesystem::is_regular_file(dir + "/" + domainFileName(config_name, domain),
+                                                ec);
+    });
+    std::map<ConfigSection, std::string> const selection = readActiveSelection(dir);
+    bool const selected = std::ranges::all_of(
+        selection, [&](auto const& entry) { return entry.second == config_name; });
+    return files_present && selected;
 }
 
 }  // namespace unbound

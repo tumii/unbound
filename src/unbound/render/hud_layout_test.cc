@@ -1914,7 +1914,8 @@ TEST(FitHudLinesTest, UnparsableAndEmptyLinesPassThroughByteForByte) {
     input[40] = "type=bogus anchor=nowhere !!";
     input[41] = "   \t";
     input[42] = "";
-    input[43] = "type=bar name=compass";  // missing required keys: unparsable
+    std::string const bar_missing_required_keys = "type=bar name=compass";
+    input[43] = bar_missing_required_keys;
     HudFit const fit = fitHudLines(input, 1920, 1080);
     for (std::size_t i = 40; i <= 43; ++i) EXPECT_EQ(fit.lines[i], input[i]) << i;
 }

@@ -1832,14 +1832,16 @@ TEST(SetupRoutesTest, PostSetupPlayerWithABadBodyIs400AndWritesNothing) {
     std::string const config_dir = firstStartDir("config_server_test_setup_player_bad");
     auto const before = snapshotConfigFiles(config_dir);
     withPanel(config_dir, [&](std::uint16_t port) {
-        for (std::string const body :
-             {std::string("name=Alice\nsuit=#0ABCDE\n"),  // effect missing
-              std::string("name=Alice\nsuit=#0ABCDE\neffect=#FF8000\ncolor=#000000\n"),
-              std::string("name=Alice\nsuit=#0ABCDE\neffect=#FF8000\njunk\n"),
-              std::string("name=Alice\nsuit=0ABCDE\neffect=#FF8000\n"),  // no '#'
-              std::string("name=Alice\nsuit=#0ABCD\neffect=#FF8000\n"),  // five digits
-              std::string("name=   \nsuit=#0ABCDE\neffect=#FF8000\n"),   // empty after trim
-              std::string("")}) {
+        std::string const effect_missing = "name=Alice\nsuit=#0ABCDE\n";
+        std::string const unknown_key = "name=Alice\nsuit=#0ABCDE\neffect=#FF8000\ncolor=#000000\n";
+        std::string const line_without_equals = "name=Alice\nsuit=#0ABCDE\neffect=#FF8000\njunk\n";
+        std::string const colour_without_hash = "name=Alice\nsuit=0ABCDE\neffect=#FF8000\n";
+        std::string const colour_of_five_digits = "name=Alice\nsuit=#0ABCD\neffect=#FF8000\n";
+        std::string const name_empty_after_trim = "name=   \nsuit=#0ABCDE\neffect=#FF8000\n";
+        std::string const empty_body;
+        for (std::string const& body :
+             {effect_missing, unknown_key, line_without_equals, colour_without_hash,
+              colour_of_five_digits, name_empty_after_trim, empty_body}) {
             auto const rejected = httpRequest(port, "POST", "/setup/player", body);
             EXPECT_EQ(statusOf(rejected), 400) << body;
             EXPECT_EQ(responseBody(rejected), "bad setup\n") << body;

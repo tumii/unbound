@@ -210,7 +210,8 @@ struct StartAction {
 //                                 trailing '\r' per line and empty lines are ignored; a line
 //                                 without '=' or with another key is malformed) ->
 //                                 createPlayerSet; 200 body "<slug>\n"; 400 "bad setup\n" on a
-//                                 missing/malformed line or a nullopt result
+//                                 missing/malformed line or a nullopt result (which includes a
+//                                 set that cannot be written and every candidate slug taken)
 //   POST /setup/display          body lines "width=<int>", "height=<int>",
 //                                 "window_mode=windowed|borderless|fullscreen",
 //                                 "detail=low|medium|high" (same line rules) ->
@@ -230,10 +231,13 @@ struct StartAction {
 //                                 -> tutorial_completed = 1 written to the active set's player
 //                                 domain, 200 "saved\n"; 400 / 409 as /setup/display (both
 //                                 bodies answer 409 while the active player name is protected)
-//   POST /players/select         body "<slug>" (trimmed) -> selectPlayer; 200 "selected
-//                                 <slug>\n"; 404 "unknown player\n" on false
-//                                 On the setup and player routes a file that cannot be written
-//                                 answers 500 "could not write config\n".
+//   POST /players/select         body "<slug>" (trimmed) -> 404 "unknown player\n" when
+//                                 !isKnownPlayer, writing nothing; else selectPlayer: 200
+//                                 "selected <slug>\n", or 500 "could not write config\n" when it
+//                                 returns false
+//                                 On /setup/display, /setup/keys and /setup/finish skip, a domain
+//                                 file that cannot be written answers 500 "could not write
+//                                 config\n".
 //   GET  /                       (in addition to the above) carries elements with
 //                                 ids setup-wizard, setup-step-player, setup-step-display,
 //                                 setup-step-keys, setup-step-tutorial, setup-keys-simplified,
