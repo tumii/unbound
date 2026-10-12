@@ -213,23 +213,24 @@ struct HeldArmPoseFinding {
     weapon::WeaponType weapon, weapon::WeaponCategoryType carrier);
 
 /// \brief The view pitch (degrees) from which `suit`'s right-hand hold is a measured exemption
-///   rather than a promise: the lowest view pitch of `heldArmReport(table, suit, k_full)` with a
-///   right-arm `k_reach` entry on the suit's own mounts (looking up, the right hand falls short of
-///   the grip under the mount rule that never moves a gun further right). At and above it every
-///   right-arm entry of that report is measured, not asserted. Measured data: light 45 (the
-///   side-arm ball launcher crouching; standing from 65), medium 65, heavy 60 (the chaingun M).
-///   Pure.
+///   rather than a promise (looking up, the right hand falls short of the grip under the mount
+///   rule that never moves a gun further right): 5 degrees below the lowest view pitch of
+///   `heldArmReport(table, suit, k_full)` with a right-arm `k_reach` entry on the suit's own
+///   mounts, so a continuous sweep between the report's 5-degree samples stays inside the
+///   exemption. At and above it every right-arm entry of that report is measured, not asserted.
+///   Measured data: light 40 (the side-arm ball launcher crouching at 45; standing from 65), medium
+///   60, heavy 55. Pure.
 /// \todo ISSUE 26-10-06-02 Held arm in view ray and reach
 [[nodiscard]] constexpr double heldRightHandExemptFromDeg(suit::SuitType suit) {
     switch (suit) {
         case suit::SuitType::k_light:
-            return 45.0;
+            return 40.0;
         case suit::SuitType::k_medium:
-            return 65.0;
+            return 60.0;
         default:
             break;
     }
-    return 60.0;
+    return 55.0;
 }
 
 }  // namespace unbound

@@ -567,7 +567,7 @@ namespace detail {
 ///   reach the right arm stretches toward it as the clamped two-bone solve gives. The hand and
 ///   sidearm mounts are searched (tools/arm_layout `search --hands`) so the right arm of the
 ///   animation package's held-arm model (`heldArmReport` on its full set, `k_hold_reach_fraction`
-///   of the reach) has no violation below the suit's `heldRightHandExemptFromDeg` (45 / 65 / 60
+///   of the reach) has no violation below the suit's `heldRightHandExemptFromDeg` (40 / 60 / 55
 ///   degrees up) except the impalers' measured joint-limit residuals in motion; at and above that
 ///   pitch the grip is measured, not promised (the torso leans back looking up,
 ///   physics/look_rig.hpp). View ray (measured, not promised): standing (the drawn body of
