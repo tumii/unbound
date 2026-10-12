@@ -1,0 +1,479 @@
+#include "src/unbound/serve/first_start.hpp"
+
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <optional>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <variant>
+#include <vector>
+
+#include "src/unbound/config/game_config.hpp"
+#include "src/unbound/config/game_config_fields.hpp"
+#include "src/unbound/config/window_mode.hpp"
+#include "src/unbound/render/hud_layout.hpp"
+
+// first_start.hpp's contract: the first-start predicate, player-set creation, listing and
+// selection in a config dir, and the pure display/key presets of the setup wizard.
+namespace unbound {
+namespace {
+
+std::string tempDir(char const* name) {
+    char const* tmp = std::getenv("TEST_TMPDIR");
+    std::string const dir = std::string(tmp != nullptr ? tmp : "/tmp") + "/" + name;
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    return dir;
+}
+
+// A dir holding the seeded default.*.cfg files and no active.cfg.
+std::string seededDir(char const* name) {
+    std::string const dir = tempDir(name);
+    (void)ensureConfigDir(dir, dir + "/no-legacy.cfg");
+    std::filesystem::remove(dir + "/active.cfg");
+    return dir;
+}
+
+std::string readFile(std::string const& path) {
+    std::ifstream file(path, std::ios::binary);
+    std::ostringstream text;
+    text << file.rdbuf();
+    return text.str();
+}
+
+std::map<std::string, std::string> defaultFiles(std::string const& dir) {
+    std::map<std::string, std::string> files;
+    for (ConfigSection const domain : allConfigSections()) {
+        std::string const path = dir + "/" + domainFileName("default", domain);
+        files[path] = readFile(path);
+    }
+    return files;
+}
+
+std::array<std::string, 64> linesWithPrefix(GameConfig const& config, std::string_view prefix) {
+    std::array<std::string, 64> lines{};
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (!field.key.starts_with(prefix)) continue;
+        std::string_view const rest = field.key.substr(prefix.size());
+        if (rest.empty() || rest.find_first_not_of("0123456789") != std::string_view::npos) {
+            continue;
+        }
+        int const n = std::stoi(std::string(rest));
+        auto const* spec = std::get_if<StringField>(&field.spec);
+        if (spec == nullptr || n < 1 || n > 64) continue;
+        lines[static_cast<std::size_t>(n - 1)] = config.*(spec->member);
+    }
+    return lines;
+}
+
+std::vector<ConfigSection> domainsExcept(std::vector<ConfigSection> const& excluded) {
+    std::vector<ConfigSection> out;
+    for (ConfigSection const d : allConfigSections()) {
+        bool skip = false;
+        for (ConfigSection const e : excluded) skip = skip || e == d;
+        if (!skip) out.push_back(d);
+    }
+    return out;
+}
+
+// A config whose every domain differs from the schema in some field.
+GameConfig customized() {
+    GameConfig c;
+    c.window_width = 1111;
+    c.glow_percent = 37;
+    c.bind_melee = GameConfig::Binding{"G", "H"};
+    c.bind_jet = GameConfig::Binding{"Q", ""};
+    c.jet_down_enabled = true;
+    c.player_name = "Custom";
+    c.player_color_r = 3;
+    c.tutorial_completed = 1;
+    c.loadout_1_name = "Custom Loadout";
+    c.hud_element_1 = "type=fps name=fps anchor=top-left offset=8,28";
+    return c;
+}
+
+// -- firstStartNeeded --------------------------------------------------------------------------
+
+TEST(FirstStartNeededTest, MissingDirIsNeeded) {
+    EXPECT_TRUE(firstStartNeeded(tempDir("first_start_missing_dir")));
+}
+
+TEST(FirstStartNeededTest, DirWithoutActiveCfgIsNeeded) {
+    EXPECT_TRUE(firstStartNeeded(seededDir("first_start_no_active")));
+}
+
+TEST(FirstStartNeededTest, EmptyActiveCfgIsNotNeeded) {
+    std::string const dir = seededDir("first_start_empty_active");
+    std::ofstream(dir + "/active.cfg") << "";
+    EXPECT_FALSE(firstStartNeeded(dir));
+}
+
+TEST(FirstStartNeededTest, ActiveCfgNamingDefaultIsNotNeeded) {
+    std::string const dir = seededDir("first_start_default_active");
+    ASSERT_TRUE(writeActiveSelectionForName(dir, "default"));
+    EXPECT_FALSE(firstStartNeeded(dir));
+}
+
+TEST(FirstStartNeededTest, ActiveCfgNamingASetIsNotNeeded) {
+    std::string const dir = seededDir("first_start_set_active");
+    ASSERT_TRUE(writeActiveSelectionForName(dir, "alice"));
+    EXPECT_FALSE(firstStartNeeded(dir));
+}
+
+// -- createPlayerSet ---------------------------------------------------------------------------
+
+TEST(CreatePlayerSetTest, ValidInputInstallsAnActiveSetWithAFreshUid) {
+    std::string const dir = seededDir("first_start_create_valid");
+    std::map<std::string, std::string> const defaults_before = defaultFiles(dir);
+    std::string const default_uid = loadGameConfigNamedSet(dir, "default").player_uid;
+
+    std::optional<std::string> const slug =
+        createPlayerSet(dir, " \tAlice Doe\r\n", {10, 20, 30}, {200, 210, 220});
+    ASSERT_TRUE(slug.has_value());
+    EXPECT_TRUE(isValidConfigName(*slug));
+    EXPECT_FALSE(isProtectedConfigName(*slug));
+
+    for (ConfigSection const domain : allConfigSections()) {
+        EXPECT_TRUE(std::filesystem::exists(dir + "/" + domainFileName(*slug, domain)))
+            << configSectionName(domain);
+        EXPECT_EQ(readActiveSelection(dir).at(domain), *slug) << configSectionName(domain);
+    }
+    EXPECT_FALSE(firstStartNeeded(dir));
+
+    GameConfig const set = loadGameConfigNamedSet(dir, *slug);
+    EXPECT_EQ(set.player_name, "Alice Doe");
+    EXPECT_FALSE(set.player_uid.empty());
+    EXPECT_NE(set.player_uid, default_uid);
+    EXPECT_EQ(set.player_color_r, 10);
+    EXPECT_EQ(set.player_color_g, 20);
+    EXPECT_EQ(set.player_color_b, 30);
+    EXPECT_EQ(set.effect_color_r, 200);
+    EXPECT_EQ(set.effect_color_g, 210);
+    EXPECT_EQ(set.effect_color_b, 220);
+
+    std::vector<PlayerEntry> const players = listPlayers(dir);
+    ASSERT_EQ(players.size(), 1u);
+    EXPECT_EQ(players[0].config_name, *slug);
+
+    EXPECT_EQ(defaultFiles(dir), defaults_before);
+}
+
+TEST(CreatePlayerSetTest, OtherDomainsStartFromTheDefaultSet) {
+    std::string const dir = seededDir("first_start_create_from_default");
+    GameConfig const defaults = loadGameConfigNamedSet(dir, "default");
+    std::optional<std::string> const slug = createPlayerSet(dir, "Bob", {0, 0, 0}, {255, 255, 255});
+    ASSERT_TRUE(slug.has_value());
+    GameConfig const set = loadGameConfigNamedSet(dir, *slug);
+    for (ConfigSection const domain : domainsExcept({ConfigSection::k_player})) {
+        EXPECT_FALSE(domainDiffers(domain, set, defaults)) << configSectionName(domain);
+    }
+}
+
+TEST(CreatePlayerSetTest, AFreshUidDiffersBetweenTwoSets) {
+    std::string const dir = seededDir("first_start_create_two_uids");
+    std::optional<std::string> const a = createPlayerSet(dir, "Ann", {1, 2, 3}, {4, 5, 6});
+    std::optional<std::string> const b = createPlayerSet(dir, "Ben", {1, 2, 3}, {4, 5, 6});
+    ASSERT_TRUE(a && b);
+    EXPECT_NE(loadGameConfigNamedSet(dir, *a).player_uid,
+              loadGameConfigNamedSet(dir, *b).player_uid);
+}
+
+TEST(CreatePlayerSetTest, SameNameTwiceGivesDistinctSlugsAndLeavesTheFirstUntouched) {
+    std::string const dir = seededDir("first_start_create_same_name");
+    std::optional<std::string> const first = createPlayerSet(dir, "Alice", {1, 2, 3}, {4, 5, 6});
+    ASSERT_TRUE(first.has_value());
+    std::map<ConfigSection, std::string> first_files;
+    for (ConfigSection const domain : allConfigSections()) {
+        first_files[domain] = readFile(dir + "/" + domainFileName(*first, domain));
+    }
+
+    std::optional<std::string> const second =
+        createPlayerSet(dir, "Alice", {7, 8, 9}, {10, 11, 12});
+    ASSERT_TRUE(second.has_value());
+    EXPECT_NE(*first, *second);
+    EXPECT_TRUE(isValidConfigName(*second));
+    for (ConfigSection const domain : allConfigSections()) {
+        EXPECT_EQ(readFile(dir + "/" + domainFileName(*first, domain)), first_files[domain])
+            << configSectionName(domain);
+        EXPECT_EQ(readActiveSelection(dir).at(domain), *second);
+    }
+}
+
+TEST(CreatePlayerSetTest, EmptyOrWhitespaceNameFailsAndWritesNothing) {
+    std::string const dir = seededDir("first_start_create_empty_name");
+    for (std::string const name : {"", "   ", " \t\r\n\v\f "}) {
+        EXPECT_FALSE(createPlayerSet(dir, name, {1, 2, 3}, {4, 5, 6}).has_value()) << name;
+        EXPECT_FALSE(std::filesystem::exists(dir + "/active.cfg"));
+    }
+    EXPECT_TRUE(listPlayers(dir).empty());
+}
+
+TEST(CreatePlayerSetTest, OutOfRangeChannelFailsAndWritesNothing) {
+    std::string const dir = seededDir("first_start_create_bad_channel");
+    std::vector<std::pair<std::array<int, 3>, std::array<int, 3>>> const cases = {
+        {{-1, 0, 0}, {0, 0, 0}},
+        {{0, 256, 0}, {0, 0, 0}},
+        {{0, 0, 0}, {0, 0, -1}},
+        {{0, 0, 0}, {256, 0, 0}},
+    };
+    for (auto const& [suit, effect] : cases) {
+        EXPECT_FALSE(createPlayerSet(dir, "Alice", suit, effect).has_value());
+        EXPECT_FALSE(std::filesystem::exists(dir + "/active.cfg"));
+    }
+    EXPECT_TRUE(listPlayers(dir).empty());
+}
+
+TEST(CreatePlayerSetTest, FailureLeavesAnExistingActiveCfgUnchanged) {
+    std::string const dir = seededDir("first_start_create_keeps_active");
+    std::optional<std::string> const first = createPlayerSet(dir, "Alice", {1, 2, 3}, {4, 5, 6});
+    ASSERT_TRUE(first.has_value());
+    std::string const active = readFile(dir + "/active.cfg");
+    EXPECT_FALSE(createPlayerSet(dir, "  ", {1, 2, 3}, {4, 5, 6}).has_value());
+    EXPECT_FALSE(createPlayerSet(dir, "Bob", {1, 2, 300}, {4, 5, 6}).has_value());
+    EXPECT_EQ(readFile(dir + "/active.cfg"), active);
+}
+
+TEST(CreatePlayerSetTest, ChannelBoundsZeroAnd255AreAccepted) {
+    std::string const dir = seededDir("first_start_create_channel_bounds");
+    EXPECT_TRUE(createPlayerSet(dir, "Edge", {0, 255, 0}, {255, 0, 255}).has_value());
+}
+
+TEST(CreatePlayerSetTest, NonAsciiOrPunctuatedNameStillYieldsAValidSlug) {
+    std::string const dir = seededDir("first_start_create_odd_names");
+    for (std::string const name :
+         {"\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E", "Tumi's Unbound!", "--__!!??", "Zo\xC3\xAB"}) {
+        std::optional<std::string> const slug = createPlayerSet(dir, name, {1, 2, 3}, {4, 5, 6});
+        ASSERT_TRUE(slug.has_value()) << name;
+        EXPECT_TRUE(isValidConfigName(*slug)) << *slug;
+        EXPECT_EQ(loadGameConfigNamedSet(dir, *slug).player_name, name);
+    }
+}
+
+// -- applyDisplaySetup -------------------------------------------------------------------------
+
+TEST(ApplyDisplaySetupTest, EachLevelAndModeSetsTheDocumentedGraphicsFields) {
+    GameConfig const input = customized();
+    for (WindowMode const mode :
+         {WindowMode::k_borderless, WindowMode::k_fullscreen, WindowMode::k_windowed}) {
+        for (DetailLevel const level :
+             {DetailLevel::k_low, DetailLevel::k_medium, DetailLevel::k_high}) {
+            GameConfig const out = applyDisplaySetup(input, 1920, 1080, mode, level);
+            EXPECT_EQ(out.window_width, 1920);
+            EXPECT_EQ(out.window_height, 1080);
+            EXPECT_EQ(out.window_mode, windowModeToken(mode));
+            EXPECT_EQ(out.render_mode, "3d");
+            EXPECT_EQ(out.view_mode, "first");
+            switch (level) {
+                case DetailLevel::k_low:
+                    EXPECT_EQ(out.glow_percent, 0);
+                    EXPECT_EQ(out.suit_model, "capsule");
+                    EXPECT_EQ(out.death_debris, "off");
+                    break;
+                case DetailLevel::k_medium:
+                    EXPECT_EQ(out.glow_percent, GameConfig{}.glow_percent);
+                    EXPECT_EQ(out.suit_model, "body");
+                    EXPECT_EQ(out.death_debris, "on");
+                    break;
+                case DetailLevel::k_high:
+                    EXPECT_EQ(out.glow_percent, GameConfig{}.glow_percent);
+                    EXPECT_EQ(out.suit_model, "mesh");
+                    EXPECT_EQ(out.death_debris, "on");
+                    break;
+            }
+        }
+    }
+}
+
+TEST(ApplyDisplaySetupTest, OnlyTheGraphicsAndHudDomainsChange) {
+    GameConfig const input = customized();
+    for (WindowMode const mode :
+         {WindowMode::k_borderless, WindowMode::k_fullscreen, WindowMode::k_windowed}) {
+        for (DetailLevel const level :
+             {DetailLevel::k_low, DetailLevel::k_medium, DetailLevel::k_high}) {
+            GameConfig const out = applyDisplaySetup(input, 1280, 720, mode, level);
+            for (ConfigSection const domain :
+                 domainsExcept({ConfigSection::k_graphics, ConfigSection::k_hud})) {
+                EXPECT_FALSE(domainDiffers(domain, out, input)) << configSectionName(domain);
+            }
+        }
+    }
+}
+
+TEST(ApplyDisplaySetupTest, HudLinesAreTheFitOfTheInputAndSpectatorLinesStay) {
+    GameConfig const input = customized();
+    for (auto const [w, h] : std::vector<std::pair<int, int>>{{1280, 720}, {1920, 1080}}) {
+        GameConfig const out =
+            applyDisplaySetup(input, w, h, WindowMode::k_windowed, DetailLevel::k_high);
+        EXPECT_EQ(linesWithPrefix(out, "hud_element_"),
+                  render::fitHudLines(linesWithPrefix(input, "hud_element_"), static_cast<float>(w),
+                                      static_cast<float>(h))
+                      .lines);
+        EXPECT_EQ(linesWithPrefix(out, "spectator_element_"),
+                  linesWithPrefix(input, "spectator_element_"));
+    }
+}
+
+TEST(ApplyDisplaySetupTest, BoundarySizesAreAccepted) {
+    GameConfig const small = applyDisplaySetup(GameConfig{}, k_setup_min_width, k_setup_min_height,
+                                               WindowMode::k_windowed, DetailLevel::k_low);
+    EXPECT_EQ(small.window_width, k_setup_min_width);
+    EXPECT_EQ(small.window_height, k_setup_min_height);
+    GameConfig const large = applyDisplaySetup(GameConfig{}, k_setup_max_width, k_setup_max_height,
+                                               WindowMode::k_fullscreen, DetailLevel::k_high);
+    EXPECT_EQ(large.window_width, k_setup_max_width);
+    EXPECT_EQ(large.window_height, k_setup_max_height);
+}
+
+// -- applyKeyScheme ----------------------------------------------------------------------------
+
+GameConfig keyDefaults() {
+    GameConfig d;
+    d.bind_melee = GameConfig::Binding{"V", ""};
+    d.attach_mode = "side";
+    d.jet_down_enabled = true;
+    return d;
+}
+
+TEST(ApplyKeySchemeTest, AdvancedTakesTheDefaultsInputDomain) {
+    GameConfig const defaults = keyDefaults();
+    GameConfig const out = applyKeyScheme(customized(), defaults, KeyScheme::k_advanced);
+    EXPECT_FALSE(domainDiffers(ConfigSection::k_input, out, defaults));
+}
+
+TEST(ApplyKeySchemeTest, SimplifiedAppliesExactlyTheListedOverrides) {
+    GameConfig const defaults = keyDefaults();
+    GameConfig out = applyKeyScheme(customized(), defaults, KeyScheme::k_simplified);
+    EXPECT_EQ(out.bind_up_jump_jet.primary, "Mouse Right");
+    EXPECT_EQ(out.bind_up_jump_jet.secondary, "");
+    EXPECT_EQ(out.bind_ski.primary, "Space");
+    EXPECT_EQ(out.bind_ski.secondary, "");
+    for (GameConfig::Binding const* b :
+         {&out.bind_jet, &out.bind_up_jump, &out.bind_ski_down, &out.bind_up, &out.bind_down}) {
+        EXPECT_EQ(b->primary, "");
+        EXPECT_EQ(b->secondary, "");
+    }
+    EXPECT_FALSE(out.jet_down_enabled);
+    EXPECT_EQ(out.attach_mode, "hold");
+    EXPECT_TRUE(out.attach_with_ski);
+
+    // Undo the listed overrides: what is left must be the defaults' input domain.
+    for (GameConfig::Binding GameConfig::* m :
+         {&GameConfig::bind_up_jump_jet, &GameConfig::bind_ski, &GameConfig::bind_jet,
+          &GameConfig::bind_up_jump, &GameConfig::bind_ski_down, &GameConfig::bind_up,
+          &GameConfig::bind_down}) {
+        out.*m = defaults.*m;
+    }
+    out.jet_down_enabled = defaults.jet_down_enabled;
+    out.attach_mode = defaults.attach_mode;
+    out.attach_with_ski = defaults.attach_with_ski;
+    EXPECT_FALSE(domainDiffers(ConfigSection::k_input, out, defaults));
+}
+
+TEST(ApplyKeySchemeTest, BothSchemesLeaveTheOtherFiveDomainsUnchanged) {
+    GameConfig const input = customized();
+    for (KeyScheme const scheme : {KeyScheme::k_simplified, KeyScheme::k_advanced}) {
+        GameConfig const out = applyKeyScheme(input, keyDefaults(), scheme);
+        for (ConfigSection const domain : domainsExcept({ConfigSection::k_input})) {
+            EXPECT_FALSE(domainDiffers(domain, out, input)) << configSectionName(domain);
+        }
+    }
+}
+
+// -- listPlayers -------------------------------------------------------------------------------
+
+TEST(ListPlayersTest, MissingAndEmptyDirsGiveAnEmptyList) {
+    std::string const dir = tempDir("first_start_list_empty");
+    EXPECT_TRUE(listPlayers(dir).empty());
+    std::filesystem::create_directories(dir);
+    EXPECT_TRUE(listPlayers(dir).empty());
+}
+
+TEST(ListPlayersTest, DefaultOnlyGivesAnEmptyList) {
+    EXPECT_TRUE(listPlayers(seededDir("first_start_list_default_only")).empty());
+}
+
+TEST(ListPlayersTest, TwoSetsComeBackSortedWithNamesAndColours) {
+    std::string const dir = seededDir("first_start_list_two");
+    std::optional<std::string> const zed = createPlayerSet(dir, "Zed", {1, 2, 3}, {4, 5, 6});
+    std::optional<std::string> const amy = createPlayerSet(dir, "Amy", {10, 20, 30}, {40, 50, 60});
+    ASSERT_TRUE(zed && amy);
+    std::vector<PlayerEntry> const players = listPlayers(dir);
+    ASSERT_EQ(players.size(), 2u);
+    EXPECT_LT(players[0].config_name, players[1].config_name);
+    PlayerEntry const& a = players[0].config_name == *amy ? players[0] : players[1];
+    PlayerEntry const& z = players[0].config_name == *zed ? players[0] : players[1];
+    EXPECT_EQ(a.config_name, *amy);
+    EXPECT_EQ(z.config_name, *zed);
+    EXPECT_EQ(a.player_name, "Amy");
+    EXPECT_EQ(a.suit_rgb, (std::array<int, 3>{10, 20, 30}));
+    EXPECT_EQ(a.effect_rgb, (std::array<int, 3>{40, 50, 60}));
+    EXPECT_EQ(z.player_name, "Zed");
+    EXPECT_EQ(z.suit_rgb, (std::array<int, 3>{1, 2, 3}));
+    EXPECT_EQ(z.effect_rgb, (std::array<int, 3>{4, 5, 6}));
+}
+
+TEST(ListPlayersTest, ASetWithoutAPlayerFileIsExcluded) {
+    std::string const dir = seededDir("first_start_list_no_player_file");
+    std::ofstream(dir + "/" + domainFileName("ghost", ConfigSection::k_graphics)) << "";
+    std::ofstream(dir + "/" + domainFileName("ghost", ConfigSection::k_hud)) << "";
+    EXPECT_TRUE(listPlayers(dir).empty());
+}
+
+TEST(ListPlayersTest, MissingOrMalformedFieldsReadAsTheirSchemaValue) {
+    std::string const dir = seededDir("first_start_list_schema_fallback");
+    std::ofstream(dir + "/" + domainFileName("bare", ConfigSection::k_player))
+        << "player_color = nonsense\n";
+    std::vector<PlayerEntry> const players = listPlayers(dir);
+    ASSERT_EQ(players.size(), 1u);
+    GameConfig const schema;
+    EXPECT_EQ(players[0].player_name, schema.player_name);
+    EXPECT_EQ(players[0].suit_rgb, (std::array<int, 3>{schema.player_color_r, schema.player_color_g,
+                                                       schema.player_color_b}));
+    EXPECT_EQ(
+        players[0].effect_rgb,
+        (std::array<int, 3>{schema.effect_color_r, schema.effect_color_g, schema.effect_color_b}));
+}
+
+// -- selectPlayer ------------------------------------------------------------------------------
+
+TEST(SelectPlayerTest, ValidSetSwitchesAllDomainsAndFillsMissingFiles) {
+    std::string const dir = seededDir("first_start_select_valid");
+    std::optional<std::string> const a = createPlayerSet(dir, "Ann", {1, 2, 3}, {4, 5, 6});
+    std::optional<std::string> const b = createPlayerSet(dir, "Ben", {1, 2, 3}, {4, 5, 6});
+    ASSERT_TRUE(a && b);
+    std::string const hud = dir + "/" + domainFileName(*a, ConfigSection::k_hud);
+    std::filesystem::remove(hud);
+
+    EXPECT_TRUE(selectPlayer(dir, *a));
+    EXPECT_TRUE(std::filesystem::exists(hud));
+    for (ConfigSection const domain : allConfigSections()) {
+        EXPECT_EQ(readActiveSelection(dir).at(domain), *a) << configSectionName(domain);
+    }
+}
+
+TEST(SelectPlayerTest, InvalidProtectedOrUnknownNamesFailWithActiveCfgUnchanged) {
+    std::string const dir = seededDir("first_start_select_invalid");
+    ASSERT_TRUE(createPlayerSet(dir, "Ann", {1, 2, 3}, {4, 5, 6}).has_value());
+    std::ofstream(dir + "/" + domainFileName("nofile", ConfigSection::k_graphics)) << "";
+    std::string const active = readFile(dir + "/active.cfg");
+    for (std::string const name : {"Not Valid!", "", "default", "unknown", "nofile"}) {
+        EXPECT_FALSE(selectPlayer(dir, name)) << name;
+        EXPECT_EQ(readFile(dir + "/active.cfg"), active) << name;
+    }
+}
+
+TEST(SelectPlayerTest, FailureOnAFreshDirCreatesNoActiveCfg) {
+    std::string const dir = seededDir("first_start_select_fresh");
+    EXPECT_FALSE(selectPlayer(dir, "default"));
+    EXPECT_FALSE(selectPlayer(dir, "unknown"));
+    EXPECT_TRUE(firstStartNeeded(dir));
+}
+
+}  // namespace
+}  // namespace unbound
