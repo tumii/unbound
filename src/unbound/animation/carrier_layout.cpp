@@ -410,15 +410,9 @@ HumanArms holdingArms(PitchScene const& scene, WeaponBoxPose const& box, weapon:
     BoneFrame const& chest = chestOf(scene.torso);
     suit::SuitType const suit = scene.state.suit_type;
     detail::HandTarget const target = detail::gripTarget(box, w, suit, side);
-    if (side == BodySide::k_right) {
-        arms.arms.right =
-            detail::solvedArmPose(scene.state, arms.arms.right, target, chest.right - chest.up,
-                                  HandHold::k_grip, chest.right);
-    } else {
-        arms.arms.left =
-            detail::solvedArmPose(scene.state, arms.arms.left, target,
-                                  chest.right * -1.0 - chest.up, HandHold::k_grip, chest.right);
-    }
+    HumanArmPose& arm = side == BodySide::k_right ? arms.arms.right : arms.arms.left;
+    arm = detail::solvedArmPose(scene.state, arm, target, detail::keyElbowHint(chest),
+                                HandHold::k_grip, chest.right);
     arms.holding = side;
     return arms;
 }
