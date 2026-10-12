@@ -51,7 +51,6 @@
 #include "src/unbound/app/mouse_mode.hpp"
 #include "src/unbound/app/mouse_sensitivity.hpp"
 #include "src/unbound/app/mouselook_pitch.hpp"
-#include "src/unbound/app/player_config.hpp"
 #include "src/unbound/app/preview_overlays.hpp"
 #include "src/unbound/app/replay_label.hpp"
 #include "src/unbound/app/replay_thread.hpp"
@@ -73,6 +72,7 @@
 #include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
+#include "src/unbound/config/player_set.hpp"
 #include "src/unbound/config/window_mode.hpp"
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/interp.hpp"
@@ -2272,9 +2272,9 @@ int main(int argc, char** argv) {
                 fresh.effect_color_g = chosen.effect_rgb[1];
                 fresh.effect_color_b = chosen.effect_rgb[2];
                 fresh.player_uid = unbound::generatePlayerUid();
-                std::string const slug = unbound::app::uniqueConfigName(
-                    config_dir, unbound::app::configNameFromPlayerName(chosen.name));
-                if (unbound::app::installPlayerConfig(config_dir, slug, fresh)) {
+                std::string const slug = unbound::uniqueConfigName(
+                    config_dir, unbound::configNameFromPlayerName(chosen.name));
+                if (unbound::installPlayerConfig(config_dir, slug, fresh)) {
                     tutorial_config_name = slug;
                     std::printf("[tutorial] config '%s' is now active\n", slug.c_str());
                 } else {
