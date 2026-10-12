@@ -158,7 +158,7 @@ TEST(HeldArmModelTest, EverySettledHoldOfTheFullSetIsReachableWithinLimitsAndCli
             std::string(suit::name(suit)).c_str(), heldCases(suit, HeldCaseSet::k_full).size(),
             report.violations.size(), exempted, exempt, lowest_reach, residual,
             report.greenlit.size());
-        EXPECT_GE(lowest_reach, exempt) << suit::name(suit);
+        EXPECT_GE(lowest_reach, exempt + 5.0) << suit::name(suit);
     }
 }
 

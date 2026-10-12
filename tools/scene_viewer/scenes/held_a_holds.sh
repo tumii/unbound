@@ -10,7 +10,7 @@
 # laser the left arm points along the aim.
 # Wrong: the right hand off the grip; a forearm through the gun or the helmet; an elbow bent
 # backwards; the left hand half inside the gun.
-# Not judged here: the right hand looking steeply up (at and above 45 / 65 / 60 degrees on the
+# Not judged here: the right hand looking steeply up (at and above 40 / 60 / 55 degrees on the
 # light / medium / heavy it may fall short of the grip, a measured exemption).
 # Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
