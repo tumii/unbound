@@ -19,14 +19,18 @@ namespace unbound {
 
 /// \brief Fraction of the CURRENT slot's draw elapsed at `now`: 1 when `state.slots.switched_at`
 ///   is empty; otherwise `clamp((now - switched_at) / d, 0, 1)` with `d = slotSwitchDuration(
-///   state.suit_type, state.loadout.weapons, state.slots.current)` (game/loadout.hpp): a tenth of
-///   the suit's `slot_switch_duration`, rounded up to a whole 10 ms tick, when the slot switched TO
-///   holds the side-arm carrier; `k_robot_arm_draw_duration` for the occupied arm slot and the
-///   large carrier's slot; the suit's `slot_switch_duration` otherwise. Monotonically
-///   non-decreasing in `now`; 0 at `now == switched_at`.
-/// \detail It reaches 1 on exactly the first tick the switch gate (physics `step`,
-///   `AgentSlots::cooldown_remaining`) admits a fire of the new slot, so the weapon arrives at its
-///   firing position exactly when it is ready. Only rules that pose the current slot read it; the
+///   state.suit_type, state.loadout.weapons, state.slots.current)` (game/loadout.hpp): the
+///   side-arm carrier's fraction of the suit's `slot_switch_duration`, rounded up to a whole
+///   switch granule, when the slot switched TO is carried by the side-arm carrier;
+///   `k_robot_arm_draw_duration` for the occupied arm slot and the large carrier's slot; the suit's
+///   `slot_switch_duration` otherwise. Monotonically non-decreasing in `now`; 0 at `now ==
+///   switched_at`.
+/// \detail It reaches 1 at the first tick at or after `switched_at + d`, when the switch part of
+///   the gate (physics `step`, `AgentSlots::cooldown_remaining`) lifts, so the weapon arrives at
+///   its firing position as the switch gate admits a fire of the new slot. A larger pending fire
+///   cooldown or a melee slot can keep the gate closed longer. `d` is read from the loadout at
+///   `now`, the gate's from the switch tick; they are equal unless the loadout changes mid-switch.
+///   Only rules that pose the current slot read it; the
 ///   just-left previous slot's put-away runs on `slotStowProgress`.
 /// \pre `now >= *state.slots.switched_at` when set.
 [[nodiscard]] inline double slotSwitchProgress(PlayerState const& state, TickPoint now) {
@@ -47,7 +51,7 @@ namespace unbound {
 /// \detail Equals `slotSwitchProgress` whenever both slots' durations agree (in particular a
 ///   direct switch between the heavy's large slot and the arm slot, which run in lockstep); ahead
 ///   of it for a hand-held put-away during a draw to a robot-carried slot, behind it for a switch
-///   to the side-arm carrier (20 ms draw). Monotonically non-decreasing in `now`; 0 at `now ==
+///   to the side-arm carrier (a short draw). Monotonically non-decreasing in `now`; 0 at `now ==
 ///   switched_at`. Pure.
 /// \pre `now >= *state.slots.switched_at` when set; `state.slots.previous <
 ///   k_inventory_slot_count`.

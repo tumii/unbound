@@ -186,7 +186,7 @@ static_assert(
 }
 
 /// \brief Divisor applied to the suit's `slot_switch_duration` for a switch to the slot the
-///   side-arm carrier holds (roughly 10 %).
+///   side-arm carrier carries (roughly 10 %).
 inline constexpr std::int64_t k_sidearm_switch_divisor = 10;
 
 /// \brief Granularity a shortened switch duration is rounded up to: 10 ms, one physics tick
@@ -194,7 +194,7 @@ inline constexpr std::int64_t k_sidearm_switch_divisor = 10;
 inline constexpr NanosecondI64 k_slot_switch_granularity = 10'000'000 * ns;
 
 /// \brief How long the utility arm's and the heavy's large arm's draw takes: a
-///   switch TO the occupied arm slot or to the slot the large carrier holds. A whole multiple of
+///   switch TO the occupied arm slot or to the slot the large carrier carries. A whole multiple of
 ///   `k_slot_switch_granularity`.
 inline constexpr NanosecondI64 k_robot_arm_draw_duration = 400'000'000 * ns;
 static_assert(toNanos(k_robot_arm_draw_duration) % toNanos(k_slot_switch_granularity) == 0,
@@ -202,13 +202,13 @@ static_assert(toNanos(k_robot_arm_draw_duration) % toNanos(k_slot_switch_granula
 
 /// \brief The time a switch TO `slot` takes. `carrierClass(suit, weapons, slot)` decides:
 ///   `k_side_arm` -> `suit::describe(suit).slot_switch_duration / k_sidearm_switch_divisor`
-///   rounded up to a whole multiple of `k_slot_switch_granularity` (150 ms -> 20 ms); `k_arm`
+///   rounded up to a whole multiple of `k_slot_switch_granularity`; `k_arm`
 ///   (the occupied arm slot) and `k_large` (the heavy's large arm) -> `k_robot_arm_draw_duration`;
 ///   every other class (small, medium, melee, an empty slot) ->
 ///   `suit::describe(suit).slot_switch_duration`.
 /// \detail The carrier decides, never the weapon's own category: a pistol that `carrierClass`
 ///   puts on a small carrier (the suit's side-arm carrier already taken) switches in the full
-///   suit duration, and only the one slot holding the side-arm carrier is fast. The slot being
+///   suit duration, and only the one slot carried by the side-arm carrier is fast. The slot being
 ///   switched away from plays no part (its put-away is presentation only,
 ///   animation/weapon_progress.hpp `slotStowProgress`). Always > 0 (every suit's duration is
 ///   > 0). Pure, constexpr.
