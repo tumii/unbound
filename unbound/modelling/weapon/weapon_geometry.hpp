@@ -758,18 +758,18 @@ inline namespace modelling {
 ///   `k_medium`; `nullopt` otherwise. That covers every `k_large` weapon, `k_railgun`,
 ///   `k_grapple`, melee, every other arm item and `k_none` on any carrier, and every type on
 ///   `k_large`, `k_arm`, `k_melee`, `k_none` or `k_count`. When engaged: `half_extents =
-///   k_weapon_trigger_half_extents`, `offset = (0, -g.forward * n / 3, -(g.up +
-///   k_weapon_trigger_half_extents.up))` with `g = weaponGripHalfExtents(type)` and `n = 1` for an
-///   impaler or ex-tip impaler (`crossbowLimbCount(type) > 0`), `n = 2` otherwise (integer mm, `/`
-///   truncating toward zero). So its top face touches the grip box's bottom face, centred under the
-///   grip box's rear third, or for the impalers a third of the spine's half length behind its
-///   centre (the right arm holding the long spine less bent, inside the human joint ranges in every
-///   body motion). For every type but the impalers and the ball launcher the grip box is
-///   the envelope and the trigger box lies outside `weaponBoxHalfExtents(type)`, directly below
-///   it; for an impaler or ex-tip impaler it lies directly under the spine, inside the (taller)
-///   limb envelope; for the ball launcher it hangs under the cone's rear radius, inside the
-///   envelope, its top overlapping the cone's slant. `spins`, `folds`, `breaks` false and `roll`
-///   0: it never spins or folds. Not part of `weaponParts`. Pure, constexpr.
+///   k_weapon_trigger_half_extents`, `offset = (0, -g.forward * n / 6, -(g.up +
+///   k_weapon_trigger_half_extents.up))` with `g = weaponGripHalfExtents(type)` and `n = 3` for an
+///   impaler or ex-tip impaler (`crossbowLimbCount(type) > 0`), `n = 4` otherwise (integer mm, `/`
+///   truncating toward zero; `4 g / 6 == 2 g / 3`). So its top face touches the grip box's bottom
+///   face, centred under the grip box's rear third, or for the impalers half the spine's half
+///   length behind its centre (the right arm holding the long spine less bent, inside the human
+///   joint ranges in every body motion). For every type but the impalers and the ball launcher the
+///   grip box is the envelope and the trigger box lies outside `weaponBoxHalfExtents(type)`,
+///   directly below it; for an impaler or ex-tip impaler it lies directly under the spine, inside
+///   the (taller) limb envelope; for the ball launcher it hangs under the cone's rear radius,
+///   inside the envelope, its top overlapping the cone's slant. `spins`, `folds`, `breaks` false
+///   and `roll` 0: it never spins or folds. Not part of `weaponParts`. Pure, constexpr.
 [[nodiscard]] constexpr std::optional<WeaponPart> weaponTriggerBox(
     weapon::WeaponType type, weapon::WeaponCategoryType carrier) {
     if (!detail::handHeldCategory(carrier) ||
@@ -777,10 +777,10 @@ inline namespace modelling {
         return std::nullopt;
     }
     FrameOffsetMm const grip = weaponGripHalfExtents(type);
-    I32 const rear_thirds = crossbowLimbCount(type) > 0 ? 1 : 2;
+    I32 const rear_sixths = crossbowLimbCount(type) > 0 ? 3 : 4;
     return WeaponPart{.shape = WeaponPartShape::k_box,
                       .offset = {.right = 0 * mm,
-                                 .forward = -(grip.forward * rear_thirds / 3),
+                                 .forward = -(grip.forward * rear_sixths / 6),
                                  .up = -(grip.up + k_weapon_trigger_half_extents.up)},
                       .half_extents = k_weapon_trigger_half_extents};
 }
