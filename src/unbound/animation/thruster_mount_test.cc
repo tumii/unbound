@@ -72,7 +72,7 @@ BodyPart const& partOf(std::array<BodyPart, k_body_part_max> const& body, BodyPa
 // `k_socket_sink_mm` forward) lies strictly inside the drawn yoke or the integrated pack on the
 // heavy; on the light and medium, whose roots sit on the yoke's back face just above the pack's
 // top, it is measured and logged.
-// ISSUE 26-10-11-03 Arm socket cup outside the pack on the light and medium
+// ISSUE 26-10-11-03 Arm socket cup outside the yoke on the light and medium
 TEST(ArmSocketsTest, EverySocketsBottomLiesStrictlyInsideTheDrawnYokeOrTheIntegratedPack) {
     double const deepest =
         std::max({k_socket_depth_share[0], k_socket_depth_share[1], k_socket_depth_share[2]});

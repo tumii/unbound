@@ -90,7 +90,7 @@ Geometric facts of suits and weapons as integer mm data plus constexpr lookups. 
 - `frame_offset.hpp` (`FrameOffsetMm`: right, up, forward).
 - `weapon/` (`:weapon`): `weapon_part.hpp`, `round_size.hpp` (drawn round sizes, `isDiscLikeProjectile`), `weapon_geometry.hpp` (box and bore extents, `weaponParts`, muzzles and anchors, rail, folded extents).
 - `suit/` (`:suit`): `suit_geometry.hpp` (`k_suit_geometries`, `suitGeometry`: eye height, thrusters, utility-arm root, firing mounts, carrier arms, swing and handover, steep standoff, skeleton); `body.hpp` + `body_proportions.hpp` (the derived body model, `bodyLandmarks`); `skeleton.hpp` (17 bones, one rest joint each); `thruster.hpp` (roles, pod radius, exhaust and flame constants), `thruster_field.hpp` (jet directions, per-suit fields of fire), `thruster_placement.hpp` (`derivedThrusterLayout`: every orb centre by rule from `BodyProportions`; `derivedThrusters`, `thrusterBone`), `thruster_mount.hpp` (arm-socket and pack-blend constants); `gripper.hpp`, `hand.hpp`, `rail_claw.hpp`, `armor.hpp` (integer armour layouts).
-- `:anatomy` (`muscle.hpp`, `anatomy.hpp`: undersuit and helmet outside distances); `:body_solid` (`body_solid.hpp`: `bodyPartOutsideMm`, the exact per-part solid).
+- `:anatomy` (`anatomy.hpp`: `hasAnatomy`, the plain undersuit (the anatomy host) and helmet outside distances); `:body_solid` (`body_solid.hpp`: `bodyPartOutsideMm`, the exact per-part solid).
 
 ## Packages under `src/unbound/`
 

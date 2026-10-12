@@ -633,6 +633,7 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `body_motion` off), passed to every pose call. `mesh_armor`: whether `k_mesh` draws the armour
 ///   layer (`FrameScene::mesh_armor`); read by `k_mesh` only.
 /// \pre as `posedBodyPartPoses` (`aim.frame` unit).
+/// \todo ISSUE 26-10-12-01 No test seam for which suit meshes the entity renderer draws
 /// \todo ISSUE 26-09-28-06 Give visor and undersuit colours their own roles
 void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
                  unbound::PlayerState const& state, unbound::WeaponAim const& aim,

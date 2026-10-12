@@ -1,0 +1,26 @@
+# Run log 2026-10-12: modelling chain
+
+Next: D5, O3
+
+Plans in this run, in chain order (developer's word 2026-10-12: "orchestrate the modelling chain, starting with the just landed plan"): PLAN-suit-simple-pass (C0), PLAN-held-arm-reach (C1), PLAN-carrier-pairs (C2), PLAN-weapon-handover (C3), PLAN-arm-actions (C4), PLAN-sidearm-snap (C5), PLAN-link-mesh (C6).
+Out of scope: PLAN-armor-refit (blocked; `.handover/armor-handover.md`), the debt-critic run (offered, not answered).
+
+## Decisions (D)
+
+- D1 (C0): the plan and its backlog source were untracked; the orchestrator committed both to `main` (0db16bf) so the worktree could see them.
+- D2 (C0, reviewer finding 4): the 200 mm arm leaves the railgun unreached at most pitches (medium 35 of 37, heavy 33, light 23; `ArmLayoutSmokeTest` never settles on the medium and heavy), because `firing[k_right_shoulder]` was placed for the old 310-450 mm arms. Beyond the plan's "not reached at some aims", but within its demotion rule, and C1 (held-arm-reach) is the plan about reach; merged with it, filed as an issue, and named in the C1 brief instead of stopping.
+- D3 (C0, tester contract gap 1, reviewer confirmed): no recording renderer exists, so "body mode and non-mesh debris draw no pack" is checked by reading code only; filed as an issue (draw seam) rather than added in this plan.
+- D4 (C0): tester contract gaps 2 (outer-foot f = 0 unreachable under the rows' \pre) and 3 ("bit-identical" arm fields, a diff property) rejected by the reviewer; not pursued.
+
+## Open points (O)
+
+- O1: parked worktrees `agent-aafe7bf045ed5da98` (held-arm-reach steps 1-2, from before the arm-length change) and `agent-a5221ce7ec4ba9cdf` (old pack-mounts WIP) are still kept. C1 starts fresh from `main`; deleting them is the developer's call.
+- O2 (C0, art critic taste, not filed): the idle arm hang reads as a hook beside the head with the 400 mm hand dangling behind the back (a "tail rod" from behind); body-mode orbs float with nothing joining them to the suit; the heavy's large-arm box lies against the helmet at +-45 in side view (2D view cannot tell clipping). Pelvis wedge folded into issue 26-10-06-01 (c).
+
+## Plans
+
+### C0 PLAN-suit-simple-pass
+
+The mesh suit is a plain undersuit with a plain helmet and no drawn pack, stows sit on the new `stow_seat`, the mains drop 2R/3R/4R and the shoulder orbs set back, and the utility arm is 200/200/400 mm. One fix round (header contracts, three loosened tests, stale scene-script text); the art critic found no blockers, two should-fix reads filed as 26-10-12-02.
+MERGED c5fffa1, 367 tests + smoke, unused deps and docs refs clean.
+Checklist: STATUS touched (utility arm, carrier arms, thrusters, suit_model); issues touched (new 26-10-12-00..03 with links; 26-10-06-01, 26-10-10-03, 26-10-11-03, 26-10-06-05 rewritten; 26-10-06-00 closed by the coder, no dangling link); PLAYTEST touched (P-ARM-05/06/07, P-REN-01/02/03/05/07/09 rewritten, P-ARM-21 added); KEYS unchanged (no bindings); MAP touched (`:anatomy`, `muscle.hpp` gone); plan deleted; worktree and branch removed; journal folded and deleted.

@@ -360,6 +360,7 @@ struct ArmLayoutHang {
 ///   (the in-band elbow never flips). Outside the band the turn is measured: worst 7.73 degrees
 ///   below and 4.21 above on the light, 10.76 and 2.40 on the medium, 15.30 and 4.73 on the heavy.
 /// \todo ISSUE 26-10-06-05 Arm firing/ready pose clip violations and clearance promise
+/// \todo ISSUE 26-10-12-00 Utility arm at 200/200/400 mm leaves the arm gun unreached at most aims
 [[nodiscard]] std::vector<ArmViolation> armFiringViolations(ArmLayout const& layout,
                                                             suit::SuitType suit);
 
