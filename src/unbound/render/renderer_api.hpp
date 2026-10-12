@@ -254,8 +254,7 @@ struct FrameScene {
     /// perspective camera at this pose with this frame's FOV, ahead of any follow or view-mode
     /// camera; the 2D backend ignores it.
     std::optional<CameraPose> camera_override;
-    bool debug_overlay = true;       // F3 / 2D debug-vector gate
-    bool allow_camera_input = true;  // false while the modal menu owns input
+    bool debug_overlay = true;  // F3 / 2D debug-vector gate
     double look_heading_yaw = 0.0;
     double look_view_pitch = 0.0;
     /// \brief Horizontal FOV target in degrees (render/fov.hpp) for every perspective camera this

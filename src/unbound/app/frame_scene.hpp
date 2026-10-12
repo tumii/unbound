@@ -46,8 +46,6 @@ struct FrameSceneInput {
     std::optional<CameraPose> camera_override;
     /// F3 / 2D debug-vector gate.
     bool debug_overlay = false;
-    /// False while the modal menu owns input.
-    bool allow_camera_input = true;
     double look_heading_yaw = 0.0;
     double look_view_pitch = 0.0;
     /// Horizontal FOV target in degrees and its glide time in milliseconds -- see
