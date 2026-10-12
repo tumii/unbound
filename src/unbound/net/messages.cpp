@@ -646,11 +646,7 @@ MatchStateData decodeMatchState(std::vector<std::byte> const& datagram) {
     state.zone_owners.reserve(zone_count);
     for (std::uint8_t i = 0; i < zone_count; ++i) {
         std::uint8_t const owner = u8();
-        // ISSUE 26-09-13-05 k_zone_closed (255) is a literal in net/messages.cpp
-        // <= k_max_teams (world/game_mode.hpp) is a real team id; 255 is the live-only
-        // k_zone_closed (world/spawn_zone.hpp) -- net:messages carries no dependency on that
-        // package, so the sentinel is spelled out rather than named.
-        if (owner > k_max_teams && owner != 255) {
+        if (owner > k_max_teams && owner != k_zone_closed) {
             throw std::runtime_error("net message: invalid zone owner byte");
         }
         state.zone_owners.push_back(owner);
