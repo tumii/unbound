@@ -532,17 +532,16 @@ TEST(MakeSuitGeometryTest, IgnoresTheThrowInputAndDerivesCarriersAndAnchors) {
 
 // --- The arm, release offset, hang angle, hand-over and pair lengths ---
 
-// Two equal weapon-arm segments and the 400 mm hand segment.
+// Two 200 mm weapon-arm segments and the 400 mm hand segment.
 TEST(UtilityArmGeometryTest, EverySuitHasTwoEqualSegmentsTheHandSegmentAndTheSharedRadius) {
+    EXPECT_EQ(k_utility_arm_weapon_segment_length, 200 * mm);
     EXPECT_EQ(k_utility_arm_hand_segment_length, 400 * mm);
     EXPECT_EQ(k_utility_arm_segment_radius, 35 * mm);
     for (suit::SuitType const t : k_suits) {
         std::array<MilliMeterI32, 3> const& lengths = suitGeometry(t).arm.segment_lengths;
-        EXPECT_EQ(lengths[1], lengths[0]) << suit::name(t);
+        EXPECT_EQ(lengths[0], k_utility_arm_weapon_segment_length) << suit::name(t);
+        EXPECT_EQ(lengths[1], k_utility_arm_weapon_segment_length) << suit::name(t);
         EXPECT_EQ(lengths[2], k_utility_arm_hand_segment_length) << suit::name(t);
-        EXPECT_EQ(lengths[0].numerical_value_in(mm) % 10, 0) << suit::name(t);
-        EXPECT_GE(lengths[0], 150 * mm) << suit::name(t);
-        EXPECT_LE(lengths[0], 450 * mm) << suit::name(t);
         EXPECT_EQ(suitGeometry(t).arm.segment_radius, k_utility_arm_segment_radius)
             << suit::name(t);
     }
@@ -1668,6 +1667,81 @@ TEST(DerivedHandoverTest, BothAnchorsLieOutsideTheDrawnRightThighAndHipBall) {
             }
         }
     }
+}
+
+// --- The simple pass: arm hang, thruster drop, stow seat ---
+
+TEST(UtilityArmGeometryTest, EveryRowsHangIsStraightBackThenStraightDown) {
+    for (suit::SuitType const t : k_suits) {
+        ArmHang const& hang = suitGeometry(t).arm.hang;
+        EXPECT_EQ(hang.segment1_back, 90 * deg) << suit::name(t);
+        EXPECT_EQ(hang.segment2_back, 180 * deg) << suit::name(t);
+    }
+}
+
+TEST(SuitCarriersTest, TheHeavysLargeArmHasTheWeaponSegmentLength) {
+    CarrierArmGeometry const& large = suitGeometry(suit::SuitType::k_heavy).carriers.large_arm;
+    ASSERT_GT(large.segment_count, 0);
+    EXPECT_EQ(large.segment_length, k_utility_arm_weapon_segment_length);
+}
+
+TEST(MainThrusterDropTest, IsTwoThreeAndFourPodRadiiFromLightToHeavy) {
+    MilliMeterI32 const r = k_thruster_pod_radius;
+    EXPECT_EQ(mainThrusterDrop(suit::SuitType::k_light), 2 * r);
+    EXPECT_EQ(mainThrusterDrop(suit::SuitType::k_medium), 3 * r);
+    EXPECT_EQ(mainThrusterDrop(suit::SuitType::k_heavy), 4 * r);
+}
+
+TEST(MainThrusterDropTest, GrowsFromLightToHeavyInPositiveHalfDiameterSteps) {
+    MilliMeterI32 const r = k_thruster_pod_radius;
+    for (std::size_t i = 0; i < k_suits.size(); ++i) {
+        MilliMeterI32 const d = mainThrusterDrop(k_suits[i]);
+        EXPECT_GT(d, 0 * mm) << suit::name(k_suits[i]);
+        EXPECT_EQ(d.numerical_value_in(mm) % (r / 2).numerical_value_in(mm), 0)
+            << suit::name(k_suits[i]);
+        if (i > 0) EXPECT_LT(mainThrusterDrop(k_suits[i - 1]), d) << suit::name(k_suits[i]);
+    }
+}
+
+TEST(ShoulderThrusterSetbackTest, IsOneOrbDiameter) {
+    EXPECT_EQ(k_shoulder_thruster_setback, 2 * k_thruster_pod_radius);
+}
+
+MilliMeterI32 stowSeatOf(BodyProportions const& p) {
+    return -(torsoHalfForwardAt(p, p.yoke_bottom_up) + (p.inflation / 2));
+}
+
+TEST(BodyLandmarksTest, TheStowSeatIsTheDrawnBackAtThePacksTopOnEveryRow) {
+    for (suit::SuitType const t : k_suits) {
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        BodyLandmarks const land = bodyLandmarks(p);
+        EXPECT_EQ(land.stow_seat, stowSeatOf(p)) << suit::name(t);
+        EXPECT_LT(land.backpack_rear, land.stow_seat) << suit::name(t);
+        EXPECT_TRUE(stowSeatInFrontOfPackRear(p)) << suit::name(t);
+    }
+}
+
+// The pack's top moved across the side-profile line's ramp `[u0, u1]`: the seat follows
+// `torsoHalfForwardAt`, constant below `u0` and above `u1`.
+TEST(BodyLandmarksTest, TheStowSeatFollowsTheSideProfileLineAndItsClampOnAHandMadeBody) {
+    BodyProportions p = suitGeometry(suit::SuitType::k_medium).body_proportions;
+    MilliMeterI32 const u0 = p.crotch_up + p.pelvis.rounding;
+    MilliMeterI32 const u1 = p.shoulder_up - p.chest.rounding;
+    ASSERT_LT(u0, u1);
+    auto const seat_at = [&p](MilliMeterI32 up) {
+        p.yoke_bottom_up = up;
+        BodyLandmarks const land = bodyLandmarks(p);
+        EXPECT_EQ(land.stow_seat, stowSeatOf(p)) << up.numerical_value_in(mm);
+        return land.stow_seat;
+    };
+    MilliMeterI32 const mid = u0 + ((u1 - u0) / 2);
+    EXPECT_EQ(seat_at(u0 - 100 * mm), seat_at(u0));
+    EXPECT_EQ(seat_at(u1 + 100 * mm), seat_at(u1));
+    EXPECT_EQ(seat_at(mid), stowSeatOf(p));
+    p.inflation = p.inflation + 7 * mm;
+    MilliMeterI32 const inflated = seat_at(mid);
+    p.inflation = p.inflation - 7 * mm;
+    EXPECT_EQ(seat_at(mid) - inflated, (p.inflation + 7 * mm) / 2 - p.inflation / 2);
 }
 
 }  // namespace
