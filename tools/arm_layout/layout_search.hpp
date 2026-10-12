@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "src/unbound/animation/arm_layout.hpp"
+#include "src/unbound/animation/carrier_layout.hpp"
 #include "src/unbound/animation/joint_limits.hpp"
 #include "unbound/common/fundamental_types.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -15,7 +16,9 @@
 // The deterministic search for a suit's weapon-arm layout (the utility arm's root on the yoke, the
 // shortest weapon-arm segment length, the arm-gun firing offset, the fire hint, the hang, the idle
 // tilt and the ready via) and its hand-held mounts, against the look-posed layout model of
-// animation/arm_layout.hpp. A tool library: nothing in the game links it; its output is pasted
+// animation/arm_layout.hpp, and for its carrier pairs and hand-over key, against the carrier-pair
+// model of animation/carrier_layout.hpp. A tool library: nothing in the game links it; its output
+// is pasted
 // into `k_suit_geometry_inputs`, the suits in the order light, medium, heavy, each after a rebuild
 // (the growth bound reads the previous suit's pasted row). It prints its progress (per `l`, per
 // start, per stage) to stderr.
@@ -317,5 +320,51 @@ enum class MountGrowth : U8 { k_kept, k_ignored };
 ///   Prints one line per round to stderr.
 [[nodiscard]] std::vector<SteadyPitchEntry> searchSteadyIntervals(suit::SuitType type,
                                                                   JointLimitTable const& table);
+
+/// \brief A searched carrier layout of a suit (`layout`), its remaining violation counts
+///   (`key_violations` of `keyViolations(table, layout.key, type)`, `pair_violations` of
+///   `carrierPairViolations(table, layout, type)`, which includes the key ones) and its score:
+///   the key's `|lead - 50| + |rise|` plus, for each present pair, `(segment_count - 1) *
+///   segment_length + 2 * |root - start|_1` (mm; `start` the pair's root in the suit's input row,
+///   `|.|_1` over `root_up` and `root_forward`).
+struct CarrierSearchResult {
+    CarrierLayout layout;
+    std::size_t key_violations;
+    std::size_t pair_violations;
+    I64 score;
+};
+
+/// \brief The carrier-pair search on `type`, three stages. Deterministic: two calls give the same
+///   result. Prints one progress line per stage step to stderr.
+/// \pre `type` valid; `table.suit == type`, well formed.
+/// \detail Moves of a coordinate are tried by magnitude, ascending, and per magnitude the first
+///   coordinate before the second, minus before plus; a move outside the admissible set is
+///   skipped. A descent evaluates every move of the current point and takes the best by its
+///   objective (lexicographic), the earliest on ties, only when it is strictly better than the
+///   current point; it stops when none is.
+///   - Stage K (the key): the descent on `(lead, rise)` from `{50, 0}` with moves 10, 20 and 40
+///     mm; admissible: `lead` in [0, 200], `rise` in [-100, 200], multiples of 10; the objective is
+///     (`keyViolations(table, key, type)` count, `|lead - 50| + |rise|`).
+///   - Stage S (the small pair, when the suit has it), with that key: for `n` = 3, 4, 5 and `L`
+///     from `max(60, the smallest multiple of 10 greater than backpack_half_forward + 2 r)` (`r`
+///     half the link width) to 300 mm in steps of 10, the descent on `(root_up, root_forward)` from
+///     the row's root with moves 10, 20, 40 and 80 mm; admissible: `root_up` in
+///     `[L.backpack_bottom, L.backpack_top]`, `root_forward` in `[L.backpack_rear,
+///     L.backpack_forward]`, multiples of 10. At each point the rest stand-off is the first index
+///     (0 .. 23) with the fewest `carrierPairFamilyViolations(.., k_rest, false)`, the key
+///     stand-off likewise for `k_key`, and the point's violations are those two minima plus the
+///     `k_folded` count; its objective is (violations, `(n - 1) L + 2 |root - start|_1`). For each
+///     `n` the lengths stop at the first `L` whose descent reaches 0 violations. The best of all
+///     `(n, L)` by (violations, score, n, L) is kept.
+///   - Stage M (the medium pair, when the suit has it), with the key and the small pair fixed: as
+///     Stage S with the medium's link section and row root, `L` from at least the small pair's
+///     length, admissible only with `root_up` above the small pair's, the families counted with the
+///     other pair (`with_other_pair` true), and the point's violations the medium pair's three
+///     minima plus the small pair's three family counts with the candidate medium pair as its other
+///     pair.
+///   Every visited state is admissible (the relations documented on `k_suit_geometries`); the
+///   counts are recounted on the result.
+[[nodiscard]] CarrierSearchResult searchCarrierPairs(suit::SuitType type,
+                                                     JointLimitTable const& table);
 
 }  // namespace unbound::tools
