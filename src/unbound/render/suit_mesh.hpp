@@ -315,7 +315,7 @@ struct SuitPartMeshes {
 ///   mounts (below); the joint sphere lofts, the ankle, jaw and hand stand-ins, the helmet shell,
 ///   the boot and the pack slot's mounts as stated per kind below. Armour: the plates stated per
 ///   kind below, in that order; empty (no vertices) exactly when the per-kind rule adds nothing:
-///   always for `k_jaw`, `k_yoke`, `k_pelvis`, `k_elbow_joint`, `k_hand`, `k_hip_joint`,
+///   always for `k_head`, `k_jaw`, `k_yoke`, `k_pelvis`, `k_elbow_joint`, `k_hand`, `k_hip_joint`,
 ///   `k_knee_joint`, `k_ankle_joint`, `k_foot`; for `k_neck`, `k_upper_arm`, `k_thigh` without
 ///   scale mail; for `k_abdomen` without scale mail and with `A.abdomen_chevrons == 0` (the light);
 ///   for `k_shoulder_joint` with `A.shoulder_chevrons == 0`. No base vertex is `k_secondary`; the
@@ -342,7 +342,7 @@ struct SuitPartMeshes {
 ///     `k_foot` (up to 10.4 mm): the limb lofts taper by `k_limb_taper` rather than to the conic
 ///     capsule's end radius, the boot ignores the box's rounding. `k_backpack` has no envelope: its
 ///     slot holds the mounts, which stand off the pack;
-///   - every plate (chevron, surface chevron, scale, hull, tube facet, boot, brow, cheek, crest) is
+///   - every plate (chevron, surface chevron, scale, hull, tube facet, boot) is
 ///     hard-edged; the joint spheres, the helmet dome, the chest base and the mounts are smooth
 ///     (vertices shared between neighbouring triangles);
 ///   - the armour of a part with `undersuitRings` non-empty starts, when `A.scale_mail &&
@@ -369,28 +369,10 @@ struct SuitPartMeshes {
 ///     and at most `r / 5` inward of the centre (`x >= -r / 5` on a right part); exactly the lips
 ///     of all but the topmost (first) chevron `k_emissive` (`12 K * (A.shoulder_chevrons - 1)`
 ///     vertices), the rest `k_primary`;
-///   - `k_head` (`E` the core head ellipsoid grown by `inflation
-///     - t`, semi-axes `(s_r, s_u, s_f)` about its centre; the visor band, which the brow and
-///     cheeks frame, is `s_u / 4` either side of `body_proportions.eye_up`): base every vertex
-///     `k_primary` (the team-colour shell), armour every vertex `k_secondary` (the plates read
-///     against the shell from every side); every vertex of both layers has `helmetEnvelopeOutsideMm
-///     <= 0.5` (anatomy.hpp; the armour-reach envelope above does not apply). Base:
-///     `buildHelmetShellMesh(suit)` (render/anatomy_mesh.hpp, the dome with the chin guard blended
-///     in). Armour, hard-edged: the brow chevron (`buildChevron`, `lift = 0`, point down on the
-///     centre line, thickness `t`) across the forehead just above the visor band, its virtual box
-///     of half extents `(s_r k - 0.6 t, s_u, s_f k - 0.6 t)` with `k = sqrt(1 - (y_b / s_u)^2)`,
-///     `y_b` the chevron's mean height above the centre (the box's inscribed ellipse is `E`'s
-///     horizontal section at the brow, pulled in by `0.6 t`); two mirrored cheek plates from the
-///     centre line under the visor out to below the outermost `suitHelmetOptics` optic, down to the
-///     jaw and in to a downward point at the chin centre line (each about 1 mm short of the mirror
-///     plane), `t` thick, their outer face `0.8 t` outside the shell; and `A.helmet_crest_plates`
-///     elongated hexagonal plates along the sagittal centre line from above the brow over the crown
-///     toward the back, each lapping over the next toward the back, their front ends `0.2 t` inside
-///     and back ends `0.8 t` outside the shell, extruded `t` inward. Each point the cheek and crest
-///     plates place in a unit direction `u` (shares of the semi-axes) lies on the ray from `E`'s
-///     centre through `centre + u * semi`, at that ray's first point on the shell solid's surface
-///     (`helmetShellOutsideMm == 0`; over the jaw the chin guard) moved along the ray by the stated
-///     offset, so the plates stand on the shell, the cheek plates on the chin guard;
+///   - `k_head`: base `buildHelmetShellMesh(suit)` (render/anatomy_mesh.hpp, the dome with the
+///     chin guard blended in), every vertex `k_primary` (the team-colour shell) and
+///     `helmetEnvelopeOutsideMm <= 0.5` (anatomy.hpp; the armour-reach envelope above does not
+///     apply); armour empty, so no `k_head` vertex is `k_secondary`;
 ///   - `k_backpack` (`M = thrusterStalks(suit)`, in the chest bone's frame): base, for every pair
 ///     `q` in table order whose orbs ride `k_chest`, the right orb's then the left orb's stalk
 ///     `buildTubeMesh(from, to, radius_mm)` (no emissive vertices), then `buildArmSocketMesh` of

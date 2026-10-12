@@ -605,7 +605,6 @@ std::size_t componentCount(EntityMeshData const& m) {
 }
 
 TEST_P(BuildSuitMeshesTest, TheHelmetOpticsAndPackKeepTheirTones) {
-    ArmorLayout const layout = armorLayout(GetParam());
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         BodyPart const& part = body()[i];
         SCOPED_TRACE(i);
@@ -613,9 +612,8 @@ TEST_P(BuildSuitMeshesTest, TheHelmetOpticsAndPackKeepTheirTones) {
         if (part.kind == BodyPartKind::k_head) {
             EXPECT_EQ(toneCount(m_layers[i].base, MeshTone::k_primary),
                       m_layers[i].base.vertices.size());
-            EXPECT_EQ(toneCount(m_layers[i].armor, MeshTone::k_secondary),
-                      m_layers[i].armor.vertices.size());
-            EXPECT_EQ(componentCount(m), 4u + layout.helmet_crest_plates);
+            EXPECT_TRUE(m_layers[i].armor.vertices.empty());
+            EXPECT_EQ(toneCount(m, MeshTone::k_secondary), 0u);
         } else if (part.kind == BodyPartKind::k_backpack) {
             EXPECT_GT(toneCount(m, MeshTone::k_primary), 0u);
             EXPECT_EQ(toneCount(m, MeshTone::k_emissive), 0u);
@@ -3061,16 +3059,6 @@ constexpr std::size_t loftTriangles(int rings) {
            (2 * static_cast<std::size_t>(k_loft_segments));
 }
 
-TEST_P(BuildSuitMeshesTest, TheHelmetPlatesAreHardEdged) {
-    for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        if (body()[i].kind != BodyPartKind::k_head) continue;
-        ASSERT_FALSE(m_layers[i].armor.vertices.empty());
-        expectHardEdged(m_layers[i].armor);
-        return;
-    }
-    ADD_FAILURE() << "no head";
-}
-
 TEST_P(BuildSuitMeshesTest, JointSpheresAreSmooth) {
     std::size_t const sv = loftVertices(k_suit_sphere_rings);
     std::size_t const st = loftTriangles(k_suit_sphere_rings);
@@ -3331,11 +3319,11 @@ TEST(BuildSurfaceChevronTest, TheRunShareStillCoversAPitchForEverySuit) {
 // --- the two layers ---
 
 bool armourAlwaysEmpty(BodyPartKind k) {
-    return k == BodyPartKind::k_backpack || k == BodyPartKind::k_jaw || k == BodyPartKind::k_yoke ||
-           k == BodyPartKind::k_pelvis || k == BodyPartKind::k_elbow_joint ||
-           k == BodyPartKind::k_hand || k == BodyPartKind::k_hip_joint ||
-           k == BodyPartKind::k_knee_joint || k == BodyPartKind::k_ankle_joint ||
-           k == BodyPartKind::k_foot;
+    return k == BodyPartKind::k_backpack || k == BodyPartKind::k_head || k == BodyPartKind::k_jaw ||
+           k == BodyPartKind::k_yoke || k == BodyPartKind::k_pelvis ||
+           k == BodyPartKind::k_elbow_joint || k == BodyPartKind::k_hand ||
+           k == BodyPartKind::k_hip_joint || k == BodyPartKind::k_knee_joint ||
+           k == BodyPartKind::k_ankle_joint || k == BodyPartKind::k_foot;
 }
 
 bool armourIsOnlyScaleMail(BodyPartKind k) {
@@ -3403,8 +3391,8 @@ TEST_P(BuildSuitMeshesTest, BothHeadLayersLieInsideTheHelmetEnvelope) {
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         if (body()[i].kind != BodyPartKind::k_head) continue;
         FrameOffsetMm const joint = jointOf(body()[i]);
+        ASSERT_FALSE(m_layers[i].base.vertices.empty());
         for (EntityMeshData const* layer : {&m_layers[i].base, &m_layers[i].armor}) {
-            ASSERT_FALSE(layer->vertices.empty());
             double worst = -1e18;
             for (EntityVertex const& v : layer->vertices) {
                 V3 const p = bodyFramePoint(v, joint);
@@ -3412,21 +3400,6 @@ TEST_P(BuildSuitMeshesTest, BothHeadLayersLieInsideTheHelmetEnvelope) {
             }
             EXPECT_LE(worst, 0.5);
         }
-        return;
-    }
-    ADD_FAILURE() << "no head";
-}
-
-TEST_P(BuildSuitMeshesTest, TheHelmetPlatesStandOutOfTheShell) {
-    for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        if (body()[i].kind != BodyPartKind::k_head) continue;
-        FrameOffsetMm const joint = jointOf(body()[i]);
-        double highest = -1e18;
-        for (EntityVertex const& v : m_layers[i].armor.vertices) {
-            V3 const p = bodyFramePoint(v, joint);
-            highest = std::max(highest, helmetShellOutsideMm(GetParam(), p[0], p[1], p[2]));
-        }
-        EXPECT_GT(highest, 0.0);
         return;
     }
     ADD_FAILURE() << "no head";
