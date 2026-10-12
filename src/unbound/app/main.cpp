@@ -105,6 +105,7 @@
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/serve/config_server.hpp"
+#include "src/unbound/serve/first_start.hpp"
 #include "src/unbound/server/slice_wars.hpp"
 #include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
@@ -486,6 +487,16 @@ int main(int argc, char** argv) {
         }
     }
 
+    // First start: a config dir without active.cfg has no player yet, so a bare launch opens the
+    // browser panel (its setup wizard) instead of playing silently as `default`. The same result
+    // is applied to the full parse below.
+    bool const setup_needed = unbound::firstStartNeeded(config_dir);
+    early_net = unbound::app::applyFirstStartGuard(std::move(early_net), setup_needed);
+    if (setup_needed && !early_net.explicit_mode) {
+        std::printf("[config] no active.cfg in %s -- opening first-start setup\n",
+                    config_dir.c_str());
+    }
+
     // --configure: run the browser panel as a LAUNCHER and nothing else. It
     // edits the same per-domain config text a hand edit would, and each start
     // action spawns an independent game/server child (this binary with
@@ -745,8 +756,9 @@ int main(int argc, char** argv) {
     // render backend (SDL_Renderer <-> SDL_GPU) on the live window. render_mode
     // in unbound.cfg is only the launch default; a swap never writes it back.
     bool render3d = config.render_mode == "3d";
-    NetConfig const net =
-        apply_portable(parseNetConfig(argc, argv, static_cast<std::uint16_t>(config.net_port)));
+    NetConfig const net = unbound::app::applyFirstStartGuard(
+        apply_portable(parseNetConfig(argc, argv, static_cast<std::uint16_t>(config.net_port))),
+        setup_needed);
     // A bad --connect value is caught here, before any window opens or a thread is spawned --
     // connectTo() would otherwise throw on the net thread, which main.cpp never catches.
     if (net.mode == NetMode::k_client && !unbound::UdpChannel::isIpv4Literal(net.host_address)) {

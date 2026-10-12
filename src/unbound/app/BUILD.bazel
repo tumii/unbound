@@ -79,6 +79,7 @@ cc_library(
         ":tutorial_channels",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/config:player_set",
+        "//src/unbound/serve:first_start",
         "//src/unbound/client:game_client",
         "//src/unbound/client:remote_explosion_feed",
         "//src/unbound/client:remote_projectile_reconstructor",
