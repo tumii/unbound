@@ -128,7 +128,10 @@ void drawHudLayout(HudState const& hud_state, int window_width, int window_heigh
 ///   clamped-slice frame, 2D backend and 3D side view alike). player_list: `world_hud &&
 ///   spectator_rows != nullptr`. timeline/transport/speed_dial: `world_hud && playback != nullptr
 ///   && playback->active`. eventlog: `gameplay_hud || world_hud`. Every other type (panel,
-///   weapons, debug_vectors, announce, chat): `gameplay_hud`. Only minimap and compass read
+///   weapons, debug_vectors, announce, chat): `gameplay_hud`. `drawHudLayout` applies this gate
+///   around two rules of its own: it never draws a `chat` element, and a `panel` with a
+///   non-empty `group` draws only when some other enabled non-panel element of that group passes
+///   this gate. Only minimap and compass read
 ///   `slice_view`.
 [[nodiscard]] bool hudElementSceneGateOk(HudState const& hud_state,
                                          render::HudElement const& element);
