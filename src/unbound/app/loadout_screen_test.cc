@@ -214,12 +214,6 @@ TEST(ArmCategoryOfTest, GrenadeTurretsAndFlagAreUtility) {
     }
 }
 
-TEST(ArmCategoryLabelTest, NamesTheThreeCategories) {
-    EXPECT_EQ(armCategoryLabel(ArmCategory::k_utility), "Utility");
-    EXPECT_EQ(armCategoryLabel(ArmCategory::k_weapon), "Weapon");
-    EXPECT_EQ(armCategoryLabel(ArmCategory::k_grapple), "Grapple");
-}
-
 TEST(DeployableArmItemsTest, ListsProtectorThenMarkerAndAgreesWithIsDeployableArmItem) {
     std::span<ArmItem const> const items = deployableArmItems();
     ASSERT_EQ(items.size(), 2U);

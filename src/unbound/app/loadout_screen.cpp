@@ -49,9 +49,6 @@ std::vector<weapon::WeaponType> weaponOptionsForSlot(Loadout const& row, Invento
 std::vector<weapon::WeaponType> meleeOptionsForLoadout(Loadout const& row) {
     std::vector<weapon::WeaponType> options;
     for (weapon::WeaponDescription const& table_row : weapon::k_weapons) {
-        // weaponFitsLoadout's own "k_none always fits a slot the suit has" rule would otherwise
-        // let k_none through here too -- excluded explicitly, since the melee slot may never sit
-        // empty (unlike a numbered position).
         if (table_row.type == weapon::WeaponType::k_none) continue;
         if (weaponFitsLoadout(row, InventorySlot::k_melee, table_row.type)) {
             options.push_back(table_row.type);

@@ -13,19 +13,23 @@
 namespace unbound {
 inline namespace game {
 
+inline constexpr std::array<ArmItem, 2> k_deployable_arm_items = {ArmItem::k_protector_turret,
+                                                                  ArmItem::k_marker_turret};
+
 /// \brief The deployables the utility arm can carry instead of grenades, in combo order:
 ///   `k_protector_turret`, `k_marker_turret`.
 /// \todo ISSUE 26-09-30-17 Loadout screen and deployable-choice cleanup
 [[nodiscard]] inline std::span<ArmItem const> deployableArmItems() {
-    static constexpr std::array<ArmItem, 2> k_deployables = {ArmItem::k_protector_turret,
-                                                             ArmItem::k_marker_turret};
-    return k_deployables;
+    return k_deployable_arm_items;
 }
 
 /// \brief Whether `item` is one of `deployableArmItems()` (`k_protector_turret` or
 ///   `k_marker_turret`). Pure.
 [[nodiscard]] constexpr bool isDeployableArmItem(ArmItem item) {
-    return item == ArmItem::k_protector_turret || item == ArmItem::k_marker_turret;
+    for (ArmItem const deployable : k_deployable_arm_items) {
+        if (item == deployable) return true;
+    }
+    return false;
 }
 
 /// \brief The deployable a switch to the "Deployable" chassis selects: `k_marker_turret` (every
