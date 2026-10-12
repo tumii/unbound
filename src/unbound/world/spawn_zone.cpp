@@ -25,4 +25,12 @@ bool mapZoneContains(GameMap const& map, MapZone const& zone, double x_mm, doubl
     return zone.z_span->min_mm <= z_mm && z_mm <= zone.z_span->max_mm;
 }
 
+std::vector<MapObjective> flagStandObjectives(GameMap const& map) {
+    std::vector<MapObjective> stands;
+    for (MapObjective const& objective : map.objectives) {
+        if (objective.kind == ObjectiveKind::k_flag_stand) stands.push_back(objective);
+    }
+    return stands;
+}
+
 }  // namespace unbound

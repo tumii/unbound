@@ -51,6 +51,7 @@
 #include "src/unbound/ui/spectator_rows.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
+#include "src/unbound/world/spawn_zone.hpp"
 #include "tools/scene_viewer/scene_runner.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/common/weapon/projectile_palette.hpp"
@@ -96,17 +97,6 @@ constexpr double k_scripted_ping_ms = 25.0;
     std::string const path =
         unbound::platform::resolveRuntimePath("maps/" + script.map_name + ".fpsmap");
     return unbound::loadMap(path);
-}
-
-// The map's own flag-stand objectives, mirroring app/main.cpp's own flagStandObjectives -- static
-// map data, resolved once at load.
-// ISSUE 26-09-13-08 Single-source helpers duplicated between main.cpp and scene_viewer
-[[nodiscard]] std::vector<unbound::MapObjective> flagStandObjectives(unbound::GameMap const& map) {
-    std::vector<unbound::MapObjective> stands;
-    for (unbound::MapObjective const& objective : map.objectives) {
-        if (objective.kind == unbound::ObjectiveKind::k_flag_stand) stands.push_back(objective);
-    }
-    return stands;
 }
 
 // The config directory both the numeric `--loadout` load and every menu's own file listing
