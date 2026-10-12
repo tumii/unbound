@@ -200,6 +200,48 @@ struct StartAction {
 //                                 On all three replay routes a file name that fails
 //                                 isReplayFileName or names no regular file in the replays
 //                                 directory answers {"ok":false,"error":"bad replay name"}.
+//   GET  /setup                  JSON {"needed":true|false} = firstStartNeeded(config_dir)
+//   GET  /players                JSON {"active":"<slug>"|null,"players":[{"config","name",
+//                                 "color":"#RRGGBB","effect":"#RRGGBB"}...]} from listPlayers
+//                                 in its order (hex upper-case); "active" is the player domain's
+//                                 readActiveSelection name, null when it is protected
+//   POST /setup/player           body lines "name=<text>", "suit=#RRGGBB", "effect=#RRGGBB"
+//                                 (any order, all three required; hex digits of either case; a
+//                                 trailing '\r' per line and empty lines are ignored; a line
+//                                 without '=' or with another key is malformed) ->
+//                                 createPlayerSet; 200 body "<slug>\n"; 400 "bad setup\n" on a
+//                                 missing/malformed line or a nullopt result
+//   POST /setup/display          body lines "width=<int>", "height=<int>",
+//                                 "window_mode=windowed|borderless|fullscreen",
+//                                 "detail=low|medium|high" (same line rules) ->
+//                                 applyDisplaySetup on the active set (the player domain's
+//                                 active name), graphics and hud domains saved to it; 200
+//                                 "saved\n"; 400 "bad setup\n" on a malformed body or a size
+//                                 outside first_start.hpp's k_setup_* bounds; 409 "no player
+//                                 selected\n" when the active player name is protected (a body
+//                                 is checked first, so a malformed body is 400 either way);
+//                                 nothing written on any non-200
+//   POST /setup/keys             body "simplified" | "advanced" (surrounding whitespace
+//                                 trimmed) -> applyKeyScheme(active set,
+//                                 loadGameConfigNamedSet(config_dir,"default")), input domain
+//                                 saved; 200 / 400 / 409 as /setup/display
+//   POST /setup/finish           body "tutorial" -> the k_tutorial start action (like /start
+//                                 tutorial), 200 with the launcher's status line; body "skip"
+//                                 -> tutorial_completed = 1 written to the active set's player
+//                                 domain, 200 "saved\n"; 400 / 409 as /setup/display (both
+//                                 bodies answer 409 while the active player name is protected)
+//   POST /players/select         body "<slug>" (trimmed) -> selectPlayer; 200 "selected
+//                                 <slug>\n"; 404 "unknown player\n" on false
+//                                 On the setup and player routes a file that cannot be written
+//                                 answers 500 "could not write config\n".
+//   GET  /                       (in addition to the above) carries elements with
+//                                 ids setup-wizard, setup-step-player, setup-step-display,
+//                                 setup-step-keys, setup-step-tutorial, setup-keys-simplified,
+//                                 setup-keys-advanced, setup-keys-manual, setup-keys-wizard (the
+//                                 last with the `disabled` attribute), setup-tutorial-start,
+//                                 setup-tutorial-skip, player-plate, player-menu. On load it
+//                                 asks GET /setup and opens the wizard overlay on step
+//                                 setup-step-player when "needed" is true.
 //   POST /start                  body "local" | "host" | "connect <addr>" | "serve" |
 //                                 "tutorial" | "replay <file>" -> hand the action to the
 //                                 launcher; the panel KEEPS serving, so one browser
