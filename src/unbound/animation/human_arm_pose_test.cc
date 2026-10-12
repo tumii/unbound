@@ -2549,6 +2549,96 @@ TEST(SettledHoldArmsTest, AGunWithAnEmptySteadyIntervalIsHeldOneHandedAtEveryPit
     EXPECT_GT(checked, 0);
 }
 
+// The hold cases whose carrier is hand-held (k_side_arm, k_small, k_medium).
+std::vector<HoldCase> handHeldCases() {
+    std::vector<HoldCase> out;
+    for (HoldCase const& hc : holdCases()) {
+        Category const carrier = carrierClass(hc.suit, hc.weapons, hc.slot);
+        if (carrier == Category::k_side_arm || carrier == Category::k_small ||
+            carrier == Category::k_medium) {
+            out.push_back(hc);
+        }
+    }
+    return out;
+}
+
+// settledHoldArms' eased grip at full weight (the view pitch at or below the grip top): the right
+// arm is the grip target's, the same as with the grip everywhere, hold k_grip.
+TEST(SettledHoldArmsEasedGripTest, FullWeightKeepsTheGrip) {
+    int checked = 0;
+    for (HoldCase const& hc : handHeldCases()) {
+        for (double const pitch : {-60.0, 0.0, 20.0, 50.0}) {
+            PlayerState const state = atPitch(hc, pitch);
+            WeaponAim const aim = viewAimAt(state, pitch);
+            WeaponBoxPose const held = firingWeaponPose(state, aim, hc.slot);
+            auto const top = static_cast<std::int16_t>(std::ceil(steadyViewPitchDeg(state)));
+            ASSERT_EQ(gripPitchWeight(top, steadyViewPitchDeg(state)), 1.0);
+            SCOPED_TRACE(::testing::Message() << suit::name(hc.suit) << " slot "
+                                              << static_cast<int>(hc.slot) << " pitch " << pitch);
+            HumanArmPoses const at_top = settledHoldArms(state, aim, held, k_no_steady_pitch, top);
+            HumanArmPoses const everywhere =
+                settledHoldArms(state, aim, held, k_no_steady_pitch, k_grip_everywhere_deg);
+            EXPECT_EQ(at_top.right.hold, HandHold::k_grip);
+            expectArmEq(everywhere.right, at_top.right);
+            ++checked;
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// At zero weight (the view pitch k_steady_release_pitch_band or more above the top) the right arm
+// is the ready pose exactly, hold k_ready.
+TEST(SettledHoldArmsEasedGripTest, ZeroWeightIsTheReadyPoseExactly) {
+    int checked = 0;
+    for (HoldCase const& hc : handHeldCases()) {
+        for (double const pitch : {-30.0, 20.0, 60.0, 89.0}) {
+            PlayerState const state = atPitch(hc, pitch);
+            WeaponAim const aim = viewAimAt(state, pitch);
+            WeaponBoxPose const held = firingWeaponPose(state, aim, hc.slot);
+            auto const top = static_cast<std::int16_t>(
+                std::floor(steadyViewPitchDeg(state) - k_steady_release_pitch_band));
+            ASSERT_EQ(gripPitchWeight(top, steadyViewPitchDeg(state)), 0.0);
+            SCOPED_TRACE(::testing::Message() << suit::name(hc.suit) << " slot "
+                                              << static_cast<int>(hc.slot) << " pitch " << pitch);
+            HumanArmPoses const arms = settledHoldArms(state, aim, held, k_no_steady_pitch, top);
+            expectReadyArm(arms.right, bodyPartPoses(state, aim.frame), BodySide::k_right);
+            ++checked;
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// Across the release band the right hold is k_grip exactly while the grip weight is at least 1/2
+// and k_ready below; on a sweep 0.1 degrees apart through the band the right palm moves at most
+// 25 mm per step (the hand eases off, it does not snap to its side).
+TEST(SettledHoldArmsEasedGripTest, AcrossTheBandTheHoldSwitchesAtOneHalfAndThePalmEases) {
+    constexpr std::int16_t k_top = 30;
+    int checked = 0;
+    for (HoldCase const& hc : handHeldCases()) {
+        std::optional<Vec3<Length>> previous;
+        int const steps = static_cast<int>(std::lround((k_steady_release_pitch_band + 2.0) * 10.0));
+        for (int i = 0; i <= steps; ++i) {
+            double const pitch = k_top - 1.0 + (i * 0.1);
+            PlayerState const state = atPitch(hc, pitch);
+            WeaponAim const aim = viewAimAt(state, pitch);
+            WeaponBoxPose const held = firingWeaponPose(state, aim, hc.slot);
+            double const g = gripPitchWeight(k_top, steadyViewPitchDeg(state));
+            SCOPED_TRACE(::testing::Message()
+                         << suit::name(hc.suit) << " slot " << static_cast<int>(hc.slot)
+                         << " pitch " << pitch << " weight " << g);
+            HumanArmPoses const arms = settledHoldArms(state, aim, held, k_no_steady_pitch, k_top);
+            EXPECT_EQ(arms.right.hold, g >= 0.5 ? HandHold::k_grip : HandHold::k_ready);
+            Vec3<Length> const palm = palmCenter(hc.suit, arms.right);
+            if (previous.has_value()) {
+                EXPECT_LE(magnitude(palm - *previous), 25.0 * mm);
+            }
+            previous = palm;
+            ++checked;
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
 // humanArmPoses' pair-switch rule at steep aim: the right hand grips through the whole switch
 // (k_grip, not eased off, even where the settled hold lets the grip go), and a left arm off the
 // ready pose in the settled hold (steadying or easing) is the ready pose while t <= 1/2.

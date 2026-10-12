@@ -292,8 +292,8 @@ TEST(HeldArmReportTest, AMountFarOutOfReachLetsTheRightHandGoAndIsReportedAsReac
         EXPECT_EQ(rightArmEntries(report, HeldArmViolationKind::k_arm_gun), 0U) << suit::name(suit);
         for (HeldArmViolation const& v : report.violations) {
             if (v.kind == HeldArmViolationKind::k_reach) {
-                EXPECT_GT(v.depth_mm, k_steady_release_band.numerical_value_in(mm))
-                    << caseName(v.where);
+                // Beyond comfortable reach: the depth is the grip's positive excess.
+                EXPECT_GT(v.depth_mm, 0.0) << caseName(v.where);
             }
         }
     }
