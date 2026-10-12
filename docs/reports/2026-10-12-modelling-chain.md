@@ -1,6 +1,6 @@
 # Run log 2026-10-12: modelling chain
 
-Next: D11, O5
+Next: D12, O6
 
 Side plan: PLAN-first-start-setup (S1).
 Plans in this run, in chain order (developer's word 2026-10-12: "orchestrate the modelling chain, starting with the just landed plan"): PLAN-suit-simple-pass (C0), PLAN-held-arm-reach (C1), PLAN-carrier-pairs (C2), PLAN-weapon-handover (C3), PLAN-arm-actions (C4), PLAN-sidearm-snap (C5), PLAN-link-mesh (C6).
@@ -18,6 +18,7 @@ Out of scope: PLAN-armor-refit (blocked; `.handover/armor-handover.md`), the deb
 - D8 (C1, reviewer_high M3): the kernel hash moved three times (A2 asks for once); the squash the reviewer proposed would rewrite history, so it is not done. The final tree has one value, and fix round 1 must end in a single sim-change commit.
 - D9 (C1, reviewer_high G1): the steady eases in inside the interval over a 5 degree pitch band, not outside it over the 50 mm reach band; accepted as matching DD-2 (it is the clip-safe reading).
 - D10 (C1, reviewer_high G3): the light's DD-5 threshold of 40 degrees (set by a crouching ball-launcher sample) is accepted as "looking steeply up". The exemption covers k_reach only (M1), so no clip is excused by it.
+- D11 (S1): the plan's "schema-default HUD layout" is two layouts (`GameConfig{}`: one `speed` bar, 320 px compass; `configs/default.hud.cfg`: `speed_l`/`speed_r`, 1024 px compass). The no-overlap promise and its tests use the file layout; the schema layout is outside the guarantee.
 
 ## Open points (O)
 
@@ -25,6 +26,7 @@ Out of scope: PLAN-armor-refit (blocked; `.handover/armor-handover.md`), the deb
 - O2 (C0, art critic taste, not filed): the idle arm hang reads as a hook beside the head with the 400 mm hand dangling behind the back (a "tail rod" from behind); body-mode orbs float with nothing joining them to the suit; the heavy's large-arm box lies against the helmet at +-45 in side view (2D view cannot tell clipping). Pelvis wedge folded into issue 26-10-06-01 (c).
 - O3: the utility arm's own reach (issue 26-10-12-00: the 200 mm arm misses the railgun at most pitches) has no plan; it needs the planner (re-place `firing[k_right_shoulder]` and the hand-set arm rows for 200/200/400).
 - O4 (C1, answered 2026-10-12 by the developer's priorities, recorded as DD-1..DD-5 in the plan): residuals on today's hand mounts need the developer's fix per group: (a) left forearm's wrist end 13/16/20 mm into the gun whenever the palm steadies (209/492/414 entries); (b) hand against hand or left forearm against right hand on short guns, impalers, chainguns, grenade launchers (68/189/314); (c) right hand short by up to 75-173 mm looking up 40-70 deg and steeper (114/236/296). Also: should a re-search keep the full left steady at level aim as a hard rule?
+- O5 (S1, planner): `GameConfig{}`'s hud defaults differ from `configs/default.hud.cfg`, and `ensureConfigDir` seeds a fresh dir from `GameConfig{}`; such a dir gets a layout that still overlaps after the wizard's fit. Align the schema defaults with the file?
 
 ## Plans
 
