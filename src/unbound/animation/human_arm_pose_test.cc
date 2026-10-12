@@ -58,7 +58,6 @@ namespace {
 // mannequin body; on the others it is measured, not promised.
 constexpr std::array<bool, 3> k_standing_reach_holds = {false, false, false};
 constexpr std::array<bool, 3> k_upright_reach_holds = {false, false, false};
-constexpr std::array<bool, 3> k_steadying_holds = {false, false, false};
 constexpr std::array<bool, 3> k_outgoing_turn_holds = {true, false, true};
 
 using namespace mp_units::si::unit_symbols;
@@ -851,11 +850,11 @@ HoldCase heldBy(suit::SuitType suit, weapon::WeaponType w, Category carrier) {
     return HoldCase{suit, weapons, static_cast<InventorySlot>(position)};
 }
 
-// `firingWeaponPose`'s reach contract:
-// with the view yaw set to the view's yaw and the body posed by the standing body motion, the
-// right hand reaches the grip of every hand-held gun but the ball launcher at every whole-degree
-// view pitch from -89 to +89. Measured, not promised on the suits
-// outside `k_standing_reach_holds`; the worst shortfall per suit is logged.
+// Under the standing body motion, the view yaw set to the view's yaw: how far the grip's wrist
+// target of every hand-held gun but the ball launcher lies beyond the full reach of the right
+// shoulder at every whole-degree view pitch from -89 to +89 (measured; where it does, the settled
+// hold eases the right hand off the grip, `settledHoldArms`; held_arm_model_test asserts the grip
+// below the exemption pitch). The worst shortfall per suit is logged.
 TEST(HumanArmReachTest,
      TheRightShoulderReachesTheGripOfEveryHandHeldWeaponAtEveryPitchUnderTheStandingMotion) {
     for (suit::SuitType const suit : k_suits) {
@@ -914,11 +913,9 @@ TEST(HumanArmReachTest,
     }
 }
 
-// firingWeaponPose's reach contract on the upright body (zero motion, the right k_shoulder_joint
-// centre of bodyPartPoses): the right hand reaches the grip of every hand-held gun but the ball
-// launcher at every whole-degree view pitch from -89 to +89. Measured, not promised
-// on the suits outside `k_upright_reach_holds`; the worst shortfall
-// per suit is logged.
+// The same on the upright body (zero motion, the right k_shoulder_joint centre of bodyPartPoses),
+// which the held-arm model does not cover (the grip also leaves reach looking steeply down there,
+// and the settled hold eases the right hand off it). The worst shortfall per suit is logged.
 TEST(HumanArmReachTest, OnTheUprightBodyTheRightShoulderReachesEveryGrip) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -973,104 +970,6 @@ TEST(HumanArmReachTest, OnTheUprightBodyTheRightShoulderReachesEveryGrip) {
         EXPECT_TRUE(std::isfinite(worst_mm));
         if (k_upright_reach_holds[static_cast<std::size_t>(suit)]) {
             EXPECT_LE(worst_mm, 0.0) << suit::name(suit) << " " << worst_where;
-        }
-    }
-    EXPECT_GT(checked, 0);
-}
-
-// --- steadying ranges ---
-
-// The upper end, in whole degrees, of the view pitch range over which humanArmPoses' Doxygen
-// ("Steadying ranges") promises the left hand steadies `w` on `suit`; the lower end is
-// `steadyingBottomDeg`.
-int steadyingTopDeg(suit::SuitType suit, weapon::WeaponType w) {
-    using W = weapon::WeaponType;
-    switch (suit) {
-        case suit::SuitType::k_light:
-            return w == W::k_ball_launcher ? 55 : 89;
-        case suit::SuitType::k_medium:
-            return w == W::k_ball_launcher ? 42 : 89;
-        case suit::SuitType::k_heavy:
-        case suit::SuitType::k_count:
-            break;
-    }
-    switch (w) {
-        case W::k_pistol:
-            return 53;
-        case W::k_shotgun:
-            return 57;
-        case W::k_thumper:
-            return 47;
-        case W::k_ball_launcher:
-            return 28;
-        case W::k_chaingun_s:
-            return 67;
-        case W::k_chaingun_m:
-            return 60;
-        case W::k_grenade_launcher_s:
-            return 72;
-        default:
-            return 89;
-    }
-}
-
-// The lower end of the same range: -49 for the heavy suit's ball launcher, -87 for every other.
-int steadyingBottomDeg(suit::SuitType suit, weapon::WeaponType w) {
-    return suit == suit::SuitType::k_heavy && w == weapon::WeaponType::k_ball_launcher ? -49 : -87;
-}
-
-// With the standing motion, a settled hold, no laser, the target 10 m out and the view yaw set to
-// the view's yaw, the left hand holds k_steady at every whole-degree view pitch of the gun's
-// documented range, for every gun a small or medium carrier holds. Pinned so the ranges cannot
-// shrink, on the suits of `k_steadying_holds`; on the others measured, not promised:
-// the pitches off k_steady are counted and logged.
-TEST(HumanArmPosesTest, TheLeftHandSteadiesEverySmallAndMediumCarriedGunOverItsDocumentedRange) {
-    int checked = 0;
-    for (suit::SuitType const suit : k_suits) {
-        int missed = 0;
-        std::string first_miss;
-        for (Category const carrier : {Category::k_small, Category::k_medium}) {
-            if (carriersOf(suit, carrier) == 0) continue;
-            for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count);
-                 ++i) {
-                auto const w = static_cast<weapon::WeaponType>(i);
-                Category const own = weapon::category(w);
-                if (own != Category::k_side_arm && own != Category::k_small &&
-                    own != Category::k_medium) {
-                    continue;
-                }
-                if (static_cast<int>(own) > static_cast<int>(carrier)) continue;
-                HoldCase const hc = heldBy(suit, w, carrier);
-                ASSERT_EQ(carrierClass(suit, hc.weapons, hc.slot), carrier);
-                PlayerState state = holding(suit, hc.weapons, hc.slot);
-                state.body.grounded = true;
-                for (double const yaw_deg : {0.0, 200.0}) {
-                    state.look.view_yaw = yawToQuantum(yaw_deg * k_deg);
-                    for (int pitch_deg = steadyingBottomDeg(suit, w);
-                         pitch_deg <= steadyingTopDeg(suit, w); ++pitch_deg) {
-                        WeaponAim const aim =
-                            aimAlong(state, aimDirFromYawPitch(yaw_deg * k_deg, pitch_deg * k_deg));
-                        ASSERT_EQ(slotSwitchProgress(state, k_now), 1.0);
-                        HumanArmPose const left =
-                            humanArmPoses(state, aim, k_now, bodyMotionTarget(state, aim)).left;
-                        if (left.hold != HandHold::k_steady) {
-                            if (missed == 0) {
-                                std::ostringstream where;
-                                where << weapon::name(w) << " carrier " << static_cast<int>(carrier)
-                                      << " yaw " << yaw_deg << " pitch " << pitch_deg;
-                                first_miss = where.str();
-                            }
-                            ++missed;
-                        }
-                        ++checked;
-                    }
-                }
-            }
-        }
-        std::printf("[measured] steadying %s: %d documented pitches off k_steady (first: %s)\n",
-                    std::string(suit::name(suit)).c_str(), missed, first_miss.c_str());
-        if (k_steadying_holds[static_cast<std::size_t>(suit)]) {
-            EXPECT_EQ(missed, 0) << suit::name(suit) << " " << first_miss;
         }
     }
     EXPECT_GT(checked, 0);

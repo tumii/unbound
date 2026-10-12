@@ -4,14 +4,14 @@
 # M), each alone in slot 1 (switch to slot 1 at 0), looking to pitch <p> at 0 and shot at 300, for
 # <p> in -89, -45, 0, 45, 89, from the side and the front; once more at pitch 0 with the wrist laser
 # on (--laser). Output: <out>/<suit>/<gun>/pitch<p>[_laser]/<camera>/.
-# Correct: the right hand on the grip with the arm bent, never locked straight; the left hand
+# Correct: below the exemption pitch the right hand on the grip with the arm bent, never locked
+# straight; from it up (40 / 60 / 55 degrees on the light / medium / heavy) the right hand may ease
+# off the grip toward its resting pose, by design; the left hand
 # steadies under the fore-end only inside the gun's steady interval (k_steady_pitch_intervals) and
 # otherwise rests at the side; no forearm through the gun, the chest or the other arm; with the
 # laser the left arm points along the aim.
-# Wrong: the right hand off the grip; a forearm through the gun or the helmet; an elbow bent
-# backwards; the left hand half inside the gun.
-# Not judged here: the right hand looking steeply up (at and above 40 / 60 / 55 degrees on the
-# light / medium / heavy it may fall short of the grip, a measured exemption).
+# Wrong: the right hand off the grip below the exemption pitch; a forearm through the gun or the
+# helmet; an elbow bent backwards; the left hand half inside the gun.
 # Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"

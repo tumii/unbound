@@ -116,7 +116,7 @@ TEST_F(LightSteadySearchTest, OneEntryPerSteadiedGunAscending) {
     }
 }
 
-// DD-7: a non-empty interval runs between layout pitches, contains level aim and steadies fully
+// A non-empty interval runs between layout pitches, contains level aim and steadies fully
 // there; an empty one is k_no_steady_pitch.
 TEST_F(LightSteadySearchTest, EveryIntervalHoldsLevelAimFullyOrIsEmpty) {
     for (SteadyPitchEntry const& e : *result) {
@@ -190,7 +190,7 @@ TEST_F(LightHeldMountSearchTest, CountsAndDistanceAreTheRecountsOnTheResult) {
     EXPECT_EQ(result->distance, l1(hand, rowHand()) + l1(sidearm, rowSidearm()));
 }
 
-// Admissible, never further right than the row (DD-4), and never worse than the row's pair
+// Admissible, never further right than the row, and never worse than the row's pair
 // (count, then the smaller right offsets, then the distance from the row).
 TEST_F(LightHeldMountSearchTest, ResultIsAdmissibleNoFurtherRightAndNoWorseThanTheRow) {
     FrameOffsetMm const hand = result->hand;

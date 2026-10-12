@@ -319,6 +319,18 @@ CaseFinding poseFinding(JointLimitTable const& table, PlayerState const& state,
             torso.bones[toUnderlying(left ? Bone::k_left_hand : Bone::k_right_hand)].origin;
         bool const at_ready = arm.hold == HandHold::k_ready && arm.wrist.x == ready_wrist.x &&
                               arm.wrist.y == ready_wrist.y && arm.wrist.z == ready_wrist.z;
+        bool const right_grip = !left && targets != nullptr && handHeld(carrier);
+        if (right_grip) {
+            detail::HandTarget const grip =
+                detail::gripTarget(targets->grip_box, weapon, suit, BodySide::k_right);
+            Length const margin = (reach * k_hold_reach_fraction) -
+                                  magnitude(grip.palm - grip.forward * to_palm - arm.shoulder);
+            if (margin < k_steady_release_band) {
+                finding.violations.push_back(
+                    {side, HeldArmViolationKind::k_reach,
+                     (k_steady_release_band - margin).numerical_value_in(mm)});
+            }
+        }
         if (at_ready) continue;
         if (!limits.has_value()) {
             limits = withinJointLimits(table, pose);
@@ -326,7 +338,7 @@ CaseFinding poseFinding(JointLimitTable const& table, PlayerState const& state,
             parts = bodyPartPosesOn(state, pose, BodyLayer::k_core);
             gun = gunBoxes(weaponPartPoses(held, weapon, 0.0, 0.0, 0.0, carrier));
         }
-        if (targets != nullptr &&
+        if (targets != nullptr && !right_grip &&
             (arm.hold == HandHold::k_grip || arm.hold == HandHold::k_steady)) {
             Vec3<Length> const palm = left ? targets->left.palm : targets->right.palm;
             Length const distance = magnitude(palm - arm.hand_forward * to_palm - arm.shoulder);

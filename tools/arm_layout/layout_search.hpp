@@ -287,7 +287,7 @@ enum class MountGrowth : U8 { k_kept, k_ignored };
 ///   `heldArmReportFor(table, type, k_full, row hand, row sidearm, those entries)` with the laser
 ///   not shown has that gun and that pitch. The interval is the run of consecutive clean pitches
 ///   that contains 0, from its first to its last pitch; `k_no_steady_pitch` when 0 is not clean
-///   (developer decision DD-7: a gun without a clean level-aim run is held one-handed at every
+///   (a developer decision: a gun without a clean level-aim run is held one-handed at every
 ///   pitch). Then, repeatedly, the report is taken with these intervals (its cases include the
 ///   eased band 2.5 degrees inside each interval end, `heldCases`), and each left-arm violation
 ///   (laser not shown) of a gun at a pitch inside its interval moves the nearer end past it to the

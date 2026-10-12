@@ -39,7 +39,8 @@
 // caller-supplied aim and time) alone.
 namespace unbound {
 
-/// \brief What a human arm does: `k_ready` the static ready pose of `suitBody`; `k_grip` a hand
+/// \brief What a human arm does: `k_ready` the static ready pose of `suitBody` (or an arm less than
+/// halfway eased off a steady or a grip toward it, `settledHoldArms`); `k_grip` a hand
 ///   on the held weapon's grip (the right hand; the left hand while it holds an outgoing gun on
 ///   its way back beside the left flank); `k_steady` left hand under the held weapon's left edge;
 ///   `k_laser` left arm stretched along the aim (the wrist laser); `k_melee` left hand on the
@@ -906,7 +907,7 @@ namespace detail {
 ///   for bit at every `now` with `slotSwitchProgress(state, now) == 1`, no reload engaged and no
 ///   melee swing in flight. Every "Consequences" statement of `humanArmPoses` holds for the result.
 ///   Pure.
-/// \detail The eased grip (developer decision DD-8). For a `k_side_arm`, `k_small` or `k_medium`
+/// \detail The eased grip (a developer decision). For a `k_side_arm`, `k_small` or `k_medium`
 ///   carrier, with `G` the right `k_grip` target `grip(B, weapon, right)` and `g =
 ///   detail::gripWeight(R * k_hold_reach_fraction - |G.palm - G.forward * o - right shoulder|)`
 ///   (the right shoulder `T`'s right upper-arm origin, `o` the wrist-to-palm distance): `g == 1`
@@ -916,7 +917,10 @@ namespace detail {
 ///   (solved toward the blend) below. So looking steeply up, where the grip moves out of reach, the
 ///   right hand eases off it over the last `k_steady_release_band` of comfortable reach instead of
 ///   stretching the arm through the gun, and the gun may be held by no hand. `g` is continuous in
-///   the aim and the body motion.
+///   the aim and the body motion. With the body motions the game drives (`bodyMotionTarget`) this
+///   happens only looking steeply up (from `heldRightHandExemptFromDeg` of
+///   animation/held_arm_model.hpp); on the upright body (the zero motion) also looking steeply down
+///   with the largest medium guns.
 ///
 ///   The eased steady. For a `k_small` or `k_medium`
 ///   carrier with the laser not shown (`laserShown(state)` false), with `w =
@@ -1017,8 +1021,9 @@ namespace detail {
 ///     pose: `shoulder`/`elbow`/`wrist` equal the origins of `T`'s upper arm, forearm and hand
 ///     bones (with the zero motion the `k_elbow_joint` centres and forearm ends of
 ///     `bodyPartPoses(state, aim.frame)`), with those axes and grip -- except a left arm whose
-///     steady is easing out with weight `0 < w < 1/2` (`settledHoldArms`), which keeps hold
-///     `k_ready` but is solved toward its blended target.
+///     steady is easing out with weight `0 < w < 1/2` and a right arm easing off the grip with
+///     grip weight `0 < g < 1/2` (both `settledHoldArms`), which keep hold `k_ready` but are
+///     solved toward their blended targets.
 ///   - `k_grip` on a gun pose `X` of weapon `w` (the firing pose `B`, a hand-over key, a blend, an
 ///     unequip pose): `grip(X, w, side)` = `P = gripPalmPoint(X, w, suit, side)`, `f = X.forward`,
 ///     `u = X.right * s`, `k_trigger` for the right hand and `k_fist` for the left. The back of
@@ -1190,7 +1195,9 @@ namespace detail {
 ///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
 ///   every reach and clearance statement above is for the zero
 ///   motion. For every `motion`: the shoulders are `T`'s upper-arm origins; a `k_ready` arm is
-///   `T`'s arm bones (shoulder, elbow and wrist on the upper-arm, forearm and hand origins); every
+///   `T`'s arm bones (shoulder, elbow and wrist on the upper-arm, forearm and hand origins), except
+///   an easing steady (`0 < w < 1/2`) or an arm easing off the grip (`0 < g < 1/2`), solved toward
+///   its blend; every
 ///   `grip` palm target on `B` or on a blend toward it is unchanged by `motion`; the steady margin
 ///   and weight, the point `leftSteadyPoint` picks on the steadying edge, the reload clamp and the
 ///   laser wrist target `W` are measured from `T`'s left shoulder and so follow it; the hand-over
@@ -1208,7 +1215,9 @@ namespace detail {
 ///   the standing motion `bodyMotionTarget(state, aim)`, a settled hold, the laser not shown, the
 ///   target 10 m out on the view ray and view yaw 0, on the suit's own mounts, between view pitches
 ///   0.1 degrees apart within [-85, 85] the left palm centre moves at most 25 mm (asserted by
-///   held_arm_model_test).
+///   held_arm_model_test), and on the suits' own mounts no upper arm, elbow or forearm enters the
+///   held gun at any whole-degree view pitch, between the model's 5-degree samples too (asserted by
+///   held_arm_report_test).
 ///   Pure.
 /// \todo ISSUE 26-09-30-10 Movable body rig: measure from posed body, tests
 /// \todo ISSUE 26-09-20-11 Melee blade art and hand/latch issues
