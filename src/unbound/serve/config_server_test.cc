@@ -18,6 +18,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
+#include "src/unbound/config/window_mode.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/socket.hpp"
@@ -26,6 +27,7 @@
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
+#include "src/unbound/serve/first_start.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
@@ -67,6 +69,7 @@ bool const k_g_loadout_test_choices_installed = [] {
         setEnumFieldChoices("loadout_" + n + "_weapon_2", weapon_choices);
         setEnumFieldChoices("loadout_" + n + "_weapon_3", weapon_choices);
         setEnumFieldChoices("loadout_" + n + "_weapon_4", weapon_choices);
+        setEnumFieldChoices("loadout_" + n + "_arm_weapon", weapon_choices);
     }
     return true;
 }();
@@ -1737,6 +1740,314 @@ TEST(ConfigServerDefaultGuardTest, PostConfigChangingOnlyNamedDomainsSavesAndSki
         EXPECT_EQ(after.at(file), before.at(file)) << file;
     }
     EXPECT_EQ(loadGameConfigFromDomains(config_dir).player_name, "Mine Holder");
+}
+
+// -- First-start setup and player routes --------------------------------------------------------
+
+// The HTTP status code of a response, 0 when there is none.
+int statusOf(std::optional<std::string> const& response) {
+    if (!response.has_value() || response->size() < 12) return 0;
+    return std::stoi(response->substr(9, 3));
+}
+
+// A seeded config dir with no active.cfg: what a first start sees.
+std::string firstStartDir(char const* name) {
+    std::string const dir = seededConfigDir(name);
+    std::filesystem::remove(dir + "/active.cfg");
+    return dir;
+}
+
+std::string const k_player_body = "name=Alice\nsuit=#0aBcDe\neffect=#FF8000\n";
+
+// Runs `body` against a panel over `config_dir` and returns every start action it handed over.
+std::vector<StartAction> withRecordingPanel(std::string const& config_dir,
+                                            std::function<void(std::uint16_t)> const& body) {
+    std::vector<StartAction> launched;
+    std::optional<ConfigServer> server;
+    try {
+        server.emplace(0);
+    } catch (std::exception const& e) {
+        ADD_FAILURE() << "no loopback TCP here: " << e.what();
+        return launched;
+    }
+    std::uint16_t const port = server->port();
+    std::thread serve_thread([&] {
+        server->servePanel(config_dir, [&](StartAction const& action) {
+            launched.push_back(action);
+            return "launched (test)";
+        });
+    });
+    body(port);
+    (void)httpRequest(port, "POST", "/start", "quit");
+    serve_thread.join();
+    return launched;
+}
+
+TEST(SetupRoutesTest, GetSetupAnswersNeededUntilAPlayerIsSelected) {
+    std::string const config_dir = firstStartDir("config_server_test_setup_needed");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const needed = httpRequest(port, "GET", "/setup");
+        EXPECT_EQ(statusOf(needed), 200);
+        EXPECT_NE(responseBody(needed).find("\"needed\":true"), std::string::npos) << *needed;
+        ASSERT_EQ(statusOf(httpRequest(port, "POST", "/setup/player", k_player_body)), 200);
+        auto const done = httpRequest(port, "GET", "/setup");
+        EXPECT_NE(responseBody(done).find("\"needed\":false"), std::string::npos) << *done;
+    });
+}
+
+TEST(SetupRoutesTest, GetPlayersOnADefaultOnlyDirIsEmptyWithNullActive) {
+    std::string const config_dir = firstStartDir("config_server_test_players_empty");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const players = httpRequest(port, "GET", "/players");
+        EXPECT_EQ(statusOf(players), 200);
+        std::string const body = responseBody(players);
+        EXPECT_NE(body.find("\"active\":null"), std::string::npos) << body;
+        EXPECT_NE(body.find("\"players\":[]"), std::string::npos) << body;
+    });
+}
+
+TEST(SetupRoutesTest, PostSetupPlayerCreatesAnActiveSetListedWithUpperCaseHex) {
+    std::string const config_dir = firstStartDir("config_server_test_setup_player");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const created = httpRequest(port, "POST", "/setup/player",
+                                         "effect=#ff8000\r\n\r\nsuit=#0aBcDe\r\nname=Alice\r\n");
+        ASSERT_EQ(statusOf(created), 200) << *created;
+        std::string body = responseBody(created);
+        ASSERT_FALSE(body.empty());
+        EXPECT_EQ(body.back(), '\n');
+        std::string const slug = body.substr(0, body.size() - 1);
+        EXPECT_TRUE(isValidConfigName(slug)) << slug;
+        EXPECT_EQ(readActiveSelection(config_dir).at(ConfigSection::k_player), slug);
+
+        std::string const players = responseBody(httpRequest(port, "GET", "/players"));
+        EXPECT_NE(players.find("\"active\":\"" + slug + "\""), std::string::npos) << players;
+        EXPECT_NE(players.find("\"config\":\"" + slug + "\""), std::string::npos) << players;
+        EXPECT_NE(players.find("\"name\":\"Alice\""), std::string::npos) << players;
+        EXPECT_NE(players.find("\"color\":\"#0ABCDE\""), std::string::npos) << players;
+        EXPECT_NE(players.find("\"effect\":\"#FF8000\""), std::string::npos) << players;
+    });
+}
+
+TEST(SetupRoutesTest, PostSetupPlayerWithABadBodyIs400AndWritesNothing) {
+    std::string const config_dir = firstStartDir("config_server_test_setup_player_bad");
+    auto const before = snapshotConfigFiles(config_dir);
+    withPanel(config_dir, [&](std::uint16_t port) {
+        for (std::string const body :
+             {std::string("name=Alice\nsuit=#0ABCDE\n"),  // effect missing
+              std::string("name=Alice\nsuit=#0ABCDE\neffect=#FF8000\ncolor=#000000\n"),
+              std::string("name=Alice\nsuit=#0ABCDE\neffect=#FF8000\njunk\n"),
+              std::string("name=Alice\nsuit=0ABCDE\neffect=#FF8000\n"),  // no '#'
+              std::string("name=Alice\nsuit=#0ABCD\neffect=#FF8000\n"),  // five digits
+              std::string("name=   \nsuit=#0ABCDE\neffect=#FF8000\n"),   // empty after trim
+              std::string("")}) {
+            auto const rejected = httpRequest(port, "POST", "/setup/player", body);
+            EXPECT_EQ(statusOf(rejected), 400) << body;
+            EXPECT_EQ(responseBody(rejected), "bad setup\n") << body;
+        }
+    });
+    EXPECT_EQ(snapshotConfigFiles(config_dir), before);
+}
+
+std::string const k_display_body = "width=1920\nheight=1080\nwindow_mode=windowed\ndetail=high\n";
+
+TEST(SetupRoutesTest, PostSetupDisplayWithoutAPlayerIs409AndMalformedIs400) {
+    std::string const config_dir = firstStartDir("config_server_test_setup_display_409");
+    auto const before = snapshotConfigFiles(config_dir);
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const conflict = httpRequest(port, "POST", "/setup/display", k_display_body);
+        EXPECT_EQ(statusOf(conflict), 409);
+        EXPECT_EQ(responseBody(conflict), "no player selected\n");
+        auto const malformed = httpRequest(port, "POST", "/setup/display", "width=wide\n");
+        EXPECT_EQ(statusOf(malformed), 400);
+        EXPECT_EQ(responseBody(malformed), "bad setup\n");
+    });
+    EXPECT_EQ(snapshotConfigFiles(config_dir), before);
+}
+
+TEST(SetupRoutesTest, PostSetupDisplaySavesGraphicsAndRejectsSizesOutOfBounds) {
+    std::string const config_dir = firstStartDir("config_server_test_setup_display");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        ASSERT_EQ(statusOf(httpRequest(port, "POST", "/setup/player", k_player_body)), 200);
+        std::string const slug = readActiveSelection(config_dir).at(ConfigSection::k_player);
+        auto const before = snapshotConfigFiles(config_dir);
+        for (std::string const body :
+             {std::string("width=639\nheight=480\nwindow_mode=windowed\ndetail=low\n"),
+              std::string("width=7681\nheight=1080\nwindow_mode=windowed\ndetail=low\n"),
+              std::string("width=1920\nheight=479\nwindow_mode=windowed\ndetail=low\n"),
+              std::string("width=1920\nheight=4321\nwindow_mode=windowed\ndetail=low\n"),
+              std::string("width=1920\nheight=1080\nwindow_mode=tiny\ndetail=low\n"),
+              std::string("width=1920\nheight=1080\nwindow_mode=windowed\ndetail=ultra\n"),
+              std::string("width=1920\nheight=1080\nwindow_mode=windowed\n")}) {
+            auto const rejected = httpRequest(port, "POST", "/setup/display", body);
+            EXPECT_EQ(statusOf(rejected), 400) << body;
+        }
+        EXPECT_EQ(snapshotConfigFiles(config_dir), before);
+
+        auto const saved = httpRequest(port, "POST", "/setup/display",
+                                       "detail=low\r\nwindow_mode=fullscreen\r\nheight=480\r\n"
+                                       "width=640\r\n");
+        EXPECT_EQ(statusOf(saved), 200) << *saved;
+        EXPECT_EQ(responseBody(saved), "saved\n");
+        GameConfig const set = loadGameConfigNamedSet(config_dir, slug);
+        EXPECT_EQ(set.window_width, 640);
+        EXPECT_EQ(set.window_height, 480);
+        EXPECT_EQ(set.window_mode, "fullscreen");
+        EXPECT_EQ(set.suit_model, "capsule");
+    });
+}
+
+TEST(SetupRoutesTest, PostSetupKeysSavesEitherSchemeAndRejectsOthers) {
+    std::string const config_dir = firstStartDir("config_server_test_setup_keys");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const conflict = httpRequest(port, "POST", "/setup/keys", "simplified");
+        EXPECT_EQ(statusOf(conflict), 409);
+        ASSERT_EQ(statusOf(httpRequest(port, "POST", "/setup/player", k_player_body)), 200);
+        std::string const slug = readActiveSelection(config_dir).at(ConfigSection::k_player);
+
+        EXPECT_EQ(statusOf(httpRequest(port, "POST", "/setup/keys", "manual")), 400);
+        auto const simplified = httpRequest(port, "POST", "/setup/keys", "  simplified\r\n");
+        EXPECT_EQ(statusOf(simplified), 200) << *simplified;
+        EXPECT_EQ(loadGameConfigNamedSet(config_dir, slug).bind_ski.primary, "Space");
+
+        EXPECT_EQ(statusOf(httpRequest(port, "POST", "/setup/keys", "advanced")), 200);
+        EXPECT_FALSE(domainDiffers(ConfigSection::k_input, loadGameConfigNamedSet(config_dir, slug),
+                                   loadGameConfigNamedSet(config_dir, "default")));
+    });
+}
+
+TEST(SetupRoutesTest, PostSetupFinishSkipMarksTheTutorialCompleted) {
+    std::string const config_dir = firstStartDir("config_server_test_setup_finish_skip");
+    std::vector<StartAction> const launched = withRecordingPanel(config_dir, [&](std::uint16_t p) {
+        EXPECT_EQ(statusOf(httpRequest(p, "POST", "/setup/finish", "skip")), 409);
+        EXPECT_EQ(statusOf(httpRequest(p, "POST", "/setup/finish", "tutorial")), 409);
+        ASSERT_EQ(statusOf(httpRequest(p, "POST", "/setup/player", k_player_body)), 200);
+        EXPECT_EQ(statusOf(httpRequest(p, "POST", "/setup/finish", "later")), 400);
+        auto const skipped = httpRequest(p, "POST", "/setup/finish", "skip");
+        EXPECT_EQ(statusOf(skipped), 200);
+        EXPECT_EQ(responseBody(skipped), "saved\n");
+    });
+    EXPECT_TRUE(launched.empty());
+    std::string const slug = readActiveSelection(config_dir).at(ConfigSection::k_player);
+    EXPECT_EQ(loadGameConfigNamedSet(config_dir, slug).tutorial_completed, 1);
+}
+
+TEST(SetupRoutesTest, PostSetupFinishTutorialHandsATutorialStartToTheLauncher) {
+    std::string const config_dir = firstStartDir("config_server_test_setup_finish_tutorial");
+    std::vector<StartAction> const launched = withRecordingPanel(config_dir, [&](std::uint16_t p) {
+        ASSERT_EQ(statusOf(httpRequest(p, "POST", "/setup/player", k_player_body)), 200);
+        auto const started = httpRequest(p, "POST", "/setup/finish", "tutorial");
+        EXPECT_EQ(statusOf(started), 200);
+        EXPECT_NE(responseBody(started).find("launched (test)"), std::string::npos) << *started;
+    });
+    ASSERT_EQ(launched.size(), 1u);
+    EXPECT_EQ(launched[0].mode, StartAction::Mode::k_tutorial);
+}
+
+TEST(SetupRoutesTest, PostPlayersSelectSwitchesOrAnswers404) {
+    std::string const config_dir = firstStartDir("config_server_test_players_select");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        std::string const first =
+            responseBody(httpRequest(port, "POST", "/setup/player", k_player_body));
+        ASSERT_EQ(statusOf(httpRequest(port, "POST", "/setup/player",
+                                       "name=Bob\nsuit=#000000\neffect=#FFFFFF\n")),
+                  200);
+        std::string const slug = first.substr(0, first.size() - 1);
+        auto const before = snapshotConfigFiles(config_dir);
+        for (std::string const name : {"default", "unknown", "Not Valid!"}) {
+            auto const missing = httpRequest(port, "POST", "/players/select", name);
+            EXPECT_EQ(statusOf(missing), 404) << name;
+            EXPECT_EQ(responseBody(missing), "unknown player\n") << name;
+        }
+        EXPECT_EQ(snapshotConfigFiles(config_dir), before);
+
+        auto const selected = httpRequest(port, "POST", "/players/select", " " + slug + "\n");
+        EXPECT_EQ(statusOf(selected), 200);
+        EXPECT_EQ(responseBody(selected), "selected " + slug + "\n");
+        for (ConfigSection const domain : allConfigSections()) {
+            EXPECT_EQ(readActiveSelection(config_dir).at(domain), slug);
+        }
+    });
+}
+
+TEST(SetupRoutesTest, PageCarriesTheWizardAndNameplateIdsWithTheKeyWizardDisabled) {
+    std::string const config_dir = firstStartDir("config_server_test_setup_page");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        std::string const page = responseBody(httpRequest(port, "GET", "/"));
+        for (std::string const id :
+             {"setup-wizard", "setup-step-player", "setup-step-display", "setup-step-keys",
+              "setup-step-tutorial", "setup-keys-simplified", "setup-keys-advanced",
+              "setup-keys-manual", "setup-keys-wizard", "setup-tutorial-start",
+              "setup-tutorial-skip", "player-plate", "player-menu"}) {
+            EXPECT_NE(page.find("id=\"" + id + "\""), std::string::npos) << id;
+        }
+        std::size_t const at = page.find("id=\"setup-keys-wizard\"");
+        ASSERT_NE(at, std::string::npos);
+        std::size_t const open = page.rfind('<', at);
+        std::size_t const close = page.find('>', at);
+        ASSERT_NE(open, std::string::npos);
+        ASSERT_NE(close, std::string::npos);
+        EXPECT_NE(page.substr(open, close - open).find("disabled"), std::string::npos)
+            << page.substr(open, close - open);
+    });
+}
+
+// The wizard's whole HTTP sequence on a fresh dir, then the resulting set as the game loads it.
+TEST(SetupRoutesTest, SmokeWizardSequenceLeavesALoadableActiveSet) {
+    std::string const config_dir = firstStartDir("config_server_test_setup_smoke");
+    auto const defaults_before = snapshotConfigFiles(config_dir);
+    GameConfig const defaults = loadGameConfigNamedSet(config_dir, "default");
+    std::string slug;
+    std::vector<StartAction> const launched = withRecordingPanel(config_dir, [&](std::uint16_t p) {
+        EXPECT_NE(responseBody(httpRequest(p, "GET", "/setup")).find("\"needed\":true"),
+                  std::string::npos);
+        auto const created = httpRequest(p, "POST", "/setup/player", k_player_body);
+        ASSERT_EQ(statusOf(created), 200);
+        slug = responseBody(created);
+        slug.pop_back();
+        EXPECT_EQ(statusOf(httpRequest(p, "POST", "/setup/display", k_display_body)), 200);
+        EXPECT_EQ(statusOf(httpRequest(p, "POST", "/setup/keys", "simplified")), 200);
+        EXPECT_EQ(statusOf(httpRequest(p, "POST", "/setup/finish", "skip")), 200);
+        EXPECT_NE(responseBody(httpRequest(p, "GET", "/setup")).find("\"needed\":false"),
+                  std::string::npos);
+        std::string const players = responseBody(httpRequest(p, "GET", "/players"));
+        EXPECT_NE(players.find("\"active\":\"" + slug + "\""), std::string::npos) << players;
+        std::size_t entries = 0;
+        for (std::size_t at = players.find("\"config\":"); at != std::string::npos;
+             at = players.find("\"config\":", at + 1)) {
+            ++entries;
+        }
+        EXPECT_EQ(entries, 1u) << players;
+    });
+    EXPECT_TRUE(launched.empty());
+    ASSERT_FALSE(slug.empty());
+
+    // Criterion 3: six files, all domains active, a fresh uid, default files untouched.
+    for (ConfigSection const domain : allConfigSections()) {
+        EXPECT_TRUE(std::filesystem::exists(config_dir + "/" + domainFileName(slug, domain)));
+        EXPECT_EQ(readActiveSelection(config_dir).at(domain), slug);
+        std::string const file = domainFileName("default", domain);
+        EXPECT_EQ(snapshotConfigFiles(config_dir).at(file), defaults_before.at(file)) << file;
+    }
+
+    std::vector<std::string> warnings;
+    GameConfig const loaded = loadGameConfigFromDomains(config_dir, &warnings);
+    EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? "" : warnings.front());
+    EXPECT_FALSE(loaded.player_uid.empty());
+    EXPECT_NE(loaded.player_uid, defaults.player_uid);
+    EXPECT_EQ(loaded.player_name, "Alice");
+
+    // Criterion 4: graphics and hud are the display step applied to the default set.
+    GameConfig const displayed =
+        applyDisplaySetup(defaults, 1920, 1080, WindowMode::k_windowed, DetailLevel::k_high);
+    EXPECT_FALSE(domainDiffers(ConfigSection::k_graphics, loaded, displayed));
+    EXPECT_FALSE(domainDiffers(ConfigSection::k_hud, loaded, displayed));
+
+    // Criterion 6: the input domain is the simplified scheme on the default set.
+    EXPECT_FALSE(domainDiffers(ConfigSection::k_input, loaded,
+                               applyKeyScheme(defaults, defaults, KeyScheme::k_simplified)));
+
+    // Criterion 7, skip: the tutorial counts as done.
+    EXPECT_EQ(loaded.tutorial_completed, 1);
 }
 
 }  // namespace
