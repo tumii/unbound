@@ -50,6 +50,9 @@ constexpr double k_capsule_sample_mm = 5.0;
 /// \brief How far out on the view ray the driven aim's target lies.
 constexpr Length k_target_distance = 10'000.0 * mm;
 
+/// \brief How far (degrees) inside a steady interval's ends the eased band is sampled.
+constexpr double k_band_sample_deg = 2.5;
+
 /// \brief How far beyond `k_hold_reach_fraction` of the reach a wrist target may lie before
 ///   `k_reach` counts it: the steadying wrist sits on that sphere by construction
 ///   (`leftSteadyPoint`), and rounding may put it just outside.
@@ -514,7 +517,8 @@ std::pair<SlotWeapons, InventorySlot> placedOn(suit::SuitType suit, weapon::Weap
     return {weapons, static_cast<InventorySlot>(first + taken)};
 }
 
-std::vector<HeldArmCase> heldCases(suit::SuitType suit, HeldCaseSet set) {
+std::vector<HeldArmCase> heldCases(suit::SuitType suit, HeldCaseSet set,
+                                   std::span<SteadyPitchEntry const> steady) {
     std::vector<HeldArmCase> cases;
     for (Category const carrier : {Category::k_side_arm, Category::k_small, Category::k_medium}) {
         if (carriersOf(suit, carrier) == 0) continue;
@@ -527,6 +531,27 @@ std::vector<HeldArmCase> heldCases(suit::SuitType suit, HeldCaseSet set) {
         }
     }
     if (set == HeldCaseSet::k_search) return cases;
+    for (Category const carrier : {Category::k_small, Category::k_medium}) {
+        if (carriersOf(suit, carrier) == 0) continue;
+        for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+            auto const w = static_cast<weapon::WeaponType>(i);
+            Category const own = weapon::category(w);
+            if (!handHeld(own) || toUnderlying(own) > toUnderlying(carrier)) continue;
+            SteadyPitchInterval const interval = intervalIn(steady, suit, w);
+            if (interval.min_deg > interval.max_deg) continue;
+            auto const [weapons, slot] = placedOn(suit, w, carrier);
+            std::vector<DrivenMotion> band;
+            for (double const pitch :
+                 {interval.min_deg + k_band_sample_deg, interval.max_deg - k_band_sample_deg}) {
+                if (pitch < -89.0 || pitch > 89.0) continue;
+                PlayerState state = baseState(suit, pitch);
+                state.loadout.weapons = weapons;
+                state.slots.current = static_cast<std::uint8_t>(slot);
+                band.push_back(driven(HeldMotionFamily::k_standing, state, pitch, ""));
+            }
+            appendCases(cases, band, carrier, w);
+        }
+    }
     std::vector<std::pair<weapon::WeaponType, Category>> driven_guns;
     for (Category const carrier : {Category::k_side_arm, Category::k_small, Category::k_medium}) {
         if (carriersOf(suit, carrier) == 0) continue;
@@ -538,7 +563,11 @@ std::vector<HeldArmCase> heldCases(suit::SuitType suit, HeldCaseSet set) {
     }
     for (auto const& [w, carrier] : driven_guns) {
         auto const [weapons, slot] = placedOn(suit, w, carrier);
-        appendCases(cases, drivenMotionSet(suit, weapons, slot), carrier, w);
+        std::vector<DrivenMotion> moving;
+        for (DrivenMotion const& d : drivenMotionSet(suit, weapons, slot)) {
+            if (d.family != HeldMotionFamily::k_standing) moving.push_back(d);
+        }
+        appendCases(cases, moving, carrier, w);
     }
     return cases;
 }
@@ -564,7 +593,7 @@ HeldArmReport heldArmReport(JointLimitTable const& table, suit::SuitType suit, H
 HeldArmReport heldArmReportFor(JointLimitTable const& table, suit::SuitType suit, HeldCaseSet set,
                                FrameOffsetMm hand, FrameOffsetMm sidearm,
                                std::span<SteadyPitchEntry const> steady) {
-    std::vector<HeldArmCase> const cases = heldCases(suit, set);
+    std::vector<HeldArmCase> const cases = heldCases(suit, set, steady);
     Mounts const mounts{
         .hand = hand,
         .sidearm = sidearm,

@@ -12,6 +12,7 @@ cc_library(
         "//src/unbound/animation:arm_layout",
         "//src/unbound/animation:body",
         "//src/unbound/animation:held_arm_model",
+        "//src/unbound/animation:human_arm",
         "//src/unbound/animation:joint_limits",
         "//src/unbound/animation:skeleton_frame",
         "//src/unbound/animation:thruster_layout_check",

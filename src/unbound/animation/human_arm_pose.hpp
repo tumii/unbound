@@ -771,7 +771,7 @@ namespace detail {
 ///   `k_ready`, `0 < w < 1/2`). `held` is read only for a `k_side_arm`, `k_small` or `k_medium`
 ///   carrier. `settledHoldArms` solves these targets; `humanArmPoses` starts its switch, reload and
 ///   melee rules from them.
-///   The steady interval is `steady`.
+///   The steady interval is `steady_pitch`.
 /// \pre as `settledHoldArms`; `torso` is `torsoSkeletonPose(state, aim.frame, motion)`.
 [[nodiscard]] inline HoldTargets settledHoldTargets(PlayerState const& state, WeaponAim const& aim,
                                                     WeaponBoxPose const& held,
@@ -1060,18 +1060,19 @@ namespace detail {
 ///   right), 2t)` while `t <= 1/2` (its wrist target on `grip(H)` at `t = 1/2`; whether the wrist
 ///   reaches it is measured, not promised) and `grip(C, weapon,
 ///   right)` after; a left target `T` that is not the ready pose (`k_steady`, `k_laser`, or an
-///   easing steady whose hold is `k_ready`) is the ready target while `t <= 1/2` and
-///   `blend(ready_T, T, 2t - 1)` after, keeping its hold (a `k_laser` arm rests at the ready pose's
-///   target for the first half of the switch, then swings up to point). For the side-arm carrier
-///   and every other non-pair carrier the same left target blends as `blend(ready_T, T, t)`. The
-///   outgoing gun (no frame leaves a pair-carried gun without a holder): every `t` in this rule and
-///   its sub-rules is `t_out = slotStowProgress(state, now)` (the put-away over the suit's
-///   `slot_switch_duration`, equal to `t` unless the current slot is the side-arm carrier's or the
-///   arm slot); the incoming targets `T` it blends toward are those of the rules above at the
-///   current slot's `t`. When `slots.previous` differs from `slots.current`, `t_out < 1` and the
-///   previous slot is pair-carried (`k_small` or `k_medium` carrier), with `O(v) =
-///   unequipSwingPose(state, aim, previous, v)`, `g(v, side) = grip(O(v), previous weapon, side)`
-///   and the targets `T_right`, `T_left` and holds of the rules above (the incoming slot's):
+///   easing steady whose hold is `k_ready`) is the ready target while `t <= 1/2` (an easing steady
+///   is then the ready pose itself) and `blend(ready_T, T, 2t - 1)` after, keeping its hold (a
+///   `k_laser` arm rests at the ready pose's target for the first half of the switch, then swings
+///   up to point). For the side-arm carrier and every other non-pair carrier the same left target
+///   blends as `blend(ready_T, T, t)`. The outgoing gun (no frame leaves a pair-carried gun without
+///   a holder): every `t` in this rule and its sub-rules is `t_out = slotStowProgress(state, now)`
+///   (the put-away over the suit's `slot_switch_duration`, equal to `t` unless the current slot is
+///   the side-arm carrier's or the arm slot); the incoming targets `T` it blends toward are those
+///   of the rules above at the current slot's `t`. When `slots.previous` differs from
+///   `slots.current`, `t_out < 1` and the previous slot is pair-carried (`k_small` or `k_medium`
+///   carrier), with `O(v) = unequipSwingPose(state, aim, previous, v)`, `g(v, side) = grip(O(v),
+///   previous weapon, side)` and the targets `T_right`, `T_left` and holds of the rules above (the
+///   incoming slot's):
 ///   - The gun is handed back at `t = 1/2` beside its own flank (the right hip, when
 ///     `returnsBesideOwnFlank`: the incoming slot needs the left hand) or else beside the left
 ///     flank; the same for a small and a medium gun. The hand on that
@@ -1162,8 +1163,11 @@ namespace detail {
 ///   Steady. The left hand steadies a gun only inside the gun's steady interval
 ///   (`steadyPitchInterval(suit, weapon)`, the compile-time `k_steady_pitch_intervals` that
 ///   `tools/arm_layout` searches so the left arm has no violation of animation/held_arm_model.hpp's
-///   `heldArmReport` on its full set), eased in over `k_steady_release_pitch_band` at the
-///   interval's ends and by the reach margin, so it never snaps between the gun and the side. With
+///   `heldArmReport` on its full set, the eased band inside its ends included), eased in over
+///   `k_steady_release_pitch_band` at the interval's ends and by the reach margin, so it never
+///   snaps between the gun and the side. A non-empty interval is the clean run of 5-degree pitches
+///   that contains level aim, with the full steady at level aim; a gun without one has the empty
+///   interval and is held one-handed at every pitch. With
 ///   the standing motion `bodyMotionTarget(state, aim)`, a settled hold, the laser not shown, the
 ///   target 10 m out on the view ray and view yaw 0, on the suit's own mounts, between view pitches
 ///   0.1 degrees apart within [-85, 85] the left palm centre moves at most 25 mm (asserted by
@@ -1230,6 +1234,7 @@ namespace detail {
             right = blend(ready_right_hand, grip_on(hand_over, held_weapon, BodySide::k_right),
                           2.0 * switch_progress);
             if (left_off_ready) left = ready_left_hand;
+            if (left_hold == HandHold::k_ready) targets.left_eased = false;
         } else {
             right = grip_on(carried, held_weapon, BodySide::k_right);
             if (left_off_ready) left = blend(ready_left_hand, left, 2.0 * switch_progress - 1.0);

@@ -3,9 +3,10 @@
 // by `drivenMotionSet` (animation/held_arm_model.hpp).
 //   A6 (asserted): with the arms at rest, `bodySelfOverlaps(state, torsoSkeletonPose(state,
 //   aim.frame, motion), k_core, 4.0)` is empty for every motion of the driven set.
-//   A7 (measured, not asserted): the same states posed by `posedSkeleton(state, aim, now, motion)`
-//   with the suit's largest gun of each carrier class it has, and the pistol, drawn. The worst
-//   depth per (suit, carrier class, state family) is logged; only finiteness is asserted.
+//   A7: the same states posed by `posedSkeleton(state, aim, now, motion)` with the suit's largest
+//   gun of each carrier class it has, and the pistol, drawn: with a hand-held gun no arm part
+//   overlaps another part (asserted); the worst depth per (suit, carrier class, state family) is
+//   logged, the large carrier's only measured.
 #include <gtest/gtest.h>
 
 #include <array>
@@ -132,18 +133,19 @@ std::vector<Held> heldGuns(suit::SuitType suit) {
     return guns;
 }
 
-// `w` alone in the first weapon slot (the melee in its own), so its carrier is its own class.
-std::pair<SlotWeapons, InventorySlot> placed(weapon::WeaponType w) {
-    SlotWeapons weapons = noWeapons();
-    weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = weapon::WeaponType::k_melee;
-    weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = w;
-    return {weapons, InventorySlot::k_weapon_1};
+bool armPart(BodyPartKind kind) {
+    return kind == BodyPartKind::k_upper_arm || kind == BodyPartKind::k_elbow_joint ||
+           kind == BodyPartKind::k_forearm || kind == BodyPartKind::k_hand;
 }
 
-TEST(BodyNoClipTest, TheHeldSetIsMeasured) {
+// A7: with a hand-held gun (side arm, small, medium carrier) no arm part overlaps another part
+// (held_arm_model's A4, its limb and trunk part, on this coarser lattice); the large carrier's rows
+// are measured only.
+TEST(BodyNoClipTest, NoArmClipsWithAHandHeldGunAndTheLargeSetIsMeasured) {
     for (suit::SuitType const suit : k_suits) {
         for (Held const& gun : heldGuns(suit)) {
-            auto const [weapons, slot] = placed(gun.weapon);
+            auto const [weapons, slot] = placedOn(suit, gun.weapon, gun.carrier);
+            bool const hand_held = gun.carrier != Category::k_large;
             ASSERT_EQ(carrierClass(suit, weapons, slot), gun.carrier)
                 << suit::name(suit) << " " << gun.name;
             std::vector<DrivenMotion> const set = drivenMotionSet(suit, weapons, slot);
@@ -160,6 +162,11 @@ TEST(BodyNoClipTest, TheHeldSetIsMeasured) {
                 BodyPartPoses const parts = bodyPartPosesOn(d.state, pose, BodyLayer::k_core);
                 for (PartOverlap const& o : overlaps) {
                     EXPECT_TRUE(std::isfinite(o.depth_mm)) << d.label;
+                    if (hand_held && (armPart(parts.parts[o.first].kind) ||
+                                      armPart(parts.parts[o.second].kind))) {
+                        ADD_FAILURE() << suit::name(suit) << " " << gun.name << " " << d.label
+                                      << ": " << pairName(parts, o);
+                    }
                     if (o.depth_mm > worst[f]) {
                         worst[f] = o.depth_mm;
                         worst_where[f] = d.label + ": " + pairName(parts, o);

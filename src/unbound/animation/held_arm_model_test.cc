@@ -3,9 +3,9 @@
 // and steady intervals:
 //   A3 heldArmReportFor with the row's mounts and steady intervals is heldArmReport.
 //   A4 heldArmReport on the full set: the left hand has no violation (it steadies only inside its
-//      gun's steady interval); every right-hand violation is at or above
-//      heldRightHandExemptFromDeg (the measured steep-aim exemption) or one of the measured
-//      impaler residuals (k_limits of the right arm with an impaler in a driven motion family).
+//      gun's steady interval); every right-hand violation is a k_reach entry at or above
+//      heldRightHandExemptFromDeg (the measured steep-aim exemption); k_limits, k_limb and
+//      k_arm_gun hold at every pitch.
 //   A5 each gun's steady interval is one interval (or empty), printed; standing, between view
 //      pitches 0.1 degrees apart within [-85, 85] the left palm moves at most 25 mm.
 //   Report (measured, not asserted): the greenlit count and the first ten greenlit cases; the
@@ -101,11 +101,6 @@ std::string caseName(HeldArmCase const& c) {
            (c.laser ? " laser" : "");
 }
 
-bool impaler(weapon::WeaponType w) {
-    return w == weapon::WeaponType::k_impaler_s || w == weapon::WeaponType::k_impaler_m ||
-           w == weapon::WeaponType::k_impaler_ex_s || w == weapon::WeaponType::k_impaler_ex_m;
-}
-
 // A3.
 TEST(HeldArmModelTest, TheReportForTheRowsMountsIsTheReport) {
     for (suit::SuitType const suit : k_suits) {
@@ -130,7 +125,6 @@ TEST(HeldArmModelTest, EverySettledHoldOfTheFullSetIsReachableWithinLimitsAndCli
         HeldArmReport const report = heldArmReport(baked(suit), suit, HeldCaseSet::k_full);
         double const exempt = heldRightHandExemptFromDeg(suit);
         int exempted = 0;
-        int residual = 0;
         double lowest_reach = 1e9;
         for (HeldArmViolation const& v : report.violations) {
             std::string const where = std::string(suit::name(suit)) + " " + caseName(v.where) +
@@ -141,23 +135,16 @@ TEST(HeldArmModelTest, EverySettledHoldOfTheFullSetIsReachableWithinLimitsAndCli
             if (v.kind == HeldArmViolationKind::k_reach) {
                 lowest_reach = std::min(lowest_reach, v.where.driven.pitch_deg);
             }
-            if (v.where.driven.pitch_deg >= exempt) {
-                ++exempted;
-                continue;
-            }
-            bool const impaler_residual = v.kind == HeldArmViolationKind::k_limits &&
-                                          impaler(v.where.weapon) &&
-                                          v.where.driven.family != HeldMotionFamily::k_standing;
-            EXPECT_TRUE(impaler_residual) << where << " depth " << v.depth_mm;
-            if (impaler_residual) ++residual;
+            bool const exempt_reach =
+                v.kind == HeldArmViolationKind::k_reach && v.where.driven.pitch_deg >= exempt;
+            EXPECT_TRUE(exempt_reach) << where << " depth " << v.depth_mm;
+            if (exempt_reach) ++exempted;
         }
         std::printf(
             "[measured] held arms %s: %zu cases, %zu violations, %d at or above the %g-degree "
-            "exemption (lowest right-hand reach failure at %g), %d impaler limit residuals, %zu "
-            "greenlit\n",
+            "reach exemption (lowest right-hand reach failure at %g), %zu greenlit\n",
             std::string(suit::name(suit)).c_str(), heldCases(suit, HeldCaseSet::k_full).size(),
-            report.violations.size(), exempted, exempt, lowest_reach, residual,
-            report.greenlit.size());
+            report.violations.size(), exempted, exempt, lowest_reach, report.greenlit.size());
         EXPECT_GE(lowest_reach, exempt + 5.0) << suit::name(suit);
     }
 }
@@ -183,6 +170,11 @@ WeaponAim viewAim(PlayerState const& state, double pitch_deg) {
 
 // A5.
 TEST(HeldArmModelTest, EachGunsSteadyIsOneIntervalAndEasesSmoothly) {
+    for (SteadyPitchEntry const& entry : k_steady_pitch_intervals) {
+        if (entry.interval.min_deg > entry.interval.max_deg) continue;
+        EXPECT_EQ(steadyPitchWeight(entry.interval, 0.0), 1.0)
+            << suit::name(entry.suit) << " " << weapon::name(entry.weapon);
+    }
     for (suit::SuitType const suit : k_suits) {
         suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
         for (Category const carrier : {Category::k_small, Category::k_medium}) {

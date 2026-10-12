@@ -273,6 +273,7 @@ enum class MountGrowth : U8 { k_kept, k_ignored };
 ///   ties) is applied only when strictly better than the current pair, until none is. Passes repeat
 ///   until one applies no move. The result's objective is never above the start's. Prints its
 ///   progress (per applied move) to stderr.
+/// \todo ISSUE 26-10-12-04 Mount search ignores the airborne gun clearance and the view ray
 [[nodiscard]] HeldMountSearchResult searchHeldMounts(suit::SuitType type,
                                                      JointLimitTable const& table,
                                                      MountGrowth growth = MountGrowth::k_kept);
@@ -285,12 +286,16 @@ enum class MountGrowth : U8 { k_kept, k_ignored };
 ///   `k_arm_layout_pitches` is clean for a gun when no left-arm violation of
 ///   `heldArmReportFor(table, type, k_full, row hand, row sidearm, those entries)` with the laser
 ///   not shown has that gun and that pitch. The interval is the run of consecutive clean pitches
-///   that contains 0 or, when none does, the longest (the first on ties), from its first to its
-///   last pitch; `k_no_steady_pitch` when no pitch is clean. Then, repeatedly, the report is taken
-///   with these intervals, and each left-arm violation (laser not shown) of a gun at a pitch inside
-///   its interval moves the nearer end past it to the next pitch of `k_arm_layout_pitches` (the
-///   lower end when equally near); an interval whose ends cross becomes `k_no_steady_pitch`; until
-///   a report has no such violation. So the left hand has no violation on `k_full` with the result.
+///   that contains 0, from its first to its last pitch; `k_no_steady_pitch` when 0 is not clean
+///   (developer decision DD-7: a gun without a clean level-aim run is held one-handed at every
+///   pitch). Then, repeatedly, the report is taken with these intervals (its cases include the
+///   eased band 2.5 degrees inside each interval end, `heldCases`), and each left-arm violation
+///   (laser not shown) of a gun at a pitch inside its interval moves the nearer end past it to the
+///   next pitch of `k_arm_layout_pitches` (the lower end when equally near); an interval whose ends
+///   cross, or that no longer steadies fully at level aim (`steadyPitchWeight(interval, 0) < 1`),
+///   becomes `k_no_steady_pitch`; until a report has no such violation. So the left hand has no
+///   violation on `k_full` with the result, and every non-empty result has
+///   `steadyPitchWeight(interval, 0) == 1`.
 ///   Prints one line per round to stderr.
 [[nodiscard]] std::vector<SteadyPitchEntry> searchSteadyIntervals(suit::SuitType type,
                                                                   JointLimitTable const& table);

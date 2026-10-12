@@ -565,12 +565,15 @@ namespace detail {
 ///   `heldRightHandExemptFromDeg` (animation/held_arm_model.hpp); the upright body (the zero
 ///   motion, the `body_motion = off` graphics setting) is not covered; where the grip is out of
 ///   reach the right arm stretches toward it as the clamped two-bone solve gives. The hand and
-///   sidearm mounts are searched (tools/arm_layout `search --hands`) so the right arm of the
-///   animation package's held-arm model (`heldArmReport` on its full set, `k_hold_reach_fraction`
-///   of the reach) has no violation below the suit's `heldRightHandExemptFromDeg` (40 / 60 / 55
-///   degrees up) except the impalers' measured joint-limit residuals in motion; at and above that
-///   pitch the grip is measured, not promised (the torso leans back looking up,
-///   physics/look_rig.hpp). View ray (measured, not promised): standing (the drawn body of
+///   sidearm mounts start from the search's output (tools/arm_layout `search --hands`, the right
+///   arm of the animation package's held-arm model, `heldArmReport` on its full set within
+///   `k_hold_reach_fraction` of the reach); the rows differ from that output where the airborne
+///   gun clearance above (no gun enters the body leaning in flight) or the view ray below requires
+///   it (the light's side-arm and the medium's hand mount sit further right, the medium's and the
+///   heavy's hand mount higher). The model's right-arm reach entries are measured, not promised,
+///   from the suit's `heldRightHandExemptFromDeg` up (the torso leans back looking up,
+///   physics/look_rig.hpp); its joint-limit, limb and arm-in-gun entries are asserted at every
+///   pitch. View ray (measured, not promised): standing (the drawn body of
 ///   `bodyMotionTarget`), view yaws 0, 37 and 200 degrees, every whole view pitch and both quarter
 ///   turns, the target 10 m and 1 km out on the view ray, the ray from `eyePoint(state)` along the
 ///   view sampled every 5 mm to 3 m: every hand-held gun's box stays off the ray except the

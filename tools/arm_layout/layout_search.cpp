@@ -20,6 +20,7 @@
 #include "src/unbound/animation/arm_layout.hpp"
 #include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/held_arm_model.hpp"
+#include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/joint_limits.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/thruster_layout_check.hpp"
@@ -973,7 +974,6 @@ std::vector<SteadyPitchEntry> searchSteadyIntervals(suit::SuitType type,
             }
         }
         std::optional<std::pair<std::size_t, std::size_t>> best;
-        bool best_has_level = false;
         for (std::size_t i = 0; i < clean.size();) {
             if (!clean[i]) {
                 ++i;
@@ -981,13 +981,7 @@ std::vector<SteadyPitchEntry> searchSteadyIntervals(suit::SuitType type,
             }
             std::size_t j = i;
             while (j + 1 < clean.size() && clean[j + 1]) ++j;
-            bool const has_level = k_arm_layout_pitches[i] <= 0 && k_arm_layout_pitches[j] >= 0;
-            bool const better = !best.has_value() || (has_level && !best_has_level) ||
-                                (has_level == best_has_level && j - i > best->second - best->first);
-            if (better) {
-                best = {i, j};
-                best_has_level = has_level;
-            }
+            if (k_arm_layout_pitches[i] <= 0 && k_arm_layout_pitches[j] >= 0) best = {i, j};
             i = j + 1;
         }
         entry.interval = best.has_value()
@@ -1022,6 +1016,10 @@ std::vector<SteadyPitchEntry> searchSteadyIntervals(suit::SuitType type,
                                      : static_cast<std::int16_t>(*below);
                 }
                 if (in.min_deg > in.max_deg) in = k_no_steady_pitch;
+                changed = true;
+            }
+            if (in.min_deg <= in.max_deg && steadyPitchWeight(in, 0.0) < 1.0) {
+                in = k_no_steady_pitch;
                 changed = true;
             }
         }
