@@ -22,7 +22,7 @@ inline constexpr double k_units_per_radian = k_angle_units_per_turn / k_two_pi;
 inline constexpr double k_radians_per_unit = k_two_pi / k_angle_units_per_turn;
 }  // namespace detail
 
-/// Rounds `radians` to the nearest yaw quantum, wrapping into [0, 2*pi) via
+/// \brief Rounds `radians` to the nearest yaw quantum, wrapping into [0, 2*pi) via
 /// uint16 overflow; any real input is well-defined and exact 0 maps to 0.
 /// \todo ISSUE 26-09-07-11 armPose/updateTrails comment blocks and missing brief on angle helpers
 [[nodiscard]] inline std::uint16_t yawToQuantum(double radians) {
@@ -30,12 +30,12 @@ inline constexpr double k_radians_per_unit = k_two_pi / k_angle_units_per_turn;
     return static_cast<std::uint16_t>(static_cast<std::uint64_t>(rounded));
 }
 
-/// Converts a quantized yaw back to radians in [0, 2*pi).
+/// \brief Converts a quantized yaw back to radians in [0, 2*pi).
 [[nodiscard]] inline double yawFromQuantum(std::uint16_t units) {
     return static_cast<double>(units) * detail::k_radians_per_unit;
 }
 
-/// Clamps `radians` to [-pi/2, +pi/2], then rounds to the nearest pitch
+/// \brief Clamps `radians` to [-pi/2, +pi/2], then rounds to the nearest pitch
 /// quantum; exact 0 maps to 0.
 [[nodiscard]] inline std::int16_t pitchToQuantum(double radians) {
     double const clamped =
@@ -45,19 +45,20 @@ inline constexpr double k_radians_per_unit = k_two_pi / k_angle_units_per_turn;
         std::clamp<long long>(rounded, -k_pitch_quarter_turn_units, k_pitch_quarter_turn_units));
 }
 
-/// Converts a quantized pitch back to radians in [-pi/2, +pi/2].
+/// \brief Converts a quantized pitch back to radians in [-pi/2, +pi/2].
 [[nodiscard]] inline double pitchFromQuantum(std::int16_t units) {
     return static_cast<double>(units) * detail::k_radians_per_unit;
 }
 
-/// Converts a signed angular rate in radians/second to the same quantized-angle-units convention
-/// `yawToQuantum` uses for a position, so a fixed-point wire-carried turn rate (e.g.
+/// \brief Converts a signed angular rate in radians/second to the same quantized-angle-units
+/// convention `yawToQuantum` uses for a position, so a fixed-point wire-carried turn rate (e.g.
 /// `DeployableState::aim_yaw_rate`) stays in the one unit family every quantized angle here does.
 [[nodiscard]] constexpr double angleUnitsPerSecondFromRadians(double radians_per_second) {
     return radians_per_second * detail::k_units_per_radian;
 }
 
-/// The inverse of `angleUnitsPerSecondFromRadians`.
+/// \brief The inverse of `angleUnitsPerSecondFromRadians`: quantized-angle units/second to
+/// radians/second.
 [[nodiscard]] constexpr double radiansFromAngleUnitsPerSecond(double units_per_second) {
     return units_per_second * detail::k_radians_per_unit;
 }
