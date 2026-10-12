@@ -332,5 +332,28 @@ TEST(ClientActionsTest, AFullSnapshotWithoutTheAgentForgetsItsLoadout) {
     EXPECT_EQ(findAgent(client.state(), k_remote)->loadout.weapons, AgentLoadout{}.weapons);
 }
 
+std::size_t dashCount(PredictedTick const& t) {
+    std::size_t n = 0;
+    for (AgentAction const& a : t.actions) n += a.kind == ActionKind::k_dash ? 1 : 0;
+    return n;
+}
+
+PlayerInputState dashInput() {
+    PlayerInputState in;
+    in.controls.jet_held = true;
+    in.controls.move_right = true;
+    in.intents.dash_pressed = true;
+    return in;
+}
+
+TEST(ClientActionsTest, AnInputReusedForTwoPredictStepsDashesOnce) {
+    GameClient client(flatFloor(), k_local, twoAgents(), 256);
+    PlayerInputState const in = dashInput();
+    std::size_t const first = dashCount(client.predict(in));
+    std::size_t const second = dashCount(client.predict(in));
+    EXPECT_EQ(first, 1U);
+    EXPECT_EQ(second, 0U);
+}
+
 }  // namespace
 }  // namespace unbound
