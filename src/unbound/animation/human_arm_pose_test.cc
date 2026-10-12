@@ -2480,5 +2480,220 @@ TEST(SettledHoldArmsTest, TheDefaultIntervalIsTheSuitsOwnAndMatchesHumanArmPoses
     }
 }
 
+// k_hold_reach_fraction is documented as the steadying hand's own k_steady_reach_fraction.
+TEST(HoldReachFractionTest, IsTheSteadyReachFraction) {
+    EXPECT_EQ(k_hold_reach_fraction, k_steady_reach_fraction);
+    EXPECT_LT(k_hold_reach_fraction, 1.0);
+}
+
+// detail::gripWeight: 1 from k_steady_release_band inside the comfortable reach on, 0 at or past
+// it, the smoothstep (monotone, 1/2 at half the band) in between.
+TEST(GripWeightTest, OneABandInsideComfortableReachZeroAtOrPastItMonotoneBetween) {
+    EXPECT_EQ(detail::gripWeight(k_steady_release_band), 1.0);
+    EXPECT_EQ(detail::gripWeight(k_steady_release_band + 200.0 * mm), 1.0);
+    EXPECT_EQ(detail::gripWeight(0.0 * mm), 0.0);
+    EXPECT_EQ(detail::gripWeight(-30.0 * mm), 0.0);
+    EXPECT_NEAR(detail::gripWeight(k_steady_release_band / 2.0), 0.5, 1e-12);
+    double previous = 0.0;
+    for (int i = 1; i < 100; ++i) {
+        double const g = detail::gripWeight(k_steady_release_band * (i / 100.0));
+        EXPECT_GT(g, previous) << i;
+        EXPECT_LT(g, 1.0) << i;
+        EXPECT_EQ(g, steadyWeight(k_steady_release_band * (i / 100.0)));
+        previous = g;
+    }
+}
+
+void expectVecEq(Vec3<Length> const& a, Vec3<Length> const& b) {
+    EXPECT_QUANTITY_EQ(a.x, b.x);
+    EXPECT_QUANTITY_EQ(a.y, b.y);
+    EXPECT_QUANTITY_EQ(a.z, b.z);
+}
+
+void expectDirEq(Vec3<double> const& a, Vec3<double> const& b) {
+    EXPECT_EQ(a.x, b.x);
+    EXPECT_EQ(a.y, b.y);
+    EXPECT_EQ(a.z, b.z);
+}
+
+void expectArmEq(HumanArmPose const& a, HumanArmPose const& b) {
+    expectVecEq(a.shoulder, b.shoulder);
+    expectVecEq(a.elbow, b.elbow);
+    expectVecEq(a.wrist, b.wrist);
+    expectDirEq(a.hand_forward, b.hand_forward);
+    expectDirEq(a.hand_up, b.hand_up);
+    EXPECT_EQ(a.hold, b.hold);
+    EXPECT_EQ(a.grip, b.grip);
+}
+
+PlayerState atPitch(HoldCase const& hc, double pitch_deg) {
+    PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
+    state.look.view_pitch = pitchToQuantum(pitch_deg * k_deg);
+    return state;
+}
+
+WeaponAim viewAimAt(PlayerState const& state, double pitch_deg) {
+    return aimAlong(state, aimDirFromYawPitch(0.0, pitch_deg * k_deg));
+}
+
+// settledHoldArms on the firing pose is humanArmPoses bit for bit on a settled hold, and
+// skeletonWithArms of it is posedSkeleton bit for bit: at the pitch extremes and level, laser
+// shown and not, with the zero motion and the standing motion.
+TEST(SettledHoldArmsTest, OnTheFiringPoseIsHumanArmPosesAndPosedSkeletonBitForBit) {
+    for (HoldCase const& hc : holdCases()) {
+        for (double const pitch : {-89.0, 0.0, 89.0}) {
+            for (bool const laser : {false, true}) {
+                PlayerState state = atPitch(hc, pitch);
+                state.look.laser_on = laser;
+                WeaponAim const aim = viewAimAt(state, pitch);
+                for (BodyMotion const& motion : {BodyMotion{}, bodyMotionTarget(state, aim)}) {
+                    SCOPED_TRACE(::testing::Message()
+                                 << suit::name(hc.suit) << " slot " << static_cast<int>(hc.slot)
+                                 << " pitch " << pitch << " laser " << laser);
+                    WeaponBoxPose const held = firingWeaponPose(state, aim, hc.slot);
+                    HumanArmPoses const settled = settledHoldArms(state, aim, held, motion);
+                    HumanArmPoses const runtime = humanArmPoses(state, aim, k_now, motion);
+                    expectArmEq(settled.left, runtime.left);
+                    expectArmEq(settled.right, runtime.right);
+                    SkeletonPose const a = detail::skeletonWithArms(state, aim, settled, motion);
+                    SkeletonPose const b = posedSkeleton(state, aim, k_now, motion);
+                    for (std::size_t i = 0; i < a.bones.size(); ++i) {
+                        expectVecEq(a.bones[i].origin, b.bones[i].origin);
+                        expectDirEq(a.bones[i].right, b.bones[i].right);
+                        expectDirEq(a.bones[i].forward, b.bones[i].forward);
+                        expectDirEq(a.bones[i].up, b.bones[i].up);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// For a k_large, k_arm, k_melee or k_none carrier settledHoldArms ignores `held`.
+TEST(SettledHoldArmsTest, IgnoresTheHeldBoxWithoutAHandHeldCarrier) {
+    WeaponBoxPose const a{.center = {0.0 * mm, 0.0 * mm, 0.0 * mm},
+                          .forward = {1.0, 0.0, 0.0},
+                          .right = {0.0, -1.0, 0.0},
+                          .up = {0.0, 0.0, 1.0},
+                          .half_extents = {30.0 * mm, 30.0 * mm, 200.0 * mm}};
+    WeaponBoxPose const b{.center = {1300.0 * mm, -600.0 * mm, 1500.0 * mm},
+                          .forward = {0.0, 1.0, 0.0},
+                          .right = {1.0, 0.0, 0.0},
+                          .up = {0.0, 0.0, 1.0},
+                          .half_extents = {10.0 * mm, 10.0 * mm, 50.0 * mm}};
+    std::array<int, 4> seen{};
+    std::vector<HoldCase> cases = holdCases();
+    for (suit::SuitType const suit : k_suits) {
+        SlotWeapons const weapons = emptyWeapons();
+        cases.push_back({suit, weapons, InventorySlot::k_melee});
+        cases.push_back({suit, weapons, InventorySlot::k_weapon_1});
+    }
+    for (HoldCase const& hc : cases) {
+        Category const carrier = carrierClass(hc.suit, hc.weapons, hc.slot);
+        std::size_t index = 0;
+        switch (carrier) {
+            case Category::k_large:
+                index = 0;
+                break;
+            case Category::k_arm:
+                index = 1;
+                break;
+            case Category::k_melee:
+                index = 2;
+                break;
+            case Category::k_none:
+                index = 3;
+                break;
+            default:
+                continue;
+        }
+        ++seen[index];
+        for (double const pitch : {-60.0, 0.0, 60.0}) {
+            for (bool const laser : {false, true}) {
+                PlayerState state = atPitch(hc, pitch);
+                state.look.laser_on = laser;
+                WeaponAim const aim = viewAimAt(state, pitch);
+                BodyMotion const motion = bodyMotionTarget(state, aim);
+                HumanArmPoses const with_a = settledHoldArms(state, aim, a, motion);
+                HumanArmPoses const with_b = settledHoldArms(state, aim, b, motion);
+                expectArmEq(with_a.left, with_b.left);
+                expectArmEq(with_a.right, with_b.right);
+                EXPECT_NE(with_a.right.hold, HandHold::k_grip);
+            }
+        }
+    }
+    for (std::size_t i = 0; i < seen.size(); ++i) EXPECT_GT(seen[i], 0) << "carrier class " << i;
+}
+
+// A gun whose steady interval is empty is held one-handed at every pitch: the left arm is the
+// ready pose.
+TEST(SettledHoldArmsTest, AGunWithAnEmptySteadyIntervalIsHeldOneHandedAtEveryPitch) {
+    int checked = 0;
+    for (SteadyPitchEntry const& e : k_steady_pitch_intervals) {
+        if (e.interval.min_deg <= e.interval.max_deg) continue;
+        for (Category const carrier : {Category::k_small, Category::k_medium}) {
+            if (carriersOf(e.suit, carrier) == 0) continue;
+            if (toUnderlying(weapon::category(e.weapon)) > toUnderlying(carrier)) continue;
+            HoldCase const hc = heldBy(e.suit, e.weapon, carrier);
+            if (carrierClass(hc.suit, hc.weapons, hc.slot) != carrier) continue;
+            for (int pitch = -85; pitch <= 85; pitch += 5) {
+                PlayerState const state = atPitch(hc, pitch);
+                WeaponAim const aim = viewAimAt(state, pitch);
+                HumanArmPoses const arms =
+                    settledHoldArms(state, aim, firingWeaponPose(state, aim, hc.slot));
+                expectReadyArm(arms.left, bodyPartPoses(state, aim.frame), BodySide::k_left);
+                ++checked;
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// humanArmPoses' pair-switch rule at steep aim: the right hand grips through the whole switch
+// (k_grip, not eased off, even where the settled hold lets the grip go), and a left arm off the
+// ready pose in the settled hold (steadying or easing) is the ready pose while t <= 1/2.
+TEST(HumanArmPosesTest, ThroughAPairSwitchTheRightHandGripsAtEveryPitch) {
+    int eased_settled = 0;
+    int checked = 0;
+    for (HoldCase const& hc : holdCases()) {
+        Category const carrier = carrierClass(hc.suit, hc.weapons, hc.slot);
+        if (carrier != Category::k_small && carrier != Category::k_medium) continue;
+        std::int64_t const duration = toNanos(slotSwitchDuration(hc.suit, hc.weapons, hc.slot));
+        for (double const pitch : {-89.0, -60.0, 45.0, 70.0, 80.0, 89.0}) {
+            PlayerState state = atPitch(hc, pitch);
+            WeaponAim const aim = viewAimAt(state, pitch);
+            HumanArmPoses const settled = humanArmPoses(state, aim, k_now);
+            if (settled.right.hold != HandHold::k_grip) ++eased_settled;
+            for (double const t : {0.25, 0.5, 0.75, 0.95}) {
+                state.slots.switched_at =
+                    k_now -
+                    static_cast<std::int64_t>(std::llround(static_cast<double>(duration) * t)) * ns;
+                ASSERT_NEAR(slotSwitchProgress(state, k_now), t, 1e-9);
+                SCOPED_TRACE(::testing::Message()
+                             << suit::name(hc.suit) << " slot " << static_cast<int>(hc.slot)
+                             << " pitch " << pitch << " t " << t);
+                HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
+                EXPECT_EQ(arms.right.hold, HandHold::k_grip);
+                if (t <= 0.5) {
+                    BodyPartPoses const body = bodyPartPoses(state, aim.frame);
+                    if (settled.left.hold == HandHold::k_ready) {
+                        // Ready, or an easing steady: the ready pose itself.
+                        expectReadyArm(arms.left, body, BodySide::k_left);
+                    } else {
+                        // A steadying arm keeps its hold, its target the ready target.
+                        EXPECT_EQ(arms.left.hold, settled.left.hold);
+                        expectVecNear(partOf(body, BodyPartKind::k_forearm, BodySide::k_left).b,
+                                      arms.left.wrist, k_on_target);
+                    }
+                }
+                ++checked;
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+    std::printf("[measured] pair-switch cases whose settled right hand is off the grip: %d\n",
+                eased_settled);
+}
+
 }  // namespace
 }  // namespace unbound
