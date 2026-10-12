@@ -482,6 +482,18 @@ std::optional<Hand> steadyHand(PlayerState const& state, WeaponAim const& aim, I
                 .grip = HandGrip::k_cradle};
 }
 
+// The left hand's steady weight of `settledHoldArms` for the gun in `slot` held at its firing pose:
+// the smaller of the reach weight and the pitch weight of the suit's steady interval.
+double heldSteadyWeight(PlayerState const& state, WeaponAim const& aim, InventorySlot slot,
+                        Vec3<Length> const& shoulder) {
+    weapon::WeaponType const w = state.loadout.weapons[static_cast<std::size_t>(slot)];
+    return std::min(
+        steadyWeight(steadyMargin(state.suit_type, firingWeaponPose(state, aim, slot), w,
+                                  carrierClass(state.suit_type, state.loadout.weapons, slot),
+                                  shoulder)),
+        steadyPitchWeight(steadyPitchInterval(state.suit_type, w), steadyViewPitchDeg(state)));
+}
+
 // The laser target of humanArmPoses' \detail for the left shoulder `shoulder`.
 Hand laserHand(suit::SuitType suit, Vec3<Length> const& shoulder, WeaponAim const& aim) {
     return fistFromWrist(suit, shoulder + aim.frame * (reachOf(suit) * k_laser_reach_fraction),
@@ -511,9 +523,7 @@ void expectHoldTable(PlayerState const& state, WeaponAim const& aim, HumanArmPos
                 expectReadyArm(arms.left, body, BodySide::k_left);
                 break;
             }
-            double const w = steadyWeight(steadyMargin(
-                suit, firingWeaponPose(state, aim, slot),
-                state.loadout.weapons[static_cast<std::size_t>(slot)], c, arms.left.shoulder));
+            double const w = heldSteadyWeight(state, aim, slot, arms.left.shoulder);
             std::optional<Hand> const steady = steadyHand(state, aim, slot, arms.left.shoulder);
             if (w <= 0.0) {
                 expectReadyArm(arms.left, body, BodySide::k_left);
@@ -769,10 +779,7 @@ TEST(HumanArmPosesTest, ASteadyingWristLiesBelowTheHeldBoxsBottomFacePlane) {
                     aimAlong(state, aimDirFromYawPitch(yaw_deg * k_deg, pitch_deg * k_deg));
                 HumanArmPose const left = humanArmPoses(state, aim, k_now).left;
                 if (left.hold != HandHold::k_steady) continue;
-                double const w = steadyWeight(
-                    steadyMargin(hc.suit, firingWeaponPose(state, aim, hc.slot),
-                                 hc.weapons[static_cast<std::size_t>(hc.slot)],
-                                 carrierClass(hc.suit, hc.weapons, hc.slot), left.shoulder));
+                double const w = heldSteadyWeight(state, aim, hc.slot, left.shoulder);
                 if (w < 1.0) continue;
                 std::optional<Hand> const steady = steadyHand(state, aim, hc.slot, left.shoulder);
                 ASSERT_TRUE(steady.has_value());
@@ -1882,9 +1889,7 @@ TEST(HumanArmInnerReachTest, ASettledHoldTurnsAtMostThePromisedAngle) {
                     }
                     if (arms.left.hold == HandHold::k_steady) {
                         WeaponBoxPose const held = firingWeaponPose(state, aim, hc.slot);
-                        double const w = steadyWeight(steadyMargin(
-                            hc.suit, held, hc.weapons[static_cast<std::size_t>(hc.slot)],
-                            carrierClass(hc.suit, hc.weapons, hc.slot), arms.left.shoulder));
+                        double const w = heldSteadyWeight(state, aim, hc.slot, arms.left.shoulder);
                         Vec3<double> const ready_forward =
                             readyHand(hc.suit, bodyPartPoses(state, aim.frame), BodySide::k_left)
                                 .forward;

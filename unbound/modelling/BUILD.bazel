@@ -42,6 +42,7 @@ cc_library(
         "suit/hand.hpp",
         "suit/rail_claw.hpp",
         "suit/skeleton.hpp",
+        "suit/steady_pitch.hpp",
         "suit/suit_geometry.hpp",
         "suit/thruster.hpp",
         "suit/thruster_field.hpp",

@@ -34,12 +34,13 @@ long long degOf(DegreeI32 v) { return v.numerical_value_in(deg); }
 /// \brief Prints the usage line and returns the error exit code.
 int usage() {
     std::fprintf(stderr,
-                 "usage: search --suit light|medium|heavy [--l <mm> | --hands [--no-growth]] "
-                 "[--verbose]\n"
+                 "usage: search --suit light|medium|heavy [--l <mm> | --hands [--no-growth] | "
+                 "--steady] [--verbose]\n"
                  "Prints the searched arm fields and firing offsets of the row as C++ to paste\n"
                  "(the shortest arm that passes; with --l the stages at that segment length;\n"
                  "with --hands only the hand-held mounts against the held-arm model, read from\n"
-                 "the suit's baked joint-limit table in the runfiles).\n");
+                 "the suit's baked joint-limit table in the runfiles; with --steady the left\n"
+                 "hand's steady intervals on the row's mounts).\n");
     return 2;
 }
 
@@ -246,8 +247,10 @@ int runHands(suit::SuitType type, bool verbose, tools::MountGrowth growth) {
                     std::string(weapon::name(v.weapon)).c_str(), v.pitch_deg);
     }
     HeldArmReport const report =
-        heldArmReportFor(*table, type, HeldCaseSet::k_search, result.hand, result.sidearm);
+        heldArmReportFor(*table, type, HeldCaseSet::k_search, result.hand, result.sidearm,
+                         std::span<SteadyPitchEntry const>{});
     for (HeldArmViolation const& v : report.violations) {
+        if (v.arm != BodySide::k_right) continue;
         std::printf("held %s %s %s %.2f\n", caseLine(v.where).c_str(),
                     v.arm == BodySide::k_left ? "left" : "right", heldKindName(v.kind), v.depth_mm);
     }
@@ -258,21 +261,58 @@ int runHands(suit::SuitType type, bool verbose, tools::MountGrowth growth) {
     return 0;
 }
 
+/// \brief The steady stage: `searchSteadyIntervals` of `type` with its baked table on the row's
+///   mounts; prints the entries ready to paste into `k_steady_pitch_intervals` and, with `verbose`,
+///   the report of `k_full` with them (every violation and the greenlit count). Returns the exit
+///   code (3 when the table cannot be read).
+int runSteady(suit::SuitType type, bool verbose) {
+    std::optional<JointLimitTable> const table = bakedTable(type);
+    if (!table.has_value()) {
+        std::fprintf(stderr, "search: cannot read the joint-limit table of %s\n",
+                     std::string(suit::name(type)).c_str());
+        return 3;
+    }
+    std::vector<SteadyPitchEntry> const entries = tools::searchSteadyIntervals(type, *table);
+    char const* suit_name = type == suit::SuitType::k_light    ? "k_light"
+                            : type == suit::SuitType::k_medium ? "k_medium"
+                                                               : "k_heavy";
+    for (SteadyPitchEntry const& e : entries) {
+        std::printf(
+            "    {suit::SuitType::%s, weapon::WeaponType::k_%s, {.min_deg = %d, .max_deg = %d}},\n",
+            suit_name, std::string(weapon::name(e.weapon)).c_str(), e.interval.min_deg,
+            e.interval.max_deg);
+    }
+    if (!verbose) return 0;
+    HeldArmReport const report =
+        heldArmReportFor(*table, type, HeldCaseSet::k_full, firingOffset(type, FiringMount::k_hand),
+                         firingOffset(type, FiringMount::k_sidearm), entries);
+    for (HeldArmViolation const& v : report.violations) {
+        std::printf("held %s %s %s %.2f\n", caseLine(v.where).c_str(),
+                    v.arm == BodySide::k_left ? "left" : "right", heldKindName(v.kind), v.depth_mm);
+    }
+    std::printf("greenlit %zu\n", report.greenlit.size());
+    return 0;
+}
+
 }  // namespace
 
-/// \brief `search --suit light|medium|heavy [--l <mm> | --hands [--no-growth]] [--verbose]`.
+/// \brief `search --suit light|medium|heavy [--l <mm> | --hands [--no-growth] | --steady]
+/// [--verbose]`.
 int main(int argc, char** argv) {
     std::vector<std::string_view> const args(argv + 1, argv + argc);
     std::optional<suit::SuitType> type;
     std::optional<int> length;
     bool verbose = false;
     bool hands = false;
+    bool steady = false;
     tools::MountGrowth growth = tools::MountGrowth::k_kept;
     for (std::size_t i = 0; i < args.size(); ++i) {
         if (args[i] == "--verbose") {
             verbose = true;
         } else if (args[i] == "--hands") {
             hands = true;
+        } else if (args[i] == "--steady") {
+            steady = true;
         } else if (args[i] == "--no-growth") {
             growth = tools::MountGrowth::k_ignored;
         } else if (args[i] == "--l" && i + 1 < args.size()) {
@@ -301,6 +341,8 @@ int main(int argc, char** argv) {
     if (!type.has_value()) return usage();
     if (hands && length.has_value()) return usage();
     if (!hands && growth != tools::MountGrowth::k_kept) return usage();
+    if (steady && (hands || length.has_value())) return usage();
+    if (steady) return runSteady(*type, verbose);
     if (hands) return runHands(*type, verbose, growth);
     tools::ArmSearchResult const result = length.has_value()
                                               ? tools::searchArmLayoutAt(*type, *length * mm)

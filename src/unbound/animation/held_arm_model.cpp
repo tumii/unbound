@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <numbers>
+#include <span>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -279,7 +280,17 @@ struct Mounts {
     FrameOffsetMm sidearm;
     SteepStandoff hand_steep;
     SteepStandoff sidearm_steep;
+    std::span<SteadyPitchEntry const> steady;
 };
+
+/// \brief The interval of `weapon` on `suit` in `steady`, or `k_no_steady_pitch`.
+SteadyPitchInterval intervalIn(std::span<SteadyPitchEntry const> steady, suit::SuitType suit,
+                               weapon::WeaponType weapon) {
+    for (SteadyPitchEntry const& entry : steady) {
+        if (entry.suit == suit && entry.weapon == weapon) return entry.interval;
+    }
+    return k_no_steady_pitch;
+}
 
 /// \brief Evaluates one case.
 CaseFinding evaluate(JointLimitTable const& table, HeldArmCase const& c, Mounts const& mounts) {
@@ -295,8 +306,10 @@ CaseFinding evaluate(JointLimitTable const& table, HeldArmCase const& c, Mounts 
         MilliMeterF64{p.shoulder_up}, side_arm ? mounts.sidearm_steep : mounts.hand_steep);
     WeaponBoxPose const held = detail::weaponPoseAt(point, aim, c.weapon);
     SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, motion);
-    detail::HoldTargets const targets = detail::settledHoldTargets(state, aim, held, torso);
-    HumanArmPoses const arms = settledHoldArms(state, aim, held, motion);
+    SteadyPitchInterval const interval = intervalIn(mounts.steady, suit, c.weapon);
+    detail::HoldTargets const targets =
+        detail::settledHoldTargets(state, aim, held, torso, interval);
+    HumanArmPoses const arms = settledHoldArms(state, aim, held, interval, motion);
     SkeletonPose const pose = detail::skeletonWithArms(state, aim, arms, motion);
     Length const reach = MilliMeterF64{p.upper_arm_length + p.forearm_length};
     Length const to_palm = detail::wristToPalm(suit);
@@ -525,13 +538,15 @@ HeldArmReport heldArmReport(JointLimitTable const& table, suit::SuitType suit, H
 }
 
 HeldArmReport heldArmReportFor(JointLimitTable const& table, suit::SuitType suit, HeldCaseSet set,
-                               FrameOffsetMm hand, FrameOffsetMm sidearm) {
+                               FrameOffsetMm hand, FrameOffsetMm sidearm,
+                               std::span<SteadyPitchEntry const> steady) {
     std::vector<HeldArmCase> const cases = heldCases(suit, set);
     Mounts const mounts{
         .hand = hand,
         .sidearm = sidearm,
         .hand_steep = detail::lookSteepStandoffAt(suit, FiringMount::k_hand, hand),
-        .sidearm_steep = detail::lookSteepStandoffAt(suit, FiringMount::k_sidearm, sidearm)};
+        .sidearm_steep = detail::lookSteepStandoffAt(suit, FiringMount::k_sidearm, sidearm),
+        .steady = steady};
     std::vector<CaseFinding> findings(cases.size());
     std::size_t const workers =
         std::clamp<std::size_t>(std::thread::hardware_concurrency(), 1, cases.size() + 1);
