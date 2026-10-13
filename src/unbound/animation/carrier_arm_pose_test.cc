@@ -1720,6 +1720,49 @@ TEST(CarrierPairMemberPoseTest, AFoldedMemberIsAFlatStackOffsetByOneThicknessPer
     EXPECT_GT(checked, 0);
 }
 
+// detail::forearmRestPose is exactly idleWeaponPose's rest: the right arm's side arm and the left
+// arm's melee weapon, on the arms humanArmPoses poses, across suits, headings and pitches.
+TEST(ForearmRestPoseTest, IsIdleWeaponPosesRestForTheSideArmAndTheMeleeWeapon) {
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        SlotWeapons const weapons = fullestLoadout(suit).weapons;
+        BodyProportions const& body = suitGeometry(suit).body_proportions;
+        for (double const yaw : {0.0, 140.0}) {
+            for (double const pitch : {-45.0, 0.0, 45.0}) {
+                PlayerState const state =
+                    stateWith(suit, weapons, InventorySlot::k_melee, yaw, pitch);
+                WeaponAim const aim = aimOf(state, yaw, pitch);
+                HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
+                detail::HeadingBasis const h = detail::headingBasis(aim.frame);
+                for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+                    auto const slot = static_cast<InventorySlot>(i);
+                    weapon::WeaponType const w = weapons[i];
+                    if (w == weapon::WeaponType::k_none) continue;
+                    Category const c = carrierClass(suit, weapons, slot);
+                    if (c != Category::k_side_arm && c != Category::k_melee) continue;
+                    bool const right = c == Category::k_side_arm;
+                    WeaponBoxPose const want = idleWeaponPose(state, aim, k_now, slot);
+                    WeaponBoxPose const got = detail::forearmRestPose(
+                        right ? arms.right : arms.left, h,
+                        weaponFrameVec(weaponFoldedHalfExtents(w)), right, body);
+                    SCOPED_TRACE(std::string(suit::name(suit)) + " slot " + std::to_string(i));
+                    EXPECT_QUANTITY_NEAR(got.center.x, want.center.x, 1e-9 * mm);
+                    EXPECT_QUANTITY_NEAR(got.center.y, want.center.y, 1e-9 * mm);
+                    EXPECT_QUANTITY_NEAR(got.center.z, want.center.z, 1e-9 * mm);
+                    EXPECT_NEAR(dot(got.forward, want.forward), 1.0, 1e-12);
+                    EXPECT_NEAR(dot(got.right, want.right), 1.0, 1e-12);
+                    EXPECT_NEAR(dot(got.up, want.up), 1.0, 1e-12);
+                    EXPECT_QUANTITY_NEAR(got.half_extents.x, want.half_extents.x, 1e-9 * mm);
+                    EXPECT_QUANTITY_NEAR(got.half_extents.y, want.half_extents.y, 1e-9 * mm);
+                    EXPECT_QUANTITY_NEAR(got.half_extents.z, want.half_extents.z, 1e-9 * mm);
+                    ++checked;
+                }
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
 // No clearance sampling in carrierArmPoses: removing the guns of the other carriers (the side arm
 // and the large gun, solids near the stows) leaves every pair member's pose bit for bit the same.
 TEST(CarrierArmPosesTest, PairPosesDoNotDependOnOtherCarriersGuns) {
