@@ -166,6 +166,34 @@ void addArmSegment(unbound::render3d::EntityRenderer& entity_renderer,
                                         segment_radius_mm, length_mm * 0.5, color);
 }
 
+/// \brief The flat links of the pair member `arm` (`addCarrierArms`): the root sphere, each link a
+///   box (the last one ending at `hub`) and each eccentric pin a cylinder, in `color`.
+void addPairLinks(unbound::render3d::EntityRenderer& entity_renderer,
+                  unbound::CarrierArmPose const& arm, unbound::Vec3<unbound::Length> const& hub,
+                  SDL_FColor color) {
+    double const radius_mm = arm.segment_radius.numerical_value_in(unbound::mm);
+    double const thickness_mm = arm.link_thickness.numerical_value_in(unbound::mm);
+    entity_renderer.addSphere(toRenderVec3(arm.joint[0]), radius_mm * 0.5, color);
+    for (std::size_t j = 0; j < arm.segment_count; ++j) {
+        unbound::Vec3<unbound::Length> const start = arm.joint[j];
+        unbound::Vec3<unbound::Length> const end =
+            j + 1 == arm.segment_count ? hub : arm.link_end[j];
+        double const length_mm = unbound::magnitude(end - start).numerical_value_in(unbound::mm);
+        if (j > 0) {
+            addArmSegment(entity_renderer, toRenderVec3(arm.link_end[j - 1]),
+                          toRenderVec3(arm.joint[j]), radius_mm * 0.5, color);
+        }
+        if (length_mm <= 1e-6) continue;
+        unbound::Vec3<double> const axis = unbound::normalized(end - start);
+        unbound::Vec3<double> const normal = arm.link_normal[j];
+        unbound::Vec3<double> const across = unbound::cross(axis, normal);
+        entity_renderer.addOrientedBox(
+            toRenderVec3(start + (end - start) * 0.5),
+            unbound::render3d::Vec3{radius_mm, thickness_mm * 0.5, length_mm * 0.5},
+            toRenderDir(axis), toRenderDir(across), toRenderDir(normal), color);
+    }
+}
+
 /// \brief Any unit vector orthogonal to the unit `axis`.
 unbound::Vec3<double> orthogonalTo(unbound::Vec3<double> const& axis) {
     unbound::Vec3<double> const reference = std::fabs(axis.z) < 0.9
@@ -637,9 +665,15 @@ void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
     SDL_FColor const darkened = scaledRgb(body_color, k_arm_darken_scale);
     for (std::size_t i = 0; i < poses.count; ++i) {
         unbound::CarrierArmPose const& arm = poses.arms[i];
-        if (mesh && arm.carrier == unbound::weapon::WeaponCategoryType::k_large) continue;
+        bool const large = arm.carrier == unbound::weapon::WeaponCategoryType::k_large;
+        if (mesh && large) continue;
         unbound::GripperPose const& gripper = grippers.grippers[i];
         double const segment_radius_mm = arm.segment_radius.numerical_value_in(unbound::mm);
+        if (!large) {
+            addPairLinks(entity_renderer, arm, gripper.hub_center, darkened);
+            addGripper(entity_renderer, gripper, darkened);
+            continue;
+        }
         double const joint_radius_mm =
             (arm.segment_radius * unbound::k_arm_elbow_joint_radius_scale)
                 .numerical_value_in(unbound::mm);

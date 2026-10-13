@@ -11,6 +11,8 @@
 #include <vector>
 
 #include "src/unbound/animation/arm_layout.hpp"
+#include "src/unbound/animation/carrier_layout.hpp"
+#include "src/unbound/animation/handover_pose.hpp"
 #include "src/unbound/animation/held_arm_model.hpp"
 #include "src/unbound/animation/joint_limits.hpp"
 #include "tools/arm_layout/layout_search.hpp"
@@ -35,13 +37,14 @@ long long degOf(DegreeI32 v) { return v.numerical_value_in(deg); }
 int usage() {
     std::fprintf(stderr,
                  "usage: search --suit light|medium|heavy [--l <mm> | --hands [--no-growth] | "
-                 "--steady | --grip] [--verbose]\n"
+                 "--steady | --grip | --pairs [--key LEAD,RISE]] [--verbose]\n"
                  "Prints the searched arm fields and firing offsets of the row as C++ to paste\n"
                  "(the shortest arm that passes; with --l the stages at that segment length;\n"
                  "with --hands only the hand-held mounts against the held-arm model, read from\n"
                  "the suit's baked joint-limit table in the runfiles; with --steady the left\n"
                  "hand's steady intervals on the row's mounts; with --grip the right hand's grip\n"
-                 "tops on the row's mounts).\n");
+                 "tops on the row's mounts; with --pairs the carrier pairs' layouts and the\n"
+                 "hand-over key against the carrier-pair model).\n");
     return 2;
 }
 
@@ -262,6 +265,109 @@ int runHands(suit::SuitType type, bool verbose, tools::MountGrowth growth) {
     return 0;
 }
 
+/// \brief The enumerator name of `kind`.
+char const* carrierKindName(CarrierViolationKind kind) {
+    switch (kind) {
+        case CarrierViolationKind::k_unreached:
+            return "k_unreached";
+        case CarrierViolationKind::k_link_body:
+            return "k_link_body";
+        case CarrierViolationKind::k_link_pack:
+            return "k_link_pack";
+        case CarrierViolationKind::k_link_orb:
+            return "k_link_orb";
+        case CarrierViolationKind::k_link_stow:
+            return "k_link_stow";
+        case CarrierViolationKind::k_link_arm:
+            return "k_link_arm";
+        case CarrierViolationKind::k_link_pair:
+            return "k_link_pair";
+        case CarrierViolationKind::k_link_human:
+            return "k_link_human";
+        case CarrierViolationKind::k_hand_reach:
+            return "k_hand_reach";
+        case CarrierViolationKind::k_hand_limits:
+            return "k_hand_limits";
+        case CarrierViolationKind::k_hand_limb:
+            return "k_hand_limb";
+        case CarrierViolationKind::k_hand_gun:
+            return "k_hand_gun";
+        case CarrierViolationKind::k_key_gun_body:
+            return "k_key_gun_body";
+    }
+    return "?";
+}
+
+/// \brief The enumerator name of `key`.
+char const* swingKeyName(SwingKey key) {
+    switch (key) {
+        case SwingKey::k_stow:
+            return "k_stow";
+        case SwingKey::k_hand_over:
+            return "k_hand_over";
+        case SwingKey::k_hand_back:
+            return "k_hand_back";
+    }
+    return "?";
+}
+
+/// \brief The enumerator name of `side`.
+char const* sideName(BodySide side) {
+    switch (side) {
+        case BodySide::k_left:
+            return "k_left";
+        case BodySide::k_right:
+            return "k_right";
+        default:
+            return "k_center";
+    }
+}
+
+/// \brief `layout` as the designated initializer of a `CarrierPairLayout` row field.
+void printPairLayout(char const* field, CarrierPairLayout const& layout) {
+    if (layout == CarrierPairLayout{}) {
+        std::printf("                    .%s = {},\n", field);
+        return;
+    }
+    std::printf(
+        "                    .%s = {.root_up = %lld * mm,\n"
+        "                           .root_forward = %lld * mm,\n"
+        "                           .segment_count = %d,\n"
+        "                           .segment_length = %lld * mm,\n"
+        "                           .rest_standoff = %d,\n"
+        "                           .key_standoff = %d},\n",
+        field, mmOf(layout.root_up), mmOf(layout.root_forward), layout.segment_count,
+        mmOf(layout.segment_length), layout.rest_standoff, layout.key_standoff);
+}
+
+/// \brief The pair stage: `searchCarrierPairs` of `type` with its baked table; prints the rows'
+///   `.small_pair`, `.medium_pair` and `.handover`, the counts and the score, and with `verbose`
+///   every remaining violation as `pair weapon key theta member kind obstacle`. Returns the exit
+///   code (3 when the table cannot be read).
+int runPairs(suit::SuitType type, bool verbose, std::optional<HandoverKey> key) {
+    std::optional<JointLimitTable> const table = bakedTable(type);
+    if (!table.has_value()) {
+        std::fprintf(stderr, "search: cannot read the joint-limit table of %s\n",
+                     std::string(suit::name(type)).c_str());
+        return 3;
+    }
+    tools::CarrierSearchResult const result = tools::searchCarrierPairs(type, *table, key);
+    printPairLayout("small_pair", result.layout.small);
+    printPairLayout("medium_pair", result.layout.medium);
+    std::printf("                    .handover = {.lead = %lld * mm, .rise = %lld * mm},\n",
+                mmOf(result.layout.key.lead), mmOf(result.layout.key.rise));
+    std::printf("key violations %zu, pair violations %zu, score %lld\n", result.key_violations,
+                result.pair_violations, static_cast<long long>(result.score));
+    if (!verbose) return 0;
+    for (CarrierViolation const& v : carrierPairViolations(*table, result.layout, type)) {
+        std::printf("%s %s %s %d %s %s %zu\n",
+                    v.pair == CarrierPairId::k_small ? "small" : "medium",
+                    std::string(weapon::name(v.weapon)).c_str(), swingKeyName(v.key),
+                    v.torso_pitch_deg, sideName(v.member), carrierKindName(v.kind), v.obstacle);
+    }
+    return 0;
+}
+
 /// \brief The grip stage: `searchGripTops` of `type` with its baked table on the row's mounts;
 ///   prints the entries ready to paste into `k_grip_pitch_tops`. Returns the exit code (3 when the
 ///   table cannot be read).
@@ -318,7 +424,7 @@ int runSteady(suit::SuitType type, bool verbose) {
 }  // namespace
 
 /// \brief `search --suit light|medium|heavy [--l <mm> | --hands [--no-growth] | --steady |
-/// --grip] [--verbose]`.
+/// --grip | --pairs [--key LEAD,RISE]] [--verbose]`.
 int main(int argc, char** argv) {
     std::vector<std::string_view> const args(argv + 1, argv + argc);
     std::optional<suit::SuitType> type;
@@ -327,6 +433,8 @@ int main(int argc, char** argv) {
     bool hands = false;
     bool steady = false;
     bool grip = false;
+    bool pairs = false;
+    std::optional<HandoverKey> key;
     tools::MountGrowth growth = tools::MountGrowth::k_kept;
     for (std::size_t i = 0; i < args.size(); ++i) {
         if (args[i] == "--verbose") {
@@ -335,6 +443,27 @@ int main(int argc, char** argv) {
             hands = true;
         } else if (args[i] == "--grip") {
             grip = true;
+        } else if (args[i] == "--pairs") {
+            pairs = true;
+        } else if (args[i] == "--key" && i + 1 < args.size()) {
+            std::string_view const value = args[++i];
+            std::size_t const comma = value.find(',');
+            if (comma == std::string_view::npos) return usage();
+            int lead = 0;
+            int rise = 0;
+            auto const [lead_end, lead_error] =
+                std::from_chars(value.data(), value.data() + comma, lead);
+            auto const [rise_end, rise_error] =
+                std::from_chars(value.data() + comma + 1, value.data() + value.size(), rise);
+            if (lead_error != std::errc{} || rise_error != std::errc{} ||
+                lead_end != value.data() + comma || rise_end != value.data() + value.size()) {
+                return usage();
+            }
+            if (lead < 0 || lead > 200 || rise < -100 || rise > 200 || lead % 10 != 0 ||
+                rise % 10 != 0) {
+                return usage();
+            }
+            key = HandoverKey{.lead = lead * mm, .rise = rise * mm};
         } else if (args[i] == "--steady") {
             steady = true;
         } else if (args[i] == "--no-growth") {
@@ -367,6 +496,9 @@ int main(int argc, char** argv) {
     if (!hands && growth != tools::MountGrowth::k_kept) return usage();
     if (steady && (hands || length.has_value())) return usage();
     if (grip && (hands || steady || length.has_value())) return usage();
+    if (pairs && (hands || steady || grip || length.has_value())) return usage();
+    if (key.has_value() && !pairs) return usage();
+    if (pairs) return runPairs(*type, verbose, key);
     if (grip) return runGrip(*type);
     if (steady) return runSteady(*type, verbose);
     if (hands) return runHands(*type, verbose, growth);

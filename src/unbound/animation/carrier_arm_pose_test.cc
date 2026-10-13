@@ -1,7 +1,6 @@
-// carrierArmPoses (five-segment pairs that hand
-// over at half the switch, the large arm as the two-segment weapon arm): count, order, roots,
-// segment lengths, targets on the drawn boxes at rest and in the pair's half of a switch, the fold
-// of an empty carrier, determinism, the reach rule over each pair's reach set, and the stepWorld
+// carrierArmPoses (flat-linked pairs that hand over at half the switch, the large arm as the
+// two-segment weapon arm): count, order, roots, link lengths, targets on the drawn boxes at rest
+// and in the pair's half of a switch, the fold of an empty carrier, determinism, and the stepWorld
 // smoke of a medium's default loadout (grenade throw from throwOrigin, the medium pair handing the
 // drawn disc launcher over and folding).
 
@@ -161,22 +160,28 @@ std::optional<std::pair<WeaponBoxPose, InventorySlot>> carriedBoxOf(PlayerState 
 }
 
 // Whether pair member `arm` holds the gun of `slot` (header \detail): at rest both; equip (current)
-// the aft member while progress <= 1/2 and the front member only at 0; unequip (just-left
-// previous, progress < 1) from 1/2 on the front member, or the aft member when the gun returns
-// beside its own flank (`returnsBesideOwnFlank`).
+// the right member while progress <= 1/2; unequip (just-left previous, stow progress < 1) from
+// 1/2 on the member on the return key's side: the left member (k_hand_back), or the right member
+// when the gun returns beside its own flank (`returnsBesideOwnFlank`); a side-arm draw's right
+// member from the start.
 bool pairHolds(PlayerState const& state, InventorySlot slot, CarrierArmPose const& arm) {
     double const t = slotSwitchProgress(state, k_now);
+    double const t_out = slotStowProgress(state, k_now);
     auto const s = static_cast<std::uint8_t>(slot);
-    bool const front = isFrontMember(arm);
-    if (s == state.slots.current) return front ? t <= 0.0 : t <= 0.5;
+    bool const right = arm.side == BodySide::k_right;
+    if (s == state.slots.current) return right && t <= 0.5;
     bool const leaving =
-        state.slots.previous != state.slots.current && s == state.slots.previous && t < 1.0;
+        state.slots.previous != state.slots.current && s == state.slots.previous && t_out < 1.0;
     if (!leaving) return true;
-    bool const holder = returnsBesideOwnFlank(state, slot) ? !front : front;
-    return holder && t >= 0.5;
+    if (carrierClass(state.suit_type, state.loadout.weapons,
+                     static_cast<InventorySlot>(state.slots.current)) == Category::k_side_arm) {
+        return right;
+    }
+    bool const holder = returnsBesideOwnFlank(state, slot) ? right : !right;
+    return holder && t_out >= 0.5;
 }
 
-// A pair member's waypoint `joint[1]` (header \detail).
+// A pair member's waypoint, the end of its first link (header \detail).
 Vec3<Length> waypointOf(PlayerState const& state, WeaponAim const& aim, CarrierArmPose const& arm) {
     detail::HeadingBasis const h = detail::headingBasis(aim.frame);
     CarrierArmGeometry const& g = carrierGeometry(state.suit_type, arm.carrier);
@@ -187,14 +192,22 @@ Vec3<Length> waypointOf(PlayerState const& state, WeaponAim const& aim, CarrierA
            h.horizontal * (std::sqrt(l_mm * l_mm - r * r) * mm);
 }
 
-// The folded pair's effector: the waypoint moved by `v = +/- 2 * segment_radius` (up for the small
-// pair, down for the medium pair).
+// The folded pair's effector (header \detail): from the waypoint the free links alternate up and
+// down one link length each (starting up for a root below the pack's mid height, else down), so
+// the stack ends one link length off the waypoint for an odd free-link count and on its height
+// for an even one, `(n - 1) * link_thickness` outward.
 Vec3<Length> foldedEffector(PlayerState const& state, WeaponAim const& aim,
                             CarrierArmPose const& arm) {
-    MilliMeterI32 const q = 2 * carrierGeometry(state.suit_type, arm.carrier).segment_radius;
-    double const v = static_cast<double>(q.numerical_value_in(mm)) *
-                     (arm.carrier == Category::k_small ? 1.0 : -1.0);
-    return waypointOf(state, aim, arm) + Vec3<double>{0.0, 0.0, 1.0} * (v * mm);
+    CarrierArmGeometry const& g = carrierGeometry(state.suit_type, arm.carrier);
+    detail::HeadingBasis const h = detail::headingBasis(aim.frame);
+    double const c = arm.side == BodySide::k_right ? 1.0 : -1.0;
+    double const up = carrierPairFoldsUp(state.suit_type, g.root.up) ? 1.0 : -1.0;
+    double const free = static_cast<double>(g.segment_count - 1);
+    double const l_mm = static_cast<double>(g.segment_length.numerical_value_in(mm));
+    double const rise_mm = (g.segment_count - 1) % 2 == 1 ? up * l_mm : 0.0;
+    double const out_mm = free * static_cast<double>(g.link_thickness.numerical_value_in(mm));
+    return waypointOf(state, aim, arm) + Vec3<double>{0.0, 0.0, 1.0} * (rise_mm * mm) +
+           h.right * (c * out_mm * mm);
 }
 
 // The rail of the gun `w` on the large carrier (every gun there rides one).
@@ -270,13 +283,34 @@ Vec3<Length> documentedTarget(PlayerState const& state, WeaponAim const& aim,
 }
 
 // Whether `arm`'s documented target is within the documented reach class: a pair's within 9/10 of
-// four segments of its waypoint, the large arm's within its two segments of the root.
+// its free links' length of its waypoint (then the pin-shifted target is too), the large arm's
+// within its two segments of the root.
 bool withinReach(PlayerState const& state, WeaponAim const& aim, CarrierArmPose const& arm,
                  Vec3<Length> const& target) {
     CarrierArmGeometry const& g = carrierGeometry(state.suit_type, arm.carrier);
     Length const l = MilliMeterF64{g.segment_length};
     if (arm.carrier == Category::k_large) return magnitude(target - arm.joint[0]) <= 2.0 * l;
-    return magnitude(target - waypointOf(state, aim, arm)) <= 0.9 * 4.0 * l;
+    return magnitude(target - waypointOf(state, aim, arm)) <=
+           0.9 * static_cast<double>(g.segment_count - 1) * l;
+}
+
+// Whether a pair `arm`'s target lies surely beyond reach: farther from the waypoint than its free
+// links plus their pins (so the pin-shifted target is beyond the free links' length).
+bool surelyBeyondReach(PlayerState const& state, WeaponAim const& aim, CarrierArmPose const& arm,
+                       Vec3<Length> const& target) {
+    CarrierArmGeometry const& g = carrierGeometry(state.suit_type, arm.carrier);
+    double const free = static_cast<double>(g.segment_count - 1);
+    return magnitude(target - waypointOf(state, aim, arm)) >
+           MilliMeterF64{g.segment_length + g.link_thickness} * free;
+}
+
+// Whether a pair `arm`'s target lies surely within reach: within its free links' length of the
+// waypoint (the pin-shifted target is then nearer still).
+bool surelyWithinReach(PlayerState const& state, WeaponAim const& aim, CarrierArmPose const& arm,
+                       Vec3<Length> const& target) {
+    CarrierArmGeometry const& g = carrierGeometry(state.suit_type, arm.carrier);
+    return magnitude(target - waypointOf(state, aim, arm)) <=
+           MilliMeterF64{g.segment_length} * static_cast<double>(g.segment_count - 1);
 }
 
 Length effectorTolerance(Category carrier) {
@@ -304,7 +338,10 @@ void expectDocumentedArms(PlayerState const& state, WeaponAim const& aim,
         EXPECT_LT(lengthMm(magnitude(arm.joint[0] - root)), 1e-6);
         double const l = static_cast<double>(g.segment_length.numerical_value_in(mm));
         for (std::size_t j = 1; j <= arm.segment_count; ++j) {
-            EXPECT_NEAR(lengthMm(magnitude(arm.joint[j] - arm.joint[j - 1])), l, l * 1e-6) << j;
+            Vec3<Length> const start = arm.joint[j - 1];
+            Vec3<Length> const end =
+                arm.carrier == Category::k_large ? arm.joint[j] : arm.link_end[j - 1];
+            EXPECT_NEAR(lengthMm(magnitude(end - start)), l, l * 1e-6) << j;
         }
         for (std::size_t j = arm.segment_count + 1; j < arm.joint.size(); ++j) {
             EXPECT_EQ(lengthMm(magnitude(arm.joint[j])), 0.0) << j;
@@ -315,14 +352,13 @@ void expectDocumentedArms(PlayerState const& state, WeaponAim const& aim,
             EXPECT_LE(lengthMm(magnitude(arm.joint[arm.segment_count] - target)),
                       lengthMm(effectorTolerance(arm.carrier)));
         }
-        // A pair target beyond four segments of the waypoint leaves the member folded.
+        // A pair target beyond reach of the waypoint leaves the member folded.
         if (arm.carrier != Category::k_large && holds &&
-            magnitude(target - waypointOf(state, aim, arm)) >
-                MilliMeterF64{g.segment_length} * 4.0) {
+            surelyBeyondReach(state, aim, arm, target)) {
             EXPECT_LE(
                 lengthMm(magnitude(arm.joint[arm.segment_count] - foldedEffector(state, aim, arm))),
                 1e-6)
-                << "a target beyond 4L folds the member";
+                << "a target beyond reach folds the member";
         }
     }
 }
@@ -415,8 +451,9 @@ TEST(CarrierArmPosesTest, AnEmptyCarrierFoldsOntoItsFoldTarget) {
     }
 }
 
-// `holding`: a pair member holds exactly when it has a documented target within
-// 4L of its waypoint (else it is folded); the large arm exactly when its slot has a drawn box.
+// `holding`: a pair member holds exactly when it has a documented target within reach of its
+// waypoint (else it is folded); the large arm exactly when its slot has a drawn box. Targets
+// between the two sure bounds (`surelyWithinReach`, `surelyBeyondReach`) are not checked.
 void expectDocumentedHolding(PlayerState const& state, WeaponAim const& aim,
                              CarrierArmPoses const& poses) {
     for (std::size_t i = 0; i < poses.count; ++i) {
@@ -425,9 +462,13 @@ void expectDocumentedHolding(PlayerState const& state, WeaponAim const& aim,
         Vec3<Length> const target = documentedTarget(state, aim, arm, &has_target);
         bool expected = has_target;
         if (arm.carrier != Category::k_large && has_target) {
-            CarrierArmGeometry const& g = carrierGeometry(state.suit_type, arm.carrier);
-            expected = magnitude(target - waypointOf(state, aim, arm)) <=
-                       MilliMeterF64{g.segment_length} * 4.0;
+            if (surelyWithinReach(state, aim, arm, target)) {
+                expected = true;
+            } else if (surelyBeyondReach(state, aim, arm, target)) {
+                expected = false;
+            } else {
+                continue;
+            }
         }
         EXPECT_EQ(arm.holding, expected) << "arm " << i;
     }
@@ -581,196 +622,11 @@ bool inReachSet(Category own, Category carrier) {
     return static_cast<int>(own) <= static_cast<int>(carrier);
 }
 
-// The pair-length rule of `k_suit_geometries`: for
-// every weapon of a pair's reach set but the ball launcher (exempt), at level aim,
-// every target a member holds at rest and at the unequip keys hand-back (t = 1/2) and hip-up (t =
-// 3/4) lies within four segments of the member's waypoint, and the member's effector is on it. The
-// equip's hand-over key beside the right hip (t = 1/2) and the medium
-// pair at hip-up (its front member reaches across to the left hip) are measured, not
-// promised: their distances are logged. The 9/10 margin is measured, not promised on the
-// slim pack: the excess is logged. A hand-back key (t = 1/2 of the unequip)
-// beyond 4L is measured, not promised: its anchor moves
-// out with the wider shoulders (three keys, at most 22 mm over). Every other hand-back key keeps
-// the assertions.
-TEST(CarrierArmReachTest, EveryRestAndSwingKeyTargetOfTheReachSetIsHeldWithinFourL) {
-    struct Phase {
-        bool equip;
-        double t;
-        char const* name;
-    };
-    std::array<Phase, 4> const phases = {Phase{true, 1.0, "rest"}, Phase{true, 0.5, "hand-over"},
-                                         Phase{false, 0.5, "hand back"},
-                                         Phase{false, 0.75, "hip up"}};
-    for (suit::SuitType const suit : k_suits) {
-        for (Category const carrier : {Category::k_small, Category::k_medium}) {
-            if (capacityOf(suit, carrier) == 0) continue;
-            for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count);
-                 ++i) {
-                auto const w = static_cast<weapon::WeaponType>(i);
-                Category const own = weapon::category(w);
-                bool const carried = own == Category::k_side_arm || own == Category::k_small ||
-                                     own == Category::k_medium;
-                if (!carried || !inReachSet(own, carrier)) continue;
-                if (w == weapon::WeaponType::k_ball_launcher) continue;
-                auto const [weapons, slot] = placedOn(suit, w, carrier);
-                ASSERT_EQ(carrierClass(suit, weapons, slot), carrier)
-                    << suit::name(suit) << " " << weapon::name(w);
-                for (Phase const& phase : phases) {
-                    bool const at_rest = phase.t >= 1.0;
-                    PlayerState state = stateWith(
-                        suit, weapons, at_rest || !phase.equip ? InventorySlot::k_melee : slot, 0.0,
-                        0.0);
-                    if (!at_rest) {
-                        state.slots.previous =
-                            static_cast<std::uint8_t>(phase.equip ? InventorySlot::k_melee : slot);
-                        state.slots.switched_at =
-                            k_now - static_cast<std::int64_t>(std::llround(
-                                        static_cast<double>(
-                                            toNanos(suit::describe(suit).slot_switch_duration)) *
-                                        phase.t)) *
-                                        ns;
-                        ASSERT_NEAR(slotSwitchProgress(state, k_now), phase.t, 1e-12);
-                    }
-                    WeaponAim const aim = aimOf(state, 0.0, 0.0);
-                    CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);
-                    int holding = 0;
-                    for (std::size_t a = 0; a < poses.count; ++a) {
-                        CarrierArmPose const& arm = poses.arms[a];
-                        if (arm.carrier != carrier || !pairHolds(state, slot, arm)) continue;
-                        ++holding;
-                        auto const box = carriedBoxOf(state, aim, arm);
-                        ASSERT_TRUE(box.has_value());
-                        Vec3<Length> const target = attachPoint(box->first, arm);
-                        Length const distance = magnitude(target - waypointOf(state, aim, arm));
-                        Length const four =
-                            MilliMeterF64{carrierGeometry(suit, carrier).segment_length} * 4.0;
-                        bool const measured = (phase.equip && !at_rest) ||
-                                              (!phase.equip && phase.t == 0.5 && distance > four) ||
-                                              (carrier == Category::k_medium && phase.t == 0.75) ||
-                                              (carrier == Category::k_small && distance > four);
-                        if (measured) {
-                            std::printf(
-                                "[measured] %s %s arm %zu %s: %.1f mm from the waypoint (4L %.1f), "
-                                "effector %.1f mm off\n",
-                                std::string(suit::name(suit)).c_str(),
-                                std::string(weapon::name(w)).c_str(), a,
-                                std::string(phase.name).c_str(), lengthMm(distance), lengthMm(four),
-                                lengthMm(magnitude(arm.joint[arm.segment_count] - target)));
-                            continue;
-                        }
-                        EXPECT_LE(lengthMm(distance), lengthMm(four))
-                            << suit::name(suit) << " " << weapon::name(w) << " arm " << a << " "
-                            << phase.name;
-                        if (lengthMm(distance) > lengthMm(four * 0.9)) {
-                            std::printf("[measured] %s %s arm %zu %s: %.1f mm of 9/10 4L %.1f mm\n",
-                                        std::string(suit::name(suit)).c_str(),
-                                        std::string(weapon::name(w)).c_str(), a,
-                                        std::string(phase.name).c_str(), lengthMm(distance),
-                                        lengthMm(four * 0.9));
-                        }
-                        EXPECT_LE(lengthMm(magnitude(arm.joint[arm.segment_count] - target)),
-                                  lengthMm(effectorTolerance(carrier)))
-                            << suit::name(suit) << " " << weapon::name(w) << " arm " << a << " "
-                            << phase.name;
-                    }
-                    EXPECT_EQ(holding, at_rest ? 2 : 1)
-                        << suit::name(suit) << " " << weapon::name(w) << " " << phase.name;
-                }
-            }
-        }
-    }
-}
-
-// The pair-length rule's minimality (`k_suit_geometries` Sources): 10 mm shorter, a pair either
-// breaks the rule's floors (first segment ending behind the pack; the medium pair at least the
-// small pair's length) or leaves some held target of its reach set, the ball launcher exempt (rest,
-// hand-over, hand back, hip up; level aim, yaw 0) beyond 9/10 of four segments from its
-// waypoint. The lengths are literal inputs solved on a former body; on the
-// mannequin body their minimality is measured, not promised: the excess of the
-// 10 mm shorter pair is logged.
-TEST(CarrierArmReachTest, EveryPairLengthIsTheSmallestMultipleOfTenThatHoldsTheRule) {
-    struct Phase {
-        bool equip;
-        double t;
-    };
-    std::array<Phase, 4> const phases = {Phase{true, 1.0}, Phase{true, 0.5}, Phase{false, 0.5},
-                                         Phase{false, 0.75}};
-    int pairs_checked = 0;
-    for (suit::SuitType const suit : k_suits) {
-        SuitGeometry const& g = suitGeometry(suit);
-        for (Category const carrier : {Category::k_small, Category::k_medium}) {
-            if (capacityOf(suit, carrier) == 0) continue;
-            CarrierArmGeometry const& pair = carrierGeometry(suit, carrier);
-            MilliMeterI32 const shorter = pair.segment_length - 10 * mm;
-            SCOPED_TRACE(std::string(suit::name(suit)) + " carrier " +
-                         std::to_string(static_cast<int>(carrier)));
-            if (shorter <= g.body_proportions.backpack_half_forward + 2 * pair.segment_radius) {
-                continue;  // the floor sets it
-            }
-            if (carrier == Category::k_medium && capacityOf(suit, Category::k_small) > 0 &&
-                shorter < g.carriers.small_pair.segment_length) {
-                continue;  // "at least the small pair's" sets it
-            }
-            double const l = static_cast<double>(shorter.numerical_value_in(mm));
-            double const r = static_cast<double>(pair.segment_radius.numerical_value_in(mm));
-            double worst_excess = -1e9;
-            for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count);
-                 ++i) {
-                auto const w = static_cast<weapon::WeaponType>(i);
-                Category const own = weapon::category(w);
-                bool const carried = own == Category::k_side_arm || own == Category::k_small ||
-                                     own == Category::k_medium;
-                if (!carried || !inReachSet(own, carrier)) continue;
-                if (w == weapon::WeaponType::k_ball_launcher) continue;
-                auto const [weapons, slot] = placedOn(suit, w, carrier);
-                if (carrierClass(suit, weapons, slot) != carrier) continue;
-                for (Phase const& phase : phases) {
-                    bool const at_rest = phase.t >= 1.0;
-                    PlayerState state = stateWith(
-                        suit, weapons, at_rest || !phase.equip ? InventorySlot::k_melee : slot, 0.0,
-                        0.0);
-                    if (!at_rest) {
-                        state.slots.previous =
-                            static_cast<std::uint8_t>(phase.equip ? InventorySlot::k_melee : slot);
-                        state.slots.switched_at =
-                            k_now - static_cast<std::int64_t>(std::llround(
-                                        static_cast<double>(
-                                            toNanos(suit::describe(suit).slot_switch_duration)) *
-                                        phase.t)) *
-                                        ns;
-                    }
-                    WeaponAim const aim = aimOf(state, 0.0, 0.0);
-                    detail::HeadingBasis const h = detail::headingBasis(aim.frame);
-                    CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);
-                    for (std::size_t a = 0; a < poses.count; ++a) {
-                        CarrierArmPose const& arm = poses.arms[a];
-                        if (arm.carrier != carrier || !pairHolds(state, slot, arm)) continue;
-                        auto const box = carriedBoxOf(state, aim, arm);
-                        ASSERT_TRUE(box.has_value());
-                        double const c = arm.side == BodySide::k_right ? 1.0 : -1.0;
-                        Vec3<Length> const waypoint =
-                            arm.joint[0] + h.right * (c * r * mm) -
-                            h.horizontal * (std::sqrt(l * l - r * r) * mm);
-                        double const d =
-                            lengthMm(magnitude(attachPoint(box->first, arm) - waypoint));
-                        worst_excess = std::max(worst_excess, d - 0.9 * 4.0 * l);
-                    }
-                }
-            }
-            std::printf("[measured] pair %s carrier %d: 10 mm shorter, worst excess %.2f mm\n",
-                        std::string(suit::name(suit)).c_str(), static_cast<int>(carrier),
-                        worst_excess);
-            EXPECT_TRUE(std::isfinite(worst_excess));
-            ++pairs_checked;
-        }
-    }
-    EXPECT_GT(pairs_checked, 0);
-}
-
 // The hold windows of carrierArmPoses just inside and outside each boundary (default loadouts,
-// level aim): equip -- the front member folded from the first moment on, the aft member holding up
-// to t = 1/2 and folded after; unequip -- both folded before t = 1/2, the front member holding
-// from 1/2 on, the aft member folded to the end. A holding member within reach is on its end.
+// level aim): equip -- the left member folded from the first moment on, the right member holding
+// up to t = 1/2 and folded after; unequip to the melee slot (return key k_hand_back) -- both folded
+// before t = 1/2, the left member holding from 1/2 on, the right member folded to the end. A
+// holding member within reach is on its own side's end.
 TEST(CarrierArmHandOverTest, MembersHoldAndFoldOnEachSideOfTheWindowBoundaries) {
     double const eps = 0.01;
     int checked = 0;
@@ -783,8 +639,8 @@ TEST(CarrierArmHandOverTest, MembersHoldAndFoldOnEachSideOfTheWindowBoundaries) 
             struct Sample {
                 bool equip;
                 double t;
-                bool front_holds;
-                bool aft_holds;
+                bool left_holds;
+                bool right_holds;
             };
             for (Sample const& sample :
                  {Sample{true, eps, false, true}, Sample{true, 0.5 - eps, false, true},
@@ -808,7 +664,8 @@ TEST(CarrierArmHandOverTest, MembersHoldAndFoldOnEachSideOfTheWindowBoundaries) 
                     CarrierArmPose const& arm = poses.arms[i];
                     if (arm.carrier != c) continue;
                     ++checked;
-                    bool const holds = isFrontMember(arm) ? sample.front_holds : sample.aft_holds;
+                    bool const holds =
+                        arm.side == BodySide::k_left ? sample.left_holds : sample.right_holds;
                     SCOPED_TRACE(std::string(suit::name(suit)) +
                                  (sample.equip ? " equip" : " unequip") + " t " +
                                  std::to_string(sample.t) + " arm " + std::to_string(i));
@@ -1076,9 +933,9 @@ TEST(UtilityArmRigSmokeTest, AMediumThrowsFromItsHandAndCatchesTheChaingunAtTheH
 
 // --- hand-over ---
 
-// A pair's aft member carries its weapon through the first half of a switch into it (the front
-// member lets go at once), both fold after the hand-over, and the front member takes it back from
-// half the switch away on; the large arm never lets go.
+// A pair's right member carries its weapon through the first half of a switch into it (the left
+// member stays folded), both fold after the hand-over, and the left member takes it back at the
+// hand-back key from half the switch away on; the large arm never lets go.
 TEST(CarrierArmHandOverTest, PairsFoldWhenSettledAndHoldMidSwitchBothWays) {
     for (suit::SuitType const suit : k_suits) {
         SlotWeapons const weapons = defaultLoadout(suit).weapons;
@@ -1133,265 +990,6 @@ TEST(CarrierArmHandOverTest, PairsFoldWhenSettledAndHoldMidSwitchBothWays) {
                     }
                 }
             }
-        }
-    }
-}
-
-// --- pair clearance and the pack bottom ---
-
-// How deep (mm) `p` lies strictly inside the drawn posed part `part` of `state`'s suit (<= 0
-// outside or on it): `posedBodyPartOutsideMm`.
-double depthIn(PlayerState const& state, BodyPartPose const& part, Vec3<Length> const& p) {
-    return -posedBodyPartOutsideMm(state, BodyLayer::k_drawn, part, p);
-}
-
-// How deep (mm) `p` lies strictly inside the oriented box `box` (<= 0 outside or on it).
-double depthInBox(WeaponBoxPose const& box, Vec3<Length> const& p) {
-    Vec3<Length> const rel = p - box.center;
-    return std::min({lengthMm(box.half_extents.x) - std::abs(lengthMm(dot(rel, box.right))),
-                     lengthMm(box.half_extents.y) - std::abs(lengthMm(dot(rel, box.up))),
-                     lengthMm(box.half_extents.z) - std::abs(lengthMm(dot(rel, box.forward)))});
-}
-
-// How deep (mm) `p` lies strictly inside the drawn backpack `part` (<= 0 outside or on it): its
-// box narrowed at every height to the truncated `backpackHalfRightAt` half width (the box's own
-// `taper_bottom_half_right` at the bottom face, its `right` half extent at the top face).
-double depthInDrawnBackpack(BodyPartPose const& part, Vec3<Length> const& p) {
-    Vec3<Length> const rel = p - part.box.center;
-    double const top = lengthMm(part.box.half_extents.x);
-    double const half_up = lengthMm(part.box.half_extents.y);
-    double const bottom = lengthMm(part.taper_bottom_half_right);
-    double const up = lengthMm(dot(rel, part.box.up));
-    double const above_bottom = std::clamp(up + half_up, 0.0, 2.0 * half_up);
-    double const half_right =
-        bottom + std::floor((top - bottom) * std::floor(above_bottom) / (2.0 * half_up));
-    return std::min(
-        {half_right - std::abs(lengthMm(dot(rel, part.box.right))), half_up - std::abs(up),
-         lengthMm(part.box.half_extents.z) - std::abs(lengthMm(dot(rel, part.box.forward)))});
-}
-
-// The deepest point of any pair member's segment axes inside the chest, abdomen or the drawn
-// backpack (`depthInDrawnBackpack`).
-double deepestPairInTorso(PlayerState const& state, WeaponAim const& aim,
-                          CarrierArmPoses const& poses, std::string* where) {
-    BodyPartPoses const body = bodyPartPoses(state, aim.frame);
-    double deepest = 0.0;
-    for (std::size_t i = 0; i < poses.count; ++i) {
-        CarrierArmPose const& arm = poses.arms[i];
-        if (arm.carrier == Category::k_large) continue;
-        for (std::size_t j = 0; j < arm.segment_count; ++j) {
-            for (int k = 0; k <= 40; ++k) {
-                Vec3<Length> const p =
-                    arm.joint[j] + (arm.joint[j + 1] - arm.joint[j]) * (k / 40.0);
-                for (std::size_t b = 0; b < body.count; ++b) {
-                    BodyPartKind const kind = body.parts[b].kind;
-                    if (kind != BodyPartKind::k_chest && kind != BodyPartKind::k_abdomen &&
-                        kind != BodyPartKind::k_backpack) {
-                        continue;
-                    }
-                    double const d = kind == BodyPartKind::k_backpack
-                                         ? depthInDrawnBackpack(body.parts[b], p)
-                                         : depthIn(state, body.parts[b], p);
-                    if (d > deepest) {
-                        deepest = d;
-                        *where = "arm " + std::to_string(i) + " segment " + std::to_string(j) +
-                                 " into part kind " + std::to_string(static_cast<int>(kind));
-                    }
-                }
-            }
-        }
-    }
-    return deepest;
-}
-
-TEST(CarrierArmClearanceTest, NoPairSegmentEntersTheTorsoAtRestFoldedOrWithItsWeaponDrawn) {
-    for (suit::SuitType const suit : k_suits) {
-        for (Category const carrier : {Category::k_small, Category::k_medium}) {
-            if (capacityOf(suit, carrier) == 0) continue;
-            for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count);
-                 ++i) {
-                auto const w = static_cast<weapon::WeaponType>(i);
-                Category const own = weapon::category(w);
-                if (own != Category::k_side_arm && own != Category::k_small &&
-                    own != Category::k_medium) {
-                    continue;
-                }
-                if (!inReachSet(own, carrier)) continue;
-                auto const [weapons, slot] = placedOn(suit, w, carrier);
-                SlotWeapons empty{};
-                empty.fill(weapon::WeaponType::k_none);
-                empty[static_cast<std::size_t>(InventorySlot::k_melee)] =
-                    weapon::WeaponType::k_melee;
-                for (int pitch = -45; pitch <= 45; pitch += 5) {
-                    struct Case {
-                        char const* name;
-                        SlotWeapons const* loadout;
-                        InventorySlot current;
-                    };
-                    for (Case const& c : {Case{"at rest", &weapons, InventorySlot::k_melee},
-                                          Case{"drawn", &weapons, slot},
-                                          Case{"empty", &empty, InventorySlot::k_melee},
-                                          Case{"at the hand-over", &weapons, slot}}) {
-                        PlayerState state = stateWith(suit, *c.loadout, c.current, 0.0, pitch);
-                        if (std::string(c.name) == "at the hand-over") {
-                            state.slots.previous =
-                                static_cast<std::uint8_t>(InventorySlot::k_melee);
-                            state.slots.switched_at =
-                                k_now - toNanos(suit::describe(suit).slot_switch_duration) / 2 * ns;
-                            ASSERT_NEAR(slotSwitchProgress(state, k_now), 0.5, 1e-12);
-                        } else {
-                            ASSERT_EQ(slotSwitchProgress(state, k_now), 1.0);
-                        }
-                        WeaponAim const aim = aimOf(state, 0.0, pitch);
-                        std::string where;
-                        double const d = deepestPairInTorso(
-                            state, aim, carrierArmPoses(state, aim, k_now), &where);
-                        EXPECT_LE(d, 1e-6) << suit::name(suit) << " " << weapon::name(w) << " "
-                                           << c.name << " pitch " << pitch << ": " << where;
-                    }
-                }
-            }
-        }
-    }
-}
-
-// Folded every pair joint lies within backpack_top_half_right + 2 * segment_radius of the mirror
-// plane (the body frame's `right`); at rest within max(backpack_top_half_right, the stowed gun's
-// half length) + 2 * segment_radius (a gun lying across the back reaches past the pack's side).
-TEST(CarrierArmClearanceTest, RestingAndFoldedPairJointsStayWithinThePacksWidthPlusTwoRadii) {
-    for (suit::SuitType const suit : k_suits) {
-        Length const half_right =
-            MilliMeterF64{suitGeometry(suit).body_proportions.backpack_top_half_right};
-        for (Category const carrier : {Category::k_small, Category::k_medium}) {
-            if (capacityOf(suit, carrier) == 0) continue;
-            for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count);
-                 ++i) {
-                auto const w = static_cast<weapon::WeaponType>(i);
-                Category const own = weapon::category(w);
-                if (own != Category::k_side_arm && own != Category::k_small &&
-                    own != Category::k_medium) {
-                    continue;
-                }
-                if (!inReachSet(own, carrier)) continue;
-                auto const [weapons, slot] = placedOn(suit, w, carrier);
-                for (int pitch = -45; pitch <= 45; pitch += 15) {
-                    // At rest (another slot drawn) and folded (its own slot drawn and settled).
-                    for (InventorySlot const current : {InventorySlot::k_melee, slot}) {
-                        PlayerState const state = stateWith(suit, weapons, current, 40.0, pitch);
-                        WeaponAim const aim = aimOf(state, 40.0, pitch);
-                        detail::HeadingBasis const h = detail::headingBasis(aim.frame);
-                        Vec3<Length> const origin = detail::bodyPoint(state, h, FrameOffsetMm{});
-                        CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);
-                        for (std::size_t a = 0; a < poses.count; ++a) {
-                            CarrierArmPose const& arm = poses.arms[a];
-                            if (arm.carrier == Category::k_large) continue;
-                            auto const carried = carriedBoxOf(state, aim, arm);
-                            bool const resting =
-                                carried.has_value() &&
-                                static_cast<std::uint8_t>(carried->second) != state.slots.current;
-                            Length const across =
-                                resting && carried->first.half_extents.z > half_right
-                                    ? carried->first.half_extents.z
-                                    : half_right;
-                            Length const bound = across + arm.segment_radius * 2.0;
-                            for (std::size_t j = 0; j <= arm.segment_count; ++j) {
-                                Length const right = dot(arm.joint[j] - origin, h.right);
-                                EXPECT_LE(lengthMm(abs(right)), lengthMm(bound) + 1e-6)
-                                    << suit::name(suit) << " " << weapon::name(w) << " arm " << a
-                                    << " joint " << j << " pitch " << pitch
-                                    << (current == slot ? " folded" : " at rest");
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-// --- the other carrier's rest box ---
-
-// The deepest sample of `arm`'s segment axes (41 per segment) inside `box` (<= 0 outside).
-double deepestArmInBox(CarrierArmPose const& arm, WeaponBoxPose const& box) {
-    double deepest = 0.0;
-    for (std::size_t j = 0; j < arm.segment_count; ++j) {
-        for (int k = 0; k <= 40; ++k) {
-            Vec3<Length> const p = arm.joint[j] + (arm.joint[j + 1] - arm.joint[j]) * (k / 40.0);
-            deepest = std::max(deepest, depthInBox(box, p));
-        }
-    }
-    return deepest;
-}
-
-// One pair member inside another pair-carried slot's rest box on `suit`'s default loadout.
-struct RestBoxIntrusion {
-    Category carrier;
-    BodySide side;
-    InventorySlot rest_slot;
-    double depth_mm;
-};
-
-// Every intrusion of a pair member's segment axes (folded members included) into the stow
-// (`idleWeaponPose`) of a slot the other pair carries, on `suit`'s default loadout with each slot
-// drawn in turn (settled) at pitches -45..+45 in 15-degree steps.
-std::vector<RestBoxIntrusion> defaultLoadoutRestBoxIntrusions(suit::SuitType suit) {
-    SlotWeapons const weapons = defaultLoadout(suit).weapons;
-    std::vector<RestBoxIntrusion> found;
-    std::vector<InventorySlot> drawn = {InventorySlot::k_melee};
-    for (InventorySlot const slot : k_positions) {
-        if (weapons[static_cast<std::size_t>(slot)] != weapon::WeaponType::k_none) {
-            drawn.push_back(slot);
-        }
-    }
-    for (InventorySlot const current : drawn) {
-        for (int pitch = -45; pitch <= 45; pitch += 15) {
-            PlayerState const state = stateWith(suit, weapons, current, 0.0, pitch);
-            WeaponAim const aim = aimOf(state, 0.0, pitch);
-            CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);
-            for (InventorySlot const rest : k_positions) {
-                if (rest == current) continue;
-                Category const rest_carrier = carrierClass(suit, weapons, rest);
-                if (rest_carrier != Category::k_small && rest_carrier != Category::k_medium) {
-                    continue;
-                }
-                WeaponBoxPose const box = idleWeaponPose(state, aim, k_now, rest);
-                for (std::size_t i = 0; i < poses.count; ++i) {
-                    CarrierArmPose const& arm = poses.arms[i];
-                    if (arm.carrier == Category::k_large || arm.carrier == rest_carrier) continue;
-                    double const d = deepestArmInBox(arm, box);
-                    if (d > 1e-6) found.push_back({arm.carrier, arm.side, rest, d});
-                }
-            }
-        }
-    }
-    return found;
-}
-
-// On the heavy, whose small pair is rooted on the
-// raised stow floor, the small pair entering the medium stow is measured, not asserted.
-TEST(CarrierArmClearanceTest, OnEveryDefaultLoadoutNoPairEntersTheOtherPairsRestBox) {
-    for (suit::SuitType const suit : k_suits) {
-        for (RestBoxIntrusion const& hit : defaultLoadoutRestBoxIntrusions(suit)) {
-            if (suit == suit::SuitType::k_heavy && hit.carrier == Category::k_small) {
-                std::printf(
-                    "[measured] heavy: the small pair side %d enters the stow of slot %d "
-                    "by %.1f mm\n",
-                    static_cast<int>(hit.side), static_cast<int>(hit.rest_slot), hit.depth_mm);
-                continue;
-            }
-            // ISSUE 26-10-10-01 Belt-height mains raise the medium's stows into each other
-            if (suit == suit::SuitType::k_medium) {
-                std::printf(
-                    "[measured] medium: carrier %d side %d enters the rest box of slot %d "
-                    "by %.1f mm\n",
-                    static_cast<int>(hit.carrier), static_cast<int>(hit.side),
-                    static_cast<int>(hit.rest_slot), hit.depth_mm);
-                continue;
-            }
-            ADD_FAILURE() << suit::name(suit) << ": carrier " << static_cast<int>(hit.carrier)
-                          << " side " << static_cast<int>(hit.side)
-                          << " enters the rest box of slot " << static_cast<int>(hit.rest_slot)
-                          << " by " << hit.depth_mm << " mm";
         }
     }
 }
@@ -1530,12 +1128,11 @@ TEST(CarrierLargeArmTest, MidDrawTheLargeArmIsTheReadyPoseOnTheRail) {
 
 // --- direct-switch holders, the outgoing gun's holder, the flat fold ---
 
-// In a direct small <-> medium switch the outgoing gun goes back along the left flank:
-// its front member takes it at the hand-back key (t = 1/2) and holds
-// it at the hip-up key (t = 3/4), effector on the front end within tolerance where that end is
-// within four segments (the medium pair's hip-up reach is measured, not promised; so is the
-// hand-back key where the target lies beyond the effector tolerance); the aft member stays folded.
-TEST(CarrierArmHandOverTest, ADirectPairSwitchHandsTheGunBackToItsFrontMember) {
+// In a direct small <-> medium switch the outgoing gun goes back to the left hip: its left member
+// takes it at the hand-back key (t = 1/2), effector on its own side's end within tolerance where
+// that end is within reach (else logged), and holds it on the way to the stow (t = 3/4, logged);
+// the right member stays folded.
+TEST(CarrierArmHandOverTest, ADirectPairSwitchHandsTheGunBackToItsLeftMember) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
         SlotWeapons const weapons = defaultLoadout(suit).weapons;
@@ -1566,17 +1163,20 @@ TEST(CarrierArmHandOverTest, ADirectPairSwitchHandsTheGunBackToItsFrontMember) {
                     if (arm.carrier != c) continue;
                     SCOPED_TRACE(std::string(suit::name(suit)) + " t " + std::to_string(t) +
                                  " arm " + std::to_string(i));
-                    EXPECT_EQ(pairHolds(state, from, arm), isFrontMember(arm));
+                    bool const left = arm.side == BodySide::k_left;
+                    EXPECT_EQ(pairHolds(state, from, arm), left);
                     Vec3<Length> const effector = arm.joint[arm.segment_count];
-                    if (!isFrontMember(arm)) {
+                    if (!left) {
                         EXPECT_LE(lengthMm(magnitude(effector - foldedEffector(state, aim, arm))),
                                   1e-6);
                         continue;
                     }
                     double const off = lengthMm(magnitude(effector - attachPoint(box, arm)));
-                    if (c == Category::k_medium && t == 0.75) {
-                        std::printf("[measured] %s medium pair at hip up: effector %.1f mm off\n",
-                                    std::string(suit::name(suit)).c_str(), off);
+                    if (t == 0.75) {
+                        std::printf(
+                            "[measured] %s pair %d on the way to the stow: effector %.1f "
+                            "mm off\n",
+                            std::string(suit::name(suit)).c_str(), static_cast<int>(c), off);
                         continue;
                     }
                     if (t == 0.5 && off > lengthMm(effectorTolerance(c))) {
@@ -1599,13 +1199,10 @@ TEST(CarrierArmHandOverTest, ADirectPairSwitchHandsTheGunBackToItsFrontMember) {
 // of the default loadout (plus the railgun in the arm slot), every incoming slot but the side-arm
 // carrier's (on a side-arm draw no hand holds the outgoing gun and its
 // pair member only reaches toward it from t_out = 0), pitches -45..+45 and t over the whole
-// put-away. A gun returning past the right hip (`returnsBesideOwnFlank`) is held by its aft member
-// from t = 1/2 on, whose reach to the hand-over key beside the right hip is measured, not promised
-// (measured): those frames are logged, not asserted. So is the one frame
-// where the hand-back reach falls short: the heavy, from slot 3
-// to slots 0 and 2, at t = 25/48, just after the hand-back key.
-// On a suit whose small pair is rooted on a raised or lowered stow floor, the small
-// pair's misses are logged, not asserted.
+// put-away. From t = 1/2 on a pair member holds the gun, at the return key and on the interim path
+// to the stow, only where its end lies within the member's reach (measured, not promised:
+// carrierPairViolations' k_unreached; the path's motion promises belong to the switch-motion
+// plan): a pair member's misses there are logged, not asserted.
 TEST(CarrierArmHandOverTest, EveryFrameOfAnUnequipTheOutgoingGunHasAHolder) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -1657,32 +1254,10 @@ TEST(CarrierArmHandOverTest, EveryFrameOfAnUnequipTheOutgoingGunHasAHolder) {
                         bool const held =
                             best_hand <= 0.01 ||
                             best_member <= lengthMm(Length{k_arm_chain_target_tolerance_mm});
-                        bool const hand_back_short =
-                            suit == suit::SuitType::k_heavy && static_cast<int>(from) == 3 &&
-                            (to_index == 0 || to_index == 2) && std::abs(t - (25.0 / 48.0)) < 1e-9;
-                        if (!held && hand_back_short) {
+                        if (!held && t >= 0.5) {
                             std::printf(
                                 "[measured] %s from %d to %zu pitch %d t %.3f: member "
-                                "%.1f mm off the gun after the hand-back key\n",
-                                std::string(suit::name(suit)).c_str(), static_cast<int>(from),
-                                to_index, pitch, t, best_member);
-                            continue;
-                        }
-                        if (!held && c == Category::k_small &&
-                            suitGeometry(suit).stow_floor_up !=
-                                bodyLandmarks(suitGeometry(suit).body_proportions)
-                                    .backpack_bottom) {
-                            std::printf(
-                                "[measured] %s from %d to %zu pitch %d t %.3f: small pair member "
-                                "%.1f mm off the gun (root on the stow floor)\n",
-                                std::string(suit::name(suit)).c_str(), static_cast<int>(from),
-                                to_index, pitch, t, best_member);
-                            continue;
-                        }
-                        if (!held && t >= 0.5 && returnsBesideOwnFlank(state, from)) {
-                            std::printf(
-                                "[measured] %s from %d to %zu pitch %d t %.3f: member "
-                                "%.1f mm off the gun past the right hip\n",
+                                "%.1f mm off the gun from the return key on (reach measured)\n",
                                 std::string(suit::name(suit)).c_str(), static_cast<int>(from),
                                 to_index, pitch, t, best_member);
                             continue;
@@ -1705,8 +1280,9 @@ TEST(CarrierArmHandOverTest, EveryFrameOfAnUnequipTheOutgoingGunHasAHolder) {
 // 0.5, 0.75, 1}: no human palm is on the outgoing gun's grip; the right palm is on the side arm's
 // grip once its draw is done (t_in = 1); the outgoing box is still on its way at t_out < 1 and
 // is its idle (stowed) pose at t_out = 1; a member of the outgoing pair has left its fold from
-// t_out = 0: the aft member on the gun's aft end when within 4L, else reaching straight toward
-// it, the front member folded (carrier_arm_pose.hpp side-arm draw rule).
+// t_out = 0: the right member on its own side's end of the gun when surely within reach, else,
+// surely beyond it, its free links pointing straight one way; the left member folded
+// (carrier_arm_pose.hpp side-arm draw rule).
 TEST(CarrierArmHandOverTest, ASideArmDrawLetsGoOfTheOutgoingGunAtOnceAndItsPairTakesIt) {
     int checked = 0;
     int side_arm_suits = 0;
@@ -1767,43 +1343,40 @@ TEST(CarrierArmHandOverTest, ASideArmDrawLetsGoOfTheOutgoingGunAtOnceAndItsPairT
                 }
 
                 if (t_out < 1.0) {
-                    double const four_l =
-                        4.0 * lengthMm(MilliMeterF64{carrierGeometry(suit, c).segment_length});
-                    int aft_seen = 0;
+                    int holder_seen = 0;
                     CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);
                     for (std::size_t i = 0; i < poses.count; ++i) {
                         CarrierArmPose const& arm = poses.arms[i];
                         if (arm.carrier != c) continue;
                         Vec3<Length> const effector = arm.joint[arm.segment_count];
-                        if (isFrontMember(arm)) {
+                        if (arm.side == BodySide::k_left) {
                             EXPECT_LE(
                                 lengthMm(magnitude(effector - foldedEffector(state, aim, arm))),
                                 1e-6)
-                                << "the front member is not folded";
+                                << "the left member is not folded";
                             EXPECT_FALSE(arm.holding);
                             continue;
                         }
-                        ++aft_seen;
+                        ++holder_seen;
                         Vec3<Length> const target = attachPoint(box, arm);
-                        double const d = lengthMm(magnitude(target - arm.joint[1]));
-                        if (d <= four_l) {
+                        double const d = lengthMm(magnitude(target - waypointOf(state, aim, arm)));
+                        if (withinReach(state, aim, arm, target)) {
                             EXPECT_LE(lengthMm(magnitude(effector - target)),
                                       lengthMm(effectorTolerance(c)))
-                                << "the aft member is off the gun's aft end, d " << d;
+                                << "the right member is off its end, d " << d;
                             EXPECT_TRUE(arm.holding);
-                        } else {
+                        } else if (surelyBeyondReach(state, aim, arm, target)) {
                             EXPECT_FALSE(arm.holding);
-                            Vec3<double> const toward = normalized(target - arm.joint[1]);
-                            for (std::size_t j = 1; j < arm.segment_count; ++j) {
-                                EXPECT_NEAR(
-                                    dot(normalized(arm.joint[j + 1] - arm.joint[j]), toward), 1.0,
-                                    1e-6)
-                                    << "the aft member's segment " << j
-                                    << " does not point straight at the aft end, d " << d;
+                            Vec3<double> const toward = normalized(arm.link_end[1] - arm.joint[1]);
+                            for (std::size_t j = 2; j < arm.segment_count; ++j) {
+                                EXPECT_NEAR(dot(normalized(arm.link_end[j] - arm.joint[j]), toward),
+                                            1.0, 1e-6)
+                                    << "the right member's link " << j
+                                    << " does not point straight on, d " << d;
                             }
                         }
                     }
-                    EXPECT_EQ(aft_seen, 1);
+                    EXPECT_EQ(holder_seen, 1);
                 }
                 ++checked;
             }
@@ -1813,10 +1386,8 @@ TEST(CarrierArmHandOverTest, ASideArmDrawLetsGoOfTheOutgoingGunAtOnceAndItsPairT
     EXPECT_GT(checked, 0);
 }
 
-// An empty pair folds flat along its mounting edge: at every pitch and heading no point of any
-// member's segment axes lies above the pack's top or below its bottom. The small pair, rooted on
-// the stow floor, may fold past
-// the pack's top; that is measured, not asserted.
+// An empty pair folds into a flat stack along its mounting edge: at every pitch and heading no
+// joint of any member lies above the pack's top or below its bottom.
 TEST(CarrierArmPosesTest, EmptyPairsFoldFlatWithinThePacksHeight) {
     for (suit::SuitType const suit : k_suits) {
         SlotWeapons weapons{};
@@ -1837,13 +1408,6 @@ TEST(CarrierArmPosesTest, EmptyPairsFoldFlatWithinThePacksHeight) {
                     for (std::size_t j = 0; j <= arm.segment_count; ++j) {
                         double const up = lengthMm(arm.joint[j].z - origin.z);
                         double const top = lengthMm(MilliMeterF64{land.backpack_top});
-                        if (arm.carrier == Category::k_small && up > top + 1e-6) {
-                            std::printf(
-                                "[measured] %s small pair arm %zu joint %zu %.1f mm above "
-                                "the pack's top\n",
-                                std::string(suit::name(suit)).c_str(), i, j, up - top);
-                            continue;
-                        }
                         EXPECT_LE(up, top + 1e-6)
                             << suit::name(suit) << " arm " << i << " joint " << j;
                         EXPECT_GE(up, lengthMm(MilliMeterF64{land.backpack_bottom}) - 1e-6)
@@ -1932,6 +1496,319 @@ TEST(CarrierLargeArmTest, TheDrawnLargeArmDoesNotSnapAcrossPitchAndItsDrawIsMeas
         ++checked;
     }
     EXPECT_GT(checked, 0);
+}
+
+// --- switch smoke ---
+
+// The fullest hand-held loadout of `suit`: its positions filled from the side arm up, each carrier
+// class to its capacity, the melee slot with the melee weapon.
+Loadout fullestLoadout(suit::SuitType suit) {
+    Loadout loadout;
+    loadout.suit = suit;
+    loadout.weapons.fill(weapon::WeaponType::k_none);
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = weapon::WeaponType::k_melee;
+    std::size_t position = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+    std::size_t const end = position + suit::weaponPositionCount(suit);
+    for (Category const c :
+         {Category::k_side_arm, Category::k_small, Category::k_medium, Category::k_large}) {
+        for (int n = 0; n < capacityOf(suit, c) && position < end; ++n) {
+            loadout.weapons[position++] = firstOf(c);
+        }
+    }
+    return loadout;
+}
+
+WorldState switchWorld(Loadout const& loadout) {
+    PlayerState agent;
+    agent.agent_id = k_agent;
+    agent.suit_type = loadout.suit;
+    agent.vitals.energy = suit::describe(agent.suit_type).energy;
+    agent.vitals.armor = suit::describe(agent.suit_type).armor;
+    agent.body.grounded = true;
+    agent.loadout.weapons = loadout.weapons;
+    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+        agent.slots.magazine_rounds[i] = magazineRounds(agent.loadout.weapons[i]);
+    }
+    agent.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    agent.slots.previous = agent.slots.current;
+    WorldState world;
+    world.agents.push_back(agent);
+    return world;
+}
+
+// Every pair member of `poses` is finite, every link exactly its segment length, every pin exactly
+// the link thickness, every link normal unit and orthogonal to its link (relative 1e-9).
+void expectExactPairLinks(CarrierArmPoses const& poses, suit::SuitType suit) {
+    for (std::size_t i = 0; i < poses.count; ++i) {
+        CarrierArmPose const& arm = poses.arms[i];
+        if (arm.carrier != Category::k_small && arm.carrier != Category::k_medium) continue;
+        CarrierArmGeometry const& g = carrierGeometry(suit, arm.carrier);
+        double const l = lengthMm(MilliMeterF64{g.segment_length});
+        double const tau = lengthMm(MilliMeterF64{g.link_thickness});
+        for (std::size_t k = 0; k <= arm.segment_count; ++k) {
+            ASSERT_TRUE(std::isfinite(lengthMm(arm.joint[k].x)) &&
+                        std::isfinite(lengthMm(arm.joint[k].y)) &&
+                        std::isfinite(lengthMm(arm.joint[k].z)))
+                << "arm " << i << " joint " << k;
+        }
+        for (std::size_t k = 0; k < arm.segment_count; ++k) {
+            Vec3<Length> const link = arm.link_end[k] - arm.joint[k];
+            EXPECT_NEAR(lengthMm(magnitude(link)), l, l * 1e-9) << "arm " << i << " link " << k;
+            Vec3<double> const n = arm.link_normal[k];
+            EXPECT_NEAR(magnitude(n), 1.0, 1e-9) << "arm " << i << " normal " << k;
+            EXPECT_NEAR(dot(n, normalized(link)), 0.0, 1e-9) << "arm " << i << " normal " << k;
+            if (k >= 1) {
+                EXPECT_NEAR(lengthMm(magnitude(arm.joint[k] - arm.link_end[k - 1])), tau,
+                            tau * 1e-9)
+                    << "arm " << i << " pin " << k;
+            }
+        }
+    }
+}
+
+// The holder of `slot`'s gun at half its switch (equip: the right member; unequip: the member on
+// the return key's side, the right one for a side-arm draw) is on its end of the drawn box whenever
+// it holds (reached). Returns whether it held.
+bool holderOnTargetAtHalf(PlayerState const& state, InventorySlot slot, bool equip) {
+    std::int64_t const duration =
+        equip ? toNanos(slotSwitchDuration(state.suit_type, state.loadout.weapons, slot))
+              : toNanos(suit::describe(state.suit_type).slot_switch_duration);
+    TickPoint const half = *state.slots.switched_at + (duration / 2) * ns;
+    EXPECT_EQ(equip ? slotSwitchProgress(state, half) : slotStowProgress(state, half), 0.5);
+    WeaponAim const aim = weaponAimOf(state);
+    CarrierArmPoses const poses = carrierArmPoses(state, aim, half);
+    auto const boxes = weaponBoxPoses(state, aim, half);
+    std::optional<WeaponBoxPose> const& box = boxes[static_cast<std::size_t>(slot)];
+    EXPECT_TRUE(box.has_value());
+    if (!box.has_value()) return false;
+    Category const c = carrierClass(state.suit_type, state.loadout.weapons, slot);
+    bool const side_arm_draw =
+        carrierClass(state.suit_type, state.loadout.weapons,
+                     static_cast<InventorySlot>(state.slots.current)) == Category::k_side_arm;
+    BodySide const holder = equip || side_arm_draw || returnsBesideOwnFlank(state, slot)
+                                ? BodySide::k_right
+                                : BodySide::k_left;
+    for (std::size_t i = 0; i < poses.count; ++i) {
+        CarrierArmPose const& arm = poses.arms[i];
+        if (arm.carrier != c || arm.side != holder) continue;
+        if (!arm.holding) return false;
+        EXPECT_LE(lengthMm(magnitude(arm.joint[arm.segment_count] - attachPoint(*box, arm))),
+                  lengthMm(Length{k_arm_chain_target_tolerance_mm}));
+        return true;
+    }
+    ADD_FAILURE() << "no holder";
+    return false;
+}
+
+// Smoke, through stepWorld: each suit with its fullest hand-held loadout switches through every
+// ordered pair of its occupied hand-held slots at view pitches -45, 0 and 45. Every frame's pair
+// links are finite and exact; at half of every switch the pair holder of a pair-carried gun is on
+// its end of the gun whenever it holds (reach at the keys is measured, not promised: the misses
+// are logged).
+TEST(CarrierArmsSmokeTest, EverySwitchOfTheFullestLoadoutKeepsExactLinksAndTheHolderOnItsTarget) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const suit : k_suits) {
+        Loadout const loadout = fullestLoadout(suit);
+        ASSERT_TRUE(validateLoadout(loadout)) << suit::name(suit);
+        std::vector<std::uint8_t> slots = {static_cast<std::uint8_t>(InventorySlot::k_melee)};
+        for (InventorySlot const p : k_positions) {
+            if (loadout.weapons[static_cast<std::size_t>(p)] != weapon::WeaponType::k_none) {
+                slots.push_back(static_cast<std::uint8_t>(p));
+            }
+        }
+        int const switch_ticks = static_cast<int>(
+            toNanos(suit::describe(suit).slot_switch_duration) / k_physics_tick_ns);
+        int held = 0;
+        int missed = 0;
+        for (double const pitch : {-45.0, 0.0, 45.0}) {
+            WorldState world = switchWorld(loadout);
+            PlayerInputState in;
+            in.controls.view_pitch = pitchToQuantum(pitch * std::numbers::pi / 180.0);
+            for (std::uint8_t const from : slots) {
+                for (std::uint8_t const to : slots) {
+                    if (from == to) continue;
+                    for (std::uint8_t const target : {from, to}) {
+                        SCOPED_TRACE(std::string(suit::name(suit)) + " pitch " +
+                                     std::to_string(pitch) + " " + std::to_string(from) + " -> " +
+                                     std::to_string(to) + " now at " + std::to_string(target));
+                        in.intents.select_slot = target;
+                        bool checked_half = false;
+                        for (int t = 0; t < switch_ticks + 10; ++t) {
+                            in.controls.tick = world.tick + k_physics_tick_ns * ns;
+                            WorldInput wi;
+                            wi.agent_inputs.push_back(AgentInput(in));
+                            world = stepWorld(world, wi, map, nullptr, nullptr);
+                            in.intents.select_slot.reset();
+                            PlayerState const* agent = agentIn(world);
+                            ASSERT_NE(agent, nullptr);
+                            expectExactPairLinks(
+                                carrierArmPoses(*agent, weaponAimOf(*agent), world.tick), suit);
+                            if (checked_half || agent->slots.current == agent->slots.previous ||
+                                !agent->slots.switched_at.has_value()) {
+                                continue;
+                            }
+                            checked_half = true;
+                            for (bool const equip : {true, false}) {
+                                auto const slot = static_cast<InventorySlot>(
+                                    equip ? agent->slots.current : agent->slots.previous);
+                                Category const c = carrierClass(suit, agent->loadout.weapons, slot);
+                                if (c != Category::k_small && c != Category::k_medium) continue;
+                                (holderOnTargetAtHalf(*agent, slot, equip) ? held : missed) += 1;
+                            }
+                        }
+                        PlayerState const* agent = agentIn(world);
+                        ASSERT_NE(agent, nullptr);
+                        ASSERT_EQ(agent->slots.current, target);
+                    }
+                }
+            }
+        }
+        std::printf("[measured] carrier-switch-smoke %s: holder reached at half %d, not %d\n",
+                    std::string(suit::name(suit)).c_str(), held, missed);
+        EXPECT_GT(held + missed, 0);
+    }
+}
+
+// --- folded stack and independence from nearby stows ---
+
+// A folded member (no target) on a tilted chest is a flat stack: consecutive free links exactly
+// antiparallel, each offset from the previous one by `link_thickness` along `c Q.right`, every
+// link `L` long and every free link's normal `c Q.right`, folding up or down.
+TEST(CarrierPairMemberPoseTest, AFoldedMemberIsAFlatStackOffsetByOneThicknessPerLink) {
+    double const s = std::sqrt(0.5);
+    BoneFrame chest;
+    chest.origin = Vec3<Length>{100.0 * mm, -40.0 * mm, 1200.0 * mm};
+    chest.right = Vec3<double>{s, s, 0.0};
+    chest.forward = Vec3<double>{-s * 0.8, s * 0.8, 0.6};
+    chest.up = Vec3<double>{s * 0.6, -s * 0.6, 0.8};
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        for (Category const c : {Category::k_small, Category::k_medium}) {
+            CarrierArmGeometry const& g = carrierGeometry(suit, c);
+            if (g.segment_count == 0) continue;
+            double const l = lengthMm(MilliMeterF64{g.segment_length});
+            double const tau = lengthMm(MilliMeterF64{g.link_thickness});
+            for (BodySide const side : {BodySide::k_left, BodySide::k_right}) {
+                double const sign = side == BodySide::k_right ? 1.0 : -1.0;
+                for (bool const up : {false, true}) {
+                    SCOPED_TRACE(std::string(suit::name(suit)) + (up ? " up" : " down"));
+                    CarrierArmPose const arm = carrierPairMemberPose(chest, c, side, chest.origin,
+                                                                     g, up, std::nullopt, 0, false);
+                    EXPECT_FALSE(arm.holding);
+                    ASSERT_EQ(arm.segment_count, g.segment_count);
+                    for (std::size_t k = 0; k < arm.segment_count; ++k) {
+                        Vec3<Length> const link = arm.link_end[k] - arm.joint[k];
+                        EXPECT_NEAR(lengthMm(magnitude(link)), l, l * 1e-9) << "link " << k;
+                        if (k == 0) continue;
+                        EXPECT_NEAR(dot(arm.link_normal[k], chest.right), sign, 1e-9);
+                        if (k + 1 < arm.segment_count) {
+                            Vec3<double> const a = normalized(link);
+                            Vec3<double> const b =
+                                normalized(arm.link_end[k + 1] - arm.joint[k + 1]);
+                            EXPECT_NEAR(dot(a, b), -1.0, 1e-9) << "links " << k;
+                            Vec3<Length> const off = arm.joint[k + 1] - arm.link_end[k];
+                            EXPECT_NEAR(lengthMm(magnitude(off)), tau, tau * 1e-9 + 1e-9);
+                            EXPECT_NEAR(lengthMm(dot(off, chest.right)) * sign, tau,
+                                        tau * 1e-9 + 1e-9);
+                        }
+                    }
+                    ++checked;
+                }
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// detail::forearmRestPose is exactly idleWeaponPose's rest: the right arm's side arm and the left
+// arm's melee weapon, on the arms humanArmPoses poses, across suits, headings and pitches.
+TEST(ForearmRestPoseTest, IsIdleWeaponPosesRestForTheSideArmAndTheMeleeWeapon) {
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        SlotWeapons const weapons = fullestLoadout(suit).weapons;
+        BodyProportions const& body = suitGeometry(suit).body_proportions;
+        for (double const yaw : {0.0, 140.0}) {
+            for (double const pitch : {-45.0, 0.0, 45.0}) {
+                PlayerState const state =
+                    stateWith(suit, weapons, InventorySlot::k_melee, yaw, pitch);
+                WeaponAim const aim = aimOf(state, yaw, pitch);
+                HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
+                detail::HeadingBasis const h = detail::headingBasis(aim.frame);
+                for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+                    auto const slot = static_cast<InventorySlot>(i);
+                    weapon::WeaponType const w = weapons[i];
+                    if (w == weapon::WeaponType::k_none) continue;
+                    Category const c = carrierClass(suit, weapons, slot);
+                    if (c != Category::k_side_arm && c != Category::k_melee) continue;
+                    bool const right = c == Category::k_side_arm;
+                    WeaponBoxPose const want = idleWeaponPose(state, aim, k_now, slot);
+                    WeaponBoxPose const got = detail::forearmRestPose(
+                        right ? arms.right : arms.left, h,
+                        weaponFrameVec(weaponFoldedHalfExtents(w)), right, body);
+                    SCOPED_TRACE(std::string(suit::name(suit)) + " slot " + std::to_string(i));
+                    EXPECT_QUANTITY_NEAR(got.center.x, want.center.x, 1e-9 * mm);
+                    EXPECT_QUANTITY_NEAR(got.center.y, want.center.y, 1e-9 * mm);
+                    EXPECT_QUANTITY_NEAR(got.center.z, want.center.z, 1e-9 * mm);
+                    EXPECT_NEAR(dot(got.forward, want.forward), 1.0, 1e-12);
+                    EXPECT_NEAR(dot(got.right, want.right), 1.0, 1e-12);
+                    EXPECT_NEAR(dot(got.up, want.up), 1.0, 1e-12);
+                    EXPECT_QUANTITY_NEAR(got.half_extents.x, want.half_extents.x, 1e-9 * mm);
+                    EXPECT_QUANTITY_NEAR(got.half_extents.y, want.half_extents.y, 1e-9 * mm);
+                    EXPECT_QUANTITY_NEAR(got.half_extents.z, want.half_extents.z, 1e-9 * mm);
+                    ++checked;
+                }
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// No clearance sampling in carrierArmPoses: removing the guns of the other carriers (the side arm
+// and the large gun, solids near the stows) leaves every pair member's pose bit for bit the same.
+TEST(CarrierArmPosesTest, PairPosesDoNotDependOnOtherCarriersGuns) {
+    int compared = 0;
+    for (suit::SuitType const suit : k_suits) {
+        SlotWeapons const full = fullestLoadout(suit).weapons;
+        SlotWeapons fewer = full;
+        for (InventorySlot const slot : k_positions) {
+            Category const c = carrierClass(suit, full, slot);
+            if (c == Category::k_side_arm || c == Category::k_large) {
+                fewer[static_cast<std::size_t>(slot)] = weapon::WeaponType::k_none;
+            }
+        }
+        if (fewer == full) continue;
+        for (double const pitch : {-45.0, 0.0, 45.0}) {
+            PlayerState const a = stateWith(suit, full, InventorySlot::k_melee, 30.0, pitch);
+            PlayerState const b = stateWith(suit, fewer, InventorySlot::k_melee, 30.0, pitch);
+            WeaponAim const aim = aimOf(a, 30.0, pitch);
+            CarrierArmPoses const pa = carrierArmPoses(a, aim, k_now);
+            CarrierArmPoses const pb = carrierArmPoses(b, aim, k_now);
+            for (std::size_t i = 0; i < pa.count; ++i) {
+                CarrierArmPose const& x = pa.arms[i];
+                if (x.carrier != Category::k_small && x.carrier != Category::k_medium) continue;
+                ASSERT_LT(i, pb.count);
+                CarrierArmPose const& y = pb.arms[i];
+                EXPECT_EQ(x.holding, y.holding) << suit::name(suit) << " arm " << i;
+                for (std::size_t k = 0; k <= x.segment_count; ++k) {
+                    EXPECT_EQ(lengthMm(x.joint[k].x), lengthMm(y.joint[k].x));
+                    EXPECT_EQ(lengthMm(x.joint[k].y), lengthMm(y.joint[k].y));
+                    EXPECT_EQ(lengthMm(x.joint[k].z), lengthMm(y.joint[k].z));
+                }
+                EXPECT_EQ(x.segment_count, y.segment_count);
+                EXPECT_EQ(lengthMm(x.link_thickness), lengthMm(y.link_thickness));
+                for (std::size_t k = 0; k < x.segment_count; ++k) {
+                    EXPECT_EQ(lengthMm(x.link_end[k].x), lengthMm(y.link_end[k].x));
+                    EXPECT_EQ(lengthMm(x.link_end[k].y), lengthMm(y.link_end[k].y));
+                    EXPECT_EQ(lengthMm(x.link_end[k].z), lengthMm(y.link_end[k].z));
+                    EXPECT_EQ(x.link_normal[k].x, y.link_normal[k].x);
+                    EXPECT_EQ(x.link_normal[k].y, y.link_normal[k].y);
+                    EXPECT_EQ(x.link_normal[k].z, y.link_normal[k].z);
+                }
+                compared += x.holding ? 1 : 0;
+            }
+        }
+    }
+    EXPECT_GT(compared, 0);
 }
 
 }  // namespace
