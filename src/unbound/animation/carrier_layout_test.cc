@@ -385,6 +385,38 @@ TEST(KeyViolationsTest, IsDeterministic) {
               keyViolations(bakedTable(suit), far, suit));
 }
 
+// --- k_link_pair obstacles ---
+
+// A folded stack's bars lie two thicknesses apart, so no folded member crosses itself (obstacle
+// 2); the obstacle is 0, 1 or 2, and 1 (the other pair) only when the other pair is checked and
+// present.
+TEST(CarrierPairFamilyViolationsTest,
+     LinkPairObstaclesAreInRangeAndAFoldedStackDoesNotCrossItself) {
+    for (suit::SuitType const suit : k_suits) {
+        CarrierLayout const layout = suitCarrierLayout(suit);
+        bool const both =
+            hasPair(suit, CarrierPairId::k_small) && hasPair(suit, CarrierPairId::k_medium);
+        for (CarrierPairId const pair : k_pairs) {
+            if (!hasPair(suit, pair)) continue;
+            for (bool const other : {false, true}) {
+                for (CarrierStateFamily const family :
+                     {CarrierStateFamily::k_rest, CarrierStateFamily::k_folded,
+                      CarrierStateFamily::k_key}) {
+                    std::vector<CarrierViolation> const v =
+                        carrierPairFamilyViolations(layout, suit, pair, family, other);
+                    for (CarrierViolation const& x : v) {
+                        if (x.kind != CarrierViolationKind::k_link_pair) continue;
+                        SCOPED_TRACE(label(suit, pair));
+                        EXPECT_LE(x.obstacle, 2u);
+                        if (x.obstacle == 1) EXPECT_TRUE(other && both);
+                        if (family == CarrierStateFamily::k_folded) EXPECT_NE(x.obstacle, 2u);
+                    }
+                }
+            }
+        }
+    }
+}
+
 // --- hand-made breaks of the link families ---
 
 TEST(CarrierPairFamilyViolationsTest, ThreeLinksOfSixtyLeaveTheStowsUnreached) {
