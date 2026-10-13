@@ -28,9 +28,10 @@ namespace unbound {
 ///   active selection for all six domains.
 /// \detail Creates `dir` if needed, truncates and rewrites each of the six files from
 ///   `serializeGameConfigDomain`, then calls `writeActiveSelectionForName(dir, name)`. Returns
-///   false -- leaving active.cfg untouched -- when `name` fails `isValidConfigName` or any
-///   domain file cannot be opened for writing; files written before a failure are left behind
-///   (an unwritable config dir is not recoverable here and never fatal to the session).
+///   false -- leaving active.cfg untouched -- when `name` fails `isValidConfigName`, is the
+///   protected "default" (nothing is written), or any domain file cannot be opened for writing;
+///   files written before a failure are left behind (an unwritable config dir is not recoverable
+///   here and never fatal to the session).
 [[nodiscard]] bool installPlayerConfig(std::string const& dir, std::string const& name,
                                        GameConfig const& config);
 

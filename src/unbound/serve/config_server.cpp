@@ -3473,9 +3473,11 @@ std::optional<std::string> activePlayerSet(std::string const& config_dir) {
 }
 
 /// \brief Writes `domains` of `config` to `config_dir`/<name>.<domain>.cfg; false on the first
-///   file that cannot be opened (files written before it stay).
+///   file that cannot be opened (files written before it stay); false, writing nothing, for the
+///   protected name "default".
 bool writeSetDomains(std::string const& config_dir, std::string const& name,
                      GameConfig const& config, std::vector<ConfigSection> const& domains) {
+    if (isProtectedConfigName(name)) return false;
     std::error_code ec;
     std::filesystem::create_directories(config_dir, ec);
     for (ConfigSection const domain : domains) {
@@ -3760,6 +3762,9 @@ void ConfigServer::servePanel(std::string const& config_dir,
                    parseCrosshairsPath(request.target, &crosshair_name)) {
             if (!isValidConfigName(crosshair_name)) {
                 respond(fd, "404 Not Found", "text/plain", "unknown crosshair\n");
+            } else if (request.method == "POST" && isProtectedConfigName(crosshair_name)) {
+                respond(fd, "403 Forbidden", "text/plain",
+                        "default is read-only; save under another name\n");
             } else if (request.method == "GET") {
                 std::string const path = config_dir + "/" + crosshairFileName(crosshair_name);
                 std::ifstream file(path);

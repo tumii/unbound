@@ -68,7 +68,7 @@ std::string uniqueConfigName(std::string const& dir, std::string const& base) {
 
 bool installPlayerConfig(std::string const& dir, std::string const& name,
                          GameConfig const& config) {
-    if (!isValidConfigName(name)) return false;
+    if (!isValidConfigName(name) || isProtectedConfigName(name)) return false;
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
     for (ConfigSection const domain : allConfigSections()) {

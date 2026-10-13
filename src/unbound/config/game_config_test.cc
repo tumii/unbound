@@ -1442,17 +1442,19 @@ TEST(GameConfigTest, EnsureConfigDirSeedsDefaultsOnFreshCheckout) {
     GameConfig const merged = loadGameConfigFromDomains(dir, &warnings);
     EXPECT_TRUE(warnings.empty());
     // player_uid is the one field a fresh load does NOT leave at its literal
-    // default: an empty uid is minted and persisted on first load, so a
-    // reconnect has something stable to key stats on from the very start.
-    EXPECT_FALSE(merged.player_uid.empty()) << "a first run must mint a stable player uid";
+    // default: an empty uid is minted for the run, but never written into the
+    // read-only default player file.
+    EXPECT_FALSE(merged.player_uid.empty()) << "a first run must mint a uid for the session";
     EXPECT_EQ(merged.player_uid.size(), 16u);
     GameConfig defaults;
     defaults.player_uid = merged.player_uid;
     EXPECT_EQ(serializeGameConfig(merged), serializeGameConfig(defaults));
 
-    // And it's PERSISTED: reloading the same dir must not mint a second one.
-    GameConfig const reloaded = loadGameConfigFromDomains(dir, &warnings);
-    EXPECT_EQ(reloaded.player_uid, merged.player_uid);
+    std::ifstream player_file(dir + "/" + domainFileName("default", ConfigSection::k_player));
+    std::ostringstream player_text;
+    player_text << player_file.rdbuf();
+    EXPECT_EQ(player_text.str().find(merged.player_uid), std::string::npos)
+        << "the default player file must not receive the minted uid";
 }
 
 // The migration tripwire: every field of a hand-tuned legacy unbound.cfg must
