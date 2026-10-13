@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstddef>
+#include <optional>
 #include <vector>
 
 #include "src/unbound/animation/arm_layout.hpp"
@@ -376,7 +377,10 @@ struct CarrierSearchResult {
 ///     pair.
 ///   Every visited state is admissible (the relations documented on `k_suit_geometries`); the
 ///   counts are recounted on the result.
-[[nodiscard]] CarrierSearchResult searchCarrierPairs(suit::SuitType type,
-                                                     JointLimitTable const& table);
+///   With `fixed_key` engaged, Stage K is skipped and that key is used (the search for D-5b-4's key
+///   comparison, `search --pairs --key LEAD,RISE`).
+[[nodiscard]] CarrierSearchResult searchCarrierPairs(
+    suit::SuitType type, JointLimitTable const& table,
+    std::optional<HandoverKey> fixed_key = std::nullopt);
 
 }  // namespace unbound::tools

@@ -329,9 +329,11 @@ CarrierPairLayout carrierSearchStart(suit::SuitType type, CarrierPairId pair) {
     return startOf(type, pair);
 }
 
-CarrierSearchResult searchCarrierPairs(suit::SuitType type, JointLimitTable const& table) {
+CarrierSearchResult searchCarrierPairs(suit::SuitType type, JointLimitTable const& table,
+                                       std::optional<HandoverKey> fixed_key) {
     suit::WeaponCapacity const& capacity = suit::describe(type).capacity;
-    CarrierLayout layout{.small = {}, .medium = {}, .key = searchKey(type, table)};
+    CarrierLayout layout{.small = {}, .medium = {}, .key = fixed_key.value_or(HandoverKey{})};
+    if (!fixed_key.has_value()) layout.key = searchKey(type, table);
     I64 score = keyScore(layout.key);
     if (capacity.small > 0) {
         PairStage const stage{.type = type,

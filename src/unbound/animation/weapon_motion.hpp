@@ -424,6 +424,47 @@ struct WeaponPartPoses {
 ///   end; a clearance envelope at or outside the drawn forearm, which grows by half of it).
 inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 
+namespace detail {
+
+/// \brief The forearm rest of `idleWeaponPose` on the arm `arm` (the right arm's sidearm when
+///   `right_arm`, else the left arm's melee weapon) for the heading `heading`, a weapon of half
+///   extents `half_extents` and body proportions `proportions`: exactly the box `idleWeaponPose`
+///   documents with `S`, `E`, `W` the arm's shoulder, elbow and wrist. Pure.
+/// \pre `arm`'s segments non-degenerate.
+[[nodiscard]] inline WeaponBoxPose forearmRestPose(HumanArmPose const& arm,
+                                                   HeadingBasis const& heading,
+                                                   Vec3<Length> const& half_extents, bool right_arm,
+                                                   BodyProportions const& proportions) {
+    Vec3<double> const world_up{0.0, 0.0, 1.0};
+    double const side = right_arm ? 1.0 : -1.0;
+    Vec3<double> const axis = normalized(arm.wrist - arm.elbow);
+    Vec3<double> const upper = normalized(arm.shoulder - arm.elbow);
+    Vec3<double> const outward = heading.right * side;
+    Vec3<double> const outward_across = outward - axis * dot(outward, axis);
+    double const droop = magnitude(outward_across) < 1e-6
+                             ? 0.0
+                             : std::max(0.0, -dot(normalized(outward_across), world_up));
+    Vec3<double> const away = outward + heading.horizontal * droop;
+    Vec3<double> const across = away - axis * dot(away, axis);
+    Vec3<double> n = magnitude(across) < 1e-6 ? world_up : normalized(across);
+    Vec3<double> const bend_normal = cross(axis, upper);
+    if (dot(n, upper) > 0.0 && magnitude(bend_normal) >= 1e-6) {
+        n = normalized(bend_normal);
+        if (dot(n, outward) < 0.0) n = n * -1.0;
+    }
+    Vec3<double> const forward = right_arm ? axis : axis * -1.0;
+    Vec3<double> const right = n * side;
+    Vec3<double> const up = cross(right, forward);
+    Length const offset = MilliMeterF64{proportions.forearm_radius.start + proportions.inflation} +
+                          half_extents.x + k_forearm_rest_gap_mm;
+    Vec3<Length> const along_forearm = right_arm ? arm.elbow + (arm.wrist - arm.elbow) * 0.5
+                                                 : arm.wrist + forward * half_extents.z;
+    Vec3<Length> const center = along_forearm + n * offset;
+    return WeaponBoxPose{center, forward, right, up, half_extents};
+}
+
+}  // namespace detail
+
 /// \brief The resting box of the weapon in `slot`, by the carrier that holds it (`c =
 ///   carrierClass(state.suit_type, state.loadout.weapons, slot)`): `k_side_arm` along the outside
 ///   of the right forearm of `humanArmPoses(state, aim, now, motion)`, `k_melee` along the outside
@@ -501,34 +542,8 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
         case Category::k_melee: {
             HumanArmPoses const arms = humanArmPoses(state, aim, now, motion);
             bool const right_arm = carrier == Category::k_side_arm;
-            HumanArmPose const& arm = right_arm ? arms.right : arms.left;
-            double const side = right_arm ? 1.0 : -1.0;
-            Vec3<double> const axis = normalized(arm.wrist - arm.elbow);
-            Vec3<double> const upper = normalized(arm.shoulder - arm.elbow);
-            Vec3<double> const outward = heading.right * side;
-            Vec3<double> const outward_across = outward - axis * dot(outward, axis);
-            double const droop = magnitude(outward_across) < 1e-6
-                                     ? 0.0
-                                     : std::max(0.0, -dot(normalized(outward_across), world_up));
-            Vec3<double> const away = outward + heading.horizontal * droop;
-            Vec3<double> const across = away - axis * dot(away, axis);
-            Vec3<double> n = magnitude(across) < 1e-6 ? world_up : normalized(across);
-            Vec3<double> const bend_normal = cross(axis, upper);
-            if (dot(n, upper) > 0.0 && magnitude(bend_normal) >= 1e-6) {
-                n = normalized(bend_normal);
-                if (dot(n, outward) < 0.0) n = n * -1.0;
-            }
-            Vec3<double> const forward = right_arm ? axis : axis * -1.0;
-            Vec3<double> const right = n * side;
-            Vec3<double> const up = cross(right, forward);
-            BodyProportions const& proportions = geometry.body_proportions;
-            Length const offset =
-                MilliMeterF64{proportions.forearm_radius.start + proportions.inflation} +
-                half_extents.x + k_forearm_rest_gap_mm;
-            Vec3<Length> const along_forearm = right_arm ? arm.elbow + (arm.wrist - arm.elbow) * 0.5
-                                                         : arm.wrist + forward * half_extents.z;
-            Vec3<Length> const center = along_forearm + n * offset;
-            return WeaponBoxPose{center, forward, right, up, half_extents};
+            return detail::forearmRestPose(right_arm ? arms.right : arms.left, heading,
+                                           half_extents, right_arm, geometry.body_proportions);
         }
         case Category::k_large:
             return armReadyPose(state, aim, -1.0, weapon, 0.0, motion).gun;
