@@ -359,7 +359,9 @@ struct CarrierSearchResult {
 ///     half the link width) to 300 mm in steps of 10, the descent on `(root_up, root_forward)` from
 ///     `carrierSearchStart(type, k_small)` with moves 10, 20, 40 and 80 mm; admissible: `root_up`
 ///     in `[L.backpack_bottom, L.backpack_top]`, `root_forward` in `[L.backpack_rear,
-///     L.backpack_forward]`, multiples of 10. Counts are pairs (`k_unreached` entries, every other
+///     L.backpack_forward]`, multiples of 10, and the fold within the pack's height at the `L`
+///     (`pairFoldWithinPack`); an `L` whose start root is not admissible is skipped. Counts are
+///     pairs (`k_unreached` entries, every other
 ///     entry), compared lexicographically, so reach ranks before clearance. At each point the rest
 ///     stand-off is the first index (0 .. 23) with the smallest count of
 ///     `carrierPairFamilyViolations(.., k_rest, false)` (key stand-off 0 meanwhile), then the key
@@ -377,8 +379,10 @@ struct CarrierSearchResult {
 ///     pair.
 ///   Every visited state is admissible (the relations documented on `k_suit_geometries`); the
 ///   counts are recounted on the result.
-///   With `fixed_key` engaged, Stage K is skipped and that key is used (the search for D-5b-4's key
-///   comparison, `search --pairs --key LEAD,RISE`).
+///   With `fixed_key` engaged, Stage K is skipped and that key is used (`search --pairs --key
+///   LEAD,RISE`: the pair stages for a chosen key, to compare keys by their pair violations).
+/// \pre with `fixed_key` engaged, its `lead` in [0, 200] mm and `rise` in [-100, 200] mm, both
+///   multiples of 10 (the row's hand-over key ranges).
 [[nodiscard]] CarrierSearchResult searchCarrierPairs(
     suit::SuitType type, JointLimitTable const& table,
     std::optional<HandoverKey> fixed_key = std::nullopt);

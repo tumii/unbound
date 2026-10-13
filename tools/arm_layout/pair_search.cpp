@@ -229,10 +229,13 @@ PairPoint evaluatePoint(PairStage const& stage, CarrierPairLayout pair_layout) {
     return PairPoint{.layout = pair_layout, .violations = rest + key + folded, .score = score};
 }
 
-/// \brief Whether `root_up`, `root_forward` are admissible for `stage`'s pair.
-bool rootAdmissible(PairStage const& stage, I32 root_up, I32 root_forward) {
-    BodyLandmarks const land = bodyLandmarks(suitGeometry(stage.type).body_proportions);
+/// \brief Whether `root_up`, `root_forward` are admissible for `stage`'s pair with links of
+///   `length` mm (the fold included, `pairFoldWithinPack`).
+bool rootAdmissible(PairStage const& stage, I32 root_up, I32 root_forward, I32 length) {
+    BodyProportions const& p = suitGeometry(stage.type).body_proportions;
+    BodyLandmarks const land = bodyLandmarks(p);
     if (root_up % 10 != 0 || root_forward % 10 != 0) return false;
+    if (!pairFoldWithinPack(p, root_up * mm, length * mm)) return false;
     if (root_up < mmOf(land.backpack_bottom) || root_up > mmOf(land.backpack_top) ||
         root_forward < mmOf(land.backpack_rear) || root_forward > mmOf(land.backpack_forward)) {
         return false;
@@ -245,6 +248,7 @@ bool rootAdmissible(PairStage const& stage, I32 root_up, I32 root_forward) {
 }
 
 /// \brief The root descent of `stage` at `n` links of `length` mm, from the start root.
+/// \pre the start root is admissible at `length`.
 PairPoint descendRoot(PairStage const& stage, U8 n, I32 length) {
     CarrierPairLayout layout = stage.start;
     layout.segment_count = n;
@@ -256,7 +260,7 @@ PairPoint descendRoot(PairStage const& stage, U8 n, I32 length) {
         for (auto const& [d_up, d_forward] : moves) {
             I32 const up = mmOf(current.layout.root_up) + d_up;
             I32 const forward = mmOf(current.layout.root_forward) + d_forward;
-            if (!rootAdmissible(stage, up, forward)) continue;
+            if (!rootAdmissible(stage, up, forward, length)) continue;
             CarrierPairLayout candidate = current.layout;
             candidate.root_up = up * mm;
             candidate.root_forward = forward * mm;
@@ -297,6 +301,10 @@ PairPoint searchPair(PairStage const& stage, I32 length_floor) {
     std::optional<PairPoint> best;
     for (U8 n = 3; n <= k_carrier_pair_max_segments; ++n) {
         for (I32 length = first; length <= k_pair_length_max_mm; length += k_pair_length_step_mm) {
+            if (!rootAdmissible(stage, mmOf(stage.start.root_up), mmOf(stage.start.root_forward),
+                                length)) {
+                continue;
+            }
             PairPoint const point = descendRoot(stage, n, length);
             auto const key = [](PairPoint const& q) {
                 return std::tuple_cat(

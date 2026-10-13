@@ -459,6 +459,10 @@ int main(int argc, char** argv) {
                 lead_end != value.data() + comma || rise_end != value.data() + value.size()) {
                 return usage();
             }
+            if (lead < 0 || lead > 200 || rise < -100 || rise > 200 || lead % 10 != 0 ||
+                rise % 10 != 0) {
+                return usage();
+            }
             key = HandoverKey{.lead = lead * mm, .rise = rise * mm};
         } else if (args[i] == "--steady") {
             steady = true;

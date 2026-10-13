@@ -601,6 +601,22 @@ struct SuitGeometryInputs {
     };
 }
 
+/// \brief Whether a pair rooted at height `root_up` with links of `segment_length` folds within
+///   the pack's height on proportions `p` (`L = bodyLandmarks(p)`): a pair folds up when `2 *
+///   root_up < L.backpack_bottom + L.backpack_top` (animation's `carrierPairFoldsUp`) and then
+///   needs `root_up + segment_length <= L.backpack_top`, else it folds down and needs `root_up -
+///   segment_length >= L.backpack_bottom`. The folded stack rises or drops at most one link from
+///   the root's height, so then no folded joint lies above the pack's top or below its bottom.
+///   Pure integer arithmetic.
+[[nodiscard]] constexpr bool pairFoldWithinPack(BodyProportions const& p, MilliMeterI32 root_up,
+                                                MilliMeterI32 segment_length) {
+    BodyLandmarks const land = bodyLandmarks(p);
+    if (2 * root_up < land.backpack_bottom + land.backpack_top) {
+        return root_up + segment_length <= land.backpack_top;
+    }
+    return root_up - segment_length >= land.backpack_bottom;
+}
+
 }  // namespace modelling
 
 namespace detail {
@@ -982,7 +998,9 @@ inline constexpr std::array
 ///     multiples of 10 mm, on the pack's side edge (`root.right == backpackHalfRightAt(p,
 ///     root.up)`); `segment_count` in [3, 5]; `segment_length` a multiple of 10 mm in [60, 300]
 ///     mm and greater than `backpack_half_forward + 2 * segment_radius` (its first link ends
-///     behind the backpack); `segment_radius` half its link width and `link_thickness` its link
+///     behind the backpack); its fold within the pack's height (`pairFoldWithinPack`: no folded
+///     joint above the pack's top or below its bottom); `segment_radius` half its link width and
+///     `link_thickness` its link
 ///     thickness (`k_small_pair_link`, `k_medium_pair_link`); both stand-offs below
 ///     `k_carrier_standoff_count`. With both pairs present (concept: from bottom to top growing in
 ///     size): `small_pair.root.up < medium_pair.root.up` and `small_pair.segment_length <=
@@ -1770,7 +1788,8 @@ namespace detail {
 ///   L.backpack_top]` and `root.forward` in `[L.backpack_rear, L.backpack_forward]` (`L =
 ///   bodyLandmarks(p)`), both multiples of 10 mm, `root.right == backpackHalfRightAt(p, root.up)`;
 ///   `segment_count` in [3, `k_carrier_pair_max_segments`]; `segment_length` a multiple of 10 mm
-///   in [60, 300] mm and greater than `backpack_half_forward + 2 * segment_radius`;
+///   in [60, 300] mm and greater than `backpack_half_forward + 2 * segment_radius`; the fold stays
+///   within the pack's height (`pairFoldWithinPack(p, root.up, segment_length)`);
 ///   `segment_radius == link.width / 2`, `link_thickness == link.thickness`; both stand-offs below
 ///   `k_carrier_standoff_count`.
 [[nodiscard]] constexpr bool pairHolds(BodyProportions const& p, CarrierArmGeometry const& pair,
@@ -1788,7 +1807,8 @@ namespace detail {
     }
     if (!(tens(pair.segment_length) && pair.segment_length >= 60 * mm &&
           pair.segment_length <= 300 * mm &&
-          pair.segment_length > p.backpack_half_forward + 2 * pair.segment_radius)) {
+          pair.segment_length > p.backpack_half_forward + 2 * pair.segment_radius &&
+          pairFoldWithinPack(p, pair.root.up, pair.segment_length))) {
         return false;
     }
     return pair.segment_radius == link.width / 2 && pair.link_thickness == link.thickness &&
