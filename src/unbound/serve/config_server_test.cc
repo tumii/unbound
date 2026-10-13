@@ -317,6 +317,54 @@ TEST(ConfigServerTest, CrosshairPostRefusesTheProtectedDefaultName) {
     EXPECT_EQ(text.str(), sentinel);
 }
 
+// POST /config over protected "default" domains: a changed domain answers 409 naming it and writes
+// nothing; a body equal to the current text is accepted and rewrites no default file.
+TEST(ConfigServerTest, ConfigPostNeverWritesDefaultDomainFiles) {
+    std::string const config_dir = tempConfigDir("config_server_test_post_default");
+    ASSERT_FALSE(ensureConfigDir(config_dir, config_dir + "/no_legacy.cfg").empty());
+    ASSERT_TRUE(writeActiveSelectionForName(config_dir, "default"));
+
+    auto const snapshot = [&] {
+        std::map<std::string, std::string> files;
+        for (auto const& entry : std::filesystem::directory_iterator(config_dir)) {
+            std::ifstream in(entry.path());
+            std::ostringstream text;
+            text << in.rdbuf();
+            files[entry.path().filename().string()] = text.str();
+        }
+        return files;
+    };
+    auto const before = snapshot();
+
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const current = httpRequest(port, "GET", "/config");
+        ASSERT_TRUE(current.has_value());
+        std::size_t const split = current->find("\r\n\r\n");
+        ASSERT_NE(split, std::string::npos);
+        // The served text carries the session's in-memory minted player_uid; dropping that line
+        // leaves the default file's own player_uid (empty) as the body's value.
+        std::string text;
+        {
+            std::istringstream lines(current->substr(split + 4));
+            for (std::string line; std::getline(lines, line);) {
+                if (line.rfind("player_uid", 0) != 0) text += line + "\n";
+            }
+        }
+
+        auto const changed =
+            httpRequest(port, "POST", "/config", text + "\nplayer_name = Overwriter\n");
+        ASSERT_TRUE(changed.has_value());
+        EXPECT_NE(changed->find("409"), std::string::npos) << *changed;
+        EXPECT_NE(changed->find("default is read-only"), std::string::npos) << *changed;
+        EXPECT_EQ(snapshot(), before);
+
+        auto const same = httpRequest(port, "POST", "/config", text);
+        ASSERT_TRUE(same.has_value());
+        EXPECT_EQ(same->find("409"), std::string::npos) << *same;
+        EXPECT_EQ(snapshot(), before);
+    });
+}
+
 // GET / carries the watch view's projectile colour table built from projectileHue, one row per
 // ProjectileType in ascending order (config_server.hpp's GET / doc).
 TEST(ConfigServerTest, PageCarriesTheProjectileColourTableFromThePalette) {
