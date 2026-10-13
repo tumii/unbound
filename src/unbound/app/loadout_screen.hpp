@@ -165,23 +165,23 @@ void applyUtilityChassis(Loadout& loadout, UtilityChassisOption option,
 ///   loadouts as" modal (`save_prompt`) instead of writing, `config` untouched; OK with a valid
 ///   (isValidConfigName), unprotected name applies the rows to `config`, writes
 ///   <name>.loadouts.cfg, makes it the active loadouts selection in active.cfg and clears `dirty`
-///   and the prompt; OK with any other name sets `save_error` and keeps the prompt open; Cancel
-///   closes it with nothing written and keeps `dirty`. Unchanged rows over the protected name
-///   apply to `config` and clear `dirty` without writing.
-///   Revert reloads `screen`'s rows from `config`, discarding unsaved edits. Each frame
-///   starts with no hover; while a melee, numbered-position or arm-weapon combo's list is open,
-///   the option under the mouse becomes the frame's `SlotPreview{slot, option}`, and hovering a
-///   closed one of those combos sets `focused_slot` to its slot. Right, in a child window that
-///   scrolls vertically and fills the remaining height: `loadoutPanelModel(screen->rows[
-///   selected_row - 1], screen->focused_slot, hover)`, built after the left column in the same
-///   frame -- suit lines, capacity pip rows, one weapon card per entry of `weapon_cards` (title,
-///   lines, each delta after its line in green for `k_better` and red for `k_worse`, a preview
-///   card's title in amber; the focused card gets a faint tint and a frame spanning the full column
-///   width with half an item spacing of margin above and below, and on the first frame
-///   `focused_slot` differs from `scrolled_to_slot` the column scrolls to centre that card and
-///   records it there), the arm line, the chassis/payload
-///   description lines under the grenade arm, the warning line in red when present. No-op while
-///   `screen->open` is false.
+///   and the prompt; OK with the protected name sets `save_error` "default is read-only; choose
+///   another name" and writes nothing; OK with any other invalid name sets `save_error` and keeps
+///   the prompt open; Cancel closes it with nothing written and keeps `dirty`. Unchanged rows over
+///   the protected name apply to `config` and clear `dirty` without writing. Revert reloads
+///   `screen`'s rows from `config`, discarding unsaved edits. Each frame starts with no hover;
+///   while a melee, numbered-position or arm-weapon combo's list is open, the option under the
+///   mouse becomes the frame's `SlotPreview{slot, option}`, and hovering a closed one of those
+///   combos sets `focused_slot` to its slot. Right, in a child window that scrolls vertically and
+///   fills the remaining height: `loadoutPanelModel(screen->rows[ selected_row - 1],
+///   screen->focused_slot, hover)`, built after the left column in the same frame -- suit lines,
+///   capacity pip rows, one weapon card per entry of `weapon_cards` (title, lines, each delta after
+///   its line in green for `k_better` and red for `k_worse`, a preview card's title in amber; the
+///   focused card gets a faint tint and a frame spanning the full column width with half an item
+///   spacing of margin above and below, and on the first frame `focused_slot` differs from
+///   `scrolled_to_slot` the column scrolls to centre that card and records it there), the arm line,
+///   the chassis/payload description lines under the grenade arm, the warning line in red when
+///   present. No-op while `screen->open` is false.
 /// \todo ISSUE 26-09-19-02 Loadout screen focus marker, card polish and combo dirty guard
 void drawLoadoutScreen(LoadoutScreen* screen, GameConfig* config, std::string const& config_dir,
                        LoadoutSelectCallback const& on_select);

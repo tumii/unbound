@@ -72,9 +72,13 @@ struct StartAction {
 //                                 difference answers 409 with body
 //                                 "default is read-only: <domains> changed;
 //                                 save under another name\n" (domains joined
-//                                 by ", " in allConfigSections() order) and
+//                                 by ", " in allConfigSections() order; the
+//                                 session's in-memory player_uid, which
+//                                 GET /config emits under "default", never
+//                                 counts as a difference) and
 //                                 writes nothing at all; unchanged protected
-//                                 domains are skipped, not rewritten
+//                                 domains are skipped, not rewritten, so no
+//                                 default.<domain>.cfg is ever written
 //   GET  /schema                 field key/section/kind/constraints/default
 //                                 as JSON, so the page renders itself
 //   GET  /configs                JSON {domain: [discovered names...]}
@@ -96,7 +100,8 @@ struct StartAction {
 //   GET  /crosshairs/<name>        that crosshair file's raw text; 404 on an invalid name or
 //                                 an absent file
 //   POST /crosshairs/<name>        write the body verbatim as configs/<name>.crosshair.cfg;
-//                                 404 on an invalid name; else "saved <path>" plus one
+//                                 404 on an invalid name; 403 for "default" (read-only, nothing
+//                                 written); else "saved <path>" plus one
 //                                 "line N: <message>" per parseCrosshairFile error (the file
 //                                 is saved regardless, like an invalid hud_element line)
 //   GET  /crosshair_selectors      JSON {"weapons":[{"token","family","kind"|null,"name"},…]}
