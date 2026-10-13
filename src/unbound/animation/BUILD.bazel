@@ -821,6 +821,7 @@ cc_test(
 # The clearance contract of firingWeaponPose (no held weapon part
 # inside its own suit's body at level and upward aims) and the grapple launcher's at level aim.
 cc_test(
+    # ISSUE 26-09-19-08 Make slow and flaky tests cheap and load-independent
     name = "weapon_clearance_test",
     # About 84 s alone on 16 cores and about 405 s in the full uncached parallel run, past the
     # medium timeout (sharding into 4 was tried: a shard still took up to 242 s).
