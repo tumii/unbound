@@ -1125,21 +1125,32 @@ inline constexpr std::array
 ///   <lead>,<rise>` (`searchCarrierPairs` with the key fixed; each pair by (unreached, other
 ///   violations, score)) for the key of the fewest pair violations among the keys {50, 0}, {0, 0},
 ///   {0, 100}, {0, 200}, {50, 100}, {50, 200}, {100, 100} that keep `keyViolations` empty: light
-///   {0, 100}, medium {50, 0}, heavy {100, 100} (developer decision D-5b-4: move the keys first,
-///   accept the residual when no key, root or stow change clears it cheaply). The link sections
-///   are `k_small_pair_link` and `k_medium_pair_link`. Their reach and clearance are measured,
-///   not promised. With the pasted rows `keyViolations` of animation/carrier_layout.hpp is empty
-///   and `carrierPairViolations` has no `k_unreached` entry on any suit (every pair reaches its
-///   stows and both keys), but it has link clearance entries: light 58 (the small pair's links
-///   near its own gun at rest and at `k_hand_back`, a few into the chest and the left thigh at
-///   the keys), medium 329 (both pairs near their own guns at rest and at the keys, the medium
-///   pair also into the right arm and its forearm rest while the small gun is at a key or held,
-///   into the left forearm at `k_hand_back` and crossing the small pair), heavy 840 (both pairs
-///   into the utility and large arms and their hanging guns, the large arm's hanging gun the
-///   deepest, and as the medium). One hand edit: the heavy medium pair's `root_up` is the search's
-///   1460 mm raised to 1470 mm, so its fold (one link of 300 mm down) stays above the pack's bottom
-///   (1163 mm); it adds 3 violations to the search's 837. The large arm is the utility arm's mirror
-///   twin (its weapon arm, `l`).
+///   {0, 100}, medium {50, 0}, heavy {100, 100}. The rule: move the keys first, then the roots,
+///   then the stows, and keep the residual when none of these clears it. Tried per suit: the seven
+///   keys above (light 58 to 88 pair violations, medium 329 to 405, heavy 837 to 862, 840 at its
+///   key once the fold rule holds); the stows 40 mm further back (light 57, not kept); the
+///   medium and heavy roots moved off the side edges
+///   onto the pack's back (inset 0, 40, 80, 120 mm with the root on the rear face: medium 341,
+///   772, 644, 684, heavy 849, 755, 899, 822, not kept, as no inset lowers the medium count or
+///   frees the right arm). The link sections are `k_small_pair_link` and `k_medium_pair_link`.
+///   Their reach and clearance are measured, not promised. With the pasted rows `keyViolations`
+///   of animation/carrier_layout.hpp is empty and `carrierPairViolations` has no `k_unreached`
+///   entry on any suit (every pair reaches its stows and both keys), but it has link clearance
+///   entries, every kind listed:
+///   - light 58: the small pair near its own gun (`k_link_stow`) at rest and at both keys; into
+///     the chest and the left thigh (`k_link_body`) at the keys; into the pack (`k_link_pack`).
+///   - medium 329: both pairs near their own guns at rest and at the keys and into the other
+///     pair's stows; the medium pair into the left upper arm, elbow, forearm and hand and
+///     the right upper arm and forearm (`k_link_human`, while a gun is held or at a key); the
+///     medium pair crossing the small pair (`k_link_pair`); into the pack; into the chest and the
+///     left thigh at the keys; into the idle utility arm (`k_link_arm`).
+///   - heavy 840: both pairs into the utility arm and the large arm and their hanging guns
+///     (`k_link_arm`, the large arm's hanging guns the deepest); near their own guns; crossing
+///     each other; into the pack; into an orb (`k_link_orb`); into the left upper arm, elbow,
+///     forearm and hand and the right upper arm and forearm; into the chest at a key.
+///   Every pair folds within the pack's height (`pairFoldWithinPack`, a row relation and the
+///   search's admissibility). The large arm is the utility arm's mirror twin (its weapon arm,
+///   `l`).
 /// \todo ISSUE 26-10-12-09 Carrier pair clearance and reach measured, not promised
 /// \todo ISSUE 26-09-30-18 Weapon pose and suit geometry doc bounds
 inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
