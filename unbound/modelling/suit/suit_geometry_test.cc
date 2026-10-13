@@ -645,6 +645,84 @@ TEST(SuitCarriersTest, PairLayoutsKeepTheirRangesAndTheLargeArmIsTheWeaponArm) {
     }
 }
 
+// --- pairFoldWithinPack ---
+
+// Below the pack's mid height a pair folds up and needs one link of room under the pack's top;
+// at or above it, it folds down and needs one link of room over the pack's bottom. Each side's
+// boundary is inclusive.
+TEST(PairFoldWithinPackTest, FoldsUpBelowTheMidHeightAndDownFromItEachWithOneLinkOfRoom) {
+    for (suit::SuitType const t : k_suits) {
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        BodyLandmarks const land = bodyLandmarks(p);
+        SCOPED_TRACE(std::string(suit::name(t)));
+        // Up: a root just below the mid height.
+        MilliMeterI32 low = land.backpack_bottom;
+        while (2 * (low + 1 * mm) < land.backpack_bottom + land.backpack_top) low += 1 * mm;
+        MilliMeterI32 const up_room = land.backpack_top - low;
+        EXPECT_TRUE(pairFoldWithinPack(p, low, up_room));
+        EXPECT_FALSE(pairFoldWithinPack(p, low, up_room + 1 * mm));
+        // Down: a root exactly at (or just above) the mid height folds down.
+        MilliMeterI32 const high = low + 1 * mm;
+        ASSERT_GE(2 * high, land.backpack_bottom + land.backpack_top);
+        MilliMeterI32 const down_room = high - land.backpack_bottom;
+        EXPECT_TRUE(pairFoldWithinPack(p, high, down_room));
+        EXPECT_FALSE(pairFoldWithinPack(p, high, down_room + 1 * mm));
+        // The direction matters: a root at the top has no room up but folds down.
+        EXPECT_TRUE(pairFoldWithinPack(p, land.backpack_top, 1 * mm));
+        EXPECT_TRUE(pairFoldWithinPack(p, land.backpack_bottom, 1 * mm));
+    }
+}
+
+TEST(PairFoldWithinPackTest, EveryRowsPairsFoldWithinThePack) {
+    for (suit::SuitType const t : k_suits) {
+        SuitGeometry const& g = suitGeometry(t);
+        for (CarrierArmGeometry const* pair : {&g.carriers.small_pair, &g.carriers.medium_pair}) {
+            if (pair->segment_count == 0) continue;
+            EXPECT_TRUE(pairFoldWithinPack(g.body_proportions, pair->root.up, pair->segment_length))
+                << suit::name(t);
+        }
+    }
+}
+
+// pairHolds includes the fold rule: over every admissible root height and link length on the
+// row's pair, a pair whose fold leaves the pack never holds, and some pair that folds within it
+// does.
+TEST(PairFoldWithinPackTest, PairHoldsRejectsEveryPairWhoseFoldLeavesThePack) {
+    int rejected = 0;
+    int held = 0;
+    for (suit::SuitType const t : k_suits) {
+        SuitGeometry const& g = suitGeometry(t);
+        BodyProportions const& p = g.body_proportions;
+        BodyLandmarks const land = bodyLandmarks(p);
+        for (int which = 0; which < 2; ++which) {
+            CarrierArmGeometry const& row =
+                which == 0 ? g.carriers.small_pair : g.carriers.medium_pair;
+            if (row.segment_count == 0) continue;
+            LinkSection const link = which == 0 ? k_small_pair_link : k_medium_pair_link;
+            for (int up = 0; up <= 3000; up += 10) {
+                MilliMeterI32 const root_up = up * mm;
+                if (root_up < land.backpack_bottom || root_up > land.backpack_top) continue;
+                for (int len = 60; len <= 300; len += 10) {
+                    CarrierArmGeometry pair = row;
+                    pair.root.up = root_up;
+                    pair.root.right = backpackHalfRightAt(p, root_up);
+                    pair.segment_length = len * mm;
+                    bool const fits = pairFoldWithinPack(p, root_up, len * mm);
+                    bool const holds = detail::pairHolds(p, pair, link);
+                    if (!fits) {
+                        EXPECT_FALSE(holds) << suit::name(t) << " up " << up << " len " << len;
+                        ++rejected;
+                    } else if (holds) {
+                        ++held;
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_GT(rejected, 0);
+    EXPECT_GT(held, 0);
+}
+
 // --- derivedThrusters ---
 
 TEST(DerivedThrustersTest, SuitThrustersIsTheRowsDerivedPrefix) {
