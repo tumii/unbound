@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# ISSUE 26-10-13-01 Carrier-pair scene scripts do not show the poses they name
 # The carrier pairs at rest and folded, 1280x720: every suit with its fullest hand-held loadout
 # (the small gun in slot 1, the largest small and medium guns), first settled on the melee slot
 # (no switch, shot at 100: both members of every pair hold their stowed gun at its two ends), then

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# ISSUE 26-10-13-01 Carrier-pair scene scripts do not show the poses they name
 # The carrier pairs at the two hand-over keys, mid detail (--suit-model body), 1280x720: every suit
 # with its fullest hand-held loadout (the small gun in slot 1). Hand-over: switch to slot 1 at 0,
 # shot at 70 (the viewer shoots on 10 ms ticks only; 70 is the last tick before half the 150 ms
