@@ -70,8 +70,10 @@ enum class ConfigWidgetKind {
 ///   `serializeGameConfigDomain`), so it never disturbs another domain's saved file with the
 ///   same `name`. The in-game menu's "save as" and the tutorial's completion write
 ///   (main.cpp) both go through this.
-/// \detail A protected `name` ("default") writes nothing: the shipped default config is read-only
-///   input and no path of the game writes it.
+/// \detail A protected `name` ("default") writes nothing and gives no signal (void): callers
+///   gate on `isProtectedConfigName` / `domainSaveVerdict` first; main.cpp's tutorial saves only
+///   run with a non-protected player set (`tutorial_config_name` is set only for one).
+///   The shipped default config is read-only input.
 void saveConfigDomain(std::string const& config_dir, ConfigSection domain, std::string const& name,
                       GameConfig const& config);
 

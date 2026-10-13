@@ -74,7 +74,8 @@ struct StartAction {
 //                                 save under another name\n" (domains joined
 //                                 by ", " in allConfigSections() order) and
 //                                 writes nothing at all; unchanged protected
-//                                 domains are skipped, not rewritten
+//                                 domains are skipped, not rewritten, so no
+//                                 default.<domain>.cfg is ever written
 //   GET  /schema                 field key/section/kind/constraints/default
 //                                 as JSON, so the page renders itself
 //   GET  /configs                JSON {domain: [discovered names...]}
