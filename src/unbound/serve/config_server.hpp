@@ -96,7 +96,8 @@ struct StartAction {
 //   GET  /crosshairs/<name>        that crosshair file's raw text; 404 on an invalid name or
 //                                 an absent file
 //   POST /crosshairs/<name>        write the body verbatim as configs/<name>.crosshair.cfg;
-//                                 404 on an invalid name; else "saved <path>" plus one
+//                                 404 on an invalid name; 403 for "default" (read-only, nothing
+//                                 written); else "saved <path>" plus one
 //                                 "line N: <message>" per parseCrosshairFile error (the file
 //                                 is saved regardless, like an invalid hud_element line)
 //   GET  /crosshair_selectors      JSON {"weapons":[{"token","family","kind"|null,"name"},…]}

@@ -822,6 +822,7 @@ GameConfig loadGameConfigFromDomains(std::string const& dir, std::vector<std::st
     // DEFAULT's, not this name's own, so it must not be kept as-is -- see the
     // fresh-mint block below.
     bool player_domain_is_fallback = false;
+    bool player_domain_is_protected = false;
 
     for (ConfigSection const domain : allConfigSections()) {
         std::string name = selection.at(domain);
@@ -832,7 +833,10 @@ GameConfig loadGameConfigFromDomains(std::string const& dir, std::vector<std::st
             name = "default";
         }
         std::string const path = dir + "/" + domainFileName(name, domain);
-        if (domain == ConfigSection::k_player) player_domain_path = path;
+        if (domain == ConfigSection::k_player) {
+            player_domain_path = path;
+            player_domain_is_protected = isProtectedConfigName(name);
+        }
 
         // A named file that doesn't exist (a stale/hand-edited active.cfg
         // selection) falls back to default.<domain>.cfg before giving up on
@@ -877,7 +881,7 @@ GameConfig loadGameConfigFromDomains(std::string const& dir, std::vector<std::st
     // config fallback here.
     if (config.player_uid.empty() || player_domain_is_fallback) {
         config.player_uid = generatePlayerUid();
-        if (!player_domain_path.empty()) {
+        if (!player_domain_path.empty() && !player_domain_is_protected) {
             std::error_code ec;
             std::filesystem::create_directories(dir, ec);
             std::ofstream out(player_domain_path, std::ios::trunc);

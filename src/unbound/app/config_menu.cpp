@@ -72,7 +72,7 @@ std::string loadoutHintText(GameConfig const& config) {
 
 void saveConfigDomain(std::string const& config_dir, ConfigSection domain, std::string const& name,
                       GameConfig const& config) {
-    assert(!isProtectedConfigName(name));
+    if (isProtectedConfigName(name)) return;
     std::error_code ec;
     std::filesystem::create_directories(config_dir, ec);
     std::ofstream file(config_dir + "/" + domainFileName(name, domain), std::ios::trunc);
