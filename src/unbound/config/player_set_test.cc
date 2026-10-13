@@ -216,5 +216,27 @@ TEST(InstallPlayerConfigTest, InvalidNameFailsAndLeavesActiveCfgUntouched) {
     }
 }
 
+TEST(InstallPlayerConfigTest, ProtectedDefaultNameFailsAndWritesNothing) {
+    std::string const dir = tempPath("player_set_install_protected_default");
+    removeAllIfExists(dir);
+    std::filesystem::create_directories(dir);
+    std::map<ConfigSection, std::string> original;
+    for (ConfigSection const domain : allConfigSections()) original[domain] = "preexisting";
+    writeActiveSelection(dir, original);
+
+    GameConfig config;
+    config.player_name = "Overwriter";
+    EXPECT_FALSE(installPlayerConfig(dir, std::string(k_protected_config_name), config));
+
+    for (ConfigSection const domain : allConfigSections()) {
+        EXPECT_FALSE(std::filesystem::exists(dir + "/" + domainFileName("default", domain)))
+            << configSectionName(domain);
+    }
+    std::map<ConfigSection, std::string> const selection = readActiveSelection(dir);
+    for (ConfigSection const domain : allConfigSections()) {
+        EXPECT_EQ(selection.at(domain), "preexisting") << configSectionName(domain);
+    }
+}
+
 }  // namespace
 }  // namespace unbound

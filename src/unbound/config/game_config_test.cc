@@ -1457,6 +1457,38 @@ TEST(GameConfigTest, EnsureConfigDirSeedsDefaultsOnFreshCheckout) {
         << "the default player file must not receive the minted uid";
 }
 
+TEST(GameConfigTest, LoadingWithDefaultSelectedLeavesEveryDefaultFileUntouched) {
+    std::string const dir = tempPath("config_dir_default_load_readonly");
+    removeAllIfExists(dir);
+    ASSERT_FALSE(ensureConfigDir(dir, tempPath("no_legacy_here.cfg")).empty());
+
+    auto const snapshot = [&] {
+        std::map<std::string, std::string> files;
+        for (auto const& entry : std::filesystem::directory_iterator(dir)) {
+            std::ifstream in(entry.path());
+            std::ostringstream text;
+            text << in.rdbuf();
+            files[entry.path().filename().string()] = text.str();
+        }
+        return files;
+    };
+    auto const before = snapshot();
+    GameConfig const first = loadGameConfigFromDomains(dir);
+    EXPECT_FALSE(first.player_uid.empty());
+    GameConfig const second = loadGameConfigFromDomains(dir);
+    EXPECT_FALSE(second.player_uid.empty());
+    EXPECT_EQ(snapshot(), before) << "loading must not write any file while default is selected";
+}
+
+TEST(GameConfigTest, EnsureNamedConfigFilesRefusesTheProtectedName) {
+    std::string const dir = tempPath("config_dir_ensure_named_protected");
+    removeAllIfExists(dir);
+    EXPECT_EQ(ensureNamedConfigFiles(dir, std::string(k_protected_config_name)), 0);
+    for (ConfigSection const domain : allConfigSections()) {
+        EXPECT_FALSE(std::filesystem::exists(dir + "/" + domainFileName("default", domain)));
+    }
+}
+
 // The migration tripwire: every field of a hand-tuned legacy unbound.cfg must
 // survive the split into six domain files -- a dropped binding is the
 // failure mode this guards against.

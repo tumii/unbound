@@ -291,6 +291,32 @@ void withPanel(std::string const& config_dir, std::function<void(std::uint16_t p
     serve_thread.join();
 }
 
+// POST /crosshairs/default is refused with 403 and leaves the shipped crosshair file as it was
+// (config_server.hpp's route table); a non-protected name still saves.
+TEST(ConfigServerTest, CrosshairPostRefusesTheProtectedDefaultName) {
+    std::string const config_dir = tempConfigDir("config_server_test_crosshair_default");
+    std::filesystem::create_directories(config_dir);
+    std::string const default_path = config_dir + "/" + crosshairFileName("default");
+    std::string const sentinel = "# shipped crosshair\n";
+    std::ofstream(default_path) << sentinel;
+
+    withPanel(config_dir, [&](std::uint16_t port) {
+        std::string const body = "type=line group=default anchor=center offset=0,0\n";
+        auto const refused = httpRequest(port, "POST", "/crosshairs/default", body);
+        ASSERT_TRUE(refused.has_value());
+        EXPECT_NE(refused->find("403"), std::string::npos) << *refused;
+
+        auto const allowed = httpRequest(port, "POST", "/crosshairs/mine", body);
+        ASSERT_TRUE(allowed.has_value());
+        EXPECT_NE(allowed->find("saved"), std::string::npos) << *allowed;
+    });
+
+    std::ifstream in(default_path);
+    std::ostringstream text;
+    text << in.rdbuf();
+    EXPECT_EQ(text.str(), sentinel);
+}
+
 // GET / carries the watch view's projectile colour table built from projectileHue, one row per
 // ProjectileType in ascending order (config_server.hpp's GET / doc).
 TEST(ConfigServerTest, PageCarriesTheProjectileColourTableFromThePalette) {
