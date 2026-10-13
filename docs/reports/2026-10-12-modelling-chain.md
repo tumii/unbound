@@ -64,8 +64,14 @@ Checklist: STATUS touched (kernel hash, hands/arms; maps, replay, input, flag, w
 
 ### C2 PLAN-carrier-pairs
 
-Parked, not merged. Steps 1-5 are on the branch with the three switch keys, flat-link pairs with stored stand-offs and no runtime clearance test, the promise model and the `--pairs` search; the D-5b-3 key elbow hint clears the keys, and with reach ranked first every pair reaches. The art critic blocks the medium and heavy on visible clipping (O7), so the plan is blocked on the developer's geometry decision.
-Checklist: STATUS unchanged (nothing merged); issues touched (26-10-12-09 pair residual, 26-10-12-10 viewer off-tick shots, both on main); PLAYTEST, KEYS, MAP unchanged (nothing merged); plan status set to blocked; worktree and branch kept; journal kept in the worktree.
+Merged after the developer's geometry ruling (D-5b-4, O7 answered): keys moved per suit (light {0,100}, medium {50,0}, heavy {100,100}), no root inset or stow change paid off on the medium (heavy inset 40 gave 840 to 755 but needs a new search axis), so the residual clipping is accepted per suit and listed on `k_suit_geometries`; every pair reaches, the light is clean. reviewer_high mergeable after two rounds (D22, D23), art critic mergeable against the documented residual; the post-merge gate timed out on three slow animation tests under load, fixed forward by sizing them large.
+MERGED a125395 (375 tests + smoke); follow-up e9149f5 (size fix) merged on top, gate green 375 + smoke.
+Checklist: STATUS touched (carrier arms; trimmed to the cap); issues touched (26-10-12-09 rewritten as accepted residual, nit 26-10-13-01 scene scripts, 26-09-19-08 item d); PLAYTEST touched (P-ARM-23); KEYS unchanged (no bindings); MAP touched (`carrier_layout.hpp`, `search --pairs`); plan deleted; worktree and branch removed; journal folded and gone with the worktree.
+
+### Config: default is read-only (developer's decision on 26-09-07-12)
+
+No runtime path writes `default.*.cfg`; an unnamed player's uid is per run (D21). One functional round fixed the panel's unchanged-save 409. MERGED 2ff9ad5 (374 + smoke).
+Checklist: STATUS touched (config, identity); issues touched (26-09-07-12 closed); PLAYTEST touched (P-CFG-15); KEYS, MAP unchanged; no plan; worktree and branch removed.
 
 ### Issue sweep (unattended, D15)
 
