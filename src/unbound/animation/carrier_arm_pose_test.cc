@@ -1669,5 +1669,94 @@ TEST(CarrierArmsSmokeTest, EverySwitchOfTheFullestLoadoutKeepsExactLinksAndTheHo
     }
 }
 
+// --- folded stack and independence from nearby stows ---
+
+// A folded member (no target) on a tilted chest is a flat stack: consecutive free links exactly
+// antiparallel, each offset from the previous one by `link_thickness` along `c Q.right`, every
+// link `L` long and every free link's normal `c Q.right`, folding up or down.
+TEST(CarrierPairMemberPoseTest, AFoldedMemberIsAFlatStackOffsetByOneThicknessPerLink) {
+    double const s = std::sqrt(0.5);
+    BoneFrame chest;
+    chest.origin = Vec3<Length>{100.0 * mm, -40.0 * mm, 1200.0 * mm};
+    chest.right = Vec3<double>{s, s, 0.0};
+    chest.forward = Vec3<double>{-s * 0.8, s * 0.8, 0.6};
+    chest.up = Vec3<double>{s * 0.6, -s * 0.6, 0.8};
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        for (Category const c : {Category::k_small, Category::k_medium}) {
+            CarrierArmGeometry const& g = carrierGeometry(suit, c);
+            if (g.segment_count == 0) continue;
+            double const l = lengthMm(MilliMeterF64{g.segment_length});
+            double const tau = lengthMm(MilliMeterF64{g.link_thickness});
+            for (BodySide const side : {BodySide::k_left, BodySide::k_right}) {
+                double const sign = side == BodySide::k_right ? 1.0 : -1.0;
+                for (bool const up : {false, true}) {
+                    SCOPED_TRACE(std::string(suit::name(suit)) + (up ? " up" : " down"));
+                    CarrierArmPose const arm = carrierPairMemberPose(chest, c, side, chest.origin,
+                                                                     g, up, std::nullopt, 0, false);
+                    EXPECT_FALSE(arm.holding);
+                    ASSERT_EQ(arm.segment_count, g.segment_count);
+                    for (std::size_t k = 0; k < arm.segment_count; ++k) {
+                        Vec3<Length> const link = arm.link_end[k] - arm.joint[k];
+                        EXPECT_NEAR(lengthMm(magnitude(link)), l, l * 1e-9) << "link " << k;
+                        if (k == 0) continue;
+                        EXPECT_NEAR(dot(arm.link_normal[k], chest.right), sign, 1e-9);
+                        if (k + 1 < arm.segment_count) {
+                            Vec3<double> const a = normalized(link);
+                            Vec3<double> const b =
+                                normalized(arm.link_end[k + 1] - arm.joint[k + 1]);
+                            EXPECT_NEAR(dot(a, b), -1.0, 1e-9) << "links " << k;
+                            Vec3<Length> const off = arm.joint[k + 1] - arm.link_end[k];
+                            EXPECT_NEAR(lengthMm(magnitude(off)), tau, tau * 1e-9 + 1e-9);
+                            EXPECT_NEAR(lengthMm(dot(off, chest.right)) * sign, tau,
+                                        tau * 1e-9 + 1e-9);
+                        }
+                    }
+                    ++checked;
+                }
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// No clearance sampling in carrierArmPoses: removing the guns of the other carriers (the side arm
+// and the large gun, solids near the stows) leaves every pair member's pose bit for bit the same.
+TEST(CarrierArmPosesTest, PairPosesDoNotDependOnOtherCarriersGuns) {
+    int compared = 0;
+    for (suit::SuitType const suit : k_suits) {
+        SlotWeapons const full = fullestLoadout(suit).weapons;
+        SlotWeapons fewer = full;
+        for (InventorySlot const slot : k_positions) {
+            Category const c = carrierClass(suit, full, slot);
+            if (c == Category::k_side_arm || c == Category::k_large) {
+                fewer[static_cast<std::size_t>(slot)] = weapon::WeaponType::k_none;
+            }
+        }
+        if (fewer == full) continue;
+        for (double const pitch : {-45.0, 0.0, 45.0}) {
+            PlayerState const a = stateWith(suit, full, InventorySlot::k_melee, 30.0, pitch);
+            PlayerState const b = stateWith(suit, fewer, InventorySlot::k_melee, 30.0, pitch);
+            WeaponAim const aim = aimOf(a, 30.0, pitch);
+            CarrierArmPoses const pa = carrierArmPoses(a, aim, k_now);
+            CarrierArmPoses const pb = carrierArmPoses(b, aim, k_now);
+            for (std::size_t i = 0; i < pa.count; ++i) {
+                CarrierArmPose const& x = pa.arms[i];
+                if (x.carrier != Category::k_small && x.carrier != Category::k_medium) continue;
+                ASSERT_LT(i, pb.count);
+                CarrierArmPose const& y = pb.arms[i];
+                EXPECT_EQ(x.holding, y.holding) << suit::name(suit) << " arm " << i;
+                for (std::size_t k = 0; k <= x.segment_count; ++k) {
+                    EXPECT_EQ(lengthMm(x.joint[k].x), lengthMm(y.joint[k].x));
+                    EXPECT_EQ(lengthMm(x.joint[k].y), lengthMm(y.joint[k].y));
+                    EXPECT_EQ(lengthMm(x.joint[k].z), lengthMm(y.joint[k].z));
+                }
+                compared += x.holding ? 1 : 0;
+            }
+        }
+    }
+    EXPECT_GT(compared, 0);
+}
+
 }  // namespace
 }  // namespace unbound
