@@ -655,21 +655,27 @@ TEST(PairFoldWithinPackTest, FoldsUpBelowTheMidHeightAndDownFromItEachWithOneLin
         BodyProportions const& p = suitGeometry(t).body_proportions;
         BodyLandmarks const land = bodyLandmarks(p);
         SCOPED_TRACE(std::string(suit::name(t)));
-        // Up: a root just below the mid height.
         MilliMeterI32 low = land.backpack_bottom;
         while (2 * (low + 1 * mm) < land.backpack_bottom + land.backpack_top) low += 1 * mm;
         MilliMeterI32 const up_room = land.backpack_top - low;
         EXPECT_TRUE(pairFoldWithinPack(p, low, up_room));
         EXPECT_FALSE(pairFoldWithinPack(p, low, up_room + 1 * mm));
-        // Down: a root exactly at (or just above) the mid height folds down.
         MilliMeterI32 const high = low + 1 * mm;
         ASSERT_GE(2 * high, land.backpack_bottom + land.backpack_top);
         MilliMeterI32 const down_room = high - land.backpack_bottom;
         EXPECT_TRUE(pairFoldWithinPack(p, high, down_room));
         EXPECT_FALSE(pairFoldWithinPack(p, high, down_room + 1 * mm));
-        // The direction matters: a root at the top has no room up but folds down.
-        EXPECT_TRUE(pairFoldWithinPack(p, land.backpack_top, 1 * mm));
-        EXPECT_TRUE(pairFoldWithinPack(p, land.backpack_bottom, 1 * mm));
+    }
+}
+
+// A root at the pack's top folds down and one at its bottom folds up, so a short link fits at
+// either extreme.
+TEST(PairFoldWithinPackTest, RootsAtThePacksTopAndBottomFoldInwardAndFitAShortLink) {
+    for (suit::SuitType const t : k_suits) {
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        BodyLandmarks const land = bodyLandmarks(p);
+        EXPECT_TRUE(pairFoldWithinPack(p, land.backpack_top, 1 * mm)) << suit::name(t);
+        EXPECT_TRUE(pairFoldWithinPack(p, land.backpack_bottom, 1 * mm)) << suit::name(t);
     }
 }
 
