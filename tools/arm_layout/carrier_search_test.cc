@@ -94,6 +94,22 @@ TEST_F(LightCarrierSearchTest, ResultIsAdmissible) {
     BodyProportions const& body = suitGeometry(k_light).body_proportions;
     EXPECT_TRUE(detail::pairHolds(
         body, derivedCarrierPair(body, 1, r.layout.small, k_small_pair_link), k_small_pair_link));
+    EXPECT_TRUE(pairFoldWithinPack(body, r.layout.small.root_up, r.layout.small.segment_length));
+}
+
+// With `fixed_key` engaged Stage K is skipped: the result carries exactly that key (an edge of
+// the documented ranges, away from Stage K's start), its counts are the recounts and its pair
+// admissible.
+TEST(FixedKeyCarrierSearchTest, UsesTheGivenKey) {
+    HandoverKey const fixed{.lead = 200 * mm, .rise = -100 * mm};
+    CarrierSearchResult const r = searchCarrierPairs(k_light, bakedLight(), fixed);
+    EXPECT_EQ(r.layout.key, fixed);
+    EXPECT_EQ(r.key_violations, keyViolations(bakedLight(), fixed, k_light).size());
+    EXPECT_EQ(r.pair_violations, carrierPairViolations(bakedLight(), r.layout, k_light).size());
+    EXPECT_EQ(r.layout.medium, CarrierPairLayout{});
+    BodyProportions const& body = suitGeometry(k_light).body_proportions;
+    EXPECT_TRUE(detail::pairHolds(
+        body, derivedCarrierPair(body, 1, r.layout.small, k_small_pair_link), k_small_pair_link));
 }
 
 }  // namespace
