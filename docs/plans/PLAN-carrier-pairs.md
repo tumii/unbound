@@ -1,6 +1,6 @@
 # PLAN-carrier-pairs: the auxiliary arms re-derived (side-edge roots, segment count and length, thin flat links with eccentric folds) by a search, clip-free at rest, folded and at the two hand-over keys; one mirrored return key; no runtime collision check
 
-Status: blocked (parked on branch `worktree-agent-aa7f764babcaedc5e`, worktree `.claude/worktrees/agent-aa7f764babcaedc5e`: steps 1-5 done with A3 measured, D-5b-3 in, reach-first search; the art critic blocks medium and heavy on pair links through the right forearm with the small gun drawn and through the gun at `k_hand_back`. Needs the developer's decision on the stow/pair geometry, issue 26-10-12-09 and run log 2026-10-12 O7.)
+Status: in progress (branch `worktree-agent-aa7f764babcaedc5e`, worktree `.claude/worktrees/agent-aa7f764babcaedc5e`: steps 1-5 done with A3 measured, D-5b-3 in, reach-first search; geometry round per D-5b-4.)
 High pair: yes (a search whose output is pasted into the suit table; a rule rewrite in `carrierArmPoses` that removes its runtime clearance test; the switch-key set shrinks in three animation headers)
 Backlog source: docs/backlog/remodelling-prompt.md, "Step 5: Animate the weapon handover". This is plan 5b of three (5a PLAN-held-arm-reach, 5b this, 5c the handover motion).
 Concept sources:
@@ -19,6 +19,7 @@ The draft, quoted:
 - D-5b-1 (2026-10-05) The pair roots stay on the pack's side edges. The search picks each pair's height and depth along the edge, its segment count and its length.
 - D-5b-2 (2026-10-05) The return path mirrors the hand-over. There is one return key `k_hand_back`, the mirror image of `k_hand_over` (muzzle down, grip back, left of the left hip). `k_front_turned` and `k_hip_up` are removed.
 - D-5b-3 (2026-10-12) The holding arm at a key stays inside the joint-limit table. Today's elbow hint (`Q.right − Q.up`, mirrored on the left) flares the upper arm 40-47° out with a roll near −115° at both keys, which is outside the table and outside anatomy, so Stage K could not reach zero key violations below a lead of 160 mm. This plan changes the holding arm's elbow hint at the keys and in the switch frames that blend through them, so that the arm is greenlit there. Held poses, hand mounts, steady intervals and grip tops stay frozen. Stage K still starts at `{50, 0}` with the §1 ranges. If the pair stages then leave violations, stop condition (2) applies as written.
+- D-5b-4 (2026-10-13) Clearance and reach on the medium and heavy are bought with geometry, in this order: move the handover keys to a point that both the pairs and the human hands reach cleanly; else vary the pair roots slightly, still on the back of the suit; the stow positions are virtual (no suit mesh around them yet) and may move or narrow in either step. If none gives a quick win, the clipping is accepted as a written deviation until the link meshes.
 
 ## Planner decisions for this plan
 
