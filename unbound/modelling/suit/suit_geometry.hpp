@@ -1128,11 +1128,17 @@ inline constexpr std::array
 ///   {0, 100}, medium {50, 0}, heavy {100, 100}. The rule: move the keys first, then the roots,
 ///   then the stows, and keep the residual when none of these clears it. Tried per suit: the seven
 ///   keys above (light 58 to 88 pair violations, medium 329 to 405, heavy 837 to 862, 840 at its
-///   key once the fold rule holds); the stows 40 mm further back (light 57, not kept); the
-///   medium and heavy roots moved off the side edges
-///   onto the pack's back (inset 0, 40, 80, 120 mm with the root on the rear face: medium 341,
-///   772, 644, 684, heavy 849, 755, 899, 822, not kept, as no inset lowers the medium count or
-///   frees the right arm). The link sections are `k_small_pair_link` and `k_medium_pair_link`.
+///   key once the fold rule holds); the stows 40 mm further back on the light (57, not kept); the
+///   stows were not moved or narrowed on the medium and heavy, as the light trial left the
+///   own-gun clips (the members hold each gun at its end faces) unchanged and the stows are also
+///   the frozen utility-arm layout's obstacles; the medium and heavy roots moved off the side
+///   edges onto the pack's back (inset 0, 40, 80, 120 mm with the root on the rear face, a trial
+///   that is not in the tree: medium 341, 772, 644, 684, heavy 849, 755, 899, 822). None was
+///   kept: on the medium no inset lowers the count or frees the right arm; on the heavy inset 40
+///   lowers 840 to 755, but it would need a new root-inset field and search axis for one suit,
+///   the large arm's hanging guns stay dominant (444 of the 840 are `k_link_arm`), and the counts
+///   do not trend with the inset. The link sections are `k_small_pair_link` and
+///   `k_medium_pair_link`.
 ///   Their reach and clearance are measured, not promised. With the pasted rows `keyViolations`
 ///   of animation/carrier_layout.hpp is empty and `carrierPairViolations` has no `k_unreached`
 ///   entry on any suit (every pair reaches its stows and both keys), but it has link clearance
