@@ -234,7 +234,7 @@ enum class CarrierStateFamily : U8 { k_rest, k_folded, k_key };
 ///   `k_carrier_torso_pitches`. Pure, deterministic.
 /// \pre `table.suit == suit`; `table` well formed; `layout` keeps the relations documented on
 ///   `k_suit_geometries`.
-/// \todo ISSUE 26-10-12-09 Carrier pair clearance and reach measured, not promised
+/// \todo ISSUE 26-10-12-09 Carrier pair residual clipping accepted until the link meshes
 [[nodiscard]] std::vector<CarrierViolation> carrierPairViolations(JointLimitTable const& table,
                                                                   CarrierLayout const& layout,
                                                                   suit::SuitType suit);
