@@ -822,7 +822,9 @@ cc_test(
 # inside its own suit's body at level and upward aims) and the grapple launcher's at level aim.
 cc_test(
     name = "weapon_clearance_test",
-    size = "medium",
+    # About 84 s alone on 16 cores and about 405 s in the full uncached parallel run, past the
+    # medium timeout (sharding into 4 was tried: a shard still took up to 242 s).
+    size = "large",
     srcs = ["weapon_clearance_test.cc"],
     deps = [
         ":arm_rig",
@@ -1444,7 +1446,9 @@ cc_test(
 # reduced-depth trees).
 cc_test(
     name = "joint_limit_build_test",
-    size = "medium",
+    # About 113 s alone on 16 cores and about 358 s in the full uncached parallel run, past the
+    # medium timeout (sharding into 4 was tried: a shard still took up to 221 s).
+    size = "large",
     srcs = ["joint_limit_build_test.cc"],
     deps = [
         ":body",
@@ -1490,7 +1494,9 @@ cc_test(
 # Checks on the baked tables, the measured report and the stepWorld smoke.
 cc_test(
     name = "joint_limits_scenarios_test",
-    size = "medium",
+    # About 81 s alone on 16 cores (the light table rebake) and 277-300 s in the full uncached
+    # parallel run, where it has timed out at the medium 300 s.
+    size = "large",
     srcs = ["joint_limits_scenarios_test.cc"],
     data = [":joint_limit_tables"],
     deps = [
