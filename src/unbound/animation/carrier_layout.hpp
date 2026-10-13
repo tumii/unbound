@@ -212,8 +212,12 @@ enum class CarrierStateFamily : U8 { k_rest, k_folded, k_key };
 ///   other arm ready; in `k_rest` and `k_folded` (another gun may be drawn or switching) both
 ///   arms ready, the settled hold (`settledHoldArms` at the level aim) of every `k_side_arm`,
 ///   `k_small` and `k_medium` gun the suit carries (but the ball launcher) on its own class's
-///   carrier with that gun's parts, and the key hold of every gun of the widest reach set at
-///   both keys of `layout.key` with that gun's parts at the key. Pure, deterministic.
+///   carrier with that gun's parts, and the key hold, at both keys of `layout.key` with the gun's
+///   parts at the key, of every gun of each present pair's reach set on that pair's carrier. A
+///   carrier holds one gun, so in `k_rest` (the pair holds its own gun on the back) the variants
+///   of a gun on the pair's own carrier, held or at a key, cannot occur and are left out; in
+///   `k_folded` (the pair's own gun may be the drawn or switching one) every variant counts. Pure,
+///   deterministic.
 /// \pre `suit` valid and has `pair`; `layout` keeps the relations documented on
 ///   `k_suit_geometries`.
 [[nodiscard]] std::vector<CarrierViolation> carrierPairFamilyViolations(CarrierLayout const& layout,

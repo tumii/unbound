@@ -213,6 +213,7 @@ struct HumanParts {
 struct HumanScene {
     HumanParts parts;
     std::vector<Box> guns;
+    Category carrier = Category::k_none;
 };
 
 /// \brief Everything the predicates read at one torso pitch.
@@ -494,9 +495,11 @@ void addHolds(PitchScene& scene) {
             WeaponBoxPose const held = firingWeaponPose(state, scene.aim, slot);
             HumanArms const arms{.arms = settledHoldArms(state, scene.aim, held, scene.motion),
                                  .holding = std::nullopt};
-            scene.holds.push_back(humanVariant(scene, arms,
-                                               boxesOf(weaponPartPoses(held, w, 0.0, 0.0, 0.0, c)),
-                                               c == Category::k_side_arm));
+            HumanScene variant =
+                humanVariant(scene, arms, boxesOf(weaponPartPoses(held, w, 0.0, 0.0, 0.0, c)),
+                             c == Category::k_side_arm);
+            variant.carrier = c;
+            scene.holds.push_back(std::move(variant));
         }
     }
 }
@@ -679,17 +682,16 @@ void memberViolations(MemberCase const& c, std::vector<CarrierViolation>& out) {
         }
     }
 
+    bool const other_pair_clash =
+        c.others != nullptr &&
+        std::any_of(c.others->begin(), c.others->end(),
+                    [&](MemberSamples const& other) { return membersClash(m, other); });
     if (membersClash(m, *c.partner)) {
         add(CarrierViolationKind::k_link_pair, 0);
+    } else if (other_pair_clash) {
+        add(CarrierViolationKind::k_link_pair, 1);
     } else if (selfClash(m)) {
         add(CarrierViolationKind::k_link_pair, 2);
-    } else if (c.others != nullptr) {
-        for (MemberSamples const& other : *c.others) {
-            if (membersClash(m, other)) {
-                add(CarrierViolationKind::k_link_pair, 1);
-                break;
-            }
-        }
     }
 
     std::optional<std::size_t> human_hit;
@@ -968,18 +970,27 @@ std::vector<CarrierViolation> carrierPairFamilyViolations(CarrierLayout const& l
         std::vector<MemberSamples> const* other_list = others.has_value() ? &*others : nullptr;
         std::vector<HumanScene> resting_humans;
         if (family != CarrierStateFamily::k_key) {
-            resting_humans = scene.holds;
-            CarrierPairId const widest =
-                hasPair(suit, CarrierPairId::k_medium) ? CarrierPairId::k_medium : pair;
-            for (weapon::WeaponType const w : carrierReachSet(suit, widest)) {
-                for (SwingKey const key : {SwingKey::k_hand_over, SwingKey::k_hand_back}) {
-                    WeaponBoxPose const box = gunBoxAt(scene, widest, w, key, layout.key);
-                    bool const right = key == SwingKey::k_hand_over;
-                    HumanArms arms =
-                        holdingArms(scene, box, w, right ? BodySide::k_right : BodySide::k_left);
-                    arms.holding.reset();
-                    resting_humans.push_back(
-                        humanVariant(scene, arms, gunBoxes(box, w, widest), false));
+            bool const resting = family == CarrierStateFamily::k_rest;
+            for (HumanScene const& variant : scene.holds) {
+                if (!resting || variant.carrier != carrierOf(pair)) {
+                    resting_humans.push_back(variant);
+                }
+            }
+            std::vector<CarrierPairId> switching;
+            for (CarrierPairId const p : {CarrierPairId::k_small, CarrierPairId::k_medium}) {
+                if (hasPair(suit, p) && (!resting || p != pair)) switching.push_back(p);
+            }
+            for (CarrierPairId const p : switching) {
+                for (weapon::WeaponType const w : carrierReachSet(suit, p)) {
+                    for (SwingKey const key : {SwingKey::k_hand_over, SwingKey::k_hand_back}) {
+                        WeaponBoxPose const box = gunBoxAt(scene, p, w, key, layout.key);
+                        bool const right = key == SwingKey::k_hand_over;
+                        HumanArms arms = holdingArms(scene, box, w,
+                                                     right ? BodySide::k_right : BodySide::k_left);
+                        arms.holding.reset();
+                        resting_humans.push_back(
+                            humanVariant(scene, arms, gunBoxes(box, w, p), false));
+                    }
                 }
             }
         }
