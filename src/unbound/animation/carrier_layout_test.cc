@@ -359,7 +359,7 @@ TEST(KeyViolationsTest, TheTablesKeyHasNoneOnAnySuit) {
 
 TEST(KeyViolationsTest, AKeyFourHundredAheadIsOutOfTheHandsReach) {
     for (suit::SuitType const suit : k_suits) {
-        HandoverKey const far{.lead = 400 * mm, .rise = suitCarrierLayout(suit).key.rise};
+        HandoverKey const far{.lead = 400 * mm, .rise = 0 * mm};
         std::vector<CarrierViolation> const v = keyViolations(bakedTable(suit), far, suit);
         EXPECT_TRUE(hasKind(v, CarrierViolationKind::k_hand_reach)) << suit::name(suit);
         EXPECT_TRUE(std::is_sorted(v.begin(), v.end())) << suit::name(suit);

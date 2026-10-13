@@ -900,7 +900,7 @@ inline constexpr std::array
                                    .segment_length = 260 * mm,
                                    .rest_standoff = 5,
                                    .key_standoff = 6},
-                    .medium_pair = {.root_up = 1460 * mm,
+                    .medium_pair = {.root_up = 1470 * mm,
                                     .root_forward = -210 * mm,
                                     .segment_count = 5,
                                     .segment_length = 300 * mm,
@@ -1116,10 +1116,12 @@ inline constexpr std::array
 ///   near its own gun at rest and at `k_hand_back`, a few into the chest and the left thigh at
 ///   the keys), medium 329 (both pairs near their own guns at rest and at the keys, the medium
 ///   pair also into the right arm and its forearm rest while the small gun is at a key or held,
-///   into the left forearm at `k_hand_back` and crossing the small pair), heavy 837 (both pairs
+///   into the left forearm at `k_hand_back` and crossing the small pair), heavy 840 (both pairs
 ///   into the utility and large arms and their hanging guns, the large arm's hanging gun the
-///   deepest, and as the medium). The large arm is the utility arm's mirror twin (its weapon arm,
-///   `l`).
+///   deepest, and as the medium). One hand edit: the heavy medium pair's `root_up` is the search's
+///   1460 mm raised to 1470 mm, so its fold (one link of 300 mm down) stays above the pack's bottom
+///   (1163 mm); it adds 3 violations to the search's 837. The large arm is the utility arm's mirror
+///   twin (its weapon arm, `l`).
 /// \todo ISSUE 26-10-12-09 Carrier pair clearance and reach measured, not promised
 /// \todo ISSUE 26-09-30-18 Weapon pose and suit geometry doc bounds
 inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
