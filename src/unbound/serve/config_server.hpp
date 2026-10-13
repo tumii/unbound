@@ -72,7 +72,10 @@ struct StartAction {
 //                                 difference answers 409 with body
 //                                 "default is read-only: <domains> changed;
 //                                 save under another name\n" (domains joined
-//                                 by ", " in allConfigSections() order) and
+//                                 by ", " in allConfigSections() order; the
+//                                 session's in-memory player_uid, which
+//                                 GET /config emits under "default", never
+//                                 counts as a difference) and
 //                                 writes nothing at all; unchanged protected
 //                                 domains are skipped, not rewritten, so no
 //                                 default.<domain>.cfg is ever written

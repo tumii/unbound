@@ -3675,8 +3675,9 @@ void ConfigServer::servePanel(std::string const& config_dir,
             std::vector<std::string> warnings;
             GameConfig const parsed = parseGameConfig(request.body, &warnings);
             std::map<ConfigSection, std::string> const selection = readActiveSelection(config_dir);
-            GameConfig const default_config =
+            GameConfig default_config =
                 loadGameConfigNamedSet(config_dir, std::string(k_protected_config_name));
+            default_config.player_uid = parsed.player_uid;
             std::string changed_protected;
             for (ConfigSection const domain : allConfigSections()) {
                 if (!isProtectedConfigName(selection.at(domain))) continue;
