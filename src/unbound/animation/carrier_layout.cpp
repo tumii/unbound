@@ -201,6 +201,20 @@ struct Robot {
     Bound bound;
 };
 
+/// \brief The core human-arm parts of a pose, with their bounds.
+struct HumanParts {
+    BodyPartPoses core;
+    std::vector<std::size_t> arm_parts;
+    std::vector<Bound> bounds;
+};
+
+/// \brief One human-arm obstacle variant: the core arm parts and the boxes of the gun the hands
+///   hold and of the melee weapon at rest.
+struct HumanScene {
+    HumanParts parts;
+    std::vector<Box> guns;
+};
+
 /// \brief Everything the predicates read at one torso pitch.
 struct PitchScene {
     I32 pitch_deg;
@@ -214,7 +228,11 @@ struct PitchScene {
     std::vector<Bound> orbs;
     std::vector<Stow> stows;
     std::vector<Robot> robots;
+    std::vector<HumanScene> holds;
 };
+
+/// \brief Fills `scene.holds` (`carrierPairFamilyViolations`' rest and folded human variants).
+void addHolds(PitchScene& scene);
 
 /// \brief The chest of `torso`.
 BoneFrame const& chestOf(SkeletonPose const& torso) {
@@ -296,6 +314,7 @@ std::array<PitchScene, 3> const& scenesOf(suit::SuitType suit) {
     std::call_once(once[s], [suit, s] {
         for (std::size_t i = 0; i < k_carrier_torso_pitches.size(); ++i) {
             scenes[s][i] = buildScene(suit, k_carrier_torso_pitches[i]);
+            addHolds(scenes[s][i]);
         }
     });
     return scenes[s];
@@ -351,6 +370,7 @@ struct MemberSamples {
     std::vector<std::pair<P, P>> axes;
     std::vector<Bound> bounds;
     double radius;
+    double thickness;
     P root;
     P effector;
 };
@@ -359,6 +379,7 @@ struct MemberSamples {
 MemberSamples samplesOf(CarrierArmPose const& member) {
     MemberSamples s;
     s.radius = member.segment_radius.numerical_value_in(mm);
+    s.thickness = member.link_thickness.numerical_value_in(mm);
     s.root = mmOf(member.joint[0]);
     s.effector = mmOf(member.joint[member.segment_count]);
     for (std::size_t k = 0; k < member.segment_count; ++k) {
@@ -417,13 +438,6 @@ HumanArms holdingArms(PitchScene const& scene, WeaponBoxPose const& box, weapon:
     return arms;
 }
 
-/// \brief The core human-arm parts of `arms` posed in `scene`, with their bounds.
-struct HumanParts {
-    BodyPartPoses core;
-    std::vector<std::size_t> arm_parts;
-    std::vector<Bound> bounds;
-};
-
 /// \brief The posed core arm parts of `arms` in `scene`.
 HumanParts humanPartsOf(PitchScene const& scene, HumanArms const& arms) {
     HumanParts parts;
@@ -436,6 +450,55 @@ HumanParts humanPartsOf(PitchScene const& scene, HumanArms const& arms) {
         parts.bounds.push_back(boundOf(parts.core.parts[i]));
     }
     return parts;
+}
+
+/// \brief The human-arm variant of `arms` in `scene` with the forearm rests (`idleWeaponPose`):
+///   the melee weapon on the left forearm and, unless `side_arm_drawn` or the suit has no side-arm
+///   carrier, the largest side arm on the right forearm; plus `guns`.
+HumanScene humanVariant(PitchScene const& scene, HumanArms const& arms, std::vector<Box> guns,
+                        bool side_arm_drawn) {
+    suit::SuitType const suit = scene.state.suit_type;
+    BodyProportions const& p = suitGeometry(suit).body_proportions;
+    detail::HeadingBasis const heading = detail::headingBasis(scene.aim.frame);
+    auto const rest = [&](weapon::WeaponType w, bool right_arm, Category carrier) {
+        WeaponBoxPose const box =
+            detail::forearmRestPose(right_arm ? arms.arms.right : arms.arms.left, heading,
+                                    weaponFrameVec(weaponFoldedHalfExtents(w)), right_arm, p);
+        std::vector<Box> const boxes = boxesOf(weaponPartPoses(box, w, 0.0, 0.0, 0.0, carrier));
+        guns.insert(guns.end(), boxes.begin(), boxes.end());
+    };
+    rest(weapon::WeaponType::k_melee, false, Category::k_melee);
+    if (!side_arm_drawn && suit::describe(suit).capacity.sidearm > 0) {
+        rest(largestWeaponOf(Category::k_side_arm), true, Category::k_side_arm);
+    }
+    return HumanScene{.parts = humanPartsOf(scene, arms), .guns = std::move(guns)};
+}
+
+void addHolds(PitchScene& scene) {
+    suit::SuitType const suit = scene.state.suit_type;
+    scene.holds.push_back(humanVariant(scene, readyArms(scene), {}, false));
+    suit::WeaponCapacity const& capacity = suit::describe(suit).capacity;
+    for (Category const c : {Category::k_side_arm, Category::k_small, Category::k_medium}) {
+        int const count = c == Category::k_side_arm ? capacity.sidearm
+                          : c == Category::k_small  ? capacity.small
+                                                    : capacity.medium;
+        if (count == 0) continue;
+        for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+            auto const w = static_cast<weapon::WeaponType>(i);
+            if (w == weapon::WeaponType::k_ball_launcher || weapon::category(w) != c) continue;
+            auto const [weapons, slot] = placedOn(suit, w, c);
+            PlayerState state = scene.state;
+            state.loadout.weapons = weapons;
+            state.slots.current = static_cast<std::uint8_t>(slot);
+            state.slots.previous = state.slots.current;
+            WeaponBoxPose const held = firingWeaponPose(state, scene.aim, slot);
+            HumanArms const arms{.arms = settledHoldArms(state, scene.aim, held, scene.motion),
+                                 .holding = std::nullopt};
+            scene.holds.push_back(humanVariant(scene, arms,
+                                               boxesOf(weaponPartPoses(held, w, 0.0, 0.0, 0.0, c)),
+                                               c == Category::k_side_arm));
+        }
+    }
 }
 
 /// \brief Every member pose of the other pair a state of `family` meets in `scene`: folded, and
@@ -469,6 +532,23 @@ bool membersClash(MemberSamples const& a, MemberSamples const& b) {
     return false;
 }
 
+/// \brief Whether a sample of a link of `m` lies within `m.thickness` of the axis of a link of `m`
+///   at least two links away (the member crossing itself; the flat bars of a folded stack lie
+///   `2 m.thickness` apart and pass).
+bool selfClash(MemberSamples const& m) {
+    for (std::size_t i = 0; i < m.links.size(); ++i) {
+        for (std::size_t j = i + 2; j < m.links.size(); ++j) {
+            if (apart(m.bounds[i], m.bounds[j], m.thickness)) continue;
+            P const& a = m.axes[j].first;
+            P const& b = m.axes[j].second;
+            for (P const& p : m.links[i]) {
+                if (segmentDistanceMm(p, a, b) < m.thickness) return true;
+            }
+        }
+    }
+    return false;
+}
+
 /// \brief The context of one member check.
 struct MemberCase {
     PitchScene const* scene;
@@ -479,7 +559,7 @@ struct MemberCase {
     MemberSamples const* samples;
     MemberSamples const* partner;
     std::vector<MemberSamples> const* others;
-    HumanParts const* human;
+    std::vector<HumanScene> const* humans;
     std::optional<BodySide> holding_hand;
     std::optional<std::vector<Box>> own_gun;
     std::optional<Vec3<Length>> target;
@@ -601,6 +681,8 @@ void memberViolations(MemberCase const& c, std::vector<CarrierViolation>& out) {
 
     if (membersClash(m, *c.partner)) {
         add(CarrierViolationKind::k_link_pair, 0);
+    } else if (selfClash(m)) {
+        add(CarrierViolationKind::k_link_pair, 2);
     } else if (c.others != nullptr) {
         for (MemberSamples const& other : *c.others) {
             if (membersClash(m, other)) {
@@ -610,8 +692,9 @@ void memberViolations(MemberCase const& c, std::vector<CarrierViolation>& out) {
         }
     }
 
-    {
-        HumanParts const& human = *c.human;
+    std::optional<std::size_t> human_hit;
+    for (HumanScene const& variant : *c.humans) {
+        HumanParts const& human = variant.parts;
         for (std::size_t j = 0; j < human.arm_parts.size(); ++j) {
             BodyPartPose const& part = human.core.parts[human.arm_parts[j]];
             bool const held_hand = c.holding_hand.has_value() &&
@@ -626,11 +709,22 @@ void memberViolations(MemberCase const& c, std::vector<CarrierViolation>& out) {
                     [&](P const& p) {
                         return !held_hand || lengthOf(p - m.effector) >= 2.0 * r;
                     })) {
-                add(CarrierViolationKind::k_link_human, human.arm_parts[j]);
+                human_hit = std::min(human_hit.value_or(human.arm_parts[j]), human.arm_parts[j]);
+                break;
+            }
+        }
+        for (std::size_t k = 0; k < variant.guns.size(); ++k) {
+            Box const& box = variant.guns[k];
+            if (memberNear(
+                    m, box.bound, r, [&](P const& p) { return boxDistanceMm(box, p); },
+                    [](P const&) { return true; })) {
+                std::size_t const index = k_body_part_max + k;
+                human_hit = std::min(human_hit.value_or(index), index);
                 break;
             }
         }
     }
+    if (human_hit) add(CarrierViolationKind::k_link_human, *human_hit);
 }
 
 /// \brief The link violations of `pair` in one state of `scene`: `members` posed with `w` at `key`
@@ -639,10 +733,10 @@ void stateViolations(PitchScene const& scene, CarrierPairId pair, weapon::Weapon
                      SwingKey key, std::array<CarrierArmPose, 2> const& members,
                      std::array<std::optional<Vec3<Length>>, 2> const& targets,
                      std::optional<std::vector<Box>> const& own_gun,
-                     std::vector<MemberSamples> const* others, HumanArms const& arms,
+                     std::vector<MemberSamples> const* others,
+                     std::vector<HumanScene> const& humans, std::optional<BodySide> holding_hand,
                      std::vector<CarrierViolation>& out) {
     std::array<MemberSamples, 2> const samples{samplesOf(members[0]), samplesOf(members[1])};
-    HumanParts const human = humanPartsOf(scene, arms);
     for (std::size_t i = 0; i < 2; ++i) {
         MemberCase const c{.scene = &scene,
                            .pair = pair,
@@ -652,8 +746,8 @@ void stateViolations(PitchScene const& scene, CarrierPairId pair, weapon::Weapon
                            .samples = &samples[i],
                            .partner = &samples[1 - i],
                            .others = others,
-                           .human = &human,
-                           .holding_hand = arms.holding,
+                           .humans = &humans,
+                           .holding_hand = holding_hand,
                            .own_gun = own_gun,
                            .target = targets[i]};
         memberViolations(c, out);
@@ -872,12 +966,28 @@ std::vector<CarrierViolation> carrierPairFamilyViolations(CarrierLayout const& l
         std::optional<std::vector<MemberSamples>> others;
         if (other_present) others = otherPairSamples(layout, scene, otherOf(pair), family);
         std::vector<MemberSamples> const* other_list = others.has_value() ? &*others : nullptr;
-        HumanArms const ready = readyArms(scene);
+        std::vector<HumanScene> resting_humans;
+        if (family != CarrierStateFamily::k_key) {
+            resting_humans = scene.holds;
+            CarrierPairId const widest =
+                hasPair(suit, CarrierPairId::k_medium) ? CarrierPairId::k_medium : pair;
+            for (weapon::WeaponType const w : carrierReachSet(suit, widest)) {
+                for (SwingKey const key : {SwingKey::k_hand_over, SwingKey::k_hand_back}) {
+                    WeaponBoxPose const box = gunBoxAt(scene, widest, w, key, layout.key);
+                    bool const right = key == SwingKey::k_hand_over;
+                    HumanArms arms =
+                        holdingArms(scene, box, w, right ? BodySide::k_right : BodySide::k_left);
+                    arms.holding.reset();
+                    resting_humans.push_back(
+                        humanVariant(scene, arms, gunBoxes(box, w, widest), false));
+                }
+            }
+        }
         if (family == CarrierStateFamily::k_folded) {
             std::array<CarrierArmPose, 2> const members =
                 posePair(layout, scene, pair, weapon::WeaponType::k_none, SwingKey::k_stow, false);
             stateViolations(scene, pair, weapon::WeaponType::k_none, SwingKey::k_stow, members, {},
-                            std::nullopt, other_list, ready, out);
+                            std::nullopt, other_list, resting_humans, std::nullopt, out);
             continue;
         }
         for (weapon::WeaponType const w : set) {
@@ -887,7 +997,7 @@ std::vector<CarrierViolation> carrierPairFamilyViolations(CarrierLayout const& l
                     posePair(layout, scene, pair, w, SwingKey::k_stow, true);
                 stateViolations(scene, pair, w, SwingKey::k_stow, members,
                                 targetsOf(pair, box, {true, true}), gunBoxes(box, w, pair),
-                                other_list, ready, out);
+                                other_list, resting_humans, std::nullopt, out);
                 continue;
             }
             for (SwingKey const key : {SwingKey::k_hand_over, SwingKey::k_hand_back}) {
@@ -897,8 +1007,9 @@ std::vector<CarrierViolation> carrierPairFamilyViolations(CarrierLayout const& l
                     posePair(layout, scene, pair, w, key, true);
                 HumanArms const arms =
                     holdingArms(scene, box, w, right ? BodySide::k_right : BodySide::k_left);
+                std::vector<HumanScene> const humans{humanVariant(scene, arms, {}, false)};
                 stateViolations(scene, pair, w, key, members, targetsOf(pair, box, {!right, right}),
-                                gunBoxes(box, w, pair), other_list, arms, out);
+                                gunBoxes(box, w, pair), other_list, humans, arms.holding, out);
             }
         }
     }

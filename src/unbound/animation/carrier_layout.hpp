@@ -76,10 +76,14 @@ inline constexpr std::array<I32, 3> k_carrier_torso_pitches{
 ///     state) except samples within `2 segment_radius` of the effector.
 ///   - `k_link_arm`: a sample within `segment_radius + k_utility_arm_segment_radius` of a robot-arm
 ///     segment, or within `segment_radius` of a hanging robot-arm gun's part.
-///   - `k_link_pair`: a sample within `r_a + r_b` of a link sample of the other member or of the
-///     other pair.
-///   - `k_link_human`: a sample within `segment_radius` of a core human-arm part, the holding hand
-///     at a key excepted within `2 segment_radius` of the effector.
+///   - `k_link_pair`: a sample within `r_a + r_b` of a link axis of the other member or of the
+///     other pair, or within `link_thickness` of the axis of one of the member's own links at
+///     least two links away (the member crossing itself; a folded stack's bars lie `2
+///     link_thickness` apart and pass).
+///   - `k_link_human`: a sample within `segment_radius` of a core human-arm part of any human
+///     variant of the state (`carrierPairFamilyViolations`), or of a part of a gun that variant
+///     holds or rests on a forearm, the holding hand at a key excepted within `2 segment_radius`
+///     of the effector.
 ///   - `k_hand_reach`, `k_hand_limits`, `k_hand_limb`, `k_hand_gun`: the holding human arm at a
 ///     key: its wrist target beyond `k_hold_reach_fraction` of the arm's reach (plus 1e-6 mm),
 ///     and held_arm_model.hpp's `k_limits` (with the greenlight), `k_limb` and `k_arm_gun`
@@ -109,7 +113,9 @@ enum class CarrierViolationKind : U8 {
 ///   `k_key_gun_body`) or in `suitCoreBody` order (`k_link_human`), an orb's in `suitThrusters`
 ///   order (`k_link_orb`), a stow's in `armLayoutStows(suit)` order or that list's size for the
 ///   member's own gun (`k_link_stow`), the robot obstacle's in `carrierRobotObstacles` order
-///   (`k_link_arm`), 0 the other member and 1 the other pair (`k_link_pair`), 0 otherwise.
+///   (`k_link_arm`), 0 the other member, 1 the other pair and 2 the member itself (`k_link_pair`),
+///   for `k_link_human` a core part's index or `k_body_part_max` plus a gun part's index in its
+///   variant's gun list, 0 otherwise.
 ///   Totally ordered by the fields in this order.
 struct CarrierViolation {
     CarrierPairId pair;
@@ -196,11 +202,18 @@ enum class CarrierStateFamily : U8 { k_rest, k_folded, k_key };
 ///     the other member folded.
 ///   The obstacles: the body, the pack, the orbs, the other pair's stows (`armLayoutStows` of the
 ///   other carrier) and the member's own gun where it lies, `carrierRobotObstacles`, the core human
-///   arms (both ready, or at a key the holding one as `keyViolations` poses it), the other member
+///   arms in every variant of the state, the other member
 ///   and, when `with_other_pair` and the suit has the other pair, the other pair: folded in
 ///   `k_folded`, else at rest on each gun of its reach set or folded (any of them clashing
-///   counts). All carried by the chest of the posed torso, the gun at a key by the pelvis. Pure,
-///   deterministic.
+///   counts). All carried by the chest of the posed torso, the gun at a key by the pelvis.
+///   Human variants, each with the melee weapon's forearm rest on the left forearm and, unless
+///   the drawn gun is a side arm, the largest side arm's forearm rest on the right forearm
+///   (`detail::forearmRestPose`): in `k_key` the holding arm as `keyViolations` poses it, the
+///   other arm ready; in `k_rest` and `k_folded` (another gun may be drawn or switching) both
+///   arms ready, the settled hold (`settledHoldArms` at the level aim) of every `k_side_arm`,
+///   `k_small` and `k_medium` gun the suit carries (but the ball launcher) on its own class's
+///   carrier with that gun's parts, and the key hold of every gun of the widest reach set at
+///   both keys of `layout.key` with that gun's parts at the key. Pure, deterministic.
 /// \pre `suit` valid and has `pair`; `layout` keeps the relations documented on
 ///   `k_suit_geometries`.
 [[nodiscard]] std::vector<CarrierViolation> carrierPairFamilyViolations(CarrierLayout const& layout,

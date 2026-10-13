@@ -37,7 +37,7 @@ long long degOf(DegreeI32 v) { return v.numerical_value_in(deg); }
 int usage() {
     std::fprintf(stderr,
                  "usage: search --suit light|medium|heavy [--l <mm> | --hands [--no-growth] | "
-                 "--steady | --grip | --pairs] [--verbose]\n"
+                 "--steady | --grip | --pairs [--key LEAD,RISE]] [--verbose]\n"
                  "Prints the searched arm fields and firing offsets of the row as C++ to paste\n"
                  "(the shortest arm that passes; with --l the stages at that segment length;\n"
                  "with --hands only the hand-held mounts against the held-arm model, read from\n"
@@ -344,14 +344,14 @@ void printPairLayout(char const* field, CarrierPairLayout const& layout) {
 ///   `.small_pair`, `.medium_pair` and `.handover`, the counts and the score, and with `verbose`
 ///   every remaining violation as `pair weapon key theta member kind obstacle`. Returns the exit
 ///   code (3 when the table cannot be read).
-int runPairs(suit::SuitType type, bool verbose) {
+int runPairs(suit::SuitType type, bool verbose, std::optional<HandoverKey> key) {
     std::optional<JointLimitTable> const table = bakedTable(type);
     if (!table.has_value()) {
         std::fprintf(stderr, "search: cannot read the joint-limit table of %s\n",
                      std::string(suit::name(type)).c_str());
         return 3;
     }
-    tools::CarrierSearchResult const result = tools::searchCarrierPairs(type, *table);
+    tools::CarrierSearchResult const result = tools::searchCarrierPairs(type, *table, key);
     printPairLayout("small_pair", result.layout.small);
     printPairLayout("medium_pair", result.layout.medium);
     std::printf("                    .handover = {.lead = %lld * mm, .rise = %lld * mm},\n",
@@ -424,7 +424,7 @@ int runSteady(suit::SuitType type, bool verbose) {
 }  // namespace
 
 /// \brief `search --suit light|medium|heavy [--l <mm> | --hands [--no-growth] | --steady |
-/// --grip | --pairs] [--verbose]`.
+/// --grip | --pairs [--key LEAD,RISE]] [--verbose]`.
 int main(int argc, char** argv) {
     std::vector<std::string_view> const args(argv + 1, argv + argc);
     std::optional<suit::SuitType> type;
@@ -434,6 +434,7 @@ int main(int argc, char** argv) {
     bool steady = false;
     bool grip = false;
     bool pairs = false;
+    std::optional<HandoverKey> key;
     tools::MountGrowth growth = tools::MountGrowth::k_kept;
     for (std::size_t i = 0; i < args.size(); ++i) {
         if (args[i] == "--verbose") {
@@ -444,6 +445,21 @@ int main(int argc, char** argv) {
             grip = true;
         } else if (args[i] == "--pairs") {
             pairs = true;
+        } else if (args[i] == "--key" && i + 1 < args.size()) {
+            std::string_view const value = args[++i];
+            std::size_t const comma = value.find(',');
+            if (comma == std::string_view::npos) return usage();
+            int lead = 0;
+            int rise = 0;
+            auto const [lead_end, lead_error] =
+                std::from_chars(value.data(), value.data() + comma, lead);
+            auto const [rise_end, rise_error] =
+                std::from_chars(value.data() + comma + 1, value.data() + value.size(), rise);
+            if (lead_error != std::errc{} || rise_error != std::errc{} ||
+                lead_end != value.data() + comma || rise_end != value.data() + value.size()) {
+                return usage();
+            }
+            key = HandoverKey{.lead = lead * mm, .rise = rise * mm};
         } else if (args[i] == "--steady") {
             steady = true;
         } else if (args[i] == "--no-growth") {
@@ -477,7 +493,8 @@ int main(int argc, char** argv) {
     if (steady && (hands || length.has_value())) return usage();
     if (grip && (hands || steady || length.has_value())) return usage();
     if (pairs && (hands || steady || grip || length.has_value())) return usage();
-    if (pairs) return runPairs(*type, verbose);
+    if (key.has_value() && !pairs) return usage();
+    if (pairs) return runPairs(*type, verbose, key);
     if (grip) return runGrip(*type);
     if (steady) return runSteady(*type, verbose);
     if (hands) return runHands(*type, verbose, growth);
