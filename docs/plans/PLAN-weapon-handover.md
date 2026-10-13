@@ -1,6 +1,6 @@
 # PLAN-weapon-handover: the hand-held switch as two eased legs per gun (pair to key, hand to aim; hand to key, pair to stow) on searched paths, with the pairs and both human arms following; always held, clip-free, within the joint limits and even at 150 ms
 
-Status: ready (approved by the developer 2026-10-05; runs after PLAN-carrier-pairs is merged)
+Status: in progress (approved by the developer 2026-10-05; worktree `.claude/worktrees/agent-a2aa7e849b5fbe2c9`)
 High pair: yes (a new motion rule replaces the switch blends in four animation headers; searched paths pasted into the suit table; a promise model over every switch kind)
 Backlog source: docs/backlog/remodelling-prompt.md, "Step 5: Animate the weapon handover". This is plan 5c, the last of step 5 (5a PLAN-held-arm-reach, 5b PLAN-carrier-pairs).
 Concept sources:
