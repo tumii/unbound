@@ -18,6 +18,8 @@ The draft, quoted:
 - Inherited (PLAN-carrier-pairs): D-5b-2 (one return key `k_hand_back`, the mirror of `k_hand_over`).
 - D-5c-1 (2026-10-05) Each leg is eased on its own. The gun comes to rest for an instant at the key (the "catch"), and the key poses 5b proves are hit exactly.
 - D-5c-2 (2026-10-05) Reload and melee arm motion are a follow-up plan, not part of 5c. 5a's report already measures them.
+- D-5c-3 (2026-10-13) Every leg turns the gun forward over the top about the chest's right axis first, then the small remainder (as the utility arm's ready rule does), so no leg relies on a near-180° single rotation; A6 holds per part (each under 170°). This applies to the medium carrier's stow-key legs and to the key-aim legs at steep pitch.
+- D-5c-4 (2026-10-13) Exempt from the promise model: the stowed gun's end touching the pack at the stow (stows are virtual), the side-arm draw's unheld instant where its pair cannot reach in 20 ms, and pair members sweeping through pack, body and orbs while unfolding (until the link meshes). Everything else the model reports is fixed in the schedule or vias.
 
 ## Planner decisions for this plan
 
