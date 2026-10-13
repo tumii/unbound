@@ -20,6 +20,8 @@ The draft, quoted:
 - D-5c-2 (2026-10-05) Reload and melee arm motion are a follow-up plan, not part of 5c. 5a's report already measures them.
 - D-5c-3 (2026-10-13) Every leg turns the gun forward over the top about the chest's right axis first, then the small remainder (as the utility arm's ready rule does), so no leg relies on a near-180° single rotation; A6 holds per part (each under 170°). This applies to the medium carrier's stow-key legs and to the key-aim legs at steep pitch.
 - D-5c-4 (2026-10-13) Exempt from the promise model: the stowed gun's end touching the pack at the stow (stows are virtual), the side-arm draw's unheld instant where its pair cannot reach in 20 ms, and pair members sweeping through pack, body and orbs while unfolding (until the link meshes). Everything else the model reports is fixed in the schedule or vias.
+- D-5c-5 (2026-10-13) The switch residual the promise model still reports after the search (guns through the body on the draw and stow legs, forearms against the moving gun, joint-limit and reach misses, unheld instants outside D-5c-4) is accepted as measured for now and filed as its own issue; the draw/stow sweep and the holders are fixed in a later plan.
+- D-5c-6 (2026-10-13) The left hand catches the outgoing gun behind the right fist and slides onto its grip, with the pass at 1/4 of the stow; a palm counts as a holder only where its catch point lies on the gun.
 
 ## Planner decisions for this plan
 
