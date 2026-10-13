@@ -498,6 +498,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-CFG-12 Simplified keys in game: Right mouse on the ground jumps, held in the air jets up; Space skis and, against a steep wall, holds the attach; nothing thrusts downward. Wrong: a key does nothing, or a down-jet happens.
 - P-CFG-13 Tutorial from the wizard: new player, then "tutorial": the 2D tutorial opens with no WELCOME name dialog, the tutor greets you by the wizard name; after completion `ls /tmp/ub` shows no extra set.
 - P-CFG-14 Nameplate (two players): the plate shows the name in the suit colour with an effect-colour border; switching changes the hud, graphics and loadouts tabs to the other player's values and reloads; "Edit…" recolours the plate after save without a wizard and keeps the file names.
+- P-CFG-15 Defaults stay untouched: `./play` with every domain on `default` (no named player), change the name or a loadout, open the browser panel and save the config page unchanged, quit. Then `git status configs/` is clean. Correct: no `default.*.cfg` modified; an edit asks for a new name; the unchanged panel save answers without an error. Wrong: a default file changed, or the unchanged save answers "default is read-only". Over-corrected: an edit under a named player no longer saves.
 
 ## MAP Maps and tools
 - P-MAP-01 Classic maps (`raindance_t1`, `dangerous_crossing_t1`, `katabatic_ta`, `raindance_ta`, `dangerous_crossing_ta`): original, mirrored or transposed?
