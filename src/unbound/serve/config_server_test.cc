@@ -341,15 +341,7 @@ TEST(ConfigServerTest, ConfigPostNeverWritesDefaultDomainFiles) {
         ASSERT_TRUE(current.has_value());
         std::size_t const split = current->find("\r\n\r\n");
         ASSERT_NE(split, std::string::npos);
-        // The served text carries the session's in-memory minted player_uid; dropping that line
-        // leaves the default file's own player_uid (empty) as the body's value.
-        std::string text;
-        {
-            std::istringstream lines(current->substr(split + 4));
-            for (std::string line; std::getline(lines, line);) {
-                if (line.rfind("player_uid", 0) != 0) text += line + "\n";
-            }
-        }
+        std::string const text = current->substr(split + 4);
 
         auto const changed =
             httpRequest(port, "POST", "/config", text + "\nplayer_name = Overwriter\n");
