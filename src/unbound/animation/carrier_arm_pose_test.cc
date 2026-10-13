@@ -1751,6 +1751,16 @@ TEST(CarrierArmPosesTest, PairPosesDoNotDependOnOtherCarriersGuns) {
                     EXPECT_EQ(lengthMm(x.joint[k].y), lengthMm(y.joint[k].y));
                     EXPECT_EQ(lengthMm(x.joint[k].z), lengthMm(y.joint[k].z));
                 }
+                EXPECT_EQ(x.segment_count, y.segment_count);
+                EXPECT_EQ(lengthMm(x.link_thickness), lengthMm(y.link_thickness));
+                for (std::size_t k = 0; k < x.segment_count; ++k) {
+                    EXPECT_EQ(lengthMm(x.link_end[k].x), lengthMm(y.link_end[k].x));
+                    EXPECT_EQ(lengthMm(x.link_end[k].y), lengthMm(y.link_end[k].y));
+                    EXPECT_EQ(lengthMm(x.link_end[k].z), lengthMm(y.link_end[k].z));
+                    EXPECT_EQ(x.link_normal[k].x, y.link_normal[k].x);
+                    EXPECT_EQ(x.link_normal[k].y, y.link_normal[k].y);
+                    EXPECT_EQ(x.link_normal[k].z, y.link_normal[k].z);
+                }
                 compared += x.holding ? 1 : 0;
             }
         }
