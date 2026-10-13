@@ -415,6 +415,24 @@ TEST(SaveConfigDomainTest, OverwritesAnExistingFileForTheSameNameAndDomain) {
     EXPECT_EQ(result.config.tutorial_completed, 1);
 }
 
+TEST(SaveConfigDomainTest, ProtectedDefaultNameWritesNothing) {
+    std::string const dir = tempConfigMenuDir("config_menu_save_domain_protected");
+    std::filesystem::create_directories(dir);
+    GameConfig config;
+    config.player_name = "Overwriter";
+    for (ConfigSection const domain : allConfigSections()) {
+        saveConfigDomain(dir, domain, std::string(k_protected_config_name), config);
+        EXPECT_FALSE(std::filesystem::exists(dir + "/" + domainFileName("default", domain)))
+            << configSectionName(domain);
+    }
+
+    // An existing default file keeps its content.
+    std::string const path = dir + "/" + domainFileName("default", ConfigSection::k_player);
+    std::ofstream(path) << "player_name = sentinel\n";
+    saveConfigDomain(dir, ConfigSection::k_player, "default", config);
+    EXPECT_EQ(readFile(path), "player_name = sentinel\n");
+}
+
 // -- loadoutHintText --------------------------------------------------
 
 TEST(ConfigMenuLoadoutHintTextTest, NamesTheConfiguredPrimaryBinding) {
