@@ -55,36 +55,35 @@ namespace unbound {
     return WeaponBoxPose{center, forward, right, up, to.half_extents};
 }
 
-/// \brief The named boxes of a pair-carried gun's switch path: `k_stow` lying flat across the back,
-/// `k_hand_over` muzzle down
-///   beside the right hip where the right hand takes it, `k_front_turned` turned to point across
-///   to the left, `k_hand_back` pointing back beside the left flank where the carrier takes it
-///   back, `k_hip_up` pointing up beside the left hip (the left-flank return). The medium
-///   carrier's keys equal the small carrier's except `k_stow`.
-enum class SwingKey : std::uint8_t { k_stow, k_hand_over, k_front_turned, k_hand_back, k_hip_up };
+/// \brief The named boxes of a pair-carried gun's switch path: `k_stow` lying flat across the
+///   back, `k_hand_over` muzzle down beside the right hip (grip back) where the right hand takes
+///   it from the pair, `k_hand_back` its mirror image (muzzle down beside the left hip) where the
+///   left hand brings it and the pair's left member takes it back. The medium carrier's keys equal
+///   the small carrier's except `k_stow`.
+enum class SwingKey : std::uint8_t { k_stow, k_hand_over, k_hand_back };
 
 namespace detail {
 
 /// \brief `swingKeyframe` for `weapon` (its box `weaponFrameVec(weaponFoldedHalfExtents(weapon))`,
 ///   its grip `weaponGripHalfExtents(weapon)`) on the carrier `carrier` (the medium stow for
 ///   `k_medium`, the small stow for every other class; every other key is the same for both),
-///   placed on `torso` (a `torsoSkeletonPose` of `state`): `k_hand_over` and `k_hip_up` on its
-///   pelvis bone, every other key on its chest bone.
+///   placed on `torso` (a `torsoSkeletonPose` of `state`) with the hand-over anchor `handover`
+///   (body frame, in place of `suitGeometry(state.suit_type).handover`; `k_hand_back` uses its
+///   mirror image): `k_hand_over` and `k_hand_back` on its pelvis bone, `k_stow` on its chest
+///   bone.
 /// \pre `torso` a pose of `state`'s suit.
-[[nodiscard]] inline WeaponBoxPose swingKeyframeFor(PlayerState const& state,
-                                                    SkeletonPose const& torso,
-                                                    weapon::WeaponType weapon,
-                                                    weapon::WeaponCategoryType carrier,
-                                                    SwingKey key) {
-    Bone const bone =
-        key == SwingKey::k_hand_over || key == SwingKey::k_hip_up ? Bone::k_pelvis : Bone::k_chest;
+[[nodiscard]] inline WeaponBoxPose swingKeyframeAt(PlayerState const& state,
+                                                   SkeletonPose const& torso,
+                                                   weapon::WeaponType weapon,
+                                                   weapon::WeaponCategoryType carrier, SwingKey key,
+                                                   FrameOffsetMm handover) {
+    Bone const bone = key == SwingKey::k_stow ? Bone::k_chest : Bone::k_pelvis;
     BoneFrame const& frame = torso.bones[toUnderlying(bone)];
     SuitGeometry const& geometry = suitGeometry(state.suit_type);
     BodyLandmarks const land = bodyLandmarks(geometry.body_proportions);
     Vec3<Length> const half_extents = weaponFrameVec(weaponFoldedHalfExtents(weapon));
     double const x = half_extents.x.numerical_value_in(mm);
     double const y = half_extents.y.numerical_value_in(mm);
-    double const z = half_extents.z.numerical_value_in(mm);
     Vec3<double> const r{1.0, 0.0, 0.0};
     Vec3<double> const f{0.0, 1.0, 0.0};
     Vec3<double> const u{0.0, 0.0, 1.0};
@@ -112,46 +111,39 @@ namespace detail {
             }
             break;
         }
-        case SwingKey::k_hand_over: {
+        case SwingKey::k_hand_over:
+        case SwingKey::k_hand_back: {
             FrameOffsetMm const grip = weaponGripHalfExtents(weapon);
             auto const trigger_back = static_cast<double>(
                 (-weaponTriggerBox(weapon, weapon::describe(weapon).category)->offset.forward)
                     .numerical_value_in(mm));
             auto const trigger_below = static_cast<double>(
                 (grip.up + k_weapon_trigger_half_extents.up).numerical_value_in(mm));
+            double const side = key == SwingKey::k_hand_over ? 1.0 : -1.0;
             forward = u * -1.0;
             up = f;
             right = r;
-            anchor = geometry.handover;
-            offset = r * x - u * trigger_back + f * trigger_below;
+            anchor = key == SwingKey::k_hand_over ? handover : mirroredAcrossRight(handover);
+            offset = r * (side * x) - u * trigger_back + f * trigger_below;
             break;
         }
-        case SwingKey::k_front_turned:
-            forward = r * -1.0;
-            up = u;
-            right = f;
-            anchor = mirroredAcrossRight(derivedHandBack(geometry.body_proportions));
-            offset = r * -z;
-            break;
-        case SwingKey::k_hand_back:
-            forward = f * -1.0;
-            up = u;
-            right = r * -1.0;
-            anchor = mirroredAcrossRight(derivedHandBack(geometry.body_proportions));
-            offset = r * -x;
-            break;
-        case SwingKey::k_hip_up:
-            forward = u;
-            up = r * -1.0;
-            right = f * -1.0;
-            anchor = mirroredAcrossRight(geometry.swing);
-            offset = r * -y;
-            break;
     }
     auto const world = [&](Vec3<double> const& d) { return boneDirection(frame, d); };
     Vec3<Length> const center =
         restPointOn(state.suit_type, torso, bone, anchor) + world(offset) * (1.0 * mm);
     return WeaponBoxPose{center, world(forward), world(right), world(up), half_extents};
+}
+
+/// \brief `swingKeyframeAt(state, torso, weapon, carrier, key,
+///   suitGeometry(state.suit_type).handover)`: the key with the suit's own hand-over anchor.
+/// \pre `torso` a pose of `state`'s suit.
+[[nodiscard]] inline WeaponBoxPose swingKeyframeFor(PlayerState const& state,
+                                                    SkeletonPose const& torso,
+                                                    weapon::WeaponType weapon,
+                                                    weapon::WeaponCategoryType carrier,
+                                                    SwingKey key) {
+    return swingKeyframeAt(state, torso, weapon, carrier, key,
+                           suitGeometry(state.suit_type).handover);
 }
 
 }  // namespace detail
@@ -197,7 +189,7 @@ namespace detail {
 ///   state.loadout.weapons, slot)` (`k_small` or `k_medium`). Half extents `(x, y, z) =
 ///   weaponFrameVec(weaponFoldedHalfExtents(weapon))` (also the result's). With `T =
 ///   torsoSkeletonPose(state, aim.frame, motion)` and `b` the key's bone (`k_pelvis` for
-///   `k_hand_over` and `k_hip_up`, `k_chest` for every other key): `R`, `F`, `U` the `right`,
+///   `k_hand_over` and `k_hand_back`, `k_chest` for `k_stow`): `R`, `F`, `U` the `right`,
 ///   `forward`, `up` of `T.bones[b]`, `P(o) = restPointOn(suit, T, b, o)`; with the zero motion
 ///   that is `R = h.right`, `F = h.horizontal`, `U = (0, 0, 1)` exactly and `P(o)` the point
 ///   `detail::bodyPoint` places at `h` for `o`, within 1e-6 mm (`h =
@@ -224,9 +216,9 @@ namespace detail {
 ///     with `b = -weaponTriggerBox(w, category of w)->offset.forward` (the trigger box's distance
 ///     behind the grip box's centre): muzzle down beside the right hip, its top face forward so the
 ///     grip and the trigger box face back, its right face outward; its inner (`-right`) face lies
-///     on the plane `right = A.right` (`derivedSwing`'s, outside the drawn hip ball) and the centre
-///     of its trigger box (`weaponTriggerBox(weapon, c)`) lies at `forward = A.forward`
-///     (`k_handover_lead` ahead of the hip joints), `up = A.up` (their height). Rest clearance:
+///     on the plane `right = A.right` (outside the drawn hip ball) and the centre of its trigger
+///     box (`weaponTriggerBox(weapon, c)`) lies at `forward = A.forward` (the key's `lead` ahead
+///     of the hip joints), `up = A.up` (the key's `rise` above their height). Rest clearance:
 ///     at rest (zero motion, level aim) no point of any part of
 ///     `weaponPartPoses(K(k_hand_over), w, 0, 1, 0, c)` (folded, its trigger box included) lies
 ///     inside a part of `bodyPartPoses(state, aim.frame)` other than the human arm kinds
@@ -235,15 +227,14 @@ namespace detail {
 ///     side arm, small and medium on the medium carrier, the ball launcher excepted) on every
 ///     suit; measured on a 9 x 9 x 9 grid per part, the nearest part is the drawn right
 ///     hip ball, 24.4, 34.3 and 44.3 mm clear on the light, medium and heavy (the pistol).
-///   - `k_front_turned`: `{-R, U, F; P(K) - R*z}` with `K = mirroredAcrossRight(derivedHandBack(
-///     G.body_proportions))` (the hand-over anchor beside the left flank):
-///     turned to point left, its rear face at `K`.
-///   - `k_hand_back`: `{-F, U, -R; P(K) - R*x}`: pointing back beside the left flank, its inner
-///   face
-///     on the plane through `K`.
-///   - `k_hip_up`: `{U, -R, -F; P(mirroredAcrossRight(G.swing)) - R*y}`: pointing up beside the
-///   left
-///     hip, top face outward, its bottom face on the mirrored swing plane.
+///   - `k_hand_back`: `k_hand_over` mirrored across the mirror plane (every `R` component of every
+///     axis and of the centre negated, then `right` negated so the box stays right-handed): `{-U,
+///     F, R; P(mirroredAcrossRight(A)) - R*x - U*b + F*(g.up + k_weapon_trigger_half_extents.up)}`
+///     on the pelvis: muzzle down beside the left hip, grip and trigger box back, its inner face
+///     (`+right`, the gun's right side, toward the body) on the plane `right = -A.right` (its outer
+///     `-right` face `2 x` farther out), its trigger box centre at `forward = A.forward`, `up =
+///     A.up`. Its clearance against the body is `keyViolations`' `k_key_gun_body`
+///     (animation/carrier_layout.hpp), measured on the suits' keys.
 ///   Every key but `k_stow` is the same construction for both carriers
 ///   (medium guns follow the small-carrier switch rules). Both stows lie on the mirror plane
 ///   (centre `right == 0`). When the two stowed guns are together taller than the pack less
@@ -263,8 +254,8 @@ namespace detail {
 ///   motion. Every key is body-attached: with `C` the rigid map that takes the rest chest frame
 ///   onto the posed one (`C(x) = T.chest.origin + boneDirection(T.chest, the rest chest's axes
 ///   applied inversely to x - R.chest.origin)`, `R = restSkeletonPose(state, aim.frame)`) and `V`
-///   likewise for the pelvis, `k_stow`, `k_front_turned` and `k_hand_back` are `C` of their
-///   zero-motion boxes (centre and axes) and `k_hand_over` and `k_hip_up` are `V` of theirs.
+///   likewise for the pelvis, `k_stow` is `C` of its zero-motion box (centre and axes) and
+///   `k_hand_over` and `k_hand_back` are `V` of theirs.
 /// \todo ISSUE 26-09-20-12 Throw swing animation plays or pops incorrectly
 [[nodiscard]] inline WeaponBoxPose swingKeyframe(PlayerState const& state, WeaponAim const& aim,
                                                  InventorySlot slot, SwingKey key,
@@ -279,12 +270,11 @@ namespace detail {
 ///   callers pass `slotStowProgress`), the same rule for the small and the medium carrier,
 ///   with `K(key) = swingKeyframe(state, aim, slot, key, motion)`,
 ///   `G' = firingWeaponPose(state, aim, slot)` (world-referenced, unchanged by `motion`) and
-///   `blend = blendWeaponPose`: when `returnsBesideOwnFlank(state, slot)`, its equip path
-///   backwards through the hand-over key beside the right hip: `blend(G', K(k_hand_over), 2t)`
-///   for `t <= 1/2`, `blend(K(k_hand_over), K(k_stow), 2t - 1)` after; otherwise the left-flank
-///   unequip path: `blend(G', K(k_front_turned), 4t)` for `t <= 1/4`, `blend(K(k_front_turned),
-///   K(k_hand_back), 4t - 1)` for `1/4 < t <= 1/2`, `blend(K(k_hand_back), K(k_hip_up), 4t - 2)`
-///   for `1/2 < t <= 3/4`, `blend(K(k_hip_up), K(k_stow), 4t - 3)` after. Side-arm draw
+///   `blend = blendWeaponPose`: with the return key `H = K(k_hand_over)` when
+///   `returnsBesideOwnFlank(state, slot)` (its equip path backwards, beside the right hip) and `H
+///   = K(k_hand_back)` otherwise (beside the left hip), `blend(G', H, 2t)` for `t <= 1/2` and
+///   `blend(H, K(k_stow), 2t - 1)` after. So the box is `G'` at `t = 0`, the return key at `t =
+///   1/2` and the stow at `t = 1`, continuous in `t`. Side-arm draw
 ///   (no hand holds the gun, its pair carries it close to the body
 ///   from the first frame): when `carrierClass` of `state.slots.current` is `k_side_arm`, with `a
 ///   = slotSwitchDuration(suit, weapons, current) / suit::describe(suit).slot_switch_duration`
@@ -317,19 +307,11 @@ namespace detail {
         if (t <= a) return blendWeaponPose(held_as_if_current, hand_over, t / a);
         return blendWeaponPose(hand_over, stow, (t - a) / (1.0 - a));
     }
-    if (returnsBesideOwnFlank(state, slot)) {
-        WeaponBoxPose const hand_over =
-            swingKeyframe(state, aim, slot, SwingKey::k_hand_over, motion);
-        if (t <= 0.5) return blendWeaponPose(held_as_if_current, hand_over, 2.0 * t);
-        return blendWeaponPose(hand_over, stow, 2.0 * t - 1.0);
-    }
-    WeaponBoxPose const turned = swingKeyframe(state, aim, slot, SwingKey::k_front_turned, motion);
-    WeaponBoxPose const hand_back = swingKeyframe(state, aim, slot, SwingKey::k_hand_back, motion);
-    WeaponBoxPose const hip_up = swingKeyframe(state, aim, slot, SwingKey::k_hip_up, motion);
-    if (t <= 0.25) return blendWeaponPose(held_as_if_current, turned, 4.0 * t);
-    if (t <= 0.5) return blendWeaponPose(turned, hand_back, 4.0 * t - 1.0);
-    if (t <= 0.75) return blendWeaponPose(hand_back, hip_up, 4.0 * t - 2.0);
-    return blendWeaponPose(hip_up, stow, 4.0 * t - 3.0);
+    SwingKey const return_key =
+        returnsBesideOwnFlank(state, slot) ? SwingKey::k_hand_over : SwingKey::k_hand_back;
+    WeaponBoxPose const key = swingKeyframe(state, aim, slot, return_key, motion);
+    if (t <= 0.5) return blendWeaponPose(held_as_if_current, key, 2.0 * t);
+    return blendWeaponPose(key, stow, 2.0 * t - 1.0);
 }
 
 }  // namespace unbound

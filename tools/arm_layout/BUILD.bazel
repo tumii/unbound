@@ -2,15 +2,20 @@ load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 # The deterministic search for every suit's weapon-arm layout (the root on the yoke, the shortest
 # segment length, arm-gun firing offset, fire hint, hang, idle tilt and ready via) and its hand-held
-# mounts, against animation:arm_layout. Tool only; nothing in the game links it.
+# mounts, against animation:arm_layout, and its carrier pairs and hand-over key, against
+# animation:carrier_layout. Tool only; nothing in the game links it.
 cc_library(
     name = "layout_search",
-    srcs = ["layout_search.cpp"],
+    srcs = [
+        "layout_search.cpp",
+        "pair_search.cpp",
+    ],
     hdrs = ["layout_search.hpp"],
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/animation:arm_layout",
         "//src/unbound/animation:body",
+        "//src/unbound/animation:carrier_layout",
         "//src/unbound/animation:held_arm_model",
         "//src/unbound/animation:human_arm",
         "//src/unbound/animation:joint_limits",
@@ -32,6 +37,8 @@ cc_binary(
     deps = [
         ":layout_search",
         "//src/unbound/animation:arm_layout",
+        "//src/unbound/animation:carrier_layout",
+        "//src/unbound/animation:handover",
         "//src/unbound/animation:held_arm_model",
         "//src/unbound/animation:joint_limits",
         "//unbound/common:enum",
@@ -83,6 +90,26 @@ cc_test(
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Test contract: the carrier-pair search on the light suit (deterministic, recounted, admissible).
+cc_test(
+    name = "carrier_search_test",
+    size = "medium",
+    srcs = ["carrier_search_test.cc"],
+    data = ["//src/unbound/animation:joint_limit_tables"],
+    tags = ["exclusive"],
+    deps = [
+        ":layout_search",
+        "//src/unbound/animation:carrier_layout",
+        "//src/unbound/animation:joint_limits",
+        "//src/unbound/core",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

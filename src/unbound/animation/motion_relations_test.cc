@@ -282,9 +282,8 @@ TEST(MotionRelationsTest, EveryStowedPairOrLargeGunRidesOnTheChestAndTheHeldGunD
 // --- swingKeyframe ---
 
 TEST(MotionRelationsTest, TheChestSwingKeysRideOnTheChestAndTheHipKeysOnThePelvis) {
-    constexpr std::array<SwingKey, 5> k_keys = {SwingKey::k_stow, SwingKey::k_hand_over,
-                                                SwingKey::k_front_turned, SwingKey::k_hand_back,
-                                                SwingKey::k_hip_up};
+    constexpr std::array<SwingKey, 3> k_keys = {SwingKey::k_stow, SwingKey::k_hand_over,
+                                                SwingKey::k_hand_back};
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = settled(suit, InventorySlot::k_melee);
         for (Vec3<double> const& dir : k_aim_dirs) {
@@ -298,7 +297,7 @@ TEST(MotionRelationsTest, TheChestSwingKeysRideOnTheChestAndTheHipKeysOnThePelvi
                         SCOPED_TRACE(::testing::Message()
                                      << suit::name(suit) << " slot " << idx(slot) << " key "
                                      << static_cast<int>(key));
-                        bool const hip = key == SwingKey::k_hand_over || key == SwingKey::k_hip_up;
+                        bool const hip = key != SwingKey::k_stow;
                         RigidMap const& map = hip ? v : c;
                         expectBoxNear(map.box(swingKeyframe(state, aim, slot, key)),
                                       swingKeyframe(state, aim, slot, key, m));
@@ -317,7 +316,7 @@ TEST(MotionRelationsTest, TheHipKeysStayUnderATorsoBendAndMoveUnderARootLean) {
         WeaponAim const aim = along(state, k_aim_dirs[0]);
         for (InventorySlot const slot : k_numbered) {
             if (!occupied(state, slot) || !pairCarried(state, slot)) continue;
-            for (SwingKey const key : {SwingKey::k_hand_over, SwingKey::k_hip_up}) {
+            for (SwingKey const key : {SwingKey::k_hand_over, SwingKey::k_hand_back}) {
                 SCOPED_TRACE(::testing::Message() << suit::name(suit) << " slot " << idx(slot));
                 WeaponBoxPose const rest = swingKeyframe(state, aim, slot, key);
                 WeaponBoxPose const bent =
