@@ -704,9 +704,9 @@ inline constexpr std::array
                     .small_pair = {.root_up = 1010 * mm,
                                    .root_forward = -130 * mm,
                                    .segment_count = 5,
-                                   .segment_length = 260 * mm,
-                                   .rest_standoff = 13,
-                                   .key_standoff = 2},
+                                   .segment_length = 190 * mm,
+                                   .rest_standoff = 12,
+                                   .key_standoff = 6},
                     .medium_pair = {},
                     .idle_tilt_back = 65 * deg,
                     .arm_root = {.right = 0 * mm, .forward = -140 * mm, .up = 1465 * mm},
@@ -719,7 +719,7 @@ inline constexpr std::array
                          .via_pitch = {.right = 0 * mm, .forward = 0 * mm, .up = -80 * mm},
                          .via_hint = {.polar = 105 * deg, .azimuth = 90 * deg},
                          .large_via_hint = {.polar = 90 * deg, .azimuth = 90 * deg}},
-                    .handover = {.lead = 50 * mm, .rise = 0 * mm},
+                    .handover = {.lead = 0 * mm, .rise = 100 * mm},
                 },
                 SuitGeometryInputs{
                     .type = suit::SuitType::k_medium,
@@ -799,14 +799,14 @@ inline constexpr std::array
                                    .root_forward = -160 * mm,
                                    .segment_count = 5,
                                    .segment_length = 220 * mm,
-                                   .rest_standoff = 11,
+                                   .rest_standoff = 12,
                                    .key_standoff = 6},
-                    .medium_pair = {.root_up = 1410 * mm,
+                    .medium_pair = {.root_up = 1370 * mm,
                                     .root_forward = -160 * mm,
                                     .segment_count = 5,
                                     .segment_length = 300 * mm,
-                                    .rest_standoff = 6,
-                                    .key_standoff = 15},
+                                    .rest_standoff = 1,
+                                    .key_standoff = 0},
                     .idle_tilt_back = 50 * deg,
                     .arm_root = {.right = 0 * mm, .forward = -175 * mm, .up = 1615 * mm},
                     .arm_hang = {.segment1_back = 90 * deg,
@@ -894,18 +894,18 @@ inline constexpr std::array
                         {},
                         {.right = 150 * mm, .forward = 605 * mm, .up = -205 * mm},
                     }},
-                    .small_pair = {.root_up = 1180 * mm,
+                    .small_pair = {.root_up = 1170 * mm,
                                    .root_forward = -200 * mm,
                                    .segment_count = 5,
                                    .segment_length = 260 * mm,
                                    .rest_standoff = 5,
                                    .key_standoff = 6},
-                    .medium_pair = {.root_up = 1480 * mm,
+                    .medium_pair = {.root_up = 1460 * mm,
                                     .root_forward = -210 * mm,
                                     .segment_count = 5,
                                     .segment_length = 300 * mm,
                                     .rest_standoff = 7,
-                                    .key_standoff = 23},
+                                    .key_standoff = 1},
                     .idle_tilt_back = 25 * deg,
                     .arm_root = {.right = 230 * mm, .forward = -150 * mm, .up = 1850 * mm},
                     .arm_hang = {.segment1_back = 90 * deg,
@@ -917,7 +917,7 @@ inline constexpr std::array
                          .via_pitch = {.right = -80 * mm, .forward = 40 * mm, .up = -270 * mm},
                          .via_hint = {.polar = 60 * deg, .azimuth = -120 * deg},
                          .large_via_hint = {.polar = 60 * deg, .azimuth = -120 * deg}},
-                    .handover = {.lead = 50 * mm, .rise = 0 * mm},
+                    .handover = {.lead = 100 * mm, .rise = 100 * mm},
                 },
             });
 
@@ -1103,18 +1103,23 @@ inline constexpr std::array
 ///   carrier roots and the hand-over anchor are derived (`derivedCarrierArms`,
 ///   `derivedHandover`); the pair layouts (`small_pair`, `medium_pair`: root height and depth on
 ///   the pack's side edge, link count and length, stand-offs) and the hand-over key (`handover`)
-///   are the output of `bazel run //tools/arm_layout:search -- --suit <suit> --pairs`
-///   (`searchCarrierPairs`: the key first, then the small pair, then the medium pair, each by
-///   (unreached, other violations, score)); the link sections are `k_small_pair_link` and
-///   `k_medium_pair_link`. Their reach and clearance are measured, not promised. With the pasted
-///   rows `keyViolations` of animation/carrier_layout.hpp is empty and `carrierPairViolations` has
-///   no `k_unreached` entry on any suit (every pair reaches its stows and both keys), but it has
-///   link clearance entries: light 73 (the small pair's links near its own gun at rest and at
-///   both keys, and near the right forearm at `k_hand_over`), medium 332 (both pairs near their
-///   own guns, the medium pair also into the thighs, the pelvis, the pack and the left forearm at
-///   the keys), heavy 838 (as the medium, and both pairs into the utility and large arms and their
-///   hanging guns, the medium pair also into the orbs). The large arm is the utility arm's mirror
-///   twin (its weapon arm, `l`).
+///   are the output of `bazel run //tools/arm_layout:search -- --suit <suit> --pairs --key
+///   <lead>,<rise>` (`searchCarrierPairs` with the key fixed; each pair by (unreached, other
+///   violations, score)) for the key of the fewest pair violations among the keys {50, 0}, {0, 0},
+///   {0, 100}, {0, 200}, {50, 100}, {50, 200}, {100, 100} that keep `keyViolations` empty: light
+///   {0, 100}, medium {50, 0}, heavy {100, 100} (developer decision D-5b-4: move the keys first,
+///   accept the residual when no key, root or stow change clears it cheaply). The link sections
+///   are `k_small_pair_link` and `k_medium_pair_link`. Their reach and clearance are measured,
+///   not promised. With the pasted rows `keyViolations` of animation/carrier_layout.hpp is empty
+///   and `carrierPairViolations` has no `k_unreached` entry on any suit (every pair reaches its
+///   stows and both keys), but it has link clearance entries: light 58 (the small pair's links
+///   near its own gun at rest and at `k_hand_back`, a few into the chest and the left thigh at
+///   the keys), medium 329 (both pairs near their own guns at rest and at the keys, the medium
+///   pair also into the right arm and its forearm rest while the small gun is at a key or held,
+///   into the left forearm at `k_hand_back` and crossing the small pair), heavy 837 (both pairs
+///   into the utility and large arms and their hanging guns, the large arm's hanging gun the
+///   deepest, and as the medium). The large arm is the utility arm's mirror twin (its weapon arm,
+///   `l`).
 /// \todo ISSUE 26-10-12-09 Carrier pair clearance and reach measured, not promised
 /// \todo ISSUE 26-09-30-18 Weapon pose and suit geometry doc bounds
 inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
