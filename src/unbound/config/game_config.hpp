@@ -950,7 +950,9 @@ bool writeActiveSelectionForName(std::string const& dir, std::string const& name
 ///   same spirit as `loadGameConfig`. The k_player domain mints and persists a FRESH player_uid
 ///   (rather than inheriting default's) whenever it falls back to default.player.cfg, so a
 ///   newly-named config gets its own stable identity from its first launch onward instead of
-///   sharing default's.
+///   sharing default's. When the player domain resolves to the protected "default", a missing
+///   uid is minted in memory for this run only and nothing is written: no default file is ever
+///   written by this function.
 GameConfig loadGameConfigFromDomains(std::string const& dir,
                                      std::vector<std::string>* warnings = nullptr);
 
@@ -970,8 +972,10 @@ GameConfig loadGameConfigFromDomains(std::string const& dir,
 
 /// \brief The saved-config name the game and the panel never write: "default" (the shipped
 ///   configs/default.*.cfg, tracked in the repository).
-/// \detail Only ensureConfigDir's first-run seeding and loadGameConfigFromDomains' first-launch
-///   player_uid mint still write default files.
+/// \detail No runtime path writes a default file: every writer (saveConfigDomain, the loadout
+///   screen, the browser panel, installPlayerConfig, ensureNamedConfigFiles, the player_uid mint)
+///   refuses or redirects the protected name. The only exception is ensureConfigDir, which seeds
+///   `default.*.cfg` into a config directory that did not exist yet.
 inline constexpr std::string_view k_protected_config_name = "default";
 
 /// \brief Whether `name` is exactly k_protected_config_name ("default"; case-sensitive, so

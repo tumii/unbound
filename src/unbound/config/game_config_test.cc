@@ -1442,17 +1442,51 @@ TEST(GameConfigTest, EnsureConfigDirSeedsDefaultsOnFreshCheckout) {
     GameConfig const merged = loadGameConfigFromDomains(dir, &warnings);
     EXPECT_TRUE(warnings.empty());
     // player_uid is the one field a fresh load does NOT leave at its literal
-    // default: an empty uid is minted and persisted on first load, so a
-    // reconnect has something stable to key stats on from the very start.
-    EXPECT_FALSE(merged.player_uid.empty()) << "a first run must mint a stable player uid";
+    // default: an empty uid is minted for the run, but never written into the
+    // read-only default player file.
+    EXPECT_FALSE(merged.player_uid.empty()) << "a first run must mint a uid for the session";
     EXPECT_EQ(merged.player_uid.size(), 16u);
     GameConfig defaults;
     defaults.player_uid = merged.player_uid;
     EXPECT_EQ(serializeGameConfig(merged), serializeGameConfig(defaults));
 
-    // And it's PERSISTED: reloading the same dir must not mint a second one.
-    GameConfig const reloaded = loadGameConfigFromDomains(dir, &warnings);
-    EXPECT_EQ(reloaded.player_uid, merged.player_uid);
+    std::ifstream player_file(dir + "/" + domainFileName("default", ConfigSection::k_player));
+    std::ostringstream player_text;
+    player_text << player_file.rdbuf();
+    EXPECT_EQ(player_text.str().find(merged.player_uid), std::string::npos)
+        << "the default player file must not receive the minted uid";
+}
+
+TEST(GameConfigTest, LoadingWithDefaultSelectedLeavesEveryDefaultFileUntouched) {
+    std::string const dir = tempPath("config_dir_default_load_readonly");
+    removeAllIfExists(dir);
+    ASSERT_FALSE(ensureConfigDir(dir, tempPath("no_legacy_here.cfg")).empty());
+
+    auto const snapshot = [&] {
+        std::map<std::string, std::string> files;
+        for (auto const& entry : std::filesystem::directory_iterator(dir)) {
+            std::ifstream in(entry.path());
+            std::ostringstream text;
+            text << in.rdbuf();
+            files[entry.path().filename().string()] = text.str();
+        }
+        return files;
+    };
+    auto const before = snapshot();
+    GameConfig const first = loadGameConfigFromDomains(dir);
+    EXPECT_FALSE(first.player_uid.empty());
+    GameConfig const second = loadGameConfigFromDomains(dir);
+    EXPECT_FALSE(second.player_uid.empty());
+    EXPECT_EQ(snapshot(), before) << "loading must not write any file while default is selected";
+}
+
+TEST(GameConfigTest, EnsureNamedConfigFilesRefusesTheProtectedName) {
+    std::string const dir = tempPath("config_dir_ensure_named_protected");
+    removeAllIfExists(dir);
+    EXPECT_EQ(ensureNamedConfigFiles(dir, std::string(k_protected_config_name)), 0);
+    for (ConfigSection const domain : allConfigSections()) {
+        EXPECT_FALSE(std::filesystem::exists(dir + "/" + domainFileName("default", domain)));
+    }
 }
 
 // The migration tripwire: every field of a hand-tuned legacy unbound.cfg must

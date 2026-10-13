@@ -543,6 +543,7 @@ void applyRowsToConfig(LoadoutScreen* screen, GameConfig* config) {
 // Writes `config`'s loadouts domain to `<name>.loadouts.cfg` under `config_dir`.
 void writeLoadoutsFile(std::string const& config_dir, std::string const& name,
                        GameConfig const& config) {
+    if (isProtectedConfigName(name)) return;
     std::error_code ec;
     std::filesystem::create_directories(config_dir, ec);
     std::ofstream file(config_dir + "/" + domainFileName(name, ConfigSection::k_loadouts),
