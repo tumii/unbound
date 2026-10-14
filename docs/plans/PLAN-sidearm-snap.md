@@ -1,6 +1,6 @@
 # PLAN-sidearm-snap: the side arm rests on a thin harness on top of the right forearm and flips about the wrist into the open hand (and back); the arm moves, the hand opens and closes, all within the existing 15 ms draw
 
-Status: ready (approved by the developer 2026-10-05; runs after PLAN-arm-actions is merged)
+Status: parked (developer 2026-10-14: re-checked after PLAN-hold-aim-fire, which decides the drawn side arm's hold; do not start before then)
 High pair: no (presentation only; one new rigid mechanism, a hand open share, and the side-arm schedule in two animation headers; a small search)
 Backlog source: docs/backlog/remodelling-prompt.md, "Step 5" ("the correct animation of the real arms ..."), and the developer's design of 2026-10-05 (below). This is plan 5e, the last of step 5.
 Concept sources: `csvs/unbound - armors - public summary.csv` row ",side arm,is attached to right arm with some mechanic that can snap it into the right hand at any time".
