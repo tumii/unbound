@@ -42,3 +42,12 @@ Ongoing currently:
   * redesign plates (ongoing)
   * redesign ski/attach (ongoing) <- to be tested in playtest
   * redesign sound (ongoing) <- to be tested in playtest (doppler esp.)
+
+* minor: 
+  * shotgun reload hand pose (fist is better than holding hand)
+  * rail below weapons to thick, shall be half the width
+  * skatepark: ragged edges at crack (screenshot)
+  * skatepark: spawn points must be far larger (full hills) and red team at red side/blue team at blue side
+
+* small features:
+  * animations shall always work with a target position rather than a fixed pose, i.e., a transition between 2 animations is not a teleport but a change of movement from the current state (this is pure visualization only)
