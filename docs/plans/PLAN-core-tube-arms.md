@@ -10,7 +10,7 @@ Plan 4 of 4 of the modelling intervention; runs after PLAN-hold-aim-fire, whose 
 
 ## Goal
 
-The carrier pairs (five flat links of 190-300 mm per member) read as long mechanical sticks and clip the pack. The developer wants the generic model's aux arms in the CORE style: flexible, extensible tubes rooted on the backpack's sides, flat enough at the base to sit between body and gun, curling into a U around the stowed gun at rest. A switch hands the incoming gun over by its rear on a short circling path that clears the main thrusters, and the right hand takes it by the grip. The outgoing gun goes back through the human left hand to the left tube on the mirrored path. Human-held legs move at half the speed of tube-held legs, so the hand-over point reads clearly. This replaces the superseded PLAN-weapon-handover and PLAN-link-mesh, and the pair parts of PLAN-arm-actions.
+The carrier pairs (five flat links of 190-300 mm per member) read as long mechanical sticks and clip the pack. The developer wants the generic model's aux arms in the CORE style: flexible, extensible tubes rooted on the backpack's sides, flat enough at the base to sit between body and gun, curling into a U around the stowed gun at rest. A switch hands the incoming gun over by its rear on a short circling path that clears the main thrusters, and the right hand takes it by the grip. The outgoing gun goes back through the human left hand to the left tube on the mirrored path. The tube-held part takes a third of the switch and the hand-held part two thirds, so the hand-over point reads clearly. This replaces the superseded PLAN-weapon-handover and PLAN-link-mesh, and the pair parts of PLAN-arm-actions.
 
 ## Scope
 
@@ -18,7 +18,7 @@ The carrier pairs (five flat links of 190-300 mm per member) read as long mechan
   - Remove the carrier pairs: geometry (`CarrierPairLayout`, `LinkSection`, the small/medium parts of `derivedCarrierPair`/`derivedCarrierArms`, `k_carrier_pair_*`, `k_carrier_standoff_count` in `unbound/modelling/suit/suit_geometry.hpp` ~l.203-315), `src/unbound/animation/carrier_arm_pose.*`, `carrier_layout.*`, `carrier_rest_clearance_test.cc`, the pair search in `tools/arm_layout` (`pair_search.cpp`, `carrier_search_test.cc`), the small/medium pair draw in `render` (`addCarrierArms`), the pair scene scripts in `tools/scene_viewer/scenes/` (developer: remove).
   - One right and one left tube per stow slot: light small; medium small and medium; heavy small and medium. The heavy's large shoulder carrier stays as it is.
   - Stow pose: small and medium guns lie on their stow pointing backwards, grip to the right, held by both tubes (right tube at the gun's rear, left tube at its front).
-  - Switch motion inside the 150 ms switch: incoming gun stow -> swing -> tilt -> right hand-over point -> right hand -> aim; outgoing gun aim -> tilted left in front -> human left hand -> left hand-over point -> left tube -> stow; the two overlap. Human-held legs move at half the speed of tube-held legs.
+  - Switch motion inside the 150 ms switch: incoming gun stow -> swing -> tilt -> right hand-over point -> right hand -> aim; outgoing gun aim -> tilted left in front -> human left hand -> left hand-over point -> left tube -> stow; the two overlap on a fixed timeline: incoming stow -> hand-over 50 ms, hand-over -> aim 100 ms; outgoing aim -> left hand-over 100 ms, left hand-over -> stow 50 ms.
   - The utility arm lifts while a tube leg is active.
   - Tube draw in every suit model; armour colour with three glowing stripes in the body colour.
   - A search (`tools/arm_layout --tubes`) for the swing keys and hand-over points, with the gun's clearance against the body and the main thrusters promised along the whole path.
@@ -35,9 +35,10 @@ The carrier pairs (five flat links of 190-300 mm per member) read as long mechan
 - Hand-over (quoted): "weapon lies grip back on the stow; weapon is taken from aux arm at the weapons rear (not the handhold, that needs to be free for the arm to take over); weapon is rotated more or less around a body-relative point in space such that the gun first points backwards, grip upwards (swing out around point and rotate around its forwards axis). The point in space moves slightly moving outwards to the right during this. Then the weapon is tilted, around roughly that holding point to point downwards into the handover position. This means, the attachment point between weapon and aux arm does a small circling motion around the waist and downwards. The gun itself clears the main thrusters at all times and the reach of the aux arms does not really need to be very large." Heavy: "the handover will move the gun between [the waist thruster] and the main thrusters." Medium slot: "very similar, with the difference that more height needs to be overcome, but the handover positions shall be the same."
 - Retrieval: the human left arm takes the gun over in front of the body and passes it to the left tube at the left hand-over point, the left-side mirror of the right hand-over point with the barrel up instead of down; the left tube attaches at the gun's front and swings it to the stow on the mirrored path. The medium stow uses the light's orientation (pointing backwards, grip right).
 - The two guns of a switch overlap: the right hand first passes the outgoing gun to the left hand in front of the body, then moves to the right hand-over point and arrives when the right tube brings the incoming gun there.
-- Speed: roughly constant along each gun's path; human-held legs at half the tube-held speed, so the hand-over point reads.
+- Timing (developer: no particular focus on the legs' speeds, fine-tuned later): the tube-held part is twice as fast as the hand-held part. Incoming gun: stow -> right hand-over 50 ms, right hand-over -> aim 100 ms. Outgoing gun: aim -> left hand-over 100 ms, left hand-over -> stow 50 ms. Within that the plan decides (Design).
 - Tubes: radius decided by the coder (planner's guide: 14/16/18 mm light/medium/heavy, flattened 2:1 at the base); armour colour with three glowing stripes in the body colour (`player_color`) running along the tube; a tube may stretch up to 10 times its rest length.
-- Clearance: promised for the gun against the body and the main thrusters along every path; measured for the tubes.
+- Clearance: promised for the gun against the body and the main thrusters along every path; measured for the tubes. The heavy's waist thrusters: the path should pass between them and the main thrusters; if no such path exists, crossing a waist thruster is accepted and reported (the developer expects a solution).
+- Keep the search cheap (developer: brute searches have cost whole budgets; simple human guidance solved the same problems in minutes): hand-authored keys first, a bounded local refinement, stop and show pictures rather than widen it.
 - The old pair scene scripts and pictures are removed.
 
 ## Current state
@@ -70,12 +71,12 @@ The carrier pairs (five flat links of 190-300 mm per member) read as long mechan
 - Incoming path: `stow -> swing -> hand_over` held by the right tube (tube legs), then `hand_over -> aim` held by the right hand (human leg; `aim` = PLAN-hold-aim-fire's held pose at the current pitch).
 - Outgoing path: `aim -> take_over` held by the right hand, `take_over -> hand_back` held by the left hand (human legs), `hand_back -> swing_back -> stow` held by the left tube (tube legs).
 - Between keys the anchor follows a Catmull-Rom spline through the path's keys (end tangents along the first and last leg), the axes slerp; the attachment point between gun and tube therefore circles around the waist as the draft describes.
-- Phases of a switch with both guns present (fractions of the switch duration `D`, 150 ms):
-  1. right hand carries the outgoing gun `aim -> take_over`; the right tube starts the incoming gun `stow -> swing`;
-  2. left hand carries the outgoing gun `take_over -> hand_back`; the right hand, empty, moves to `hand_over`; the right tube brings the incoming gun `swing -> hand_over`, arriving with the hand;
-  3. right hand carries the incoming gun `hand_over -> aim`; the left tube carries the outgoing gun `hand_back -> swing_back -> stow`.
-- Speeds: one tube speed `v` and the human speed `v / 2`; phase durations `d1, d2, d3` are the longest leg's time in each phase at its holder's speed (a shorter simultaneous leg runs slower, never faster than its holder's speed); `v` is solved so `d1 + d2 + d3 = D`.
-- Single-gun switches: from or to an empty slot, melee, the side arm, a large or an arm gun: only the tube gun's path runs (incoming: phases 2-3 with the hand already free; outgoing: phases 1-3 without an incoming gun), timed by the same rule over `D`; the other gun keeps today's motion.
+- Timeline of a switch, as fractions of its duration `D` (150 ms for every tube-stowed slot; the values below are for 150 ms):
+  - incoming gun: right tube `stow -> swing -> hand_over` over [0, 1/3] (0-50 ms); right hand `hand_over -> aim` over [1/3, 1] (50-150 ms);
+  - outgoing gun: right hand `aim -> take_over` over [0, 2/15] (0-20 ms); left hand `take_over -> hand_back` over [2/15, 2/3] (20-100 ms); left tube `hand_back -> swing_back -> stow` over [2/3, 1] (100-150 ms);
+  - right hand: carries the outgoing gun until 2/15, moves empty to `hand_over` over [2/15, 1/3], arriving with the incoming gun at 1/3, carries it to the aim until 1.
+- Within each leg the anchor moves at uniform speed along its spline arc length (no further speed rule; the fractions are tuning constants in `tube_switch.hpp`, `k_tube_in_end` 1/3, `k_take_over_end` 2/15, `k_hand_back_end` 2/3).
+- Single-gun switches: from or to an empty slot, melee, the side arm, a large or an arm gun: only the tube gun's path runs on the same timeline (incoming: tube 0-1/3, hand 1/3-1; outgoing: right hand 0-2/15, left hand to 2/3, tube to 1); the other gun keeps today's motion.
 - A switch interrupted by another switch starts the new paths from the current poses (the current pose is the first key).
 
 ### Utility arm
@@ -90,13 +91,15 @@ The carrier pairs (five flat links of 190-300 mm per member) read as long mechan
 
 ### Search (`tools/arm_layout --tubes`)
 
-- Per suit and slot: searches `swing`, `hand_over` (shared by small and medium of a suit), `take_over`, `hand_back` (its mirror), the tube bases and rest ends. Constraints: the gun box (inflated by 5 mm) does not intersect `buildCoreBody` or any main or waist thruster orb along every path sampled every 2 ms of `D` at pitch 0 (heavy: between the waist and the main thrusters on the incoming path); the right hand reaches `hand_over` and the left hand reaches `take_over` and `hand_back` within `k_hold_reach_fraction`; the left hand's grip on the gun at `take_over` is at its frontal upper point. Objective: minimise the total path length. Output: rows and a report (path length per leg, minimum clearance per sample, tube max stretch).
+- Cheap, seeded by hand, bounded (the same rule as PLAN-hold-aim-fire's hold search): the coder first writes every key by hand from the draft's description and the pack and thruster geometry, checked in the scene viewer's free camera; the search then only nudges them (coordinate descent, 10 mm / 2 deg steps shrinking to 1 mm / 0.25 deg), at most 30 s per suit and slot, 5 minutes in all; no grid, restarts or random sampling; a key that does not converge keeps its best value with the residual reported; if a suit has no clear path, the coder stops and shows pictures to the developer.
+- Per suit and slot: refines `swing`, `hand_over` (shared by small and medium of a suit), `take_over`, `hand_back` (its mirror), the tube bases and rest ends. Constraints: the gun box (inflated by 5 mm) does not intersect `buildCoreBody` or any main thruster orb along every path sampled every 2 ms of `D` at pitch 0; the heavy's incoming path passes between the waist and the main thrusters if the refinement finds it, else a waist-thruster crossing is reported and accepted; the right hand reaches `hand_over` and the left hand reaches `take_over` and `hand_back` within `k_hold_reach_fraction`; the left hand's grip on the gun at `take_over` is at its frontal upper point. Objective: minimise the total path length. Output: rows and a report (path length per leg, minimum clearance per sample, tube max stretch).
 
 ### Numbers
 
-- 150 ms (`slot_switch_duration`), half speed for human legs, 10x stretch, 2:1 base, three stripes, armour/body colours: developer decisions (2026-10-14).
+- 150 ms (`slot_switch_duration`), the 50/100 ms splits, 10x stretch, 2:1 base, three stripes, armour/body colours: developer decisions (2026-10-14).
 - 16 segments / 16 x 12 rings: an engineering choice for a smooth curve at 1280x720 within the entity draw budget.
 - 2 ms clearance sampling: a fifth of the 10 ms tick.
+- 20 ms for the right-to-left hand pass (2/15 of the switch): an engineering choice that leaves the right hand 30 ms to reach the right hand-over point by 50 ms.
 - 5 mm gun inflation: the stow gap `k_stow_gap`.
 - 20 % lift blend: an engineering choice (the lift must be up before the first tube leg reaches the right flank).
 
@@ -149,20 +152,24 @@ struct SwitchGunPose { WeaponBoxPose box; Holder holder; };
 struct TubeSwitchPoses {
     std::optional<SwitchGunPose> incoming;   ///< the slot switched to, while still on its path
     std::optional<SwitchGunPose> outgoing;   ///< the slot switched from, while still on its path
-    double phase_1_end = 0.0;                ///< phase boundaries as fractions of the switch
-    double phase_2_end = 0.0;
 };
+
+/// \brief Switch timeline fractions (tuning constants; see the plan's Design).
+inline constexpr double k_take_over_end = 2.0 / 15.0;  ///< right hand hands the outgoing gun over
+inline constexpr double k_tube_in_end = 1.0 / 3.0;     ///< incoming gun reaches the right hand
+inline constexpr double k_hand_back_end = 2.0 / 3.0;   ///< outgoing gun reaches the left tube
 
 /// \brief The tube-switch poses of `state` at `now` for `aim`.
 /// \detail Only guns stowed by tubes (small and medium carrier slots) get a path; a switch with
 ///   none of them returns both empty. Progress p = (now - switched_at) / D with D the switch
 ///   duration of the destination (unbound/game/loadout.hpp slotSwitchDuration); p >= 1 or no
-///   switch: both empty (the incoming gun is held, the outgoing stowed). Phase boundaries and
-///   positions follow the plan's speed rule: each phase lasts its longest leg at its holder's speed
-///   (tube v, hand v/2), v such that the phases fill D. Along a leg the anchor follows the
+///   switch: both empty (the incoming gun is held, the outgoing stowed). The legs follow the
+///   timeline: incoming tube [0, k_tube_in_end], right hand [k_tube_in_end, 1]; outgoing right hand
+///   [0, k_take_over_end], left hand [k_take_over_end, k_hand_back_end], left tube
+///   [k_hand_back_end, 1]; uniform speed along each leg's spline arc length. Along a leg the anchor follows the
 ///   Catmull-Rom spline through the path keys and the axes slerp; the box's holder is the leg's.
-///   The incoming gun reaches the right hand-over key exactly when the right hand does (end of
-///   phase 2), and its pose at p = 1 is the held pose (heldGunMuzzleAnchor) at aim's pitch.
+///   The incoming gun reaches the right hand-over key exactly when the right hand does (at
+///   k_tube_in_end), and its pose at p = 1 is the held pose (heldGunMuzzleAnchor) at aim's pitch.
 /// \pre aim.frame unit; slots valid.
 [[nodiscard]] TubeSwitchPoses tubeSwitchPoses(PlayerState const& state, WeaponAim const& aim,
                                               TickPoint now);
@@ -187,9 +194,9 @@ For every suit, both stow slots it has, every pair of guns that can occupy the s
 1. Every switch runs inside 150 ms; at its end the incoming gun is in the right hand at the held pose and the outgoing gun on its stow, both tubes attached.
 2. Continuity: no gun anchor or tube end jumps more than 20 mm between 1 ms samples; holders change only at keys.
 3. During each leg the holder is on its point: the hand on the grip (`weaponGripPoint`), the right tube on the rear attach, the left tube on the front attach, within 1 mm.
-4. Speeds: within each leg the anchor's speed varies by at most 20 % from the leg's mean; the human legs' mean speed is half the tube legs' within 10 %, except a shorter simultaneous leg (never faster than its holder's speed).
+4. Timeline: at 150 ms the incoming gun reaches the right hand-over key at 50 ms (within 1 ms) and the aim at 150 ms; the outgoing gun is in the left hand from 20 ms, at the left hand-over key at 100 ms and on its stow at 150 ms.
 5. The incoming gun reaches the right hand-over key at the same instant as the right hand (within 1 ms).
-6. The gun box inflated by 5 mm never meets `buildCoreBody` or a main or waist thruster orb (pitch 0, every 2 ms); the tube clearance is reported, not asserted.
+6. The gun box inflated by 5 mm never meets `buildCoreBody` or a main thruster orb (pitch 0, every 2 ms); a heavy waist-thruster crossing is either absent or listed as an accepted residual in the tube table's header and asserted at its listed depth; the tube clearance is reported, not asserted.
 7. The utility arm is in its lift whenever a tube leg is active and the arm is not throwing or readying.
 8. The small and medium hand-over keys of each suit are identical; `hand_back` mirrors `hand_over` with the barrel up.
 9. No carrier-pair code, data, draw, search, test or scene script remains; `grep -rn 'CarrierPair\|carrierArmPoses\|LinkSection' src unbound tools` finds nothing.
@@ -199,7 +206,7 @@ For every suit, both stow slots it has, every pair of guns that can occupy the s
 ## Test contract
 
 - `tubeArm` / `tubeSwitchKeys`: nullopt exactly for the light's medium slot; `hand_over` shared per suit; `hand_back` and `swing_back` the documented mirrors; every `DirectionMilli` unit within 1/1000; stow keys point backwards with the grip right.
-- `tubeSwitchPoses`: no switch or p >= 1 -> both empty; p = 0 -> outgoing at the held pose, incoming at its stow; phase boundaries increase and sum to the switch; the holder sequence of each gun over p; arrival at `hand_over` at the end of phase 2; continuity (criterion 2) and speed (criterion 4) over 1 ms samples; single-gun switches (empty, side arm, large, arm on the other end) run only the tube gun's path; an interrupted switch starts from the current pose (no jump).
+- `tubeSwitchPoses`: no switch or p >= 1 -> both empty; p = 0 -> outgoing at the held pose, incoming at its stow; the holder sequence of each gun over p at the timeline fractions; arrival at `hand_over` at `k_tube_in_end`; continuity (criterion 2) and the timeline (criterion 4) over 1 ms samples; uniform speed within a leg (equal arc length per equal time, within 5 %); single-gun switches (empty, side arm, large, arm on the other end) run only the tube gun's path; an interrupted switch starts from the current pose (no jump).
 - `tubeCurves`: one curve per tube of the suit; attached tubes end on the attach points (criterion 3); free tubes end on `rest_end`; control points finite.
 - Matrix tests for criteria 1-8 over suits x slots x gun pairs x pitches; criterion 6 at pitch 0.
 - Smoke: a scene-runner test that scripts `switch:1@0`, `switch:2@500`, `switch:1@1000` on a medium and checks the poses' holder sequence and the end poses.
@@ -208,12 +215,12 @@ For every suit, both stow slots it has, every pair of guns that can occupy the s
 ## Playtest steps
 
 - P-ARM: `./play`, medium with two stowed guns, F5 debug spectate, freelook around yourself, switch back and forth (and in slow motion via a recorded replay at 25 %): the incoming gun leaves its stow by the rear, swings out to the right, tilts down beside the right hip, the right hand takes it and brings it up; the outgoing gun goes to the left hand in front of the chest, then to the left tube beside the left hip, then back to its stow. The tubes curl around the pack at rest. Wrong: a gun passing through a thruster or the body, a jump in the motion, the hand-over point not readable in slow motion. Over-corrected: a switch that visibly lasts longer than before.
-- P-ARM: heavy: the incoming gun passes between the waist thrusters and the main thrusters.
+- P-ARM: heavy: the incoming gun passes between the waist thrusters and the main thrusters (or, if the merge summary lists a waist-thruster residual, crosses it only there).
 
 ## Sequencing
 
 1. `tube_arms` data types and provisional rows (stow keys from today's stow heights, hand_over from `derivedHandover`); tests on the relations.
-2. `tools/arm_layout --tubes` search + report; paste the rows.
+2. Hand-authored keys for every suit and slot (free-camera pictures); then `tools/arm_layout --tubes` refinement within its budget + report; paste the rows and any residual.
 3. `animation/tube_switch` (`tubeSwitchPoses`, `tubeCurves`) + tests.
 4. Switch the presentation to it: `weaponBoxPoses` and `humanArmPoses` read `tubeSwitchPoses` for tube-stowed slots; `armPose` gains `k_switch_lift`.
 5. Draw tubes (`render`: capsule chain, swept mesh with stripes); remove `addCarrierArms`' pair path.
