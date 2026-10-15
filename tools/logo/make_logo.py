@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
 """Generates the unbound logo as SVG from its construction rules.
 
-The logo is a black shield with a slanted top edge. Inside it the letters of
-"unbound" run along a U: the capital U at the top of the left arm, `n` and
-`b` down the left side, `o` at the bottom, `u`, `n` and `d` up the right
-arm, which ends lower than the left one. `b` and `d` are turned so that
-their stems lie on one line and point at each other. Every letter is one
-mono-thickness stroke (perfectly round bowls and arches, stems no longer
-than the shape needs) and is drawn only as the outline of that stroke, with
-a glow. The capital U repeats the whole mark: its right leg is shorter, both
-leg tops are cut at the slant of the shield's top edge, and two small spikes
-inside it stand for the stems of `b` and `d`. Below the shield the word
-"Unbound" is set upright from the same glyphs.
+The logo is a black shield whose top edge falls from left to right and
+curves inwards. Inside it the letters of "unbound" sit at equal spacing
+along a U: the capital U at the top of the left arm, `n` and `b` down the
+left side, `o` at the bottom, `u`, `n` and `d` up the right arm. The arms
+are mirror images (both `n` at one height, `u` level with `b`), and the
+right arm ends lower because the capital U stands taller than `d`. `b` and
+`d` are turned so that their stems lie on one line and point at each other.
+Every letter is one mono-thickness stroke (perfectly round bowls and
+arches, stems no longer than the shape needs) and is drawn only as the
+outline of that stroke, with a glow. The capital U repeats the whole mark:
+its right leg is shorter and its top is a spike, cut by one line that starts
+at the leg's outer top corner and points down at a second spike low on the
+inside of the left leg, the way the stems of `b` and `d` point at each
+other. Below the shield the word "Unbound" is set upright from the same
+glyphs.
 
 Outputs:
   docs/art/logo/unbound_logo.svg   the full logo (shield and word)
@@ -38,14 +42,22 @@ ASCENDER = 1.75 * W  # top of the b/d stem above the baseline
 OUTLINE = 1.7  # width of the visible outline of a stroke
 CAP_W = 1.15 * W  # centre-line width of the capital U
 CAP_LEFT = 1.85 * W  # left leg top above the baseline (at the leg's centre line)
-CAP_RIGHT_DROP = 0.32 * W  # how much lower the right leg ends
+CAP_RIGHT_DROP = 0.38 * W  # how much lower the right leg's outer corner ends
 
 # The shield.
 SHIELD_W = 200.0
-SHIELD_SLANT = 34.0  # the top edge falls this much from left to right
+SHIELD_SLANT = 34.0  # the top edge's right end is this much lower than its left
+SHIELD_SAG = 14.0  # how far the top edge curves in below its chord
 SHIELD_SIDE = 170.0  # straight left side length
 SHIELD_H = 300.0
 SLOPE = SHIELD_SLANT / SHIELD_W
+
+# The U the letters follow inside the shield: two vertical arms joined by a
+# half circle; letters sit on it at equal arc-length steps from the bottom.
+PATH_LEFT_X = 50.0
+PATH_RIGHT_X = 150.0
+PATH_BOTTOM_Y = 246.0  # lowest point, the centre of `o`
+PATH_STEP = 64.0  # arc length between neighbouring letter centres
 
 GLOW = "#8fd6a0"
 SHIELD_FILL = "#000000"
@@ -84,63 +96,54 @@ def glyph_d():
     return glyph_o() + [f"M {f(W)} {f(-R)} V {f(-ASCENDER)}"]
 
 
-# Where each stem of b and d ends, in letter space: (foot, tip).
-STEM_B = ((0.0, -R), (0.0, -ASCENDER))
-STEM_D = ((W, -R), (W, -ASCENDER))
+def cap_u_outline():
+    """The capital U as one closed outline (not a centre line).
 
-
-def cap_u_geometry():
-    """The capital U: the stroke, the leg-top cut lines and the spikes.
-
-    Returns (paths, cuts, spikes): cuts are (x, y_at_x) points of the lines
-    the leg tops are cut along (slope SLOPE, falling to the right), one per
-    leg; spikes are triangles (three points each).
+    The left leg's top is cut along the shield's slope. The right leg's top
+    is a spike: its upper edge starts at the leg's outer top corner and runs
+    down-inwards along the spike axis. The axis ends on the inner side of the
+    left leg, low down, where a second spike points back up along it.
     """
+    h = STROKE / 2
     cr = CAP_W / 2
-    # The legs are drawn past their cuts; the cut trims them.
-    over = STROKE
+    ro, ri = cr + h, cr - h  # outer and inner bowl radius
     left_top = -CAP_LEFT
-    right_top = -CAP_LEFT + CAP_RIGHT_DROP
-    paths = [
-        f"M 0 {f(left_top - over)} V {f(-cr)} A {f(cr)} {f(cr)} 0 0 0 {f(CAP_W)} {f(-cr)} "
-        f"V {f(right_top - over)}"
-    ]
-    cuts = [(0.0, left_top), (CAP_W, right_top)]
-    # Spikes: from the inner side of each leg, on one diagonal, pointing at
-    # each other, the way the stems of b and d do in the shield.
-    inner_l = STROKE / 2
-    inner_r = CAP_W - STROKE / 2
-    y_l = -cr - 0.05 * W  # low on the left leg
-    y_r = -CAP_LEFT + CAP_RIGHT_DROP + 0.55 * W  # high on the right leg
-    dx, dy = inner_r - inner_l, y_r - y_l
+    corner = (CAP_W + h, -CAP_LEFT + CAP_RIGHT_DROP)  # the right leg's outer top corner
+    target = (h, -cr - 0.12 * W)  # where the axis meets the left leg's inner side
+    dx, dy = target[0] - corner[0], target[1] - corner[1]
     length = math.hypot(dx, dy)
-    ux, uy = dx / length, dy / length
-    spike_len = 0.34 * length  # visible length, from the leg's inner edge
-    half_base = 0.95 * STROKE  # at the leg's centre line
+    ux, uy = dx / length, dy / length  # down-left along the axis
 
-    def spike(x, y, sx, sy, centre_x):
-        # The triangle starts at the leg's centre line (the leg hides that
-        # part) so its outline joins the leg's without a seam.
-        back = abs(x - centre_x) / abs(sx)
-        bx, by = x - sx * back, y - sy * back
-        return [(bx, by - half_base), (x + sx * spike_len, y + sy * spike_len), (bx, by + half_base)]
+    def on_axis(t):
+        return corner[0] + ux * t, corner[1] + uy * t
 
-    spikes = [spike(inner_l, y_l, ux, uy, 0.0), spike(inner_r, y_r, -ux, -uy, CAP_W)]
-    return paths, cuts, spikes
-
-
-def inset_triangle(tri, d):
-    """The triangle shrunk inwards by distance d (homothety about the incentre)."""
-    (ax, ay), (bx, by), (cx, cy) = tri
-    a = math.hypot(bx - cx, by - cy)
-    b = math.hypot(ax - cx, ay - cy)
-    c = math.hypot(ax - bx, ay - by)
-    p = a + b + c
-    ix, iy = (a * ax + b * bx + c * cx) / p, (a * ay + b * by + c * cy) / p
-    area = abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2
-    r_in = 2 * area / p
-    k = max(0.0, (r_in - d) / r_in)
-    return [(ix + (x - ix) * k, iy + (y - iy) * k) for x, y in tri]
+    # The right spike: the axis crosses the leg's inner side, then runs on.
+    cross = STROKE / -ux
+    spike_len = 0.45 * W
+    apex_r = on_axis(cross + spike_len)
+    # Its lower edge returns to the inner side; the spike is as deep as the leg.
+    base_r = (CAP_W - h, on_axis(cross)[1] + 1.25 * STROKE)
+    # The left spike, on the same axis, pointing back up at the right one.
+    apex_l = on_axis(length - spike_len)
+    half_base = 0.6 * STROKE
+    lt_out = (-h, left_top - SLOPE * h)
+    lt_in = (h, left_top + SLOPE * h)
+    pts = [
+        f"M {f(lt_out[0])} {f(lt_out[1])}",
+        f"L {f(-h)} {f(-cr)}",
+        f"A {f(ro)} {f(ro)} 0 0 0 {f(CAP_W + h)} {f(-cr)}",
+        f"L {f(corner[0])} {f(corner[1])}",
+        f"L {f(apex_r[0])} {f(apex_r[1])}",
+        f"L {f(base_r[0])} {f(base_r[1])}",
+        f"L {f(CAP_W - h)} {f(-cr)}",
+        f"A {f(ri)} {f(ri)} 0 0 1 {f(h)} {f(-cr)}",
+        f"L {f(h)} {f(target[1] + half_base)}",
+        f"L {f(apex_l[0])} {f(apex_l[1])}",
+        f"L {f(h)} {f(target[1] - half_base)}",
+        f"L {f(lt_in[0])} {f(lt_in[1])}",
+        "Z",
+    ]
+    return " ".join(pts)
 
 
 GLYPHS = {"o": glyph_o, "n": glyph_n, "u": glyph_u, "b": glyph_b, "d": glyph_d}
@@ -154,53 +157,54 @@ def transform(tx, ty, deg):
     return f"translate({f(tx)} {f(ty)}) rotate({f(deg)})"
 
 
-def place_centered(cx, cy, deg, letter):
-    """A transform putting the letter's body centre at (cx, cy), turned by deg."""
-    w = WIDTH[letter]
-    # Body centre in letter space is (w/2, -R); rotate it and subtract.
-    a = math.radians(deg)
-    ox, oy = w / 2, -R
-    rx = ox * math.cos(a) - oy * math.sin(a)
-    ry = ox * math.sin(a) + oy * math.cos(a)
-    return transform(cx - rx, cy - ry, deg)
-
-
 def rot(x, y, deg):
     a = math.radians(deg)
     return x * math.cos(a) - y * math.sin(a), x * math.sin(a) + y * math.cos(a)
 
 
-def place_stem(tip_x, tip_y, deg, stem_tip):
-    """A transform putting the stem tip (letter space) at (tip_x, tip_y), turned by deg."""
-    rx, ry = rot(stem_tip[0], stem_tip[1], deg)
-    return transform(tip_x - rx, tip_y - ry, deg)
+def place_centered(cx, cy, deg, letter):
+    """A transform putting the letter's body centre at (cx, cy), turned by deg."""
+    rx, ry = rot(WIDTH[letter] / 2, -R, deg)
+    return transform(cx - rx, cy - ry, deg)
+
+
+def path_point(t):
+    """The point and letter turn at arc length t along the U path.
+
+    t = 0 is the bottom; t < 0 runs up the left arm, t > 0 up the right one.
+    The turn keeps a letter's top facing the inside of the U.
+    """
+    radius = (PATH_RIGHT_X - PATH_LEFT_X) / 2
+    cx, cy = (PATH_LEFT_X + PATH_RIGHT_X) / 2, PATH_BOTTOM_Y - radius
+    quarter = math.pi * radius / 2
+    side = -1.0 if t < 0 else 1.0
+    s = abs(t)
+    if s <= quarter:
+        a = s / radius
+        return cx + side * radius * math.sin(a), cy + radius * math.cos(a), -side * math.degrees(a)
+    return cx + side * radius, cy - (s - quarter), -side * 90.0
 
 
 def shield_layout():
-    """(letter, transform) for every glyph inside the shield.
-
-    Letters run down the left arm, round the bottom and up the right arm,
-    their tops facing the inside of the U.
-    """
+    """(letter, transform) for every glyph inside the shield."""
+    centres = {}
+    for name, t in [("U", -3), ("n1", -2), ("b", -1), ("o", 0), ("u", 1), ("n2", 2), ("d", 3)]:
+        centres[name] = path_point(t * PATH_STEP)
     items = []
-    items.append(("U", place_cap_top_left(32.0, 28.0)))
-    items.append(("n", place_centered(50.0, 122.0, 90, "n")))
-    # b and d: with both body centres on one line and b turned to point
-    # along it (d the opposite way), the two stems lie on that line.
-    b_c = (55.0, 180.0)
-    d_c = (148.0, 113.0)
-    ang = math.degrees(math.atan2(d_c[0] - b_c[0], -(d_c[1] - b_c[1])))
-    items.append(("b", place_centered(b_c[0], b_c[1], ang, "b")))
-    items.append(("d", place_centered(d_c[0], d_c[1], ang + 180.0, "d")))
-    items.append(("o", place_centered(100.0, 244.0, 0, "o")))
-    items.append(("u", place_centered(145.0, 213.0, -50, "u")))
-    items.append(("n", place_centered(154.0, 163.0, -90, "n")))
+    # The capital U stays upright, its body centred on its path point.
+    ux, uy, _ = centres["U"]
+    items.append(("U", transform(ux - CAP_W / 2, uy + CAP_LEFT / 2, 0)))
+    for name, letter in [("n1", "n"), ("o", "o"), ("u", "u"), ("n2", "n")]:
+        x, y, deg = centres[name]
+        items.append((letter, place_centered(x, y, deg, letter)))
+    # b and d: with both body centres on one line, b turned to point its stem
+    # along it and d the opposite way, the two stems lie on that line.
+    bx, by, _ = centres["b"]
+    dx, dy, _ = centres["d"]
+    ang = math.degrees(math.atan2(dx - bx, -(dy - by)))
+    items.append(("b", place_centered(bx, by, ang, "b")))
+    items.append(("d", place_centered(dx, dy, ang + 180.0, "d")))
     return items
-
-
-def place_cap_top_left(x0, top_y):
-    """The capital U upright with the top of its left leg at (x0, top_y)."""
-    return transform(x0, top_y + CAP_LEFT, 0)
 
 
 # --- rendering -----------------------------------------------------------
@@ -210,80 +214,52 @@ def shield_path():
     w, s, side, h = SHIELD_W, SHIELD_SLANT, SHIELD_SIDE, SHIELD_H
     mid = w / 2
     return (
-        f"M 0 0 L {f(w)} {f(s)} L {f(w)} {f(side)} "
+        f"M 0 0 Q {f(mid)} {f(s / 2 + 2 * SHIELD_SAG)} {f(w)} {f(s)} L {f(w)} {f(side)} "
         f"C {f(w)} {f(side + 62)} {f(mid + 48)} {f(h - 28)} {f(mid)} {f(h)} "
         f"C {f(mid - 48)} {f(h - 28)} 0 {f(side + 62)} 0 {f(side)} Z"
     )
 
 
-def letter_mask_parts(letter, tf, uid, outer):
-    """Mask content for one glyph: the full stroke (outer) or the stroke less its outline."""
+def stroke_mask_part(letter, tf, outer):
+    """Mask content for a stroked glyph: the full stroke, or the stroke less its outline."""
     width = STROKE if outer else STROKE - 2 * OUTLINE
     colour = "#fff" if outer else "#000"
-    cap = "round"
-    out = []
-    if letter == "U":
-        paths, cuts, spikes = cap_u_geometry()
-        # Each leg top is cut along a line of slope SLOPE; the inner stroke
-        # is cut OUTLINE further down so the cut edge keeps its outline.
-        shift = 0 if outer else OUTLINE / math.cos(math.atan(SLOPE))
-        clip_id = f"{uid}-cut-{'o' if outer else 'i'}"
-        big = 400.0
-        (lx, ly), (rx, ry) = cuts
-        mid = CAP_W / 2
-
-        def y_at(x0, y0, x):
-            return y0 + SLOPE * (x - x0) + shift
-
-        poly = [
-            (-big, y_at(lx, ly, -big)),
-            (mid, y_at(lx, ly, mid)),
-            (mid, y_at(rx, ry, mid)),
-            (big, y_at(rx, ry, big)),
-            (big, big),
-            (-big, big),
-        ]
-        pts = " ".join(f"{f(x)},{f(y)}" for x, y in poly)
-        out.append(f'<clipPath id="{clip_id}"><polygon points="{pts}"/></clipPath>')
-        body = "".join(
-            f'<path d="{d}" fill="none" stroke="{colour}" stroke-width="{f(width)}" '
-            f'stroke-linecap="butt"/>'
-            for d in paths
-        )
-        out.append(f'<g transform="{tf}"><g clip-path="url(#{clip_id})">{body}</g>')
-        for tri in spikes:
-            t = tri if outer else inset_triangle(tri, OUTLINE)
-            pts = " ".join(f"{f(x)},{f(y)}" for x, y in t)
-            out.append(f'<polygon points="{pts}" fill="{colour}"/>')
-        out.append("</g>")
-        return out
     body = "".join(
         f'<path d="{d}" fill="none" stroke="{colour}" stroke-width="{f(width)}" '
-        f'stroke-linecap="{cap}"/>'
+        f'stroke-linecap="round"/>'
         for d in GLYPHS[letter]()
     )
-    out.append(f'<g transform="{tf}">{body}</g>')
-    return out
+    return f'<g transform="{tf}">{body}</g>'
+
+
+def outline_mask_part(tf, clip_id):
+    """Mask content for the capital U: the inner band of its outline."""
+    return (
+        f'<g transform="{tf}"><path d="{cap_u_outline()}" fill="none" stroke="#fff" '
+        f'stroke-width="{f(2 * OUTLINE)}" stroke-linejoin="miter" stroke-miterlimit="20" '
+        f'clip-path="url(#{clip_id})"/></g>'
+    )
 
 
 def lettering(items, uid):
-    """The glowing outlines of the placed glyphs, as SVG elements and defs."""
+    """The glowing outlines of the placed glyphs, as SVG defs and body."""
     defs = []
-    mask = [f'<mask id="{uid}-m" maskUnits="userSpaceOnUse" x="-50" y="-50" width="400" height="500">']
-    outer, inner = [], []
+    outer, inner, outlines = [], [], []
     for i, (letter, tf) in enumerate(items):
-        outer += letter_mask_parts(letter, tf, f"{uid}{i}", True)
-        inner += letter_mask_parts(letter, tf, f"{uid}{i}", False)
-    # clipPaths go to defs, the rest into the mask.
-    for part in outer + inner:
-        if part.startswith("<clipPath"):
-            defs.append(part)
-    mask += [p for p in outer if not p.startswith("<clipPath")]
-    mask += [p for p in inner if not p.startswith("<clipPath")]
-    mask.append("</mask>")
-    defs += mask
+        if letter == "U":
+            clip_id = f"{uid}-u{i}"
+            defs.append(f'<clipPath id="{clip_id}"><path d="{cap_u_outline()}"/></clipPath>')
+            outlines.append(outline_mask_part(tf, clip_id))
+        else:
+            outer.append(stroke_mask_part(letter, tf, True))
+            inner.append(stroke_mask_part(letter, tf, False))
+    defs.append(
+        f'<mask id="{uid}-m" maskUnits="userSpaceOnUse" x="-100" y="-50" width="400" height="500">'
+        + "".join(outer + inner + outlines)
+        + "</mask>"
+    )
     body = (
-        f'<g filter="url(#logo-glow)"><rect x="-50" y="-50" width="400" height="500" '
+        f'<g filter="url(#logo-glow)"><rect x="-100" y="-50" width="400" height="500" '
         f'fill="{GLOW}" mask="url(#{uid}-m)"/></g>'
     )
     return defs, body
@@ -297,10 +273,7 @@ def word_layout(baseline_y):
     x = SHIELD_W / 2 - total / 2
     items = []
     for c in letters:
-        if c == "U":
-            items.append(("U", transform(x, baseline_y, 0)))
-        else:
-            items.append((c, transform(x, baseline_y, 0)))
+        items.append((c, transform(x, baseline_y, 0)))
         x += WIDTH[c] + gap
     return items, total
 
