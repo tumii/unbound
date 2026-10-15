@@ -35,6 +35,7 @@
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/serve/first_start.hpp"
+#include "src/unbound/serve/logo_svg.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/team_palette.hpp"
@@ -156,9 +157,12 @@ p.dim { color:#778; }
 .setup-step.active { display:block; }
 button.action:disabled { background:#333; color:#778; cursor:not-allowed; }
 #setup-resume { display:none; }
+#logo { position:fixed; top:0.8em; left:0.8em; width:140px; z-index:10; }
+#logo svg { display:block; width:100%; height:auto; }
+@media (max-width:1000px) { #logo { position:static; margin:0 0 1em 0; } }
 </style></head>
 <body>
-<h1>unbound</h1>
+<div id="logo"><!--__LOGO_SVG__--></div>
 <div id="player-plate" onclick="togglePlayerMenu()">no player</div>
 <div id="player-menu">
 <div id="player-menu-list"></div>
@@ -2999,7 +3003,8 @@ std::string overviewProjectileRgbJs() {
     return out.str();
 }
 
-// The served page: k_page with its `overviewProjectileRgb` marker filled in from the leaf above.
+// The served page: k_page with its `overviewProjectileRgb` marker filled in from the leaf above
+// and the logo (logo_svg.hpp) put in place of its marker.
 // Computed once (the palette is compile-time data), not per-request.
 std::string const& pageHtml() {
     static std::string const k_page_html = [] {
@@ -3007,6 +3012,9 @@ std::string const& pageHtml() {
         std::string const marker = "/*__OVERVIEW_PROJECTILE_RGB__*/";
         std::size_t const pos = text.find(marker);
         if (pos != std::string::npos) text.replace(pos, marker.size(), overviewProjectileRgbJs());
+        std::string const logo_marker = "<!--__LOGO_SVG__-->";
+        std::size_t const logo_pos = text.find(logo_marker);
+        if (logo_pos != std::string::npos) text.replace(logo_pos, logo_marker.size(), k_logo_svg);
         return text;
     }();
     return k_page_html;
