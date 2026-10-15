@@ -54,6 +54,12 @@ struct StartAction {
 //                                 it is ticked (they stay in the DOM either way); the tick
 //                                 persists in the browser's localStorage key `unbound.advanced`
 //                                 ('1' on, '0' off, absent = off) and is never a config value.
+//                                 The logo carries a link with id `info-link` to /info that
+//                                 opens in a new tab (target="_blank").
+//   GET  /info                   the info page (embedded HTML, served as text/html;
+//                                 charset=utf-8): landing, developer blog, the design sheets
+//                                 with their accepted deviations marked, features. Static: the
+//                                 same bytes as the build's standalone info.html.
 //   GET  /config                 merged current-selection text (convenience:
 //                                 the six active domain files as one blob)
 //   POST /config                 replace all six active domain files from one

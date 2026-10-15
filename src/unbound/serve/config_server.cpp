@@ -35,6 +35,7 @@
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/serve/first_start.hpp"
+#include "src/unbound/serve/info_page_html.hpp"
 #include "src/unbound/serve/logo_svg.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
@@ -159,10 +160,13 @@ button.action:disabled { background:#333; color:#778; cursor:not-allowed; }
 #setup-resume { display:none; }
 #logo { position:fixed; top:0.8em; left:0.8em; width:140px; z-index:10; }
 #logo svg { display:block; width:100%; height:auto; }
+#info-link { display:block; margin-top:0.4em; text-align:center; color:#8fd6a0;
+             font-size:0.85em; text-decoration:none; border:1px solid #2a5c3a; padding:0.25em 0; }
+#info-link:hover { background:#2a5c3a; color:#dfe; }
 @media (max-width:1000px) { #logo { position:static; margin:0 0 1em 0; } }
 </style></head>
 <body>
-<div id="logo"><!--__LOGO_SVG__--></div>
+<div id="logo"><!--__LOGO_SVG__--><a id="info-link" href="/info" target="_blank" rel="noopener">about unbound &#8599;</a></div>
 <div id="player-plate" onclick="togglePlayerMenu()">no player</div>
 <div id="player-menu">
 <div id="player-menu-list"></div>
@@ -3658,6 +3662,8 @@ void ConfigServer::servePanel(std::string const& config_dir,
         std::string crosshair_name;
         if (request.method == "GET" && request.target == "/") {
             respond(fd, "200 OK", "text/html", pageHtml());
+        } else if (request.method == "GET" && request.target == "/info") {
+            respond(fd, "200 OK", "text/html; charset=utf-8", k_info_page_html);
         } else if (request.method == "GET" && request.target == "/config") {
             respond(fd, "200 OK", "text/plain", mergedConfigText(config_dir));
         } else if (request.method == "GET" && request.target == "/schema") {
