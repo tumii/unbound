@@ -1,6 +1,6 @@
 # PLAN-arm-actions: the melee swing and the two reloads move the left arm in eased phases on searched presentation knobs, clip-free, within the joint limits and even
 
-Status: ready (approved by the developer 2026-10-05; runs after PLAN-weapon-handover is merged)
+Status: superseded (developer 2026-10-14, docs/backlog/intervention.md: the carrier pairs are removed; PLAN-core-tube-arms replaces them. Do not implement.)
 High pair: no (presentation only; the rule shapes exist and gain eased phases and per-suit knobs; the predicates and the search pattern are 5a's)
 Backlog source: docs/backlog/remodelling-prompt.md, "Step 5: Animate the weapon handover" ("the correct animation of the real arms that shall not clip and move with reasonable speed to human-reachable positions"). This is plan 5d, the follow-up the developer chose on 2026-10-05 (D-5c-2).
 Concept sources:
