@@ -1,0 +1,10 @@
+# The design sheets and the accepted deviations from them, as build inputs for the info page
+# (//src/unbound/serve:info_page). The files themselves are human-owned.
+filegroup(
+    name = "design_docs",
+    srcs = glob([
+        "*.csv",
+        "deviation-*.md",
+    ]),
+    visibility = ["//src/unbound/serve:__pkg__"],
+)

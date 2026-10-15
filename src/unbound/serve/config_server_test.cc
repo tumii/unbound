@@ -396,6 +396,36 @@ TEST(ConfigServerTest, PageCarriesTheAdvancedOptionsTick) {
     });
 }
 
+// GET / links the info page from the logo, opening in a new tab (config_server.hpp's GET / doc).
+TEST(ConfigServerTest, PageLinksTheInfoPageInANewTab) {
+    std::string const config_dir = tempConfigDir("config_server_test_info_link");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/");
+        ASSERT_TRUE(page.has_value());
+        std::size_t const link = page->find("id=\"info-link\"");
+        ASSERT_NE(link, std::string::npos);
+        std::size_t const tag_end = page->find('>', link);
+        std::size_t const tag_begin = page->rfind('<', link);
+        std::string const tag = page->substr(tag_begin, tag_end - tag_begin);
+        EXPECT_NE(tag.find("href=\"/info\""), std::string::npos) << tag;
+        EXPECT_NE(tag.find("target=\"_blank\""), std::string::npos) << tag;
+    });
+}
+
+// GET /info serves the embedded info page with its four sections (config_server.hpp's
+// GET /info doc).
+TEST(ConfigServerTest, GetInfoServesTheInfoPage) {
+    std::string const config_dir = tempConfigDir("config_server_test_info_page");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/info");
+        ASSERT_TRUE(page.has_value());
+        EXPECT_NE(page->find("text/html; charset=utf-8"), std::string::npos);
+        for (char const* section : {"page-home", "page-blog", "page-design", "page-features"}) {
+            EXPECT_NE(page->find(section), std::string::npos) << section;
+        }
+    });
+}
+
 TEST(ConfigServerTest, GetConfigsListsDiscoveredNamesPerDomain) {
     std::string const config_dir = tempConfigDir("config_server_test_configs_list");
     withPanel(config_dir, [&](std::uint16_t port) {

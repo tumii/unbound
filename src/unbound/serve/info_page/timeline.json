@@ -1,0 +1,188 @@
+[
+  {
+    "date": "2026-06-18",
+    "title": "First flight: a minimal proof of concept",
+    "tags": ["simulation"],
+    "body": "The project starts as a bare prototype: a body under gravity, a jet that costs energy, and a floor to ski on. Everything after this grows out of that one loop."
+  },
+  {
+    "date": "2026-06-22",
+    "title": "The 2D slice of a 3D world",
+    "tags": ["rendering", "simulation"],
+    "body": "Play happens in a vertical slice cut through a full 3D world. The slice view stays the permanent test bench for movement, gunplay and netcode: simple to read, and running on exactly the same simulation as the later 3D view."
+  },
+  {
+    "date": "2026-06-25",
+    "title": "Three suits, three weapons, a mortar",
+    "tags": ["gameplay"],
+    "body": "Light, medium and heavy suits arrive with their own mass, energy and thrust, together with the first weapons. The mortar is the first unique heavy weapon."
+  },
+  {
+    "date": "2026-07-04",
+    "title": "Multiplayer: server, snapshots, WebSocket",
+    "tags": ["netcode"],
+    "body": "World state becomes serializable, a local server runs the authoritative game, and clients join over UDP or WebSocket behind one transport interface. The netcode rule is set: the server is the truth, and clients predict and correct toward it."
+  },
+  {
+    "date": "2026-07-09",
+    "title": "Sound and a scoreboard",
+    "tags": ["presentation"],
+    "body": "The first event-driven sounds and the Tab scoreboard. Both read the same stream of game events, so nothing is counted twice."
+  },
+  {
+    "date": "2026-07-16",
+    "title": "3D, phase one",
+    "tags": ["rendering"],
+    "body": "A custom 3D renderer on SDL_GPU (no engine) draws terrain, suits and projectiles from the unchanged simulation. The slice view and the 3D view are just two cameras on one world."
+  },
+  {
+    "date": "2026-07-31",
+    "title": "Client prediction",
+    "tags": ["netcode"],
+    "body": "Clients run the simulation ahead of the server on their own inputs. Because every input is tagged with its tick, a correct prediction matches the server bit for bit, and only a wrong one costs a correction."
+  },
+  {
+    "date": "2026-08-09",
+    "title": "fpsz becomes unbound",
+    "tags": ["project"],
+    "body": "The project takes its name."
+  },
+  {
+    "date": "2026-08-10",
+    "title": "An agent loop builds the game",
+    "tags": ["project"],
+    "body": "Development moves to a loop of roles: a planner refines rough drafts into plans with the developer, a coder implements, a tester writes tests from public headers only, a reviewer and an art critic judge, and the developer playtests and decides. Every change lands as one plan, which is what makes the timeline from here on so dense."
+  },
+  {
+    "date": "2026-09-02",
+    "title": "Hermetic builds",
+    "tags": ["portability"],
+    "body": "SDL3 is built under Bazel, shaders are checked in as SPIR-V, and the compiler is pinned. A clean checkout builds the same binaries everywhere, a precondition for a deterministic simulation."
+  },
+  {
+    "date": "2026-09-03",
+    "title": "Loadouts, the arm slot and a browser HUD editor",
+    "tags": ["customization", "gameplay"],
+    "body": "Weapons become sized slots (small, medium, large) and loadouts become data: nine of them, picked on N or with 1-9. The utility arm gets its own slot with a thrown grenade on F, melee lands on E, and the HUD becomes a layout you drag around in the browser."
+  },
+  {
+    "date": "2026-09-04",
+    "title": "Classic maps",
+    "tags": ["maps"],
+    "body": "Katabatic, Dangerous Crossing and Raindance are rebuilt from the Tribes 2 heightmaps, with skyboxes and base blocks, as the reference terrain for movement."
+  },
+  {
+    "date": "2026-09-05",
+    "title": "Tutorial and spawn funnel",
+    "tags": ["onboarding"],
+    "body": "A 2D tutorial course teaches skiing and jetting step by step, and a single click picks where you spawn inside your team's zone."
+  },
+  {
+    "date": "2026-09-07",
+    "title": "Deployables and arm alternatives",
+    "tags": ["gameplay", "mobility"],
+    "body": "Mines and the protector turret take the arm slot instead of grenades, and the arm can carry a railgun or a grappling hook instead. Mobility options live only in this one slot, which keeps them balanced against flag play."
+  },
+  {
+    "date": "2026-09-12",
+    "title": "A browser map editor",
+    "tags": ["maps", "tools"],
+    "body": "Maps are edited in a dependency-free browser editor and baked into the game's map format. Map zones, linked spawn zones and later sloped pipes, bends and bowls all come through the same pipeline."
+  },
+  {
+    "date": "2026-09-13",
+    "title": "The flag, the grapple and slice-wars",
+    "tags": ["gameplay", "mobility"],
+    "body": "The flag becomes the first object you can pick up, carry and throw. The grapple becomes a rubber-band tether with a hard stop, and slice-wars adds a tug-of-war duel mode."
+  },
+  {
+    "date": "2026-09-16",
+    "title": "The weapon roster fills out",
+    "tags": ["gameplay"],
+    "body": "The shuriken launcher (direct-hit discs) and the impaler (crossbow bolts, with or without explosive tips) join in small, medium and large, rated by one damage-per-size baseline."
+  },
+  {
+    "date": "2026-09-20",
+    "title": "Overcharge",
+    "tags": ["mobility", "gameplay"],
+    "body": "A shock hit or your own dash overcharges your suit for one second: no energy regeneration, no arm action, no flag grab. Dashing becomes a real decision instead of a free burst."
+  },
+  {
+    "date": "2026-09-21",
+    "title": "Windows and internet play",
+    "tags": ["portability", "netcode"],
+    "body": "Windows platform code, a portable zip build, and UPnP port mapping so a host can open its own UDP port on the router."
+  },
+  {
+    "date": "2026-09-23",
+    "title": "Physical damage",
+    "tags": ["simulation"],
+    "body": "Falls, wall slams, ceilings and crashes now hurt, all through the same impact rule. Speed has a price written in physics, not in special cases."
+  },
+  {
+    "date": "2026-09-26",
+    "title": "Client-authored actions",
+    "tags": ["netcode"],
+    "body": "Discrete actions (fire, throw, dash, jump, grapple) are authored by the client and sent over one reliable stream, with a lean ego state. What you did is what the server applies, at the tick you did it."
+  },
+  {
+    "date": "2026-09-27",
+    "title": "Game rules as their own packages",
+    "tags": ["architecture"],
+    "body": "Weapon, suit, arm, flag and loadout rules move into dependency-free packages, and a kernel-identity hash pins every tick of a fixed scenario. Any change to simulation behaviour is now visible as a hash change."
+  },
+  {
+    "date": "2026-09-30",
+    "title": "Replays, spectators and the kill-cam",
+    "tags": ["watchability"],
+    "body": "In one push: a replay recorder and player, spectator cameras (free fly, follow, top view) with a spectator HUD, live spooling (pause, rewind and catch up while spectating live), a replay browser with a minimap preview in the configure panel, and a kill-cam that replays your death from your killer's eyes."
+  },
+  {
+    "date": "2026-10-01",
+    "title": "Every hitpoint from momentum",
+    "tags": ["simulation"],
+    "body": "Damage is unified: blunt hits, penetrating hits, blasts, falls and crashes all derive their hitpoints from momentum. The same day the ski model is rebuilt as one ski field for floors, slopes and walls, which makes wall-skiing a natural case instead of a special one."
+  },
+  {
+    "date": "2026-10-01",
+    "title": "The Deep get their armour",
+    "tags": ["art"],
+    "body": "Suits leave the capsule behind: a jointed skeleton, mesh undersuits, shading, and the Deep's scale armour with its chevron chest. Death debris, glow and stride follow."
+  },
+  {
+    "date": "2026-10-03",
+    "title": "A real sound engine",
+    "tags": ["presentation"],
+    "body": "Spatial placement, Doppler and fly-bys: you hear a disc pass before you see it."
+  },
+  {
+    "date": "2026-10-05",
+    "title": "Thrusters by rule",
+    "tags": ["art", "simulation"],
+    "body": "Thruster positions are searched against their allowed fields of fire, and joint limits are modelled per suit, so suits can only take poses a body could."
+  },
+  {
+    "date": "2026-10-07",
+    "title": "Midairs, decided by the server",
+    "tags": ["gameplay", "netcode"],
+    "body": "A direct hit on an airborne target with a weapon worth leading is a midair: decided on the server, rewarded with a cue on the shooter's side, a \"midaired\" kill line and its own column in the stats."
+  },
+  {
+    "date": "2026-10-11",
+    "title": "The skatepark",
+    "tags": ["maps"],
+    "body": "A two-floor stadium with a sunken course, flag towers with roof shafts and wall-run routes from the towers to the mountains. Tapered boxes, sloped pipes, bends and bowls make it possible."
+  },
+  {
+    "date": "2026-10-12",
+    "title": "First start",
+    "tags": ["onboarding", "customization"],
+    "body": "A first launch opens a four-step setup wizard in the browser (player, display, key scheme, tutorial or skip) that writes your own config set. A nameplate switches between players."
+  },
+  {
+    "date": "2026-10-15",
+    "title": "A logo",
+    "tags": ["art"],
+    "body": "The shield and word mark are generated from their construction rules and shown on the configure page."
+  }
+]
