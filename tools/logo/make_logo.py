@@ -2,11 +2,13 @@
 """Generates the unbound logo as SVG from its construction rules.
 
 The logo is a black shield whose top edge falls from left to right and
-curves inwards. Inside it the letters of "unbound" sit at equal spacing
-along a U: the capital U at the top of the left arm, `n` and `b` down the
-left side, `o` at the bottom, `u`, `n` and `d` up the right arm. The arms
-are mirror images (both `n` at one height, `u` level with `b`), and the
-right arm ends lower because the capital U stands taller than `d`. `b` and
+curves inwards. Inside it the letters of "unbound" sit along a U: the
+capital U at the top of the left arm, `n` and `b` down the left side, `o`
+at the bottom, `u`, `n` and `d` up the right arm. Letter bowls, not stems,
+set the spacing: one step round the curve to `b` and `u`, tighter steps up
+the arms. The arms are mirror images (both `n` at one height, `u` level
+with `b`, the bowl of `d` level with the bowl of the capital U), so the
+right arm ends lower because the U's legs stand taller than `d`. `b` and
 `d` are turned so that their stems lie on one line and point at each other.
 Every letter is one mono-thickness stroke (perfectly round bowls and
 arches, stems no longer than the shape needs) and is drawn only as the
@@ -53,11 +55,13 @@ SHIELD_H = 300.0
 SLOPE = SHIELD_SLANT / SHIELD_W
 
 # The U the letters follow inside the shield: two vertical arms joined by a
-# half circle; letters sit on it at equal arc-length steps from the bottom.
-PATH_LEFT_X = 50.0
-PATH_RIGHT_X = 150.0
-PATH_BOTTOM_Y = 246.0  # lowest point, the centre of `o`
-PATH_STEP = 64.0  # arc length between neighbouring letter centres
+# half circle. Letters sit on it at fixed arc-length steps from the bottom:
+# one step round the curve to `b` and `u`, tighter steps up the arms.
+PATH_LEFT_X = 38.0
+PATH_RIGHT_X = 162.0
+PATH_BOTTOM_Y = 232.0  # lowest point, the centre of `o`
+PATH_STEP_CURVE = 50.0  # arc length from `o` to `b` and to `u`
+PATH_STEP_ARM = 48.0  # arc length between neighbouring letters further up an arm
 
 GLOW = "#8fd6a0"
 SHIELD_FILL = "#000000"
@@ -188,12 +192,15 @@ def path_point(t):
 def shield_layout():
     """(letter, transform) for every glyph inside the shield."""
     centres = {}
-    for name, t in [("U", -3), ("n1", -2), ("b", -1), ("o", 0), ("u", 1), ("n2", 2), ("d", 3)]:
-        centres[name] = path_point(t * PATH_STEP)
+    for name, side, steps in [("U", -1, 2), ("n1", -1, 1), ("b", -1, 0), ("o", 0, -1),
+                              ("u", 1, 0), ("n2", 1, 1), ("d", 1, 2)]:
+        t = 0.0 if steps < 0 else PATH_STEP_CURVE + steps * PATH_STEP_ARM
+        centres[name] = path_point(side * t)
     items = []
-    # The capital U stays upright, its body centred on its path point.
+    # The capital U stays upright with its bowl centred on its path point,
+    # level with the bowl of d; its legs reach higher than d does.
     ux, uy, _ = centres["U"]
-    items.append(("U", transform(ux - CAP_W / 2, uy + CAP_LEFT / 2, 0)))
+    items.append(("U", transform(ux - CAP_W / 2, uy + CAP_W / 2, 0)))
     for name, letter in [("n1", "n"), ("o", "o"), ("u", "u"), ("n2", "n")]:
         x, y, deg = centres[name]
         items.append((letter, place_centered(x, y, deg, letter)))
