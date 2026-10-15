@@ -1,6 +1,6 @@
 # PLAN-link-mesh: the carrier-pair links, pins and grippers and the side-arm strap and hinge in high detail: rounded armour plates with glowing edge inlays, dark flush pins, chamfered claws; inside the clearance solids the step 5 promises use
 
-Status: ready (approved by the developer 2026-10-05; runs after PLAN-sidearm-snap is merged)
+Status: superseded (developer 2026-10-14, docs/backlog/intervention.md: the carrier pairs are removed; PLAN-core-tube-arms replaces them. Do not implement.)
 High pair: no (render only; no pose, sim or layout value changes; every mesh lies inside the solid the promises were made on)
 Backlog source: docs/backlog/remodelling-prompt.md, "Step 5" (the auxiliary arms re-added) and "Step 4" (the high model); developer 2026-10-05: "plan the fine mesh for the small links". Follow-up of PLAN-carrier-pairs and PLAN-sidearm-snap, in the pattern of PLAN-utility-arm-mesh.
 Concept sources: `csvs/unbound - armors - public summary.csv` row ",general,""... along the 'spine' of the armors there is an array of small robotic arms ...""" (same family as the main arm, smaller).
