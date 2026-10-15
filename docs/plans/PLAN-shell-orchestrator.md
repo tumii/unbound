@@ -1,6 +1,6 @@
 # PLAN-shell-orchestrator: main.cpp as a minimal orchestration loop over shell modules, each a pure state struct with an update function
 
-Status: draft (decisions of 2026-10-15 recorded; refined into a ready plan after PLAN-state-datums has landed, against the datum names it fixes)
+Status: draft (every design decision taken with the developer on 2026-10-15; the API sketch, acceptance criteria and test contract are written against PLAN-state-datums' final datum names once it has landed; no open questions)
 High pair: no
 Backlog source: none (the developer, 2026-10-15: "a lot of logic is in the main which should be really just a minimal orchestrating loop"; "input mapping shall use the world+ego state and player keys to generate the player controls"). Folds in docs/backlog/NEXT--1--investigate-architectural-debt.md ("dependency cutter keymapper check (state in (context aware), keys in, context-aware commands out)").
 Concept sources: none (architecture only).
@@ -23,14 +23,12 @@ Plan 2 of the dependency cleanup series; runs after PLAN-state-datums.
   6. **Hot reload**: HUD layouts, crosshairs, config re-read.
   7. **HUD and scene assembly**: SessionView plus shell state to `HudState` and `FrameSceneInput` (today ~600 lines).
   8. **Requests**: the cross-thread request buffers (respawn, team, chat, identity, replay, playback, kill-cam) as one outgoing-commands datum per frame.
-- Out: the session threads (`app/session.cpp`, 3,292 lines; possibly a follow-up), the rules (PLAN-rules-module), any behaviour change.
+- Out: the session threads (`app/session.cpp`, 3,292 lines): a follow-up plan after PLAN-rules-module, since their match views, stats and sound feeds move with the rules and stats folds; the rules (PLAN-rules-module); any behaviour change.
 
 ## Decisions (developer, 2026-10-15)
 
 - Part of a three-plan series after PLAN-state-datums. The shell modules read the world only through `//unbound/state` datums and `SessionView`.
-
-## Open questions (for the ready plan)
-
-1. One `app/shell/` package with a target per module, or a new top-level package?
-2. Is a frame-level `ShellState` aggregate (all module states in one struct, updated in a fixed order) wanted, or does main.cpp hold the module states side by side?
-3. The kill-cam and death-zoom machines share state with the cameras; one module or two with an explicit hand-off datum?
+- **Home**: a new SDL-free package `//src/unbound/shell`, one target per module. Edges: `app -> shell`; `shell -> state, kinematics, ui, input, config, render:api` (for the HUD and scene datums it fills). Nothing depends on app, so the scene viewer and tests use the modules directly.
+- **One aggregate**: `ShellState` holds every module's state; `stepShell(ShellState&, FrameInputs const&) -> ShellOutputs` runs the modules in one fixed, documented order and returns the frame's controls, outgoing requests, `HudState` and `FrameSceneInput`. main.cpp: pump SDL events into `FrameInputs` -> `stepShell` -> publish controls and requests -> `drawFrame`.
+- **Death and cameras are two modules with a hand-off datum**: the death/respawn/kill-cam module decides what to show (kill-cam on killer X from tick T, zoom to the top view, back to the player) and emits a `CameraRequest`; the camera module owns every camera, including saving and restoring its own pose.
+- **Session threads are out of scope** (a follow-up plan after PLAN-rules-module).

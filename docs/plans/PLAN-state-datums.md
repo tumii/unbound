@@ -207,7 +207,7 @@ struct SessionRules {
 struct WorldState {
     TickPoint tick{};
     SessionRules rules{};
-    MatchPhase phase = MatchPhase::k_live;
+    MatchPhase phase = MatchPhase::k_live;  ///< moves to MatchState (PLAN-rules-module)
     std::vector<PlayerState> agents;
     std::vector<ProjectileState> projectiles;
     std::vector<Explosion> explosions;
