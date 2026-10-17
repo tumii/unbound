@@ -1089,7 +1089,8 @@ int main(int argc, char** argv) {
     float drag_anchor_px_y = 0.0f;
     bool have_live_pick = false;
     // A right-button drag is in progress on the map/spawn screen (panning the map view); set on
-    // right-button-down and cleared on right-button-up, both gated on k_birds_eye_select_spawn.
+    // a right-button-down in k_birds_eye_select_spawn that ImGui does not want, cleared on any
+    // right-button-up.
     bool map_pan_active = false;
     // The last CONFIRMED spawn point + facing (client intent, not sim state --
     // the sim only ever sees the RespawnRequest a confirm publishes). Persists
