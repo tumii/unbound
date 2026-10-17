@@ -16,8 +16,6 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/structure_contains.hpp"
@@ -27,6 +25,8 @@
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
 #include "unbound/game/weapon_rating.hpp"
+#include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
@@ -2193,8 +2193,8 @@ TEST(SpawnThrownProjectileTest, MatchesSpawnFiredProjectilesAimAndOwnLaunchSpeed
     ProjectileState const fired = spawnFiredProjectile(fired_state, input, k_spawn_tick);
 
     // Position is NOT compared here: the hand path
-    // spawns at the held weapon box's muzzle (physics/weapon_pose.hpp's muzzlePoint) while the arm
-    // still casts from the capsule surface -- the two are not the same formula with a
+    // spawns at the held weapon box's muzzle (kinematics/weapon_pose.hpp's muzzlePoint) while the
+    // arm still casts from the capsule surface -- the two are not the same formula with a
     // vertical offset. See SpawnMatchesTheShiftedAxisSurfaceCastForEachSuit below for the arm's own
     // position derivation, and LeavesTheThrowersCapsuleBeforeTheOwnerGraceEndsAtPitchMinus60Up for
     // its clearance property.
@@ -2456,7 +2456,7 @@ Vec3<Length> capsuleCenterOf(PlayerState const& state, MilliMeterF64 suit_height
                         state.live.body.position.z + suit_height_mm * 0.5};
 }
 
-// Doc contract (projectile.hpp's spawnFiredProjectile / physics/weapon_pose.hpp's muzzlePoint):
+// Doc contract (projectile.hpp's spawnFiredProjectile / kinematics/weapon_pose.hpp's muzzlePoint):
 // a fired round's spawn position is the held box's muzzle for every weapon but the arm.
 TEST(SpawnFiredProjectileTest, SpawnPositionEqualsTheMuzzlePointForADisc) {
     suit::SuitType const suit = suit::SuitType::k_light;

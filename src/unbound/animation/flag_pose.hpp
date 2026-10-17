@@ -147,7 +147,7 @@ inline constexpr double k_patch_projection_near_mm = 1.0;
 ///   aim_dir, now)` with `holder.live.arm.item == ArmItem::k_flag` (`heldFlagPose`'s own `\pre` --
 ///   any other `arm_item` gives a DIFFERENT, equally well-defined pose, not the flag's own carry
 ///   posture, and this function has no way to tell the difference); `eye_mm` =
-///   `physics/weapon_pose.hpp`'s `eyePoint(holder)` (the SAME eye
+///   `kinematics/weapon_pose.hpp`'s `eyePoint(holder)` (the SAME eye
 ///   both renderers place the first-person camera at, `render/view_cameras.hpp`'s own
 ///   `firstPersonEyeOffsetMm` shares `eyePoint`'s `lookEyeOffset` source); `yaw_rad`/`pitch_rad` =
 ///   the holder's own view angles (`yawFromQuantum(holder.view_yaw)` /

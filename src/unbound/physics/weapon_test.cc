@@ -1,4 +1,4 @@
-#include "src/unbound/physics/weapon.hpp"
+#include "unbound/kinematics/weapon.hpp"
 
 #include <gtest/gtest.h>
 
@@ -7,12 +7,12 @@
 #include <string_view>
 #include <unordered_set>
 
-#include "src/unbound/physics/suit.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/grapple.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/damage.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/suit.hpp"
 
 namespace unbound {
 namespace {

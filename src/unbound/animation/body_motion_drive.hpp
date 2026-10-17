@@ -173,7 +173,7 @@ inline constexpr double k_ski_lock_body_lean = 7.0 * k_body_motion_degree;
 /// \brief How far a ski lock rolls the feet and the board from world up, radians, so the sole faces
 ///   the face it is locked onto
 ///   (45 degrees, more foot lean than body lean). It is
-///   physics/constants.hpp's `k_ski_lock_board_lean`, the lean the sim's lock minimum height is
+///   kinematics/tuning.hpp's `k_ski_lock_board_lean`, the lean the sim's lock minimum height is
 ///   derived from.
 inline constexpr double k_ski_lock_foot_lean = k_ski_lock_board_lean;
 
@@ -327,7 +327,7 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 }
 
 /// \brief `motion` with its look fields set for elevation `view_pitch`: with `P =
-///   lookPose(view_pitch)` (physics/look_rig.hpp), `torso_pitch = P.torso_pitch` and `head_pitch
+///   lookPose(view_pitch)` (kinematics/look_rig.hpp), `torso_pitch = P.torso_pitch` and `head_pitch
 ///   = clamp(clamp(view_pitch, -C, C) + P.torso_pitch + motion.root_pitch, -D, U)` (`C =
 ///   k_aim_frame_max_elevation`, `D = k_look_neck_down_limit`, `U = k_look_neck_up_limit`); every
 ///   other field unchanged, bit for bit.
@@ -382,7 +382,7 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///     walkLookScale(theta)` when walking (below), else 0.
 ///   - `torso_pitch` and `head_pitch`: `applyLookPose(m, theta)` applied last, `m` the motion of
 ///     the other rules (so `head_pitch` sees the lean's `root_pitch`): the torso bends and the
-///     head pitches as physics/look_rig.hpp's `lookPose` schedules, the head's world pitch being
+///     head pitches as kinematics/look_rig.hpp's `lookPose` schedules, the head's world pitch being
 ///     `theta` on the follow range (`applyLookPose`).
 ///   - Walking (`walksOnFoot(state)` and `k = walkLookScale(theta) > 0`: on foot on terrain or on
 ///     a walkable structure top, never riding a steep structure face or a shaft wall): with `leg =

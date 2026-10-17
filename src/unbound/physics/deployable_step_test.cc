@@ -10,8 +10,6 @@
 #include <vector>
 
 #include "src/unbound/core/angle.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -19,6 +17,9 @@
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/shield.hpp"
+#include "unbound/kinematics/deployable.hpp"
+#include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {
 namespace {
@@ -101,7 +102,7 @@ TEST(WorldSolidsTest, NoStructuresYieldsExactlyTheDeployables) {
     EXPECT_EQ(solids[0].center_x_mm, deployableSolid(deployables[0]).center_x_mm);
 }
 
-// liveMineCountForOwner's own tests moved to deployable_test.cc (physics/deployable.hpp, :types)
+// liveMineCountForOwner's own tests moved to deployable_test.cc (kinematics/deployable.hpp)
 // alongside the function itself.
 
 // --- applyDeployableDamage ---

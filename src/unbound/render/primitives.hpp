@@ -57,7 +57,7 @@ struct MeshData {
 
 /// \brief An axis-aligned box mesh, centered at the origin, half extents `half_width_mm` along x,
 ///   `half_height_mm` along y, `half_length_mm` along z -- the same `(x, y, z) = (width, height,
-///   length)` axis order as physics/weapon_pose.hpp's `WeaponBoxPose`, so a caller's (right, up,
+///   length)` axis order as kinematics/weapon_pose.hpp's `WeaponBoxPose`, so a caller's (right, up,
 ///   forward) basis maps directly onto this mesh's local axes via the per-instance model matrix.
 /// \detail Hard edges: 24 vertices (4 per face, one un-shared normal each), 12 triangles (36
 ///   indices). Any extent `<= 0` returns an empty mesh.

@@ -10,8 +10,8 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/kinematics/suit.hpp"
 
 namespace unbound {
 namespace {

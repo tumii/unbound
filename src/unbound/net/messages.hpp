@@ -582,6 +582,9 @@ std::vector<std::byte> encodeAgentLoadouts(std::vector<AgentLoadoutEntryData> co
 ///   `toUnderlying(weapon::WeaponType::k_count)`. Bytes after the last row are ignored.
 std::vector<AgentLoadoutEntryData> decodeAgentLoadouts(std::vector<std::byte> const& datagram);
 
+/// \brief The most actions one k_actions message (one predicted tick) carries.
+inline constexpr std::size_t k_max_actions_per_message = 16;
+
 /// \brief A complete k_actions datagram: the type byte, `u8 count`, then per action `u8 kind,
 ///   i64 tick_ns, u64 seq, u8 slot, u64 first_projectile_id`, the basis (`3 x i64` origin mm,
 ///   `3 x i64` aim target mm, `3 x i64` shooter velocity mm/s, `u16 yaw`, `i16 pitch`) and `3 x

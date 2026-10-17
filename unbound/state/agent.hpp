@@ -56,7 +56,7 @@ struct AgentLook {
     /// weapons toward the point its rounds converge on (`weaponAimOf`).
     std::optional<Vec3Point<ExactLength>> aim_target;
     /// This tick's `PlayerControls::laser_held`, replicated so every viewer draws this agent's
-    /// laser and its pointing arm once it is warm (`laserShown`, physics/wrist_laser.hpp).
+    /// laser and its pointing arm once it is warm (`laserShown`, kinematics/wrist_laser.hpp).
     bool laser_on = false;
     /// The large carrier's dumb-fire latch: while set, the large weapon's always-on laser is off
     ///   (`laserShown`) and its shots get no ballistic aim (`ballisticAimApplies`). step() flips
@@ -66,7 +66,7 @@ struct AgentLook {
     ///   freshly spawned state, so a respawn resets it.
     bool large_laser_off = false;
     /// How long the wrist laser has been wanted without a break (`laserWanted` in
-    ///   physics/wrist_laser.hpp), capped at `k_laser_warmup_ns`; 0 while not wanted and in a
+    ///   kinematics/wrist_laser.hpp), capped at `k_laser_warmup_ns`; 0 while not wanted and in a
     ///   freshly spawned state. Written by step() via `nextLaserWarmup`; `laserShown` and
     ///   `ballisticAimApplies` require it at the cap.
     NanosecondI64 laser_warmup_ns = 0 * ns;
@@ -139,13 +139,13 @@ struct AgentBody {
     ///   Never read by the sim.
     bool ski_lock_assisting = false;
     /// Time left before this agent may trigger another jump, 0 = ready -- set to
-    /// `k_jump_min_interval` (physics/suit.hpp) the tick a jump actually fires, decayed by dt
+    /// `k_jump_min_interval` (kinematics/suit.hpp) the tick a jump actually fires, decayed by dt
     /// every tick otherwise (including while airborne or held). `step()`'s jump gate additionally
     /// requires this at or below 0, so a `jump_pressed` press while it is still running is
     /// silently ignored, not queued.
     NanosecondI64 jump_cooldown_remaining = 0 * ns;
     /// The tick the last dash impulse was applied (the dash flame's start, see
-    /// physics/jet_ground_effect.hpp's `dashFlashActive`); empty until the first dash of a life.
+    /// kinematics/jet_ground_effect.hpp's `dashFlashActive`); empty until the first dash of a life.
     /// Presentation only: the sim never branches on it.
     std::optional<TickPoint> last_dash_at;
 };
@@ -333,7 +333,7 @@ struct AgentGrapple {
 ///   `swing_pitch`: the input's view angles at the tick the current (or most recent) swing was
 ///   committed (same quantum convention as `PlayerInputState::view_yaw`/`view_pitch`, the pitch
 ///   CLAMPED to +/-pi/2) -- the wedge's facing and the tilt of its swing plane
-///   (physics/weapon_pose.hpp's meleeSwingDirection/meleeSwingNormal), the same for
+///   (kinematics/weapon_pose.hpp's meleeSwingDirection/meleeSwingNormal), the same for
 ///   resolveMeleeHits and every renderer's meleeBladePose.
 struct AgentMelee {
     NanosecondI64 swing_remaining_ns = 0 * ns;
@@ -403,5 +403,10 @@ struct PlayerState {
     AgentSpawn spawn;
     AgentLive live;
 };
+
+/// \brief Quantization step for the stored ski normal and ski heading: fixed-point units per unit
+///   length before it enters authoritative state / the wire (int16 per axis), so a
+///   locally-simulated agent and one reconstructed from a snapshot agree.
+inline constexpr double k_attach_normal_scale = 10000.0;
 
 }  // namespace unbound

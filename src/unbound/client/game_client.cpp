@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 

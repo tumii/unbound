@@ -18,7 +18,6 @@
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
 #include "src/unbound/core/angle.hpp"
-#include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"

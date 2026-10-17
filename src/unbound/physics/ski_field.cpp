@@ -8,9 +8,9 @@
 
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
+#include "unbound/kinematics/suit.hpp"
 
 namespace unbound {
 

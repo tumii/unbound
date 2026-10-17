@@ -1,4 +1,4 @@
-#include "src/unbound/physics/flag_standing_pose.hpp"
+#include "unbound/kinematics/flag_standing_pose.hpp"
 
 #include <gtest/gtest.h>
 

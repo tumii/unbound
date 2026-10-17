@@ -28,7 +28,7 @@ struct AngleRange {
 };
 
 /// \brief The torso pitch range (degrees, `BodyMotion::torso_pitch`) the tables are built for:
-///   exactly the driven extremes of physics/look_rig.hpp's `lookPose`,
+///   exactly the driven extremes of kinematics/look_rig.hpp's `lookPose`,
 ///   `{-k_look_lean_back_max_deg, k_look_bend_down_max_deg}` (no extra margin for the torso, so
 ///   the table range equals the driven range;
 ///   past `k_look_bend_down_max_deg` the heavy suit's abdomen meets its hip joints).

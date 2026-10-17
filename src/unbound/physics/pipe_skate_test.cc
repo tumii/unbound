@@ -16,12 +16,12 @@
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/ski_field.hpp"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/kinematics/suit.hpp"
 
 // A joined pipe chain -- straight, 90 degree corner, straight, bowl -- built in C++ as the bake
 // lays it out (the bowl as bowlEndsFor documents it; the sim never reads the joined flags), ridden

@@ -13,14 +13,10 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/constants.hpp"
-#include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/flag_hit_volume.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
-#include "src/unbound/physics/suit.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -36,6 +32,10 @@
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/shock.hpp"
+#include "unbound/kinematics/deployable.hpp"
+#include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 
 // physics/flag_step.hpp's per-tick algorithm -- advanceFlags,
 // resolveFlagTouches, launchFlag -- plus the stepWorld integration cases. A free flag flies as a
@@ -1905,7 +1905,7 @@ TEST(StepWorldFlagIntegrationTest, FullLifecycleGoesCarriedFlyingDroppedHomeInOr
 // Smoke test: a full ctf scene (grab an enemy flag, cross the map, capture
 // at the carrier's own stand) through stepWorld, run alongside an uncarried twin taking the same
 // route with the same input -- asserts only that the capture completes and that the carrier's own
-// top speed never exceeds the twin's (physics/flag.hpp's flagCarryVelocityCorrection's own
+// top speed never exceeds the twin's (kinematics/flag.hpp's flagCarryVelocityCorrection's own
 // contract; the exact speeds are not this test's concern).
 TEST(StepWorldFlagIntegrationTest, ACtfCaptureRunCompletesWithTheCarrierNeverFasterThanItsTwin) {
     GameMap const map = flatFloor();  // 16 m square (+/- 8000 mm)

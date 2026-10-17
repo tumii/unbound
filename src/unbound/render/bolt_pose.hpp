@@ -4,7 +4,7 @@
 #include "src/unbound/physics/projectile.hpp"
 
 // The drawn bolt's world pose: pure, a function of the projectile's own state alone, like
-// physics/weapon_pose.hpp's poses and render/disc_pose.hpp's DiscPose -- both the sim and the 3D
+// kinematics/weapon_pose.hpp's poses and render/disc_pose.hpp's DiscPose -- both the sim and the 3D
 // renderer agree on the same body from the same input.
 namespace unbound::render {
 

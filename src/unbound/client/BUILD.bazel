@@ -9,6 +9,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/core",
+        "//src/unbound/net:messages",
         "//src/unbound/physics:sim",
         "//src/unbound/world",
         "//unbound/game:match_phase",

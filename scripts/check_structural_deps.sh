@@ -125,5 +125,24 @@ if [ -n "$out" ]; then
     fail "deps(//unbound/state/...) contains no //src/... label outside //src/unbound/core" "$out"
 fi
 
+# 10. //unbound/kinematics holds the shared pure geometry and game tuning over the datums: its
+# libraries depend on //unbound/{state,modelling,common,game}, //src/unbound/core and
+# //src/unbound/world (deployableSolid's StructurePrimitive) only; its tests may also use
+# //src/unbound/testing. Fails (never passes vacuously) when the query errors or
+# //unbound/kinematics/... matches no library.
+if ! targets=$(bazel query 'kind(cc_library, //unbound/kinematics/...)' 2>&1); then
+    fail "bazel query 'kind(cc_library, //unbound/kinematics/...)' succeeds" "$targets"
+fi
+if [ -z "$(printf '%s\n' "$targets" | grep '^//unbound/kinematics' || true)" ]; then
+    fail "//unbound/kinematics/... matches at least one cc_library" "$targets"
+fi
+kinematics_allowed='//unbound/kinematics/... + //unbound/state/... + //unbound/modelling/... + //unbound/common/... + //unbound/game/... + //src/unbound/core/... + //src/unbound/world/...'
+if ! out=$(bazel query "deps(kind(cc_library, //unbound/kinematics/...)) intersect (//src/... + //unbound/...) except ($kinematics_allowed)" 2>/dev/null); then
+    fail "bazel query 'deps(kind(cc_library, //unbound/kinematics/...)) intersect (//src/... + //unbound/...) except (allowed)' succeeds" "$out"
+fi
+if [ -n "$out" ]; then
+    fail "the //unbound/kinematics libraries reach only state, modelling, common, game, core and world" "$out"
+fi
+
 echo "check_structural_deps.sh: all structural assertions pass"
 exit 0

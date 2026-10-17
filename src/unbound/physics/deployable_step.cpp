@@ -9,13 +9,14 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/laser_ray.hpp"
 #include "src/unbound/physics/physics_world.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/marker.hpp"
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/game/shield.hpp"
+#include "unbound/kinematics/deployable.hpp"
+#include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {
 

@@ -69,7 +69,7 @@ struct PreviewOverlays {
 [[nodiscard]] RenderColor markerBeamColor(DeployableState const& turret);
 
 /// \brief Whether any agent of `world.agents` shows its wrist laser (`laserShown`,
-///   physics/wrist_laser.hpp); false for a world without agents. Pure.
+///   kinematics/wrist_laser.hpp); false for a world without agents. Pure.
 /// \pre every agent's `slots.current < k_inventory_slot_count`.
 [[nodiscard]] bool anyLaserShown(WorldState const& world);
 
@@ -79,8 +79,8 @@ struct PreviewOverlays {
 ///   (1) when show_path and path_subject is set, predictTrajectory(*path_subject, held,
 ///   world->tick, *map, constraint, worldSolids(*map, world->deployables),
 ///   k_trajectory_preview_ticks, k_trajectory_sample_ticks);
-///   Let `L = laserShown(ego)` (physics/wrist_laser.hpp: V held, or the large weapon drawn and not
-///   latched off, for at least the 100 ms warm-up -- the predicted ego's own state, never the
+///   Let `L = laserShown(ego)` (kinematics/wrist_laser.hpp: V held, or the large weapon drawn and
+///   not latched off, for at least the 100 ms warm-up -- the predicted ego's own state, never the
 ///   local key, so a tap shorter than the warm-up never shows a beam).
 ///   (2) when L, ego_has_body and castMarkerLaser(*world, *map, ego.spawn.agent_id,
 ///   eyePoint(ego), aimDirFromViewAngles(ego), k_marker_laser_range_mm) ends on an agent that
