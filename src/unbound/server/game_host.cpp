@@ -216,17 +216,8 @@ std::vector<ScoreEntryData> GameHost::scores() const {
 }
 
 MatchStateData GameHost::matchState() const {
-    MatchStateData data;
-    data.mode = m_server.modeRules().kind;
-    data.phase = m_server.state().phase;
-    data.phase_ends_ns = m_server.phaseEndsNs();
-    data.team_scores = m_server.teamScores();
-    data.round_index = m_server.roundIndex();
-    data.team_count = m_server.modeRules().team_count;
-    data.queue.assign(m_server.queue().begin(), m_server.queue().end());
-    data.zone_owners = m_server.zoneOwners();
+    MatchStateData data = m_server.matchStateData();
     data.mode_changes = m_mode_changes;
-    data.overtime = m_server.overtime();
     return data;
 }
 

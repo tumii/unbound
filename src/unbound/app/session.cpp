@@ -977,22 +977,6 @@ bool worldHasAgent(WorldState const& world, std::uint64_t agent_id) {
                        [&](PlayerState const& a) { return a.spawn.agent_id == agent_id; });
 }
 
-// The k_match_state payload for an in-process server -- the local path's
-// counterpart of GameHost::matchState (mirroring scoresFromServer below).
-MatchStateData matchStateFromServer(GameServer const& server) {
-    MatchStateData data;
-    data.mode = server.modeRules().kind;
-    data.phase = server.state().phase;
-    data.phase_ends_ns = server.phaseEndsNs();
-    data.team_scores = server.teamScores();
-    data.round_index = server.roundIndex();
-    data.team_count = server.modeRules().team_count;
-    data.queue.assign(server.queue().begin(), server.queue().end());
-    data.zone_owners = server.zoneOwners();
-    data.overtime = server.overtime();
-    return data;
-}
-
 // The spawn decision the ladder's promotion leaves to the client (app/
 // duel_spawn.hpp), from the state each session path already holds.
 // `has_confirmed_spawn` is whether the join funnel has EVER produced a real
@@ -1852,7 +1836,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         std::int64_t const sound_now_ns = nowNs();
         // Match state + announcements: the in-process server is the authority,
         // so this is the very payload a joiner would receive.
-        MatchStateData const match_state = matchStateFromServer(server);
+        MatchStateData const match_state = server.matchStateData();
         for (MatchEventData const& event : server.matchEvents()) {
             pushMatchEvent(event, sound_now_ns, &match_event_ring);
             (void)local_death.observe(event, k_ego_agent_id);
