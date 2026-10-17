@@ -20,6 +20,7 @@ state, kinematics <- render:api <- render:backend_2d, render:backend_3d
                   <- ui, audio, animation, overview         (never physics: check_structural_deps.sh assertion 11)
                      ui <- render:api (+ render:camera3d, see below)
 config <- serve                platform <- net, serve, app
+rules <- server                       (rules -> state, game, kinematics, world)
 shell <- app, tools/scene_viewer      (no SDL, no ImGui: assertion 14)
 input:keymap <- common, state, common:suit      app depends on everything
 game (//unbound/game) <- physics, client, net, input, serve, sync, testing, render:(api, backend_2d,
@@ -86,7 +87,7 @@ Include the narrowest header and give the including target a direct
 
 ### `//unbound/game`
 Game rules over the `common` tables. Depends only on `common`. Layering: common <- game <- physics <- the rest. All in `inline namespace game`; its `namespace detail` stays `unbound::detail`.
-- `match_phase`, `bot_name` (`botDisplayName`), `arm_item` (`ArmItem`), `arm` (arm-item rules, spin-up and reload timings), `shock`, `shield`, `flag` (flag definitions and rule constants), `deployable` (`DeployableKind`, mine constants, ids), `deployable_choice` (deployable pick rules, read by `serve`).
+- `game_mode` (`ModeKind`, `ModeRules`, `rulesFor`, `k_spectator_team`), `match_event` (`MatchEventKind`, `MatchEventData`), `match_phase`, `bot_name` (`botDisplayName`), `arm_item` (`ArmItem`), `arm` (arm-item rules, spin-up and reload timings), `shock`, `shield`, `flag` (flag definitions and rule constants), `deployable` (`DeployableKind`, mine constants, ids), `deployable_choice` (deployable pick rules, read by `serve`).
 - `damage.hpp`: the force-to-hitpoints model (`bluntHitpoints`, `penetratingHitpoints`, `blastCentreHitpoints`).
 - `weapon_rating.hpp` (size x profile dps rating), `loadout.hpp` (`Loadout`, `capacityHolds`, `weaponFitsLoadout`, validate/sanitize/default), `loadout_stats.hpp` (the loadout readout; the package's `.cpp`).
 
@@ -106,7 +107,7 @@ Test-only: `quantity_matchers.hpp` (gtest matchers for mp-units quantities), use
 ### `//unbound/state`
 The game state as pure data: one datum per header, data and enums plus trivial accessors, one Bazel target per header. Depends on `common` and `game` only (`check_structural_deps.sh` assertion 9). Entities are composed from a spawn part (fixed for a life; only a server action between steps changes it) and a live part (what `stepWorld` advances).
 - `agent.hpp` (`AgentSpawn`, `AgentLive` with `AgentBody`/`AgentVitals`/`AgentSlots`/`AgentArm`/`AgentGrapple`/`AgentMelee`/`AgentLook`, `PlayerState { spawn, live }`, grapple enums), `projectile.hpp` (`ProjectileSpawn`/`ProjectileLive`/`ProjectileScratch`/`ProjectileState`, `ProjectileMotion`), `deployable.hpp`, `flag.hpp`, `explosion.hpp`.
-- `controls.hpp` (`PlayerControls`, `PlayerIntents`, `PlayerInputState`, the `AgentAction` family, `AgentInput`, `WorldInput`), `events.hpp` (`WorldStepEvents` and its event structs), `rules.hpp` (`MovementConstraint`, `SessionRules`), `world.hpp` (`WorldState`, `k_ego_agent_id`), `debug.hpp` (`PlayerDebugInfo`, `AgentDebugSample`), `agent_identity.hpp` (`AgentIdentity`: who an agent is to the players; roster, `k_player_info`/`k_roster` and render). `agent_presentation.hpp` (`AgentPresentation`, `FlagPresentation`, `WorldPresentation`, the per-step `PresentationSample`s: what viewers fold, never state or wire).
+- `controls.hpp` (`PlayerControls`, `PlayerIntents`, `PlayerInputState`, the `AgentAction` family, `AgentInput`, `WorldInput`), `events.hpp` (`WorldStepEvents` and its event structs), `rules.hpp` (`MovementConstraint`, `SessionRules`), `world.hpp` (`WorldState`, `k_ego_agent_id`), `debug.hpp` (`PlayerDebugInfo`, `AgentDebugSample`), `agent_identity.hpp` (`AgentIdentity`: who an agent is to the players; roster, `k_player_info`/`k_roster` and render). `match.hpp` (`MatchState`: phase, clock, teams, ladder, scores, overtime, slice-wars owners), `stats.hpp` (`PlayerStats`, `StatsTable`). `agent_presentation.hpp` (`AgentPresentation`, `FlagPresentation`, `WorldPresentation`, the per-step `PresentationSample`s: what viewers fold, never state or wire).
 - Every user declares the header's target directly.
 
 ### `//unbound/kinematics`
@@ -121,7 +122,7 @@ The map and everything derived from it, physics-free.
 - `map_data.hpp` (`GameMap`: layers, structures, regions, spawn zones, objectives; `.fpsmap` I/O; `effectivePlayBounds`), `terrain_square.hpp` (Torque two-triangle height rule), `region.hpp` (plan-view shapes, the only vertical faces), `spawn_zone.hpp` (`MapZone` capture|course, zone-ownership resolver), `play_bounds.hpp` (rectangle/circle play area, `clampToBounds`), `pipe_bend.hpp` (a bend's meridian frame: corner or bowl side, sweep-end faces), `box_section.hpp` (a box's plan section at a height, tapered-box validity), `structure_reflect.hpp` (`:structure_reflect`: mirror a structure in x or y, swapping local-y insets; used by the bake and `transformMapOrientation`), `structure_footprint.hpp`, `structure_contains.hpp`.
 - `volume_sample.hpp` (solid intervals, boundaries, edge-inclusive plan-shape tests), `jet_clearance.hpp` (`clearanceAlong`, read by `physics:sim`).
 - `team_palette.hpp` (the team hue table), `overview_terrain.hpp` (grey height-shade grid for minimap and spawn screen).
-- Dependency-free leaves: `game_mode`, `match_event`, `score_rules` (per-mode score formula), `chat_command` (`/`-command parsing), `chat` (data + sanitizer); `map_catalog.hpp` (`discoverMapNames`, filesystem).
+- Dependency-free leaves: `score_rules` (per-mode score formula), `chat_command` (`/`-command parsing), `chat` (data + sanitizer); `map_catalog.hpp` (`discoverMapNames`, filesystem).
 - Build tools `map_compile` / `map_export` (`map_compile_lib.hpp`) bake `maps/<name>_source/` (JSON + 16-bit PNG) into `maps/<name>.fpsmap`; their stb/json deps never enter the game graph.
 
 ### overview
@@ -140,7 +141,10 @@ Thread hand-off and serialization: `snapshot_buffer.hpp`, `latched_input_buffer.
 Transport and wire protocol: `channel.hpp` (the one deliberate runtime interface), `loopback_link.hpp` (lossy in-process link for tests), `udp_channel.hpp`, `websocket_channel.hpp`, `port_mapping.hpp` (UPnP; the one includer of `//third_party/miniupnpc`), `peer.hpp`, `messages.hpp` (type-tagged datagrams), `game_events.hpp` (fire/attach/explosion/despawn events with map-generation stamps), `reliable_stream.hpp` (the one reliable channel). Tests include `net_session_test` (server + client through a real link) and per-transport session tests.
 
 ### server
-The authoritative headless sim; no SDL, no render deps. `game_server.hpp` (`GameServer`: tick, inputs, roster, stats, modes), `game_host.hpp` (`GameHost`: listen server over the wire protocol, event broadcast, admission, record feed), `spawn_select.hpp`, `chat_commands.hpp` (`/map /mode /restart /bot /kick /spec /team`), `server_command.hpp` (command variant), `bot_roster.hpp`, `overtime.hpp` (CTF overtime rules), `slice_wars.hpp` (slice-wars map contract; also read by both binaries' startup refusal). `server -> replay:format` only.
+The authoritative headless sim; no SDL, no render deps. `game_server.hpp` (`GameServer`: tick, inputs, roster; holds `MatchState` and applies the match through `rules`; `match()`, `matchStateData()`), `game_host.hpp` (`GameHost`: listen server over the wire protocol, event broadcast, admission, record feed), `spawn_select.hpp`, `chat_commands.hpp` (`/map /mode /restart /bot /kick /spec /team`), `server_command.hpp` (command variant), `bot_roster.hpp`. `server -> replay:format` only.
+
+### rules
+The match as pure functions of datums: `match.hpp` (`stepMatch`, `applyMatchAction`: `MatchState` plus `MatchContext` in, the next state, announcements and `WorldEdit`s out; `GameServer` applies the edits), `stats.hpp` (`foldStepStats`), `overtime.hpp` (CTF overtime verdict), `slice_wars.hpp` (slice-wars map contract; also read by both binaries' startup refusal), `spawn_select.hpp`. Deps state, game, kinematics, world; never physics, server, net, sync, app, render or ui.
 
 ### client
 Headless prediction and reconciliation: `game_client.hpp` (`GameClient`), `remote_projectile_reconstructor.hpp` (re-simulates remote rounds from fire events), `remote_explosion_feed.hpp`.

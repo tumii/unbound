@@ -1,7 +1,7 @@
 # Unimplemented game modes and open CTF/flag features
 
 Area: server/modes
-Where: src/unbound/world/game_mode.hpp; physics/flag_step.cpp
+Where: unbound/game/game_mode.hpp; physics/flag_step.cpp
 
 Unimplemented game modes and open CTF/flag features. Done when every item below is fixed, or recorded as a decision where it says developer call.
 

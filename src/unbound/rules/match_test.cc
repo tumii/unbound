@@ -1316,6 +1316,7 @@ TEST(StepMatchTest, ASliceWarsCaptureEndsRoundAndMatchAndResetsTheSlice) {
     ASSERT_NE(at(ClearDeployables{}), edits.end());
     ASSERT_NE(at(RefillPouches{}), edits.end());
     EXPECT_LT(at(RemoveBody{1}), at(ResetFlags{}));
+    // ISSUE 26-10-17-07 Leftovers of the rules module move
     EXPECT_LT(at(RemoveBody{1}), at(RemoveBody{2})) << "duelists in ladder order";
     EXPECT_LT(at(RemoveBody{2}), at(ResetFlags{}));
     EXPECT_LT(at(ResetFlags{}), at(ClearDeployables{}));
