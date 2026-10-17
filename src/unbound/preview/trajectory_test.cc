@@ -17,7 +17,6 @@
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -26,6 +25,7 @@
 #include "unbound/state/controls.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/structure/structure_primitive.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {

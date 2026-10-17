@@ -16,7 +16,6 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/structure_contains.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/arm.hpp"
@@ -31,6 +30,7 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {

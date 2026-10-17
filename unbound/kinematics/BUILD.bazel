@@ -207,7 +207,7 @@ cc_test(
     srcs = ["flag_test.cc"],
     deps = [
         ":flag",
-        "//src/unbound/testing:quantity_matchers",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -218,7 +218,7 @@ cc_test(
     srcs = ["deployable_test.cc"],
     deps = [
         ":deployable",
-        "//src/unbound/testing:quantity_matchers",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -229,7 +229,7 @@ cc_test(
     srcs = ["explosion_test.cc"],
     deps = [
         ":explosion",
-        "//src/unbound/testing:quantity_matchers",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -271,11 +271,11 @@ cc_test(
     deps = [
         ":presentation_fold",
         "//src/unbound/core",
-        "//src/unbound/testing:quantity_matchers",
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
         "//unbound/state:events",
         "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

@@ -6,10 +6,10 @@
 #include <numbers>
 #include <vector>
 
-#include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/deployable.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {

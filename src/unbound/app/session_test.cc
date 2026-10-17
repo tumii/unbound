@@ -30,7 +30,6 @@
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/sync/serialization.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -49,6 +48,7 @@
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 // The look-ahead sound lead's one pure part: step a copy of the authoritative
 // world forward, collect the explosions it predicts, dedup by projectile id.

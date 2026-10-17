@@ -7,12 +7,12 @@
 
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/weapon.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {

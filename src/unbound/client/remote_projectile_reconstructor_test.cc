@@ -10,12 +10,12 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/rules.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {

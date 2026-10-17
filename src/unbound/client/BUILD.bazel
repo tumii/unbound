@@ -102,23 +102,23 @@ cc_test(
     name = "remote_projectile_reconstructor_test",
     srcs = ["remote_projectile_reconstructor_test.cc"],
     deps = [
-        "//unbound/common:weapon",
         ":remote_projectile_reconstructor",
         "//src/unbound/core",
         "//src/unbound/net:game_events",
         "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
         # Test-only: the tie-together test pins
         # RemoteProjectileReconstructor::ingest's own SPAWN-TICK CONVENTION against
         # render/visuals.hpp's beamMuzzleFromFlight, which the two headers' own Doxygen names each
         # other over -- no production :remote_projectile_reconstructor dependency on render.
         "//src/unbound/render:visuals",
         "//src/unbound/testing:net_test_util",
-        "//src/unbound/testing:quantity_matchers",
         "//src/unbound/world",
-        "@googletest//:gtest_main",
-        "//src/unbound/physics:types",
+        "//unbound/common:weapon",
         "//unbound/kinematics:tuning",
         "//unbound/state:rules",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest_main",
     ],
 )
 

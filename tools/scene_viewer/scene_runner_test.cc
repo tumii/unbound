@@ -17,7 +17,6 @@
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
@@ -35,6 +34,7 @@
 #include "unbound/state/flag.hpp"
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/world.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace {
 

@@ -11,8 +11,8 @@
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 // replay_codec.hpp: the header/record codec (byte layout from the Doxygen) and ChainDecoder.
 namespace unbound::replay {

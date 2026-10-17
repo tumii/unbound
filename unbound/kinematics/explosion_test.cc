@@ -5,7 +5,7 @@
 #include <cstddef>
 #include <optional>
 
-#include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {
