@@ -410,3 +410,29 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The player's controls for one frame: action levels plus the ego's context to the
+# PlayerInputState the sim receives, with the FOV and the hold-or-toggle preview keys.
+cc_library(
+    name = "controls",
+    srcs = ["controls.cpp"],
+    hdrs = ["controls.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":ego_context",
+        ":fov_input",
+        ":frame_inputs",
+        ":hold_or_toggle",
+        ":sim_input_gate",
+        ":tutorial_input",
+        "//src/unbound/config",
+        "//src/unbound/input:keymap",
+        "//src/unbound/render:api",
+        "//src/unbound/render:fov",
+        "//src/unbound/ui:tutorial_view",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:wrist_laser",
+        "//unbound/state:controls",
+    ],
+)
