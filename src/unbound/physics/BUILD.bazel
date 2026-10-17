@@ -61,6 +61,16 @@ cc_library(
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/game:match_phase",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:debug",
+        "//unbound/state:deployable",
+        "//unbound/state:events",
+        "//unbound/state:explosion",
+        "//unbound/state:flag",
+        "//unbound/state:projectile",
+        "//unbound/state:rules",
+        "//unbound/state:world",
     ],
 )
 

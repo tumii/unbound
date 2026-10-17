@@ -34,6 +34,11 @@ game -> common
 # //unbound/modelling: the geometric facts of suits and weapons as integer data. Reaches nothing in
 # //src or //unbound/game (scripts/check_structural_deps.sh assertion 8).
 modelling -> common
+
+# //unbound/state: the game state as pure data. Reaches nothing in //src but core
+# (scripts/check_structural_deps.sh assertion 9).
+state -> common
+state -> game
 physics -> modelling
 animation -> modelling
 render:entity_effects -> modelling
@@ -66,6 +71,7 @@ overview -> physics
 overview -> world
 
 physics -> game
+physics -> state
 physics -> world
 
 # The headless path and marker-laser previews over step().
