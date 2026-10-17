@@ -265,3 +265,19 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "presentation_fold_test",
+    srcs = ["presentation_fold_test.cc"],
+    deps = [
+        ":presentation_fold",
+        "//src/unbound/core",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:events",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
