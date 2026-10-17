@@ -177,5 +177,20 @@ if [ -n "$out" ]; then
     fail "deps(//unbound/structure/...) contains no label outside //unbound/structure" "$out"
 fi
 
+# 13. //unbound is self-contained: no target under it, tests included, depends on anything in
+# //src. Fails (never passes vacuously) when the query errors or //unbound/... matches no target.
+if ! targets=$(bazel query '//unbound/...' 2>&1); then
+    fail "bazel query //unbound/... succeeds" "$targets"
+fi
+if [ -z "$(printf '%s\n' "$targets" | grep '^//unbound/' || true)" ]; then
+    fail "//unbound/... matches at least one target" "$targets"
+fi
+if ! out=$(bazel query 'deps(//unbound/...) intersect //src/...' 2>/dev/null); then
+    fail "bazel query 'deps(//unbound/...) intersect //src/...' succeeds" "$out"
+fi
+if [ -n "$out" ]; then
+    fail "deps(//unbound/...) contains no //src/... label" "$out"
+fi
+
 echo "check_structural_deps.sh: all structural assertions pass"
 exit 0
