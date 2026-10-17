@@ -436,14 +436,53 @@ TEST_F(RoutingTest, NonRepeatDownsOfThoseKeysGiveTheirCommand) {
               app::TimeScaleCommand::k_toggle_pause);
 }
 
-// The header documents no repeat gate on these handlers (see the report's contract gaps).
-TEST_F(RoutingTest, HandlersWithoutRepeatGateFireOnRepeats) {
-    EXPECT_EQ(countOf<ToggleLoadoutScreen>(route(down(k_n, true)).commands), 1u);
-    EXPECT_EQ(countOf<ToggleView>(route(down(k_z, true)).commands), 1u);
-    EXPECT_EQ(countOf<SideView>(route(down(k_x, true)).commands), 1u);
-    EXPECT_EQ(countOf<ToggleDebugOverlay>(route(down(k_key_f3, true)).commands), 1u);
+TEST_F(RoutingTest, RepeatsOfLoadoutViewDebugAndFlyKeysGiveNothing) {
     m_in.supports_mouselook = true;
-    EXPECT_EQ(countOf<ToggleFly>(route(down(k_key_f5, true)).commands), 1u);
+    EventRoute r = route(down(k_n, true));
+    EXPECT_EQ(countOf<ToggleLoadoutScreen>(r.commands), 0u);
+    EXPECT_EQ(countOf<ToggleView>(route(down(k_z, true)).commands), 0u);
+    EXPECT_EQ(countOf<SelectView>(route(down(k_key_1, true)).commands), 0u);
+    EXPECT_EQ(countOf<SideView>(route(down(k_x, true)).commands), 0u);
+    EXPECT_EQ(countOf<ToggleDebugOverlay>(route(down(k_key_f3, true)).commands), 0u);
+    EXPECT_EQ(countOf<ToggleFly>(route(down(k_key_f5, true)).commands), 0u);
+}
+
+TEST_F(RoutingTest, RepeatedF5WithFunnelLiveDoesNotToggleFly) {
+    m_in.supports_mouselook = true;
+    m_context.funnel_input_live = true;
+    m_context.team_count = 2;
+    EventRoute r = route(down(k_key_f5, true));
+    EXPECT_EQ(countOf<ToggleFly>(r.commands), 0u);
+    EXPECT_EQ(countOf<AutoTeam>(r.commands), 0u);
+    EXPECT_EQ(countOf<PickTeam>(r.commands), 0u);
+    EXPECT_EQ(countOf<Spectate>(r.commands), 0u);
+    EXPECT_EQ(countOf<ChooseLoadout>(r.commands), 0u);
+}
+
+TEST_F(RoutingTest, HeldF3WhileWatchingTogglesOverlayOnceAndPicksNoTeam) {
+    m_in.supports_mouselook = true;
+    m_context.spectating = true;
+    m_context.funnel_input_live = true;
+    m_context.team_count = 3;
+    EXPECT_EQ(countOf<ToggleDebugOverlay>(route(down(k_key_f3)).commands), 1u);
+    EventRoute r = route(down(k_key_f3, true));
+    EXPECT_EQ(countOf<ToggleDebugOverlay>(r.commands), 0u);
+    EXPECT_EQ(countOf<PickTeam>(r.commands), 0u);
+}
+
+TEST_F(RoutingTest, FunnelKeyRepeatsGiveNothingWhileNonRepeatsWork) {
+    m_context.funnel_input_live = true;
+    m_context.team_count = 4;
+    for (KeyCode code : {k_key_f1, KeyCode{k_key_f1 + 1}, k_key_f3, KeyCode{k_key_f1 + 3}}) {
+        EXPECT_EQ(countOf<PickTeam>(route(down(code, true)).commands), 0u) << code;
+        EXPECT_EQ(countOf<PickTeam>(route(down(code)).commands), 1u) << code;
+    }
+    EXPECT_EQ(countOf<Spectate>(route(down(k_key_f8, true)).commands), 0u);
+    EXPECT_EQ(countOf<Spectate>(route(down(k_key_f8)).commands), 1u);
+    for (KeyCode code = k_key_1; code <= k_key_9; ++code) {
+        EXPECT_EQ(countOf<ChooseLoadout>(route(down(code, true)).commands), 0u) << code;
+        EXPECT_EQ(countOf<ChooseLoadout>(route(down(code)).commands), 1u) << code;
+    }
 }
 
 // --- play keys ----------------------------------------------------------------------------------
@@ -510,8 +549,15 @@ TEST_F(RoutingTest, SpectatorKeyRecordsShift) {
 
 TEST_F(RoutingTest, TutorialRespawnKeyAsksForSuicide) {
     m_session.tutorial_active = true;
-    EventRoute r = route(down(k_k, true));
+    EventRoute r = route(down(k_k));
     EXPECT_EQ(countOf<SuicideKey>(r.commands), 1u);
+    EXPECT_EQ(countOf<RespawnKey>(r.commands), 0u);
+}
+
+TEST_F(RoutingTest, TutorialRespawnKeyRepeatAsksForNothing) {
+    m_session.tutorial_active = true;
+    EventRoute r = route(down(k_k, true));
+    EXPECT_EQ(countOf<SuicideKey>(r.commands), 0u);
     EXPECT_EQ(countOf<RespawnKey>(r.commands), 0u);
 }
 
@@ -594,12 +640,42 @@ TEST_F(RoutingTest, MapPressNeedsCanRequestSpawn) {
     EXPECT_EQ(countOf<MapPress>(route(press(k_button_left)).commands), 0u);
 }
 
-// The header puts no ImGui-mouse gate on map presses (see the report's contract gaps).
-TEST_F(RoutingTest, MapPressIgnoresImGuiMouseCapture) {
+TEST_F(RoutingTest, PressImGuiWantsStartsNoMapPickOrPan) {
     m_context.app_mode = AppMode::k_birds_eye_select_spawn;
     m_context.can_request_spawn = true;
     m_in.imgui.want_capture_mouse = true;
+    EXPECT_EQ(countOf<MapPress>(route(press(k_button_left)).commands), 0u);
+    EXPECT_EQ(countOf<MapPanStart>(route(press(k_button_right)).commands), 0u);
+}
+
+TEST_F(RoutingTest, PickAndPanStartedOffPanelEndOnReleaseOverPanel) {
+    m_context.app_mode = AppMode::k_birds_eye_select_spawn;
+    m_context.can_request_spawn = true;
     EXPECT_EQ(countOf<MapPress>(route(press(k_button_left)).commands), 1u);
+    EXPECT_EQ(countOf<MapPanStart>(route(press(k_button_right)).commands), 1u);
+    m_context.have_live_pick = true;
+    m_context.map_pan_active = true;
+    m_in.imgui.want_capture_mouse = true;
+    EXPECT_EQ(
+        countOf<MapPan>(route(MouseMotionEvent{.x = 0, .y = 0, .dx = 1.0F, .dy = 1.0F}).commands),
+        1u);
+    EXPECT_EQ(countOf<MapRelease>(route(release(k_button_left)).commands), 1u);
+    EXPECT_EQ(countOf<MapPanEnd>(route(release(k_button_right)).commands), 1u);
+}
+
+TEST_F(RoutingTest, YieldedPressLeavesNoPickOrPanForItsReleaseAndMotion) {
+    m_context.app_mode = AppMode::k_birds_eye_select_spawn;
+    m_context.can_request_spawn = true;
+    m_in.imgui.want_capture_mouse = true;
+    EXPECT_EQ(countOf<MapPress>(route(press(k_button_left)).commands), 0u);
+    EXPECT_EQ(countOf<MapPanStart>(route(press(k_button_right)).commands), 0u);
+    m_in.imgui.want_capture_mouse = false;
+    EXPECT_EQ(
+        countOf<MapPan>(route(MouseMotionEvent{.x = 0, .y = 0, .dx = 1.0F, .dy = 1.0F}).commands),
+        0u);
+    EventRoute left = route(release(k_button_left));
+    EXPECT_EQ(countOf<MapRelease>(left.commands), 0u);
+    EXPECT_EQ(countOf<MapPanEnd>(route(release(k_button_right)).commands), 1u);
 }
 
 TEST_F(RoutingTest, RightButtonPansMapOnSpawnScreen) {
