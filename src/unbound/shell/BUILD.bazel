@@ -231,3 +231,32 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The kill-cam's pure rules (trigger, input classification, texts, the SPAWN NOW
+# button's place). SDL-free.
+cc_library(
+    name = "killcam",
+    srcs = ["killcam.cpp"],
+    hdrs = ["killcam.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":death_cause",
+        "//unbound/game:match_event",
+        "//unbound/common:playback_speed",
+        "//unbound/common:units",
+    ],
+)
+
+cc_test(
+    name = "killcam_test",
+    srcs = ["killcam_test.cc"],
+    deps = [
+        ":killcam",
+        "//unbound/game:match_event",
+        "//unbound/common:playback_speed",
+        "//unbound/common:units",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

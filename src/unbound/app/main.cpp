@@ -43,7 +43,6 @@
 #include "src/unbound/app/hold_or_toggle.hpp"
 #include "src/unbound/app/hud_weapon_keys.hpp"
 #include "src/unbound/app/key_picker.hpp"
-#include "src/unbound/app/killcam.hpp"
 #include "src/unbound/app/launch.hpp"
 #include "src/unbound/app/loadout_config.hpp"
 #include "src/unbound/app/loadout_notice.hpp"
@@ -105,6 +104,7 @@
 #include "src/unbound/shell/hot_reload.hpp"
 #include "src/unbound/shell/hud_state.hpp"
 #include "src/unbound/shell/keys.hpp"
+#include "src/unbound/shell/killcam.hpp"
 #include "src/unbound/shell/requests.hpp"
 #include "src/unbound/shell/time_scale.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
@@ -343,7 +343,7 @@ void drawCentredText(std::string const& text, float font_scale, float centre_x, 
     ImGui::GetForegroundDrawList()->AddText(ImGui::GetFont(), size, position, color, text.c_str());
 }
 
-/// \brief Draws the kill-cam label (app/killcam.hpp's killCamLabel), horizontally
+/// \brief Draws the kill-cam label (shell/killcam.hpp's killCamLabel), horizontally
 ///   centred on the main viewport, `k_killcam_label_top_fraction` of its height from the top.
 /// \pre An ImGui frame is open.
 void drawKillCamLabel(std::string const& label) {
