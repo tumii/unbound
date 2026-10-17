@@ -436,3 +436,19 @@ cc_library(
         "//unbound/state:controls",
     ],
 )
+
+cc_test(
+    name = "controls_test",
+    srcs = ["controls_test.cc"],
+    deps = [
+        ":controls",
+        ":frame_inputs",
+        ":session_datums",
+        "//src/unbound/config",
+        "//src/unbound/input:keymap",
+        "//src/unbound/render:api",
+        "//src/unbound/ui:tutorial_view",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
