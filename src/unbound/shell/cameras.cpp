@@ -98,6 +98,7 @@ void applyWheel(CameraState& state, FrameInputs const& in, float wheel_y,
         context.supports_mouselook && (state.spectating || state.fly_active);
     if (camera_takes_wheel) {
         (wheel_y > 0.0F ? out.wheel_notches.up : out.wheel_notches.down) = false;
+        (wheel_y > 0.0F ? out.wheel_notches_taken.up : out.wheel_notches_taken.down) = true;
     }
     if (state.spectating && context.supports_mouselook) {
         bool const following_third = state.spectate.following &&
@@ -308,13 +309,12 @@ CameraEffects applyBackendSwap(CameraState& state, BackendSwap const& swap, bool
     return leaveMouselook(state, context, session, ids, requests);
 }
 
-CameraEffects beginCameraFrame(CameraState& state, FrameInputs const& in,
-                               CameraContext const& context, RequestState& ids,
-                               ShellRequests& requests) {
-    ShellSession const& session = *in.session;
-    state.client_session_unclamped = in.view->session.unclamped;
+CameraEffects beginCameraFrame(CameraState& state, SessionView const& view,
+                               ShellSession const& session, CameraContext const& context,
+                               RequestState& ids, ShellRequests& requests) {
+    state.client_session_unclamped = view.session.unclamped;
     app::ViewPolicyInputs const policy{!session.local_play, !sessionFreeHeading(state, session),
-                                       in.view->session.slice_view_allowed};
+                                       view.session.slice_view_allowed};
     bool const forced = app::forcesMouselook(policy);
     if (!forced) state.mouselook_swap_failed = false;
     if (!forced || state.view_mode != ViewMode::k_side || state.spectating ||

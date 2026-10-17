@@ -95,9 +95,10 @@ struct RendererWheel {
 /// \brief What a step's camera commands ask of the app.
 struct CameraCommandOutput {
     CameraEffects effects;
-    WheelNotches wheel_notches;       ///< wheel directions the action sampler sees this frame
-    bool wheel_fov_step_in = false;   ///< a first-person notch away steps the FOV in
-    bool wheel_fov_step_out = false;  ///< a first-person notch toward steps the FOV out
+    WheelNotches wheel_notches;        ///< wheel directions the action sampler now sees
+    WheelNotches wheel_notches_taken;  ///< directions the camera took (earlier notches too)
+    bool wheel_fov_step_in = false;    ///< a first-person notch away steps the FOV in
+    bool wheel_fov_step_out = false;   ///< a first-person notch toward steps the FOV out
     std::optional<RendererWheel> renderer_wheel;  ///< a notch the renderer takes
 };
 
@@ -213,15 +214,15 @@ void reseedLook(CameraState& state, Vec3d const& direction);
                                              ShellSession const& session, RequestState& ids,
                                              ShellRequests& requests);
 
-/// \brief The cameras at the top of a frame, after the session view is read.
-/// \pre `in.view` and `in.session` are non-null.
+/// \brief The cameras at the top of a frame, after the session view `view` is read.
 /// \detail client_session_unclamped follows the view's announced session. When the view policy
 ///   (app::forcesMouselook: a networked clamp-free session whose server forbids the slice view)
 ///   stops forcing mouselook, mouselook_swap_failed clears. While it forces it and the ego is in
 ///   side view, not spectating and no swap is pending: a mouselook backend enters the remembered
 ///   view; else, when the build can swap and no swap failed, the swap is requested
 ///   (pending_backend_swap) and the view entered.
-[[nodiscard]] CameraEffects beginCameraFrame(CameraState& state, FrameInputs const& in,
+[[nodiscard]] CameraEffects beginCameraFrame(CameraState& state, SessionView const& view,
+                                             ShellSession const& session,
                                              CameraContext const& context, RequestState& ids,
                                              ShellRequests& requests);
 
@@ -242,12 +243,13 @@ void reseedLook(CameraState& state, Vec3d const& direction);
 ///   - SideView from a mouselook view leaves it; in side view it requests the backend swap when
 ///     the build can swap.
 ///   - Wheel: a positive notch sets the up direction, a negative one the down direction. With a
-///     mouselook backend while spectating or flying, the camera takes the notch (no direction is
-///     sampled): a free-flying spectator accumulates it, a third-person or freelook follow hands
-///     it to the renderer as k_third, the F5 fly accumulates it. Otherwise a zero notch goes to
-///     the renderer; a notch whose direction is bound stays an action only; an unbound notch
-///     steps the FOV in first person on a mouselook backend, else goes to the renderer in the
-///     view on screen.
+///     mouselook backend while spectating or flying, the camera takes the notch: its direction is
+///     unset again and reported in wheel_notches_taken, which clears it for the whole frame so
+///     far (an earlier notch's sampled direction included). A free-flying spectator accumulates it,
+///     a third-person or freelook follow hands it to the renderer as k_third, the F5 fly
+///     accumulates it. Otherwise a zero notch goes to the renderer; a notch whose direction is
+///     bound stays an action only; an unbound notch steps the FOV in first person on a mouselook
+///     backend, else goes to the renderer in the view on screen.
 [[nodiscard]] CameraCommandOutput applyCameraCommands(CameraState& state, FrameInputs const& in,
                                                       std::span<ShellCommand const> commands,
                                                       CameraContext const& context,
@@ -314,6 +316,7 @@ void startDeathZoomCamera(CameraState& state);
 ///   follow, last_followed_id and spectator_look_yaw follow the frame, which is returned.
 ///   Otherwise the follow resets and nothing is returned. The wheel notches clear every call.
 ///   The announcement restarts on every new follow target and ends when the follow ends.
+/// \todo ISSUE 26-09-30-05 Kill-cam and follow announcement UI gaps
 [[nodiscard]] std::optional<ui::SpectatorFrame> stepSpectatorCamera(
     CameraState& state, FrameInputs const& in, SpectatorStepContext const& context);
 

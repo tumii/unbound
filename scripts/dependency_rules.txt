@@ -400,7 +400,6 @@ shell -> render:api
 shell -> render:ended_round
 shell -> render:fov
 shell -> render:hud_layout
-shell -> render:view_tuning
 
 # tools/scene_viewer: the agent-facing dev tool that boots the 3D renderer on a scripted scene.
 # testonly (depends on testing:map_fixtures for its flat-map option); never linked into a shipped
