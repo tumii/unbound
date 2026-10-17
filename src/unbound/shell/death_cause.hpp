@@ -3,7 +3,7 @@
 #include <cstdint>
 
 // Why the local player died -- a data leaf, so the session view
-// (shell/session_datums.hpp) names it without pulling in the kill-cam rules (app/killcam.hpp).
+// (shell/session_datums.hpp) names it without pulling in the kill-cam rules (shell/killcam.hpp).
 namespace unbound::app {
 
 /// \brief Why the local player died.
