@@ -15,20 +15,21 @@ GameClient::GameClient(GameMap map, std::uint64_t local_agent_id, WorldState ini
       m_world(std::move(initial)),
       m_log_capacity(input_log_capacity == 0 ? 1 : input_log_capacity),
       m_next_action_seq(first_action_seq) {
-    for (PlayerState const& agent : m_world.agents) m_loadouts[agent.agent_id] = agent.loadout;
+    for (PlayerState const& agent : m_world.agents)
+        m_loadouts[agent.spawn.agent_id] = agent.spawn.loadout;
 }
 
 void GameClient::setAgentLoadout(std::uint64_t agent_id, AgentLoadout const& loadout) {
     m_loadouts[agent_id] = loadout;
     for (PlayerState& agent : m_world.agents) {
-        if (agent.agent_id == agent_id) agent.loadout = loadout;
+        if (agent.spawn.agent_id == agent_id) agent.spawn.loadout = loadout;
     }
 }
 
 void GameClient::applyLoadouts() {
     for (PlayerState& agent : m_world.agents) {
-        auto const it = m_loadouts.find(agent.agent_id);
-        if (it != m_loadouts.end()) agent.loadout = it->second;
+        auto const it = m_loadouts.find(agent.spawn.agent_id);
+        if (it != m_loadouts.end()) agent.spawn.loadout = it->second;
     }
 }
 
@@ -36,7 +37,7 @@ WorldInput GameClient::buildInput(AgentInput const& local_input) const {
     WorldInput input;
     input.agent_inputs.reserve(m_world.agents.size());
     for (PlayerState const& agent : m_world.agents) {
-        if (agent.agent_id == m_local_agent_id) {
+        if (agent.spawn.agent_id == m_local_agent_id) {
             input.agent_inputs.push_back(local_input);
             continue;
         }
@@ -96,11 +97,11 @@ void GameClient::applyVerdicts(std::vector<ActionVerdict> const& verdicts) {
         if (rejected.first_projectile_id == 0) continue;
         std::size_t rounds = 1;
         for (PlayerState const& agent : m_world.agents) {
-            if (agent.agent_id == m_local_agent_id) rounds = roundsSpawnedBy(agent, rejected);
+            if (agent.spawn.agent_id == m_local_agent_id) rounds = roundsSpawnedBy(agent, rejected);
         }
         std::erase_if(m_world.projectiles, [&](ProjectileState const& projectile) {
-            return projectile.id >= rejected.first_projectile_id &&
-                   projectile.id < rejected.first_projectile_id + rounds;
+            return projectile.spawn.id >= rejected.first_projectile_id &&
+                   projectile.spawn.id < rejected.first_projectile_id + rounds;
         });
     }
 }
@@ -114,10 +115,10 @@ void GameClient::setConstraintOverride(MovementConstraint const& constraint) {
 
 void GameClient::applyConstraintOverride() {
     if (!m_constraint_override.has_value()) return;
-    m_world.constraint = *m_constraint_override;
+    m_world.rules.constraint = *m_constraint_override;
     // Mirror GameServer::setConstraint: a carried plane IS the clamped plane
-    // (world.slice is its source of truth -- see world_state.hpp).
-    if (m_constraint_override->clamped()) m_world.slice = m_constraint_override->slice();
+    // (world.rules.slice is its source of truth -- see world_state.hpp).
+    if (m_constraint_override->clamped()) m_world.rules.slice = m_constraint_override->slice();
 }
 
 void GameClient::setMatchOverride(MatchPhase phase, bool friendly_fire) {
@@ -129,7 +130,7 @@ void GameClient::setMatchOverride(MatchPhase phase, bool friendly_fire) {
 void GameClient::applyMatchOverride() {
     if (!m_match_override.has_value()) return;
     m_world.phase = m_match_override->phase;
-    m_world.friendly_fire = m_match_override->friendly_fire;
+    m_world.rules.friendly_fire = m_match_override->friendly_fire;
 }
 
 void GameClient::applySnapshot(WorldState const& authoritative, bool full,
@@ -144,7 +145,7 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
     if (full) {
         std::erase_if(m_loadouts, [&](auto const& entry) {
             return std::ranges::none_of(authoritative.agents, [&](PlayerState const& agent) {
-                return agent.agent_id == entry.first;
+                return agent.spawn.agent_id == entry.first;
             });
         });
     }

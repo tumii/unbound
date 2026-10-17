@@ -356,25 +356,25 @@ TEST(DropMapTest, EverySuitSpawnedForEitherTeamStandsOnItsTowerTopFor100Ticks) {
             EXPECT_NEAR(surface, top, k_tol_mm);
 
             WorldState world;
-            world.constraint = freeHeading();  // the 3D game
+            world.rules.constraint = freeHeading();  // the 3D game
             PlayerState agent;
-            agent.agent_id = 1;
-            agent.team_id = team;
-            agent.suit_type = t;
-            agent.vitals.energy = suit::describe(t).energy;
-            agent.vitals.armor = suit::describe(t).armor;
-            agent.body.position =
+            agent.spawn.agent_id = 1;
+            agent.spawn.team_id = team;
+            agent.spawn.suit_type = t;
+            agent.live.vitals.energy = suit::describe(t).energy;
+            agent.live.vitals.armor = suit::describe(t).armor;
+            agent.live.body.position =
                 Vec3Point<ExactLength>{static_cast<std::int64_t>(std::llround(p.x_mm)) * mm,
                                        static_cast<std::int64_t>(std::llround(p.y_mm)) * mm,
                                        static_cast<std::int64_t>(std::llround(surface)) * mm};
-            agent.body.prev_position = agent.body.position;
+            agent.live.body.prev_position = agent.live.body.position;
             world.agents.push_back(agent);
             WorldInput input;
             input.agent_inputs = {PlayerInputState{}};
             for (int tick = 0; tick < 100; ++tick) {
                 world = stepWorld(world, input, map);
                 ASSERT_EQ(world.agents.size(), 1u);
-                AgentBody const& b = world.agents[0].body;
+                AgentBody const& b = world.agents[0].live.body;
                 double const z = static_cast<double>(b.position.z.numerical_value_in(mm));
                 double const x = static_cast<double>(b.position.x.numerical_value_in(mm));
                 double const y = static_cast<double>(b.position.y.numerical_value_in(mm));
@@ -422,18 +422,18 @@ TEST(DropMapTest, SkiingIntoTheCornerTowerWedgeReportsAnyOvershoot) {
                     double const ty = r * std::sin(wedge);
                     double const len = std::hypot(tx - sx, ty - sy);
                     WorldState world;
-                    world.constraint = freeHeading();
+                    world.rules.constraint = freeHeading();
                     PlayerState agent;
-                    agent.agent_id = 1;
-                    agent.suit_type = t;
-                    agent.vitals.energy = suit::describe(t).energy;
-                    agent.vitals.armor = suit::describe(t).armor;
-                    agent.body.position = Vec3Point<ExactLength>{
+                    agent.spawn.agent_id = 1;
+                    agent.spawn.suit_type = t;
+                    agent.live.vitals.energy = suit::describe(t).energy;
+                    agent.live.vitals.armor = suit::describe(t).armor;
+                    agent.live.body.position = Vec3Point<ExactLength>{
                         static_cast<std::int64_t>(std::llround(sx)) * mm,
                         static_cast<std::int64_t>(std::llround(sy)) * mm,
                         static_cast<std::int64_t>(std::llround(terrainAt(sx, sy) + 50.0)) * mm};
-                    agent.body.prev_position = agent.body.position;
-                    agent.body.velocity = Vec3<ExactSpeed>{
+                    agent.live.body.prev_position = agent.live.body.position;
+                    agent.live.body.velocity = Vec3<ExactSpeed>{
                         static_cast<std::int64_t>(std::llround(40000.0 * (tx - sx) / len)) *
                             (mm / s),
                         static_cast<std::int64_t>(std::llround(40000.0 * (ty - sy) / len)) *
@@ -447,7 +447,7 @@ TEST(DropMapTest, SkiingIntoTheCornerTowerWedgeReportsAnyOvershoot) {
                     for (int tick = 0; tick < 120; ++tick) {
                         world = stepWorld(world, input, map);
                         ASSERT_EQ(world.agents.size(), 1u);
-                        AgentBody const& b = world.agents[0].body;
+                        AgentBody const& b = world.agents[0].live.body;
                         double const x = static_cast<double>(b.position.x.numerical_value_in(mm));
                         double const y = static_cast<double>(b.position.y.numerical_value_in(mm));
                         if (!boundsContain(bounds, x, y)) {

@@ -94,9 +94,9 @@ P viewAt(double pitch_deg) {
 /// \brief The model state of `suit` at `pitch_deg` (`armLayoutState`).
 PlayerState stateAt(suit::SuitType suit, double pitch_deg) {
     PlayerState state;
-    state.suit_type = suit;
-    state.look.view_yaw = yawToQuantum(std::numbers::pi / 2.0);
-    state.look.view_pitch = pitchToQuantum(radiansOf(pitch_deg));
+    state.spawn.suit_type = suit;
+    state.live.look.view_yaw = yawToQuantum(std::numbers::pi / 2.0);
+    state.live.look.view_pitch = pitchToQuantum(radiansOf(pitch_deg));
     return state;
 }
 
@@ -359,8 +359,8 @@ double outsideMm(PosedSolid const& solid, P const& p) {
 /// \brief The drawn parts of `state`'s suit placed on `torso`, without the human arm kinds, in
 ///   `suitBody` order.
 std::vector<PosedSolid> bodyOn(PlayerState const& state, SkeletonPose const& torso) {
-    std::span<BodyPart const> const rest = suitBody(state.suit_type);
-    Skeleton const& skeleton = suitSkeleton(state.suit_type);
+    std::span<BodyPart const> const rest = suitBody(state.spawn.suit_type);
+    Skeleton const& skeleton = suitSkeleton(state.spawn.suit_type);
     BodyPartPoses const poses = bodyPartPosesOn(state, torso, BodyLayer::k_drawn);
     std::vector<PosedSolid> solids;
     for (std::size_t i = 0; i < poses.count; ++i) {

@@ -91,10 +91,10 @@ JointLimitTable const& baked(suit::SuitType suit) {
 
 PlayerState stateOf(suit::SuitType suit) {
     PlayerState state;
-    state.suit_type = suit;
-    state.body.position = Vec3Point<ExactLength>{1200 * mm, -700 * mm, 300 * mm};
-    state.body.prev_position = state.body.position;
-    state.body.grounded = true;
+    state.spawn.suit_type = suit;
+    state.live.body.position = Vec3Point<ExactLength>{1200 * mm, -700 * mm, 300 * mm};
+    state.live.body.prev_position = state.live.body.position;
+    state.live.body.grounded = true;
     return state;
 }
 
@@ -245,7 +245,7 @@ WeaponAim aimAt(PlayerState const& state, double pitch_deg) {
 }
 
 void setVelocity(PlayerState& state, double speed_mm_s, double direction_rad) {
-    state.body.velocity = Vec3<ExactSpeed>{
+    state.live.body.velocity = Vec3<ExactSpeed>{
         static_cast<std::int32_t>(std::lround(speed_mm_s * std::cos(direction_rad))) * mm / s,
         static_cast<std::int32_t>(std::lround(speed_mm_s * std::sin(direction_rad))) * mm / s,
         0 * mm / s};
@@ -254,10 +254,10 @@ void setVelocity(PlayerState& state, double speed_mm_s, double direction_rad) {
 std::vector<Driven> drivenSet(suit::SuitType suit, SlotWeapons const& weapons, InventorySlot slot) {
     auto const make = [&](double pitch_deg) {
         PlayerState state = stateOf(suit);
-        state.look.view_yaw = yawToQuantum(0.0);
-        state.look.view_pitch = pitchToQuantum(pitch_deg * k_deg);
-        state.loadout.weapons = weapons;
-        state.slots.current = static_cast<std::uint8_t>(slot);
+        state.live.look.view_yaw = yawToQuantum(0.0);
+        state.live.look.view_pitch = pitchToQuantum(pitch_deg * k_deg);
+        state.spawn.loadout.weapons = weapons;
+        state.live.slots.current = static_cast<std::uint8_t>(slot);
         return state;
     };
     auto const driven = [](Family f, PlayerState const& state, double pitch_deg) {
@@ -291,9 +291,9 @@ std::vector<Driven> drivenSet(suit::SuitType suit, SlotWeapons const& weapons, I
             for (Vec3<double> const& normal : normals) {
                 for (bool const lifted : {false, true}) {
                     PlayerState state = make(pitch);
-                    state.body.skiing = true;
-                    state.body.ski_locked = locked;
-                    state.body.ski_normal = normal;
+                    state.live.body.skiing = true;
+                    state.live.body.ski_locked = locked;
+                    state.live.body.ski_normal = normal;
                     Driven d = driven(Family::k_skiing, state, pitch);
                     if (lifted) d.motion.foot_lift = maxSkiFootLift(suit);
                     set.push_back(d);
@@ -305,7 +305,7 @@ std::vector<Driven> drivenSet(suit::SuitType suit, SlotWeapons const& weapons, I
         for (int dir = 0; dir < 8; ++dir) {
             for (double const pitch : {-45.0, 0.0, 45.0}) {
                 PlayerState state = make(pitch);
-                state.body.grounded = false;
+                state.live.body.grounded = false;
                 setVelocity(state, speed_mm_s, dir * std::numbers::pi / 4.0);
                 set.push_back(driven(Family::k_airborne, state, pitch));
             }
@@ -315,7 +315,7 @@ std::vector<Driven> drivenSet(suit::SuitType suit, SlotWeapons const& weapons, I
         MilliMeterF64{suit::describe(suit).height} * (k_crouch_drop_cap_percent / 100.0);
     for (double const pitch : {-45.0, 0.0, 45.0}) {
         PlayerState state = make(pitch);
-        state.body.skiing = true;
+        state.live.body.skiing = true;
         Driven d = driven(Family::k_crouch, state, pitch);
         d.motion.drop = cap;
         set.push_back(d);
@@ -456,14 +456,14 @@ TEST(JointLimitsSmokeTest, WalkingSkiingAndLookingWithAGunCheckAndClampEveryFram
         SCOPED_TRACE(suit::name(suit));
         JointLimitTable const& table = baked(suit);
         PlayerState agent = stateOf(suit);
-        agent.agent_id = 7;
-        agent.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-        agent.body.prev_position = agent.body.position;
-        agent.loadout.weapons = defaultLoadout(suit).weapons;
-        agent.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-        agent.slots.previous = agent.slots.current;
-        agent.vitals.energy = suit::describe(suit).energy;
-        agent.vitals.armor = suit::describe(suit).armor;
+        agent.spawn.agent_id = 7;
+        agent.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        agent.live.body.prev_position = agent.live.body.position;
+        agent.spawn.loadout.weapons = defaultLoadout(suit).weapons;
+        agent.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+        agent.live.slots.previous = agent.live.slots.current;
+        agent.live.vitals.energy = suit::describe(suit).energy;
+        agent.live.vitals.armor = suit::describe(suit).armor;
         WorldState world;
         world.agents.push_back(agent);
         PlayerInputState in;
@@ -481,7 +481,7 @@ TEST(JointLimitsSmokeTest, WalkingSkiingAndLookingWithAGunCheckAndClampEveryFram
             world = stepWorld(world, wi, map, nullptr, nullptr);
             PlayerState const* author = nullptr;
             for (PlayerState const& a : world.agents) {
-                if (a.agent_id == 7) author = &a;
+                if (a.spawn.agent_id == 7) author = &a;
             }
             ASSERT_NE(author, nullptr);
             WeaponAim const aim = weaponAimOf(*author);

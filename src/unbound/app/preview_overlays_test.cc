@@ -43,20 +43,20 @@ constexpr RenderColor k_effect{0.2f, 0.6f, 0.9f, 1.0f};
 
 PlayerState agentAt(std::uint64_t id, std::int64_t x_mm) {
     PlayerState agent;
-    agent.agent_id = id;
-    agent.suit_type = suit::SuitType::k_light;
-    agent.vitals.energy = suit::describe(agent.suit_type).energy;
-    agent.vitals.armor = suit::describe(agent.suit_type).armor;
-    agent.body.position = Vec3Point<ExactLength>{x_mm * mm, 0 * mm, 0 * mm};
-    agent.body.prev_position = agent.body.position;
-    agent.body.grounded = true;
+    agent.spawn.agent_id = id;
+    agent.spawn.suit_type = suit::SuitType::k_light;
+    agent.live.vitals.energy = suit::describe(agent.spawn.suit_type).energy;
+    agent.live.vitals.armor = suit::describe(agent.spawn.suit_type).armor;
+    agent.live.body.position = Vec3Point<ExactLength>{x_mm * mm, 0 * mm, 0 * mm};
+    agent.live.body.prev_position = agent.live.body.position;
+    agent.live.body.grounded = true;
     return agent;
 }
 
 // Holds `ego`'s V laser key (`look.laser_on`) for the whole warm-up when `on`, else releases it.
 void setLaser(PlayerState* ego, bool on) {
-    ego->look.laser_on = on;
-    ego->look.laser_warmup_ns = on ? k_laser_warmup_ns : NanosecondI64{0 * ns};
+    ego->live.look.laser_on = on;
+    ego->live.look.laser_warmup_ns = on ? k_laser_warmup_ns : NanosecondI64{0 * ns};
 }
 
 // The ego (id 0) at the origin looking along +x at agent 1 standing 5 m away, on flatFloor.
@@ -181,7 +181,7 @@ TEST(BuildPreviewOverlaysTest, TheLaserAtTheGroundGivesABeamAndNoAgentTube) {
     Scene const scene;
     PreviewOverlayInputs in = scene.inputs();
     setLaser(&in.ego, true);
-    in.ego.look.view_pitch = pitchToQuantum(-0.6);
+    in.ego.live.look.view_pitch = pitchToQuantum(-0.6);
     PreviewOverlays const out = buildPreviewOverlays(in);
     ASSERT_TRUE(out.beam.has_value());
     EXPECT_TRUE(out.tubes.empty());
@@ -245,9 +245,9 @@ TEST(PreviewWorldTest, PutsTheEgoFirstThenTheOthersAtTheFramesTick) {
     WorldState const world = previewWorld(frame);
     EXPECT_EQ(world.tick, frame.tick);
     ASSERT_EQ(world.agents.size(), 3u);
-    EXPECT_EQ(world.agents[0].agent_id, 9u);
-    EXPECT_EQ(world.agents[1].agent_id, 4u);
-    EXPECT_EQ(world.agents[2].agent_id, 2u);
+    EXPECT_EQ(world.agents[0].spawn.agent_id, 9u);
+    EXPECT_EQ(world.agents[1].spawn.agent_id, 4u);
+    EXPECT_EQ(world.agents[2].spawn.agent_id, 2u);
     EXPECT_EQ(world.deployables.size(), 1u);
 }
 
@@ -263,7 +263,7 @@ TEST(PreviewWorldTest, LeavesTheEgoOutWithoutABody) {
     frame.flags = &flags;
     WorldState const world = previewWorld(frame);
     ASSERT_EQ(world.agents.size(), 1u);
-    EXPECT_EQ(world.agents[0].agent_id, 4u);
+    EXPECT_EQ(world.agents[0].spawn.agent_id, 4u);
 }
 
 // --- PreviewOverlayCache ---
@@ -519,9 +519,9 @@ TEST(PreviewOverlayCacheTest, ResetForcesARebuildAndKeepsTheCounters) {
 // --- the grapple aim part ---
 
 PlayerState chargingGrappler(PlayerState ego) {
-    ego.arm.item = ArmItem::k_grapple;
-    ego.arm.weapon = weapon::WeaponType::k_grapple;
-    ego.arm.charge_ns = 100'000'000 * ns;
+    ego.live.arm.item = ArmItem::k_grapple;
+    ego.spawn.arm_weapon = weapon::WeaponType::k_grapple;
+    ego.live.arm.charge_ns = 100'000'000 * ns;
     return ego;
 }
 
@@ -600,8 +600,8 @@ TEST(BuildPreviewOverlaysGrappleTest, AMissGivesTheShellWithoutAnOrb) {
 TEST(BuildPreviewOverlaysGrappleTest, AbsentWhenNotChargingOrWithoutABody) {
     Scene scene;
     PreviewOverlayInputs idle = scene.inputs();
-    idle.ego.arm.item = ArmItem::k_grapple;
-    idle.ego.arm.charge_ns = 0 * ns;
+    idle.ego.live.arm.item = ArmItem::k_grapple;
+    idle.ego.live.arm.charge_ns = 0 * ns;
     EXPECT_FALSE(buildPreviewOverlays(idle).grapple_aim.has_value());
 
     scene.world.agents[0] = chargingGrappler(scene.world.agents[0]);
@@ -619,15 +619,15 @@ TEST(BuildPreviewOverlaysGrappleTest, AbsentWhenNotChargingOrWithoutABody) {
 DeployableState markerTurret(std::uint64_t id, std::uint8_t team, std::uint64_t owner,
                              std::int64_t x_mm, std::int64_t y_mm) {
     DeployableState d;
-    d.id = id;
-    d.kind = DeployableKind::k_marker_turret;
-    d.team_id = team;
-    d.owner = owner;
-    d.half_extents = deployableHalfExtents(DeployableKind::k_marker_turret);
-    d.center = Vec3Point<ExactLength>{x_mm * mm, y_mm * mm, d.half_extents.z};
-    d.hitpoints = 100;
-    d.hitpoints_max = 100;
-    d.tracked_agent = 99;
+    d.spawn.id = id;
+    d.spawn.kind = DeployableKind::k_marker_turret;
+    d.spawn.team_id = team;
+    d.spawn.owner = owner;
+    d.spawn.half_extents = deployableHalfExtents(DeployableKind::k_marker_turret);
+    d.spawn.center = Vec3Point<ExactLength>{x_mm * mm, y_mm * mm, d.spawn.half_extents.z};
+    d.live.hitpoints = 100;
+    d.spawn.hitpoints_max = 100;
+    d.live.tracked_agent = 99;
     return d;
 }
 
@@ -636,7 +636,7 @@ TEST(MarkerMarkVisibleToTest, ATeamTurretsMarkIsSeenByItsTeamOnly) {
     EXPECT_TRUE(markerMarkVisibleTo(turret, 1, 99));
     EXPECT_FALSE(markerMarkVisibleTo(turret, 2, 99));
     EXPECT_FALSE(markerMarkVisibleTo(turret, k_spectator_team, 99));
-    EXPECT_FALSE(markerMarkVisibleTo(turret, k_spectator_team, turret.owner));
+    EXPECT_FALSE(markerMarkVisibleTo(turret, k_spectator_team, turret.spawn.owner));
 }
 
 TEST(MarkerMarkVisibleToTest, ATeamlessTurretsMarkIsSeenByItsOwnerOnly) {
@@ -660,12 +660,12 @@ TEST(MarkerBeamColorTest, ATeamTurretIsInItsTeamColourATeamlessOneInTheBotEffect
 TEST(BuildPreviewOverlaysMarkerTest, OneBeamPerLiveMarkerInOrderFromItsEmitterToItsRayEnd) {
     Scene scene;
     DeployableState dead = markerTurret(3, 1, 7, 2000, 2000);
-    dead.hitpoints = 0;
+    dead.live.hitpoints = 0;
     DeployableState protector = markerTurret(4, 1, 7, 2000, -2000);
-    protector.kind = DeployableKind::k_protector_turret;
+    protector.spawn.kind = DeployableKind::k_protector_turret;
     DeployableState a = markerTurret(1, 1, 7, -3000, 0);
     DeployableState b = markerTurret(2, 2, 8, 0, -4000);
-    b.aim_yaw = yawToQuantum(1.2);
+    b.live.aim_yaw = yawToQuantum(1.2);
     scene.world.deployables = {a, dead, protector, b};
     PreviewOverlayInputs in = scene.inputs();
     // Beams show for every viewer, with or without a body.
@@ -696,12 +696,12 @@ TEST(BuildPreviewOverlaysMarkerTest, OneBeamPerLiveMarkerInOrderFromItsEmitterTo
 TEST(BuildPreviewOverlaysMarkerTest, AMarkerWithoutATrackedAgentDrawsNoBeamOneWithItDrawsOne) {
     Scene scene;
     DeployableState idle = markerTurret(1, 1, 7, -3000, 0);
-    idle.tracked_agent = std::nullopt;
+    idle.live.tracked_agent = std::nullopt;
     scene.world.deployables = {idle};
     EXPECT_TRUE(buildPreviewOverlays(scene.inputs()).turret_beams.empty());
 
     DeployableState tracking = idle;
-    tracking.tracked_agent = 1;
+    tracking.live.tracked_agent = 1;
     scene.world.deployables = {idle, tracking};
     PreviewOverlays const out = buildPreviewOverlays(scene.inputs());
     ASSERT_EQ(out.turret_beams.size(), 1u);
@@ -712,14 +712,14 @@ TEST(BuildPreviewOverlaysMarkerTest, AMarkerWithoutATrackedAgentDrawsNoBeamOneWi
 // A marked agent launched straight up (airborne, +10 m/s): its predicted path leaves its own
 // body, so a marker tube exists once the leading centres inside the body are dropped.
 void launch(PlayerState& agent) {
-    agent.body.grounded = false;
-    agent.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 10'000 * (mm / s)};
+    agent.live.body.grounded = false;
+    agent.live.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 10'000 * (mm / s)};
 }
 
 // `path` without its leading centres closer than the agent's half height plus the tube radius to
 // its first centre -- the marker tube's documented start rule.
 TrajectoryPreview withoutBodyCentres(TrajectoryPreview path, PlayerState const& agent) {
-    Length const clearance = suit::describe(agent.suit_type).height * 0.5 + path.radius;
+    Length const clearance = suit::describe(agent.spawn.suit_type).height * 0.5 + path.radius;
     Vec3<Length> const start = path.centers.front();
     std::size_t first = 0;
     while (first < path.centers.size() && magnitude(path.centers[first] - start) < clearance) {
@@ -734,7 +734,7 @@ TEST(BuildPreviewOverlaysMarkerTest, AMarkedAgentsTubeShowsOnlyToViewersWhoMaySe
     Scene scene;
     launch(scene.world.agents[1]);
     DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
-    turret.marked_agent = 1;
+    turret.live.marked_agent = 1;
     scene.world.deployables = {turret};
     PreviewOverlayInputs in = scene.inputs();
 
@@ -766,7 +766,7 @@ TEST(BuildPreviewOverlaysMarkerTest, AnUnmarkedTurretOrAMarkedAgentMissingFromTh
     DeployableState unmarked = markerTurret(1, 1, 7, -3000, 0);
     DeployableState ghost = markerTurret(2, 1, 7, 0, 3000);
     // Agent 42 is not in world.agents.
-    ghost.marked_agent = 42;
+    ghost.live.marked_agent = 42;
     scene.world.deployables = {unmarked, ghost};
     PreviewOverlayInputs in = scene.inputs();
     in.viewer_team = 1;
@@ -776,7 +776,7 @@ TEST(BuildPreviewOverlaysMarkerTest, AnUnmarkedTurretOrAMarkedAgentMissingFromTh
 TEST(BuildPreviewOverlaysMarkerTest, AStandingMarkedEnemyGetsNoTubeButItsTurretStillBeams) {
     Scene scene;
     DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
-    turret.marked_agent = 1;
+    turret.live.marked_agent = 1;
     scene.world.deployables = {turret};
     PreviewOverlayInputs in = scene.inputs();
     in.viewer_team = 1;
@@ -791,8 +791,8 @@ TEST(BuildPreviewOverlaysMarkerTest, AnUntrackedMarkerStillTubesItsMarkedAgent) 
     Scene scene;
     launch(scene.world.agents[1]);
     DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
-    turret.tracked_agent = std::nullopt;
-    turret.marked_agent = 1;
+    turret.live.tracked_agent = std::nullopt;
+    turret.live.marked_agent = 1;
     scene.world.deployables = {turret};
     PreviewOverlayInputs in = scene.inputs();
     in.viewer_team = 1;
@@ -806,8 +806,8 @@ TEST(BuildPreviewOverlaysMarkerTest, AnAgentMarkedByTwoTurretsGetsOneTube) {
     launch(scene.world.agents[1]);
     DeployableState a = markerTurret(1, 1, 7, -3000, 0);
     DeployableState b = markerTurret(2, 1, 8, 0, 3000);
-    a.marked_agent = 1;
-    b.marked_agent = 1;
+    a.live.marked_agent = 1;
+    b.live.marked_agent = 1;
     scene.world.deployables = {a, b};
     PreviewOverlayInputs in = scene.inputs();
     in.viewer_team = 1;
@@ -818,7 +818,7 @@ TEST(BuildPreviewOverlaysMarkerTest, TheAgentTheVLaserAlreadyTubesGetsNoMarkerTu
     Scene scene;
     launch(scene.world.agents[1]);
     DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
-    turret.marked_agent = 1;
+    turret.live.marked_agent = 1;
     scene.world.deployables = {turret};
     PreviewOverlayInputs in = scene.inputs();
     in.viewer_team = 1;
@@ -835,7 +835,7 @@ TEST(PreviewOverlayCacheTest, TheMarkerPartBuildsOncePerTickAndIgnoresInTickChan
     CacheScene scene;
     launch(scene.others[0]);
     DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
-    turret.marked_agent = 1;
+    turret.live.marked_agent = 1;
     scene.deployables = {turret};
     PreviewFrame f = scene.frame();
     f.viewer_team = 1;
@@ -865,7 +865,7 @@ TEST(PreviewOverlayCacheTest, TheGrappleAimIsComputedEveryUpdate) {
     f.ego = chargingGrappler(f.ego);
     PreviewOverlayCache cache;
     EXPECT_TRUE(cache.update(f).grapple_aim.has_value());
-    f.ego.arm.charge_ns = 0 * ns;
+    f.ego.live.arm.charge_ns = 0 * ns;
     EXPECT_FALSE(cache.update(f).grapple_aim.has_value()) << "released within the same tick";
 }
 
@@ -875,15 +875,16 @@ TEST(PreviewOverlayCacheTest, TheGrappleAimIsComputedEveryUpdate) {
 // weapon (carrierClass: large weapons take their own carrier first), drawn long enough for its
 // always-on laser to have warmed up.
 PlayerState heavyOnItsLargeWeapon(PlayerState agent) {
-    agent.suit_type = suit::SuitType::k_heavy;
-    agent.loadout.weapons = defaultLoadout(agent.suit_type).weapons;
-    agent.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
+    agent.spawn.suit_type = suit::SuitType::k_heavy;
+    agent.spawn.loadout.weapons = defaultLoadout(agent.spawn.suit_type).weapons;
+    agent.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
         weapon::WeaponType::k_disc_launcher_l;
-    agent.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
-    agent.slots.previous = agent.slots.current;
-    agent.look.laser_warmup_ns = k_laser_warmup_ns;
-    EXPECT_EQ(carrierClass(agent.suit_type, agent.loadout.weapons, InventorySlot::k_weapon_4),
-              weapon::WeaponCategoryType::k_large);
+    agent.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
+    agent.live.slots.previous = agent.live.slots.current;
+    agent.live.look.laser_warmup_ns = k_laser_warmup_ns;
+    EXPECT_EQ(
+        carrierClass(agent.spawn.suit_type, agent.spawn.loadout.weapons, InventorySlot::k_weapon_4),
+        weapon::WeaponCategoryType::k_large);
     return agent;
 }
 
@@ -893,12 +894,12 @@ void expectAgentBeam(Scene const& scene, PlayerState const& agent, MarkerBeam co
     EXPECT_NEAR(start.y.numerical_value_in(mm), beam.start_mm.y, k_tol_mm);
     EXPECT_NEAR(start.z.numerical_value_in(mm), beam.start_mm.z, k_tol_mm);
     MarkerLaserHit const hit =
-        castMarkerLaser(scene.world, scene.map, agent.agent_id, eyePoint(agent),
+        castMarkerLaser(scene.world, scene.map, agent.spawn.agent_id, eyePoint(agent),
                         aimDirFromViewAngles(agent), k_marker_laser_range_mm);
     EXPECT_NEAR(hit.end.x.numerical_value_in(mm), beam.end_mm.x, k_tol_mm);
     EXPECT_NEAR(hit.end.y.numerical_value_in(mm), beam.end_mm.y, k_tol_mm);
     EXPECT_NEAR(hit.end.z.numerical_value_in(mm), beam.end_mm.z, k_tol_mm);
-    SDL_FColor const team = markerTeamColor(agent.team_id);
+    SDL_FColor const team = markerTeamColor(agent.spawn.team_id);
     EXPECT_EQ(beam.color.r, team.r);
     EXPECT_EQ(beam.color.g, team.g);
     EXPECT_EQ(beam.color.b, team.b);
@@ -910,12 +911,12 @@ void expectAgentBeam(Scene const& scene, PlayerState const& agent, MarkerBeam co
 struct LaserScene : Scene {
     LaserScene() {
         PlayerState lasering = agentAt(2, -4000);
-        lasering.team_id = 1;
+        lasering.spawn.team_id = 1;
         setLaser(&lasering, true);
         PlayerState heavy = heavyOnItsLargeWeapon(agentAt(3, 0));
-        heavy.body.position = Vec3Point<ExactLength>{0 * mm, 6000 * mm, 0 * mm};
-        heavy.body.prev_position = heavy.body.position;
-        heavy.team_id = 2;
+        heavy.live.body.position = Vec3Point<ExactLength>{0 * mm, 6000 * mm, 0 * mm};
+        heavy.live.body.prev_position = heavy.live.body.position;
+        heavy.spawn.team_id = 2;
         world.agents.push_back(lasering);
         world.agents.push_back(heavy);
     }
@@ -939,12 +940,13 @@ TEST(BuildPreviewOverlaysTest, WristBeamsNameTheirAgentAndTurretBeamsNone) {
     scene.world.deployables = {markerTurret(1, 1, 7, -3000, 0)};
     PreviewOverlays const out = buildPreviewOverlays(scene.inputs());
     ASSERT_TRUE(out.beam.has_value());
-    EXPECT_EQ(out.beam->wrist_agent, std::optional<std::uint64_t>{scene.world.agents[0].agent_id});
+    EXPECT_EQ(out.beam->wrist_agent,
+              std::optional<std::uint64_t>{scene.world.agents[0].spawn.agent_id});
     ASSERT_EQ(out.agent_beams.size(), 2u);
     EXPECT_EQ(out.agent_beams[0].wrist_agent,
-              std::optional<std::uint64_t>{scene.world.agents[2].agent_id});
+              std::optional<std::uint64_t>{scene.world.agents[2].spawn.agent_id});
     EXPECT_EQ(out.agent_beams[1].wrist_agent,
-              std::optional<std::uint64_t>{scene.world.agents[3].agent_id});
+              std::optional<std::uint64_t>{scene.world.agents[3].spawn.agent_id});
     ASSERT_EQ(out.turret_beams.size(), 1u);
     EXPECT_FALSE(out.turret_beams[0].wrist_agent.has_value());
 }
@@ -973,10 +975,10 @@ TEST(BuildPreviewOverlaysTest, TheEgoOnItsLargeWeaponGetsTheBeamAndTheLaseredTub
     Scene scene;
     scene.world.agents[0] = heavyOnItsLargeWeapon(scene.world.agents[0]);
     // Tall enough for the level cast.
-    scene.world.agents[1].suit_type = suit::SuitType::k_heavy;
+    scene.world.agents[1].spawn.suit_type = suit::SuitType::k_heavy;
     PreviewOverlayInputs const in = scene.inputs();
-    ASSERT_GE(in.ego.look.laser_warmup_ns, k_laser_warmup_ns);
-    ASSERT_FALSE(in.ego.look.laser_on);
+    ASSERT_GE(in.ego.live.look.laser_warmup_ns, k_laser_warmup_ns);
+    ASSERT_FALSE(in.ego.live.look.laser_on);
     PreviewOverlays const out = buildPreviewOverlays(in);
     ASSERT_TRUE(out.beam.has_value());
     Vec3<Length> const origin = wristLaserPoint(in.ego, weaponAimOf(in.ego), scene.world.tick);
@@ -998,12 +1000,12 @@ TEST(BuildPreviewOverlaysTest, TheEgoOnItsLargeWeaponGetsTheBeamAndTheLaseredTub
 TEST(PreviewOverlayCacheTest, AgentBeamsAndWristAgentsMatchBuildPreviewOverlays) {
     CacheScene scene;
     PlayerState lasering = agentAt(2, -4000);
-    lasering.team_id = 1;
+    lasering.spawn.team_id = 1;
     setLaser(&lasering, true);
     PlayerState heavy = heavyOnItsLargeWeapon(agentAt(3, 0));
-    heavy.body.position = Vec3Point<ExactLength>{0 * mm, 6000 * mm, 0 * mm};
-    heavy.body.prev_position = heavy.body.position;
-    heavy.team_id = 2;
+    heavy.live.body.position = Vec3Point<ExactLength>{0 * mm, 6000 * mm, 0 * mm};
+    heavy.live.body.prev_position = heavy.live.body.position;
+    heavy.spawn.team_id = 2;
     scene.others.push_back(lasering);
     scene.others.push_back(heavy);
     PreviewFrame f = scene.frame();
@@ -1013,18 +1015,18 @@ TEST(PreviewOverlayCacheTest, AgentBeamsAndWristAgentsMatchBuildPreviewOverlays)
     PreviewOverlays const& cached = cache.update(f);
     ASSERT_EQ(cached.agent_beams.size(), 2u);
     ASSERT_TRUE(cached.beam.has_value());
-    EXPECT_EQ(cached.beam->wrist_agent, std::optional<std::uint64_t>{f.ego.agent_id});
+    EXPECT_EQ(cached.beam->wrist_agent, std::optional<std::uint64_t>{f.ego.spawn.agent_id});
     expectOverlaysEqual(buildPreviewOverlays(inputsFor(f, world)), cached);
 }
 
 TEST(PreviewOverlayCacheTest, TheEgoOnItsLargeWeaponWithoutVMatchesBuildPreviewOverlays) {
     CacheScene scene;
     // Tall enough for the level cast.
-    scene.others[0].suit_type = suit::SuitType::k_heavy;
+    scene.others[0].spawn.suit_type = suit::SuitType::k_heavy;
     PreviewFrame f = scene.frame();
     f.ego = heavyOnItsLargeWeapon(f.ego);
-    ASSERT_GE(f.ego.look.laser_warmup_ns, k_laser_warmup_ns);
-    ASSERT_FALSE(f.ego.look.laser_on);
+    ASSERT_GE(f.ego.live.look.laser_warmup_ns, k_laser_warmup_ns);
+    ASSERT_FALSE(f.ego.live.look.laser_on);
     WorldState const world = previewWorld(f);
     PreviewOverlayCache cache;
     PreviewOverlays const& cached = cache.update(f);
@@ -1051,7 +1053,7 @@ TEST(AnyLaserShownTest, TrueWhenOneAgentHoldsV) {
 TEST(AnyLaserShownTest, TrueWhenOneAgentHoldsItsLargeWeapon) {
     Scene scene;
     scene.world.agents[1] = heavyOnItsLargeWeapon(scene.world.agents[1]);
-    ASSERT_FALSE(scene.world.agents[1].look.laser_on);
+    ASSERT_FALSE(scene.world.agents[1].live.look.laser_on);
     EXPECT_TRUE(anyLaserShown(scene.world));
 }
 
@@ -1059,8 +1061,8 @@ TEST(AnyLaserShownTest, TrueWhenOneAgentHoldsItsLargeWeapon) {
 
 // A grounded agent running along +y (sideways to the ego's +x view) well above walking pace.
 void run(PlayerState& agent) {
-    agent.body.grounded = true;
-    agent.body.velocity = Vec3<ExactSpeed>{
+    agent.live.body.grounded = true;
+    agent.live.body.velocity = Vec3<ExactSpeed>{
         0 * (mm / s), std::llround(5.0 * k_infer_run_min_speed_mm_s) * (mm / s), 0 * (mm / s)};
 }
 
@@ -1073,7 +1075,7 @@ constexpr suit::SuitType k_all_suits[] = {suit::SuitType::k_light, suit::SuitTyp
 
 void expectLaseredRunnerTube(suit::SuitType suit) {
     Scene scene;
-    scene.world.agents[1].suit_type = suit;
+    scene.world.agents[1].spawn.suit_type = suit;
     run(scene.world.agents[1]);
     PreviewOverlayInputs in = scene.inputs();
     setLaser(&in.ego, true);
@@ -1084,7 +1086,7 @@ void expectLaseredRunnerTube(suit::SuitType suit) {
     std::vector<Vec3d> const& c = out.tubes[0].centers_mm;
     ASSERT_GE(c.size(), 2u);
     double const height_mm =
-        MilliMeterF64{suit::describe(target.suit_type).height}.numerical_value_in(mm);
+        MilliMeterF64{suit::describe(target.spawn.suit_type).height}.numerical_value_in(mm);
     EXPECT_GT(distanceMm(c.front(), c.back()), height_mm);
     expectTubeMatches(predictFor(scene, target, inferHeldControls(target, in.constraint)),
                       out.tubes[0]);
@@ -1099,10 +1101,10 @@ TEST(BuildPreviewOverlaysTest, ALaseredGroundedRunnerGetsATubeLongerThanItsSuit)
 
 void expectMarkedRunnerTube(suit::SuitType suit) {
     Scene scene;
-    scene.world.agents[1].suit_type = suit;
+    scene.world.agents[1].spawn.suit_type = suit;
     run(scene.world.agents[1]);
     DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
-    turret.marked_agent = 1;
+    turret.live.marked_agent = 1;
     scene.world.deployables = {turret};
     PreviewOverlayInputs in = scene.inputs();
     in.viewer_team = 1;
@@ -1125,10 +1127,10 @@ TEST(BuildPreviewOverlaysMarkerTest, AMarkedGroundedRunnerGetsATube) {
 
 TEST(BuildPreviewOverlaysMarkerTest, AMarkedSlowWalkerGetsNoTube) {
     Scene scene;
-    scene.world.agents[1].body.velocity = Vec3<ExactSpeed>{
+    scene.world.agents[1].live.body.velocity = Vec3<ExactSpeed>{
         0 * (mm / s), std::llround(0.2 * k_infer_run_min_speed_mm_s) * (mm / s), 0 * (mm / s)};
     DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
-    turret.marked_agent = 1;
+    turret.live.marked_agent = 1;
     scene.world.deployables = {turret};
     PreviewOverlayInputs in = scene.inputs();
     in.viewer_team = 1;
@@ -1140,7 +1142,7 @@ TEST(PreviewOverlayCacheTest, AFriendlyMarkerOnARunnerGivesOneMarkerTube) {
     CacheScene scene;
     run(scene.others[0]);
     DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
-    turret.marked_agent = 1;
+    turret.live.marked_agent = 1;
     scene.deployables = {turret};
     PreviewFrame f = scene.frame();
     f.viewer_team = 1;

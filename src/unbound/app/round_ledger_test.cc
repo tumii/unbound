@@ -29,11 +29,11 @@ ProjectileState round(std::uint64_t id, Vec3Point<ExactLength> prev, Vec3Point<E
                       TickPoint spawn,
                       weapon::WeaponType weapon = weapon::WeaponType::k_chaingun_s) {
     ProjectileState p;
-    p.id = id;
-    p.prev_position = prev;
-    p.position = pos;
-    p.spawn_timestamp = spawn;
-    p.weapon = weapon;
+    p.spawn.id = id;
+    p.live.prev_position = prev;
+    p.live.position = pos;
+    p.spawn.spawn_timestamp = spawn;
+    p.spawn.weapon = weapon;
     return p;
 }
 
@@ -82,17 +82,17 @@ TEST(RoundLedgerTest, ARoundAbsentFromTheNextWorldEndsAtItsLastObservedState) {
     EXPECT_TRUE(ledger.ended().empty());
 
     ProjectileState r2_later = r2;
-    r2_later.prev_position = r2.position;
-    r2_later.position = at(1000, 100, 1000);
+    r2_later.live.prev_position = r2.live.position;
+    r2_later.live.position = at(1000, 100, 1000);
     ledger.observe(worldAt(11, {r2_later}));
 
     ASSERT_EQ(ledger.ended().size(), 1u);
     EndedRound const& e = ledger.ended().front();
     EXPECT_EQ(e.id, 1u);
-    EXPECT_EQ(e.weapon, r1.weapon);
-    EXPECT_POINT_EQ(e.muzzle, r1.prev_position);
-    EXPECT_EQ(e.spawn_tick, r1.spawn_timestamp);
-    EXPECT_POINT_EQ(e.end_position, r1.position);
+    EXPECT_EQ(e.weapon, r1.spawn.weapon);
+    EXPECT_POINT_EQ(e.muzzle, r1.live.prev_position);
+    EXPECT_EQ(e.spawn_tick, r1.spawn.spawn_timestamp);
+    EXPECT_POINT_EQ(e.end_position, r1.live.position);
     EXPECT_EQ(e.end_tick, a.tick);
     EXPECT_EQ(findEnded(ledger, 2), nullptr);
 }
@@ -128,15 +128,15 @@ TEST(RoundLedgerTest, ARoundFirstObservedAfterItsSpawnTickKeepsThatObservationAs
 TEST(RoundLedgerTest, ADespawningRoundFirstSeenEndsAtThatPositionOnTheNextObservation) {
     RoundLedger ledger;
     ProjectileState r = round(4, at(0, 0, 0), at(250, 0, 0), tickFromNanos(3 * k_physics_tick_ns));
-    r.should_despawn = true;
+    r.live.should_despawn = true;
     WorldState const a = worldAt(3, {r});
     ledger.observe(a);
     ledger.observe(worldAt(4, {}));
 
     ASSERT_EQ(ledger.ended().size(), 1u);
     EXPECT_EQ(ledger.ended().front().id, 4u);
-    EXPECT_POINT_EQ(ledger.ended().front().muzzle, r.prev_position);
-    EXPECT_POINT_EQ(ledger.ended().front().end_position, r.position);
+    EXPECT_POINT_EQ(ledger.ended().front().muzzle, r.live.prev_position);
+    EXPECT_POINT_EQ(ledger.ended().front().end_position, r.live.position);
     EXPECT_EQ(ledger.ended().front().end_tick, a.tick);
 }
 
@@ -217,23 +217,23 @@ TEST(RoundLedgerSmokeTest, PointBlankShotgunPelletsAllEndWithTheirFireEventMuzzl
 
     auto fresh = [](std::uint64_t id, Vec3Point<ExactLength> pos) {
         PlayerState s;
-        s.agent_id = id;
-        s.vitals.energy = suit::describe(s.suit_type).energy;
-        s.vitals.armor = suit::describe(s.suit_type).armor;
-        s.body.position = pos;
+        s.spawn.agent_id = id;
+        s.live.vitals.energy = suit::describe(s.spawn.suit_type).energy;
+        s.live.vitals.armor = suit::describe(s.spawn.suit_type).armor;
+        s.live.body.position = pos;
         return s;
     };
     PlayerState shooter = fresh(1, at(-2000, 0, 0));
-    shooter.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+    shooter.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_shotgun;
-    shooter.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    shooter.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     PlayerState const target = fresh(2, at(-1200, 0, 0));
 
     WorldState world;
     world.agents = {shooter, target};
 
     PlayerInputState fire;
-    fire.intents.select_slot = shooter.slots.current;
+    fire.intents.select_slot = shooter.live.slots.current;
     fire.controls.fire_held = true;
     fire.intents.fire_pressed = true;
     fire.controls.aim_target = at(-1200, 0, 1000);

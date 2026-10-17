@@ -83,13 +83,13 @@ Vec3<Length> besideWall(double gap_mm, double z_mm = 2000.0) {
 
 PlayerState lightAt(Vec3<Length> const& feet) {
     PlayerState p;
-    p.suit_type = suit::SuitType::k_light;
-    p.vitals.armor = suit::describe(p.suit_type).armor;
-    p.body.position =
+    p.spawn.suit_type = suit::SuitType::k_light;
+    p.live.vitals.armor = suit::describe(p.spawn.suit_type).armor;
+    p.live.body.position =
         Vec3Point<ExactLength>{exactLengthFromMm(std::llround(feet.x.numerical_value_in(mm))),
                                exactLengthFromMm(std::llround(feet.y.numerical_value_in(mm))),
                                exactLengthFromMm(std::llround(feet.z.numerical_value_in(mm)))};
-    p.body.prev_position = p.body.position;
+    p.live.body.prev_position = p.live.body.position;
     return p;
 }
 
@@ -98,10 +98,10 @@ PlayerState lightAt(Vec3<Length> const& feet) {
 TEST(SkiUpTest, IsWorldUpForAnyState) {
     PlayerState plain;
     PlayerState locked = lightAt(besideWall(50.0));
-    locked.body.ski_locked = true;
-    locked.body.skiing = true;
-    locked.body.ski_normal = Vec3<double>{-1.0, 0.0, 0.0};
-    locked.body.ski_heading = Vec3<double>{0.0, 1.0, 0.0};
+    locked.live.body.ski_locked = true;
+    locked.live.body.skiing = true;
+    locked.live.body.ski_normal = Vec3<double>{-1.0, 0.0, 0.0};
+    locked.live.body.ski_heading = Vec3<double>{0.0, 1.0, 0.0};
     for (PlayerState const& s : {plain, locked}) {
         Vec3<double> const up = skiUp(s);
         EXPECT_EQ(up.x, 0.0);
@@ -560,9 +560,9 @@ TEST(SkiLockFaceNearTest, IsIndependentOfSkiAndLockState) {
     for (double const gap : {100.0, 900.0}) {
         PlayerState const plain = lightAt(besideWall(gap));
         PlayerState riding = plain;
-        riding.body.skiing = true;
-        riding.body.ski_locked = true;
-        riding.body.ski_normal = Vec3<double>{-1.0, 0.0, 0.0};
+        riding.live.body.skiing = true;
+        riding.live.body.ski_locked = true;
+        riding.live.body.ski_normal = Vec3<double>{-1.0, 0.0, 0.0};
         std::optional<Vec3<double>> const a = skiLockFaceNear(plain, map, map.structures);
         std::optional<Vec3<double>> const b = skiLockFaceNear(riding, map, map.structures);
         ASSERT_EQ(a.has_value(), b.has_value()) << gap;

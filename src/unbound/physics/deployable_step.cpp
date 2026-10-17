@@ -60,7 +60,7 @@ double wrappedAngleDelta(double from_rad, double to_rad) {
 ///   direction `dir`.
 /// \detail Shared by `stepProtector`'s live-target branch and its burst-fire-at-the-last-
 ///   hittable-point branch, which build the identical round from two different `dir`/
-///   `turret.rounds_fired` sources; `spec` is the `weapon::Protector::gun` catalogue row the
+///   `turret.live.rounds_fired` sources; `spec` is the `weapon::Protector::gun` catalogue row the
 ///   round's own launch speed/damage read from. Pure.
 ProjectileState protectorRound(DeployableState const& turret, Vec3<double> const& center,
                                Vec3<double> const& dir, weapon::WeaponDescription const& spec,
@@ -68,19 +68,19 @@ ProjectileState protectorRound(DeployableState const& turret, Vec3<double> const
     double const muzzle_mm =
         toMillimetersF64(extension<weapon::Protector>(weapon::WeaponType::k_protector)->muzzle);
     ProjectileState fired;
-    fired.id = deployableProjectileId(turret.id, turret.rounds_fired);
-    fired.owner = turret.owner;
-    fired.owner_team = turret.team_id;
-    fired.spawn_timestamp = now;
-    fired.position = toExactPointMm(center.x + dir.x * muzzle_mm, center.y + dir.y * muzzle_mm,
-                                    center.z + dir.z * muzzle_mm);
-    fired.prev_position = fired.position;
+    fired.spawn.id = deployableProjectileId(turret.spawn.id, turret.live.rounds_fired);
+    fired.spawn.owner = turret.spawn.owner;
+    fired.spawn.owner_team = turret.spawn.team_id;
+    fired.spawn.spawn_timestamp = now;
+    fired.live.position = toExactPointMm(center.x + dir.x * muzzle_mm, center.y + dir.y * muzzle_mm,
+                                         center.z + dir.z * muzzle_mm);
+    fired.live.prev_position = fired.live.position;
     Vec3<double> const velocity_mm_s = dir * launchSpeedMmPerSecond(spec.type);
-    fired.velocity =
+    fired.live.velocity =
         Vec3<ExactSpeed>{static_cast<Millimeters>(std::llround(velocity_mm_s.x)) * (mm / s),
                          static_cast<Millimeters>(std::llround(velocity_mm_s.y)) * (mm / s),
                          static_cast<Millimeters>(std::llround(velocity_mm_s.z)) * (mm / s)};
-    fired.weapon = spec.type;
+    fired.spawn.weapon = spec.type;
     return fired;
 }
 
@@ -100,21 +100,21 @@ std::vector<StructurePrimitive> worldSolids(GameMap const& map,
 std::int32_t applyDeployableDamage(DeployableState& deployable, std::int32_t damage,
                                    TickPoint now) {
     if (damage <= 0) return 0;
-    std::int32_t const shield_absorbed = std::min(deployable.shield, damage);
-    deployable.shield -= shield_absorbed;
+    std::int32_t const shield_absorbed = std::min(deployable.live.shield, damage);
+    deployable.live.shield -= shield_absorbed;
     std::int32_t const overflow = damage - shield_absorbed;
-    std::int32_t const hitpoints_before = deployable.hitpoints;
-    deployable.hitpoints = std::max(0, deployable.hitpoints - overflow);
-    deployable.last_damage = now;
-    return shield_absorbed + (hitpoints_before - deployable.hitpoints);
+    std::int32_t const hitpoints_before = deployable.live.hitpoints;
+    deployable.live.hitpoints = std::max(0, deployable.live.hitpoints - overflow);
+    deployable.live.last_damage = now;
+    return shield_absorbed + (hitpoints_before - deployable.live.hitpoints);
 }
 
 DeployableState stepDeployableShield(DeployableState const& deployable, TickPoint now) {
-    if (deployable.shield_max == 0) return deployable;
+    if (deployable.spawn.shield_max == 0) return deployable;
 
     double seconds_since_gate_opened;
-    if (deployable.last_damage.has_value()) {
-        NanosecondI64 const time_since_damage = now - *deployable.last_damage;
+    if (deployable.live.last_damage.has_value()) {
+        NanosecondI64 const time_since_damage = now - *deployable.live.last_damage;
         if (time_since_damage < k_shield_regen_delay) return deployable;
         seconds_since_gate_opened =
             mp_units::value_cast<double>(time_since_damage - k_shield_regen_delay)
@@ -129,22 +129,23 @@ DeployableState stepDeployableShield(DeployableState const& deployable, TickPoin
             mp_units::value_cast<double>(now - tickFromNanos(0)).numerical_value_in(s);
     }
 
-    double new_shield_hp = static_cast<double>(deployable.shield) +
+    double new_shield_hp = static_cast<double>(deployable.live.shield) +
                            shieldRegenRateHpPerSecond(seconds_since_gate_opened) *
                                k_physics_tick.numerical_value_in(s);
-    new_shield_hp = std::clamp(new_shield_hp, 0.0, static_cast<double>(deployable.shield_max));
+    new_shield_hp =
+        std::clamp(new_shield_hp, 0.0, static_cast<double>(deployable.spawn.shield_max));
 
     DeployableState out = deployable;
-    out.shield = static_cast<std::int32_t>(new_shield_hp);
+    out.live.shield = static_cast<std::int32_t>(new_shield_hp);
     return out;
 }
 
 Vec3Point<ExactLength> deployPlacement(PlayerState const& placer, Vec3Point<ExactLength> aim_target,
                                        std::uint16_t view_yaw, GameMap const& map,
                                        DeployableKind kind) {
-    double const feet_x = static_cast<double>(toMillimeters(placer.body.position.x));
-    double const feet_y = static_cast<double>(toMillimeters(placer.body.position.y));
-    double const feet_z = static_cast<double>(toMillimeters(placer.body.position.z));
+    double const feet_x = static_cast<double>(toMillimeters(placer.live.body.position.x));
+    double const feet_y = static_cast<double>(toMillimeters(placer.live.body.position.y));
+    double const feet_z = static_cast<double>(toMillimeters(placer.live.body.position.z));
     // The capsule centre's x/y equal the feet's (only z is offset by half the suit height), so
     // the horizontal aim below needs no z term at all -- only the ground probe (which starts
     // from the feet, not the capsule centre) reads feet_z directly.
@@ -164,7 +165,7 @@ Vec3Point<ExactLength> deployPlacement(PlayerState const& placer, Vec3Point<Exac
     }
 
     Vec3<ExactLength> const half_extents = deployableHalfExtents(kind);
-    double const reach_min = toMillimetersF64(suit::describe(placer.suit_type).radius) +
+    double const reach_min = toMillimetersF64(suit::describe(placer.spawn.suit_type).radius) +
                              static_cast<double>(toMillimeters(half_extents.x)) +
                              toMillimetersF64(k_deploy_clearance_mm);
     double const reach =
@@ -188,45 +189,47 @@ Vec3Point<ExactLength> deployPlacement(PlayerState const& placer, Vec3Point<Exac
 DeployableState placedDeployable(DeployableKind kind, PlayerState const& placer, std::uint16_t yaw,
                                  Vec3Point<ExactLength> center, std::uint64_t id) {
     DeployableState d;
-    d.id = id;
-    d.owner = placer.agent_id;
-    d.team_id = kind == DeployableKind::k_mine ? 0 : placer.team_id;
-    d.center = center;
-    d.half_extents = deployableHalfExtents(kind);
-    d.yaw = yaw;
-    d.kind = kind;
-    d.aim_yaw = yaw;
-    d.aim_pitch = 0;
-    d.aim_yaw_rate = 0;
+    d.spawn.id = id;
+    d.spawn.owner = placer.spawn.agent_id;
+    d.spawn.team_id = kind == DeployableKind::k_mine ? 0 : placer.spawn.team_id;
+    d.spawn.center = center;
+    d.spawn.half_extents = deployableHalfExtents(kind);
+    d.spawn.yaw = yaw;
+    d.spawn.kind = kind;
+    d.live.aim_yaw = yaw;
+    d.live.aim_pitch = 0;
+    d.live.aim_yaw_rate = 0;
 
     switch (kind) {
         case DeployableKind::k_mine: {
-            d.hitpoints = k_mine_hitpoints;
-            d.hitpoints_max = k_mine_hitpoints;
-            d.shield = 0;
-            d.shield_max = 0;
-            d.payload = weapon::payload(placer.arm.weapon);
+            d.live.hitpoints = k_mine_hitpoints;
+            d.spawn.hitpoints_max = k_mine_hitpoints;
+            d.live.shield = 0;
+            d.spawn.shield_max = 0;
+            d.spawn.payload = weapon::payload(placer.spawn.arm_weapon);
             // already halved for an impulse payload (unbound/common/weapon/weapons.hpp)
-            d.mine_arm_remaining_ns = k_mine_arm_delay_ns;
-            d.mine_armed = false;
+            d.live.mine_arm_remaining_ns = k_mine_arm_delay_ns;
+            d.live.mine_armed = false;
             break;
         }
         case DeployableKind::k_protector_turret: {
-            d.hitpoints = extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
-            d.hitpoints_max =
+            d.live.hitpoints =
                 extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
-            d.shield = extension<weapon::Protector>(weapon::WeaponType::k_protector)->shield;
-            d.shield_max = extension<weapon::Protector>(weapon::WeaponType::k_protector)->shield;
+            d.spawn.hitpoints_max =
+                extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
+            d.live.shield = extension<weapon::Protector>(weapon::WeaponType::k_protector)->shield;
+            d.spawn.shield_max =
+                extension<weapon::Protector>(weapon::WeaponType::k_protector)->shield;
             break;
         }
         case DeployableKind::k_marker_turret: {
             weapon::Marker const& marker = *extension<weapon::Marker>(weapon::WeaponType::k_marker);
-            d.hitpoints = marker.hitpoints;
-            d.hitpoints_max = marker.hitpoints;
-            d.shield = marker.shield;
-            d.shield_max = marker.shield;
-            d.marked_agent = std::nullopt;
-            d.tracked_agent = std::nullopt;
+            d.live.hitpoints = marker.hitpoints;
+            d.spawn.hitpoints_max = marker.hitpoints;
+            d.live.shield = marker.shield;
+            d.spawn.shield_max = marker.shield;
+            d.live.marked_agent = std::nullopt;
+            d.live.tracked_agent = std::nullopt;
             break;
         }
         case DeployableKind::k_box:
@@ -237,28 +240,28 @@ DeployableState placedDeployable(DeployableKind kind, PlayerState const& placer,
 
 DeployableState mineFromProjectile(ProjectileState const& projectile, std::uint64_t id) {
     DeployableState d;
-    d.id = id;
-    d.owner = projectile.owner;
-    d.team_id = 0;
-    d.center = projectile.position;
-    d.half_extents = deployableHalfExtents(DeployableKind::k_mine);
-    d.yaw = 0;
-    d.kind = DeployableKind::k_mine;
-    d.hitpoints = k_mine_hitpoints;
-    d.hitpoints_max = k_mine_hitpoints;
-    d.shield = 0;
-    d.shield_max = 0;
-    d.payload = projectilePayload(projectile);
-    d.mine_arm_remaining_ns = k_mine_arm_delay_ns;
-    d.mine_armed = false;
-    d.mine_hovers = contactRule(projectile, projectile.spawn_timestamp).hovers;
+    d.spawn.id = id;
+    d.spawn.owner = projectile.spawn.owner;
+    d.spawn.team_id = 0;
+    d.spawn.center = projectile.live.position;
+    d.spawn.half_extents = deployableHalfExtents(DeployableKind::k_mine);
+    d.spawn.yaw = 0;
+    d.spawn.kind = DeployableKind::k_mine;
+    d.live.hitpoints = k_mine_hitpoints;
+    d.spawn.hitpoints_max = k_mine_hitpoints;
+    d.live.shield = 0;
+    d.spawn.shield_max = 0;
+    d.spawn.payload = projectilePayload(projectile);
+    d.live.mine_arm_remaining_ns = k_mine_arm_delay_ns;
+    d.live.mine_armed = false;
+    d.spawn.mine_hovers = contactRule(projectile, projectile.spawn.spawn_timestamp).hovers;
     return d;
 }
 
 std::int32_t mineSurfaceDistanceMm(Vec3Point<ExactLength> const& mine_center,
                                    PlayerState const& agent) {
-    Capsule const volume = suitCapsule(agent.suit_type);
-    Vec3<Length> const feet = toLengthVec(agent.body.position);
+    Capsule const volume = suitCapsule(agent.spawn.suit_type);
+    Vec3<Length> const feet = toLengthVec(agent.live.body.position);
     Vec3<Length> const center = feet + Vec3<Length>{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
     Vec3<Length> bottom;
     Vec3<Length> top;
@@ -266,7 +269,7 @@ std::int32_t mineSurfaceDistanceMm(Vec3Point<ExactLength> const& mine_center,
     Length const axis_dist = distanceToCapsuleAxis(toLengthVec(mine_center), bottom, top);
     double const surface_mm =
         std::max(0.0, axis_dist.numerical_value_in(mm) -
-                          toMillimetersF64(suit::describe(agent.suit_type).radius));
+                          toMillimetersF64(suit::describe(agent.spawn.suit_type).radius));
     return static_cast<std::int32_t>(std::llround(surface_mm));
 }
 
@@ -274,14 +277,14 @@ MineTick stepMine(DeployableState const& mine, std::vector<PlayerState> const& a
                   TickPoint now, NanosecondI64 dt) {
     DeployableState next = mine;
 
-    if (!mine.mine_armed) {
-        next.mine_arm_remaining_ns =
-            std::max<NanosecondI64>(0 * ns, mine.mine_arm_remaining_ns - dt);
-        next.mine_alert = false;
-        next.mine_nearest_mm = 0;
-        if (next.mine_arm_remaining_ns <= 0 * ns) {
-            next.mine_armed = true;
-            next.mine_armed_at = now;
+    if (!mine.live.mine_armed) {
+        next.live.mine_arm_remaining_ns =
+            std::max<NanosecondI64>(0 * ns, mine.live.mine_arm_remaining_ns - dt);
+        next.live.mine_alert = false;
+        next.live.mine_nearest_mm = 0;
+        if (next.live.mine_arm_remaining_ns <= 0 * ns) {
+            next.live.mine_armed = true;
+            next.live.mine_armed_at = now;
         }
         return {next, false};
     }
@@ -290,8 +293,9 @@ MineTick stepMine(DeployableState const& mine, std::vector<PlayerState> const& a
     bool contact = false;
     bool have_agent = false;
     for (PlayerState const& agent : agents) {
-        if (agent.vitals.armor <= 0 || agent.vitals.spawn_hold_remaining_ns > 0 * ns) continue;
-        std::int32_t const surface_mm = mineSurfaceDistanceMm(mine.center, agent);
+        if (agent.live.vitals.armor <= 0 || agent.live.vitals.spawn_hold_remaining_ns > 0 * ns)
+            continue;
+        std::int32_t const surface_mm = mineSurfaceDistanceMm(mine.spawn.center, agent);
         if (!have_agent || surface_mm < nearest_mm) {
             have_agent = true;
             nearest_mm = surface_mm;
@@ -306,17 +310,17 @@ MineTick stepMine(DeployableState const& mine, std::vector<PlayerState> const& a
     }
 
     if (!have_agent) {
-        next.mine_alert = false;
-        next.mine_nearest_mm = 0;
+        next.live.mine_alert = false;
+        next.live.mine_nearest_mm = 0;
         return {next, false};
     }
 
     if (contact) {
-        next.mine_nearest_mm = nearest_mm;
+        next.live.mine_nearest_mm = nearest_mm;
         return {next, true};
     }
-    if (mine.mine_alert && nearest_mm > mine.mine_nearest_mm) {
-        next.mine_nearest_mm = nearest_mm;
+    if (mine.live.mine_alert && nearest_mm > mine.live.mine_nearest_mm) {
+        next.live.mine_nearest_mm = nearest_mm;
         return {next, true};
     }
 
@@ -324,8 +328,8 @@ MineTick stepMine(DeployableState const& mine, std::vector<PlayerState> const& a
         toMillimetersF64(yieldPropertiesForWeapon(weapon::k_default_arm_throw).explosion_radius_mm);
     double const capture_radius_mm = blast_radius_mm * k_mine_arm_fraction_percent / 100.0;
     bool const alert = static_cast<double>(nearest_mm) <= capture_radius_mm;
-    next.mine_alert = alert;
-    next.mine_nearest_mm = alert ? nearest_mm : 0;
+    next.live.mine_alert = alert;
+    next.live.mine_nearest_mm = alert ? nearest_mm : 0;
     return {next, false};
 }
 
@@ -366,12 +370,12 @@ ProtectorTick stepProtector(DeployableState const& turret,
                             std::vector<ProjectileState> const& projectiles, TickPoint now,
                             NanosecondI64 dt) {
     DeployableState next = turret;
-    next.fire_cooldown_remaining_ns =
-        std::max<NanosecondI64>(0 * ns, turret.fire_cooldown_remaining_ns - dt);
+    next.live.fire_cooldown_remaining_ns =
+        std::max<NanosecondI64>(0 * ns, turret.live.fire_cooldown_remaining_ns - dt);
 
-    Vec3<double> const center{static_cast<double>(toMillimeters(turret.center.x)),
-                              static_cast<double>(toMillimeters(turret.center.y)),
-                              static_cast<double>(toMillimeters(turret.center.z))};
+    Vec3<double> const center{static_cast<double>(toMillimeters(turret.spawn.center.x)),
+                              static_cast<double>(toMillimeters(turret.spawn.center.y)),
+                              static_cast<double>(toMillimeters(turret.spawn.center.z))};
     double const track_radius_mm = toMillimetersF64(
         extension<weapon::Protector>(weapon::WeaponType::k_protector)->track_radius);
     double const track_radius_sq = track_radius_mm * track_radius_mm;
@@ -382,13 +386,13 @@ ProtectorTick stepProtector(DeployableState const& turret,
         ProjectileState const& p = projectiles[i];
         if (isSmall(projectileBody(p))) continue;
         if (projectileBehavior(p) == weapon::ImpactBehavior::k_landing) continue;
-        if (p.should_despawn) continue;
-        if (p.motion != ProjectileMotion::k_free) continue;
+        if (p.live.should_despawn) continue;
+        if (p.live.motion != ProjectileMotion::k_free) continue;
         if (!hostileToDeployable(p, turret)) continue;
 
-        Vec3<double> const p_pos{static_cast<double>(toMillimeters(p.position.x)),
-                                 static_cast<double>(toMillimeters(p.position.y)),
-                                 static_cast<double>(toMillimeters(p.position.z))};
+        Vec3<double> const p_pos{static_cast<double>(toMillimeters(p.live.position.x)),
+                                 static_cast<double>(toMillimeters(p.live.position.y)),
+                                 static_cast<double>(toMillimeters(p.live.position.z))};
         Vec3<double> const delta = p_pos - center;
         double const dist_sq = dot(delta, delta);
         if (dist_sq > track_radius_sq) continue;
@@ -404,46 +408,46 @@ ProtectorTick stepProtector(DeployableState const& turret,
         weapon::describe(extension<weapon::Protector>(weapon::WeaponType::k_protector)->gun);
     if (best_index != projectiles.size()) {
         ProjectileState const& target = projectiles[best_index];
-        Vec3<double> const target_pos{static_cast<double>(toMillimeters(target.position.x)),
-                                      static_cast<double>(toMillimeters(target.position.y)),
-                                      static_cast<double>(toMillimeters(target.position.z))};
+        Vec3<double> const target_pos{static_cast<double>(toMillimeters(target.live.position.x)),
+                                      static_cast<double>(toMillimeters(target.live.position.y)),
+                                      static_cast<double>(toMillimeters(target.live.position.z))};
         Vec3<double> const target_vel{
-            static_cast<double>(target.velocity.x.numerical_value_in(mm / s)),
-            static_cast<double>(target.velocity.y.numerical_value_in(mm / s)),
-            static_cast<double>(target.velocity.z.numerical_value_in(mm / s))};
+            static_cast<double>(target.live.velocity.x.numerical_value_in(mm / s)),
+            static_cast<double>(target.live.velocity.y.numerical_value_in(mm / s)),
+            static_cast<double>(target.live.velocity.z.numerical_value_in(mm / s))};
         Vec3<double> const dir = protectorAimDirection(center, target_pos, target_vel,
                                                        launchSpeedMmPerSecond(spec.type));
 
         double const desired_yaw = std::atan2(dir.y, dir.x);
         YawStep const turn = turnYawLimited(
-            turret.aim_yaw, turret.aim_yaw_rate, yawToQuantum(desired_yaw),
+            turret.live.aim_yaw, turret.live.aim_yaw_rate, yawToQuantum(desired_yaw),
             extension<weapon::Protector>(weapon::WeaponType::k_protector)->turn_rate_max_rad_per_s,
             extension<weapon::Protector>(weapon::WeaponType::k_protector)
                 ->turn_accel_max_rad_per_s2,
             dt);
-        next.aim_yaw = turn.yaw;
-        next.aim_yaw_rate = turn.yaw_rate;
-        next.aim_pitch = pitchToQuantum(std::asin(std::clamp(dir.z, -1.0, 1.0)));
-        next.burst_remaining = extension<weapon::Protector>(weapon::WeaponType::k_protector)
-                                   ->burst_shots_after_target_lost;
+        next.live.aim_yaw = turn.yaw;
+        next.live.aim_yaw_rate = turn.yaw_rate;
+        next.live.aim_pitch = pitchToQuantum(std::asin(std::clamp(dir.z, -1.0, 1.0)));
+        next.live.burst_remaining = extension<weapon::Protector>(weapon::WeaponType::k_protector)
+                                        ->burst_shots_after_target_lost;
 
         bool const aimed_at_target =
             std::abs(wrappedAngleDelta(yawFromQuantum(turn.yaw), desired_yaw)) <=
             extension<weapon::Protector>(weapon::WeaponType::k_protector)->fire_cone_rad;
-        if (aimed_at_target && next.fire_cooldown_remaining_ns <= 0 * ns) {
+        if (aimed_at_target && next.live.fire_cooldown_remaining_ns <= 0 * ns) {
             round = protectorRound(turret, center, dir, spec, now);
-            next.rounds_fired = turret.rounds_fired + 1;
-            next.fire_cooldown_remaining_ns = spec.cooldown;
+            next.live.rounds_fired = turret.live.rounds_fired + 1;
+            next.live.fire_cooldown_remaining_ns = spec.cooldown;
         }
-    } else if (turret.burst_remaining > 0 && next.fire_cooldown_remaining_ns <= 0 * ns) {
-        double const yaw_rad = yawFromQuantum(turret.aim_yaw);
-        double const pitch_rad = pitchFromQuantum(turret.aim_pitch);
+    } else if (turret.live.burst_remaining > 0 && next.live.fire_cooldown_remaining_ns <= 0 * ns) {
+        double const yaw_rad = yawFromQuantum(turret.live.aim_yaw);
+        double const pitch_rad = pitchFromQuantum(turret.live.aim_pitch);
         Vec3<double> const dir{std::cos(pitch_rad) * std::cos(yaw_rad),
                                std::cos(pitch_rad) * std::sin(yaw_rad), std::sin(pitch_rad)};
         round = protectorRound(turret, center, dir, spec, now);
-        next.rounds_fired = turret.rounds_fired + 1;
-        next.fire_cooldown_remaining_ns = spec.cooldown;
-        next.burst_remaining = static_cast<std::uint8_t>(turret.burst_remaining - 1);
+        next.live.rounds_fired = turret.live.rounds_fired + 1;
+        next.live.fire_cooldown_remaining_ns = spec.cooldown;
+        next.live.burst_remaining = static_cast<std::uint8_t>(turret.live.burst_remaining - 1);
     }
 
     return {next, round};
@@ -455,18 +459,19 @@ bool placementBlocked(DeployableKind kind, Vec3Point<ExactLength> center,
     Vec3<ExactLength> const h = deployableHalfExtents(kind);
     double const own_radius_mm = std::hypot(toMillimetersF64(h.x), toMillimetersF64(h.y));
     return std::ranges::any_of(deployables, [&](DeployableState const& d) {
-        if (d.hitpoints <= 0) return false;
-        if (replaced_owner.has_value() && d.kind == DeployableKind::k_protector_turret &&
-            d.owner == *replaced_owner) {
+        if (d.live.hitpoints <= 0) return false;
+        if (replaced_owner.has_value() && d.spawn.kind == DeployableKind::k_protector_turret &&
+            d.spawn.owner == *replaced_owner) {
             return false;
         }
-        double const dx_mm = toMillimetersF64(center.x - d.center.x);
-        double const dy_mm = toMillimetersF64(center.y - d.center.y);
-        double const reach_mm = own_radius_mm + std::hypot(toMillimetersF64(d.half_extents.x),
-                                                           toMillimetersF64(d.half_extents.y));
+        double const dx_mm = toMillimetersF64(center.x - d.spawn.center.x);
+        double const dy_mm = toMillimetersF64(center.y - d.spawn.center.y);
+        double const reach_mm =
+            own_radius_mm + std::hypot(toMillimetersF64(d.spawn.half_extents.x),
+                                       toMillimetersF64(d.spawn.half_extents.y));
         bool const overlaps_in_plan = std::hypot(dx_mm, dy_mm) < reach_mm;
-        bool const overlaps_in_height = std::abs(toMillimeters(center.z - d.center.z)) <
-                                        toMillimeters(h.z) + toMillimeters(d.half_extents.z);
+        bool const overlaps_in_height = std::abs(toMillimeters(center.z - d.spawn.center.z)) <
+                                        toMillimeters(h.z) + toMillimeters(d.spawn.half_extents.z);
         return overlaps_in_plan && overlaps_in_height;
     });
 }
@@ -518,22 +523,23 @@ DeployableState stepMarker(DeployableState const& turret, std::vector<PlayerStat
     Vec3<double> best_offset_mm{};
     for (std::size_t i = 0; i < agents.size(); ++i) {
         PlayerState const& agent = agents[i];
-        if (agent.vitals.armor <= 0 || agent.vitals.spawn_hold_remaining_ns > 0 * ns) continue;
+        if (agent.live.vitals.armor <= 0 || agent.live.vitals.spawn_hold_remaining_ns > 0 * ns)
+            continue;
         if (!hostileToDeployable(agent, turret)) continue;
         Vec3<Length> const centre =
-            toLengthVec(agent.body.position) +
-            Vec3<Length>{0.0 * mm, 0.0 * mm, suit::describe(agent.suit_type).height * 0.5};
+            toLengthVec(agent.live.body.position) +
+            Vec3<Length>{0.0 * mm, 0.0 * mm, suit::describe(agent.spawn.suit_type).height * 0.5};
         Vec3<Length> const offset = centre - emitter;
         Vec3<double> const offset_mm{offset.x.numerical_value_in(mm),
                                      offset.y.numerical_value_in(mm),
                                      offset.z.numerical_value_in(mm)};
         double const distance_mm = std::sqrt(dot(offset_mm, offset_mm));
         if (distance_mm <= 0.0 || distance_mm > range_mm) continue;
-        bool const nearer =
-            !best.has_value() || distance_mm < best_distance_mm ||
-            (distance_mm == best_distance_mm && agent.agent_id < agents[*best].agent_id);
+        bool const nearer = !best.has_value() || distance_mm < best_distance_mm ||
+                            (distance_mm == best_distance_mm &&
+                             agent.spawn.agent_id < agents[*best].spawn.agent_id);
         if (!nearer) continue;
-        if (cast(offset_mm * (1.0 / distance_mm)).agent_id != agent.agent_id) continue;
+        if (cast(offset_mm * (1.0 / distance_mm)).agent_id != agent.spawn.agent_id) continue;
         best = i;
         best_distance_mm = distance_mm;
         best_offset_mm = offset_mm;
@@ -541,27 +547,27 @@ DeployableState stepMarker(DeployableState const& turret, std::vector<PlayerStat
 
     DeployableState next = turret;
     std::optional<std::uint16_t> target_yaw;
-    next.tracked_agent = std::nullopt;
+    next.live.tracked_agent = std::nullopt;
     if (best.has_value()) {
-        next.tracked_agent = agents[*best].agent_id;
+        next.live.tracked_agent = agents[*best].spawn.agent_id;
         target_yaw = yawToQuantum(std::atan2(best_offset_mm.y, best_offset_mm.x));
-        next.aim_pitch =
+        next.live.aim_pitch =
             pitchToQuantum(std::asin(std::clamp(best_offset_mm.z / best_distance_mm, -1.0, 1.0)));
     }
     YawStep const turn =
-        turnYawLimited(turret.aim_yaw, turret.aim_yaw_rate, target_yaw,
+        turnYawLimited(turret.live.aim_yaw, turret.live.aim_yaw_rate, target_yaw,
                        marker.turn_rate_max_rad_per_s, marker.turn_accel_max_rad_per_s2, dt);
-    next.aim_yaw = turn.yaw;
-    next.aim_yaw_rate = turn.yaw_rate;
+    next.live.aim_yaw = turn.yaw;
+    next.live.aim_yaw_rate = turn.yaw_rate;
 
-    next.marked_agent = std::nullopt;
+    next.live.marked_agent = std::nullopt;
     std::optional<std::uint64_t> const beam_agent = cast(markerAimDirection(next)).agent_id;
     if (beam_agent.has_value()) {
         for (PlayerState const& agent : agents) {
-            if (agent.agent_id == *beam_agent && agent.vitals.armor > 0 &&
-                agent.vitals.spawn_hold_remaining_ns <= 0 * ns &&
+            if (agent.spawn.agent_id == *beam_agent && agent.live.vitals.armor > 0 &&
+                agent.live.vitals.spawn_hold_remaining_ns <= 0 * ns &&
                 hostileToDeployable(agent, turret)) {
-                next.marked_agent = beam_agent;
+                next.live.marked_agent = beam_agent;
                 break;
             }
         }

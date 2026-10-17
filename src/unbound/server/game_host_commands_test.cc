@@ -20,6 +20,7 @@
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/match_event.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 // GameHost's command entry points over the loopback link -- the pending
 // command queue a joiner's chat fills, and kickAgent / forceTeam / forceSpectate / addBot /
@@ -110,7 +111,9 @@ struct Rig {
         peer.link->send(encodeHello());
         for (int t = 0; t < 200 && peer.agent_id == k_unspawned_agent_id; ++t) pump(everyone);
         peer.wants_body = false;
-        if (!name.empty()) peer.link->send(encodePlayerInfo(PlayerInfoData{name, 1, 2, 3}));
+        if (!name.empty())
+            peer.link->send(
+                encodePlayerInfo(AgentIdentity{.name = name, .body_color = {1, 2, 3, 255}}));
         if (team) {
             peer.stream.send(
                 encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, *team}));
@@ -286,7 +289,7 @@ TEST(GameHostCommandsTest, ForceSpectateMovesAJoinerToSpectatorsAndTellsIt) {
 TEST(GameHostCommandsTest, AddBotReturnsAFreshIdWithABody) {
     Rig rig(egoAndBotWorld());
     std::vector<std::uint64_t> before;
-    for (PlayerState const& p : rig.host.state().agents) before.push_back(p.agent_id);
+    for (PlayerState const& p : rig.host.state().agents) before.push_back(p.spawn.agent_id);
 
     std::uint64_t const id =
         rig.host.addBot(makeAgent(3000.0, 5000.0, 0, suit::SuitType::k_medium));
@@ -301,7 +304,7 @@ TEST(GameHostCommandsTest, AddBotTakesTheBotsOwnTeam) {
     Rig rig(egoWorld());
     rig.host.setModeRules(rulesFor(ModeKind::k_tdm));
     PlayerState bot = makeAgent(3000.0, 5000.0, 0, suit::SuitType::k_light);
-    bot.team_id = 2;
+    bot.spawn.team_id = 2;
     std::uint64_t const id = rig.host.addBot(bot);
     EXPECT_EQ(rig.player(id)->team, 2);
 }
@@ -326,7 +329,7 @@ TEST(GameHostCommandsTest, ResetTeamsForNewModeSpectatesEveryHuman) {
 TEST(GameHostCommandsTest, CommandPlayersListsHostJoinersAndBots) {
     Rig rig(egoAndBotWorld());
     rig.host.configureServerInfo("s", "flat", 8, /*local_player_is_playing=*/true);
-    rig.host.setLocalIdentity(PlayerInfoData{"hosty", 10, 20, 30});
+    rig.host.setLocalIdentity(AgentIdentity{.name = "hosty", .body_color = {10, 20, 30, 255}});
     Peer a{&rig.link.client()};
     rig.join(a, {&a}, "joiny");
 
@@ -419,14 +422,14 @@ TEST(GameHostCommandsTest, SmokeBotSpawnTeamMoveRestartAndKick) {
     WorldState initial = egoWorld();
     Rig rig(initial);
     rig.host.configureServerInfo("s", "flat", 8, /*local_player_is_playing=*/true);
-    rig.host.setLocalIdentity(PlayerInfoData{"hosty", 10, 20, 30});
+    rig.host.setLocalIdentity(AgentIdentity{.name = "hosty", .body_color = {10, 20, 30, 255}});
     rig.host.setModeRules(rulesFor(ModeKind::k_tdm));
 
     std::vector<BotEntry> roster;
     auto const spawn_bot = [&](std::uint8_t team, suit::SuitType suit) {
         PlayerState bot =
             makeAgent(1000.0 * static_cast<double>(roster.size() + 2), 5000.0, 0, suit);
-        bot.team_id = team;
+        bot.spawn.team_id = team;
         std::uint64_t const id = rig.host.addBot(bot);
         roster.push_back(BotEntry{id, team, suit});
     };
@@ -462,8 +465,8 @@ TEST(GameHostCommandsTest, SmokeBotSpawnTeamMoveRestartAndKick) {
     for (BotEntry const& entry : roster) {
         ASSERT_TRUE(hasAgent(rig.host.state(), entry.agent_id));
         for (PlayerState const& p : rig.host.state().agents) {
-            if (p.agent_id == entry.agent_id && p.suit_type == suit::SuitType::k_medium &&
-                p.team_id == 1) {
+            if (p.spawn.agent_id == entry.agent_id &&
+                p.spawn.suit_type == suit::SuitType::k_medium && p.spawn.team_id == 1) {
                 ++medium_on_one;
             }
         }
@@ -509,7 +512,7 @@ TEST(GameHostCommandsTest, SmokeBotSpawnTeamMoveRestartAndKick) {
     for (BotEntry const& entry : roster) {
         PlayerState bot = makeAgent(1000.0 * static_cast<double>(entry.agent_id % 8 + 2), 5000.0,
                                     entry.agent_id, entry.suit);
-        bot.team_id = entry.team;
+        bot.spawn.team_id = entry.team;
         rebuilt.agents.push_back(bot);
     }
     rig.host.changeMap("flat", makeFlatMap(), rebuilt);

@@ -441,10 +441,10 @@ TEST(ArmReadyViaOffsetTest, SideMinusOneIsTheMirror) {
 // A state of `suit` away from the origin, facing `yaw_rad` and looking at `pitch_deg`.
 PlayerState placed(suit::SuitType suit, double yaw_rad, double pitch_deg) {
     PlayerState s;
-    s.suit_type = suit;
-    s.body.position = Vec3Point<ExactLength>{1300 * mm, -450 * mm, 200 * mm};
-    s.look.view_yaw = yawToQuantum(yaw_rad);
-    s.look.view_pitch = pitchToQuantum(pitch_deg * std::numbers::pi / 180.0);
+    s.spawn.suit_type = suit;
+    s.live.body.position = Vec3Point<ExactLength>{1300 * mm, -450 * mm, 200 * mm};
+    s.live.look.view_yaw = yawToQuantum(yaw_rad);
+    s.live.look.view_pitch = pitchToQuantum(pitch_deg * std::numbers::pi / 180.0);
     return s;
 }
 
@@ -506,28 +506,28 @@ TEST(ArmReadyViaTest, RidesOnTheChestUnderAMotion) {
 // `s` with `w` on `side`: the arm slot (+1; the grapple as the arm item) or the first numbered
 // slot the large carrier takes (-1; a medium gun fills the slot before it). Returns that slot.
 InventorySlot equip(PlayerState& s, WeaponType w, double side) {
-    s.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_melee;
+    s.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_melee;
     if (side > 0.0) {
         if (w == WeaponType::k_grapple) {
-            s.arm.item = ArmItem::k_grapple;
+            s.live.arm.item = ArmItem::k_grapple;
         } else {
-            s.arm.item = ArmItem::k_weapon;
-            s.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = w;
+            s.live.arm.item = ArmItem::k_weapon;
+            s.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = w;
         }
         return InventorySlot::k_arm;
     }
     InventorySlot slot = InventorySlot::k_weapon_1;
     if (weapon::category(w) == Category::k_medium) {
-        s.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = w;
+        s.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = w;
         slot = InventorySlot::k_weapon_2;
     }
-    s.loadout.weapons[static_cast<std::size_t>(slot)] = w;
+    s.spawn.loadout.weapons[static_cast<std::size_t>(slot)] = w;
     return slot;
 }
 
 ArmReadyPose documented(PlayerState const& s, WeaponAim const& aim, double side, WeaponType w,
                         InventorySlot slot, double tau, BodyMotion const& motion) {
-    suit::SuitType const suit = s.suit_type;
+    suit::SuitType const suit = s.spawn.suit_type;
     SuitGeometry const& g = suitGeometry(suit);
     BoneFrame const q = torsoSkeletonPose(s, aim.frame, motion).bones[toUnderlying(Bone::k_chest)];
     Vec3<Length> const root = weaponArmRoot(s, aim.frame, side, motion);
@@ -755,7 +755,7 @@ TEST(ArmReadyWiringTest, TheGrappleLauncherAtAMidWeightIsTheReadyPoseAtThatWeigh
         double const yaw = 1.3;
         PlayerState s = placed(suit, yaw, 25.0);
         equip(s, WeaponType::k_grapple, 1.0);
-        s.arm.charge_ns = armSpinupNs(ArmItem::k_grapple) / 2;
+        s.live.arm.charge_ns = armSpinupNs(ArmItem::k_grapple) / 2;
         double const w = grappleReadyWeight(s);
         ASSERT_GT(w, 0.0);
         ASSERT_LT(w, 1.0);
@@ -775,9 +775,9 @@ TEST(ArmReadyWiringTest, TheJustLeftArmSlotsArmIsTheReadyPoseAtOneMinusTheStow) 
         double const yaw = -2.0;
         PlayerState s = placed(suit, yaw, -30.0);
         equip(s, WeaponType::k_railgun, 1.0);
-        s.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_arm);
-        s.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-        s.slots.switched_at = k_now - k_robot_arm_draw_duration / 3;
+        s.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_arm);
+        s.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+        s.live.slots.switched_at = k_now - k_robot_arm_draw_duration / 3;
         double const tau = 1.0 - slotStowProgress(s, k_now);
         ASSERT_GT(tau, 0.0);
         ASSERT_LT(tau, 1.0);
@@ -797,9 +797,9 @@ TEST(ArmReadyWiringTest, TheJustLeftLargeSlotsArmIsTheReadyPoseAtOneMinusTheStow
         double const yaw = 0.2;
         PlayerState s = placed(suit, yaw, 40.0);
         InventorySlot const slot = equip(s, w, -1.0);
-        s.slots.previous = static_cast<std::uint8_t>(slot);
-        s.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-        s.slots.switched_at = k_now - k_robot_arm_draw_duration / 4;
+        s.live.slots.previous = static_cast<std::uint8_t>(slot);
+        s.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+        s.live.slots.switched_at = k_now - k_robot_arm_draw_duration / 4;
         double const tau = 1.0 - slotStowProgress(s, k_now);
         ASSERT_GT(tau, 0.0);
         ASSERT_LT(tau, 1.0);

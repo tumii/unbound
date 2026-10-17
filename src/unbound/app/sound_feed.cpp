@@ -32,11 +32,11 @@ double magnitude(SoundVec3 const& v) { return std::sqrt(v.x * v.x + v.y * v.y + 
 /// \brief An agent loop source of `agent`.
 LoopSource agentLoop(PlayerState const& agent, LoopKind kind) {
     LoopSource source;
-    source.source_id = agent.agent_id;
-    source.owner = agent.agent_id;
+    source.source_id = agent.spawn.agent_id;
+    source.owner = agent.spawn.agent_id;
     source.kind = kind;
-    source.position = toSoundVec3(agent.body.position);
-    source.velocity = toSoundVelocity(agent.body.velocity);
+    source.position = toSoundVec3(agent.live.body.position);
+    source.velocity = toSoundVelocity(agent.live.body.velocity);
     return source;
 }
 
@@ -68,14 +68,15 @@ double carveWork(Vec3d const& prev_vel, Vec3d const& curr_vel) {
 
 std::array<double, 2> chaingunSpinLevels(PlayerState const& state, InventorySlot slot) {
     auto const index = static_cast<std::size_t>(slot);
-    weapon::WeaponType const w = state.loadout.weapons[index];
+    weapon::WeaponType const w = state.spawn.loadout.weapons[index];
     int const rotors = spinRotorCount(w);
-    if (rotors == 0 || index != state.slots.current) return {0.0, 0.0};
+    if (rotors == 0 || index != state.live.slots.current) return {0.0, 0.0};
     auto const spinup = static_cast<double>(weaponSpinup(w).numerical_value_in(ns));
     double level = 1.0;
     if (spinup > 0.0) {
-        level = std::clamp(static_cast<double>(state.slots.spin_ns.numerical_value_in(ns)) / spinup,
-                           0.0, 1.0);
+        level = std::clamp(
+            static_cast<double>(state.live.slots.spin_ns.numerical_value_in(ns)) / spinup, 0.0,
+            1.0);
     }
     return {level, rotors == 2 ? level : 0.0};
 }
@@ -87,22 +88,22 @@ SoundScene collectSoundScene(WorldState const& world, TapeState tape, std::int64
     scene.stamp_ns = stamp_ns;
     std::map<std::uint64_t, Vec3d> next_velocity;
     for (PlayerState const& agent : world.agents) {
-        Vec3d const vel = velocityMmPerS(agent.body.velocity);
-        next_velocity[agent.agent_id] = vel;
-        if (agent.body.jetting) scene.loops.push_back(agentLoop(agent, LoopKind::k_jet));
-        if (agent.body.ski_locked) {
+        Vec3d const vel = velocityMmPerS(agent.live.body.velocity);
+        next_velocity[agent.spawn.agent_id] = vel;
+        if (agent.live.body.jetting) scene.loops.push_back(agentLoop(agent, LoopKind::k_jet));
+        if (agent.live.body.ski_locked) {
             LoopSource attach = agentLoop(agent, LoopKind::k_attach);
-            auto const prev = prev_velocity->find(agent.agent_id);
+            auto const prev = prev_velocity->find(agent.spawn.agent_id);
             attach.carve_work = prev == prev_velocity->end() ? 0.0 : carveWork(prev->second, vel);
             scene.loops.push_back(attach);
         }
-        if (agent.body.skiing) scene.loops.push_back(agentLoop(agent, LoopKind::k_ski));
-        if (agent.vitals.overcharge_remaining_ns > 0 * ns) {
+        if (agent.live.body.skiing) scene.loops.push_back(agentLoop(agent, LoopKind::k_ski));
+        if (agent.live.vitals.overcharge_remaining_ns > 0 * ns) {
             scene.loops.push_back(agentLoop(agent, LoopKind::k_overcharge));
         }
-        std::size_t const current = agent.slots.current;
+        std::size_t const current = agent.live.slots.current;
         if (current < k_inventory_slot_count) {
-            weapon::WeaponType const held = agent.loadout.weapons[current];
+            weapon::WeaponType const held = agent.spawn.loadout.weapons[current];
             if (spinRotorCount(held) > 0) {
                 LoopSource spin = agentLoop(agent, LoopKind::k_spin);
                 spin.weapon = held;
@@ -112,14 +113,16 @@ SoundScene collectSoundScene(WorldState const& world, TapeState tape, std::int64
         }
     }
     for (ProjectileState const& projectile : world.projectiles) {
-        if (projectile.motion != ProjectileMotion::k_free || !hasFlyby(projectile.weapon)) continue;
+        if (projectile.live.motion != ProjectileMotion::k_free ||
+            !hasFlyby(projectile.spawn.weapon))
+            continue;
         LoopSource flyby;
-        flyby.source_id = projectile.id;
+        flyby.source_id = projectile.spawn.id;
         flyby.kind = LoopKind::k_flyby;
-        flyby.weapon = projectile.weapon;
-        flyby.owner = projectile.owner;
-        flyby.position = toSoundVec3(projectile.position);
-        flyby.velocity = toSoundVelocity(projectile.velocity);
+        flyby.weapon = projectile.spawn.weapon;
+        flyby.owner = projectile.spawn.owner;
+        flyby.position = toSoundVec3(projectile.live.position);
+        flyby.velocity = toSoundVelocity(projectile.live.velocity);
         scene.loops.push_back(flyby);
     }
     *prev_velocity = std::move(next_velocity);
@@ -128,7 +131,7 @@ SoundScene collectSoundScene(WorldState const& world, TapeState tape, std::int64
 
 SoundVec3 ownerVelocity(std::vector<PlayerState> const& agents, std::uint64_t owner) {
     for (PlayerState const& agent : agents) {
-        if (agent.agent_id == owner) return toSoundVelocity(agent.body.velocity);
+        if (agent.spawn.agent_id == owner) return toSoundVelocity(agent.live.body.velocity);
     }
     return SoundVec3{};
 }

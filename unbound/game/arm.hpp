@@ -149,7 +149,7 @@ static_assert(extension<weapon::Marker>(weapon::WeaponType::k_marker)->pouch_rel
 ///   `weapon::describe(weapon::WeaponType::k_flag_throw).cooldown` for the flag,
 ///   `weapon::describe(weapon::WeaponType::k_grapple).cooldown` (1.5s) for the
 ///   grapple, 0 for `k_weapon` (the arm weapon reloads through
-///   `PlayerState::slots.cooldown_remaining[k_arm]` like any other weapon slot, not this value --
+///   `AgentLive::slots.cooldown_remaining[k_arm]` like any other weapon slot, not this value --
 ///   unread for it, documented rather than left undefined).
 [[nodiscard]] constexpr NanosecondI64 armFireCooldownNs(ArmItem item) {
     switch (item) {

@@ -99,33 +99,32 @@ struct TetherImpulse {
 ///   `k_dropped` or `k_flying`, else DETACHES (same fields); end = pole midpoint (pole base +
 ///   `(0,0,k_flag_pole_height_mm/2)`) with the pole base and velocity of its flag projectile
 ///   (`flagProjectileId(grapple.target_id, launches)`, centre minus the `k_flag` body radius in z)
-///   while it is `k_flying` and that projectile exists, else `flag.position`/`flag.velocity`; mass
-///   the `k_flag` body's. Once the far end
-///   is resolved, `updateGrappleBends(owner, owner_end, far_end, solids)` runs; a true result CUTS
-///   the cord (same fields as the F-cut DETACHES above, plus `arm.charge_ns = 0` and
+///   while it is `k_flying` and that projectile exists, else
+///   `flag.live.position`/`flag.live.velocity`; mass the `k_flag` body's. Once the far end is
+///   resolved, `updateGrappleBends(owner, owner_end, far_end, solids)` runs; a true result CUTS the
+///   cord (same fields as the F-cut DETACHES above, plus `arm.charge_ns = 0` and
 ///   `arm.cooldown_remaining = max(arm.cooldown_remaining, weapon::describe(k_grapple).cooldown)`,
 ///   matching step()'s own F-cut) and skips the pull for this owner entirely. Otherwise: with
-///   `grapple.bend_count == 0` the pull is owner-centre to far-end
-///   (`rest = grapple.rest_length_mm`, `max = grappleMaxLength(rest)`, the far end's velocity/mass
-///   as resolved above). With `grapple.bend_count > 0` the pull is owner-centre to
-///   `grapple.bends[0]` as an immovable end (`mass = nullopt`); the owner's own rest/max are
+///   `grapple.bend_count == 0` the pull is owner-centre to far-end (`rest =
+///   grapple.rest_length_mm`, `max = grappleMaxLength(rest)`, the far end's velocity/mass as
+///   resolved above). With `grapple.bend_count > 0` the pull is owner-centre to `grapple.bends[0]`
+///   as an immovable end (`mass = nullopt`); the owner's own rest/max are
 ///   `grapple.rest_length_mm`/`grappleMaxLength(grapple.rest_length_mm)` each reduced by the
-///   polyline length from `grapple.bends[0]` through the intervening bends to the far end
-///   (floored at 0 for rest, at `rest + 1mm` for max) -- the far end itself (a hooked agent or
-///   flag) receives no impulse this tick while bent (deliberate simplification: the rope is
-///   pinned at the bend). Every velocity write is rounded through `toExactSpeedVec`. The flag's
-///   pulled velocity (far-end velocity plus its impulse) goes to a `k_flying` flag's `velocity` and
-///   to its flag projectile's (when present), whose `motion` is left as it is: a flag round that
-///   came to rest this tick stays `k_stuck` and is planted by `advanceFlags` (the pull is lost),
-///   and the next tick's pull relaunches the planted flag -- a flag dragged along the ground moves
-///   every other tick, and is `k_dropped` (touchable: a defender can return it) every other tick;
-///   a
-///   `k_dropped` flag receiving a non-zero impulse is launched with it through
-///   `launchFlagProjectile` (physics/flag_step.hpp) at its `position`, owner the grappling agent,
-///   keeping the return timer. `grapple.anchor` is always rewritten to the TRUE far end's live
-///   centre regardless of bends. Positions are never written. An owner hooked by another agent and
-///   hooking one itself is handled by two independent tethers in vector order. A map with no
-///   tethers is a no-op, byte-identical to a world without the tether pass (`replay_test`).
+///   polyline length from `grapple.bends[0]` through the intervening bends to the far end (floored
+///   at 0 for rest, at `rest + 1mm` for max) -- the far end itself (a hooked agent or flag)
+///   receives no impulse this tick while bent (deliberate simplification: the rope is pinned at the
+///   bend). Every velocity write is rounded through `toExactSpeedVec`. The flag's pulled velocity
+///   (far-end velocity plus its impulse) goes to a `k_flying` flag's `velocity` and to its flag
+///   projectile's (when present), whose `motion` is left as it is: a flag round that came to rest
+///   this tick stays `k_stuck` and is planted by `advanceFlags` (the pull is lost), and the next
+///   tick's pull relaunches the planted flag -- a flag dragged along the ground moves every other
+///   tick, and is `k_dropped` (touchable: a defender can return it) every other tick; a `k_dropped`
+///   flag receiving a non-zero impulse is launched with it through `launchFlagProjectile`
+///   (physics/flag_step.hpp) at its `position`, owner the grappling agent, keeping the return
+///   timer. `grapple.anchor` is always rewritten to the TRUE far end's live centre regardless of
+///   bends. Positions are never written. An owner hooked by another agent and hooking one itself is
+///   handled by two independent tethers in vector order. A map with no tethers is a no-op,
+///   byte-identical to a world without the tether pass (`replay_test`).
 void applyGrappleTethers(WorldState* next, SecondF64 dt,
                          std::span<StructurePrimitive const> solids);
 

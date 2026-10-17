@@ -36,9 +36,9 @@ struct GrappleHit {
 ///   `weapon::describe(k_grapple_hook).radius` swept from `origin` along unit `dir` for `range_mm`
 ///   against `solids` (map structures + deployables, `worldSolids`), every agent's capsule except
 ///   `self` (current positions, not swept), every `k_dropped`/`k_flying` flag's pole (an upright
-///   capsule from `flag.position` to `flag.position + (0,0,k_flag_pole_height_mm)` of radius
-///   `Grapple::flag_hit_radius`; `k_home`/`k_carried` flags are never hit) and, via `map`, terrain
-///   and region walls
+///   capsule from `flag.live.position` to `flag.live.position + (0,0,k_flag_pole_height_mm)` of
+///   radius `Grapple::flag_hit_radius`; `k_home`/`k_carried` flags are never hit) and, via `map`,
+///   terrain and region walls
 ///.
 /// \pre `dir` is a unit vector; `range_mm > 0`.
 /// \detail Let `d_solid` be the nearest attach candidate's own distance along `dir` (solids beat

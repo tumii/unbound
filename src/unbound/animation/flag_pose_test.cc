@@ -48,12 +48,12 @@ struct Carrier {
 
 Carrier makeCarrier(suit::SuitType suit) {
     Carrier carrier;
-    carrier.holder.suit_type = suit;
-    carrier.holder.agent_id = 4;
-    carrier.holder.arm.item = ArmItem::k_flag;
-    carrier.holder.body.position = Vec3Point<ExactLength>{500 * mm, -250 * mm, 0 * mm};
-    carrier.flag.phase = FlagPhase::k_carried;
-    carrier.flag.holder = 4;
+    carrier.holder.spawn.suit_type = suit;
+    carrier.holder.spawn.agent_id = 4;
+    carrier.holder.live.arm.item = ArmItem::k_flag;
+    carrier.holder.live.body.position = Vec3Point<ExactLength>{500 * mm, -250 * mm, 0 * mm};
+    carrier.flag.live.phase = FlagPhase::k_carried;
+    carrier.flag.live.holder = 4;
     return carrier;
 }
 
@@ -126,13 +126,13 @@ void expectSameFlagPose(FlagPose const& expected, FlagPose const& actual, double
 
 Carrier pullingIn(suit::SuitType suit, std::int64_t grabbed_ns_ago) {
     Carrier carrier = makeCarrier(suit);
-    carrier.flag.grabbed_at = k_now - grabbed_ns_ago * ns;
-    carrier.flag.grabbed_from = Vec3Point<ExactLength>{1500 * mm, 300 * mm, 0 * mm};
+    carrier.flag.live.grabbed_at = k_now - grabbed_ns_ago * ns;
+    carrier.flag.live.grabbed_from = Vec3Point<ExactLength>{1500 * mm, 300 * mm, 0 * mm};
     return carrier;
 }
 
 Vec3<double> grabbedFromMm(FlagState const& flag) {
-    Vec3<Length> const p = toLength(flag.grabbed_from);
+    Vec3<Length> const p = toLength(flag.live.grabbed_from);
     return Vec3<double>{p.x.numerical_value_in(mm), p.y.numerical_value_in(mm),
                         p.z.numerical_value_in(mm)};
 }

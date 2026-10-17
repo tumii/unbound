@@ -24,6 +24,7 @@
 #include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 namespace unbound {
 
@@ -98,12 +99,11 @@ class GameHost {
     ///   result as the ego's reservation (with `direction`), and -- unless `reserve_only` -- resets
     ///   the ego's body to the (possibly relocated) spawn state.
     /// \detail `spawn` must come from the host's own spawn factory (the hold is already set); a
-    ///   relocated point is rebuilt through that factory, keeping
-    ///   `spawn.vitals.hold_until_release`;
-    ///   the recorded last spawn request never asks for the hold, so a promotion
-    ///   replay (spawnPromoted) spawns unheld. Reservation and last-spawn-request are
-    ///   remembered even while the ego is a spectator (a later promotion replays them). Keeps the
-    ///   rest of the world (bots, joiners) intact -- so the host dying doesn't disturb anyone.
+    ///   relocated point is rebuilt through that factory, keeping `spawn.hold_until_release`; the
+    ///   recorded last spawn request never asks for the hold, so a promotion replay (spawnPromoted)
+    ///   spawns unheld. Reservation and last-spawn-request are remembered even while the ego is a
+    ///   spectator (a later promotion replays them). Keeps the rest of the world (bots, joiners)
+    ///   intact -- so the host dying doesn't disturb anyone.
     void respawnLocal(PlayerState spawn, Vec3d const& direction, bool reserve_only);
 
     /// The host's own suicide -- the local counterpart of a joiner's k_suicide_request, through
@@ -266,7 +266,7 @@ class GameHost {
 
     /// \brief Handle everything queued on the client link (join / spawn / inputs).
     /// \detail A k_spawn_request re-spawning a joiner that already has an agent id
-    ///   stamps the new body's `vitals.hold_until_release` from the request; a first spawn (a new
+    ///   stamps the new body's `spawn.hold_until_release` from the request; a first spawn (a new
     ///   id) never does. A k_spawn_release calls `GameServer::releaseSpawnHold` on the sender's own
     ///   agent only; a sender without an agent id is ignored.
     void poll();
@@ -312,10 +312,13 @@ class GameHost {
     /// \detail The known set is broadcast as k_roster on change and on a slow cadence (loss heals
     ///   itself); bots carry no entry -- every screen derives "bot_<suit>" locally. Also calls
     ///   `GameServer::setAgentName(k_ego_agent_id, identity.name)`, so the scoreboard's own name
-    ///   for the host follows every live identity edit, not just the first.
-    void setLocalIdentity(PlayerInfoData identity);
-    /// The currently known id -> identity set (host ego + spawned joiners).
-    std::vector<RosterEntryData> roster() const;
+    ///   for the host follows every live identity edit, not just the first. `identity.agent_id`
+    ///   is ignored: the host's roster entry is always `k_ego_agent_id`.
+    void setLocalIdentity(AgentIdentity identity);
+    /// \brief The currently known identities, each with its `agent_id`: the host ego first (when
+    ///   its identity has a non-empty name), then every joiner that has both an agent id and an
+    ///   identity.
+    std::vector<AgentIdentity> roster() const;
 
     /// \brief Every known reservation (host ego + joiners that ever sent a spawn request), the
     ///   k_spawn_markers payload. Each entry carries the holder's `agent_id` (k_ego_agent_id for
@@ -411,7 +414,7 @@ class GameHost {
         // Unset until the first SpawnRequest: a connected client renders the
         // world in its picker before it has a body.
         std::optional<std::uint64_t> agent_id;
-        std::optional<PlayerInfoData> identity;
+        std::optional<AgentIdentity> identity;
         // Set the tick this joiner's roster entry first has both an id and an identity, the
         // tick tick() announces its k_player_joined -- never announced twice, whichever of the
         // two arrives last.
@@ -538,7 +541,7 @@ class GameHost {
     // poll(), before tick() builds that tick's match-event batch.
     std::vector<std::uint64_t> m_released_left_agent_ids;
     // Join metadata (see setLocalIdentity).
-    PlayerInfoData m_local_identity;
+    AgentIdentity m_local_identity;
     bool m_roster_dirty = false;
     // The host's own reservation (see respawnLocal). Never sim state.
     std::optional<SpawnMarkerData> m_local_spawn_marker;

@@ -33,6 +33,7 @@
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 // Replay-playback smoke: a low server file recorded from a GameHost with two bots, played by
 // runReplayThread under commands. Wall-time assertions are loose: order and direction only.
@@ -110,10 +111,10 @@ struct Player {
 std::vector<std::int64_t> agentPositions(std::vector<PlayerState> const& agents) {
     std::vector<std::int64_t> out;
     for (PlayerState const& a : agents) {
-        out.push_back(static_cast<std::int64_t>(a.agent_id));
-        out.push_back(toMillimeters(a.body.position.x));
-        out.push_back(toMillimeters(a.body.position.y));
-        out.push_back(toMillimeters(a.body.position.z));
+        out.push_back(static_cast<std::int64_t>(a.spawn.agent_id));
+        out.push_back(toMillimeters(a.live.body.position.x));
+        out.push_back(toMillimeters(a.live.body.position.y));
+        out.push_back(toMillimeters(a.live.body.position.z));
     }
     return out;
 }
@@ -206,7 +207,7 @@ WorldState syntheticWorld(std::int64_t second) {
     WorldState w;
     w.tick = tickFromNanos(second * k_s);
     PlayerState mover = makeAgent(static_cast<double>(second) * 1000.0, 5000.0, k_viewer_id);
-    mover.body.jetting = true;
+    mover.live.body.jetting = true;
     w.agents = {mover, makeAgent(-3000.0, 5000.0, k_other_id)};
     return w;
 }
@@ -231,8 +232,9 @@ replay::DecodedReplay syntheticFile() {
         viewer[0] = static_cast<std::byte>(k_viewer_id);
         records.push_back(rec(replay::RecordKind::k_viewer, t, viewer));
         if (n == 20) {
-            records.push_back(rec(replay::RecordKind::k_message, t,
-                                  encodeRoster({RosterEntryData{k_viewer_id, {"ada"}}})));
+            records.push_back(
+                rec(replay::RecordKind::k_message, t,
+                    encodeRoster({AgentIdentity{.agent_id = k_viewer_id, .name = "ada"}})));
             records.push_back(
                 rec(replay::RecordKind::k_message, t, encodeStats({ScoreEntryData{k_viewer_id}})));
             records.push_back(rec(replay::RecordKind::k_message, t,
@@ -318,7 +320,7 @@ std::vector<std::string> chatTexts(SessionView const& view) {
 
 PlayerState const* agentIn(SessionView const& view, std::uint64_t id) {
     for (PlayerState const& a : *view.others) {
-        if (a.agent_id == id) return &a;
+        if (a.spawn.agent_id == id) return &a;
     }
     return nullptr;
 }
@@ -419,8 +421,8 @@ TEST(ReplayThreadSmokeTest, PrevPositionIsThePreviouslyPublishedPositionOrItsOwn
         std::shared_ptr<SessionView const> const view = s.view();
         PlayerState const* mover = agentIn(*view, k_viewer_id);
         ASSERT_NE(mover, nullptr);
-        std::int64_t const x = toMillimeters(mover->body.position.x);
-        std::int64_t const prev_x = toMillimeters(mover->body.prev_position.x);
+        std::int64_t const x = toMillimeters(mover->live.body.position.x);
+        std::int64_t const prev_x = toMillimeters(mover->live.body.prev_position.x);
         if (seen_x.has_value() && x > *seen_x) {
             EXPECT_GE(prev_x, *seen_x);
             EXPECT_LT(prev_x, x);
@@ -435,8 +437,8 @@ TEST(ReplayThreadSmokeTest, PrevPositionIsThePreviouslyPublishedPositionOrItsOwn
     s.pauseAt(30);
     std::this_thread::sleep_for(50ms);
     for (PlayerState const& a : *s.view()->others) {
-        EXPECT_QUANTITY_EQ(a.body.position.x, a.body.prev_position.x);
-        EXPECT_QUANTITY_EQ(a.body.position.z, a.body.prev_position.z);
+        EXPECT_QUANTITY_EQ(a.live.body.position.x, a.live.body.prev_position.x);
+        EXPECT_QUANTITY_EQ(a.live.body.position.z, a.live.body.prev_position.z);
     }
 }
 

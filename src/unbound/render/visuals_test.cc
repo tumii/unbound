@@ -31,9 +31,9 @@ namespace {
 // ISSUE 26-09-13-06 Share duplicated test fixtures and helpers
 PlayerState freshAgent() {
     PlayerState state;
-    state.vitals.energy = suit::describe(state.suit_type).energy;
-    state.vitals.armor = suit::describe(state.suit_type).armor;
-    state.arm.items_ready = suit::describe(state.suit_type).grenades;
+    state.live.vitals.energy = suit::describe(state.spawn.suit_type).energy;
+    state.live.vitals.armor = suit::describe(state.spawn.suit_type).armor;
+    state.live.arm.items_ready = suit::describe(state.spawn.suit_type).grenades;
     return state;
 }
 
@@ -193,35 +193,36 @@ TEST(DeployableColorTest, MidFractionInterpolatesStrictlyBetweenTheEndpoints) {
 
 DeployableState makeMineForColor() {
     DeployableState d;
-    d.kind = DeployableKind::k_mine;
+    d.spawn.kind = DeployableKind::k_mine;
     return d;
 }
 
 TEST(MineDisplayColorTest, WhileArmingIsAlwaysBrownRegardlessOfElapsedTime) {
     DeployableState d = makeMineForColor();
-    d.mine_armed = false;
-    EXPECT_TRUE(sameColor(mineDisplayColor(d, 0), mineCoreColor(d.payload)));
-    EXPECT_TRUE(sameColor(mineDisplayColor(d, 50 * k_mine_arm_flash_ns), mineCoreColor(d.payload)));
+    d.live.mine_armed = false;
+    EXPECT_TRUE(sameColor(mineDisplayColor(d, 0), mineCoreColor(d.spawn.payload)));
+    EXPECT_TRUE(
+        sameColor(mineDisplayColor(d, 50 * k_mine_arm_flash_ns), mineCoreColor(d.spawn.payload)));
 }
 
 TEST(MineDisplayColorTest, FlashesRedWithinTheArmFlashWindowAfterArmingEvenWithNoAlert) {
     DeployableState d = makeMineForColor();
-    d.mine_armed = true;
-    d.mine_armed_at = tickFromNanos(1'000'000'000);
-    d.mine_alert = false;
-    std::int64_t const armed_at_ns = toNanos(d.mine_armed_at);
+    d.live.mine_armed = true;
+    d.live.mine_armed_at = tickFromNanos(1'000'000'000);
+    d.live.mine_alert = false;
+    std::int64_t const armed_at_ns = toNanos(d.live.mine_armed_at);
     EXPECT_TRUE(
         sameColor(mineDisplayColor(d, armed_at_ns + k_mine_arm_flash_ns / 2), k_mine_alert_color));
 }
 
 TEST(MineDisplayColorTest, ReturnsToBrownOncePastTheArmFlashWindowWithNoAlert) {
     DeployableState d = makeMineForColor();
-    d.mine_armed = true;
-    d.mine_armed_at = tickFromNanos(1'000'000'000);
-    d.mine_alert = false;
-    std::int64_t const armed_at_ns = toNanos(d.mine_armed_at);
+    d.live.mine_armed = true;
+    d.live.mine_armed_at = tickFromNanos(1'000'000'000);
+    d.live.mine_alert = false;
+    std::int64_t const armed_at_ns = toNanos(d.live.mine_armed_at);
     EXPECT_TRUE(sameColor(mineDisplayColor(d, armed_at_ns + k_mine_arm_flash_ns + 100'000'000),
-                          mineCoreColor(d.payload)));
+                          mineCoreColor(d.spawn.payload)));
 }
 
 // Four points into the alert blink cycle -- start of a period (red), its midpoint (brown), the
@@ -229,9 +230,9 @@ TEST(MineDisplayColorTest, ReturnsToBrownOncePastTheArmFlashWindowWithNoAlert) {
 // (brown) -- all comfortably past the arm flash window so only the alert blink is under test.
 TEST(MineDisplayColorTest, AlertBlinksRedForTheFirstHalfOfEveryPeriodPastTheArmFlash) {
     DeployableState d = makeMineForColor();
-    d.mine_armed = true;
-    d.mine_armed_at = tickFromNanos(0);
-    d.mine_alert = true;
+    d.live.mine_armed = true;
+    d.live.mine_armed_at = tickFromNanos(0);
+    d.live.mine_alert = true;
 
     std::int64_t const period = k_mine_alert_blink_period_ns;
     std::int64_t base = k_mine_arm_flash_ns;
@@ -239,10 +240,10 @@ TEST(MineDisplayColorTest, AlertBlinksRedForTheFirstHalfOfEveryPeriodPastTheArmF
     base += period;  // comfortably clear of the flash window regardless of how it compares
 
     EXPECT_TRUE(sameColor(mineDisplayColor(d, base), k_mine_alert_color));
-    EXPECT_TRUE(sameColor(mineDisplayColor(d, base + period / 2), mineCoreColor(d.payload)));
+    EXPECT_TRUE(sameColor(mineDisplayColor(d, base + period / 2), mineCoreColor(d.spawn.payload)));
     EXPECT_TRUE(sameColor(mineDisplayColor(d, base + period), k_mine_alert_color));
     EXPECT_TRUE(
-        sameColor(mineDisplayColor(d, base + period + period / 2), mineCoreColor(d.payload)));
+        sameColor(mineDisplayColor(d, base + period + period / 2), mineCoreColor(d.spawn.payload)));
 }
 
 // --- Beam trails (isBeamTrailProjectile/trailHeadAlphaForProjectile/beamTrailAlpha):

@@ -174,9 +174,10 @@ void searchPair(PlacedSolid const& first, PlacedSolid const& second, LatticeBox 
 std::vector<PartOverlap> bodySelfOverlaps(PlayerState const& state, SkeletonPose const& pose,
                                           BodyLayer layer, double lattice_mm) {
     BodyPartPoses const poses = bodyPartPosesOn(state, pose, layer);
-    std::span<BodyPart const> const body =
-        layer == BodyLayer::k_core ? suitCoreBody(state.suit_type) : suitBody(state.suit_type);
-    Skeleton const& skeleton = suitSkeleton(state.suit_type);
+    std::span<BodyPart const> const body = layer == BodyLayer::k_core
+                                               ? suitCoreBody(state.spawn.suit_type)
+                                               : suitBody(state.spawn.suit_type);
+    Skeleton const& skeleton = suitSkeleton(state.spawn.suit_type);
     std::vector<PlacedSolid> solids;
     std::vector<WorldBounds> bounds;
     solids.reserve(poses.count);

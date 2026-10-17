@@ -11,6 +11,7 @@
 #include "src/unbound/world/match_event.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 // The session/render seam's own small data leaves: what the session layer (app/session.hpp)
 // publishes about the roster, the match, chat and spawn markers, expressed with no dependency on
@@ -19,21 +20,6 @@
 // `render:api`.
 
 namespace unbound {
-
-/// \brief One known player's display identity, published to the render thread (the roster
-///   buffer).
-/// \detail Agents WITHOUT an entry are bots; the render derives "bot_<suit>" for them
-///   locally on every machine.
-struct PlayerTag {
-    std::uint64_t agent_id = 0;
-    std::string name;
-    int color_r = 0;
-    int color_g = 0;
-    int color_b = 0;
-    int effect_r = 0;
-    int effect_g = 0;
-    int effect_b = 0;
-};
 
 /// \brief One agent's scoreboard row, published to the render thread.
 /// \detail Server-authoritative (from GameServer stats); the render joins it with the

@@ -71,11 +71,11 @@ GameMap makeYSlopedMap(double k_slope) {
 
 PlayerState agentAt(double x_mm, double y_mm, double z_mm) {
     PlayerState s;
-    s.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
-                                             exactLengthFromMm(std::llround(y_mm)),
-                                             exactLengthFromMm(std::llround(z_mm))};
-    s.body.prev_position = s.body.position;
-    s.suit_type = suit::SuitType::k_light;
+    s.live.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
+                                                  exactLengthFromMm(std::llround(y_mm)),
+                                                  exactLengthFromMm(std::llround(z_mm))};
+    s.live.body.prev_position = s.live.body.position;
+    s.spawn.suit_type = suit::SuitType::k_light;
     return s;
 }
 
@@ -84,9 +84,15 @@ std::uint16_t yawQuanta(double turns) {
 }
 
 double dtSeconds() { return k_physics_tick.numerical_value_in(s); }
-double vx(PlayerState const& state) { return state.body.velocity.x.numerical_value_in(mm / s); }
-double vy(PlayerState const& state) { return state.body.velocity.y.numerical_value_in(mm / s); }
-double vz(PlayerState const& state) { return state.body.velocity.z.numerical_value_in(mm / s); }
+double vx(PlayerState const& state) {
+    return state.live.body.velocity.x.numerical_value_in(mm / s);
+}
+double vy(PlayerState const& state) {
+    return state.live.body.velocity.y.numerical_value_in(mm / s);
+}
+double vz(PlayerState const& state) {
+    return state.live.body.velocity.z.numerical_value_in(mm / s);
+}
 
 // Advance `ticks` unclamped steps holding a fixed input (the timestamp the
 // step derives isn't consumed by these tests, so a static input is fine).
@@ -162,7 +168,7 @@ TEST(HeadingMovementTest, TurningMidFlightDoesNotRotateMomentum) {
     // to velocity). Holding move_forward toward +y must NOT bleed any +y into
     // the velocity: momentum is world-space, the heading only re-aims thrust.
     PlayerState start = agentAt(0.0, 0.0, 5000.0);
-    start.body.velocity = Vec3<ExactSpeed>{20000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    start.live.body.velocity = Vec3<ExactSpeed>{20000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
 
     PlayerInputState in;
     in.controls.move_forward = true;
@@ -200,9 +206,9 @@ TEST(HeadingMovementTest, PitchHasNoMovementEffect) {
     EXPECT_EQ(vx(a), vx(c));
     EXPECT_EQ(vy(a), vy(c));
     EXPECT_EQ(vz(a), vz(c));
-    EXPECT_EQ(toMillimeters(a.body.position.x), toMillimeters(b.body.position.x));
-    EXPECT_EQ(toMillimeters(a.body.position.y), toMillimeters(b.body.position.y));
-    EXPECT_EQ(toMillimeters(a.body.position.z), toMillimeters(b.body.position.z));
+    EXPECT_EQ(toMillimeters(a.live.body.position.x), toMillimeters(b.live.body.position.x));
+    EXPECT_EQ(toMillimeters(a.live.body.position.y), toMillimeters(b.live.body.position.y));
+    EXPECT_EQ(toMillimeters(a.live.body.position.z), toMillimeters(b.live.body.position.z));
 }
 
 // The clamped (today's) path must be byte-identical whether or not the new
@@ -226,13 +232,13 @@ TEST(HeadingMovementTest, ClampedIgnoresForwardBackAndHeading) {
     PlayerState const a = step(start, plain, k_step_now, map).state;
     PlayerState const b = step(start, with_axis, k_step_now, map).state;
 
-    EXPECT_EQ(toMillimeters(a.body.position.x), toMillimeters(b.body.position.x));
-    EXPECT_EQ(toMillimeters(a.body.position.y), toMillimeters(b.body.position.y));
-    EXPECT_EQ(toMillimeters(a.body.position.z), toMillimeters(b.body.position.z));
+    EXPECT_EQ(toMillimeters(a.live.body.position.x), toMillimeters(b.live.body.position.x));
+    EXPECT_EQ(toMillimeters(a.live.body.position.y), toMillimeters(b.live.body.position.y));
+    EXPECT_EQ(toMillimeters(a.live.body.position.z), toMillimeters(b.live.body.position.z));
     EXPECT_EQ(vx(a), vx(b));
     EXPECT_EQ(vy(a), vy(b));
     EXPECT_EQ(vz(a), vz(b));
-    EXPECT_EQ(a.vitals.energy, b.vitals.energy);
+    EXPECT_EQ(a.live.vitals.energy, b.live.vitals.energy);
 }
 
 // Same map and speed, but NO movement key: unclamped skiing stays
@@ -241,7 +247,7 @@ TEST(HeadingMovementTest, ClampedIgnoresForwardBackAndHeading) {
 TEST(HeadingMovementTest, UnclampedSkiWithoutKeysFollowsSlope) {
     GameMap const map = makeYSlopedMap(0.5);
     PlayerState start = agentAt(0.0, 0.0, 0.0);
-    start.body.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 10000 * (mm / s), 0 * (mm / s)};
+    start.live.body.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 10000 * (mm / s), 0 * (mm / s)};
 
     PlayerInputState in;
     in.controls.ski_held = true;  // no move_* keys => omnidirectional
@@ -250,7 +256,7 @@ TEST(HeadingMovementTest, UnclampedSkiWithoutKeysFollowsSlope) {
     AgentStep const out_step = step(start, in, k_step_now, map, freeHeading());
     PlayerState const out = out_step.state;
 
-    ASSERT_TRUE(out.body.skiing);
+    ASSERT_TRUE(out.live.body.skiing);
     // Omni ski accel is (-100, -80, -40) mm/s^2: the -80 down-slope (+y) term is
     // retained, unlike the steered case above.
     EXPECT_GT(std::abs(out_step.debug.movement_accel.y), 10.0);
@@ -261,7 +267,7 @@ TEST(HeadingMovementTest, UnclampedSkiWithoutKeysFollowsSlope) {
 TEST(HeadingMovementTest, UnclampedSkiAlignedAxisAddsNoCarve) {
     GameMap const map = makeFlatMap();
     PlayerState start = agentAt(0.0, 0.0, 0.0);
-    start.body.velocity = Vec3<ExactSpeed>{20000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    start.live.body.velocity = Vec3<ExactSpeed>{20000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
 
     PlayerInputState in;
     in.controls.ski_held = true;
@@ -271,7 +277,7 @@ TEST(HeadingMovementTest, UnclampedSkiAlignedAxisAddsNoCarve) {
 
     PlayerState const out = stepN(start, in, map, 20);
 
-    ASSERT_TRUE(out.body.skiing);
+    ASSERT_TRUE(out.live.body.skiing);
     EXPECT_NEAR(vy(out), 0.0, 1.0);  // no sideways wobble when already aligned
     EXPECT_GT(vx(out), 0.0);
 }
@@ -282,7 +288,7 @@ TEST(HeadingMovementTest, UnclampedSkiAlignedAxisAddsNoCarve) {
 TEST(HeadingMovementTest, UnclampedSkiWithoutKeysIsUnaffectedByHeading) {
     GameMap const map = makeYSlopedMap(0.5);
     PlayerState start = agentAt(0.0, 0.0, 0.0);
-    start.body.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 10000 * (mm / s), 0 * (mm / s)};
+    start.live.body.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 10000 * (mm / s), 0 * (mm / s)};
 
     PlayerInputState plain;
     plain.controls.ski_held = true;  // no move_* keys
@@ -297,9 +303,9 @@ TEST(HeadingMovementTest, UnclampedSkiWithoutKeysIsUnaffectedByHeading) {
     EXPECT_EQ(vx(a), vx(b));
     EXPECT_EQ(vy(a), vy(b));
     EXPECT_EQ(vz(a), vz(b));
-    EXPECT_EQ(toMillimeters(a.body.position.x), toMillimeters(b.body.position.x));
-    EXPECT_EQ(toMillimeters(a.body.position.y), toMillimeters(b.body.position.y));
-    EXPECT_EQ(toMillimeters(a.body.position.z), toMillimeters(b.body.position.z));
+    EXPECT_EQ(toMillimeters(a.live.body.position.x), toMillimeters(b.live.body.position.x));
+    EXPECT_EQ(toMillimeters(a.live.body.position.y), toMillimeters(b.live.body.position.y));
+    EXPECT_EQ(toMillimeters(a.live.body.position.z), toMillimeters(b.live.body.position.z));
 }
 
 // The clamped path already skis along the slice; the new steering branch must
@@ -308,7 +314,7 @@ TEST(HeadingMovementTest, UnclampedSkiWithoutKeysIsUnaffectedByHeading) {
 TEST(HeadingMovementTest, ClampedSkiIgnoresHeadingKeys) {
     GameMap const map = makeYSlopedMap(0.5);
     PlayerState start = agentAt(0.0, 0.0, 0.0);
-    start.body.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    start.live.body.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
 
     PlayerInputState plain;
     plain.controls.ski_held = true;
@@ -323,13 +329,13 @@ TEST(HeadingMovementTest, ClampedSkiIgnoresHeadingKeys) {
     PlayerState const a = step(start, plain, k_step_now, map).state;
     PlayerState const b = step(start, with_axis, k_step_now, map).state;
 
-    EXPECT_EQ(a.body.skiing, b.body.skiing);
+    EXPECT_EQ(a.live.body.skiing, b.live.body.skiing);
     EXPECT_EQ(vx(a), vx(b));
     EXPECT_EQ(vy(a), vy(b));
     EXPECT_EQ(vz(a), vz(b));
-    EXPECT_EQ(toMillimeters(a.body.position.x), toMillimeters(b.body.position.x));
-    EXPECT_EQ(toMillimeters(a.body.position.y), toMillimeters(b.body.position.y));
-    EXPECT_EQ(toMillimeters(a.body.position.z), toMillimeters(b.body.position.z));
+    EXPECT_EQ(toMillimeters(a.live.body.position.x), toMillimeters(b.live.body.position.x));
+    EXPECT_EQ(toMillimeters(a.live.body.position.y), toMillimeters(b.live.body.position.y));
+    EXPECT_EQ(toMillimeters(a.live.body.position.z), toMillimeters(b.live.body.position.z));
 }
 
 // -- AgentBody::ski_axis ---------------------------------------------------
@@ -346,29 +352,29 @@ void expectQuantizedLikeAttachNormal(Vec3<double> const& a) {
 TEST(SkiAxisTest, IsZeroWhenNotSkiing) {
     GameMap const map = makeFlatMap();
     PlayerState start = agentAt(0.0, 0.0, 0.0);
-    start.body.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
-    start.body.ski_axis = Vec3<double>{1.0, 0.0, 0.0};  // stale value must be cleared
+    start.live.body.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    start.live.body.ski_axis = Vec3<double>{1.0, 0.0, 0.0};  // stale value must be cleared
     PlayerInputState in;
     in.controls.move_forward = true;  // walking, no ski
     PlayerState const out = step(start, in, k_step_now, map, freeHeading()).state;
-    ASSERT_FALSE(out.body.skiing);
-    EXPECT_EQ(out.body.ski_axis.x, 0.0);
-    EXPECT_EQ(out.body.ski_axis.y, 0.0);
-    EXPECT_EQ(out.body.ski_axis.z, 0.0);
+    ASSERT_FALSE(out.live.body.skiing);
+    EXPECT_EQ(out.live.body.ski_axis.x, 0.0);
+    EXPECT_EQ(out.live.body.ski_axis.y, 0.0);
+    EXPECT_EQ(out.live.body.ski_axis.z, 0.0);
 }
 
 TEST(SkiAxisTest, IsZeroWhileSkiingOmnidirectionally) {
     GameMap const map = makeYSlopedMap(0.5);
     PlayerState start = agentAt(0.0, 0.0, 0.0);
-    start.body.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 10000 * (mm / s), 0 * (mm / s)};
+    start.live.body.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 10000 * (mm / s), 0 * (mm / s)};
     PlayerInputState in;
     in.controls.ski_held = true;  // no direction key
     in.controls.attach_held = true;
     PlayerState const out = step(start, in, k_step_now, map, freeHeading()).state;
-    ASSERT_TRUE(out.body.skiing);
-    EXPECT_EQ(out.body.ski_axis.x, 0.0);
-    EXPECT_EQ(out.body.ski_axis.y, 0.0);
-    EXPECT_EQ(out.body.ski_axis.z, 0.0);
+    ASSERT_TRUE(out.live.body.skiing);
+    EXPECT_EQ(out.live.body.ski_axis.x, 0.0);
+    EXPECT_EQ(out.live.body.ski_axis.y, 0.0);
+    EXPECT_EQ(out.live.body.ski_axis.z, 0.0);
 }
 
 TEST(SkiAxisTest, DirectionalSkiIsAUnitAxisAlongTheHeldWalkDirection) {
@@ -377,7 +383,7 @@ TEST(SkiAxisTest, DirectionalSkiIsAUnitAxisAlongTheHeldWalkDirection) {
         PlayerState start = agentAt(0.0, 0.0, 0.0);
         double const h =
             static_cast<double>(yawQuanta(turns)) / k_angle_units_per_turn * 2.0 * std::acos(-1.0);
-        start.body.velocity = Vec3<ExactSpeed>{
+        start.live.body.velocity = Vec3<ExactSpeed>{
             static_cast<std::int64_t>(std::llround(15000.0 * std::cos(h))) * (mm / s),
             static_cast<std::int64_t>(std::llround(15000.0 * std::sin(h))) * (mm / s),
             0 * (mm / s)};
@@ -387,8 +393,8 @@ TEST(SkiAxisTest, DirectionalSkiIsAUnitAxisAlongTheHeldWalkDirection) {
         in.controls.move_forward = true;
         in.controls.view_yaw = yawQuanta(turns);
         PlayerState const out = step(start, in, k_step_now, map, freeHeading()).state;
-        ASSERT_TRUE(out.body.skiing) << turns;
-        Vec3<double> const a = out.body.ski_axis;
+        ASSERT_TRUE(out.live.body.skiing) << turns;
+        Vec3<double> const a = out.live.body.ski_axis;
         EXPECT_NEAR(axisLength(a), 1.0, 1e-3) << turns;
         EXPECT_GT(std::abs(a.x * std::cos(h) + a.y * std::sin(h)), 0.999) << turns;
         expectQuantizedLikeAttachNormal(a);
@@ -398,15 +404,15 @@ TEST(SkiAxisTest, DirectionalSkiIsAUnitAxisAlongTheHeldWalkDirection) {
 TEST(SkiAxisTest, ClampedSkiIsParallelToTheSliceDirection) {
     GameMap const map = makeYSlopedMap(0.5);
     PlayerState start = agentAt(0.0, 0.0, 0.0);
-    start.body.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    start.live.body.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
     PlayerInputState in;
     in.controls.ski_held = true;
     in.controls.attach_held = true;
     in.controls.move_right = true;
     // Default constraint == clamped to the origin/+x slice.
     PlayerState const out = step(start, in, k_step_now, map).state;
-    ASSERT_TRUE(out.body.skiing);
-    Vec3<double> const a = out.body.ski_axis;
+    ASSERT_TRUE(out.live.body.skiing);
+    Vec3<double> const a = out.live.body.ski_axis;
     EXPECT_NEAR(axisLength(a), 1.0, 1e-3);
     EXPECT_GT(std::abs(a.x), 0.999);
     expectQuantizedLikeAttachNormal(a);
@@ -416,22 +422,22 @@ TEST(SkiAxisTest, ClampedSkiIsParallelToTheSliceDirection) {
 TEST(SkiAxisTest, AHeldDirectionalSkiKeepsAConstantAxisFor100Ticks) {
     GameMap const map = makeFlatMap();
     PlayerState state = agentAt(0.0, 0.0, 0.0);
-    state.body.velocity = Vec3<ExactSpeed>{20000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    state.live.body.velocity = Vec3<ExactSpeed>{20000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
     PlayerInputState in;
     in.controls.ski_held = true;
     in.controls.attach_held = true;
     in.controls.move_forward = true;
     in.controls.view_yaw = yawQuanta(0.0);
     state = step(state, in, k_step_now, map, freeHeading()).state;
-    ASSERT_TRUE(state.body.skiing);
-    Vec3<double> const first = state.body.ski_axis;
+    ASSERT_TRUE(state.live.body.skiing);
+    Vec3<double> const first = state.live.body.ski_axis;
     ASSERT_GT(axisLength(first), 0.5);
     for (int tick = 1; tick < 100; ++tick) {
         state = step(state, in, k_step_now, map, freeHeading()).state;
-        ASSERT_TRUE(state.body.skiing) << "tick " << tick;
-        EXPECT_EQ(state.body.ski_axis.x, first.x) << "tick " << tick;
-        EXPECT_EQ(state.body.ski_axis.y, first.y) << "tick " << tick;
-        EXPECT_EQ(state.body.ski_axis.z, first.z) << "tick " << tick;
+        ASSERT_TRUE(state.live.body.skiing) << "tick " << tick;
+        EXPECT_EQ(state.live.body.ski_axis.x, first.x) << "tick " << tick;
+        EXPECT_EQ(state.live.body.ski_axis.y, first.y) << "tick " << tick;
+        EXPECT_EQ(state.live.body.ski_axis.z, first.z) << "tick " << tick;
     }
 }
 
@@ -445,11 +451,11 @@ TEST(HeadingMovementTest, UnclampedProjectileIsNotProjectedOntoAPlane) {
     // Start well off that plane, flying further away from it, high above
     // ground so nothing collides.
     ProjectileState start;
-    start.weapon = referenceWeapon(weapon::ProjectileType::k_ball);
-    start.position = Vec3Point<ExactLength>{exactLengthFromMm(0), exactLengthFromMm(5'000),
-                                            exactLengthFromMm(50'000)};
-    start.prev_position = start.position;
-    start.velocity = Vec3<ExactSpeed>{0 * (mm / s), 2'000 * (mm / s), 0 * (mm / s)};
+    start.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_ball);
+    start.live.position = Vec3Point<ExactLength>{exactLengthFromMm(0), exactLengthFromMm(5'000),
+                                                 exactLengthFromMm(50'000)};
+    start.live.prev_position = start.live.position;
+    start.live.velocity = Vec3<ExactSpeed>{0 * (mm / s), 2'000 * (mm / s), 0 * (mm / s)};
 
     // stepProjectile's own OMITTED-argument default is freeHeading() (a bare projectile is a free
     // 3D body; the one production call site, world_step.cpp, always forwards its own explicit
@@ -459,10 +465,10 @@ TEST(HeadingMovementTest, UnclampedProjectileIsNotProjectedOntoAPlane) {
     ProjectileState const free = stepProjectile(start, map, tickFromNanos(0), freeHeading());
 
     // Clamped: projected back onto y=0.
-    EXPECT_EQ(toMillimeters(clamped.position.y), 0);
+    EXPECT_EQ(toMillimeters(clamped.live.position.y), 0);
     // Unclamped: keeps moving off-plane (y grows from 5000 by ~2000mm/s * dt).
-    EXPECT_GT(toMillimeters(free.position.y), 5'000);
-    EXPECT_GT(free.velocity.y.numerical_value_in(mm / s), 0);
+    EXPECT_GT(toMillimeters(free.live.position.y), 5'000);
+    EXPECT_GT(free.live.velocity.y.numerical_value_in(mm / s), 0);
 }
 
 }  // namespace

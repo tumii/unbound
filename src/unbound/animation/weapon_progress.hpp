@@ -17,14 +17,14 @@
 // the weapon motion). Pure, a function of state (plus a caller-supplied time) alone.
 namespace unbound {
 
-/// \brief Fraction of the CURRENT slot's draw elapsed at `now`: 1 when `state.slots.switched_at`
-///   is empty; otherwise `clamp((now - switched_at) / d, 0, 1)` with `d = slotSwitchDuration(
-///   state.suit_type, state.loadout.weapons, state.slots.current)` (game/loadout.hpp): the
-///   side-arm carrier's fraction of the suit's `slot_switch_duration`, rounded up to a whole
-///   switch granule, when the slot switched TO is carried by the side-arm carrier;
-///   `k_robot_arm_draw_duration` for the occupied arm slot and the large carrier's slot; the suit's
-///   `slot_switch_duration` otherwise. Monotonically non-decreasing in `now`; 0 at `now ==
-///   switched_at`.
+/// \brief Fraction of the CURRENT slot's draw elapsed at `now`: 1 when
+///   `state.live.slots.switched_at` is empty; otherwise `clamp((now - switched_at) / d, 0, 1)` with
+///   `d = slotSwitchDuration( state.spawn.suit_type, state.spawn.loadout.weapons,
+///   state.live.slots.current)` (game/loadout.hpp): the side-arm carrier's fraction of the suit's
+///   `slot_switch_duration`, rounded up to a whole switch granule, when the slot switched TO is
+///   carried by the side-arm carrier; `k_robot_arm_draw_duration` for the occupied arm slot and the
+///   large carrier's slot; the suit's `slot_switch_duration` otherwise. Monotonically
+///   non-decreasing in `now`; 0 at `now == switched_at`.
 /// \detail It reaches 1 at the first tick at or after `switched_at + d`, when the switch part of
 ///   the gate (physics `step`, `AgentSlots::cooldown_remaining`) lifts, so the weapon arrives at
 ///   its firing position as the switch gate admits a fire of the new slot. A larger pending fire
@@ -32,52 +32,54 @@ namespace unbound {
 ///   `now`, the gate's from the switch tick; they are equal unless the loadout changes mid-switch.
 ///   Only rules that pose the current slot read it; the
 ///   just-left previous slot's put-away runs on `slotStowProgress`.
-/// \pre `now >= *state.slots.switched_at` when set.
+/// \pre `now >= *state.live.slots.switched_at` when set.
 [[nodiscard]] inline double slotSwitchProgress(PlayerState const& state, TickPoint now) {
-    if (!state.slots.switched_at.has_value()) return 1.0;
-    double const elapsed_ns = static_cast<double>(toNanos(now - *state.slots.switched_at));
-    double const duration_ns = static_cast<double>(toNanos(slotSwitchDuration(
-        state.suit_type, state.loadout.weapons, static_cast<InventorySlot>(state.slots.current))));
+    if (!state.live.slots.switched_at.has_value()) return 1.0;
+    double const elapsed_ns = static_cast<double>(toNanos(now - *state.live.slots.switched_at));
+    double const duration_ns = static_cast<double>(
+        toNanos(slotSwitchDuration(state.spawn.suit_type, state.spawn.loadout.weapons,
+                                   static_cast<InventorySlot>(state.live.slots.current))));
     return std::clamp(elapsed_ns / duration_ns, 0.0, 1.0);
 }
 
 /// \brief Fraction of the just-left PREVIOUS slot's put-away elapsed at `now`: 1 when
-///   `state.slots.switched_at` is empty; otherwise `clamp((now - switched_at) / d, 0, 1)` with `d =
-///   k_robot_arm_draw_duration` when `carrierClass(state.suit_type, state.loadout.weapons,
-///   slots.previous)` is `k_arm` or `k_large` (a robot-carried gun's stow is its 400 ms ready
-///   played backwards), else `d =
-///   suit::describe(state.suit_type).slot_switch_duration` (stowing the actual weapon is played
-///   with normal speed). Presentation only.
+///   `state.live.slots.switched_at` is empty; otherwise `clamp((now - switched_at) / d, 0, 1)` with
+///   `d = k_robot_arm_draw_duration` when `carrierClass(state.spawn.suit_type,
+///   state.spawn.loadout.weapons, slots.previous)` is `k_arm` or `k_large` (a robot-carried gun's
+///   stow is its 400 ms ready played backwards), else `d =
+///   suit::describe(state.spawn.suit_type).slot_switch_duration` (stowing the actual weapon is
+///   played with normal speed). Presentation only.
 /// \detail Equals `slotSwitchProgress` whenever both slots' durations agree (in particular a
 ///   direct switch between the heavy's large slot and the arm slot, which run in lockstep); ahead
 ///   of it for a hand-held put-away during a draw to a robot-carried slot, behind it for a switch
 ///   to the side-arm carrier (a short draw). Monotonically non-decreasing in `now`; 0 at `now ==
 ///   switched_at`. Pure.
-/// \pre `now >= *state.slots.switched_at` when set; `state.slots.previous <
+/// \pre `now >= *state.live.slots.switched_at` when set; `state.live.slots.previous <
 ///   k_inventory_slot_count`.
 [[nodiscard]] inline double slotStowProgress(PlayerState const& state, TickPoint now) {
-    if (!state.slots.switched_at.has_value()) return 1.0;
-    double const elapsed_ns = static_cast<double>(toNanos(now - *state.slots.switched_at));
-    weapon::WeaponCategoryType const carrier = carrierClass(
-        state.suit_type, state.loadout.weapons, static_cast<InventorySlot>(state.slots.previous));
+    if (!state.live.slots.switched_at.has_value()) return 1.0;
+    double const elapsed_ns = static_cast<double>(toNanos(now - *state.live.slots.switched_at));
+    weapon::WeaponCategoryType const carrier =
+        carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons,
+                     static_cast<InventorySlot>(state.live.slots.previous));
     bool const robot_carried = carrier == weapon::WeaponCategoryType::k_arm ||
                                carrier == weapon::WeaponCategoryType::k_large;
     double const duration_ns = static_cast<double>(
         toNanos(robot_carried ? k_robot_arm_draw_duration
-                              : suit::describe(state.suit_type).slot_switch_duration));
+                              : suit::describe(state.spawn.suit_type).slot_switch_duration));
     return std::clamp(elapsed_ns / duration_ns, 0.0, 1.0);
 }
 
 /// \brief Progress of the melee swing in flight or fading, per the "Melee swing" section:
-///   `nullopt` when `state.melee.cooldown_remaining <= 0`, else `clamp((cooldown - remaining) /
-///   swing, 0, 1)` with `cooldown`/`swing` from `meleeOf` of the weapon in the melee slot.
+///   `nullopt` when `state.live.melee.cooldown_remaining <= 0`, else `clamp((cooldown - remaining)
+///   / swing, 0, 1)` with `cooldown`/`swing` from `meleeOf` of the weapon in the melee slot.
 [[nodiscard]] inline std::optional<double> meleeSwingProgress(PlayerState const& state) {
-    if (state.melee.cooldown_remaining <= 0 * ns) return std::nullopt;
+    if (state.live.melee.cooldown_remaining <= 0 * ns) return std::nullopt;
     weapon::WeaponType const melee_weapon =
-        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+        state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
     weapon::Melee const& spec = meleeOf(melee_weapon);
     if (spec.swing <= 0 * ns) return std::nullopt;
-    NanosecondI64 const elapsed = meleeCooldown(melee_weapon) - state.melee.cooldown_remaining;
+    NanosecondI64 const elapsed = meleeCooldown(melee_weapon) - state.live.melee.cooldown_remaining;
     double const progress =
         static_cast<double>(toNanos(elapsed)) / static_cast<double>(toNanos(spec.swing));
     return std::clamp(progress, 0.0, 1.0);
@@ -94,21 +96,21 @@ struct ReloadMotion {
 };
 
 /// \brief The current slot's reload animation at `now`, when its switch is complete
-///   (`slotSwitchProgress(state, now) >= 1`). With `s = state.slots.current` and `w` the weapon in
-///   it: `w == k_pistol` with `R = magazineReload(k_pistol) > 0` and
+///   (`slotSwitchProgress(state, now) >= 1`). With `s = state.live.slots.current` and `w` the
+///   weapon in it: `w == k_pistol` with `R = magazineReload(k_pistol) > 0` and
 ///   `slots.magazine_reload_remaining[s] > 0` -> `{k_pistol_magazine, clamp(1 - remaining / R, 0,
 ///   1)}`; `w == k_shotgun` with `C = weapon::describe(k_shotgun).cooldown > 0` and
 ///   `slots.cooldown_remaining[s] > 0` -> `{k_shotgun_break, clamp(1 - remaining / C, 0, 1)}`
 ///   (clamped because a switch may leave the cooldown above `C`, giving 0); `nullopt` otherwise
 ///   (any other weapon, no timer running, a switch in progress, an empty slot). Keyed on the
 ///   weapon type, not the carrier; only the current slot ever animates. Pure.
-/// \pre `state.slots.current < k_inventory_slot_count`; `now >= *state.slots.switched_at` when
-///   set.
+/// \pre `state.live.slots.current < k_inventory_slot_count`; `now >= *state.live.slots.switched_at`
+///   when set.
 [[nodiscard]] inline std::optional<ReloadMotion> reloadMotion(PlayerState const& state,
                                                               TickPoint now) {
     if (slotSwitchProgress(state, now) < 1.0) return std::nullopt;
-    std::size_t const slot = state.slots.current;
-    weapon::WeaponType const held = state.loadout.weapons[slot];
+    std::size_t const slot = state.live.slots.current;
+    weapon::WeaponType const held = state.spawn.loadout.weapons[slot];
     auto const fraction = [](NanosecondI64 remaining, NanosecondI64 total) {
         return std::clamp(
             1.0 - (static_cast<double>(toNanos(remaining)) / static_cast<double>(toNanos(total))),
@@ -116,13 +118,13 @@ struct ReloadMotion {
     };
     if (held == weapon::WeaponType::k_pistol) {
         NanosecondI64 const reload = magazineReload(held);
-        NanosecondI64 const remaining = state.slots.magazine_reload_remaining[slot];
+        NanosecondI64 const remaining = state.live.slots.magazine_reload_remaining[slot];
         if (reload <= 0 * ns || remaining <= 0 * ns) return std::nullopt;
         return ReloadMotion{ReloadKind::k_pistol_magazine, fraction(remaining, reload)};
     }
     if (held == weapon::WeaponType::k_shotgun) {
         NanosecondI64 const cooldown = weapon::describe(held).cooldown;
-        NanosecondI64 const remaining = state.slots.cooldown_remaining[slot];
+        NanosecondI64 const remaining = state.live.slots.cooldown_remaining[slot];
         if (cooldown <= 0 * ns || remaining <= 0 * ns) return std::nullopt;
         return ReloadMotion{ReloadKind::k_shotgun_break, fraction(remaining, cooldown)};
     }

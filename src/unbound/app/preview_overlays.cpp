@@ -70,21 +70,21 @@ LaserPart buildLaserPart(PreviewOverlayInputs const& inputs,
     WorldState const& world = *inputs.world;
     Vec3<double> const aim_dir = aimDirFromViewAngles(inputs.ego);
     MarkerLaserHit const hit =
-        castMarkerLaser(world, *inputs.map, inputs.ego.agent_id, eyePoint(inputs.ego), aim_dir,
-                        k_marker_laser_range_mm);
+        castMarkerLaser(world, *inputs.map, inputs.ego.spawn.agent_id, eyePoint(inputs.ego),
+                        aim_dir, k_marker_laser_range_mm);
     part.beam = MarkerBeam{
         toRenderMm(wristLaserPoint(inputs.ego, weaponAimOf(inputs.ego), world.tick)),
         toRenderMm(hit.end),
         RenderColor{inputs.effect_color.r, inputs.effect_color.g, inputs.effect_color.b, 1.0f},
-        inputs.ego.agent_id};
+        inputs.ego.spawn.agent_id};
     if (!hit.agent_id.has_value()) return part;
     for (PlayerState const& agent : world.agents) {
-        if (agent.agent_id != *hit.agent_id) continue;
+        if (agent.spawn.agent_id != *hit.agent_id) continue;
         part.tube = toTube(predictTrajectory(agent, inferHeldControls(agent, inputs.constraint),
                                              world.tick, *inputs.map, inputs.constraint, solids,
                                              k_trajectory_preview_ticks, k_trajectory_sample_ticks),
                            inputs.effect_color);
-        part.lasered_agent = agent.agent_id;
+        part.lasered_agent = agent.spawn.agent_id;
         break;
     }
     return part;
@@ -133,20 +133,21 @@ MarkerPart buildMarkerPart(PreviewOverlayInputs const& inputs,
     double const range_mm =
         extension<weapon::Marker>(weapon::WeaponType::k_marker)->range.numerical_value_in(mm);
     for (PlayerState const& agent : world.agents) {
-        if (inputs.ego_has_body && agent.agent_id == inputs.ego.agent_id) continue;
+        if (inputs.ego_has_body && agent.spawn.agent_id == inputs.ego.spawn.agent_id) continue;
         if (!laserShown(agent)) continue;
         MarkerLaserHit const hit =
-            castMarkerLaser(world, *inputs.map, agent.agent_id, eyePoint(agent),
+            castMarkerLaser(world, *inputs.map, agent.spawn.agent_id, eyePoint(agent),
                             aimDirFromViewAngles(agent), k_marker_laser_range_mm);
-        SDL_FColor const color = markerTeamColor(agent.team_id);
+        SDL_FColor const color = markerTeamColor(agent.spawn.team_id);
         part.agent_beams.push_back(MarkerBeam{
             toRenderMm(wristLaserPoint(agent, weaponAimOf(agent), world.tick)), toRenderMm(hit.end),
-            RenderColor{color.r, color.g, color.b, 1.0f}, agent.agent_id});
+            RenderColor{color.r, color.g, color.b, 1.0f}, agent.spawn.agent_id});
     }
     for (DeployableState const& turret : world.deployables) {
-        if (turret.kind != DeployableKind::k_marker_turret || turret.hitpoints <= 0) continue;
+        if (turret.spawn.kind != DeployableKind::k_marker_turret || turret.live.hitpoints <= 0)
+            continue;
         RenderColor const color = markerBeamColor(turret);
-        if (turret.tracked_agent.has_value()) {
+        if (turret.live.tracked_agent.has_value()) {
             Vec3<Length> const emitter = markerEmitterPoint(turret);
             LaserRayHit const hit =
                 // ISSUE 26-09-28-00 Fix trajectory preview beam visibility, seams and test gaps
@@ -154,20 +155,21 @@ MarkerPart buildMarkerPart(PreviewOverlayInputs const& inputs,
                              markerAimDirection(turret), range_mm, k_marker_laser_solid_step_mm);
             part.beams.push_back(MarkerBeam{toRenderMm(emitter), toRenderMm(hit.end), color});
         }
-        if (!turret.marked_agent.has_value() ||
+        if (!turret.live.marked_agent.has_value() ||
             !markerMarkVisibleTo(turret, inputs.viewer_team, inputs.viewer_id)) {
             continue;
         }
-        std::uint64_t const marked = *turret.marked_agent;
+        std::uint64_t const marked = *turret.live.marked_agent;
         bool const already_tubed =
             std::ranges::any_of(part.tubes, [marked](auto const& t) { return t.first == marked; });
         if (already_tubed) continue;
         for (PlayerState const& agent : world.agents) {
-            if (agent.agent_id != marked) continue;
+            if (agent.spawn.agent_id != marked) continue;
             TrajectoryPreview path = predictTrajectory(
                 agent, inferHeldControls(agent, inputs.constraint), world.tick, *inputs.map,
                 inputs.constraint, solids, k_trajectory_preview_ticks, k_trajectory_sample_ticks);
-            Length const clearance = suit::describe(agent.suit_type).height * 0.5 + path.radius;
+            Length const clearance =
+                suit::describe(agent.spawn.suit_type).height * 0.5 + path.radius;
             Vec3<Length> const start = path.centers.front();
             auto const first_clear = std::ranges::find_if(
                 path.centers,
@@ -207,8 +209,8 @@ bool sameRgb(RenderColor a, RenderColor b) { return a.r == b.r && a.g == b.g && 
 
 bool markerMarkVisibleTo(DeployableState const& turret, std::uint8_t viewer_team,
                          std::uint64_t viewer_id) {
-    if (turret.team_id != 0) return viewer_team == turret.team_id;
-    return viewer_id == turret.owner;
+    if (turret.spawn.team_id != 0) return viewer_team == turret.spawn.team_id;
+    return viewer_id == turret.spawn.owner;
 }
 
 bool anyLaserShown(WorldState const& world) {
@@ -217,7 +219,7 @@ bool anyLaserShown(WorldState const& world) {
 }
 
 RenderColor markerBeamColor(DeployableState const& turret) {
-    SDL_FColor const color = markerTeamColor(turret.team_id);
+    SDL_FColor const color = markerTeamColor(turret.spawn.team_id);
     return RenderColor{color.r, color.g, color.b, 1.0f};
 }
 
@@ -259,8 +261,9 @@ PreviewOverlays const& PreviewOverlayCache::update(PreviewFrame const& frame) {
     bool const path_stale = want_path && !(same_tick && same_color && m_path.has_value() &&
                                            sameMovementKeys(m_held, frame.held));
     bool const laser_stale = want_laser && !(same_tick && same_color && m_laser_built);
-    bool const want_grapple_aim = frame.ego_has_body && frame.ego.arm.item == ArmItem::k_grapple &&
-                                  frame.ego.arm.charge_ns > 0 * ns;
+    bool const want_grapple_aim = frame.ego_has_body &&
+                                  frame.ego.live.arm.item == ArmItem::k_grapple &&
+                                  frame.ego.live.arm.charge_ns > 0 * ns;
     bool const marker_stale = !m_marker_built || m_marker_tick != frame.tick;
     std::optional<GrappleAimOverlay> grapple_aim;
     if (path_stale || laser_stale || want_grapple_aim || marker_stale) {
@@ -280,8 +283,8 @@ PreviewOverlays const& PreviewOverlayCache::update(PreviewFrame const& frame) {
         if (want_grapple_aim) grapple_aim = buildGrappleAimPart(inputs);
         bool const marker_tube_possible =
             marker_stale && std::ranges::any_of(world.deployables, [](DeployableState const& d) {
-                return d.kind == DeployableKind::k_marker_turret && d.hitpoints > 0 &&
-                       d.marked_agent.has_value();
+                return d.spawn.kind == DeployableKind::k_marker_turret && d.live.hitpoints > 0 &&
+                       d.live.marked_agent.has_value();
             });
         std::vector<StructurePrimitive> const solids =
             path_stale || laser_stale || marker_tube_possible

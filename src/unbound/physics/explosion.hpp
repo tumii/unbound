@@ -13,23 +13,9 @@
 #include "unbound/common/extension.hpp"
 #include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/state/explosion.hpp"
 
 namespace unbound {
-
-/// \brief One blast: where, whose, when and how hard. Radius and payload are the source weapon's
-///   (`explosionRadius`, `explosionPayload`), never stored here.
-/// \detail Color is a render-time decision derived from `source_weapon`, the same way
-///   drawProjectiles derives a projectile's color from its own weapon.
-/// \todo ISSUE 26-09-20-19 Weapon tests coupled to tuning and kinetic rule
-struct Explosion {
-    Vec3Point<ExactLength> position;
-    // The weapon whose `weapon::Explosion` this is: the weapon that fired the exploding round
-    // (ProjectileState::weapon), or for a mine the hover mine of its payload. Always a weapon with
-    // a weapon::Explosion extension.
-    weapon::WeaponType source_weapon = weapon::WeaponType::k_none;
-    TickPoint spawn_timestamp = tickFromNanos(0);  // for the *visual* fade only -- the force
-                                                   // below is applied once, never re-applied
-};
 
 /// \brief The blast radius of `e`: its source weapon's `weapon::Explosion::radius`.
 /// \pre `hasExtension<weapon::Explosion>(e.source_weapon)` (asserted in debug).
@@ -76,7 +62,7 @@ struct Explosion {
 ///   `yieldPropertiesForWeapon(source_weapon)`'s `explosion_peak_impulse` and
 ///   `explosion_explosive_damage`), keeping this a pure, independently testable function.
 /// \detail Agents (`agents`, every dynamic capsule): f is measured from `explosion.position` to
-///   `PlayerState::body.position` (the feet point). Each agent's velocity changes by
+///   `AgentLive::body.position` (the feet point). Each agent's velocity changes by
 ///   `f·peak_impulse / suit mass` (`suit::describe(suit_type).mass`) along the unit vector from the
 ///   centre to the agent (`+z` when they coincide within 1e-6 mm), rounded to mm/s. The push always
 ///   applies; damage only when `damageLands(source_owner, source_team, agent, friendly_fire)` (with
@@ -84,9 +70,9 @@ struct Explosion {
 ///   first) at `explosion.spawn_timestamp`:
 ///   - a non-shock payload demands `llround(f·(bluntHitpoints(peak_impulse) + explosive_damage))`;
 ///   - a `k_shock` payload demands `llround(f·bluntHitpoints(peak_impulse) +
-///     shockHitpoints(agent.vitals.energy, f))` (unbound/game/shock.hpp), and raises
-///     `agent.vitals.overcharge_remaining_ns` to `k_overcharge_ns` (never lowered) for every agent
-///     it reaches (f > 0) and damages per `damageLands`, even when the hitpoints round to 0.
+///     shockHitpoints(agent.live.vitals.energy, f))` (unbound/game/shock.hpp), and raises
+///     `agent.live.vitals.overcharge_remaining_ns` to `k_overcharge_ns` (never lowered) for every
+///     agent it reaches (f > 0) and damages per `damageLands`, even when the hitpoints round to 0.
 ///   Whenever `applyDamage` removes hitpoints, `recordDamageDirection` gets the horizontal vector
 ///   from the agent toward the centre, and `damage_out` (optional) receives a `k_explosion`
 ///   DamageEvent credited to `source_owner` with `explosion.source_weapon`.
@@ -104,22 +90,22 @@ struct Explosion {
 ///   damage). With f_nearest the falloff at that point, the deployable takes
 ///   `llround(f_nearest·(bluntHitpoints(peak_impulse) + explosive_damage))` through
 ///   `applyDeployableDamage` for every payload, shock included, and is never pushed.
-///   `damageLands(source_team, deployable.team_id, friendly_fire)` decides. A deployable already at
-///   `hitpoints <= 0` is skipped entirely (no damage, no DeployableDamageEvent).
-/// \detail `source_team` is the exploding projectile's own `ProjectileState::owner_team`, stamped
+///   `damageLands(source_team, deployable.spawn.team_id, friendly_fire)` decides. A deployable
+///   already at `hitpoints <= 0` is skipped entirely (no damage, no DeployableDamageEvent).
+/// \detail `source_team` is the exploding projectile's own `ProjectileSpawn::owner_team`, stamped
 ///   once at spawn -- NOT looked up from `source_owner` against `agents` here, since that live
 ///   lookup fell back to team 0 (FFA, always lands) once the firer had been pruned from `agents`,
 ///   letting a dead firer's splash damage its own teammates. The caller passes it straight
 ///   through; `agents` is consulted only for each target's own `team_id`.
 /// \detail A detonating mine's own blast (`stepWorld`'s mine-chain pass, physics_world.hpp) is a
-///   second, non-projectile caller of this same function: it passes `source_owner = mine.owner`
-///   (the placer/thrower -- so the kill is credited to them the same way `source_agent ==
-///   target.agent_id` already exempts a self-hit) and `source_team = mine.team_id`, which
-///   `placedDeployable`/`mineFromProjectile` always stamp `0`. Since
+///   second, non-projectile caller of this same function: it passes `source_owner =
+///   mine.spawn.owner` (the placer/thrower -- so the kill is credited to them the same way
+///   `source_agent == target.agent_id` already exempts a self-hit) and `source_team =
+///   mine.spawn.team_id`, which `placedDeployable`/`mineFromProjectile` always stamp `0`. Since
 ///   `damageLands` treats `source_team == 0` as "always lands", a mine's blast reaches every agent
 ///   it touches, teammate or not, regardless of `friendly_fire` -- unlike a fired grenade's own
 ///   splash, which still respects the session's friendly-fire rule via its non-zero
-///   `ProjectileState::owner_team`.
+///   `ProjectileSpawn::owner_team`.
 void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse,
                          double explosive_damage, std::uint64_t source_owner,
                          std::uint8_t source_team, std::vector<PlayerState>* agents,

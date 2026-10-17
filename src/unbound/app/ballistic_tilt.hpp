@@ -28,10 +28,11 @@ inline constexpr double k_tilt_reuse_muzzle_mm = 20.0;
 inline constexpr double k_tilt_reuse_velocity_mm_per_s = 100.0;
 
 /// \brief The launch the presentation draws `agent`'s current weapon along:
-///   `ballisticLaunch(agents, map, constraint, agent, agent.slots.current, (agent.agent_id << 32)
-///   | agent.projectiles_spawned)` -- the id the agent's next shot gets, the one `stepWorld`'s
-///   fire path passes, so the drawn barrel and the fired round share the solve.
-/// \pre as `ballisticLaunch` with `slot = agent.slots.current`.
+///   `ballisticLaunch(agents, map, constraint, agent, agent.live.slots.current,
+///   (agent.spawn.agent_id << 32) | agent.live.projectiles_spawned)` -- the id the agent's next
+///   shot gets, the one `stepWorld`'s fire path passes, so the drawn barrel and the fired round
+///   share the solve.
+/// \pre as `ballisticLaunch` with `slot = agent.live.slots.current`.
 [[nodiscard]] std::optional<BallisticLaunch> drawnBallisticLaunch(
     std::span<PlayerState const> agents, GameMap const& map, MovementConstraint const& constraint,
     PlayerState const& agent);
@@ -67,9 +68,9 @@ class BallisticTiltCache {
     /// \pre as `ballisticTilts`.
     /// \detail When `current(tick)`, returns the stored list unchanged (whatever `agents`, `map`
     ///   or `constraint` are now). Otherwise builds the list in `agents` order: an agent without
-    ///   `ballisticMark(agents, map, constraint, agent, agent.slots.current)` gets no entry (and
-    ///   its stored solve is dropped). An agent with a mark `Q` reuses its stored solve `L` (from
-    ///   the last `update` that listed it) when all of: the current weapon is the one `L` was
+    ///   `ballisticMark(agents, map, constraint, agent, agent.live.slots.current)` gets no entry
+    ///   (and its stored solve is dropped). An agent with a mark `Q` reuses its stored solve `L`
+    ///   (from the last `update` that listed it) when all of: the current weapon is the one `L` was
     ///   solved for; `|Q - L.mark| < k_tilt_reuse_mark_mm`; `|fireLaunchBasis(agent, L.aim_point,
     ///   next id).origin - L.muzzle| < k_tilt_reuse_muzzle_mm`; and the body velocity differs by
     ///   less than `k_tilt_reuse_velocity_mm_per_s` from the one `L` was solved with. Otherwise it

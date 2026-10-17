@@ -79,9 +79,9 @@ inline constexpr double k_slice_wars_turret_offset_mm = 3000.0;
     std::span<std::uint8_t const> zone_owners);
 
 /// \brief The agent that has just captured: the holder of a `k_carried` flag of `world.flags`
-///   whose body is in `world.agents`, whose `team_id != flag.team_id`, and whose (x, y) lies
+///   whose body is in `world.agents`, whose `team_id != flag.spawn.team_id`, and whose (x, y) lies
 ///   inside some `map.spawn_zones[s]` with `effectiveSpawnZoneTeam(map, zone_owners, s) ==
-///   holder.team_id` (`pointInPlanShape`). First match in flag order, then spawn-zone order;
+///   holder.spawn.team_id` (`pointInPlanShape`). First match in flag order, then spawn-zone order;
 ///   std::nullopt when nobody qualifies (no flags, flag not carried, holder bodiless, holder on
 ///   the flag's own team, or no open zone of the holder's team contains it).
 /// \pre `zone_owners.empty() || zone_owners.size() == map.zones.size()`.

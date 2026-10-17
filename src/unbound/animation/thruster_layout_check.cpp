@@ -127,9 +127,9 @@ std::vector<ThrusterCheckPose> thrusterCheckPoses() {
 
 ThrusterCheckScene thrusterCheckScene(suit::SuitType suit, ThrusterCheckPose const& pose) {
     ThrusterCheckScene scene;
-    scene.state.suit_type = suit;
-    scene.state.body.grounded = pose.standing_target;
-    scene.state.body.jetting = true;
+    scene.state.spawn.suit_type = suit;
+    scene.state.live.body.grounded = pose.standing_target;
+    scene.state.live.body.jetting = true;
     double const pitch = pose.view_pitch_deg * std::numbers::pi / 180.0;
     V const frame{0.0, std::cos(pitch), std::sin(pitch)};
     scene.aim = WeaponAim{.frame = frame,

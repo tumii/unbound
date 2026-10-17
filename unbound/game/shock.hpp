@@ -20,7 +20,7 @@ inline namespace game {
 inline constexpr int k_shock_damage_percent_of_energy = 25;
 
 /// \brief How long a shock hit (grenade payload or shock lance) overcharges its target.
-///   See `PlayerState::vitals.overcharge_remaining_ns`.
+///   See `AgentLive::vitals.overcharge_remaining_ns`.
 /// \todo ISSUE 26-09-20-14 Define overcharge same-tick rule and fix visual test tautology
 inline constexpr NanosecondI64 k_overcharge_ns = 1'000'000'000 * ns;
 

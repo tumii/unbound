@@ -8,6 +8,7 @@
 
 #include "src/unbound/core/units.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 namespace unbound {
 
@@ -240,8 +241,10 @@ void StressClient::processDatagrams() {
                     if (id == k_unspawned_agent_id) {
                         if (m_state == State::k_connecting) {
                             m_state = State::k_joining;
-                            m_link.send(encodePlayerInfo(PlayerInfoData{m_config.player_name, 200,
-                                                                        50, 50, 255, 100, 50, 0}));
+                            m_link.send(encodePlayerInfo(
+                                AgentIdentity{.name = m_config.player_name,
+                                              .body_color = {200, 50, 50, 255},
+                                              .effect_color = {255, 100, 50, 255}}));
                             TeamRequestData team_req;
                             team_req.kind = TeamRequestKind::k_join_team;
                             team_req.team_id = m_config.team_id;
@@ -266,8 +269,8 @@ void StressClient::processDatagrams() {
                         m_last_welcome_tick_ns = toNanos(world.tick);
                         m_agent_id = id;
                         for (PlayerState const& a : world.agents) {
-                            if (a.agent_id == id) {
-                                m_weapon = a.loadout.weapons[static_cast<std::size_t>(
+                            if (a.spawn.agent_id == id) {
+                                m_weapon = a.spawn.loadout.weapons[static_cast<std::size_t>(
                                     InventorySlot::k_weapon_2)];
                             }
                         }
@@ -318,8 +321,8 @@ void StressClient::processDatagrams() {
                     if (m_state == State::k_playing && m_agent_id != k_unspawned_agent_id) {
                         bool found = false;
                         for (PlayerState const& a : world.agents) {
-                            if (a.agent_id == m_agent_id) {
-                                m_energy = a.vitals.energy;
+                            if (a.spawn.agent_id == m_agent_id) {
+                                m_energy = a.live.vitals.energy;
                                 found = true;
                                 break;
                             }

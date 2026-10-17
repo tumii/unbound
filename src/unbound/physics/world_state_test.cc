@@ -10,8 +10,8 @@ namespace {
 
 TEST(EffectiveConstraintTest, ClampedWorldIsClampedToTheWorldsSliceNotTheStoredPlane) {
     WorldState world;
-    world.slice = Slice{Vec3d{100.0, -50.0, 0.0}, Vec3d{0.0, 1.0, 0.0}};
-    world.constraint = clampedTo(Slice{Vec3d{9.0, 9.0, 0.0}, Vec3d{1.0, 0.0, 0.0}});
+    world.rules.slice = Slice{Vec3d{100.0, -50.0, 0.0}, Vec3d{0.0, 1.0, 0.0}};
+    world.rules.constraint = clampedTo(Slice{Vec3d{9.0, 9.0, 0.0}, Vec3d{1.0, 0.0, 0.0}});
     MovementConstraint const effective = effectiveConstraint(world);
     ASSERT_TRUE(effective.clamped());
     EXPECT_EQ(effective.slice().origin.x, 100.0);
@@ -22,8 +22,8 @@ TEST(EffectiveConstraintTest, ClampedWorldIsClampedToTheWorldsSliceNotTheStoredP
 
 TEST(EffectiveConstraintTest, FreeHeadingWorldIsFreeHeading) {
     WorldState world;
-    world.slice = Slice{Vec3d{100.0, -50.0, 0.0}, Vec3d{0.0, 1.0, 0.0}};
-    world.constraint = freeHeading();
+    world.rules.slice = Slice{Vec3d{100.0, -50.0, 0.0}, Vec3d{0.0, 1.0, 0.0}};
+    world.rules.constraint = freeHeading();
     EXPECT_FALSE(effectiveConstraint(world).clamped());
 }
 

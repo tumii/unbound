@@ -211,21 +211,22 @@ std::vector<DebrisPiece> spawnDebris(DebrisSuit const& suit, std::span<Explosion
                                          mid_palette[tone].b, mid_palette[tone].a};
     }
     for (DebrisPiece& piece : pieces) {
-        piece.suit_type = suit.state.suit_type;
+        piece.suit_type = suit.state.spawn.suit_type;
         piece.palette = palette;
         piece.body_palette = body_palette;
     }
 
     Vec3<double> const body_velocity{
-        static_cast<double>(suit.state.body.velocity.x.numerical_value_in(mm / s)),
-        static_cast<double>(suit.state.body.velocity.y.numerical_value_in(mm / s)),
-        static_cast<double>(suit.state.body.velocity.z.numerical_value_in(mm / s))};
-    double const height_mm =
-        static_cast<double>(suit::describe(suit.state.suit_type).height.numerical_value_in(mm));
+        static_cast<double>(suit.state.live.body.velocity.x.numerical_value_in(mm / s)),
+        static_cast<double>(suit.state.live.body.velocity.y.numerical_value_in(mm / s)),
+        static_cast<double>(suit.state.live.body.velocity.z.numerical_value_in(mm / s))};
+    double const height_mm = static_cast<double>(
+        suit::describe(suit.state.spawn.suit_type).height.numerical_value_in(mm));
     Vec3<double> const middle{
-        static_cast<double>(suit.state.body.position.x.numerical_value_in(mm)),
-        static_cast<double>(suit.state.body.position.y.numerical_value_in(mm)),
-        static_cast<double>(suit.state.body.position.z.numerical_value_in(mm)) + height_mm / 2.0};
+        static_cast<double>(suit.state.live.body.position.x.numerical_value_in(mm)),
+        static_cast<double>(suit.state.live.body.position.y.numerical_value_in(mm)),
+        static_cast<double>(suit.state.live.body.position.z.numerical_value_in(mm)) +
+            height_mm / 2.0};
     double const scatter = k_debris_scatter_speed.numerical_value_in(mm / s);
     double const blast = k_debris_blast_speed.numerical_value_in(mm / s);
 
@@ -245,7 +246,7 @@ std::vector<DebrisPiece> spawnDebris(DebrisSuit const& suit, std::span<Explosion
             velocity = velocity + unitOrUp(center - origin) * (blast * falloff);
         }
         piece.velocity = velocity;
-        Spin const spin = debrisSpin(suit.state.agent_id, index);
+        Spin const spin = debrisSpin(suit.state.spawn.agent_id, index);
         piece.spin_axis = spin.axis;
         piece.spin_rate = spin.rate;
     }
@@ -277,7 +278,8 @@ void updateDebrisField(DebrisField& field, std::span<DebrisSuit const> suits,
                        std::int64_t pose_ns, std::uint64_t round_epoch) {
     auto const remember = [&] {
         field.seen.clear();
-        for (DebrisSuit const& suit : suits) field.seen.insert_or_assign(suit.state.agent_id, suit);
+        for (DebrisSuit const& suit : suits)
+            field.seen.insert_or_assign(suit.state.spawn.agent_id, suit);
         field.last_pose_ns = pose_ns;
         field.round_epoch = round_epoch;
     };
@@ -290,7 +292,7 @@ void updateDebrisField(DebrisField& field, std::span<DebrisSuit const> suits,
     }
     for (auto const& [agent_id, suit] : field.seen) {
         bool const still_drawn = std::ranges::any_of(
-            suits, [id = agent_id](DebrisSuit const& s) { return s.state.agent_id == id; });
+            suits, [id = agent_id](DebrisSuit const& s) { return s.state.spawn.agent_id == id; });
         if (still_drawn) continue;
         std::vector<DebrisPiece> spawned = spawnDebris(suit, explosions, pose_ns);
         field.pieces.insert(field.pieces.end(), spawned.begin(), spawned.end());

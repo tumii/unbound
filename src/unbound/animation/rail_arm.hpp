@@ -188,9 +188,9 @@ struct RailReach {
                                              Length preferred, BodyMotion const& motion = {}) {
     SkeletonPose const torso = torsoSkeletonPose(state, aim_frame, motion);
     BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
-    std::array<Length, 2> const lengths = detail::weaponArmSegmentLengths(state.suit_type);
+    std::array<Length, 2> const lengths = detail::weaponArmSegmentLengths(state.spawn.suit_type);
     Vec3<double> const hint =
-        railArmFireHint(chest, suitGeometry(state.suit_type).arm.fire_hint, side);
+        railArmFireHint(chest, suitGeometry(state.spawn.suit_type).arm.fire_hint, side);
     return railArmSolve(detail::weaponArmRootOn(state, torso, side), lengths[0], lengths[1], hint,
                         box, rail, preferred);
 }

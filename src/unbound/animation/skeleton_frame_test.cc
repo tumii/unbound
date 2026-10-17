@@ -71,9 +71,9 @@ void expectDirEq(Vec3<double> const& expected, Vec3<double> const& actual) {
 
 PlayerState standing(suit::SuitType suit) {
     PlayerState state;
-    state.suit_type = suit;
-    state.body.position = Vec3Point<ExactLength>{1200 * mm, -700 * mm, 300 * mm};
-    state.body.prev_position = state.body.position;
+    state.spawn.suit_type = suit;
+    state.live.body.position = Vec3Point<ExactLength>{1200 * mm, -700 * mm, 300 * mm};
+    state.live.body.prev_position = state.live.body.position;
     return state;
 }
 

@@ -5,6 +5,7 @@ cc_library(
     srcs = ["stress_client.cpp"],
     hdrs = ["stress_client.hpp"],
     deps = [
+        "//unbound/state:agent_identity",
         "//src/unbound/client:game_client",
         "//src/unbound/core",
         "//src/unbound/net",

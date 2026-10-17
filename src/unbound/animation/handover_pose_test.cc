@@ -78,19 +78,19 @@ struct Case {
 // below `carrier` are taken by fillers in lower positions.
 Case placedOn(suit::SuitType suit, weapon::WeaponType w, Category carrier) {
     PlayerState state;
-    state.suit_type = suit;
-    state.body.position = Vec3Point<ExactLength>{-800 * mm, 1700 * mm, 250 * mm};
-    state.loadout.weapons.fill(weapon::WeaponType::k_none);
-    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+    state.spawn.suit_type = suit;
+    state.live.body.position = Vec3Point<ExactLength>{-800 * mm, 1700 * mm, 250 * mm};
+    state.spawn.loadout.weapons.fill(weapon::WeaponType::k_none);
+    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
         weapon::WeaponType::k_melee;
     std::size_t position = static_cast<std::size_t>(InventorySlot::k_weapon_1);
     for (auto c = static_cast<std::size_t>(weapon::category(w));
          c < static_cast<std::size_t>(carrier); ++c) {
         for (int n = 0; n < capacityOf(suit, static_cast<Category>(c)); ++n) {
-            state.loadout.weapons[position++] = firstOf(static_cast<Category>(c));
+            state.spawn.loadout.weapons[position++] = firstOf(static_cast<Category>(c));
         }
     }
-    state.loadout.weapons[position] = w;
+    state.spawn.loadout.weapons[position] = w;
     return Case{state, static_cast<InventorySlot>(position), w, carrier};
 }
 
@@ -111,7 +111,7 @@ std::vector<Case> allCases() {
                 }
                 if (static_cast<int>(own) > static_cast<int>(carrier)) continue;
                 Case const c = placedOn(suit, w, carrier);
-                if (carrierClass(suit, c.state.loadout.weapons, c.slot) != carrier) continue;
+                if (carrierClass(suit, c.state.spawn.loadout.weapons, c.slot) != carrier) continue;
                 cases.push_back(c);
             }
         }
@@ -124,7 +124,8 @@ WeaponAim along(PlayerState const& state, Vec3<double> const& dir) {
 }
 
 std::string describe(Case const& c) {
-    return std::string(suit::name(c.state.suit_type)) + " " + std::string(weapon::name(c.weapon)) +
+    return std::string(suit::name(c.state.spawn.suit_type)) + " " +
+           std::string(weapon::name(c.weapon)) +
            (c.carrier == Category::k_small ? " small" : " medium");
 }
 
@@ -171,7 +172,7 @@ TEST(SwingKeyframeTest, SmallCarrierKeysFollowTheDocumentedAxesAndAnchors) {
     for (Case const& c : allCases()) {
         if (c.carrier != Category::k_small) continue;
         ++seen;
-        SuitGeometry const& g = suitGeometry(c.state.suit_type);
+        SuitGeometry const& g = suitGeometry(c.state.spawn.suit_type);
         BodyLandmarks const land = bodyLandmarks(g.body_proportions);
         for (Vec3<double> const& aim_dir : k_aims) {
             SCOPED_TRACE(describe(c));
@@ -244,7 +245,8 @@ TEST(SwingKeyframeTest, MediumStowPointsRightGripInTopSideBelowThePacksTop) {
     for (Case const& c : allCases()) {
         if (c.carrier != Category::k_medium) continue;
         ++seen;
-        BodyLandmarks const land = bodyLandmarks(suitGeometry(c.state.suit_type).body_proportions);
+        BodyLandmarks const land =
+            bodyLandmarks(suitGeometry(c.state.spawn.suit_type).body_proportions);
         for (Vec3<double> const& aim_dir : k_aims) {
             SCOPED_TRACE(describe(c));
             detail::HeadingBasis const h = detail::headingBasis(aim_dir);
@@ -278,9 +280,9 @@ TEST(SwingKeyframeTest, MediumSwingKeysEqualTheSmallKeys) {
             weapon::WeaponType const w = firstOf(own);
             Case const small = placedOn(suit, w, Category::k_small);
             Case const medium = placedOn(suit, w, Category::k_medium);
-            ASSERT_EQ(carrierClass(suit, small.state.loadout.weapons, small.slot),
+            ASSERT_EQ(carrierClass(suit, small.state.spawn.loadout.weapons, small.slot),
                       Category::k_small);
-            ASSERT_EQ(carrierClass(suit, medium.state.loadout.weapons, medium.slot),
+            ASSERT_EQ(carrierClass(suit, medium.state.spawn.loadout.weapons, medium.slot),
                       Category::k_medium);
             for (Vec3<double> const& aim_dir : k_aims) {
                 for (SwingKey const key : k_keys) {
@@ -307,8 +309,8 @@ TEST(SwingKeyframeTest, MediumSwingKeysEqualTheSmallKeys) {
 // `delta`; the aim's pitch changes nothing.
 TEST(SwingKeyframeTest, KeysTurnWithTheHeadingAboutTheFeetAndIgnoreThePitch) {
     for (Case const& c : allCases()) {
-        Vec3<Length> const feet{c.state.body.position.x, c.state.body.position.y,
-                                c.state.body.position.z};
+        Vec3<Length> const feet{c.state.live.body.position.x, c.state.live.body.position.y,
+                                c.state.live.body.position.z};
         for (double const yaw_deg : {0.0, 75.0, -160.0}) {
             double const delta = radians(50.0);
             double const cs = std::cos(delta);
@@ -350,10 +352,12 @@ TEST(SwingKeyframeTest, KeysTurnWithTheHeadingAboutTheFeetAndIgnoreThePitch) {
 std::optional<InventorySlot> slotOn(PlayerState const& state, Category carrier) {
     for (InventorySlot const slot : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
                                      InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
-        if (state.loadout.weapons[static_cast<std::size_t>(slot)] == weapon::WeaponType::k_none) {
+        if (state.spawn.loadout.weapons[static_cast<std::size_t>(slot)] ==
+            weapon::WeaponType::k_none) {
             continue;
         }
-        if (carrierClass(state.suit_type, state.loadout.weapons, slot) == carrier) return slot;
+        if (carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot) == carrier)
+            return slot;
     }
     return std::nullopt;
 }
@@ -365,15 +369,15 @@ TEST(ReturnsBesideOwnFlankTest, NeverForADirectPairToPairSwitch) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
         PlayerState base;
-        base.suit_type = suit;
-        base.loadout.weapons = defaultLoadout(suit).weapons;
+        base.spawn.suit_type = suit;
+        base.spawn.loadout.weapons = defaultLoadout(suit).weapons;
         std::optional<InventorySlot> const small = slotOn(base, Category::k_small);
         std::optional<InventorySlot> const medium = slotOn(base, Category::k_medium);
         if (!small || !medium) continue;
         auto const switched = [&](InventorySlot from, InventorySlot to) {
             PlayerState s = base;
-            s.slots.previous = static_cast<std::uint8_t>(from);
-            s.slots.current = static_cast<std::uint8_t>(to);
+            s.live.slots.previous = static_cast<std::uint8_t>(from);
+            s.live.slots.current = static_cast<std::uint8_t>(to);
             return s;
         };
         for (auto const [from, to] : {std::pair{*small, *medium}, std::pair{*medium, *small}}) {
@@ -396,10 +400,10 @@ TEST(ReturnsBesideOwnFlankTest, NeverForADirectPairToPairSwitch) {
 // `suit`'s default loadout with the railgun in the arm slot when the suit has one.
 PlayerState fullLoadout(suit::SuitType suit) {
     PlayerState state;
-    state.suit_type = suit;
-    state.loadout.weapons = defaultLoadout(suit).weapons;
+    state.spawn.suit_type = suit;
+    state.spawn.loadout.weapons = defaultLoadout(suit).weapons;
     if (suitHasSlot(suit, InventorySlot::k_arm)) {
-        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+        state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
             weapon::WeaponType::k_railgun;
     }
     return state;
@@ -420,9 +424,9 @@ TEST(CurrentSlotNeedsHandTest, EachCarrierClassNeedsItsDocumentedHand) {
         for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
             auto const slot = static_cast<InventorySlot>(i);
             PlayerState state = base;
-            state.slots.current = static_cast<std::uint8_t>(slot);
-            state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
-            Category const c = carrierClass(suit, state.loadout.weapons, slot);
+            state.live.slots.current = static_cast<std::uint8_t>(slot);
+            state.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
+            Category const c = carrierClass(suit, state.spawn.loadout.weapons, slot);
             seen.push_back(c);
             for (BodySide const side : {BodySide::k_left, BodySide::k_right}) {
                 EXPECT_EQ(currentSlotNeedsHand(state, side), documentedNeed(c, side))
@@ -447,14 +451,14 @@ TEST(ReturnsBesideOwnFlankTest, HoldsExactlyWhenTheIncomingSlotNeedsTheLeftHand)
         PlayerState const base = fullLoadout(suit);
         for (std::size_t p = 0; p < k_inventory_slot_count; ++p) {
             auto const from = static_cast<InventorySlot>(p);
-            Category const out = carrierClass(suit, base.loadout.weapons, from);
+            Category const out = carrierClass(suit, base.spawn.loadout.weapons, from);
             if (out != Category::k_small && out != Category::k_medium) continue;
             for (std::size_t c = 0; c < k_inventory_slot_count; ++c) {
                 auto const to = static_cast<InventorySlot>(c);
                 PlayerState state = base;
-                state.slots.previous = static_cast<std::uint8_t>(from);
-                state.slots.current = static_cast<std::uint8_t>(to);
-                Category const in = carrierClass(suit, base.loadout.weapons, to);
+                state.live.slots.previous = static_cast<std::uint8_t>(from);
+                state.live.slots.current = static_cast<std::uint8_t>(to);
+                Category const in = carrierClass(suit, base.spawn.loadout.weapons, to);
                 SCOPED_TRACE(std::string(suit::name(suit)) + " from " + std::to_string(p) + " to " +
                              std::to_string(c) + " class " + std::to_string(static_cast<int>(in)));
                 if (to == from) {

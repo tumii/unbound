@@ -199,8 +199,8 @@ struct ShellHudInputs {
 ///   own doc); `timing = view.timing`; `projectile_count = view.projectiles->size()`; `ping =
 ///   view.ping`; `flags = view.flags.get()`; `local_team = view.local.server_team`;
 ///   `live_owned_placed` is `livePlacedCountForArm(*view.deployables, shown.agent_id,
-///   shown.arm.item, shown.arm.weapon)` (physics/deployable.hpp: live mines for a mine arm, live
-///   marker turrets for a marker arm, else 0) for whichever agent the HUD is about to show --
+///   shown.arm.item, shown.spawn.arm_weapon)` (physics/deployable.hpp: live mines for a mine arm,
+///   live marker turrets for a marker arm, else 0) for whichever agent the HUD is about to show --
 ///   `shown` = `*shell.followed` when spectating one, else `view.local.state` -- mirroring
 ///   `buildHudState`'s own followed-wins snapshot swap, so the arm row's crossed-out pips always
 ///   match whichever agent's bars are on screen. `hide_melee_slot`/`hide_arm_slot` are

@@ -50,19 +50,19 @@ double const k_near_vertical = std::numbers::pi_v<double> / 2.0 - 0.001;
 
 PlayerState agent(suit::SuitType suit, double yaw, double pitch) {
     PlayerState state;
-    state.agent_id = 3;
-    state.suit_type = suit;
-    state.loadout.weapons = defaultLoadout(suit).weapons;
-    state.body.position = Vec3Point<ExactLength>{1200 * mm, -700 * mm, 400 * mm};
-    state.body.velocity = Vec3<ExactSpeed>{1500 * (mm / s), -200 * (mm / s), 300 * (mm / s)};
-    state.look.view_yaw = yawToQuantum(yaw);
-    state.look.view_pitch = pitchToQuantum(pitch);
+    state.spawn.agent_id = 3;
+    state.spawn.suit_type = suit;
+    state.spawn.loadout.weapons = defaultLoadout(suit).weapons;
+    state.live.body.position = Vec3Point<ExactLength>{1200 * mm, -700 * mm, 400 * mm};
+    state.live.body.velocity = Vec3<ExactSpeed>{1500 * (mm / s), -200 * (mm / s), 300 * (mm / s)};
+    state.live.look.view_yaw = yawToQuantum(yaw);
+    state.live.look.view_pitch = pitchToQuantum(pitch);
     return state;
 }
 
 void holdIn(PlayerState& state, InventorySlot slot, WeaponType w) {
-    state.loadout.weapons[static_cast<std::size_t>(slot)] = w;
-    state.slots.current = static_cast<std::uint8_t>(slot);
+    state.spawn.loadout.weapons[static_cast<std::size_t>(slot)] = w;
+    state.live.slots.current = static_cast<std::uint8_t>(slot);
 }
 
 Vec3Point<ExactLength> roundedPoint(Vec3<Length> const& p) {
@@ -182,9 +182,9 @@ TEST(WeaponAimTest, TranslatingBodyAndTargetTogetherLeavesTheFrameUnchanged) {
     Vec3<Length> const target =
         eyePoint(state) + Vec3<Length>{7000.0 * mm, 2500.0 * mm, -900.0 * mm};
     PlayerState moved = state;
-    moved.body.position = Vec3Point<ExactLength>{state.body.position.x + 40'000 * mm,
-                                                 state.body.position.y - 13'000 * mm,
-                                                 state.body.position.z + 6000 * mm};
+    moved.live.body.position = Vec3Point<ExactLength>{state.live.body.position.x + 40'000 * mm,
+                                                      state.live.body.position.y - 13'000 * mm,
+                                                      state.live.body.position.z + 6000 * mm};
     Vec3<Length> const shift{40'000.0 * mm, -13'000.0 * mm, 6000.0 * mm};
     expectDirNear(weaponAim(state, target, view).frame,
                   weaponAim(moved, target + shift, view).frame, 1e-9);
@@ -208,9 +208,9 @@ TEST(WeaponAimSteepTest, AModerateTargetOffTheViewRayAimsAtTheTargetNotTheYaw) {
     // through the eye: a turned state aims from its own eye point.
     PlayerState state = agent(suit::SuitType::k_medium, 0.7, -0.2);
     PlayerState turned = state;
-    turned.look.view_yaw = yawToQuantum(yawFromQuantum(state.look.view_yaw) + 2.0);
-    turned.look.view_pitch = pitchToQuantum(0.3);
-    double const a_v = yawFromQuantum(state.look.view_yaw);
+    turned.live.look.view_yaw = yawToQuantum(yawFromQuantum(state.live.look.view_yaw) + 2.0);
+    turned.live.look.view_pitch = pitchToQuantum(0.3);
+    double const a_v = yawFromQuantum(state.live.look.view_yaw);
     Vec3<double> const view = aimDirFromViewAngles(state);
     std::vector<double> elevations{k_aim_frame_blend_start - 1e-6,
                                    -(k_aim_frame_blend_start - 1e-6)};
@@ -234,7 +234,7 @@ TEST(WeaponAimSteepTest, AModerateTargetOffTheViewRayAimsAtTheTargetNotTheYaw) {
 
 TEST(WeaponAimSteepTest, MidBandTheHeadingIsHalfwayFromTheTargetAzimuthToTheYaw) {
     PlayerState const state = agent(suit::SuitType::k_light, 1.3, 0.0);
-    double const a_v = yawFromQuantum(state.look.view_yaw);
+    double const a_v = yawFromQuantum(state.live.look.view_yaw);
     double const mid = 0.5 * (k_aim_frame_blend_start + k_aim_frame_blend_end);
     for (double const sign : {1.0, -1.0}) {
         double const a_t = a_v + 30.0 * k_deg;
@@ -249,7 +249,7 @@ TEST(WeaponAimSteepTest, MidBandTheHeadingIsHalfwayFromTheTargetAzimuthToTheYaw)
 
 TEST(WeaponAimSteepTest, TheBlendTurnsTowardTheViewYawAlongTheShorterArc) {
     PlayerState const state = agent(suit::SuitType::k_heavy, 0.2, 0.0);
-    double const a_v = yawFromQuantum(state.look.view_yaw);
+    double const a_v = yawFromQuantum(state.live.look.view_yaw);
     double const mid = 0.5 * (k_aim_frame_blend_start + k_aim_frame_blend_end);
     // Target offset from the view yaw -> expected heading offset at w = 1/2, turned toward the view
     // yaw along the shorter arc.
@@ -265,7 +265,7 @@ TEST(WeaponAimSteepTest, TheBlendTurnsTowardTheViewYawAlongTheShorterArc) {
 
 TEST(WeaponAimSteepTest, FromTheBandEndTheHeadingIsTheViewYaw) {
     PlayerState const state = agent(suit::SuitType::k_medium, 4.0, 0.3);
-    double const a_v = yawFromQuantum(state.look.view_yaw);
+    double const a_v = yawFromQuantum(state.live.look.view_yaw);
     for (double const el : {k_aim_frame_blend_end, 87.0 * k_deg, -87.0 * k_deg}) {
         for (double const off_deg : {120.0, -45.0, -170.0}) {
             Vec3<Length> const target = eyePoint(state) + offsetAt(a_v + off_deg * k_deg, el);
@@ -282,7 +282,7 @@ TEST(WeaponAimSteepTest, JustEitherSideOfDirectlyBehindTheYawTheBlendTurnsOpposi
     // target a hair to either side turns (almost) a quarter turn toward the yaw along its own
     // shorter arc, so the two land on opposite sides of the yaw.
     PlayerState const state = agent(suit::SuitType::k_light, 0.8, 0.0);
-    double const a_v = yawFromQuantum(state.look.view_yaw);
+    double const a_v = yawFromQuantum(state.live.look.view_yaw);
     double const pi = std::numbers::pi_v<double>;
     double const mid = 0.5 * (k_aim_frame_blend_start + k_aim_frame_blend_end);
     double const hair = 1e-4;
@@ -299,8 +299,8 @@ TEST(WeaponAimSteepTest, ATargetBelowTheEyeAimsAlongTheViewYawForEveryYaw) {
     // Criterion 1: straight below the eye, and 1 mm beside it in each world direction.
     for (int q = 0; q < 65536; q += 97) {
         PlayerState state = agent(suit::SuitType::k_medium, 0.0, -1.0);
-        state.look.view_yaw = static_cast<std::uint16_t>(q);
-        double const a_v = yawFromQuantum(state.look.view_yaw);
+        state.live.look.view_yaw = static_cast<std::uint16_t>(q);
+        double const a_v = yawFromQuantum(state.live.look.view_yaw);
         Vec3<double> const yaw_dir{std::cos(a_v), std::sin(a_v), 0.0};
         Vec3<Length> const below = eyePoint(state) + Vec3<Length>{0.0 * mm, 0.0 * mm, -1500.0 * mm};
         SCOPED_TRACE(q);
@@ -320,7 +320,7 @@ TEST(WeaponAimSteepTest, AFineElevationSweepThroughTheBandNeverJumps) {
     // Criterion 2b: 0.01 deg elevation steps from 70 to 89.5 deg change the frame by < 0.05 deg,
     // for targets away from the line directly behind the view yaw.
     PlayerState const state = agent(suit::SuitType::k_heavy, 1.1, 0.0);
-    double const a_v = yawFromQuantum(state.look.view_yaw);
+    double const a_v = yawFromQuantum(state.live.look.view_yaw);
     for (double const off_deg : {0.0, 40.0, -70.0, 140.0, 170.0, -170.0}) {
         for (double const sign : {1.0, -1.0}) {
             Vec3<double> prev{};
@@ -344,7 +344,7 @@ TEST(WeaponAimSteepTest, AFineElevationSweepThroughTheBandNeverJumps) {
 
 TEST(WeaponAimSteepTest, StraightAboveOrBelowAimsAtTheViewYawAtTheElevationCap) {
     PlayerState const state = agent(suit::SuitType::k_light, 2.5, -0.4);
-    double const a_v = yawFromQuantum(state.look.view_yaw);
+    double const a_v = yawFromQuantum(state.live.look.view_yaw);
     for (double const sign : {1.0, -1.0}) {
         Vec3<Length> const target =
             eyePoint(state) + Vec3<Length>{0.0 * mm, 0.0 * mm, sign * 4000.0 * mm};
@@ -368,7 +368,7 @@ TEST(WeaponAimSteepTest, TheElevationNeverExceedsTheCap) {
 
 TEST(WeaponAimSteepTest, TheFrameIsContinuousAcrossBothBandEdges) {
     PlayerState const state = agent(suit::SuitType::k_medium, 0.9, 0.0);
-    double const a_t = yawFromQuantum(state.look.view_yaw) + 50.0 * k_deg;
+    double const a_t = yawFromQuantum(state.live.look.view_yaw) + 50.0 * k_deg;
     double const eps = 1e-7;
     for (double const edge : {k_aim_frame_blend_start, k_aim_frame_blend_end}) {
         for (double const sign : {1.0, -1.0}) {
@@ -386,12 +386,12 @@ TEST(WeaponAimSteepTest, TheFrameIsContinuousAcrossBothBandEdges) {
 
 TEST(WeaponAimSteepTest, TranslatingBodyAndASteepTargetTogetherLeavesTheFrameUnchanged) {
     PlayerState const state = agent(suit::SuitType::k_light, 3.0, 0.0);
-    double const a_t = yawFromQuantum(state.look.view_yaw) - 70.0 * k_deg;
+    double const a_t = yawFromQuantum(state.live.look.view_yaw) - 70.0 * k_deg;
     Vec3<double> const view = aimDirFromViewAngles(state);
     PlayerState moved = state;
-    moved.body.position = Vec3Point<ExactLength>{state.body.position.x - 25'000 * mm,
-                                                 state.body.position.y + 8000 * mm,
-                                                 state.body.position.z + 3000 * mm};
+    moved.live.body.position = Vec3Point<ExactLength>{state.live.body.position.x - 25'000 * mm,
+                                                      state.live.body.position.y + 8000 * mm,
+                                                      state.live.body.position.z + 3000 * mm};
     Vec3<Length> const shift{-25'000.0 * mm, 8000.0 * mm, 3000.0 * mm};
     for (double const el : {80.0 * k_deg, -88.0 * k_deg}) {
         Vec3<Length> const target = eyePoint(state) + offsetAt(a_t, el);
@@ -406,11 +406,11 @@ TEST(WeaponAimSteepTest, OnTheViewRayOnlyTheElevationCapChangesTheFrame) {
         PlayerState const state = agent(suit::SuitType::k_medium, 1.9, pitch);
         Vec3<double> const view = aimDirFromViewAngles(state);
         WeaponAim const aim = weaponAim(state, eyePoint(state) + view * (5000.0 * mm), view);
-        double const capped = std::clamp(pitchFromQuantum(state.look.view_pitch),
+        double const capped = std::clamp(pitchFromQuantum(state.live.look.view_pitch),
                                          -k_aim_frame_max_elevation, k_aim_frame_max_elevation);
         SCOPED_TRACE(pitch);
-        expectDirNear(aimDirFromYawPitch(yawFromQuantum(state.look.view_yaw), capped), aim.frame,
-                      1e-9);
+        expectDirNear(aimDirFromYawPitch(yawFromQuantum(state.live.look.view_yaw), capped),
+                      aim.frame, 1e-9);
     }
 }
 
@@ -435,7 +435,7 @@ TEST(WeaponAimOfTest, IsTheAimOfTheLooksEffectiveTargetWithAndWithoutAnAimPoint)
          {std::optional<Vec3Point<ExactLength>>{},
           std::optional<Vec3Point<ExactLength>>{
               Vec3Point<ExactLength>{9000 * mm, 4000 * mm, 2000 * mm}}}) {
-        state.look.aim_target = point;
+        state.live.look.aim_target = point;
         WeaponAim const expected = weaponAim(state, toLength(effectiveAimTarget(state, point)),
                                              aimDirFromViewAngles(state));
         WeaponAim const got = weaponAimOf(state);
@@ -526,9 +526,10 @@ TEST(FiringWeaponPoseTest, AnchorOnTheFiringPointAndForwardAlongTheRoundForEvery
                                  std::string(weapon::name(c.weapon)) + " pitch " +
                                  std::to_string(pitch) + " target " + std::to_string(target_kind));
                     expectOrthonormal(pose);
-                    Vec3<Length> const firing = firingPoint(
-                        state, aim.frame,
-                        firingMountForSlot(state.suit_type, c.slot, state.loadout.weapons));
+                    Vec3<Length> const firing =
+                        firingPoint(state, aim.frame,
+                                    firingMountForSlot(state.spawn.suit_type, c.slot,
+                                                       state.spawn.loadout.weapons));
                     expectDirNear(roundDirection(firing, aim), pose.forward, 1e-12);
                     FrameOffsetMm const a = weaponMuzzleAnchor(c.weapon);
                     Vec3<Length> const anchor = pose.center + pose.forward * pose.half_extents.z +
@@ -550,7 +551,7 @@ TEST(FiringWeaponPoseTest, AnchorOnTheFiringPointAndForwardAlongTheRoundForEvery
 TEST(FiringWeaponPoseTest, AnEmptySlotIsFiniteWithZeroExtentsAtAnyAim) {
     for (double const pitch : {0.0, k_near_vertical}) {
         PlayerState state = agent(suit::SuitType::k_medium, 0.3, pitch);
-        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
+        state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
             WeaponType::k_none;
         WeaponBoxPose const pose =
             firingWeaponPose(state, weaponAimOf(state), InventorySlot::k_weapon_4);
@@ -613,7 +614,7 @@ TEST(FireLaunchBasisTest, OriginIsTheShotsMuzzleAndTheOtherFieldsAreTheAuthorsOw
                 std::uint64_t const p =
                     std::max<std::uint64_t>(1, weapon::describe(w).firing.pellets);
                 for (std::uint64_t const low : {6 * p, 7 * p}) {
-                    std::uint64_t const id = (state.agent_id << 32) | low;
+                    std::uint64_t const id = (state.spawn.agent_id << 32) | low;
                     LaunchBasis const basis = fireLaunchBasis(state, target, id);
                     WeaponAim const aim = weaponAim(state, toLength(target), view);
                     SCOPED_TRACE(std::string(suit::name(suit)) + " " +
@@ -622,11 +623,11 @@ TEST(FireLaunchBasisTest, OriginIsTheShotsMuzzleAndTheOtherFieldsAreTheAuthorsOw
                     EXPECT_EQ(basis.aim_target.x, target.x);
                     EXPECT_EQ(basis.aim_target.y, target.y);
                     EXPECT_EQ(basis.aim_target.z, target.z);
-                    EXPECT_EQ(basis.yaw, state.look.view_yaw);
-                    EXPECT_EQ(basis.pitch, state.look.view_pitch);
-                    EXPECT_EQ(basis.shooter_velocity.x, state.body.velocity.x);
-                    EXPECT_EQ(basis.shooter_velocity.y, state.body.velocity.y);
-                    EXPECT_EQ(basis.shooter_velocity.z, state.body.velocity.z);
+                    EXPECT_EQ(basis.yaw, state.live.look.view_yaw);
+                    EXPECT_EQ(basis.pitch, state.live.look.view_pitch);
+                    EXPECT_EQ(basis.shooter_velocity.x, state.live.body.velocity.x);
+                    EXPECT_EQ(basis.shooter_velocity.y, state.live.body.velocity.y);
+                    EXPECT_EQ(basis.shooter_velocity.z, state.live.body.velocity.z);
                 }
             }
         }
@@ -639,8 +640,10 @@ TEST(FireLaunchBasisTest, ATwoMuzzleWeaponsEvenAndOddShotsLeaveDifferentBarrels)
         holdIn(state, InventorySlot::k_weapon_4, w);
         Vec3Point<ExactLength> const target = effectiveAimTarget(state, std::nullopt);
         std::uint64_t const p = std::max<std::uint64_t>(1, weapon::describe(w).firing.pellets);
-        LaunchBasis const a = fireLaunchBasis(state, target, (state.agent_id << 32) | (2 * p));
-        LaunchBasis const b = fireLaunchBasis(state, target, (state.agent_id << 32) | (3 * p));
+        LaunchBasis const a =
+            fireLaunchBasis(state, target, (state.spawn.agent_id << 32) | (2 * p));
+        LaunchBasis const b =
+            fireLaunchBasis(state, target, (state.spawn.agent_id << 32) | (3 * p));
         EXPECT_GT(magnitude(toLength(a.origin) - toLength(b.origin)), 1.0 * mm)
             << static_cast<int>(w);
     }
@@ -691,20 +694,21 @@ std::vector<Carried> carriedProjectileWeapons() {
 
 PlayerState carrying(Carried const& c, double yaw, double pitch) {
     PlayerState state = agent(c.suit, yaw, pitch);
-    state.body.velocity = Vec3<ExactSpeed>{};
-    state.loadout.weapons.fill(WeaponType::k_none);
+    state.live.body.velocity = Vec3<ExactSpeed>{};
+    state.spawn.loadout.weapons.fill(WeaponType::k_none);
     holdIn(state, c.slot, c.weapon);
     if (c.slot == InventorySlot::k_arm) {
-        state.arm.item = ArmItem::k_weapon;
-        state.arm.weapon = c.weapon;
+        state.live.arm.item = ArmItem::k_weapon;
+        state.spawn.arm_weapon = c.weapon;
     }
     return state;
 }
 
 Vec3<double> launchDirection(ProjectileState const& p) {
-    return normalized(Vec3<double>{static_cast<double>(p.velocity.x.numerical_value_in(mm / s)),
-                                   static_cast<double>(p.velocity.y.numerical_value_in(mm / s)),
-                                   static_cast<double>(p.velocity.z.numerical_value_in(mm / s))});
+    return normalized(
+        Vec3<double>{static_cast<double>(p.live.velocity.x.numerical_value_in(mm / s)),
+                     static_cast<double>(p.live.velocity.y.numerical_value_in(mm / s)),
+                     static_cast<double>(p.live.velocity.z.numerical_value_in(mm / s))});
 }
 
 // Criterion 2 (origin on the drawn muzzle), 3 (a single-muzzle round flies along the held box
@@ -729,26 +733,26 @@ TEST(MuzzleAlignmentSweepTest, EveryCarriedWeaponFiresFromItsMuzzleThroughTheTar
                                  " d " + std::to_string(d.numerical_value_in(mm)));
 
                     LaunchBasis const basis =
-                        fireLaunchBasis(state, target, (state.agent_id << 32) | low);
+                        fireLaunchBasis(state, target, (state.spawn.agent_id << 32) | low);
                     expectPointNear(muzzlePoint(state, aim, low), toLength(basis.origin), 1.0 * mm);
 
                     PlayerState fired = state;
-                    fired.projectiles_spawned = low;
+                    fired.live.projectiles_spawned = low;
                     PlayerInputState input;
-                    input.controls.view_yaw = state.look.view_yaw;
-                    input.controls.view_pitch = state.look.view_pitch;
+                    input.controls.view_yaw = state.live.look.view_yaw;
+                    input.controls.view_pitch = state.live.look.view_pitch;
                     input.controls.aim_target = target;
                     ProjectileState const round =
                         spawnFiredProjectile(fired, input, tickFromNanos(0), 0);
-                    Vec3<Length> const origin = toLength(round.position);
+                    Vec3<Length> const origin = toLength(round.live.position);
                     // The documented launch direction from the (rounded) spawn position; the
                     // stored velocity is whole mm/s, so it matches that direction only up to half
                     // a mm/s per axis.
                     Vec3<double> const documented = roundDirection(origin, aim);
                     double const speed = magnitude(Vec3<double>{
-                        static_cast<double>(round.velocity.x.numerical_value_in(mm / s)),
-                        static_cast<double>(round.velocity.y.numerical_value_in(mm / s)),
-                        static_cast<double>(round.velocity.z.numerical_value_in(mm / s))});
+                        static_cast<double>(round.live.velocity.x.numerical_value_in(mm / s)),
+                        static_cast<double>(round.live.velocity.y.numerical_value_in(mm / s)),
+                        static_cast<double>(round.live.velocity.z.numerical_value_in(mm / s))});
                     double const quantization =
                         std::asin(std::min(1.0, std::sqrt(3.0) / 2.0 / speed));
                     EXPECT_LE(
@@ -801,9 +805,9 @@ TEST(ThrowAndCastLaunchBasisTest, OriginIsTheThrowOrGrappleOriginAtTheAimFrame) 
                     EXPECT_EQ(basis.aim_target.x, target.x);
                     EXPECT_EQ(basis.aim_target.y, target.y);
                     EXPECT_EQ(basis.aim_target.z, target.z);
-                    EXPECT_EQ(basis.yaw, state.look.view_yaw);
-                    EXPECT_EQ(basis.pitch, state.look.view_pitch);
-                    EXPECT_EQ(basis.shooter_velocity.x, state.body.velocity.x);
+                    EXPECT_EQ(basis.yaw, state.live.look.view_yaw);
+                    EXPECT_EQ(basis.pitch, state.live.look.view_pitch);
+                    EXPECT_EQ(basis.shooter_velocity.x, state.live.body.velocity.x);
                 }
             }
         }
@@ -827,9 +831,9 @@ Vec3<Length> viewRayTarget(PlayerState const& state, double heading, double pitc
 
 // A look unrelated to the frame's: another yaw, another pitch, an aim point elsewhere.
 void scrambleLook(PlayerState& state, double yaw, double pitch) {
-    state.look.view_yaw = yawToQuantum(yaw);
-    state.look.view_pitch = pitchToQuantum(pitch);
-    state.look.aim_target = Vec3Point<ExactLength>{-40'000 * mm, 91'000 * mm, -3'000 * mm};
+    state.live.look.view_yaw = yawToQuantum(yaw);
+    state.live.look.view_pitch = pitchToQuantum(pitch);
+    state.live.look.aim_target = Vec3Point<ExactLength>{-40'000 * mm, 91'000 * mm, -3'000 * mm};
 }
 
 std::vector<double> lookPitches() {
@@ -879,7 +883,7 @@ TEST(WeaponAimForLook, FrameFollowsViewRayWhereverTheBodyIs) {
             double const heading = 63.0 * deg;
             Vec3<double> const view = aimDirFromYawPitch(heading, pitch);
             PlayerState state = agent(suit::SuitType::k_medium, -100.0 * deg, 10.0 * deg);
-            state.body.position = body;
+            state.live.body.position = body;
             WeaponAim const aim = weaponAimForLook(
                 state, viewRayTarget(state, heading, pitch, 1'000.0), heading, pitch);
             EXPECT_LE(angleBetween(aim.frame, view), 2e-3) << "pitch " << pitch;
@@ -894,7 +898,7 @@ TEST(WeaponAimForLook, IgnoresTheTickLook) {
         PlayerState a = agent(suit::SuitType::k_light, 0.3, 0.1);
         PlayerState b = a;
         scrambleLook(b, 2.9, -1.2);
-        a.look.aim_target.reset();
+        a.live.look.aim_target.reset();
         WeaponAim const aim_a = weaponAimForLook(a, target, 40.0 * deg, pitch);
         WeaponAim const aim_b = weaponAimForLook(b, target, 40.0 * deg, pitch);
         EXPECT_EQ(aim_a.frame.x, aim_b.frame.x);
@@ -916,9 +920,9 @@ TEST(WeaponAimForLook, TranslatingBodyAndTargetTogetherKeepsTheFrame) {
             Vec3<Length> const target = viewRayTarget(state, heading, pitch, 6'000.0) +
                                         Vec3<Length>{400.0 * mm, -250.0 * mm, 0.0 * mm};
             PlayerState moved = state;
-            moved.body.position = Vec3Point<ExactLength>{state.body.position.x + 31'415 * mm,
-                                                         state.body.position.y - 27'182 * mm,
-                                                         state.body.position.z + 1'618 * mm};
+            moved.live.body.position = Vec3Point<ExactLength>{
+                state.live.body.position.x + 31'415 * mm, state.live.body.position.y - 27'182 * mm,
+                state.live.body.position.z + 1'618 * mm};
             WeaponAim const before = weaponAimForLook(state, target, heading, pitch);
             WeaponAim const after = weaponAimForLook(moved, target + shift, heading, pitch);
             EXPECT_LE(angleBetween(before.frame, after.frame), 1e-9) << "pitch " << pitch;

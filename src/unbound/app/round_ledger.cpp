@@ -11,7 +11,7 @@ void RoundLedger::observe(WorldState const& world) {
     std::set<std::uint64_t> present;
     for (ProjectileState const& p : world.projectiles) {
         if (projectileBody(p) == weapon::ProjectileType::k_flag) continue;
-        present.insert(p.id);
+        present.insert(p.spawn.id);
     }
     for (auto it = m_tracked.begin(); it != m_tracked.end();) {
         if (present.contains(it->first)) {
@@ -25,13 +25,13 @@ void RoundLedger::observe(WorldState const& world) {
     }
     for (ProjectileState const& p : world.projectiles) {
         if (projectileBody(p) == weapon::ProjectileType::k_flag) continue;
-        auto [it, inserted] = m_tracked.try_emplace(p.id);
+        auto [it, inserted] = m_tracked.try_emplace(p.spawn.id);
         if (inserted) {
-            it->second.weapon = p.weapon;
-            it->second.muzzle = p.prev_position;
-            it->second.spawn_tick = p.spawn_timestamp;
+            it->second.weapon = p.spawn.weapon;
+            it->second.muzzle = p.live.prev_position;
+            it->second.spawn_tick = p.spawn.spawn_timestamp;
         }
-        it->second.last_position = p.position;
+        it->second.last_position = p.live.position;
         it->second.last_tick = world.tick;
     }
     std::int64_t const now_ns = toNanos(world.tick);

@@ -314,11 +314,11 @@ Run runCriterion3() {
                             std::to_string(static_cast<int>(held)) + ") pitch " +
                             std::to_string(static_cast<int>(pitch_deg));
                         PlayerState state;
-                        state.suit_type = suit;
-                        state.loadout.weapons = weapons;
-                        state.slots.current = static_cast<std::uint8_t>(current);
-                        state.slots.previous = state.slots.current;
-                        state.look.view_pitch =
+                        state.spawn.suit_type = suit;
+                        state.spawn.loadout.weapons = weapons;
+                        state.live.slots.current = static_cast<std::uint8_t>(current);
+                        state.live.slots.previous = state.live.slots.current;
+                        state.live.look.view_pitch =
                             pitchToQuantum(pitch_deg * std::numbers::pi / 180.0);
                         Vec3<double> const view =
                             aimDirFromYawPitch(0.0, pitch_deg * std::numbers::pi / 180.0);

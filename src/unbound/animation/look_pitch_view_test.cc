@@ -121,14 +121,14 @@ std::vector<Held> handHeldCases(suit::SuitType suit) {
 
 PlayerState standing(suit::SuitType suit, Held const& held, double yaw, std::int16_t pitch) {
     PlayerState state;
-    state.suit_type = suit;
-    state.body.position = Vec3Point<ExactLength>{-1500 * mm, 2500 * mm, 120 * mm};
-    state.body.prev_position = state.body.position;
-    state.body.grounded = true;
-    state.loadout.weapons = held.weapons;
-    state.slots.current = static_cast<std::uint8_t>(held.slot);
-    state.look.view_yaw = yawToQuantum(yaw);
-    state.look.view_pitch = pitch;
+    state.spawn.suit_type = suit;
+    state.live.body.position = Vec3Point<ExactLength>{-1500 * mm, 2500 * mm, 120 * mm};
+    state.live.body.prev_position = state.live.body.position;
+    state.live.body.grounded = true;
+    state.spawn.loadout.weapons = held.weapons;
+    state.live.slots.current = static_cast<std::uint8_t>(held.slot);
+    state.live.look.view_yaw = yawToQuantum(yaw);
+    state.live.look.view_pitch = pitch;
     return state;
 }
 
@@ -293,7 +293,7 @@ TEST(LookPitchViewTest, TheTrunkAtTheLookRangeCornersHasNoCoreSelfOverlap) {
     };
     for (suit::SuitType const suit : k_suits) {
         PlayerState state;
-        state.suit_type = suit;
+        state.spawn.suit_type = suit;
         for (double const torso_deg : {-k_look_lean_back_max_deg, k_look_bend_down_max_deg}) {
             for (double const head_deg : {-k_look_neck_down_limit_deg, k_look_neck_up_limit_deg}) {
                 BodyMotion const motion{.torso_pitch = torso_deg * k_look_degree,

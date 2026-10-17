@@ -15,13 +15,13 @@ namespace unbound::app {
 ///   ends exactly where the follow camera takes over.
 /// \detail The anchor is the agent's feet blended like `buildFrameScene` blends a follow target:
 ///   `lerpPoint(body.prev_position, body.position, agent_frac)`, in whole mm. `k_first`: at the
-///   anchor plus `render::firstPersonEyeOffsetMm(agent.suit_type, look.yaw_rad, look.pitch_rad)`,
-///   oriented (`look`). Else
+///   anchor plus `render::firstPersonEyeOffsetMm(agent.spawn.suit_type, look.yaw_rad,
+///   look.pitch_rad)`, oriented (`look`). Else
 ///   (`k_third`, `k_freelook`): `render::updateThirdPersonCamera` with heading `look.yaw_rad`, view
 ///   pitch `look.pitch_rad`, arm pitch 0, distance `rig.distance_mm * distance_scale`, height the
 ///   suit's height plus `rig.height_above_head_mm`, side `rig.side_mm` and the spring arm against
 ///   `map`: position, yaw and pitch of that camera. Pure.
-/// \pre `agent.suit_type` is a valid suit; 0 <= agent_frac <= 1.
+/// \pre `agent.spawn.suit_type` is a valid suit; 0 <= agent_frac <= 1.
 /// \todo ISSUE 26-09-13-00 Fix chase camera upslope collapse and weapon occlusion
 [[nodiscard]] CameraPose followCameraPose(PlayerState const& agent, ui::FollowView view,
                                           ui::FollowLook const& look, ThirdPersonRig const& rig,

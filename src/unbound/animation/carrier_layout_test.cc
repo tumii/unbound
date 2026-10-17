@@ -138,13 +138,13 @@ std::optional<std::pair<SlotWeapons, InventorySlot>> placedOn(suit::SuitType sui
 PlayerState modelState(suit::SuitType suit, SlotWeapons const& weapons, InventorySlot current,
                        InventorySlot previous, double t) {
     PlayerState state = armLayoutState(suit, 0.0);
-    state.loadout.weapons = weapons;
-    state.slots.current = static_cast<std::uint8_t>(current);
-    state.slots.previous = static_cast<std::uint8_t>(previous);
+    state.spawn.loadout.weapons = weapons;
+    state.live.slots.current = static_cast<std::uint8_t>(current);
+    state.live.slots.previous = static_cast<std::uint8_t>(previous);
     std::int64_t const duration = toNanos(slotSwitchDuration(suit, weapons, current));
     std::int64_t const ago =
         t >= 1.0 ? 10 * duration : std::llround(static_cast<double>(duration) * t);
-    state.slots.switched_at = k_now - ago * ns;
+    state.live.slots.switched_at = k_now - ago * ns;
     return state;
 }
 
@@ -176,7 +176,7 @@ void expectSamePose(CarrierArmPose const& model, CarrierArmPose const& runtime) 
 constexpr double k_deg = 3.14159265358979323846 / 180.0;
 
 CarrierArmPoses runtimePoses(PlayerState const& state, double pitch_deg) {
-    return carrierArmPoses(state, armLayoutAim(state.suit_type, 0.0), k_now,
+    return carrierArmPoses(state, armLayoutAim(state.spawn.suit_type, 0.0), k_now,
                            BodyMotion{.torso_pitch = pitch_deg * k_deg});
 }
 

@@ -40,13 +40,13 @@ std::optional<double> surfaceDepthMm(GameMap const& map, Vec3<double> const& fee
 }  // namespace
 
 std::optional<ContactShadow> contactShadow(PlayerState const& state, GameMap const& map) {
-    Vec3i const feet = toRenderVec3i(state.body.position);
+    Vec3i const feet = toRenderVec3i(state.live.body.position);
     Vec3<double> const feet_mm{static_cast<double>(feet.x), static_cast<double>(feet.y),
                                static_cast<double>(feet.z)};
     std::optional<double> const depth_mm = surfaceDepthMm(map, feet_mm);
     if (!depth_mm.has_value()) return std::nullopt;
     double const fraction = *depth_mm / k_contact_shadow_range_mm;
-    double const capsule_radius_mm = toMillimetersF64(suit::describe(state.suit_type).radius);
+    double const capsule_radius_mm = toMillimetersF64(suit::describe(state.spawn.suit_type).radius);
     ContactShadow shadow;
     shadow.center_mm =
         Vec3d{feet_mm.x, feet_mm.y, feet_mm.z - *depth_mm + k_contact_shadow_lift_mm};

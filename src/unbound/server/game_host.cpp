@@ -16,6 +16,7 @@
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/world/score_rules.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 namespace unbound {
 
@@ -61,15 +62,15 @@ GameHost::GameHost(GameMap map, WorldState initial, Channel* client_link,
       m_snapshot_period_ticks(snapshot_period_ticks < 1 ? 1 : snapshot_period_ticks) {
     // The host's own ego is a human entrant on the match ladder; the bots that
     // share the pre-composed world are not, so they never take a duelist slot.
-    bool const has_ego =
-        std::any_of(m_server.state().agents.begin(), m_server.state().agents.end(),
-                    [](PlayerState const& agent) { return agent.agent_id == k_ego_agent_id; });
+    bool const has_ego = std::any_of(
+        m_server.state().agents.begin(), m_server.state().agents.end(),
+        [](PlayerState const& agent) { return agent.spawn.agent_id == k_ego_agent_id; });
     if (has_ego) m_server.joinQueue(k_ego_agent_id);
 }
 
 void GameHost::setLocalInput(PlayerInputState input) { m_server.setInput(k_ego_agent_id, input); }
 
-void GameHost::setLocalIdentity(PlayerInfoData identity) {
+void GameHost::setLocalIdentity(AgentIdentity identity) {
     m_server.setAgentName(k_ego_agent_id, identity.name);
     m_local_identity = std::move(identity);
     m_roster_dirty = true;
@@ -128,7 +129,7 @@ void GameHost::spawnPromoted(std::uint64_t agent_id) {
     // it here would teleport/re-suit a body nobody asked to move.
     bool const already_has_body =
         std::any_of(m_server.state().agents.begin(), m_server.state().agents.end(),
-                    [&](PlayerState const& a) { return a.agent_id == agent_id; });
+                    [&](PlayerState const& a) { return a.spawn.agent_id == agent_id; });
     if (already_has_body) return;
 
     std::optional<SpawnRequestData> request;
@@ -149,7 +150,7 @@ void GameHost::spawnPromoted(std::uint64_t agent_id) {
     SpawnPoint const point = selectSpawn(
         m_server.map(), m_server.teamOf(agent_id), m_server.zoneOwners(),
         static_cast<double>(request->x_mm), static_cast<double>(request->y_mm),
-        reservationsExcept(agent_id), m_reservation_mm, m_server.state().constraint.plane);
+        reservationsExcept(agent_id), m_reservation_mm, m_server.state().rules.constraint.plane);
     SpawnMarkerData const marker{static_cast<std::int64_t>(point.x_mm),
                                  static_cast<std::int64_t>(point.y_mm), request->dir_x_milli,
                                  request->dir_y_milli, request->loadout.suit};
@@ -162,14 +163,18 @@ void GameHost::spawnPromoted(std::uint64_t agent_id) {
     m_server.resetAgent(agent_id, m_spawn_factory(request->loadout, point.x_mm, point.y_mm));
 }
 
-std::vector<RosterEntryData> GameHost::roster() const {
-    std::vector<RosterEntryData> entries;
+std::vector<AgentIdentity> GameHost::roster() const {
+    std::vector<AgentIdentity> entries;
     if (!m_local_identity.name.empty()) {
-        entries.push_back(RosterEntryData{k_ego_agent_id, m_local_identity});
+        AgentIdentity entry = m_local_identity;
+        entry.agent_id = k_ego_agent_id;
+        entries.push_back(std::move(entry));
     }
     for (Joiner const& joiner : m_joiners) {
         if (joiner.agent_id && joiner.identity) {
-            entries.push_back(RosterEntryData{*joiner.agent_id, *joiner.identity});
+            AgentIdentity entry = *joiner.identity;
+            entry.agent_id = *joiner.agent_id;
+            entries.push_back(std::move(entry));
         }
     }
     return entries;
@@ -226,7 +231,7 @@ MatchStateData GameHost::matchState() const {
 }
 
 SimRulesData GameHost::simRules() const {
-    return SimRulesData{m_server.state().phase, m_server.state().friendly_fire};
+    return SimRulesData{m_server.state().phase, m_server.state().rules.friendly_fire};
 }
 
 void GameHost::deliverChat(ChatLine const& line) {
@@ -282,12 +287,13 @@ std::vector<CommandPlayer> GameHost::commandPlayers() const {
                                         m_server.teamOf(*joiner.agent_id), false, false});
     }
     for (PlayerState const& agent : m_server.state().agents) {
-        if (agent.agent_id == k_ego_agent_id) continue;
-        bool const owned = std::ranges::any_of(
-            m_joiners, [&](Joiner const& joiner) { return joiner.agent_id == agent.agent_id; });
+        if (agent.spawn.agent_id == k_ego_agent_id) continue;
+        bool const owned = std::ranges::any_of(m_joiners, [&](Joiner const& joiner) {
+            return joiner.agent_id == agent.spawn.agent_id;
+        });
         if (owned) continue;
-        players.push_back(CommandPlayer{agent.agent_id, m_server.nameOf(agent.agent_id),
-                                        m_server.teamOf(agent.agent_id), true, false});
+        players.push_back(CommandPlayer{agent.spawn.agent_id, m_server.nameOf(agent.spawn.agent_id),
+                                        m_server.teamOf(agent.spawn.agent_id), true, false});
     }
     return players;
 }
@@ -325,7 +331,7 @@ bool GameHost::isBot(std::uint64_t agent_id) const {
         return false;
     }
     return std::ranges::any_of(m_server.state().agents, [&](PlayerState const& agent) {
-        return agent.agent_id == agent_id;
+        return agent.spawn.agent_id == agent_id;
     });
 }
 
@@ -372,7 +378,7 @@ bool GameHost::forceSpectate(std::uint64_t agent_id) {
 }
 
 std::uint64_t GameHost::addBot(PlayerState bot) {
-    std::uint8_t const team = bot.team_id;
+    std::uint8_t const team = bot.spawn.team_id;
     std::uint64_t const id = m_server.addAgent(std::move(bot));
     if (team != 0) (void)m_server.assignTeam(id, team);
     return id;
@@ -418,8 +424,9 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
     m_local_last_spawn_request.reset();
     m_spawn_markers_dirty = true;
     SessionInfoData const session_info{
-        m_server.state().constraint, m_respawn_delay_s, m_reservation_mm / 1000.0,
-        m_server_info_base.map_name, m_slice_view_allowed || m_server.state().constraint.clamped()};
+        m_server.state().rules.constraint, m_respawn_delay_s, m_reservation_mm / 1000.0,
+        m_server_info_base.map_name,
+        m_slice_view_allowed || m_server.state().rules.constraint.clamped()};
     // Sent once plainly (the fast path) and once through each joiner's reliable stream, so a
     // lossy link cannot lose them for good; the stream delivers in order, after every old-map
     // batch still unacked and before the first new-map one. The client adopts whichever copy
@@ -440,9 +447,9 @@ void GameHost::respawnLocal(PlayerState spawn, Vec3d const& direction, bool rese
     // The host's ego picks its spot in the same picker a joiner uses, so it
     // answers to the same authoritative zone/reservation rule: re-place the
     // requested column and rebuild the state when the map moved it.
-    double const x_mm = static_cast<double>(toMillimeters(spawn.body.position.x));
-    double const y_mm = static_cast<double>(toMillimeters(spawn.body.position.y));
-    Loadout const loadout{spawn.suit_type, spawn.loadout.weapons};
+    double const x_mm = static_cast<double>(toMillimeters(spawn.live.body.position.x));
+    double const y_mm = static_cast<double>(toMillimeters(spawn.live.body.position.y));
+    Loadout const loadout{spawn.spawn.suit_type, spawn.spawn.loadout.weapons};
     std::int32_t const dir_x_milli = dirMilli(direction.x);
     std::int32_t const dir_y_milli = dirMilli(direction.y);
     // Remembered regardless of whether this request lands right now (see
@@ -454,18 +461,19 @@ void GameHost::respawnLocal(PlayerState spawn, Vec3d const& direction, bool rese
                                                   dir_x_milli,
                                                   dir_y_milli,
                                                   reserve_only};
-    SpawnPoint const point = selectSpawn(
-        m_server.map(), m_server.teamOf(k_ego_agent_id), m_server.zoneOwners(), x_mm, y_mm,
-        reservationsExcept(k_ego_agent_id), m_reservation_mm, m_server.state().constraint.plane);
+    SpawnPoint const point =
+        selectSpawn(m_server.map(), m_server.teamOf(k_ego_agent_id), m_server.zoneOwners(), x_mm,
+                    y_mm, reservationsExcept(k_ego_agent_id), m_reservation_mm,
+                    m_server.state().rules.constraint.plane);
     m_local_spawn_marker = SpawnMarkerData{static_cast<std::int64_t>(point.x_mm),
                                            static_cast<std::int64_t>(point.y_mm), dir_x_milli,
-                                           dir_y_milli, spawn.suit_type};
+                                           dir_y_milli, spawn.spawn.suit_type};
     m_spawn_markers_dirty = true;
     if (reserve_only) return;
     if (point.x_mm != x_mm || point.y_mm != y_mm) {
-        bool const hold_until_release = spawn.vitals.hold_until_release;
+        bool const hold_until_release = spawn.spawn.hold_until_release;
         spawn = m_spawn_factory(loadout, point.x_mm, point.y_mm);
-        spawn.vitals.hold_until_release = hold_until_release;
+        spawn.spawn.hold_until_release = hold_until_release;
     }
     m_server.resetAgent(k_ego_agent_id, std::move(spawn));
 }
@@ -503,9 +511,9 @@ void GameHost::onHello(PeerId peer) {
     // Session info BEFORE the welcome: the joiner needs the map name to load
     // the correct map before building its GameClient from the welcome's world.
     m_link->sendTo(peer, encodeSessionInfo(SessionInfoData{
-                             m_server.state().constraint, m_respawn_delay_s,
+                             m_server.state().rules.constraint, m_respawn_delay_s,
                              m_reservation_mm / 1000.0, m_server_info_base.map_name,
-                             m_slice_view_allowed || m_server.state().constraint.clamped()}));
+                             m_slice_view_allowed || m_server.state().rules.constraint.clamped()}));
     // Report its id (or the unspawned sentinel) + world.
     m_link->sendTo(peer, encodeWelcome(joiner->agent_id.value_or(k_unspawned_agent_id),
                                        m_server.state(), m_map_generation));
@@ -565,7 +573,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             SpawnPoint const point = selectSpawn(
                 m_server.map(), team, m_server.zoneOwners(), static_cast<double>(request.x_mm),
                 static_cast<double>(request.y_mm), reservationsExcept(joiner->agent_id),
-                m_reservation_mm, m_server.state().constraint.plane);
+                m_reservation_mm, m_server.state().rules.constraint.plane);
             // This message IS the reservation announcement: record it
             // regardless of reserve_only, and broadcast the updated set.
             joiner->spawn_marker = SpawnMarkerData{
@@ -597,7 +605,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                     // spectators until a warmup promotes it.
                     m_server.joinQueue(*joiner->agent_id);
                 } else {
-                    spawn.vitals.hold_until_release = request.hold_until_release;
+                    spawn.spawn.hold_until_release = request.hold_until_release;
                     m_server.resetAgent(*joiner->agent_id, std::move(spawn));  // respawn: keep id
                 }
                 m_link->sendTo(
@@ -902,9 +910,9 @@ void GameHost::feedConvergent() {
     feedRecord(encodeSpawnMarkers(spawnMarkers()));
     feedRecord(encodeStats(scores()));
     feedRecord(encodeSessionInfo(
-        SessionInfoData{m_server.state().constraint, m_respawn_delay_s, m_reservation_mm / 1000.0,
-                        m_server_info_base.map_name,
-                        m_slice_view_allowed || m_server.state().constraint.clamped()}));
+        SessionInfoData{m_server.state().rules.constraint, m_respawn_delay_s,
+                        m_reservation_mm / 1000.0, m_server_info_base.map_name,
+                        m_slice_view_allowed || m_server.state().rules.constraint.clamped()}));
     feedRecord(encodeMatchState(matchState()));
     feedRecord(encodeSimRules(simRules()));
 }
@@ -1027,8 +1035,8 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
             }
             std::int32_t pool_after = 0;
             for (PlayerState const& agent : m_server.state().agents) {
-                if (agent.agent_id != *joiner.agent_id) continue;
-                pool_after = agent.vitals.shield + agent.vitals.armor;
+                if (agent.spawn.agent_id != *joiner.agent_id) continue;
+                pool_after = agent.live.vitals.shield + agent.live.vitals.armor;
                 break;
             }
             if (std::optional<DamageTakenData> const taken =
@@ -1092,9 +1100,9 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         // lost join-time announce (both are fixed for the session, so
         // re-sending is cheap).
         broadcastAndFeed(encodeSessionInfo(
-            SessionInfoData{m_server.state().constraint, m_respawn_delay_s,
+            SessionInfoData{m_server.state().rules.constraint, m_respawn_delay_s,
                             m_reservation_mm / 1000.0, m_server_info_base.map_name,
-                            m_slice_view_allowed || m_server.state().constraint.clamped()}));
+                            m_slice_view_allowed || m_server.state().rules.constraint.clamped()}));
         // Match state + sim rules on the same cadence: convergent, so a lost
         // datagram heals itself.
         broadcastAndFeed(encodeMatchState(matchState()));

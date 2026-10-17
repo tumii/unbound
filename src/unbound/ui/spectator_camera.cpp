@@ -41,14 +41,15 @@ constexpr double k_mm_per_m = 1000.0;
                                                  std::optional<std::uint64_t> id) {
     if (!id.has_value()) return nullptr;
     for (PlayerState const& agent : agents) {
-        if (agent.agent_id == *id && spectatable(agent)) return &agent;
+        if (agent.spawn.agent_id == *id && spectatable(agent)) return &agent;
     }
     return nullptr;
 }
 
 /// \brief The agent's own look: yaw and pitch from its quantized look state.
 [[nodiscard]] FollowLook agentLook(PlayerState const& agent) {
-    return FollowLook{yawFromQuantum(agent.look.view_yaw), pitchFromQuantum(agent.look.view_pitch)};
+    return FollowLook{yawFromQuantum(agent.live.look.view_yaw),
+                      pitchFromQuantum(agent.live.look.view_pitch)};
 }
 
 /// \brief The agent's look with the pitch clamped to the orbit bound.
@@ -310,8 +311,8 @@ std::optional<std::uint64_t> nextInTeam(std::vector<PlayerState> const& agents, 
     std::vector<std::uint64_t> ids;
     for (PlayerState const& agent : agents) {
         if (!spectatable(agent)) continue;
-        if (!teamless && agent.team_id != team) continue;
-        ids.push_back(agent.agent_id);
+        if (!teamless && agent.spawn.team_id != team) continue;
+        ids.push_back(agent.spawn.agent_id);
     }
     if (ids.empty()) return std::nullopt;
     std::ranges::sort(ids);
@@ -329,18 +330,18 @@ std::optional<std::uint64_t> pickAgentAlongRay(Ray3d const& ray,
     for (PlayerState const& agent : agents) {
         if (!spectatable(agent)) continue;
         double const half_height_mm =
-            toMillimetersF64(suit::describe(agent.suit_type).height) / 2.0;
+            toMillimetersF64(suit::describe(agent.spawn.suit_type).height) / 2.0;
         Vec3d const centre{
-            static_cast<double>(toMillimeters(agent.body.position.x)),
-            static_cast<double>(toMillimeters(agent.body.position.y)),
-            static_cast<double>(toMillimeters(agent.body.position.z)) + half_height_mm};
+            static_cast<double>(toMillimeters(agent.live.body.position.x)),
+            static_cast<double>(toMillimeters(agent.live.body.position.y)),
+            static_cast<double>(toMillimeters(agent.live.body.position.z)) + half_height_mm};
         Vec3d const to_centre = centre - ray.origin_mm;
         double const along = dot(to_centre, ray.direction);
         if (along <= 0.0) continue;
         double const off_ray = length(to_centre - ray.direction * along);
         if (off_ray > radius_mm) continue;
         if (!best.has_value() || along < best_along) {
-            best = agent.agent_id;
+            best = agent.spawn.agent_id;
             best_along = along;
         }
     }

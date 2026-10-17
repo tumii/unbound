@@ -170,24 +170,24 @@ TEST(ArmLayoutReadyTest, IsArmReadySolveOfItsDocumentedInputs) {
 // large carrier takes on -1), resting.
 PlayerState readyState(suit::SuitType suit, WeaponType w, double side, double pitch) {
     PlayerState s = armLayoutState(suit, pitch);
-    s.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_melee;
+    s.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_melee;
     if (side > 0.0) {
         if (w == WeaponType::k_grapple) {
-            s.arm.item = ArmItem::k_grapple;
+            s.live.arm.item = ArmItem::k_grapple;
         } else {
-            s.arm.item = ArmItem::k_weapon;
-            s.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = w;
+            s.live.arm.item = ArmItem::k_weapon;
+            s.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = w;
         }
     } else {
         InventorySlot slot = InventorySlot::k_weapon_1;
         if (weapon::category(w) == Category::k_medium) {
-            s.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = w;
+            s.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = w;
             slot = InventorySlot::k_weapon_2;
         }
-        s.loadout.weapons[static_cast<std::size_t>(slot)] = w;
+        s.spawn.loadout.weapons[static_cast<std::size_t>(slot)] = w;
     }
-    s.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-    s.slots.previous = s.slots.current;
+    s.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    s.live.slots.previous = s.live.slots.current;
     return s;
 }
 

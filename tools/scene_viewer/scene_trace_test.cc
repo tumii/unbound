@@ -320,9 +320,9 @@ KineticOrShockDropRun runKineticOrShockFlagDropScene(SceneScript const& script,
     for (std::int64_t tick = 0; tick <= last_tick; ++tick) {
         SceneTick const stepped = stepScene(script, world, setup.map, tick);
         world = stepped.world;
-        run.flag_x_mm.push_back(
-            world.flags.empty() ? 0.0
-                                : static_cast<double>(toMillimeters(world.flags[0].position.x)));
+        run.flag_x_mm.push_back(world.flags.empty() ? 0.0
+                                                    : static_cast<double>(toMillimeters(
+                                                          world.flags[0].live.position.x)));
         for (FlagEvent const& e : stepped.events.flags) {
             if (e.kind == FlagEventKind::k_dropped && e.agent == 1) run.drop_ticks.push_back(tick);
         }
@@ -427,9 +427,9 @@ TEST(SceneTraceSmokeTest, GroundMineArmsOnATimerAndDetonatesOnATeammatesRetreat)
     for (std::int64_t tick = 0; tick <= last_tick; ++tick) {
         SceneTick const stepped = stepScene(script, world, setup.map, tick);
         for (DeployableState const& d : stepped.world.deployables) {
-            if (d.kind != DeployableKind::k_mine) continue;
+            if (d.spawn.kind != DeployableKind::k_mine) continue;
             saw_mine = true;
-            if (!arm_tick.has_value() && d.mine_armed) arm_tick = tick;
+            if (!arm_tick.has_value() && d.live.mine_armed) arm_tick = tick;
         }
         if (!explosion_tick.has_value() && !stepped.events.explosions.empty()) {
             explosion_tick = tick;

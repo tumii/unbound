@@ -34,21 +34,21 @@ constexpr std::size_t k_pieces_per_suit = k_body_part_max;
 
 PlayerState agentAt(std::uint64_t id, std::int64_t x_mm) {
     PlayerState state;
-    state.agent_id = id;
-    state.team_id = static_cast<std::uint8_t>(id);
-    state.suit_type = suit::SuitType::k_light;
-    state.vitals.energy = suit::describe(state.suit_type).energy;
-    state.vitals.armor = suit::describe(state.suit_type).armor;
-    state.arm.items_ready = suit::describe(state.suit_type).grenades;
-    state.body.position = Vec3Point<ExactLength>{x_mm * mm, 0 * mm, 0 * mm};
-    state.body.prev_position = state.body.position;
-    state.body.grounded = true;
+    state.spawn.agent_id = id;
+    state.spawn.team_id = static_cast<std::uint8_t>(id);
+    state.spawn.suit_type = suit::SuitType::k_light;
+    state.live.vitals.energy = suit::describe(state.spawn.suit_type).energy;
+    state.live.vitals.armor = suit::describe(state.spawn.suit_type).armor;
+    state.live.arm.items_ready = suit::describe(state.spawn.suit_type).grenades;
+    state.live.body.position = Vec3Point<ExactLength>{x_mm * mm, 0 * mm, 0 * mm};
+    state.live.body.prev_position = state.live.body.position;
+    state.live.body.grounded = true;
     return state;
 }
 
 render::DebrisSuit drawnSuit(PlayerState const& state) {
-    Vec3<double> const frame{state.agent_id == k_shooter_id ? 1.0 : -1.0, 0.0, 0.0};
-    Vec3<Length> const target{MilliMeterF64{state.body.position.x} + frame.x * 10'000.0 * mm,
+    Vec3<double> const frame{state.spawn.agent_id == k_shooter_id ? 1.0 : -1.0, 0.0, 0.0};
+    Vec3<Length> const target{MilliMeterF64{state.live.body.position.x} + frame.x * 10'000.0 * mm,
                               0.0 * mm, 1500.0 * mm};
     return render::DebrisSuit{.state = state,
                               .aim = WeaponAim{.frame = frame, .target = target},
@@ -60,7 +60,7 @@ render::DebrisSuit drawnSuit(PlayerState const& state) {
 
 bool hasAgent(WorldState const& world, std::uint64_t id) {
     for (PlayerState const& a : world.agents) {
-        if (a.agent_id == id) return true;
+        if (a.spawn.agent_id == id) return true;
     }
     return false;
 }
@@ -72,17 +72,17 @@ TEST(DebrisStepWorldTest, AnExplosiveKillBurstsTheVictimAwayFromTheBlastAndTheDe
     GameMap const map = flatFloor();
 
     PlayerState shooter = agentAt(k_shooter_id, -6000);
-    shooter.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+    shooter.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
         weapon::WeaponType::k_disc_launcher_s;
-    shooter.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
-    shooter.arm.item = ArmItem::k_weapon;
+    shooter.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    shooter.live.arm.item = ArmItem::k_weapon;
     PlayerState victim = agentAt(k_victim_id, 2000);
-    victim.vitals.energy = 0;
-    victim.vitals.shield = 0;
-    victim.vitals.armor = 1;
+    victim.live.vitals.energy = 0;
+    victim.live.vitals.shield = 0;
+    victim.live.vitals.armor = 1;
 
     WorldState world;
-    world.constraint = freeHeading();
+    world.rules.constraint = freeHeading();
     world.agents = {shooter, victim};
 
     render::DebrisField field;
@@ -97,13 +97,13 @@ TEST(DebrisStepWorldTest, AnExplosiveKillBurstsTheVictimAwayFromTheBlastAndTheDe
     std::optional<std::int64_t> death_ns;
     for (int tick = 0; tick < 400 && !death_ns; ++tick) {
         for (PlayerState const& a : world.agents) {
-            if (a.agent_id == k_victim_id) victim_last = a;
+            if (a.spawn.agent_id == k_victim_id) victim_last = a;
         }
         WorldInput input;
         for (PlayerState const& a : world.agents) {
             PlayerInputState in;
-            if (a.agent_id == k_shooter_id) {
-                in.intents.select_slot = a.slots.current;
+            if (a.spawn.agent_id == k_shooter_id) {
+                in.intents.select_slot = a.live.slots.current;
                 in.controls.aim_target = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm};
                 in.controls.fire_held = tick == 0;
                 in.intents.fire_pressed = tick == 0;
@@ -125,9 +125,9 @@ TEST(DebrisStepWorldTest, AnExplosiveKillBurstsTheVictimAwayFromTheBlastAndTheDe
     ASSERT_FALSE(world.explosions.empty()) << "fixture: the kill should be an explosion's";
 
     Vec3<double> const body_v{
-        static_cast<double>(victim_last->body.velocity.x.numerical_value_in(mm / s)),
-        static_cast<double>(victim_last->body.velocity.y.numerical_value_in(mm / s)),
-        static_cast<double>(victim_last->body.velocity.z.numerical_value_in(mm / s))};
+        static_cast<double>(victim_last->live.body.velocity.x.numerical_value_in(mm / s)),
+        static_cast<double>(victim_last->live.body.velocity.y.numerical_value_in(mm / s)),
+        static_cast<double>(victim_last->live.body.velocity.z.numerical_value_in(mm / s))};
     double const scatter = render::k_debris_scatter_speed.numerical_value_in(mm / s);
     double best = 0.0;
     for (render::DebrisPiece const& p : field.pieces) {

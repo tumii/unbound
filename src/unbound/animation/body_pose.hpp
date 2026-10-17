@@ -81,16 +81,17 @@ namespace detail {
 /// \brief The parts of `state`'s suit in `layer` (`suitBody` for `k_drawn`, `suitCoreBody` for
 ///   `k_core`) placed on `pose`, in that layer's order. `bodyPartPosesOn(state, pose)` poses the
 ///   drawn layer.
-/// \pre `state.suit_type` valid.
+/// \pre `state.spawn.suit_type` valid.
 /// \detail For each part of the layer, with `bones = bodyPartBones(part.kind, part.side)`, `j =
-///   suitSkeleton(state.suit_type).joint`, `F = pose.bones[bones.bone]` and `E =
+///   suitSkeleton(state.spawn.suit_type).joint`, `F = pose.bones[bones.bone]` and `E =
 ///   pose.bones[bones.end_bone]` (`x - y` of two `FrameOffsetMm` is componentwise):
 ///   - `kind`, `side`, `shape`, `radius` and `end_radius` are the part's (as lengths); `index` is
 ///     the part's index in the layer.
 ///   - `a = bonePoint(F, part.a - j[bones.bone])`.
 ///   - capsule: `b = bonePoint(E, part.b - j[bones.end_bone])`, which is `E.origin`
 ///     for every part whose segment ends on its end bone's joint.
-///   - sphere, ellipsoid or box: `b` is the feet, `state.body.position` (unchanged legacy field).
+///   - sphere, ellipsoid or box: `b` is the feet, `state.live.body.position` (unchanged legacy
+///     field).
 ///   - box or ellipsoid: `box.center = a`, `box.right = F.right`, `box.forward = F.forward`,
 ///     `box.up = F.up`, `box.half_extents = weaponFrameVec(part.half_extents)`; a box also copies
 ///     `taper_bottom_half_right`, `rounding` and `taper_bottom_half_forward`. Every other shape
@@ -107,10 +108,12 @@ namespace detail {
 [[nodiscard]] inline BodyPartPoses bodyPartPosesOn(PlayerState const& state,
                                                    SkeletonPose const& pose,
                                                    BodyLayer layer = BodyLayer::k_drawn) {
-    std::span<BodyPart const> const body =
-        layer == BodyLayer::k_core ? suitCoreBody(state.suit_type) : suitBody(state.suit_type);
-    Skeleton const& skeleton = suitSkeleton(state.suit_type);
-    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
+    std::span<BodyPart const> const body = layer == BodyLayer::k_core
+                                               ? suitCoreBody(state.spawn.suit_type)
+                                               : suitBody(state.spawn.suit_type);
+    Skeleton const& skeleton = suitSkeleton(state.spawn.suit_type);
+    Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
+                            state.live.body.position.z};
     BodyPartPoses poses;
     for (BodyPart const& part : body) {
         BodyPartBones const bones = bodyPartBones(part.kind, part.side);
@@ -159,11 +162,12 @@ namespace detail {
 [[nodiscard]] inline double posedBodyPartOutsideMm(PlayerState const& state, BodyLayer layer,
                                                    BodyPartPose const& part,
                                                    Vec3<Length> const& p) {
-    std::span<BodyPart const> const body =
-        layer == BodyLayer::k_core ? suitCoreBody(state.suit_type) : suitBody(state.suit_type);
+    std::span<BodyPart const> const body = layer == BodyLayer::k_core
+                                               ? suitCoreBody(state.spawn.suit_type)
+                                               : suitBody(state.spawn.suit_type);
     BodyPart const& rest = body[part.index];
-    FrameOffsetMm const joint =
-        suitSkeleton(state.suit_type).joint[toUnderlying(bodyPartBones(rest.kind, rest.side).bone)];
+    FrameOffsetMm const joint = suitSkeleton(state.spawn.suit_type)
+                                    .joint[toUnderlying(bodyPartBones(rest.kind, rest.side).bone)];
     Vec3<double> const rel{(p.x - part.frame_origin.x).numerical_value_in(mm),
                            (p.y - part.frame_origin.y).numerical_value_in(mm),
                            (p.z - part.frame_origin.z).numerical_value_in(mm)};
@@ -177,13 +181,13 @@ namespace detail {
 
 /// \brief `state`'s static body in world space, facing the horizontal heading of `aim_dir`:
 ///   `bodyPartPosesOn(state, restSkeletonPose(state, aim_dir))`.
-/// \pre `aim_dir` unit; `state.suit_type` valid.
-/// \detail For each `suitBody(state.suit_type)` part, with `heading =
+/// \pre `aim_dir` unit; `state.spawn.suit_type` valid.
+/// \detail For each `suitBody(state.spawn.suit_type)` part, with `heading =
 ///   detail::headingBasis(aim_dir)`: every point (`a`, and `b` of a capsule) is
 ///   the point `detail::bodyPoint` places at `heading` for the part's body-frame offset (`part.a` /
 ///   `part.b`), within 1e-6 mm; for a sphere, ellipsoid or box `b` is the feet (`bodyPoint` of
-///   the zero offset, `state.body.position`, exactly). `radius` and `end_radius` are the part's
-///   own, `kind`/`side`/`shape` are copied. A box or ellipsoid gets `box.center = a`,
+///   the zero offset, `state.live.body.position`, exactly). `radius` and `end_radius` are the
+///   part's own, `kind`/`side`/`shape` are copied. A box or ellipsoid gets `box.center = a`,
 ///   `box.forward = heading.horizontal`, `box.right = heading.right`, `box.up = world up (0, 0,
 ///   1)`, `box.half_extents = weaponFrameVec(part.half_extents)`; a box also copies
 ///   `taper_bottom_half_right`, `rounding` and `taper_bottom_half_forward`; every other shape
@@ -238,20 +242,21 @@ struct EyeOrbPoses {
     std::size_t count = 0;
 };
 
-/// \brief `suitEyeOrbs(state.suit_type)` (`seat == k_drawn`, the default) or
-///   `suitHelmetOptics(state.suit_type)` (`k_mesh`) placed through the head bone of `pose`, in the
-///   same order and count: each centre `bonePoint(pose.bones[k_head], orb.center - j[k_head])` (`j
-///   = suitSkeleton(state.suit_type).joint`, the offset componentwise), each radius the orb's as a
-///   length. So the orbs move rigidly with the head bone: a `head_pitch` turns them about the head
-///   joint, and with `restSkeletonPose(state, aim_dir)` each centre is `detail::bodyPoint` of the
-///   orb's body-frame centre at the heading of `aim_dir`.
-/// \pre `state.suit_type` valid.
+/// \brief `suitEyeOrbs(state.spawn.suit_type)` (`seat == k_drawn`, the default) or
+///   `suitHelmetOptics(state.spawn.suit_type)` (`k_mesh`) placed through the head bone of `pose`,
+///   in the same order and count: each centre `bonePoint(pose.bones[k_head], orb.center -
+///   j[k_head])` (`j = suitSkeleton(state.spawn.suit_type).joint`, the offset componentwise), each
+///   radius the orb's as a length. So the orbs move rigidly with the head bone: a `head_pitch`
+///   turns them about the head joint, and with `restSkeletonPose(state, aim_dir)` each centre is
+///   `detail::bodyPoint` of the orb's body-frame centre at the heading of `aim_dir`.
+/// \pre `state.spawn.suit_type` valid.
 [[nodiscard]] inline EyeOrbPoses eyeOrbPosesOn(PlayerState const& state, SkeletonPose const& pose,
                                                EyeSeat seat = EyeSeat::k_drawn) {
-    std::span<EyeOrb const> const orbs =
-        seat == EyeSeat::k_mesh ? suitHelmetOptics(state.suit_type) : suitEyeOrbs(state.suit_type);
+    std::span<EyeOrb const> const orbs = seat == EyeSeat::k_mesh
+                                             ? suitHelmetOptics(state.spawn.suit_type)
+                                             : suitEyeOrbs(state.spawn.suit_type);
     std::size_t const head = toUnderlying(Bone::k_head);
-    FrameOffsetMm const joint = suitSkeleton(state.suit_type).joint[head];
+    FrameOffsetMm const joint = suitSkeleton(state.spawn.suit_type).joint[head];
     EyeOrbPoses placed;
     for (std::size_t i = 0; i < placed.orbs.size() && i < orbs.size(); ++i) {
         placed.orbs[i] = EyeOrbPose{

@@ -14,10 +14,10 @@ namespace {
 
 PlayerState agentMoving(std::int64_t from_x, std::int64_t to_x, std::int64_t y) {
     PlayerState agent;
-    agent.agent_id = 1;
-    agent.body.prev_position = Vec3Point<ExactLength>{exactLengthFromMm(from_x),
-                                                      exactLengthFromMm(y), exactLengthFromMm(0)};
-    agent.body.position =
+    agent.spawn.agent_id = 1;
+    agent.live.body.prev_position = Vec3Point<ExactLength>{
+        exactLengthFromMm(from_x), exactLengthFromMm(y), exactLengthFromMm(0)};
+    agent.live.body.position =
         Vec3Point<ExactLength>{exactLengthFromMm(to_x), exactLengthFromMm(y), exactLengthFromMm(0)};
     return agent;
 }
@@ -29,7 +29,7 @@ TEST(FollowCameraPoseTest, FirstPersonSitsAtTheBlendedFeetPlusTheEyeOffsetOfTheL
     CameraPose const pose =
         followCameraPose(agent, ui::FollowView::k_first, look, ThirdPersonRig{}, 1.0, map, 0.25);
     render3d::Vec3 const eye =
-        render::firstPersonEyeOffsetMm(agent.suit_type, look.yaw_rad, look.pitch_rad);
+        render::firstPersonEyeOffsetMm(agent.spawn.suit_type, look.yaw_rad, look.pitch_rad);
     EXPECT_NEAR(pose.position_mm.x, -1000.0 + eye.x, 1e-9);
     EXPECT_NEAR(pose.position_mm.y, 1000.0 + eye.y, 1e-9);
     EXPECT_NEAR(pose.position_mm.z, eye.z, 1e-9);
@@ -47,7 +47,7 @@ TEST(FollowCameraPoseTest, FracSelectsBetweenPreviousAndCurrentFeet) {
             .position_mm.x;
     };
     double const eye_x =
-        render::firstPersonEyeOffsetMm(agent.suit_type, look.yaw_rad, look.pitch_rad).x;
+        render::firstPersonEyeOffsetMm(agent.spawn.suit_type, look.yaw_rad, look.pitch_rad).x;
     EXPECT_NEAR(x_at(0.0), -2000.0 + eye_x, 1e-9);
     EXPECT_NEAR(x_at(1.0), 2000.0 + eye_x, 1e-9);
 }
@@ -69,9 +69,9 @@ TEST(FollowCameraPoseTest, ThirdPersonSitsBehindTheHeadingAtTheScaledDistance) {
             EXPECT_NEAR(std::hypot(pose.position_mm.x, pose.position_mm.y), rig.distance_mm * scale,
                         1e-6);
             EXPECT_LT(along, 0.0);  // behind
-            EXPECT_GT(
-                pose.position_mm.z,
-                render::firstPersonEyeOffsetMm(agent.suit_type, 0.0, 0.0).z);  // above the head
+            EXPECT_GT(pose.position_mm.z,
+                      render::firstPersonEyeOffsetMm(agent.spawn.suit_type, 0.0, 0.0)
+                          .z);  // above the head
             EXPECT_DOUBLE_EQ(pose.yaw_rad, look.yaw_rad);
             EXPECT_DOUBLE_EQ(pose.pitch_rad, look.pitch_rad);
         }

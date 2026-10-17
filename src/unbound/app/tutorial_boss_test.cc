@@ -27,9 +27,9 @@ namespace {
 // -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
 PlayerState freshAgent() {
     PlayerState state;
-    state.vitals.energy = suit::describe(state.suit_type).energy;
-    state.vitals.armor = suit::describe(state.suit_type).armor;
-    state.arm.items_ready = suit::describe(state.suit_type).grenades;
+    state.live.vitals.energy = suit::describe(state.spawn.suit_type).energy;
+    state.live.vitals.armor = suit::describe(state.spawn.suit_type).armor;
+    state.live.arm.items_ready = suit::describe(state.spawn.suit_type).grenades;
     return state;
 }
 
@@ -44,11 +44,11 @@ std::int32_t armSpinupTicks() {
 
 PlayerState makeBoss() {
     PlayerState boss = freshAgent();
-    boss.suit_type = suit::SuitType::k_heavy;
-    boss.loadout.weapons = tutorial::bossLoadout().weapons;
-    boss.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    boss.body.prev_position = boss.body.position;
-    boss.body.grounded = false;
+    boss.spawn.suit_type = suit::SuitType::k_heavy;
+    boss.spawn.loadout.weapons = tutorial::bossLoadout().weapons;
+    boss.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    boss.live.body.prev_position = boss.live.body.position;
+    boss.live.body.grounded = false;
     return boss;
 }
 
@@ -83,7 +83,7 @@ TEST(BossInputTest, LaunchEndsInFallWithNothingHeldUntilGrounded) {
     }
 
     // The tick the launch duration elapses: falls, nothing held, while still airborne.
-    boss.body.grounded = false;
+    boss.live.body.grounded = false;
     PlayerInputState const falling = bossInput(boss, std::nullopt, now, &script);
     EXPECT_FALSE(falling.intents.jump_pressed);
     EXPECT_FALSE(falling.controls.jet_held);
@@ -111,10 +111,10 @@ TEST(BossInputTest, VolleyFiresTheVolleySlotsInOrderWithTheDocumentedWaitsThenRe
     for (int t = 0; t < k_boss_launch_ticks; ++t) {
         (void)bossInput(boss, std::nullopt, now, &script);
     }
-    boss.body.grounded = false;
+    boss.live.body.grounded = false;
     (void)bossInput(boss, std::nullopt, now, &script);  // enters k_fall
 
-    boss.body.grounded = true;
+    boss.live.body.grounded = true;
     // Drives one more tick and returns whether it fired this tick.
     auto const drive_one_tick = [&]() {
         PlayerInputState const in = bossInput(boss, std::nullopt, now, &script);
@@ -126,7 +126,7 @@ TEST(BossInputTest, VolleyFiresTheVolleySlotsInOrderWithTheDocumentedWaitsThenRe
         std::int32_t const expected_wait_ticks =
             shot_index == 0
                 ? k_boss_settle_ticks
-                : cooldownTicks(boss.loadout.weapons[k_boss_volley_slots[shot_index - 1]]) +
+                : cooldownTicks(boss.spawn.loadout.weapons[k_boss_volley_slots[shot_index - 1]]) +
                       k_boss_volley_gap_ticks;
         // expected_wait_ticks non-firing ticks, then the (expected_wait_ticks + 1)-th fires.
         for (std::int32_t t = 0; t < expected_wait_ticks; ++t) {
@@ -153,12 +153,12 @@ TEST(BossInputTest, VolleyFiresTheVolleySlotsInOrderWithTheDocumentedWaitsThenRe
 // never affects the launch/fall stages) and leaves the boss grounded, `script` freshly entered
 // into `BossStage::k_volley` (shot 0, wait_ticks == k_boss_settle_ticks).
 void driveToGroundedVolley(PlayerState* boss, BossScript* script, TickPoint now) {
-    boss->body.grounded = false;
+    boss->live.body.grounded = false;
     for (int t = 0; t < k_boss_launch_ticks; ++t) {
         (void)bossInput(*boss, std::nullopt, now, script);
     }
     (void)bossInput(*boss, std::nullopt, now, script);  // enters k_fall
-    boss->body.grounded = true;
+    boss->live.body.grounded = true;
 }
 
 // -- Volley stage, target behind ----------------------------------------------------------------
@@ -171,7 +171,7 @@ void driveToGroundedVolley(PlayerState* boss, BossScript* script, TickPoint now)
 // computation is shared by all of them.
 TEST(BossInputTest, AimTargetIsAlwaysSetToTheRealTargetNotLeftAtTheStructDefault) {
     PlayerState boss = makeBoss();
-    boss.body.position = Vec3Point<ExactLength>{20000 * mm, 5000 * mm, 0 * mm};
+    boss.live.body.position = Vec3Point<ExactLength>{20000 * mm, 5000 * mm, 0 * mm};
     BossScript script;
     TickPoint const now = tickFromNanos(0);
     Vec3Point<ExactLength> const target{-30000 * mm, 12000 * mm, 0 * mm};
@@ -245,7 +245,7 @@ TEST(BossInputTest, VolleyWithTargetBehindAlternatesGrenadeThrowAndShotgunFire) 
 TEST(BossInputTest, TargetBehindActuallyFiresTheShotgunThroughRealStepWorld) {
     GameMap const map = flatFloor();
     PlayerState boss = makeBoss();
-    boss.agent_id = 1;
+    boss.spawn.agent_id = 1;
     BossScript script;
     TickPoint const now = tickFromNanos(0);
     driveToGroundedVolley(&boss, &script, now);
@@ -289,7 +289,7 @@ TEST(BossInputTest, VolleyWithTargetInFrontRunsTheVolleySlots) {
         std::int32_t const expected_wait_ticks =
             shot_index == 0
                 ? k_boss_settle_ticks
-                : cooldownTicks(boss.loadout.weapons[k_boss_volley_slots[shot_index - 1]]) +
+                : cooldownTicks(boss.spawn.loadout.weapons[k_boss_volley_slots[shot_index - 1]]) +
                       k_boss_volley_gap_ticks;
         for (std::int32_t t = 0; t < expected_wait_ticks; ++t) {
             PlayerInputState const in = drive_one_tick();
@@ -356,7 +356,7 @@ TEST(BossInputTest, VolleyFollowsATargetSideChangeOnItsVeryNextShot) {
     // The target steps behind before shot 1's wait elapses.
     target = Vec3Point<ExactLength>{50000 * mm, 0 * mm, 0 * mm};
     std::int32_t const wait1 =
-        cooldownTicks(boss.loadout.weapons[k_boss_volley_slots[0]]) + k_boss_volley_gap_ticks;
+        cooldownTicks(boss.spawn.loadout.weapons[k_boss_volley_slots[0]]) + k_boss_volley_gap_ticks;
     for (std::int32_t t = 0; t < wait1; ++t) {
         PlayerInputState const in = drive_one_tick();
         EXPECT_EQ(in.intents.select_slot, k_boss_sidearm_slot)
@@ -376,7 +376,7 @@ TEST(BossInputTest, VolleyFollowsATargetSideChangeOnItsVeryNextShot) {
     // Shot 2 (even parity), target still behind: throws, continuing the behind alternation. The
     // wait before it follows shot 1's OWN cooldown (a shotgun fire), not the arm's spinup.
     std::int32_t const wait2 =
-        cooldownTicks(boss.loadout.weapons[k_boss_sidearm_slot]) + k_boss_volley_gap_ticks;
+        cooldownTicks(boss.spawn.loadout.weapons[k_boss_sidearm_slot]) + k_boss_volley_gap_ticks;
     for (std::int32_t t = 0; t < wait2; ++t) {
         PlayerInputState const in = drive_one_tick();
         EXPECT_FALSE(in.intents.throw_held) << t;
@@ -454,10 +454,10 @@ TEST(BossInputTest, NeverMovesSkisThrowsOrMeleesAcrossEveryStageWithTheTargetInF
     for (int t = 0; t < k_boss_launch_ticks; ++t) {
         check_passive(bossInput(boss, std::nullopt, now, &script), "launch");
     }
-    boss.body.grounded = false;
+    boss.live.body.grounded = false;
     check_passive(bossInput(boss, std::nullopt, now, &script), "fall-transition");
     check_passive(bossInput(boss, std::nullopt, now, &script), "fall");
-    boss.body.grounded = true;
+    boss.live.body.grounded = true;
     for (int t = 0; t < 400; ++t) {
         check_passive(bossInput(boss, std::nullopt, now, &script), "volley");
     }
@@ -515,7 +515,8 @@ TEST(BossInputTest, TwoScriptsFedTheIdenticalSequenceAgreeAtEveryTick) {
     BossScript script_b;
     TickPoint const now = tickFromNanos(0);
     for (int t = 0; t < 500; ++t) {
-        boss.body.grounded = (t / 37) % 2 == 0;  // an arbitrary but IDENTICAL sequence for both
+        boss.live.body.grounded =
+            (t / 37) % 2 == 0;  // an arbitrary but IDENTICAL sequence for both
         PlayerInputState const a = bossInput(boss, std::nullopt, now, &script_a);
         PlayerInputState const b = bossInput(boss, std::nullopt, now, &script_b);
         EXPECT_EQ(a.intents.jump_pressed, b.intents.jump_pressed) << t;

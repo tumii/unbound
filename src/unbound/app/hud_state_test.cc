@@ -49,8 +49,8 @@ bool sameKeyLevels(HudKeyLevels const& a, HudKeyLevels const& b) {
 
 PlayerState makeSnapshot(std::uint64_t agent_id, std::int64_t x_mm) {
     PlayerState s;
-    s.agent_id = agent_id;
-    s.body.position = Vec3Point<ExactLength>{exactLengthFromMm(x_mm), 0 * mm, 0 * mm};
+    s.spawn.agent_id = agent_id;
+    s.live.body.position = Vec3Point<ExactLength>{exactLengthFromMm(x_mm), 0 * mm, 0 * mm};
     return s;
 }
 
@@ -221,8 +221,8 @@ TEST(BuildHudStateTest, NotSpectatingWithNoFollowedShowsTheEgosOwnSnapshot) {
     HudState const state = buildHudState(input);
 
     EXPECT_TRUE(state.has_player_state);
-    EXPECT_EQ(state.snapshot.agent_id, input.snapshot.agent_id);
-    EXPECT_EQ(state.snapshot.body.position.x, input.snapshot.body.position.x);
+    EXPECT_EQ(state.snapshot.spawn.agent_id, input.snapshot.spawn.agent_id);
+    EXPECT_EQ(state.snapshot.live.body.position.x, input.snapshot.live.body.position.x);
 }
 
 TEST(BuildHudStateTest, SpectatingWithNoFollowedHasNoPlayerState) {
@@ -243,8 +243,8 @@ TEST(BuildHudStateTest, SpectatingAndFollowingShowsTheFollowedAgent) {
     HudState const state = buildHudState(input);
 
     EXPECT_TRUE(state.has_player_state);
-    EXPECT_EQ(state.snapshot.agent_id, other.agent_id);
-    EXPECT_EQ(state.snapshot.body.position.x, other.body.position.x);
+    EXPECT_EQ(state.snapshot.spawn.agent_id, other.spawn.agent_id);
+    EXPECT_EQ(state.snapshot.live.body.position.x, other.live.body.position.x);
 }
 
 TEST(BuildHudStateTest, FollowedWinsEvenWhenNotSpectating) {
@@ -254,7 +254,7 @@ TEST(BuildHudStateTest, FollowedWinsEvenWhenNotSpectating) {
     input.spectating = false;
     input.followed = &other;
 
-    EXPECT_EQ(buildHudState(input).snapshot.agent_id, other.agent_id);
+    EXPECT_EQ(buildHudState(input).snapshot.spawn.agent_id, other.spawn.agent_id);
 }
 
 // -- buildHudState: everything else is a field copy -------------------------------------------
@@ -392,29 +392,30 @@ TEST(BuildHudStateTest, BarStatVisibleCopiesThroughFieldByField) {
 TEST(BuildHudStateTest, CompassYawRadEqualsYawFromQuantumOfTheEgosOwnSnapshotWithABody) {
     HudStateInput input;
     input.snapshot = makeSnapshot(7, 1000);
-    input.snapshot.look.view_yaw = 16384;  // pi/2
+    input.snapshot.live.look.view_yaw = 16384;  // pi/2
     input.spectating = false;
     input.followed = nullptr;
 
     HudState const state = buildHudState(input);
 
     ASSERT_TRUE(state.compass_yaw_rad.has_value());
-    EXPECT_EQ(*state.compass_yaw_rad, yawFromQuantum(input.snapshot.look.view_yaw));
+    EXPECT_EQ(*state.compass_yaw_rad, yawFromQuantum(input.snapshot.live.look.view_yaw));
 }
 
 TEST(BuildHudStateTest, CompassYawRadUsesTheFollowedAgentsOwnYawWhileSpectating) {
     PlayerState other = makeSnapshot(42, 2000);
-    other.look.view_yaw = 8192;  // pi/4
+    other.live.look.view_yaw = 8192;  // pi/4
     HudStateInput input;
     input.snapshot = makeSnapshot(7, 1000);
-    input.snapshot.look.view_yaw = 16384;  // must NOT be read while a followed agent is present
+    input.snapshot.live.look.view_yaw =
+        16384;  // must NOT be read while a followed agent is present
     input.spectating = true;
     input.followed = &other;
 
     HudState const state = buildHudState(input);
 
     ASSERT_TRUE(state.compass_yaw_rad.has_value());
-    EXPECT_EQ(*state.compass_yaw_rad, yawFromQuantum(other.look.view_yaw));
+    EXPECT_EQ(*state.compass_yaw_rad, yawFromQuantum(other.live.look.view_yaw));
 }
 
 TEST(BuildHudStateTest, CompassYawRadIsNulloptWhileFreeFlying) {
@@ -484,27 +485,27 @@ SessionView bodiedView() {
 // dead mine of the local agent's own, and a non-mine deployable must all be excluded.
 TEST(HudStateInputFromTest, LiveOwnedMinesCountsOnlyTheLocalAgentsOwnLiveMines) {
     SessionView view = bodiedView();
-    view.local.state.agent_id = 5;
-    view.local.state.arm.item = ArmItem::k_grenade;
-    view.local.state.arm.weapon =
+    view.local.state.spawn.agent_id = 5;
+    view.local.state.live.arm.item = ArmItem::k_grenade;
+    view.local.state.spawn.arm_weapon =
         weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_explosive);
 
     DeployableState own_live;
-    own_live.kind = DeployableKind::k_mine;
-    own_live.owner = 5;
-    own_live.hitpoints = 1;
+    own_live.spawn.kind = DeployableKind::k_mine;
+    own_live.spawn.owner = 5;
+    own_live.live.hitpoints = 1;
     DeployableState own_dead;
-    own_dead.kind = DeployableKind::k_mine;
-    own_dead.owner = 5;
-    own_dead.hitpoints = 0;
+    own_dead.spawn.kind = DeployableKind::k_mine;
+    own_dead.spawn.owner = 5;
+    own_dead.live.hitpoints = 0;
     DeployableState other_live;
-    other_live.kind = DeployableKind::k_mine;
-    other_live.owner = 9;
-    other_live.hitpoints = 1;
+    other_live.spawn.kind = DeployableKind::k_mine;
+    other_live.spawn.owner = 9;
+    other_live.live.hitpoints = 1;
     DeployableState own_box;
-    own_box.kind = DeployableKind::k_box;
-    own_box.owner = 5;
-    own_box.hitpoints = 1;
+    own_box.spawn.kind = DeployableKind::k_box;
+    own_box.spawn.owner = 5;
+    own_box.live.hitpoints = 1;
     view.deployables = std::make_shared<std::vector<DeployableState> const>(
         std::vector<DeployableState>{own_live, own_dead, other_live, own_box});
 
@@ -515,15 +516,15 @@ TEST(HudStateInputFromTest, LiveOwnedMinesCountsOnlyTheLocalAgentsOwnLiveMines) 
 // marker arm counts its own live marker turrets (not its mines), a grapple arm counts nothing.
 TEST(HudStateInputFromTest, LiveOwnedPlacedCountsTheLocalAgentsLiveMarkersForAMarkerArm) {
     SessionView view = bodiedView();
-    view.local.state.agent_id = 5;
-    view.local.state.arm.item = ArmItem::k_marker_turret;
-    view.local.state.arm.weapon = weapon::WeaponType::k_marker;
+    view.local.state.spawn.agent_id = 5;
+    view.local.state.live.arm.item = ArmItem::k_marker_turret;
+    view.local.state.spawn.arm_weapon = weapon::WeaponType::k_marker;
 
     auto owned = [](DeployableKind kind, std::uint64_t owner, std::int32_t hitpoints) {
         DeployableState d;
-        d.kind = kind;
-        d.owner = owner;
-        d.hitpoints = hitpoints;
+        d.spawn.kind = kind;
+        d.spawn.owner = owner;
+        d.live.hitpoints = hitpoints;
         return d;
     };
     std::vector<DeployableState> const deployables{
@@ -536,8 +537,8 @@ TEST(HudStateInputFromTest, LiveOwnedPlacedCountsTheLocalAgentsLiveMarkersForAMa
                                     weapon::WeaponType::k_marker));
     EXPECT_EQ(hudStateInputFrom(view, ShellHudInputs{}).live_owned_placed, 2);
 
-    view.local.state.arm.item = ArmItem::k_grapple;
-    view.local.state.arm.weapon = weapon::WeaponType::k_grapple;
+    view.local.state.live.arm.item = ArmItem::k_grapple;
+    view.local.state.spawn.arm_weapon = weapon::WeaponType::k_grapple;
     EXPECT_EQ(hudStateInputFrom(view, ShellHudInputs{}).live_owned_placed, 0);
 }
 
@@ -546,7 +547,7 @@ TEST(HudStateInputFromTest, LiveOwnedPlacedCountsTheLocalAgentsLiveMarkersForAMa
 TEST(HudStateInputFromTest, LocalTeamComesFromServerTeamNotFromTheBodysOwnTeamId) {
     SessionView view = bodiedView();
     view.local.server_team = 3;
-    view.local.state.team_id = 9;  // must NOT be read
+    view.local.state.spawn.team_id = 9;  // must NOT be read
 
     EXPECT_EQ(hudStateInputFrom(view, ShellHudInputs{}).local_team, 3);
 }
@@ -583,7 +584,7 @@ TEST(HudStateInputFromTest, SnapshotTimingPingProjectileCountAndFlagsComeFromThe
 
     HudStateInput const input = hudStateInputFrom(view, ShellHudInputs{});
 
-    EXPECT_EQ(input.snapshot.agent_id, 7u);
+    EXPECT_EQ(input.snapshot.spawn.agent_id, 7u);
     EXPECT_EQ(input.timing.total_us, 999);
     EXPECT_TRUE(input.ping.available);
     EXPECT_EQ(input.ping.rtt_ms, 12.5);

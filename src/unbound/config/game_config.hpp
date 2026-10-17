@@ -146,7 +146,7 @@ struct GameConfig {
     int effect_color_g = 204;
     int effect_color_b = 255;
     // A stable per-player id, announced alongside name/color as join metadata
-    // (net/messages.hpp PlayerInfoData::uid) so the server's stats accumulator
+    // (unbound/state/agent_identity.hpp AgentIdentity::uid) so the server's stats accumulator
     // survives a reconnect (a fresh connection otherwise gets a fresh agent
     // id and loses its row -- see server/game_server.hpp PlayerStats). Stored
     // as 16 lowercase hex digits (a random 64-bit value) rather than a
@@ -213,7 +213,7 @@ struct GameConfig {
     std::string server_clamp = "none";
     // Seconds a fresh spawn spends held (materialising) before it can move,
     // fire or take damage: confirming a pick publishes the RespawnRequest
-    // immediately, stamped with this delay as PlayerState::
+    // immediately, stamped with this delay as AgentVitals::
     // spawn_hold_remaining_ns (physics/physics_world.hpp), and the on-screen
     // countdown reads that authoritative hold back down to 0. A rule of the
     // match, not a client preference -- announced to joiners (net/
@@ -245,7 +245,7 @@ struct GameConfig {
     // by the damage path; the config only carries and announces it.
     int friendly_fire = 0;
     // Seconds an unheld flag (flying or dropped) waits before it returns home on its own
-    // ModeRules::flag_return_s, WorldState::flag_return_ns. Defaults to the one
+    // ModeRules::flag_return_s, SessionRules::flag_return_ns. Defaults to the one
     // value every mode preset shares (60s; no mode overrides it); 0 in a
     // config file means "keep the preset", the same zero-means-preset idiom as the other fields
     // above, which here happens to be the same number.
@@ -821,7 +821,8 @@ std::string configSchemaJson();
 GameConfig loadGameConfig(std::string const& path, std::vector<std::string>* warnings = nullptr);
 
 /// \brief `GameConfig::player_uid`'s on-disk hex text -> the 64-bit value the wire carries
-///   (net/messages.hpp `PlayerInfoData::uid`, app/session.hpp `PlayerIdentity::uid`).
+///   (unbound/state/agent_identity.hpp `AgentIdentity::uid`, app/session.hpp
+///   `PlayerIdentity::uid`).
 /// \detail Empty or not valid hex (e.g. a hand-edited config) yields 0 -- "no stable identity" --
 ///   never a thrown error: a bad config value must not block a join.
 [[nodiscard]] std::uint64_t parsePlayerUid(std::string const& hex);

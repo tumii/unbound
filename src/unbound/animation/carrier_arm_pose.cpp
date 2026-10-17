@@ -38,8 +38,8 @@ using Category = weapon::WeaponCategoryType;
 std::optional<std::size_t> carriedSlot(PlayerState const& state, Category carrier) {
     for (std::size_t i = static_cast<std::size_t>(InventorySlot::k_weapon_1);
          i <= static_cast<std::size_t>(InventorySlot::k_weapon_4); ++i) {
-        if (carrierClass(state.suit_type, state.loadout.weapons, static_cast<InventorySlot>(i)) ==
-            carrier) {
+        if (carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons,
+                         static_cast<InventorySlot>(i)) == carrier) {
             return i;
         }
     }
@@ -48,8 +48,8 @@ std::optional<std::size_t> carriedSlot(PlayerState const& state, Category carrie
 
 /// \brief Whether `slot` is the just-left previous slot of a switch still in flight.
 bool isLeavingSlot(PlayerState const& state, std::size_t slot, double progress) {
-    return state.slots.previous != state.slots.current && slot == state.slots.previous &&
-           progress < 1.0;
+    return state.live.slots.previous != state.live.slots.current &&
+           slot == state.live.slots.previous && progress < 1.0;
 }
 
 /// \brief The unit part of `v` orthogonal to the unit `axis`; `fallback` when that part is
@@ -191,15 +191,15 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
                                 BodyMotion const& motion) {
     SkeletonPose const skeleton = torsoSkeletonPose(state, aim.frame, motion);
     BoneFrame const& chest = skeleton.bones[toUnderlying(Bone::k_chest)];
-    SuitGeometry const& geometry = suitGeometry(state.suit_type);
+    SuitGeometry const& geometry = suitGeometry(state.spawn.suit_type);
     CarrierArms const& carriers = geometry.carriers;
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const boxes =
         weaponBoxPoses(state, aim, now, motion);
     double const progress = slotSwitchProgress(state, now);
     double const stow_progress = slotStowProgress(state, now);
     bool const side_arm_draw =
-        carrierClass(state.suit_type, state.loadout.weapons,
-                     static_cast<InventorySlot>(state.slots.current)) == Category::k_side_arm;
+        carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons,
+                     static_cast<InventorySlot>(state.live.slots.current)) == Category::k_side_arm;
 
     CarrierArmPoses result;
     auto const add_pair = [&](CarrierArmGeometry const& pair, Category carrier) {
@@ -212,7 +212,7 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
         bool solve_beyond_reach = false;
         if (slot.has_value() && boxes[*slot].has_value()) {
             box = boxes[*slot];
-            if (*slot == state.slots.current) {
+            if (*slot == state.live.slots.current) {
                 right_holds = progress <= 0.5;
             } else if (isLeavingSlot(state, *slot, stow_progress)) {
                 if (side_arm_draw) {
@@ -230,14 +230,14 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
             }
         }
         double const front_side = carrier == Category::k_medium ? 1.0 : -1.0;
-        bool const fold_up = carrierPairFoldsUp(state.suit_type, pair.root.up);
+        bool const fold_up = carrierPairFoldsUp(state.spawn.suit_type, pair.root.up);
         std::uint8_t const standoff = at_rest ? pair.rest_standoff : pair.key_standoff;
         for (BodySide const side : {BodySide::k_left, BodySide::k_right}) {
             double const sign = side == BodySide::k_right ? 1.0 : -1.0;
             FrameOffsetMm const root_offset =
                 side == BodySide::k_right ? pair.root : mirroredAcrossRight(pair.root);
             Vec3<Length> const root =
-                restPointOn(state.suit_type, skeleton, Bone::k_chest, root_offset);
+                restPointOn(state.spawn.suit_type, skeleton, Bone::k_chest, root_offset);
             std::optional<Vec3<Length>> target;
             if (box.has_value() && (side == BodySide::k_right ? right_holds : left_holds)) {
                 double const end = sign == front_side ? 1.0 : -1.0;
@@ -257,19 +257,19 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
         std::array<Vec3<Length>, k_carrier_pair_max_segments + 1> joints{};
         bool const holding = slot.has_value() && boxes[*slot].has_value();
         if (holding) {
-            bool const current = *slot == state.slots.current;
+            bool const current = *slot == state.live.slots.current;
             double const draw = current                                      ? progress
                                 : isLeavingSlot(state, *slot, stow_progress) ? 1.0 - stow_progress
                                                                              : 0.0;
             ArmReadyPose const ready =
-                armReadyPose(state, aim, -1.0, state.loadout.weapons[*slot], draw, motion);
+                armReadyPose(state, aim, -1.0, state.spawn.loadout.weapons[*slot], draw, motion);
             joints = {ready.joint[0], ready.joint[1], ready.joint[2],
                       Vec3<Length>{}, Vec3<Length>{}, Vec3<Length>{}};
         } else {
-            std::array<Vec3<Length>, 4> const idle =
-                armForward(weaponArmRoot(state, aim.frame, -1.0, motion), chest,
-                           armKeyframeDirections(ArmKeyframe::k_weapon_idle, state.suit_type, -1.0),
-                           detail::weaponArmSegmentLengths(state.suit_type), 2);
+            std::array<Vec3<Length>, 4> const idle = armForward(
+                weaponArmRoot(state, aim.frame, -1.0, motion), chest,
+                armKeyframeDirections(ArmKeyframe::k_weapon_idle, state.spawn.suit_type, -1.0),
+                detail::weaponArmSegmentLengths(state.spawn.suit_type), 2);
             joints = {idle[0], idle[1], idle[2], Vec3<Length>{}, Vec3<Length>{}, Vec3<Length>{}};
         }
         result.arms[result.count++] =

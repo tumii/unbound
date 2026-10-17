@@ -40,20 +40,20 @@ Vec3Point<ExactLength> pointAt(std::int64_t x_mm, std::int64_t y_mm, std::int64_
 
 PlayerState standingAgent(std::uint64_t id, std::int64_t x_mm, std::int64_t y_mm) {
     PlayerState p;
-    p.agent_id = id;
-    p.suit_type = suit::SuitType::k_light;
-    p.vitals.energy = suit::describe(p.suit_type).energy;
-    p.vitals.armor = suit::describe(p.suit_type).armor;
-    p.body.position = pointAt(x_mm, y_mm, 0);
-    p.body.prev_position = p.body.position;
+    p.spawn.agent_id = id;
+    p.spawn.suit_type = suit::SuitType::k_light;
+    p.live.vitals.energy = suit::describe(p.spawn.suit_type).energy;
+    p.live.vitals.armor = suit::describe(p.spawn.suit_type).armor;
+    p.live.body.position = pointAt(x_mm, y_mm, 0);
+    p.live.body.prev_position = p.live.body.position;
     return p;
 }
 
 PlayerState grappler() {
     PlayerState p = standingAgent(1, 0, 0);
-    p.arm.item = ArmItem::k_grapple;
-    p.arm.weapon = weapon::WeaponType::k_grapple;
-    p.arm.items_ready = armCapacity(p.suit_type, ArmItem::k_grapple);
+    p.live.arm.item = ArmItem::k_grapple;
+    p.spawn.arm_weapon = weapon::WeaponType::k_grapple;
+    p.live.arm.items_ready = armCapacity(p.spawn.suit_type, ArmItem::k_grapple);
     return p;
 }
 
@@ -103,7 +103,7 @@ void expectPreviewMatchesRelease(WorldState world, GameMap const& map, Vec3Point
         charging = stepWorld(charging, inputFor(n, aim, true), map);
     }
     PlayerState const& ego = charging.agents[0];
-    ASSERT_GE(ego.arm.charge_ns, armSpinupNs(ArmItem::k_grapple))
+    ASSERT_GE(ego.live.arm.charge_ns, armSpinupNs(ArmItem::k_grapple))
         << "the hold must reach the spin-up";
 
     std::optional<GrappleAimPreview> const preview = previewGrappleAim(charging, map, ego, aim);
@@ -118,10 +118,10 @@ void expectPreviewMatchesRelease(WorldState world, GameMap const& map, Vec3Point
 
     WorldState const released = stepWorld(charging, inputFor(n, aim, false), map);
     PlayerState const& after = released.agents[0];
-    ASSERT_TRUE(samePoint(after.body.position, ego.body.position))
+    ASSERT_TRUE(samePoint(after.live.body.position, ego.live.body.position))
         << "the ego moved in the release tick";
 
-    AgentGrapple const& g = after.grapple;
+    AgentGrapple const& g = after.live.grapple;
     switch (preview->hit.outcome) {
         case GrappleCastOutcome::k_attached:
             EXPECT_EQ(g.target, preview->hit.kind);
@@ -165,12 +165,12 @@ TEST(PreviewGrappleAimTest, ADeployableMatchesTheReleaseTick) {
     GameMap const map = bigFlatMap();
     WorldState world = worldOf({grappler()});
     DeployableState d;
-    d.id = 5;
-    d.kind = DeployableKind::k_box;
-    d.center = pointAt(8000, 0, 1000);
-    d.half_extents = Vec3<ExactLength>{1000 * mm, 1000 * mm, 1000 * mm};
-    d.hitpoints = 100;
-    d.hitpoints_max = 100;
+    d.spawn.id = 5;
+    d.spawn.kind = DeployableKind::k_box;
+    d.spawn.center = pointAt(8000, 0, 1000);
+    d.spawn.half_extents = Vec3<ExactLength>{1000 * mm, 1000 * mm, 1000 * mm};
+    d.live.hitpoints = 100;
+    d.spawn.hitpoints_max = 100;
     world.deployables.push_back(d);
     world.next_deployable_id = 6;
     expectPreviewMatchesRelease(world, map, pointAt(8000, 0, 1000), GrappleCastOutcome::k_attached,
@@ -184,7 +184,7 @@ TEST(PreviewGrappleAimTest, AnotherAgentMatchesTheReleaseTick) {
         worldOf({grappler(), other}), map,
         pointAt(8000, 0,
                 static_cast<std::int64_t>(
-                    suit::describe(other.suit_type).height.numerical_value_in(mm) / 2)),
+                    suit::describe(other.spawn.suit_type).height.numerical_value_in(mm) / 2)),
         GrappleCastOutcome::k_attached, "agent");
 }
 
@@ -192,12 +192,12 @@ TEST(PreviewGrappleAimTest, ADroppedFlagMatchesTheReleaseTick) {
     GameMap const map = bigFlatMap();
     WorldState world = worldOf({grappler()});
     FlagState flag;
-    flag.team_id = 2;
-    flag.phase = FlagPhase::k_dropped;
-    flag.stand = pointAt(20000, 20000, 0);
-    flag.position = pointAt(8000, 0, 0);
+    flag.spawn.team_id = 2;
+    flag.live.phase = FlagPhase::k_dropped;
+    flag.spawn.stand = pointAt(20000, 20000, 0);
+    flag.live.position = pointAt(8000, 0, 0);
     // Stays dropped through both ticks.
-    flag.return_remaining_ns = 30'000'000'000 * ns;
+    flag.live.return_remaining_ns = 30'000'000'000 * ns;
     world.flags.push_back(flag);
     expectPreviewMatchesRelease(world, map, pointAt(8000, 0, 800), GrappleCastOutcome::k_attached,
                                 "flag");
@@ -219,16 +219,16 @@ TEST(PreviewGrappleAimTest, NulloptWhenNotChargingOrNotTheGrapple) {
     GameMap const map = bigFlatMap();
     WorldState const world = worldOf({grappler()});
     PlayerState idle = world.agents[0];
-    idle.arm.charge_ns = 0 * ns;
+    idle.live.arm.charge_ns = 0 * ns;
     EXPECT_FALSE(previewGrappleAim(world, map, idle, pointAt(8000, 0, 1000)).has_value());
 
     PlayerState grenade = world.agents[0];
-    grenade.arm.item = ArmItem::k_grenade;
-    grenade.arm.charge_ns = 100'000'000 * ns;
+    grenade.live.arm.item = ArmItem::k_grenade;
+    grenade.live.arm.charge_ns = 100'000'000 * ns;
     EXPECT_FALSE(previewGrappleAim(world, map, grenade, pointAt(8000, 0, 1000)).has_value());
 
     PlayerState charging = world.agents[0];
-    charging.arm.charge_ns = 100'000'000 * ns;
+    charging.live.arm.charge_ns = 100'000'000 * ns;
     EXPECT_TRUE(previewGrappleAim(world, map, charging, pointAt(8000, 0, 1000)).has_value());
 }
 

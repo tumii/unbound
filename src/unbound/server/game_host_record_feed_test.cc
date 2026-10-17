@@ -23,6 +23,7 @@
 #include "src/unbound/world/match_event.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 // GameHost's record feed (setRecordFeed / takeRecordFeed) and
 // lastAppliedInput, over the loopback link.
@@ -207,7 +208,8 @@ TEST(GameHostRecordFeedTest, TicksFeedMatchEventsGameEventsLoadoutsAndCadenceBro
         rig.pump(peer, 1, check_tick);
     }
     ASSERT_NE(peer.agent_id, k_unspawned_agent_id);
-    peer.link->send(encodePlayerInfo(PlayerInfoData{"joiner", 1, 2, 3}));
+    peer.link->send(
+        encodePlayerInfo(AgentIdentity{.name = "joiner", .body_color = {1, 2, 3, 255}}));
     peer.stream.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 1}));
     // One full re-broadcast window: every convergent type goes out at least once in it.
     for (int i = 0; i < static_cast<int>(k_roster_rebroadcast_ticks); ++i) {
@@ -284,10 +286,12 @@ TEST(GameHostRecordFeedTest, PlayerJoinedWaitsForBothSpawnAndIdentityAndComesOnc
                              });
     };
     EXPECT_EQ(joined(), 0) << "an agent id without an identity is not a join";
-    peer.link->send(encodePlayerInfo(PlayerInfoData{"joiner", 1, 2, 3}));
+    peer.link->send(
+        encodePlayerInfo(AgentIdentity{.name = "joiner", .body_color = {1, 2, 3, 255}}));
     rig.pump(peer, 10);
     EXPECT_EQ(joined(), 1);
-    peer.link->send(encodePlayerInfo(PlayerInfoData{"renamed", 1, 2, 3}));
+    peer.link->send(
+        encodePlayerInfo(AgentIdentity{.name = "renamed", .body_color = {1, 2, 3, 255}}));
     rig.pump(peer, 10);
     EXPECT_EQ(joined(), 1) << "never twice for one connection";
 }
@@ -297,7 +301,8 @@ TEST(GameHostRecordFeedTest, PlayerLeftComesWhenASpawnedJoinerTimesOut) {
     Peer peer{&rig.link.client()};
     rig.join(peer);
     ASSERT_NE(peer.agent_id, k_unspawned_agent_id);
-    peer.link->send(encodePlayerInfo(PlayerInfoData{"joiner", 1, 2, 3}));
+    peer.link->send(
+        encodePlayerInfo(AgentIdentity{.name = "joiner", .body_color = {1, 2, 3, 255}}));
     rig.pump(peer, 10);
     std::size_t left = 0;
     for (int i = 0; i < k_client_timeout_ticks + 50; ++i) {  // the joiner falls silent
@@ -379,11 +384,11 @@ TEST(GameHostRecordFeedTest, ChangeMapFeedsTheConvergentGroupForTheNewMap) {
 TEST(GameHostRecordFeedTest, BouncesFollowTheTicksOtherEventsInTheFeedAndNeverReachAJoiner) {
     WorldState initial = egoWorld();
     ProjectileState grenade;
-    grenade.owner = k_ego_agent_id;
-    grenade.weapon = referenceWeapon(weapon::ProjectileType::k_grenade);
-    grenade.position = Vec3Point<ExactLength>{10000 * mm, 0 * mm, 300 * mm};
-    grenade.prev_position = grenade.position;
-    grenade.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -20'000 * mm / s};
+    grenade.spawn.owner = k_ego_agent_id;
+    grenade.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_grenade);
+    grenade.live.position = Vec3Point<ExactLength>{10000 * mm, 0 * mm, 300 * mm};
+    grenade.live.prev_position = grenade.live.position;
+    grenade.live.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -20'000 * mm / s};
     initial.projectiles = {grenade};
     Rig rig(std::move(initial));
     rig.host.setRecordFeed(true);
@@ -457,7 +462,7 @@ std::optional<AgentInput> egoAppliedInput(GameHost const& host) {
     WorldInput const* applied = host.lastAppliedInput();
     if (applied == nullptr) return std::nullopt;
     for (std::size_t i = 0; i < host.state().agents.size(); ++i) {
-        if (host.state().agents[i].agent_id != k_ego_agent_id) continue;
+        if (host.state().agents[i].spawn.agent_id != k_ego_agent_id) continue;
         if (i >= applied->agent_inputs.size()) return AgentInput{};
         return applied->agent_inputs[i];
     }

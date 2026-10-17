@@ -24,6 +24,7 @@
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/state/projectile.hpp"
 
 namespace unbound {
 
@@ -67,112 +68,7 @@ class ProjectileEntity : public PhysicsEntity<Derived> {
 template <typename T>
 concept ProjectileEntityType = PhysicsEntityType<T> && std::derived_from<T, ProjectileEntity<T>>;
 
-/// \brief One live projectile in flight -- the element type of WorldState::projectiles, which can
-///   hold a live mix of every weapon::ProjectileType at once.
-/// \detail Field-by-field semantics are documented per field below.
-struct ProjectileState {
-    // Stable, deterministic identity: (owner << 32) | the firer's own
-    // per-agent spawn counter, minted by stepWorld -- unique across owners and
-    // reproducible from the input stream (used e.g. for per-ball trail
-    // rendering and, later, network reference).
-    std::uint64_t id = 0;
-    // The stable agent id (PlayerState::agent_id, NOT a vector index) of the
-    // agent that fired this projectile (ego = 0; bots and networked players
-    // get their own). Scopes the self-collision grace to *its* firer only -- a
-    // shot passes through the agent that fired it for the first few ticks but
-    // hits any OTHER agent immediately (see resolveProjectileCollisions /
-    // k_owner_collision_grace). Being a stable id (not an index), it stays
-    // correct even as agents are added/removed mid-round.
-    std::uint64_t owner = 0;
-    // The firer's PlayerState::team_id, stamped once at spawn (world_step.cpp) and carried forward
-    // unchanged by every stepProjectile call after -- unlike `owner` (looked up live against
-    // `agents` by resolveProjectileCollisions to attribute a direct hit), applyExplosionForce reads
-    // this field directly so a splash still resolves the correct friendly-fire team even once its
-    // firer has been pruned from the agent list. 0 (no
-    // team / FFA) for an owner with no team.
-    std::uint8_t owner_team = 0;
-    TickPoint spawn_timestamp = tickFromNanos(0);
-    Vec3Point<ExactLength> position;  // mm, the ball's *center*, after this tick
-    Vec3Point<ExactLength>
-        prev_position;          // mm, its center before this tick -- the other end of this
-                                // tick's swept path, for both collision (sweptSphere*Overlap)
-                                // and rendering (a continuous capsule between the two, since a
-                                // fast ball's position can visibly "jump" tick to tick otherwise)
-    Vec3<ExactSpeed> velocity;  // mm/s (typed authoritative state)
-    // Set by stepProjectile/resolveProjectileCollisions on a despawn-triggering impact (or a
-    // grenade's hard fuse); read by the tick loop to both erase this entry AND, if
-    // yieldPropertiesForWeapon(weapon).has_explosion, spawn an Explosion at its last position.
-    bool should_despawn = false;
-    // The firing weapon's own catalogue row (weapon_table.hpp's weapon::WeaponType), set once at
-    // spawn by spawnFiredProjectile/spawnThrownProjectile/the protector -- the projectile's
-    // identity: its body, impact behavior and payload are the weapon's (projectileBody,
-    // projectileBehavior, projectilePayload), and resolveProjectileCollisions reads
-    // weapon::describe(weapon).firing.hit_impulse for a direct hit's push and damage. Never k_none
-    // on a live projectile; defaults to the ball launcher (a k_ball body). The vector this element
-    // lives in can hold a live mix of every weapon at once (fire a chaingun burst, then throw a
-    // grenade -- both coexist).
-    weapon::WeaponType weapon = weapon::WeaponType::k_ball_launcher;
-    // The projectile's current motion regime -- k_free for every round but a sticky one that has
-    // stuck to a surface (k_stuck) or to an agent (k_attached), or a mine that has settled
-    // (k_hover); see ProjectileMotion's own comment. Drives stepProjectile's per-motion rules.
-    ProjectileMotion motion = ProjectileMotion::k_free;
-    // Countdown to detonation once armed (a sticky round after it has stuck or attached):
-    // decremented by stepProjectile each tick while it is > 0 (stuck, attached, or flying again
-    // after coming loose), 0 meaning "not armed", and reaching 0 detonates it. Stays 0 for every
-    // non-sticky weapon.
-    NanosecondI64 armed_remaining_ns = 0 * ns;
-    /// The agent a k_attached round rides on (`PlayerState::agent_id`); 0 and unread otherwise.
-    std::uint64_t attached_agent = 0;
-    /// A k_attached round's offset from its agent's `position` in world axes (exact mm); zero
-    /// otherwise.
-    Vec3<ExactLength> attach_offset{};
-    // Transient, never serialized, reset to -1 by every stepProjectile call before it decides
-    // this tick's contacts: the index, into the `solids` span that tick's kernel calls shared
-    // (physics/deployable_step.hpp's worldSolids -- map structures first, then one entry per
-    // WorldState::deployables element, in order), of the structure/deployable this round
-    // impacted this tick, or -1 on a tick with no structure/deployable impact at all. An index
-    // `>= map.structures.size()` names deployables[index - map.structures.size()] -- how
-    // stepWorld (world_step.cpp) attributes a round's direct-hit damage to a deployable without
-    // stepProjectile itself needing to know about DeployableState.
-    std::int32_t impact_solid = -1;
-    /// Transient, never serialized: true iff the stepProjectile call that produced this state
-    /// turned a `k_free` round without a running countdown into `k_stuck` (it stuck on this
-    /// tick's surface contact, at the end of its `prev_position` -> `position` segment); false
-    /// after every other call (a loose round with a running countdown that sticks included) and by
-    /// default. A landing round (`k_landing`) coming to rest sets it too.
-    /// `resolveProjectileCollisions` still sweeps such a round against the agents, unless its
-    /// behavior is `k_landing`.
-    bool stuck_this_tick = false;
-    /// Transient, never serialized: true iff the stepProjectile call that produced this state
-    /// reflected a surface contact (terrain, ceiling, map-edge wall, region boundary, structure or
-    /// deployable face) whose velocity component into the face was at least
-    /// k_bounce_event_min_speed_mm_s, and the round is still `k_free` and not despawning after
-    /// that call (a round that sticks, lands, settles into a hover or despawns at the contact does
-    /// not count); false after every other call and by default. Rebounds off agents and other
-    /// rounds (resolveProjectileCollisions) never set it.
-    bool bounced_this_tick = false;
-    /// Transient, never serialized: the agent whose capsule this round's own contact ended it on
-    /// this tick -- set by resolveProjectileCollisions only where a direct agent hit despawns a
-    /// round that neither bounces nor sticks; empty after every other call, which resets it on
-    /// every round first. Empty for a proximity detonation, a surface/structure/deployable contact,
-    /// a fuse, lifetime or round-round end, an attach and a bounce -- with one exception: a round
-    /// stepProjectile already marked for despawn this tick (a surface contact, fuse or lifetime)
-    /// that the direct sweep in the same call then hits on an agent gets that agent's id, like any
-    /// other non-bouncing, non-sticking direct hit. Read by stepWorld's blast pass
-    /// (HitDelivery::k_own_contact_blast). Optional because the local ego's agent id is 0.
-    std::optional<std::uint64_t> struck_agent;
-    /// The tick of the step that carried this round out of the map rectangle (inside is
-    /// `|x| <= width/2`, `|y| <= depth/2`; a stored whole-mm centre exactly on the edge is still
-    /// inside), empty while it never has. A step with no contact stamps it when its free motion
-    /// leaves the rectangle. A step that hit something stamps it only when the round still
-    /// reached the boundary crossing (within `k_ground_epsilon_mm`) with its velocity pointing
-    /// outward. Set once by stepProjectile and never cleared by it; cleared only by
-    /// resolveProjectileCollisions when the round hits an agent on the tick it was stamped (see
-    /// there). Rides the wire.
-    std::optional<TickPoint> left_map_at;
-};
-
-/// \brief How long a just-fired round ignores its owner agent (`ProjectileState::owner`): while
+/// \brief How long a just-fired round ignores its owner agent (`ProjectileSpawn::owner`): while
 ///   its age (`now - spawn_timestamp`) is below this, `resolveProjectileCollisions` skips the
 ///   owner's capsule in its direct-hit test (the proximity detonation of a fused round has no
 ///   grace), so firing back through or around
@@ -188,42 +84,43 @@ inline constexpr NanosecondI64 k_owner_collision_grace = std::int64_t{100'000'00
 ///   expires silently.
 inline constexpr NanosecondI64 k_out_of_map_fade = std::int64_t{1'000'000'000} * ns;
 
-/// \brief Opacity factor for drawing `p` at `now`: 1 while `p.left_map_at` is empty, else
-///   `1 - (now - *p.left_map_at) / k_out_of_map_fade` clamped to [0, 1]. Pure.
-/// \detail An earlier `now` than `*p.left_map_at` yields 1 through the clamp.
+/// \brief Opacity factor for drawing `p` at `now`: 1 while `p.live.left_map_at` is empty, else
+///   `1 - (now - *p.live.left_map_at) / k_out_of_map_fade` clamped to [0, 1]. Pure.
+/// \detail An earlier `now` than `*p.live.left_map_at` yields 1 through the clamp.
 [[nodiscard]] inline double outOfMapFade(ProjectileState const& p, TickPoint now) {
-    if (!p.left_map_at.has_value()) return 1.0;
-    double const elapsed = static_cast<double>((now - *p.left_map_at).numerical_value_in(ns));
+    if (!p.live.left_map_at.has_value()) return 1.0;
+    double const elapsed = static_cast<double>((now - *p.live.left_map_at).numerical_value_in(ns));
     double const fade = static_cast<double>(k_out_of_map_fade.numerical_value_in(ns));
     return std::clamp(1.0 - elapsed / fade, 0.0, 1.0);
 }
 
 /// \brief The largest magnitude (mm) a decoded `attach_offset` component may have on the wire
-///   (`ProjectileState::attach_offset` in a snapshot, `NetGameEvent::attach_offset` in the event
+///   (`ProjectileLive::attach_offset` in a snapshot, `NetGameEvent::attach_offset` in the event
 ///   stream): 2^31 mm, a representational bound -- far beyond any map -- that keeps
-///   `agent.body.position + attach_offset` clear of overflow; both decoders reject anything larger.
+///   `agent.live.body.position + attach_offset` clear of overflow; both decoders reject anything
+///   larger.
 inline constexpr std::int64_t k_max_wire_attach_offset_mm = std::int64_t{1} << 31;
 
-/// \brief The body `p` flies as: `weapon::projectile(p.weapon)`.
-/// \pre `p.weapon != weapon::WeaponType::k_none` (every spawn path sets it; the default is
+/// \brief The body `p` flies as: `weapon::projectile(p.spawn.weapon)`.
+/// \pre `p.spawn.weapon != weapon::WeaponType::k_none` (every spawn path sets it; the default is
 ///   `k_ball_launcher`). Violated: asserts in debug, returns `k_none` in release.
 [[nodiscard]] constexpr weapon::ProjectileType projectileBody(ProjectileState const& p) {
-    assert(p.weapon != weapon::WeaponType::k_none);
-    return weapon::projectile(p.weapon);
+    assert(p.spawn.weapon != weapon::WeaponType::k_none);
+    return weapon::projectile(p.spawn.weapon);
 }
 
-/// \brief How `p` reacts to contact: `weapon::behavior(p.weapon)`.
+/// \brief How `p` reacts to contact: `weapon::behavior(p.spawn.weapon)`.
 /// \pre as `projectileBody` (violated: asserts in debug, returns `k_none` in release).
 [[nodiscard]] constexpr weapon::ImpactBehavior projectileBehavior(ProjectileState const& p) {
-    assert(p.weapon != weapon::WeaponType::k_none);
-    return weapon::behavior(p.weapon);
+    assert(p.spawn.weapon != weapon::WeaponType::k_none);
+    return weapon::behavior(p.spawn.weapon);
 }
 
-/// \brief What `p`'s hit does: `weapon::payload(p.weapon)`.
+/// \brief What `p`'s hit does: `weapon::payload(p.spawn.weapon)`.
 /// \pre as `projectileBody` (violated: asserts in debug, returns `k_none` in release).
 [[nodiscard]] constexpr weapon::PayloadType projectilePayload(ProjectileState const& p) {
-    assert(p.weapon != weapon::WeaponType::k_none);
-    return weapon::payload(p.weapon);
+    assert(p.spawn.weapon != weapon::WeaponType::k_none);
+    return weapon::payload(p.spawn.weapon);
 }
 
 /// \brief A thrown/fired test ball.
@@ -424,7 +321,7 @@ inline constexpr std::int64_t k_mine_settle_speed_mm_s = 1000;
 inline constexpr NanosecondI64 k_mine_settle_max_ns = 3'000'000'000 * ns;
 
 /// \brief The smallest into-face speed (mm/s) of a reflection that counts as a bounce event
-///   (ProjectileState::bounced_this_tick): a resting or rolling round re-clamped onto its face
+///   (ProjectileScratch::bounced_this_tick): a resting or rolling round re-clamped onto its face
 ///   every tick stays below it. Engineering choice for the bounce sound.
 inline constexpr std::int64_t k_bounce_event_min_speed_mm_s = 2'000;
 
@@ -443,16 +340,16 @@ struct ContactRule {
 };
 
 /// \brief The contact rule of `p` at `now`, from `projectileBehavior(p)` and
-///   `extension<weapon::Fuse>(p.weapon)`.
-/// \pre `p.weapon != k_none`; `now >= p.spawn_timestamp`.
-/// \detail With `f` the weapon's fuse (may be absent) and `age = now - p.spawn_timestamp`:
+///   `extension<weapon::Fuse>(p.spawn.weapon)`.
+/// \pre `p.spawn.weapon != k_none`; `now >= p.spawn.spawn_timestamp`.
+/// \detail With `f` the weapon's fuse (may be absent) and `age = now - p.spawn.spawn_timestamp`:
 ///   `k_impact` sets nothing. `k_bouncy` bounces while `f` is absent or `age < f->bounce_window`,
 ///   and from `age >= f->bounce_window` (only with `f`) has `proximity_radius =
 ///   f->proximity_radius`; without `f` it never has a proximity radius. `k_sticky` sticks.
 ///   `k_hover` bounces and hovers. `k_landing` bounces and lands. `k_placed`/`k_none` set nothing.
 ///   `hard_fuse_due` holds iff `f`
-///   has `hard_fuse > 0`, `age >= f->hard_fuse`, `p.motion == k_free`,
-///   `p.armed_remaining_ns == 0` (a round that came loose from an agent with its countdown
+///   has `hard_fuse > 0`, `age >= f->hard_fuse`, `p.live.motion == k_free`,
+///   `p.live.armed_remaining_ns == 0` (a round that came loose from an agent with its countdown
 ///   running ends by that countdown, not by the hard fuse) and the behavior is not `k_hover`.
 ///   `armed` is true iff `f` is absent or `age >= f->arm_delay`. While not armed:
 ///   `proximity_radius` is 0, `hard_fuse_due` is false and a `k_bouncy` round bounces, whatever
@@ -461,7 +358,7 @@ struct ContactRule {
 
 /// \brief Whether `p` ends at a contact with another projectile (true) or keeps flying (false):
 ///   `!contactRule(p, now).bounces`.
-/// \pre `p.weapon != k_none`; `now >= p.spawn_timestamp` (contactRule's own).
+/// \pre `p.spawn.weapon != k_none`; `now >= p.spawn.spawn_timestamp` (contactRule's own).
 /// \detail True for every `k_impact` and `k_sticky` weapon, for a `k_bouncy` weapon from its
 ///   `weapon::Fuse::bounce_window` on, and for `k_placed`/`k_none`. False for `k_hover`,
 ///   `k_landing` (the flag) and a `k_bouncy` weapon inside its bounce window or without a Fuse.
@@ -471,18 +368,18 @@ struct ContactRule {
 /// \brief Advances one projectile by one physics tick: gravity, air drag, and bouncing/despawning
 ///   off terrain/map edges.
 /// \detail Pure function of (prev, map, now, constraint), like step() for the player, and like
-///   step() (which reads `prev.suit_type`) NOT templated on a compile-time entity type: the body of
-///   prev.weapon (`projectileBody(prev)`) selects which entity's properties apply, via a runtime
-///   lookup (weapon::describe et al.), because a std::vector<ProjectileState> can hold a live mix
-///   of every weapon at once (fire a chaingun burst, then switch to grenades -- both coexist). A
-///   runtime table lookup per element per tick, not virtual/inheritance dispatch (no vtable). The
-///   ball's own ground/wall bounce reuses ResolveImpactVelocity/ResolveWallImpact -- the same
-///   formulas the suit's landing uses -- just parameterized with the projectile's own restitution.
-///   Whether a contact bounces, sticks or despawns is `contactRule(prev, now)`'s alone (see the
-///   per-motion rules below). Doesn't know about other projectiles or the agents; that's resolved
-///   separately, once per tick, across every body at once -- see resolveProjectileCollisions (also
-///   where proximity detonation and agent contact live, since only that function has the agents
-///   available).
+///   step() (which reads `prev.spawn.suit_type`) NOT templated on a compile-time entity type: the
+///   body of prev.weapon (`projectileBody(prev)`) selects which entity's properties apply, via a
+///   runtime lookup (weapon::describe et al.), because a std::vector<ProjectileState> can hold a
+///   live mix of every weapon at once (fire a chaingun burst, then switch to grenades -- both
+///   coexist). A runtime table lookup per element per tick, not virtual/inheritance dispatch (no
+///   vtable). The ball's own ground/wall bounce reuses ResolveImpactVelocity/ResolveWallImpact --
+///   the same formulas the suit's landing uses -- just parameterized with the projectile's own
+///   restitution. Whether a contact bounces, sticks or despawns is `contactRule(prev, now)`'s alone
+///   (see the per-motion rules below). Doesn't know about other projectiles or the agents; that's
+///   resolved separately, once per tick, across every body at once -- see
+///   resolveProjectileCollisions (also where proximity detonation and agent contact live, since
+///   only that function has the agents available).
 /// \detail A ground/ceiling hit (the terrain/layer face classifyVolumeContact reports, as opposed
 ///   to a map-edge wall, a region boundary or a free-standing structure -- each of those already
 ///   solves its own crossing point in closed form or by its own swept test) does NOT just clamp the
@@ -639,13 +536,13 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   within that radius of any agent's swept capsule (owner included), without touching it or
 ///   dealing a direct hit. `agents` is every dynamic capsule on the field -- the player ego at
 ///   index 0, then the uncontrolled bots. Each is a projectile target; its suit shape/mass is
-///   dispatched at runtime from `PlayerState::suit_type` (the vector is genuinely mixed-suit).
+///   dispatched at runtime from `AgentSpawn::suit_type` (the vector is genuinely mixed-suit).
 ///   Each agent sweeps its own capsule from `prev_position` to `position` (both set by step()
 ///   this tick), and each projectile likewise carries its own `prev_position` -- both are needed
 ///   so a fast body isn't missed by an end-of-tick-only check (tunneling). NOT templated on a
 ///   Projectile type either: the projectiles vector is heterogeneous, each element's
 ///   radius/mass/restitution looked up via weapon::describe(projectileBody(p)). The
-///   self-collision grace (k_owner_collision_grace) is scoped by `ProjectileState::owner`: a fresh
+///   self-collision grace (k_owner_collision_grace) is scoped by `ProjectileSpawn::owner`: a fresh
 ///   shot passes through *its firer* for the first few ticks but hits any OTHER agent immediately.
 ///   `now` drives that grace and the proximity rule above. Agents are mutated in place (velocity,
 ///   and armor/shield damage via applyDamage). Two kinds of contact:
@@ -660,46 +557,47 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///     flying, see ChaingunRoundDespawnsOnEgoContactInsteadOfBouncing). Its damage is
 ///     `max(1, llround(bluntHitpoints(agent mass · |agent velocity after − before|)))`.
 ///   Either way, a round whose `projectilePayload(p)` is `k_shock` (only the arm's shock
-///   throwables) instead deals `shockHitpoints(agent.vitals.energy, 1.0)` (unbound/game/shock.hpp,
-///   a direct/centre hit; its row's `hit_impulse` is 0, so it pushes nothing), and on landing
-///   (damageLands) also raises the target's `overcharge_remaining_ns` to `k_overcharge_ns` (never
-///   lowers it), even when the computed hitpoints round to 0. Damage is applied only when
-///   `damageLands`; the push or bounce applies regardless. A `k_ball` body is also exempt from
-///   the owner grace above.
-///   An unarmed round is NOT exempt: it passes through its owner for `k_owner_collision_grace`
-///   only, so a shell that comes back to its shooter after that grace but before its
-///   `weapon::Fuse::arm_delay` (0.1 s to 0.5 s for the mortar) hits the shooter, dealing its
-///   bouncing-contact damage (self-damage always lands) and bouncing off without a blast. A
-///   landing hit's `flag_drop` (see `FlagDropKind`'s own doc) is `k_conc`/`k_in_place` when the
-///   round's weapon is an arm throwable (`weapon::isArmThrowable(p.weapon)`) whose payload is
-///   `k_impulse`/`k_shock` respectively, the target is not the round's own owner (no self-drop),
-///   and the target is not currently spawn-held (`spawn_hold_remaining_ns > 0`, materialising and
-///   invulnerable); `k_none` for every other weapon/payload/self-hit/spawn-held case. `damage_out`
-///   (optional) receives one DamageEvent per direct hit {projectile owner, agent id, hitpoints
-///   removed, ..., flag_drop} for attribution stats and, via `physics/flag_step.hpp`'s
-///   `applyForcedFlagDrops`, the forced flag drop -- EMITTED WHEN `removed > 0` OR `flag_drop !=
-///   k_none` (a `k_shock` direct hit on a zero-energy target has `removed == 0` yet still emits the
-///   event so the drop lands: a direct hit on a carrier drops the flag in
-///   place and carries no energy floor). `friendly_fire` is the session rule
-///   (WorldState::friendly_fire): with it off, a round still despawns/bounces on a teammate but
-///   deals no damage AND drops no flag (the whole block, including `flag_drop`, is inside the
-///   `damageLands` gate); the firer's team is read off `agents` by owner id. A landing hit
-///   (`removed > 0`) also calls `recordDamageDirection` (physics_world.hpp) on the target with the
-///   round's OWN velocity negated -- where it flew in from, not where it struck the capsule, so a
-///   ricochet still points back at the wall it bounced off, not at the agent's own capsule surface.
+///   throwables) instead deals `shockHitpoints(agent.live.vitals.energy, 1.0)`
+///   (unbound/game/shock.hpp, a direct/centre hit; its row's `hit_impulse` is 0, so it pushes
+///   nothing), and on landing (damageLands) also raises the target's `overcharge_remaining_ns` to
+///   `k_overcharge_ns` (never lowers it), even when the computed hitpoints round to 0. Damage is
+///   applied only when `damageLands`; the push or bounce applies regardless. A `k_ball` body is
+///   also exempt from the owner grace above. An unarmed round is NOT exempt: it passes through its
+///   owner for `k_owner_collision_grace` only, so a shell that comes back to its shooter after that
+///   grace but before its `weapon::Fuse::arm_delay` (0.1 s to 0.5 s for the mortar) hits the
+///   shooter, dealing its bouncing-contact damage (self-damage always lands) and bouncing off
+///   without a blast. A landing hit's `flag_drop` (see `FlagDropKind`'s own doc) is
+///   `k_conc`/`k_in_place` when the round's weapon is an arm throwable
+///   (`weapon::isArmThrowable(p.spawn.weapon)`) whose payload is `k_impulse`/`k_shock`
+///   respectively, the target is not the round's own owner (no self-drop), and the target is not
+///   currently spawn-held (`spawn_hold_remaining_ns > 0`, materialising and invulnerable); `k_none`
+///   for every other weapon/payload/self-hit/spawn-held case. `damage_out` (optional) receives one
+///   DamageEvent per direct hit {projectile owner, agent id, hitpoints removed, ..., flag_drop} for
+///   attribution stats and, via `physics/flag_step.hpp`'s `applyForcedFlagDrops`, the forced flag
+///   drop -- EMITTED WHEN `removed > 0` OR `flag_drop != k_none` (a `k_shock` direct hit on a
+///   zero-energy target has `removed == 0` yet still emits the event so the drop lands: a direct
+///   hit on a carrier drops the flag in place and carries no energy floor). `friendly_fire` is the
+///   session rule (SessionRules::friendly_fire): with it off, a round still despawns/bounces on a
+///   teammate but deals no damage AND drops no flag (the whole block, including `flag_drop`, is
+///   inside the `damageLands` gate); the firer's team is read off `agents` by owner id. A landing
+///   hit (`removed > 0`) also calls `recordDamageDirection` (physics_world.hpp) on the target with
+///   the round's OWN velocity negated -- where it flew in from, not where it struck the capsule, so
+///   a ricochet still points back at the wall it bounced off, not at the agent's own capsule
+///   surface.
 /// \detail Sticky rounds (`contactRule(p, now).sticks`): a `k_free` one with
 ///   `armed_remaining_ns == 0` that hits an agent deals the penetrating hit above (push; damage,
 ///   shock overcharge, forced flag drop, `DamageEvent`, all under the same `damageLands` gate) and
 ///   then,
-///   instead of despawning, attaches: `motion = k_attached`, `attached_agent = agent.agent_id`,
-///   `position` the hit point (rounded to whole mm), `attach_offset = position -
-///   agent.body.position`, `velocity = agent.body.velocity` (after the push), `armed_remaining_ns`
-///   the weapon's `weapon::Fuse::fuse_after_impact`, and one `AttachEvent{now, owner, id, agent_id,
-///   attach_offset}` goes to `attach_out` (if non-null). A weapon whose `fuse_after_impact` is 0
-///   (or that has no `Fuse`) instead despawns at the hit point, like an impact round, and records
-///   no `AttachEvent`. A `k_free` sticky round with `armed_remaining_ns > 0` (one that came loose
-///   from a dead agent) passes through agents: no hit, no attach. The attach does not depend on
-///   `friendly_fire` (a teammate still carries the round, only its damage is gated).
+///   instead of despawning, attaches: `motion = k_attached`, `attached_agent =
+///   agent.spawn.agent_id`, `position` the hit point (rounded to whole mm), `attach_offset =
+///   position - agent.live.body.position`, `velocity = agent.live.body.velocity` (after the push),
+///   `armed_remaining_ns` the weapon's `weapon::Fuse::fuse_after_impact`, and one `AttachEvent{now,
+///   owner, id, agent_id, attach_offset}` goes to `attach_out` (if non-null). A weapon whose
+///   `fuse_after_impact` is 0 (or that has no `Fuse`) instead despawns at the hit point, like an
+///   impact round, and records no `AttachEvent`. A `k_free` sticky round with `armed_remaining_ns >
+///   0` (one that came loose from a dead agent) passes through agents: no hit, no attach. The
+///   attach does not depend on `friendly_fire` (a teammate still carries the round, only its damage
+///   is gated).
 /// \detail Unarmed rounds (`!contactRule(p, now).armed`, before the weapon's
 ///   `weapon::Fuse::arm_delay`): a round that touches an agent bounces off the capsule like a
 ///   `k_ball` (`resolveBodyCollision` with its own restitution and the agent's mass, which also
@@ -760,17 +658,17 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   `should_despawn`, without a running countdown (`armed_remaining_ns == 0`, i.e. not a loose
 ///   sticky round) and not a flag round is swept (`sweptSphereFlagHit`, its `prev_position` ->
 ///   the position it holds after the pair pass) against every `flags` element with `phase ==
-///   k_dropped`, as a static volume (`base_start == base_end == flag.position`). At the earliest
-///   contact over all of them (the lower `flags` index on a tie): a round with
+///   k_dropped`, as a static volume (`base_start == base_end == flag.live.position`). At the
+///   earliest contact over all of them (the lower `flags` index on a tie): a round with
 ///   `triggersOnProjectileContact(round, now)` moves to its contact position (`hit_t` along that
 ///   segment) and despawns with its velocity unchanged. Any other round whose velocity `v` points
-///   into the contact normal `n` (`v . n < 0`) moves to its contact position and takes
-///   `v - (1 + e)(v . n) n` with `e` its own body's restitution (at `e == 0` only the into-normal
-///   component is removed); one moving away or along the surface (`v . n >= 0`, e.g. still
-///   overlapping the volume the tick after a reflection) keeps its position and velocity, so a
-///   reflected round leaves the flag instead of freezing beside it. `flags` is never modified;
-///   `k_home`, `k_carried` and `k_flying` flags have no volume here (a flying flag's volume is its
-///   round's, in the pair pass). An empty `flags` skips the pass.
+///   into the contact normal `n` (`v . n < 0`) moves to its contact position and takes `v - (1 +
+///   e)(v . n) n` with `e` its own body's restitution (at `e == 0` only the into-normal component
+///   is removed); one moving away or along the surface (`v . n >= 0`, e.g. still overlapping the
+///   volume the tick after a reflection) keeps its position and velocity, so a reflected round
+///   leaves the flag instead of freezing beside it. `flags` is never modified; `k_home`,
+///   `k_carried` and `k_flying` flags have no volume here (a flying flag's volume is its round's,
+///   in the pair pass). An empty `flags` skips the pass.
 /// \detail A round with `left_map_at` set takes part in no pass (agent, proximity, pair, planted
 ///   flag) and no other round meets it: its position, velocity and `should_despawn` are left as
 ///   `stepProjectile` produced them, and it causes no `DamageEvent` or `AttachEvent`. One
@@ -796,21 +694,21 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                                  std::span<FlagState const> flags = {});
 
 /// \brief Moves every `k_attached` projectile with the agent it is attached to, or detaches it.
-/// \detail For each `p` with `p.motion == k_attached`: if `agents` holds an agent with
-///   `agent_id == p.attached_agent`, `armor > 0` and `spawn_hold_remaining_ns == 0`, then
-///   `p.prev_position = p.position`, `p.position = agent.body.position + p.attach_offset`,
-///   `p.velocity = agent.body.velocity`. Otherwise `p` detaches: `motion = k_free`,
-///   `attached_agent = 0`, `attach_offset = 0`, position, `prev_position` and velocity unchanged,
-///   and its `armed_remaining_ns` is kept (not reset), so it keeps counting down in free flight.
-///   A round whose countdown ended this tick (`should_despawn`) is still carried, so its blast is
-///   at the carried position.
-///   Every other projectile is untouched. Pure; order-independent.
+/// \detail For each `p` with `p.live.motion == k_attached`: if `agents` holds an agent with
+///   `agent_id == p.live.attached_agent`, `armor > 0` and `spawn_hold_remaining_ns == 0`, then
+///   `p.live.prev_position = p.live.position`, `p.live.position = agent.live.body.position +
+///   p.live.attach_offset`, `p.live.velocity = agent.live.body.velocity`. Otherwise `p` detaches:
+///   `motion = k_free`, `attached_agent = 0`, `attach_offset = 0`, position, `prev_position` and
+///   velocity unchanged, and its `armed_remaining_ns` is kept (not reset), so it keeps counting
+///   down in free flight. A round whose countdown ended this tick (`should_despawn`) is still
+///   carried, so its blast is at the carried position. Every other projectile is untouched. Pure;
+///   order-independent.
 void carryAttachedProjectiles(std::vector<PlayerState> const& agents,
                               std::vector<ProjectileState>* projectiles);
 
 /// \brief The momentum a direct hit by `projectile` delivers at relative velocity
 ///   `relative_velocity` (round minus target): `relative_velocity · hit_impulse / launch_speed`
-///   of `weapon::describe(projectile.weapon)`.
+///   of `weapon::describe(projectile.spawn.weapon)`.
 /// \detail The zero vector when the row's `hit_impulse` is 0 or `relative_velocity` is zero. Its
 ///   direction is that of `relative_velocity`. Its magnitude is linear in `|relative_velocity|`
 ///   and equals `hit_impulse` at `|relative_velocity| == launch_speed`, so a target running into a
@@ -828,13 +726,13 @@ void carryAttachedProjectiles(std::vector<PlayerState> const& agents,
 
 /// \brief Builds the ProjectileState a just-fired shot becomes: `spawnFromBasis`
 ///   (physics/action_gate.hpp) of a `k_fire` from `state`'s current slot, with
-///   `first_projectile_id = (state.agent_id << 32) | state.projectiles_spawned` and basis
-///   `fireLaunchBasis(author, effectiveAimTarget(author, input.controls.aim_target),
+///   `first_projectile_id = (state.spawn.agent_id << 32) | state.live.projectiles_spawned` and
+///   basis `fireLaunchBasis(author, effectiveAimTarget(author, input.controls.aim_target),
 ///   first_projectile_id)`, where `author` = `state` taking the input's view angles and aim point.
 /// \detail `state` is the *post*-step PlayerState (already carrying the resolved current slot,
 ///   weapons and this tick's position/velocity). The spawn position is therefore
-///   `muzzlePoint(author, aim, state.projectiles_spawned)` rounded to mm (`aim` = `weaponAim` of
-///   the aim point with the input's view direction): a point of the held box, the SAME point for
+///   `muzzlePoint(author, aim, state.live.projectiles_spawned)` rounded to mm (`aim` = `weaponAim`
+///   of the aim point with the input's view direction): a point of the held box, the SAME point for
 ///   every pellet of one shot; for a two-muzzle weapon the barrel alternates with the spawn count
 ///   (`muzzleIndexForShot`). The launch direction is `roundDirection(rounded spawn position, aim)`
 ///   -- through the aim point from the spawn position itself, or `aim.frame` when the aim point
@@ -845,10 +743,10 @@ void carryAttachedProjectiles(std::vector<PlayerState> const& agents,
 ///   ever passes. The launch speed along it is added to the author's own velocity, and the sum is
 ///   rounded to whole mm/s per axis (the launch direction bound in `spawnFromBasis`'s
 ///   `\detail`). The returned state's `owner`/`owner_team` are
-///   `state.agent_id`/`state.team_id`, `id` is `first_projectile_id + pellet_index`, and `weapon`
-///   is `currentWeapon(state)` -- the round's whole identity: its body, behavior and payload are
-///   that weapon's row, and `resolveProjectileCollisions` reads its `hit_impulse`.
-/// \pre `state.suit_type` valid (see suit::describe); pellet_index <
+///   `state.spawn.agent_id`/`state.spawn.team_id`, `id` is `first_projectile_id + pellet_index`,
+///   and `weapon` is `currentWeapon(state)` -- the round's whole identity: its body, behavior and
+///   payload are that weapon's row, and `resolveProjectileCollisions` reads its `hit_impulse`.
+/// \pre `state.spawn.suit_type` valid (see suit::describe); pellet_index <
 ///   weapon::describe(currentWeapon(state)).firing.pellets.
 ///   The returned state's `spawn_timestamp` is `spawn_tick`.
 /// \todo ISSUE 26-09-16-11 Round spawn point and aim offset
@@ -858,22 +756,23 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
                                      TickPoint spawn_tick, std::size_t pellet_index = 0);
 
 /// \brief Builds the ProjectileState a thrown arm item becomes: a projectile whose `weapon` is
-///   `state.arm.weapon` (so its body is `weapon::projectile(state.arm.weapon)` -- `k_grenade` for a
-///   grenade, `k_mine` for a hover mine); `spawnFromBasis` of a `k_arm_throw` with
-///   `first_projectile_id = (state.agent_id << 32) | state.projectiles_spawned` and basis
-///   `throwLaunchBasis(author, effectiveAimTarget(author, input.controls.aim_target))`, where
+///   `state.spawn.arm_weapon` (so its body is `weapon::projectile(state.spawn.arm_weapon)` --
+///   `k_grenade` for a grenade, `k_mine` for a hover mine); `spawnFromBasis` of a `k_arm_throw`
+///   with `first_projectile_id = (state.spawn.agent_id << 32) | state.live.projectiles_spawned` and
+///   basis `throwLaunchBasis(author, effectiveAimTarget(author, input.controls.aim_target))`, where
 ///   `author` = `state` taking the input's view angles and aim point.
 /// \detail The spawn position is `throwOrigin(author, aim.frame)` rounded to mm, the launch
 ///   direction `roundDirection` from it toward the aim point (as spawnFiredProjectile), with the
-///   launch speed of `weapon::describe(state.arm.weapon)` added to the author's velocity and
+///   launch speed of `weapon::describe(state.spawn.arm_weapon)` added to the author's velocity and
 ///   rounded to whole mm/s per axis (the bound in `spawnFromBasis`'s `\detail`) -- the
 ///   arm never touches the hand weapon's own firing properties. `owner`/`owner_team` are
-///   `state.agent_id`/`state.team_id`, `id` is `first_projectile_id`, and `weapon` is
-///   `state.arm.weapon`, whose row decides the direct-hit and splash yield.
-/// \pre `weapon::projectile(state.arm.weapon) != weapon::ProjectileType::k_none` (the returned
-///   projectile's helpers assert on a body-less weapon; `PlayerState::arm.weapon`'s legal set
-///   guarantees it whenever `arm_item == k_grenade`); `state.suit_type` valid (see suit::describe).
-///   The returned state's `spawn_timestamp` is `spawn_tick`, as for spawnFiredProjectile.
+///   `state.spawn.agent_id`/`state.spawn.team_id`, `id` is `first_projectile_id`, and `weapon` is
+///   `state.spawn.arm_weapon`, whose row decides the direct-hit and splash yield.
+/// \pre `weapon::projectile(state.spawn.arm_weapon) != weapon::ProjectileType::k_none` (the
+///   returned projectile's helpers assert on a body-less weapon; `AgentSpawn::arm_weapon`'s legal
+///   set guarantees it whenever `arm_item == k_grenade`); `state.spawn.suit_type` valid (see
+///   suit::describe). The returned state's `spawn_timestamp` is `spawn_tick`, as for
+///   spawnFiredProjectile.
 ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState const& input,
                                       TickPoint spawn_tick);
 

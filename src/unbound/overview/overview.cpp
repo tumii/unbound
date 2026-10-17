@@ -30,14 +30,15 @@ OverviewFrame buildOverviewFrame(OverviewSource const& source, GameMap const& ma
     frame.agents.reserve(std::min(source.agents.size(), k_overview_agent_cap));
     for (PlayerState const& agent : source.agents) {
         OverviewAgent out;
-        out.agent_id = agent.agent_id;
-        out.x_mm = static_cast<std::int32_t>(toMillimeters(agent.body.position.x));
-        out.y_mm = static_cast<std::int32_t>(toMillimeters(agent.body.position.y));
-        std::tie(out.heading_milli_x, out.heading_milli_y) = overviewHeading(agent.body.velocity);
-        out.team_id = agent.team_id;
-        out.suit = agent.suit_type;
+        out.agent_id = agent.spawn.agent_id;
+        out.x_mm = static_cast<std::int32_t>(toMillimeters(agent.live.body.position.x));
+        out.y_mm = static_cast<std::int32_t>(toMillimeters(agent.live.body.position.y));
+        std::tie(out.heading_milli_x, out.heading_milli_y) =
+            overviewHeading(agent.live.body.velocity);
+        out.team_id = agent.spawn.team_id;
+        out.suit = agent.spawn.suit_type;
         out.is_viewer =
-            source.viewer_agent_id.has_value() && agent.agent_id == *source.viewer_agent_id;
+            source.viewer_agent_id.has_value() && agent.spawn.agent_id == *source.viewer_agent_id;
         frame.agents.push_back(out);
         if (frame.agents.size() >= k_overview_agent_cap) break;
     }
@@ -46,8 +47,8 @@ OverviewFrame buildOverviewFrame(OverviewSource const& source, GameMap const& ma
     for (ProjectileState const& shot : source.projectiles) {
         if (projectileBody(shot) == weapon::ProjectileType::k_flag) continue;
         OverviewShot out;
-        out.x_mm = static_cast<std::int32_t>(toMillimeters(shot.position.x));
-        out.y_mm = static_cast<std::int32_t>(toMillimeters(shot.position.y));
+        out.x_mm = static_cast<std::int32_t>(toMillimeters(shot.live.position.x));
+        out.y_mm = static_cast<std::int32_t>(toMillimeters(shot.live.position.y));
         out.kind = projectileBody(shot);
         frame.shots.push_back(out);
         if (frame.shots.size() >= k_overview_shot_cap) break;
@@ -69,12 +70,12 @@ OverviewFrame buildOverviewFrame(OverviewSource const& source, GameMap const& ma
     frame.flags.reserve(std::min(source.flags.size(), k_overview_flag_cap));
     for (FlagState const& flag : source.flags) {
         OverviewFlag out;
-        out.x_mm = static_cast<std::int32_t>(toMillimeters(flag.position.x));
-        out.y_mm = static_cast<std::int32_t>(toMillimeters(flag.position.y));
-        out.stand_x_mm = static_cast<std::int32_t>(toMillimeters(flag.stand.x));
-        out.stand_y_mm = static_cast<std::int32_t>(toMillimeters(flag.stand.y));
-        out.team_id = flag.team_id;
-        out.at_home = flag.phase == FlagPhase::k_home;
+        out.x_mm = static_cast<std::int32_t>(toMillimeters(flag.live.position.x));
+        out.y_mm = static_cast<std::int32_t>(toMillimeters(flag.live.position.y));
+        out.stand_x_mm = static_cast<std::int32_t>(toMillimeters(flag.spawn.stand.x));
+        out.stand_y_mm = static_cast<std::int32_t>(toMillimeters(flag.spawn.stand.y));
+        out.team_id = flag.spawn.team_id;
+        out.at_home = flag.live.phase == FlagPhase::k_home;
         frame.flags.push_back(out);
         if (frame.flags.size() >= k_overview_flag_cap) break;
     }

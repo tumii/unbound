@@ -187,8 +187,10 @@ SkiLockAssist skiLockAssist(Vec3<Speed> const& velocity, Vec3<double> const& nor
 std::optional<Vec3<double>> skiLockFaceNear(PlayerState const& state, GameMap const& map,
                                             std::span<StructurePrimitive const> solids) {
     Vec3<double> const up = skiUp(state);
-    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
-    SkiSurface const surface = skiSurface(map, solids, feet, suitCapsule(state.suit_type), up);
+    Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
+                            state.live.body.position.z};
+    SkiSurface const surface =
+        skiSurface(map, solids, feet, suitCapsule(state.spawn.suit_type), up);
     if (!surface.found || !isSkiLockFace(surface.normal, up)) return std::nullopt;
     return surface.normal;
 }

@@ -526,9 +526,9 @@ TEST(TutorialMapTest, ResolveCourseMapFindsNoProblems) {
 
 TEST(TutorialMapTest, EveryPlacedBlockSitsUnderTheCeilingAboveIt) {
     for (DeployableState const& block : mapBlocks()) {
-        double const block_x_mm = static_cast<double>(toMillimeters(block.center.x));
-        double const block_top_mm = static_cast<double>(toMillimeters(block.center.z)) +
-                                    static_cast<double>(toMillimeters(block.half_extents.z));
+        double const block_x_mm = static_cast<double>(toMillimeters(block.spawn.center.x));
+        double const block_top_mm = static_cast<double>(toMillimeters(block.spawn.center.z)) +
+                                    static_cast<double>(toMillimeters(block.spawn.half_extents.z));
         StructurePrimitive const* ceiling = nullptr;
         for (StructurePrimitive const& s : tutorialMap().structures) {
             if (s.kind != StructureKind::k_box || restsOnTerrain(s)) continue;
@@ -618,9 +618,9 @@ TEST(TutorialMapTest, EveryPlacedBlockRestsOnTheShorePlateTop) {
     ASSERT_EQ(platforms.size(), 2u);
     StructurePrimitive const& plate = platforms[1];
     for (DeployableState const& d : mapBlocks()) {
-        double const x_mm = static_cast<double>(toMillimeters(d.center.x));
-        double const bottom_mm = static_cast<double>(toMillimeters(d.center.z)) -
-                                 static_cast<double>(toMillimeters(d.half_extents.z));
+        double const x_mm = static_cast<double>(toMillimeters(d.spawn.center.x));
+        double const bottom_mm = static_cast<double>(toMillimeters(d.spawn.center.z)) -
+                                 static_cast<double>(toMillimeters(d.spawn.half_extents.z));
         EXPECT_NEAR(bottom_mm, shoreTopMm(), 1.0) << "x=" << x_mm;
         EXPECT_TRUE(structureContainsPoint(plate, Vec3<double>{x_mm, 0.0, bottom_mm - 10.0}))
             << "x=" << x_mm;

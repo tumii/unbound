@@ -124,14 +124,14 @@ TEST(HeldArmModelTest, TheReportForTheRowsMountsIsTheReport) {
 PlayerState standingHolder(suit::SuitType suit, SlotWeapons const& weapons, InventorySlot slot,
                            double pitch_deg) {
     PlayerState state;
-    state.suit_type = suit;
-    state.body.position = Vec3Point<ExactLength>{1200 * mm, -700 * mm, 300 * mm};
-    state.body.prev_position = state.body.position;
-    state.body.grounded = true;
-    state.look.view_yaw = yawToQuantum(0.0);
-    state.look.view_pitch = pitchToQuantum(pitch_deg * k_deg);
-    state.loadout.weapons = weapons;
-    state.slots.current = static_cast<std::uint8_t>(slot);
+    state.spawn.suit_type = suit;
+    state.live.body.position = Vec3Point<ExactLength>{1200 * mm, -700 * mm, 300 * mm};
+    state.live.body.prev_position = state.live.body.position;
+    state.live.body.grounded = true;
+    state.live.look.view_yaw = yawToQuantum(0.0);
+    state.live.look.view_pitch = pitchToQuantum(pitch_deg * k_deg);
+    state.spawn.loadout.weapons = weapons;
+    state.live.slots.current = static_cast<std::uint8_t>(slot);
     return state;
 }
 
@@ -269,7 +269,7 @@ PlayerState pistolReloading(suit::SuitType suit, double pitch_deg, double p) {
     auto const [weapons, slot] = placedOn(suit, weapon::WeaponType::k_pistol, Category::k_side_arm);
     PlayerState state = standingHolder(suit, weapons, slot, pitch_deg);
     NanosecondI64 const total = magazineReload(weapon::WeaponType::k_pistol);
-    state.slots.magazine_reload_remaining[static_cast<std::size_t>(slot)] =
+    state.live.slots.magazine_reload_remaining[static_cast<std::size_t>(slot)] =
         static_cast<std::int64_t>(std::llround(static_cast<double>(toNanos(total)) * (1.0 - p))) *
             ns +
         1 * ns;
@@ -282,7 +282,7 @@ PlayerState shotgunBreaking(suit::SuitType suit, double pitch_deg, double p) {
         placedOn(suit, weapon::WeaponType::k_shotgun, Category::k_side_arm);
     PlayerState state = standingHolder(suit, weapons, slot, pitch_deg);
     NanosecondI64 const total = weapon::describe(weapon::WeaponType::k_shotgun).cooldown;
-    state.slots.cooldown_remaining[static_cast<std::size_t>(slot)] =
+    state.live.slots.cooldown_remaining[static_cast<std::size_t>(slot)] =
         static_cast<std::int64_t>(std::llround(static_cast<double>(toNanos(total)) * (1.0 - p))) *
             ns +
         1 * ns;
@@ -296,10 +296,10 @@ PlayerState swinging(suit::SuitType suit, double pitch_deg, double p) {
     weapon::WeaponType const melee = weapons[toUnderlying(InventorySlot::k_melee)];
     double const cooldown = static_cast<double>(toNanos(meleeCooldown(melee)));
     double const swing = static_cast<double>(toNanos(meleeOf(melee).swing));
-    state.melee.cooldown_remaining =
+    state.live.melee.cooldown_remaining =
         static_cast<std::int64_t>(std::llround(cooldown - (swing * p))) * ns;
-    state.melee.swing_yaw = state.look.view_yaw;
-    state.melee.swing_pitch = state.look.view_pitch;
+    state.live.melee.swing_yaw = state.live.look.view_yaw;
+    state.live.melee.swing_pitch = state.live.look.view_pitch;
     return state;
 }
 
@@ -325,14 +325,14 @@ TEST(HeldArmModelTest, TheReportIsMeasured) {
                     PlayerState const state = m.make(suit, pitch, k / 20.0);
                     WeaponAim const aim = viewAim(state, pitch);
                     BodyMotion const motion = bodyMotionTarget(state, aim);
-                    auto const slot = static_cast<InventorySlot>(state.slots.current);
+                    auto const slot = static_cast<InventorySlot>(state.live.slots.current);
                     weapon::WeaponType const w =
-                        state.loadout.weapons[static_cast<std::size_t>(slot)];
-                    for (HeldArmPoseFinding const& f :
-                         heldArmPoseViolations(baked(suit), state, aim, motion,
-                                               humanArmPoses(state, aim, k_now, motion),
-                                               firingWeaponPose(state, aim, slot), w,
-                                               carrierClass(suit, state.loadout.weapons, slot))) {
+                        state.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
+                    for (HeldArmPoseFinding const& f : heldArmPoseViolations(
+                             baked(suit), state, aim, motion,
+                             humanArmPoses(state, aim, k_now, motion),
+                             firingWeaponPose(state, aim, slot), w,
+                             carrierClass(suit, state.spawn.loadout.weapons, slot))) {
                         ++counts[toUnderlying(f.kind)];
                     }
                 }

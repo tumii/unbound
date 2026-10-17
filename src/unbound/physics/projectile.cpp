@@ -180,22 +180,22 @@ ProjectileState flownOutOfMap(ProjectileState const& prev, Vec3<Length> pos, Vec
     if (constraint.clamped()) projectOntoSlice(constraint.slice(), &pos, &vel);
     if (dot(vel, vel) < k_zero_velocity_threshold * k_zero_velocity_threshold) vel = Vec3<Speed>{};
     ProjectileState out = prev;
-    out.prev_position = prev.position;
-    out.position = toExactLengthPoint(pos);
-    out.velocity = toExactSpeedVec(vel);
-    out.motion = ProjectileMotion::k_free;
-    out.should_despawn = false;
-    out.impact_solid = -1;
-    out.stuck_this_tick = false;
-    out.left_map_at = left_map_at;
+    out.live.prev_position = prev.live.position;
+    out.live.position = toExactLengthPoint(pos);
+    out.live.velocity = toExactSpeedVec(vel);
+    out.live.motion = ProjectileMotion::k_free;
+    out.live.should_despawn = false;
+    out.scratch.impact_solid = -1;
+    out.scratch.stuck_this_tick = false;
+    out.live.left_map_at = left_map_at;
     return out;
 }
 
 }  // namespace
 
 ContactRule contactRule(ProjectileState const& p, TickPoint now) {
-    weapon::Fuse const* const fuse = extension<weapon::Fuse>(p.weapon);
-    NanosecondI64 const age = now - p.spawn_timestamp;
+    weapon::Fuse const* const fuse = extension<weapon::Fuse>(p.spawn.weapon);
+    NanosecondI64 const age = now - p.spawn.spawn_timestamp;
     weapon::ImpactBehavior const behavior = projectileBehavior(p);
     ContactRule rule;
     switch (behavior) {
@@ -220,7 +220,8 @@ ContactRule contactRule(ProjectileState const& p, TickPoint now) {
             break;
     }
     rule.hard_fuse_due = fuse != nullptr && fuse->hard_fuse > 0 * ns && age >= fuse->hard_fuse &&
-                         p.motion == ProjectileMotion::k_free && p.armed_remaining_ns <= 0 * ns &&
+                         p.live.motion == ProjectileMotion::k_free &&
+                         p.live.armed_remaining_ns <= 0 * ns &&
                          behavior != weapon::ImpactBehavior::k_hover;
     rule.armed = fuse == nullptr || age >= fuse->arm_delay;
     if (!rule.armed) {
@@ -244,22 +245,23 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
                                MovementConstraint const& constraint,
                                std::span<StructurePrimitive const> solids) {
     NanosecondI64 const tick = k_physics_tick_ns * ns;
-    bool const countdown_running = prev.armed_remaining_ns > 0 * ns;
+    bool const countdown_running = prev.live.armed_remaining_ns > 0 * ns;
     NanosecondI64 const counted_down =
-        countdown_running ? std::max<NanosecondI64>(0 * ns, prev.armed_remaining_ns - tick)
-                          : prev.armed_remaining_ns;
-    if (prev.motion != ProjectileMotion::k_free) {
+        countdown_running ? std::max<NanosecondI64>(0 * ns, prev.live.armed_remaining_ns - tick)
+                          : prev.live.armed_remaining_ns;
+    if (prev.live.motion != ProjectileMotion::k_free) {
         ProjectileState out = prev;
-        out.prev_position = prev.position;
-        if (prev.motion != ProjectileMotion::k_attached) out.velocity = Vec3<ExactSpeed>{};
-        out.stuck_this_tick = false;
-        out.impact_solid = -1;
-        out.should_despawn = false;
-        bool const rests_landed = prev.motion == ProjectileMotion::k_stuck &&
+        out.live.prev_position = prev.live.position;
+        if (prev.live.motion != ProjectileMotion::k_attached)
+            out.live.velocity = Vec3<ExactSpeed>{};
+        out.scratch.stuck_this_tick = false;
+        out.scratch.impact_solid = -1;
+        out.live.should_despawn = false;
+        bool const rests_landed = prev.live.motion == ProjectileMotion::k_stuck &&
                                   projectileBehavior(prev) == weapon::ImpactBehavior::k_landing;
-        if (prev.motion != ProjectileMotion::k_hover && !rests_landed) {
-            out.armed_remaining_ns = counted_down;
-            out.should_despawn = counted_down <= 0 * ns;
+        if (prev.live.motion != ProjectileMotion::k_hover && !rests_landed) {
+            out.live.armed_remaining_ns = counted_down;
+            out.live.should_despawn = counted_down <= 0 * ns;
         }
         return out;
     }
@@ -268,8 +270,8 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     weapon::ProjectileDescription const physics = weapon::describe(projectileBody(prev));
     Length const radius = physics.radius;
 
-    Vec3<Length> const prev_pos = toLengthVec(prev.position);
-    Vec3<Speed> const prev_v = prev.velocity;
+    Vec3<Length> const prev_pos = toLengthVec(prev.live.position);
+    Vec3<Speed> const prev_v = prev.live.velocity;
     Speed const prev_speed = magnitude(prev_v);
 
     // Fully dimensioned integrator, matching step(): gravity is an
@@ -285,8 +287,8 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     Vec3<Length> new_pos = prev_pos + new_v * k_physics_tick;
 
     bool const walled_by_edge = projectileBehavior(prev) == weapon::ImpactBehavior::k_landing;
-    if (!walled_by_edge && prev.left_map_at.has_value()) {
-        return flownOutOfMap(prev, new_pos, new_v, constraint, *prev.left_map_at);
+    if (!walled_by_edge && prev.live.left_map_at.has_value()) {
+        return flownOutOfMap(prev, new_pos, new_v, constraint, *prev.live.left_map_at);
     }
     Length const half_width = map.width_m * 1000.0 / 2.0 * mm;
     Length const half_depth = map.depth_m * 1000.0 / 2.0 * mm;
@@ -580,19 +582,19 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     bool should_despawn =
         (hit_something && !should_bounce) || (countdown_running && counted_down <= 0 * ns);
 
-    ProjectileMotion motion_out = prev.motion;
+    ProjectileMotion motion_out = prev.live.motion;
     NanosecondI64 armed_remaining_out = counted_down;
     if (rule.sticks && hit_something) {
         motion_out = ProjectileMotion::k_stuck;
         new_v = Vec3<Speed>{};
         if (!countdown_running) {
-            weapon::Fuse const* const fuse = extension<weapon::Fuse>(prev.weapon);
+            weapon::Fuse const* const fuse = extension<weapon::Fuse>(prev.spawn.weapon);
             armed_remaining_out = fuse != nullptr ? fuse->fuse_after_impact : NanosecondI64{0 * ns};
         }
         should_despawn = armed_remaining_out <= 0 * ns;
     } else if (rule.hovers && (magnitude(new_v).numerical_value_in(mm / s) <
                                    static_cast<double>(k_mine_settle_speed_mm_s) ||
-                               now - prev.spawn_timestamp >= k_mine_settle_max_ns)) {
+                               now - prev.spawn.spawn_timestamp >= k_mine_settle_max_ns)) {
         should_despawn = false;
         motion_out = ProjectileMotion::k_hover;
         new_v = Vec3<Speed>{};
@@ -614,28 +616,28 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     }
 
     ProjectileState out;
-    out.id = prev.id;
+    out.spawn.id = prev.spawn.id;
     // Owner must survive stepping (the owner self-collision grace depends on
     // it): a dropped owner silently reads as the ego's id 0 and only shows up
     // once a server assigns real ids from 1.
-    out.owner = prev.owner;
-    out.owner_team = prev.owner_team;
-    out.spawn_timestamp = prev.spawn_timestamp;
-    out.prev_position = prev.position;
-    out.position = toExactLengthPoint(new_pos);
-    out.velocity = toExactSpeedVec(new_v);
-    out.should_despawn = should_despawn;
+    out.spawn.owner = prev.spawn.owner;
+    out.spawn.owner_team = prev.spawn.owner_team;
+    out.spawn.spawn_timestamp = prev.spawn.spawn_timestamp;
+    out.live.prev_position = prev.live.position;
+    out.live.position = toExactLengthPoint(new_pos);
+    out.live.velocity = toExactSpeedVec(new_v);
+    out.live.should_despawn = should_despawn;
     // Set once at spawn (spawnFiredProjectile/spawnThrownProjectile) and otherwise immutable --
     // must survive every tick's rebuild the same way owner/weapon do, or a projectile's yield
     // scaling silently resets to 100 on its very first step.
-    out.weapon = prev.weapon;
-    out.motion = motion_out;
-    out.armed_remaining_ns = armed_remaining_out;
-    out.attached_agent = prev.attached_agent;
-    out.attach_offset = prev.attach_offset;
-    out.impact_solid = impact_solid_out;
-    out.stuck_this_tick = motion_out == ProjectileMotion::k_stuck && !countdown_running;
-    out.bounced_this_tick =
+    out.spawn.weapon = prev.spawn.weapon;
+    out.live.motion = motion_out;
+    out.live.armed_remaining_ns = armed_remaining_out;
+    out.live.attached_agent = prev.live.attached_agent;
+    out.live.attach_offset = prev.live.attach_offset;
+    out.scratch.impact_solid = impact_solid_out;
+    out.scratch.stuck_this_tick = motion_out == ProjectileMotion::k_stuck && !countdown_running;
+    out.scratch.bounced_this_tick =
         should_bounce && !should_despawn && motion_out == ProjectileMotion::k_free &&
         max_into_face_speed >= static_cast<double>(k_bounce_event_min_speed_mm_s) * mm / s;
     return out;
@@ -644,38 +646,39 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
 void carryAttachedProjectiles(std::vector<PlayerState> const& agents,
                               std::vector<ProjectileState>* projectiles) {
     for (ProjectileState& p : *projectiles) {
-        if (p.motion != ProjectileMotion::k_attached) continue;
-        auto const carrier = std::ranges::find_if(
-            agents, [&](PlayerState const& agent) { return agent.agent_id == p.attached_agent; });
-        bool const rides = carrier != agents.end() && carrier->vitals.armor > 0 &&
-                           carrier->vitals.spawn_hold_remaining_ns == 0 * ns;
+        if (p.live.motion != ProjectileMotion::k_attached) continue;
+        auto const carrier = std::ranges::find_if(agents, [&](PlayerState const& agent) {
+            return agent.spawn.agent_id == p.live.attached_agent;
+        });
+        bool const rides = carrier != agents.end() && carrier->live.vitals.armor > 0 &&
+                           carrier->live.vitals.spawn_hold_remaining_ns == 0 * ns;
         if (rides) {
-            p.prev_position = p.position;
-            p.position = carrier->body.position + p.attach_offset;
-            p.velocity = carrier->body.velocity;
+            p.live.prev_position = p.live.position;
+            p.live.position = carrier->live.body.position + p.live.attach_offset;
+            p.live.velocity = carrier->live.body.velocity;
         } else {
-            p.motion = ProjectileMotion::k_free;
-            p.attached_agent = 0;
-            p.attach_offset = Vec3<ExactLength>{};
+            p.live.motion = ProjectileMotion::k_free;
+            p.live.attached_agent = 0;
+            p.live.attach_offset = Vec3<ExactLength>{};
         }
     }
 }
 
 bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now) {
-    if (projectile_state.left_map_at.has_value() &&
-        now - *projectile_state.left_map_at >= k_out_of_map_fade) {
+    if (projectile_state.live.left_map_at.has_value() &&
+        now - *projectile_state.live.left_map_at >= k_out_of_map_fade) {
         return true;
     }
-    if (projectile_state.motion != ProjectileMotion::k_free) return false;
-    if (projectile_state.armed_remaining_ns > 0 * ns) return false;
-    NanosecondI64 const lifetime = weapon::describe(projectile_state.weapon).lifetime;
+    if (projectile_state.live.motion != ProjectileMotion::k_free) return false;
+    if (projectile_state.live.armed_remaining_ns > 0 * ns) return false;
+    NanosecondI64 const lifetime = weapon::describe(projectile_state.spawn.weapon).lifetime;
     if (lifetime == weapon::k_infinite_lifetime) return false;  // stays until removed (a mine)
-    return now - projectile_state.spawn_timestamp >= lifetime;
+    return now - projectile_state.spawn.spawn_timestamp >= lifetime;
 }
 
 Vec3<MomentumF64> projectileHitImpulse(ProjectileState const& projectile,
                                        Vec3<Speed> const& relative_velocity) {
-    weapon::WeaponDescription const& spec = weapon::describe(projectile.weapon);
+    weapon::WeaponDescription const& spec = weapon::describe(projectile.spawn.weapon);
     double const launch_mm_s = static_cast<double>(spec.launch_speed.numerical_value_in(mm / s));
     if (spec.firing.hit_impulse <= MomentumF64{} || launch_mm_s <= 0.0) return {};
     double const kg_per_unit_speed =
@@ -704,17 +707,17 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     std::vector<weapon::ProjectileDescription> properties(count);
     std::vector<bool> should_despawn(count);
     for (std::size_t i = 0; i < count; ++i) {
-        (*projectiles)[i].struck_agent.reset();
+        (*projectiles)[i].scratch.struck_agent.reset();
         ProjectileState const& p = (*projectiles)[i];
-        positions[i] = toLengthVec(p.position);
-        velocities[i] = p.velocity;
-        prev_positions[i] = toLengthVec(p.prev_position);
+        positions[i] = toLengthVec(p.live.position);
+        velocities[i] = p.live.velocity;
+        prev_positions[i] = toLengthVec(p.live.prev_position);
         properties[i] = weapon::describe(projectileBody(p));
         // Carries forward stepProjectile's own despawn decision (e.g. a
         // grenade's hard fuse already firing this tick) -- a projectile
         // already marked for removal doesn't get a second chance to
         // bounce off an agent or another projectile below.
-        should_despawn[i] = p.should_despawn;
+        should_despawn[i] = p.live.should_despawn;
     }
 
     // Every agent (ego at index 0, then the bots) is a projectile target.
@@ -746,31 +749,31 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     std::vector<Vec3<Speed>> agent_velocities(agent_count);
     for (std::size_t a = 0; a < agent_count; ++a) {
         PlayerState const& agent = (*agents)[a];
-        Capsule const volume = suitCapsule(agent.suit_type);
+        Capsule const volume = suitCapsule(agent.spawn.suit_type);
         agent_volumes[a] = volume;
-        agent_masses[a] = suit::describe(agent.suit_type).mass;
+        agent_masses[a] = suit::describe(agent.spawn.suit_type).mass;
         agent_radii[a] = volume.radius_mm;
         Vec3<Length> const center_offset{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
-        capsuleAxisEndpoints(toLengthVec(agent.body.prev_position) + center_offset, volume,
+        capsuleAxisEndpoints(toLengthVec(agent.live.body.prev_position) + center_offset, volume,
                              capsule_bottom_prev[a], capsule_top_prev[a]);
-        capsuleAxisEndpoints(toLengthVec(agent.body.position) + center_offset, volume,
+        capsuleAxisEndpoints(toLengthVec(agent.live.body.position) + center_offset, volume,
                              capsule_bottom_now[a], capsule_top_now[a]);
-        agent_velocities[a] = agent.body.velocity;
+        agent_velocities[a] = agent.live.body.velocity;
     }
 
     for (std::size_t i = 0; i < count; ++i) {
         ProjectileState const& projectile = (*projectiles)[i];
         if (projectileBehavior(projectile) == weapon::ImpactBehavior::k_landing) continue;
         bool const left_this_tick =
-            projectile.left_map_at.has_value() && *projectile.left_map_at == now;
-        if (projectile.left_map_at.has_value() && !left_this_tick) continue;
-        bool const fresh_stick =
-            projectile.motion == ProjectileMotion::k_stuck && projectile.stuck_this_tick;
-        if (projectile.motion != ProjectileMotion::k_free && !fresh_stick) continue;
+            projectile.live.left_map_at.has_value() && *projectile.live.left_map_at == now;
+        if (projectile.live.left_map_at.has_value() && !left_this_tick) continue;
+        bool const fresh_stick = projectile.live.motion == ProjectileMotion::k_stuck &&
+                                 projectile.scratch.stuck_this_tick;
+        if (projectile.live.motion != ProjectileMotion::k_free && !fresh_stick) continue;
         Vec3<Speed> const flight_velocity =
             fresh_stick ? (positions[i] - prev_positions[i]) / k_physics_tick : velocities[i];
         weapon::ProjectileType const kind = projectileBody(projectile);
-        NanosecondI64 const age = now - projectile.spawn_timestamp;
+        NanosecondI64 const age = now - projectile.spawn.spawn_timestamp;
 
         // Proximity detonation: order-independent (close to ANY agent, owner included,
         // detonates it), so it doesn't need the nearest-hit logic the direct pass below does.
@@ -801,7 +804,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             }
         }
         bool const came_loose =
-            !fresh_stick && rule.sticks && projectile.armed_remaining_ns > 0 * ns;
+            !fresh_stick && rule.sticks && projectile.live.armed_remaining_ns > 0 * ns;
         if (came_loose) continue;
 
         // Direct hit: scan every agent, keep the one this projectile's swept
@@ -829,7 +832,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             // a candidate hit here). EVERY OTHER agent's capsule is hit
             // immediately (no grace). test_ball isn't weapon-fired (no owner)
             // so it's exempt and always resolves.
-            bool const is_owner = (*projectiles)[i].owner == (*agents)[a].agent_id;
+            bool const is_owner = (*projectiles)[i].spawn.owner == (*agents)[a].spawn.agent_id;
             if (kind != weapon::ProjectileType::k_ball && is_owner &&
                 age < k_owner_collision_grace) {
                 continue;
@@ -842,7 +845,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             }
         }
         if (best_agent == agent_count) continue;
-        (*projectiles)[i].left_map_at.reset();
+        (*projectiles)[i].live.left_map_at.reset();
 
         PlayerState& agent = (*agents)[best_agent];
         // Stop the ball where it actually first touched the agent this tick,
@@ -875,12 +878,12 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                             Speed{hit_impulse.z / agent_masses[best_agent]}};
             direct_hit_damage = projectileImpactDamage((*projectiles)[i], impact_velocity);
         }
-        if (is_shock_grenade) direct_hit_damage = shockHitpoints(agent.vitals.energy, 1.0);
-        std::uint64_t const owner = (*projectiles)[i].owner;
+        if (is_shock_grenade) direct_hit_damage = shockHitpoints(agent.live.vitals.energy, 1.0);
+        std::uint64_t const owner = (*projectiles)[i].spawn.owner;
         if (damageLands(owner, teamOfAgent(*agents, owner), agent, friendly_fire)) {
             if (is_shock_grenade) {
-                agent.vitals.overcharge_remaining_ns =
-                    std::max(agent.vitals.overcharge_remaining_ns, k_overcharge_ns);
+                agent.live.vitals.overcharge_remaining_ns =
+                    std::max(agent.live.vitals.overcharge_remaining_ns, k_overcharge_ns);
             }
             std::int32_t const removed = applyDamage(agent, direct_hit_damage, now);
             if (removed > 0) {
@@ -901,8 +904,9 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             // -- a fired kinetic round (the thumper, any grenade launcher) never forces a drop,
             // only the thrown kinetic/shock grenades still do.
             FlagDropKind flag_drop = FlagDropKind::k_none;
-            if (owner != agent.agent_id && agent.vitals.spawn_hold_remaining_ns <= 0 * ns &&
-                weapon::isArmThrowable((*projectiles)[i].weapon)) {
+            if (owner != agent.spawn.agent_id &&
+                agent.live.vitals.spawn_hold_remaining_ns <= 0 * ns &&
+                weapon::isArmThrowable((*projectiles)[i].spawn.weapon)) {
                 if (grenade_payload == weapon::PayloadType::k_impulse) {
                     flag_drop = FlagDropKind::k_conc;
                 } else if (grenade_payload == weapon::PayloadType::k_shock) {
@@ -915,40 +919,42 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             // stays unreported.
             if (damage_out != nullptr && (removed > 0 || flag_drop != FlagDropKind::k_none)) {
                 damage_out->push_back(DamageEvent{
-                    owner, agent.agent_id, removed, toExactLengthPoint(positions[i]),
+                    owner, agent.spawn.agent_id, removed, toExactLengthPoint(positions[i]),
                     toExactSpeedVec(flight_velocity), DamageSource::k_projectile,
-                    (*projectiles)[i].weapon, flag_drop,
-                    removed > 0 && isMidairHit(HitDelivery::k_direct, (*projectiles)[i].weapon,
-                                               owner, (*projectiles)[i].owner_team, agent)});
+                    (*projectiles)[i].spawn.weapon, flag_drop,
+                    removed > 0 &&
+                        isMidairHit(HitDelivery::k_direct, (*projectiles)[i].spawn.weapon, owner,
+                                    (*projectiles)[i].spawn.owner_team, agent)});
             }
         }
         if (bounces) continue;
-        weapon::Fuse const* const fuse = extension<weapon::Fuse>(projectile.weapon);
+        weapon::Fuse const* const fuse = extension<weapon::Fuse>(projectile.spawn.weapon);
         NanosecondI64 const attach_fuse =
             fuse != nullptr ? fuse->fuse_after_impact : NanosecondI64{0 * ns};
         if (!rule.sticks || attach_fuse <= 0 * ns) {
-            (*projectiles)[i].struck_agent = agent.agent_id;
+            (*projectiles)[i].scratch.struck_agent = agent.spawn.agent_id;
             should_despawn[i] = true;
             continue;
         }
         Vec3Point<ExactLength> const hit_point = toExactLengthPoint(positions[i]);
-        Vec3<ExactLength> const offset = hit_point - agent.body.position;
-        std::uint64_t const projectile_id = projectile.id;
+        Vec3<ExactLength> const offset = hit_point - agent.live.body.position;
+        std::uint64_t const projectile_id = projectile.spawn.id;
         ProjectileState& attached = (*projectiles)[i];
-        attached.motion = ProjectileMotion::k_attached;
-        attached.stuck_this_tick = false;
-        attached.attached_agent = agent.agent_id;
-        attached.attach_offset = offset;
-        attached.armed_remaining_ns = attach_fuse;
+        attached.live.motion = ProjectileMotion::k_attached;
+        attached.scratch.stuck_this_tick = false;
+        attached.live.attached_agent = agent.spawn.agent_id;
+        attached.live.attach_offset = offset;
+        attached.live.armed_remaining_ns = attach_fuse;
         positions[i] = toLengthVec(hit_point);
         velocities[i] = agent_velocities[best_agent];
         if (attach_out != nullptr) {
-            attach_out->push_back(AttachEvent{now, owner, projectile_id, agent.agent_id, offset});
+            attach_out->push_back(
+                AttachEvent{now, owner, projectile_id, agent.spawn.agent_id, offset});
         }
     }
 
     for (std::size_t a = 0; a < agent_count; ++a) {
-        (*agents)[a].body.velocity = toExactSpeedVec(agent_velocities[a]);
+        (*agents)[a].live.body.velocity = toExactSpeedVec(agent_velocities[a]);
     }
 
     // Ball vs ball: each pair looks up its own radius/mass/restitution
@@ -972,8 +978,8 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     }
     for (auto const& [i, j] : sweptAabbOverlapPairs(boxes)) {
         if (should_despawn[i] || should_despawn[j]) continue;
-        if ((*projectiles)[i].left_map_at.has_value() ||
-            (*projectiles)[j].left_map_at.has_value()) {
+        if ((*projectiles)[i].live.left_map_at.has_value() ||
+            (*projectiles)[j].live.left_map_at.has_value()) {
             continue;
         }
         if (isSmall(projectileBody((*projectiles)[i])) &&
@@ -1011,8 +1017,10 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             // never reach here (skipped above).
             bool const i_small = isSmall(projectileBody((*projectiles)[i]));
             bool const j_small = isSmall(projectileBody((*projectiles)[j]));
-            bool const i_explosive = hasExtension<weapon::Explosion>((*projectiles)[i].weapon);
-            bool const j_explosive = hasExtension<weapon::Explosion>((*projectiles)[j].weapon);
+            bool const i_explosive =
+                hasExtension<weapon::Explosion>((*projectiles)[i].spawn.weapon);
+            bool const j_explosive =
+                hasExtension<weapon::Explosion>((*projectiles)[j].spawn.weapon);
             if ((i_small && j_explosive) || (j_small && i_explosive)) {
                 positions[i] = prev_positions[i] + (positions[i] - prev_positions[i]) * hit_t;
                 positions[j] = prev_positions[j] + (positions[j] - prev_positions[j]) * hit_t;
@@ -1021,7 +1029,8 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                 continue;
             }
             auto const exchanges_momentum = [](ProjectileState const& p) {
-                return p.motion == ProjectileMotion::k_free && p.armed_remaining_ns <= 0 * ns;
+                return p.live.motion == ProjectileMotion::k_free &&
+                       p.live.armed_remaining_ns <= 0 * ns;
             };
             if (!exchanges_momentum((*projectiles)[i]) || !exchanges_momentum((*projectiles)[j])) {
                 continue;
@@ -1080,14 +1089,14 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
 
     for (std::size_t i = 0; i < count && !flags.empty(); ++i) {
         ProjectileState const& round = (*projectiles)[i];
-        if (round.motion != ProjectileMotion::k_free || should_despawn[i] || is_flag[i] ||
-            round.armed_remaining_ns > 0 * ns || round.left_map_at.has_value()) {
+        if (round.live.motion != ProjectileMotion::k_free || should_despawn[i] || is_flag[i] ||
+            round.live.armed_remaining_ns > 0 * ns || round.live.left_map_at.has_value()) {
             continue;
         }
         std::optional<FlagContact> earliest;
         for (FlagState const& flag : flags) {
-            if (flag.phase != FlagPhase::k_dropped) continue;
-            Vec3<Length> const base = toLengthVec(flag.position);
+            if (flag.live.phase != FlagPhase::k_dropped) continue;
+            Vec3<Length> const base = toLengthVec(flag.live.position);
             std::optional<FlagContact> const contact = sweptSphereFlagHit(
                 prev_positions[i], positions[i], properties[i].radius, base, base);
             if (contact.has_value() &&
@@ -1111,9 +1120,9 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     }
 
     for (std::size_t i = 0; i < count; ++i) {
-        (*projectiles)[i].position = toExactLengthPoint(positions[i]);
-        (*projectiles)[i].velocity = toExactSpeedVec(velocities[i]);
-        (*projectiles)[i].should_despawn = should_despawn[i];
+        (*projectiles)[i].live.position = toExactLengthPoint(positions[i]);
+        (*projectiles)[i].live.velocity = toExactSpeedVec(velocities[i]);
+        (*projectiles)[i].live.should_despawn = should_despawn[i];
     }
 }
 
@@ -1147,11 +1156,11 @@ ProjectileState projectileFromBasis(LaunchBasis const& basis, Vec3<double> const
         Vec3<Speed>{basis.shooter_velocity} + direction * (launch_speed_mm_per_second * mm / s);
 
     ProjectileState out;
-    out.spawn_timestamp = spawn_tick;
-    out.position = basis.origin;
-    out.prev_position = out.position;
-    out.velocity = toExactSpeedVec(launch_velocity);
-    out.weapon = weapon;
+    out.spawn.spawn_timestamp = spawn_tick;
+    out.live.position = basis.origin;
+    out.live.prev_position = out.live.position;
+    out.live.velocity = toExactSpeedVec(launch_velocity);
+    out.spawn.weapon = weapon;
     return out;
 }
 
@@ -1162,9 +1171,9 @@ LaunchBasis basisAt(PlayerState const& state, Vec3<Length> const& origin,
     LaunchBasis basis;
     basis.origin = toExactLengthPoint(origin);
     basis.aim_target = aim_target;
-    basis.shooter_velocity = state.body.velocity;
-    basis.yaw = state.look.view_yaw;
-    basis.pitch = state.look.view_pitch;
+    basis.shooter_velocity = state.live.body.velocity;
+    basis.yaw = state.live.look.view_yaw;
+    basis.pitch = state.live.look.view_pitch;
     return basis;
 }
 
@@ -1186,7 +1195,7 @@ ProjectileState spawnFromBasis(PlayerState const& author, AgentAction const& act
                                std::size_t pellet_index) {
     bool const thrown = action.kind == ActionKind::k_arm_throw;
     weapon::WeaponType const weapon =
-        thrown ? author.arm.weapon : author.loadout.weapons[action.slot];
+        thrown ? author.spawn.arm_weapon : author.spawn.loadout.weapons[action.slot];
     ShotgunPelletMix const mix = !thrown && pellet_index < k_shotgun_pattern.size()
                                      ? k_shotgun_pattern[pellet_index]
                                      : ShotgunPelletMix{};
@@ -1196,22 +1205,22 @@ ProjectileState spawnFromBasis(PlayerState const& author, AgentAction const& act
     Vec3<double> const direction = roundDirection(toLength(action.basis.origin), aim);
     ProjectileState out = projectileFromBasis(
         action.basis, direction, launchSpeedMmPerSecond(weapon), mix, weapon, action.tick);
-    out.id = action.first_projectile_id + pellet_index;
-    out.owner = author.agent_id;
-    out.owner_team = author.team_id;
+    out.spawn.id = action.first_projectile_id + pellet_index;
+    out.spawn.owner = author.spawn.agent_id;
+    out.spawn.owner_team = author.spawn.team_id;
     return out;
 }
 
 ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState const& input,
                                      TickPoint spawn_tick, std::size_t pellet_index) {
     PlayerState author = state;
-    author.look =
+    author.live.look =
         AgentLook{input.controls.view_yaw, input.controls.view_pitch, input.controls.aim_target};
     AgentAction action;
     action.kind = ActionKind::k_fire;
     action.tick = spawn_tick;
-    action.slot = author.slots.current;
-    action.first_projectile_id = (author.agent_id << 32) | author.projectiles_spawned;
+    action.slot = author.live.slots.current;
+    action.first_projectile_id = (author.spawn.agent_id << 32) | author.live.projectiles_spawned;
     action.basis = fireLaunchBasis(author, effectiveAimTarget(author, input.controls.aim_target),
                                    action.first_projectile_id);
     return spawnFromBasis(author, action, pellet_index);
@@ -1220,12 +1229,12 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
 ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState const& input,
                                       TickPoint spawn_tick) {
     PlayerState author = state;
-    author.look =
+    author.live.look =
         AgentLook{input.controls.view_yaw, input.controls.view_pitch, input.controls.aim_target};
     AgentAction action;
     action.kind = ActionKind::k_arm_throw;
     action.tick = spawn_tick;
-    action.first_projectile_id = (author.agent_id << 32) | author.projectiles_spawned;
+    action.first_projectile_id = (author.spawn.agent_id << 32) | author.live.projectiles_spawned;
     action.basis = throwLaunchBasis(author, effectiveAimTarget(author, input.controls.aim_target));
     return spawnFromBasis(author, action, 0);
 }

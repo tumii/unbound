@@ -59,26 +59,26 @@ struct ArmMotion {
 
 /// \brief The arm's phase from `state` alone: `arm.charge_ns > 0` -> `k_windup` with
 ///   `clamp(charge / k_arm_spinup_ns, 0, 1)` (charge wins if a cooldown is also positive); else
-///   `arm.cooldown_remaining > 0` -> with `reload = armFireCooldownNs(state.arm.item)` (weapon.hpp
-///   -- `weapon::describe(an arm throwable).cooldown` for a grenade/protector, the grapple's
-///   own 1.5s cycle for `k_grapple`) and `elapsed = reload -
-///   arm.cooldown_remaining`: `k_throw` (`elapsed / k_arm_throw_swing_ns`) while `elapsed <
-///   swing`, `k_return` (`(elapsed - swing) / k_arm_throw_return_ns`) while `elapsed < swing +
-///   return`, else `k_idle`; else `k_idle`. For `state.arm.item == ArmItem::k_weapon` the arm is
-///   never charging/cooling (the arm weapon fires through the ordinary hand-weapon path, never
-///   `stepArm`), so this always reads `k_idle`. Pure.
+///   `arm.cooldown_remaining > 0` -> with `reload = armFireCooldownNs(state.live.arm.item)`
+///   (weapon.hpp -- `weapon::describe(an arm throwable).cooldown` for a grenade/protector, the
+///   grapple's own 1.5s cycle for `k_grapple`) and `elapsed = reload - arm.cooldown_remaining`:
+///   `k_throw` (`elapsed / k_arm_throw_swing_ns`) while `elapsed < swing`, `k_return` (`(elapsed -
+///   swing) / k_arm_throw_return_ns`) while `elapsed < swing + return`, else `k_idle`; else
+///   `k_idle`. For `state.live.arm.item == ArmItem::k_weapon` the arm is never charging/cooling
+///   (the arm weapon fires through the ordinary hand-weapon path, never `stepArm`), so this always
+///   reads `k_idle`. Pure.
 /// \todo ISSUE 26-09-20-01 Throw-swing animation plays while overcharge suppresses the throw
 /// \todo ISSUE 26-09-20-12 Throw swing animation plays or pops incorrectly
 [[nodiscard]] inline ArmMotion armMotion(PlayerState const& state) {
-    if (state.arm.charge_ns > 0 * ns) {
-        double const progress = std::clamp(static_cast<double>(toNanos(state.arm.charge_ns)) /
+    if (state.live.arm.charge_ns > 0 * ns) {
+        double const progress = std::clamp(static_cast<double>(toNanos(state.live.arm.charge_ns)) /
                                                static_cast<double>(toNanos(k_arm_spinup_ns)),
                                            0.0, 1.0);
         return {ArmPhase::k_windup, progress};
     }
-    if (state.arm.cooldown_remaining > 0 * ns) {
-        NanosecondI64 const reload = armFireCooldownNs(state.arm.item);
-        NanosecondI64 const elapsed = reload - state.arm.cooldown_remaining;
+    if (state.live.arm.cooldown_remaining > 0 * ns) {
+        NanosecondI64 const reload = armFireCooldownNs(state.live.arm.item);
+        NanosecondI64 const elapsed = reload - state.live.arm.cooldown_remaining;
         if (elapsed < k_arm_throw_swing_ns) {
             double const progress = static_cast<double>(toNanos(elapsed)) /
                                     static_cast<double>(toNanos(k_arm_throw_swing_ns));
@@ -179,21 +179,21 @@ struct FlagReach {
 };
 
 /// \brief The flag `state`'s arm reaches for, as documented on `armPose`: over `flags` with
-///   `flagHandleable(f, state.team_id)`, `|f.position.z - state.body.position.z| <=
-///   k_flag_grab_half_height_mm` and horizontal distance `d` from `state.body.position` below
+///   `flagHandleable(f, state.spawn.team_id)`, `|f.live.position.z - state.live.body.position.z| <=
+///   k_flag_grab_half_height_mm` and horizontal distance `d` from `state.live.body.position` below
 ///   `k_flag_grab_radius_mm + k_flag_reach_lead_mm`, the smallest `d` (lower index on ties), with
 ///   `weight = clamp((k_flag_grab_radius_mm + k_flag_reach_lead_mm - d) / k_flag_reach_lead_mm, 0,
 ///   1)`; `nullopt` without a candidate. Pure.
 [[nodiscard]] inline std::optional<FlagReach> flagReach(PlayerState const& state,
                                                         std::span<FlagState const> flags) {
-    Vec3<Length> const body = toLength(state.body.position);
+    Vec3<Length> const body = toLength(state.live.body.position);
     double const outer_mm = toMillimetersF64(k_flag_grab_radius_mm + k_flag_reach_lead_mm);
     std::optional<FlagReach> best;
     double best_distance_mm = 0.0;
     for (std::size_t i = 0; i < flags.size(); ++i) {
         FlagState const& flag = flags[i];
-        if (!flagHandleable(flag, state.team_id)) continue;
-        Vec3<Length> const offset = toLength(flag.position) - body;
+        if (!flagHandleable(flag, state.spawn.team_id)) continue;
+        Vec3<Length> const offset = toLength(flag.live.position) - body;
         if (abs(offset.z) > k_flag_grab_half_height_mm) continue;
         double const distance_mm =
             magnitude(Vec3<Length>{offset.x, offset.y, 0.0 * mm}).numerical_value_in(mm);
@@ -209,12 +209,13 @@ struct FlagReach {
 }
 
 /// \brief The first flag of `flags` that `state` carries (`phase == k_carried`, `holder ==
-///   state.agent_id`); `nullptr` when none.
+///   state.spawn.agent_id`); `nullptr` when none.
 /// \todo ISSUE 26-09-15-09 Carrier, gripper and utility arm rig nits
 [[nodiscard]] inline FlagState const* carriedFlag(PlayerState const& state,
                                                   std::span<FlagState const> flags) {
     for (FlagState const& flag : flags) {
-        if (flag.phase == FlagPhase::k_carried && flag.holder == state.agent_id) return &flag;
+        if (flag.live.phase == FlagPhase::k_carried && flag.live.holder == state.spawn.agent_id)
+            return &flag;
     }
     return nullptr;
 }
@@ -233,24 +234,25 @@ struct FlagReach {
 ///   `slotSwitchProgress(state, now)` while the arm slot is current; `1 - slotStowProgress(state,
 ///   now)` while it is the just-left previous slot (`slots.previous == k_arm`, `previous !=
 ///   current`) with `slotStowProgress(state, now) < 1`; 0 otherwise. Pure.
-/// \pre `now >= *state.slots.switched_at` when set.
+/// \pre `now >= *state.live.slots.switched_at` when set.
 [[nodiscard]] inline double armSlotReadyProgress(PlayerState const& state, TickPoint now) {
     auto const arm_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
-    if (state.slots.current == arm_slot) return slotSwitchProgress(state, now);
+    if (state.live.slots.current == arm_slot) return slotSwitchProgress(state, now);
     double const stow_progress = slotStowProgress(state, now);
-    bool const leaving = state.slots.previous == arm_slot &&
-                         state.slots.previous != state.slots.current && stow_progress < 1.0;
+    bool const leaving = state.live.slots.previous == arm_slot &&
+                         state.live.slots.previous != state.live.slots.current &&
+                         stow_progress < 1.0;
     return leaving ? 1.0 - stow_progress : 0.0;
 }
 
 }  // namespace detail
 
 /// \brief Where the arm holds `flag` while pulling it in after a grab, or `nullopt` when it is not
-///   pulling it in. Engaged iff `flag.phase == k_carried`, `flag.holder == state.agent_id`,
-///   `state.arm.item == k_flag`, `armMotion(state).phase == k_idle`, `flag.grabbed_at` is set and
-///   `now - grabbed_at < k_flag_pull_in_ns` (a `now` before `grabbed_at` counts as the start, so a
-///   frame drawn just before the grab tick shows the flag where it stood). With `s =
-///   clamp((now - grabbed_at) / k_flag_pull_in_ns, 0, 1)`, `G0 =
+///   pulling it in. Engaged iff `flag.live.phase == k_carried`, `flag.live.holder ==
+///   state.spawn.agent_id`, `state.live.arm.item == k_flag`, `armMotion(state).phase == k_idle`,
+///   `flag.live.grabbed_at` is set and `now - grabbed_at < k_flag_pull_in_ns` (a `now` before
+///   `grabbed_at` counts as the start, so a frame drawn just before the grab tick shows the flag
+///   where it stood). With `s = clamp((now - grabbed_at) / k_flag_pull_in_ns, 0, 1)`, `G0 =
 ///   flagGripPoint(flagPoseAt(grabbed_from))` (the grip of the flag standing or lying where it was
 ///   grabbed) and `G1` the hand of the `k_flag_carry` keyframe on the body moved by `motion`
 ///   (`armForward` from the arm root `restPointOn(suit, T, k_chest, arm.root)` on the chest of `T =
@@ -262,7 +264,7 @@ struct FlagReach {
 ///   a side of the body instead of through it. So `s = 0` gives `G0` and `s = 1` gives `G1`, where
 ///   the carry pose of `armPose` takes over. Pure.
 /// \pre `aim.frame` unit; every field of `motion` finite.
-/// \detail With `h = detail::headingBasis(aim.frame)`, `feet = state.body.position`, `P =
+/// \detail With `h = detail::headingBasis(aim.frame)`, `feet = state.live.body.position`, `P =
 ///   detail::bodyPoint(state, h, .)`, `R_c = suit::describe(suit).radius + k_flag_pole_radius_mm +
 ///   k_flag_swing_clearance_mm`, `z_c` the height above the feet of `G1` with the zero motion (the
 ///   hand of the upright body's carry keyframe, so the waypoints do not move with `motion`), `u =
@@ -298,34 +300,38 @@ struct FlagReach {
                                                                 WeaponAim const& aim, TickPoint now,
                                                                 FlagState const& flag,
                                                                 BodyMotion const& motion = {}) {
-    if (flag.phase != FlagPhase::k_carried || flag.holder != state.agent_id) return std::nullopt;
-    if (state.arm.item != ArmItem::k_flag || !flag.grabbed_at.has_value()) return std::nullopt;
+    if (flag.live.phase != FlagPhase::k_carried || flag.live.holder != state.spawn.agent_id)
+        return std::nullopt;
+    if (state.live.arm.item != ArmItem::k_flag || !flag.live.grabbed_at.has_value())
+        return std::nullopt;
     if (armMotion(state).phase != ArmPhase::k_idle) return std::nullopt;
-    NanosecondI64 const elapsed = now - *flag.grabbed_at;
+    NanosecondI64 const elapsed = now - *flag.live.grabbed_at;
     if (!(elapsed < k_flag_pull_in_ns)) return std::nullopt;
     double const share = std::clamp(
         static_cast<double>(toNanos(elapsed)) / static_cast<double>(toNanos(k_flag_pull_in_ns)),
         0.0, 1.0);
     detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
-    FrameOffsetMm const arm_root = suitGeometry(state.suit_type).arm.root;
+    FrameOffsetMm const arm_root = suitGeometry(state.spawn.suit_type).arm.root;
     auto const carry_hand_from = [&](Vec3<Length> const& root, SkeletonPose const& torso) {
-        return armForward(root, torso.bones[toUnderlying(Bone::k_chest)],
-                          armKeyframeDirections(ArmKeyframe::k_flag_carry, state.suit_type, 1.0),
-                          detail::armSegmentLengths(state.suit_type), 3)[3];
+        return armForward(
+            root, torso.bones[toUnderlying(Bone::k_chest)],
+            armKeyframeDirections(ArmKeyframe::k_flag_carry, state.spawn.suit_type, 1.0),
+            detail::armSegmentLengths(state.spawn.suit_type), 3)[3];
     };
     Vec3<Length> const upright_carry_hand = carry_hand_from(
         detail::bodyPoint(state, heading, arm_root), restSkeletonPose(state, aim.frame));
     Vec3<Length> carry_hand = upright_carry_hand;
     if (motion != BodyMotion{}) {
         SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, motion);
-        carry_hand =
-            carry_hand_from(restPointOn(state.suit_type, torso, Bone::k_chest, arm_root), torso);
+        carry_hand = carry_hand_from(
+            restPointOn(state.spawn.suit_type, torso, Bone::k_chest, arm_root), torso);
     }
-    Vec3<Length> const start = detail::standingFlagGrip(flag.grabbed_from);
-    Vec3<Length> const feet = toLength(state.body.position);
+    Vec3<Length> const start = detail::standingFlagGrip(flag.live.grabbed_from);
+    Vec3<Length> const feet = toLength(state.live.body.position);
     Vec3<Length> const from_feet = start - feet;
-    double const clear_mm = toMillimetersF64(MilliMeterF64{suit::describe(state.suit_type).radius} +
-                                             k_flag_pole_radius_mm + k_flag_swing_clearance_mm);
+    double const clear_mm =
+        toMillimetersF64(MilliMeterF64{suit::describe(state.spawn.suit_type).radius} +
+                         k_flag_pole_radius_mm + k_flag_swing_clearance_mm);
     double const lateral_mm = dot(from_feet, heading.right).numerical_value_in(mm);
     double const ahead_mm = dot(from_feet, heading.horizontal).numerical_value_in(mm);
     double const side = std::clamp(
@@ -367,16 +373,16 @@ struct FlagReach {
 ///   a cord ends without a drawn remainder (a cut; the one-frame snap is accepted).
 ///   Read only for `arm.item == k_grapple`, but defined for every state. Pure.
 [[nodiscard]] inline double grappleReadyWeight(PlayerState const& state) {
-    if (state.arm.charge_ns > 0 * ns) {
-        return std::clamp(static_cast<double>(toNanos(state.arm.charge_ns)) /
+    if (state.live.arm.charge_ns > 0 * ns) {
+        return std::clamp(static_cast<double>(toNanos(state.live.arm.charge_ns)) /
                               static_cast<double>(toNanos(armSpinupNs(ArmItem::k_grapple))),
                           0.0, 1.0);
     }
-    if (state.grapple.target != GrappleTargetKind::k_none) return 1.0;
-    if (state.grapple.remaining_ns > 0 * ns) {
+    if (state.live.grapple.target != GrappleTargetKind::k_none) return 1.0;
+    if (state.live.grapple.remaining_ns > 0 * ns) {
         NanosecondI64 const retract =
             extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->retract;
-        return std::clamp(static_cast<double>(toNanos(state.grapple.remaining_ns)) /
+        return std::clamp(static_cast<double>(toNanos(state.live.grapple.remaining_ns)) /
                               static_cast<double>(toNanos(retract)),
                           0.0, 1.0);
     }
@@ -401,7 +407,7 @@ struct FlagReach {
 ///   attached, the box is exactly it). In between the gun pitches over and slides through the
 ///   claws as `armReadySolve` documents; clearance, rail contact, evenness and detour over that
 ///   path are promised as `armReadyViolationAsserted` states (see `armReadyViolations`). Pure.
-/// \pre `aim.frame` unit; `state.arm.item` is `k_weapon` (with the arm slot occupied) or
+/// \pre `aim.frame` unit; `state.live.arm.item` is `k_weapon` (with the arm slot occupied) or
 ///   `k_grapple`; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
@@ -409,21 +415,21 @@ struct FlagReach {
 ///   world-referenced.
 [[nodiscard]] inline WeaponBoxPose armWeaponBoxPose(PlayerState const& state, WeaponAim const& aim,
                                                     TickPoint now, BodyMotion const& motion = {}) {
-    if (state.arm.item == ArmItem::k_grapple) {
+    if (state.live.arm.item == ArmItem::k_grapple) {
         return armReadyPose(state, aim, 1.0, weapon::WeaponType::k_grapple,
                             grappleReadyWeight(state), motion)
             .gun;
     }
     return armReadyPose(state, aim, 1.0,
-                        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
+                        state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
                         detail::armSlotReadyProgress(state, now), motion)
         .gun;
 }
 
 /// \brief The utility arm of `state` for `aim` at `now`; `flags` is the world's flags (the reach
 ///   and the pull-in read it; may be empty).
-/// \pre `aim.frame` unit; `state.suit_type` valid; for `k_weapon` the arm slot occupied; every
-///   field of `motion` finite.
+/// \pre `aim.frame` unit; `state.spawn.suit_type` valid; for `k_weapon` the arm slot occupied;
+///   every field of `motion` finite.
 /// \detail With `h = detail::headingBasis(aim.frame)`, `Q` the chest bone of
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (the heading's axes with the zero motion), the
 ///   root `R = restPointOn(suit, torsoSkeletonPose(state, aim.frame, motion), k_chest,
@@ -435,7 +441,7 @@ struct FlagReach {
 ///   armKeyframeDirections(k, suit, +1), lengths, 3)`. Every segment is exactly its length
 ///   (relative 1e-9) in every case.
 ///
-///   `state.arm.item == k_weapon` (arm slot occupied, weapon `w`) or `k_grapple` (`w =
+///   `state.live.arm.item == k_weapon` (arm slot occupied, weapon `w`) or `k_grapple` (`w =
 ///   k_grapple`): `segment_count 2`, the joints of `armReadyPose(state, aim, +1, w, tau,
 ///   motion).joint` (arm_ready_pose.hpp), `tau` as on `armWeaponBoxPose`
 ///   (`detail::armSlotReadyProgress(state, now)`, or `grappleReadyWeight(state)` for the
@@ -451,17 +457,17 @@ struct FlagReach {
 ///
 ///   Every other item, `segment_count 3`, by `armMotion(state)` phase with progress `p`; `blend(A,
 ///   B, t) = blendArmJoints(A, B, lengths, 3, t, Q)`; "placing" is `armPlaces(item,
-///   state.arm.weapon)`; `reach(G, hint) = detail::armReachJoints(R, G, lengths, hint)` (segments 1
-///   and 2 in line; the hand on `G` within 1e-6 mm whenever `|G - R| <= l1 + l2 + l3`, else
-///   straight toward it):
+///   state.spawn.arm_weapon)`; `reach(G, hint) = detail::armReachJoints(R, G, lengths, hint)`
+///   (segments 1 and 2 in line; the hand on `G` within 1e-6 mm whenever `|G - R| <= l1 + l2 + l3`,
+///   else straight toward it):
 ///   - `k_idle`, item `k_flag`: for the first flag of `flags` the agent carries (`phase ==
-///     k_carried`, `holder == state.agent_id`), while `flagPullInGrip(state, aim, now, flag)` is
-///     set: `reach(that grip, up)` (the hand on the travelling flag when it is within reach,
+///     k_carried`, `holder == state.spawn.agent_id`), while `flagPullInGrip(state, aim, now, flag)`
+///     is set: `reach(that grip, up)` (the hand on the travelling flag when it is within reach,
 ///     straight toward it otherwise; at the end of the pull-in the grip is `FK(k_flag_carry)`'s
 ///     hand and the reach pose is `FK(k_flag_carry)` within 1e-6 mm with the zero motion);
 ///     otherwise exactly `FK(k_flag_carry)`.
 ///   - `k_idle`, `armCanHandleFlag(item)` with reach weight `w > 0` (below): `blend(FK(k_idle),
-///     reach(G, up), w)` with `G = flagGripPoint(flagPoseAt(f.position))` of the reached
+///     reach(G, up), w)` with `G = flagGripPoint(flagPoseAt(f.live.position))` of the reached
 ///     flag `f` (exactly the reach pose at `w == 1`). Every other idle case: exactly `FK(k_idle)`.
 ///   - `k_windup`: `start` = `FK(k_flag_carry)` for `k_flag`, `FK(k_idle)` otherwise; throwing
 ///     -> `blend(start, FK(k_fling_ready), p)`; placing -> `via(start, FK(k_hold_in_view), p)`.
@@ -498,9 +504,9 @@ struct FlagReach {
 ///   right shoulder between a front pose and the idle, because the direct per-segment slerp sweeps
 ///   segment 3 through the head (engineering).
 ///   Reach weight (the `k_idle` phase of an `armCanHandleFlag` item only): over `flags` with
-///   `flagHandleable(f, state.team_id)`, `|f.position.z - state.body.position.z| <=
-///   k_flag_grab_half_height_mm` and horizontal distance `d` from `state.body.position` (the point
-///   `flagTouches` measures from) below `k_flag_grab_radius_mm + k_flag_reach_lead_mm`, the
+///   `flagHandleable(f, state.spawn.team_id)`, `|f.live.position.z - state.live.body.position.z| <=
+///   k_flag_grab_half_height_mm` and horizontal distance `d` from `state.live.body.position` (the
+///   point `flagTouches` measures from) below `k_flag_grab_radius_mm + k_flag_reach_lead_mm`, the
 ///   smallest `d` (lower index on ties); `w = clamp((k_flag_grab_radius_mm + k_flag_reach_lead_mm
 ///   - d) / k_flag_reach_lead_mm, 0, 1)`; no candidate gives exactly `FK(k_idle)`. Pure,
 ///   deterministic.
@@ -529,30 +535,32 @@ struct FlagReach {
                                      std::span<FlagState const> flags,
                                      BodyMotion const& motion = {}) {
     detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
-    SuitGeometry const& geometry = suitGeometry(state.suit_type);
+    SuitGeometry const& geometry = suitGeometry(state.spawn.suit_type);
     Length const segment_radius = MilliMeterF64{geometry.arm.segment_radius};
 
-    if (state.arm.item == ArmItem::k_weapon || state.arm.item == ArmItem::k_grapple) {
-        bool const grapple = state.arm.item == ArmItem::k_grapple;
+    if (state.live.arm.item == ArmItem::k_weapon || state.live.arm.item == ArmItem::k_grapple) {
+        bool const grapple = state.live.arm.item == ArmItem::k_grapple;
         ArmReadyPose const ready =
-            grapple ? armReadyPose(state, aim, 1.0, weapon::WeaponType::k_grapple,
-                                   grappleReadyWeight(state), motion)
-                    : armReadyPose(
-                          state, aim, 1.0,
-                          state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
-                          detail::armSlotReadyProgress(state, now), motion);
+            grapple
+                ? armReadyPose(state, aim, 1.0, weapon::WeaponType::k_grapple,
+                               grappleReadyWeight(state), motion)
+                : armReadyPose(
+                      state, aim, 1.0,
+                      state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
+                      detail::armSlotReadyProgress(state, now), motion);
         return ArmPose{.joint = {ready.joint[0], ready.joint[1], ready.joint[2], Vec3<Length>{}},
                        .segment_count = 2,
                        .segment_radius = segment_radius};
     }
 
     Vec3<double> const world_up{0.0, 0.0, 1.0};
-    std::array<Length, 3> const lengths = detail::armSegmentLengths(state.suit_type);
+    std::array<Length, 3> const lengths = detail::armSegmentLengths(state.spawn.suit_type);
     SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, motion);
     BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
-    Vec3<Length> const root = restPointOn(state.suit_type, torso, Bone::k_chest, geometry.arm.root);
+    Vec3<Length> const root =
+        restPointOn(state.spawn.suit_type, torso, Bone::k_chest, geometry.arm.root);
     auto const forward_pose = [&](ArmKeyframe keyframe) {
-        return armForward(root, chest, armKeyframeDirections(keyframe, state.suit_type, 1.0),
+        return armForward(root, chest, armKeyframeDirections(keyframe, state.spawn.suit_type, 1.0),
                           lengths, 3);
     };
     auto const blend = [&](std::array<Vec3<Length>, 4> const& from,
@@ -565,8 +573,8 @@ struct FlagReach {
     };
     auto const release_pose = [&] {
         Vec3<double> const hint = boneDirection(
-            chest,
-            armKeyframeDirections(ArmKeyframe::k_release_level, state.suit_type, 1.0).segment[0]);
+            chest, armKeyframeDirections(ArmKeyframe::k_release_level, state.spawn.suit_type, 1.0)
+                       .segment[0]);
         return detail::armReachJoints(root, throwOrigin(state, aim.frame), lengths, hint);
     };
     auto const follow_pose = [&](std::array<Vec3<Length>, 4> const& release) {
@@ -584,11 +592,11 @@ struct FlagReach {
     };
 
     ArmMotion const arm_motion = armMotion(state);
-    bool const placing = armPlaces(state.arm.item, state.arm.weapon);
+    bool const placing = armPlaces(state.live.arm.item, state.spawn.arm_weapon);
     std::array<Vec3<Length>, 4> joints{};
     switch (arm_motion.phase) {
         case ArmPhase::k_idle: {
-            if (state.arm.item == ArmItem::k_flag) {
+            if (state.live.arm.item == ArmItem::k_flag) {
                 joints = forward_pose(ArmKeyframe::k_flag_carry);
                 FlagState const* const carried = detail::carriedFlag(state, flags);
                 if (carried == nullptr) break;
@@ -600,20 +608,20 @@ struct FlagReach {
                 break;
             }
             joints = forward_pose(ArmKeyframe::k_idle);
-            if (!armCanHandleFlag(state.arm.item)) break;
+            if (!armCanHandleFlag(state.live.arm.item)) break;
             std::optional<detail::FlagReach> const reach = detail::flagReach(state, flags);
             if (!reach.has_value() || !(reach->weight > 0.0)) break;
-            joints = blend(
-                joints,
-                detail::armReachJoints(root, detail::standingFlagGrip(flags[reach->index].position),
-                                       lengths, chest.up),
-                reach->weight);
+            joints = blend(joints,
+                           detail::armReachJoints(
+                               root, detail::standingFlagGrip(flags[reach->index].live.position),
+                               lengths, chest.up),
+                           reach->weight);
             break;
         }
         case ArmPhase::k_windup: {
             std::array<Vec3<Length>, 4> const start =
-                forward_pose(state.arm.item == ArmItem::k_flag ? ArmKeyframe::k_flag_carry
-                                                               : ArmKeyframe::k_idle);
+                forward_pose(state.live.arm.item == ArmItem::k_flag ? ArmKeyframe::k_flag_carry
+                                                                    : ArmKeyframe::k_idle);
             joints = placing ? blend_via_fling(start, forward_pose(ArmKeyframe::k_hold_in_view),
                                                arm_motion.progress)
                              : blend(start, forward_pose(ArmKeyframe::k_fling_ready),
@@ -653,9 +661,9 @@ struct FlagReach {
 }
 
 /// \brief The deployable held into view from the hand while it is charged for placing: engaged iff
-///   `armPlaces(state.arm.item, state.arm.weapon)` and `armMotion(state).phase == k_windup`
-///   (`nullopt` otherwise). With `(x, y, z) = deployableHalfExtents(armPlacedKind(
-///   state.arm.item))` (the deployable's own half extents, `z` vertical), `h =
+///   `armPlaces(state.live.arm.item, state.spawn.arm_weapon)` and `armMotion(state).phase ==
+///   k_windup` (`nullopt` otherwise). With `(x, y, z) = deployableHalfExtents(armPlacedKind(
+///   state.live.arm.item))` (the deployable's own half extents, `z` vertical), `h =
 ///   detail::headingBasis(aim.frame)`, `hand = armPose(state, aim, now, {}, motion).joint[3]` and
 ///   `e` the elevation of `hand - eyePoint(state)` in the heading's vertical plane (`atan2` of its
 ///   world-z component over its `h.horizontal` component): the box is pitched up by `e`, `forward =
@@ -665,8 +673,8 @@ struct FlagReach {
 ///   by the centre of its top-rear edge and its top face lies in the plane through the eye and the
 ///   hand's sight line. Once the hand is in front of the eye (late in the windup, and at full
 ///   windup) the box lies ahead of and below the hand and the first-person eye sees it edge-on
-///   along its top, hanging below the hand; early in the windup, while the hand is still behind
-///   or above the eye, `e` exceeds 90 degrees and the box extends from the hand away from the eye
+///   along its top, hanging below the hand; early in the windup, while the hand is still behind or
+///   above the eye, `e` exceeds 90 degrees and the box extends from the hand away from the eye
 ///   (backward and up), out of the first-person view. Pure.
 /// \detail View frame (checked at level aim and full
 ///   windup): the hand projects inside the 90 x 16:9 first-person frame on the light and heavy
@@ -689,11 +697,11 @@ struct FlagReach {
                                                                     WeaponAim const& aim,
                                                                     TickPoint now,
                                                                     BodyMotion const& motion = {}) {
-    if (!armPlaces(state.arm.item, state.arm.weapon)) return std::nullopt;
+    if (!armPlaces(state.live.arm.item, state.spawn.arm_weapon)) return std::nullopt;
     if (armMotion(state).phase != ArmPhase::k_windup) return std::nullopt;
     detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
     Vec3<double> const world_up{0.0, 0.0, 1.0};
-    Vec3<ExactLength> const extents = deployableHalfExtents(armPlacedKind(state.arm.item));
+    Vec3<ExactLength> const extents = deployableHalfExtents(armPlacedKind(state.live.arm.item));
     Vec3<Length> const half_extents{extents.x, extents.z, extents.y};
     Vec3<Length> const hand = armPose(state, aim, now, {}, motion).joint[3];
     Vec3<Length> const sight = hand - eyePoint(state);
@@ -709,13 +717,14 @@ struct FlagReach {
 
 /// \brief The deployable a placing arm holds, as a `DeployableState` to draw in
 ///   `heldPlaceablePose(state, aim, now, motion)` (render's `addDeployableModel`): engaged exactly
-///   when `heldPlaceablePose` is. Then `kind = armPlacedKind(state.arm.item)`, `half_extents =
-///   deployableHalfExtents(kind)` (the placed solid's, `z` vertical), `team_id = state.team_id`,
-///   `hitpoints == hitpoints_max` = the kind's own maximum (mine `k_mine_hitpoints`, protector
-///   `weapon::Protector::hitpoints`, marker `weapon::Marker::hitpoints`), `payload =
-///   weapon::payload(state.arm.weapon)` for a mine (the default for the turrets), `mine_hovers ==
-///   false`, `aim_yaw`/`aim_pitch` the quantized yaw and pitch of the held pose's `forward` (so a
-///   turret's barrel points along the held frame), `id` 0; every other field default. Pure.
+///   when `heldPlaceablePose` is. Then `kind = armPlacedKind(state.live.arm.item)`, `half_extents =
+///   deployableHalfExtents(kind)` (the placed solid's, `z` vertical), `team_id =
+///   state.spawn.team_id`, `hitpoints == hitpoints_max` = the kind's own maximum (mine
+///   `k_mine_hitpoints`, protector `weapon::Protector::hitpoints`, marker
+///   `weapon::Marker::hitpoints`), `payload = weapon::payload(state.spawn.arm_weapon)` for a mine
+///   (the default for the turrets), `mine_hovers == false`, `aim_yaw`/`aim_pitch` the quantized yaw
+///   and pitch of the held pose's `forward` (so a turret's barrel points along the held frame),
+///   `id` 0; every other field default. Pure.
 /// \pre `aim.frame` unit; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
@@ -727,39 +736,40 @@ struct FlagReach {
     std::optional<WeaponBoxPose> const frame = heldPlaceablePose(state, aim, now, motion);
     if (!frame.has_value()) return std::nullopt;
     DeployableState held;
-    held.kind = armPlacedKind(state.arm.item);
-    held.half_extents = deployableHalfExtents(held.kind);
-    held.team_id = state.team_id;
-    switch (held.kind) {
+    held.spawn.kind = armPlacedKind(state.live.arm.item);
+    held.spawn.half_extents = deployableHalfExtents(held.spawn.kind);
+    held.spawn.team_id = state.spawn.team_id;
+    switch (held.spawn.kind) {
         case DeployableKind::k_mine:
-            held.hitpoints = k_mine_hitpoints;
-            held.payload = weapon::payload(state.arm.weapon);
+            held.live.hitpoints = k_mine_hitpoints;
+            held.spawn.payload = weapon::payload(state.spawn.arm_weapon);
             break;
         case DeployableKind::k_protector_turret:
-            held.hitpoints =
+            held.live.hitpoints =
                 extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
             break;
         case DeployableKind::k_marker_turret:
-            held.hitpoints = extension<weapon::Marker>(weapon::WeaponType::k_marker)->hitpoints;
+            held.live.hitpoints =
+                extension<weapon::Marker>(weapon::WeaponType::k_marker)->hitpoints;
             break;
         case DeployableKind::k_box:
             break;
     }
-    held.hitpoints_max = held.hitpoints;
-    held.mine_hovers = false;
+    held.spawn.hitpoints_max = held.live.hitpoints;
+    held.spawn.mine_hovers = false;
     Vec3<double> const forward = frame->forward;
-    held.aim_yaw = yawToQuantum(std::atan2(forward.y, forward.x));
-    held.aim_pitch = pitchToQuantum(std::atan2(forward.z, std::hypot(forward.x, forward.y)));
+    held.live.aim_yaw = yawToQuantum(std::atan2(forward.y, forward.x));
+    held.live.aim_pitch = pitchToQuantum(std::atan2(forward.z, std::hypot(forward.x, forward.y)));
     return held;
 }
 
 /// \brief Where the round being thrown sits in the hand: `armPose(state, aim, now, {},
-///   motion).joint[3]` (the hand) while `state.arm.item == ArmItem::k_grenade`,
-///   `!armPlaces(state.arm.item, state.arm.weapon)` (a thrown grenade or hover mine, not a ground
-///   mine) and `armMotion(state).phase` is `k_windup` or `k_throw`; `nullopt` otherwise (idle,
-///   return, placing, every other item). So the in-hand round ends on the release tick: `k_return`
-///   at progress 0, where the hand is on `throwOrigin` within 1e-6 mm and the live round spawns;
-///   while `k_throw` lasts, the hand (and this centre) approaches that release point as its
+///   motion).joint[3]` (the hand) while `state.live.arm.item == ArmItem::k_grenade`,
+///   `!armPlaces(state.live.arm.item, state.spawn.arm_weapon)` (a thrown grenade or hover mine, not
+///   a ground mine) and `armMotion(state).phase` is `k_windup` or `k_throw`; `nullopt` otherwise
+///   (idle, return, placing, every other item). So the in-hand round ends on the release tick:
+///   `k_return` at progress 0, where the hand is on `throwOrigin` within 1e-6 mm and the live round
+///   spawns; while `k_throw` lasts, the hand (and this centre) approaches that release point as its
 ///   progress approaches 1. Pure.
 /// \pre `aim.frame` unit; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
@@ -769,8 +779,8 @@ struct FlagReach {
 ///   motion.
 [[nodiscard]] inline std::optional<Vec3<Length>> heldThrowableCenter(
     PlayerState const& state, WeaponAim const& aim, TickPoint now, BodyMotion const& motion = {}) {
-    if (state.arm.item != ArmItem::k_grenade) return std::nullopt;
-    if (armPlaces(state.arm.item, state.arm.weapon)) return std::nullopt;
+    if (state.live.arm.item != ArmItem::k_grenade) return std::nullopt;
+    if (armPlaces(state.live.arm.item, state.spawn.arm_weapon)) return std::nullopt;
     ArmPhase const phase = armMotion(state).phase;
     if (phase != ArmPhase::k_windup && phase != ArmPhase::k_throw) return std::nullopt;
     return armPose(state, aim, now, {}, motion).joint[3];

@@ -6,13 +6,13 @@ namespace unbound::render {
 
 BoltPose boltPose(unbound::ProjectileState const& p) {
     unbound::Vec3<double> const center_mm{
-        static_cast<double>(p.position.x.numerical_value_in(unbound::mm)),
-        static_cast<double>(p.position.y.numerical_value_in(unbound::mm)),
-        static_cast<double>(p.position.z.numerical_value_in(unbound::mm))};
+        static_cast<double>(p.live.position.x.numerical_value_in(unbound::mm)),
+        static_cast<double>(p.live.position.y.numerical_value_in(unbound::mm)),
+        static_cast<double>(p.live.position.z.numerical_value_in(unbound::mm))};
     unbound::Vec3<double> const velocity_mm_per_s{
-        static_cast<double>(p.velocity.x.numerical_value_in(unbound::mm / unbound::s)),
-        static_cast<double>(p.velocity.y.numerical_value_in(unbound::mm / unbound::s)),
-        static_cast<double>(p.velocity.z.numerical_value_in(unbound::mm / unbound::s))};
+        static_cast<double>(p.live.velocity.x.numerical_value_in(unbound::mm / unbound::s)),
+        static_cast<double>(p.live.velocity.y.numerical_value_in(unbound::mm / unbound::s)),
+        static_cast<double>(p.live.velocity.z.numerical_value_in(unbound::mm / unbound::s))};
 
     unbound::Vec3<double> axis{1.0, 0.0, 0.0};
     double const speed_sq = unbound::dot(velocity_mm_per_s, velocity_mm_per_s);

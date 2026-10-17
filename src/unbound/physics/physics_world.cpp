@@ -199,31 +199,32 @@ double shieldRegenRateHpPerSecond(double seconds_since_gate_opened) {
 
 std::int32_t applyDamage(PlayerState& state, std::int32_t damage, TickPoint now) {
     if (damage <= 0) return 0;
-    if (state.vitals.spawn_hold_remaining_ns > 0 * ns) return 0;
-    std::int32_t const shield_absorbed = std::min(state.vitals.shield, damage);
-    state.vitals.shield -= shield_absorbed;
+    if (state.live.vitals.spawn_hold_remaining_ns > 0 * ns) return 0;
+    std::int32_t const shield_absorbed = std::min(state.live.vitals.shield, damage);
+    state.live.vitals.shield -= shield_absorbed;
     std::int32_t const overflow = damage - shield_absorbed;
-    std::int32_t const armor_before = state.vitals.armor;
-    state.vitals.armor = std::max(0, state.vitals.armor - overflow);
-    state.vitals.last_damage = now;
-    if (shield_absorbed > 0) state.vitals.last_shield_block = now;
-    return shield_absorbed + (armor_before - state.vitals.armor);
+    std::int32_t const armor_before = state.live.vitals.armor;
+    state.live.vitals.armor = std::max(0, state.live.vitals.armor - overflow);
+    state.live.vitals.last_damage = now;
+    if (shield_absorbed > 0) state.live.vitals.last_shield_block = now;
+    return shield_absorbed + (armor_before - state.live.vitals.armor);
 }
 
 std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint now) {
     if (damage <= 0) return 0;
-    if (state.vitals.spawn_hold_remaining_ns > 0 * ns) return 0;
-    std::int32_t const armor_before = state.vitals.armor;
-    state.vitals.armor = std::max(0, state.vitals.armor - damage);
-    state.vitals.last_damage = now;
-    return armor_before - state.vitals.armor;
+    if (state.live.vitals.spawn_hold_remaining_ns > 0 * ns) return 0;
+    std::int32_t const armor_before = state.live.vitals.armor;
+    state.live.vitals.armor = std::max(0, state.live.vitals.armor - damage);
+    state.live.vitals.last_damage = now;
+    return armor_before - state.live.vitals.armor;
 }
 
 void recordDamageDirection(PlayerState& state, Vec3<double> const& toward_origin_mm) {
     double const horizontal_mm = std::sqrt(toward_origin_mm.x * toward_origin_mm.x +
                                            toward_origin_mm.y * toward_origin_mm.y);
     if (horizontal_mm < 1.0) return;
-    state.vitals.last_damage_yaw = yawToQuantum(std::atan2(toward_origin_mm.y, toward_origin_mm.x));
+    state.live.vitals.last_damage_yaw =
+        yawToQuantum(std::atan2(toward_origin_mm.y, toward_origin_mm.x));
 }
 
 namespace {
@@ -234,8 +235,8 @@ namespace {
 bool tickStartFeet(PlayerState const& agent, std::vector<PlayerState> const& tick_start,
                    Vec3<Length>* feet) {
     for (PlayerState const& before : tick_start) {
-        if (before.agent_id == agent.agent_id) {
-            *feet = toLengthVec(before.body.position);
+        if (before.spawn.agent_id == agent.spawn.agent_id) {
+            *feet = toLengthVec(before.live.body.position);
             return true;
         }
     }
@@ -249,20 +250,20 @@ bool tickStartFeet(PlayerState const& agent, std::vector<PlayerState> const& tic
 ///   credited to `other`.
 void applyCrashDamage(PlayerState& target, PlayerState const& other, MomentumF64 impulse,
                       TickPoint now, std::vector<DamageEvent>* damage_out, bool friendly_fire) {
-    if (!damageLands(other.agent_id, other.team_id, target, friendly_fire)) return;
+    if (!damageLands(other.spawn.agent_id, other.spawn.team_id, target, friendly_fire)) return;
     std::int32_t const removed = applyArmorDamage(
-        target, impactHitpoints(suit::describe(target.suit_type).mass, impulse), now);
+        target, impactHitpoints(suit::describe(target.spawn.suit_type).mass, impulse), now);
     if (removed <= 0) return;
-    Length const half_target = suitCapsule(target.suit_type).heightMm() * 0.5;
-    Length const half_other = suitCapsule(other.suit_type).heightMm() * 0.5;
+    Length const half_target = suitCapsule(target.spawn.suit_type).heightMm() * 0.5;
+    Length const half_other = suitCapsule(other.spawn.suit_type).heightMm() * 0.5;
     Vec3<Length> const toward_other =
-        (toLengthVec(other.body.position) + Vec3<Length>{0.0 * mm, 0.0 * mm, half_other}) -
-        (toLengthVec(target.body.position) + Vec3<Length>{0.0 * mm, 0.0 * mm, half_target});
+        (toLengthVec(other.live.body.position) + Vec3<Length>{0.0 * mm, 0.0 * mm, half_other}) -
+        (toLengthVec(target.live.body.position) + Vec3<Length>{0.0 * mm, 0.0 * mm, half_target});
     recordDamageDirection(target, Vec3<double>{toward_other.x.numerical_value_in(mm),
                                                toward_other.y.numerical_value_in(mm),
                                                toward_other.z.numerical_value_in(mm)});
-    damage_out->push_back(DamageEvent{other.agent_id, target.agent_id, removed,
-                                      target.body.position, target.body.velocity,
+    damage_out->push_back(DamageEvent{other.spawn.agent_id, target.spawn.agent_id, removed,
+                                      target.live.body.position, target.live.body.velocity,
                                       DamageSource::k_collision});
 }
 
@@ -276,12 +277,12 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
         for (std::size_t j = i + 1; j < n; ++j) {
             PlayerState& a = (*agents)[i];
             PlayerState& b = (*agents)[j];
-            Capsule const volume_a = suitCapsule(a.suit_type);
-            Capsule const volume_b = suitCapsule(b.suit_type);
+            Capsule const volume_a = suitCapsule(a.spawn.suit_type);
+            Capsule const volume_b = suitCapsule(b.spawn.suit_type);
             Vec3<Length> const lift_a{0.0 * mm, 0.0 * mm, volume_a.heightMm() * 0.5};
             Vec3<Length> const lift_b{0.0 * mm, 0.0 * mm, volume_b.heightMm() * 0.5};
-            Vec3<Length> const feet_a_end = toLengthVec(a.body.position);
-            Vec3<Length> const feet_b_end = toLengthVec(b.body.position);
+            Vec3<Length> const feet_a_end = toLengthVec(a.live.body.position);
+            Vec3<Length> const feet_b_end = toLengthVec(b.live.body.position);
             Vec3<Length> bottom_a{};
             Vec3<Length> top_a{};
             Vec3<Length> bottom_b{};
@@ -310,13 +311,13 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
                                                top_b_start, top_b, volume_b.radiusMm(), &hit_t,
                                                &swept_normal, &swept_penetration) &&
                     hit_t > 0.0 &&
-                    dot(Vec3<Speed>{a.body.velocity} - Vec3<Speed>{b.body.velocity}, swept_normal) <
-                        0.0 * (m / s)) {
+                    dot(Vec3<Speed>{a.live.body.velocity} - Vec3<Speed>{b.live.body.velocity},
+                        swept_normal) < 0.0 * (m / s)) {
                     normal = swept_normal;
                     penetration = swept_penetration;
-                    a.body.position =
+                    a.live.body.position =
                         toExactLengthPoint(feet_a_start + (feet_a_end - feet_a_start) * hit_t);
-                    b.body.position =
+                    b.live.body.position =
                         toExactLengthPoint(feet_b_start + (feet_b_end - feet_b_start) * hit_t);
                     contact = true;
                 }
@@ -327,24 +328,24 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
                 continue;
             }
 
-            KilogramF64 const mass_a = suit::describe(a.suit_type).mass;
-            KilogramF64 const mass_b = suit::describe(b.suit_type).mass;
+            KilogramF64 const mass_a = suit::describe(a.spawn.suit_type).mass;
+            KilogramF64 const mass_b = suit::describe(b.spawn.suit_type).mass;
             double const inv_a = 1.0 / mass_a.numerical_value_in(kg);
             double const inv_b = 1.0 / mass_b.numerical_value_in(kg);
             double const frac_a = inv_a / (inv_a + inv_b);
-            a.body.position =
-                toExactLengthPoint(toLengthVec(a.body.position) + normal * penetration * frac_a);
-            b.body.position = toExactLengthPoint(toLengthVec(b.body.position) -
-                                                 normal * penetration * (1.0 - frac_a));
+            a.live.body.position = toExactLengthPoint(toLengthVec(a.live.body.position) +
+                                                      normal * penetration * frac_a);
+            b.live.body.position = toExactLengthPoint(toLengthVec(b.live.body.position) -
+                                                      normal * penetration * (1.0 - frac_a));
 
-            Vec3<Speed> velocity_a{a.body.velocity};
-            Vec3<Speed> velocity_b{b.body.velocity};
+            Vec3<Speed> velocity_a{a.live.body.velocity};
+            Vec3<Speed> velocity_b{b.live.body.velocity};
             MomentumF64 const crash = crashImpulse(velocity_a, mass_a, velocity_b, mass_b, normal,
                                                    k_impact_bounce_fraction);
             resolveBodyCollision(&velocity_a, mass_a, &velocity_b, mass_b, normal,
                                  k_impact_bounce_fraction);
-            a.body.velocity = toExactSpeedVec(velocity_a);
-            b.body.velocity = toExactSpeedVec(velocity_b);
+            a.live.body.velocity = toExactSpeedVec(velocity_a);
+            b.live.body.velocity = toExactSpeedVec(velocity_b);
             applyCrashDamage(a, b, crash, now, damage_out, friendly_fire);
             applyCrashDamage(b, a, crash, now, damage_out, friendly_fire);
         }
@@ -358,9 +359,9 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, std::span<AgentStepOutpu
     std::vector<Vec3<Length>> centers(count);
     for (std::size_t i = 0; i < count; ++i) {
         PlayerState const& agent = (*agents)[i];
-        Capsule const volume = suitCapsule(agent.suit_type);
+        Capsule const volume = suitCapsule(agent.spawn.suit_type);
         volumes[i] = volume;
-        centers[i] = toLengthVec(agent.body.position) +
+        centers[i] = toLengthVec(agent.live.body.position) +
                      Vec3<Length>{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
     }
 
@@ -368,15 +369,15 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, std::span<AgentStepOutpu
         PlayerState const& attacker = (*agents)[a];
         if (!outputs[a].melee_committed) continue;
         weapon::WeaponType const melee_weapon =
-            attacker.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+            attacker.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
         weapon::Melee const& spec = meleeOf(melee_weapon);
         bool const shock = meleeIsShock(melee_weapon);
-        double const swing_yaw = yawFromQuantum(attacker.melee.swing_yaw);
-        double const swing_pitch = pitchFromQuantum(attacker.melee.swing_pitch);
+        double const swing_yaw = yawFromQuantum(attacker.live.melee.swing_yaw);
+        double const swing_pitch = pitchFromQuantum(attacker.live.melee.swing_pitch);
         Vec3<double> const swing_forward = aimDirFromYawPitch(swing_yaw, swing_pitch);
         Vec3<double> const swing_normal = meleeSwingNormal(swing_yaw, swing_pitch);
-        std::uint64_t const attacker_id = attacker.agent_id;
-        std::uint8_t const attacker_team = attacker.team_id;
+        std::uint64_t const attacker_id = attacker.spawn.agent_id;
+        std::uint8_t const attacker_team = attacker.spawn.team_id;
 
         for (std::size_t t = 0; t < count; ++t) {
             if (t == a) continue;
@@ -401,27 +402,28 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, std::span<AgentStepOutpu
             // no knockback, no last_damage touch, no event -- matches resolveProjectileCollisions'
             // removed > 0 gate below, and keeps the death sweep's "last DamageEvent wins"
             // attribution pointed at whichever attacker actually finished the target off.
-            if (target.vitals.armor <= 0) continue;
+            if (target.live.vitals.armor <= 0) continue;
             std::int32_t const push_damage = meleeHitArmorDamage(melee_weapon);
             std::int32_t const damage =
-                shock ? shockHitpoints(target.vitals.energy, 1.0) + push_damage : push_damage;
+                shock ? shockHitpoints(target.live.vitals.energy, 1.0) + push_damage : push_damage;
             if (shock) {
-                target.vitals.overcharge_remaining_ns =
-                    std::max(target.vitals.overcharge_remaining_ns, k_overcharge_ns);
+                target.live.vitals.overcharge_remaining_ns =
+                    std::max(target.live.vitals.overcharge_remaining_ns, k_overcharge_ns);
             }
             std::int32_t const removed = applyArmorDamage(target, damage, now);
             if (removed > 0) {
                 recordDamageDirection(target, Vec3<double>{-delta.x.numerical_value_in(mm),
                                                            -delta.y.numerical_value_in(mm), 0.0});
             }
-            Speed const knockback{spec.hit_impulse / suit::describe(target.suit_type).mass};
-            Vec3<Speed> const target_velocity{target.body.velocity};
-            target.body.velocity = toExactSpeedVec(target_velocity + swing_forward * knockback);
+            Speed const knockback{spec.hit_impulse / suit::describe(target.spawn.suit_type).mass};
+            Vec3<Speed> const target_velocity{target.live.body.velocity};
+            target.live.body.velocity =
+                toExactSpeedVec(target_velocity + swing_forward * knockback);
             if (damage_out != nullptr && removed > 0) {
-                damage_out->push_back(
-                    DamageEvent{attacker_id, target.agent_id, removed, target.body.position,
-                                toExactSpeedVec(swing_forward * knockback), DamageSource::k_melee,
-                                meleeWeapon(melee_weapon)});
+                damage_out->push_back(DamageEvent{
+                    attacker_id, target.spawn.agent_id, removed, target.live.body.position,
+                    toExactSpeedVec(swing_forward * knockback), DamageSource::k_melee,
+                    meleeWeapon(melee_weapon)});
             }
         }
     }
@@ -489,7 +491,7 @@ namespace {
 /// \brief `state` with its vitals' energy replaced by `energy` -- the running state an in-time
 ///   gate reads after this tick's late actions have spent energy.
 PlayerState withEnergy(PlayerState state, std::int32_t energy) {
-    state.vitals.energy = energy;
+    state.live.vitals.energy = energy;
     return state;
 }
 
@@ -602,11 +604,11 @@ PlayerInputState heldInput(PlayerInputState const& input) {
 }
 
 bool nextLargeLaserOff(PlayerState const& prev, std::uint8_t current_slot, bool laser_held) {
-    bool const pressed = laser_held && !prev.look.laser_on;
-    bool const large = carrierClass(prev.suit_type, prev.loadout.weapons,
+    bool const pressed = laser_held && !prev.live.look.laser_on;
+    bool const large = carrierClass(prev.spawn.suit_type, prev.spawn.loadout.weapons,
                                     static_cast<InventorySlot>(current_slot)) ==
                        weapon::WeaponCategoryType::k_large;
-    return pressed && large ? !prev.look.large_laser_off : prev.look.large_laser_off;
+    return pressed && large ? !prev.live.look.large_laser_off : prev.live.look.large_laser_off;
 }
 
 AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, GameMap const& map,
@@ -618,18 +620,18 @@ AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, 
 AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint now,
                GameMap const& map, MovementConstraint const& constraint,
                std::span<StructurePrimitive const> solids, std::uint8_t live_owned_placed_count) {
-    suit::SuitDescription const& suit_row = suit::describe(prev.suit_type);
+    suit::SuitDescription const& suit_row = suit::describe(prev.spawn.suit_type);
     // A held (materialising) body ignores every command but the slot select --
     // physics_world.hpp's step() doc, heldInput() above. The rest of this function reads `input`
     // unchanged either way, so the freeze is one substitution here rather than a condition on
     // every movement/jet/fire/melee/throw branch.
-    bool const held = prev.vitals.spawn_hold_remaining_ns > 0 * ns;
+    bool const held = prev.live.vitals.spawn_hold_remaining_ns > 0 * ns;
     PlayerIntents const* const deciding = std::get_if<PlayerIntents>(&agent_input.decisions);
     PlayerInputState const raw_input{agent_input.controls,
                                      deciding != nullptr ? *deciding : PlayerIntents{}};
     PlayerInputState const input = held ? heldInput(raw_input) : raw_input;
     AuthoredActions authored(std::get_if<std::vector<AgentAction>>(&agent_input.decisions), now,
-                             prev.agent_id);
+                             prev.spawn.agent_id);
 
     // Unwrapped once here, used throughout: velocity/position/energy
     // aren't quantity-typed yet, so the rest of this function stays in
@@ -639,37 +641,37 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // Capsule geometry, reused by the column classification, the face-support
     // classification and the push-out sweeps below. position is at the feet; the
     // axis centre is half a body up.
-    Capsule const volume = suitCapsule(prev.suit_type);
+    Capsule const volume = suitCapsule(prev.spawn.suit_type);
     Length const cap_radius = volume.radiusMm();
     Vec3<Length> const center_offset{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
 
-    Vec3<Length> const start_feet = toLengthVec(prev.body.position);
+    Vec3<Length> const start_feet = toLengthVec(prev.live.body.position);
     Vec3<double> const up = skiUp(prev);
 
     // The stand surface is the top of the solid interval bearing the body --
     // on a region-free one-layer map that is the terrain, unchanged.
     VolumeContact const contact0 = classifyVolumeContact(
-        map, FootprintDisc{prev.body.position.x, prev.body.position.y, cap_radius},
-        prev.body.position.z);
+        map, FootprintDisc{prev.live.body.position.x, prev.live.body.position.y, cap_radius},
+        prev.live.body.position.z);
     Vec3<double> normal0 = contact0.ground ? contact0.ground->normal : Vec3<double>{0.0, 0.0, 1.0};
     double const ground0_height_mm =
         contact0.ground ? contact0.ground->height_mm.numerical_value_in(mm) : 0.0;
 
     // Initiate/continue split (physics_world.hpp's step() doc, state.hpp's `jetting` field): a
-    // burn already running (prev.body.jetting) only needs a nonempty pool to continue, but a FRESH
-    // press needs enough banked for k_jet_initiate_ms of full-rate drain -- derived from this
+    // burn already running (prev.live.body.jetting) only needs a nonempty pool to continue, but a
+    // FRESH press needs enough banked for k_jet_initiate_ms of full-rate drain -- derived from this
     // k_energy_drain_per_second, never a separate literal, so the spin-up feels the same length
     // across armors.
     double const jet_initiate_threshold = k_energy_drain_per_second * (k_jet_initiate_ms / 1000.0);
-    bool const jetting =
-        input.controls.jet_held &&
-        (prev.body.jetting ? prev.vitals.energy > 0
-                           : static_cast<double>(prev.vitals.energy) >= jet_initiate_threshold);
+    bool const jetting = input.controls.jet_held &&
+                         (prev.live.body.jetting ? prev.live.vitals.energy > 0
+                                                 : static_cast<double>(prev.live.vitals.energy) >=
+                                                       jet_initiate_threshold);
     bool walk_grounded = contact0.ground.has_value() &&
-                         static_cast<double>(prev.body.position.z.numerical_value_in(mm)) <=
+                         static_cast<double>(prev.live.body.position.z.numerical_value_in(mm)) <=
                              ground0_height_mm + k_ground_epsilon_mm;
 
-    Vec3<Speed> const prev_v{prev.body.velocity};
+    Vec3<Speed> const prev_v{prev.live.body.velocity};
 
     FaceSupport const face0 = classifyFaceSupport(start_feet, volume, solids);
     if (face0.supported && (!walk_grounded || face0.height_mm >= ground0_height_mm)) {
@@ -723,7 +725,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     bool const lock_wanted =
         !constraint.clamped() && input.controls.attach_held && ski0.found &&
         isSkiLockFace(ski0.normal, up) &&
-        (prev.body.ski_locked || ski0.kind == SkiSurfaceKind::k_terrain ||
+        (prev.live.body.ski_locked || ski0.kind == SkiSurfaceKind::k_terrain ||
          skiLockBoardClearance(map, start_feet, ski0.normal, volume.radiusMm()) >= Length{});
     bool const effective_skiing =
         ski0.found &&
@@ -733,15 +735,15 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     bool const lock = lock_wanted && effective_skiing;
     if (effective_skiing) normal0 = ski0.normal;
 
-    Vec3<double> ski_heading = prev.body.ski_heading;
+    Vec3<double> ski_heading = prev.live.body.ski_heading;
     bool ski_steered = false;
     if (effective_skiing) {
         bool const moving = ski_tangential_speed0 > k_zero_velocity_threshold;
         Vec3<double> const velocity_heading = normalized(ski_tangential0);
-        Vec3<double> const kept_heading =
-            normalized(prev.body.ski_heading - normal0 * dot(prev.body.ski_heading, normal0));
+        Vec3<double> const kept_heading = normalized(
+            prev.live.body.ski_heading - normal0 * dot(prev.live.body.ski_heading, normal0));
         if (constraint.clamped()) {
-            double along_sign = dot(prev.body.ski_heading, slice_dir) < 0.0 ? -1.0 : 1.0;
+            double along_sign = dot(prev.live.body.ski_heading, slice_dir) < 0.0 ? -1.0 : 1.0;
             Speed const slice_speed = dot(ski_tangential0, slice_dir);
             if (moving && slice_speed != 0.0 * mm / s) {
                 along_sign = slice_speed < 0.0 * mm / s ? -1.0 : 1.0;
@@ -756,7 +758,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
             bool const walk_commands = dot(walk_on_surface, walk_on_surface) > 1e-9;
             bool const commanded = lock || walk_commands;
             Vec3<double> const base_heading =
-                (!prev.body.skiing || !commanded) && moving ? velocity_heading : kept_heading;
+                (!prev.live.body.skiing || !commanded) && moving ? velocity_heading : kept_heading;
             std::optional<Vec3<double>> command;
             if (lock) {
                 command =
@@ -789,17 +791,17 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
             bool const direction =
                 late_dash->thrust[0] != 0 || late_dash->thrust[1] != 0 || late_dash->thrust[2] != 0;
             if (authored.admit(late_dash, !held && direction &&
-                                              prev.vitals.energy - late_energy_spent >=
+                                              prev.live.vitals.energy - late_energy_spent >=
                                                   suit_row.dash_energy_cost)) {
                 late_energy_spent += suit_row.dash_energy_cost;
                 dashes.push_back(*late_dash);
             }
         }
         AgentAction const* const in_time_dash = authored.takeInTime(ActionKind::k_dash);
-        if (authored.admit(in_time_dash,
-                           in_time_dash != nullptr && !held &&
-                               dashGate(withEnergy(prev, prev.vitals.energy - late_energy_spent),
-                                        in_time_dash->thrust))) {
+        if (authored.admit(in_time_dash, in_time_dash != nullptr && !held &&
+                                             dashGate(withEnergy(prev, prev.live.vitals.energy -
+                                                                           late_energy_spent),
+                                                      in_time_dash->thrust))) {
             dashes.push_back(*in_time_dash);
         }
     } else if (input.intents.dash_pressed && dashGate(prev, thrust)) {
@@ -812,8 +814,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     bool const dash_triggered = !dashes.empty();
 
     // Overcharge gate: read once, from `prev`, so this whole tick is
-    // wholly overcharged or not (see PlayerState::isOvercharged). Used below to freeze regen,
-    // deaden the arm, and refuse arm-slot weapon fire.
+    // wholly overcharged or not (see isOvercharged in physics/state.hpp). Used below to freeze
+    // regen, deaden the arm, and refuse arm-slot weapon fire.
     bool const overcharged = isOvercharged(prev);
 
     Vec3<Acceleration> const gravity_accel{0.0 * (mm / (s * s)), 0.0 * (mm / (s * s)), -k_gravity};
@@ -830,8 +832,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     bool jump_rising_edge = false;
     // Decayed once, up front, so both the gate below and the new stored value (near the end of
     // this function) read the identical decayed figure rather than re-deriving it twice.
-    NanosecondI64 const decayed_jump_cooldown =
-        std::max<NanosecondI64>(0 * ns, prev.body.jump_cooldown_remaining - k_physics_tick_ns * ns);
+    NanosecondI64 const decayed_jump_cooldown = std::max<NanosecondI64>(
+        0 * ns, prev.live.body.jump_cooldown_remaining - k_physics_tick_ns * ns);
     // -1 unless the thrust-vectoring branch below runs a clearance cast (the ground effect's
     // debug readout, see physics/jet_ground_effect.hpp).
     double jet_clearance_mm = -1.0;
@@ -855,7 +857,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
             Vec3<double> const dir =
                 normalized(Vec3<double>{walk_direction.x, walk_direction.y, dir_z});
             Vec3<double> const cast_dir = -dir;
-            Vec3<Length> const capsule_center = toLengthVec(prev.body.position) + center_offset;
+            Vec3<Length> const capsule_center =
+                toLengthVec(prev.live.body.position) + center_offset;
             double const capsule_radius_mm = cap_radius.numerical_value_in(mm);
             double const segment_length_mm = volume.segmentLengthMm().numerical_value_in(mm);
             double const cast_surface_offset_mm =
@@ -871,7 +874,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
             double const ground_effect_gain =
                 clearance.hit ? jetGroundEffectGain(clearance.distance_mm) : 1.0;
             jet_clearance_mm = clearance.hit ? clearance.distance_mm : -1.0;
-            thrust_accel = dir * thrustAccel(prev.suit_type) * ground_effect_gain;
+            thrust_accel = dir * thrustAccel(prev.spawn.suit_type) * ground_effect_gain;
             accel = accel + thrust_accel;
         }
     } else if (grounded) {
@@ -881,15 +884,15 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         jump_rising_edge = input.intents.jump_pressed && jumpGate(true, decayed_jump_cooldown);
         if (!effective_skiing) {
             movement_accel =
-                groundModeAccel(prev.suit_type, prev_v, normal0, walk_direction, ski_held) +
-                walkDriveAccel(prev.suit_type, prev_v, normal0, walk_direction);
+                groundModeAccel(prev.spawn.suit_type, prev_v, normal0, walk_direction, ski_held) +
+                walkDriveAccel(prev.spawn.suit_type, prev_v, normal0, walk_direction);
         }
     }
     if (effective_skiing) {
         movement_accel = normal0 * skiLayerAccel(ski0.distance, dot(prev_v, normal0));
         if (!ski_steered) {
             movement_accel =
-                movement_accel + skiOmnidirectionalAccel(prev.suit_type, prev_v, normal0);
+                movement_accel + skiOmnidirectionalAccel(prev.spawn.suit_type, prev_v, normal0);
         }
     }
     accel = accel + movement_accel;
@@ -907,11 +910,11 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
 
     Speed lock_assist_applied = 0.0 * mm / s;
     Speed lock_assist_wanted = 0.0 * mm / s;
-    Acceleration const lock_thrust = thrustAccel(prev.suit_type);
+    Acceleration const lock_thrust = thrustAccel(prev.spawn.suit_type);
     if (lock && ski_steered && !jetting) {
         double const full_tick_cost = k_energy_drain_per_second * dt_seconds;
         double const funded =
-            std::min(1.0, static_cast<double>(prev.vitals.energy) / full_tick_cost);
+            std::min(1.0, static_cast<double>(prev.live.vitals.energy) / full_tick_cost);
         lock_assist_wanted =
             skiLockAssist(new_v, normal0, ski_heading, up, lock_thrust, 1.0).applied;
         SkiLockAssist const assist =
@@ -959,7 +962,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         jumps.push_back(decided_jump);
     }
     for (AgentAction const& jump : jumps) {
-        new_v = new_v + jumpImpulse(prev.suit_type, new_v, normal0,
+        new_v = new_v + jumpImpulse(prev.spawn.suit_type, new_v, normal0,
                                     walk_direction_for(jump.thrust[0], jump.thrust[1]));
     }
     for (AgentAction const& dash : dashes) {
@@ -968,7 +971,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
             normalized(Vec3<double>{dash_walk.x, dash_walk.y, static_cast<double>(dash.thrust[2])});
         Vec3<double> const dash_dir =
             grounded ? normalized(world_dir - normal0 * dot(world_dir, normal0)) : world_dir;
-        new_v = new_v + dash_dir * dashImpulse(prev.suit_type, dash_dir.z);
+        new_v = new_v + dash_dir * dashImpulse(prev.spawn.suit_type, dash_dir.z);
     }
 
     // Carried-flag load: the flag's own inertia and air drag act on its
@@ -977,7 +980,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // `new_v - prev_v` must never be shared (it accelerates both masses alike), so it is excluded
     // from `dv_non_gravity` by the share `accel` carried: none under a hover, `1 -
     // gravity_bearing` otherwise.
-    if (prev.arm.item == ArmItem::k_flag) {
+    if (prev.live.arm.item == ArmItem::k_flag) {
         Vec3<Speed> const dv = new_v - prev_v;
         Vec3<Speed> const gravity_dv = gravity_accel * k_physics_tick;
         // ISSUE 26-09-02-02 Jet gravity gating: record it once, document it, test it
@@ -987,7 +990,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         new_v = new_v + flagCarryVelocityCorrection(suit_row.mass, prev_v, dv_non_gravity, tick_dt);
     }
 
-    Vec3<Length> new_pos = toLengthVec(prev.body.position) + new_v * k_physics_tick;
+    Vec3<Length> new_pos = toLengthVec(prev.live.body.position) + new_v * k_physics_tick;
     SpeedSquaredF64 removed_speed_squared{};
     /// \brief resolveLandingWallVelocity on `new_v` against `n`, adding the squared horizontal
     ///   speed it removed to `removed_speed_squared`.
@@ -1210,8 +1213,9 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // that same start-of-tick z cannot read a body carried onto HIGHER ground as
     // being under the slab it is walking on -- which would make the interval
     // beneath the slab its support and push it a body height into the rock.
-    VolumeContact const contact1 = classifyVolumeContact(
-        map, FootprintDisc{new_pos.x, new_pos.y, cap_radius}, prev.body.position.z, contact0.face);
+    VolumeContact const contact1 =
+        classifyVolumeContact(map, FootprintDisc{new_pos.x, new_pos.y, cap_radius},
+                              prev.live.body.position.z, contact0.face);
     // A ceiling is the underside of the interval above: it stops the head from
     // below and is never stood on. Resolved before the ground snap, so a gap
     // shorter than the body leaves it standing on the floor rather than pushed
@@ -1270,9 +1274,9 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         ski_preparing_out = ahead.found && dot(new_v, ahead.normal) < 0.0 * mm / s;
     }
 
-    std::int32_t new_energy = prev.vitals.energy;
-    std::int32_t new_ski_lock_millis = prev.body.ski_lock_drain_millis;
-    std::int32_t new_jet_drain_millis = prev.body.jet_drain_millis;
+    std::int32_t new_energy = prev.live.vitals.energy;
+    std::int32_t new_ski_lock_millis = prev.live.body.ski_lock_drain_millis;
+    std::int32_t new_jet_drain_millis = prev.live.body.jet_drain_millis;
     new_energy -= suit_row.dash_energy_cost * static_cast<std::int32_t>(dashes.size());
     if (jetting) {
         // Milli-energy remainder, same reasoning as ski_lock_drain_millis: a naive
@@ -1310,7 +1314,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // `double` before narrowing to int32_t: the rate genuinely reaches
     // astronomically large values a few seconds into the curve, which
     // would be UB to truncate directly.
-    double new_shield_hp = static_cast<double>(prev.vitals.shield);
+    double new_shield_hp = static_cast<double>(prev.live.vitals.shield);
     {
         // No recorded damage yet means the gate has been open since tick 0, so the ramp grows
         // with the previous tick itself -- same reasoning as stepDeployableShield's own
@@ -1322,8 +1326,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         TickPoint const prev_tick = now - k_physics_tick_ns * ns;
         bool regen_open = true;
         double seconds_since_gate_opened = 0.0;
-        if (prev.vitals.last_damage.has_value()) {
-            NanosecondI64 const time_since_damage = prev_tick - *prev.vitals.last_damage;
+        if (prev.live.vitals.last_damage.has_value()) {
+            NanosecondI64 const time_since_damage = prev_tick - *prev.live.vitals.last_damage;
             regen_open = time_since_damage >= k_shield_regen_delay;
             if (regen_open) {
                 // value_cast to a double rep before asking for seconds: a direct
@@ -1354,16 +1358,16 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // and stamps its tick as the start of the swap animation and of the switch gate
     //; otherwise both
     // carry. Applied switches chain: each is gated against the slot the previous one left.
-    std::uint8_t new_current_slot = prev.slots.current;
-    std::uint8_t new_previous_slot = prev.slots.previous;
-    std::optional<TickPoint> new_switched_at = prev.slots.switched_at;
+    std::uint8_t new_current_slot = prev.live.slots.current;
+    std::uint8_t new_previous_slot = prev.live.slots.previous;
+    std::optional<TickPoint> new_switched_at = prev.live.slots.switched_at;
     bool slot_switch_performed = false;
     if (authored.applying()) {
         PlayerState switching = prev;
         auto const perform_switch = [&](AgentAction const& action) {
             slot_switch_performed = true;
-            new_previous_slot = switching.slots.current;
-            switching.slots.current = action.slot;
+            new_previous_slot = switching.live.slots.current;
+            switching.live.slots.current = action.slot;
             new_switched_at = action.tick;
         };
         for (AgentAction const* late_switch : authored.takeLate(ActionKind::k_slot_switch)) {
@@ -1376,45 +1380,45 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
                                                slotSwitchGate(switching, in_time_switch->slot))) {
             perform_switch(*in_time_switch);
         }
-        new_current_slot = switching.slots.current;
+        new_current_slot = switching.live.slots.current;
     } else if (input.intents.select_slot.has_value() &&
                slotSwitchGate(prev, *input.intents.select_slot)) {
         new_current_slot = *input.intents.select_slot;
-        new_previous_slot = prev.slots.current;
+        new_previous_slot = prev.live.slots.current;
         new_switched_at = now;
         slot_switch_performed = true;
     }
-    bool const slot_switch_triggered = new_current_slot != prev.slots.current;
+    bool const slot_switch_triggered = new_current_slot != prev.live.slots.current;
 
     NanosecondI64 const tick_dt = k_physics_tick_ns * ns;
 
     // Melee: E ("always ready"), or fire_pressed with the melee slot equipped, commits a fixed
     // swing independent of current_slot/slot_cooldown_remaining -- resolveMeleeHits
     // (world_step.cpp) resolves its arc against the other agents on the tick it commits. The blade
-    // has no energy cost (`melee_spec.energy_cost == 0`, so `prev.vitals.energy >=
+    // has no energy cost (`melee_spec.energy_cost == 0`, so `prev.live.vitals.energy >=
     // melee_spec.energy_cost` is trivially true); the shock lance does --
     // a press with less energy currently banked than `energy_cost` is ignored outright (no swing,
     // no cooldown), same as an arm press during cooldown. While the swing is out (including the
     // commit tick) it locks the hand weapon's fire rule and the arm's launch below.
     weapon::WeaponType const melee_weapon =
-        prev.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+        prev.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
     weapon::Melee const& melee_spec = meleeOf(melee_weapon);
     NanosecondI64 const decayed_melee_cooldown =
-        std::max<NanosecondI64>(0 * ns, prev.melee.cooldown_remaining - tick_dt);
+        std::max<NanosecondI64>(0 * ns, prev.live.melee.cooldown_remaining - tick_dt);
     NanosecondI64 const decayed_melee_swing =
-        std::max<NanosecondI64>(0 * ns, prev.melee.swing_remaining_ns - tick_dt);
+        std::max<NanosecondI64>(0 * ns, prev.live.melee.swing_remaining_ns - tick_dt);
     bool const melee_wants_to_swing =
         input.intents.melee_pressed ||
         (input.intents.fire_pressed &&
          new_current_slot == static_cast<std::uint8_t>(InventorySlot::k_melee));
     NanosecondI64 new_melee_swing = decayed_melee_swing;
     NanosecondI64 new_melee_cooldown = decayed_melee_cooldown;
-    std::uint16_t new_melee_swing_yaw = prev.melee.swing_yaw;
-    std::int16_t new_melee_swing_pitch = prev.melee.swing_pitch;
+    std::uint16_t new_melee_swing_yaw = prev.live.melee.swing_yaw;
+    std::int16_t new_melee_swing_pitch = prev.live.melee.swing_pitch;
     int swings = 0;
     if (authored.applying()) {
         for (AgentAction const* late_swing : authored.takeLate(ActionKind::k_melee_swing)) {
-            if (authored.admit(late_swing, !held && prev.vitals.energy - late_energy_spent >=
+            if (authored.admit(late_swing, !held && prev.live.vitals.energy - late_energy_spent >=
                                                         melee_spec.energy_cost)) {
                 late_energy_spent += melee_spec.energy_cost;
                 NanosecondI64 const lag = authored.lagOf(late_swing);
@@ -1427,10 +1431,10 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
             }
         }
         AgentAction const* const in_time_swing = authored.takeInTime(ActionKind::k_melee_swing);
-        if (authored.admit(in_time_swing,
-                           in_time_swing != nullptr && !held &&
-                               meleeGate(withEnergy(prev, prev.vitals.energy - late_energy_spent),
-                                         new_melee_cooldown))) {
+        if (authored.admit(in_time_swing, in_time_swing != nullptr && !held &&
+                                              meleeGate(withEnergy(prev, prev.live.vitals.energy -
+                                                                             late_energy_spent),
+                                                        new_melee_cooldown))) {
             new_melee_swing = melee_spec.swing;
             new_melee_cooldown = meleeCooldown(melee_weapon);
             new_melee_swing_yaw = in_time_swing->basis.yaw;
@@ -1457,7 +1461,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // every other at half speed -- regardless of whether anything fires. Tick-driven (dt_seconds,
     // not wall-clock), so recovery is identical at any render frame rate; harmless to keep
     // decaying an empty slot's entry, simpler than special-casing.
-    std::array<NanosecondI64, k_inventory_slot_count> new_cooldowns = prev.slots.cooldown_remaining;
+    std::array<NanosecondI64, k_inventory_slot_count> new_cooldowns =
+        prev.live.slots.cooldown_remaining;
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         double const reload_rate = i == new_current_slot ? 1.0 : 0.5;
         NanosecondI64 const recovered =
@@ -1467,7 +1472,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     if (slot_switch_performed) {
         NanosecondI64 const switch_elapsed = now - *new_switched_at;
         NanosecondI64 const switch_remaining = std::max<NanosecondI64>(
-            0 * ns, slotSwitchDuration(prev.suit_type, prev.loadout.weapons,
+            0 * ns, slotSwitchDuration(prev.spawn.suit_type, prev.spawn.loadout.weapons,
                                        static_cast<InventorySlot>(new_current_slot)) -
                         switch_elapsed);
         new_cooldowns[new_current_slot] =
@@ -1484,22 +1489,22 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     bool const reload_pressed = !authored.applying() && input.intents.reload_pressed;
     std::array<MagazineTick, k_inventory_slot_count> magazine_ticks{};
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        magazine_ticks[i] =
-            stepMagazine(weapon::describe(prev.loadout.weapons[i]), prev.slots.magazine_rounds[i],
-                         prev.slots.magazine_reload_remaining[i], i == new_current_slot,
-                         i == new_current_slot && i != prev.slots.current, reload_pressed, tick_dt);
+        magazine_ticks[i] = stepMagazine(
+            weapon::describe(prev.spawn.loadout.weapons[i]), prev.live.slots.magazine_rounds[i],
+            prev.live.slots.magazine_reload_remaining[i], i == new_current_slot,
+            i == new_current_slot && i != prev.live.slots.current, reload_pressed, tick_dt);
     }
     bool const manual_reload_started =
         reload_pressed &&
         magazine_ticks[new_current_slot].reload_remaining !=
-            stepMagazine(weapon::describe(prev.loadout.weapons[new_current_slot]),
-                         prev.slots.magazine_rounds[new_current_slot],
-                         prev.slots.magazine_reload_remaining[new_current_slot], true,
-                         new_current_slot != prev.slots.current, false, tick_dt)
+            stepMagazine(weapon::describe(prev.spawn.loadout.weapons[new_current_slot]),
+                         prev.live.slots.magazine_rounds[new_current_slot],
+                         prev.live.slots.magazine_reload_remaining[new_current_slot], true,
+                         new_current_slot != prev.live.slots.current, false, tick_dt)
                 .reload_remaining;
     if (authored.applying()) {
         auto const reload_startable = [&](std::uint8_t slot) {
-            weapon::WeaponType const weapon = prev.loadout.weapons[slot];
+            weapon::WeaponType const weapon = prev.spawn.loadout.weapons[slot];
             MagazineTick const& magazine = magazine_ticks[slot];
             return magazineRounds(weapon) > 0 && magazine.reload_remaining == 0 * ns &&
                    magazine.rounds < magazineRounds(weapon);
@@ -1507,7 +1512,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         for (AgentAction const* late_reload : authored.takeLate(ActionKind::k_reload)) {
             std::uint8_t const slot = late_reload->slot;
             if (!authored.admit(late_reload, !held && reload_startable(slot))) continue;
-            weapon::WeaponType const weapon = prev.loadout.weapons[slot];
+            weapon::WeaponType const weapon = prev.spawn.loadout.weapons[slot];
             MagazineTick& reloading = magazine_ticks[slot];
             NanosecondI64 const remaining = magazineReload(weapon) - authored.lagOf(late_reload);
             if (remaining <= 0 * ns) {
@@ -1523,7 +1528,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
                                                in_time_reload->slot == new_current_slot &&
                                                reload_startable(new_current_slot))) {
             MagazineTick& reloading = magazine_ticks[new_current_slot];
-            reloading.reload_remaining = magazineReload(prev.loadout.weapons[new_current_slot]);
+            reloading.reload_remaining =
+                magazineReload(prev.spawn.loadout.weapons[new_current_slot]);
             reloading.can_fire = false;
         }
     }
@@ -1537,7 +1543,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // lost, not queued, same as firing on cooldown. The railgun
     // (`InventorySlot::k_arm` equipped with `weapon::WeaponType::k_railgun`, only reachable when
     // `arm_item == ArmItem::k_weapon`, validateLoadout's own invariant) additionally needs
-    // `prev.arm.items_ready > 0` -- the pouch below is its ammo -- and a fire decrements it
+    // `prev.live.arm.items_ready > 0` -- the pouch below is its ammo -- and a fire decrements it
     // (`new_items_ready` isn't computed until the refill block below runs). A
     // magazine weapon additionally needs `magazine_ticks[new_current_slot].can_fire` (rounds > 0
     // and no reload running, computed above from `prev`'s own values) -- `{0, 0, true}` for every
@@ -1545,15 +1551,15 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // arm-slot weapon (the railgun, InventorySlot::k_arm) never fires -- refused like an
     // empty-cooldown press, so `new_cooldowns[k_arm]` is left untouched below, exactly as any
     // other refused press already leaves it.
-    weapon::WeaponType const new_current_weapon = prev.loadout.weapons[new_current_slot];
+    weapon::WeaponType const new_current_weapon = prev.spawn.loadout.weapons[new_current_slot];
     int railgun_rounds_spent = 0;
     weapon::WeaponType fired_weapon = weapon::WeaponType::k_none;
     for (AgentAction const* late_fire : authored.takeLate(ActionKind::k_fire)) {
         std::uint8_t const slot = late_fire->slot;
-        weapon::WeaponType const weapon = prev.loadout.weapons[slot];
+        weapon::WeaponType const weapon = prev.spawn.loadout.weapons[slot];
         bool const has_round = magazineRounds(weapon) == 0 || magazine_ticks[slot].rounds > 0;
-        bool const has_ammo =
-            weapon != weapon::WeaponType::k_railgun || prev.arm.items_ready > railgun_rounds_spent;
+        bool const has_ammo = weapon != weapon::WeaponType::k_railgun ||
+                              prev.live.arm.items_ready > railgun_rounds_spent;
         bool const fires_rounds = weapon::projectile(weapon) != weapon::ProjectileType::k_none;
         if (!authored.admit(late_fire, !held && fires_rounds && has_round && has_ammo)) continue;
         new_cooldowns[slot] = std::max<NanosecondI64>(
@@ -1570,7 +1576,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     bool const fire_rising_edge = input.intents.fire_pressed;
     bool const is_automatic_weapon = weapon::describe(new_current_weapon).firing.automatic;
     bool const railgun_has_ammo = new_current_weapon != weapon::WeaponType::k_railgun ||
-                                  prev.arm.items_ready > railgun_rounds_spent;
+                                  prev.live.arm.items_ready > railgun_rounds_spent;
     bool const arm_slot_overcharge_blocked =
         overcharged && new_current_slot == static_cast<std::uint8_t>(InventorySlot::k_arm);
     FireGateInputs fire_gate;
@@ -1584,7 +1590,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     bool new_spin_rising = false;
     if (spinup > 0 * ns) {
         NanosecondI64 const spin_base =
-            slot_switch_triggered ? NanosecondI64{0 * ns} : prev.slots.spin_ns;
+            slot_switch_triggered ? NanosecondI64{0 * ns} : prev.live.slots.spin_ns;
         new_spin_rising = input.controls.fire_held && !held;
         new_spin = new_spin_rising ? std::min<NanosecondI64>(spin_base + tick_dt, spinup)
                                    : std::max<NanosecondI64>(spin_base - tick_dt, 0 * ns);
@@ -1616,22 +1622,22 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
 
     // ISSUE 26-09-07-18 Developer decisions: sidearm slots, grenade refill, own mines, throw
     // Grenade pouch refill: sequential, one slot at a time -- a tick where the pouch is short and
-    // no refill is currently running (timer == 0) starts a fresh armReloadNs(prev.arm.item)
+    // no refill is currently running (timer == 0) starts a fresh armReloadNs(prev.live.arm.item)
     // countdown; otherwise the running countdown just decays, granting one item back and
     // resetting to 0 when it reaches 0 (the FOLLOWING tick starts the next countdown if still
     // short). Computed from `prev`'s own count/timer, ahead of the arm's own commit/launch
     // decision below, so a launch this same tick decrements the freshly-refilled count, not last
-    // tick's. `armCapacity`/`armReloadNs` (weapon.hpp) read `prev.arm.item`, so a protector
+    // tick's. `armCapacity`/`armReloadNs` (weapon.hpp) read `prev.live.arm.item`, so a protector
     // pouch (capacity 1, 50s reload) refills exactly like a grenade pouch of size 1 would. The
     // pouch of a mine loadout (`armCarriesMines`) or a marker loadout instead refills toward
     // `armCapacity` minus `live_owned_placed_count` -- a placed item still live on
     // the field counts against the carry capacity exactly like an unspent pouch slot, so the pouch
     // stops regenerating once carried + placed reaches the loadout's own cap.
-    std::uint8_t new_items_ready = prev.arm.items_ready;
-    NanosecondI64 new_refill_remaining = prev.arm.refill_remaining_ns;
-    std::uint8_t const full_capacity = armCapacity(prev.suit_type, prev.arm.item);
-    bool const pouch_tied_to_placed = armCarriesMines(prev.arm.item, prev.arm.weapon) ||
-                                      prev.arm.item == ArmItem::k_marker_turret;
+    std::uint8_t new_items_ready = prev.live.arm.items_ready;
+    NanosecondI64 new_refill_remaining = prev.live.arm.refill_remaining_ns;
+    std::uint8_t const full_capacity = armCapacity(prev.spawn.suit_type, prev.live.arm.item);
+    bool const pouch_tied_to_placed = armCarriesMines(prev.live.arm.item, prev.spawn.arm_weapon) ||
+                                      prev.live.arm.item == ArmItem::k_marker_turret;
     std::uint8_t const refill_capacity =
         pouch_tied_to_placed
             ? static_cast<std::uint8_t>(full_capacity > live_owned_placed_count
@@ -1640,7 +1646,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
             : full_capacity;
     if (new_items_ready < refill_capacity) {
         if (new_refill_remaining <= 0 * ns) {
-            new_refill_remaining = armReloadNs(prev.arm.item);
+            new_refill_remaining = armReloadNs(prev.live.arm.item);
         } else {
             new_refill_remaining = std::max<NanosecondI64>(0 * ns, new_refill_remaining - tick_dt);
             if (new_refill_remaining <= 0 * ns) {
@@ -1663,14 +1669,14 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // sets `held`, only `release_locked`, so a melee-only swing with no throw_held press never
     // commits a charge at all). `arm.items_ready` gates the COMMIT (an empty pouch never even
     // starts charging); the launch itself decrements it just below.
-    // `armUsesThrowKey(prev.arm.item)` is false for `k_weapon` (F only selects the arm slot; the
-    // arm weapon fires through the ordinary fire path above, never stepArm), so `arm_held` is
+    // `armUsesThrowKey(prev.live.arm.item)` is false for `k_weapon` (F only selects the arm slot;
+    // the arm weapon fires through the ordinary fire path above, never stepArm), so `arm_held` is
     // always false and this never charges/launches for it. `armSpinupNs`/`armFireCooldownNs`
-    // (weapon.hpp) read `prev.arm.item` the same way `armCapacity`/`armReloadNs` do above --
+    // (weapon.hpp) read `prev.live.arm.item` the same way `armCapacity`/`armReloadNs` do above --
     // 0.5s/300ms for a grenade or the protector, 0.5s/1.5s for the grapple (a tap casts once the
     // charge reaches the spin-up). While a grapple
-    // is attached (`prev.grapple.target != k_none`), a `throw_held` tick CUTS the cord instead of
-    // charging a new cast -- consumed here (`arm_held` forced false) so the same held press can
+    // is attached (`prev.live.grapple.target != k_none`), a `throw_held` tick CUTS the cord instead
+    // of charging a new cast -- consumed here (`arm_held` forced false) so the same held press can
     // never also commit a fresh cast; the tether fields/arm charge/cooldown are reset in `out`
     // below, and `arm.items_ready` is left untouched (no launch happens on a cut tick, so the
     // ordinary decrement below never fires).
@@ -1700,24 +1706,25 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         }
     }
     bool const grapple_cut = grapple_attached && (cut_requested || overcharged);
-    ActionKind const release_kind = prev.arm.item == ArmItem::k_grapple ? ActionKind::k_grapple_cast
-                                                                        : ActionKind::k_arm_release;
+    ActionKind const release_kind = prev.live.arm.item == ArmItem::k_grapple
+                                        ? ActionKind::k_grapple_cast
+                                        : ActionKind::k_arm_release;
     std::vector<AgentAction const*> const late_arm =
         authored.takeLate(ActionKind::k_arm_commit, release_kind);
     AgentAction const* const commit_action = authored.takeInTime(ActionKind::k_arm_commit);
     AgentAction const* const release_action = authored.takeInTime(release_kind);
-    NanosecondI64 const arm_reload_ns = armFireCooldownNs(prev.arm.item);
-    NanosecondI64 const arm_spinup_ns = armSpinupNs(prev.arm.item);
-    NanosecondI64 arm_charge_input = overcharged ? fromNanos(0) : prev.arm.charge_ns;
-    NanosecondI64 arm_cooldown_input = prev.arm.cooldown_remaining;
-    std::uint8_t arm_items_input = prev.arm.items_ready;
+    NanosecondI64 const arm_reload_ns = armFireCooldownNs(prev.live.arm.item);
+    NanosecondI64 const arm_spinup_ns = armSpinupNs(prev.live.arm.item);
+    NanosecondI64 arm_charge_input = overcharged ? fromNanos(0) : prev.live.arm.charge_ns;
+    NanosecondI64 arm_cooldown_input = prev.live.arm.cooldown_remaining;
+    std::uint8_t arm_items_input = prev.live.arm.items_ready;
     bool arm_launched = false;
     for (AgentAction const* late_arm_action : late_arm) {
         NanosecondI64 const lag = authored.lagOf(late_arm_action);
         if (late_arm_action->kind == ActionKind::k_arm_commit) {
             bool const pouch_ready = !held && !grapple_cut && !overcharged &&
-                                     armUsesThrowKey(prev.arm.item) && arm_charge_input == 0 * ns &&
-                                     new_items_ready > 0;
+                                     armUsesThrowKey(prev.live.arm.item) &&
+                                     arm_charge_input == 0 * ns && new_items_ready > 0;
             if (authored.admit(late_arm_action, pouch_ready)) arm_charge_input = lag;
             continue;
         }
@@ -1736,7 +1743,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
                                                                    : release_action == nullptr)
                             : input.intents.throw_held;
     bool const arm_held =
-        !grapple_cut && !overcharged && throw_key_held && armUsesThrowKey(prev.arm.item);
+        !grapple_cut && !overcharged && throw_key_held && armUsesThrowKey(prev.live.arm.item);
     ArmTick const arm_tick =
         stepArm(arm_charge_input, arm_cooldown_input, arm_held, melee_locks_other_weapons,
                 arm_items_input, arm_spinup_ns, arm_reload_ns, tick_dt);
@@ -1747,7 +1754,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     arm_launched = arm_launched || in_time_launch;
     authored.admit(commit_action, arm_committed);
     authored.admit(release_action, in_time_launch);
-    bool const arm_launches_grapple = arm_launched && prev.arm.item == ArmItem::k_grapple;
+    bool const arm_launches_grapple = arm_launched && prev.live.arm.item == ArmItem::k_grapple;
     // The thrown object itself spawns not on the COMMIT tick (arm_tick.launch, which still gates
     // the arm.items_ready decrement above and the grapple cast below) but on the tick the arm's own
     // visible throw swing finishes (arm_pose.hpp's ArmPhase::k_throw reaching progress 1, hand at
@@ -1773,7 +1780,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // never recovered, no projectile ever spawns for it.
     bool arm_releases_this_tick = !authored.applying() && armThrowGate(prev, stepped_arm_cooldown);
     for (AgentAction const* late_throw : authored.takeLate(ActionKind::k_arm_throw)) {
-        if (authored.admit(late_throw, prev.arm.item != ArmItem::k_grapple && !overcharged)) {
+        if (authored.admit(late_throw, prev.live.arm.item != ArmItem::k_grapple && !overcharged)) {
             arm_releases_this_tick = true;
         }
     }
@@ -1787,12 +1794,12 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // Identity/bookkeeping the physics never touches but that must survive
     // every tick -- step() rebuilds `out` from scratch, so anything not copied
     // here silently resets (see PlayerState).
-    out.agent_id = prev.agent_id;
-    out.projectiles_spawned = prev.projectiles_spawned;
-    out.body.position = toExactLengthPoint(new_pos);
+    out.spawn.agent_id = prev.spawn.agent_id;
+    out.live.projectiles_spawned = prev.live.projectiles_spawned;
+    out.live.body.position = toExactLengthPoint(new_pos);
     if (bounds.shape == PlayBoundsShape::k_circle &&
-        !boundsContain(bounds, static_cast<double>(toMillimeters(out.body.position.x)),
-                       static_cast<double>(toMillimeters(out.body.position.y)))) {
+        !boundsContain(bounds, static_cast<double>(toMillimeters(out.live.body.position.x)),
+                       static_cast<double>(toMillimeters(out.live.body.position.y)))) {
         double const x_mm = new_pos.x.numerical_value_in(mm);
         double const y_mm = new_pos.y.numerical_value_in(mm);
         double const offset_x = x_mm - bounds.center_x_mm;
@@ -1800,78 +1807,81 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         double const reach_mm = bounds.radius_mm + k_play_area_rounding_band_mm;
         if (offset_x * offset_x + offset_y * offset_y <= reach_mm * reach_mm) {
             BoundsPointMm const inside = clampToBoundsWholeMm(bounds, x_mm, y_mm);
-            out.body.position.x = roundToMm(inside.x_mm) * mm;
-            out.body.position.y = roundToMm(inside.y_mm) * mm;
+            out.live.body.position.x = roundToMm(inside.x_mm) * mm;
+            out.live.body.position.y = roundToMm(inside.y_mm) * mm;
         }
     }
     // The other end of this tick's swept capsule path (where the agent was
     // before this step), so resolveProjectileCollisions can sweep it.
-    out.body.prev_position = prev.body.position;
-    out.body.velocity = toExactSpeedVec(new_v);
-    out.vitals.energy = new_energy;
-    out.vitals.armor =
-        prev.vitals.armor;  // step() never deals damage itself -- see applyDamage/
-                            // applyArmorDamage (resolveProjectileCollisions/applyExplosionForce/
-                            // resolveMeleeHits own that)
-    out.vitals.shield = new_shield;
-    out.vitals.last_damage = prev.vitals.last_damage;  // only applyDamage()/applyArmorDamage() ever
-                                                       // move this forward
-    out.vitals.last_shield_block =
-        prev.vitals.last_shield_block;  // only applyDamage() ever moves this forward
-    out.vitals.last_damage_yaw =
-        prev.vitals.last_damage_yaw;  // only recordDamageDirection() ever moves this
-    out.suit_type = prev.suit_type;
-    out.team_id = prev.team_id;  // server-owned; the physics never changes it
-    out.body.grounded = on_ground_out || structure_supported_out ||
-                        (skiing_out && ski1.distance <= k_ski_layer + k_ski_layer_ramp);
-    out.body.structure_supported = structure_supported_out;
-    out.body.ski_normal = skiing_out ? toStoredNormal(ski1.normal) : Vec3<double>{};
-    out.body.ski_lock_drain_millis = new_ski_lock_millis;
-    out.body.jet_drain_millis = new_jet_drain_millis;
-    out.body.jetting = jetting;
-    out.body.skiing = skiing_out;
-    out.body.ski_axis = skiing_out && ski_steered ? toStoredNormal(ski_heading) : Vec3<double>{};
-    out.body.ski_heading = toStoredNormal(ski_heading);
-    out.body.ski_locked = ski_locked_out;
-    out.body.ski_preparing = ski_preparing_out;
-    out.body.ski_lock_assisting = lock_assist_applied > 0.0 * mm / s;
-    out.body.last_dash_at =
-        dash_triggered ? std::optional<TickPoint>(dashes.back().tick) : prev.body.last_dash_at;
-    out.body.jump_cooldown_remaining = new_jump_cooldown;
-    out.loadout.weapons = prev.loadout.weapons;
-    out.slots.current = new_current_slot;
-    out.slots.previous = new_previous_slot;
-    out.slots.switched_at = new_switched_at;
-    out.slots.cooldown_remaining = new_cooldowns;
-    out.slots.magazine_rounds = new_magazine_rounds;
-    out.slots.magazine_reload_remaining = new_magazine_reload_remaining;
-    out.slots.spin_ns = new_spin;
-    out.slots.spin_rising = new_spin_rising;
-    out.arm.charge_ns = grapple_cut ? fromNanos(0) : arm_tick.charge;
-    out.arm.cooldown_remaining =
+    out.live.body.prev_position = prev.live.body.position;
+    out.live.body.velocity = toExactSpeedVec(new_v);
+    out.live.vitals.energy = new_energy;
+    out.live.vitals.armor =
+        prev.live.vitals
+            .armor;  // step() never deals damage itself -- see applyDamage/
+                     // applyArmorDamage (resolveProjectileCollisions/applyExplosionForce/
+                     // resolveMeleeHits own that)
+    out.live.vitals.shield = new_shield;
+    out.live.vitals.last_damage =
+        prev.live.vitals.last_damage;  // only applyDamage()/applyArmorDamage() ever
+                                       // move this forward
+    out.live.vitals.last_shield_block =
+        prev.live.vitals.last_shield_block;  // only applyDamage() ever moves this forward
+    out.live.vitals.last_damage_yaw =
+        prev.live.vitals.last_damage_yaw;  // only recordDamageDirection() ever moves this
+    out.spawn.suit_type = prev.spawn.suit_type;
+    out.spawn.team_id = prev.spawn.team_id;  // server-owned; the physics never changes it
+    out.live.body.grounded = on_ground_out || structure_supported_out ||
+                             (skiing_out && ski1.distance <= k_ski_layer + k_ski_layer_ramp);
+    out.live.body.structure_supported = structure_supported_out;
+    out.live.body.ski_normal = skiing_out ? toStoredNormal(ski1.normal) : Vec3<double>{};
+    out.live.body.ski_lock_drain_millis = new_ski_lock_millis;
+    out.live.body.jet_drain_millis = new_jet_drain_millis;
+    out.live.body.jetting = jetting;
+    out.live.body.skiing = skiing_out;
+    out.live.body.ski_axis =
+        skiing_out && ski_steered ? toStoredNormal(ski_heading) : Vec3<double>{};
+    out.live.body.ski_heading = toStoredNormal(ski_heading);
+    out.live.body.ski_locked = ski_locked_out;
+    out.live.body.ski_preparing = ski_preparing_out;
+    out.live.body.ski_lock_assisting = lock_assist_applied > 0.0 * mm / s;
+    out.live.body.last_dash_at =
+        dash_triggered ? std::optional<TickPoint>(dashes.back().tick) : prev.live.body.last_dash_at;
+    out.live.body.jump_cooldown_remaining = new_jump_cooldown;
+    out.spawn.loadout.weapons = prev.spawn.loadout.weapons;
+    out.live.slots.current = new_current_slot;
+    out.live.slots.previous = new_previous_slot;
+    out.live.slots.switched_at = new_switched_at;
+    out.live.slots.cooldown_remaining = new_cooldowns;
+    out.live.slots.magazine_rounds = new_magazine_rounds;
+    out.live.slots.magazine_reload_remaining = new_magazine_reload_remaining;
+    out.live.slots.spin_ns = new_spin;
+    out.live.slots.spin_rising = new_spin_rising;
+    out.live.arm.charge_ns = grapple_cut ? fromNanos(0) : arm_tick.charge;
+    out.live.arm.cooldown_remaining =
         grapple_cut ? std::max<NanosecondI64>(
                           arm_tick.cooldown,
                           weapon::describe(weapon::WeaponType::k_grapple).cooldown - cut_lag)
                     : arm_tick.cooldown;
-    out.arm.item = prev.arm.item;
-    out.arm.weapon = prev.arm.weapon;
+    out.live.arm.item = prev.live.arm.item;
+    out.spawn.arm_weapon = prev.spawn.arm_weapon;
     NanosecondI64 const decayed_overcharge =
-        std::max<NanosecondI64>(0 * ns, prev.vitals.overcharge_remaining_ns - tick_dt);
+        std::max<NanosecondI64>(0 * ns, prev.live.vitals.overcharge_remaining_ns - tick_dt);
     NanosecondI64 new_overcharge = decayed_overcharge;
     for (AgentAction const& dash : dashes) {
-        new_overcharge =
-            std::max(new_overcharge, dashOverchargeNs(prev.suit_type) - authored.lagOf(&dash));
+        new_overcharge = std::max(new_overcharge,
+                                  dashOverchargeNs(prev.spawn.suit_type) - authored.lagOf(&dash));
     }
-    out.vitals.overcharge_remaining_ns = new_overcharge;
-    out.arm.items_ready = new_items_ready;
-    out.arm.refill_remaining_ns = new_refill_remaining;
-    out.grapple.target = grapple_cut ? GrappleTargetKind::k_none : prev.grapple.target;
-    out.grapple.target_id = grapple_cut ? 0 : prev.grapple.target_id;
-    out.grapple.rest_length_mm = grapple_cut ? 0 : prev.grapple.rest_length_mm;
-    out.grapple.anchor = prev.grapple.anchor;
-    out.grapple.remaining_ns =
+    out.live.vitals.overcharge_remaining_ns = new_overcharge;
+    out.live.arm.items_ready = new_items_ready;
+    out.live.arm.refill_remaining_ns = new_refill_remaining;
+    out.live.grapple.target = grapple_cut ? GrappleTargetKind::k_none : prev.live.grapple.target;
+    out.live.grapple.target_id = grapple_cut ? 0 : prev.live.grapple.target_id;
+    out.live.grapple.rest_length_mm = grapple_cut ? 0 : prev.live.grapple.rest_length_mm;
+    out.live.grapple.anchor = prev.live.grapple.anchor;
+    out.live.grapple.remaining_ns =
         grapple_cut ? fromNanos(0)
-                    : std::max<NanosecondI64>(0 * ns, prev.grapple.remaining_ns - tick_dt);
+                    : std::max<NanosecondI64>(0 * ns, prev.live.grapple.remaining_ns - tick_dt);
     // The bend list is part of the tether, so an F-cut clears it exactly like
     // the other tether fields above (applyGrappleTethers's own third-bend cut clears it the same
     // way, see grapple_step.cpp's detach()); otherwise it carries forward unchanged for
@@ -1880,23 +1890,25 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // (world_step.cpp) sets fresh on every cast; between casts this only ever decays
     // grapple.miss to k_none the tick grapple.remaining_ns reaches 0 (never resurrected by a mere
     // timer read), mirroring grapple.remaining_ns's own decay just above.
-    out.grapple.bends = grapple_cut ? std::array<Vec3Point<ExactLength>, 2>{} : prev.grapple.bends;
-    out.grapple.bend_count = grapple_cut ? 0 : prev.grapple.bend_count;
-    out.grapple.cast_origin = prev.grapple.cast_origin;
-    out.grapple.miss = (grapple_cut || out.grapple.remaining_ns == 0 * ns) ? GrappleMissKind::k_none
-                                                                           : prev.grapple.miss;
-    out.melee.swing_remaining_ns = new_melee_swing;
-    out.melee.cooldown_remaining = new_melee_cooldown;
-    out.melee.swing_yaw = new_melee_swing_yaw;
-    out.melee.swing_pitch = new_melee_swing_pitch;
-    out.look.view_yaw = input.controls.view_yaw;
-    out.look.view_pitch = input.controls.view_pitch;
-    out.look.aim_target = input.controls.aim_target;
-    out.look.laser_on = input.controls.laser_held;
-    out.look.large_laser_off =
-        nextLargeLaserOff(prev, out.slots.current, input.controls.laser_held);
-    out.look.laser_warmup_ns = prev.look.laser_warmup_ns;
-    out.look.laser_warmup_ns = nextLaserWarmup(out, now, tick_dt);
+    out.live.grapple.bends =
+        grapple_cut ? std::array<Vec3Point<ExactLength>, 2>{} : prev.live.grapple.bends;
+    out.live.grapple.bend_count = grapple_cut ? 0 : prev.live.grapple.bend_count;
+    out.live.grapple.cast_origin = prev.live.grapple.cast_origin;
+    out.live.grapple.miss = (grapple_cut || out.live.grapple.remaining_ns == 0 * ns)
+                                ? GrappleMissKind::k_none
+                                : prev.live.grapple.miss;
+    out.live.melee.swing_remaining_ns = new_melee_swing;
+    out.live.melee.cooldown_remaining = new_melee_cooldown;
+    out.live.melee.swing_yaw = new_melee_swing_yaw;
+    out.live.melee.swing_pitch = new_melee_swing_pitch;
+    out.live.look.view_yaw = input.controls.view_yaw;
+    out.live.look.view_pitch = input.controls.view_pitch;
+    out.live.look.aim_target = input.controls.aim_target;
+    out.live.look.laser_on = input.controls.laser_held;
+    out.live.look.large_laser_off =
+        nextLargeLaserOff(prev, out.live.slots.current, input.controls.laser_held);
+    out.live.look.laser_warmup_ns = prev.live.look.laser_warmup_ns;
+    out.live.look.laser_warmup_ns = nextLaserWarmup(out, now, tick_dt);
     PlayerDebugInfo debug;
     debug.gravity_accel = toVec3d(gravity_accel_for_mode);
     debug.movement_accel = toVec3d(movement_accel);
@@ -1911,29 +1923,29 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     if (held) {
         // The materialising shell never actually moves: undo whatever this tick's (input-starved)
         // movement pipeline computed for position/velocity/support and pin them to prev instead --
-        // this is what makes an explosion's impulse (applyExplosionForce writes prev.body.velocity
-        // between ticks) never displace a held body, since the very next step() zeroes it again
-        // before integrating.
-        out.body.position = prev.body.position;
-        out.body.prev_position = prev.body.position;
-        out.body.velocity = toExactSpeedVec(Vec3<Speed>{});
-        out.body.grounded = prev.body.grounded;
-        out.body.structure_supported = prev.body.structure_supported;
-        out.body.ski_normal = prev.body.ski_normal;
-        out.body.ski_heading = prev.body.ski_heading;
-        out.body.ski_locked = false;
-        out.body.ski_preparing = false;
-        out.body.ski_lock_assisting = false;
-        out.body.jetting = false;
-        out.body.skiing = false;
-        out.body.ski_axis = Vec3<double>{};
+        // this is what makes an explosion's impulse (applyExplosionForce writes
+        // prev.live.body.velocity between ticks) never displace a held body, since the very next
+        // step() zeroes it again before integrating.
+        out.live.body.position = prev.live.body.position;
+        out.live.body.prev_position = prev.live.body.position;
+        out.live.body.velocity = toExactSpeedVec(Vec3<Speed>{});
+        out.live.body.grounded = prev.live.body.grounded;
+        out.live.body.structure_supported = prev.live.body.structure_supported;
+        out.live.body.ski_normal = prev.live.body.ski_normal;
+        out.live.body.ski_heading = prev.live.body.ski_heading;
+        out.live.body.ski_locked = false;
+        out.live.body.ski_preparing = false;
+        out.live.body.ski_lock_assisting = false;
+        out.live.body.jetting = false;
+        out.live.body.skiing = false;
+        out.live.body.ski_axis = Vec3<double>{};
     }
-    NanosecondI64 const hold_floor = held && prev.vitals.hold_until_release
+    NanosecondI64 const hold_floor = held && prev.spawn.hold_until_release
                                          ? NanosecondI64{k_physics_tick_ns * ns}
                                          : NanosecondI64{0 * ns};
-    out.vitals.spawn_hold_remaining_ns = std::max<NanosecondI64>(
-        hold_floor, prev.vitals.spawn_hold_remaining_ns - k_physics_tick_ns * ns);
-    out.vitals.hold_until_release = prev.vitals.hold_until_release;
+    out.live.vitals.spawn_hold_remaining_ns = std::max<NanosecondI64>(
+        hold_floor, prev.live.vitals.spawn_hold_remaining_ns - k_physics_tick_ns * ns);
+    out.spawn.hold_until_release = prev.spawn.hold_until_release;
 
     AgentStepOutput output;
     if (authored.applying()) {
@@ -1952,7 +1964,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         if (slot_switch_triggered) record(ActionKind::k_slot_switch).slot = new_current_slot;
         if (melee_commits) {
             AgentAction& swing = record(ActionKind::k_melee_swing);
-            swing.basis.origin = out.body.position;
+            swing.basis.origin = out.live.body.position;
             swing.basis.yaw = new_melee_swing_yaw;
             swing.basis.pitch = new_melee_swing_pitch;
         }

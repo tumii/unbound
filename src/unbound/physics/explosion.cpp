@@ -70,11 +70,11 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse,
     double const centre_hitpoints = bluntHitpoints(peak_impulse) + explosive_damage;
     bool const shock = explosionPayload(explosion) == weapon::PayloadType::k_shock;
     for (PlayerState& agent : *agents) {
-        KilogramF64 const agent_mass = suit::describe(agent.suit_type).mass;
-        Vec3d const agent_position = toVec3d(agent.body.position);
+        KilogramF64 const agent_mass = suit::describe(agent.spawn.suit_type).mass;
+        Vec3d const agent_position = toVec3d(agent.live.body.position);
         Vec3d const delta =
             explosionVelocityDelta(explosion, peak_impulse, agent_position, agent_mass);
-        agent.body.velocity = toExactSpeedVec(toVec3d(agent.body.velocity) + delta);
+        agent.live.body.velocity = toExactSpeedVec(toVec3d(agent.live.body.velocity) + delta);
 
         if (!damageLands(source_owner, source_team, agent, friendly_fire)) continue;
         double const falloff = explosionFalloff(explosion, agent_position);
@@ -82,9 +82,9 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse,
         if (shock) {
             if (falloff > 0.0) {
                 damage = falloff * bluntHitpoints(peak_impulse) +
-                         static_cast<double>(shockHitpoints(agent.vitals.energy, falloff));
-                agent.vitals.overcharge_remaining_ns =
-                    std::max(agent.vitals.overcharge_remaining_ns, k_overcharge_ns);
+                         static_cast<double>(shockHitpoints(agent.live.vitals.energy, falloff));
+                agent.live.vitals.overcharge_remaining_ns =
+                    std::max(agent.live.vitals.overcharge_remaining_ns, k_overcharge_ns);
             }
         } else {
             damage = falloff * centre_hitpoints;
@@ -96,23 +96,25 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse,
             recordDamageDirection(agent, Vec3<double>{toward_blast.x, toward_blast.y, 0.0});
         }
         if (damage_out != nullptr && removed > 0) {
-            damage_out->push_back(DamageEvent{source_owner, agent.agent_id, removed,
-                                              agent.body.position, Vec3<ExactSpeed>{},
+            damage_out->push_back(DamageEvent{source_owner, agent.spawn.agent_id, removed,
+                                              agent.live.body.position, Vec3<ExactSpeed>{},
                                               DamageSource::k_explosion, explosion.source_weapon});
         }
     }
 
     for (ProjectileState& p : *projectiles) {
-        if (p.motion != ProjectileMotion::k_free || p.armed_remaining_ns > 0 * ns) continue;
+        if (p.live.motion != ProjectileMotion::k_free || p.live.armed_remaining_ns > 0 * ns)
+            continue;
         weapon::ProjectileDescription const properties = weapon::describe(projectileBody(p));
-        Vec3d const delta = projectileBody(p) == weapon::ProjectileType::k_flag
-                                ? flagBlastVelocityDelta(explosion, peak_impulse,
-                                                         toLengthVec(flagPoleBaseOf(p.position)))
-                                : explosionVelocityDelta(explosion, peak_impulse,
-                                                         toVec3d(p.position), properties.mass);
+        Vec3d const delta =
+            projectileBody(p) == weapon::ProjectileType::k_flag
+                ? flagBlastVelocityDelta(explosion, peak_impulse,
+                                         toLengthVec(flagPoleBaseOf(p.live.position)))
+                : explosionVelocityDelta(explosion, peak_impulse, toVec3d(p.live.position),
+                                         properties.mass);
         if (dot(delta, delta) <= 0.0) continue;
-        Vec3d const new_v = toVec3d(p.velocity) + delta;
-        p.velocity = toExactSpeedVec(new_v);
+        Vec3d const new_v = toVec3d(p.live.velocity) + delta;
+        p.live.velocity = toExactSpeedVec(new_v);
     }
 
     // Deployables never move (no impulse): only the splash damage side applies, at the nearest
@@ -122,19 +124,19 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse,
     for (DeployableState& deployable : *deployables) {
         // A deployable already at 0 hitpoints this tick (e.g. a chain-reacting mine another
         // explosion in this same pass already zeroed) takes no further damage and emits no event.
-        if (deployable.hitpoints <= 0) continue;
+        if (deployable.live.hitpoints <= 0) continue;
         std::array<StructurePrimitive, 1> const solid{deployableSolid(deployable)};
         NearestSurface const nearest = nearestStructureSurface(
             solid, toLengthVec(explosion.position), explosionRadius(explosion));
         if (!nearest.found) continue;
-        if (!damageLands(source_team, deployable.team_id, friendly_fire)) continue;
+        if (!damageLands(source_team, deployable.spawn.team_id, friendly_fire)) continue;
         double const damage =
             explosionFalloff(explosion, toVec3d(nearest.point)) * centre_hitpoints;
         std::int32_t const removed = applyDeployableDamage(
             deployable, static_cast<std::int32_t>(std::llround(damage)), explosion.spawn_timestamp);
         if (deployable_damage_out != nullptr && removed > 0) {
             deployable_damage_out->push_back(
-                DeployableDamageEvent{source_owner, deployable.id, removed});
+                DeployableDamageEvent{source_owner, deployable.spawn.id, removed});
         }
     }
 }

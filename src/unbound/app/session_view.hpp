@@ -24,6 +24,7 @@
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 // Everything the render thread may know about the game this tick, as one
 // published value. The
@@ -85,8 +86,8 @@ struct SessionView {
     /// server's, the host's or the predicting client's own world), by agent id.
     std::shared_ptr<std::vector<AgentDebugSample> const> agent_debug =
         std::make_shared<std::vector<AgentDebugSample> const>();
-    std::shared_ptr<std::vector<PlayerTag> const> roster =
-        std::make_shared<std::vector<PlayerTag> const>();
+    std::shared_ptr<std::vector<AgentIdentity> const> roster =
+        std::make_shared<std::vector<AgentIdentity> const>();
     std::shared_ptr<std::vector<PlayerScore> const> stats =
         std::make_shared<std::vector<PlayerScore> const>();
     std::shared_ptr<std::vector<SpawnMarkerTag> const> spawn_markers =
@@ -133,7 +134,7 @@ class SessionViewBuilder {
     void setWorld(WorldState const& world, std::uint64_t local_agent_id, Vec3i const& offset_mm,
                   ui::BodilessKind bodiless_kind, std::uint8_t server_team);
     /// \brief Replaces `SessionView::roster` with a fresh shared_ptr over `roster`.
-    void setRoster(std::vector<PlayerTag> roster);
+    void setRoster(std::vector<AgentIdentity> roster);
     /// \brief Replaces `SessionView::stats` with a fresh shared_ptr over `stats`.
     void setStats(std::vector<PlayerScore> stats);
     /// \brief Replaces `SessionView::spawn_markers` with a fresh shared_ptr over `markers`.

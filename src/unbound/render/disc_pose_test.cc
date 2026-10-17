@@ -21,9 +21,9 @@ using namespace mp_units::si::unit_symbols;
 ProjectileState makeDisc(Vec3<ExactSpeed> velocity,
                          weapon::WeaponType weapon = weapon::WeaponType::k_none) {
     ProjectileState p;
-    p.position = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 8901 * mm};
-    p.velocity = velocity;
-    p.weapon = weapon;
+    p.live.position = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 8901 * mm};
+    p.live.velocity = velocity;
+    p.spawn.weapon = weapon;
     return p;
 }
 
@@ -78,7 +78,7 @@ TEST(DiscPoseTest, DiagonalVelocityGivesAUnitAxisPerpendicularToVelocityAndTilte
     DiscPose const pose = discPose(p);
     EXPECT_NEAR(magnitude(pose.axis), 1.0, 1e-9);
 
-    Vec3<double> const v_hat = normalized(p.velocity);
+    Vec3<double> const v_hat = normalized(p.live.velocity);
     EXPECT_NEAR(dot(pose.axis, v_hat), 0.0, 1e-9);
     EXPECT_GT(pose.axis.z, 0.0);
 }
@@ -111,13 +111,13 @@ TEST(DiscPoseTest, RadiusMatchesDiscRenderRadiusByLaunchingWeapon) {
 }
 
 // discPose's own kind is never checked (the caller only ever asks for isDiscLikeProjectile kinds)
-// -- the shuriken projectile's drawn radius comes off discDrawRadius(p.weapon) exactly like a
+// -- the shuriken projectile's drawn radius comes off discDrawRadius(p.spawn.weapon) exactly like a
 // disc's, never a re-pinned literal.
 TEST(DiscPoseTest, RadiusForAShurikenMatchesDiscRenderRadiusByLaunchingWeapon) {
     ProjectileState p;
-    p.position = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 8901 * mm};
-    p.velocity = Vec3<ExactSpeed>{1000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
-    p.weapon = weapon::WeaponType::k_shuriken_launcher_m;
+    p.live.position = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 8901 * mm};
+    p.live.velocity = Vec3<ExactSpeed>{1000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    p.spawn.weapon = weapon::WeaponType::k_shuriken_launcher_m;
 
     DiscPose const pose = discPose(p);
     EXPECT_DOUBLE_EQ(
@@ -137,9 +137,9 @@ TEST(DiscPoseTest, CentreIsTheProjectilesPosition) {
     ProjectileState const p =
         makeDisc(Vec3<ExactSpeed>{1000 * (mm / s), 0 * (mm / s), 0 * (mm / s)});
     DiscPose const pose = discPose(p);
-    EXPECT_DOUBLE_EQ(pose.center_mm.x, static_cast<double>(toMillimeters(p.position.x)));
-    EXPECT_DOUBLE_EQ(pose.center_mm.y, static_cast<double>(toMillimeters(p.position.y)));
-    EXPECT_DOUBLE_EQ(pose.center_mm.z, static_cast<double>(toMillimeters(p.position.z)));
+    EXPECT_DOUBLE_EQ(pose.center_mm.x, static_cast<double>(toMillimeters(p.live.position.x)));
+    EXPECT_DOUBLE_EQ(pose.center_mm.y, static_cast<double>(toMillimeters(p.live.position.y)));
+    EXPECT_DOUBLE_EQ(pose.center_mm.z, static_cast<double>(toMillimeters(p.live.position.z)));
 }
 
 }  // namespace

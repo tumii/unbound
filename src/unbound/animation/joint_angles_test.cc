@@ -90,10 +90,10 @@ Axes genericAxes() {
 
 PlayerState stateOf(suit::SuitType suit) {
     PlayerState state;
-    state.suit_type = suit;
-    state.body.position = Vec3Point<ExactLength>{1200 * mm, -700 * mm, 300 * mm};
-    state.body.prev_position = state.body.position;
-    state.body.grounded = true;
+    state.spawn.suit_type = suit;
+    state.live.body.position = Vec3Point<ExactLength>{1200 * mm, -700 * mm, 300 * mm};
+    state.live.body.prev_position = state.live.body.position;
+    state.live.body.grounded = true;
     return state;
 }
 
@@ -468,10 +468,10 @@ TEST(LimbJointsFromTest, InvertsJointAnglesOnEveryTorsoSkeletonPose) {
 TEST(LimbJointsFromTest, PosedSkeletonLegsRoundTripAndHeldArmsKeepTheirDirections) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = stateOf(suit);
-        state.loadout.weapons = defaultLoadout(suit).weapons;
-        state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-        state.slots.previous = state.slots.current;
-        state.look.view_pitch = pitchToQuantum(20.0 * k_deg);
+        state.spawn.loadout.weapons = defaultLoadout(suit).weapons;
+        state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+        state.live.slots.previous = state.live.slots.current;
+        state.live.look.view_pitch = pitchToQuantum(20.0 * k_deg);
         WeaponAim const aim = weaponAimOf(state);
         SkeletonPose const pose =
             posedSkeleton(state, aim, k_now, BodyMotion{.torso_pitch = 0.1, .head_pitch = 0.3});

@@ -35,10 +35,10 @@ TickPoint nextTick(TickPoint t) { return t + k_physics_tick_ns * ns; }
 
 PlayerState standing(std::uint64_t id, double x_mm) {
     PlayerState p = makeAgent(x_mm, 0.0, id);
-    p.body.grounded = true;
-    p.loadout.weapons[k_w2] = WeaponType::k_disc_launcher_s;
-    p.slots.current = k_w2;
-    p.slots.previous = k_w2;
+    p.live.body.grounded = true;
+    p.spawn.loadout.weapons[k_w2] = WeaponType::k_disc_launcher_s;
+    p.live.slots.current = k_w2;
+    p.live.slots.previous = k_w2;
     return p;
 }
 
@@ -58,14 +58,14 @@ PlayerInputState fireInput() {
 
 bool hasRound(WorldState const& w, std::uint64_t id) {
     for (ProjectileState const& p : w.projectiles) {
-        if (p.id == id) return true;
+        if (p.spawn.id == id) return true;
     }
     return false;
 }
 
 PlayerState const* findAgent(WorldState const& w, std::uint64_t id) {
     for (PlayerState const& a : w.agents) {
-        if (a.agent_id == id) return &a;
+        if (a.spawn.agent_id == id) return &a;
     }
     return nullptr;
 }
@@ -108,7 +108,7 @@ TEST(ClientActionsTest, ARemoteNeverActsInPrediction) {
     // A remote whose arm charge is past any spin-up with the throw key up: the deciding path
     // would release it. Prediction must not.
     WorldState w = twoAgents();
-    w.agents[1].arm.charge_ns = 3'000'000'000 * ns;
+    w.agents[1].live.arm.charge_ns = 3'000'000'000 * ns;
     GameMap const map = flatFloor();
 
     WorldState decided = w;
@@ -126,9 +126,9 @@ TEST(ClientActionsTest, ARemoteNeverActsInPrediction) {
     for (int t = 0; t < 60; ++t) (void)client.predict(PlayerInputState{});
     PlayerState const* remote = findAgent(client.state(), k_remote);
     ASSERT_NE(remote, nullptr);
-    EXPECT_EQ(remote->arm.items_ready, w.agents[1].arm.items_ready);
-    EXPECT_EQ(remote->projectiles_spawned, w.agents[1].projectiles_spawned);
-    for (ProjectileState const& p : client.state().projectiles) EXPECT_NE(p.owner, k_remote);
+    EXPECT_EQ(remote->live.arm.items_ready, w.agents[1].live.arm.items_ready);
+    EXPECT_EQ(remote->live.projectiles_spawned, w.agents[1].live.projectiles_spawned);
+    for (ProjectileState const& p : client.state().projectiles) EXPECT_NE(p.spawn.owner, k_remote);
 }
 
 // --- applyVerdicts ---
@@ -307,14 +307,14 @@ TEST(ClientActionsTest, ASetLoadoutTakesEffectNowAndSurvivesFullAndLeanSnapshots
     AgentLoadout const l = heavyLoadout();
     client.setAgentLoadout(k_remote, l);
     ASSERT_NE(findAgent(client.state(), k_remote), nullptr);
-    EXPECT_EQ(findAgent(client.state(), k_remote)->loadout.weapons, l.weapons);
+    EXPECT_EQ(findAgent(client.state(), k_remote)->spawn.loadout.weapons, l.weapons);
 
     (void)client.predict(PlayerInputState{});
     client.applySnapshot(withoutLoadouts(client.state()), true);
-    EXPECT_EQ(findAgent(client.state(), k_remote)->loadout.weapons, l.weapons);
+    EXPECT_EQ(findAgent(client.state(), k_remote)->spawn.loadout.weapons, l.weapons);
     (void)client.predict(PlayerInputState{});
     client.applySnapshot(withoutLoadouts(client.state()), false);
-    EXPECT_EQ(findAgent(client.state(), k_remote)->loadout.weapons, l.weapons);
+    EXPECT_EQ(findAgent(client.state(), k_remote)->spawn.loadout.weapons, l.weapons);
 }
 
 TEST(ClientActionsTest, AFullSnapshotWithoutTheAgentForgetsItsLoadout) {
@@ -329,7 +329,7 @@ TEST(ClientActionsTest, AFullSnapshotWithoutTheAgentForgetsItsLoadout) {
 
     client.applySnapshot(withoutLoadouts(w0), true);  // re-added with the same id
     ASSERT_NE(findAgent(client.state(), k_remote), nullptr);
-    EXPECT_EQ(findAgent(client.state(), k_remote)->loadout.weapons, AgentLoadout{}.weapons);
+    EXPECT_EQ(findAgent(client.state(), k_remote)->spawn.loadout.weapons, AgentLoadout{}.weapons);
 }
 
 std::size_t dashCount(PredictedTick const& t) {

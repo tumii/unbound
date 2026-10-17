@@ -67,7 +67,7 @@ AgentInput const k_default_input{};
 ///   due this tick).
 bool settledMine(ProjectileState const& p) {
     return projectileBehavior(p) == weapon::ImpactBehavior::k_hover &&
-           p.motion == ProjectileMotion::k_hover;
+           p.live.motion == ProjectileMotion::k_hover;
 }
 
 /// \brief Advances `round`, spawned late at its authored tick `from`, through every tick from
@@ -82,7 +82,7 @@ std::optional<ProjectileState> catchUpLateRound(ProjectileState round, TickPoint
     for (TickPoint tick = from; tick < to; tick += k_physics_tick_ns * ns) {
         round = stepProjectile(round, map, tick, constraint, solids);
         if (isProjectileExpired(round, tick)) return std::nullopt;
-        if (round.should_despawn || settledMine(round)) break;
+        if (round.live.should_despawn || settledMine(round)) break;
     }
     return round;
 }
@@ -117,12 +117,13 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     std::vector<ExplosionEvent> local_explosions;
 
     WorldState next;
-    next.slice = prev.slice;
-    next.constraint = prev.constraint;  // session movement mode is carried forward unchanged
+    next.rules.slice = prev.rules.slice;
+    next.rules.constraint =
+        prev.rules.constraint;  // session movement mode is carried forward unchanged
     // Announced match state is server-driven, not stepWorld-driven -- carried
     // forward unchanged like constraint (see WorldState::phase).
     next.phase = prev.phase;
-    next.friendly_fire = prev.friendly_fire;
+    next.rules.friendly_fire = prev.rules.friendly_fire;
     // The world clock advances by exactly one fixed tick, unconditionally --
     // never derived from any agent's own timestamp: an agent-derived clock
     // lets a respawn reset drag the world clock backwards, making clients
@@ -137,7 +138,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // Flags carry forward unchanged before the flag pass below, same convention as
     // deployables above.
     next.flags = prev.flags;
-    next.flag_return_ns = prev.flag_return_ns;
+    next.rules.flag_return_ns = prev.rules.flag_return_ns;
     std::vector<StructurePrimitive> const solids = worldSolids(map, next.deployables);
     NanosecondI64 const dt = k_physics_tick_ns * ns;
 
@@ -155,8 +156,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         AgentInput const& in =
             i < input.agent_inputs.size() ? input.agent_inputs[i] : k_default_input;
         std::uint8_t const live_owned_placed_count =
-            livePlacedCountForArm(next.deployables, prev.agents[i].agent_id,
-                                  prev.agents[i].arm.item, prev.agents[i].arm.weapon);
+            livePlacedCountForArm(next.deployables, prev.agents[i].spawn.agent_id,
+                                  prev.agents[i].live.arm.item, prev.agents[i].spawn.arm_weapon);
         // ISSUE 26-09-26-10 Late-action ordering and fallbacks in step()
         std::vector<AgentAction> const* const authored_list =
             std::get_if<std::vector<AgentAction>>(&in.decisions);
@@ -172,13 +173,15 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             std::int32_t const removed =
                 applyArmorDamage(stepped, output.impact_hitpoints, next.tick);
             if (removed > 0) {
-                Vec3<ExactSpeed> const lost = prev.agents[i].body.velocity - stepped.body.velocity;
+                Vec3<ExactSpeed> const lost =
+                    prev.agents[i].live.body.velocity - stepped.live.body.velocity;
                 recordDamageDirection(
                     stepped, Vec3<double>{static_cast<double>(lost.x.numerical_value_in(mm / s)),
                                           static_cast<double>(lost.y.numerical_value_in(mm / s)),
                                           static_cast<double>(lost.z.numerical_value_in(mm / s))});
-                damage_out->push_back(DamageEvent{stepped.agent_id, stepped.agent_id, removed,
-                                                  stepped.body.position, stepped.body.velocity,
+                damage_out->push_back(DamageEvent{stepped.spawn.agent_id, stepped.spawn.agent_id,
+                                                  removed, stepped.live.body.position,
+                                                  stepped.live.body.velocity,
                                                   DamageSource::k_environment});
             }
         }
@@ -187,7 +190,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                                                 output.rejected.begin(), output.rejected.end());
         }
         if (debug_out != nullptr) {
-            debug_samples.push_back(AgentDebugSample{stepped.agent_id, step_result.debug});
+            debug_samples.push_back(AgentDebugSample{stepped.spawn.agent_id, step_result.debug});
         }
         next.agents.push_back(std::move(stepped));
         outputs.push_back(std::move(output));
@@ -195,15 +198,16 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     std::int64_t const agents_step_us = microsSince(agents_start);
 
     // A melee swing's own event, one per commit -- the local/host sound path's trigger. The wedge
-    // visual is drawn from the swing state itself (PlayerState::melee.swing_remaining_ns/
+    // visual is drawn from the swing state itself (AgentLive::melee.swing_remaining_ns/
     // melee.swing_yaw/melee.swing_pitch), so a joined client needs none of this to see a remote
     // swing.
     if (events_out != nullptr) {
         for (std::size_t i = 0; i < next.agents.size(); ++i) {
             PlayerState const& agent = next.agents[i];
             if (!outputs[i].melee_committed) continue;
-            events_out->melee_swings.push_back(MeleeSwingEvent{
-                next.tick, agent.agent_id, agent.body.position, agent.melee.swing_yaw});
+            events_out->melee_swings.push_back(MeleeSwingEvent{next.tick, agent.spawn.agent_id,
+                                                               agent.live.body.position,
+                                                               agent.live.melee.swing_yaw});
         }
     }
 
@@ -212,7 +216,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // are only dropped on the *next* stepWorld, so a freshly-impacted round is
     // still rendered for its impact frame.
     for (ProjectileState const& p : prev.projectiles) {
-        if (p.should_despawn || isProjectileExpired(p, prev.tick)) continue;
+        if (p.live.should_despawn || isProjectileExpired(p, prev.tick)) continue;
         next.projectiles.push_back(p);
     }
 
@@ -227,7 +231,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             AgentAction* const fire = &fire_action;
             if (std::optional<Vec3Point<ExactLength>> const aim_target =
                     decidingAimTarget(input, i, agent)) {
-                fire->first_projectile_id = (agent.agent_id << 32) | agent.projectiles_spawned;
+                fire->first_projectile_id =
+                    (agent.spawn.agent_id << 32) | agent.live.projectiles_spawned;
                 fire->basis = fireLaunchBasis(
                     agent,
                     ballisticAimTarget(next.agents, map, constraint, agent, fire->slot, *aim_target,
@@ -240,20 +245,21 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             // spawn counter) and its own FireEvent carrying the muzzle state before this tick's own
             // stepProjectile.
             std::uint8_t const pellets =
-                weapon::describe(agent.loadout.weapons[fire->slot]).firing.pellets;
+                weapon::describe(agent.spawn.loadout.weapons[fire->slot]).firing.pellets;
             for (std::uint8_t pellet = 0; pellet < pellets; ++pellet) {
                 ProjectileState const fired = spawnFromBasis(agent, *fire, pellet);
                 if (events_out != nullptr) {
-                    events_out->fires.push_back(FireEvent{fire->tick, fired.owner, fired.id,
-                                                          fired.weapon, fired.position,
-                                                          fired.velocity});
+                    events_out->fires.push_back(
+                        FireEvent{fire->tick, fired.spawn.owner, fired.spawn.id, fired.spawn.weapon,
+                                  fired.live.position, fired.live.velocity});
                 }
                 std::optional<ProjectileState> const caught_up =
                     catchUpLateRound(fired, fire->tick, next.tick, map, constraint, solids);
                 if (caught_up.has_value()) next.projectiles.push_back(*caught_up);
             }
-            agent.projectiles_spawned = std::max<std::uint64_t>(
-                agent.projectiles_spawned, (fire->first_projectile_id & 0xFFFF'FFFFULL) + pellets);
+            agent.live.projectiles_spawned =
+                std::max<std::uint64_t>(agent.live.projectiles_spawned,
+                                        (fire->first_projectile_id & 0xFFFF'FFFFULL) + pellets);
         }
     }
     // The arm's launch: independent of the fire loop above, so a chaingun burst and an arm
@@ -272,40 +278,41 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             AgentAction* const thrown_action = &arm_throw;
             std::optional<Vec3Point<ExactLength>> const aim_target =
                 decidingAimTarget(input, i, agent);
-            if (agent.arm.item == ArmItem::k_flag) {
+            if (agent.live.arm.item == ArmItem::k_flag) {
                 if (aim_target.has_value()) {
                     thrown_action->basis = flagThrowLaunchBasis(agent, *aim_target);
                 }
                 launchFlag(&next, agent, thrown_action->basis, events_out);
                 continue;
             }
-            if (armPlaces(agent.arm.item, agent.arm.weapon)) {
-                DeployableKind const kind = armPlacedKind(agent.arm.item);
+            if (armPlaces(agent.live.arm.item, agent.spawn.arm_weapon)) {
+                DeployableKind const kind = armPlacedKind(agent.live.arm.item);
                 if (aim_target.has_value()) {
-                    thrown_action->basis =
-                        placementLaunchBasis(agent, *aim_target, agent.look.view_yaw, map, kind);
+                    thrown_action->basis = placementLaunchBasis(
+                        agent, *aim_target, agent.live.look.view_yaw, map, kind);
                 }
                 std::optional<std::uint64_t> const replaced_owner =
                     kind == DeployableKind::k_protector_turret
-                        ? std::optional<std::uint64_t>{agent.agent_id}
+                        ? std::optional<std::uint64_t>{agent.spawn.agent_id}
                         : std::nullopt;
                 if (placementBlocked(kind, thrown_action->basis.origin, next.deployables,
                                      replaced_owner)) {
-                    agent.arm.items_ready =
-                        std::min<std::uint8_t>(static_cast<std::uint8_t>(agent.arm.items_ready + 1),
-                                               armCapacity(agent.suit_type, agent.arm.item));
+                    agent.live.arm.items_ready = std::min<std::uint8_t>(
+                        static_cast<std::uint8_t>(agent.live.arm.items_ready + 1),
+                        armCapacity(agent.spawn.suit_type, agent.live.arm.item));
                     continue;
                 }
                 if (kind == DeployableKind::k_protector_turret) {
                     for (DeployableState& existing : next.deployables) {
-                        if (existing.kind != DeployableKind::k_protector_turret ||
-                            existing.owner != agent.agent_id || existing.hitpoints <= 0) {
+                        if (existing.spawn.kind != DeployableKind::k_protector_turret ||
+                            existing.spawn.owner != agent.spawn.agent_id ||
+                            existing.live.hitpoints <= 0) {
                             continue;
                         }
-                        existing.hitpoints = 0;
+                        existing.live.hitpoints = 0;
                         if (events_out != nullptr) {
                             events_out->deployable_destroyed.push_back(
-                                DeployableDestroyedEvent{agent.agent_id, existing.id});
+                                DeployableDestroyedEvent{agent.spawn.agent_id, existing.spawn.id});
                         }
                     }
                 }
@@ -318,16 +325,16 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             if (aim_target.has_value()) {
                 thrown_action->basis = throwLaunchBasis(agent, *aim_target);
                 thrown_action->first_projectile_id =
-                    (agent.agent_id << 32) | agent.projectiles_spawned;
+                    (agent.spawn.agent_id << 32) | agent.live.projectiles_spawned;
             }
             ProjectileState const thrown = spawnFromBasis(agent, *thrown_action, 0);
-            agent.projectiles_spawned =
-                std::max<std::uint64_t>(agent.projectiles_spawned,
+            agent.live.projectiles_spawned =
+                std::max<std::uint64_t>(agent.live.projectiles_spawned,
                                         (thrown_action->first_projectile_id & 0xFFFF'FFFFULL) + 1);
             if (events_out != nullptr) {
-                events_out->fires.push_back(FireEvent{thrown_action->tick, thrown.owner, thrown.id,
-                                                      thrown.weapon, thrown.position,
-                                                      thrown.velocity});
+                events_out->fires.push_back(FireEvent{thrown_action->tick, thrown.spawn.owner,
+                                                      thrown.spawn.id, thrown.spawn.weapon,
+                                                      thrown.live.position, thrown.live.velocity});
             }
             std::optional<ProjectileState> const caught_up =
                 catchUpLateRound(thrown, thrown_action->tick, next.tick, map, constraint, solids);
@@ -368,36 +375,36 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             Vec3<double> const aim_dir = basisViewAimDirection(cast->basis);
             GrappleHit const hit = grappleCast(
                 origin, aim_dir, extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range,
-                map, solids, next.agents, agent.agent_id, next.flags);
-            agent.grapple.target = hit.kind;
-            agent.grapple.target_id = hit.target_id;
-            agent.grapple.anchor = hit.anchor;
+                map, solids, next.agents, agent.spawn.agent_id, next.flags);
+            agent.live.grapple.target = hit.kind;
+            agent.live.grapple.target_id = hit.target_id;
+            agent.live.grapple.anchor = hit.anchor;
             switch (hit.outcome) {
                 case GrappleCastOutcome::k_attached: {
                     Vec3<Length> const owner_center =
-                        toLengthVec(agent.body.position) +
+                        toLengthVec(agent.live.body.position) +
                         Vec3<Length>{0.0 * mm, 0.0 * mm,
-                                     suit::describe(agent.suit_type).height * 0.5};
+                                     suit::describe(agent.spawn.suit_type).height * 0.5};
                     Length const rest = magnitude(toLengthVec(hit.anchor) - owner_center);
-                    agent.grapple.rest_length_mm =
+                    agent.live.grapple.rest_length_mm =
                         static_cast<std::int32_t>(std::llround(rest.numerical_value_in(mm)));
-                    agent.grapple.remaining_ns = 0 * ns;
-                    agent.grapple.miss = GrappleMissKind::k_none;
+                    agent.live.grapple.remaining_ns = 0 * ns;
+                    agent.live.grapple.miss = GrappleMissKind::k_none;
                     break;
                 }
                 case GrappleCastOutcome::k_ground:
-                    agent.grapple.rest_length_mm = 0;
-                    agent.grapple.remaining_ns =
+                    agent.live.grapple.rest_length_mm = 0;
+                    agent.live.grapple.remaining_ns =
                         extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->retract;
-                    agent.grapple.miss = GrappleMissKind::k_retracting;
-                    agent.grapple.cast_origin = origin;
+                    agent.live.grapple.miss = GrappleMissKind::k_retracting;
+                    agent.live.grapple.cast_origin = origin;
                     break;
                 case GrappleCastOutcome::k_miss:
-                    agent.grapple.rest_length_mm = 0;
-                    agent.grapple.remaining_ns =
+                    agent.live.grapple.rest_length_mm = 0;
+                    agent.live.grapple.remaining_ns =
                         weapon::describe(weapon::WeaponType::k_grapple).lifetime;
-                    agent.grapple.miss = GrappleMissKind::k_flying_off;
-                    agent.grapple.cast_origin = origin;
+                    agent.live.grapple.miss = GrappleMissKind::k_flying_off;
+                    agent.live.grapple.cast_origin = origin;
                     break;
             }
         }
@@ -405,7 +412,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     if (events_out != nullptr) {
         for (std::size_t i = 0; i < next.agents.size(); ++i) {
             for (AgentAction const& action : outputs[i].actions) {
-                events_out->actions.push_back(AgentActionRecord{next.agents[i].agent_id, action});
+                events_out->actions.push_back(
+                    AgentActionRecord{next.agents[i].spawn.agent_id, action});
             }
         }
     }
@@ -414,14 +422,16 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // closest hostile large projectile within range -- before the projectile step below, so a
     // round fired this tick takes its own first stepProjectile the same as an agent's shot does.
     for (DeployableState& turret : next.deployables) {
-        if (turret.kind != DeployableKind::k_protector_turret || turret.hitpoints <= 0) continue;
+        if (turret.spawn.kind != DeployableKind::k_protector_turret || turret.live.hitpoints <= 0)
+            continue;
         ProtectorTick const tick = stepProtector(turret, next.projectiles, next.tick, dt);
         turret = tick.next;
         if (!tick.round.has_value()) continue;
         ProjectileState const& round = *tick.round;
         if (events_out != nullptr) {
-            events_out->fires.push_back(FireEvent{next.tick, round.owner, round.id, round.weapon,
-                                                  round.position, round.velocity});
+            events_out->fires.push_back(FireEvent{next.tick, round.spawn.owner, round.spawn.id,
+                                                  round.spawn.weapon, round.live.position,
+                                                  round.live.velocity});
         }
         next.projectiles.push_back(round);
     }
@@ -430,18 +440,19 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // hostile agent in range from this tick's post-step agents, turns toward it and marks whichever
     // hostile agent its beam rests on.
     for (DeployableState& marker : next.deployables) {
-        if (marker.kind != DeployableKind::k_marker_turret || marker.hitpoints <= 0) continue;
+        if (marker.spawn.kind != DeployableKind::k_marker_turret || marker.live.hitpoints <= 0)
+            continue;
         marker = stepMarker(marker, next.agents, map, dt);
     }
 
     for (ProjectileState& projectile : next.projectiles) {
-        if (projectile.should_despawn || settledMine(projectile)) continue;
-        Vec3<ExactSpeed> const v0 = projectile.velocity;
+        if (projectile.live.should_despawn || settledMine(projectile)) continue;
+        Vec3<ExactSpeed> const v0 = projectile.live.velocity;
         projectile = stepProjectile(projectile, map, next.tick, constraint, solids);
-        if (events_out != nullptr && projectile.bounced_this_tick) {
-            events_out->bounces.push_back(BounceEvent{next.tick, projectile.owner, projectile.id,
-                                                      projectile.weapon, projectile.position,
-                                                      projectile.velocity});
+        if (events_out != nullptr && projectile.scratch.bounced_this_tick) {
+            events_out->bounces.push_back(BounceEvent{
+                next.tick, projectile.spawn.owner, projectile.spawn.id, projectile.spawn.weapon,
+                projectile.live.position, projectile.live.velocity});
         }
         // A structure impact this tick that lands on a deployable (index past the map's own
         // structures in the shared solids span) deals the same direct-hit damage an agent hit
@@ -449,19 +460,19 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         // resolution has already redirected/dulled the post-step velocity by the time we get
         // here, which would understate the true impact. A landing (flag) round deals none.
         if (projectileBehavior(projectile) != weapon::ImpactBehavior::k_landing &&
-            projectile.impact_solid >= 0 &&
-            static_cast<std::size_t>(projectile.impact_solid) >= map.structures.size()) {
+            projectile.scratch.impact_solid >= 0 &&
+            static_cast<std::size_t>(projectile.scratch.impact_solid) >= map.structures.size()) {
             std::size_t const deployable_index =
-                static_cast<std::size_t>(projectile.impact_solid) - map.structures.size();
+                static_cast<std::size_t>(projectile.scratch.impact_solid) - map.structures.size();
             if (deployable_index < next.deployables.size()) {
                 DeployableState& deployable = next.deployables[deployable_index];
-                std::uint8_t const owner_team = teamOfAgent(next.agents, projectile.owner);
-                if (damageLands(owner_team, deployable.team_id, next.friendly_fire)) {
+                std::uint8_t const owner_team = teamOfAgent(next.agents, projectile.spawn.owner);
+                if (damageLands(owner_team, deployable.spawn.team_id, next.rules.friendly_fire)) {
                     std::int32_t const removed = applyDeployableDamage(
                         deployable, projectileImpactDamage(projectile, Vec3<Speed>{v0}), next.tick);
                     if (events_out != nullptr && removed > 0) {
-                        events_out->deployable_damage.push_back(
-                            DeployableDamageEvent{projectile.owner, deployable.id, removed});
+                        events_out->deployable_damage.push_back(DeployableDamageEvent{
+                            projectile.spawn.owner, deployable.spawn.id, removed});
                     }
                 }
             }
@@ -477,8 +488,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     for (ProjectileState const& p : next.projectiles) {
         if (!settledMine(p)) continue;
         if (events_out != nullptr) {
-            events_out->despawns.push_back(
-                DespawnEvent{next.tick, p.owner, p.id, p.weapon, p.position});
+            events_out->despawns.push_back(DespawnEvent{next.tick, p.spawn.owner, p.spawn.id,
+                                                        p.spawn.weapon, p.live.position});
         }
         next.deployables.push_back(mineFromProjectile(p, next.next_deployable_id));
         ++next.next_deployable_id;
@@ -488,13 +499,14 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     auto const collision_start = std::chrono::steady_clock::now();
     // A swing lands the tick it commits -- resolved before the projectile pass, so melee and a
     // simultaneous shot both land on the same tick they're each requested.
-    resolveMeleeHits(&next.agents, outputs, next.tick, damage_out, next.friendly_fire);
+    resolveMeleeHits(&next.agents, outputs, next.tick, damage_out, next.rules.friendly_fire);
     // owner is a stable agent id, so the self-collision grace applies to
     // the firer only; agents also push apart from each other.
     resolveProjectileCollisions(
-        &next.agents, next.tick, &next.projectiles, damage_out, next.friendly_fire,
+        &next.agents, next.tick, &next.projectiles, damage_out, next.rules.friendly_fire,
         events_out != nullptr ? &events_out->attaches : nullptr, next.flags);
-    resolveAgentCollisions(&next.agents, prev.agents, next.tick, damage_out, next.friendly_fire);
+    resolveAgentCollisions(&next.agents, prev.agents, next.tick, damage_out,
+                           next.rules.friendly_fire);
     std::int64_t const collision_resolve_us = microsSince(collision_start);
 
     // The grapple tether pass:
@@ -511,10 +523,10 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // a mine zeroed by direct damage earlier this tick (the structure-impact pass, or a
     // protector's own round) explodes through that exact same path.
     for (DeployableState& mine : next.deployables) {
-        if (mine.kind != DeployableKind::k_mine || mine.hitpoints <= 0) continue;
+        if (mine.spawn.kind != DeployableKind::k_mine || mine.live.hitpoints <= 0) continue;
         MineTick const tick = stepMine(mine, next.agents, next.tick, dt);
         mine = tick.next;
-        if (tick.detonate) mine.hitpoints = 0;
+        if (tick.detonate) mine.live.hitpoints = 0;
     }
 
     // Bounds: a deployable placed/settled/found outside the map's effective play bounds this
@@ -526,15 +538,17 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     PlayBoundsMm const play_bounds = effectivePlayBounds(map);
     for (std::size_t i = 0; i < next.deployables.size(); ++i) {
         DeployableState& deployable = next.deployables[i];
-        if (deployable.hitpoints <= 0) continue;
-        if (boundsContain(play_bounds, static_cast<double>(toMillimeters(deployable.center.x)),
-                          static_cast<double>(toMillimeters(deployable.center.y)))) {
+        if (deployable.live.hitpoints <= 0) continue;
+        if (boundsContain(play_bounds,
+                          static_cast<double>(toMillimeters(deployable.spawn.center.x)),
+                          static_cast<double>(toMillimeters(deployable.spawn.center.y)))) {
             continue;
         }
-        deployable.hitpoints = 0;
+        deployable.live.hitpoints = 0;
         deployable_suppressed[i] = true;
         if (events_out != nullptr) {
-            events_out->deployable_destroyed.push_back(DeployableDestroyedEvent{0, deployable.id});
+            events_out->deployable_destroyed.push_back(
+                DeployableDestroyedEvent{0, deployable.spawn.id});
         }
     }
 
@@ -543,34 +557,35 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // pruned (below, on the next tick's carry-forward).
     next.explosions = prev.explosions;
     for (ProjectileState const& p : next.projectiles) {
-        if (!p.should_despawn) continue;
+        if (!p.live.should_despawn) continue;
         if (events_out != nullptr) {
-            events_out->despawns.push_back(
-                DespawnEvent{next.tick, p.owner, p.id, p.weapon, p.position});
+            events_out->despawns.push_back(DespawnEvent{next.tick, p.spawn.owner, p.spawn.id,
+                                                        p.spawn.weapon, p.live.position});
         }
-        ProjectileYieldProperties const yield_props = yieldPropertiesForWeapon(p.weapon);
+        ProjectileYieldProperties const yield_props = yieldPropertiesForWeapon(p.spawn.weapon);
         if (!yield_props.has_explosion) continue;
 
         Explosion explosion;
-        explosion.position = p.position;
-        explosion.source_weapon = p.weapon;
+        explosion.position = p.live.position;
+        explosion.source_weapon = p.spawn.weapon;
         explosion.spawn_timestamp = next.tick;
-        local_explosions.push_back(
-            ExplosionEvent{next.tick, p.owner, p.id, explosion.source_weapon, explosion.position});
+        local_explosions.push_back(ExplosionEvent{next.tick, p.spawn.owner, p.spawn.id,
+                                                  explosion.source_weapon, explosion.position});
         std::vector<DeployableDamageEvent>* deployable_damage_out =
             events_out != nullptr ? &events_out->deployable_damage : nullptr;
         std::size_t const first = damage_out->size();
-        std::optional<std::uint64_t> const struck = p.struck_agent;
-        std::uint64_t const owner = p.owner;
-        std::uint8_t const owner_team = p.owner_team;
-        weapon::WeaponType const fired_by = p.weapon;
+        std::optional<std::uint64_t> const struck = p.scratch.struck_agent;
+        std::uint64_t const owner = p.spawn.owner;
+        std::uint8_t const owner_team = p.spawn.owner_team;
+        weapon::WeaponType const fired_by = p.spawn.weapon;
         applyExplosionForce(explosion, yield_props.explosion_peak_impulse,
-                            yield_props.explosion_explosive_damage, p.owner, p.owner_team,
-                            &next.agents, &next.projectiles, damage_out, next.friendly_fire,
-                            &next.deployables, deployable_damage_out);
+                            yield_props.explosion_explosive_damage, p.spawn.owner,
+                            p.spawn.owner_team, &next.agents, &next.projectiles, damage_out,
+                            next.rules.friendly_fire, &next.deployables, deployable_damage_out);
         next.explosions.push_back(explosion);
         if (!struck.has_value()) continue;
-        auto const target = std::ranges::find(next.agents, *struck, &PlayerState::agent_id);
+        auto const target = std::ranges::find(
+            next.agents, *struck, [](PlayerState const& agent) { return agent.spawn.agent_id; });
         if (target == next.agents.end()) continue;
         for (std::size_t e = first; e < damage_out->size(); ++e) {
             DamageEvent& event = (*damage_out)[e];
@@ -595,26 +610,26 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         mine_chain_progressed = false;
         for (std::size_t i = 0; i < next.deployables.size(); ++i) {
             DeployableState const& mine = next.deployables[i];
-            if (mine.kind != DeployableKind::k_mine || mine.hitpoints > 0) continue;
+            if (mine.spawn.kind != DeployableKind::k_mine || mine.live.hitpoints > 0) continue;
             if (deployable_suppressed[i] || mine_detonated[i]) continue;
             mine_detonated[i] = true;
             mine_chain_progressed = true;
 
             Explosion explosion;
-            explosion.position = mine.center;
-            explosion.source_weapon = mineBlastWeapon(mine.payload);
+            explosion.position = mine.spawn.center;
+            explosion.source_weapon = mineBlastWeapon(mine.spawn.payload);
             explosion.spawn_timestamp = next.tick;
-            local_explosions.push_back(ExplosionEvent{next.tick, mine.owner,
-                                                      deployableProjectileId(mine.id, 0),
+            local_explosions.push_back(ExplosionEvent{next.tick, mine.spawn.owner,
+                                                      deployableProjectileId(mine.spawn.id, 0),
                                                       explosion.source_weapon, explosion.position});
             ProjectileYieldProperties const mine_yield =
                 yieldPropertiesForWeapon(explosion.source_weapon);
             std::vector<DeployableDamageEvent>* deployable_damage_out =
                 events_out != nullptr ? &events_out->deployable_damage : nullptr;
             applyExplosionForce(explosion, mine_yield.explosion_peak_impulse,
-                                mine_yield.explosion_explosive_damage, mine.owner, mine.team_id,
-                                &next.agents, &next.projectiles, damage_out, next.friendly_fire,
-                                &next.deployables, deployable_damage_out);
+                                mine_yield.explosion_explosive_damage, mine.spawn.owner,
+                                mine.spawn.team_id, &next.agents, &next.projectiles, damage_out,
+                                next.rules.friendly_fire, &next.deployables, deployable_damage_out);
             next.explosions.push_back(explosion);
         }
     }
@@ -638,10 +653,10 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // ahead of every later pass this tick, so this loop must not double-report them.
     if (events_out != nullptr) {
         for (DeployableState const& deployable : next.deployables) {
-            if (deployable.hitpoints > 0) continue;
+            if (deployable.live.hitpoints > 0) continue;
             bool already_named = false;
             for (DeployableDestroyedEvent const& e : events_out->deployable_destroyed) {
-                if (e.deployable_id == deployable.id) {
+                if (e.deployable_id == deployable.spawn.id) {
                     already_named = true;
                     break;
                 }
@@ -650,16 +665,16 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             std::uint64_t killer = 0;
             for (auto it = events_out->deployable_damage.rbegin();
                  it != events_out->deployable_damage.rend(); ++it) {
-                if (it->deployable_id == deployable.id) {
+                if (it->deployable_id == deployable.spawn.id) {
                     killer = it->source_owner;
                     break;
                 }
             }
             events_out->deployable_destroyed.push_back(
-                DeployableDestroyedEvent{killer, deployable.id});
+                DeployableDestroyedEvent{killer, deployable.spawn.id});
         }
     }
-    std::erase_if(next.deployables, [](DeployableState const& d) { return d.hitpoints <= 0; });
+    std::erase_if(next.deployables, [](DeployableState const& d) { return d.live.hitpoints <= 0; });
 
     // The flag pass: the forced drops of this tick's direct
     // hits and the overcharge drops launch
@@ -690,13 +705,13 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // must never win attribution over a real hit that actually did.
     if (events_out != nullptr) {
         for (PlayerState const& agent : next.agents) {
-            if (agent.vitals.armor > 0) continue;
-            std::uint64_t killer = agent.agent_id;
+            if (agent.live.vitals.armor > 0) continue;
+            std::uint64_t killer = agent.spawn.agent_id;
             DamageSource cause = DamageSource::k_environment;
             weapon::WeaponType fired_by = weapon::WeaponType::k_none;
             bool midair = false;
             for (auto it = local_damage.rbegin(); it != local_damage.rend(); ++it) {
-                if (it->target_agent == agent.agent_id && it->amount > 0) {
+                if (it->target_agent == agent.spawn.agent_id && it->amount > 0) {
                     killer = it->source_owner;
                     cause = it->source;
                     fired_by = it->weapon;
@@ -705,7 +720,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                 }
             }
             events_out->deaths.push_back(
-                DeathEvent{killer, agent.agent_id, cause, fired_by, midair});
+                DeathEvent{killer, agent.spawn.agent_id, cause, fired_by, midair});
         }
         events_out->damage = std::move(local_damage);
         events_out->explosions = std::move(local_explosions);
@@ -713,10 +728,10 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     if (debug_out != nullptr) {
         debug_out->clear();
         for (std::size_t i = 0; i < next.agents.size(); ++i) {
-            if (next.agents[i].vitals.armor > 0) debug_out->push_back(debug_samples[i]);
+            if (next.agents[i].live.vitals.armor > 0) debug_out->push_back(debug_samples[i]);
         }
     }
-    std::erase_if(next.agents, [](PlayerState const& a) { return a.vitals.armor <= 0; });
+    std::erase_if(next.agents, [](PlayerState const& a) { return a.live.vitals.armor <= 0; });
 
     if (timing_out != nullptr) {
         timing_out->agents_step_us = agents_step_us;

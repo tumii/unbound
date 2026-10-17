@@ -42,12 +42,12 @@ std::int16_t lerpPitch(std::int16_t a, std::int16_t b, double f) {
 }
 
 void interpolateAgent(PlayerState& out, PlayerState const& b, double f) {
-    out.body.position = lerpPoint(out.body.position, b.body.position, f);
-    out.body.velocity = lerpVelocity(out.body.velocity, b.body.velocity, f);
-    out.look.view_yaw = lerpYaw(out.look.view_yaw, b.look.view_yaw, f);
-    out.look.view_pitch = lerpPitch(out.look.view_pitch, b.look.view_pitch, f);
-    if (out.look.aim_target && b.look.aim_target) {
-        out.look.aim_target = lerpPoint(*out.look.aim_target, *b.look.aim_target, f);
+    out.live.body.position = lerpPoint(out.live.body.position, b.live.body.position, f);
+    out.live.body.velocity = lerpVelocity(out.live.body.velocity, b.live.body.velocity, f);
+    out.live.look.view_yaw = lerpYaw(out.live.look.view_yaw, b.live.look.view_yaw, f);
+    out.live.look.view_pitch = lerpPitch(out.live.look.view_pitch, b.live.look.view_pitch, f);
+    if (out.live.look.aim_target && b.live.look.aim_target) {
+        out.live.look.aim_target = lerpPoint(*out.live.look.aim_target, *b.live.look.aim_target, f);
     }
 }
 
@@ -62,26 +62,29 @@ WorldState interpolateWorld(WorldState const& a, WorldState const& b, double f) 
         out.tick = a.tick + std::llround(static_cast<double>(span_ns) * f) * ns;
     }
     std::unordered_map<std::uint64_t, PlayerState const*> b_agents;
-    for (PlayerState const& agent : b.agents) b_agents.emplace(agent.agent_id, &agent);
+    for (PlayerState const& agent : b.agents) b_agents.emplace(agent.spawn.agent_id, &agent);
     for (PlayerState& agent : out.agents) {
-        auto const found = b_agents.find(agent.agent_id);
+        auto const found = b_agents.find(agent.spawn.agent_id);
         if (found != b_agents.end()) interpolateAgent(agent, *found->second, f);
     }
     std::unordered_map<std::uint64_t, ProjectileState const*> b_projectiles;
     for (ProjectileState const& projectile : b.projectiles) {
-        b_projectiles.emplace(projectile.id, &projectile);
+        b_projectiles.emplace(projectile.spawn.id, &projectile);
     }
     for (ProjectileState& projectile : out.projectiles) {
-        auto const found = b_projectiles.find(projectile.id);
+        auto const found = b_projectiles.find(projectile.spawn.id);
         if (found == b_projectiles.end()) continue;
-        projectile.position = lerpPoint(projectile.position, found->second->position, f);
-        projectile.velocity = lerpVelocity(projectile.velocity, found->second->velocity, f);
+        projectile.live.position =
+            lerpPoint(projectile.live.position, found->second->live.position, f);
+        projectile.live.velocity =
+            lerpVelocity(projectile.live.velocity, found->second->live.velocity, f);
     }
     for (std::size_t i = 0; i < out.flags.size() && i < b.flags.size(); ++i) {
         FlagState& flag = out.flags[i];
         FlagState const& next = b.flags[i];
-        if (flag.phase == FlagPhase::k_carried || next.phase == FlagPhase::k_carried) continue;
-        flag.position = lerpPoint(flag.position, next.position, f);
+        if (flag.live.phase == FlagPhase::k_carried || next.live.phase == FlagPhase::k_carried)
+            continue;
+        flag.live.position = lerpPoint(flag.live.position, next.live.position, f);
     }
     return out;
 }

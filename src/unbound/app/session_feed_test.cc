@@ -28,6 +28,7 @@
 #include "src/unbound/world/match_event.hpp"
 #include "unbound/common/playback_speed.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 // session_feed.hpp: applyViewMessage, the view-only messages of a recorded stream landing in the
 // builder and the stream state.
@@ -46,8 +47,8 @@ struct Fixture {
 
 TEST(ApplyViewMessageTest, RosterLandsAsNamedTags) {
     Fixture f;
-    f.apply(encodeRoster(
-        {RosterEntryData{4, PlayerInfoData{"ada"}}, RosterEntryData{9, PlayerInfoData{"bob"}}}));
+    f.apply(encodeRoster({AgentIdentity{.agent_id = 4, .name = "ada"},
+                          AgentIdentity{.agent_id = 9, .name = "bob"}}));
     auto const& roster = *f.view.current().roster;
     ASSERT_EQ(roster.size(), 2u);
     EXPECT_EQ(roster[0].agent_id, 4u);
@@ -176,7 +177,7 @@ TEST(ApplyViewMessageTest, OtherTypesChangeNothing) {
 TEST(ApplyViewMessageTest, GarbageAndTruncatedDatagramsChangeNothingAndDoNotThrow) {
     Fixture f;
     EXPECT_NO_THROW(f.apply({}));
-    std::vector<std::byte> roster = encodeRoster({RosterEntryData{4, PlayerInfoData{"ada"}}});
+    std::vector<std::byte> roster = encodeRoster({AgentIdentity{.agent_id = 4, .name = "ada"}});
     roster.resize(roster.size() - 2);
     EXPECT_NO_THROW(f.apply(roster));
     std::vector<std::byte> chat = encodeChatLine(ChatLine{4, ChatScope::k_all, "hello"});
@@ -1013,9 +1014,9 @@ TEST(SessionViewBuilderResetRoundsAboveTest, ALowerOrEqualEpochBumpsTheOwnByOne)
 
 TEST(SessionViewBuilderResetRoundsAboveTest, ClearsTheEndedRoundsLikeResetRounds) {
     ProjectileState p;
-    p.id = 11;
-    p.prev_position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    p.position = Vec3Point<ExactLength>{100 * mm, 0 * mm, 0 * mm};
+    p.spawn.id = 11;
+    p.live.prev_position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    p.live.position = Vec3Point<ExactLength>{100 * mm, 0 * mm, 0 * mm};
     WorldState with_round;
     with_round.projectiles = {p};
     WorldState without_round;

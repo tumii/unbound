@@ -69,31 +69,32 @@ bool finite(Vec3<Length> const& p) {
 
 PlayerState const* agentIn(WorldState const& w) {
     for (PlayerState const& a : w.agents) {
-        if (a.agent_id == k_agent) return &a;
+        if (a.spawn.agent_id == k_agent) return &a;
     }
     return nullptr;
 }
 
 PlayerState armed(suit::SuitType suit) {
     PlayerState s;
-    s.agent_id = k_agent;
-    s.suit_type = suit;
-    s.vitals.energy = suit::describe(suit).energy;
-    s.vitals.armor = suit::describe(suit).armor;
-    s.body.grounded = true;
-    s.loadout.weapons = defaultLoadout(suit).weapons;
-    s.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+    s.spawn.agent_id = k_agent;
+    s.spawn.suit_type = suit;
+    s.live.vitals.energy = suit::describe(suit).energy;
+    s.live.vitals.armor = suit::describe(suit).armor;
+    s.live.body.grounded = true;
+    s.spawn.loadout.weapons = defaultLoadout(suit).weapons;
+    s.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
         weapon::WeaponType::k_railgun;
-    s.arm.item = ArmItem::k_weapon;
-    s.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    s.slots.previous = s.slots.current;
+    s.live.arm.item = ArmItem::k_weapon;
+    s.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    s.live.slots.previous = s.live.slots.current;
     return s;
 }
 
 std::optional<InventorySlot> largeSlot(PlayerState const& s) {
     for (InventorySlot const slot : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
                                      InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
-        if (carrierClass(s.suit_type, s.loadout.weapons, slot) == Category::k_large) return slot;
+        if (carrierClass(s.spawn.suit_type, s.spawn.loadout.weapons, slot) == Category::k_large)
+            return slot;
     }
     return std::nullopt;
 }
@@ -195,7 +196,7 @@ void checkFrame(PlayerState const& s, TickPoint now, std::optional<InventorySlot
     ++checked.frames;
     WeaponAim const aim = weaponAimOf(s);
     BodyMotion const motion = bodyMotionTarget(s, aim);
-    SuitGeometry const& g = suitGeometry(s.suit_type);
+    SuitGeometry const& g = suitGeometry(s.spawn.suit_type);
     double const r = lengthMm(MilliMeterF64{k_utility_arm_segment_radius});
 
     std::vector<Arm> arms;
@@ -242,12 +243,12 @@ void checkFrame(PlayerState const& s, TickPoint now, std::optional<InventorySlot
     auto const arm_slot = static_cast<std::size_t>(InventorySlot::k_arm);
     guns.emplace_back(
         InventorySlot::k_arm,
-        weaponPartPoses(armWeaponBoxPose(s, aim, now, motion), s.loadout.weapons[arm_slot], 0.0,
-                        1.0 - weaponOpenFraction(s, now, InventorySlot::k_arm), 0.0,
+        weaponPartPoses(armWeaponBoxPose(s, aim, now, motion), s.spawn.loadout.weapons[arm_slot],
+                        0.0, 1.0 - weaponOpenFraction(s, now, InventorySlot::k_arm), 0.0,
                         Category::k_arm));
     if (large.has_value() && boxes[static_cast<std::size_t>(*large)].has_value()) {
         auto const i = static_cast<std::size_t>(*large);
-        guns.emplace_back(*large, weaponPartPoses(*boxes[i], s.loadout.weapons[i], 0.0,
+        guns.emplace_back(*large, weaponPartPoses(*boxes[i], s.spawn.loadout.weapons[i], 0.0,
                                                   1.0 - weaponOpenFraction(s, now, *large), 0.0,
                                                   Category::k_large));
     }
@@ -293,7 +294,7 @@ void checkFrame(PlayerState const& s, TickPoint now, std::optional<InventorySlot
     // excepted).
     double const pitch_deg = pitch * 180.0 / std::numbers::pi;
     bool const settled = slotSwitchProgress(s, now) >= 1.0;
-    auto const current = static_cast<InventorySlot>(s.slots.current);
+    auto const current = static_cast<InventorySlot>(s.live.slots.current);
     if (!settled || !drawn.has_value() || current != *drawn ||
         std::abs(pitch_deg) > k_arm_fire_band_deg) {
         return;

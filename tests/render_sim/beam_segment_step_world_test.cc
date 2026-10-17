@@ -30,9 +30,9 @@ namespace {
 // ISSUE 26-09-13-06 Share duplicated test fixtures and helpers
 PlayerState freshAgent() {
     PlayerState state;
-    state.vitals.energy = suit::describe(state.suit_type).energy;
-    state.vitals.armor = suit::describe(state.suit_type).armor;
-    state.arm.items_ready = suit::describe(state.suit_type).grenades;
+    state.live.vitals.energy = suit::describe(state.spawn.suit_type).energy;
+    state.live.vitals.armor = suit::describe(state.spawn.suit_type).armor;
+    state.live.arm.items_ready = suit::describe(state.spawn.suit_type).grenades;
     return state;
 }
 
@@ -57,12 +57,12 @@ TEST(BeamSegmentTest, EndLiesWithinOneHookRadiusOfTheBoxFaceAtFortyMetresInAStep
     map.layers.push_back(layer);
 
     PlayerState agent = freshAgent();
-    agent.suit_type = suit::SuitType::k_light;
-    agent.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    agent.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+    agent.spawn.suit_type = suit::SuitType::k_light;
+    agent.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agent.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
         weapon::WeaponType::k_railgun;
-    agent.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
-    agent.arm.item = ArmItem::k_weapon;
+    agent.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    agent.live.arm.item = ArmItem::k_weapon;
 
     Length const eye_height = eyePoint(agent).z;
     StructurePrimitive box;
@@ -76,11 +76,11 @@ TEST(BeamSegmentTest, EndLiesWithinOneHookRadiusOfTheBoxFaceAtFortyMetresInAStep
     map.structures.push_back(box);
 
     WorldState world;
-    world.constraint = freeHeading();
+    world.rules.constraint = freeHeading();
     world.agents.push_back(agent);
 
     PlayerInputState in;
-    in.intents.select_slot = agent.slots.current;
+    in.intents.select_slot = agent.live.slots.current;
     in.controls.aim_target = Vec3Point<ExactLength>{
         40'000 * mm, 0 * mm,
         exactLengthFromMm(
@@ -98,9 +98,11 @@ TEST(BeamSegmentTest, EndLiesWithinOneHookRadiusOfTheBoxFaceAtFortyMetresInAStep
     ProjectileState const& round = world.projectiles.front();
     ASSERT_EQ(projectileBody(round), weapon::ProjectileType::k_rail_slug);
 
-    Vec3<Length> const start{round.prev_position.x, round.prev_position.y, round.prev_position.z};
-    Vec3<Length> const despawn_position{round.position.x, round.position.y, round.position.z};
-    BeamSegment const segment = beamSegment(start, despawn_position, round.velocity);
+    Vec3<Length> const start{round.live.prev_position.x, round.live.prev_position.y,
+                             round.live.prev_position.z};
+    Vec3<Length> const despawn_position{round.live.position.x, round.live.position.y,
+                                        round.live.position.z};
+    BeamSegment const segment = beamSegment(start, despawn_position, round.live.velocity);
 
     double const box_face_x_mm = box.center_x_mm - box.half_x_mm;
     double const tolerance_mm =

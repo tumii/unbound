@@ -146,9 +146,9 @@ TEST(ThrusterCheckSceneTest, IsAJettingAgentAtTheOriginFacingPlusYAtThePosesPitc
         for (ThrusterCheckPose const& pose : thrusterCheckPoses()) {
             ThrusterCheckScene const s = thrusterCheckScene(suit, pose);
             SCOPED_TRACE(pose.name);
-            EXPECT_EQ(s.state.suit_type, suit);
-            EXPECT_TRUE(s.state.body.jetting);
-            EXPECT_EQ(s.state.body.grounded, pose.standing_target);
+            EXPECT_EQ(s.state.spawn.suit_type, suit);
+            EXPECT_TRUE(s.state.live.body.jetting);
+            EXPECT_EQ(s.state.live.body.grounded, pose.standing_target);
             double const p = pose.view_pitch_deg * std::numbers::pi / 180.0;
             EXPECT_NEAR(s.aim.frame.x, 0.0, 1e-12);
             EXPECT_NEAR(s.aim.frame.y, std::cos(p), 1e-12);

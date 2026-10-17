@@ -52,7 +52,7 @@ Length distanceFromLine(Vec3<Length> const& origin, Vec3<double> const& dir,
 
 PlayerState const* findAgent(WorldState const& w, std::uint64_t id) {
     for (PlayerState const& a : w.agents) {
-        if (a.agent_id == id) return &a;
+        if (a.spawn.agent_id == id) return &a;
     }
     return nullptr;
 }
@@ -60,17 +60,17 @@ PlayerState const* findAgent(WorldState const& w, std::uint64_t id) {
 TEST(MuzzleAlignmentSmokeTest, LargeChaingunRoundsAlternateBarrelsAndConvergeOnTheAimPoint) {
     GameMap const map = flatFloor();
     PlayerState shooter;
-    shooter.agent_id = k_shooter;
-    shooter.suit_type = suit::SuitType::k_heavy;
-    shooter.vitals.energy = suit::describe(shooter.suit_type).energy;
-    shooter.vitals.armor = suit::describe(shooter.suit_type).armor;
-    shooter.body.grounded = true;
-    shooter.arm.items_ready = armCapacity(shooter.suit_type, shooter.arm.item);
+    shooter.spawn.agent_id = k_shooter;
+    shooter.spawn.suit_type = suit::SuitType::k_heavy;
+    shooter.live.vitals.energy = suit::describe(shooter.spawn.suit_type).energy;
+    shooter.live.vitals.armor = suit::describe(shooter.spawn.suit_type).armor;
+    shooter.live.body.grounded = true;
+    shooter.live.arm.items_ready = armCapacity(shooter.spawn.suit_type, shooter.live.arm.item);
     auto const slot = static_cast<std::size_t>(InventorySlot::k_weapon_4);
-    shooter.loadout.weapons[slot] = WeaponType::k_chaingun_l;
-    shooter.slots.magazine_rounds[slot] = magazineRounds(WeaponType::k_chaingun_l);
-    shooter.slots.current = static_cast<std::uint8_t>(slot);
-    shooter.slots.previous = shooter.slots.current;
+    shooter.spawn.loadout.weapons[slot] = WeaponType::k_chaingun_l;
+    shooter.live.slots.magazine_rounds[slot] = magazineRounds(WeaponType::k_chaingun_l);
+    shooter.live.slots.current = static_cast<std::uint8_t>(slot);
+    shooter.live.slots.previous = shooter.live.slots.current;
     WorldState world;
     world.agents.push_back(shooter);
 
@@ -100,10 +100,10 @@ TEST(MuzzleAlignmentSmokeTest, LargeChaingunRoundsAlternateBarrelsAndConvergeOnT
 
         PlayerState const* author = findAgent(next, k_shooter);
         ASSERT_NE(author, nullptr);
-        ASSERT_TRUE(author->look.aim_target.has_value());
-        EXPECT_EQ(author->look.aim_target->x, aim_point.x);
-        EXPECT_EQ(author->look.aim_target->y, aim_point.y);
-        EXPECT_EQ(author->look.aim_target->z, aim_point.z);
+        ASSERT_TRUE(author->live.look.aim_target.has_value());
+        EXPECT_EQ(author->live.look.aim_target->x, aim_point.x);
+        EXPECT_EQ(author->live.look.aim_target->y, aim_point.y);
+        EXPECT_EQ(author->live.look.aim_target->z, aim_point.z);
 
         for (AgentActionRecord const& r : events.actions) {
             if (r.agent_id != k_shooter || r.action.kind != ActionKind::k_fire) continue;
@@ -129,8 +129,8 @@ TEST(MuzzleAlignmentSmokeTest, LargeChaingunRoundsAlternateBarrelsAndConvergeOnT
             WeaponBoxPose const box = heldWeaponPose(*author, aim);
             Vec3<Length> const anchor =
                 firingPoint(*author, aim.frame,
-                            firingMountForSlot(author->suit_type, InventorySlot::k_weapon_4,
-                                               author->loadout.weapons));
+                            firingMountForSlot(author->spawn.suit_type, InventorySlot::k_weapon_4,
+                                               author->spawn.loadout.weapons));
             shots.push_back(
                 Shot{origin, muzzle, dot(origin - anchor, box.right).numerical_value_in(mm)});
         }

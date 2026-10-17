@@ -73,13 +73,13 @@ double breakMaxRad() {
 // `suit`'s default loadout with `held` in the first weapon slot, which is current; no switch.
 PlayerState holding(suit::SuitType suit, WeaponType held) {
     PlayerState state;
-    state.suit_type = suit;
-    state.body.position = Vec3Point<ExactLength>{1200 * mm, -700 * mm, 300 * mm};
-    state.body.prev_position = state.body.position;
-    state.loadout.weapons = defaultLoadout(suit).weapons;
-    state.loadout.weapons[k_index] = held;
-    state.slots.current = static_cast<std::uint8_t>(k_slot);
-    state.slots.previous = state.slots.current;
+    state.spawn.suit_type = suit;
+    state.live.body.position = Vec3Point<ExactLength>{1200 * mm, -700 * mm, 300 * mm};
+    state.live.body.prev_position = state.live.body.position;
+    state.spawn.loadout.weapons = defaultLoadout(suit).weapons;
+    state.spawn.loadout.weapons[k_index] = held;
+    state.live.slots.current = static_cast<std::uint8_t>(k_slot);
+    state.live.slots.previous = state.live.slots.current;
     return state;
 }
 
@@ -91,7 +91,7 @@ NanosecondI64 scaled(NanosecondI64 total, double fraction) {
 // A pistol whose magazine reload has run `p` of `magazineReload(k_pistol)`.
 PlayerState pistolReloadAt(suit::SuitType suit, double p) {
     PlayerState state = holding(suit, WeaponType::k_pistol);
-    state.slots.magazine_reload_remaining[k_index] =
+    state.live.slots.magazine_reload_remaining[k_index] =
         scaled(magazineReload(WeaponType::k_pistol), 1.0 - p);
     return state;
 }
@@ -99,7 +99,7 @@ PlayerState pistolReloadAt(suit::SuitType suit, double p) {
 // A shotgun whose fire cooldown has run `p` of its `cooldown`.
 PlayerState shotgunBreakAt(suit::SuitType suit, double p) {
     PlayerState state = holding(suit, WeaponType::k_shotgun);
-    state.slots.cooldown_remaining[k_index] =
+    state.live.slots.cooldown_remaining[k_index] =
         scaled(weapon::describe(WeaponType::k_shotgun).cooldown, 1.0 - p);
     return state;
 }
@@ -135,7 +135,7 @@ TEST(ReloadMotionTest, APistolRemainingAboveItsReloadIsClampedToZero) {
 TEST(ReloadMotionTest, APistolWithAFullMagazineHasNoMotionEvenWhileItsFireCoolsDown) {
     PlayerState state = holding(suit::SuitType::k_light, WeaponType::k_pistol);
     EXPECT_FALSE(reloadMotion(state, k_now).has_value());
-    state.slots.cooldown_remaining[k_index] = weapon::describe(WeaponType::k_pistol).cooldown;
+    state.live.slots.cooldown_remaining[k_index] = weapon::describe(WeaponType::k_pistol).cooldown;
     EXPECT_FALSE(reloadMotion(state, k_now).has_value());
 }
 
@@ -166,23 +166,23 @@ TEST(ReloadMotionTest, AnyOtherWeaponWithATimerRunningHasNoMotion) {
     for (WeaponType const type : {WeaponType::k_chaingun_s, WeaponType::k_disc_launcher_m,
                                   WeaponType::k_impaler_m, WeaponType::k_railgun}) {
         PlayerState state = holding(suit::SuitType::k_heavy, type);
-        state.slots.cooldown_remaining[k_index] = weapon::describe(type).cooldown;
-        state.slots.magazine_reload_remaining[k_index] = 100'000'000 * ns;
+        state.live.slots.cooldown_remaining[k_index] = weapon::describe(type).cooldown;
+        state.live.slots.magazine_reload_remaining[k_index] = 100'000'000 * ns;
         EXPECT_FALSE(reloadMotion(state, k_now).has_value()) << weapon::name(type);
     }
     PlayerState empty = holding(suit::SuitType::k_heavy, WeaponType::k_none);
-    empty.slots.cooldown_remaining[k_index] = 100'000'000 * ns;
+    empty.live.slots.cooldown_remaining[k_index] = 100'000'000 * ns;
     EXPECT_FALSE(reloadMotion(empty, k_now).has_value());
 }
 
 TEST(ReloadMotionTest, NoMotionWhileASwitchIsInProgressAndItPlaysOnceTheSwitchIsDone) {
     for (PlayerState state : {pistolReloadAt(suit::SuitType::k_medium, 0.5),
                               shotgunBreakAt(suit::SuitType::k_medium, 0.5)}) {
-        state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-        state.slots.switched_at = k_now;
+        state.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+        state.live.slots.switched_at = k_now;
         ASSERT_LT(slotSwitchProgress(state, k_now), 1.0);
         EXPECT_FALSE(reloadMotion(state, k_now).has_value());
-        state.slots.switched_at = k_now - 10'000'000'000 * ns;
+        state.live.slots.switched_at = k_now - 10'000'000'000 * ns;
         ASSERT_EQ(slotSwitchProgress(state, k_now), 1.0);
         EXPECT_TRUE(reloadMotion(state, k_now).has_value());
     }
@@ -191,10 +191,10 @@ TEST(ReloadMotionTest, NoMotionWhileASwitchIsInProgressAndItPlaysOnceTheSwitchIs
 TEST(ReloadMotionTest, ANonCurrentSlotNeverAnimates) {
     for (PlayerState state : {pistolReloadAt(suit::SuitType::k_light, 0.5),
                               shotgunBreakAt(suit::SuitType::k_light, 0.5)}) {
-        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+        state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
             WeaponType::k_disc_launcher_s;
-        state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-        state.slots.previous = state.slots.current;
+        state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+        state.live.slots.previous = state.live.slots.current;
         EXPECT_FALSE(reloadMotion(state, k_now).has_value());
     }
 }
@@ -228,8 +228,8 @@ TEST(ShotgunBreakRadTest, IsZeroForAnotherSlotAnotherWeaponOrASwitch) {
     EXPECT_EQ(shotgunBreakRad(breaking, InventorySlot::k_weapon_2, k_now), 0.0);
     EXPECT_EQ(shotgunBreakRad(pistolReloadAt(suit::SuitType::k_heavy, 0.5), k_slot, k_now), 0.0);
     PlayerState switching = breaking;
-    switching.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    switching.slots.switched_at = k_now;
+    switching.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    switching.live.slots.switched_at = k_now;
     EXPECT_EQ(shotgunBreakRad(switching, k_slot, k_now), 0.0);
 }
 
@@ -383,8 +383,8 @@ TEST(PistolMagazinePoseTest, IsAbsentOutsideARunningPistolReloadAndOnceSeated) {
     PlayerState const shotgun = shotgunBreakAt(suit::SuitType::k_light, 0.5);
     EXPECT_FALSE(pistolMagazinePose(shotgun, levelAim(shotgun, 0.0), k_now).has_value());
     PlayerState switching = pistolReloadAt(suit::SuitType::k_light, 0.5);
-    switching.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    switching.slots.switched_at = k_now;
+    switching.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    switching.live.slots.switched_at = k_now;
     EXPECT_FALSE(pistolMagazinePose(switching, levelAim(switching, 0.0), k_now).has_value());
 }
 
@@ -496,7 +496,7 @@ TEST(PistolMagazinePoseTest, HasTheHeldPistolsAxesAndTheMagazineHalfExtents) {
 // The left hand's reload target on the held weapon at progress `p` (the \detail's X(p)).
 Vec3<Length> reloadTarget(PlayerState const& state, WeaponAim const& aim, double p) {
     WeaponBoxPose const held = heldWeaponPose(state, aim);
-    if (state.loadout.weapons[k_index] == WeaponType::k_pistol) {
+    if (state.spawn.loadout.weapons[k_index] == WeaponType::k_pistol) {
         return detail::pistolMagazineCenter(held, p).value_or(
             triggerGripPoint(held, WeaponType::k_pistol));
     }
@@ -520,8 +520,8 @@ TEST(HumanArmPosesReloadTest, TheLeftHandHoldsKReloadExactlyWhileAReloadPlays) {
             EXPECT_NE(humanArmPoses(idle, levelAim(idle, 0.0), k_now).left.hold, HandHold::k_reload)
                 << weapon::name(type);
             PlayerState switching = reloadAt(type, suit, 0.5);
-            switching.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-            switching.slots.switched_at = k_now;
+            switching.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+            switching.live.slots.switched_at = k_now;
             EXPECT_NE(humanArmPoses(switching, levelAim(switching, 0.0), k_now).left.hold,
                       HandHold::k_reload)
                 << weapon::name(type) << " during a switch";
@@ -681,8 +681,8 @@ TEST(HumanArmPosesReloadTest, AReadyLeftArmLeavesAndRejoinsItsReadyPoseWithoutAJ
 TEST(HumanArmPosesReloadTest, AMeleeSwingInFlightOverridesAReload) {
     for (WeaponType const type : {WeaponType::k_pistol, WeaponType::k_shotgun}) {
         PlayerState state = reloadAt(type, suit::SuitType::k_medium, 0.5);
-        state.melee.cooldown_remaining =
-            meleeCooldown(state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)]);
+        state.live.melee.cooldown_remaining = meleeCooldown(
+            state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)]);
         ASSERT_TRUE(meleeSwingProgress(state).has_value());
         ASSERT_LT(*meleeSwingProgress(state), 1.0);
         EXPECT_EQ(humanArmPoses(state, levelAim(state, 0.0), k_now).left.hold, HandHold::k_melee)

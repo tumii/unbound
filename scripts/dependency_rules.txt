@@ -34,6 +34,12 @@ game -> common
 # //unbound/modelling: the geometric facts of suits and weapons as integer data. Reaches nothing in
 # //src or //unbound/game (scripts/check_structural_deps.sh assertion 8).
 modelling -> common
+
+# //unbound/state: the game state as pure data. Reaches nothing in //src but core
+# (scripts/check_structural_deps.sh assertion 9).
+state -> common
+state -> game
+
 physics -> modelling
 animation -> modelling
 render:entity_effects -> modelling
@@ -55,6 +61,7 @@ net -> game
 net -> overview
 net -> physics
 net -> platform
+net -> state
 net -> sync
 net -> world
 
@@ -66,6 +73,7 @@ overview -> physics
 overview -> world
 
 physics -> game
+physics -> state
 physics -> world
 
 # The headless path and marker-laser previews over step().
@@ -74,6 +82,7 @@ preview -> physics
 preview -> world
 
 render:api -> game
+render:api -> state
 render:api -> overview
 render:api -> render:hud_layout
 render:api -> render:speed_unit
@@ -358,6 +367,7 @@ serve -> replay
 server -> game
 server -> net
 server -> physics
+server -> state
 server -> sync
 server -> world
 
@@ -404,6 +414,7 @@ render:view_cameras -> common
 serve -> common
 testing -> common
 ui -> common
+ui -> state
 
 testing -> physics
 testing -> world
@@ -415,6 +426,7 @@ tools/scene_viewer -> app
 tools/scene_viewer -> config
 tools/scene_viewer -> overview
 tools/scene_viewer -> physics
+tools/scene_viewer -> state
 tools/scene_viewer -> platform
 tools/scene_viewer -> render:api
 tools/scene_viewer -> render:backend_3d

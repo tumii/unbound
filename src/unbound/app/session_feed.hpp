@@ -57,9 +57,6 @@ void pushMatchEvent(MatchEventData const& event, std::int64_t now_ns,
                                            std::uint64_t local_agent_id, std::uint8_t local_team,
                                            std::deque<MatchEventTag> const& events);
 
-/// \brief A wire roster row as the render-side tag (name and colours).
-[[nodiscard]] PlayerTag toPlayerTag(RosterEntryData const& entry);
-
 /// \brief A wire stats row as the render-side scoreboard row.
 [[nodiscard]] PlayerScore toPlayerScore(ScoreEntryData const& entry);
 
@@ -75,7 +72,7 @@ struct StreamViewState {
 };
 
 /// \brief Applies one view-only datagram to `view` and `state`.
-/// \detail k_roster -> setRoster (toPlayerTag per row); k_spawn_markers -> setSpawnMarkers
+/// \detail k_roster -> setRoster (the decoded identities); k_spawn_markers -> setSpawnMarkers
 ///   (toSpawnMarkerTag per row); k_stats -> setStats (toPlayerScore per row); k_match_state ->
 ///   `state->match_state` and setSession(current session, its team_count) (the match view itself
 ///   is the caller's: makeMatchView needs the world clock); k_session_info -> setSession(its

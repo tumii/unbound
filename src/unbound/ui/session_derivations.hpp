@@ -11,6 +11,7 @@
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 // The session/render seam's own pure derivations -- the scoreboard join, the
 // chat overlay's per-line colour/alpha, and the announce/eventlog feed composition -- moved out of
@@ -64,7 +65,7 @@ struct ChatOverlayLine {
 ///   row's name is `PlayerScore::name` when non-empty, else the chain above; `ScoreRow::present`
 ///   is `PlayerScore::present`.
 [[nodiscard]] std::vector<ScoreRow> scoreRowsFrom(
-    std::vector<PlayerScore> const& stats, std::vector<PlayerTag> const& roster,
+    std::vector<PlayerScore> const& stats, std::vector<AgentIdentity> const& roster,
     std::span<PlayerState const> others,
     std::unordered_map<std::uint64_t, suit::SuitType> const& bot_suit_memory);
 
@@ -83,7 +84,7 @@ struct ChatOverlayLine {
 ///   that still knows a spectating or dead sender's team), defaulting to `viewer_team` when the
 ///   sender has no row yet (e.g. just joined).
 [[nodiscard]] std::vector<ChatOverlayLine> chatOverlayLinesFrom(
-    std::vector<ChatLineTag> const& chat, std::vector<PlayerTag> const& roster,
+    std::vector<ChatLineTag> const& chat, std::vector<AgentIdentity> const& roster,
     std::vector<PlayerScore> const& stats, std::uint8_t viewer_team, std::int64_t now_ns,
     ScopeColorFn scope_color, bool chat_input_open = false);
 
@@ -103,7 +104,7 @@ struct ChatOverlayLine {
 ///   `teamHue(tint_value)` (white for a `tint_value` `teamHue` does not know); for `k_none`,
 ///   `nullopt`, the line's own tone colour.
 [[nodiscard]] std::vector<HudAnnouncement> eventLogFrom(
-    std::vector<MatchEventTag> const& events, std::vector<PlayerTag> const& roster,
+    std::vector<MatchEventTag> const& events, std::vector<AgentIdentity> const& roster,
     std::span<PlayerState const> others,
     std::unordered_map<std::uint64_t, suit::SuitType> const& bot_suit_memory,
     std::vector<PlayerScore> const& stats, std::uint64_t viewer_agent, std::uint8_t viewer_team,
@@ -115,7 +116,7 @@ struct ChatOverlayLine {
 ///   (no sender-team lookup is needed here: `flagAnnouncementFor` only ever compares the flag's
 ///   own team against `viewer_team`).
 [[nodiscard]] std::vector<HudAnnouncement> announcementsFrom(
-    std::vector<MatchEventTag> const& events, std::vector<PlayerTag> const& roster,
+    std::vector<MatchEventTag> const& events, std::vector<AgentIdentity> const& roster,
     std::span<PlayerState const> others,
     std::unordered_map<std::uint64_t, suit::SuitType> const& bot_suit_memory,
     std::uint8_t viewer_team, std::int64_t now_ns);
