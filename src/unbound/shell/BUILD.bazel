@@ -726,3 +726,80 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The world-facing half of FrameScene assembly (camera, ego, agents, projectiles), shared by the
+# game's frame assembly and tools/scene_viewer.
+cc_library(
+    name = "frame_scene",
+    srcs = ["frame_scene.cpp"],
+    hdrs = ["frame_scene.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/animation:sub_tick",
+        "//src/unbound/render:api",
+        "//src/unbound/render:ended_round",
+        "//src/unbound/world",
+        "//unbound/common:interp",
+        "//unbound/common:types",
+        "//unbound/game:bot_name",
+        "//unbound/kinematics:presentation_fold",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:agent_identity",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:debug",
+        "//unbound/state:explosion",
+        "//unbound/state:flag",
+        "//unbound/state:projectile",
+    ],
+)
+
+cc_test(
+    name = "frame_scene_test",
+    srcs = ["frame_scene_test.cc"],
+    deps = [
+        ":frame_scene",
+        "//src/unbound/animation:sub_tick",
+        "//src/unbound/render:api",
+        "//src/unbound/world",
+        "//unbound/common:interp",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/game:bot_name",
+        "//unbound/game:flag",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:agent_identity",
+        "//unbound/state:explosion",
+        "//unbound/state:flag",
+        "//unbound/state:projectile",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The replay REC/SAVED label and the playback label as plain strings (a header-only leaf).
+cc_library(
+    name = "replay_label",
+    hdrs = ["replay_label.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/render:api",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:status",
+    ],
+)
+
+cc_test(
+    name = "replay_label_test",
+    srcs = ["replay_label_test.cc"],
+    deps = [
+        ":replay_label",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:status",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
