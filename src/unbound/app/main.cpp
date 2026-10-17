@@ -87,14 +87,13 @@
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/rules/slice_wars.hpp"
-#include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/serve/config_server.hpp"
 #include "src/unbound/serve/first_start.hpp"
 #include "src/unbound/shell/cameras.hpp"
 #include "src/unbound/shell/controls.hpp"
 #include "src/unbound/shell/death.hpp"
+#include "src/unbound/shell/frame_assembly.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
-#include "src/unbound/shell/frame_scene.hpp"
 #include "src/unbound/shell/funnel.hpp"
 #include "src/unbound/shell/funnel_state.hpp"
 #include "src/unbound/shell/hot_reload.hpp"
@@ -109,10 +108,8 @@
 #include "src/unbound/shell/time_scale.hpp"
 #include "src/unbound/shell/view_policy.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
-#include "src/unbound/ui/death_zoom.hpp"
 #include "src/unbound/ui/event_log.hpp"
 #include "src/unbound/ui/flag_announcement.hpp"
-#include "src/unbound/ui/follow_announcement.hpp"
 #include "src/unbound/ui/funnel_dialog_layout.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
@@ -122,14 +119,11 @@
 #include "src/unbound/ui/spawn_screen_exit.hpp"
 #include "src/unbound/ui/spectate.hpp"
 #include "src/unbound/ui/spectator_camera.hpp"
-#include "src/unbound/ui/spectator_rows.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/angle.hpp"
-#include "unbound/common/interp.hpp"
-#include "unbound/common/playback_speed.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/bot_name.hpp"
@@ -187,15 +181,6 @@ constexpr bool k_can_hot_swap = false;
                           static_cast<double>(unbound::toMillimeters(state.live.body.position.z))};
 }
 
-// Roster lookup by agent id (names/colors for real players; nullptr => a bot).
-[[nodiscard]] unbound::AgentIdentity const* findTag(
-    std::vector<unbound::AgentIdentity> const& roster, std::uint64_t agent_id) {
-    for (unbound::AgentIdentity const& tag : roster) {
-        if (tag.agent_id == agent_id) return &tag;
-    }
-    return nullptr;
-}
-
 /// \brief The tutorial's spawn hold in seconds: fixed, independent of
 ///   `respawn_delay_s`, because the tutorial's pacing was built on it.
 constexpr double k_tutorial_spawn_hold_s = 1.0;
@@ -240,7 +225,6 @@ constexpr std::array<SDL_Scancode, 9> k_fly_keys{
     return input;
 }
 
-constexpr std::int64_t k_saved_label_ms = 3000;
 constexpr ImU32 k_replay_rec_label_color = IM_COL32(255, 64, 64, 255);
 
 /// \brief The whole file at `path`.
@@ -455,15 +439,9 @@ int main(int argc, char** argv) {
     // to date each frame from `config` and from the hud and crosshair files on disk.
     unbound::shell::HotReloadState hot_reload =
         unbound::shell::makeHotReloadState(config, config_dir, 0);
-    // The spectator player-list rows last built (the HUD's clicks hit what was drawn) and whether
-    // a timeline scrub is in progress (the element index it drags on, the last time sent).
-    std::vector<unbound::render::SpectatorRow> spectator_rows;
-    std::optional<std::size_t> scrub_timeline_index;
-    std::int64_t scrub_last_ns = 0;
-    // A speed-bar drag in progress (the speed_dial element index it drags on, the last speed
-    // sent), the speed counterpart of the timeline scrub.
-    std::optional<std::size_t> scrub_speed_index;
-    int scrub_last_percent = 0;
+    // The HUD and scene assembly (shell/frame_assembly.hpp): the spectator rows and the HUD
+    // pointer's drags, the bot suit memory, the fps window and the sub-tick bookkeeping.
+    unbound::shell::AssemblyState assembly = unbound::shell::makeAssemblyState(0);
     // The running game's own executable, for the HUD tab's "Edit in browser" button (spawns an
     // independent --configure launcher child -- see the top-level --configure branch above; a
     // second ConfigServer on its own OS-picked port, so it never contends with this process).
@@ -850,16 +828,6 @@ int main(int argc, char** argv) {
     // Kill-cam input channel (session.hpp's KillCamRequest): the camera/look/HUD interactions and
     // the skip the host or client thread cannot see as playback commands.
     unbound::SnapshotBuffer<unbound::KillCamRequest> killcam_request_buffer;
-    // Bot suit memory, client-local and scoreboard-only: a bot has no roster
-    // entry (AgentIdentity), so its display name is derived from `suit_type` on
-    // its live `bots` row -- which disappears the moment the bot is pruned
-    // (killed and not yet respawned), leaving name_for's scoreboard lookup
-    // nothing to read and falling back to "agent <id>". Remembered here
-    // instead: every frame's live bots upsert this map (below), and the
-    // scoreboard falls back to it before "agent <id>". Never erased, so a
-    // bot keeps its bot_<suit> name for the rest of the session, the same
-    // way a human keeps theirs via the roster.
-    std::unordered_map<std::uint64_t, unbound::suit::SuitType> bot_suit_memory;
     // Sounds are "rendered" on their own thread (like visuals): the session
     // threads push SoundEvents, this thread plays them. Started here, stopped
     // with the physics thread below.
@@ -1005,25 +973,7 @@ int main(int argc, char** argv) {
     // event queue sees the same snapshot the frame's own draw calls do.
     std::shared_ptr<unbound::SessionView const> view = session_view_buffer.readShared();
 
-    int frame_count = 0;
-    double fps = 0.0;
-    auto fps_window_start = std::chrono::steady_clock::now();
     auto const start_time = std::chrono::steady_clock::now();
-
-    // Sub-tick interpolation seam handed to the backend each frame: when the
-    // currently-displayed snapshot's tick first arrived (steady, via now_ns)
-    // and the tick it names. The backend glides projectile heads across the
-    // tick from these; it owns the trail history itself.
-    std::int64_t snapshot_arrival_ns = -1;
-    std::int64_t last_snapshot_ns = -1;
-    // The snapshot the last drawn sub-tick fraction belongs to, and that fraction: a lower time
-    // scale mid-tick must not pull the drawn poses back within one snapshot.
-    std::int64_t sub_tick_frac_snapshot_ns = -1;
-    double last_sub_tick_frac = 0.0;
-
-    // The minimap's per-frame agent source (ego, when it has a body, plus every bot) -- reused
-    // across frames so only genuine growth reallocates, per buildOverviewFrame's own span input.
-    std::vector<unbound::PlayerState> overview_agents;
 
     // A joiner waits for the server's session announcement before showing the
     // map; every other mode starts in the bird's-eye picker directly.
@@ -1084,9 +1034,6 @@ int main(int argc, char** argv) {
         frame_requests.time_scale = time_scale;
     };
     std::array<char, unbound::k_max_chat_text_bytes + 1> chat_draft{};
-    // The replay label's SAVED phase: the last Status::saves seen and until when SAVED shows.
-    std::uint32_t seen_replay_saves = 0;
-    std::chrono::steady_clock::time_point replay_saved_until{};
     // The local player's death (shell/death.hpp): the death edge and its held re-spawn, the
     // kill-cam, the death zoom-out, the start grace and the release latch.
     unbound::shell::DeathState death;
@@ -1670,7 +1617,7 @@ int main(int argc, char** argv) {
                     spawn_button_shown &&
                     unbound::app::rectContains(spawn_button_rect, press->x, press->y);
                 unbound::HudState hit_state;
-                hit_state.spectator_rows = &spectator_rows;
+                hit_state.spectator_rows = &assembly.spectator_rows;
                 hit_state.playback =
                     view->replay_playback.active ? &view->replay_playback : nullptr;
                 ImVec2 const display_size = ImGui::GetIO().DisplaySize;
@@ -1782,8 +1729,7 @@ int main(int argc, char** argv) {
                     } else if constexpr (std::is_same_v<T, sh::HudPress>) {
                         spectator_hud_press = std::pair<float, float>{c.x, c.y};
                     } else if constexpr (std::is_same_v<T, sh::ScrubRelease>) {
-                        scrub_timeline_index.reset();
-                        scrub_speed_index.reset();
+                        unbound::shell::endHudDrags(assembly);
                     } else if constexpr (std::is_same_v<T, sh::MapPan>) {
                         renderer->onMapDrag(c.dx, c.dy);
                     }
@@ -1942,118 +1888,23 @@ int main(int argc, char** argv) {
         // The vector-valued fields are zero-copy: the published SessionView hands out the
         // session thread's immutable snapshot; only the pointer crosses the lock.
         std::vector<unbound::PlayerState> const& bots = *view->others;
-        // Refreshed every frame from the live snapshot -- see bot_suit_memory's
-        // declaration for why this outlives a bot's death.
-        for (unbound::PlayerState const& b : bots)
-            bot_suit_memory[b.spawn.agent_id] = b.spawn.suit_type;
-        std::vector<unbound::ProjectileState> const& projectiles = *view->projectiles;
-        std::vector<unbound::Explosion> const& explosions = *view->explosions;
         std::vector<unbound::DeployableState> const& deployables = *view->deployables;
         std::vector<unbound::FlagState> const& flags = *view->flags;
         std::vector<unbound::AgentIdentity> const& roster = *view->roster;
-        // The spectator layout replaces the player layout while watching or
-        // in a replay; a left press on it is hit-tested against what was drawn last frame before
-        // the spectator camera's own top-view pick sees it.
-        bool const spectator_hud_active =
-            unbound::ui::usesSpectatorCameras(view->local.has_body, view->local.bodiless_kind) ||
-            replay_mode || death.killcam_on || death.death_zoom.has_value();
+        // The assembly's frame start: the bot suit memory, the snapshot's arrival, the fps window
+        // and whether the spectator layout is up (from the death state as last frame left it).
+        unbound::shell::beginAssemblyFrame(assembly, *view, shell_session, death, now_ns);
         unbound::render::HudLayout const& active_hud_layout =
-            spectator_hud_active ? hot_reload.spectator_hud_layout : hot_reload.hud_layout;
+            unbound::shell::activeHudLayout(assembly, hot_reload);
         {
-            unbound::HudState hit_state;
-            hit_state.spectator_rows = spectator_hud_active ? &spectator_rows : nullptr;
-            hit_state.playback = view->replay_playback.active ? &view->replay_playback : nullptr;
-            ImVec2 const display_size = ImGui::GetIO().DisplaySize;
-            int const hud_w = std::max(1, static_cast<int>(display_size.x));
-            int const hud_h = std::max(1, static_cast<int>(display_size.y));
-            auto const send_hud_playback = [&](unbound::PlaybackCommandKind kind,
-                                               std::int64_t command_ns) {
-                unbound::shell::issue(request_ids, frame_requests,
-                                      unbound::PlaybackCommand{0, kind, command_ns});
-            };
-            auto const send_hud_speed = [&](int percent) {
-                unbound::PlaybackCommand command{0, unbound::PlaybackCommandKind::k_set_speed, 0};
-                command.percent = percent;
-                unbound::shell::issue(request_ids, frame_requests, command);
-            };
-            if (spectator_hud_press.has_value() && spectator_hud_active) {
-                std::optional<unbound::render::SpectatorHudAction> const action =
-                    unbound::render::spectatorHudHit(active_hud_layout, hit_state, hud_w, hud_h,
-                                                     spectator_hud_press->first,
-                                                     spectator_hud_press->second);
-                if (action.has_value()) {
-                    spectator_click.reset();
-                    switch (action->kind) {
-                        case unbound::render::SpectatorHudActionKind::k_follow: {
-                            unbound::shell::followFromHud(cameras, action->agent_id);
-                            break;
-                        }
-                        case unbound::render::SpectatorHudActionKind::k_seek:
-                            send_hud_playback(unbound::PlaybackCommandKind::k_jump_to, action->ns);
-                            scrub_timeline_index = action->element_index;
-                            scrub_last_ns = action->ns;
-                            break;
-                        case unbound::render::SpectatorHudActionKind::k_jump_by:
-                            send_hud_playback(unbound::PlaybackCommandKind::k_jump_by, action->ns);
-                            break;
-                        case unbound::render::SpectatorHudActionKind::k_toggle_pause:
-                            send_hud_playback(unbound::PlaybackCommandKind::k_toggle_pause, 0);
-                            break;
-                        case unbound::render::SpectatorHudActionKind::k_faster:
-                            send_hud_playback(unbound::PlaybackCommandKind::k_faster, 0);
-                            break;
-                        case unbound::render::SpectatorHudActionKind::k_slower:
-                            send_hud_playback(unbound::PlaybackCommandKind::k_slower, 0);
-                            break;
-                        case unbound::render::SpectatorHudActionKind::k_reset_speed:
-                            send_hud_playback(unbound::PlaybackCommandKind::k_reset, 0);
-                            break;
-                        case unbound::render::SpectatorHudActionKind::k_set_speed: {
-                            int const percent =
-                                unbound::playbackPercentAtFraction(action->fraction);
-                            send_hud_speed(percent);
-                            scrub_speed_index = action->element_index;
-                            scrub_last_percent = percent;
-                            break;
-                        }
-                    }
-                }
-            }
-            if (scrub_timeline_index.has_value() && !spectator_hud_press.has_value()) {
-                bool const scrub_valid = spectator_hud_active && hit_state.playback != nullptr &&
-                                         *scrub_timeline_index < active_hud_layout.elements.size();
-                if (scrub_valid) {
-                    float mouse_x = 0.0f;
-                    float mouse_y = 0.0f;
-                    (void)SDL_GetMouseState(&mouse_x, &mouse_y);
-                    std::int64_t const seek_ns = unbound::render::timelineSeekNs(
-                        active_hud_layout.elements[*scrub_timeline_index], *hit_state.playback,
-                        hud_w, hud_h, mouse_x);
-                    if (seek_ns != scrub_last_ns) {
-                        scrub_last_ns = seek_ns;
-                        send_hud_playback(unbound::PlaybackCommandKind::k_jump_to, seek_ns);
-                    }
-                } else {
-                    scrub_timeline_index.reset();
-                }
-            }
-            if (scrub_speed_index.has_value() && !spectator_hud_press.has_value()) {
-                bool const drag_valid = spectator_hud_active && hit_state.playback != nullptr &&
-                                        *scrub_speed_index < active_hud_layout.elements.size();
-                if (drag_valid) {
-                    float mouse_x = 0.0f;
-                    float mouse_y = 0.0f;
-                    (void)SDL_GetMouseState(&mouse_x, &mouse_y);
-                    int const percent =
-                        unbound::playbackPercentAtFraction(unbound::render::speedBarFraction(
-                            active_hud_layout.elements[*scrub_speed_index], hud_w, hud_h, mouse_x));
-                    if (percent != scrub_last_percent) {
-                        scrub_last_percent = percent;
-                        send_hud_speed(percent);
-                    }
-                } else {
-                    scrub_speed_index.reset();
-                }
+            unbound::shell::HudPointerInputs pointer;
+            pointer.press = spectator_hud_press;
+            pointer.mouse_x = mouse_x;
+            unbound::shell::HudPointerOutput const pointer_out = unbound::shell::updateHudPointer(
+                assembly, frame, hot_reload, pointer, request_ids, frame_requests);
+            if (pointer_out.hit) spectator_click.reset();
+            if (pointer_out.follow_agent.has_value()) {
+                unbound::shell::followFromHud(cameras, *pointer_out.follow_agent);
             }
         }
         // Unwrapped once for the render/interp bookkeeping below, which is
@@ -2096,22 +1947,6 @@ int main(int argc, char** argv) {
         listener_buffer.publish(
             unbound::shell::updateListener(cameras, frame, death_camera, active_slice,
                                            unbound::toSoundVelocity(snapshot.live.body.velocity)));
-
-        // Stamp when this snapshot's tick first showed up (steady now_ns), so
-        // the backend can glide the projectile head across the tick.
-        if (snapshot_ns != last_snapshot_ns) {
-            snapshot_arrival_ns = now_ns;
-            last_snapshot_ns = snapshot_ns;
-        }
-
-        ++frame_count;
-        auto const now = std::chrono::steady_clock::now();
-        double const elapsed = std::chrono::duration<double>(now - fps_window_start).count();
-        if (elapsed >= 1.0) {
-            fps = frame_count / elapsed;
-            frame_count = 0;
-            fps_window_start = now;
-        }
 
         bool const playing = screen.app_mode == unbound::AppMode::k_playing;
         bool const connecting = screen.app_mode == unbound::AppMode::k_connecting;
@@ -2169,10 +2004,7 @@ int main(int argc, char** argv) {
             if (reload.hud_domain.has_value()) {
                 unbound::shell::copyHudDomainFields(*reload.hud_domain, &config);
             }
-            if (reload.spectator_layout_changed) {
-                scrub_timeline_index.reset();
-                scrub_speed_index.reset();
-            }
+            if (reload.spectator_layout_changed) unbound::shell::endHudDrags(assembly);
         }
 
         // The modal loadout screen, same dim-backdrop-then-window pattern as the settings menu
@@ -2481,12 +2313,8 @@ int main(int argc, char** argv) {
         // camera's follow pose use this.
         std::int64_t const tick_wall_ns =
             unbound::app::tickWallPeriodNs(time_scale, unbound::k_physics_tick_ns);
-        double sub_tick_frac = unbound::subTickFraction(now_ns, snapshot_arrival_ns, tick_wall_ns);
-        if (snapshot_ns == sub_tick_frac_snapshot_ns) {
-            sub_tick_frac = std::max(sub_tick_frac, last_sub_tick_frac);
-        }
-        sub_tick_frac_snapshot_ns = snapshot_ns;
-        last_sub_tick_frac = sub_tick_frac;
+        double const sub_tick_frac =
+            unbound::shell::advanceSubTick(assembly, snapshot_ns, now_ns, tick_wall_ns);
 
         // The spectator cameras: the destination pose of the agent the
         // camera follows, flies to or awaits is the follow camera's exact pose this frame
@@ -2530,29 +2358,10 @@ int main(int argc, char** argv) {
             spectator_frame = unbound::shell::stepSpectatorCamera(cameras, frame, step_context);
         }
 
-        // The agent a spectator follows, if any: the follow camera's anchor and
-        // the source of every per-player HUD panel this frame.
-        unbound::PlayerState const* const followed =
-            cameras.spectating ? unbound::ui::followedAgent(bots, cameras.spectate) : nullptr;
-
-        // Display name for any agent id (roster name, or a locally-derived bot name) -- shared by
-        // the scoreboard, the score element's flag carrier name and the flag announcement feed
-        //.
+        // Display name for any agent id (roster name, a live bot's name, a remembered bot's name)
+        // -- shared by the match HUD's up-next name, the flag carrier name and the KILLCAM label.
         auto const name_for = [&](std::uint64_t id) -> std::string {
-            if (unbound::AgentIdentity const* tag = findTag(roster, id); tag != nullptr) {
-                return tag->name;
-            }
-            for (unbound::PlayerState const& b : bots) {
-                if (b.spawn.agent_id == id)
-                    return std::string(unbound::botDisplayName(b.spawn.suit_type));
-            }
-            // Not currently alive: a pruned dead bot has no row in `bots` this frame, so fall
-            // back to its remembered suit rather than the anonymous "agent <id>" -- see
-            // bot_suit_memory.
-            if (auto const it = bot_suit_memory.find(id); it != bot_suit_memory.end()) {
-                return std::string(unbound::botDisplayName(it->second));
-            }
-            return "agent " + std::to_string(id);
+            return unbound::shell::displayName(assembly, roster, bots, id);
         };
 
         // Always-on match HUD + this frame's round banner + the `score`/`announce` HUD elements'
@@ -2644,11 +2453,12 @@ int main(int argc, char** argv) {
             unbound::render::SpeedUnit const event_speed_unit =
                 unbound::render::speedUnitFromToken(config.speed_unit)
                     .value_or(unbound::render::SpeedUnit::k_kmh);
-            announcements = unbound::ui::announcementsFrom(
-                match.events, roster, bots, bot_suit_memory, match.local_team, banner_now_ns);
+            announcements =
+                unbound::ui::announcementsFrom(match.events, roster, bots, assembly.bot_suit_memory,
+                                               match.local_team, banner_now_ns);
             event_log = unbound::ui::eventLogFrom(
-                match.events, roster, bots, bot_suit_memory, *view->stats, match.local_agent_id,
-                match.local_team, event_speed_unit, banner_now_ns);
+                match.events, roster, bots, assembly.bot_suit_memory, *view->stats,
+                match.local_agent_id, match.local_team, event_speed_unit, banner_now_ns);
 
             // One FlagStatusView per `flags`, same order, for the `score` element's
             // side columns. carrier_team is the holder's own team_id among this frame's live
@@ -2679,86 +2489,40 @@ int main(int argc, char** argv) {
             }
         }
 
-        // --- HUD snapshot for the backend's overlays ---
-        unbound::app::ShellHudInputs shell_hud_inputs;
-        shell_hud_inputs.spectating = cameras.spectating;
-        shell_hud_inputs.show_debug_panel = cameras.debug_overlay_visible;
-        shell_hud_inputs.followed = followed;
-        shell_hud_inputs.app_mode = screen.app_mode;
-        shell_hud_inputs.pending_suit_type = funnel.pending_loadout.suit;
-        shell_hud_inputs.fps = fps;
-        shell_hud_inputs.max_fps = config.max_render_fps;
-        shell_hud_inputs.layout = &active_hud_layout;
-        shell_hud_inputs.spectator_layout = spectator_hud_active;
-        // The live (held) body is not part of a kill-cam's replayed world -- the
-        // past self is among `bots` there.
-        bool const ego_in_world = local_view.has_body && !death.killcam_on;
-        if (spectator_hud_active) {
-            std::vector<unbound::PlayerState> row_agents;
-            if (ego_in_world) row_agents.push_back(snapshot);
-            row_agents.insert(row_agents.end(), bots.begin(), bots.end());
-            spectator_rows = unbound::ui::buildSpectatorRows(
-                row_agents, roster, *view->stats, flags,
-                followed != nullptr ? std::optional<std::uint64_t>(followed->spawn.agent_id)
-                                    : std::nullopt,
-                spectator_rows);
-            shell_hud_inputs.spectator_rows = &spectator_rows;
-        } else {
-            spectator_rows.clear();
-        }
-        shell_hud_inputs.crosshair = &hot_reload.crosshair_set;
-        shell_hud_inputs.keys = hudKeyLevelsFromActionLevels(levels);
-        shell_hud_inputs.weapon_keys = weapon_key_labels;
-        shell_hud_inputs.key_labels = key_labels;
+        // The HUD inputs and the scene input (shell/frame_assembly.hpp), after every module's
+        // update this frame.
+        unbound::shell::AssemblyContext assembly_context;
+        assembly_context.map = &map;
+        assembly_context.overview_terrain = &overview_terrain;
+        assembly_context.overview_structures = &overview_structures;
+        assembly_context.flag_stands = &flag_stands;
+        assembly_context.match = &match_view;
+        assembly_context.announcements = std::move(announcements);
+        assembly_context.event_log = std::move(event_log);
+        assembly_context.slice = active_slice;
+        assembly_context.fov_target_deg = fov_target_deg;
+        assembly_context.tick_wall_ns = tick_wall_ns;
+        assembly_context.sub_tick_frac = sub_tick_frac;
+        assembly_context.spectator_frame = spectator_frame;
+        assembly_context.top_view_pose = top_view_pose;
+        assembly_context.levels = levels;
+        assembly_context.weapon_keys = weapon_key_labels;
+        assembly_context.key_labels = key_labels;
         // Any modal window drawn above this frame (settings, loadout, the connecting box) hides
         // the gameplay HUD/world overlays underneath it -- see HudState::modal_open's own doc.
-        shell_hud_inputs.modal_open = config_menu.open || loadout_screen.open || connecting;
-        // Read live every frame (no restart needed): an unrecognised token (should not happen --
-        // the config menu only ever writes one of the EnumField's own choices) keeps km/h.
-        shell_hud_inputs.speed_unit = unbound::render::speedUnitFromToken(config.speed_unit)
-                                          .value_or(unbound::render::SpeedUnit::k_kmh);
-        // Bar visibility follows the tutorial's own reveal (health/shield from k_fire, energy
-        // from k_building; speed and arm are never hidden) while a tutorial is active; every bar
-        // shows in free play. Array order matches HudBarStat: health, shield, energy, speed, arm.
-        shell_hud_inputs.bar_stat_visible =
-            tutorial_active ? std::array<bool, 5>{tutorial_view.show_health_bars,
-                                                  tutorial_view.show_health_bars,
-                                                  tutorial_view.show_energy_bar, true, true}
-                            : std::array<bool, 5>{true, true, true, true, true};
-
-        // The minimap's world read: ego (when it has a body) plus every bot, in that order --
-        // the same split vectors the rest of the render loop already holds. `viewer` is the
-        // followed agent when spectating one, else the ego itself when it has a body, else
-        // nobody (matches a free-flying spectator's own bodiless HUD).
-        overview_agents.clear();
-        if (ego_in_world) overview_agents.push_back(snapshot);
-        overview_agents.insert(overview_agents.end(), bots.begin(), bots.end());
-        std::optional<std::uint64_t> const overview_viewer_agent_id =
-            followed != nullptr
-                ? std::optional<std::uint64_t>(followed->spawn.agent_id)
-                : (ego_in_world ? std::optional<std::uint64_t>(snapshot.spawn.agent_id)
-                                : std::nullopt);
-        unbound::OverviewFrame const overview_frame = unbound::buildOverviewFrame(
-            unbound::OverviewSource{overview_agents, projectiles, explosions, flags,
-                                    unbound::tickFromNanos(snapshot_ns), overview_viewer_agent_id},
-            map);
-        shell_hud_inputs.overview = &overview_frame;
-        shell_hud_inputs.overview_terrain = &overview_terrain;
-        shell_hud_inputs.overview_structures = &overview_structures;
-        shell_hud_inputs.match = &match_view;
-        shell_hud_inputs.fov_deg = static_cast<double>(config.fov_deg);
-        shell_hud_inputs.announcements = announcements;
-        shell_hud_inputs.event_log = event_log;
-        if (cameras.follow_announcement.has_value()) {
-            float const alpha = unbound::ui::followAnnouncementAlpha(
-                now_ns - cameras.follow_announcement->started_ns);
-            if (alpha > 0.0f) {
-                shell_hud_inputs.follow_announcement = unbound::FollowAnnouncementView{
-                    name_for(cameras.follow_announcement->agent_id), alpha};
-            }
-        }
+        assembly_context.modal_open = config_menu.open || loadout_screen.open || connecting;
+        assembly_context.tutorial = tutorial_active ? &tutorial_view : nullptr;
+        assembly_context.ego_body_color = player_color;
+        assembly_context.ego_effect_color = player_effect_color;
+        assembly_context.mouse_x = mouse_x;
+        assembly_context.mouse_y = mouse_y;
+        assembly_context.reservation_distance_mm = session_reservation_distance_mm();
+        assembly_context.ego_lock_face = ego_lock_face;
+        unbound::shell::FrameAssembly const frame_assembly = unbound::shell::assembleFrame(
+            assembly, frame, assembly_context, screen, cameras, death, funnel, hot_reload);
+        bool const ego_in_world = frame_assembly.ego_in_world;
         unbound::HudState hud_state =
-            unbound::app::buildHudState(unbound::app::hudStateInputFrom(*view, shell_hud_inputs));
+            unbound::app::buildHudState(unbound::app::hudStateInputFrom(*view, frame_assembly.hud));
         // The K/M death prompt replaces the SPAWN NOW button
         // outside the spawn screen. It shows in play, with no menu, loadout screen or chat open,
         // while the player is dead and waiting: a kill-cam or the zoom-out on screen, or a
@@ -2779,162 +2543,7 @@ int main(int argc, char** argv) {
                 spawn_button_rect.height};
         }
 
-        // Build the SDL-free per-frame scene the backend turns into pixels: the world-facing
-        // part (camera, ego/follow/bots sub-tick blend, projectiles/explosions) via
-        // buildFrameScene (app/frame_scene.hpp, shared with tools/scene_viewer); the HUD-only
-        // overlays (spawn markers, hit marker, scoreboard, match HUD) are filled in below, next
-        // to the roster/match/chat buffers they are joined from.
-        unbound::app::FrameSceneInput scene_input;
-        scene_input.now_ns = now_ns;
-        scene_input.snapshot_ns = snapshot_ns;
-        scene_input.snapshot_arrival_ns = snapshot_arrival_ns;
-        scene_input.slice = active_slice;
-        scene_input.app_mode = screen.app_mode;
-        scene_input.view_mode = cameras.view_mode;
-        scene_input.fly_active = cameras.fly_active;
-        if (cameras.fly_active) scene_input.camera_override = cameras.fly_pose;
-        scene_input.debug_overlay = cameras.debug_overlay_visible;
-        scene_input.look_heading_yaw = cameras.look_heading_yaw;
-        scene_input.look_view_pitch = cameras.look_view_pitch;
-        scene_input.fov_target_deg = fov_target_deg;
-        scene_input.fov_transition_ms = static_cast<double>(config.fov_transition_ms);
-        // Sub-tick render smoothing: agents glide between authoritative ticks
-        // by the wall-clock fraction into the current tick, exactly as the
-        // projectile head does below. Presentation only -- camera/HUD read the
-        // raw snapshot; only the scene's drawn body/plate/effects use this.
-        scene_input.tick_wall_ns = tick_wall_ns;
-        scene_input.agent_frac = sub_tick_frac;
-        scene_input.pose_frac = scene_input.agent_frac;
-        scene_input.follow_active = followed != nullptr;
-        scene_input.follow_first_person =
-            cameras.spectator_camera.followView() == unbound::ui::FollowView::k_first;
-        if (followed != nullptr) {
-            if (!scene_input.follow_first_person) {
-                scene_input.third_person_rig =
-                    unbound::shell::thirdPortRig(config, cameras.spectate_port);
-            }
-        } else if (cameras.view_mode == unbound::ViewMode::k_third) {
-            scene_input.third_person_rig =
-                unbound::shell::thirdPortRig(config, cameras.mouselook_view);
-        }
-        if (spectator_frame.has_value()) {
-            scene_input.look_heading_yaw = spectator_frame->look_yaw_rad;
-            scene_input.look_view_pitch = spectator_frame->look_pitch_rad;
-            scene_input.camera_override = spectator_frame->camera_override;
-            scene_input.fly_active = spectator_frame->camera_override.has_value();
-        }
-        // The death zoom-out's eased glide from the death place
-        // to the top view, held there until the respawn.
-        if (death.death_zoom.has_value()) {
-            scene_input.camera_override = unbound::ui::deathZoomPose(
-                death.death_zoom->start, top_view_pose, now_ns - death.death_zoom->started_ns);
-            scene_input.fly_active = true;
-        }
-        scene_input.follow_state = followed != nullptr ? *followed : unbound::PlayerState{};
-        scene_input.ego_has_body = ego_in_world;
-        scene_input.ego = snapshot;
-        scene_input.ego_body_color = player_color;
-        scene_input.ego_effect_color = player_effect_color;
-        scene_input.ego_name = config.player_name;
-        scene_input.bots = bots;
-        scene_input.roster = roster;
-        scene_input.projectiles = projectiles;
-        scene_input.explosions = explosions;
-        scene_input.deployables = deployables;
-        scene_input.flags = flags;
-        scene_input.presentation = *view->presentation;
-        scene_input.agent_debug = *view->agent_debug;
-        scene_input.ended_rounds = *view->ended_rounds;
-        scene_input.round_epoch = view->round_epoch;
-        scene_input.flag_stands = flag_stands;
-        scene_input.mouse_x = mouse_x;
-        scene_input.mouse_y = mouse_y;
-        unbound::FrameScene scene = unbound::app::buildFrameScene(scene_input);
-        scene.ego_attach_face = ego_in_world ? ego_lock_face : std::nullopt;
-        scene.suit_model = unbound::render::suitModelFromToken(config.suit_model)
-                               .value_or(unbound::render::SuitModel::k_body);
-        scene.body_motion = config.body_motion != "off";
-        scene.death_debris = config.death_debris != "off";
-        scene.glow_percent = config.glow_percent;
-        scene.first_person_tilt_percent = config.first_person_tilt_percent;
-
-        // Live in-progress drag: the anchor the backend previews the direction line from (and, on
-        // the way to confirm, faces).
-        scene.have_live_pick = funnel.have_live_pick;
-        scene.live_pick_point = funnel.pending_spawn_point;
-
-        // Spawn zones, on the picker screen only: the team the funnel has
-        // picked is what decides which of them are the player's own (the
-        // server's selectSpawn answers to that same team), falling back to the
-        // authoritative snapshot's team for a mid-life re-pick.
-        scene.show_spawn_zones = !playing && !connecting && !map.spawn_zones.empty();
-        scene.spawn_zone_team = unbound::shell::pickingTeam(funnel);
-        scene.spawn_zone_own_dimmed =
-            funnel.spawn_exit_refused_at_ns.has_value() &&
-            !unbound::ui::spawnZoneBlinkOn(now_ns - *funnel.spawn_exit_refused_at_ns);
-        if (scene.show_spawn_zones) {
-            scene.spawn_zone_effective_teams.reserve(map.spawn_zones.size());
-            for (std::size_t i = 0; i < map.spawn_zones.size(); ++i) {
-                scene.spawn_zone_effective_teams.push_back(
-                    unbound::effectiveSpawnZoneTeam(map, view->match.zone_owners, i));
-            }
-        }
-
-        // Spawn markers: every known player's reservation (own included -- the map screen draws
-        // its own exclusion ring too now), each with a same-side reservation's exclusion ring
-        // (rules/spawn_select.hpp's sameSide) around it. Local play never populates
-        // SessionView::spawn_markers (nobody else to reserve against), so its own remembered spawn
-        // is appended by hand instead.
-        {
-            for (unbound::SpawnMarkerTag const& m : *view->spawn_markers) {
-                unbound::SpawnMarker marker;
-                marker.origin = m.origin;
-                marker.direction = m.direction;
-                if (unbound::AgentIdentity const* tag = findTag(roster, m.agent_id);
-                    tag != nullptr) {
-                    marker.fill = rgbColor(tag->body_color.r, tag->body_color.g, tag->body_color.b);
-                    marker.ring =
-                        rgbColor(tag->effect_color.r, tag->effect_color.g, tag->effect_color.b);
-                    marker.name = tag->name;
-                } else {
-                    marker.fill = rgbColor(160, 160, 160);
-                    marker.ring = rgbColor(230, 230, 230);
-                    marker.name = "player";
-                }
-                if (unbound::sameSide(m.team_id, unbound::shell::pickingTeam(funnel))) {
-                    marker.exclusion_radius_mm = session_reservation_distance_mm();
-                }
-                scene.spawn_markers.push_back(std::move(marker));
-            }
-            if (net.mode == NetMode::k_local && !playing && funnel.remembered_spawn) {
-                unbound::SpawnMarker marker;
-                marker.origin = funnel.remembered_spawn->origin;
-                marker.direction = funnel.remembered_spawn->direction;
-                marker.fill =
-                    rgbColor(config.player_color_r, config.player_color_g, config.player_color_b);
-                marker.ring =
-                    rgbColor(config.effect_color_r, config.effect_color_g, config.effect_color_b);
-                marker.name = config.player_name;
-                scene.spawn_markers.push_back(std::move(marker));
-            }
-        }
-
-        // The tutorial's active checkpoint marker, main.cpp-owned
-        // like spawn_markers: one target on screen at a time, the same colour in both backends.
-        // {0.35, 0.85, 1.0} is an engineering choice -- unused by the team palette, the spawn
-        // zones or deployableColor, so it never reads as either. tools/scene_viewer leaves this
-        // empty (no tutorial session).
-        if (tutorial_active && tutorial_view.marker.has_value()) {
-            unbound::CourseMarker marker;
-            marker.center_mm =
-                unbound::Vec3d{tutorial_view.marker->center_x_mm, tutorial_view.marker->center_y_mm,
-                               tutorial_view.marker->center_z_mm};
-            marker.half_extents_mm =
-                unbound::Vec3d{tutorial_view.marker->half_x_mm, tutorial_view.marker->half_y_mm,
-                               tutorial_view.marker->half_z_mm};
-            marker.color = unbound::RenderColor{0.35f, 0.85f, 1.0f, 1.0f};
-            scene.course_markers.push_back(marker);
-        }
+        unbound::FrameScene scene = unbound::shell::buildAssembledScene(frame_assembly);
 
         // The own path tube (C) and the marker laser (V) with the
         // lasered agent's path, from the published world through the cache;
@@ -2998,20 +2607,6 @@ int main(int argc, char** argv) {
                 frame_start_ns - hit_confirmation.hit_at_ns < k_hitmarker_duration_ns;
         }
 
-        // Scoreboard while Tab is held -- authoritative server stats joined
-        // with the roster (bots named locally) into plain rows, sorted by
-        // score, then kills, then damage dealt.
-        scene.show_scoreboard = SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_TAB];
-        if (scene.show_scoreboard) {
-            scene.scoreboard =
-                unbound::ui::scoreRowsFrom(*view->stats, roster, bots, bot_suit_memory);
-        }
-
-        // Always-on match HUD + this frame's round banner: computed above (ahead of
-        // HudStateInput) so HudState::match can point at the very same value;
-        // FrameScene::match is simply that value copied through.
-        scene.match = match_view;
-
         if (replay_mode || (view->replay_playback.active && view->replay_playback.live)) {
             // ISSUE 26-09-29-05 Fix time-scale label z-order and numpad notice position
             drawTimeScaleLabel(unbound::app::playbackLabel(view->replay_playback));
@@ -3020,17 +2615,11 @@ int main(int argc, char** argv) {
             drawTimeScaleLabel(time_label);
         }
         {
-            unbound::replay::Status const& replay_status = view->replay_status;
-            if (replay_status.saves != seen_replay_saves) {
-                seen_replay_saves = replay_status.saves;
-                replay_saved_until = frame_start + std::chrono::milliseconds(k_saved_label_ms);
-            }
-            bool const show_saved = replay_status.saves > 0 && frame_start < replay_saved_until;
-            if (std::string const replay_label =
-                    unbound::app::replayLabel(replay_status, show_saved);
-                !replay_label.empty()) {
-                drawReplayLabel(replay_label,
-                                show_saved ? k_time_scale_label_color : k_replay_rec_label_color);
+            unbound::shell::ReplayLabelView const replay_label =
+                unbound::shell::replayLabelFor(assembly, view->replay_status, now_ns);
+            if (!replay_label.text.empty()) {
+                drawReplayLabel(replay_label.text, replay_label.saved ? k_time_scale_label_color
+                                                                      : k_replay_rec_label_color);
             }
         }
         if (funnel.loadout_notice.has_value()) {

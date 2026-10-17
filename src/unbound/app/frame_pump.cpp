@@ -15,7 +15,8 @@ static_assert(sh::k_key_1 == SDL_SCANCODE_1 && sh::k_key_2 == SDL_SCANCODE_2 &&
               sh::k_key_7 == SDL_SCANCODE_7 && sh::k_key_8 == SDL_SCANCODE_8 &&
               sh::k_key_9 == SDL_SCANCODE_9);
 static_assert(sh::k_key_unknown == SDL_SCANCODE_UNKNOWN &&
-              sh::k_key_return == SDL_SCANCODE_RETURN && sh::k_key_escape == SDL_SCANCODE_ESCAPE);
+              sh::k_key_return == SDL_SCANCODE_RETURN && sh::k_key_escape == SDL_SCANCODE_ESCAPE &&
+              sh::k_key_tab == SDL_SCANCODE_TAB);
 static_assert(sh::k_key_f1 == SDL_SCANCODE_F1 && sh::k_key_f3 == SDL_SCANCODE_F3 &&
               sh::k_key_f5 == SDL_SCANCODE_F5 && sh::k_key_f8 == SDL_SCANCODE_F8 &&
               sh::k_key_f9 == SDL_SCANCODE_F9 && sh::k_key_f10 == SDL_SCANCODE_F10 &&
