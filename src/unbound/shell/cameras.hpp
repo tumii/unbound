@@ -66,9 +66,10 @@ struct CameraState {
     std::vector<SpectatorCommand> pending_spectator_commands;  ///< this frame's spectator keys
 };
 
-/// \brief What the death code asks of the cameras this frame.
+/// \brief What the death module asks of the cameras: the kill-cam's enter or leave (consumed by
+///   updateWatching) or the death zoom-out's start (consumed by updateListener).
 struct CameraRequest {
-    enum class Kind : std::uint8_t { k_none, k_enter_killcam, k_leave_killcam };
+    enum class Kind : std::uint8_t { k_none, k_enter_killcam, k_leave_killcam, k_start_death_zoom };
     Kind kind = Kind::k_none;
     std::uint64_t killcam_viewer = 0;  ///< k_enter_killcam: the killer to watch first-person
 };
@@ -307,12 +308,12 @@ void followFromHud(CameraState& state, std::uint64_t agent_id);
 [[nodiscard]] WatchOutput updateWatching(CameraState& state, FrameInputs const& in,
                                          CameraRequest const& request, WatchContext const& context);
 
-/// \brief The death zoom-out starts: the spectator camera flies free under it with no follow.
-void startDeathZoomCamera(CameraState& state);
-
-/// \brief Tracks the ego's last live pose and returns the sound listener.
+/// \brief Applies the death module's zoom request, tracks the ego's last live pose and returns the
+///   sound listener.
 /// \pre `in.view` is non-null.
-/// \detail With a body, last_ego_pos_mm takes its fixed-point feet position in render mm and
+/// \detail First, a k_start_death_zoom request puts the spectator camera in free fly with no
+///   follow (the death zoom-out flies free under it); every other kind is ignored here. Then, with
+///   a body, last_ego_pos_mm takes its fixed-point feet position in render mm and
 ///   last_body_yaw its view yaw in radians (the heading in a mouselook view, the slice
 ///   direction's yaw in side). The listener is ui::listenerPose over `*in.view->others` (the ego
 ///   excluded): the ego's pose (last_ego_pos_mm, the same yaw; `ego_velocity` and its id only
@@ -320,7 +321,8 @@ void startDeathZoomCamera(CameraState& state);
 ///   followed agent, or the spectator camera's own pose (the fly pose when not spectating).
 /// \todo ISSUE 26-09-30-38 Sound mute off-by-one, reversed-event race, spin voice, zoom listener
 [[nodiscard]] ListenerPose updateListener(CameraState& state, FrameInputs const& in,
-                                          Slice const& active_slice, SoundVec3 const& ego_velocity);
+                                          CameraRequest const& request, Slice const& active_slice,
+                                          SoundVec3 const& ego_velocity);
 
 /// \brief Steps the spectator camera and the followed-name announcement.
 /// \pre `in.view` and `in.config` are non-null.
