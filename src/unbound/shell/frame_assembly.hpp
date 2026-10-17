@@ -1,0 +1,274 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+#include "src/unbound/config/game_config.hpp"
+#include "src/unbound/input/keymap.hpp"
+#include "src/unbound/overview/overview.hpp"
+#include "src/unbound/overview/overview_structures.hpp"
+#include "src/unbound/render/camera_pose.hpp"
+#include "src/unbound/render/hud_layout.hpp"
+#include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/spectator_row.hpp"
+#include "src/unbound/render/view_state.hpp"
+#include "src/unbound/replay/status.hpp"
+#include "src/unbound/shell/cameras.hpp"
+#include "src/unbound/shell/death.hpp"
+#include "src/unbound/shell/frame_inputs.hpp"
+#include "src/unbound/shell/frame_scene.hpp"
+#include "src/unbound/shell/funnel_state.hpp"
+#include "src/unbound/shell/hot_reload.hpp"
+#include "src/unbound/shell/hud_state.hpp"
+#include "src/unbound/shell/requests.hpp"
+#include "src/unbound/shell/screen_state.hpp"
+#include "src/unbound/shell/session_datums.hpp"
+#include "src/unbound/ui/spectator_camera.hpp"
+#include "src/unbound/ui/tutorial_view.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/overview_terrain.hpp"
+#include "src/unbound/world/spawn_zone.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/vec3.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/agent_identity.hpp"
+
+// The HUD and scene assembly of a frame: the fps window, the snapshot arrival and sub-tick
+// bookkeeping, the bot suit memory, the spectator HUD's rows and its pointer (follow clicks,
+// timeline scrub, speed-bar drag), the layout choice, the overview agents, the follow
+// announcement, the replay label, and the HUD inputs and scene input the app turns into
+// HudState and FrameScene.
+namespace unbound::shell {
+
+/// \brief How long the replay label shows SAVED after a save, in milliseconds.
+inline constexpr std::int64_t k_saved_label_ms = 3000;
+
+/// \brief The HUD and scene state carried from frame to frame.
+struct AssemblyState {
+    /// Every bot's suit as last seen alive, by agent id: a pruned dead bot keeps its bot_<suit>
+    /// name for the rest of the session. Never erased.
+    std::unordered_map<std::uint64_t, suit::SuitType> bot_suit_memory;
+    /// The overview's agent source (ego with a body, then every other agent), reused across
+    /// frames.
+    std::vector<PlayerState> overview_agents;
+    /// The overview frame last assembled; FrameAssembly::hud.overview points here.
+    OverviewFrame overview_frame;
+    /// The spectator player-list rows last built (the HUD's clicks hit what was drawn).
+    std::vector<render::SpectatorRow> spectator_rows;
+    /// The timeline scrub in progress: the element index it drags on and the last time sent.
+    std::optional<std::size_t> scrub_timeline_index;
+    std::int64_t scrub_last_ns = 0;
+    /// The speed-bar drag in progress: the speed_dial element index and the last speed sent.
+    std::optional<std::size_t> scrub_speed_index;
+    int scrub_last_percent = 0;
+    int frame_count = 0;                   ///< frames counted in the current fps window
+    double fps = 0.0;                      ///< the frame rate of the last full window
+    std::int64_t fps_window_start_ns = 0;  ///< when the current fps window started
+    /// When the shown snapshot's tick first arrived (-1 before any), and that tick in ns.
+    std::int64_t snapshot_arrival_ns = -1;
+    std::int64_t last_snapshot_ns = -1;
+    /// The snapshot the last drawn sub-tick fraction belongs to, and that fraction.
+    std::int64_t sub_tick_frac_snapshot_ns = -1;
+    double last_sub_tick_frac = 0.0;
+    std::uint32_t seen_replay_saves = 0;     ///< replay::Status::saves as last seen
+    std::int64_t replay_saved_until_ns = 0;  ///< the SAVED label shows before this time
+    /// This frame: the spectator layout replaces the player layout (set by beginAssemblyFrame).
+    bool spectator_hud_active = false;
+};
+
+/// \brief The spectator HUD pointer of one frame.
+struct HudPointerInputs {
+    std::optional<std::pair<float, float>> press;  ///< this frame's HudPress, in pixels
+    float mouse_x = 0.0F;                          ///< the cursor's x now, in pixels (drags)
+};
+
+/// \brief What the spectator HUD pointer did.
+struct HudPointerOutput {
+    bool hit = false;                           ///< the press landed on a HUD action
+    std::optional<std::uint64_t> follow_agent;  ///< a player-list row asks to follow this agent
+};
+
+/// \brief What the app supplies to the frame's assembly besides the module states.
+/// \detail The pointers are app-owned and outlive the call; `map` is never null. `ego_lock_face`
+///   is the physics-derived wall face the ego's ski lock would attach to (app computes it).
+struct AssemblyContext {
+    GameMap const* map = nullptr;
+    OverviewTerrain const* overview_terrain = nullptr;
+    OverviewStructures const* overview_structures = nullptr;
+    std::vector<MapObjective> const* flag_stands = nullptr;
+    /// The match HUD view the app built this frame (its banners need the SDL palette).
+    MatchHudView const* match = nullptr;
+    std::vector<HudAnnouncement> announcements;  ///< the `announce` feed, copied to the HUD
+    std::vector<HudAnnouncement> event_log;      ///< the `eventlog` feed, copied to the HUD
+    Slice slice;                                 ///< the active slice
+    double fov_target_deg = 90.0;                ///< this frame's FOV target (controls)
+    std::int64_t tick_wall_ns = 0;               ///< wall ns per sim tick at the current time scale
+    double sub_tick_frac = 0.0;                  ///< advanceSubTick's fraction this frame
+    std::optional<ui::SpectatorFrame> spectator_frame;  ///< stepSpectatorCamera's result
+    CameraPose top_view_pose{};                  ///< the map's top view on this frame's display
+    ActionLevels levels{};                       ///< the controls' action levels this frame
+    HudWeaponKeyLabels weapon_keys;              ///< the weapon keys' labels, copied to the HUD
+    HudKeyLabels key_labels;                     ///< the keymap element's labels, copied to the HUD
+    bool modal_open = false;                     ///< settings, loadout screen or the connecting box
+    ui::TutorialView const* tutorial = nullptr;  ///< null outside a tutorial
+    RenderColor ego_body_color;                  ///< the ego's body colour in the scene
+    RenderColor ego_effect_color;                ///< the ego's effect colour in the scene
+    float mouse_x = 0.0F;                        ///< the cursor's x in pixels, copied to the scene
+    float mouse_y = 0.0F;                        ///< the cursor's y in pixels, copied to the scene
+    double reservation_distance_mm = 0.0;        ///< the session's spawn reservation distance
+    std::optional<Vec3<double>> ego_lock_face;
+};
+
+/// \brief The FrameScene fields buildFrameScene leaves default, as assembled this frame.
+struct SceneOverlays {
+    std::optional<Vec3<double>> ego_attach_face;
+    render::SuitModel suit_model = render::SuitModel::k_body;
+    bool body_motion = true;
+    bool death_debris = true;
+    int glow_percent = 0;
+    int first_person_tilt_percent = 0;
+    bool have_live_pick = false;
+    Vec3d live_pick_point{};
+    bool show_spawn_zones = false;
+    std::uint8_t spawn_zone_team = 0;
+    bool spawn_zone_own_dimmed = false;
+    std::vector<std::uint8_t> spawn_zone_effective_teams;
+    std::vector<SpawnMarker> spawn_markers;
+    std::vector<CourseMarker> course_markers;
+    bool show_scoreboard = false;
+    std::vector<ScoreRow> scoreboard;
+    MatchHudView match;
+};
+
+/// \brief This frame's HUD inputs and scene input.
+/// \detail `hud`'s pointers point into the AssemblyState, the HotReloadState, the session view
+///   and the AssemblyContext the call read; they stay valid until the next assembleFrame or until
+///   any of those changes.
+struct FrameAssembly {
+    app::ShellHudInputs hud;
+    app::FrameSceneInput scene;
+    SceneOverlays overlays;
+    bool ego_in_world = false;  ///< the ego's live body is part of the drawn world
+};
+
+/// \brief The replay label of one frame: its text ("" for none) and whether it is the SAVED phase.
+struct ReplayLabelView {
+    std::string text;
+    bool saved = false;
+};
+
+/// \brief The state of the first frame: everything empty, the fps window starting at `now_ns`.
+[[nodiscard]] AssemblyState makeAssemblyState(std::int64_t now_ns);
+
+/// \brief The assembly's start of a frame, run once the session view is read and before the HUD
+///   pointer.
+/// \detail Upserts every agent of view.others into bot_suit_memory. When
+/// toNanos(view.local.world_tick)
+///   differs from last_snapshot_ns, snapshot_arrival_ns becomes now_ns and last_snapshot_ns
+///   becomes that tick in ns; otherwise both are unchanged. Counts the frame in
+///   the fps window; once now_ns - fps_window_start_ns reaches 1 s, fps becomes the count over
+///   the elapsed seconds and a new window starts at now_ns. spectator_hud_active becomes true
+///   while the view's local player uses the spectator cameras (ui::usesSpectatorCameras), in a
+///   replay (session.replay_mode), or while `death` shows a kill-cam or the death zoom-out.
+///   `death` is read as the death module left it last frame: this runs before updateDeath, and
+///   the same value serves the HUD pointer and assembleFrame later in the frame.
+void beginAssemblyFrame(AssemblyState& state, SessionView const& view, ShellSession const& session,
+                        DeathState const& death, std::int64_t now_ns);
+
+/// \brief The HUD layout this frame draws: the spectator layout while spectator_hud_active, else
+///   the player layout.
+[[nodiscard]] render::HudLayout const& activeHudLayout(AssemblyState const& state,
+                                                       HotReloadState const& reload);
+
+/// \brief The spectator HUD's pointer for one frame: a press on an action and the drags in
+///   progress.
+/// \detail Nothing happens to a press while spectator_hud_active is false. A press is hit-tested
+///   (render::spectatorHudHit) against the active layout at the display size of `in` (each side
+///   at least 1 px) with last frame's spectator_rows and the view's playback when it is active.
+///   A hit sets `hit` and, by kind: k_follow sets follow_agent; k_seek issues a k_jump_to
+///   PlaybackCommand and starts the timeline scrub on that element; k_jump_by, k_toggle_pause,
+///   k_faster and k_slower issue the playback command of the same name, and
+///   SpectatorHudActionKind::k_reset_speed issues PlaybackCommandKind::k_reset; k_set_speed issues
+///   a k_set_speed command at playbackPercentAtFraction(fraction) and starts the speed-bar drag.
+///   Without a press, a scrub in progress (spectator HUD on, playback active, element index inside
+///   the layout) issues k_jump_to at the time under mouse_x when it differs from the last sent, and
+///   a speed-bar drag issues k_set_speed the same way; a drag whose conditions fail ends.
+///   spectator_rows are the ones the last assembleFrame built (the HUD hits what was drawn) and
+///   spectator_hud_active the one beginAssemblyFrame set. The app runs this before the frame's
+///   hot reload, so `reload` holds the layouts as last frame left them; a follow_agent is applied
+///   by the app to the cameras (followFromHud) before the cameras' watching update.
+/// \pre in.view is non-null.
+HudPointerOutput updateHudPointer(AssemblyState& state, FrameInputs const& in,
+                                  HotReloadState const& reload, HudPointerInputs const& pointer,
+                                  RequestState& ids, ShellRequests& requests);
+
+/// \brief Ends the timeline scrub and the speed-bar drag (the left button's release, or a changed
+///   spectator layout).
+void endHudDrags(AssemblyState& state);
+
+/// \brief The sub-tick fraction of this frame's drawn poses.
+/// \detail subTickFraction(now_ns, snapshot_arrival_ns, tick_wall_ns), raised to the last
+///   fraction drawn while the snapshot is the same one (a lower time scale mid-tick never pulls
+///   the poses back); the result is remembered with `snapshot_ns`.
+[[nodiscard]] double advanceSubTick(AssemblyState& state, std::int64_t snapshot_ns,
+                                    std::int64_t now_ns, std::int64_t tick_wall_ns);
+
+/// \brief The display name of agent `id`: its roster name; else a live bot's
+///   botDisplayName(suit); else the remembered suit's bot name (bot_suit_memory); else
+///   "agent <id>".
+[[nodiscard]] std::string displayName(AssemblyState const& state,
+                                      std::vector<AgentIdentity> const& roster,
+                                      std::vector<PlayerState> const& bots, std::uint64_t id);
+
+/// \brief The replay REC/SAVED label of this frame.
+/// \detail A status whose saves count differs from seen_replay_saves remembers it and shows SAVED
+///   until now_ns + k_saved_label_ms. `saved` is status.saves > 0 and now_ns before that time;
+///   `text` is app::replayLabel(status, saved).
+[[nodiscard]] ReplayLabelView replayLabelFor(AssemblyState& state, replay::Status const& status,
+                                             std::int64_t now_ns);
+
+/// \brief This frame's HUD inputs and scene input from the view, the module states and `context`.
+/// \detail The followed agent is the one ui::followedAgent finds for cameras.spectate while
+///   spectating, else none. The ego is in the world when it has a body and no kill-cam is on.
+///   While spectator_hud_active, spectator_rows are rebuilt from the agents (ego in the world
+///   first, then every other) with the followed agent marked; otherwise they are cleared.
+///   overview_agents and overview_frame are rebuilt the same way, the viewer being the followed
+///   agent, else the ego in the world, else none. The follow announcement shows the followed
+///   name while ui::followAnnouncementAlpha of its age is above 0.
+///   Timing: hud.fps = state.fps; scene.now_ns = in.now_ns, scene.snapshot_ns =
+///   toNanos(view.local.world_tick), scene.snapshot_arrival_ns = state.snapshot_arrival_ns,
+///   scene.tick_wall_ns = context.tick_wall_ns, scene.agent_frac = scene.pose_frac =
+///   context.sub_tick_frac. The scene input copies the camera (the fly pose while flying, the
+///   spectator frame's override and look when set; then, while death.death_zoom is set,
+///   scene.camera_override = ui::deathZoomPose(death_zoom->start, context.top_view_pose,
+///   in.now_ns - death_zoom->started_ns) and scene.fly_active = true), the third-person rig of the
+///   followed port (third-person follow) or of the mouselook view (k_third), the ego, the others
+///   and the world lists. The overlays: the config's suit model, body motion, death debris, glow
+///   and tilt; the live spawn pick; the spawn zones off play and connecting (the picking team's,
+///   dimmed while the exit refusal blinks off); the view's spawn markers (roster colours and name,
+///   else grey "player"; an exclusion ring of reservation_distance_mm on the picking team's side)
+///   plus, in local play off play, the remembered spawn in the player's colours; the tutorial's
+///   checkpoint marker in its own fixed hue, chosen so the marker never reads as a team, a
+///   spawn zone or a deployable; the scoreboard (ui::scoreRowsFrom with bot_suit_memory) while Tab
+///   is held at the pump; and `context.match` copied. The hit marker is not assembled here. Runs
+///   after every other module's update of the frame and after the hot reload: it reads `funnel`,
+///   `death`, `cameras` and `reload` as this frame left them; spectator_hud_active is the value
+///   beginAssemblyFrame took from last frame's death state.
+/// \pre in.view, in.config and in.session are non-null; context.map, context.overview_terrain,
+///   context.overview_structures, context.flag_stands and context.match are non-null.
+[[nodiscard]] FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
+                                          AssemblyContext const& context, ScreenState const& screen,
+                                          CameraState const& cameras, DeathState const& death,
+                                          FunnelState const& funnel, HotReloadState const& reload);
+
+/// \brief The FrameScene of `assembly`: app::buildFrameScene(assembly.scene) with every overlay
+///   field copied in.
+[[nodiscard]] FrameScene buildAssembledScene(FrameAssembly const& assembly);
+
+}  // namespace unbound::shell

@@ -1,0 +1,611 @@
+#include "src/unbound/shell/frame_assembly.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+#include <variant>
+#include <vector>
+
+#include "src/unbound/config/game_config.hpp"
+#include "src/unbound/input/bindings.hpp"
+#include "src/unbound/render/camera_pose.hpp"
+#include "src/unbound/render/hud_layout.hpp"
+#include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/spectator_hud_geometry.hpp"
+#include "src/unbound/render/spectator_row.hpp"
+#include "src/unbound/replay/status.hpp"
+#include "src/unbound/shell/cameras.hpp"
+#include "src/unbound/shell/death.hpp"
+#include "src/unbound/shell/frame_inputs.hpp"
+#include "src/unbound/shell/funnel_state.hpp"
+#include "src/unbound/shell/hot_reload.hpp"
+#include "src/unbound/shell/keys.hpp"
+#include "src/unbound/shell/replay_label.hpp"
+#include "src/unbound/shell/requests.hpp"
+#include "src/unbound/shell/screen_state.hpp"
+#include "src/unbound/shell/session_datums.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/ui/death_zoom.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "unbound/common/interp.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/bot_name.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/agent_identity.hpp"
+
+// frame_assembly.hpp's Doxygen: the fps window, the snapshot arrival stamp, the bot suit memory,
+// the layout choice, the spectator HUD pointer and its drags, the sub-tick advance, displayName,
+// the replay label and assembleFrame's scene and overlays.
+namespace unbound::shell {
+namespace {
+
+constexpr std::int64_t k_second_ns = 1'000'000'000;
+constexpr float k_w = 1920.0F;
+constexpr float k_h = 1080.0F;
+
+render::HudElement parseOk(std::string const& line) {
+    auto result = render::parseHudElement(line, 0);
+    if (!std::holds_alternative<render::HudElement>(result)) {
+        ADD_FAILURE() << "expected a clean parse for: " << line;
+        return render::HudElement{};
+    }
+    return std::get<render::HudElement>(result);
+}
+
+PlayerState bot(std::uint64_t id, suit::SuitType suit) {
+    PlayerState p;
+    p.spawn.agent_id = id;
+    p.spawn.suit_type = suit;
+    return p;
+}
+
+class FrameAssemblyTest : public ::testing::Test {
+   protected:
+    FrameAssemblyTest() {
+        m_in.config = &m_config;
+        m_in.bindings = &m_bindings;
+        m_in.input_bindings = &m_input_bindings;
+        m_in.session = &m_session;
+        m_in.now_ns = k_second_ns;
+        m_in.display_width = k_w;
+        m_in.display_height = k_h;
+        m_in.held_keys.assign(512, false);
+        m_view = std::make_shared<SessionView>();
+        m_in.view = m_view;
+        m_context.map = &m_map;
+        m_context.overview_terrain = &m_terrain;
+        m_context.overview_structures = &m_structures;
+        m_context.flag_stands = &m_flag_stands;
+        m_context.match = &m_match;
+        m_reload.spectator_hud_layout.elements = {
+            parseOk("type=player_list anchor=left pivot=left offset=12,0 size=380,300 team=0"),
+            parseOk("type=timeline anchor=bottom offset=0,-12 size=900,28"),
+            parseOk("type=transport anchor=bottom offset=0,-58 size=240,36"),
+            parseOk("type=speed_dial anchor=bottom offset=300,-58 size=150,32"),
+        };
+    }
+
+    // A replay with an active playback: the spectator HUD is on and its playback elements hit.
+    void replayOn() {
+        m_session.replay_mode = true;
+        m_view->replay_playback.active = true;
+        m_view->replay_playback.start_ns = k_second_ns;
+        m_view->replay_playback.end_ns = 101 * k_second_ns;
+        m_view->replay_playback.position_ns = 5 * k_second_ns;
+        begin();
+    }
+
+    // The header names "the view's world tick" without saying which of SessionView::world_tick
+    // and LocalPlayerView::world_tick; both carry the same published tick, so both are set.
+    void setWorldTick(std::int64_t ticks) {
+        m_view->world_tick = tickFromNanos(ticks * k_physics_tick_ns);
+        m_view->local.world_tick = m_view->world_tick;
+    }
+
+    void begin() { beginAssemblyFrame(m_state, *m_view, m_session, m_death, m_in.now_ns); }
+
+    render::HudRect rect(std::size_t i) const {
+        return render::resolveHudRect(m_reload.spectator_hud_layout.elements[i],
+                                      static_cast<int>(k_w), static_cast<int>(k_h), 0.0F, 0.0F);
+    }
+
+    HudPointerOutput press(float x, float y) {
+        HudPointerInputs pointer;
+        pointer.press = std::make_pair(x, y);
+        pointer.mouse_x = x;
+        return updateHudPointer(m_state, m_in, m_reload, pointer, m_ids, m_requests);
+    }
+
+    HudPointerOutput drag(float mouse_x) {
+        HudPointerInputs pointer;
+        pointer.mouse_x = mouse_x;
+        return updateHudPointer(m_state, m_in, m_reload, pointer, m_ids, m_requests);
+    }
+
+    FrameAssembly assemble() {
+        return assembleFrame(m_state, m_in, m_context, m_screen, m_cameras, m_death, m_funnel,
+                             m_reload);
+    }
+
+    GameConfig m_config;
+    ShellBindings m_bindings;
+    InputBindings m_input_bindings;
+    ShellSession m_session;
+    FrameInputs m_in;
+    std::shared_ptr<SessionView> m_view;
+    GameMap m_map = flatFloor();
+    OverviewTerrain m_terrain;
+    OverviewStructures m_structures;
+    std::vector<MapObjective> m_flag_stands;
+    MatchHudView m_match;
+    AssemblyContext m_context;
+    AssemblyState m_state = makeAssemblyState(k_second_ns);
+    DeathState m_death;
+    HotReloadState m_reload;
+    ScreenState m_screen;
+    CameraState m_cameras;
+    FunnelState m_funnel;
+    RequestState m_ids;
+    ShellRequests m_requests;
+};
+
+// -- makeAssemblyState / beginAssemblyFrame -------------------------------------------------
+
+TEST_F(FrameAssemblyTest, FirstStateIsEmptyWithTheFpsWindowStartingNow) {
+    AssemblyState const s = makeAssemblyState(7 * k_second_ns);
+    EXPECT_EQ(s.fps_window_start_ns, 7 * k_second_ns);
+    EXPECT_EQ(s.frame_count, 0);
+    EXPECT_TRUE(s.bot_suit_memory.empty());
+    EXPECT_TRUE(s.spectator_rows.empty());
+    EXPECT_FALSE(s.scrub_timeline_index.has_value());
+    EXPECT_FALSE(s.scrub_speed_index.has_value());
+}
+
+TEST_F(FrameAssemblyTest, FpsIsTheFrameCountOverTheWindowOnceASecondHasPassed) {
+    double const before = m_state.fps;
+    for (int i = 1; i <= 9; ++i) {
+        m_in.now_ns = k_second_ns + i * (k_second_ns / 10);
+        begin();
+        EXPECT_EQ(m_state.fps, before) << "window not full yet at frame " << i;
+    }
+    m_in.now_ns = 2 * k_second_ns;
+    begin();
+    EXPECT_NEAR(m_state.fps, 10.0, 1e-9);
+    EXPECT_EQ(m_state.fps_window_start_ns, 2 * k_second_ns);
+}
+
+TEST_F(FrameAssemblyTest, FpsDividesByTheElapsedSecondsNotByOne) {
+    // From a window start at 1 s: a frame at 1.5 s (0.5 s elapsed, open), then one at 2.5 s
+    // closes the window at 1.5 s elapsed with 2 frames: 2 / 1.5, not 2 / 1.
+    m_in.now_ns = k_second_ns + k_second_ns / 2;
+    begin();
+    m_in.now_ns = 2 * k_second_ns + k_second_ns / 2;
+    begin();
+    EXPECT_NEAR(m_state.fps, 2.0 / 1.5, 1e-9);
+    EXPECT_EQ(m_state.fps_window_start_ns, 2 * k_second_ns + k_second_ns / 2);
+}
+
+TEST_F(FrameAssemblyTest, ANewWorldTickStampsTheArrivalAndTheSameTickDoesNot) {
+    setWorldTick(1);
+    m_in.now_ns = 3 * k_second_ns;
+    begin();
+    EXPECT_EQ(m_state.snapshot_arrival_ns, 3 * k_second_ns);
+    m_in.now_ns = 3 * k_second_ns + 5'000'000;
+    begin();
+    EXPECT_EQ(m_state.snapshot_arrival_ns, 3 * k_second_ns);
+    setWorldTick(2);
+    begin();
+    EXPECT_EQ(m_state.snapshot_arrival_ns, 3 * k_second_ns + 5'000'000);
+}
+
+TEST_F(FrameAssemblyTest, LastSnapshotFollowsTheLocalWorldTick) {
+    setWorldTick(3);
+    begin();
+    EXPECT_EQ(m_state.last_snapshot_ns, toNanos(m_view->local.world_tick));
+    setWorldTick(4);
+    begin();
+    EXPECT_EQ(m_state.last_snapshot_ns, toNanos(m_view->local.world_tick));
+}
+
+TEST_F(FrameAssemblyTest, EveryOtherAgentIsRememberedWithItsLatestSuitAndNeverForgotten) {
+    m_view->others = std::make_shared<std::vector<PlayerState> const>(
+        std::vector<PlayerState>{bot(5, suit::SuitType::k_light), bot(6, suit::SuitType::k_heavy)});
+    begin();
+    m_view->others = std::make_shared<std::vector<PlayerState> const>(
+        std::vector<PlayerState>{bot(5, suit::SuitType::k_medium)});
+    begin();
+    ASSERT_EQ(m_state.bot_suit_memory.count(5), 1U);
+    ASSERT_EQ(m_state.bot_suit_memory.count(6), 1U);
+    EXPECT_EQ(m_state.bot_suit_memory.at(5), suit::SuitType::k_medium);
+    EXPECT_EQ(m_state.bot_suit_memory.at(6), suit::SuitType::k_heavy);
+}
+
+TEST_F(FrameAssemblyTest, PlayerWithABodyGetsThePlayerHud) {
+    m_view->local.has_body = true;
+    begin();
+    EXPECT_FALSE(m_state.spectator_hud_active);
+    EXPECT_EQ(&activeHudLayout(m_state, m_reload), &m_reload.hud_layout);
+}
+
+TEST_F(FrameAssemblyTest, WatcherGetsTheSpectatorHud) {
+    m_view->local.has_body = false;
+    m_view->local.bodiless_kind = ui::BodilessKind::k_watching;
+    begin();
+    EXPECT_TRUE(m_state.spectator_hud_active);
+    EXPECT_EQ(&activeHudLayout(m_state, m_reload), &m_reload.spectator_hud_layout);
+}
+
+TEST_F(FrameAssemblyTest, FunnelOwedBodilessPlayerKeepsThePlayerHud) {
+    m_view->local.has_body = false;
+    m_view->local.bodiless_kind = ui::BodilessKind::k_owed;
+    begin();
+    EXPECT_FALSE(m_state.spectator_hud_active);
+}
+
+TEST_F(FrameAssemblyTest, ReplayGetsTheSpectatorHud) {
+    m_session.replay_mode = true;
+    m_view->local.has_body = true;
+    begin();
+    EXPECT_TRUE(m_state.spectator_hud_active);
+}
+
+TEST_F(FrameAssemblyTest, KillCamAndDeathZoomGetTheSpectatorHud) {
+    m_view->local.has_body = true;
+    m_death.killcam_on = true;
+    begin();
+    EXPECT_TRUE(m_state.spectator_hud_active);
+    m_death.killcam_on = false;
+    m_death.death_zoom = DeathZoom{};
+    begin();
+    EXPECT_TRUE(m_state.spectator_hud_active);
+    m_death.death_zoom.reset();
+    begin();
+    EXPECT_FALSE(m_state.spectator_hud_active);
+}
+
+// -- updateHudPointer / endHudDrags ---------------------------------------------------------
+
+TEST_F(FrameAssemblyTest, PressDoesNothingWhileTheSpectatorHudIsOff) {
+    m_view->local.has_body = true;
+    m_view->replay_playback.active = true;
+    begin();
+    render::HudRect const r = rect(2);
+    HudPointerOutput const out = press(r.x + r.w / 2.0F, r.y + r.h / 2.0F);
+    EXPECT_FALSE(out.hit);
+    EXPECT_FALSE(out.follow_agent.has_value());
+    EXPECT_FALSE(m_requests.playback.has_value());
+}
+
+TEST_F(FrameAssemblyTest, PressOnAPlayerRowAsksToFollowThatAgent) {
+    replayOn();
+    render::SpectatorRow row;
+    row.agent_id = 42;
+    row.name = "p42";
+    m_state.spectator_rows = {row};
+    render::HudElement const& list = m_reload.spectator_hud_layout.elements[0];
+    auto const laid = render::playerListRows(rect(0), list.font_px, 1);
+    ASSERT_EQ(laid.size(), 1U);
+    HudPointerOutput const out =
+        press(laid[0].row.x + laid[0].row.w / 2.0F, laid[0].row.y + laid[0].row.h / 2.0F);
+    EXPECT_TRUE(out.hit);
+    ASSERT_TRUE(out.follow_agent.has_value());
+    EXPECT_EQ(*out.follow_agent, 42U);
+    EXPECT_FALSE(m_requests.playback.has_value());
+}
+
+TEST_F(FrameAssemblyTest, PressOnPlayPauseIssuesTogglePause) {
+    replayOn();
+    auto const buttons = render::transportButtons(rect(2));
+    HudPointerOutput const out =
+        press(buttons[2].x + buttons[2].w / 2.0F, buttons[2].y + buttons[2].h / 2.0F);
+    EXPECT_TRUE(out.hit);
+    EXPECT_FALSE(out.follow_agent.has_value());
+    ASSERT_TRUE(m_requests.playback.has_value());
+    EXPECT_EQ(m_requests.playback->kind, PlaybackCommandKind::k_toggle_pause);
+}
+
+TEST_F(FrameAssemblyTest, PressOnAJumpButtonIssuesJumpByItsDelta) {
+    replayOn();
+    auto const buttons = render::transportButtons(rect(2));
+    for (std::size_t i : {std::size_t{0}, std::size_t{1}, std::size_t{3}, std::size_t{4}}) {
+        m_requests = {};
+        EXPECT_TRUE(
+            press(buttons[i].x + buttons[i].w / 2.0F, buttons[i].y + buttons[i].h / 2.0F).hit);
+        ASSERT_TRUE(m_requests.playback.has_value()) << i;
+        EXPECT_EQ(m_requests.playback->kind, PlaybackCommandKind::k_jump_by) << i;
+        EXPECT_EQ(m_requests.playback->ns, render::k_transport_jump_ns[i]) << i;
+    }
+}
+
+TEST_F(FrameAssemblyTest, SpeedDialButtonsIssueSlowerResetAndFaster) {
+    replayOn();
+    render::SpeedDialLayout const l = render::speedDialLayout(rect(3));
+    PlaybackCommandKind const want[3] = {
+        PlaybackCommandKind::k_slower, PlaybackCommandKind::k_reset, PlaybackCommandKind::k_faster};
+    for (std::size_t i = 0; i < 3; ++i) {
+        m_requests = {};
+        render::HudRect const b = l.buttons[i];
+        EXPECT_TRUE(press(b.x + b.w / 2.0F, b.y + b.h / 2.0F).hit) << i;
+        ASSERT_TRUE(m_requests.playback.has_value()) << i;
+        EXPECT_EQ(m_requests.playback->kind, want[i]) << i;
+    }
+}
+
+TEST_F(FrameAssemblyTest, PressOnTheTimelineJumpsAndDraggingKeepsSeekingUntilTheDragEnds) {
+    replayOn();
+    render::HudRect const r = rect(1);
+    render::HudElement const& e = m_reload.spectator_hud_layout.elements[1];
+    float const y = r.y + r.h / 2.0F;
+    float const x1 = r.x + r.w * 0.25F;
+    EXPECT_TRUE(press(x1, y).hit);
+    ASSERT_TRUE(m_requests.playback.has_value());
+    EXPECT_EQ(m_requests.playback->kind, PlaybackCommandKind::k_jump_to);
+    EXPECT_EQ(m_requests.playback->ns,
+              render::timelineSeekNs(e, m_view->replay_playback, static_cast<int>(k_w),
+                                     static_cast<int>(k_h), x1));
+
+    m_requests = {};
+    float const x2 = r.x + r.w * 0.75F;
+    (void)drag(x2);
+    ASSERT_TRUE(m_requests.playback.has_value());
+    EXPECT_EQ(m_requests.playback->kind, PlaybackCommandKind::k_jump_to);
+    EXPECT_EQ(m_requests.playback->ns,
+              render::timelineSeekNs(e, m_view->replay_playback, static_cast<int>(k_w),
+                                     static_cast<int>(k_h), x2));
+
+    m_requests = {};
+    (void)drag(x2);
+    EXPECT_FALSE(m_requests.playback.has_value()) << "an unchanged time is not re-sent";
+
+    endHudDrags(m_state);
+    (void)drag(r.x + r.w * 0.5F);
+    EXPECT_FALSE(m_requests.playback.has_value());
+}
+
+TEST_F(FrameAssemblyTest, TimelineDragEndsWhenPlaybackStops) {
+    replayOn();
+    render::HudRect const r = rect(1);
+    (void)press(r.x + r.w * 0.25F, r.y + r.h / 2.0F);
+    m_requests = {};
+    m_view->replay_playback.active = false;
+    (void)drag(r.x + r.w * 0.75F);
+    EXPECT_FALSE(m_requests.playback.has_value());
+    m_view->replay_playback.active = true;
+    (void)drag(r.x + r.w * 0.6F);
+    EXPECT_FALSE(m_requests.playback.has_value()) << "the failed drag ended";
+}
+
+TEST_F(FrameAssemblyTest, PressOnTheSpeedBarSetsTheSpeedAndDragsIt) {
+    replayOn();
+    render::SpeedDialLayout const l = render::speedDialLayout(rect(3));
+    float const y = l.bar.y + l.bar.h / 2.0F;
+    EXPECT_TRUE(press(l.bar.x + 1.0F, y).hit);
+    ASSERT_TRUE(m_requests.playback.has_value());
+    EXPECT_EQ(m_requests.playback->kind, PlaybackCommandKind::k_set_speed);
+    int const first = m_requests.playback->percent;
+
+    m_requests = {};
+    (void)drag(l.bar.x + l.bar.w - 1.0F);
+    ASSERT_TRUE(m_requests.playback.has_value());
+    EXPECT_EQ(m_requests.playback->kind, PlaybackCommandKind::k_set_speed);
+    EXPECT_GT(m_requests.playback->percent, first);
+
+    endHudDrags(m_state);
+    m_requests = {};
+    (void)drag(l.bar.x + 1.0F);
+    EXPECT_FALSE(m_requests.playback.has_value());
+}
+
+// -- advanceSubTick -------------------------------------------------------------------------
+
+TEST_F(FrameAssemblyTest, SubTickIsTheWallFractionOfANewSnapshot) {
+    m_state.snapshot_arrival_ns = k_second_ns;
+    std::int64_t const tick = 16'000'000;
+    double const f = advanceSubTick(m_state, 100, k_second_ns + tick / 4, tick);
+    EXPECT_DOUBLE_EQ(f, subTickFraction(k_second_ns + tick / 4, k_second_ns, tick));
+}
+
+TEST_F(FrameAssemblyTest, SubTickNeverFallsBackWithinTheSameSnapshot) {
+    m_state.snapshot_arrival_ns = k_second_ns;
+    std::int64_t const tick = 16'000'000;
+    double const first = advanceSubTick(m_state, 100, k_second_ns + tick / 2, tick);
+    // A slower time scale stretches the tick mid-way: the raw fraction drops.
+    double const second = advanceSubTick(m_state, 100, k_second_ns + tick / 2 + 1, 4 * tick);
+    EXPECT_GE(second, first);
+}
+
+TEST_F(FrameAssemblyTest, SubTickRestartsLowerOnANewSnapshot) {
+    m_state.snapshot_arrival_ns = k_second_ns;
+    std::int64_t const tick = 16'000'000;
+    double const first = advanceSubTick(m_state, 100, k_second_ns + tick * 3 / 4, tick);
+    m_state.snapshot_arrival_ns = k_second_ns + tick;
+    double const next = advanceSubTick(m_state, 200, k_second_ns + tick + tick / 8, tick);
+    EXPECT_LT(next, first);
+    EXPECT_DOUBLE_EQ(next,
+                     subTickFraction(k_second_ns + tick + tick / 8, k_second_ns + tick, tick));
+}
+
+// -- displayName ----------------------------------------------------------------------------
+
+TEST_F(FrameAssemblyTest, DisplayNamePrefersTheRosterName) {
+    std::vector<AgentIdentity> roster{AgentIdentity{7, "alice"}};
+    std::vector<PlayerState> bots{bot(7, suit::SuitType::k_heavy)};
+    EXPECT_EQ(displayName(m_state, roster, bots, 7), "alice");
+}
+
+TEST_F(FrameAssemblyTest, DisplayNameOfALiveBotIsItsSuitBotName) {
+    std::vector<PlayerState> bots{bot(8, suit::SuitType::k_heavy)};
+    EXPECT_EQ(displayName(m_state, {}, bots, 8),
+              std::string(botDisplayName(suit::SuitType::k_heavy)));
+}
+
+TEST_F(FrameAssemblyTest, DisplayNameOfAPrunedBotComesFromTheSuitMemory) {
+    m_view->others = std::make_shared<std::vector<PlayerState> const>(
+        std::vector<PlayerState>{bot(9, suit::SuitType::k_medium)});
+    begin();
+    m_view->others = std::make_shared<std::vector<PlayerState> const>();
+    begin();
+    EXPECT_EQ(displayName(m_state, {}, {}, 9),
+              std::string(botDisplayName(suit::SuitType::k_medium)));
+}
+
+TEST_F(FrameAssemblyTest, DisplayNameOfAnUnknownAgentIsGeneric) {
+    EXPECT_EQ(displayName(m_state, {}, {}, 1234), "agent 1234");
+}
+
+// -- replayLabelFor -------------------------------------------------------------------------
+
+TEST_F(FrameAssemblyTest, RecordingWithoutASaveShowsRec) {
+    replay::Status status;
+    status.recording = replay::Fidelity{};
+    ReplayLabelView const v = replayLabelFor(m_state, status, k_second_ns);
+    EXPECT_FALSE(v.saved);
+    EXPECT_EQ(v.text, app::replayLabel(status, false));
+    EXPECT_FALSE(v.text.empty());
+}
+
+TEST_F(FrameAssemblyTest, NoRecordingAndNoSaveShowsNothing) {
+    EXPECT_EQ(replayLabelFor(m_state, replay::Status{}, k_second_ns).text, "");
+}
+
+TEST_F(FrameAssemblyTest, ASaveShowsSavedForTheSavedLabelTimeThenGoesBack) {
+    replay::Status status;
+    status.recording = replay::Fidelity{};
+    status.last_saved = "r.rpl";
+    (void)replayLabelFor(m_state, status, k_second_ns);
+    status.saves = 1;
+    std::int64_t const t0 = 2 * k_second_ns;
+    ReplayLabelView const at_save = replayLabelFor(m_state, status, t0);
+    EXPECT_TRUE(at_save.saved);
+    EXPECT_EQ(at_save.text, app::replayLabel(status, true));
+
+    std::int64_t const ms = 1'000'000;
+    EXPECT_TRUE(replayLabelFor(m_state, status, t0 + k_saved_label_ms * ms - 1).saved);
+    ReplayLabelView const after = replayLabelFor(m_state, status, t0 + k_saved_label_ms * ms);
+    EXPECT_FALSE(after.saved);
+    EXPECT_EQ(after.text, app::replayLabel(status, false));
+}
+
+TEST_F(FrameAssemblyTest, ASecondSaveRestartsTheSavedLabel) {
+    replay::Status status;
+    status.saves = 1;
+    std::int64_t const ms = 1'000'000;
+    (void)replayLabelFor(m_state, status, k_second_ns);
+    status.saves = 2;
+    std::int64_t const t1 = k_second_ns + k_saved_label_ms * ms - 10;
+    (void)replayLabelFor(m_state, status, t1);
+    EXPECT_TRUE(replayLabelFor(m_state, status, t1 + k_saved_label_ms * ms - 1).saved);
+}
+
+// -- assembleFrame / buildAssembledScene ----------------------------------------------------
+
+TEST_F(FrameAssemblyTest, EgoWithABodyIsInTheWorldUnlessAKillCamIsOn) {
+    m_view->local.has_body = true;
+    begin();
+    EXPECT_TRUE(assemble().ego_in_world);
+    m_death.killcam_on = true;
+    EXPECT_FALSE(assemble().ego_in_world);
+}
+
+TEST_F(FrameAssemblyTest, EgoWithoutABodyIsNotInTheWorld) {
+    m_view->local.has_body = false;
+    begin();
+    EXPECT_FALSE(assemble().ego_in_world);
+}
+
+TEST_F(FrameAssemblyTest, ScoreboardShowsWhileTabIsHeldAtThePump) {
+    m_view->local.has_body = true;
+    begin();
+    EXPECT_FALSE(assemble().overlays.show_scoreboard);
+    m_in.held_keys[k_key_tab] = true;
+    FrameAssembly const held = assemble();
+    EXPECT_TRUE(held.overlays.show_scoreboard);
+    EXPECT_TRUE(buildAssembledScene(held).show_scoreboard);
+}
+
+TEST_F(FrameAssemblyTest, MatchViewIsCopiedFromTheContext) {
+    m_match.show = true;
+    m_match.phase_name = "live";
+    m_view->local.has_body = true;
+    begin();
+    FrameAssembly const a = assemble();
+    EXPECT_TRUE(a.overlays.match.show);
+    EXPECT_EQ(a.overlays.match.phase_name, "live");
+    EXPECT_EQ(buildAssembledScene(a).match.phase_name, "live");
+}
+
+TEST_F(FrameAssemblyTest, DeathZoomOverridesTheCameraWithTheZoomPoseOfItsAge) {
+    m_view->local.has_body = false;
+    begin();
+    EXPECT_FALSE(assemble().scene.camera_override.has_value());
+
+    CameraPose const start{Vec3d{0.0, 0.0, 2000.0}, 0.0, 0.0};
+    CameraPose const top{Vec3d{1000.0, 2000.0, 90000.0}, 0.5, -1.2};
+    m_context.top_view_pose = top;
+    std::int64_t const age = 300'000'000;
+    m_death.death_zoom = DeathZoom{start, m_in.now_ns - age, false};
+    begin();
+    FrameAssembly const a = assemble();
+    EXPECT_TRUE(a.scene.fly_active);
+    ASSERT_TRUE(a.scene.camera_override.has_value());
+    CameraPose const want = ui::deathZoomPose(start, top, age);
+    EXPECT_DOUBLE_EQ(a.scene.camera_override->position_mm.x, want.position_mm.x);
+    EXPECT_DOUBLE_EQ(a.scene.camera_override->position_mm.y, want.position_mm.y);
+    EXPECT_DOUBLE_EQ(a.scene.camera_override->position_mm.z, want.position_mm.z);
+    EXPECT_DOUBLE_EQ(a.scene.camera_override->yaw_rad, want.yaw_rad);
+    EXPECT_DOUBLE_EQ(a.scene.camera_override->pitch_rad, want.pitch_rad);
+}
+
+TEST_F(FrameAssemblyTest, TimingIsCopiedIntoTheSceneAndTheHud) {
+    m_view->local.has_body = true;
+    setWorldTick(5);
+    m_in.now_ns = 4 * k_second_ns;
+    begin();
+    m_in.now_ns += 3'000'000;
+    m_state.fps = 59.5;
+    m_context.tick_wall_ns = 20'000'000;
+    m_context.sub_tick_frac = 0.25;
+    FrameAssembly const a = assemble();
+    EXPECT_EQ(a.hud.fps, 59.5);
+    EXPECT_EQ(a.scene.now_ns, m_in.now_ns);
+    EXPECT_EQ(a.scene.snapshot_ns, toNanos(m_view->local.world_tick));
+    EXPECT_EQ(a.scene.snapshot_arrival_ns, 4 * k_second_ns);
+    EXPECT_EQ(a.scene.tick_wall_ns, 20'000'000);
+    EXPECT_DOUBLE_EQ(a.scene.agent_frac, 0.25);
+    EXPECT_DOUBLE_EQ(a.scene.pose_frac, 0.25);
+}
+
+TEST_F(FrameAssemblyTest, SpectatorRowsAreBuiltOnlyWhileTheSpectatorHudIsOn) {
+    m_view->others = std::make_shared<std::vector<PlayerState> const>(
+        std::vector<PlayerState>{bot(5, suit::SuitType::k_light), bot(6, suit::SuitType::k_heavy)});
+    m_view->local.has_body = false;
+    m_view->local.bodiless_kind = ui::BodilessKind::k_watching;
+    begin();
+    FrameAssembly const watching = assemble();
+    EXPECT_EQ(m_state.spectator_rows.size(), 2U);
+    EXPECT_TRUE(watching.hud.spectator_layout);
+
+    m_view->local.has_body = true;
+    begin();
+    (void)assemble();
+    EXPECT_TRUE(m_state.spectator_rows.empty());
+}
+
+TEST_F(FrameAssemblyTest, AssembledSceneCarriesTheOverlays) {
+    m_view->local.has_body = true;
+    begin();
+    FrameAssembly a = assemble();
+    a.overlays.glow_percent = 37;
+    a.overlays.show_spawn_zones = true;
+    FrameScene const scene = buildAssembledScene(a);
+    EXPECT_EQ(scene.glow_percent, 37);
+    EXPECT_TRUE(scene.show_spawn_zones);
+}
+
+}  // namespace
+}  // namespace unbound::shell

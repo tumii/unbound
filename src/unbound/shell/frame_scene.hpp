@@ -5,8 +5,9 @@
 #include <string>
 #include <vector>
 
-#include "src/unbound/app/session.hpp"
+#include "src/unbound/render/ended_round.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/world/spawn_zone.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"

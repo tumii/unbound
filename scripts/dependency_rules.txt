@@ -12,9 +12,6 @@ app -> *
 # common is the leaf of units, ticks, math and the game tables every package may read. It, game
 # and modelling reach nothing in //src: scripts/check_structural_deps.sh assertions 6-8.
 * -> common
-# app:frame_scene advances the drawn agents' animation timers with animation:sub_tick. animation
-# never reaches app or render.
-app -> animation
 
 audio -> sync
 # audio -> //unbound/game:damage: the explosion sound's loudness reads blastCentreHitpoints.
@@ -386,6 +383,9 @@ testing -> world
 # the session stack: scripts/check_structural_deps.sh assertion 14 keeps SDL, ImGui, app, physics,
 # server, client, net, sync and platform out of its deps, and every replay target but :status and
 # :format.
+# shell:frame_scene advances the drawn agents' animation timers with animation:sub_tick. animation
+# never reaches app or render.
+shell -> animation
 shell -> audio
 shell -> config
 shell -> game
@@ -403,6 +403,11 @@ shell -> render:api
 shell -> render:ended_round
 shell -> render:fov
 shell -> render:hud_layout
+# The frame assembly hit-tests the spectator HUD and reads the speed unit and suit model tokens.
+shell -> render:spectator_hud_geometry
+shell -> render:spectator_row
+shell -> render:speed_unit
+shell -> render:suit_model
 
 # tools/scene_viewer: the agent-facing dev tool that boots the 3D renderer on a scripted scene.
 # testonly (depends on testing:map_fixtures for its flat-map option); never linked into a shipped

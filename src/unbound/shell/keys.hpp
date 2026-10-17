@@ -26,6 +26,8 @@ inline constexpr KeyCode k_key_9 = 38;
 inline constexpr KeyCode k_key_return = 40;
 /// \brief Escape (SDL_SCANCODE_ESCAPE).
 inline constexpr KeyCode k_key_escape = 41;
+/// \brief Tab (SDL_SCANCODE_TAB), held for the scoreboard.
+inline constexpr KeyCode k_key_tab = 43;
 /// \brief The function keys F1 .. F11 the shell reads (SDL_SCANCODE_F1 .. F11, consecutive).
 inline constexpr KeyCode k_key_f1 = 58;
 inline constexpr KeyCode k_key_f3 = 60;

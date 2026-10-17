@@ -350,30 +350,6 @@ cc_test(
     ],
 )
 
-# The REC/SAVED label text under the time-scale label, header-only and pure.
-cc_library(
-    name = "replay_label",
-    hdrs = ["replay_label.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        "//src/unbound/render:api",
-        "//src/unbound/replay:format",
-        "//src/unbound/replay:recording_session",
-    ],
-)
-
-cc_test(
-    name = "replay_label_test",
-    srcs = ["replay_label_test.cc"],
-    deps = [
-        ":replay_label",
-        "//src/unbound/replay:format",
-        "//src/unbound/replay:recording_session",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
 # Relative mouse mode as a pure function of the screen state.
 cc_library(
     name = "mouse_mode",
@@ -1159,61 +1135,6 @@ cc_test(
     ],
 )
 
-# The world-facing half of FrameScene assembly (camera/ego/agents/
-# projectiles), factored out of main.cpp's render loop so tools/scene_viewer
-# can build the same fields the game does without the shell's HUD/roster/
-# match buffers.
-cc_library(
-    name = "frame_scene",
-    srcs = ["frame_scene.cpp"],
-    hdrs = ["frame_scene.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        ":session",
-        "//src/unbound/animation:sub_tick",
-        "//src/unbound/render:api",
-        "//unbound/common:interp",
-        "//unbound/common:types",
-        "//unbound/game:bot_name",
-        "//unbound/kinematics:presentation_fold",
-        "//unbound/kinematics:tuning",
-        "//unbound/state:agent",
-        "//unbound/state:agent_identity",
-        "//unbound/state:agent_presentation",
-        "//unbound/state:debug",
-        "//unbound/state:explosion",
-        "//unbound/state:flag",
-        "//unbound/state:projectile",
-    ],
-)
-
-cc_test(
-    name = "frame_scene_test",
-    srcs = ["frame_scene_test.cc"],
-    deps = [
-        ":frame_scene",
-        ":session",
-        "//src/unbound/animation:sub_tick",
-        "//src/unbound/render:api",
-        "//src/unbound/world",
-        "//unbound/common:interp",
-        "//unbound/common:suit",
-        "//unbound/common:types",
-        "//unbound/common:units",
-        "//unbound/game:bot_name",
-        "//unbound/game:flag",
-        "//unbound/kinematics:tuning",
-        "//unbound/state:agent",
-        "//unbound/state:agent_identity",
-        "//unbound/state:explosion",
-        "//unbound/state:flag",
-        "//unbound/state:projectile",
-        "//unbound/test_support:quantity_matchers",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
 # Applies a WindowMode (config/window_mode.hpp) to a live SDL_Window*.
 # The one SDL-dependent, shell-only piece of the
 # feature -- config stays SDL-free.
@@ -1285,7 +1206,7 @@ cc_binary(
         "//src/unbound/shell:controls",
         ":follow_camera_pose",
         ":frame_pump",
-        ":frame_scene",
+        "//src/unbound/shell:frame_assembly",
         "//src/unbound/shell:hot_reload",
         "//src/unbound/shell:hud_state",
         ":hud_weapon_keys",
@@ -1298,7 +1219,7 @@ cc_binary(
         ":mouse_mode",
         ":mouse_sensitivity",
         ":preview_overlays",
-        ":replay_label",
+        "//src/unbound/shell:replay_label",
         ":replay_thread",
         ":screenshot_writer",
         ":session",
@@ -1341,7 +1262,6 @@ cc_binary(
         "//src/unbound/serve",
         "//src/unbound/serve:first_start",
         "//src/unbound/rules:slice_wars",
-        "//src/unbound/rules:spawn_select",
         "//src/unbound/shell:frame_inputs",
         "//src/unbound/shell:keys",
         "//src/unbound/shell:requests",
@@ -1349,10 +1269,8 @@ cc_binary(
         "//src/unbound/shell:screen_state",
         "//src/unbound/shell:time_scale",
         "//src/unbound/sync",
-        "//src/unbound/ui:death_zoom",
         "//src/unbound/ui:event_log",
         "//src/unbound/ui:flag_announcement",
-        "//src/unbound/ui:follow_announcement",
         "//src/unbound/ui:funnel_dialog_layout",
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:join_prompt",
@@ -1362,7 +1280,6 @@ cc_binary(
         "//src/unbound/ui:spawn_screen_exit",
         "//src/unbound/ui:spectate",
         "//src/unbound/ui:spectator_camera",
-        "//src/unbound/ui:spectator_rows",
         "//src/unbound/ui:tutorial_view",
         "//src/unbound/world",
         "//unbound/game:game_mode",
@@ -1370,8 +1287,6 @@ cc_binary(
         "//src/unbound/world:team_palette",
         "//third_party/sdl3",
         "//unbound/common:angle",
-        "//unbound/common:interp",
-        "//unbound/common:playback_speed",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/game:bot_name",

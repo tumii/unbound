@@ -18,7 +18,7 @@
 #include "unbound/state/flag.hpp"
 
 // The HUD half of a frame's render input (render/view_state.hpp's HudState), factored out of
-// main.cpp's render loop next to app/frame_scene.hpp so tools/scene_viewer builds the same
+// main.cpp's render loop next to frame_scene.hpp so tools/scene_viewer builds the same
 // HudState the game does from plain values. GUIDELINES "the main loop shall be only minimal
 // orchestration."
 namespace unbound::app {
