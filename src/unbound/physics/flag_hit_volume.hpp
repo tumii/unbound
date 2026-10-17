@@ -13,7 +13,7 @@
 // of a flag projectile, and the blast push on a flag measured at the volume's nearest point
 // or, for
 // a planted flag's unearth, aimed at its centre of mass (`plantedFlagBlastVelocityDelta`). Pure
-// geometry over unbound/game/flag.hpp's constants and physics/flag_standing_pose.hpp's standing
+// geometry over unbound/game/flag.hpp's constants and kinematics/flag_standing_pose.hpp's standing
 // pose; the orchestration (which rounds meet which flags) lives in projectile.cpp, explosion.cpp
 // and flag_step.cpp.
 

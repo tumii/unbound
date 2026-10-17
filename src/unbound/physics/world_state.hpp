@@ -17,17 +17,10 @@
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/kinematics/constraint.hpp"
 #include "unbound/state/world.hpp"
 
 namespace unbound {
-
-/// \brief The movement constraint stepWorld threads into every agent's step() for `world`:
-///   `clampedTo(world.rules.slice)` when `world.rules.constraint.clamped()`, else `freeHeading()`.
-/// \detail `world.rules.slice` is the single source of truth for the clamped plane; a plane stored
-///   in `world.rules.constraint` itself is ignored.
-[[nodiscard]] constexpr MovementConstraint effectiveConstraint(WorldState const& world) {
-    return world.rules.constraint.clamped() ? clampedTo(world.rules.slice) : freeHeading();
-}
 
 /// \brief Per-phase wall-clock costs of one stepWorld() call, in microseconds.
 /// \detail A side-channel measurement that NEVER affects the returned WorldState (so

@@ -1,5 +1,5 @@
-// The clearance contract of physics/weapon_pose.hpp's firingWeaponPose: at level and upward aims no
-// held
+// The clearance contract of kinematics/weapon_pose.hpp's firingWeaponPose: at level and upward aims
+// no held
 // weapon part enters its own suit's body, for every suit, every carrier class that suit has and
 // every weapon that carrier may hold; the arm parts that hold the weapon (upper arm, elbow,
 // forearm, hand) are excluded. Each weapon part is sampled on a grid of at most 10 mm spacing,

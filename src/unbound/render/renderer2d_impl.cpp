@@ -212,7 +212,7 @@ class Renderer2d final : public Renderer {
             }
             // Other agents under the ego so the player's capsule stays on top. No local mouse to
             // read for them, so their held weapon aims at their own replicated aim point
-            // (AgentLive::look, physics/weapon_pose.hpp's weaponAimOf) -- the same source the 3D
+            // (AgentLive::look, kinematics/weapon_pose.hpp's weaponAimOf) -- the same source the 3D
             // backend uses for a remote's weapon boxes.
             for (RenderAgent const& agent : s.agents) {
                 drawPlayer(m_renderer, m_camera, s.slice, *m_map, agent.state,

@@ -15,7 +15,6 @@
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/projectile_motion.hpp"
-#include "src/unbound/physics/volume.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 #include "unbound/common/extension.hpp"
@@ -24,6 +23,8 @@
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/kinematics/projectile.hpp"
+#include "unbound/kinematics/volume.hpp"
 #include "unbound/state/projectile.hpp"
 
 namespace unbound {
@@ -79,49 +80,6 @@ concept ProjectileEntityType = PhysicsEntityType<T> && std::derived_from<T, Proj
 ///   last graced position. 100 ms (10 ticks at 100 Hz).
 /// \todo ISSUE 26-09-29-08 Throw origin inside thrower capsule or solid
 inline constexpr NanosecondI64 k_owner_collision_grace = std::int64_t{100'000'000} * ns;
-
-/// \brief How long a round keeps flying after its centre left the map rectangle before it
-///   expires silently.
-inline constexpr NanosecondI64 k_out_of_map_fade = std::int64_t{1'000'000'000} * ns;
-
-/// \brief Opacity factor for drawing `p` at `now`: 1 while `p.live.left_map_at` is empty, else
-///   `1 - (now - *p.live.left_map_at) / k_out_of_map_fade` clamped to [0, 1]. Pure.
-/// \detail An earlier `now` than `*p.live.left_map_at` yields 1 through the clamp.
-[[nodiscard]] inline double outOfMapFade(ProjectileState const& p, TickPoint now) {
-    if (!p.live.left_map_at.has_value()) return 1.0;
-    double const elapsed = static_cast<double>((now - *p.live.left_map_at).numerical_value_in(ns));
-    double const fade = static_cast<double>(k_out_of_map_fade.numerical_value_in(ns));
-    return std::clamp(1.0 - elapsed / fade, 0.0, 1.0);
-}
-
-/// \brief The largest magnitude (mm) a decoded `attach_offset` component may have on the wire
-///   (`ProjectileLive::attach_offset` in a snapshot, `NetGameEvent::attach_offset` in the event
-///   stream): 2^31 mm, a representational bound -- far beyond any map -- that keeps
-///   `agent.live.body.position + attach_offset` clear of overflow; both decoders reject anything
-///   larger.
-inline constexpr std::int64_t k_max_wire_attach_offset_mm = std::int64_t{1} << 31;
-
-/// \brief The body `p` flies as: `weapon::projectile(p.spawn.weapon)`.
-/// \pre `p.spawn.weapon != weapon::WeaponType::k_none` (every spawn path sets it; the default is
-///   `k_ball_launcher`). Violated: asserts in debug, returns `k_none` in release.
-[[nodiscard]] constexpr weapon::ProjectileType projectileBody(ProjectileState const& p) {
-    assert(p.spawn.weapon != weapon::WeaponType::k_none);
-    return weapon::projectile(p.spawn.weapon);
-}
-
-/// \brief How `p` reacts to contact: `weapon::behavior(p.spawn.weapon)`.
-/// \pre as `projectileBody` (violated: asserts in debug, returns `k_none` in release).
-[[nodiscard]] constexpr weapon::ImpactBehavior projectileBehavior(ProjectileState const& p) {
-    assert(p.spawn.weapon != weapon::WeaponType::k_none);
-    return weapon::behavior(p.spawn.weapon);
-}
-
-/// \brief What `p`'s hit does: `weapon::payload(p.spawn.weapon)`.
-/// \pre as `projectileBody` (violated: asserts in debug, returns `k_none` in release).
-[[nodiscard]] constexpr weapon::PayloadType projectilePayload(ProjectileState const& p) {
-    assert(p.spawn.weapon != weapon::WeaponType::k_none);
-    return weapon::payload(p.spawn.weapon);
-}
 
 /// \brief A thrown/fired test ball.
 /// \detail Not part of the default 1/2/3 playable loadout (nothing in weapon.hpp wields it) --

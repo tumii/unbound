@@ -30,7 +30,7 @@ namespace unbound {
 ///   around its `right` axis, positive leaning forward. `root_roll`: the whole body about the
 ///   shoulder point around its pitched `forward` axis, positive leaning right. `torso_pitch`: the
 ///   upper body bent at the waist around the body's `right` axis, positive bending forward: the
-///   abdomen takes `k_waist_abdomen_share` (physics/look_rig.hpp) of it and the chest, with
+///   abdomen takes `k_waist_abdomen_share` (kinematics/look_rig.hpp) of it and the chest, with
 ///   everything on it, the rest on top of the abdomen, each turning about its box's bottom edge on
 ///   the side away from the bend (`torsoSkeletonPose`), so neither lifts off the part below it
 ///   there. `head_pitch`: the head
@@ -131,7 +131,7 @@ namespace detail {
 ///   - `k_pelvis`, thighs, shins, feet, and `k_abdomen` when `torso_pitch == 0`: `R`'s origin
 ///     under `T`, axes `T`'s.
 ///   - `k_chest` when `torso_pitch == 0`: origin `R.chest.origin` under `T`; axes `T`'s.
-///   - Waist (`p = torso_pitch != 0`; physics/look_rig.hpp's
+///   - Waist (`p = torso_pitch != 0`; kinematics/look_rig.hpp's
 ///     `lookPointOffset` restates this rule in the sagittal plane for the simulation's eye): with
 ///     `s = +1` for `p > 0` and `-1` for `p < 0`, `a = abdomen.half_forward` and `c =
 ///     chest.half_forward` (core sizes) of the suit's body proportions, `q = p *

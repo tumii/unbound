@@ -814,8 +814,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     bool const dash_triggered = !dashes.empty();
 
     // Overcharge gate: read once, from `prev`, so this whole tick is
-    // wholly overcharged or not (see isOvercharged in physics/state.hpp). Used below to freeze
-    // regen, deaden the arm, and refuse arm-slot weapon fire.
+    // wholly overcharged or not (see isOvercharged in kinematics/agent_queries.hpp). Used below to
+    // freeze regen, deaden the arm, and refuse arm-slot weapon fire.
     bool const overcharged = isOvercharged(prev);
 
     Vec3<Acceleration> const gravity_accel{0.0 * (mm / (s * s)), 0.0 * (mm / (s * s)), -k_gravity};
@@ -835,7 +835,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     NanosecondI64 const decayed_jump_cooldown = std::max<NanosecondI64>(
         0 * ns, prev.live.body.jump_cooldown_remaining - k_physics_tick_ns * ns);
     // -1 unless the thrust-vectoring branch below runs a clearance cast (the ground effect's
-    // debug readout, see physics/jet_ground_effect.hpp).
+    // debug readout, see kinematics/jet_ground_effect.hpp).
     double jet_clearance_mm = -1.0;
 
     Vec3<Acceleration> accel = gravity_accel_for_mode;
@@ -849,7 +849,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         } else {
             // Thrust vectoring: direction keys (left/right + up/down,
             // while jetting) set the thrust direction directly. The ground effect
-            // (physics/jet_ground_effect.hpp) casts from the capsule's surface, opposite the
+            // (kinematics/jet_ground_effect.hpp) casts from the capsule's surface, opposite the
             // thrust direction, for how close the exhaust is to a solid surface, and scales the
             // thrust accordingly -- lift-off's weakest moment gets a kick that fades by
             // k_jet_ground_effect_range_mm. Energy drain is untouched (below, driven by

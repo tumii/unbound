@@ -399,12 +399,13 @@ TEST(StepWorldTest, FlagCarrierDeceleratesFasterThanATwinInLevelFlightAtEqualSta
     EXPECT_LT(carrier_horizontal, twin_horizontal);
 }
 
-// flagCarryVelocityCorrection is Pure (flag.hpp's own doc) and the call site gates on THIS tick's
-// arm_item alone (Scope: "applies exactly while arm_item == ArmItem::k_flag") -- so dropping the
-// flag must remove the effect on the very next tick, with no lag from however the velocity got to
-// its current value. Simulated by building up real carrying history under jet thrust, then
-// flipping arm_item away (as a real drop does) without touching position/velocity, and checking
-// the next tick matches a twin that has that exact position/velocity but never carried at all.
+// flagCarryVelocityCorrection is Pure (kinematics/flag.hpp's own doc) and the call site gates on
+// THIS tick's arm_item alone (Scope: "applies exactly while arm_item == ArmItem::k_flag") -- so
+// dropping the flag must remove the effect on the very next tick, with no lag from however the
+// velocity got to its current value. Simulated by building up real carrying history under jet
+// thrust, then flipping arm_item away (as a real drop does) without touching position/velocity, and
+// checking the next tick matches a twin that has that exact position/velocity but never carried
+// at all.
 TEST(StepWorldTest, DroppingTheFlagRemovesTheCorrectionOnTheVeryNextTick) {
     GameMap const map = makeFlatTestMap();
 
@@ -3772,7 +3773,7 @@ TEST(StepTest, OverchargeNeverBlocksJetDrain) {
         << "jet drain must be identical regardless of overcharge";
 }
 
-// isOvercharged (state.hpp): "overcharge_remaining_ns > 0" -- tested at
+// isOvercharged (kinematics/agent_queries.hpp): "overcharge_remaining_ns > 0" -- tested at
 // the values 0, 1ns, k_overcharge_ns.
 TEST(IsOverchargedTest, ZeroIsNotOvercharged) {
     PlayerState state = freshAgent();
@@ -4723,7 +4724,7 @@ TEST(ResolveAgentCollisionsTest, ConservesMomentumAlongTheContactNormal) {
 
 // ---------------------------------------------------------------------------
 // Gravity gating of the flag-carrier load (physics_world.hpp step()'s flag-carrier-load
-// paragraph, physics/flag.hpp's flagCarryVelocityCorrection \detail): whether a tick taxes
+// paragraph, kinematics/flag.hpp's flagCarryVelocityCorrection \detail): whether a tick taxes
 // gravity's own k_gravity * k_physics_tick out of dv_non_gravity depends on whether `accel`
 // actually carried gravity at full, uncancelled strength that tick -- NOT on the `grounded` flag
 // alone. Each case below is one of the states that doc paragraph names by name, checked against
@@ -4736,7 +4737,7 @@ TEST(ResolveAgentCollisionsTest, ConservesMomentumAlongTheContactNormal) {
 namespace {
 
 // The velocity change gravity ALONE contributes over one physics tick -- negative z, since
-// k_gravity (sim_constants.hpp) is stored as a positive downward magnitude.
+// k_gravity (kinematics/tuning.hpp) is stored as a positive downward magnitude.
 Vec3<Speed> gravityDvPerTick() {
     return Vec3<Speed>{0.0 * (mm / s), 0.0 * (mm / s), -(k_gravity * k_physics_tick)};
 }
@@ -8653,8 +8654,8 @@ TEST(StepGrappleCutTest, ThrowNotHeldCarriesEveryTetherFieldUnchanged) {
 // step()'s own arm gate -- isOvercharged(prev) (read at the START of the
 // tick) makes the arm inert for the whole tick: no charge commit/progress, no throw/grapple
 // request, an attached grapple is cut, an arm-slot weapon fire is refused without touching its
-// cooldown (state.hpp's isOvercharged doc). Weapon slots 1-4/melee are unaffected (untested here --
-// nothing in this gate reads current_slot for those).
+// cooldown (kinematics/agent_queries.hpp's isOvercharged doc). Weapon slots 1-4/melee are
+// unaffected (untested here -- nothing in this gate reads current_slot for those).
 // ---------------------------------------------------------------------------
 
 // "Grenade throw, mine, ... flag throw" all commit through the same
@@ -8920,7 +8921,7 @@ TEST(StepArmOverchargeGateTest, ArmSlotFireIsRefusedWhileOverchargedWithoutTouch
 }
 
 // ---------------------------------------------------------------------------
-// state.hpp's grappleCordVisible -- the single predicate
+// kinematics/agent_queries.hpp's grappleCordVisible -- the single predicate
 // both renderers gate the cord's draw on.
 // ---------------------------------------------------------------------------
 

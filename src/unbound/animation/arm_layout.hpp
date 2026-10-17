@@ -127,8 +127,8 @@ inline constexpr double k_arm_head_margin_mm = 20.0;
 
 /// \brief The model aim at view pitch `pitch_deg`: `{view, E + view * k_arm_layout_target_mm}` with
 ///   `view = (0, cos p, sin p)` (`p` in radians) and `E = eyePointForLook(armLayoutState(suit,
-///   pitch_deg), pi / 2, p)` (the eye moved by the look, physics/weapon_pose.hpp); its `frame` is
-///   `view` exactly. Pure.
+///   pitch_deg), pi / 2, p)` (the eye moved by the look, kinematics/weapon_pose.hpp); its `frame`
+///   is `view` exactly. Pure.
 /// \pre `suit` valid.
 /// \todo ISSUE 26-10-05-04 Look rig limits, eye margins, tests
 [[nodiscard]] WeaponAim armLayoutAim(suit::SuitType suit, double pitch_deg);

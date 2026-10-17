@@ -99,7 +99,7 @@ struct HudStateInput {
     std::array<bool, 5> bar_stat_visible{true, true, true, true, true};
     /// Count of the ego's own live placed items its arm pouch is tied to this frame (see
     /// `HudState::live_owned_placed`); the caller counts `WorldState::deployables` with
-    /// `livePlacedCountForArm` (physics/deployable.hpp). Copied through by `buildHudState`
+    /// `livePlacedCountForArm` (kinematics/deployable.hpp). Copied through by `buildHudState`
     /// unchanged.
     std::uint8_t live_owned_placed = 0;
     /// This frame's match view (see `HudState::match`); copied through by `buildHudState`

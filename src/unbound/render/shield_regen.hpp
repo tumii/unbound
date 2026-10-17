@@ -11,7 +11,7 @@ namespace unbound::render {
 /// \brief Whether a shield of `shield`/`shield_max` hitpoints, last damaged at `last_damage` (or
 ///   never), is regenerating at `now`.
 /// \detail True iff `shield_max > 0`, `shield < shield_max`, and the no-damage gate is open --
-///   `last_damage` unset, or at least `k_shield_regen_delay` (`physics/sim_constants.hpp`) has
+///   `last_damage` unset, or at least `k_shield_regen_delay` (`unbound/game/shield.hpp`) has
 ///   elapsed since it. The primitive both the PlayerState overload below and a deployable's own
 ///   shield indicator (2D/3D deployable drawing) share, so every shield-regen indicator in the
 ///   game agrees on when a shield is recharging.
@@ -21,7 +21,7 @@ namespace unbound::render {
 
 /// \brief Whether a player's shield is regenerating at tick `now`.
 /// \detail Forwards to the primitive overload above with `state.live.vitals.shield`,
-///   `k_shield_max_hitpoints` (`physics/sim_constants.hpp`), `state.live.vitals.last_damage` and
+///   `k_shield_max_hitpoints` (`unbound/game/shield.hpp`), `state.live.vitals.last_damage` and
 ///   `now`. The single caller is the HUD shield-bar pulse (`hud.cpp`'s `drawShieldRegenPulse`) -- a
 ///   suit's own world-space shield border/shell does not key off this at all (it fades from a block
 ///   instead, `render::shieldFlashAlpha`); a deployable's own world-space shield indicator still

@@ -56,7 +56,7 @@ constexpr SDL_FColor k_overcharge_shell_color{
 
 // Modelled thrusters: bodies + glowing outlets (always), cone flames while jetting, a dash flash,
 // and a backfire sphere from the shared ground-effect clearance cast (world/jet_clearance.hpp,
-// physics/jet_ground_effect.hpp) -- instantaneous per-frame geometry.
+// kinematics/jet_ground_effect.hpp) -- instantaneous per-frame geometry.
 // Deliberately the brightest thing on an agent.
 
 // Below this thrust magnitude the direction is unreliable; fall back to straight up (the common
@@ -79,8 +79,8 @@ constexpr double k_thruster_flame_length_mm =
     static_cast<double>(unbound::k_thruster_flame_length.numerical_value_in(unbound::mm));
 constexpr float k_thruster_flame_alpha = 0.55f;
 
-// Dash flash (dashFlashActive, physics/jet_ground_effect.hpp): a firing flame turns fully opaque,
-// lerps toward white by this fraction; its width stays the outlet's.
+// Dash flash (dashFlashActive, kinematics/jet_ground_effect.hpp): a firing flame turns fully
+// opaque, lerps toward white by this fraction; its width stays the outlet's.
 constexpr float k_thruster_dash_flame_alpha = 1.0f;
 constexpr float k_thruster_dash_whiten = 0.6f;
 

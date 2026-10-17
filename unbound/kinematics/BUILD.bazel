@@ -1,0 +1,179 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+# The shared pure geometry and game tuning the sim and presentation both read: pure functions of
+# the //unbound/state datums and the game tables. Reaches //unbound/{state,modelling,common,game}
+# and //src/unbound/core only (scripts/check_structural_deps.sh assertion 10).
+package(default_visibility = [
+    "//src:__subpackages__",
+    "//tests:__subpackages__",
+    "//tools:__subpackages__",
+    "//unbound:__subpackages__",
+])
+
+cc_library(
+    name = "agent_queries",
+    hdrs = ["agent_queries.hpp"],
+    deps = [
+        "//src/unbound/core",
+        "//unbound/common:weapon",
+        "//unbound/state:agent",
+    ],
+)
+
+cc_library(
+    name = "constraint",
+    hdrs = ["constraint.hpp"],
+    deps = [
+        "//unbound/state:rules",
+        "//unbound/state:world",
+    ],
+)
+
+cc_library(
+    name = "debug",
+    hdrs = ["debug.hpp"],
+    deps = ["//unbound/state:debug"],
+)
+
+cc_library(
+    name = "deployable",
+    hdrs = ["deployable.hpp"],
+    deps = [
+        "//src/unbound/core",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:arm_item",
+        "//unbound/game:deployable",
+        "//unbound/state:deployable",
+    ],
+)
+
+cc_library(
+    name = "explosion",
+    hdrs = ["explosion.hpp"],
+    deps = [
+        "//src/unbound/core",
+        "//unbound/common:extension",
+        "//unbound/common:weapon",
+        "//unbound/state:explosion",
+    ],
+)
+
+cc_library(
+    name = "flag",
+    hdrs = ["flag.hpp"],
+    deps = [
+        "//src/unbound/core",
+        "//unbound/common:weapon",
+        "//unbound/game:flag",
+        "//unbound/state:flag",
+    ],
+)
+
+cc_library(
+    name = "flag_standing_pose",
+    hdrs = ["flag_standing_pose.hpp"],
+    deps = [
+        "//src/unbound/core",
+        "//unbound/game:flag",
+    ],
+)
+
+cc_library(
+    name = "jet_ground_effect",
+    hdrs = ["jet_ground_effect.hpp"],
+    deps = [
+        ":tuning",
+        "//src/unbound/core",
+        "//unbound/state:agent",
+    ],
+)
+
+cc_library(
+    name = "look_rig",
+    hdrs = ["look_rig.hpp"],
+    deps = [
+        ":suit",
+        ":tuning",
+        "//src/unbound/core",
+        "//unbound/common:enum",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+    ],
+)
+
+cc_library(
+    name = "projectile",
+    hdrs = ["projectile.hpp"],
+    deps = [
+        "//src/unbound/core",
+        "//unbound/common:weapon",
+        "//unbound/state:projectile",
+    ],
+)
+
+cc_library(
+    name = "suit",
+    hdrs = ["suit.hpp"],
+    deps = [
+        ":tuning",
+        ":volume",
+        "//src/unbound/core",
+        "//unbound/common:suit",
+        "//unbound/modelling:suit",
+    ],
+)
+
+cc_library(
+    name = "tuning",
+    hdrs = ["tuning.hpp"],
+    deps = ["//src/unbound/core"],
+)
+
+cc_library(
+    name = "volume",
+    hdrs = ["volume.hpp"],
+    deps = ["//src/unbound/core"],
+)
+
+cc_library(
+    name = "weapon",
+    hdrs = ["weapon.hpp"],
+    deps = [
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+    ],
+)
+
+cc_library(
+    name = "weapon_pose",
+    hdrs = ["weapon_pose.hpp"],
+    deps = [
+        ":look_rig",
+        ":suit",
+        ":tuning",
+        "//src/unbound/core",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "//unbound/state:agent",
+    ],
+)
+
+cc_library(
+    name = "wrist_laser",
+    hdrs = ["wrist_laser.hpp"],
+    deps = [
+        "//src/unbound/core",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+    ],
+)

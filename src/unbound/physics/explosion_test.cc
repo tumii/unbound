@@ -8,7 +8,6 @@
 #include <numbers>
 
 #include "src/unbound/core/angle.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
@@ -16,6 +15,7 @@
 #include "unbound/game/flag.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
+#include "unbound/kinematics/suit.hpp"
 
 namespace unbound {
 namespace {

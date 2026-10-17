@@ -214,7 +214,7 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 ///   translucent lens of two mirrored caps at `d.alpha`, its top at the feet raised by
 ///   `d.lift_mm` (the capsule itself is not raised); `map` gives the ground the lens is fitted to.
 ///   `aim` feeds the held weapon box's pose (the ego passes the `weaponAim` of its own cursor
-///   point, every other agent `physics/weapon_pose.hpp`'s `weaponAimOf`) and the arm (`drawArm`,
+///   point, every other agent `kinematics/weapon_pose.hpp`'s `weaponAimOf`) and the arm (`drawArm`,
 ///   which also reads the world's `flags` for its reach and pull-in, and `heldPlaceablePose` drawn
 ///   like the arm-held box in `deployableColor(1.0)`); the melee-swing trail (`drawMeleeSwing`)
 ///   does not use it, since `meleeBladeReachPose`, which it draws from, is a function of `state`

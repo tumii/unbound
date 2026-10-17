@@ -9,9 +9,9 @@
 #include <vector>
 
 #include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/kinematics/suit.hpp"
 
 namespace unbound {
 namespace {
