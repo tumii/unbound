@@ -1538,6 +1538,7 @@ cc_binary(
         "//src/unbound/shell:frame_inputs",
         "//src/unbound/shell:keys",
         "//src/unbound/shell:requests",
+        "//src/unbound/shell:routing",
         "//src/unbound/shell:time_scale",
         "//src/unbound/sync",
         "//src/unbound/ui:death_zoom",

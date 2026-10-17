@@ -260,3 +260,24 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Input routing: which modal owner consumes each window event, whether ImGui sees it, and which
+# shell command it asks for.
+cc_library(
+    name = "routing",
+    srcs = ["routing.cpp"],
+    hdrs = ["routing.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":frame_inputs",
+        ":keys",
+        ":killcam",
+        ":session_datums",
+        ":time_scale",
+        "//src/unbound/render:api",
+        "//src/unbound/ui:spawn_screen_exit",
+        "//src/unbound/world:chat",
+        "//unbound/common:vec3",
+        "//unbound/game:game_mode",
+    ],
+)
