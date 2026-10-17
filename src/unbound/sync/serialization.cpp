@@ -178,7 +178,7 @@ weapon::WeaponType checkedProjectileWeapon(Reader& r) {
     }
     return w;
 }
-/// \brief Reads a `AgentLive::arm.weapon` for an already decoded `arm_item`: `checkedWeapon`,
+/// \brief Reads a `AgentSpawn::arm_weapon` for an already decoded `arm_item`: `checkedWeapon`,
 ///   `fitsArmSlot`, and `arm_item` is `k_flag` or `armItemForWeapon` of it (state.hpp's legal set),
 ///   else throws `std::runtime_error`.
 /// \detail A throwing arm (`k_grenade`) then always holds a body-bearing throwable.

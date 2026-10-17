@@ -60,6 +60,7 @@ net -> game
 net -> overview
 net -> physics
 net -> platform
+net -> state
 net -> sync
 net -> world
 
@@ -80,6 +81,7 @@ preview -> physics
 preview -> world
 
 render:api -> game
+render:api -> state
 render:api -> overview
 render:api -> render:hud_layout
 render:api -> render:speed_unit

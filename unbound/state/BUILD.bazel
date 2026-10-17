@@ -24,6 +24,12 @@ cc_library(
 )
 
 cc_library(
+    name = "agent_identity",
+    hdrs = ["agent_identity.hpp"],
+    deps = ["//unbound/common:color"],
+)
+
+cc_library(
     name = "controls",
     hdrs = ["controls.hpp"],
     deps = ["//src/unbound/core"],

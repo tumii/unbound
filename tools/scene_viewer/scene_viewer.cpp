@@ -129,13 +129,13 @@ constexpr double k_scripted_ping_ms = 25.0;
                                                           unbound::suit::SuitType::k_medium,
                                                           unbound::suit::SuitType::k_heavy};
     std::vector<unbound::PlayerState> agents;
-    std::vector<unbound::PlayerTag> roster;
+    std::vector<unbound::AgentIdentity> roster;
     std::vector<unbound::PlayerScore> stats;
     std::vector<unbound::FlagState> flags;
     for (int team = 1; team <= 2; ++team) {
         for (int i = 0; i < per_team; ++i) {
             std::uint64_t const id = 1000 + static_cast<std::uint64_t>(team * 100 + i);
-            unbound::PlayerTag tag;
+            unbound::AgentIdentity tag;
             tag.agent_id = id;
             tag.name = std::string(team == 1 ? "Red" : "Blue") + "Player_With_A_Long_Name_" +
                        std::to_string(i + 1);
@@ -486,7 +486,7 @@ int main(int argc, char** argv) {
     // Team 1/2's own hues (already computed into scripted_match.team_colors when --match is on,
     // but this lambda stands alone so the two scripted feeds below don't depend on that block's
     // own loop order) -- what a name segment's colour comes from in both scripted feeds, the same
-    // roster-colour role app/main.cpp fills from PlayerTag/bot team.
+    // roster-colour role app/main.cpp fills from AgentIdentity/bot team.
     auto const scripted_name_color = [](std::uint8_t team) -> unbound::SegmentColor {
         SDL_FColor const c = unbound::teamColor(team).value_or(SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f});
         return unbound::SegmentColor{static_cast<std::uint8_t>(c.r * 255.0f),

@@ -430,7 +430,7 @@ TEST(GameServerTest, KillEmitsExactlyOneKillEventNamingVictimKillerTeamAndWeapon
 }
 
 // Stable per-player uid (config/game_config.hpp `player_uid`, carried as
-// PlayerInfoData::uid): a departing agent's stats are archived under its uid,
+// AgentIdentity::uid): a departing agent's stats are archived under its uid,
 // and the NEXT agent to announce that same uid resumes them at a fresh agent
 // id instead of starting at zero -- how a reconnect keeps its scoreboard row.
 // A different uid (or no uid at all) must never see someone else's totals.

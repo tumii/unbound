@@ -206,7 +206,7 @@ struct AgentStep {
 ///   `grounded`/`structure_supported`/`ski_normal`/`ski_heading` held at `prev`'s values, while
 ///   timers (cooldowns, arm, grenade refill, melee) advance and shield regen runs as usual, the
 ///   slot switch runs as usual, and the hold is decremented by one tick, floored at 0 -- or, while
-///   `prev.live.vitals.hold_until_release` is set, floored at one tick (`k_physics_tick_ns`), so
+///   `prev.spawn.hold_until_release` is set, floored at one tick (`k_physics_tick_ns`), so
 ///   such a body stays held for as long as the flag is set; the flag itself is carried to the
 ///   output unchanged (a body with hold 0 is unaffected by the flag and stays live). The tick that
 ///   brings it to 0 is still a held tick; the next one is live, so a flag cleared between ticks

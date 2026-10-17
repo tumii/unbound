@@ -69,7 +69,7 @@ enum class Phase : std::uint8_t {
 inline constexpr std::size_t k_phase_count = 30;
 
 /// \brief The last enemy's roster name: the one string constant the director passes to wherever
-///   the boss's `PlayerTag` is built (app/session.cpp's `publish_local_tag`).
+///   the boss's `AgentIdentity` is built (app/session.cpp's `publish_local_tag`).
 inline constexpr std::string_view k_boss_name = "BOSS_2D";
 
 /// \brief Skiing ticks (any phase) k_ski needs before it completes.

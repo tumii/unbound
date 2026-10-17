@@ -64,9 +64,9 @@ namespace unbound {
 /// \detail `owner` is always the placer; `team_id` is the placer's team for every kind EXCEPT
 ///   `k_mine`, which is always 0 (team-less: damageable and triggerable by anyone, so a teammate
 ///   can clear a mine in your own base). `yaw`/`aim_yaw` = `yaw` (the placer's view yaw); mine:
-///   hitpoints 1, no shield, payload = `weapon::payload(placer.arm.weapon)`, `mine_arm_remaining_ns
-///   = k_mine_arm_delay_ns`, `mine_armed = false` (a placed mine is inert for
-///   `k_mine_arm_delay_ns`, see `stepMine`), `mine_hovers = false` (a placed mine is always a
+///   hitpoints 1, no shield, payload = `weapon::payload(placer.spawn.arm_weapon)`,
+///   `mine_arm_remaining_ns = k_mine_arm_delay_ns`, `mine_armed = false` (a placed mine is inert
+///   for `k_mine_arm_delay_ns`, see `stepMine`), `mine_hovers = false` (a placed mine is always a
 ///   ground mine); protector: Protector::hitpoints / Protector::shield; marker: hitpoints and
 ///   hitpoints_max = Marker::hitpoints, shield and shield_max = Marker::shield, `aim_pitch` 0,
 ///   `aim_yaw_rate` 0, `marked_agent` empty. No kind carries a lifetime -- a mine stays alive until

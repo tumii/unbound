@@ -382,11 +382,12 @@ TEST(GameHostTest, BroadcastsRosterWithHostAndJoinerIdentity) {
     GameHost host(
         map, initial, &link.server(),
         [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
-    host.setLocalIdentity(PlayerInfoData{"hosty", 10, 20, 30});
+    host.setLocalIdentity(AgentIdentity{.name = "hosty", .body_color = {10, 20, 30, 255}});
 
     std::uint64_t const my_id = handshake(host, link);
     ASSERT_NE(my_id, k_unspawned_agent_id);
-    link.client().send(encodePlayerInfo(PlayerInfoData{"joiny", 200, 100, 50}));
+    link.client().send(
+        encodePlayerInfo(AgentIdentity{.name = "joiny", .body_color = {200, 100, 50, 255}}));
 
     bool roster_seen = false;
     // The spawn-triggered broadcast is drained inside handshake(); wait for
@@ -397,13 +398,13 @@ TEST(GameHostTest, BroadcastsRosterWithHostAndJoinerIdentity) {
         host.tick();
         for (auto const& [from, dg] : link.client().receive()) {
             if (messageType(dg) != MessageType::k_roster) continue;
-            std::vector<RosterEntryData> const roster = decodeRoster(dg);
+            std::vector<AgentIdentity> const roster = decodeRoster(dg);
             if (roster.size() != 2) continue;  // pre-spawn broadcasts carry only the host
             EXPECT_EQ(roster[0].agent_id, k_ego_agent_id);
-            EXPECT_EQ(roster[0].info.name, "hosty");
+            EXPECT_EQ(roster[0].name, "hosty");
             EXPECT_EQ(roster[1].agent_id, my_id);
-            EXPECT_EQ(roster[1].info.name, "joiny");
-            EXPECT_EQ(roster[1].info.color_r, 200);
+            EXPECT_EQ(roster[1].name, "joiny");
+            EXPECT_EQ(roster[1].body_color.r, 200);
             roster_seen = true;
         }
     }
@@ -500,11 +501,12 @@ TEST(GameHostTest, StatsCarryServerOwnedNamesAndPresenceForHostBotAndDepartedJoi
     GameHost host(
         map, initial, &link.server(),
         [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
-    host.setLocalIdentity(PlayerInfoData{"hosty", 10, 20, 30});
+    host.setLocalIdentity(AgentIdentity{.name = "hosty", .body_color = {10, 20, 30, 255}});
 
     std::uint64_t const joiner_id = handshake(host, link);
     ASSERT_NE(joiner_id, k_unspawned_agent_id);
-    link.client().send(encodePlayerInfo(PlayerInfoData{"joiny", 200, 100, 50}));
+    link.client().send(
+        encodePlayerInfo(AgentIdentity{.name = "joiny", .body_color = {200, 100, 50, 255}}));
     for (int t = 0; t < 5; ++t) {
         link.advance();
         host.poll();
@@ -557,7 +559,7 @@ TEST(GameHostTest, ScoresTruncatesAnOverLongLocalIdentityNameToTheWireLimit) {
         map, initial, &link.server(),
         [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
     std::string const long_name(k_max_player_name_bytes + 20, 'z');
-    host.setLocalIdentity(PlayerInfoData{long_name, 10, 20, 30});
+    host.setLocalIdentity(AgentIdentity{.name = long_name, .body_color = {10, 20, 30, 255}});
     host.tick();
 
     bool found_host = false;

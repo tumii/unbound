@@ -43,7 +43,7 @@ using render::SpectatorStatus;
 ///   Pure.
 /// \todo ISSUE 26-09-30-06 Spectator HUD lists, config menu errors and hit-test size
 [[nodiscard]] std::vector<SpectatorRow> buildSpectatorRows(
-    std::vector<PlayerState> const& agents, std::vector<PlayerTag> const& roster,
+    std::vector<PlayerState> const& agents, std::vector<AgentIdentity> const& roster,
     std::vector<PlayerScore> const& stats, std::vector<FlagState> const& flags,
     std::optional<std::uint64_t> followed, std::vector<SpectatorRow> const& previous);
 

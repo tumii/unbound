@@ -769,7 +769,7 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
 ///   `state.spawn.arm_weapon`, whose row decides the direct-hit and splash yield.
 /// \pre `weapon::projectile(state.spawn.arm_weapon) != weapon::ProjectileType::k_none` (the
 /// returned
-///   projectile's helpers assert on a body-less weapon; `AgentLive::arm.weapon`'s legal set
+///   projectile's helpers assert on a body-less weapon; `AgentSpawn::arm_weapon`'s legal set
 ///   guarantees it whenever `arm_item == k_grenade`); `state.spawn.suit_type` valid (see
 ///   suit::describe). The returned state's `spawn_timestamp` is `spawn_tick`, as for
 ///   spawnFiredProjectile.

@@ -179,9 +179,9 @@ constexpr bool k_can_hot_swap = false;
 }
 
 // Roster lookup by agent id (names/colors for real players; nullptr => a bot).
-[[nodiscard]] unbound::PlayerTag const* findTag(std::vector<unbound::PlayerTag> const& roster,
-                                                std::uint64_t agent_id) {
-    for (unbound::PlayerTag const& tag : roster) {
+[[nodiscard]] unbound::AgentIdentity const* findTag(
+    std::vector<unbound::AgentIdentity> const& roster, std::uint64_t agent_id) {
+    for (unbound::AgentIdentity const& tag : roster) {
         if (tag.agent_id == agent_id) return &tag;
     }
     return nullptr;
@@ -1031,7 +1031,7 @@ int main(int argc, char** argv) {
     // the skip the host or client thread cannot see as playback commands.
     unbound::SnapshotBuffer<unbound::KillCamRequest> killcam_request_buffer;
     // Bot suit memory, client-local and scoreboard-only: a bot has no roster
-    // entry (PlayerTag), so its display name is derived from `suit_type` on
+    // entry (AgentIdentity), so its display name is derived from `suit_type` on
     // its live `bots` row -- which disappears the moment the bot is pruned
     // (killed and not yet respawned), leaving name_for's scoreboard lookup
     // nothing to read and falling back to "agent <id>". Remembered here
@@ -3434,7 +3434,7 @@ int main(int argc, char** argv) {
         std::vector<unbound::Explosion> const& explosions = *view->explosions;
         std::vector<unbound::DeployableState> const& deployables = *view->deployables;
         std::vector<unbound::FlagState> const& flags = *view->flags;
-        std::vector<unbound::PlayerTag> const& roster = *view->roster;
+        std::vector<unbound::AgentIdentity> const& roster = *view->roster;
         // The spectator layout replaces the player layout while watching or
         // in a replay; a left press on it is hit-tested against what was drawn last frame before
         // the spectator camera's own top-view pick sees it.
@@ -4415,7 +4415,7 @@ int main(int argc, char** argv) {
         // the scoreboard, the score element's flag carrier name and the flag announcement feed
         //.
         auto const name_for = [&](std::uint64_t id) -> std::string {
-            if (unbound::PlayerTag const* tag = findTag(roster, id); tag != nullptr) {
+            if (unbound::AgentIdentity const* tag = findTag(roster, id); tag != nullptr) {
                 return tag->name;
             }
             for (unbound::PlayerState const& b : bots) {
@@ -4761,9 +4761,11 @@ int main(int argc, char** argv) {
                 unbound::SpawnMarker marker;
                 marker.origin = m.origin;
                 marker.direction = m.direction;
-                if (unbound::PlayerTag const* tag = findTag(roster, m.agent_id); tag != nullptr) {
-                    marker.fill = rgbColor(tag->color_r, tag->color_g, tag->color_b);
-                    marker.ring = rgbColor(tag->effect_r, tag->effect_g, tag->effect_b);
+                if (unbound::AgentIdentity const* tag = findTag(roster, m.agent_id);
+                    tag != nullptr) {
+                    marker.fill = rgbColor(tag->body_color.r, tag->body_color.g, tag->body_color.b);
+                    marker.ring =
+                        rgbColor(tag->effect_color.r, tag->effect_color.g, tag->effect_color.b);
                     marker.name = tag->name;
                 } else {
                     marker.fill = rgbColor(160, 160, 160);

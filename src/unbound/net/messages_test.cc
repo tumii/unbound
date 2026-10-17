@@ -210,48 +210,51 @@ TEST(MessagesTest, SnapshotAckAndDeltaSnapshotRoundTrip) {
 }
 
 TEST(MessagesTest, PlayerInfoAndRosterRoundTrip) {
-    PlayerInfoData info;
+    AgentIdentity info;
     info.name = "Shazbot Enjoyer";
-    info.color_r = 255;
-    info.color_g = 128;
-    info.color_b = 0;
-    info.effect_r = 0;
-    info.effect_g = 224;
-    info.effect_b = 255;
+    info.body_color.r = 255;
+    info.body_color.g = 128;
+    info.body_color.b = 0;
+    info.effect_color.r = 0;
+    info.effect_color.g = 224;
+    info.effect_color.b = 255;
     info.uid = 0xDEADBEEFCAFEF00DULL;
     std::vector<std::byte> const msg = encodePlayerInfo(info);
     EXPECT_EQ(messageType(msg), MessageType::k_player_info);
-    PlayerInfoData const round = decodePlayerInfo(msg);
+    AgentIdentity const round = decodePlayerInfo(msg);
     EXPECT_EQ(round.name, info.name);
-    EXPECT_EQ(round.color_r, 255);
-    EXPECT_EQ(round.color_g, 128);
-    EXPECT_EQ(round.color_b, 0);
-    EXPECT_EQ(round.effect_r, 0);
-    EXPECT_EQ(round.effect_g, 224);
-    EXPECT_EQ(round.effect_b, 255);
+    EXPECT_EQ(round.body_color.r, 255);
+    EXPECT_EQ(round.body_color.g, 128);
+    EXPECT_EQ(round.body_color.b, 0);
+    EXPECT_EQ(round.effect_color.r, 0);
+    EXPECT_EQ(round.effect_color.g, 224);
+    EXPECT_EQ(round.effect_color.b, 255);
     EXPECT_EQ(round.uid, 0xDEADBEEFCAFEF00DULL);
 
     // Default-constructed uid (absent from config) round-trips as 0, not an
     // error -- a joiner with no stable identity must still join cleanly.
-    EXPECT_EQ(decodePlayerInfo(encodePlayerInfo(PlayerInfoData{"anon", 1, 2, 3})).uid, 0u);
+    EXPECT_EQ(decodePlayerInfo(
+                  encodePlayerInfo(AgentIdentity{.name = "anon", .body_color = {1, 2, 3, 255}}))
+                  .uid,
+              0u);
 
     // Over-long names are capped on encode, never rejected.
-    PlayerInfoData longname;
+    AgentIdentity longname;
     longname.name = std::string(100, 'x');
     EXPECT_EQ(decodePlayerInfo(encodePlayerInfo(longname)).name.size(), k_max_player_name_bytes);
 
-    std::vector<RosterEntryData> const entries = {
-        RosterEntryData{0, info}, RosterEntryData{42, PlayerInfoData{"joiner", 1, 2, 3}}};
-    std::vector<RosterEntryData> const roster = decodeRoster(encodeRoster(entries));
+    std::vector<AgentIdentity> const entries = {
+        info, AgentIdentity{.agent_id = 42, .name = "joiner", .body_color = {1, 2, 3, 255}}};
+    std::vector<AgentIdentity> const roster = decodeRoster(encodeRoster(entries));
     ASSERT_EQ(roster.size(), 2u);
     EXPECT_EQ(roster[0].agent_id, 0u);
-    EXPECT_EQ(roster[0].info.name, "Shazbot Enjoyer");
-    EXPECT_EQ(roster[0].info.effect_g, 224);
-    EXPECT_EQ(roster[0].info.uid, 0xDEADBEEFCAFEF00DULL);
+    EXPECT_EQ(roster[0].name, "Shazbot Enjoyer");
+    EXPECT_EQ(roster[0].effect_color.g, 224);
+    EXPECT_EQ(roster[0].uid, 0xDEADBEEFCAFEF00DULL);
     EXPECT_EQ(roster[1].agent_id, 42u);
-    EXPECT_EQ(roster[1].info.name, "joiner");
-    EXPECT_EQ(roster[1].info.color_b, 3);
-    EXPECT_EQ(roster[1].info.uid, 0u);
+    EXPECT_EQ(roster[1].name, "joiner");
+    EXPECT_EQ(roster[1].body_color.b, 3);
+    EXPECT_EQ(roster[1].uid, 0u);
 
     EXPECT_THROW(decodeRoster(msg), std::runtime_error);  // player info is not a roster
 

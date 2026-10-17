@@ -46,8 +46,8 @@ struct Fixture {
 
 TEST(ApplyViewMessageTest, RosterLandsAsNamedTags) {
     Fixture f;
-    f.apply(encodeRoster(
-        {RosterEntryData{4, PlayerInfoData{"ada"}}, RosterEntryData{9, PlayerInfoData{"bob"}}}));
+    f.apply(encodeRoster({AgentIdentity{.agent_id = 4, .name = "ada"},
+                          AgentIdentity{.agent_id = 9, .name = "bob"}}));
     auto const& roster = *f.view.current().roster;
     ASSERT_EQ(roster.size(), 2u);
     EXPECT_EQ(roster[0].agent_id, 4u);
@@ -176,7 +176,7 @@ TEST(ApplyViewMessageTest, OtherTypesChangeNothing) {
 TEST(ApplyViewMessageTest, GarbageAndTruncatedDatagramsChangeNothingAndDoNotThrow) {
     Fixture f;
     EXPECT_NO_THROW(f.apply({}));
-    std::vector<std::byte> roster = encodeRoster({RosterEntryData{4, PlayerInfoData{"ada"}}});
+    std::vector<std::byte> roster = encodeRoster({AgentIdentity{.agent_id = 4, .name = "ada"}});
     roster.resize(roster.size() - 2);
     EXPECT_NO_THROW(f.apply(roster));
     std::vector<std::byte> chat = encodeChatLine(ChatLine{4, ChatScope::k_all, "hello"});

@@ -44,7 +44,7 @@ SegmentColor stubScopeColor(ChatScope scope, std::uint8_t sender_team, std::uint
 
 TEST(ScoreRowsFromTest, RosterNameWinsOverBotNamingEvenWhenTheAgentIsAlsoInOthers) {
     std::vector<PlayerScore> const stats = {PlayerScore{.agent_id = 1, .score = 10}};
-    std::vector<PlayerTag> const roster = {PlayerTag{.agent_id = 1, .name = "Alice"}};
+    std::vector<AgentIdentity> const roster = {AgentIdentity{.agent_id = 1, .name = "Alice"}};
     PlayerState bot_shaped;
     bot_shaped.spawn.agent_id = 1;
     bot_shaped.spawn.suit_type = suit::SuitType::k_medium;
@@ -118,7 +118,7 @@ TEST(ScoreRowsFromTest, ServerNameWinsOverARosterNameForTheSameId) {
     std::vector<PlayerScore> const stats = {
         PlayerScore{.agent_id = 1, .score = 10, .name = "ServerName"},
     };
-    std::vector<PlayerTag> const roster = {PlayerTag{.agent_id = 1, .name = "RosterName"}};
+    std::vector<AgentIdentity> const roster = {AgentIdentity{.agent_id = 1, .name = "RosterName"}};
 
     std::vector<ScoreRow> const rows = scoreRowsFrom(stats, roster, {}, {});
 
@@ -153,8 +153,8 @@ TEST(ScoreRowsFromTest, PresentIsCopiedFromPlayerScore) {
 // -- chatOverlayLinesFrom -------------------------------------------------------------------
 
 TEST(ChatOverlayLinesFromTest, SenderColourComesFromTheRosterAndScopeColourFromTheInjectedFn) {
-    std::vector<PlayerTag> const roster = {
-        PlayerTag{.agent_id = 7, .name = "Bob", .color_r = 10, .color_g = 20, .color_b = 30}};
+    std::vector<AgentIdentity> const roster = {
+        AgentIdentity{.agent_id = 7, .name = "Bob", .body_color = {10, 20, 30, 255}}};
     std::vector<ChatLineTag> const chat = {
         ChatLineTag{.from_agent = 7, .scope = ChatScope::k_all, .text = "hi", .received_at_ns = 0}};
 
@@ -347,8 +347,8 @@ TEST(EventLogFromTest, AKillLinesWeaponSegmentResolvesToTheWeaponsColour) {
 // segment regardless (agent wins over tint -- moot for "flag" itself, which never carries an
 // agent, but exercised here on the subject's own name segment sitting right beside it).
 TEST(EventLogFromTest, AFlagLinesFlagSegmentResolvesToTheTeamPaletteColourAndAgentWinsOverTint) {
-    std::vector<PlayerTag> const roster = {
-        PlayerTag{.agent_id = 5, .name = "Grabber", .color_r = 9, .color_g = 8, .color_b = 7}};
+    std::vector<AgentIdentity> const roster = {
+        AgentIdentity{.agent_id = 5, .name = "Grabber", .body_color = {9, 8, 7, 255}}};
     MatchEventData event;
     event.kind = MatchEventKind::k_flag_taken;
     event.subject_agent = 5;

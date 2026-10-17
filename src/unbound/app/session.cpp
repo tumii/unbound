@@ -1210,18 +1210,20 @@ void produceAuthoritativeSounds(WorldState const& world, WorldStepEvents const& 
     }
 }
 
-// PlayerIdentity (int 0-255 channels) -> the wire/GameHost shape (uint8_t
-// channels). Shared by every init/live-update site that hands an identity to
-// GameHost::setLocalIdentity or encodePlayerInfo.
-static PlayerInfoData toPlayerInfoData(PlayerIdentity const& identity) {
-    return PlayerInfoData{identity.name,
-                          static_cast<std::uint8_t>(identity.color_r),
-                          static_cast<std::uint8_t>(identity.color_g),
-                          static_cast<std::uint8_t>(identity.color_b),
-                          static_cast<std::uint8_t>(identity.effect_r),
-                          static_cast<std::uint8_t>(identity.effect_g),
-                          static_cast<std::uint8_t>(identity.effect_b),
-                          identity.uid};
+/// \brief An opaque identity colour from 0-255 int channels (each cast to a byte).
+static Color identityColor(int red, int green, int blue) {
+    return Color{static_cast<std::uint8_t>(red), static_cast<std::uint8_t>(green),
+                 static_cast<std::uint8_t>(blue), 255};
+}
+
+/// \brief `identity` (int 0-255 channels) as the `AgentIdentity` of `agent_id`: name, both
+///   colours (each channel cast to a byte, alpha 255) and uid. Shared by every site that hands an
+///   identity to GameHost::setLocalIdentity, encodePlayerInfo or the roster.
+static AgentIdentity toAgentIdentity(PlayerIdentity const& identity, std::uint64_t agent_id) {
+    return AgentIdentity{agent_id, identity.name,
+                         identityColor(identity.color_r, identity.color_g, identity.color_b),
+                         identityColor(identity.effect_r, identity.effect_g, identity.effect_b),
+                         identity.uid};
 }
 
 // Render-side scoreboard rows from the authoritative server's stats map. Every
@@ -1275,21 +1277,19 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     // engineering choice, team_palette's own "no team" hue -- it never has a body, so its
     // roster tag exists only to name its chat lines.
     auto const publish_local_tag = [&] {
-        std::vector<PlayerTag> tags = {PlayerTag{k_ego_agent_id, local_identity.name,
-                                                 local_identity.color_r, local_identity.color_g,
-                                                 local_identity.color_b, local_identity.effect_r,
-                                                 local_identity.effect_g, local_identity.effect_b}};
+        std::vector<AgentIdentity> tags = {toAgentIdentity(local_identity, k_ego_agent_id)};
         if (tutorial.director != nullptr) {
-            tags.push_back(PlayerTag{tutorial::k_tutor_agent_id, "unbound-tutor", 200, 200, 200,
-                                     200, 200, 200});
+            tags.push_back(AgentIdentity{tutorial::k_tutor_agent_id, "unbound-tutor",
+                                         identityColor(200, 200, 200),
+                                         identityColor(200, 200, 200)});
             // BOSS_2D: a real playing agent (unlike the tutor), so it already gets a
             // PlayerScore row for free the first tick it is in server.stats() (GameServer::tick's
             // own top-speed sweep touches every world agent's stats entry) -- only the name/color
             // roster tag is missing here. Read from the director so this and
             // physics/tutorial_course.hpp's k_boss_name never drift apart.
-            tags.push_back(PlayerTag{tutorial::k_boss_agent_id,
-                                     std::string(tutorial.director->bossName()), 200, 40, 40, 255,
-                                     90, 60});
+            tags.push_back(AgentIdentity{tutorial::k_boss_agent_id,
+                                         std::string(tutorial.director->bossName()),
+                                         identityColor(200, 40, 40), identityColor(255, 90, 60)});
         }
         session_view.setRoster(tags);
     };
@@ -1974,7 +1974,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     // removed again here and the join funnel (team -> loadout -> spawn) is what
     // builds the first body.
     host.requestLocalSpectate();
-    host.setLocalIdentity(toPlayerInfoData(local_identity));
+    host.setLocalIdentity(toAgentIdentity(local_identity, k_ego_agent_id));
     // Server-browser visibility: answered out-of-band at the transport, so a
     // Play-tab query never touches the served session. The host counts as a
     // player (listen-server).
@@ -2105,7 +2105,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         if (identity_request.request_id != 0 &&
             identity_request.request_id != last_identity_request_id) {
             last_identity_request_id = identity_request.request_id;
-            host.setLocalIdentity(toPlayerInfoData(identity_request.identity));
+            host.setLocalIdentity(toAgentIdentity(identity_request.identity, k_ego_agent_id));
         }
 
         // Team pick: the host is the authority for its own ego, so this takes
@@ -2199,11 +2199,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         publishTiming(step_timing, &session_view);
         // The render thread names/colors agents from the host's roster (its
         // own identity + the joiner's, once announced).
-        std::vector<PlayerTag> tags;
-        for (RosterEntryData const& entry : host.roster()) {
-            tags.push_back(toPlayerTag(entry));
-        }
-        session_view.setRoster(std::move(tags));
+        session_view.setRoster(host.roster());
         // Every known spawn marker for the render overlay, own included -- the
         // map screen draws its own exclusion ring too now.
         std::vector<SpawnMarkerTag> marker_tags;
@@ -2309,7 +2305,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // Welcome adoption (respawn/reconnect) -- the host owns the roster. Rebuilt
     // by identity_buffer's live-update handling below (a config-menu edit), so
     // the next reconnect/respawn re-announce also carries the new value.
-    std::vector<std::byte> player_info_msg = encodePlayerInfo(toPlayerInfoData(local_identity));
+    std::vector<std::byte> player_info_msg =
+        encodePlayerInfo(toAgentIdentity(local_identity, k_ego_agent_id));
     UdpChannel link;
     link.connectTo(host_address, port);
     std::printf("[net] connecting to udp/%s:%u ...\n", host_address.c_str(), port);
@@ -2796,11 +2793,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     case MessageType::k_roster: {
                         // The host's known names/colors; agents without an
                         // entry are bots (named render-side).
-                        std::vector<PlayerTag> tags;
-                        for (RosterEntryData const& entry : decodeRoster(datagram)) {
-                            tags.push_back(toPlayerTag(entry));
-                        }
-                        session_view.setRoster(std::move(tags));
+                        session_view.setRoster(decodeRoster(datagram));
                         break;
                     }
                     case MessageType::k_spawn_markers: {
@@ -3143,7 +3136,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             if (identity_request.request_id != 0 &&
                 identity_request.request_id != last_identity_request_id) {
                 last_identity_request_id = identity_request.request_id;
-                player_info_msg = encodePlayerInfo(toPlayerInfoData(identity_request.identity));
+                player_info_msg =
+                    encodePlayerInfo(toAgentIdentity(identity_request.identity, k_ego_agent_id));
                 link.send(player_info_msg);
             }
 

@@ -1361,7 +1361,8 @@ TEST(NetSessionTest, HostAnnouncesAJoinersConnectAndDisconnectToAnotherClient) {
     }
     ASSERT_NE(joiner_id, k_unspawned_agent_id);
     ASSERT_NE(joiner_id, observer_id);
-    link.client().send(encodePlayerInfo(PlayerInfoData{"newbie", 10, 20, 30}));
+    link.client().send(
+        encodePlayerInfo(AgentIdentity{.name = "newbie", .body_color = {10, 20, 30, 255}}));
 
     // A few more ticks so the reliable k_player_joined has time to reach the observer.
     for (int t = 0; t < 20; ++t) {
@@ -1570,7 +1571,7 @@ TEST(NetSessionTest, StaleUidTwinFoldsAtOnceAndAnOrdinaryTimeoutLeavesADepartedR
     // a large, unmistakable top speed -- max-folded, so B's own at-rest 0 can never outrank it).
     std::uint64_t const a_id = handshakeJoiner(host, link, a_link);
     ASSERT_NE(a_id, k_unspawned_agent_id);
-    a_link.send(encodePlayerInfo(PlayerInfoData{.name = "Alice", .uid = k_uid_u}));
+    a_link.send(encodePlayerInfo(AgentIdentity{.name = "Alice", .uid = k_uid_u}));
     // A single tick-tagged input, a couple ticks ahead of "now": GameServer::tick's own "becomes
     // the coasting input" rule keeps A running for the whole window below with no per-tick
     // resend needed (an untimestamped/stale-tagged input would only be dropped as late).
@@ -1621,7 +1622,7 @@ TEST(NetSessionTest, StaleUidTwinFoldsAtOnceAndAnOrdinaryTimeoutLeavesADepartedR
     host.poll();
     host.tick();
     (void)b_link.receive();  // the initial (unspawned) Welcome -- expected, and never repeats
-    b_link.send(encodePlayerInfo(PlayerInfoData{.name = "Alice", .uid = k_uid_u}));
+    b_link.send(encodePlayerInfo(AgentIdentity{.name = "Alice", .uid = k_uid_u}));
     b_link.send(
         encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
     std::uint64_t b_id = k_unspawned_agent_id;
@@ -1677,7 +1678,7 @@ TEST(NetSessionTest, StaleUidTwinFoldsAtOnceAndAnOrdinaryTimeoutLeavesADepartedR
     Channel& d_link = link.addClient();
     std::uint64_t const d_id = handshakeJoiner(host, link, d_link);
     ASSERT_NE(d_id, k_unspawned_agent_id);
-    d_link.send(encodePlayerInfo(PlayerInfoData{.name = "Vic", .uid = k_uid_v}));
+    d_link.send(encodePlayerInfo(AgentIdentity{.name = "Vic", .uid = k_uid_v}));
     for (int t = 0; t < 5; ++t) {
         link.advance();
         host.poll();
@@ -1719,7 +1720,7 @@ TEST(NetSessionTest, TwoLiveJoinersWithTheSameUidBothKeepAccumulatingAndNeitherI
     host.poll();
     host.tick();
     (void)a_link.receive();
-    a_link.send(encodePlayerInfo(PlayerInfoData{.name = "A", .uid = k_uid}));
+    a_link.send(encodePlayerInfo(AgentIdentity{.name = "A", .uid = k_uid}));
     a_link.send(
         encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
     std::uint64_t a_id = k_unspawned_agent_id;
@@ -1744,7 +1745,7 @@ TEST(NetSessionTest, TwoLiveJoinersWithTheSameUidBothKeepAccumulatingAndNeitherI
     host.poll();
     host.tick();
     (void)b_link.receive();
-    b_link.send(encodePlayerInfo(PlayerInfoData{.name = "B", .uid = k_uid}));
+    b_link.send(encodePlayerInfo(AgentIdentity{.name = "B", .uid = k_uid}));
     b_link.send(
         encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 2000, 0}));
     std::uint64_t b_id = k_unspawned_agent_id;
@@ -1803,7 +1804,7 @@ TEST(NetSessionTest, StaleUidTakeoverAnnouncesAPlayerLeftLikeAnOrdinaryTimeout) 
     host.poll();
     host.tick();
     (void)a_link.receive();
-    a_link.send(encodePlayerInfo(PlayerInfoData{.name = "A", .uid = k_uid}));
+    a_link.send(encodePlayerInfo(AgentIdentity{.name = "A", .uid = k_uid}));
     a_link.send(
         encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
     std::uint64_t a_id = k_unspawned_agent_id;
@@ -1834,7 +1835,7 @@ TEST(NetSessionTest, StaleUidTakeoverAnnouncesAPlayerLeftLikeAnOrdinaryTimeout) 
     host.poll();
     host.tick();
     (void)b_link.receive();
-    b_link.send(encodePlayerInfo(PlayerInfoData{.name = "B", .uid = k_uid}));
+    b_link.send(encodePlayerInfo(AgentIdentity{.name = "B", .uid = k_uid}));
     b_link.send(
         encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
     bool found_player_left_for_a = false;
@@ -1929,7 +1930,7 @@ TEST_P(NetSessionRestartMatrixTest, RestartedClientOwnsExactlyOnePresentRowWithI
     bool const teams = rulesFor(cell.mode).team_count > 0;
 
     constexpr std::uint64_t k_uid = 4242;
-    PlayerInfoData const identity{.name = "Alice", .uid = k_uid};
+    AgentIdentity const identity{.name = "Alice", .uid = k_uid};
 
     Channel* new_link = nullptr;
     std::vector<ScoreEntryData> observer_rows;
@@ -2141,7 +2142,7 @@ void tickKeepingAlive(GameHost& host, LoopbackLink& link, std::vector<Channel*> 
 // team pick when `team` is set, its identity, then its first spawn at (`x_mm`, 0). Returns the id
 // the spawned Welcome carried, k_unspawned_agent_id when none arrived.
 std::uint64_t joinInRealOrder(GameHost& host, LoopbackLink& link, Channel& client,
-                              PlayerInfoData const& identity, std::optional<std::uint8_t> team,
+                              AgentIdentity const& identity, std::optional<std::uint8_t> team,
                               std::int64_t x_mm, std::vector<Channel*> const& keep_alive) {
     client.send(encodeHello());
     tickKeepingAlive(host, link, keep_alive);
@@ -2211,7 +2212,7 @@ TEST(NetSessionTest, DuelJoinerPromotedToADuelistKeepsAPresentRow) {
     tickKeepingAlive(host, link, {});
 
     std::vector<Channel*> const alive = {&observer_link, &joiner_link};
-    PlayerInfoData const identity{.name = "Alice", .uid = 31};
+    AgentIdentity const identity{.name = "Alice", .uid = 31};
     std::uint64_t const joiner_id =
         joinInRealOrder(host, link, joiner_link, identity, std::nullopt, 2000, {&observer_link});
     ASSERT_NE(joiner_id, k_unspawned_agent_id);
@@ -2243,7 +2244,7 @@ TEST(NetSessionTest, TdmJoinerSwitchingTeamAndRespawningKeepsAPresentRow) {
     tickKeepingAlive(host, link, {});
 
     std::vector<Channel*> const alive = {&observer_link, &joiner_link};
-    PlayerInfoData const identity{.name = "Alice", .uid = 32};
+    AgentIdentity const identity{.name = "Alice", .uid = 32};
     std::uint64_t const joiner_id =
         joinInRealOrder(host, link, joiner_link, identity, 1, 2000, {&observer_link});
     ASSERT_NE(joiner_id, k_unspawned_agent_id);
@@ -2278,7 +2279,7 @@ TEST(NetSessionTest, RoamJoinerSpectatingThenRejoiningKeepsAPresentRow) {
     tickKeepingAlive(host, link, {});
 
     std::vector<Channel*> const alive = {&observer_link, &joiner_link};
-    PlayerInfoData const identity{.name = "Alice", .uid = 33};
+    AgentIdentity const identity{.name = "Alice", .uid = 33};
     std::uint64_t const joiner_id =
         joinInRealOrder(host, link, joiner_link, identity, 0, 2000, {&observer_link});
     ASSERT_NE(joiner_id, k_unspawned_agent_id);

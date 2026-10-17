@@ -237,7 +237,7 @@ class GameServer {
     /// \pre Call between ticks, same discipline as setConstraint.
     [[nodiscard]] bool killAgent(std::uint64_t agent_id);
 
-    /// \brief Clears `agent_id`'s `vitals.hold_until_release` (SPAWN NOW), so its
+    /// \brief Clears `agent_id`'s `spawn.hold_until_release` (SPAWN NOW), so its
     ///   spawn hold runs out on the following ticks: a body held at one tick becomes live on the
     ///   second following step (physics_world.hpp step's held-body rule).
     /// \detail Returns true when a flag was cleared; false (and nothing changes) for an unknown
