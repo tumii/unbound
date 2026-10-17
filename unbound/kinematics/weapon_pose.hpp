@@ -100,8 +100,8 @@ struct HeadingBasis {
 /// \brief Builds `aim_dir`'s `HeadingBasis`.
 /// \pre `aim_dir` is a unit vector.
 /// \detail `horizontal` falls back to world +x when `aim_dir`'s horizontal component is
-///   degenerate (e.g. a purely vertical `aim_dir`) -- the same fallback `holsteredWeaponPose`
-///   applies.
+///   degenerate (e.g. a purely vertical `aim_dir`) -- the same fallback
+///   `holsteredWeaponPose` applies.
 inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
     Vec3<double> const horizontal_raw{aim_dir.x, aim_dir.y, 0.0};
     Vec3<double> const horizontal = dot(horizontal_raw, horizontal_raw) > 1e-12
@@ -374,8 +374,8 @@ namespace detail {
 /// \detail `normalize(aim.target - spawn)` when `|aim.target - spawn| >
 ///   k_degenerate_aim_from_spawn_mm` and `dot(aim.target - spawn, aim.frame) > 0`; otherwise
 ///   `aim.frame` (too close, or behind the spawn along the frame, or exactly perpendicular to it).
-///   Always unit. In the first case the ray from `spawn` along the result passes through
-///   `aim.target`.
+///   Always unit. In the first case the ray from `spawn` along the result passes
+///   through `aim.target`.
 /// \pre `aim.frame` is a unit vector.
 [[nodiscard]] inline Vec3<double> roundDirection(Vec3<Length> const& spawn, WeaponAim const& aim) {
     Vec3<Length> const spawn_to_target = aim.target - spawn;
@@ -392,8 +392,8 @@ namespace detail {
 ///   weapon riding the heavy's large carrier fires from the left shoulder, a pistol riding the
 ///   small carrier fires from `k_hand`. An empty slot or the melee slot gives `k_hand`
 ///   (`firingMount`'s placeholder).
-/// \pre `suit` valid; `slot < k_inventory_slot_count`; every entry of `weapons` a valid
-///   `weapon::WeaponType`.
+/// \pre `suit` valid; `slot < k_inventory_slot_count`; every entry of `weapons` a
+///   valid `weapon::WeaponType`.
 [[nodiscard]] constexpr FiringMount firingMountForSlot(suit::SuitType suit, InventorySlot slot,
                                                        SlotWeapons const& weapons) {
     if (slot == InventorySlot::k_arm) return FiringMount::k_right_shoulder;
@@ -551,8 +551,7 @@ namespace detail {
 ///   (modelling/suit/body_solid.hpp) defines it. For `c =
 ///   k_large` (where the suit has it, every `k_large` weapon) and `c = k_arm` (the railgun) the
 ///   same holds at view pitches in [0, +45] degrees; there the gun's rail
-///   (`weaponRail(w, c)`, the last part) is not excepted and clears the body like every other
-///   part.
+///   (`weaponRail(w, c)`, the last part) is not excepted and clears the body like every other part.
 ///   Reach contract:
 ///   for every suit, carrier class `c` and weapon `w` as in the clearance contract's hand-held
 ///   part, except the ball launcher (a development tool that never blocks; outside this

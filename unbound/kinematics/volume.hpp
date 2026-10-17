@@ -5,8 +5,8 @@
 namespace unbound {
 
 /// \brief A body's collision shape, factored out from the collision *algorithms* (collision.hpp)
-///   so shape data has no dependency on them -- this is pure data plus the one formula every shape
-///   shares.
+///   so shape data has no dependency on them -- this is pure data plus the one formula every
+///   shape shares.
 /// \detail CRTP, not virtual dispatch (this project's static-polymorphism convention, entity.hpp):
 ///   each concrete shape (Capsule, Sphere) owns its own radius/segment fields, while heightMm()'s
 ///   formula is written once here instead of being re-derived in every consumer. Unlike
