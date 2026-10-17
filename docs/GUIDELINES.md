@@ -44,14 +44,14 @@ and hard rules that matter to the maintainer.
   `TickPoint`; never add two timestamps.
 - Authoritative state is **fixed-point** (int mm / mm-s). Rounding happens at
   the boundary; render/camera code is untyped and crosses via the explicit
-  helpers in `core/units.hpp` — do not push mp-units types into render code.
+  helpers in `unbound/common/units.hpp` — do not push mp-units types into render code.
 - **render3d conventions are canonical in `render3d/camera3d.hpp`'s header
   comment** — read it before touching 3D code. The one that bites: SDL_GPU
   NDC is **y-up on every backend** (SDL flips internally for Vulkan); never
   bake a y-flip into a projection matrix or shader.
 - **mp-units:** wrap every quantity in a named `UnitNameRepType` alias (e.g.
   `MilliMeterF64`), never spell `mp_units::quantity<...>` inline. Add the alias
-  in `core/units.hpp` the first time a unit/rep combo is needed.
+  in `unbound/common/units.hpp` the first time a unit/rep combo is needed.
 
 ## Comments
 
