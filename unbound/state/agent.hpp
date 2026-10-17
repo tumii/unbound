@@ -14,6 +14,7 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
+#include "unbound/state/agent_presentation.hpp"
 
 // One agent as pure data: its body, vitals, slots, arm, grapple, melee and look.
 namespace unbound {
@@ -28,16 +29,6 @@ enum class GrappleTargetKind : std::uint8_t { k_none, k_world, k_agent, k_flag }
 /// \brief Number of `GrappleTargetKind` values -- the wire-decode range check rejects any raw
 ///   byte at/past this.
 inline constexpr std::size_t k_grapple_target_kind_count = 4;
-
-/// \brief The post-cast presentation a `PlayerState` carries while `grapple.target == k_none` and
-///   `grapple.remaining_ns > 0`: `k_none` -- attached, or the timer already
-///   expired. `k_flying_off` -- a `k_miss` cast; the whole cord flies off along the cast direction
-///   and fades out. `k_retracting` -- a `k_ground` cast; the hook end runs back to the hand.
-enum class GrappleMissKind : std::uint8_t { k_none, k_flying_off, k_retracting };
-
-/// \brief Number of `GrappleMissKind` values -- the wire-decode range check rejects any raw byte
-///   at/past this.
-inline constexpr std::size_t k_grapple_miss_kind_count = 3;
 
 /// \brief Maximum number of solids a live tether may bend around before the cord is cut. See
 ///   `physics/grapple_step.hpp`'s `updateGrappleBends`.

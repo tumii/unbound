@@ -104,8 +104,9 @@ void advanceFlags(WorldState* next, GameMap const& map, NanosecondI64 dt,
 ///   flags with `flagHandleable(flag, agent.spawn.team_id)` (GRAB: another team's, RETURN: the own
 ///   team's). RETURN and CAPTURE leave `grabbed_at` and `grabbed_from` unchanged.
 /// \detail Arm release = `arm_item = armItemForWeapon(arm_weapon); arm.items_ready = 0;
-///   arm.refill_remaining_ns = 0` (grenades are lost on flag pickup). `events_out` may
-///   be null. Pure over its inputs.
+///   arm.refill_remaining_ns = 0` (grenades are lost on flag pickup). Each GRAB also appends a
+///   `FlagPresentationSample{flag index, the flag's position before the grab}` to
+///   `events_out->flag_presentation`. `events_out` may be null. Pure over its inputs.
 void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out);
 
 /// \brief The throw of a carried flag by `agent` from `basis` (called by stepWorld from the throw

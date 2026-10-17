@@ -221,6 +221,13 @@ std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint
     return armor_before - state.live.vitals.armor;
 }
 
+std::optional<std::uint16_t> damageYawToward(Vec3<double> const& toward_origin_mm) {
+    double const horizontal_mm = std::sqrt(toward_origin_mm.x * toward_origin_mm.x +
+                                           toward_origin_mm.y * toward_origin_mm.y);
+    if (horizontal_mm < 1.0) return std::nullopt;
+    return yawToQuantum(std::atan2(toward_origin_mm.y, toward_origin_mm.x));
+}
+
 void recordDamageDirection(PlayerState& state, Vec3<double> const& toward_origin_mm) {
     double const horizontal_mm = std::sqrt(toward_origin_mm.x * toward_origin_mm.x +
                                            toward_origin_mm.y * toward_origin_mm.y);
@@ -261,12 +268,15 @@ void applyCrashDamage(PlayerState& target, PlayerState const& other, MomentumF64
     Vec3<Length> const toward_other =
         (toLengthVec(other.live.body.position) + Vec3<Length>{0.0 * mm, 0.0 * mm, half_other}) -
         (toLengthVec(target.live.body.position) + Vec3<Length>{0.0 * mm, 0.0 * mm, half_target});
-    recordDamageDirection(target, Vec3<double>{toward_other.x.numerical_value_in(mm),
-                                               toward_other.y.numerical_value_in(mm),
-                                               toward_other.z.numerical_value_in(mm)});
-    damage_out->push_back(DamageEvent{other.spawn.agent_id, target.spawn.agent_id, removed,
-                                      target.live.body.position, target.live.body.velocity,
-                                      DamageSource::k_collision});
+    Vec3<double> const toward_other_mm{toward_other.x.numerical_value_in(mm),
+                                       toward_other.y.numerical_value_in(mm),
+                                       toward_other.z.numerical_value_in(mm)};
+    recordDamageDirection(target, toward_other_mm);
+    DamageEvent event{
+        other.spawn.agent_id,      target.spawn.agent_id,     removed,
+        target.live.body.position, target.live.body.velocity, DamageSource::k_collision};
+    event.source_yaw = damageYawToward(toward_other_mm);
+    damage_out->push_back(event);
 }
 
 }  // namespace
@@ -413,19 +423,23 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, std::span<AgentStepOutpu
                     std::max(target.live.vitals.overcharge_remaining_ns, k_overcharge_ns);
             }
             std::int32_t const removed = applyArmorDamage(target, damage, now);
-            if (removed > 0) {
-                recordDamageDirection(target, Vec3<double>{-delta.x.numerical_value_in(mm),
-                                                           -delta.y.numerical_value_in(mm), 0.0});
-            }
+            Vec3<double> const toward_attacker_mm{-delta.x.numerical_value_in(mm),
+                                                  -delta.y.numerical_value_in(mm), 0.0};
+            if (removed > 0) recordDamageDirection(target, toward_attacker_mm);
             Speed const knockback{spec.hit_impulse / suit::describe(target.spawn.suit_type).mass};
             Vec3<Speed> const target_velocity{target.live.body.velocity};
             target.live.body.velocity =
                 toExactSpeedVec(target_velocity + swing_forward * knockback);
             if (damage_out != nullptr && removed > 0) {
-                damage_out->push_back(DamageEvent{
-                    attacker_id, target.spawn.agent_id, removed, target.live.body.position,
-                    toExactSpeedVec(swing_forward * knockback), DamageSource::k_melee,
-                    meleeWeapon(melee_weapon)});
+                DamageEvent event{attacker_id,
+                                  target.spawn.agent_id,
+                                  removed,
+                                  target.live.body.position,
+                                  toExactSpeedVec(swing_forward * knockback),
+                                  DamageSource::k_melee,
+                                  meleeWeapon(melee_weapon)};
+                event.source_yaw = damageYawToward(toward_attacker_mm);
+                damage_out->push_back(event);
             }
         }
     }
@@ -1949,6 +1963,19 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         hold_floor, prev.live.vitals.spawn_hold_remaining_ns - k_physics_tick_ns * ns);
     out.spawn.hold_until_release = prev.spawn.hold_until_release;
 
+    PresentationSample presentation;
+    presentation.agent_id = prev.spawn.agent_id;
+    if (held) {
+        presentation.structure_supported = face0.supported;
+    } else {
+        presentation.ski_axis =
+            skiing_out && ski_steered ? toStoredNormal(ski_heading) : Vec3<double>{};
+        presentation.ski_preparing = ski_preparing_out;
+        presentation.ski_lock_assisting = lock_assist_applied > 0.0 * mm / s;
+        presentation.structure_supported = structure_supported_out;
+    }
+    presentation.dashed = dash_triggered;
+
     AgentStepOutput output;
     if (authored.applying()) {
         output.actions = authored.performed();
@@ -1985,7 +2012,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     output.grapple_launched = arm_launches_grapple;
     output.melee_committed = melee_commits;
     output.impact_hitpoints = held ? 0 : landingHitpoints(suit_row.armor, removed_speed_squared);
-    return AgentStep{std::move(out), output, debug};
+    return AgentStep{std::move(out), output, debug, presentation};
 }
 
 }  // namespace unbound
