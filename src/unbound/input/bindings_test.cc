@@ -84,6 +84,37 @@ TEST(ApplyWheelNotchesTest, NoBindingsAtAllLeavesEveryLevelUnchanged) {
     }
 }
 
+TEST(ApplyWheelNotchesTest, AnActionBoundToBothDirectionsFiresOnEitherNotch) {
+    InputBindings bindings;
+    auto const fire = static_cast<std::size_t>(InputAction::k_fire);
+    bindings.actions[fire].wheel_mask = k_wheel_up_bit | k_wheel_down_bit;
+    for (bool const up : {true, false}) {
+        ActionLevels levels{};
+        WheelNotches notches;
+        notches.up = up;
+        notches.down = !up;
+        applyWheelNotches(bindings, notches, &levels);
+        EXPECT_TRUE(levels[fire]) << "up=" << up;
+    }
+}
+
+TEST(WheelDirectionBoundTest, OnlyTheBoundDirectionReportsTrue) {
+    InputBindings bindings;
+    bindings.actions[static_cast<std::size_t>(InputAction::k_weapon_next)].wheel_mask =
+        k_wheel_down_bit;
+    EXPECT_TRUE(wheelDirectionBound(bindings, k_wheel_down_bit));
+    EXPECT_FALSE(wheelDirectionBound(bindings, k_wheel_up_bit));
+}
+
+TEST(WheelDirectionBoundTest, KeyAndMouseBindingsDoNotCountAsWheelBindings) {
+    InputBindings bindings;
+    auto& action = bindings.actions[static_cast<std::size_t>(InputAction::k_fire)];
+    action.keys[0] = 4;
+    action.mouse_mask = 1;
+    EXPECT_FALSE(wheelDirectionBound(bindings, k_wheel_up_bit));
+    EXPECT_FALSE(wheelDirectionBound(bindings, k_wheel_down_bit));
+}
+
 TEST(WheelDirectionBoundTest, TrueForEachDirectionBoundToAnAction) {
     InputBindings const bindings = nextDownPrevUpBindings();
     EXPECT_TRUE(wheelDirectionBound(bindings, k_wheel_up_bit));

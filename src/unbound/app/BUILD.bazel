@@ -1333,6 +1333,7 @@ cc_test(
         "//src/unbound/config",
         "//src/unbound/input:bindings",
         "//src/unbound/input:keymap",
+        "//src/unbound/shell:keys",
         "//third_party/sdl3",
         "//unbound/common:suit",
         "//unbound/common:types",
@@ -1340,6 +1341,20 @@ cc_test(
         "//unbound/game:loadout",
         "//unbound/kinematics:suit",
         "//unbound/state:controls",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "frame_pump_test",
+    srcs = ["frame_pump_test.cc"],
+    deps = [
+        ":frame_pump",
+        "//src/unbound/shell:frame_inputs",
+        "//src/unbound/shell:keys",
+        "//third_party/sdl3",
+        "//unbound/common:vec3",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

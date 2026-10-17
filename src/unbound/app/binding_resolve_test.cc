@@ -8,6 +8,7 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/input/bindings.hpp"
 #include "src/unbound/input/keymap.hpp"
+#include "src/unbound/shell/keys.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
@@ -77,6 +78,58 @@ TEST(ResolveActionTest, TheShippedFovHoldDefaultsResolveToRealSdlNames) {
     resolveAction(binding, &out);
     EXPECT_EQ(out.mouse_mask, static_cast<std::uint32_t>(SDL_BUTTON_MMASK));
     EXPECT_TRUE(matchesBinding(static_cast<std::uint32_t>(SDL_SCANCODE_LALT), out.keys));
+}
+
+// -- matchesBinding ---------------------------------------------------------
+
+TEST(MatchesBindingTest, UnknownNeverMatchesEvenAnUnboundSlot) {
+    std::uint32_t const slots[2]{static_cast<std::uint32_t>(SDL_SCANCODE_Q), 0};
+    EXPECT_FALSE(matchesBinding(0, slots));
+    EXPECT_TRUE(matchesBinding(static_cast<std::uint32_t>(SDL_SCANCODE_Q), slots));
+}
+
+// -- resolveShellKey / resolveShellBindings ---------------------------------
+
+TEST(ResolveShellKeyTest, PrimaryAndSecondaryNamesLandInSlotOrder) {
+    shell::ResolvedKey const key = resolveShellKey(GameConfig::Binding{"Q", "Escape"});
+    EXPECT_EQ(key.keys[0], static_cast<shell::KeyCode>(SDL_SCANCODE_Q));
+    EXPECT_EQ(key.keys[1], static_cast<shell::KeyCode>(SDL_SCANCODE_ESCAPE));
+    EXPECT_EQ(key.mouse_mask, 0u);
+}
+
+TEST(ResolveShellKeyTest, AMouseNameSetsTheMaskAndLeavesItsKeySlotUnbound) {
+    shell::ResolvedKey const key = resolveShellKey(GameConfig::Binding{"Mouse Right", "Q"});
+    EXPECT_EQ(key.keys[0], shell::k_key_unknown);
+    EXPECT_EQ(key.keys[1], static_cast<shell::KeyCode>(SDL_SCANCODE_Q));
+    EXPECT_EQ(key.mouse_mask, static_cast<std::uint32_t>(mouseMaskForName("Mouse Right")));
+    EXPECT_TRUE(shell::matchesButton(key, shell::k_button_right));
+}
+
+TEST(ResolveShellKeyTest, EmptyNamesGiveAnUnboundKey) {
+    shell::ResolvedKey const key = resolveShellKey(GameConfig::Binding{"", ""});
+    EXPECT_EQ(key.keys[0], shell::k_key_unknown);
+    EXPECT_EQ(key.keys[1], shell::k_key_unknown);
+    EXPECT_EQ(key.mouse_mask, 0u);
+}
+
+TEST(ResolveShellBindingsTest, EachMemberComesFromTheSameNamedConfigField) {
+    GameConfig config;
+    config.bind_open_menu = GameConfig::Binding{"F10", ""};
+    config.bind_screenshot = GameConfig::Binding{"", "Home"};
+    shell::ShellBindings const bindings = resolveShellBindings(config);
+    EXPECT_TRUE(shell::matches(bindings.open_menu, shell::k_key_f10));
+    EXPECT_TRUE(shell::matches(bindings.screenshot, shell::k_key_home));
+    EXPECT_FALSE(shell::matches(bindings.open_menu, shell::k_key_home));
+}
+
+TEST(ResolveShellBindingsTest, LoadoutIndexIIsBindLoadoutIPlusOne) {
+    GameConfig config;
+    config.bind_loadout_1 = GameConfig::Binding{"1", ""};
+    config.bind_loadout_9 = GameConfig::Binding{"9", ""};
+    shell::ShellBindings const bindings = resolveShellBindings(config);
+    EXPECT_TRUE(shell::matches(bindings.loadout[0], shell::k_key_1));
+    EXPECT_TRUE(shell::matches(bindings.loadout[8], shell::k_key_9));
+    EXPECT_FALSE(shell::matches(bindings.loadout[0], shell::k_key_9));
 }
 
 // -- Smoke: config override -> resolved binding -> wheel notch -> mapper ----

@@ -14,6 +14,16 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+cc_test(
+    name = "keys_test",
+    srcs = ["keys_test.cc"],
+    deps = [
+        ":keys",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Why the local player died (data leaf).
 cc_library(
     name = "death_cause",
