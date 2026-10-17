@@ -125,8 +125,8 @@ if [ -n "$out" ]; then
 fi
 
 # 10. //unbound/kinematics holds the shared pure geometry and game tuning over the datums: its
-# libraries depend on //unbound/{state,modelling,common,game,structure} only. Fails (never passes vacuously) when the query errors or //unbound/kinematics/... matches no
-# library.
+# libraries depend on //unbound/{state,modelling,common,game,structure} only. Fails
+# (never passes vacuously) when the query errors or //unbound/kinematics/... matches no library.
 if ! targets=$(bazel query 'kind(cc_library, //unbound/kinematics/...)' 2>&1); then
     fail "bazel query 'kind(cc_library, //unbound/kinematics/...)' succeeds" "$targets"
 fi

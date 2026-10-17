@@ -1,8 +1,8 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 # Data / interface layer: every physics header (state structs plus the free
-# functions the kernel implements). Pure declarations -- depends only on core
-# + world, no simulation object code -- so consumers that merely read or
+# functions the kernel implements). Pure declarations -- depends only on
+# //unbound/common + world, no simulation object code -- so consumers that merely read or
 # transport WorldState / PlayerInputState (net, sync, render, input, the
 # snapshot interpolator, test fixtures) can depend on the *data* without
 # pulling in the collision/movement/step kernel. Anything that actually *runs*

@@ -9,8 +9,8 @@
 // The HUD rings around the crosshair: an overcharge ring glowing just inside a shared border while
 // the agent is overcharged, and a hurt ring flashing just outside it on every damage tick, brighter
 // and reaching further out toward the bearing the damage came from. Pure geometry/timing/alpha leaf
-// -- deps core only, no ImGui -- so the numbers behind both cues are unit-testable without a GPU;
-// render/hud.cpp does the actual ImGui draw on top of these.
+// -- deps //unbound/common only, no ImGui -- so the numbers behind both cues are unit-testable
+// without a GPU; render/hud.cpp does the actual ImGui draw on top of these.
 namespace unbound::render {
 
 /// The ring's alpha multiplier outside the direction arc (and, via hurtArcWeight, at its feathered
