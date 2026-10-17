@@ -6,7 +6,6 @@
 #include <optional>
 #include <span>
 
-#include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
@@ -16,6 +15,7 @@
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/damage.hpp"
 #include "unbound/game/flag.hpp"

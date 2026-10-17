@@ -5,8 +5,8 @@
 #include <cstdint>
 #include <span>
 
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/core/vec3.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 
 // Chain kernels for the presentation arms: the unit-vector slerp the keyframe rig blends with,
 // an unconstrained N-segment FABRIK solve (the carrier pairs) and the analytic two-bone limb (the

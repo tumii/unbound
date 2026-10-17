@@ -5,10 +5,10 @@
 #include <cstdint>
 #include <optional>
 
-#include "src/unbound/core/types.hpp"
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/core/vec3.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm_item.hpp"

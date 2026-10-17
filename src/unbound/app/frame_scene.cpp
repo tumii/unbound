@@ -3,7 +3,7 @@
 #include <cmath>
 
 #include "src/unbound/animation/sub_tick.hpp"
-#include "src/unbound/core/interp.hpp"
+#include "unbound/common/interp.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/state/agent_identity.hpp"

@@ -2,14 +2,14 @@
 #include <cstdint>
 
 #include "gtest/gtest.h"
-#include "src/unbound/core/angle.hpp"
-#include "src/unbound/core/types.hpp"
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"

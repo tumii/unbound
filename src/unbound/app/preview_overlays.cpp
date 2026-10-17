@@ -7,7 +7,6 @@
 #include <vector>
 
 #include "src/unbound/animation/human_arm_pose.hpp"
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/laser_ray.hpp"
 #include "src/unbound/preview/grapple_aim.hpp"
@@ -17,6 +16,7 @@
 #include "src/unbound/render/visuals.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/marker.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/kinematics/presentation_fold.hpp"

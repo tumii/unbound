@@ -1,6 +1,6 @@
 #pragma once
 
-#include "src/unbound/core/units.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/state/agent.hpp"
 

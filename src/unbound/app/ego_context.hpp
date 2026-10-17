@@ -3,8 +3,8 @@
 #include <optional>
 
 #include "src/unbound/app/session_view.hpp"
-#include "src/unbound/core/types.hpp"
 #include "src/unbound/input/keymap.hpp"
+#include "unbound/common/types.hpp"
 
 namespace unbound::app {
 

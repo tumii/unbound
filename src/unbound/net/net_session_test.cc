@@ -7,8 +7,6 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/client/game_client.hpp"
-#include "src/unbound/core/types.hpp"
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
@@ -23,6 +21,8 @@
 #include "src/unbound/world/match_event.hpp"
 #include "src/unbound/world/score_rules.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/flag.hpp"

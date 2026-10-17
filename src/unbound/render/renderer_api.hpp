@@ -7,7 +7,6 @@
 #include <string>
 #include <vector>
 
-#include "src/unbound/core/types.hpp"
 #include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/render/ended_round.hpp"
 #include "src/unbound/render/screenshot.hpp"
@@ -15,6 +14,7 @@
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/types.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"

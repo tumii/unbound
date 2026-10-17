@@ -6,9 +6,9 @@
 #include <vector>
 
 #include "src/unbound/config/game_config.hpp"
-#include "src/unbound/core/vec3.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
@@ -118,8 +118,8 @@ struct SceneSetup {
 ///   already resolved from a scripted `look`). The facing convention, with `(dx, dy, dz)` the
 ///   target point minus the acting agent's own `position` (mm, as doubles): `view_yaw =
 ///   yawToQuantum(atan2(dy, dx))`, `view_pitch = pitchToQuantum(atan2(dz, hypot(dx, dy)))` --
-///   `core/angle.hpp`'s own quantization, the same pair `aimDirFromViewAngles`/`aimBasis` decode on
-///   the other end. With `script.laser`, the ego's entry (agent id 0) also holds
+///   `common/angle.hpp`'s own quantization, the same pair `aimDirFromViewAngles`/`aimBasis` decode
+///   on the other end. With `script.laser`, the ego's entry (agent id 0) also holds
 ///   `controls.laser_held` on every tick its current slot is not carried by the large carrier
 ///   (`largeCarrierCurrent`), as the game's V key does (there the laser is always on and V would
 ///   flip the dumb-fire latch instead), so its laser shows after the warm-up.

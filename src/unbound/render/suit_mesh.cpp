@@ -11,7 +11,6 @@
 
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/thruster_mount.hpp"
-#include "src/unbound/core/vec3.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/armor_fit.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
@@ -20,6 +19,7 @@
 #include "src/unbound/render/surface_nets.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/anatomy.hpp"
 #include "unbound/modelling/suit/armor.hpp"

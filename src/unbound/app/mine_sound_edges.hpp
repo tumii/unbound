@@ -4,8 +4,8 @@
 #include <unordered_map>
 #include <vector>
 
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/core/vec3.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/state/deployable.hpp"
 

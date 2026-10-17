@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <numbers>
 
-#include "src/unbound/core/units.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {

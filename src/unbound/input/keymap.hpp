@@ -5,9 +5,9 @@
 #include <cstdint>
 #include <optional>
 
-#include "src/unbound/core/types.hpp"
-#include "src/unbound/core/units.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/weapon.hpp"

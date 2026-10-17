@@ -10,13 +10,13 @@
 #include <type_traits>
 #include <utility>
 
-#include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/structure_contains.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/damage.hpp"

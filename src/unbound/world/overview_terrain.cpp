@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include "src/unbound/core/units.hpp"
+#include "unbound/common/units.hpp"
 
 namespace unbound {
 

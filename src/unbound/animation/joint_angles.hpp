@@ -5,10 +5,10 @@
 #include <optional>
 
 #include "src/unbound/animation/skeleton_frame.hpp"
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/core/vec3.hpp"
 #include "unbound/common/fundamental_types.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 
 // The joint-angle model of a posed skeleton: the trunk's two

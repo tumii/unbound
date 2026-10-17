@@ -7,8 +7,8 @@
 #include <stdexcept>
 #include <vector>
 
-#include "src/unbound/core/types.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "unbound/common/types.hpp"
 #include "unbound/state/events.hpp"
 #include "unbound/state/projectile.hpp"
 

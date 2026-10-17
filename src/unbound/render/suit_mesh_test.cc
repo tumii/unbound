@@ -19,11 +19,11 @@
 
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/thruster_mount.hpp"
-#include "src/unbound/core/vec3.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/anatomy.hpp"
 #include "unbound/modelling/suit/armor.hpp"

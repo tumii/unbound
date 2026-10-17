@@ -6,8 +6,8 @@
 #include <cstdint>
 #include <numbers>
 
-#include "src/unbound/core/types.hpp"
 #include "src/unbound/render/camera_pose.hpp"
+#include "unbound/common/types.hpp"
 
 // death_zoom.hpp: the zoom-out's start pose and its glide to
 // the top view.

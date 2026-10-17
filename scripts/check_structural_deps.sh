@@ -109,25 +109,23 @@ if [ -n "$out" ]; then
     fail "deps(//unbound/modelling/...) contains no //src/... or //unbound/game/... label" "$out"
 fi
 
-# 9. //unbound/state holds the game state as pure data: its only //src dependency is
-# //src/unbound/core. Fails (never passes vacuously) when the query errors or //unbound/state/...
-# matches no target.
+# 9. //unbound/state holds the game state as pure data: it depends on nothing in //src. Fails
+# (never passes vacuously) when the query errors or //unbound/state/... matches no target.
 if ! targets=$(bazel query '//unbound/state/...' 2>&1); then
     fail "bazel query //unbound/state/... succeeds" "$targets"
 fi
 if [ -z "$(printf '%s\n' "$targets" | grep '^//unbound/state' || true)" ]; then
     fail "//unbound/state/... matches at least one target" "$targets"
 fi
-if ! out=$(bazel query 'deps(//unbound/state/...) intersect //src/... except //src/unbound/core/...' 2>/dev/null); then
-    fail "bazel query 'deps(//unbound/state/...) intersect //src/... except //src/unbound/core/...' succeeds" "$out"
+if ! out=$(bazel query 'deps(//unbound/state/...) intersect //src/...' 2>/dev/null); then
+    fail "bazel query 'deps(//unbound/state/...) intersect //src/...' succeeds" "$out"
 fi
 if [ -n "$out" ]; then
-    fail "deps(//unbound/state/...) contains no //src/... label outside //src/unbound/core" "$out"
+    fail "deps(//unbound/state/...) contains no //src/... label" "$out"
 fi
 
 # 10. //unbound/kinematics holds the shared pure geometry and game tuning over the datums: its
-# libraries depend on //unbound/{state,modelling,common,game,structure} and //src/unbound/core
-# only. Fails (never passes vacuously) when the query errors or //unbound/kinematics/... matches no
+# libraries depend on //unbound/{state,modelling,common,game,structure} only. Fails (never passes vacuously) when the query errors or //unbound/kinematics/... matches no
 # library.
 if ! targets=$(bazel query 'kind(cc_library, //unbound/kinematics/...)' 2>&1); then
     fail "bazel query 'kind(cc_library, //unbound/kinematics/...)' succeeds" "$targets"
@@ -135,12 +133,12 @@ fi
 if [ -z "$(printf '%s\n' "$targets" | grep '^//unbound/kinematics' || true)" ]; then
     fail "//unbound/kinematics/... matches at least one cc_library" "$targets"
 fi
-kinematics_allowed='//unbound/kinematics/... + //unbound/state/... + //unbound/modelling/... + //unbound/common/... + //unbound/game/... + //unbound/structure/... + //src/unbound/core/...'
+kinematics_allowed='//unbound/kinematics/... + //unbound/state/... + //unbound/modelling/... + //unbound/common/... + //unbound/game/... + //unbound/structure/...'
 if ! out=$(bazel query "deps(kind(cc_library, //unbound/kinematics/...)) intersect (//src/... + //unbound/...) except ($kinematics_allowed)" 2>/dev/null); then
     fail "bazel query 'deps(kind(cc_library, //unbound/kinematics/...)) intersect (//src/... + //unbound/...) except (allowed)' succeeds" "$out"
 fi
 if [ -n "$out" ]; then
-    fail "the //unbound/kinematics libraries reach only state, modelling, common, game, structure and core" "$out"
+    fail "the //unbound/kinematics libraries reach only state, modelling, common, game and structure" "$out"
 fi
 
 # 11. presentation reads the datums, never the simulation: no target under render, ui, audio or

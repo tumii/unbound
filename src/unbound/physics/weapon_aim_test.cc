@@ -15,9 +15,9 @@
 #include <string>
 #include <vector>
 
-#include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/projectile.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"

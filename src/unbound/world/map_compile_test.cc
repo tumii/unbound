@@ -10,13 +10,13 @@
 #include <vector>
 
 #include "gtest/gtest.h"
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/box_section.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_compile_lib.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_contains.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 #include "unbound/structure/structure_style.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"

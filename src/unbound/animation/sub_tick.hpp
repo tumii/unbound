@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-#include "src/unbound/core/units.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/state/agent.hpp"
 
 // The drawn state between two sim ticks: an agent's

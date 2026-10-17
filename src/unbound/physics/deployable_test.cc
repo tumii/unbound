@@ -42,7 +42,7 @@ TEST(DeployableSolidTest, IsABoxAtTheDeployablesCentreAndHalfExtents) {
 }
 
 // \detail: "yaw (yawFromQuantum) copied over" -- a quarter turn (16384 of
-// 65536 units, core/angle.hpp) is exactly pi/2 radians.
+// 65536 units, common/angle.hpp) is exactly pi/2 radians.
 TEST(DeployableSolidTest, YawQuantumConvertsToRadians) {
     DeployableState d = makeDeployable();
     d.spawn.yaw = 16384;

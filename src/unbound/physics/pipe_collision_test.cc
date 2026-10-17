@@ -7,11 +7,11 @@
 #include <span>
 #include <vector>
 
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
 #include "src/unbound/world/pipe_bend.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 

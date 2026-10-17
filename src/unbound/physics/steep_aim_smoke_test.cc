@@ -8,10 +8,10 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/kinematics/suit.hpp"

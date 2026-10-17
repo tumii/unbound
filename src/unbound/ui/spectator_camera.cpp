@@ -4,10 +4,10 @@
 #include <cmath>
 #include <numbers>
 
-#include "src/unbound/core/angle.hpp"
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/ui/spectate.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
 namespace unbound::ui {

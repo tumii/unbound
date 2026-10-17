@@ -3,8 +3,8 @@
 #include <cstdint>
 #include <optional>
 
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/core/vec3.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/payload_type.hpp"
 #include "unbound/game/deployable.hpp"
 
@@ -65,14 +65,14 @@ struct DeployableLive {
     /// Whether an agent (ANY agent) is currently inside the mine's capture radius -- k_mine only,
     /// meaningful only while `mine_armed`; see `stepMine`.
     bool mine_alert = false;
-    /// The turret's barrel yaw, quantized (core/angle.hpp) -- k_protector_turret and
+    /// The turret's barrel yaw, quantized (common/angle.hpp) -- k_protector_turret and
     /// k_marker_turret.
     std::uint16_t aim_yaw = 0;
     /// The turret's barrel pitch, quantized, clamped to `+/- k_pitch_quarter_turn_units` --
     /// k_protector_turret and k_marker_turret.
     std::int16_t aim_pitch = 0;
     /// The turret's current YAW turn rate, signed quantized angle units/second
-    /// (`core/angle.hpp`'s `angleUnitsPerSecondFromRadians`, the same unit family `aim_yaw`
+    /// (`common/angle.hpp`'s `angleUnitsPerSecondFromRadians`, the same unit family `aim_yaw`
     /// itself is quantized in) -- k_protector_turret and k_marker_turret; magnitude never exceeds
     /// `angleUnitsPerSecondFromRadians(turn_rate_max_rad_per_s)` of the kind's extension
     /// (`Protector`, `Marker`). Only yaw is turn-rate/turn-acceleration limited; `aim_pitch` still
@@ -101,7 +101,7 @@ struct DeployableLive {
 ///   today's plain box (`k_box`), a mine (`k_mine`), the protector turret (`k_protector_turret`)
 ///   or the marker turret (`k_marker_turret`).
 /// \detail Fixed-point like PlayerState: `center` is an exact-mm affine point, `half_extents`
-///   exact mm (> 0 on every axis), `yaw` a quantized turn (core/angle.hpp, 65536 units per
+///   exact mm (> 0 on every axis), `yaw` a quantized turn (common/angle.hpp, 65536 units per
 ///   circle) about world +z. `hitpoints` never regenerates; `shield` regenerates toward
 ///   `shield_max` on the agents' own gate/rate (physics/deployable_step.hpp). `shield_max == 0`
 ///   means "no shield at all" -- `shield` stays 0 and never regenerates. `team_id` follows

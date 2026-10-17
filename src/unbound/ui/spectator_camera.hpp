@@ -4,8 +4,8 @@
 #include <optional>
 #include <vector>
 
-#include "src/unbound/core/types.hpp"
 #include "src/unbound/render/camera_pose.hpp"
+#include "unbound/common/types.hpp"
 #include "unbound/state/agent.hpp"
 
 // The spectator's camera controller: a graceful free fly, a bounded

@@ -7,9 +7,9 @@
 #include <string>
 #include <utility>
 
-#include "src/unbound/core/angle.hpp"
 #include "src/unbound/render/glow_tuning.hpp"
 #include "src/unbound/render/suit_model.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/tuning.hpp"

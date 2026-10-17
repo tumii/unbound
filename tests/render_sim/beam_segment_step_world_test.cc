@@ -4,12 +4,12 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "src/unbound/core/types.hpp"
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/projectile.hpp"

@@ -3,8 +3,8 @@
 #include <cstdint>
 #include <vector>
 
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/net/game_events.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/state/explosion.hpp"
 
 namespace unbound {

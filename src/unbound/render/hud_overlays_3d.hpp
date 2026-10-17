@@ -5,9 +5,9 @@
 
 #include <optional>
 
-#include "src/unbound/core/vec3.hpp"
 #include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/debug.hpp"
 

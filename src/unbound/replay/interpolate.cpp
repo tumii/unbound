@@ -5,8 +5,8 @@
 #include <cstdint>
 #include <unordered_map>
 
-#include "src/unbound/core/interp.hpp"
-#include "src/unbound/core/units.hpp"
+#include "unbound/common/interp.hpp"
+#include "unbound/common/units.hpp"
 
 namespace unbound::replay {
 

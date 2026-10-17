@@ -9,10 +9,10 @@
 #include <utility>
 #include <vector>
 
-#include "src/unbound/core/vec3.hpp"
 #include "src/unbound/render/structure_mesh.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_contains.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
 // buildStructureMesh for bends and joined pipe ends (structure_mesh.hpp): bend vertices on the

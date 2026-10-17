@@ -12,13 +12,13 @@
 #include <vector>
 
 #include "gtest/gtest.h"
-#include "src/unbound/core/angle.hpp"
-#include "src/unbound/core/types.hpp"
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/world/game_mode.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/marker.hpp"
 #include "unbound/common/weapon/protector.hpp"

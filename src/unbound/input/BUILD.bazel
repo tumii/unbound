@@ -6,8 +6,10 @@ cc_library(
     hdrs = ["keymap.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/core",
+        "//unbound/common:angle",
         "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
         "//unbound/game:arm_item",
         "//unbound/game:loadout",
         "//unbound/kinematics:weapon",
@@ -20,7 +22,8 @@ cc_test(
     srcs = ["keymap_test.cc"],
     deps = [
         ":keymap",
-        "//src/unbound/core",
+        "//unbound/common:types",
+        "//unbound/common:units",
         "//unbound/game:arm_item",
         "//unbound/game:loadout",
         "//unbound/kinematics:suit",

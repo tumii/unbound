@@ -9,8 +9,6 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/client/game_client.hpp"
-#include "src/unbound/core/types.hpp"
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
@@ -27,6 +25,8 @@
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/weapon.hpp"

@@ -4,7 +4,6 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
@@ -12,6 +11,7 @@
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/state/agent.hpp"

@@ -3,11 +3,11 @@
 #include <algorithm>
 #include <cmath>
 
-#include "src/unbound/core/interp.hpp"
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/render/view_cameras.hpp"
+#include "unbound/common/interp.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
 
 namespace unbound::app {
 

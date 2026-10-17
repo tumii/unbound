@@ -4,7 +4,7 @@
 #include <numbers>
 #include <optional>
 
-#include "src/unbound/core/units.hpp"
+#include "unbound/common/units.hpp"
 
 // The HUD rings around the crosshair: an overcharge ring glowing just inside a shared border while
 // the agent is overcharged, and a hurt ring flashing just outside it on every damage tick, brighter

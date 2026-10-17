@@ -3,8 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
-#include "src/unbound/core/types.hpp"
 #include "src/unbound/physics/action_gate.hpp"
+#include "unbound/common/types.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 
 namespace unbound::app {

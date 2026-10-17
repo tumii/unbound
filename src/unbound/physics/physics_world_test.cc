@@ -11,7 +11,6 @@
 #include <optional>
 #include <vector>
 
-#include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/explosion.hpp"
@@ -19,6 +18,7 @@
 #include "src/unbound/physics/impact_damage.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/structure_contains.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/grapple.hpp"
 #include "unbound/common/weapon/marker.hpp"
@@ -4094,7 +4094,7 @@ TEST(ApplyDamageTest, NoOpWhileHeldTouchingNothingIncludingTheRegenGate) {
 
 // ---------------------------------------------------------------------------
 // damageYawToward -- the world yaw of
-// toward_origin_mm's horizontal part, core/angle.hpp convention (0 = +x, increasing toward +y).
+// toward_origin_mm's horizontal part, common/angle.hpp convention (0 = +x, increasing toward +y).
 // Diagonal comparisons tolerate one quantum, since yawToQuantum(pi/4) and atan2(1, 1) can round
 // to adjacent quanta.
 // ---------------------------------------------------------------------------
