@@ -205,9 +205,9 @@ void beginAssemblyFrame(AssemblyState& state, SessionView const& view, ShellSess
 ///   the layout) issues k_jump_to at the time under mouse_x when it differs from the last sent, and
 ///   a speed-bar drag issues k_set_speed the same way; a drag whose conditions fail ends.
 ///   spectator_rows are the ones the last assembleFrame built (the HUD hits what was drawn) and
-///   spectator_hud_active the one beginAssemblyFrame set. The app runs this before the frame's
+///   spectator_hud_active the one beginAssemblyFrame set. stepShell runs this before the frame's
 ///   hot reload, so `reload` holds the layouts as last frame left them; a follow_agent is applied
-///   by the app to the cameras (followFromHud) before the cameras' watching update.
+///   by stepShell to the cameras (followFromHud) before the cameras' watching update.
 /// \pre in.view is non-null.
 HudPointerOutput updateHudPointer(AssemblyState& state, FrameInputs const& in,
                                   HotReloadState const& reload, HudPointerInputs const& pointer,

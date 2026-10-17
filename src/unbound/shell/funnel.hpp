@@ -22,11 +22,20 @@ namespace unbound::shell {
 /// \brief The funnel at the top of a frame, after the session view is read.
 /// \todo ISSUE 26-10-17-16 The funnel module's interim shape
 /// \detail In a tutorial (`session.tutorial_active`) app_mode becomes k_playing. The server's
-/// announced respawn delay and
-///   reservation distance are copied from the view's session info. A changed
-///   LocalPlayerView::mode_changes resets the funnel to the team step for the view's team count
-///   (ui::resetFunnelForMode) and clears death.had_real_spawn. The funnel then follows the view's
-///   team count (ui::syncTeamCount: a picked team the count lacks returns to the team step).
+///   announced respawn delay and reservation distance are copied from the view's session info. A
+///   changed LocalPlayerView::mode_changes resets the funnel to the team step for the view's team
+///   count (ui::resetFunnelForMode) and clears death.had_real_spawn. The funnel then follows the
+///   view's team count (ui::syncTeamCount: a picked team the count lacks returns to the team
+///   step).
+///   The funnel and the death module write each other's state, the accepted design (unlike a
+///   single writer per datum): the funnel writes DeathState's had_real_spawn, awaiting_respawn,
+///   automatic_respawn_in_flight, loadout_repick_pending and spawn_release_latched, and, through
+///   releaseSpawn and openSpawnScreen, its kill-cam grace and death zoom; the death module writes
+///   FunnelState's map_edit_mode, the gesture flags, the exit nag, the map-view reset and, for the
+///   held re-spawn, remembered_spawn, spawn_pick_refused and published_spawn (DeathState lists
+///   them field by field).
+///   Frame order (shell::stepShell): this runs before the frame's map change and followSessionMap
+///   (a mode change resets the funnel before a new map is followed onto the spawn screen).
 void beginFunnelFrame(FunnelState& state, ScreenState& screen, DeathState& death,
                       SessionView const& view, ShellSession const& session);
 
@@ -96,7 +105,10 @@ void applyFunnelCommand(FunnelState& state, ScreenState& screen, DeathState& dea
 /// \pre As applyFunnelCommand.
 /// \detail loadout_screen_select is chooseLoadout with its row; pick_team, auto_team and spectate
 ///   act as PickTeam, AutoTeam and Spectate; funnel_loadout is chooseSavedLoadout at in.now_ns;
-///   confirm_remembered_spawn is ConfirmRememberedSpawn.
+///   confirm_remembered_spawn is ConfirmRememberedSpawn. Frame order (shell::stepShell): this
+///   runs before the frame's events and before this frame's syncFunnelFromView, so it reads
+///   has_body, server_team and local_agent_id as last frame's sync left them against this frame's
+///   view.
 void applyFunnelPanelActions(FunnelState& state, ScreenState& screen, DeathState& death,
                              FrameInputs const& in, FunnelContext const& context, RequestState& ids,
                              ShellRequests& requests);
