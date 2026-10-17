@@ -2,6 +2,9 @@
 
 #include <imgui.h>
 
+#include <utility>
+#include <variant>
+
 #include "src/unbound/shell/keys.hpp"
 
 namespace unbound::app {
@@ -79,15 +82,23 @@ shell::ShellEvent toShellEvent(SDL_Event const& event, WorldPicker const& pick_w
 }
 
 FramePump pumpFrame(std::int64_t now_ns, shell::PanelFlags const& panels, bool backend_3d,
-                    bool supports_mouselook, WorldPicker const& pick_world) {
+                    bool supports_mouselook, WorldPicker const& pick_world,
+                    CursorRayer const& cursor_ray, SDL_Window* window) {
     FramePump pump;
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
         pump.raw.push_back(event);
-        pump.inputs.events.push_back(toShellEvent(event, pick_world));
+        shell::ShellEvent converted = toShellEvent(event, pick_world);
+        if (auto* const button = std::get_if<shell::MouseButtonEvent>(&converted)) {
+            button->cursor_ray = cursor_ray(button->x, button->y);
+        }
+        pump.inputs.events.push_back(std::move(converted));
     }
     shell::FrameInputs& inputs = pump.inputs;
     inputs.now_ns = now_ns;
+    inputs.mouse_buttons = SDL_GetMouseState(&inputs.mouse_x, &inputs.mouse_y);
+    SDL_GetRelativeMouseState(&inputs.mouse_dx, &inputs.mouse_dy);
+    inputs.window_relative_mouse = SDL_GetWindowRelativeMouseMode(window);
     int key_count = 0;
     bool const* const keys = SDL_GetKeyboardState(&key_count);
     inputs.held_keys.assign(keys, keys + key_count);

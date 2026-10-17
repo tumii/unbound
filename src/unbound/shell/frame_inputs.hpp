@@ -129,6 +129,9 @@ struct PanelActions {
     bool spectate = false;                                  ///< the funnel panel's Spectate button
     std::optional<PanelLoadoutPick> funnel_loadout;         ///< a saved row of the funnel panel
     bool confirm_remembered_spawn = false;                  ///< the join prompt's spawn button
+    /// The chat field's Enter with what was typed (possibly empty): the field closes and a
+    /// non-empty line is sent in the field's scope.
+    std::optional<std::string> chat_send;
 };
 
 /// \brief Builds a fresh spawn body on `map` at plan position (`spawn_x_mm`, `spawn_y_mm`) with

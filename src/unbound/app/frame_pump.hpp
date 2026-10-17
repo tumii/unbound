@@ -19,6 +19,10 @@ namespace unbound::app {
 ///   is under it).
 using WorldPicker = std::function<std::optional<Vec3d>(float x, float y)>;
 
+/// \brief The world ray under a window pixel through the renderer's last drawn cameras (nullopt on
+///   a backend without 3D cameras).
+using CursorRayer = std::function<std::optional<Ray3d>(float x, float y)>;
+
 /// \brief One frame's polled events: `raw` as SDL sent them and `inputs.events` the same events as
 ///   shell values, index-aligned (`inputs.events[i]` is `raw[i]` converted by toShellEvent).
 /// \detail The string pointers inside `raw` (`text.text`, `edit.text`, `drop.data`) are SDL's and
@@ -41,13 +45,18 @@ struct FramePump {
 
 /// \brief Polls every pending SDL event into a FramePump and fills, besides the events, the
 ///   pump-time fields of `inputs`: `now_ns`, `held_keys` (SDL's keyboard state, indexed by
-///   scancode), the ImGui display size and capture flags as ImGui left them at the end of the last
-///   frame, `panels`, `backend_3d` and `supports_mouselook`.
-/// \detail Does not feed ImGui. `levels`, `aim_world`, `view` and the app-owned pointers are left
-///   default for the caller.
-/// \pre Called on the thread that pumps SDL, between ImGui frames.
+///   scancode), each mouse button event's `cursor_ray` (`cursor_ray(x, y)`), the cursor position
+///   and held buttons (SDL_GetMouseState), the relative motion since the last read
+///   (SDL_GetRelativeMouseState), whether `window` is in relative mouse mode, the ImGui display
+///   size and capture flags as ImGui left them at the end of the last frame, `panels`,
+///   `backend_3d` and `supports_mouselook`.
+/// \detail Does not feed ImGui. `levels`, `aim_world`, `view` and the other app-owned fields are
+///   left default for the caller.
+/// \pre Called on the thread that pumps SDL, between ImGui frames; `window` is the live window;
+///   `pick_world` and `cursor_ray` are callable.
 [[nodiscard]] FramePump pumpFrame(std::int64_t now_ns, shell::PanelFlags const& panels,
                                   bool backend_3d, bool supports_mouselook,
-                                  WorldPicker const& pick_world);
+                                  WorldPicker const& pick_world, CursorRayer const& cursor_ray,
+                                  SDL_Window* window);
 
 }  // namespace unbound::app
