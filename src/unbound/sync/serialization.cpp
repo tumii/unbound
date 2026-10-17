@@ -26,6 +26,7 @@
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/explosion.hpp"
@@ -278,12 +279,12 @@ std::uint8_t checkedGrappleBendCount(Reader& r) {
     return raw;
 }
 
-// AgentLive::grapple.miss is a GrappleMissKind byte -- reject any raw value
+// AgentPresentation::grapple_miss is a GrappleMissKind byte -- reject any raw value
 // at/past k_grapple_miss_kind_count, same spirit as the checked* enum readers above.
 GrappleMissKind checkedGrappleMissKind(Reader& r) {
     std::uint8_t const raw = r.u8();
     if (raw >= k_grapple_miss_kind_count) {
-        throw std::runtime_error("deserialize: bad grapple.miss");
+        throw std::runtime_error("deserialize: bad grapple_miss");
     }
     return static_cast<GrappleMissKind>(raw);
 }
@@ -319,10 +320,9 @@ Vec3Point<ExactLength> getPoint(Reader& r) {
     return Vec3Point<ExactLength>{x, y, z};
 }
 
-// A narrower point encoding (i32 per axis) for
-// AgentLive::grapple.bends/grapple.cast_origin -- these never legitimately leave a map's own
-// +-2.1km-plus range, so the wider i64 putPoint/getPoint pair would only spend bytes a live rope
-// never needs.
+// A narrower point encoding (i32 per axis) for AgentLive::grapple.bends and
+// AgentPresentation::grapple_cast_origin -- these never legitimately leave a map's own +-2.1km-plus
+// range, so the wider i64 putPoint/getPoint pair would only spend bytes a live rope never needs.
 void putI32Point(Bytes& b, Vec3Point<ExactLength> const& p) {
     putI32(b, static_cast<std::int32_t>(toMillimeters(p.x)));
     putI32(b, static_cast<std::int32_t>(toMillimeters(p.y)));
@@ -589,18 +589,13 @@ void putBody(Bytes& b, AgentBody const& body) {
     putPoint(b, body.prev_position);
     putVel(b, body.velocity);
     putBool(b, body.grounded);
-    putBool(b, body.structure_supported);
     putNormal(b, body.ski_normal);
     putI32(b, body.ski_lock_drain_millis);
     putI32(b, body.jet_drain_millis);
     putBool(b, body.jetting);
     putBool(b, body.skiing);
-    putNormal(b, body.ski_axis);
     putNormal(b, body.ski_heading);
     putBool(b, body.ski_locked);
-    putBool(b, body.ski_preparing);
-    putBool(b, body.ski_lock_assisting);
-    putOptTick(b, body.last_dash_at);
     putNanos(b, body.jump_cooldown_remaining);
 }
 AgentBody getBody(Reader& r) {
@@ -609,18 +604,13 @@ AgentBody getBody(Reader& r) {
     body.prev_position = getPoint(r);
     body.velocity = getVel(r);
     body.grounded = r.boolean();
-    body.structure_supported = r.boolean();
     body.ski_normal = getNormal(r);
     body.ski_lock_drain_millis = r.i32();
     body.jet_drain_millis = r.i32();
     body.jetting = r.boolean();
     body.skiing = r.boolean();
-    body.ski_axis = getNormal(r);
     body.ski_heading = getNormal(r);
     body.ski_locked = r.boolean();
-    body.ski_preparing = r.boolean();
-    body.ski_lock_assisting = r.boolean();
-    body.last_dash_at = getOptTick(r);
     body.jump_cooldown_remaining = checkedNonNegativeNanos(r);
     return body;
 }
@@ -630,8 +620,6 @@ void putVitals(Bytes& b, AgentVitals const& vitals, bool hold_until_release) {
     putI32(b, vitals.armor);
     putI32(b, vitals.shield);
     putOptTick(b, vitals.last_damage);
-    putU16(b, vitals.last_damage_yaw);
-    putOptTick(b, vitals.last_shield_block);
     putNanos(b, vitals.spawn_hold_remaining_ns);
     putNanos(b, vitals.overcharge_remaining_ns);
     putBool(b, hold_until_release);
@@ -642,8 +630,6 @@ AgentVitals getVitals(Reader& r, bool* hold_until_release) {
     vitals.armor = r.i32();
     vitals.shield = r.i32();
     vitals.last_damage = getOptTick(r);
-    vitals.last_damage_yaw = r.u16();
-    vitals.last_shield_block = getOptTick(r);
     vitals.spawn_hold_remaining_ns = checkedNonNegativeNanos(r);
     vitals.overcharge_remaining_ns = checkedNonNegativeNanos(r);
     std::uint8_t const hold_until_release_raw = r.u8();
@@ -656,26 +642,20 @@ AgentVitals getVitals(Reader& r, bool* hold_until_release) {
 
 void putSlots(Bytes& b, AgentSlots const& slots) {
     putU8(b, slots.current);
-    putU8(b, slots.previous);
     putOptTick(b, slots.switched_at);
     for (NanosecondI64 const& cooldown : slots.cooldown_remaining) putNanos(b, cooldown);
     for (std::uint8_t const& rounds : slots.magazine_rounds) putU8(b, rounds);
     for (NanosecondI64 const& reload : slots.magazine_reload_remaining) putNanos(b, reload);
     putNanos(b, slots.spin_ns);
-    putBool(b, slots.spin_rising);
 }
 AgentSlots getSlots(Reader& r) {
     AgentSlots slots;
     slots.current = checkedInventorySlot(r);
-    slots.previous = checkedInventorySlot(r);
     slots.switched_at = getOptTick(r);
     for (NanosecondI64& cooldown : slots.cooldown_remaining) cooldown = getNanos(r);
     for (std::uint8_t& rounds : slots.magazine_rounds) rounds = r.u8();
     for (NanosecondI64& reload : slots.magazine_reload_remaining) reload = getNanos(r);
     slots.spin_ns = getNanos(r);
-    std::uint8_t const spin_rising_raw = r.u8();
-    if (spin_rising_raw > 1) throw std::runtime_error("deserialize: bad spin_rising");
-    slots.spin_rising = spin_rising_raw != 0;
     return slots;
 }
 
@@ -706,8 +686,6 @@ void putGrapple(Bytes& b, AgentGrapple const& grapple) {
     putI32(b, grapple.rest_length_mm);
     putU8(b, grapple.bend_count);
     for (Vec3Point<ExactLength> const& bend : grapple.bends) putI32Point(b, bend);
-    putU8(b, static_cast<std::uint8_t>(grapple.miss));
-    putI32Point(b, grapple.cast_origin);
 }
 AgentGrapple getGrapple(Reader& r) {
     AgentGrapple grapple;
@@ -718,8 +696,6 @@ AgentGrapple getGrapple(Reader& r) {
     grapple.rest_length_mm = checkedGrappleRestLengthMm(r);
     grapple.bend_count = checkedGrappleBendCount(r);
     for (Vec3Point<ExactLength>& bend : grapple.bends) bend = getI32Point(r);
-    grapple.miss = checkedGrappleMissKind(r);
-    grapple.cast_origin = getI32Point(r);
     return grapple;
 }
 
@@ -970,9 +946,6 @@ void putFlag(Bytes& b, FlagState const& f) {
     putU64(b, f.live.holder);
     putNanos(b, f.live.return_remaining_ns);
     putU32(b, f.live.launches);
-    putU8(b, f.live.grabbed_at.has_value() ? 1 : 0);
-    if (f.live.grabbed_at.has_value()) putTick(b, *f.live.grabbed_at);
-    putPoint(b, f.live.grabbed_from);
 }
 FlagState getFlag(Reader& r) {
     FlagState f;
@@ -984,10 +957,6 @@ FlagState getFlag(Reader& r) {
     f.live.holder = r.u64();
     f.live.return_remaining_ns = checkedNonNegativeNanos(r);
     f.live.launches = r.u32();
-    std::uint8_t const grabbed_raw = r.u8();
-    if (grabbed_raw > 1) throw std::runtime_error("deserialize: bad flag grabbed_at presence");
-    if (grabbed_raw == 1) f.live.grabbed_at = getTick(r);
-    f.live.grabbed_from = getPoint(r);
     return f;
 }
 
@@ -1015,9 +984,69 @@ Explosion getExplosion(Reader& r) {
     return e;
 }
 
+void putAgentPresentation(Bytes& b, std::uint64_t agent_id, AgentPresentation const& p) {
+    putU64(b, agent_id);
+    putNormal(b, p.ski_axis);
+    putBool(b, p.ski_preparing);
+    putBool(b, p.ski_lock_assisting);
+    putBool(b, p.structure_supported);
+    putOptTick(b, p.last_dash_at);
+    putOptTick(b, p.last_shield_block);
+    putU16(b, p.last_damage_yaw);
+    putU8(b, p.previous_slot);
+    putBool(b, p.spin_rising);
+    putU8(b, static_cast<std::uint8_t>(p.grapple_miss));
+    putI32Point(b, p.grapple_cast_origin);
+}
+AgentPresentation getAgentPresentation(Reader& r) {
+    AgentPresentation p;
+    p.ski_axis = getNormal(r);
+    p.ski_preparing = r.boolean();
+    p.ski_lock_assisting = r.boolean();
+    p.structure_supported = r.boolean();
+    p.last_dash_at = getOptTick(r);
+    p.last_shield_block = getOptTick(r);
+    p.last_damage_yaw = r.u16();
+    p.previous_slot = checkedInventorySlot(r);
+    p.spin_rising = r.boolean();
+    p.grapple_miss = checkedGrappleMissKind(r);
+    p.grapple_cast_origin = getI32Point(r);
+    return p;
+}
+
+void putPresentation(Bytes& b, WorldPresentation const& presentation) {
+    putU32(b, static_cast<std::uint32_t>(presentation.agents.size()));
+    for (auto const& [agent_id, agent] : presentation.agents) {
+        putAgentPresentation(b, agent_id, agent);
+    }
+    putU32(b, static_cast<std::uint32_t>(presentation.flags.size()));
+    for (FlagPresentation const& flag : presentation.flags) {
+        putOptTick(b, flag.grabbed_at);
+        putPoint(b, flag.grabbed_from);
+    }
+}
+WorldPresentation getPresentation(Reader& r) {
+    WorldPresentation presentation;
+    std::uint32_t const agent_count = checkedCount(r);
+    for (std::uint32_t i = 0; i < agent_count; ++i) {
+        std::uint64_t const agent_id = r.u64();
+        presentation.agents[agent_id] = getAgentPresentation(r);
+    }
+    std::uint32_t const flag_count = checkedCount(r);
+    presentation.flags.reserve(flag_count);
+    for (std::uint32_t i = 0; i < flag_count; ++i) {
+        FlagPresentation flag;
+        flag.grabbed_at = getOptTick(r);
+        flag.grabbed_from = getPoint(r);
+        presentation.flags.push_back(flag);
+    }
+    return presentation;
+}
+
 }  // namespace
 
-std::vector<std::byte> serializeWorldState(WorldState const& state, SnapshotSections sections) {
+std::vector<std::byte> serializeWorldState(WorldState const& state, SnapshotSections sections,
+                                           WorldPresentation const* presentation) {
     Bytes b;
     b.reserve(96 + state.agents.size() * 200 + state.projectiles.size() * 112 +
               state.explosions.size() * 48);
@@ -1054,11 +1083,13 @@ std::vector<std::byte> serializeWorldState(WorldState const& state, SnapshotSect
     // the heavier sections.
     putU32(b, static_cast<std::uint32_t>(state.flags.size()));
     for (FlagState const& f : state.flags) putFlag(b, f);
+    if (hasSection(sections, SnapshotSections::k_presentation)) putPresentation(b, *presentation);
     return b;
 }
 
 WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
-                                 SnapshotSections* sections_out) {
+                                 SnapshotSections* sections_out,
+                                 WorldPresentation* presentation_out) {
     Reader r(bytes);
     if (r.u32() != k_world_state_magic)
         throw std::runtime_error("deserialize: bad WorldState magic");
@@ -1095,6 +1126,12 @@ WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
     std::uint32_t const flag_count = checkedCount(r);
     state.flags.reserve(flag_count);
     for (std::uint32_t i = 0; i < flag_count; ++i) state.flags.push_back(getFlag(r));
+    if (hasSection(sections, SnapshotSections::k_presentation)) {
+        WorldPresentation presentation = getPresentation(r);
+        if (presentation_out != nullptr) *presentation_out = std::move(presentation);
+    } else if (presentation_out != nullptr) {
+        *presentation_out = WorldPresentation{};
+    }
     return state;
 }
 

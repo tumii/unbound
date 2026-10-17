@@ -48,7 +48,7 @@ inline constexpr double k_aim_frame_max_elevation = 89.0 * std::numbers::pi / 18
 inline constexpr double k_walk_support_cos = 0.5;
 
 /// \brief The distance (capsule surface to surface, as `skiSurfaceWithin`) within which a falling
-///   skier takes its ski pose ahead of landing (`AgentBody::ski_preparing`).
+///   skier takes its ski pose ahead of landing (`AgentPresentation::ski_preparing`).
 inline constexpr Length k_ski_prepare_range = 1000.0 * mm;
 
 /// \brief The gap the ski field holds the capsule at above the surface it rides.

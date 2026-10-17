@@ -23,8 +23,10 @@
 #include "unbound/game/flag.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/deployable.hpp"
+#include "unbound/state/events.hpp"
 #include "unbound/state/flag.hpp"
 
 // grapple_aim.hpp's contract: previewGrappleAim's hit is what a stepWorld tick
@@ -117,8 +119,11 @@ void expectPreviewMatchesRelease(WorldState world, GameMap const& map, Vec3Point
     EXPECT_QUANTITY_EQ(preview->range,
                        extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range);
 
-    WorldState const released = stepWorld(charging, inputFor(n, aim, false), map);
+    WorldStepEvents events;
+    WorldState const released = stepWorld(charging, inputFor(n, aim, false), map, nullptr, &events);
     PlayerState const& after = released.agents[0];
+    ASSERT_FALSE(events.presentation.empty());
+    GrappleMissKind const miss = events.presentation[0].grapple_miss;
     ASSERT_TRUE(samePoint(after.live.body.position, ego.live.body.position))
         << "the ego moved in the release tick";
 
@@ -131,12 +136,12 @@ void expectPreviewMatchesRelease(WorldState world, GameMap const& map, Vec3Point
             break;
         case GrappleCastOutcome::k_ground:
             EXPECT_EQ(g.target, GrappleTargetKind::k_none);
-            EXPECT_EQ(g.miss, GrappleMissKind::k_retracting);
+            EXPECT_EQ(miss, GrappleMissKind::k_retracting);
             EXPECT_TRUE(samePoint(g.anchor, preview->hit.anchor));
             break;
         case GrappleCastOutcome::k_miss:
             EXPECT_EQ(g.target, GrappleTargetKind::k_none);
-            EXPECT_EQ(g.miss, GrappleMissKind::k_flying_off);
+            EXPECT_EQ(miss, GrappleMissKind::k_flying_off);
             EXPECT_TRUE(samePoint(g.anchor, preview->hit.anchor));
             break;
     }

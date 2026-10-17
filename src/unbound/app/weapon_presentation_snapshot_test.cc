@@ -17,6 +17,7 @@
 #include "unbound/kinematics/weapon.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/world.hpp"
 
 // Lives here rather than in net/: net/ tests should not
@@ -24,9 +25,10 @@
 // server/client, which structurally depend on physics:sim -- something no render/ target may reach
 // even test-only (scripts/check_structural_deps.sh's assertion 5). The property under test needs
 // neither: it is that `serializeWorldState`/`deserializeWorldState` (sync's own wire codec)
-// preserve every field `weaponBoxPoses`/`buildMeleeTrail` (render's own presentation) read, so a
-// decoded snapshot renders the identical swap/swing presentation as the state it was encoded from
-// -- exercised directly here instead of through a live server/client session.
+// preserve every state field `weaponBoxPoses`/`buildMeleeTrail` (render's own presentation) read,
+// so a decoded snapshot renders, with the receiver's own presentation (the previous slot never
+// rides the wire), the identical swap/swing presentation as the state it was encoded from --
+// exercised directly here instead of through a live server/client session.
 namespace unbound {
 namespace {
 
@@ -56,7 +58,8 @@ TEST(WeaponPresentationSnapshotTest, SlotSwitchAndMeleeSwingPosesSurviveAWorldSt
     state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_shotgun;
     state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    state.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    AgentPresentation presentation;
+    presentation.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     state.live.slots.switched_at = switchStampWithTicksLeft(
         state.spawn.suit_type, 5);  // mid-swap: previous_slot and current_slot both live
     state.live.melee.cooldown_remaining =
@@ -73,12 +76,12 @@ TEST(WeaponPresentationSnapshotTest, SlotSwitchAndMeleeSwingPosesSurviveAWorldSt
     PlayerState const& decoded = round_tripped.agents.front();
 
     EXPECT_EQ(decoded.live.slots.current, state.live.slots.current);
-    EXPECT_EQ(decoded.live.slots.previous, state.live.slots.previous);
     EXPECT_EQ(decoded.live.slots.switched_at, state.live.slots.switched_at);
     EXPECT_EQ(decoded.live.melee.cooldown_remaining, state.live.melee.cooldown_remaining);
 
-    auto const original_poses = weaponBoxPoses(state, weaponAimOf(state), k_now);
-    auto const decoded_poses = weaponBoxPoses(decoded, weaponAimOf(decoded), k_now);
+    auto const original_poses = weaponBoxPoses(state, weaponAimOf(state), k_now, {}, presentation);
+    auto const decoded_poses =
+        weaponBoxPoses(decoded, weaponAimOf(decoded), k_now, {}, presentation);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         ASSERT_EQ(original_poses[i].has_value(), decoded_poses[i].has_value());
         if (!original_poses[i].has_value()) continue;
@@ -136,8 +139,10 @@ TEST(WeaponPresentationSnapshotTest, WeaponPartsSpinAngleAndArmPoseSurviveAWorld
     EXPECT_NEAR(original_box.forward.y, 1.0, 1e-3);
     EXPECT_NEAR(original_box.forward.z, 0.0, 1e-3);
 
-    double const original_spin = chaingunSpinAngle(state, current_slot, world.tick);
-    double const decoded_spin = chaingunSpinAngle(decoded, current_slot, world.tick);
+    double const original_spin =
+        chaingunSpinAngle(state, AgentPresentation{}, current_slot, world.tick);
+    double const decoded_spin =
+        chaingunSpinAngle(decoded, AgentPresentation{}, current_slot, world.tick);
     EXPECT_DOUBLE_EQ(original_spin, decoded_spin);
 
     WeaponPartPoses const original_parts =

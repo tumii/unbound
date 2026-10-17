@@ -72,6 +72,7 @@ cc_library(
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
+        "//unbound/state:agent_presentation",
         "//unbound/state:debug",
         "//unbound/state:deployable",
         "//unbound/state:explosion",
@@ -628,6 +629,7 @@ cc_test(
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:suit",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -657,6 +659,7 @@ cc_test(
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:suit",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
         "//unbound/state:deployable",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -725,6 +728,7 @@ cc_library(
     deps = [
         "//src/unbound/core",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
     ],
 )
 
@@ -735,6 +739,7 @@ cc_test(
         ":shield_flash",
         "//src/unbound/core",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1092,6 +1097,7 @@ cc_library(
         "//unbound/common:suit",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
     ],
 )
 
@@ -1108,6 +1114,7 @@ cc_test(
         "//unbound/common:suit",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1135,6 +1142,7 @@ cc_library(
         "//unbound/kinematics:tuning",
         "//unbound/kinematics:weapon_pose",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
         "//unbound/state:explosion",
     ],
 )
@@ -1360,6 +1368,7 @@ cc_library(
         "//unbound/kinematics:agent_queries",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
         "@imgui",
     ],
 )
@@ -1448,6 +1457,7 @@ cc_library(
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:weapon",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
         "//unbound/state:debug",
         "//unbound/state:deployable",
         "//unbound/state:explosion",
@@ -2181,6 +2191,7 @@ cc_library(
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
         "//unbound/state:debug",
         "//unbound/state:deployable",
         "//unbound/state:flag",

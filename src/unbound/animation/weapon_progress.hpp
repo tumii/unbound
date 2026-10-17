@@ -11,6 +11,7 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 
 // How far the slot swap and the melee swing have run, for the drawn weapon and the posed arms
 // (split out of weapon_motion.hpp so the arm pose reads them without
@@ -45,8 +46,8 @@ namespace unbound {
 /// \brief Fraction of the just-left PREVIOUS slot's put-away elapsed at `now`: 1 when
 ///   `state.live.slots.switched_at` is empty; otherwise `clamp((now - switched_at) / d, 0, 1)` with
 ///   `d = k_robot_arm_draw_duration` when `carrierClass(state.spawn.suit_type,
-///   state.spawn.loadout.weapons, slots.previous)` is `k_arm` or `k_large` (a robot-carried gun's
-///   stow is its 400 ms ready played backwards), else `d =
+///   state.spawn.loadout.weapons, presentation.previous_slot)` is `k_arm` or `k_large` (a
+///   robot-carried gun's stow is its 400 ms ready played backwards), else `d =
 ///   suit::describe(state.spawn.suit_type).slot_switch_duration` (stowing the actual weapon is
 ///   played with normal speed). Presentation only.
 /// \detail Equals `slotSwitchProgress` whenever both slots' durations agree (in particular a
@@ -54,14 +55,15 @@ namespace unbound {
 ///   of it for a hand-held put-away during a draw to a robot-carried slot, behind it for a switch
 ///   to the side-arm carrier (a short draw). Monotonically non-decreasing in `now`; 0 at `now ==
 ///   switched_at`. Pure.
-/// \pre `now >= *state.live.slots.switched_at` when set; `state.live.slots.previous <
+/// \pre `now >= *state.live.slots.switched_at` when set; `presentation.previous_slot <
 ///   k_inventory_slot_count`.
-[[nodiscard]] inline double slotStowProgress(PlayerState const& state, TickPoint now) {
+[[nodiscard]] inline double slotStowProgress(PlayerState const& state,
+                                             AgentPresentation const& presentation, TickPoint now) {
     if (!state.live.slots.switched_at.has_value()) return 1.0;
     double const elapsed_ns = static_cast<double>(toNanos(now - *state.live.slots.switched_at));
     weapon::WeaponCategoryType const carrier =
         carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons,
-                     static_cast<InventorySlot>(state.live.slots.previous));
+                     static_cast<InventorySlot>(presentation.previous_slot));
     bool const robot_carried = carrier == weapon::WeaponCategoryType::k_arm ||
                                carrier == weapon::WeaponCategoryType::k_large;
     double const duration_ns = static_cast<double>(

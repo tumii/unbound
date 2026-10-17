@@ -21,11 +21,10 @@ enum class HitDelivery : std::uint8_t {
 /// \brief Whether `body` is in flight for the midair rule: none of `body.grounded`,
 ///   `body.skiing`, `body.ski_locked` is set.
 /// \detail Read on the body step() produced this tick. `grounded` already covers bearing terrain
-///   within k_ground_epsilon_mm, a walkable structure or deployable top (`structure_supported`)
-///   and a ski layer within k_ski_layer + k_ski_layer_ramp; `skiing` covers the ski field engaged
-///   anywhere within k_ski_range; `ski_locked` is the wall lock (the draft's "clamped"). Each flag
-///   alone makes the result false. No other field is read: jetting, velocity and
-///   `structure_supported` on their own play no part. Pure.
+///   within k_ground_epsilon_mm, a walkable structure or deployable top and a ski layer within
+///   k_ski_layer + k_ski_layer_ramp; `skiing` covers the ski field engaged anywhere within
+///   k_ski_range; `ski_locked` is the wall lock (the draft's "clamped"). Each flag alone makes the
+///   result false. No other field is read: jetting and velocity play no part. Pure.
 [[nodiscard]] constexpr bool isAirborne(AgentBody const& body) {
     return !body.grounded && !body.skiing && !body.ski_locked;
 }

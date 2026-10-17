@@ -29,16 +29,6 @@ enum class GrappleTargetKind : std::uint8_t { k_none, k_world, k_agent, k_flag }
 ///   byte at/past this.
 inline constexpr std::size_t k_grapple_target_kind_count = 4;
 
-/// \brief The post-cast presentation a `PlayerState` carries while `grapple.target == k_none` and
-///   `grapple.remaining_ns > 0`: `k_none` -- attached, or the timer already
-///   expired. `k_flying_off` -- a `k_miss` cast; the whole cord flies off along the cast direction
-///   and fades out. `k_retracting` -- a `k_ground` cast; the hook end runs back to the hand.
-enum class GrappleMissKind : std::uint8_t { k_none, k_flying_off, k_retracting };
-
-/// \brief Number of `GrappleMissKind` values -- the wire-decode range check rejects any raw byte
-///   at/past this.
-inline constexpr std::size_t k_grapple_miss_kind_count = 3;
-
 /// \brief Maximum number of solids a live tether may bend around before the cord is cut. See
 ///   `physics/grapple_step.hpp`'s `updateGrappleBends`.
 inline constexpr std::uint8_t k_grapple_max_bends = 2;
@@ -85,10 +75,6 @@ struct AgentBody {
     /// \todo ISSUE 26-10-11-06 step(): how the authoritative velocity is quantised is unstated
     Vec3<ExactSpeed> velocity;
     bool grounded = false;
-    /// Walking support on a structure: true when this tick's step() ended with the capsule in
-    /// contact with a walkable structure top (a roof, platform, crate or deployable stood on;
-    /// volume_contact.hpp's `classifyFaceSupport`).
-    bool structure_supported = false;
     /// The outward unit normal of the surface the ski field acted against at the end of this
     /// tick (physics/ski_field.hpp's `skiSurface`), zero when `skiing` is false. Quantized
     /// (k_attach_normal_scale) so it is authoritative fixed-point state.
@@ -111,10 +97,6 @@ struct AgentBody {
     /// feet for it. Its value at tick start tells step() whether the field was already engaged.
     /// \todo ISSUE 26-09-28-09 Ski dish follows start-of-tick body.skiing, not end-of-tick grounded
     bool skiing = false;
-    /// Presentation: `ski_heading` while `skiing` with a directional command (a direction key or
-    /// a lock), the zero vector otherwise (not skiing, or skiing omnidirectionally). Quantized like
-    /// `ski_normal`. Never read by the sim.
-    Vec3<double> ski_axis{};
     /// The ski heading: the unit direction the skis point along within the ridden surface's
     ///   plane, or zero before the first ski of a life. Authoritative, quantized like
     ///   `ski_normal` (k_attach_normal_scale); step() turns it toward its command at a limited
@@ -123,31 +105,12 @@ struct AgentBody {
     /// Whether this tick's step() ended with the ski field locked onto a face steeper than 60 deg
     ///   (the wall-run; physics_world.hpp's step()).
     bool ski_locked = false;
-    /// Presentation: whether this tick's step() ended preparing to land on skis -- `ski_held` this
-    ///   tick, `skiing` false at the end of it, and `skiSurfaceWithin(map, solids, end feet,
-    ///   capsule, skiUp(state), k_ski_prepare_range)` found a surface whose outward normal the
-    ///   end-of-tick velocity points against (`dot(velocity, normal) < 0`, strictly). False on
-    ///   every other tick (ski not held, skiing, nothing within range, moving along or away from
-    ///   the surface). Replicated so every viewer poses the body. Never read by the sim.
-    bool ski_preparing = false;
-    /// Presentation: whether this tick's lock assist (the automatic jets of a ski lock,
-    ///   `skiLockAssist` with the funded share; physics_world.hpp step() rule 9) added speed,
-    ///   `applied > 0`. False whenever the assist did not run (not locked at tick start, no command
-    ///   applied, or jetting) and when it ran with nothing to add (no downward drift, or a funded
-    ///   share of 0). It follows the tick-start lock, so it can be true on the tick a jump or the
-    ///   end of the face clears `ski_locked`. Replicated so every viewer draws the steadying jets.
-    ///   Never read by the sim.
-    bool ski_lock_assisting = false;
     /// Time left before this agent may trigger another jump, 0 = ready -- set to
     /// `k_jump_min_interval` (kinematics/suit.hpp) the tick a jump actually fires, decayed by dt
     /// every tick otherwise (including while airborne or held). `step()`'s jump gate additionally
     /// requires this at or below 0, so a `jump_pressed` press while it is still running is
     /// silently ignored, not queued.
     NanosecondI64 jump_cooldown_remaining = 0 * ns;
-    /// The tick the last dash impulse was applied (the dash flame's start, see
-    /// kinematics/jet_ground_effect.hpp's `dashFlashActive`); empty until the first dash of a life.
-    /// Presentation only: the sim never branches on it.
-    std::optional<TickPoint> last_dash_at;
 };
 
 /// \brief What keeps an agent alive and what hurts it: the energy/armor/shield pools, the damage
@@ -169,20 +132,6 @@ struct AgentVitals {
     /// app/session.hpp's makeSpawnState/makeSpawnStateOnSurface never set this field themselves),
     /// so every respawned body starts at nullopt -- a new life never inherits a stale regen gate.
     std::optional<TickPoint> last_damage;
-    /// World yaw (core/angle.hpp convention: 0 = +x, increasing toward +y) of the horizontal
-    /// direction from this agent toward the source of the last damage it took -- meaningful only
-    /// while `last_damage` is set. Written by physics_world.hpp's recordDamageDirection, called
-    /// right after whichever applyDamage/applyArmorDamage call actually removed hitpoints; a source
-    /// whose horizontal offset is below 1 mm (directly overhead/underfoot) leaves this at its
-    /// previous value instead of snapping to an arbitrary bearing.
-    std::uint16_t last_damage_yaw = 0;
-    /// The last tick this agent's SHIELD (not armor) absorbed > 0 hitpoints of damage, or nullopt
-    /// if never -- what render::shieldFlashAlpha (render/shield_flash.hpp) reads to fade the
-    /// world-space shield shell in from a block. Set only by applyDamage (physics_world.hpp) when
-    /// the shield portion of its removal is > 0; applyArmorDamage (melee) never touches it. Inert
-    /// for the sim itself -- stepWorld never reads it, only overwrites it. Same fresh-spawn
-    /// guarantee as `last_damage`.
-    std::optional<TickPoint> last_shield_block;
     /// Time this agent stays overcharged, 0 = not overcharged -- decays by dt each tick in step(),
     /// which skips ONLY the not-jetting regen line while this is positive (jet/ski-lock drain are
     /// unaffected) and, while positive at the START of a tick (see `isOvercharged`), makes the arm
@@ -206,10 +155,6 @@ struct AgentSlots {
     /// tick, so the game behaves identically regardless of render frame rate. Slot 0 (melee) is
     /// the default since every loadout always fills it.
     std::uint8_t current = 0;
-    /// The slot equipped before the most recent slot change (equal to `current` until the first
-    /// change). Presentation reads it for the swap animation (animation/weapon_motion.hpp's
-    /// `weaponBoxPoses`); the sim never branches on it.
-    std::uint8_t previous = 0;
     /// The tick `current` last changed; empty until the first change of a life. Starts both the
     /// switch gate (see `cooldown_remaining`) and the swap animation (animation/weapon_motion.hpp
     /// `slotSwitchProgress`).
@@ -245,11 +190,6 @@ struct AgentSlots {
     /// an empty magazine do not stop it. The weapon fires only on a tick that ends with this
     /// equal to its spin-up (`FireGateInputs::spun_up`).
     NanosecondI64 spin_ns = 0 * ns;
-    /// Whether this tick's step grew or held the spin (fire level set, body not spawn-held,
-    /// spin-up weapon current): true while spinning up or at full spin, false while spinning
-    /// down or idle, and false whenever the current weapon has no spin-up. Presentation reads it
-    /// to turn the barrels the right way; the sim never branches on it.
-    bool spin_rising = false;
 };
 
 /// \brief The utility arm: its item, the loadout weapon behind it, the charge/cooldown the throw
@@ -302,8 +242,8 @@ struct AgentGrapple {
     /// Time the post-miss cord stays drawn: set by stepWorld's cast to
     /// `weapon::describe(k_grapple).lifetime` (1s, also the k_flying_off
     /// duration) on a `k_miss` cast, to `Grapple::retract` (400ms) on a `k_ground` cast, 0 on a
-    /// `k_attached` cast, decayed by dt to 0 every tick in step() otherwise -- reaching 0 clears
-    /// `miss` to `k_none`.
+    /// `k_attached` cast, decayed by dt to 0 every tick in step() otherwise. The look of a cord
+    /// that did not attach is presentation (`AgentPresentation::grapple_miss`).
     NanosecondI64 remaining_ns = 0 * ns;
     /// The rope's own bend points against solids between the owner and the far end, nearest the
     /// owner first (`bends[0]`) -- see `physics/grapple_step.hpp`'s `updateGrappleBends`. Entries
@@ -312,15 +252,6 @@ struct AgentGrapple {
     /// Number of live entries in `bends`, `0..k_grapple_max_bends`. A wrap that would need a
     /// third bend cuts the cord instead (`updateGrappleBends`).
     std::uint8_t bend_count = 0;
-    /// The post-cast presentation while `target == k_none` and `remaining_ns > 0`:
-    /// `k_flying_off` for a `k_miss` cast, `k_retracting` for a `k_ground` cast, `k_none` once
-    /// attached, cut, or the timer has run out. See `physics/grapple_pose.hpp`'s
-    /// `grappleRopeGeometry`.
-    GrappleMissKind miss = GrappleMissKind::k_none;
-    /// The cast's own start point (the arm hand at cast time), rounded to mm -- the fixed end the
-    /// k_flying_off cord flies away from (`grappleRopeGeometry`). Meaningless while
-    /// `miss != k_flying_off`.
-    Vec3Point<ExactLength> cast_origin;
 };
 
 /// \brief The melee slot's swing state (see physics_world.hpp's melee commit rule in step()).
@@ -398,7 +329,8 @@ struct AgentLive {
 /// \brief One agent (player or bot): its spawn part and its live part -- the element
 ///   WorldState::agents stores and stepWorld() advances every 100 Hz tick.
 /// \detail Every member rides the wire (serialization.cpp): the per-tick outputs of step() are not
-///   state (`AgentStepOutput`), and neither is its debug breakdown (`PlayerDebugInfo`).
+///   state (`AgentStepOutput`), and neither are its debug breakdown (`PlayerDebugInfo`) and its
+///   presentation (`AgentPresentation`, folded from `WorldStepEvents::presentation`).
 struct PlayerState {
     AgentSpawn spawn;
     AgentLive live;

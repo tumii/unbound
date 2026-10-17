@@ -10,6 +10,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 
 // The grapple cord's own render-facing geometry: pure, header-only, untyped
 // Vec3<double> (mm magnitudes) like the rest of the render-facing pose layer (flag_pose.hpp,
@@ -23,19 +24,20 @@ struct GrappleRope {
     double alpha = 1.0;
 };
 
-/// \brief The polyline both renderers draw for `s`'s cord with the arm hand at `hand_mm`.
+/// \brief The polyline both renderers draw for `s`'s cord with the arm hand at `hand_mm`, with
+///   `presentation` the agent's (kinematics/presentation_fold.hpp).
 /// \detail Attached (`s.live.grapple.target != k_none`): `[hand_mm,
-/// s.live.grapple.bends[0..count-1] as raw
-///   mm, s.live.grapple.anchor as raw mm]`, alpha 1. Else while `s.live.grapple.miss ==
-///   k_retracting`: `t = clamp(1 - s.live.grapple.remaining_ns / Grapple::retract, 0, 1)`, `hook =
-///   lerp(anchor, hand_mm, t)`, `[hand_mm, hook]`, alpha 1. Else while `s.live.grapple.miss ==
-///   k_flying_off`: `t = clamp(1 - s.live.grapple.remaining_ns / the grapple row's lifetime, 0,
-///   1)`, `dir = normalize(anchor - s.live.grapple.cast_origin)` (zero vector when degenerate),
-///   `shift = dir * Grapple::flyoff_speed * t * (that lifetime in seconds)`, `[cast_origin + shift,
-///   anchor + shift]`, alpha `1 - t`. Otherwise (`k_none` and not attached): empty `points_mm`.
-///   Pure.
+///   s.live.grapple.bends[0..count-1] as raw mm, s.live.grapple.anchor as raw mm]`, alpha 1. Else
+///   while `presentation.grapple_miss == k_retracting`: `t = clamp(1 - s.live.grapple.remaining_ns
+///   / Grapple::retract, 0, 1)`, `hook = lerp(anchor, hand_mm, t)`, `[hand_mm, hook]`, alpha 1.
+///   Else while `presentation.grapple_miss == k_flying_off`: `t = clamp(1 -
+///   s.live.grapple.remaining_ns / the grapple row's lifetime, 0, 1)`, `dir = normalize(anchor -
+///   presentation.grapple_cast_origin)` (zero vector when degenerate), `shift = dir *
+///   Grapple::flyoff_speed * t * (that lifetime in seconds)`, `[cast_origin + shift, anchor +
+///   shift]`, alpha `1 - t`. Otherwise (`k_none` and not attached): empty `points_mm`. Pure.
 /// \todo ISSUE 26-09-26-03 State grapple/turret invariants and tidy constants
 [[nodiscard]] inline GrappleRope grappleRopeGeometry(PlayerState const& s,
+                                                     AgentPresentation const& presentation,
                                                      Vec3<double> const& hand_mm) {
     Vec3<double> const anchor_mm{
         static_cast<double>(s.live.grapple.anchor.x.numerical_value_in(mm)),
@@ -55,7 +57,7 @@ struct GrappleRope {
         return GrappleRope{points, 1.0};
     }
 
-    if (s.live.grapple.miss == GrappleMissKind::k_retracting) {
+    if (presentation.grapple_miss == GrappleMissKind::k_retracting) {
         double const remaining_ns = static_cast<double>(toNanos(s.live.grapple.remaining_ns));
         double const duration_ns = static_cast<double>(
             toNanos(extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->retract));
@@ -64,15 +66,15 @@ struct GrappleRope {
         return GrappleRope{{hand_mm, hook}, 1.0};
     }
 
-    if (s.live.grapple.miss == GrappleMissKind::k_flying_off) {
+    if (presentation.grapple_miss == GrappleMissKind::k_flying_off) {
         double const remaining_ns = static_cast<double>(toNanos(s.live.grapple.remaining_ns));
         double const duration_ns =
             static_cast<double>(toNanos(weapon::describe(weapon::WeaponType::k_grapple).lifetime));
         double const t = std::clamp(1.0 - remaining_ns / duration_ns, 0.0, 1.0);
         Vec3<double> const origin_mm{
-            static_cast<double>(s.live.grapple.cast_origin.x.numerical_value_in(mm)),
-            static_cast<double>(s.live.grapple.cast_origin.y.numerical_value_in(mm)),
-            static_cast<double>(s.live.grapple.cast_origin.z.numerical_value_in(mm))};
+            static_cast<double>(presentation.grapple_cast_origin.x.numerical_value_in(mm)),
+            static_cast<double>(presentation.grapple_cast_origin.y.numerical_value_in(mm)),
+            static_cast<double>(presentation.grapple_cast_origin.z.numerical_value_in(mm))};
         Vec3<double> const dir = normalized(anchor_mm - origin_mm);
         double const duration_s = duration_ns * 1e-9;
         double const flyoff_mm_s =

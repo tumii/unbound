@@ -22,12 +22,15 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/debug.hpp"
+#include "unbound/state/events.hpp"
 #include "unbound/state/rules.hpp"
 
 // Smoke test, through stepWorld and the pure animation and render
@@ -150,23 +153,29 @@ TEST(SkiBoardSmokeTest, PrepareLandSkiThenLockWithALeanedBoardAndSteadyingJets) 
         world.rules.constraint = freeHeading();
         bool prepared_first = false;
         bool skied = false;
+        WorldPresentation folded;
         for (int t = 0; t < 300 && !skied; ++t) {
             PlayerInputState in;
             in.controls.ski_held = true;
             in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t + 1) * k_physics_tick_ns);
             WorldInput input;
             input.agent_inputs.push_back(in);
-            world = stepWorld(world, input, map);
+            WorldState const before = world;
+            WorldStepEvents events;
+            world = stepWorld(world, input, map, nullptr, &events);
+            folded = foldWorldPresentation(folded, before, world, events);
             PlayerState const* me = findAgent(world);
             ASSERT_NE(me, nullptr);
-            if (me->live.body.ski_preparing) {
+            AgentPresentation const presentation = presentationOf(folded, me->spawn.agent_id);
+            if (presentation.ski_preparing) {
                 prepared_first = true;
-                EXPECT_QUANTITY_EQ(bodyMotionTarget(*me, aim).drop,
+                EXPECT_QUANTITY_EQ(bodyMotionTarget(*me, aim, presentation).drop,
                                    crouchDrop(suit::SuitType::k_light));
             }
             if (me->live.body.skiing) {
                 skied = true;
-                std::optional<render::SkiDishPose> const lens = render::skiDishPose(*me, map);
+                std::optional<render::SkiDishPose> const lens =
+                    render::skiDishPose(*me, map, presentation);
                 ASSERT_TRUE(lens.has_value());
                 expectNear(lens->bottom_mm + lens->up * lens->height_mm, feetMm(*me), 1e-9);
             }
@@ -186,6 +195,8 @@ TEST(SkiBoardSmokeTest, PrepareLandSkiThenLockWithALeanedBoardAndSteadyingJets) 
     ASSERT_EQ(settings.attach_mode, AttachMode::k_side);
     bool pressed = false;
     std::optional<PlayerState> assisted;
+    AgentPresentation assisted_presentation;
+    WorldPresentation folded;
     for (int t = 0; t < 1000 && !assisted; ++t) {
         PlayerState const* me = findAgent(world);
         ASSERT_NE(me, nullptr);
@@ -206,17 +217,24 @@ TEST(SkiBoardSmokeTest, PrepareLandSkiThenLockWithALeanedBoardAndSteadyingJets) 
             tickFromNanos(static_cast<std::int64_t>(t + 1) * k_physics_tick_ns), Vec3d{}, view);
         WorldInput input;
         input.agent_inputs.push_back(in);
-        world = stepWorld(world, input, map);
+        WorldState const before = world;
+        WorldStepEvents events;
+        world = stepWorld(world, input, map, nullptr, &events);
+        folded = foldWorldPresentation(folded, before, world, events);
         PlayerState const* next = findAgent(world);
         ASSERT_NE(next, nullptr);
-        if (next->live.body.ski_locked && next->live.body.ski_lock_assisting) assisted = *next;
+        AgentPresentation const presentation = presentationOf(folded, next->spawn.agent_id);
+        if (next->live.body.ski_locked && presentation.ski_lock_assisting) {
+            assisted = *next;
+            assisted_presentation = presentation;
+        }
     }
     ASSERT_TRUE(pressed) << "never came within reach of the wall";
     ASSERT_TRUE(assisted.has_value()) << "never locked with the steadying jets on";
     PlayerState const& s = *assisted;
     ASSERT_LT(s.live.body.ski_normal.y, -0.99);  // the wall's face, outward -y
 
-    BodyMotion const target = bodyMotionTarget(s, aim);
+    BodyMotion const target = bodyMotionTarget(s, aim, assisted_presentation);
     BoneFrame const sole = bodySoleFrame(s, aim.frame, target);
     double const lean = std::acos(std::clamp(dot(sole.up, Vec3<double>{0.0, 0.0, 1.0}), -1.0, 1.0));
     EXPECT_NEAR(lean, k_ski_lock_foot_lean, 1e-9);
@@ -225,7 +243,8 @@ TEST(SkiBoardSmokeTest, PrepareLandSkiThenLockWithALeanedBoardAndSteadyingJets) 
     Vec3d const feet = feetMm(s);
     EXPECT_LT(std::hypot(sole_mm.x - feet.x, sole_mm.y - feet.y), lightRadiusMm());
 
-    std::optional<render::SkiDishPose> const lens = render::skiDishPose(s, map);
+    std::optional<render::SkiDishPose> const lens =
+        render::skiDishPose(s, map, assisted_presentation);
     ASSERT_TRUE(lens.has_value());
     Vec3d const up{sole.up.x, sole.up.y, sole.up.z};
     render::SkiDishPose const leaned =
@@ -233,7 +252,8 @@ TEST(SkiBoardSmokeTest, PrepareLandSkiThenLockWithALeanedBoardAndSteadyingJets) 
     expectNear(leaned.up, up, 1e-12);
     expectNear(leaned.bottom_mm + leaned.up * leaned.height_mm, sole_mm, 1e-9);
 
-    render::ThrusterDemand const demand = render::thrusterDemand(s, PlayerDebugInfo{}, sole.up);
+    render::ThrusterDemand const demand =
+        render::thrusterDemand(s, assisted_presentation, PlayerDebugInfo{}, sole.up);
     EXPECT_TRUE(demand.lit);
     expectNear(Vec3d{demand.exhaust.x, demand.exhaust.y, demand.exhaust.z},
                Vec3d{up.x, up.y, -up.z}, 1e-12);

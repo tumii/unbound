@@ -11,6 +11,7 @@
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/debug.hpp"
 #include "unbound/state/explosion.hpp"
 #include "unbound/state/flag.hpp"
@@ -97,6 +98,12 @@ struct FrameSceneInput {
     std::vector<DeployableState> deployables;
     /// The sim's own flags, copied straight through like `deployables`.
     std::vector<FlagState> flags;
+    /// The published presentation of the world (`SessionView::presentation`): every agent's by id
+    ///   and every flag's. `buildFrameScene` resolves `FrameScene::ego_presentation`,
+    ///   `follow_presentation` and each `RenderAgent::presentation` from it by agent id
+    ///   (`presentationOf`, a default for an agent it has no entry for) and copies its flags into
+    ///   `FrameScene::flag_presentation`.
+    WorldPresentation presentation;
     /// Every agent's force breakdown of the current tick, copied straight through (see
     /// `FrameScene::agent_debug`).
     std::vector<AgentDebugSample> agent_debug;
@@ -131,7 +138,9 @@ struct FrameSceneInput {
 ///   (animation/sub_tick.hpp) after the position blend. The blend moves each agent's
 ///   `look.aim_target`, when set, by the same whole-mm offset as its position (`aim_target -
 ///   position` is unchanged for every `agent_frac`, so the drawn eye-to-target geometry, and with
-///   it `weaponAimOf`'s frame, is rigid within a tick); an unset `aim_target` stays unset. Pure.
+///   it `weaponAimOf`'s frame, is rigid within a tick); an unset `aim_target` stays unset. The ego,
+///   the follow target and every agent get their presentation from `input.presentation` by agent
+///   id, and `flag_presentation` is `input.presentation.flags`. Pure.
 /// \pre `0 <= input.pose_frac <= 1`.
 /// \todo ISSUE 26-09-28-07 Close mesh-mode test gaps and code nits
 [[nodiscard]] FrameScene buildFrameScene(FrameSceneInput const& input);

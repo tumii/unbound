@@ -28,6 +28,7 @@
 #include "unbound/kinematics/constraint.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/state/agent_presentation.hpp"
 
 namespace unbound {
 
@@ -154,6 +155,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     outputs.reserve(prev.agents.size());
     std::vector<AgentDebugSample> debug_samples;
     if (debug_out != nullptr) debug_samples.reserve(prev.agents.size());
+    std::vector<PresentationSample> samples;
+    samples.reserve(prev.agents.size());
     for (std::size_t i = 0; i < prev.agents.size(); ++i) {
         AgentInput const& in =
             i < input.agent_inputs.size() ? input.agent_inputs[i] : k_default_input;
@@ -177,14 +180,18 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             if (removed > 0) {
                 Vec3<ExactSpeed> const lost =
                     prev.agents[i].live.body.velocity - stepped.live.body.velocity;
-                recordDamageDirection(
-                    stepped, Vec3<double>{static_cast<double>(lost.x.numerical_value_in(mm / s)),
-                                          static_cast<double>(lost.y.numerical_value_in(mm / s)),
-                                          static_cast<double>(lost.z.numerical_value_in(mm / s))});
-                damage_out->push_back(DamageEvent{stepped.spawn.agent_id, stepped.spawn.agent_id,
-                                                  removed, stepped.live.body.position,
-                                                  stepped.live.body.velocity,
-                                                  DamageSource::k_environment});
+                Vec3<double> const lost_mm_s{
+                    static_cast<double>(lost.x.numerical_value_in(mm / s)),
+                    static_cast<double>(lost.y.numerical_value_in(mm / s)),
+                    static_cast<double>(lost.z.numerical_value_in(mm / s))};
+                DamageEvent event{stepped.spawn.agent_id,
+                                  stepped.spawn.agent_id,
+                                  removed,
+                                  stepped.live.body.position,
+                                  stepped.live.body.velocity,
+                                  DamageSource::k_environment};
+                event.source_yaw = damageYawToward(lost_mm_s);
+                damage_out->push_back(event);
             }
         }
         if (events_out != nullptr) {
@@ -196,6 +203,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         }
         next.agents.push_back(std::move(stepped));
         outputs.push_back(std::move(output));
+        samples.push_back(step_result.presentation);
     }
     std::int64_t const agents_step_us = microsSince(agents_start);
 
@@ -348,8 +356,9 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // the k_ground/k_miss outcome split), beside the throw loop above: independent of it
     // (AgentStepOutput::grapple_launched, set by step() on an ArmItem::k_grapple launch, never
     // AgentStepOutput::throw_released), no projectile, no event, no force of its own here -- just
-    // the attachment state and the post-cast presentation (grapple.remaining_ns/grapple.miss/
-    // grapple.cast_origin) both renderers draw from. `origin` is `grappleMuzzlePoint`
+    // the attachment state and the post-cast cord timer (grapple.remaining_ns), plus this
+    // agent's presentation sample (grapple_miss/grapple_cast_origin). `origin` is
+    // `grappleMuzzlePoint`
     // -- the arm-slot launcher's own muzzle, a
     // pure function of `state`/`aim_dir` alone, not the drawn hand (physics/arm_pose.hpp's
     // armPose is presentation only: a stable, sim-side muzzle point keeps a cosmetic arm retune
@@ -361,9 +370,9 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // direction when the aim point is degenerate relative to the origin (within 1mm). A cast
     // never happens while already attached (step()'s cut rule consumes the throw_held press
     // first), so this never overwrites a live tether mid-flight. `k_attached` sets the rest
-    // length and clears any stale miss presentation; `k_ground`/`k_miss` each set their own
-    // retract/flyoff timer, miss kind and cast origin (grappleRopeGeometry
-    // reads the latter for the k_flying_off polyline).
+    // length and a zero timer; `k_ground`/`k_miss` each set their own retract/flyoff timer and
+    // report the miss kind and cast origin in the sample (grappleRopeGeometry reads the latter for
+    // the k_flying_off polyline).
     for (std::size_t i = 0; i < next.agents.size(); ++i) {
         PlayerState& agent = next.agents[i];
         for (AgentAction& grapple_cast : outputs[i].actions) {
@@ -391,22 +400,21 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                     agent.live.grapple.rest_length_mm =
                         static_cast<std::int32_t>(std::llround(rest.numerical_value_in(mm)));
                     agent.live.grapple.remaining_ns = 0 * ns;
-                    agent.live.grapple.miss = GrappleMissKind::k_none;
                     break;
                 }
                 case GrappleCastOutcome::k_ground:
                     agent.live.grapple.rest_length_mm = 0;
                     agent.live.grapple.remaining_ns =
                         extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->retract;
-                    agent.live.grapple.miss = GrappleMissKind::k_retracting;
-                    agent.live.grapple.cast_origin = origin;
+                    samples[i].grapple_miss = GrappleMissKind::k_retracting;
+                    samples[i].grapple_cast_origin = origin;
                     break;
                 case GrappleCastOutcome::k_miss:
                     agent.live.grapple.rest_length_mm = 0;
                     agent.live.grapple.remaining_ns =
                         weapon::describe(weapon::WeaponType::k_grapple).lifetime;
-                    agent.live.grapple.miss = GrappleMissKind::k_flying_off;
-                    agent.live.grapple.cast_origin = origin;
+                    samples[i].grapple_miss = GrappleMissKind::k_flying_off;
+                    samples[i].grapple_cast_origin = origin;
                     break;
             }
         }
@@ -723,6 +731,18 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             }
             events_out->deaths.push_back(
                 DeathEvent{killer, agent.spawn.agent_id, cause, fired_by, midair});
+        }
+        for (DamageEvent const& damage : local_damage) {
+            for (PresentationSample& sample : samples) {
+                if (sample.agent_id != damage.target_agent) continue;
+                sample.shield_blocked = sample.shield_blocked || damage.shield_blocked;
+                if (damage.source_yaw.has_value()) sample.damage_yaw = damage.source_yaw;
+            }
+        }
+        for (std::size_t i = 0; i < next.agents.size(); ++i) {
+            if (next.agents[i].live.vitals.armor > 0) {
+                events_out->presentation.push_back(samples[i]);
+            }
         }
         events_out->damage = std::move(local_damage);
         events_out->explosions = std::move(local_explosions);

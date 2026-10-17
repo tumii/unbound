@@ -887,14 +887,9 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                 agent.live.vitals.overcharge_remaining_ns =
                     std::max(agent.live.vitals.overcharge_remaining_ns, k_overcharge_ns);
             }
+            std::int32_t const shield_before = agent.live.vitals.shield;
             std::int32_t const removed = applyDamage(agent, direct_hit_damage, now);
-            if (removed > 0) {
-                // Where the round flew in FROM, not where it struck the capsule -- the opposite
-                // of its own flight direction.
-                recordDamageDirection(
-                    agent, Vec3<double>{-flight_velocity.x.numerical_value_in(mm / s),
-                                        -flight_velocity.y.numerical_value_in(mm / s), 0.0});
-            }
+            bool const shield_blocked = agent.live.vitals.shield < shield_before;
             // A direct grenade hit on someone OTHER than the shooter, not currently spawn-held
             // (invulnerable, materialising), forces a carried flag out of their arm -- k_conc for
             // a kinetic payload, k_in_place for shock; see FlagDropKind's own doc and
@@ -926,7 +921,12 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                     (*projectiles)[i].spawn.weapon, flag_drop,
                     removed > 0 &&
                         isMidairHit(HitDelivery::k_direct, (*projectiles)[i].spawn.weapon, owner,
-                                    (*projectiles)[i].spawn.owner_team, agent)});
+                                    (*projectiles)[i].spawn.owner_team, agent),
+                    shield_blocked,
+                    removed > 0 ? damageYawToward(Vec3<double>{
+                                      -flight_velocity.x.numerical_value_in(mm / s),
+                                      -flight_velocity.y.numerical_value_in(mm / s), 0.0})
+                                : std::nullopt});
             }
         }
         if (bounces) continue;

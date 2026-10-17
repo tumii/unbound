@@ -14,6 +14,7 @@
 #include "src/unbound/world/overview_terrain.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/debug.hpp"
 #include "unbound/state/flag.hpp"
 
@@ -210,6 +211,8 @@ struct HudState {
     // free-flying spectator) -- those panels then draw nothing rather than
     // stale values.
     PlayerState snapshot;
+    /// `snapshot`'s presentation (the hurt ring's damage direction reads it).
+    AgentPresentation snapshot_presentation;
     /// `snapshot`'s force breakdown of the current tick (the `debug_vectors` element reads it).
     PlayerDebugInfo snapshot_debug;
     /// The published world tick: the clock the HUD's sim-timed cues (shield regen pulse,

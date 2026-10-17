@@ -5,7 +5,11 @@
 
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/action_gate.hpp"
+#include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "unbound/common/weapon/grapple.hpp"
+#include "unbound/common/weapon/weapons.hpp"
+#include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {
@@ -56,8 +60,11 @@ PredictedTick GameClient::predict(PlayerInputState local_input,
     // actually produces.
     local_input.controls.tick = m_world.tick + k_physics_tick_ns * ns;
     WorldStepEvents events;
-    m_world = stepWorld(m_world, buildInput(AgentInput{local_input}), m_map,
-                        /*timing_out=*/nullptr, &events, debug_out);
+    WorldState next = stepWorld(m_world, buildInput(AgentInput{local_input}), m_map,
+                                /*timing_out=*/nullptr, &events, debug_out);
+    m_presentation = foldWorldPresentation(m_presentation, m_world, next, events);
+    m_world = std::move(next);
+    notePredictedDamage(events, m_world.tick);
     PredictedTick predicted;
     predicted.controls = local_input.controls;
     for (AgentActionRecord const& record : events.actions) {
@@ -137,11 +144,12 @@ void GameClient::applyMatchOverride() {
 
 void GameClient::applySnapshot(WorldState const& authoritative, bool full,
                                std::uint64_t actions_received) {
+    WorldState prior = std::move(m_world);
     std::vector<ProjectileState> saved_projectiles;
     std::vector<Explosion> saved_explosions;
     if (!full) {
-        saved_projectiles = std::move(m_world.projectiles);
-        saved_explosions = std::move(m_world.explosions);
+        saved_projectiles = std::move(prior.projectiles);
+        saved_explosions = std::move(prior.explosions);
     }
     m_world = authoritative;
     if (full) {
@@ -184,6 +192,8 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
     }
     std::ranges::stable_sort(
         in_flight, [](AgentAction const& a, AgentAction const& b) { return a.tick < b.tick; });
+    m_presentation = foldWorldPresentation(m_presentation, prior, m_world, WorldStepEvents{});
+    foldAuthoritativeChanges(authoritative);
     TickPoint const first_replayed = authoritative.tick + k_physics_tick_ns * ns;
     for (auto const& [produced_tick, controls] : m_input_log) {
         std::vector<AgentAction> actions;
@@ -200,12 +210,76 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
                 actions.push_back(logged.action);
             }
         }
-        m_world = stepWorld(m_world, buildInput(AgentInput{controls, std::move(actions)}), m_map);
+        WorldStepEvents events;
+        WorldState next = stepWorld(m_world, buildInput(AgentInput{controls, std::move(actions)}),
+                                    m_map, /*timing_out=*/nullptr, &events);
+        m_presentation = foldWorldPresentation(m_presentation, m_world, next, events);
+        m_world = std::move(next);
+        notePredictedDamage(events, m_world.tick);
     }
     if (!full) {
         m_world.projectiles = std::move(saved_projectiles);
         m_world.explosions = std::move(saved_explosions);
     }
+}
+
+void GameClient::notePredictedDamage(WorldStepEvents const& events, TickPoint tick) {
+    for (PresentationSample const& sample : events.presentation) {
+        if (sample.damage_yaw.has_value()) m_predicted_damage.emplace_back(sample.agent_id, tick);
+    }
+}
+
+void GameClient::foldAuthoritativeChanges(WorldState const& authoritative) {
+    if (m_last_authoritative.has_value()) {
+        NanosecondI64 const retract =
+            extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->retract;
+        for (PlayerState const& now : authoritative.agents) {
+            std::uint64_t const id = now.spawn.agent_id;
+            auto const was_it = std::ranges::find_if(
+                m_last_authoritative->agents,
+                [&](PlayerState const& agent) { return agent.spawn.agent_id == id; });
+            if (was_it == m_last_authoritative->agents.end()) continue;
+            PlayerState const& was = *was_it;
+            AgentPresentation& presentation = m_presentation.agents[id];
+            std::optional<TickPoint> const hit_at = now.live.vitals.last_damage;
+            bool const hit = hit_at.has_value() && (!was.live.vitals.last_damage.has_value() ||
+                                                    *was.live.vitals.last_damage < *hit_at);
+            bool const remote = id != m_local_agent_id;
+            if (remote && !hit &&
+                now.live.vitals.overcharge_remaining_ns > was.live.vitals.overcharge_remaining_ns) {
+                presentation.last_dash_at = authoritative.tick;
+            }
+            if (remote && now.live.grapple.target == GrappleTargetKind::k_none &&
+                now.live.grapple.remaining_ns > was.live.grapple.remaining_ns) {
+                presentation.grapple_miss = now.live.grapple.remaining_ns > retract
+                                                ? GrappleMissKind::k_flying_off
+                                                : GrappleMissKind::k_retracting;
+                presentation.grapple_cast_origin =
+                    grappleLaunchBasis(now, now.live.grapple.anchor).origin;
+            }
+            if (!hit) continue;
+            if (now.live.vitals.shield < was.live.vitals.shield &&
+                (!presentation.last_shield_block.has_value() ||
+                 *presentation.last_shield_block < *hit_at)) {
+                presentation.last_shield_block = *hit_at;
+            }
+            bool const predicted = std::ranges::any_of(
+                m_predicted_damage, [&](std::pair<std::uint64_t, TickPoint> const& entry) {
+                    return entry.first == id && entry.second == *hit_at;
+                });
+            if (predicted) continue;
+            Vec3<ExactSpeed> const lost = was.live.body.velocity - now.live.body.velocity;
+            std::optional<std::uint16_t> const yaw = damageYawToward(
+                Vec3<double>{static_cast<double>(lost.x.numerical_value_in(mm / s)),
+                             static_cast<double>(lost.y.numerical_value_in(mm / s)),
+                             static_cast<double>(lost.z.numerical_value_in(mm / s))});
+            if (yaw.has_value()) presentation.last_damage_yaw = *yaw;
+        }
+    }
+    std::erase_if(m_predicted_damage, [&](std::pair<std::uint64_t, TickPoint> const& entry) {
+        return entry.second <= authoritative.tick;
+    });
+    m_last_authoritative = authoritative;
 }
 
 }  // namespace unbound

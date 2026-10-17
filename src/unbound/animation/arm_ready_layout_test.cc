@@ -187,7 +187,6 @@ PlayerState readyState(suit::SuitType suit, WeaponType w, double side, double pi
         s.spawn.loadout.weapons[static_cast<std::size_t>(slot)] = w;
     }
     s.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-    s.live.slots.previous = s.live.slots.current;
     return s;
 }
 

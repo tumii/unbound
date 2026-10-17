@@ -19,6 +19,7 @@
 #include "src/unbound/ui/tutorial_view.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/debug.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/explosion.hpp"
@@ -74,6 +75,12 @@ struct SessionView {
         std::make_shared<std::vector<DeployableState> const>();
     std::shared_ptr<std::vector<FlagState> const> flags =
         std::make_shared<std::vector<FlagState> const>();
+    /// The presentation of the published world (every agent's by agent id, every flag's in
+    ///   `flags` order), as the publishing thread folded it from the steps it ran
+    ///   (`GameServer::presentation`, `GameHost::presentation`, `GameClient::presentation`) or as a
+    ///   replay recorded it; set by `SessionViewBuilder::setPresentation`.
+    std::shared_ptr<WorldPresentation const> presentation =
+        std::make_shared<WorldPresentation const>();
     /// Every round that ended within `k_trail_history_retention_ns` of the latest stepped world,
     /// oldest end first (the builder's `RoundLedger::ended()` at `publish` time).
     std::shared_ptr<std::vector<EndedRound> const> ended_rounds =
@@ -134,6 +141,9 @@ class SessionViewBuilder {
     ///   `hold_until_release` is set and 0 < its hold <= `k_physics_tick_ns`.
     void setWorld(WorldState const& world, std::uint64_t local_agent_id, Vec3i const& offset_mm,
                   ui::BodilessKind bodiless_kind, std::uint8_t server_team);
+    /// \brief Replaces `SessionView::presentation` with a fresh shared_ptr over `presentation`.
+    ///   `setWorld` leaves it alone, so a thread main publishes both for every world it shows.
+    void setPresentation(WorldPresentation presentation);
     /// \brief Replaces `SessionView::roster` with a fresh shared_ptr over `roster`.
     void setRoster(std::vector<AgentIdentity> roster);
     /// \brief Replaces `SessionView::stats` with a fresh shared_ptr over `stats`.

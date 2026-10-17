@@ -12,6 +12,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/debug.hpp"
 #include "unbound/state/events.hpp"
@@ -125,6 +126,44 @@ class GameClient {
     void setMatchOverride(MatchPhase phase, bool friendly_fire);
 
     WorldState const& state() const { return m_world; }
+
+    /// \brief The presentation of `state()`, one entry per agent of `state()` (the local one and
+    ///   every remote one). Empty at construction.
+    /// \detail Each predict() folds its own step: `foldWorldPresentation(previous, the world before
+    ///   the step, state(), the step's events)` (kinematics/presentation_fold.hpp).
+    /// \detail Each applySnapshot(authoritative) folds, in order: (1) the correction from the world
+    ///   before the call to `authoritative`, with no samples (only the state-derived values follow:
+    ///   `previous_slot`, `spin_rising`, the end of a grapple miss, the respawn clears); (2) the
+    ///   authoritative changes below, for every agent present both in `authoritative` and in the
+    ///   previously applied snapshot (nothing on the first snapshot, nothing for a new agent);
+    ///   (3) every replayed step with its own events, exactly as predict() folds.
+    /// \detail The authoritative changes of an agent, `was` its state in the previously applied
+    ///   snapshot and `now` in `authoritative`, "hit" meaning `now.live.vitals.last_damage` is set
+    ///   and `was`'s is empty or earlier:
+    ///   - dash: `now.live.vitals.overcharge_remaining_ns > was`'s and no hit sets
+    ///     `last_dash_at = authoritative.tick`. Not for the local agent (its prediction reports its
+    ///     own dashes). Accepted approximations: a 0-damage shock hit (it raises the overcharge
+    ///     without touching `last_damage`) reads as a dash, a dash and a hit in the same snapshot
+    ///     interval give no dash, and a dash while a longer overcharge is still running is missed.
+    ///   - grapple miss: `now.live.grapple.remaining_ns > was`'s with `now.live.grapple.target ==
+    ///     k_none` sets `grapple_miss` (`k_flying_off` while that remaining time exceeds the
+    ///     grapple's `Grapple::retract`, else `k_retracting`) and `grapple_cast_origin =
+    ///     grappleLaunchBasis(now, now.live.grapple.anchor).origin`. Not for the local agent.
+    ///   - shield block: a hit with `now.live.vitals.shield < was`'s sets `last_shield_block =
+    ///     *now.live.vitals.last_damage` when that moves it forward: `last_shield_block` advances
+    ///     to the hit tick and never moves back. Every agent, the local one included.
+    ///   - damage yaw: a hit that no predicted or replayed step reported (no sample of that agent
+    ///     with a `damage_yaw` at the tick `*now.live.vitals.last_damage`) sets `last_damage_yaw =
+    ///     damageYawToward(was.velocity - now.velocity)` (mm/s, physics_world.hpp), the horizontal
+    ///     velocity loss the way stepWorld's environment damage points its yaw; unchanged when that
+    ///     loss has no horizontal length. Every agent.
+    /// \detail So for another agent a joined client shows: a dash, a grapple miss and a shield
+    ///   block when a snapshot reveals them (stamped at the snapshot's tick, a shield block at its
+    ///   hit tick), a hit's direction approximated from the velocity it lost unless the client's
+    ///   own prediction produced that hit, and the ski and support values of its neutral-input
+    ///   prediction. Nothing extra rides the wire.
+    [[nodiscard]] WorldPresentation const& presentation() const { return m_presentation; }
+
     TickPoint tick() const { return m_world.tick; }
     std::uint64_t localAgentId() const { return m_local_agent_id; }
 
@@ -145,9 +184,22 @@ class GameClient {
     // setAgentLoadout.
     void applyLoadouts();
 
+    // Folds the authoritative changes between m_last_authoritative and `authoritative` into
+    // m_presentation -- see presentation().
+    void foldAuthoritativeChanges(WorldState const& authoritative);
+
+    // Records (agent, tick) for every sample of `events` with a damage_yaw at `tick`.
+    void notePredictedDamage(WorldStepEvents const& events, TickPoint tick);
+
     GameMap m_map;
     std::uint64_t m_local_agent_id;
     WorldState m_world;
+    WorldPresentation m_presentation;
+    // The snapshot applySnapshot last adopted, for deriving what the next one changed.
+    std::optional<WorldState> m_last_authoritative;
+    // (agent id, tick) of every damage yaw a predicted or replayed step reported after the last
+    // adopted snapshot's tick.
+    std::vector<std::pair<std::uint64_t, TickPoint>> m_predicted_damage;
     // Sticky session constraint (nullopt = never overridden: snapshots rule,
     // i.e. today's always-clamped default). See setConstraintOverride.
     std::optional<MovementConstraint> m_constraint_override;

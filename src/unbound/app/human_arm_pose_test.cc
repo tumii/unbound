@@ -105,7 +105,6 @@ PlayerState holding(suit::SuitType suit, SlotWeapons const& weapons, InventorySl
     state.live.body.prev_position = state.live.body.position;
     state.spawn.loadout.weapons = weapons;
     state.live.slots.current = static_cast<std::uint8_t>(current);
-    state.live.slots.previous = state.live.slots.current;
     state.live.look.laser_warmup_ns = k_laser_warmup_ns;
     if (current == InventorySlot::k_arm) state.live.arm.item = ArmItem::k_weapon;
     return state;
@@ -642,7 +641,8 @@ TEST(SlotSwitchProgressTest, ReachesOneExactlyOnTheFirstTickAtOrAfterTheDestinat
                  {InventorySlot::k_melee, InventorySlot::k_weapon_1, InventorySlot::k_weapon_2}) {
                 if (from == to) continue;
                 PlayerState state = holding(suit, weapons, to);
-                state.live.slots.previous = static_cast<std::uint8_t>(from);
+                AgentPresentation presentation;
+                presentation.previous_slot = static_cast<std::uint8_t>(from);
                 state.live.slots.switched_at = stamp;
                 double last = -1.0;
                 for (std::int64_t k = 0; k <= n; ++k) {
@@ -1078,7 +1078,6 @@ TEST(HeldWeaponPosesSmokeTest, AHeavysMediumOnTheLargeCarrierFiresFromTheLeftSho
         shooter.live.slots.magazine_rounds[i] = magazineRounds(shooter.spawn.loadout.weapons[i]);
     }
     shooter.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-    shooter.live.slots.previous = shooter.live.slots.current;
     WorldState world;
     world.agents.push_back(shooter);
 
@@ -1151,7 +1150,6 @@ TEST(HeldWeaponPosesSmokeTest, ALightsSmallGunFiresFromTheMuzzleWithTheRightHand
         shooter.live.slots.magazine_rounds[i] = magazineRounds(shooter.spawn.loadout.weapons[i]);
     }
     shooter.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-    shooter.live.slots.previous = shooter.live.slots.current;
     WorldState world;
     world.agents.push_back(shooter);
 
@@ -1279,7 +1277,6 @@ TEST(FoldingWeaponsSmokeTest, AnImpalerOpensOnTheSwitchAndFoldsThroughTheReload)
         shooter.live.slots.magazine_rounds[i] = magazineRounds(shooter.spawn.loadout.weapons[i]);
     }
     shooter.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-    shooter.live.slots.previous = shooter.live.slots.current;
     WorldState world;
     world.agents.push_back(shooter);
 
@@ -1298,7 +1295,9 @@ TEST(FoldingWeaponsSmokeTest, AnImpalerOpensOnTheSwitchAndFoldsThroughTheReload)
         ASSERT_TRUE(boxes[small].has_value());
         expectVecNear(weaponFrameVec(weaponFoldedHalfExtents(weapon::WeaponType::k_impaler_s)),
                       boxes[small]->half_extents, k_tol);
-        EXPECT_EQ(weaponOpenFraction(at_rest, world.tick, InventorySlot::k_weapon_2), 0.0);
+        EXPECT_EQ(
+            weaponOpenFraction(at_rest, AgentPresentation{}, world.tick, InventorySlot::k_weapon_2),
+            0.0);
     }
 
     PlayerInputState in;
@@ -1316,7 +1315,8 @@ TEST(FoldingWeaponsSmokeTest, AnImpalerOpensOnTheSwitchAndFoldsThroughTheReload)
         world = stepWorld(world, wi, map, nullptr, nullptr);
         in.intents.select_slot.reset();
         PlayerState const& me = self();
-        double const open = weaponOpenFraction(me, world.tick, InventorySlot::k_weapon_2);
+        double const open =
+            weaponOpenFraction(me, AgentPresentation{}, world.tick, InventorySlot::k_weapon_2);
         EXPECT_GE(open, 0.0);
         EXPECT_LE(open, 1.0);
         if (!opened) {
@@ -1720,7 +1720,8 @@ TEST(HumanArmPosesTest, AtSwitchProgressZeroEveryArmIsTheReadyArm) {
         for (bool const on : {false, true}) {
             PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
             state.live.look.laser_on = on;
-            state.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
+            AgentPresentation presentation;
+            presentation.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_melee);
             state.live.slots.switched_at = k_now;
             ASSERT_EQ(slotSwitchProgress(state, k_now), 0.0);
             for (double const pitch_deg : {-30.0, 0.0, 30.0}) {
@@ -1728,7 +1729,7 @@ TEST(HumanArmPosesTest, AtSwitchProgressZeroEveryArmIsTheReadyArm) {
                 SCOPED_TRACE(::testing::Message()
                              << suit::name(hc.suit) << " slot " << static_cast<int>(hc.slot)
                              << " on " << on << " pitch " << pitch_deg);
-                HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
+                HumanArmPoses const arms = humanArmPoses(state, aim, k_now, {}, presentation);
                 BodyPartPoses const body = bodyPartPoses(state, aim.frame);
                 for (auto const& [arm, side] : {std::pair{arms.left, BodySide::k_left},
                                                 std::pair{arms.right, BodySide::k_right}}) {
@@ -1872,7 +1873,8 @@ TEST(HumanArmInnerReachTest, AHandHoldingTheOutgoingGunTurnsAtMostThePromisedAng
                     auto const current = static_cast<InventorySlot>(to);
                     if (to == from || !suitHasSlot(suit, current)) continue;
                     PlayerState state = holding(suit, weapons, current);
-                    state.live.slots.previous = static_cast<std::uint8_t>(from);
+                    AgentPresentation presentation;
+                    presentation.previous_slot = static_cast<std::uint8_t>(from);
                     std::int64_t const duration =
                         toNanos(slotSwitchDuration(suit, weapons, current));
                     for (int pitch_deg = -45; pitch_deg <= 45; pitch_deg += 5) {
@@ -1882,8 +1884,10 @@ TEST(HumanArmInnerReachTest, AHandHoldingTheOutgoingGunTurnsAtMostThePromisedAng
                             if (t <= 0.0 || t >= 0.5) continue;
                             WeaponAim const aim =
                                 aimAlong(state, aimDirFromYawPitch(0.0, pitch_deg * k_deg));
-                            WeaponBoxPose const out = unequipSwingPose(state, aim, previous, t);
-                            HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
+                            WeaponBoxPose const out =
+                                unequipSwingPose(state, presentation, aim, previous, t);
+                            HumanArmPoses const arms =
+                                humanArmPoses(state, aim, k_now, {}, presentation);
                             for (auto const& [arm, side] :
                                  {std::pair{arms.left, BodySide::k_left},
                                   std::pair{arms.right, BodySide::k_right}}) {
@@ -1920,14 +1924,15 @@ TEST(HumanArmInnerReachTest, NoWristFallsInsideTheInnerReachDuringASwitch) {
         for (std::size_t from = 0; from < k_inventory_slot_count; ++from) {
             if (!suitHasSlot(suit, static_cast<InventorySlot>(from))) continue;
             PlayerState state = holding(suit, hc.weapons, hc.slot);
-            state.live.slots.previous = static_cast<std::uint8_t>(from);
+            AgentPresentation presentation;
+            presentation.previous_slot = static_cast<std::uint8_t>(from);
             std::int64_t const duration = toNanos(slotSwitchDuration(suit, hc.weapons, hc.slot));
             for (int pitch_deg = -45; pitch_deg <= 45; pitch_deg += 15) {
                 for (int k = 0; k <= 24; ++k) {
                     state.live.slots.switched_at = k_now - (duration * k / 24) * ns;
                     WeaponAim const aim =
                         aimAlong(state, aimDirFromYawPitch(0.3, pitch_deg * k_deg));
-                    HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
+                    HumanArmPoses const arms = humanArmPoses(state, aim, k_now, {}, presentation);
                     for (HumanArmPose const& arm : {arms.left, arms.right}) {
                         if (magnitude(palmCenter(suit, arm) - arm.shoulder) + toPalm(suit) < r_in) {
                             continue;
@@ -1962,7 +1967,6 @@ TEST(BodyMotionSmokeTest, JetFlyLandAndSkiDriveTheHeldMotion) {
         agent.live.body.prev_position = agent.live.body.position;
         agent.spawn.loadout.weapons = defaultLoadout(suit).weapons;
         agent.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-        agent.live.slots.previous = agent.live.slots.current;
         WorldState world;
         world.agents.push_back(agent);
 
@@ -2014,7 +2018,7 @@ TEST(BodyMotionSmokeTest, JetFlyLandAndSkiDriveTheHeldMotion) {
                 EXPECT_NEAR(magnitude(f.up), 1.0, 1e-9);
             }
 
-            bool const airborne = !a.live.body.grounded && !a.live.body.structure_supported;
+            bool const airborne = !a.live.body.grounded;
             double const ahead = dot(
                 Vec3<double>{static_cast<double>(a.live.body.velocity.x.numerical_value_in(mm / s)),
                              static_cast<double>(a.live.body.velocity.y.numerical_value_in(mm / s)),
@@ -2069,7 +2073,6 @@ TEST(StrideSmokeTest, WalkStopAndWalkBackDriveThePhaseAndTheFeet) {
         agent.live.body.prev_position = agent.live.body.position;
         agent.spawn.loadout.weapons = defaultLoadout(suit).weapons;
         agent.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-        agent.live.slots.previous = agent.live.slots.current;
         WorldState world;
         world.agents.push_back(agent);
 
@@ -2770,12 +2773,14 @@ TEST(HumanArmKeyHintTest, AtBothKeysTheHoldingArmIsSolvedWithTheKeyHint) {
             weapon::WeaponType const w = weapons[static_cast<std::size_t>(slot)];
             for (bool const equip : {true, false}) {
                 PlayerState state = holding(suit, weapons, equip ? slot : InventorySlot::k_melee);
-                state.live.slots.previous =
+                AgentPresentation presentation;
+                presentation.previous_slot =
                     static_cast<std::uint8_t>(equip ? InventorySlot::k_melee : slot);
                 state.live.slots.switched_at = k_now - (duration / 2) * ns;
-                ASSERT_EQ(equip ? slotSwitchProgress(state, k_now) : slotStowProgress(state, k_now),
+                ASSERT_EQ(equip ? slotSwitchProgress(state, k_now)
+                                : slotStowProgress(state, presentation, k_now),
                           0.5);
-                if (!equip) ASSERT_FALSE(returnsBesideOwnFlank(state, slot));
+                if (!equip) ASSERT_FALSE(returnsBesideOwnFlank(state, presentation, slot));
                 for (double const pitch : {-30.0, 0.0, 30.0}) {
                     for (double const torso_pitch : {0.0, 0.2}) {
                         SCOPED_TRACE(std::string(suit::name(suit)) + " slot " +
@@ -2796,7 +2801,8 @@ TEST(HumanArmKeyHintTest, AtBothKeysTheHoldingArmIsSolvedWithTheKeyHint) {
                             state, detail::readyArmPose(torso, side),
                             detail::gripTarget(key, w, suit, side), detail::keyElbowHint(chest),
                             HandHold::k_grip, chest.right);
-                        HumanArmPoses const arms = humanArmPoses(state, aim, k_now, motion);
+                        HumanArmPoses const arms =
+                            humanArmPoses(state, aim, k_now, motion, presentation);
                         HumanArmPose const& got = equip ? arms.right : arms.left;
                         EXPECT_EQ(got.hold, HandHold::k_grip);
                         expectSameArm(got, want);

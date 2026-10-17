@@ -38,8 +38,8 @@ struct WorldStepTiming {
 ///   same tick (the circle itself for a circle play area; hitpoints to 0, no blast, a
 ///   `DeployableDestroyedEvent` with killer 0, never chain-detonated), and prunes despawned
 ///   projectiles / dead agents / faded explosions / destroyed deployables (`hitpoints <= 0`). Every
-///   landing hit on an agent (direct projectile, splash, or melee) also records that agent's
-///   `AgentLive::vitals.last_damage_yaw` toward the hit's own origin -- see
+///   landing hit on an agent (direct projectile, splash, or melee) also reports the direction
+///   toward the hit's own origin in its `DamageEvent::source_yaw` -- see
 ///   `resolveProjectileCollisions`/ `applyExplosionForce`/`resolveMeleeHits`'s own doc comments for
 ///   which origin each uses.
 /// \detail Pure with respect to state: the same (prev, input, map-via-prev.rules.slice) always
@@ -160,6 +160,17 @@ struct WorldStepTiming {
 ///   call in the main projectile pass set `bounced_this_tick` (stamped with the produced tick,
 ///   the round's post-step position and velocity), in projectile order; the late-round catch-up
 ///   emits none.
+/// \detail `events_out->presentation` receives one `PresentationSample` per agent of the returned
+///   world, in agent order: its own step()'s `AgentStep::presentation` with `grapple_miss` and
+///   `grapple_cast_origin` set by this tick's grapple cast when it did not attach (`k_retracting`
+///   for `k_ground`, `k_flying_off` for `k_miss`, origin = the cast basis origin),
+///   `shield_blocked` = the OR of `shield_blocked` over this tick's `DamageEvent`s on it (false
+///   when it took none), and `damage_yaw` = the `source_yaw` of the last of those events, in
+///   `events_out->damage` order, that has one (empty when none has). An agent that died this
+///   step (pruned) gets no sample, whatever it took.
+///   `events_out->flag_presentation` receives one `FlagPresentationSample` per flag grab
+///   (`resolveFlagTouches`). stepWorld never reads presentation; neither output affects the
+///   returned world.
 /// \todo ISSUE 26-09-03-04 Complete stepWorld and projectile-resolution Doxygen
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
                      WorldStepTiming* timing_out = nullptr, WorldStepEvents* events_out = nullptr,

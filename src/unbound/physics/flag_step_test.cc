@@ -3039,9 +3039,9 @@ void expectSamePoint(Vec3Point<ExactLength> const& a, Vec3Point<ExactLength> con
     EXPECT_EQ(toMillimeters(a.z), toMillimeters(b.z));
 }
 
-// A GRAB stamps the tick being built and where the flag was before the grab: a dropped enemy flag
-// away from its stand, so `position` and `stand` differ.
-TEST(ResolveFlagTouchesGrabFieldsTest, AGrabSetsTheTickAndThePreGrabPosition) {
+// A GRAB reports the flag's index and where it was before the grab: a dropped enemy flag away
+// from its stand, so `position` and `stand` differ.
+TEST(ResolveFlagTouchesGrabFieldsTest, AGrabReportsTheFlagAndThePreGrabPosition) {
     WorldState next;
     next.tick = tickFromNanos(4'560'000'000);
     PlayerState enemy = agentAt(1, 300.0, -200.0, 0.0);
@@ -3051,18 +3051,18 @@ TEST(ResolveFlagTouchesGrabFieldsTest, AGrabSetsTheTickAndThePreGrabPosition) {
     FlagState flag = homeFlag(1, 9000.0, 9000.0, 0.0);
     flag.live.phase = FlagPhase::k_dropped;
     flag.live.position = pointAt(300.0, -150.0, 0.0);
-    next.flags = {flag};
+    next.flags = {homeFlag(2, -9000.0, 9000.0, 0.0), flag};
 
     WorldStepEvents events;
     resolveFlagTouches(&next, &events);
 
-    ASSERT_EQ(next.flags[0].live.phase, FlagPhase::k_carried);
-    ASSERT_TRUE(next.flags[0].live.grabbed_at.has_value());
-    EXPECT_EQ(*next.flags[0].live.grabbed_at, next.tick);
-    expectSamePoint(flag.live.position, next.flags[0].live.grabbed_from);
+    ASSERT_EQ(next.flags[1].live.phase, FlagPhase::k_carried);
+    ASSERT_EQ(events.flag_presentation.size(), 1u);
+    EXPECT_EQ(events.flag_presentation[0].flag_index, 1u);
+    expectSamePoint(flag.live.position, events.flag_presentation[0].grabbed_from);
 }
 
-TEST(ResolveFlagTouchesGrabFieldsTest, AReturnLeavesTheGrabFieldsUnchanged) {
+TEST(ResolveFlagTouchesGrabFieldsTest, AReturnReportsNoGrab) {
     WorldState next;
     next.tick = tickFromNanos(9'000'000'000);
     PlayerState agent = agentAt(7, 0.0, 0.0, 0.0);
@@ -3072,19 +3072,16 @@ TEST(ResolveFlagTouchesGrabFieldsTest, AReturnLeavesTheGrabFieldsUnchanged) {
     FlagState flag = homeFlag(1, 9000.0, 9000.0, 0.0);
     flag.live.phase = FlagPhase::k_dropped;
     flag.live.position = pointAt(0.0, 0.0, 0.0);
-    flag.live.grabbed_at = tickFromNanos(1'230'000'000);
-    flag.live.grabbed_from = pointAt(111.0, 222.0, 333.0);
     next.flags = {flag};
 
     WorldStepEvents events;
     resolveFlagTouches(&next, &events);
 
     ASSERT_EQ(next.flags[0].live.phase, FlagPhase::k_home);
-    EXPECT_EQ(next.flags[0].live.grabbed_at, flag.live.grabbed_at);
-    expectSamePoint(flag.live.grabbed_from, next.flags[0].live.grabbed_from);
+    EXPECT_TRUE(events.flag_presentation.empty());
 }
 
-TEST(ResolveFlagTouchesGrabFieldsTest, ACaptureLeavesTheGrabFieldsUnchanged) {
+TEST(ResolveFlagTouchesGrabFieldsTest, ACaptureReportsNoGrab) {
     WorldState next;
     next.tick = tickFromNanos(9'000'000'000);
     PlayerState carrier = agentAt(4, 0.0, 0.0, 0.0);
@@ -3095,8 +3092,6 @@ TEST(ResolveFlagTouchesGrabFieldsTest, ACaptureLeavesTheGrabFieldsUnchanged) {
     FlagState enemy_flag = homeFlag(2, 5000.0, 5000.0, 0.0);
     enemy_flag.live.phase = FlagPhase::k_carried;
     enemy_flag.live.holder = 4;
-    enemy_flag.live.grabbed_at = tickFromNanos(2'000'000'000);
-    enemy_flag.live.grabbed_from = pointAt(5000.0, 5000.0, 0.0);
     next.flags = {homeFlag(1, 0.0, 0.0, 0.0), enemy_flag};
 
     WorldStepEvents events;
@@ -3104,11 +3099,10 @@ TEST(ResolveFlagTouchesGrabFieldsTest, ACaptureLeavesTheGrabFieldsUnchanged) {
 
     ASSERT_EQ(events.flags.size(), 1u);
     ASSERT_EQ(events.flags[0].kind, FlagEventKind::k_captured);
-    EXPECT_EQ(next.flags[1].live.grabbed_at, enemy_flag.live.grabbed_at);
-    expectSamePoint(enemy_flag.live.grabbed_from, next.flags[1].live.grabbed_from);
+    EXPECT_TRUE(events.flag_presentation.empty());
 }
 
-TEST(ResolveFlagTouchesGrabFieldsTest, NoTouchLeavesThemUnsetAndAHomeFlagNeverGrabbedHasNone) {
+TEST(ResolveFlagTouchesGrabFieldsTest, NoTouchReportsNoGrab) {
     WorldState next;
     next.tick = tickFromNanos(3'000'000'000);
     PlayerState enemy = agentAt(1, 0.0, 0.0, 0.0);
@@ -3121,7 +3115,7 @@ TEST(ResolveFlagTouchesGrabFieldsTest, NoTouchLeavesThemUnsetAndAHomeFlagNeverGr
     resolveFlagTouches(&next, &events);
 
     EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_home);
-    EXPECT_FALSE(next.flags[0].live.grabbed_at.has_value());
+    EXPECT_TRUE(events.flag_presentation.empty());
 }
 
 }  // namespace

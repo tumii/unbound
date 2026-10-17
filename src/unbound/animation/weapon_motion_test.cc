@@ -34,6 +34,7 @@
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 
 namespace unbound {
 namespace {
@@ -318,22 +319,23 @@ TEST(WeaponBoxPosesTest, EmptySlotsAreNulloptAndSwapInProgressShowsBothEnds) {
     ASSERT_EQ(state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
               weapon::WeaponType::k_none);
 
-    state.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    AgentPresentation presentation;
+    presentation.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     state.live.slots.switched_at =
         switchStampWithTicksLeft(state.spawn.suit_type, switchTicks(state.spawn.suit_type));
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =
-        weaponBoxPoses(state, along(state, aim_dir), k_now);
+        weaponBoxPoses(state, along(state, aim_dir), k_now, {}, presentation);
     EXPECT_FALSE(poses[static_cast<std::size_t>(InventorySlot::k_weapon_4)].has_value());
     ASSERT_TRUE(poses[static_cast<std::size_t>(InventorySlot::k_weapon_2)].has_value());
     ASSERT_TRUE(poses[static_cast<std::size_t>(InventorySlot::k_weapon_1)].has_value());
 
     // On the switch tick, the new slot (small) is at its idle pose and the old one (sidearm) is
     // at its held pose.
-    WeaponBoxPose const expected_small_idle =
-        idleWeaponPose(state, along(state, aim_dir), k_now, InventorySlot::k_weapon_2);
+    WeaponBoxPose const expected_small_idle = idleWeaponPose(
+        state, along(state, aim_dir), k_now, InventorySlot::k_weapon_2, {}, presentation);
     WeaponBoxPose const expected_sidearm_held =
         firingWeaponPose(state, along(state, aim_dir), InventorySlot::k_weapon_1);
     EXPECT_QUANTITY_NEAR(expected_small_idle.center.x,
@@ -345,11 +347,11 @@ TEST(WeaponBoxPosesTest, EmptySlotsAreNulloptAndSwapInProgressShowsBothEnds) {
 
     state.live.slots.switched_at = switchStampWithTicksLeft(state.spawn.suit_type, 0);
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const settled =
-        weaponBoxPoses(state, along(state, aim_dir), k_now);
+        weaponBoxPoses(state, along(state, aim_dir), k_now, {}, presentation);
     WeaponBoxPose const expected_small_held =
         firingWeaponPose(state, along(state, aim_dir), InventorySlot::k_weapon_2);
-    WeaponBoxPose const expected_sidearm_idle =
-        idleWeaponPose(state, along(state, aim_dir), k_now, InventorySlot::k_weapon_1);
+    WeaponBoxPose const expected_sidearm_idle = idleWeaponPose(
+        state, along(state, aim_dir), k_now, InventorySlot::k_weapon_1, {}, presentation);
     EXPECT_QUANTITY_NEAR(expected_small_held.center.x,
                          settled[static_cast<std::size_t>(InventorySlot::k_weapon_2)]->center.x,
                          k_tol);
@@ -367,7 +369,6 @@ TEST(WeaponBoxPosesTest, AfterTheSwapTheCurrentSlotIsTheHeldPoseForAnOffRayAimPo
         auto const slot = static_cast<std::size_t>(InventorySlot::k_weapon_1);
         state.spawn.loadout.weapons[slot] = weapon::WeaponType::k_shotgun;
         state.live.slots.current = static_cast<std::uint8_t>(slot);
-        state.live.slots.previous = state.live.slots.current;
         state.live.slots.switched_at = switchStampWithTicksLeft(suit, 0);
         Vec3<double> const view{1.0, 0.0, 0.0};
         WeaponAim const aim = weaponAim(
@@ -394,7 +395,8 @@ TEST(WeaponBoxPosesTest, EveryOtherOccupiedSlotStaysAtItsIdlePoseDuringASwap) {
     PlayerState state = makeState(suit::SuitType::k_medium);
     ASSERT_NE(state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)],
               weapon::WeaponType::k_none);
-    state.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    AgentPresentation presentation;
+    presentation.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     state.live.slots.switched_at =
         switchStampWithTicksLeft(state.spawn.suit_type, switchTicks(state.spawn.suit_type) /
@@ -402,18 +404,18 @@ TEST(WeaponBoxPosesTest, EveryOtherOccupiedSlotStaysAtItsIdlePoseDuringASwap) {
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =
-        weaponBoxPoses(state, along(state, aim_dir), k_now);
+        weaponBoxPoses(state, along(state, aim_dir), k_now, {}, presentation);
 
-    WeaponBoxPose const melee_idle =
-        idleWeaponPose(state, along(state, aim_dir), k_now, InventorySlot::k_melee);
+    WeaponBoxPose const melee_idle = idleWeaponPose(state, along(state, aim_dir), k_now,
+                                                    InventorySlot::k_melee, {}, presentation);
     ASSERT_TRUE(poses[static_cast<std::size_t>(InventorySlot::k_melee)].has_value());
     WeaponBoxPose const& melee_actual = *poses[static_cast<std::size_t>(InventorySlot::k_melee)];
     EXPECT_QUANTITY_NEAR(melee_idle.center.x, melee_actual.center.x, k_tol);
     EXPECT_QUANTITY_NEAR(melee_idle.center.y, melee_actual.center.y, k_tol);
     EXPECT_QUANTITY_NEAR(melee_idle.center.z, melee_actual.center.z, k_tol);
 
-    WeaponBoxPose const medium_idle =
-        idleWeaponPose(state, along(state, aim_dir), k_now, InventorySlot::k_weapon_3);
+    WeaponBoxPose const medium_idle = idleWeaponPose(state, along(state, aim_dir), k_now,
+                                                     InventorySlot::k_weapon_3, {}, presentation);
     ASSERT_TRUE(poses[static_cast<std::size_t>(InventorySlot::k_weapon_3)].has_value());
     WeaponBoxPose const& medium_actual =
         *poses[static_cast<std::size_t>(InventorySlot::k_weapon_3)];
@@ -720,12 +722,15 @@ TEST(WeaponPartPosesTest, EveryChaingunBarrelHasZeroRoll) {
 
 // --- chaingunSpinAngle ---
 
-// `slot` current and its chaingun held for its whole spin-up: full spin.
-void atFullSpin(PlayerState& state, InventorySlot slot) {
+// `slot` current and its chaingun held for its whole spin-up: full spin. Returns the presentation
+// of that spin (rising).
+AgentPresentation atFullSpin(PlayerState& state, InventorySlot slot) {
     state.live.slots.current = static_cast<std::uint8_t>(slot);
     state.live.slots.spin_ns =
         weaponSpinup(state.spawn.loadout.weapons[static_cast<std::size_t>(slot)]);
-    state.live.slots.spin_rising = true;
+    AgentPresentation presentation;
+    presentation.spin_rising = true;
+    return presentation;
 }
 
 TEST(ChaingunSpinAngleTest, NonChaingunSlotIsZeroEvenWhileCycling) {
@@ -734,7 +739,9 @@ TEST(ChaingunSpinAngleTest, NonChaingunSlotIsZeroEvenWhileCycling) {
         weapon::WeaponType::k_pistol;
     state.live.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         10'000'000 * ns;
-    EXPECT_DOUBLE_EQ(chaingunSpinAngle(state, InventorySlot::k_weapon_1, tickFromNanos(0)), 0.0);
+    EXPECT_DOUBLE_EQ(
+        chaingunSpinAngle(state, AgentPresentation{}, InventorySlot::k_weapon_1, tickFromNanos(0)),
+        0.0);
 }
 
 TEST(ChaingunSpinAngleTest, IdleChaingunSlotIsZero) {
@@ -744,16 +751,18 @@ TEST(ChaingunSpinAngleTest, IdleChaingunSlotIsZero) {
     state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     state.live.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         0 * ns;
-    EXPECT_DOUBLE_EQ(chaingunSpinAngle(state, InventorySlot::k_weapon_2, tickFromNanos(0)), 0.0);
+    EXPECT_DOUBLE_EQ(
+        chaingunSpinAngle(state, AgentPresentation{}, InventorySlot::k_weapon_2, tickFromNanos(0)),
+        0.0);
 }
 
 TEST(ChaingunSpinAngleTest, CyclingChaingunSlotIsWithinAFullTurn) {
     PlayerState state;
     state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
-    atFullSpin(state, InventorySlot::k_weapon_2);
+    AgentPresentation const spinning = atFullSpin(state, InventorySlot::k_weapon_2);
     double const angle =
-        chaingunSpinAngle(state, InventorySlot::k_weapon_2, tickFromNanos(37'000'000));
+        chaingunSpinAngle(state, spinning, InventorySlot::k_weapon_2, tickFromNanos(37'000'000));
     EXPECT_GE(angle, 0.0);
     EXPECT_LT(angle, 2.0 * std::numbers::pi_v<double>);
 }
@@ -767,12 +776,12 @@ TEST(ChaingunSpinAngleTest, AdvancingByOneFireCooldownAdvancesByTwoPiOverBarrels
     for (auto const& [type, slot] : cases) {
         PlayerState state;
         state.spawn.loadout.weapons[static_cast<std::size_t>(slot)] = type;
-        atFullSpin(state, slot);
+        AgentPresentation const spinning = atFullSpin(state, slot);
         TickPoint const before = tickFromNanos(1'000'000);  // arbitrary, not a period multiple
 
-        double const angle_before = chaingunSpinAngle(state, slot, before);
+        double const angle_before = chaingunSpinAngle(state, spinning, slot, before);
         double const angle_after =
-            chaingunSpinAngle(state, slot, before + weapon::describe(type).cooldown);
+            chaingunSpinAngle(state, spinning, slot, before + weapon::describe(type).cooldown);
 
         double const two_pi = 2.0 * std::numbers::pi_v<double>;
         double const step = two_pi / chaingunBarrelCount(type);
@@ -785,12 +794,13 @@ TEST(ChaingunSpinAngleTest, TimestampAtAMultipleOfThePeriodIsZero) {
     PlayerState state;
     state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
         weapon::WeaponType::k_chaingun_m;
-    atFullSpin(state, InventorySlot::k_weapon_3);
+    AgentPresentation const spinning = atFullSpin(state, InventorySlot::k_weapon_3);
     std::int64_t const period_ns =
         chaingunBarrelCount(weapon::WeaponType::k_chaingun_m) *
         toNanos(weapon::describe(weapon::WeaponType::k_chaingun_m).cooldown);
-    EXPECT_NEAR(chaingunSpinAngle(state, InventorySlot::k_weapon_3, tickFromNanos(period_ns * 3)),
-                0.0, 1e-9);
+    EXPECT_NEAR(
+        chaingunSpinAngle(state, spinning, InventorySlot::k_weapon_3, tickFromNanos(period_ns * 3)),
+        0.0, 1e-9);
 }
 
 // the spin follows slots.spin_ns, not the cooldown.
@@ -806,9 +816,10 @@ TEST(ChaingunSpinAngleTest, ANonCurrentChaingunSlotIsZeroEvenAtFullSpin) {
     PlayerState state = chaingunInSlot2(weapon::WeaponType::k_chaingun_s);
     state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
         weapon::WeaponType::k_chaingun_m;
-    atFullSpin(state, InventorySlot::k_weapon_2);
-    EXPECT_DOUBLE_EQ(chaingunSpinAngle(state, InventorySlot::k_weapon_3, tickFromNanos(37'000'000)),
-                     0.0);
+    AgentPresentation const spinning = atFullSpin(state, InventorySlot::k_weapon_2);
+    EXPECT_DOUBLE_EQ(
+        chaingunSpinAngle(state, spinning, InventorySlot::k_weapon_3, tickFromNanos(37'000'000)),
+        0.0);
 }
 
 TEST(ChaingunSpinAngleTest, TheCurrentChaingunAtRestIsZeroWhateverTheCooldown) {
@@ -816,9 +827,11 @@ TEST(ChaingunSpinAngleTest, TheCurrentChaingunAtRestIsZeroWhateverTheCooldown) {
     state.live.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         10'000'000 * ns;
     for (bool const rising : {false, true}) {
-        state.live.slots.spin_rising = rising;
-        EXPECT_DOUBLE_EQ(
-            chaingunSpinAngle(state, InventorySlot::k_weapon_2, tickFromNanos(37'000'000)), 0.0);
+        AgentPresentation presentation;
+        presentation.spin_rising = rising;
+        EXPECT_DOUBLE_EQ(chaingunSpinAngle(state, presentation, InventorySlot::k_weapon_2,
+                                           tickFromNanos(37'000'000)),
+                         0.0);
     }
 }
 
@@ -833,14 +846,16 @@ TEST(ChaingunSpinAngleTest, RisingFromRestTheAngleIsOmegaSSquaredOverTwoSpinup) 
          {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_chaingun_m,
           weapon::WeaponType::k_chaingun_l}) {
         PlayerState state = chaingunInSlot2(w);
-        state.live.slots.spin_rising = true;
+        AgentPresentation presentation;
+        presentation.spin_rising = true;
         double const spinup = static_cast<double>(toNanos(weaponSpinup(w)));
         for (std::int64_t const ticks : {1, 2, 3}) {
             state.live.slots.spin_ns = ticks * k_physics_tick_ns * ns;
             double const s = static_cast<double>(ticks * k_physics_tick_ns);
             double const expected =
                 std::fmod(omegaOf(w) * s * s / (2.0 * spinup), 2.0 * std::numbers::pi_v<double>);
-            EXPECT_NEAR(chaingunSpinAngle(state, InventorySlot::k_weapon_2, tickFromNanos(123)),
+            EXPECT_NEAR(chaingunSpinAngle(state, presentation, InventorySlot::k_weapon_2,
+                                          tickFromNanos(123)),
                         expected, 1e-9)
                 << static_cast<int>(w) << " tick " << ticks;
         }
@@ -849,13 +864,15 @@ TEST(ChaingunSpinAngleTest, RisingFromRestTheAngleIsOmegaSSquaredOverTwoSpinup) 
 
 TEST(ChaingunSpinAngleTest, RisingFromRestEachTickAdvancesAtLeastAsMuchAsTheLast) {
     PlayerState state = chaingunInSlot2(weapon::WeaponType::k_chaingun_l);
-    state.live.slots.spin_rising = true;
+    AgentPresentation presentation;
+    presentation.spin_rising = true;
     double previous_angle = 0.0;
     double previous_advance = 0.0;
     // Few enough ticks that the unwrapped angle stays below a full turn (s << S).
     for (std::int64_t t = 1; t <= 4; ++t) {
         state.live.slots.spin_ns = t * k_physics_tick_ns * ns;
-        double const angle = chaingunSpinAngle(state, InventorySlot::k_weapon_2, tickFromNanos(0));
+        double const angle =
+            chaingunSpinAngle(state, presentation, InventorySlot::k_weapon_2, tickFromNanos(0));
         ASSERT_GT(angle, previous_angle) << "test setup: still inside the first turn at tick " << t;
         double const advance = angle - previous_angle;
         EXPECT_GE(advance, previous_advance) << "tick " << t;
@@ -872,11 +889,12 @@ TEST(ChaingunSpinAngleTest, EveryBranchStaysWithinAFullTurn) {
         PlayerState state = chaingunInSlot2(w);
         std::int64_t const n = toNanos(weaponSpinup(w)) / k_physics_tick_ns;
         for (bool const rising : {false, true}) {
-            state.live.slots.spin_rising = rising;
+            AgentPresentation presentation;
+            presentation.spin_rising = rising;
             for (std::int64_t t = 0; t <= n; ++t) {
                 state.live.slots.spin_ns = t * k_physics_tick_ns * ns;
-                double const a =
-                    chaingunSpinAngle(state, InventorySlot::k_weapon_2, tickFromNanos(t * 7'777));
+                double const a = chaingunSpinAngle(state, presentation, InventorySlot::k_weapon_2,
+                                                   tickFromNanos(t * 7'777));
                 EXPECT_GE(a, 0.0) << static_cast<int>(w) << rising << t;
                 EXPECT_LT(a, two_pi) << static_cast<int>(w) << rising << t;
             }
@@ -1051,7 +1069,7 @@ TEST(SlotStowProgressTest, IsOneWithoutASwitch) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = makeState(suit);
         ASSERT_FALSE(state.live.slots.switched_at.has_value());
-        EXPECT_EQ(slotStowProgress(state, k_now), 1.0);
+        EXPECT_EQ(slotStowProgress(state, AgentPresentation{}, k_now), 1.0);
     }
 }
 
@@ -1074,14 +1092,15 @@ TEST(SlotStowProgressTest, RunsOnTheSuitDurationWhateverTheDestination) {
             saw_arm = saw_arm || c == weapon::WeaponCategoryType::k_arm;
             saw_other = saw_other || c == weapon::WeaponCategoryType::k_small;
             PlayerState state = base;
-            state.live.slots.previous = static_cast<std::uint8_t>(i == 1 ? 2 : 1);
+            AgentPresentation presentation;
+            presentation.previous_slot = static_cast<std::uint8_t>(i == 1 ? 2 : 1);
             state.live.slots.current = static_cast<std::uint8_t>(i);
             state.live.slots.switched_at = k_now;
             SCOPED_TRACE(std::string(suit::name(suit)) + " to slot " + std::to_string(i));
-            EXPECT_EQ(slotStowProgress(state, k_now), 0.0);
-            EXPECT_NEAR(slotStowProgress(state, k_now + duration / 2), 0.5, 1e-12);
-            EXPECT_EQ(slotStowProgress(state, k_now + duration), 1.0);
-            EXPECT_EQ(slotStowProgress(state, k_now + duration * 3), 1.0);
+            EXPECT_EQ(slotStowProgress(state, presentation, k_now), 0.0);
+            EXPECT_NEAR(slotStowProgress(state, presentation, k_now + duration / 2), 0.5, 1e-12);
+            EXPECT_EQ(slotStowProgress(state, presentation, k_now + duration), 1.0);
+            EXPECT_EQ(slotStowProgress(state, presentation, k_now + duration * 3), 1.0);
         }
         EXPECT_TRUE(saw_side_arm) << suit::name(suit);
         EXPECT_TRUE(saw_arm) << suit::name(suit);
@@ -1094,13 +1113,15 @@ TEST(SlotStowProgressTest, IsMonotonicOverEveryTick) {
         PlayerState state = makeState(suit);
         state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
             weapon::WeaponType::k_railgun;
-        state.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+        AgentPresentation presentation;
+        presentation.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
         state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
         state.live.slots.switched_at = k_now;
         double previous = -1.0;
         for (int tick = 0; tick <= 2 * switchTicks(suit); ++tick) {
-            double const progress = slotStowProgress(
-                state, k_now + static_cast<std::int64_t>(tick) * k_physics_tick_ns * ns);
+            double const progress =
+                slotStowProgress(state, presentation,
+                                 k_now + static_cast<std::int64_t>(tick) * k_physics_tick_ns * ns);
             EXPECT_GE(progress, previous) << suit::name(suit) << " tick " << tick;
             previous = progress;
         }
@@ -1130,17 +1151,20 @@ TEST(SlotStowProgressTest, AJustLeftRobotCarriedSlotStowsOverTheRobotArmDraw) {
             for (std::size_t to = 0; to < k_inventory_slot_count; ++to) {
                 if (to == from) continue;
                 PlayerState state = base;
-                state.live.slots.previous = static_cast<std::uint8_t>(from);
+                AgentPresentation presentation;
+                presentation.previous_slot = static_cast<std::uint8_t>(from);
                 state.live.slots.current = static_cast<std::uint8_t>(to);
                 state.live.slots.switched_at = k_now;
                 SCOPED_TRACE(std::string(suit::name(suit)) + " from " + std::to_string(from) +
                              " to " + std::to_string(to));
-                EXPECT_EQ(slotStowProgress(state, k_now), 0.0);
-                EXPECT_LT(slotStowProgress(state, k_now + d - k_physics_tick_ns * ns), 1.0);
-                EXPECT_EQ(slotStowProgress(state, k_now + d), 1.0);
+                EXPECT_EQ(slotStowProgress(state, presentation, k_now), 0.0);
+                EXPECT_LT(slotStowProgress(state, presentation, k_now + d - k_physics_tick_ns * ns),
+                          1.0);
+                EXPECT_EQ(slotStowProgress(state, presentation, k_now + d), 1.0);
                 double previous = 0.0;
                 for (std::int64_t tick = 0; tick <= toNanos(d) / k_physics_tick_ns + 5; ++tick) {
-                    double const p = slotStowProgress(state, k_now + tick * k_physics_tick_ns * ns);
+                    double const p = slotStowProgress(state, presentation,
+                                                      k_now + tick * k_physics_tick_ns * ns);
                     EXPECT_GE(p, previous) << tick;
                     previous = p;
                 }
@@ -1166,7 +1190,8 @@ TEST(SlotStowProgressTest, EqualsSlotSwitchProgressForASuitDurationDraw) {
             for (int tick = 0; tick <= switchTicks(suit); ++tick) {
                 TickPoint const now =
                     k_now + static_cast<std::int64_t>(tick) * k_physics_tick_ns * ns;
-                EXPECT_EQ(slotStowProgress(state, now), slotSwitchProgress(state, now));
+                EXPECT_EQ(slotStowProgress(state, AgentPresentation{}, now),
+                          slotSwitchProgress(state, now));
             }
         }
     }
@@ -1194,16 +1219,18 @@ TEST(WeaponBoxPosesTest, ASwitchToTheArmSlotStowsTheOutgoingGunOverTheSuitDurati
             }
             for (double const t_out : {0.0, 0.5, 0.9, 1.0}) {
                 PlayerState state = base;
-                state.live.slots.previous = static_cast<std::uint8_t>(from);
+                AgentPresentation presentation;
+                presentation.previous_slot = static_cast<std::uint8_t>(from);
                 state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
                 state.live.slots.switched_at =
                     k_now - std::llround(static_cast<double>(toNanos(stow)) * t_out) * ns;
                 ASSERT_LT(slotSwitchProgress(state, k_now), 1.0);
                 WeaponAim const aim = along(state, Vec3<double>{1.0, 0.0, 0.0});
-                std::optional<WeaponBoxPose> const box =
-                    weaponBoxPoses(state, aim, k_now)[static_cast<std::size_t>(from)];
+                std::optional<WeaponBoxPose> const box = weaponBoxPoses(
+                    state, aim, k_now, {}, presentation)[static_cast<std::size_t>(from)];
                 ASSERT_TRUE(box.has_value());
-                WeaponBoxPose const idle = idleWeaponPose(state, aim, k_now, from);
+                WeaponBoxPose const idle =
+                    idleWeaponPose(state, aim, k_now, from, {}, presentation);
                 Length const off_idle = magnitude(box->center - idle.center);
                 if (t_out < 1.0) {
                     EXPECT_GT(off_idle, 1e-3 * mm)
@@ -1527,7 +1554,8 @@ TEST(IdleWeaponPoseTest, SidearmAndSwordRestAlongTheOutsideOfTheirPosedForearms)
         for (std::uint8_t const current : {static_cast<std::uint8_t>(InventorySlot::k_melee),
                                            static_cast<std::uint8_t>(InventorySlot::k_weapon_2)}) {
             state.live.slots.current = current;
-            state.live.slots.previous = current;
+            AgentPresentation presentation;
+            presentation.previous_slot = current;
             for (double const yaw : k_rest_yaws_deg) {
                 for (double const pitch : k_rest_pitches_deg) {
                     SCOPED_TRACE(std::string(suit::name(suit)) + " current " +
@@ -1545,13 +1573,11 @@ TEST(IdleWeaponPoseTest, TheStrappedSidearmMovesWithTheForearmWhenATwoHandedWeap
     PlayerState state = carrierState(suit::SuitType::k_medium);
     Vec3<double> const aim = aimAt(30.0, 0.0);
     state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-    state.live.slots.previous = state.live.slots.current;
     WeaponBoxPose const before =
         idleWeaponPose(state, along(state, aim), k_now, InventorySlot::k_weapon_1);
     HumanArmPose const arm_before = humanArmPoses(state, along(state, aim), k_now).right;
 
     state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    state.live.slots.previous = state.live.slots.current;
     HumanArmPose const arm_after = humanArmPoses(state, along(state, aim), k_now).right;
     ASSERT_EQ(arm_after.hold, HandHold::k_grip);
     ASSERT_GT(magnitude(arm_after.wrist - arm_before.wrist), 10.0 * mm);
@@ -1569,12 +1595,14 @@ TEST(IdleWeaponPoseTest, TheStrappedSwordPointsBackAlongTheForearmWithItsHiltAtT
         for (std::uint8_t const current : {static_cast<std::uint8_t>(InventorySlot::k_melee),
                                            static_cast<std::uint8_t>(InventorySlot::k_weapon_2)}) {
             state.live.slots.current = current;
-            state.live.slots.previous = current;
+            AgentPresentation presentation;
+            presentation.previous_slot = current;
             for (double const pitch : k_rest_pitches_deg) {
                 Vec3<double> const aim = aimAt(0.0, pitch);
-                HumanArmPose const arm = humanArmPoses(state, along(state, aim), k_now).left;
-                WeaponBoxPose const sword =
-                    idleWeaponPose(state, along(state, aim), k_now, InventorySlot::k_melee);
+                HumanArmPose const arm =
+                    humanArmPoses(state, along(state, aim), k_now, {}, presentation).left;
+                WeaponBoxPose const sword = idleWeaponPose(
+                    state, along(state, aim), k_now, InventorySlot::k_melee, {}, presentation);
                 Vec3<double> const a = normalized(arm.wrist - arm.elbow);
                 SCOPED_TRACE(std::string(suit::name(suit)) + " pitch " + std::to_string(pitch));
                 EXPECT_NEAR(dot(sword.forward, a), -1.0, 1e-9);
@@ -1595,17 +1623,19 @@ TEST(IdleWeaponPoseTest, ForearmRestNormalNeverLeansTowardTheUpperArm) {
         for (std::uint8_t const current : {static_cast<std::uint8_t>(InventorySlot::k_melee),
                                            static_cast<std::uint8_t>(InventorySlot::k_weapon_2)}) {
             state.live.slots.current = current;
-            state.live.slots.previous = current;
+            AgentPresentation presentation;
+            presentation.previous_slot = current;
             for (double const yaw : k_rest_yaws_deg) {
                 for (double const pitch : k_rest_pitches_deg) {
                     Vec3<double> const aim = aimAt(yaw, pitch);
-                    HumanArmPoses const arms = humanArmPoses(state, along(state, aim), k_now);
+                    HumanArmPoses const arms =
+                        humanArmPoses(state, along(state, aim), k_now, {}, presentation);
                     for (InventorySlot const slot :
                          {InventorySlot::k_weapon_1, InventorySlot::k_melee}) {
                         HumanArmPose const& arm =
                             slot == InventorySlot::k_melee ? arms.left : arms.right;
                         WeaponBoxPose const box =
-                            idleWeaponPose(state, along(state, aim), k_now, slot);
+                            idleWeaponPose(state, along(state, aim), k_now, slot, {}, presentation);
                         Vec3<double> const a = normalized(arm.wrist - arm.elbow);
                         Vec3<double> const u = normalized(arm.shoulder - arm.elbow);
                         Vec3<Length> const off = box.center - arm.wrist;
@@ -1886,14 +1916,17 @@ TEST(WeaponOpenFractionTest, TheJustLeftSlotClosesOnTheStowProgressForSideArmAnd
                     large ? k_robot_arm_draw_duration : suit::describe(suit).slot_switch_duration;
                 for (double const t_out : {0.25, 0.6}) {
                     PlayerState state = base;
-                    state.live.slots.previous = static_cast<std::uint8_t>(from);
+                    AgentPresentation presentation;
+                    presentation.previous_slot = static_cast<std::uint8_t>(from);
                     state.live.slots.current = static_cast<std::uint8_t>(to);
                     state.live.slots.switched_at =
                         k_now - std::llround(static_cast<double>(toNanos(stow)) * t_out) * ns;
-                    ASSERT_NE(slotSwitchProgress(state, k_now), slotStowProgress(state, k_now));
+                    ASSERT_NE(slotSwitchProgress(state, k_now),
+                              slotStowProgress(state, presentation, k_now));
                     double const expected =
                         pair ? (t_out < 0.5 ? 1.0 - 2.0 * t_out : 0.0) : 1.0 - t_out;
-                    EXPECT_NEAR(weaponOpenFraction(state, k_now, from), expected, 1e-9)
+                    EXPECT_NEAR(weaponOpenFraction(state, presentation, k_now, from), expected,
+                                1e-9)
                         << suit::name(suit) << " from " << from_i << " to " << to_i << " t_out "
                         << t_out;
                     (to_side_arm ? side_arm : arm) += 1;
@@ -1914,31 +1947,32 @@ PlayerState openState(InventorySlot current) {
     state.spawn.loadout.weapons[static_cast<std::size_t>(k_from)] = weapon::WeaponType::k_pistol;
     state.spawn.loadout.weapons[static_cast<std::size_t>(k_to)] = weapon::WeaponType::k_impaler_s;
     state.live.slots.current = static_cast<std::uint8_t>(current);
-    state.live.slots.previous = state.live.slots.current;
     return state;
 }
 
 TEST(WeaponOpenFractionTest, WithoutASwitchOnlyTheCurrentSlotIsOpen) {
     PlayerState const state = openState(k_from);
-    EXPECT_EQ(weaponOpenFraction(state, k_now, k_from), 1.0);
-    EXPECT_EQ(weaponOpenFraction(state, k_now, k_to), 0.0);
-    EXPECT_EQ(weaponOpenFraction(state, k_now, InventorySlot::k_melee), 0.0);
+    EXPECT_EQ(weaponOpenFraction(state, AgentPresentation{}, k_now, k_from), 1.0);
+    EXPECT_EQ(weaponOpenFraction(state, AgentPresentation{}, k_now, k_to), 0.0);
+    EXPECT_EQ(weaponOpenFraction(state, AgentPresentation{}, k_now, InventorySlot::k_melee), 0.0);
 }
 
 // The impaler (position 2) rides the light's small pair, so it is handed over still folded and
 // opens over the second half of the switch; the pistol (the side arm) folds over the whole switch.
 TEST(WeaponOpenFractionTest, DuringASwitchTheCurrentOpensAsThePreviousFolds) {
     PlayerState state = openState(k_to);
-    state.live.slots.previous = static_cast<std::uint8_t>(k_from);
+    AgentPresentation presentation;
+    presentation.previous_slot = static_cast<std::uint8_t>(k_from);
     state.live.slots.switched_at = k_now;
     NanosecondI64 const duration = suit::describe(state.spawn.suit_type).slot_switch_duration;
     for (auto const& [at, t] :
          {std::pair{k_now, 0.0}, std::pair{k_now + duration / 2, 0.5},
           std::pair{k_now + duration * 3 / 4, 0.75}, std::pair{k_now + duration, 1.0}}) {
         SCOPED_TRACE(t);
-        EXPECT_NEAR(weaponOpenFraction(state, at, k_to), t <= 0.5 ? 0.0 : 2.0 * t - 1.0, 1e-9);
-        EXPECT_NEAR(weaponOpenFraction(state, at, k_from), 1.0 - t, 1e-9);
-        EXPECT_EQ(weaponOpenFraction(state, at, InventorySlot::k_melee), 0.0);
+        EXPECT_NEAR(weaponOpenFraction(state, presentation, at, k_to),
+                    t <= 0.5 ? 0.0 : 2.0 * t - 1.0, 1e-9);
+        EXPECT_NEAR(weaponOpenFraction(state, presentation, at, k_from), 1.0 - t, 1e-9);
+        EXPECT_EQ(weaponOpenFraction(state, presentation, at, InventorySlot::k_melee), 0.0);
     }
 }
 
@@ -1957,21 +1991,26 @@ TEST(WeaponOpenFractionTest, AReloadFoldsInAtTheStartStaysFoldedAndOpensAtTheEnd
     ASSERT_GT(magazineReload(weapon::WeaponType::k_impaler_s), 0 * ns);
     double const k = k_fold_reload_fraction;
     // Just started: still open; half the fold-in edge: half open.
-    EXPECT_NEAR(weaponOpenFraction(reloadingAt(0.0), k_now, k_to), 1.0, 1e-6);
-    EXPECT_NEAR(weaponOpenFraction(reloadingAt(k / 2.0), k_now, k_to), 0.5, 1e-6);
+    EXPECT_NEAR(weaponOpenFraction(reloadingAt(0.0), AgentPresentation{}, k_now, k_to), 1.0, 1e-6);
+    EXPECT_NEAR(weaponOpenFraction(reloadingAt(k / 2.0), AgentPresentation{}, k_now, k_to), 0.5,
+                1e-6);
     // The folded middle, both of its boundaries included.
     for (double const e : {k, 0.5, 1.0 - k}) {
-        EXPECT_NEAR(weaponOpenFraction(reloadingAt(e), k_now, k_to), 0.0, 1e-6) << e;
+        EXPECT_NEAR(weaponOpenFraction(reloadingAt(e), AgentPresentation{}, k_now, k_to), 0.0, 1e-6)
+            << e;
     }
-    EXPECT_NEAR(weaponOpenFraction(reloadingAt(1.0 - (k / 2.0)), k_now, k_to), 0.5, 1e-6);
-    EXPECT_NEAR(weaponOpenFraction(reloadingAt(0.999999), k_now, k_to), 1.0, 1e-4);
+    EXPECT_NEAR(weaponOpenFraction(reloadingAt(1.0 - (k / 2.0)), AgentPresentation{}, k_now, k_to),
+                0.5, 1e-6);
+    EXPECT_NEAR(weaponOpenFraction(reloadingAt(0.999999), AgentPresentation{}, k_now, k_to), 1.0,
+                1e-4);
 }
 
 TEST(WeaponOpenFractionTest, IsNonIncreasingThenNonDecreasingThroughAReloadAndStaysInRange) {
     double previous = 2.0;
     bool opening = false;
     for (int step = 0; step <= 100; ++step) {
-        double const f = weaponOpenFraction(reloadingAt(step / 100.0), k_now, k_to);
+        double const f =
+            weaponOpenFraction(reloadingAt(step / 100.0), AgentPresentation{}, k_now, k_to);
         EXPECT_GE(f, 0.0);
         EXPECT_LE(f, 1.0);
         if (f > previous + 1e-12) opening = true;
@@ -1985,17 +2024,18 @@ TEST(WeaponOpenFractionTest, IsNonIncreasingThenNonDecreasingThroughAReloadAndSt
 
 TEST(WeaponOpenFractionTest, AReloadScalesTheSwitchProgress) {
     PlayerState state = reloadingAt(k_fold_reload_fraction / 2.0);
-    state.live.slots.previous = static_cast<std::uint8_t>(k_from);
+    AgentPresentation presentation;
+    presentation.previous_slot = static_cast<std::uint8_t>(k_from);
     state.live.slots.switched_at = k_now;
     NanosecondI64 const duration = suit::describe(state.spawn.suit_type).slot_switch_duration;
-    EXPECT_NEAR(weaponOpenFraction(state, k_now + duration * 3 / 4, k_to), 0.25, 1e-6);
+    EXPECT_NEAR(weaponOpenFraction(state, presentation, k_now + duration * 3 / 4, k_to), 0.25,
+                1e-6);
 }
 
 TEST(WeaponOpenFractionTest, AReloadingHolsteredSlotIsFolded) {
     PlayerState state = reloadingAt(1.0 - (k_fold_reload_fraction / 2.0));
     state.live.slots.current = static_cast<std::uint8_t>(k_from);
-    state.live.slots.previous = state.live.slots.current;
-    EXPECT_EQ(weaponOpenFraction(state, k_now, k_to), 0.0);
+    EXPECT_EQ(weaponOpenFraction(state, AgentPresentation{}, k_now, k_to), 0.0);
 }
 
 TEST(WeaponOpenFractionTest, AWeaponWithoutAMagazineReloadIgnoresTheReloadTimer) {
@@ -2012,7 +2052,8 @@ TEST(WeaponOpenFractionTest, AWeaponWithoutAMagazineReloadIgnoresTheReloadTimer)
     PlayerState state = openState(k_from);
     state.spawn.loadout.weapons[static_cast<std::size_t>(k_from)] = no_reload;
     state.live.slots.magazine_reload_remaining[static_cast<std::size_t>(k_from)] = 500'000'000 * ns;
-    EXPECT_EQ(weaponOpenFraction(state, k_now, k_from), 1.0) << weapon::name(no_reload);
+    EXPECT_EQ(weaponOpenFraction(state, AgentPresentation{}, k_now, k_from), 1.0)
+        << weapon::name(no_reload);
 }
 
 // --- idleWeaponPose: folded rests ---
@@ -2029,7 +2070,6 @@ TEST(IdleWeaponPoseTest, AnImpalerAtRestUsesItsFoldedEnvelopeForEverySuitAndSize
                     : InventorySlot::k_weapon_4;
             state.spawn.loadout.weapons[static_cast<std::size_t>(slot)] = type;
             state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-            state.live.slots.previous = state.live.slots.current;
             WeaponBoxPose const pose =
                 idleWeaponPose(state, along(state, aimAt(30.0, 10.0)), k_now, slot);
             SCOPED_TRACE(std::string(suit::name(suit)) + " " + std::string(weapon::name(type)));
@@ -2159,9 +2199,9 @@ TEST(SwingKeyframeTest, HandOverHangsMuzzleDownWithItsInnerFaceOnTheAnchorsPlane
     }
 }
 
-// A state switching from `from` to `to`, `fraction` of the way through.
+// A state switching from `from` to `to`, `fraction` of the way through (its presentation's
+// previous slot is `from`).
 PlayerState switching(PlayerState state, InventorySlot from, InventorySlot to, double fraction) {
-    state.live.slots.previous = static_cast<std::uint8_t>(from);
     state.live.slots.current = static_cast<std::uint8_t>(to);
     auto const robot_carried = [&](InventorySlot slot) {
         CarrierCategory const c =
@@ -2194,27 +2234,36 @@ TEST(WeaponBoxPosesTest, APairCarriedGunSwingsThroughTheDocumentedKeysBothWays) 
                     SCOPED_TRACE(::testing::Message()
                                  << suit::name(suit) << " slot " << i << " t " << t);
                     PlayerState const in = switching(base, InventorySlot::k_melee, slot, t);
+                    AgentPresentation in_presentation;
+                    in_presentation.previous_slot =
+                        static_cast<std::uint8_t>(InventorySlot::k_melee);
                     WeaponAim const aim = along(in, aim_dir);
                     ASSERT_NEAR(slotSwitchProgress(in, k_now), t, 1e-9);
-                    WeaponBoxPose const stow = idleWeaponPose(in, aim, k_now, slot);
+                    WeaponBoxPose const stow =
+                        idleWeaponPose(in, aim, k_now, slot, {}, in_presentation);
                     WeaponBoxPose const h = swingKeyframe(in, aim, slot, SwingKey::k_hand_over);
                     WeaponBoxPose const held = heldWeaponPose(in, aim);
                     WeaponBoxPose const expected_in = t <= 0.5
                                                           ? blendWeaponPose(stow, h, 2.0 * t)
                                                           : blendWeaponPose(h, held, 2.0 * t - 1.0);
-                    std::optional<WeaponBoxPose> const got_in = weaponBoxPoses(in, aim, k_now)[i];
+                    std::optional<WeaponBoxPose> const got_in =
+                        weaponBoxPoses(in, aim, k_now, {}, in_presentation)[i];
                     ASSERT_TRUE(got_in.has_value());
                     expectSameBox(expected_in, *got_in, k_tol);
                     if (t == 0.5) expectSameBox(h, *got_in, k_tol);
 
                     PlayerState const out = switching(base, slot, InventorySlot::k_melee, t);
+                    AgentPresentation out_presentation;
+                    out_presentation.previous_slot = static_cast<std::uint8_t>(slot);
                     WeaponBoxPose const firing = firingWeaponPose(out, aim, slot);
-                    WeaponBoxPose const stow_out = idleWeaponPose(out, aim, k_now, slot);
+                    WeaponBoxPose const stow_out =
+                        idleWeaponPose(out, aim, k_now, slot, {}, out_presentation);
                     WeaponBoxPose const back = swingKeyframe(out, aim, slot, SwingKey::k_hand_back);
                     WeaponBoxPose const expected_out =
                         t <= 0.5 ? blendWeaponPose(firing, back, 2.0 * t)
                                  : blendWeaponPose(back, stow_out, 2.0 * t - 1.0);
-                    std::optional<WeaponBoxPose> const got_out = weaponBoxPoses(out, aim, k_now)[i];
+                    std::optional<WeaponBoxPose> const got_out =
+                        weaponBoxPoses(out, aim, k_now, {}, out_presentation)[i];
                     ASSERT_TRUE(got_out.has_value());
                     expectSameBox(expected_out, *got_out, k_tol);
                     if (t == 0.5) expectSameBox(back, *got_out, k_tol);
@@ -2242,8 +2291,10 @@ TEST(WeaponBoxPosesTest, APairCarriedSwingStartsAndEndsOnItsPosesAndTurnsDownThe
                 SCOPED_TRACE(::testing::Message() << suit::name(suit) << " slot " << i);
                 auto const box_at = [&](InventorySlot from, InventorySlot to, double t) {
                     PlayerState const state = switching(base, from, to, t);
+                    AgentPresentation presentation;
+                    presentation.previous_slot = static_cast<std::uint8_t>(from);
                     std::optional<WeaponBoxPose> const box =
-                        weaponBoxPoses(state, along(state, aim_dir), k_now)[i];
+                        weaponBoxPoses(state, along(state, aim_dir), k_now, {}, presentation)[i];
                     EXPECT_TRUE(box.has_value());
                     return std::pair{state, box.value_or(WeaponBoxPose{})};
                 };
@@ -2286,12 +2337,14 @@ TEST(WeaponBoxPosesTest, ALargeGunDrawsAlongTheLargeArmsReadyPath) {
         weapon::WeaponType const w = base.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
         for (double const t : {0.25, 0.5, 0.75, 1.0}) {
             PlayerState const in = switching(base, InventorySlot::k_melee, slot, t);
+            AgentPresentation in_presentation;
+            in_presentation.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_melee);
             WeaponAim const aim = along(in, Vec3<double>{1.0, 0.0, 0.0});
             WeaponBoxPose const expected =
                 t < 1.0 ? armReadyPose(in, aim, -1.0, w, slotSwitchProgress(in, k_now)).gun
                         : heldWeaponPose(in, aim);
             std::optional<WeaponBoxPose> const got =
-                weaponBoxPoses(in, aim, k_now)[static_cast<std::size_t>(slot)];
+                weaponBoxPoses(in, aim, k_now, {}, in_presentation)[static_cast<std::size_t>(slot)];
             ASSERT_TRUE(got.has_value());
             expectSameBox(expected, *got, k_tol);
         }
@@ -2530,7 +2583,9 @@ TEST(WeaponBoxPosesTest, ADirectPairToPairSwitchReturnsTheOutgoingGunBesideTheLe
                 SCOPED_TRACE(::testing::Message() << suit::name(suit) << " from "
                                                   << static_cast<int>(from) << " t " << t);
                 PlayerState const state = switching(base, from, to, t);
-                ASSERT_FALSE(returnsBesideOwnFlank(state, from));
+                AgentPresentation presentation;
+                presentation.previous_slot = static_cast<std::uint8_t>(from);
+                ASSERT_FALSE(returnsBesideOwnFlank(state, presentation, from));
                 WeaponAim const aim = along(state, aimDirFromYawPitch(0.7, -0.2));
                 auto const key = [&](SwingKey k) { return swingKeyframe(state, aim, from, k); };
                 WeaponBoxPose const firing = firingWeaponPose(state, aim, from);
@@ -2538,7 +2593,7 @@ TEST(WeaponBoxPosesTest, ADirectPairToPairSwitchReturnsTheOutgoingGunBesideTheLe
                 WeaponBoxPose const stow = key(SwingKey::k_stow);
                 WeaponBoxPose const expected = t <= 0.5 ? blendWeaponPose(firing, b, 2.0 * t)
                                                         : blendWeaponPose(b, stow, 2.0 * t - 1.0);
-                auto const boxes = weaponBoxPoses(state, aim, k_now);
+                auto const boxes = weaponBoxPoses(state, aim, k_now, {}, presentation);
                 ASSERT_TRUE(boxes[static_cast<std::size_t>(from)].has_value());
                 ASSERT_TRUE(boxes[static_cast<std::size_t>(to)].has_value());
                 expectSameBox(expected, *boxes[static_cast<std::size_t>(from)], k_tol);
@@ -2574,11 +2629,15 @@ TEST(WeaponBoxPosesTest, ALargeGunPutAwayIsItsReadyPathBackwards) {
         weapon::WeaponType const w = base.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
         for (double const t : {0.25, 0.5, 0.75}) {
             PlayerState const out = switching(base, slot, InventorySlot::k_melee, t);
+            AgentPresentation out_presentation;
+            out_presentation.previous_slot = static_cast<std::uint8_t>(slot);
             WeaponAim const aim = along(out, Vec3<double>{1.0, 0.0, 0.0});
             WeaponBoxPose const expected =
-                armReadyPose(out, aim, -1.0, w, 1.0 - slotStowProgress(out, k_now)).gun;
-            std::optional<WeaponBoxPose> const got =
-                weaponBoxPoses(out, aim, k_now)[static_cast<std::size_t>(slot)];
+                armReadyPose(out, aim, -1.0, w,
+                             1.0 - slotStowProgress(out, out_presentation, k_now))
+                    .gun;
+            std::optional<WeaponBoxPose> const got = weaponBoxPoses(
+                out, aim, k_now, {}, out_presentation)[static_cast<std::size_t>(slot)];
             ASSERT_TRUE(got.has_value());
             expectSameBox(expected, *got, k_tol);
             ++checked;
@@ -2607,6 +2666,8 @@ TEST(UnequipSwingPoseTest, FollowsTheDocumentedScheduleAndIsTheDrawnUnequipBox) 
                 if (to == from || to == InventorySlot::k_arm) continue;
                 for (double const t : {0.1, 0.25, 0.4, 0.5, 0.6, 0.75, 0.9}) {
                     PlayerState const state = switching(base, from, to, t);
+                    AgentPresentation presentation;
+                    presentation.previous_slot = static_cast<std::uint8_t>(from);
                     WeaponAim const aim = along(state, aimDirFromYawPitch(-0.9, 0.3));
                     SCOPED_TRACE(::testing::Message()
                                  << suit::name(suit) << " from " << static_cast<int>(from) << " to "
@@ -2626,7 +2687,7 @@ TEST(UnequipSwingPoseTest, FollowsTheDocumentedScheduleAndIsTheDrawnUnequipBox) 
                                        ? blendWeaponPose(g, key(SwingKey::k_hand_over), t / a)
                                        : blendWeaponPose(key(SwingKey::k_hand_over),
                                                          key(SwingKey::k_stow), (t - a) / (1 - a));
-                    } else if (returnsBesideOwnFlank(state, from)) {
+                    } else if (returnsBesideOwnFlank(state, presentation, from)) {
                         ++reversed;
                         expected = t <= 0.5 ? blendWeaponPose(g, key(SwingKey::k_hand_over), 2 * t)
                                             : blendWeaponPose(key(SwingKey::k_hand_over),
@@ -2637,14 +2698,14 @@ TEST(UnequipSwingPoseTest, FollowsTheDocumentedScheduleAndIsTheDrawnUnequipBox) 
                                             : blendWeaponPose(key(SwingKey::k_hand_back),
                                                               key(SwingKey::k_stow), 2 * t - 1);
                     }
-                    WeaponBoxPose const got = unequipSwingPose(state, aim, from, t);
+                    WeaponBoxPose const got = unequipSwingPose(state, presentation, aim, from, t);
                     expectSameBox(expected, got, k_tol);
-                    std::optional<WeaponBoxPose> const drawn =
-                        weaponBoxPoses(state, aim, k_now)[static_cast<std::size_t>(from)];
+                    std::optional<WeaponBoxPose> const drawn = weaponBoxPoses(
+                        state, aim, k_now, {}, presentation)[static_cast<std::size_t>(from)];
                     ASSERT_TRUE(drawn.has_value());
-                    expectSameBox(
-                        unequipSwingPose(state, aim, from, slotStowProgress(state, k_now)), *drawn,
-                        k_tol);
+                    expectSameBox(unequipSwingPose(state, presentation, aim, from,
+                                                   slotStowProgress(state, presentation, k_now)),
+                                  *drawn, k_tol);
                 }
             }
         }
@@ -2690,7 +2751,6 @@ TEST(SideArmSmokeTest, LightSuitHoldsEverySideArmWithPartsInsideAndTheTriggerBel
         PlayerState state = makeState(suit::SuitType::k_light);
         state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = w;
         state.live.slots.current = static_cast<std::size_t>(InventorySlot::k_weapon_1);
-        state.live.slots.previous = state.live.slots.current;
         WeaponAim const aim = along(state, Vec3<double>{1.0, 0.0, 0.0});
         auto const boxes = weaponBoxPoses(state, aim, k_now);
         std::optional<WeaponBoxPose> const& env =

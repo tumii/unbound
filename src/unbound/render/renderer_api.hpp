@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -17,6 +18,7 @@
 #include "unbound/game/flag.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/debug.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/explosion.hpp"
@@ -48,9 +50,11 @@ struct RenderColor {
 enum class ViewMode { k_side, k_third, k_first };
 
 /// \brief One non-ego agent to draw, with its colors + nameplate text already resolved from the
-///   roster by the shell (so both backends draw a plain list, no lookup).
+///   roster by the shell (so both backends draw a plain list, no lookup), and its presentation
+///   (the dash flash, shield flash, swap, barrel spin, ski and grapple-miss looks).
 struct RenderAgent {
     PlayerState state;
+    AgentPresentation presentation;
     RenderColor body_color;
     RenderColor effect_color;
     std::string name;
@@ -295,10 +299,14 @@ struct FrameScene {
     bool follow_active = false;
     bool follow_first_person = false;
     PlayerState follow_state;
+    /// `follow_state`'s presentation.
+    AgentPresentation follow_presentation;
 
     // Ego.
     bool ego_has_body = false;
     PlayerState ego;
+    /// The ego's presentation (its swap, spin, dash, shield and damage-direction looks).
+    AgentPresentation ego_presentation;
     /// The outward normal of the lock face the ego's attach arrow points at
     /// (physics/ski_field.hpp's `skiLockFaceNear` over the world's solids), empty when none or when
     /// the ego has no body.
@@ -326,6 +334,9 @@ struct FrameScene {
     // The sim's own flags (rides every snapshot) and the map's own flag-stand objectives (static
     // map data, copied once at map load, like show_spawn_zones' geometry).
     std::vector<FlagState> flags;
+    /// Each flag's presentation (the grab pull-in), parallel to `flags`; shorter only when the
+    /// publisher had none (a missing entry draws as never grabbed).
+    std::vector<FlagPresentation> flag_presentation;
     std::vector<MapObjective> flag_stands;
 
     // Cursor (pixels): the map-select direction preview + hit-marker placement.
@@ -392,6 +403,26 @@ struct FrameScene {
     // Always-on match HUD + this frame's round banner.
     MatchHudView match;
 };
+
+/// \brief The presentation of the agent `agent_id` drawn in `scene`: `scene.ego_presentation` when
+///   it is the ego (`ego_has_body` and the ego's `agent_id`), else the `presentation` of the first
+///   `scene.agents` entry with that id, else a default `AgentPresentation`. Pure.
+[[nodiscard]] inline AgentPresentation scenePresentationOf(FrameScene const& scene,
+                                                           std::uint64_t agent_id) {
+    if (scene.ego_has_body && scene.ego.spawn.agent_id == agent_id) return scene.ego_presentation;
+    for (RenderAgent const& agent : scene.agents) {
+        if (agent.state.spawn.agent_id == agent_id) return agent.presentation;
+    }
+    return AgentPresentation{};
+}
+
+/// \brief The presentation of `scene.flags[index]`: `scene.flag_presentation[index]` when it
+///   exists, else a default `FlagPresentation` (never grabbed). Pure.
+[[nodiscard]] inline FlagPresentation sceneFlagPresentationOf(FrameScene const& scene,
+                                                              std::size_t index) {
+    return index < scene.flag_presentation.size() ? scene.flag_presentation[index]
+                                                  : FlagPresentation{};
+}
 
 /// \brief Whether the frame's WORLD state (agents, projectiles, explosions, trails) draws at all
 ///   -- gated only on being in actual gameplay, never on `ego_has_body`: a spectator watches the

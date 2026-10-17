@@ -5,6 +5,7 @@
 #include "src/unbound/animation/sub_tick.hpp"
 #include "src/unbound/core/interp.hpp"
 #include "unbound/game/bot_name.hpp"
+#include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/state/agent_identity.hpp"
 
 namespace unbound::app {
@@ -69,10 +70,15 @@ FrameScene buildFrameScene(FrameSceneInput const& input) {
 
     scene.follow_active = input.follow_active;
     scene.follow_first_person = input.follow_first_person;
-    if (input.follow_active) scene.follow_state = interpolate_agent(input.follow_state);
+    if (input.follow_active) {
+        scene.follow_state = interpolate_agent(input.follow_state);
+        scene.follow_presentation =
+            presentationOf(input.presentation, input.follow_state.spawn.agent_id);
+    }
 
     scene.ego_has_body = input.ego_has_body;
     scene.ego = interpolate_agent(input.ego);
+    scene.ego_presentation = presentationOf(input.presentation, input.ego.spawn.agent_id);
     scene.ego_body_color = input.ego_body_color;
     scene.ego_effect_color = input.ego_effect_color;
     scene.ego_name = input.ego_name;
@@ -81,6 +87,7 @@ FrameScene buildFrameScene(FrameSceneInput const& input) {
     for (PlayerState const& other : input.bots) {
         RenderAgent agent;
         agent.state = interpolate_agent(other);
+        agent.presentation = presentationOf(input.presentation, other.spawn.agent_id);
         if (AgentIdentity const* tag = findRosterTag(input.roster, other.spawn.agent_id);
             tag != nullptr) {
             agent.body_color =
@@ -102,6 +109,7 @@ FrameScene buildFrameScene(FrameSceneInput const& input) {
     scene.explosions = input.explosions;
     scene.deployables = input.deployables;
     scene.flags = input.flags;
+    scene.flag_presentation = input.presentation.flags;
     scene.agent_debug = input.agent_debug;
     scene.flag_stands = input.flag_stands;
     scene.mouse_x = input.mouse_x;

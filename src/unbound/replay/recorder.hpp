@@ -8,6 +8,7 @@
 
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/replay/stream_memory.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/world.hpp"
 
@@ -24,7 +25,9 @@ namespace unbound::replay {
 ///   against the full bytes of the previous record of its chain. After every k_world_key the
 ///   recorder writes, at the same time, one k_message per `memory.convergentMessages()` entry (in
 ///   that order), then a k_viewer (little-endian `u64` agent id) when `memory.viewer()` is set.
-///   The world payload is always `serializeWorldState(world, k_full | k_loadouts)`.
+///   The world payload is always `serializeWorldState(world, k_full | k_loadouts | k_presentation,
+///   &presentation)`, `presentation` the one the tick call passed (an empty `WorldPresentation`
+///   by default).
 class Recorder {
    public:
     /// \brief A recorder for `role` at `fidelity`, at recording time 0 with no tick call yet and
@@ -40,7 +43,7 @@ class Recorder {
     /// \pre Constructed with Role::k_server.
     void recordServerTick(WorldState const& world, WorldInput const* applied_input,
                           std::span<std::vector<std::byte> const> messages,
-                          StreamMemory const& memory);
+                          StreamMemory const& memory, WorldPresentation const& presentation = {});
 
     /// \brief Client role: advances the clock by one tick. Call once per client loop iteration,
     ///   before that iteration's other calls.
@@ -51,7 +54,8 @@ class Recorder {
     ///   presented world when n is a multiple of the fidelity's period (every tick for k_high,
     ///   every k_low_period_ticks for k_low), with its keyframe group when it is a key.
     /// \pre Role::k_client; `beginClientTick` called at least once.
-    void recordPresentedWorld(WorldState const& world, StreamMemory const& memory);
+    void recordPresentedWorld(WorldState const& world, StreamMemory const& memory,
+                              WorldPresentation const& presentation = {});
 
     /// \brief Client role: a k_message of `datagram` when `isRecordedMessage(k_client, type)`;
     ///   otherwise, and for an empty or unrecognised datagram, nothing.
@@ -89,8 +93,10 @@ class Recorder {
     [[nodiscard]] std::int64_t tickIndex() const { return m_tick_calls - 1; }
     /// \brief Whether tick n records a world under this fidelity.
     [[nodiscard]] bool worldDue() const;
-    /// \brief Writes the world record and, when it is a key, the keyframe group.
-    void recordWorld(WorldState const& world, StreamMemory const& memory);
+    /// \brief Writes the world record (with `presentation`) and, when it is a key, the keyframe
+    ///   group.
+    void recordWorld(WorldState const& world, WorldPresentation const& presentation,
+                     StreamMemory const& memory);
     /// \brief Writes `full_bytes` as the chain's key or delta (see the class \detail); true when
     ///   it wrote a key.
     [[nodiscard]] bool writeChain(ChainState& chain, RecordKind key_kind, RecordKind delta_kind,

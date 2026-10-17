@@ -88,7 +88,7 @@ cc_library(
     deps = [
         ":tuning",
         "//src/unbound/core",
-        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
     ],
 )
 
@@ -106,6 +106,18 @@ cc_library(
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
+    ],
+)
+
+cc_library(
+    name = "presentation_fold",
+    hdrs = ["presentation_fold.hpp"],
+    deps = [
+        "//src/unbound/core",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:events",
+        "//unbound/state:world",
     ],
 )
 
@@ -249,6 +261,22 @@ cc_test(
     srcs = ["debug_test.cc"],
     deps = [
         ":debug",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "presentation_fold_test",
+    srcs = ["presentation_fold_test.cc"],
+    deps = [
+        ":presentation_fold",
+        "//src/unbound/core",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:events",
+        "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

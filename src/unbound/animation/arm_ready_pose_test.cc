@@ -39,6 +39,7 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 
 namespace unbound {
 namespace {
@@ -775,15 +776,16 @@ TEST(ArmReadyWiringTest, TheJustLeftArmSlotsArmIsTheReadyPoseAtOneMinusTheStow) 
         double const yaw = -2.0;
         PlayerState s = placed(suit, yaw, -30.0);
         equip(s, WeaponType::k_railgun, 1.0);
-        s.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_arm);
+        AgentPresentation presentation;
+        presentation.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
         s.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
         s.live.slots.switched_at = k_now - k_robot_arm_draw_duration / 3;
-        double const tau = 1.0 - slotStowProgress(s, k_now);
+        double const tau = 1.0 - slotStowProgress(s, presentation, k_now);
         ASSERT_GT(tau, 0.0);
         ASSERT_LT(tau, 1.0);
         WeaponAim const aim = aimOf(s, yaw, -30.0);
         ArmReadyPose const want = armReadyPose(s, aim, 1.0, WeaponType::k_railgun, tau);
-        ArmPose const arm = armPose(s, aim, k_now, {});
+        ArmPose const arm = armPose(s, aim, k_now, {}, {}, presentation);
         ASSERT_EQ(arm.segment_count, 2u);
         for (std::size_t j = 0; j < 3; ++j) {
             EXPECT_LT(distanceMm(arm.joint[j], want.joint[j]), 1e-9) << suit::name(suit);
@@ -797,15 +799,16 @@ TEST(ArmReadyWiringTest, TheJustLeftLargeSlotsArmIsTheReadyPoseAtOneMinusTheStow
         double const yaw = 0.2;
         PlayerState s = placed(suit, yaw, 40.0);
         InventorySlot const slot = equip(s, w, -1.0);
-        s.live.slots.previous = static_cast<std::uint8_t>(slot);
+        AgentPresentation presentation;
+        presentation.previous_slot = static_cast<std::uint8_t>(slot);
         s.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
         s.live.slots.switched_at = k_now - k_robot_arm_draw_duration / 4;
-        double const tau = 1.0 - slotStowProgress(s, k_now);
+        double const tau = 1.0 - slotStowProgress(s, presentation, k_now);
         ASSERT_GT(tau, 0.0);
         ASSERT_LT(tau, 1.0);
         WeaponAim const aim = aimOf(s, yaw, 40.0);
         ArmReadyPose const want = armReadyPose(s, aim, -1.0, w, tau);
-        CarrierArmPoses const poses = carrierArmPoses(s, aim, k_now);
+        CarrierArmPoses const poses = carrierArmPoses(s, aim, k_now, {}, presentation);
         bool found = false;
         for (std::size_t a = 0; a < poses.count; ++a) {
             if (poses.arms[a].carrier != Category::k_large) continue;

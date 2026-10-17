@@ -889,7 +889,8 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
     while (true) {
         host.poll();
         host.tick();
-        replay.serverTick(host.state(), host.lastAppliedInput(), host.takeRecordFeed());
+        replay.serverTick(host.state(), host.lastAppliedInput(), host.takeRecordFeed(),
+                          host.presentation());
         for (PendingCommand const& pending : host.takePendingCommands()) {
             (void)executeHostCommand(command_target, pending);
         }
@@ -1430,8 +1431,13 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     auto rendered_world = [&]() -> WorldState const& {
         return k_networked ? client->state() : server.state();
     };
+    // The presentation of rendered_world(): the predicting client's or the server's fold.
+    auto rendered_presentation = [&]() -> WorldPresentation const& {
+        return k_networked ? client->presentation() : server.presentation();
+    };
     session_view.setWorld(rendered_world(), k_ego_agent_id, Vec3i{}, current_bodiless_kind(),
                           session_team);
+    session_view.setPresentation(rendered_presentation());
     session_view.publish(session_view_buffer);
 
     auto const local_server_line = [&](std::string text) {
@@ -1448,6 +1454,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         if (k_networked) rebuild_client();
         session_view.setWorld(rendered_world(), k_ego_agent_id, Vec3i{}, current_bodiless_kind(),
                               session_team);
+        session_view.setPresentation(rendered_presentation());
         session_view.setSession(
             SessionInfo{!session_constraint.clamped(), respawn_delay_s, 0.0, loaded_map_name},
             mode_rules.team_count);
@@ -1605,6 +1612,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             // this tick (roster/stats/match/...) has also landed.
             session_view.setWorld(rendered_world(), k_ego_agent_id, Vec3i{},
                                   current_bodiless_kind(), session_team);
+            session_view.setPresentation(rendered_presentation());
         }
 
         // Movement-mode switch (the view toggle's sim-side half), applied here
@@ -1828,6 +1836,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         smoother.decay();
         session_view.setWorld(rendered_world(), k_ego_agent_id, smoother.offsetMm(),
                               current_bodiless_kind(), session_team);
+        session_view.setPresentation(rendered_presentation());
         // Scoreboard from the in-process authoritative server (even in the
         // simulated-ping client path, the server exists locally).
         std::vector<PlayerScore> scores = scoresFromServer(server);
@@ -2065,6 +2074,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     std::map<std::uint64_t, Vec3d> loop_prev_velocity;
     session_view.setWorld(host.state(), k_ego_agent_id, Vec3i{}, current_bodiless_kind(),
                           host.localTeam());
+    session_view.setPresentation(host.presentation());
     session_view.publish(session_view_buffer);
     LiveSpool spool;
 
@@ -2194,7 +2204,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         WorldStepTiming step_timing;
         std::vector<AgentDebugSample> host_debug;
         host.tick(&step_timing, &host_debug);
-        replay.serverTick(host.state(), host.lastAppliedInput(), host.takeRecordFeed());
+        replay.serverTick(host.state(), host.lastAppliedInput(), host.takeRecordFeed(),
+                          host.presentation());
         session_view.setReplayStatus(replay.status());
         session_view.observeRounds(host.state());
         session_view.setAgentDebug(std::move(host_debug));
@@ -2257,6 +2268,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                                                   host_now_ns, &loop_prev_velocity);
         session_view.setWorld(host.state(), k_ego_agent_id, Vec3i{}, current_bodiless_kind(),
                               local_team);
+        session_view.setPresentation(host.presentation());
         // The tick's one atomic publish (see runPhysicsThread's identical tail comment): the live
         // view, or the rewind buffer's while spooled.
         publishLiveOrSpooled(&spool, replay, playback_commands, killcam_requests, release_requested,
@@ -2407,6 +2419,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             awaiting_map_welcome = true;
             session_view.setWorld(WorldState{}, k_unspawned_agent_id, Vec3i{},
                                   ui::BodilessKind::k_owed, session_team);
+            session_view.setPresentation(WorldPresentation{});
             session_view.publish(session_view_buffer);
         }
         reload_map_for(info.map_name);
@@ -2484,6 +2497,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     std::printf("[net] connected -- choose a spawn\n");
     session_view.setWorld(client->state(), local_id, Vec3i{}, ui::BodilessKind::k_owed,
                           k_spectator_team);
+    session_view.setPresentation(client->presentation());
     session_view.publish(session_view_buffer);
 
     std::uint64_t last_processed_request_id = 0;
@@ -3256,10 +3270,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         render_world.projectiles.insert(render_world.projectiles.end(), own_shots.begin(),
                                         own_shots.end());
         smoother.decay();
-        replay.clientWorld(render_world);
+        replay.clientWorld(render_world, client->presentation());
         session_view.setReplayStatus(replay.status());
         session_view.setWorld(render_world, local_id, smoother.offsetMm(), current_bodiless_kind(),
                               session_team);
+        session_view.setPresentation(client->presentation());
         local_death.observeBody(session_view.current().local.has_body);
         session_view.setLocalDeath(local_death.view);
         // Match HUD + banners, from the server's announcement only. The phase

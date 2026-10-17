@@ -2294,11 +2294,11 @@ TEST(WeaponSwitchTest, IgnoresDesiredSlotThatIsEmpty) {
     EXPECT_EQ(state.live.slots.current, 0);
 }
 
-// --- slots.previous/slots.switched_at: the swap animation's presentation-only
+// --- slots.switched_at: the swap animation's presentation-only
 // bookkeeping: a switch stamps the tick it happened, which later ticks
 // carry unchanged. ---
 
-TEST(WeaponSwitchTest, SwitchSetsPreviousSlotAndStampsTheSwitchTickWhichLaterTicksCarry) {
+TEST(WeaponSwitchTest, SwitchStampsTheSwitchTickWhichLaterTicksCarry) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
     state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
@@ -2314,7 +2314,6 @@ TEST(WeaponSwitchTest, SwitchSetsPreviousSlotAndStampsTheSwitchTickWhichLaterTic
     state = step(state, input, switch_tick, map).state;
 
     EXPECT_EQ(state.live.slots.current, static_cast<std::uint8_t>(InventorySlot::k_weapon_2));
-    EXPECT_EQ(state.live.slots.previous, static_cast<std::uint8_t>(InventorySlot::k_weapon_1));
     ASSERT_TRUE(state.live.slots.switched_at.has_value());
     EXPECT_EQ(*state.live.slots.switched_at, switch_tick);
 
@@ -2327,7 +2326,6 @@ TEST(WeaponSwitchTest, SwitchSetsPreviousSlotAndStampsTheSwitchTickWhichLaterTic
     }
     ASSERT_TRUE(state.live.slots.switched_at.has_value());
     EXPECT_EQ(*state.live.slots.switched_at, switch_tick);
-    EXPECT_EQ(state.live.slots.previous, static_cast<std::uint8_t>(InventorySlot::k_weapon_1));
 }
 
 TEST(WeaponSwitchTest, SwitchToAnEmptySlotLeavesSwapBookkeepingUnchanged) {
@@ -2342,7 +2340,6 @@ TEST(WeaponSwitchTest, SwitchToAnEmptySlotLeavesSwapBookkeepingUnchanged) {
     state = step(state, input, k_step_now, map).state;
 
     EXPECT_EQ(state.live.slots.current, 0);
-    EXPECT_EQ(state.live.slots.previous, 0);
     EXPECT_FALSE(state.live.slots.switched_at.has_value());
 }
 
@@ -2371,7 +2368,6 @@ TEST(WeaponSwitchTest, SwitchingBackMidSwapRestampsFromTheInterruptedSlot) {
     state = step(state, back_to_sidearm, back_tick, map).state;
 
     EXPECT_EQ(state.live.slots.current, static_cast<std::uint8_t>(InventorySlot::k_weapon_1));
-    EXPECT_EQ(state.live.slots.previous, static_cast<std::uint8_t>(InventorySlot::k_weapon_2));
     ASSERT_TRUE(state.live.slots.switched_at.has_value());
     EXPECT_EQ(*state.live.slots.switched_at, back_tick);
 }
@@ -3618,23 +3614,6 @@ TEST(StepTest, ShieldRegenLeavesLastDamageNsUnchanged) {
               tickFromNanos(0));  // only applyDamage() ever moves this forward
 }
 
-// last_shield_block is "inert for the sim itself -- stepWorld never
-// reads it, only overwrites it" (PlayerState's own field doc) -- step() itself must carry it
-// through completely unchanged, the same "only applyDamage() ever moves this forward" contract
-// as last_damage above.
-TEST(StepTest, StepCarriesLastShieldBlockUnchanged) {
-    GameMap const map = makeFlatTestMap();
-    PlayerState state = freshAgent();
-    state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    TickPoint const prev_tick = tickFromNanos(10'000'000'000);
-    state.live.vitals.last_shield_block = tickFromNanos(3'000'000'000);
-    PlayerInputState const input;
-
-    PlayerState const next = step(state, input, prev_tick + k_physics_tick_ns * ns, map).state;
-
-    EXPECT_EQ(next.live.vitals.last_shield_block, tickFromNanos(3'000'000'000));
-}
-
 // Regression test for step()'s own documented contract: a never-damaged
 // agent (last_damage == nullopt) has its regen gate open since tick 0, NOT
 // treated as "damaged exactly k_shield_regen_delay ago, forever" (which
@@ -4114,74 +4093,7 @@ TEST(ApplyDamageTest, NoOpWhileHeldTouchingNothingIncludingTheRegenGate) {
 }
 
 // ---------------------------------------------------------------------------
-// applyDamage's own \detail -- "Also sets `last_shield_block` to `now`
-// whenever the shield portion actually removed (`shield_absorbed`, before the armor overflow) is
-// > 0 -- a hit that lands entirely on armor (shield already at 0) leaves it untouched" -- plus the
-// same no-op-below-zero / spawn-hold gates that leave last_damage untouched above.
-// ---------------------------------------------------------------------------
-
-TEST(ApplyDamageTest, SetsLastShieldBlockWhenShieldAbsorbsDamage) {
-    PlayerState state = freshAgent();
-    state.live.vitals.shield = 100;
-    state.live.vitals.armor = 500;
-
-    applyDamage(state, 60, tickFromNanos(1'000'000'000));
-
-    EXPECT_EQ(state.live.vitals.last_shield_block, tickFromNanos(1'000'000'000));
-}
-
-// The overflow case (shield_absorbed > 0 even though it doesn't cover the whole hit) still counts
-// as a block -- the doc's own gate is "shield_absorbed > 0", not "the hit landed entirely within
-// the shield".
-TEST(ApplyDamageTest, SetsLastShieldBlockWhenDamageSpillsFromShieldIntoArmor) {
-    PlayerState state = freshAgent();
-    state.live.vitals.shield = 50;
-    state.live.vitals.armor = 500;
-
-    applyDamage(state, 80, tickFromNanos(1'000'000'000));  // 50 shield + 30 armor overflow
-
-    EXPECT_EQ(state.live.vitals.last_shield_block, tickFromNanos(1'000'000'000));
-}
-
-TEST(ApplyDamageTest, LeavesLastShieldBlockUnchangedWhenShieldIsAlreadyZero) {
-    PlayerState state = freshAgent();
-    state.live.vitals.shield = 0;
-    state.live.vitals.armor = 500;
-    state.live.vitals.last_shield_block =
-        tickFromNanos(100'000'000);  // sentinel: some earlier block
-
-    applyDamage(state, 50, tickFromNanos(1'000'000'000));  // lands entirely on armor
-
-    EXPECT_EQ(state.live.vitals.last_shield_block, tickFromNanos(100'000'000));
-}
-
-TEST(ApplyDamageTest, NonPositiveDamageLeavesLastShieldBlockUnchanged) {
-    PlayerState state = freshAgent();
-    state.live.vitals.shield = 100;
-    state.live.vitals.armor = 500;
-    state.live.vitals.last_shield_block = std::nullopt;
-
-    applyDamage(state, 0, tickFromNanos(1'000'000'000));
-
-    EXPECT_FALSE(state.live.vitals.last_shield_block.has_value());
-}
-
-// The same invulnerability gate as last_damage -- a no-op while
-// spawn_hold_remaining_ns > 0 leaves last_shield_block untouched too.
-TEST(ApplyDamageTest, NoOpWhileHeldLeavesLastShieldBlockUnchanged) {
-    PlayerState state = freshAgent();
-    state.live.vitals.shield = 200;
-    state.live.vitals.armor = 500;
-    state.live.vitals.spawn_hold_remaining_ns = 500'000'000 * ns;
-    state.live.vitals.last_shield_block = std::nullopt;
-
-    applyDamage(state, 100, tickFromNanos(1'000'000'000));
-
-    EXPECT_FALSE(state.live.vitals.last_shield_block.has_value());
-}
-
-// ---------------------------------------------------------------------------
-// recordDamageDirection -- last_damage_yaw becomes the world yaw of
+// damageYawToward -- the world yaw of
 // toward_origin_mm's horizontal part, core/angle.hpp convention (0 = +x, increasing toward +y).
 // Diagonal comparisons tolerate one quantum, since yawToQuantum(pi/4) and atan2(1, 1) can round
 // to adjacent quanta.
@@ -4195,54 +4107,48 @@ void expectYawWithinOneQuantum(std::uint16_t actual, double expected_radians) {
 }
 }  // namespace
 
-TEST(RecordDamageDirectionTest, PlusXGivesYawZero) {
-    PlayerState state = freshAgent();
-    recordDamageDirection(state, Vec3<double>{1000.0, 0.0, 0.0});
-    expectYawWithinOneQuantum(state.live.vitals.last_damage_yaw, 0.0);
+TEST(DamageYawTowardTest, PlusXGivesYawZero) {
+    std::optional<std::uint16_t> const yaw = damageYawToward(Vec3<double>{1000.0, 0.0, 0.0});
+    ASSERT_TRUE(yaw.has_value());
+    expectYawWithinOneQuantum(*yaw, 0.0);
 }
 
-TEST(RecordDamageDirectionTest, PlusYGivesYawQuarterTurn) {
-    PlayerState state = freshAgent();
-    recordDamageDirection(state, Vec3<double>{0.0, 1000.0, 0.0});
-    expectYawWithinOneQuantum(state.live.vitals.last_damage_yaw, std::numbers::pi / 2.0);
+TEST(DamageYawTowardTest, PlusYGivesYawQuarterTurn) {
+    std::optional<std::uint16_t> const yaw = damageYawToward(Vec3<double>{0.0, 1000.0, 0.0});
+    ASSERT_TRUE(yaw.has_value());
+    expectYawWithinOneQuantum(*yaw, std::numbers::pi / 2.0);
 }
 
-TEST(RecordDamageDirectionTest, MinusXGivesYawHalfTurn) {
-    PlayerState state = freshAgent();
-    recordDamageDirection(state, Vec3<double>{-1000.0, 0.0, 0.0});
-    expectYawWithinOneQuantum(state.live.vitals.last_damage_yaw, std::numbers::pi);
+TEST(DamageYawTowardTest, MinusXGivesYawHalfTurn) {
+    std::optional<std::uint16_t> const yaw = damageYawToward(Vec3<double>{-1000.0, 0.0, 0.0});
+    ASSERT_TRUE(yaw.has_value());
+    expectYawWithinOneQuantum(*yaw, std::numbers::pi);
 }
 
-TEST(RecordDamageDirectionTest, MinusYGivesYawNegativeQuarterTurn) {
-    PlayerState state = freshAgent();
-    recordDamageDirection(state, Vec3<double>{0.0, -1000.0, 0.0});
-    expectYawWithinOneQuantum(state.live.vitals.last_damage_yaw, -std::numbers::pi / 2.0);
+TEST(DamageYawTowardTest, MinusYGivesYawNegativeQuarterTurn) {
+    std::optional<std::uint16_t> const yaw = damageYawToward(Vec3<double>{0.0, -1000.0, 0.0});
+    ASSERT_TRUE(yaw.has_value());
+    expectYawWithinOneQuantum(*yaw, -std::numbers::pi / 2.0);
 }
 
-TEST(RecordDamageDirectionTest, DiagonalMatchesAtan2) {
-    PlayerState state = freshAgent();
-    recordDamageDirection(state, Vec3<double>{1000.0, 1000.0, 0.0});
-    expectYawWithinOneQuantum(state.live.vitals.last_damage_yaw, std::numbers::pi / 4.0);
+TEST(DamageYawTowardTest, DiagonalMatchesAtan2) {
+    std::optional<std::uint16_t> const yaw = damageYawToward(Vec3<double>{1000.0, 1000.0, 0.0});
+    ASSERT_TRUE(yaw.has_value());
+    expectYawWithinOneQuantum(*yaw, std::numbers::pi / 4.0);
 }
 
-TEST(RecordDamageDirectionTest, ZOnlyVectorLeavesYawUnchanged) {
-    PlayerState state = freshAgent();
-    state.live.vitals.last_damage_yaw = yawToQuantum(1.23);
-    recordDamageDirection(state, Vec3<double>{0.0, 0.0, 5000.0});
-    EXPECT_EQ(state.live.vitals.last_damage_yaw, yawToQuantum(1.23));
+TEST(DamageYawTowardTest, ZOnlyVectorGivesNoYaw) {
+    EXPECT_FALSE(damageYawToward(Vec3<double>{0.0, 0.0, 5000.0}).has_value());
 }
 
-TEST(RecordDamageDirectionTest, ZeroVectorLeavesYawUnchanged) {
-    PlayerState state = freshAgent();
-    state.live.vitals.last_damage_yaw = yawToQuantum(1.23);
-    recordDamageDirection(state, Vec3<double>{0.0, 0.0, 0.0});
-    EXPECT_EQ(state.live.vitals.last_damage_yaw, yawToQuantum(1.23));
+TEST(DamageYawTowardTest, ZeroVectorGivesNoYaw) {
+    EXPECT_FALSE(damageYawToward(Vec3<double>{0.0, 0.0, 0.0}).has_value());
 }
 
-TEST(RecordDamageDirectionTest, ZComponentIgnoredWhenHorizontalIsSignificant) {
-    PlayerState state = freshAgent();
-    recordDamageDirection(state, Vec3<double>{1000.0, 0.0, 999999.0});
-    expectYawWithinOneQuantum(state.live.vitals.last_damage_yaw, 0.0);
+TEST(DamageYawTowardTest, ZComponentIgnoredWhenHorizontalIsSignificant) {
+    std::optional<std::uint16_t> const yaw = damageYawToward(Vec3<double>{1000.0, 0.0, 999999.0});
+    ASSERT_TRUE(yaw.has_value());
+    expectYawWithinOneQuantum(*yaw, 0.0);
 }
 
 // --- damageLands (3-arg, deployable target): team-only, no self-exemption ---
@@ -4683,13 +4589,11 @@ TEST(ResolveAgentCollisionsTest, PairTouchingAtTickStartAndSeparatingIsNotSnappe
     }
 }
 
-// Coarse hurt direction: each damaged side's last_damage_yaw points toward the other's side
-// (0 = +x, a half turn = -x), within a quarter turn. Both start facing +y so a no-op is visible.
+// Coarse hurt direction: each damaged side's DamageEvent::source_yaw points toward the other's
+// side (0 = +x, a half turn = -x), within a quarter turn.
 TEST(ResolveAgentCollisionsTest, CrashHurtDirectionPointsTowardTheOtherAgent) {
     std::vector<PlayerState> agents = {crashAgent(suit::SuitType::k_light, 0.0, 1, 50'000.0),
                                        crashAgent(suit::SuitType::k_light, 300.0, 2, -50'000.0)};
-    agents[0].live.vitals.last_damage_yaw = 16384;
-    agents[1].live.vitals.last_damage_yaw = 16384;
     std::vector<PlayerState> const before = agents;
     std::vector<DamageEvent> damage;
     resolveAgentCollisions(&agents, before, tickFromNanos(0), &damage, false);
@@ -4700,9 +4604,12 @@ TEST(ResolveAgentCollisionsTest, CrashHurtDirectionPointsTowardTheOtherAgent) {
         std::uint16_t const d = static_cast<std::uint16_t>(yaw - target);
         return std::min<int>(d, 65536 - d);
     };
-    EXPECT_LT(turn_distance(agents[0].live.vitals.last_damage_yaw, 0), 8192);  // a hurt from +x (b)
-    EXPECT_LT(turn_distance(agents[1].live.vitals.last_damage_yaw, 32768),
-              8192);  // b hurt from -x (a)
+    ASSERT_EQ(damage.size(), 2u);
+    for (DamageEvent const& event : damage) {
+        ASSERT_TRUE(event.source_yaw.has_value());
+        std::uint16_t const toward = event.target_agent == 1 ? 0 : 32768;
+        EXPECT_LT(turn_distance(*event.source_yaw, toward), 8192) << event.target_agent;
+    }
 }
 
 TEST(ResolveAgentCollisionsTest, ConservesMomentumAlongTheContactNormal) {
@@ -5401,7 +5308,6 @@ TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireWhenTh
         .live.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         0 * ns;
     world.agents.front().live.slots.spin_ns = weaponSpinup(weapon::WeaponType::k_chaingun_s);
-    world.agents.front().live.slots.spin_rising = true;
     WorldInput swing_end_input;
     swing_end_input.agent_inputs.push_back(in);
     WorldStepEvents swing_end_events;
@@ -5511,22 +5417,6 @@ TEST(ApplyArmorDamageTest, NoOpWhileHeldTouchingNothingIncludingTheRegenGate) {
     EXPECT_EQ(removed, 0);
     EXPECT_EQ(state.live.vitals.armor, 500);
     EXPECT_FALSE(state.live.vitals.last_damage.has_value());
-}
-
-// applyArmorDamage's own \detail -- "Never touches `last_shield_block`
-// -- melee bypasses shield entirely, so it can never be what blocked the hit." Shield is
-// deliberately left nonzero here so a wrongly-wired melee path (one that fell through to
-// applyDamage's shield-absorption branch) would be caught.
-TEST(ApplyArmorDamageTest, NeverSetsLastShieldBlockEvenWithShieldPresent) {
-    PlayerState state = freshAgent();
-    state.live.vitals.shield = 300;
-    state.live.vitals.armor = 500;
-    state.live.vitals.last_shield_block = std::nullopt;
-
-    std::int32_t const removed = applyArmorDamage(state, 200, tickFromNanos(1'000'000'000));
-
-    ASSERT_GT(removed, 0) << "test setup: the hit must actually land";
-    EXPECT_FALSE(state.live.vitals.last_shield_block.has_value());
 }
 
 // ---------------------------------------------------------------------------
@@ -6055,10 +5945,10 @@ Speed meleeKnockbackOn(weapon::Melee const& spec, PlayerState const& target) {
 
 }  // namespace
 
-// A landed melee hit records the target's last_damage_yaw toward the attacker --
+// A landed melee hit reports a DamageEvent::source_yaw toward the attacker --
 // here the attacker stands north (+y) of the target, swinging south (-y) to reach it, so the
 // recorded bearing points +y.
-TEST(ResolveMeleeHitsTest, LandedHitRecordsTargetsLastDamageYawTowardTheAttacker) {
+TEST(ResolveMeleeHitsTest, LandedHitReportsSourceYawTowardTheAttacker) {
     PlayerState attacker = freshAgent();
     attacker.spawn.agent_id = 1;
     attacker.live.body.position = Vec3Point<ExactLength>{0 * mm, 2000 * mm, 0 * mm};
@@ -6071,8 +5961,9 @@ TEST(ResolveMeleeHitsTest, LandedHitRecordsTargetsLastDamageYawTowardTheAttacker
                      false);
 
     ASSERT_LT(agents[1].live.vitals.armor, 500);
-    ASSERT_TRUE(agents[1].live.vitals.last_damage.has_value());
-    expectYawWithinOneQuantum(agents[1].live.vitals.last_damage_yaw, std::numbers::pi / 2.0);
+    ASSERT_EQ(dmg.size(), 1u);
+    ASSERT_TRUE(dmg[0].source_yaw.has_value());
+    expectYawWithinOneQuantum(*dmg[0].source_yaw, std::numbers::pi / 2.0);
 }
 
 TEST(ResolveMeleeHitsTest, TargetDirectlyAheadTakesArmorDamageKnockbackAndOneDamageEvent) {
@@ -6404,15 +6295,14 @@ TEST(ResolveMeleeHitsTest, ShockHitIgnoresShieldExactlyLikeTheBlade) {
 
 // The shock lance's hit still goes through applyArmorDamage (see
 // resolveMeleeHits' own \detail: "ignores t's shield either way, the melee slot's own defining
-// rule"), so it must never set last_shield_block either, even though a shock hit deals real
-// damage and shield is present to absorb it.
-TEST(ResolveMeleeHitsTest, ShockHitNeverSetsLastShieldBlockEvenWithShieldPresent) {
+// rule"), so it never reports DamageEvent::shield_blocked either, even though a shock hit deals
+// real damage and shield is present to absorb it.
+TEST(ResolveMeleeHitsTest, ShockHitNeverReportsShieldBlockedEvenWithShieldPresent) {
     PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
     attacker.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
         weapon::WeaponType::k_shock_lance;
     PlayerState target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
     target.live.vitals.shield = 300;
-    target.live.vitals.last_shield_block = std::nullopt;
     std::vector<PlayerState> agents = {attacker, target};
 
     std::vector<DamageEvent> dmg;
@@ -6420,7 +6310,8 @@ TEST(ResolveMeleeHitsTest, ShockHitNeverSetsLastShieldBlockEvenWithShieldPresent
                      false);
 
     ASSERT_LT(agents[1].live.vitals.armor, 500) << "test setup: the shock hit must actually land";
-    EXPECT_FALSE(agents[1].live.vitals.last_shield_block.has_value());
+    ASSERT_EQ(dmg.size(), 1u);
+    EXPECT_FALSE(dmg[0].shield_blocked);
 }
 
 TEST(ResolveMeleeHitsTest, ShockHitIsSuppressedByFriendlyFireJustLikeTheBlade) {

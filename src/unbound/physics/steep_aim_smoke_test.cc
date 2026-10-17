@@ -66,7 +66,6 @@ PlayerState pistolShooter(suit::SuitType suit) {
     shooter.spawn.loadout.weapons[slot] = WeaponType::k_pistol;
     shooter.live.slots.magazine_rounds[slot] = magazineRounds(WeaponType::k_pistol);
     shooter.live.slots.current = static_cast<std::uint8_t>(slot);
-    shooter.live.slots.previous = shooter.live.slots.current;
     return shooter;
 }
 

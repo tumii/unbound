@@ -9,14 +9,16 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 
 // The step()-level contract: the thrust-vectoring branch's thrust is
 // scaled by jetGroundEffectGain(debug.jet_clearance_mm); hover, the energy drain and every other
-// branch are unaffected; a dash stamps AgentLive::body.last_dash_at.
+// branch are unaffected; a dash folds into AgentPresentation::last_dash_at.
 namespace unbound {
 namespace {
 
@@ -246,7 +248,17 @@ TEST(JetGroundEffectStepTest, EnergyDrainIsTheSameRegardlessOfTheGroundEffectGai
               high.live.vitals.energy - high_next.live.vitals.energy);
 }
 
-// --- body.last_dash_at: stamped on the dash tick, carried, restamped by a fresh dash. ---
+// --- AgentPresentation::last_dash_at (folded): stamped on the dash tick, carried, restamped by a
+// fresh dash. ---
+
+// One step of `state` folded into `presentation` (step()'s sample,
+// kinematics/presentation_fold.hpp).
+PlayerState stepFolded(PlayerState const& state, PlayerInputState const& input, TickPoint now,
+                       GameMap const& map, AgentPresentation& presentation) {
+    AgentStep const stepped = step(state, input, now, map);
+    presentation = foldPresentation(presentation, state, stepped.state, &stepped.presentation, now);
+    return stepped.state;
+}
 
 TEST(LastDashAtTest, DashStampsTheTickItHappened) {
     GameMap const map = makeFlatGroundMap();
@@ -257,11 +269,14 @@ TEST(LastDashAtTest, DashStampsTheTickItHappened) {
     input.intents.dash_pressed = true;
     input.controls.move_right = true;
 
-    PlayerState const next = step(state, input, k_step_now, map).state;
+    AgentStep const stepped = step(state, input, k_step_now, map);
+    EXPECT_TRUE(stepped.presentation.dashed);
+    AgentPresentation presentation;
+    (void)stepFolded(state, input, k_step_now, map, presentation);
 
-    ASSERT_TRUE(next.live.body.last_dash_at.has_value());
-    EXPECT_EQ(*next.live.body.last_dash_at, k_step_now);
-    EXPECT_TRUE(dashFlashActive(next, k_step_now));
+    ASSERT_TRUE(presentation.last_dash_at.has_value());
+    EXPECT_EQ(*presentation.last_dash_at, k_step_now);
+    EXPECT_TRUE(dashFlashActive(presentation, k_step_now));
 }
 
 TEST(LastDashAtTest, LaterTicksCarryTheStampAndTheFlameEndsAfterTheFlashTicks) {
@@ -274,19 +289,20 @@ TEST(LastDashAtTest, LaterTicksCarryTheStampAndTheFlameEndsAfterTheFlashTicks) {
     dash_input.controls.move_right = true;
     TickPoint now = k_step_now;
     TickPoint const dash_tick = now;
-    state = step(state, dash_input, now, map).state;
+    AgentPresentation presentation;
+    state = stepFolded(state, dash_input, now, map, presentation);
 
     PlayerInputState const idle_input;
     for (int tick = 1; tick < k_dash_flash_ticks; ++tick) {
         now = now + k_physics_tick_ns * ns;
-        state = step(state, idle_input, now, map).state;
-        EXPECT_TRUE(dashFlashActive(state, now)) << "tick " << tick;
+        state = stepFolded(state, idle_input, now, map, presentation);
+        EXPECT_TRUE(dashFlashActive(presentation, now)) << "tick " << tick;
     }
     now = now + k_physics_tick_ns * ns;
-    state = step(state, idle_input, now, map).state;
-    EXPECT_FALSE(dashFlashActive(state, now));
-    ASSERT_TRUE(state.live.body.last_dash_at.has_value());
-    EXPECT_EQ(*state.live.body.last_dash_at, dash_tick);
+    state = stepFolded(state, idle_input, now, map, presentation);
+    EXPECT_FALSE(dashFlashActive(presentation, now));
+    ASSERT_TRUE(presentation.last_dash_at.has_value());
+    EXPECT_EQ(*presentation.last_dash_at, dash_tick);
 }
 
 TEST(LastDashAtTest, ASecondDashRestamps) {
@@ -298,24 +314,24 @@ TEST(LastDashAtTest, ASecondDashRestamps) {
     dash_input.intents.dash_pressed = true;
     dash_input.controls.move_right = true;
     TickPoint now = k_step_now;
-    state = step(state, dash_input, now, map).state;
+    AgentPresentation presentation;
+    state = stepFolded(state, dash_input, now, map, presentation);
 
     PlayerInputState const idle_input;
     for (int i = 0; i < 5; ++i) {
         now = now + k_physics_tick_ns * ns;
-        state = step(state, idle_input, now, map).state;
+        state = stepFolded(state, idle_input, now, map, presentation);
     }
     state.live.vitals.energy = suit::describe(state.spawn.suit_type).energy;
     now = now + k_physics_tick_ns * ns;
-    state = step(state, dash_input, now, map).state;
+    state = stepFolded(state, dash_input, now, map, presentation);
 
-    ASSERT_TRUE(state.live.body.last_dash_at.has_value());
-    EXPECT_EQ(*state.live.body.last_dash_at, now);
+    ASSERT_TRUE(presentation.last_dash_at.has_value());
+    EXPECT_EQ(*presentation.last_dash_at, now);
 }
 
 TEST(DashFlashActiveTest, EmptyStampIsInactive) {
-    PlayerState const state;
-    EXPECT_FALSE(dashFlashActive(state, k_step_now));
+    EXPECT_FALSE(dashFlashActive(AgentPresentation{}, k_step_now));
 }
 
 // --- Smoke: the end-to-end scenario, through stepWorld like the app does. ---
