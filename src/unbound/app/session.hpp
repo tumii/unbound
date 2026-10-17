@@ -17,9 +17,6 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/net/messages.hpp"
-#include "src/unbound/physics/explosion.hpp"
-#include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/session_types.hpp"  // PlayerScore/ChatLineTag/... (SDL-free)
 #include "src/unbound/render/view_state.hpp"     // PhysicsTickTiming (SDL-free view contract)
 #include "src/unbound/replay/recording_session.hpp"
@@ -36,7 +33,9 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/state/events.hpp"
 #include "unbound/state/rules.hpp"
+#include "unbound/state/world.hpp"
 
 namespace unbound {
 

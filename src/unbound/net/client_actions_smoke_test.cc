@@ -15,7 +15,6 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/physics/action_gate.hpp"
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -28,6 +27,9 @@
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/state/events.hpp"
+#include "unbound/state/projectile.hpp"
+#include "unbound/state/world.hpp"
 
 // Smoke test: a real GameHost and a GameClient joiner over a lossy,
 // jittery LoopbackLink, for each suit. The joiner switches to a projectile weapon and fires, is

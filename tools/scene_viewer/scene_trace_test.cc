@@ -11,7 +11,6 @@
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/core/types.hpp"
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "tools/scene_viewer/scene_runner.hpp"
@@ -24,6 +23,7 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/world.hpp"
 
 // Smoke scenario, built directly through the runner library the sandbox-runnable `scene_trace`
 // binary wraps -- exercises the whole feature (N-agent setup, per-agent aim_at/switch/fire_hold

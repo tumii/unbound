@@ -22,8 +22,8 @@
 #include "unbound/state/flag.hpp"
 
 // animation/flag_pose.hpp's carried-flag geometry (heldFlagPose) and the
-// patch projection. The standing pose (flagPoseAt) is tested next to its header in
-// physics/flag_standing_pose_test.cc.
+// patch projection. The standing pose (flagPoseAt, unbound/kinematics/flag_standing_pose.hpp) is
+// tested in physics/flag_standing_pose_test.cc.
 namespace unbound {
 namespace {
 

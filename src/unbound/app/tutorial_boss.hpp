@@ -9,7 +9,6 @@
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/constants.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/loadout.hpp"

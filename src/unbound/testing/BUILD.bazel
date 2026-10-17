@@ -33,13 +33,15 @@ cc_library(
     hdrs = ["net_test_util.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//unbound/game:arm",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//src/unbound/world",
         "//unbound/common:suit",
+        "//unbound/game:arm",
         "//unbound/state:agent",
         "//unbound/state:controls",
+        "//unbound/state:deployable",
+        "//unbound/state:projectile",
+        "//unbound/state:world",
     ],
 )
 

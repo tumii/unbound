@@ -30,6 +30,7 @@
 #include "unbound/kinematics/agent_queries.hpp"
 #include "unbound/kinematics/jet_ground_effect.hpp"
 #include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/volume.hpp"
 #include "unbound/kinematics/weapon.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"

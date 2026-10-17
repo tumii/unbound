@@ -6,12 +6,12 @@ cc_library(
     hdrs = ["keymap.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//unbound/game:arm_item",
         "//src/unbound/core",
         "//unbound/common:suit",
+        "//unbound/game:arm_item",
+        "//unbound/game:loadout",
         "//unbound/kinematics:weapon",
         "//unbound/state:controls",
-        "//unbound/game:loadout",
     ],
 )
 
@@ -19,16 +19,16 @@ cc_test(
     name = "keymap_test",
     srcs = ["keymap_test.cc"],
     deps = [
-        "//unbound/game:arm_item",
         ":keymap",
         "//src/unbound/core",
         "//src/unbound/testing:quantity_matchers",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
+        "//unbound/game:arm_item",
+        "//unbound/game:loadout",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:weapon",
         "//unbound/state:controls",
-        "//unbound/game:loadout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 

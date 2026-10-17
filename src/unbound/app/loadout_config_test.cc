@@ -13,8 +13,6 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/net/loopback_link.hpp"
-#include "src/unbound/physics/constants.hpp"
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
@@ -24,8 +22,12 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/projectile.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/state/projectile.hpp"
+#include "unbound/state/world.hpp"
 
 // The config <-> unbound/game/loadout.hpp bridge: installLoadoutChoices fills the loadouts domain's
 // enum choices from the game's own tables, and loadoutFromConfig/loadoutToConfig/loadoutName

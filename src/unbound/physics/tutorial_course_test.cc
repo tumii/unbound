@@ -18,6 +18,7 @@
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"

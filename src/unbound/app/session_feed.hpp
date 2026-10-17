@@ -13,12 +13,12 @@
 #include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/net/messages.hpp"
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/replay/playback_clock.hpp"
 #include "src/unbound/replay/reader.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/world.hpp"
 
 // The view helpers every session thread main shares (so the replay thread builds its
 // SessionView the same way), plus

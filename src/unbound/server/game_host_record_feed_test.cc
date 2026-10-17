@@ -13,8 +13,6 @@
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
-#include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
@@ -24,6 +22,8 @@
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/state/projectile.hpp"
+#include "unbound/state/world.hpp"
 
 // GameHost's record feed (setRecordFeed / takeRecordFeed) and
 // lastAppliedInput, over the loopback link.

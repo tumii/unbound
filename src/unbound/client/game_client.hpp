@@ -9,12 +9,14 @@
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/state/debug.hpp"
+#include "unbound/state/events.hpp"
 #include "unbound/state/rules.hpp"
+#include "unbound/state/world.hpp"
 
 namespace unbound {
 

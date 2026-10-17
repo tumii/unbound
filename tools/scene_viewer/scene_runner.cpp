@@ -10,7 +10,6 @@
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
@@ -18,8 +17,10 @@
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/agent_queries.hpp"
+#include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/kinematics/wrist_laser.hpp"
+#include "unbound/state/flag.hpp"
 #include "unbound/state/rules.hpp"
 
 namespace unbound::tools {

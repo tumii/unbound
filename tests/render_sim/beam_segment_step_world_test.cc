@@ -6,7 +6,6 @@
 
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -14,10 +13,12 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/projectile.hpp"
 #include "unbound/state/rules.hpp"
 
 // render/visuals.hpp's beamSegment against a real stepWorld tick, moved verbatim from

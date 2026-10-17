@@ -30,6 +30,7 @@ cc_library(
         "//unbound/state:agent",
         "//unbound/state:controls",
         "//unbound/state:rules",
+        "//unbound/state:world",
     ],
 )
 
@@ -44,14 +45,14 @@ cc_test(
         "//src/unbound/testing:quantity_matchers",
         "//src/unbound/world",
         "//unbound/common:suit",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
         "//unbound/kinematics:weapon_pose",
         "//unbound/state:agent",
         "//unbound/state:controls",
         "//unbound/state:rules",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -62,15 +63,15 @@ cc_test(
         ":preview",
         "//src/unbound/core",
         "//src/unbound/physics:sim",
-        "//src/unbound/physics:types",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:quantity_matchers",
         "//src/unbound/world",
         "//unbound/common:suit",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
         "//unbound/kinematics:suit",
         "//unbound/state:agent",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -91,11 +92,12 @@ cc_test(
         "//unbound/game:arm_item",
         "//unbound/game:deployable",
         "//unbound/game:flag",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:controls",
         "//unbound/state:deployable",
+        "//unbound/state:flag",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )

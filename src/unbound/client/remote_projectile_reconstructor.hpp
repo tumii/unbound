@@ -6,10 +6,11 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/net/game_events.hpp"
-#include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/deployable.hpp"
+#include "unbound/state/events.hpp"
+#include "unbound/state/projectile.hpp"
 #include "unbound/state/rules.hpp"
 
 namespace unbound {

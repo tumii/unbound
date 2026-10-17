@@ -530,13 +530,13 @@ cc_test(
         ":structure_contains",
         ":world",
         "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
         "//src/unbound/server:spawn_select",
         "//unbound/common:suit",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-        "//src/unbound/physics:types",
         "//unbound/state:agent",
         "//unbound/state:controls",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -548,13 +548,13 @@ cc_test(
         ":structure_contains",
         ":world",
         "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
         "//src/unbound/server:spawn_select",
         "//unbound/common:suit",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-        "//src/unbound/physics:types",
         "//unbound/state:agent",
         "//unbound/state:controls",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 

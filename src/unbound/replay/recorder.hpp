@@ -6,10 +6,10 @@
 #include <span>
 #include <vector>
 
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/replay/stream_memory.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/state/world.hpp"
 
 namespace unbound::replay {
 

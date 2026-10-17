@@ -10,12 +10,12 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/laser_ray.hpp"
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/world.hpp"
 
 namespace unbound {
 namespace {

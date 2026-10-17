@@ -440,7 +440,6 @@ testing -> common
 ui -> common
 ui -> state
 
-testing -> physics
 testing -> world
 
 # tools/scene_viewer: the agent-facing dev tool that boots the 3D renderer on a scripted scene.
@@ -552,12 +551,11 @@ render:contact_shadow -> state
 render:contact_shadow -> world
 
 # //src/unbound/replay, the replay file format, recorder and recording session. replay reads common,
-# physics, state, kinematics, sync and net; server names replay::Fidelity (replay:format) in GameHost and
+# state, kinematics, sync and net; server names replay::Fidelity (replay:format) in GameHost and
 # RecordCommand. replay never reaches server, client, app or render.
 replay -> common
 replay -> sync
 replay -> net
-replay -> physics
 replay -> kinematics
 replay -> state
 server -> replay

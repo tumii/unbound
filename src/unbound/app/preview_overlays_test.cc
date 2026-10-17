@@ -14,7 +14,6 @@
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/laser_ray.hpp"
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/preview/grapple_aim.hpp"
 #include "src/unbound/preview/marker_laser.hpp"
 #include "src/unbound/preview/trajectory.hpp"
@@ -34,6 +33,9 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/deployable.hpp"
+#include "unbound/state/flag.hpp"
+#include "unbound/state/rules.hpp"
+#include "unbound/state/world.hpp"
 
 namespace unbound::app {
 namespace {
