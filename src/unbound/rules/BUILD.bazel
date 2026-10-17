@@ -149,3 +149,30 @@ cc_library(
         "//unbound/state:world",
     ],
 )
+
+cc_test(
+    name = "match_test",
+    srcs = ["match_test.cc"],
+    data = ["//maps:slice_valley_fpsmap"],
+    deps = [
+        ":match",
+        ":slice_wars",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:flag",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_event",
+        "//unbound/game:match_phase",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:deployable",
+        "//unbound/state:events",
+        "//unbound/state:flag",
+        "//unbound/state:match",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
