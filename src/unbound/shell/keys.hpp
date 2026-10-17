@@ -26,13 +26,9 @@ inline constexpr KeyCode k_key_9 = 38;
 inline constexpr KeyCode k_key_return = 40;
 /// \brief Escape (SDL_SCANCODE_ESCAPE).
 inline constexpr KeyCode k_key_escape = 41;
-/// \brief Tab (SDL_SCANCODE_TAB).
-inline constexpr KeyCode k_key_tab = 43;
 /// \brief The function keys F1 .. F11 the shell reads (SDL_SCANCODE_F1 .. F11, consecutive).
 inline constexpr KeyCode k_key_f1 = 58;
-inline constexpr KeyCode k_key_f2 = 59;
 inline constexpr KeyCode k_key_f3 = 60;
-inline constexpr KeyCode k_key_f4 = 61;
 inline constexpr KeyCode k_key_f5 = 62;
 inline constexpr KeyCode k_key_f8 = 65;
 inline constexpr KeyCode k_key_f9 = 66;
@@ -85,10 +81,10 @@ inline constexpr MouseButton k_button_right = 3;
 inline constexpr MouseButton k_button_x1 = 4;
 inline constexpr MouseButton k_button_x2 = 5;
 
-/// \brief The mask bit of `button` (SDL_BUTTON_MASK: bit `button - 1`); 0 for k_button_none.
-/// \pre `button` <= 32.
+/// \brief The mask bit of `button` (SDL_BUTTON_MASK: bit `button - 1`) for buttons 1 .. 32; 0 for
+///   k_button_none and for any button above 32, which has no bit in a 32-bit mask.
 [[nodiscard]] constexpr std::uint32_t buttonMask(MouseButton button) {
-    return button == k_button_none ? 0u : (1u << (button - 1u));
+    return button == k_button_none || button > 32u ? 0u : (1u << (button - 1u));
 }
 
 /// \brief One shell binding resolved to codes: two key slots and a mouse-button mask.
@@ -102,7 +98,7 @@ struct ResolvedKey {
 [[nodiscard]] bool matches(ResolvedKey const& binding, KeyCode key);
 
 /// \brief Whether `button`'s mask bit (buttonMask) is in the binding's mouse mask.
-/// \detail k_button_none never matches.
+/// \detail k_button_none and any button above 32 never match (buttonMask gives them no bit).
 [[nodiscard]] bool matchesButton(ResolvedKey const& binding, MouseButton button);
 
 /// \brief Every non-gameplay binding the shell matches, one ResolvedKey each, named after its

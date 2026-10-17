@@ -651,8 +651,8 @@ int main(int argc, char** argv) {
         resolveAction(config.bind_marker_laser,
                       action_binding(unbound::InputAction::k_marker_laser));
         // View toggle and the remaining app-level (non-gameplay) bindings stay
-        // key-down-edge driven directly in the SDL event loop, so keyboard-only
-        // via resolveShellBindings.
+        // key-down-edge driven directly in the event loop, matched on their key slots
+        // (resolveShellBindings also records any mouse-button names in mouse_mask).
         shell_bindings = resolveShellBindings(config);
         keymap_settings.jet_down_enabled = config.jet_down_enabled;
         keymap_settings.attach_with_ski = config.attach_with_ski;
@@ -2321,7 +2321,7 @@ int main(int argc, char** argv) {
             }
             add_keys(&play_release_bindings.screenshot, shell_bindings.screenshot);
             // ISSUE 26-10-01-17 Respawn flow: tautological smoke half, untested main.cpp wiring,
-            killcam_bindings.screens.push_back(static_cast<int>(SDL_SCANCODE_ESCAPE));
+            killcam_bindings.screens.push_back(static_cast<int>(unbound::shell::k_key_escape));
             for (auto const* keys : {&shell_bindings.open_menu, &shell_bindings.loadout_screen,
                                      &shell_bindings.chat, &shell_bindings.chat_team}) {
                 add_keys(&killcam_bindings.screens, *keys);
@@ -2329,8 +2329,9 @@ int main(int argc, char** argv) {
             add_keys(&killcam_bindings.respawn, shell_bindings.respawn);
             add_keys(&killcam_bindings.map, shell_bindings.map);
             // ISSUE 26-08-03-03 Make every key configurable via the descriptor table
-            killcam_bindings.window_mode.push_back(static_cast<int>(SDL_SCANCODE_F11));
-            killcam_bindings.window_mode_with_alt.push_back(static_cast<int>(SDL_SCANCODE_RETURN));
+            killcam_bindings.window_mode.push_back(static_cast<int>(unbound::shell::k_key_f11));
+            killcam_bindings.window_mode_with_alt.push_back(
+                static_cast<int>(unbound::shell::k_key_return));
             play_release_bindings.window_mode = killcam_bindings.window_mode;
             play_release_bindings.window_mode_with_alt = killcam_bindings.window_mode_with_alt;
             play_release_bindings.screens = killcam_bindings.screens;
@@ -2396,9 +2397,8 @@ int main(int argc, char** argv) {
         pump_panels.key_walkthrough_capturing = unbound::app::keyPickerCapturing(key_picker);
         pump_panels.key_walkthrough_open = unbound::app::keyPickerOpen(key_picker);
         pump_panels.tutorial_dialog_open = tutorial_shell.dialogOpen();
-        unbound::app::FramePump frame_pump =
-            unbound::app::pumpFrame(now_ns, pump_panels, renderer->supportsMouselook(),
-                                    renderer->supportsMouselook(), pick_world);
+        unbound::app::FramePump frame_pump = unbound::app::pumpFrame(
+            now_ns, pump_panels, render3d, renderer->supportsMouselook(), pick_world);
         unbound::shell::FrameInputs& frame = frame_pump.inputs;
         frame.view = view;
         frame.config = &config;

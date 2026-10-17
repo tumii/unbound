@@ -68,24 +68,15 @@ TEST(ResolveActionTest, AMouseButtonPlusAWheelUpNameSetsBothTheMouseMaskAndTheWh
 // resolveAction's own \brief promises only that each name "becomes ... a
 // scancode" -- not which of the two key slots it lands in (resolveAction
 // packs resolved scancodes into the first free slot rather than mirroring
-// primary/secondary position 1:1, and matchesBinding's own \brief says
-// exactly that: it "matches EITHER slot" -- so this checks presence via
-// matchesBinding, the same query the real key-down handler makes, rather
-// than pinning an exact keys[] index the header never promises).
+// primary/secondary position 1:1) -- so this checks that either slot holds
+// it rather than pinning an exact keys[] index the header never promises.
 TEST(ResolveActionTest, TheShippedFovHoldDefaultsResolveToRealSdlNames) {
     GameConfig::Binding const binding{"Mouse Middle", "Left Alt"};
     InputBindings::Action out;
     resolveAction(binding, &out);
     EXPECT_EQ(out.mouse_mask, static_cast<std::uint32_t>(SDL_BUTTON_MMASK));
-    EXPECT_TRUE(matchesBinding(static_cast<std::uint32_t>(SDL_SCANCODE_LALT), out.keys));
-}
-
-// -- matchesBinding ---------------------------------------------------------
-
-TEST(MatchesBindingTest, UnknownNeverMatchesEvenAnUnboundSlot) {
-    std::uint32_t const slots[2]{static_cast<std::uint32_t>(SDL_SCANCODE_Q), 0};
-    EXPECT_FALSE(matchesBinding(0, slots));
-    EXPECT_TRUE(matchesBinding(static_cast<std::uint32_t>(SDL_SCANCODE_Q), slots));
+    auto const lalt = static_cast<std::uint32_t>(SDL_SCANCODE_LALT);
+    EXPECT_TRUE(out.keys[0] == lalt || out.keys[1] == lalt);
 }
 
 // -- resolveShellKey / resolveShellBindings ---------------------------------
