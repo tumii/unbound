@@ -20,6 +20,7 @@
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/match_event.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 // GameHost's command entry points over the loopback link -- the pending
 // command queue a joiner's chat fills, and kickAgent / forceTeam / forceSpectate / addBot /

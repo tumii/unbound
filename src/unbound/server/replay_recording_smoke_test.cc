@@ -25,6 +25,7 @@
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 // Smoke test: a GameHost with two bots and one joiner over LoopbackLink, recorded
 // by a server RecordingSession fed the way the dedicated server feeds it (record feed on, then per

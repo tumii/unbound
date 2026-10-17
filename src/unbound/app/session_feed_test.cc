@@ -28,6 +28,7 @@
 #include "src/unbound/world/match_event.hpp"
 #include "unbound/common/playback_speed.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 // session_feed.hpp: applyViewMessage, the view-only messages of a recorded stream landing in the
 // builder and the stream state.

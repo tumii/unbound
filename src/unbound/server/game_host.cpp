@@ -16,6 +16,7 @@
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/world/score_rules.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 namespace unbound {
 

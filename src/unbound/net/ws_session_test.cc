@@ -19,6 +19,7 @@
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 // THE drop-in proof for the WebSocket transport: the exact join/spawn/step/
 // snapshot flow the UDP session test runs, driven over WebSocketChannels

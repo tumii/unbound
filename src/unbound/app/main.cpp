@@ -131,6 +131,7 @@
 #include "unbound/common/playback_speed.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/bot_name.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 // The app shell: SDL/ImGui window, input sampling, the event loop, and the
 // per-frame FrameScene assembly it hands to the abstract render:api Renderer.

@@ -24,6 +24,7 @@
 #include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/game/bot_name.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 // session_derivations.hpp's own Doxygen: scoreRowsFrom's roster-wins/bot-naming-fallback/
 // spectator-drop/ordering rules, chatOverlayLinesFrom's sender colour/scope colour/spectator tag/

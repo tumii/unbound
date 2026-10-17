@@ -11,6 +11,7 @@
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 // The session/render seam's own pure derivations -- the scoreboard join, the
 // chat overlay's per-line colour/alpha, and the announce/eventlog feed composition -- moved out of

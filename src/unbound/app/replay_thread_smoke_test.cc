@@ -33,6 +33,7 @@
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 // Replay-playback smoke: a low server file recorded from a GameHost with two bots, played by
 // runReplayThread under commands. Wall-time assertions are loose: order and direction only.

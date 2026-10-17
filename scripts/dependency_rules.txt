@@ -39,6 +39,7 @@ modelling -> common
 # (scripts/check_structural_deps.sh assertion 9).
 state -> common
 state -> game
+
 physics -> modelling
 animation -> modelling
 render:entity_effects -> modelling
@@ -366,6 +367,7 @@ serve -> replay
 server -> game
 server -> net
 server -> physics
+server -> state
 server -> sync
 server -> world
 
@@ -412,6 +414,7 @@ render:view_cameras -> common
 serve -> common
 testing -> common
 ui -> common
+ui -> state
 
 testing -> physics
 testing -> world
@@ -423,6 +426,7 @@ tools/scene_viewer -> app
 tools/scene_viewer -> config
 tools/scene_viewer -> overview
 tools/scene_viewer -> physics
+tools/scene_viewer -> state
 tools/scene_viewer -> platform
 tools/scene_viewer -> render:api
 tools/scene_viewer -> render:backend_3d

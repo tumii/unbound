@@ -18,6 +18,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 namespace unbound {
 namespace {

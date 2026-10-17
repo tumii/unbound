@@ -20,6 +20,7 @@
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 // reader.hpp: ReplayReader's world access across segments, its message indexes and the viewer rule,
 // over files built record by record.

@@ -22,8 +22,8 @@
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
-#include "src/unbound/render/session_types.hpp"  // AgentIdentity/PlayerScore/ChatLineTag/... (SDL-free)
-#include "src/unbound/render/view_state.hpp"  // PhysicsTickTiming (SDL-free view contract)
+#include "src/unbound/render/session_types.hpp"  // PlayerScore/ChatLineTag/... (SDL-free)
+#include "src/unbound/render/view_state.hpp"     // PhysicsTickTiming (SDL-free view contract)
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/server/bot_roster.hpp"
 #include "src/unbound/server/spawn_select.hpp"  // SpawnPoint (spawnBots' initial_occupied)
@@ -35,6 +35,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/match_event.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 namespace unbound {
 

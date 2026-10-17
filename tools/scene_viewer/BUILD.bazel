@@ -130,6 +130,7 @@ cc_binary(
     data = ["//maps:all_fpsmaps"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/state:agent_identity",
         "//unbound/game:flag",
         "//unbound/common:weapon",
         ":scene_runner",
