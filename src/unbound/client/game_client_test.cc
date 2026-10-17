@@ -4,23 +4,29 @@
 #include <cstdint>
 #include <numbers>
 #include <optional>
+#include <stdexcept>
 #include <vector>
 
 #include "gtest/gtest.h"
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/weapon/grapple.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/kinematics/flag.hpp"
+#include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 
 // The client predicts locally and reconciles against server snapshots. Two
@@ -520,6 +526,194 @@ TEST(GameClientTest,
         << "the client must independently predict the same overcharge as the server";
     EXPECT_EQ(client.state().flags[*held_index].live.phase, FlagPhase::k_flying)
         << "the client must independently predict the same flag drop as the server";
+}
+
+// ---- presentation(): what a joined client derives from snapshot-to-snapshot changes ----------
+
+constexpr std::uint64_t k_remote = 1;
+
+PlayerState& agentIn(WorldState& world, std::uint64_t id) {
+    for (PlayerState& a : world.agents) {
+        if (a.spawn.agent_id == id) return a;
+    }
+    throw std::runtime_error("no such agent");
+}
+
+/// Predicts one neutral tick and returns the client's world at it, to edit into a snapshot of
+/// that tick (so applySnapshot replays nothing).
+WorldState nextSnapshotBase(GameClient& client) {
+    (void)client.predict(PlayerInputState{});
+    return client.state();
+}
+
+/// A client of `twoAgents()` that has applied one unchanged snapshot (the baseline the next
+/// snapshot is compared against); `previous` receives it.
+GameClient baselinedClient(WorldState* previous) {
+    GameClient client(makeFlatMap(), 0, twoAgents(), 512);
+    WorldState const first = nextSnapshotBase(client);
+    client.applySnapshot(first);
+    *previous = first;
+    return client;
+}
+
+AgentPresentation shown(GameClient const& client, std::uint64_t id) {
+    return presentationOf(client.presentation(), id);
+}
+
+NanosecondI64 grappleRetract() {
+    return extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->retract;
+}
+
+TEST(GameClientPresentationTest, ARemoteOverchargeRiseWithoutAHitShowsADashAtTheSnapshotTick) {
+    WorldState previous;
+    GameClient client = baselinedClient(&previous);
+    WorldState snap = nextSnapshotBase(client);
+    agentIn(snap, k_remote).live.vitals.overcharge_remaining_ns =
+        agentIn(previous, k_remote).live.vitals.overcharge_remaining_ns + 500'000'000 * ns;
+    client.applySnapshot(snap);
+    EXPECT_EQ(shown(client, k_remote).last_dash_at, snap.tick);
+}
+
+TEST(GameClientPresentationTest, TheLocalAgentsOverchargeRiseIsNotADash) {
+    WorldState previous;
+    GameClient client = baselinedClient(&previous);
+    WorldState snap = nextSnapshotBase(client);
+    agentIn(snap, 0).live.vitals.overcharge_remaining_ns =
+        agentIn(previous, 0).live.vitals.overcharge_remaining_ns + 500'000'000 * ns;
+    client.applySnapshot(snap);
+    EXPECT_FALSE(shown(client, 0).last_dash_at.has_value());
+}
+
+TEST(GameClientPresentationTest, AnOverchargeRiseWithAHitIsNotADash) {
+    WorldState previous;
+    GameClient client = baselinedClient(&previous);
+    WorldState snap = nextSnapshotBase(client);
+    PlayerState& remote = agentIn(snap, k_remote);
+    remote.live.vitals.overcharge_remaining_ns =
+        agentIn(previous, k_remote).live.vitals.overcharge_remaining_ns + 500'000'000 * ns;
+    remote.live.vitals.last_damage = snap.tick;
+    client.applySnapshot(snap);
+    EXPECT_FALSE(shown(client, k_remote).last_dash_at.has_value());
+}
+
+TEST(GameClientPresentationTest, AHitThatLowersTheShieldShowsABlockAtTheHitTickForEveryAgent) {
+    WorldState previous;
+    GameClient client = baselinedClient(&previous);
+    WorldState snap = nextSnapshotBase(client);
+    for (std::uint64_t id : {std::uint64_t{0}, k_remote}) {
+        PlayerState& a = agentIn(snap, id);
+        a.live.vitals.shield = agentIn(previous, id).live.vitals.shield - 100;
+        a.live.vitals.last_damage = snap.tick;
+    }
+    client.applySnapshot(snap);
+    EXPECT_EQ(shown(client, k_remote).last_shield_block, snap.tick);
+    EXPECT_EQ(shown(client, 0).last_shield_block, snap.tick);
+}
+
+TEST(GameClientPresentationTest, AHitThatLeavesTheShieldIsNotABlock) {
+    WorldState previous;
+    GameClient client = baselinedClient(&previous);
+    WorldState snap = nextSnapshotBase(client);
+    PlayerState& remote = agentIn(snap, k_remote);
+    remote.live.vitals.shield = agentIn(previous, k_remote).live.vitals.shield;
+    remote.live.vitals.last_damage = snap.tick;
+    client.applySnapshot(snap);
+    EXPECT_FALSE(shown(client, k_remote).last_shield_block.has_value());
+}
+
+TEST(GameClientPresentationTest, AShieldBlockIsNotReStampedByLaterSnapshotsOfTheSameHit) {
+    WorldState previous;
+    GameClient client = baselinedClient(&previous);
+    WorldState snap = nextSnapshotBase(client);
+    PlayerState& remote = agentIn(snap, k_remote);
+    remote.live.vitals.shield = agentIn(previous, k_remote).live.vitals.shield - 100;
+    remote.live.vitals.last_damage = snap.tick;
+    client.applySnapshot(snap);
+    TickPoint const hit = snap.tick;
+    WorldState later = nextSnapshotBase(client);
+    PlayerState& again = agentIn(later, k_remote);
+    again.live.vitals.shield = remote.live.vitals.shield - 100;
+    again.live.vitals.last_damage = hit;
+    client.applySnapshot(later);
+    EXPECT_EQ(shown(client, k_remote).last_shield_block, hit);
+}
+
+TEST(GameClientPresentationTest, ARemoteUnattachedGrappleTimerRiseShowsAMissByRemainingTime) {
+    for (bool long_cord : {true, false}) {
+        WorldState previous;
+        GameClient client = baselinedClient(&previous);
+        WorldState snap = nextSnapshotBase(client);
+        PlayerState& remote = agentIn(snap, k_remote);
+        remote.live.grapple.target = GrappleTargetKind::k_none;
+        remote.live.grapple.remaining_ns =
+            long_cord ? grappleRetract() + 500'000'000 * ns : grappleRetract() / 2;
+        ASSERT_GT(remote.live.grapple.remaining_ns,
+                  agentIn(previous, k_remote).live.grapple.remaining_ns);
+        client.applySnapshot(snap);
+        EXPECT_EQ(shown(client, k_remote).grapple_miss,
+                  long_cord ? GrappleMissKind::k_flying_off : GrappleMissKind::k_retracting);
+    }
+}
+
+TEST(GameClientPresentationTest, TheLocalAgentsGrappleTimerRiseIsNotAMiss) {
+    WorldState previous;
+    GameClient client = baselinedClient(&previous);
+    WorldState snap = nextSnapshotBase(client);
+    PlayerState& ego = agentIn(snap, 0);
+    ego.live.grapple.target = GrappleTargetKind::k_none;
+    ego.live.grapple.remaining_ns = grappleRetract() + 500'000'000 * ns;
+    client.applySnapshot(snap);
+    EXPECT_EQ(shown(client, 0).grapple_miss, GrappleMissKind::k_none);
+}
+
+TEST(GameClientPresentationTest, AnUnpredictedHitsYawIsTheHorizontalVelocityLoss) {
+    WorldState previous;
+    GameClient client(makeFlatMap(), 0, twoAgents(), 512);
+    previous = nextSnapshotBase(client);
+    agentIn(previous, k_remote).live.body.velocity =
+        Vec3<ExactSpeed>{0 * mm / s, 4000 * mm / s, 0 * mm / s};
+    client.applySnapshot(previous);
+    WorldState snap = nextSnapshotBase(client);
+    PlayerState& remote = agentIn(snap, k_remote);
+    remote.live.body.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
+    remote.live.vitals.last_damage = snap.tick;
+    client.applySnapshot(snap);
+    std::optional<std::uint16_t> const want = damageYawToward(Vec3<double>{0.0, 4000.0, 0.0});
+    ASSERT_TRUE(want.has_value());
+    EXPECT_EQ(shown(client, k_remote).last_damage_yaw, *want);
+}
+
+TEST(GameClientPresentationTest, TheFirstSnapshotDerivesNothing) {
+    GameClient client(makeFlatMap(), 0, twoAgents(), 512);
+    WorldState snap = nextSnapshotBase(client);
+    PlayerState& remote = agentIn(snap, k_remote);
+    remote.live.vitals.overcharge_remaining_ns = 500'000'000 * ns;
+    remote.live.grapple.remaining_ns = grappleRetract() + 500'000'000 * ns;
+    remote.live.vitals.shield -= 100;
+    remote.live.vitals.last_damage = snap.tick;
+    client.applySnapshot(snap);
+    AgentPresentation const p = shown(client, k_remote);
+    EXPECT_FALSE(p.last_dash_at.has_value());
+    EXPECT_FALSE(p.last_shield_block.has_value());
+    EXPECT_EQ(p.grapple_miss, GrappleMissKind::k_none);
+}
+
+TEST(GameClientPresentationTest, ANewAgentDerivesNothingFromItsFirstSnapshot) {
+    WorldState previous;
+    GameClient client = baselinedClient(&previous);
+    WorldState snap = nextSnapshotBase(client);
+    PlayerState newcomer = makeAgent(-6000.0, 0.0, /*id=*/2);
+    newcomer.live.vitals.overcharge_remaining_ns = 500'000'000 * ns;
+    newcomer.live.grapple.remaining_ns = grappleRetract() + 500'000'000 * ns;
+    newcomer.live.vitals.shield -= 100;
+    newcomer.live.vitals.last_damage = snap.tick;
+    snap.agents.push_back(newcomer);
+    client.applySnapshot(snap);
+    ASSERT_EQ(client.presentation().agents.count(2), 1u);
+    AgentPresentation const p = shown(client, 2);
+    EXPECT_FALSE(p.last_dash_at.has_value());
+    EXPECT_FALSE(p.last_shield_block.has_value());
+    EXPECT_EQ(p.grapple_miss, GrappleMissKind::k_none);
 }
 
 }  // namespace
