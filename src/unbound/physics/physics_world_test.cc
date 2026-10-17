@@ -2052,7 +2052,7 @@ TEST(StepTest, DownhillJumpSpamStaysWithinOneBoostOfPlainSkiing) {
     EXPECT_LE(with_jump_spam, baseline + boost);
 }
 
-// --- Jump triggers are rate-limited by PlayerState::body.jump_cooldown_remaining, gated and
+// --- Jump triggers are rate-limited by AgentLive::body.jump_cooldown_remaining, gated and
 // decayed by step() the same shape as melee.cooldown_remaining/slot_cooldown_remaining -- see
 // physics_world.hpp's own jump paragraph and suit.hpp's k_jump_min_interval. Every assertion below
 // reads the interval from k_jump_min_interval, never a millisecond literal. ---
@@ -2683,7 +2683,7 @@ TEST(WeaponFireTest, ThumperRefiresExactlyAtItsOwnCooldownNotOneTickEarlier) {
 
 // Passive reload: the equipped slot recovers at full rate, every other
 // occupied slot at half rate, "regardless of whether that slot is even
-// occupied" per PlayerState::slots.cooldown_remaining's own comment -- here
+// occupied" per AgentLive::slots.cooldown_remaining's own comment -- here
 // both slots are occupied so the two rates are directly comparable in one
 // tick.
 TEST(WeaponFireTest, OffHandSlotCooldownDecaysAtHalfTheEquippedSlotsRate) {
@@ -3718,7 +3718,7 @@ TEST(StepTest, DamagedAgentRegeneratesOnceTheDelayHasElapsed) {
         << "shield must have regenerated once the delay fully elapsed";
 }
 
-// --- Overcharge: PlayerState::vitals.overcharge_remaining_ns's own
+// --- Overcharge: AgentLive::vitals.overcharge_remaining_ns's own
 // doc -- "decays by dt each tick in step(), which skips ONLY the not-jetting regen line while this
 // is positive (jet/edge-hold drain are unaffected)". ---
 
@@ -5169,7 +5169,7 @@ TEST(StepArmTest, AnAlreadyCommittedChargeStillLaunchesEvenIfGrenadesReadyReadsZ
 
 // ---------------------------------------------------------------------------
 // step()/stepWorld apply stepArm's timing to
-// PlayerState::arm.charge_ns/arm.cooldown_remaining and AgentStepOutput::throw_released,
+// AgentLive::arm.charge_ns/arm.cooldown_remaining and AgentStepOutput::throw_released,
 // independently of the hand-weapon block. One Light agent on a flat map,
 // aimed 10 m ahead along +x.
 // ---------------------------------------------------------------------------
@@ -6309,11 +6309,11 @@ TEST(ResolveMeleeHitsTest, AnAttackerNeverDamagesItself) {
 
 // ---------------------------------------------------------------------------
 // resolveMeleeHits' shock branch (spec.shock) -- the lance adds
-// shockHitpoints(target.vitals.energy, 1.0) to its own push damage, overcharges the target even at
-// zero damage, never touches the target's own energy pool or shield, never forces a flag drop, and
-// knocks back at the lance row's own (documented-lower) knockback. Every target below is the
-// default Light suit (armor 500, energy 1000, same as meleeTargetAt/meleeAttackerAt elsewhere in
-// this file).
+// shockHitpoints(target.live.vitals.energy, 1.0) to its own push damage, overcharges the target
+// even at zero damage, never touches the target's own energy pool or shield, never forces a flag
+// drop, and knocks back at the lance row's own (documented-lower) knockback. Every target below is
+// the default Light suit (armor 500, energy 1000, same as meleeTargetAt/meleeAttackerAt elsewhere
+// in this file).
 // ---------------------------------------------------------------------------
 
 TEST(ResolveMeleeHitsTest,
@@ -6890,7 +6890,7 @@ TEST(StepMeleeTest, TheArmsDeferredLaunchIsLockedDuringASwingAndReleasesWhenItEn
 }
 
 // ---------------------------------------------------------------------------
-// PlayerState::melee.swing_pitch -- captured from input.view_pitch at
+// AgentLive::melee.swing_pitch -- captured from input.view_pitch at
 // commit (state.hpp's own field doc: "the tick the current (or most recent) swing was committed"),
 // then latched until the NEXT commit, exactly like melee.swing_yaw's existing latch.
 // ---------------------------------------------------------------------------
@@ -6943,7 +6943,7 @@ TEST(StepMeleeTest,
 }
 
 // ---------------------------------------------------------------------------
-// step()'s melee commit energy gate -- "prev.vitals.energy >=
+// step()'s melee commit energy gate -- "prev.live.vitals.energy >=
 // meleeOf(...).energy_cost" (0, always true, for the blade); a commit that clears the gate also
 // pays energy_cost out of this tick's own pool, whether or not the swing goes on to hit anything.
 // ---------------------------------------------------------------------------
@@ -6983,7 +6983,7 @@ TEST(StepMeleeTest, MeleePressedWithEnergyAtTheSuitsMaxCommitsAndPaysExactlyTheC
               suit::describe(suit::SuitType::k_light).energy - spec.energy_cost);
 }
 
-// Energy exactly at the cost: the gate ("prev.vitals.energy >= cost") must still let the swing
+// Energy exactly at the cost: the gate ("prev.live.vitals.energy >= cost") must still let the swing
 // commit. Isolated from this same tick's own energy regen by overcharging the attacker first
 // (overcharge suppresses only the not-jetting regen line, per step()'s own \detail -- nothing there
 // says melee itself is affected, and the swing committing below confirms it is not), so the
@@ -7132,7 +7132,7 @@ TEST(StepMeleeTest, MeleeAloneWithThrowHeldFalseNeverCommitsAChargeOrThrowsForAF
 }
 
 // ---------------------------------------------------------------------------
-// PlayerState::arm.items_ready/arm.refill_remaining_ns
+// AgentLive::arm.items_ready/arm.refill_remaining_ns
 // -- a launch decrements the pouch; refill is k_grenade_reload_ns per grenade,
 // sequential (one at a time, not all in parallel).
 // ---------------------------------------------------------------------------
@@ -8559,7 +8559,7 @@ TEST(StepWorldGrappleTest, ReleaseTickSetsGrappleRemainingToTheDocumentedLineDur
 
 // ---------------------------------------------------------------------------
 // step()'s cut rule -- a throw_held tick while attached
-// (prev.arm.item == k_grapple, prev.grapple.target != k_none) cuts the cord
+// (prev.live.arm.item == k_grapple, prev.live.grapple.target != k_none) cuts the cord
 // instead of charging a new cast.
 // ---------------------------------------------------------------------------
 
@@ -9092,8 +9092,8 @@ TEST(ProjectileWeaponIdentitySmokeTest, StickyShockGrenadeSticksDetonatesAndOver
     EXPECT_TRUE(isOvercharged(*b_after));
 }
 
-// Step reads the suit from prev.suit_type alone. step's doc: a directed
-// jet accelerates by the unit jet direction times thrustAccel(prev.suit_type) (times the same
+// Step reads the suit from prev.spawn.suit_type alone. step's doc: a directed
+// jet accelerates by the unit jet direction times thrustAccel(prev.spawn.suit_type) (times the same
 // ground-effect gain for both states here, which differ only in suit), and every jetting tick
 // drains k_energy_drain_per_second.
 

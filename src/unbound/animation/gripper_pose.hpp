@@ -128,8 +128,8 @@ struct GripperAxes {
 }
 
 /// \brief The slot `carrierArmPoses` documents for carrier class `carrier`: the first numbered
-///   slot (`k_weapon_1..4`) with `carrierClass(state.suit_type, state.loadout.weapons, s) ==
-///   carrier`; `nullopt` when none.
+///   slot (`k_weapon_1..4`) with `carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons,
+///   s) == carrier`; `nullopt` when none.
 [[nodiscard]] inline std::optional<std::size_t> gripperCarrierSlot(
     PlayerState const& state, weapon::WeaponCategoryType carrier) {
     for (std::size_t i = static_cast<std::size_t>(InventorySlot::k_weapon_1);
@@ -231,17 +231,17 @@ struct GripperAxes {
 /// \brief The utility arm's gripper for `state`.
 /// \pre as `armPose` (`aim.frame` unit; every field of `motion` finite).
 /// \detail With `A = armPose(state, aim, now, flags, motion)`, `n = A.segment_count`:
-///   `state.arm.item` is `k_weapon` (arm slot occupied) or `k_grapple`: the rail claws,
+///   `state.live.arm.item` is `k_weapon` (arm slot occupied) or `k_grapple`: the rail claws,
 ///   `railClawPose(railClaw(k_utility_arm_segment_radius, k_weapon_rail_half_section), A.joint[2],
 ///   armWeaponBoxPose(state, aim, now, motion))` (`grip == k_closed`, `count == 5`, `hub_center ==
 ///   A.joint[2]`, every part on the gun box's axes), at rest, during the draw and drawn alike;
 ///   where the claw anchor is out of the arm's reach (`railArmPose`) they sit at the effector off
 ///   the rail. Every other item: `grasp = A.joint[n]`, `forward = unit(A.joint[n] - A.joint[n -
-///   1])`, geometry `utilityGripper(state.suit_type)`. Grip and hold axis, first match: the agent
-///   carries a flag of `flags` (the first with `phase ==
-///   k_carried`, `holder == state.agent_id`) and `state.arm.item == k_flag`: `k_closed`, axis the
-///   unit pole direction (bottom to top) of `heldFlagPose(state, that flag, aim.frame, now,
-///   motion)`; `heldPlaceablePose(state, aim, now, motion)` engaged: `k_closed`, axis its `right`;
+///   1])`, geometry `utilityGripper(state.spawn.suit_type)`. Grip and hold axis, first match: the
+///   agent carries a flag of `flags` (the first with `phase == k_carried`, `holder ==
+///   state.spawn.agent_id`) and `state.live.arm.item == k_flag`: `k_closed`, axis the unit pole
+///   direction (bottom to top) of `heldFlagPose(state, that flag, aim.frame, now, motion)`;
+///   `heldPlaceablePose(state, aim, now, motion)` engaged: `k_closed`, axis its `right`;
 ///   `heldThrowableCenter(state, aim, now, motion)` engaged: `k_cradle`, no axis;
 ///   `armMotion(state).phase == k_return`: `k_open`, no axis; otherwise `k_cradle`, no axis.
 ///   Axes, with `K` the chest bone of `torsoSkeletonPose(state, aim.frame, motion)` (with the zero

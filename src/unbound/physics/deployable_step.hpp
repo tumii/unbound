@@ -96,9 +96,9 @@ namespace unbound {
 /// \brief Distance in whole mm from `mine_center` to the closest point of `agent`'s capsule
 ///   surface: the distance from `mine_center` to the capsule's axis segment (the same segment
 ///   `stepMine` builds from
-///   `agent.body.position`/`suit::describe(suit).height`/`suit::describe(suit).radius`) minus
-///   `suit::describe(agent.suit_type).radius`, never below 0 (a centre on or inside the capsule
-///   gives 0), rounded to the nearest mm.
+///   `agent.live.body.position`/`suit::describe(suit).height`/`suit::describe(suit).radius`) minus
+///   `suit::describe(agent.spawn.suit_type).radius`, never below 0 (a centre on or inside the
+///   capsule gives 0), rounded to the nearest mm.
 /// \detail A heavy and a light standing at the same axis distance are NOT equally near by this
 ///   measure -- a heavy's larger radius makes its surface closer -- which is the point: two suits
 ///   whose surfaces sit at the same distance from the mine are equally near it regardless of which
@@ -174,7 +174,7 @@ namespace detail {
 
 /// \brief Whether agent `agent` is hostile to deployable `d` -- the same owner/team rule as the
 ///   projectile overload (`detail::hostileToDeployableByOwnerTeam`), applied to
-///   `PlayerState::agent_id`/`team_id` instead of a projectile's `owner`/`owner_team`. Not read by
+///   `AgentSpawn::agent_id`/`team_id` instead of a projectile's `owner`/`owner_team`. Not read by
 ///   `stepMine` (a mine has no friend-or-foe of its own); read by `stepMarker`'s target and mark
 ///   rules, and kept for any other deployable that wants an owner/team check.
 [[nodiscard]] constexpr bool hostileToDeployable(PlayerState const& agent,

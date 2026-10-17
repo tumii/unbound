@@ -27,11 +27,11 @@ inline constexpr std::uint64_t k_ego_agent_id = 0;
 ///   snapshots and the replay/rollback machinery rewinds to.
 /// \detail Every per-tick input plus one of these fully determines the next one via stepWorld(),
 ///   which is what makes the sim deterministically re-computable (see stepWorld's own contract).
-///   Each agent carries its own stable PlayerState::agent_id (the ego is k_ego_agent_id), so
+///   Each agent carries its own stable AgentSpawn::agent_id (the ego is k_ego_agent_id), so
 ///   identity does not depend on position in `agents` -- a dead agent can be removed without
 ///   invalidating any ProjectileState::owner. The ego is kept at index 0 as a convenience for the
 ///   app, but nothing in the sim relies on that ordering. Projectile ids are minted from each
-///   firer's own PlayerState::projectiles_spawned, so there is no central id counter here.
+///   firer's own AgentLive::projectiles_spawned, so there is no central id counter here.
 struct WorldState {
     TickPoint tick = tickFromNanos(0);
     // One world-level playable slice shared by every agent (the mini-

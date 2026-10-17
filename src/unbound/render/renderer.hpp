@@ -207,7 +207,7 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 ///   a distinct color so they read as "other players" on the same slice. `name` (optional) is drawn
 ///   as a nameplate ABOVE the health bar -- players show their configured name, bots
 ///   "bot_<suit>". `effect_color` tints the spawn shell and the ski dish drawn under the feet while
-///   the agent is skiing (`PlayerState::body.skiing`): with `d =
+///   the agent is skiing (`AgentLive::body.skiing`): with `d =
 ///   render::resolveSkiDish(ski_dish_hold, state, map, now)` (held and faded briefly after skiing
 ///   stops; the caller prunes `ski_dish_hold` once per frame), the profile
 ///   `render::skiDishSliceProfile(render::skiDiscOverGround(d.pose, map), slice.direction)`, a

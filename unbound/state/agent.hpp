@@ -18,7 +18,7 @@
 // One agent as pure data: its body, vitals, slots, arm, grapple, melee and look.
 namespace unbound {
 
-/// \brief What a grapple cord is attached to -- see `PlayerState::grapple.target`. `k_none`: no
+/// \brief What a grapple cord is attached to -- see `AgentLive::grapple.target`. `k_none`: no
 ///   cord. `k_world`: a fixed point on a map structure or deployable (immovable, infinite mass).
 ///   `k_agent`: another agent's capsule centre (`grapple.target_id` = its `agent_id`). `k_flag`:
 ///   a `k_dropped`/`k_flying` flag's pole midpoint (`grapple.target_id` = index into

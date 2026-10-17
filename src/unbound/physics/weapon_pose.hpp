@@ -158,8 +158,8 @@ inline AimBasis aimBasis(Vec3<double> const& aim_dir, Vec3<double> const& headin
     return {cos_pitch * std::cos(yaw_rad), cos_pitch * std::sin(yaw_rad), std::sin(pitch_rad)};
 }
 
-/// \brief `aimDirFromYawPitch(yawFromQuantum(state.look.view_yaw),
-/// pitchFromQuantum(state.look.view_pitch))`
+/// \brief `aimDirFromYawPitch(yawFromQuantum(state.live.look.view_yaw),
+/// pitchFromQuantum(state.live.look.view_pitch))`
 ///   -- a remote agent's authoritative aim for every presentation pose.
 [[nodiscard]] inline Vec3<double> aimDirFromViewAngles(PlayerState const& state) {
     return aimDirFromYawPitch(yawFromQuantum(state.live.look.view_yaw),
@@ -192,13 +192,13 @@ inline AimBasis aimBasis(Vec3<double> const& aim_dir, Vec3<double> const& headin
 
 /// \brief The eye point of `state`'s suit for a look of yaw `yaw` and elevation `pitch`
 ///   (radians): `feet + h * f + (0, 0, u)`, `h = (cos yaw, sin yaw, 0)`, `(f, u) =
-///   lookEyeOffset(state.suit_type, pitch)` (physics/look_rig.hpp: the eye rigid in the head of
-///   the body bent by `lookPose(pitch)`).
-/// \pre `state.suit_type` valid; `yaw`, `pitch` finite.
+///   lookEyeOffset(state.spawn.suit_type, pitch)` (physics/look_rig.hpp: the eye rigid in the head
+///   of the body bent by `lookPose(pitch)`).
+/// \pre `state.spawn.suit_type` valid; `yaw`, `pitch` finite.
 /// \detail At `pitch == 0` the eye's rest point within rounding (`Length` is metres): `feet + h *
-///   e.forward + (0, 0, eyeHeightMm(state.suit_type))` with `e = eyeRestPoint(body proportions)`
-///   (in the helmet just behind the optics). Only `state.suit_type` and
-///   `state.body.position` are read (not `state.look`). Translating `state.body.position`
+///   e.forward + (0, 0, eyeHeightMm(state.spawn.suit_type))` with `e = eyeRestPoint(body
+///   proportions)` (in the helmet just behind the optics). Only `state.spawn.suit_type` and
+///   `state.live.body.position` are read (not `state.look`). Translating `state.live.body.position`
 ///   translates the result; changing `yaw` turns it about the vertical through the feet. Pure.
 [[nodiscard]] inline Vec3<Length> eyePointForLook(PlayerState const& state, double yaw,
                                                   double pitch) {
@@ -210,8 +210,8 @@ inline AimBasis aimBasis(Vec3<double> const& aim_dir, Vec3<double> const& headin
 }
 
 /// \brief The suit's eye point for its committed look: `eyePointForLook(state,
-///   yawFromQuantum(state.look.view_yaw), pitchFromQuantum(state.look.view_pitch))`.
-/// \pre `state.suit_type` valid.
+///   yawFromQuantum(state.live.look.view_yaw), pitchFromQuantum(state.live.look.view_pitch))`.
+/// \pre `state.spawn.suit_type` valid.
 [[nodiscard]] inline Vec3<Length> eyePoint(PlayerState const& state) {
     return eyePointForLook(state, yawFromQuantum(state.live.look.view_yaw),
                            pitchFromQuantum(state.live.look.view_pitch));
@@ -299,8 +299,8 @@ namespace detail {
 ///     the eye `eyePoint(state)` (at a level look not at all; third person: the mount follows the
 ///     target direction, not the camera).
 ///   - steeper: with `a_t` the azimuth of `d.xy` (the view yaw when `|d.xy| < 1e-9 mm`), `a_v =
-///     yawFromQuantum(state.look.view_yaw)` and `w = smoothstep(clamp((|e| - 75 deg) / (85 deg -
-///     75 deg), 0, 1))` (`smoothstep(x) = 3x^2 - 2x^3`), the azimuth is `a_t + w * wrap(a_v -
+///     yawFromQuantum(state.live.look.view_yaw)` and `w = smoothstep(clamp((|e| - 75 deg) / (85 deg
+///     - 75 deg), 0, 1))` (`smoothstep(x) = 3x^2 - 2x^3`), the azimuth is `a_t + w * wrap(a_v -
 ///     a_t)` (the shorter arc, `wrap` into (-pi, pi]) and `frame = aimDirFromYawPitch(azimuth,
 ///     clamp(e, -k_aim_frame_max_elevation, +k_aim_frame_max_elevation))`. So from 85 deg on the
 ///     heading is the view yaw up to floating-point rounding: a target straight below or above
@@ -333,7 +333,7 @@ namespace detail {
                      target};
 }
 
-/// \brief `weaponAim(state, toLength(effectiveAimTarget(state, state.look.aim_target)),
+/// \brief `weaponAim(state, toLength(effectiveAimTarget(state, state.live.look.aim_target)),
 ///   aimDirFromViewAngles(state))` -- the aim every viewer poses a remote agent with.
 [[nodiscard]] inline WeaponAim weaponAimOf(PlayerState const& state) {
     return weaponAim(state, toLength(effectiveAimTarget(state, state.live.look.aim_target)),
@@ -356,12 +356,12 @@ namespace detail {
 ///   `roundedAimPoint` does, `D >= 1 m`) gives a `frame` within 2e-3 rad of `v` for every
 ///   `|view_pitch_rad| <= k_aim_frame_max_elevation`, steep pitches included (the steep band's
 ///   heading is the given heading, not the tick's `view_yaw`), whatever `state.look` and
-///   `state.body.position` hold. So a viewmodel drawn from this aim, with the eye and the crosshair
-///   point taken from the same frame, sits still relative to that frame's camera however far the
-///   sub-tick blend has moved the body; only `D` (the distance to what the crosshair is on) and the
-///   look angles move it. Translating `state.body.position` and `target` by the same vector leaves
-///   `frame` unchanged (up to floating-point rounding) and moves `target` by that vector, as for
-///   `weaponAim`.
+///   `state.live.body.position` hold. So a viewmodel drawn from this aim, with the eye and the
+///   crosshair point taken from the same frame, sits still relative to that frame's camera however
+///   far the sub-tick blend has moved the body; only `D` (the distance to what the crosshair is on)
+///   and the look angles move it. Translating `state.live.body.position` and `target` by the same
+///   vector leaves `frame` unchanged (up to floating-point rounding) and moves `target` by that
+///   vector, as for `weaponAim`.
 /// \todo ISSUE 26-09-29-07 Renderer aim wiring has no unit seam; weaponAimForLook placement
 [[nodiscard]] inline WeaponAim weaponAimForLook(PlayerState state, Vec3<Length> const& target,
                                                 double heading_yaw_rad, double view_pitch_rad) {
@@ -463,13 +463,13 @@ namespace detail {
 ///   `k_throw`: `eyePoint(state) + b.right*o.right + b.up*o.up + b.forward*o.forward`. Every other
 ///   mount: `pivot + b.right*o.right + b.up*(o.up + e - s) + b.forward*o.forward + h.horizontal *
 ///   S * aim_dir.z^2` with `pivot = feet + (0, 0, s)`, `h = detail::headingBasis(aim_dir)`, `T =
-///   lookSteepStandoff(state.suit_type, mount)` (physics/look_rig.hpp) and `S = T.up` when
+///   lookSteepStandoff(state.spawn.suit_type, mount)` (physics/look_rig.hpp) and `S = T.up` when
 ///   `aim_dir.z >= 0`, else `T.down` (mm). `T.down` clears the body bent by `lookPose` at a
 ///   vertical downward look (`lookSteepStandoff`). Here `b = detail::aimBasis(aim_dir,
-///   h.horizontal)`, `o = firingOffset(state.suit_type, mount)`, `e =
-///   eyeHeightMm(state.suit_type)`, `s =
-///   suitGeometry(state.suit_type).body_proportions.shoulder_up`.
-/// \pre `aim_dir` unit; `mount != FiringMount::k_count`; `state.suit_type` valid.
+///   h.horizontal)`, `o = firingOffset(state.spawn.suit_type, mount)`, `e =
+///   eyeHeightMm(state.spawn.suit_type)`, `s =
+///   suitGeometry(state.spawn.suit_type).body_proportions.shoulder_up`.
+/// \pre `aim_dir` unit; `mount != FiringMount::k_count`; `state.spawn.suit_type` valid.
 /// \detail For a level aim (`aim_dir.z == 0`) the standoff term is zero: every mount gives exactly
 ///   the point it gave without it (for the aim `(1, 0, 0)`: `feet + (o.forward, -o.right, o.up +
 ///   e)`: the non-throw offsets are laid out from the rest eye height on the capsule axis, while
@@ -497,12 +497,12 @@ namespace detail {
 ///   and at `(0, 0, -1)` also at least `max(F_head, F_chest) + clear` (`lookSteepStandoff`'s
 ///   forward reach of the bent head and chest). `k_throw` moves with `eyePoint(state)`, which
 ///   follows the committed look (`eyePointForLook`); the other mounts read only the rest eye height
-///   `e`. Translating `state.body.position` translates the result by the same vector. `b.right` is
-///   horizontal and the heading's right for every aim with a horizontal part (including aims
-///   steeper than about 87 degrees, e.g. the 89 degree aim-frame cap), so the point turns with the
-///   aim's yaw alike at every yaw (rotating the aim about the vertical rotates the point about the
-///   vertical through the feet); for the vertical aims `(0, 0, +-1)` `b.right` is world -y (the
-///   `headingBasis` fallback heading +x) and the result is finite.
+///   `e`. Translating `state.live.body.position` translates the result by the same vector.
+///   `b.right` is horizontal and the heading's right for every aim with a horizontal part
+///   (including aims steeper than about 87 degrees, e.g. the 89 degree aim-frame cap), so the point
+///   turns with the aim's yaw alike at every yaw (rotating the aim about the vertical rotates the
+///   point about the vertical through the feet); for the vertical aims `(0, 0, +-1)` `b.right` is
+///   world -y (the `headingBasis` fallback heading +x) and the result is finite.
 /// \todo ISSUE 26-09-28-01 Chaingun L and shoulder weapons block first-person view
 /// \todo ISSUE 26-09-28-12 Held weapon box vs chest and forearm; insets
 /// \todo ISSUE 26-09-16-11 Round spawn point and aim offset
@@ -524,10 +524,11 @@ namespace detail {
 }
 
 /// \brief The box of the weapon in `slot` held at its firing position for `aim`.
-/// \pre `aim.frame` unit; `slot < k_inventory_slot_count`; `state.loadout.weapons[slot]` is not
+/// \pre `aim.frame` unit; `slot < k_inventory_slot_count`; `state.spawn.loadout.weapons[slot]` is
+/// not
 ///   `k_none` (for `k_none` the result is finite with zero half extents).
 /// \detail With `w` the weapon, `F = firingPoint(state, aim.frame,
-///   firingMountForSlot(state.suit_type, slot, state.loadout.weapons))`, `a =
+///   firingMountForSlot(state.spawn.suit_type, slot, state.spawn.loadout.weapons))`, `a =
 ///   weaponMuzzleAnchor(w)`:
 ///   - `forward = roundDirection(F, aim)`; `right`/`up` = `detail::aimBasis(forward,
 ///     detail::headingBasis(aim.frame).horizontal)`'s (identical to `detail::aimBasis(forward)`
@@ -556,9 +557,9 @@ namespace detail {
 ///   Reach contract:
 ///   for every suit, carrier class `c` and weapon `w` as in the clearance contract's hand-held
 ///   part, except the ball launcher (a development tool that never blocks; outside this
-///   contract), with the target 10 m out on the view ray and `state.look.view_yaw` the view's yaw
-///   (first and third person; side view with the target behind its view yaw is not covered), the
-///   right wrist target the animation package's `humanArmPoses` derives from this pose for the
+///   contract), with the target 10 m out on the view ray and `state.live.look.view_yaw` the view's
+///   yaw (first and third person; side view with the target behind its view yaw is not covered),
+///   the right wrist target the animation package's `humanArmPoses` derives from this pose for the
 ///   right hand's grip (the palm point on the grip, moved back along `pose.forward` by the suit
 ///   hand's wrist-to-palm distance) lies within `k_hold_reach_fraction` of `upper_arm_length +
 ///   forearm_length` from the right shoulder of the body posed by the animation package's body
@@ -596,9 +597,9 @@ namespace detail {
     return detail::weaponPoseAt(firing, aim, weapon);
 }
 
-/// \brief `firingWeaponPose(state, aim, state.slots.current)` -- the equipped weapon at its
+/// \brief `firingWeaponPose(state, aim, state.live.slots.current)` -- the equipped weapon at its
 ///   firing position, unaffected by any swap in flight.
-/// \pre as `firingWeaponPose` with `slot = state.slots.current`.
+/// \pre as `firingWeaponPose` with `slot = state.live.slots.current`.
 /// \todo ISSUE 26-09-16-02 Fix stowed/drawn weapon placement and trigger boxes
 /// \todo ISSUE 26-09-19-04 Decide: idle railgun tip sits above the capsule top
 [[nodiscard]] inline WeaponBoxPose heldWeaponPose(PlayerState const& state, WeaponAim const& aim) {

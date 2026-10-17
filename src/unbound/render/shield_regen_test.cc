@@ -64,7 +64,7 @@ TEST(ShieldRegeneratingTest, ElapsedExactlyEqualToTheDelayRegens) {
 
 // The primitive overload (shield, shield_max, last_damage, now): the
 // PlayerState overload above forwards to it with
-// (state.vitals.shield, k_shield_max_hitpoints, state.vitals.last_damage, now)
+// (state.live.vitals.shield, k_shield_max_hitpoints, state.live.vitals.last_damage, now)
 // -- shared by a deployable's own shield indicator too. Mirrors every case
 // above at the primitive level, plus the shield_max <= 0 (no shield at all)
 // case a deployable can reach that a player never does.

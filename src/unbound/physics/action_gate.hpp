@@ -42,7 +42,7 @@ inline constexpr ExactSpeed k_action_shooter_velocity_tolerance = 20'000 * (mm /
 [[nodiscard]] bool jumpGate(bool grounded_not_jetting, NanosecondI64 decayed_jump_cooldown);
 
 /// \brief The slot-switch gate: `slot` names an inventory slot (`< k_inventory_slot_count`) whose
-///   weapon is not `k_none` and that is not `prev.slots.current`.
+///   weapon is not `k_none` and that is not `prev.live.slots.current`.
 [[nodiscard]] bool slotSwitchGate(PlayerState const& prev, std::uint8_t slot);
 
 /// \brief The melee gate: the melee cooldown, already decayed by this tick, is at or below 0 and
@@ -122,12 +122,12 @@ struct FireGateInputs {
 
 /// \brief The projectile a spawning action produces for pellet `pellet_index`: position =
 ///   `basis.origin`; velocity = `basis.shooter_velocity` plus the launch speed of the weapon
-///   (`author.loadout.weapons[action.slot]` for `k_fire`, `author.arm.weapon` for `k_arm_throw`)
-///   along `roundDirection(toLength(basis.origin), weaponAim(author, toLength(basis.aim_target),
-///   aimDirFromYawPitch(basis yaw, basis pitch)))` (yaw/pitch decoded from their quanta), rotated
-///   by the pellet pattern (`k_shotgun_pattern[pellet_index]`); `weapon` that weapon;
-///   `spawn_timestamp` = `action.tick`; `id` =
-///   `action.first_projectile_id + pellet_index`; `owner`/`owner_team` the author's id and team.
+///   (`author.spawn.loadout.weapons[action.slot]` for `k_fire`, `author.spawn.arm_weapon` for
+///   `k_arm_throw`) along `roundDirection(toLength(basis.origin), weaponAim(author,
+///   toLength(basis.aim_target), aimDirFromYawPitch(basis yaw, basis pitch)))` (yaw/pitch decoded
+///   from their quanta), rotated by the pellet pattern (`k_shotgun_pattern[pellet_index]`);
+///   `weapon` that weapon; `spawn_timestamp` = `action.tick`; `id` = `action.first_projectile_id +
+///   pellet_index`; `owner`/`owner_team` the author's id and team.
 /// \detail Degenerate aim -- the aim point within `k_degenerate_aim_from_spawn_mm` of the origin,
 ///   or not ahead of it along the aim frame -- launches along the aim frame (`roundDirection`).
 ///   Every pellet of one action shares `basis.origin`. The stored velocity is that sum rounded to
@@ -137,7 +137,8 @@ struct FireGateInputs {
 ///   rotated) launch direction by at most `asin((sqrt(3) / 2 mm/s) / |launch velocity|)`, with
 ///   `|launch velocity|` the weapon's launch speed.
 /// \pre `action.kind` is `k_fire` (with a projectile weapon in `action.slot`) or a projectile
-///   `k_arm_throw` (`author.arm.weapon` flies); `pellet_index` is below that weapon's pellets.
+///   `k_arm_throw` (`author.spawn.arm_weapon` flies); `pellet_index` is below that weapon's
+///   pellets.
 [[nodiscard]] ProjectileState spawnFromBasis(PlayerState const& author, AgentAction const& action,
                                              std::size_t pellet_index);
 
@@ -162,7 +163,7 @@ struct FireGateInputs {
 ///   more than `k_action_shooter_velocity_tolerance`; `k_bad_projectile_id` when a projectile
 ///   spawn's (`roundsSpawnedBy` > 0), late or in time, `first_projectile_id` has a high half
 ///   other than the author's `agent_id` or a low half below the running spawn count (the
-///   start-of-tick `prev.projectiles_spawned`, then `low half + rounds` of each earlier judged
+///   start-of-tick `prev.live.projectiles_spawned`, then `low half + rounds` of each earlier judged
 ///   spawn of this tick) -- a late spawn whose ids a later spawn already used is refused. A
 ///   refused spawn is dropped from the list and the step rerun without it, so it has no effect;
 ///   its `RejectedAction` joins the result's `output.rejected`.

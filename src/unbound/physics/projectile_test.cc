@@ -172,7 +172,7 @@ TEST(StepProjectileTest, PreservesOwnerAcrossTicks) {
     }
 }
 
-// Regression: owner_team (stamped once at spawn from the firer's PlayerState::team_id -- see
+// Regression: owner_team (stamped once at spawn from the firer's AgentSpawn::team_id -- see
 // ProjectileState::owner_team's own comment) must likewise survive stepping unchanged --
 // applyExplosionForce reads it directly off the projectile rather than looking the firer's team up
 // live, precisely so a dead firer's splash still resolves the right friendly-fire team.
@@ -2168,7 +2168,7 @@ TEST(ProjectileImpactDamageTest, MuzzleSpeedDamageEqualsNominalShotDamageForEver
 
 // --- spawnThrownProjectile: same aim/velocity
 // derivation as spawnFiredProjectile, but through the arm's own catalogue
-// row (weapon::describe(state.arm.weapon)) instead of currentWeapon(state), and its own spawn
+// row (weapon::describe(state.spawn.arm_weapon)) instead of currentWeapon(state), and its own spawn
 // origin --
 // weapon_pose.hpp's throwOrigin(state, aim_direction), the eye-frame
 // top-right offset (suit-scaled, no surface cast). ---
@@ -2668,9 +2668,10 @@ Length distanceFromRayToPoint(Vec3<Length> const& spawn, Vec3<double> const& dir
     return magnitude(target - closest);
 }
 
-// The launch direction alone: every test below fires from a stationary agent (state.body.velocity
-// left at its zero default), so a fired/thrown projectile's own velocity IS the launch velocity
-// with nothing inherited on top of it, and comparing it directly against aim_target is meaningful.
+// The launch direction alone: every test below fires from a stationary agent
+// (state.live.body.velocity left at its zero default), so a fired/thrown projectile's own velocity
+// IS the launch velocity with nothing inherited on top of it, and comparing it directly against
+// aim_target is meaningful.
 Vec3<double> launchDirectionOf(ProjectileState const& p) {
     return normalized(Vec3<Speed>{p.live.velocity});
 }
@@ -3252,7 +3253,7 @@ TEST(DirectHitFlatDamageTest, ShurikenLauncherLDirectHitDealsPenetratingHitpoint
 // ---------------------------------------------------------------------------
 // spawnFiredProjectile/spawnThrownProjectile set the
 // projectile's weapon -- per ProjectileState::weapon's own doc and
-// PlayerState::arm.weapon's own doc ("what spawnThrownProjectile throws").
+// AgentLive::arm.weapon's own doc ("what spawnThrownProjectile throws").
 // ---------------------------------------------------------------------------
 
 TEST(SpawnFiredProjectileTest, SetsWeaponFieldToTheCurrentlyEquippedWeapon) {

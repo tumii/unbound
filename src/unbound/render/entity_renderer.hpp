@@ -137,7 +137,7 @@ class EntityRenderer {
 
     /// \brief Submits an OPAQUE suit capsule.
     /// \detail `feet_pos_mm` is the ground-contact point (the capsule's LOWEST point) --
-    ///   matching how physics anchors `PlayerState::body.position` and how the 2D drawCapsule takes
+    ///   matching how physics anchors `AgentLive::body.position` and how the 2D drawCapsule takes
     ///   base_z; the renderer offsets to the mesh's center itself. `suit_index` selects the
     ///   canonical per-suit mesh (out-of-range indices are ignored). Color alpha is ignored
     ///   (opaque pipeline).
@@ -438,7 +438,7 @@ class EntityRenderer {
     SDL_GPUGraphicsPipeline* m_translucent_pipeline = nullptr;
     SDL_GPUGraphicsPipeline* m_ghost_shell_pipeline = nullptr;  // translucent, cull NONE
     /// \todo ISSUE 26-09-20-04 Fix overcharge ring, shell and colour role
-    SDL_GPUGraphicsPipeline* m_outline_pipeline = nullptr;      // translucent, cull FRONT
+    SDL_GPUGraphicsPipeline* m_outline_pipeline = nullptr;  // translucent, cull FRONT
     SDL_GPUBuffer* m_vertex_buffer = nullptr;
     SDL_GPUBuffer* m_index_buffer = nullptr;
 

@@ -15,7 +15,7 @@ namespace unbound {
 ///   exists to (1) document the properties every such body shares and (2) pair with
 ///   PhysicsEntityType below so generic code can require "any entity" without naming a concrete
 ///   type. Suits are not entities: a suit is a row of the suit table (`suit::describe`), read at
-///   runtime from `PlayerState::suit_type`.
+///   runtime from `AgentSpawn::suit_type`.
 template <typename Derived>
 class PhysicsEntity {
    public:

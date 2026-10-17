@@ -20,12 +20,14 @@ namespace unbound {
 inline constexpr float k_follow_announce_font_scale = 2.5f;
 
 /// \brief Fill fraction per arm pip (HUD `weapons` element's arm row), indices
-///   `< armCapacity(state.suit_type, state.arm.item)` meaningful, the rest always 0. Pure.
-/// \detail Pip `i < state.arm.items_ready` -> 1.0 (ready); pip `i == state.arm.items_ready`, only
-///   when the pouch isn't already full (`state.arm.items_ready < armCapacity(state.suit_type,
-///   state.arm.item)`) -> the refill progress `1 - arm.refill_remaining_ns /
-///   armReloadNs(state.arm.item)` (weapon.hpp); every other pip (including `i ==
-///   state.arm.items_ready` on a full pouch) -> 0.0.
+///   `< armCapacity(state.spawn.suit_type, state.live.arm.item)` meaningful, the rest always 0.
+///   Pure.
+/// \detail Pip `i < state.live.arm.items_ready` -> 1.0 (ready); pip `i ==
+/// state.live.arm.items_ready`, only
+///   when the pouch isn't already full (`state.live.arm.items_ready <
+///   armCapacity(state.spawn.suit_type, state.live.arm.item)`) -> the refill progress `1 -
+///   arm.refill_remaining_ns / armReloadNs(state.live.arm.item)` (weapon.hpp); every other pip
+///   (including `i == state.live.arm.items_ready` on a full pouch) -> 0.0.
 [[nodiscard]] std::array<float, 5> grenadePipFills(PlayerState const& state);
 
 // The free-floating "Player Debug" window (Player/Timing/Controls tabs):

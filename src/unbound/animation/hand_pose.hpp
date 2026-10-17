@@ -157,7 +157,7 @@ namespace detail {
     return pose;
 }
 
-/// \brief Both hands of `state` for `aim` at `now`: `handPose(state.suit_type, side,
+/// \brief Both hands of `state` for `aim` at `now`: `handPose(state.spawn.suit_type, side,
 ///   posedSkeleton(state, aim, now, motion).bones[that side's hand bone], humanArmPoses(state, aim,
 ///   now, motion).<side>.grip)`.
 /// \pre as `humanArmPoses`.

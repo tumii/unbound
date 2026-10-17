@@ -162,8 +162,8 @@ TEST(ArmMotionTest, ZeroCooldownWithNoChargeIsIdle) {
 }
 
 // armMotion's own \brief -- the reload armMotion reads off a positive
-// arm.cooldown_remaining is armFireCooldownNs(state.arm.item), not always weapon::describe(an arm
-// throwable) .fire_cooldown -- the grapple's own 1.5s cycle
+// arm.cooldown_remaining is armFireCooldownNs(state.live.arm.item), not always weapon::describe(an
+// arm throwable) .fire_cooldown -- the grapple's own 1.5s cycle
 // (weapon::describe(weapon::WeaponType::k_grapple).cooldown), distinct from the grenade/protector
 // throw cooldown every other ArmMotionTest above measures against.
 TEST(ArmMotionTest, GrappleCooldownReadsTheGrapplesOwnFireCooldownNotTheArmThrowsReload) {

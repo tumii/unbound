@@ -25,13 +25,14 @@ struct GrappleRope {
 };
 
 /// \brief The polyline both renderers draw for `s`'s cord with the arm hand at `hand_mm`.
-/// \detail Attached (`s.grapple.target != k_none`): `[hand_mm, s.grapple.bends[0..count-1] as raw
-///   mm, s.grapple.anchor as raw mm]`, alpha 1. Else while `s.grapple.miss == k_retracting`: `t =
-///   clamp(1 - s.grapple.remaining_ns / Grapple::retract, 0, 1)`, `hook = lerp(anchor, hand_mm,
-///   t)`, `[hand_mm, hook]`, alpha 1. Else while `s.grapple.miss == k_flying_off`: `t = clamp(1 -
-///   s.grapple.remaining_ns / the grapple row's lifetime, 0, 1)`, `dir = normalize(anchor -
-///   s.grapple.cast_origin)` (zero vector when degenerate), `shift = dir *
-///   Grapple::flyoff_speed * t * (that lifetime in seconds)`, `[cast_origin + shift,
+/// \detail Attached (`s.live.grapple.target != k_none`): `[hand_mm,
+/// s.live.grapple.bends[0..count-1] as raw
+///   mm, s.live.grapple.anchor as raw mm]`, alpha 1. Else while `s.live.grapple.miss ==
+///   k_retracting`: `t = clamp(1 - s.live.grapple.remaining_ns / Grapple::retract, 0, 1)`, `hook =
+///   lerp(anchor, hand_mm, t)`, `[hand_mm, hook]`, alpha 1. Else while `s.live.grapple.miss ==
+///   k_flying_off`: `t = clamp(1 - s.live.grapple.remaining_ns / the grapple row's lifetime, 0,
+///   1)`, `dir = normalize(anchor - s.live.grapple.cast_origin)` (zero vector when degenerate),
+///   `shift = dir * Grapple::flyoff_speed * t * (that lifetime in seconds)`, `[cast_origin + shift,
 ///   anchor + shift]`, alpha `1 - t`. Otherwise (`k_none` and not attached): empty `points_mm`.
 ///   Pure.
 /// \todo ISSUE 26-09-26-03 State grapple/turret invariants and tidy constants

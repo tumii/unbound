@@ -207,13 +207,14 @@ struct WeaponPartPoses {
 }
 
 /// \brief The shotgun's break angle in radians for `slot` at `now`: when `slot` is
-///   `state.slots.current` and `reloadMotion(state, now)` is `k_shotgun_break` with progress `p`,
-///   `k_shotgun_break_deg * s(p)` (in radians) with `s = p / 0.25` on `[0, 0.25)`, `1` on `[0.25,
-///   0.75)` and `(1 - p) / 0.25` on `[0.75, 1]` (the barrels tip down over the first quarter, stay
-///   open, close over the last); 0 otherwise (another slot, another weapon, no break running, a
-///   switch in progress). In `[0, k_shotgun_break_deg]`; 0 at `p = 0` and `p = 1`. Pure.
-/// \pre `slot < k_inventory_slot_count`; `state.slots.current < k_inventory_slot_count`; `now >=
-///   *state.slots.switched_at` when set.
+///   `state.live.slots.current` and `reloadMotion(state, now)` is `k_shotgun_break` with progress
+///   `p`, `k_shotgun_break_deg * s(p)` (in radians) with `s = p / 0.25` on `[0, 0.25)`, `1` on
+///   `[0.25, 0.75)` and `(1 - p) / 0.25` on `[0.75, 1]` (the barrels tip down over the first
+///   quarter, stay open, close over the last); 0 otherwise (another slot, another weapon, no break
+///   running, a switch in progress). In `[0, k_shotgun_break_deg]`; 0 at `p = 0` and `p = 1`. Pure.
+/// \pre `slot < k_inventory_slot_count`; `state.live.slots.current < k_inventory_slot_count`; `now
+/// >=
+///   *state.live.slots.switched_at` when set.
 [[nodiscard]] inline double shotgunBreakRad(PlayerState const& state, InventorySlot slot,
                                             TickPoint now) {
     if (static_cast<std::size_t>(slot) != state.live.slots.current) return 0.0;
@@ -247,8 +248,9 @@ struct WeaponPartPoses {
 ///   `hand_forward` from the palm centre, and every point of the magazine lies at or ahead of it.
 ///   Axes `G`'s `forward`/`right`/`up`, `half_extents =
 ///   weaponFrameVec(k_pistol_magazine_half_extents)`. Pure.
-/// \pre `aim.frame` unit; `state.slots.current < k_inventory_slot_count`; `state.suit_type` valid;
-///   `now >= *state.slots.switched_at` when set; every field of `motion` finite.
+/// \pre `aim.frame` unit; `state.live.slots.current < k_inventory_slot_count`;
+/// `state.spawn.suit_type` valid;
+///   `now >= *state.live.slots.switched_at` when set; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
@@ -288,9 +290,10 @@ struct WeaponPartPoses {
 
 /// \brief Barrel spin angle in radians for the weapon in `slot`, in [0, 2*pi).
 /// \detail 0 unless the weapon `w` is a chaingun (`chaingunBarrelCount(w) > 0`), `slot` is
-///   `state.slots.current` and `state.slots.spin_ns > 0`. Then, with `S = weaponSpinup(w)`,
-///   `s = spin_ns`, `period = chaingunBarrelCount(w) * toNanos(weapon::describe(w).cooldown)`
-///   (one barrel step per shot at full spin) and `omega = 2*pi / period`:
+///   `state.live.slots.current` and `state.live.slots.spin_ns > 0`. Then, with `S =
+///   weaponSpinup(w)`, `s = spin_ns`, `period = chaingunBarrelCount(w) *
+///   toNanos(weapon::describe(w).cooldown)` (one barrel step per shot at full spin) and `omega =
+///   2*pi / period`:
 ///   - `s >= S` and `spin_rising`: `2*pi * ((toNanos(now) mod period) / period)` (full spin);
 ///   - `spin_rising`, `s < S`: `omega * s^2 / (2 S)` reduced mod 2*pi (accelerating from rest);
 ///   - not `spin_rising`: `-omega * s^2 / (2 S)` reduced mod 2*pi into [0, 2*pi) (decelerating
@@ -329,15 +332,15 @@ struct WeaponPartPoses {
 /// \brief Crossbow spin angle in radians for the weapon in `slot` (Design "Spin"):
 ///   0 for a non-crossbow weapon (`crossbowLimbCount(w) <= 0`) or a full magazine (`fired == 0`
 ///   below). Otherwise, with `step = 2*pi / limbs` and `fired = magazineRounds(spec.type) -
-///   state.slots.magazine_rounds[slot]`: while `state.slots.magazine_reload_remaining[slot] > 0`
-///   the angle is frozen at `step * fired` (the crossbow rearms in place); otherwise it is `step *
-///   (fired - 1 + progress)` with `progress = spec.cooldown > 0 ? clamp(1 -
-///   state.slots.cooldown_remaining[slot] / spec.cooldown, 0, 1) : 1` -- one step advances
-///   smoothly over each burst interval. `progress` is clamped because a weapon switch may leave the
-///   slot's cooldown above `spec.cooldown` (physics/state.hpp `AgentSlots::cooldown_remaining`),
-///   so the angle never runs backward. Wrapped to [0, 2*pi). Positive is counter-clockwise looking
-///   along `forward` (right-hand rotation about `forward`), matching `weaponPartPoses`' own `roll`
-///   convention. Pure.
+///   state.live.slots.magazine_rounds[slot]`: while
+///   `state.live.slots.magazine_reload_remaining[slot] > 0` the angle is frozen at `step * fired`
+///   (the crossbow rearms in place); otherwise it is `step * (fired - 1 + progress)` with `progress
+///   = spec.cooldown > 0 ? clamp(1 - state.live.slots.cooldown_remaining[slot] / spec.cooldown, 0,
+///   1) : 1` -- one step advances smoothly over each burst interval. `progress` is clamped because
+///   a weapon switch may leave the slot's cooldown above `spec.cooldown` (physics/state.hpp
+///   `AgentSlots::cooldown_remaining`), so the angle never runs backward. Wrapped to [0, 2*pi).
+///   Positive is counter-clockwise looking along `forward` (right-hand rotation about `forward`),
+///   matching `weaponPartPoses`' own `roll` convention. Pure.
 /// \pre `slot < k_inventory_slot_count`.
 /// \todo ISSUE 26-09-16-03 Impaler model reads poorly (limb spin, silhouette)
 [[nodiscard]] inline double crossbowSpinAngle(PlayerState const& state, InventorySlot slot) {
@@ -372,9 +375,10 @@ struct WeaponPartPoses {
 
 /// \brief How open the weapon in `slot` is drawn at `now`, in [0, 1] (0 folded, 1 open).
 /// \detail With `t = slotSwitchProgress(state, now)`, `t_out = slotStowProgress(state, now)` and
-///   "pair-carried" meaning `carrierClass(state.suit_type, state.loadout.weapons, slot)` is
-///   `k_small` or `k_medium` (the gun is handed over at the `k_hand_over` swing key, still
-///   folded): the current slot `t * reloadOpen`, or for a pair-carried slot 0 while `t <= 1/2` and
+///   "pair-carried" meaning `carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons,
+///   slot)` is `k_small` or `k_medium` (the gun is handed over at the `k_hand_over` swing key,
+///   still folded): the current slot `t * reloadOpen`, or for a pair-carried slot 0 while `t <=
+///   1/2` and
 ///   `(2t - 1) * reloadOpen` after; the just-left previous slot (`previous != current`, `t_out <
 ///   1`) `1 - t_out`, or for a pair-carried slot `1 - 2 t_out` while `t_out < 1/2` and 0 after; any
 ///   other slot 0. `reloadOpen` is 1 unless
@@ -383,7 +387,7 @@ struct WeaponPartPoses {
 ///   (1-k)R`, `(e - (1-k)R)/(kR)` above, clamped to [0, 1]. So a reloading slot that is not current
 ///   is 0 like any resting slot. Defined for every weapon, `k_none` included; only folding parts
 ///   show it. Pure.
-/// \pre `slot < k_inventory_slot_count`; `now >= *state.slots.switched_at` when set.
+/// \pre `slot < k_inventory_slot_count`; `now >= *state.live.slots.switched_at` when set.
 [[nodiscard]] inline double weaponOpenFraction(PlayerState const& state, TickPoint now,
                                                InventorySlot slot) {
     auto const i = static_cast<std::size_t>(slot);
@@ -468,22 +472,22 @@ namespace detail {
 }  // namespace detail
 
 /// \brief The resting box of the weapon in `slot`, by the carrier that holds it (`c =
-///   carrierClass(state.suit_type, state.loadout.weapons, slot)`): `k_side_arm` along the outside
-///   of the right forearm of `humanArmPoses(state, aim, now, motion)`, `k_melee` along the outside
-///   of the left forearm, `k_small`/`k_medium` stowed flat across the back (`swingKeyframe(state,
-///   aim, slot, SwingKey::k_stow, motion)`: the small gun across the lower pack pointing left, grip
-///   back; the medium gun across the upper pack pointing right, grip toward the pack; they overlap
-///   when together taller than the pack less `k_medium_stow_drop`, see `swingKeyframe`), `k_large`
-///   hanging muzzle up from the large arm's claws (`armReadyPose(state, aim, -1, weapon, 0,
-///   motion).gun`, the ready path's hang end: exactly `hangingWeaponPose(state, aim.frame, -1,
-///   weapon, motion)`, the claw anchor on the hanging arm's effector, `carrierArmPoses`; the slot's
-///   weapon, medium guns included). Any other class
+///   carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot)`): `k_side_arm` along
+///   the outside of the right forearm of `humanArmPoses(state, aim, now, motion)`, `k_melee` along
+///   the outside of the left forearm, `k_small`/`k_medium` stowed flat across the back
+///   (`swingKeyframe(state, aim, slot, SwingKey::k_stow, motion)`: the small gun across the lower
+///   pack pointing left, grip back; the medium gun across the upper pack pointing right, grip
+///   toward the pack; they overlap when together taller than the pack less `k_medium_stow_drop`,
+///   see `swingKeyframe`), `k_large` hanging muzzle up from the large arm's claws
+///   (`armReadyPose(state, aim, -1, weapon, 0, motion).gun`, the ready path's hang end: exactly
+///   `hangingWeaponPose(state, aim.frame, -1, weapon, motion)`, the claw anchor on the hanging
+///   arm's effector, `carrierArmPoses`; the slot's weapon, medium guns included). Any other class
 ///   (`k_arm`, `k_none`, `k_count`: only on a loadout `capacityHolds` rejects) rests as `k_small`.
 ///   `half_extents` are `weaponFoldedHalfExtents` of the slot's weapon (the folded impaler, the 200
 ///   mm strapped melee weapon, every other weapon its `weaponBoxHalfExtents`), and every placement
 ///   below reads them.
 /// \pre `aim.frame` unit; `slot` is `k_melee` or `k_weapon_1..4` and occupied (the arm-slot weapon
-///   rests in the utility arm, `armWeaponBoxPose`); `state.slots.current <
+///   rests in the utility arm, `armWeaponBoxPose`); `state.live.slots.current <
 ///   k_inventory_slot_count`; every field of `motion` finite.
 /// \detail With `h = detail::headingBasis(aim.frame)` (world-referenced: the forearm rests'
 ///   outward rule reads the heading, not the chest) and `(x, y, z)` the weapon's half extents:
@@ -665,9 +669,9 @@ namespace detail {
 ///   whatever the current slot's draw. When the two durations are equal (every switch except one to
 ///   the side-arm carrier, from a hand-held slot to a robot-carried one, or from the large slot to
 ///   a hand-held one) `t == t_out`. Colour is the caller's
-///   (`weaponColor(state.loadout.weapons[i])`). Pure; both renderers draw exactly this set (plus
-///   their own separate `armWeaponBoxPose` draw).
-/// \pre `aim.frame` is a unit vector; `state.slots.current`, `state.slots.previous` <
+///   (`weaponColor(state.spawn.loadout.weapons[i])`). Pure; both renderers draw exactly this set
+///   (plus their own separate `armWeaponBoxPose` draw).
+/// \pre `aim.frame` is a unit vector; `state.live.slots.current`, `state.live.slots.previous` <
 ///   `k_inventory_slot_count`; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),

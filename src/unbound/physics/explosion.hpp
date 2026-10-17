@@ -62,7 +62,7 @@ namespace unbound {
 ///   `yieldPropertiesForWeapon(source_weapon)`'s `explosion_peak_impulse` and
 ///   `explosion_explosive_damage`), keeping this a pure, independently testable function.
 /// \detail Agents (`agents`, every dynamic capsule): f is measured from `explosion.position` to
-///   `PlayerState::body.position` (the feet point). Each agent's velocity changes by
+///   `AgentLive::body.position` (the feet point). Each agent's velocity changes by
 ///   `f·peak_impulse / suit mass` (`suit::describe(suit_type).mass`) along the unit vector from the
 ///   centre to the agent (`+z` when they coincide within 1e-6 mm), rounded to mm/s. The push always
 ///   applies; damage only when `damageLands(source_owner, source_team, agent, friendly_fire)` (with
@@ -70,9 +70,9 @@ namespace unbound {
 ///   first) at `explosion.spawn_timestamp`:
 ///   - a non-shock payload demands `llround(f·(bluntHitpoints(peak_impulse) + explosive_damage))`;
 ///   - a `k_shock` payload demands `llround(f·bluntHitpoints(peak_impulse) +
-///     shockHitpoints(agent.vitals.energy, f))` (unbound/game/shock.hpp), and raises
-///     `agent.vitals.overcharge_remaining_ns` to `k_overcharge_ns` (never lowered) for every agent
-///     it reaches (f > 0) and damages per `damageLands`, even when the hitpoints round to 0.
+///     shockHitpoints(agent.live.vitals.energy, f))` (unbound/game/shock.hpp), and raises
+///     `agent.live.vitals.overcharge_remaining_ns` to `k_overcharge_ns` (never lowered) for every
+///     agent it reaches (f > 0) and damages per `damageLands`, even when the hitpoints round to 0.
 ///   Whenever `applyDamage` removes hitpoints, `recordDamageDirection` gets the horizontal vector
 ///   from the agent toward the centre, and `damage_out` (optional) receives a `k_explosion`
 ///   DamageEvent credited to `source_owner` with `explosion.source_weapon`.

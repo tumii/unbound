@@ -186,7 +186,7 @@ struct BounceEvent {
 /// \brief A sticky round attached to an agent this tick (see `resolveProjectileCollisions`):
 ///   `offset` is its position minus the agent's, in world axes, at the attach tick.
 /// \detail `owner`/`projectile_id` name the round as in `FireEvent`; `agent_id` is the agent it
-///   rides on (`PlayerState::agent_id`).
+///   rides on (`AgentSpawn::agent_id`).
 struct AttachEvent {
     TickPoint tick = tickFromNanos(0);
     std::uint64_t owner = 0;
@@ -198,9 +198,9 @@ struct AttachEvent {
 /// \brief A melee swing was committed this tick.
 /// \detail `owner` is the attacker's stable agent id, `position` its own position at the commit
 ///   tick (the sound origin), and `yaw` the same quantized heading step() wrote to
-///   PlayerState::melee.swing_yaw (see resolveMeleeHits's own doc, physics_world.hpp, for the
+///   AgentLive::melee.swing_yaw (see resolveMeleeHits's own doc, physics_world.hpp, for the
 ///   yaw-to-direction decode). One per commit, the local/host sound path's trigger; the wedge
-///   visual itself is drawn from PlayerState::melee.swing_remaining_ns/melee.swing_yaw directly,
+///   visual itself is drawn from AgentLive::melee.swing_remaining_ns/melee.swing_yaw directly,
 ///   not from this event, so a joined client sees it without ever seeing this.
 /// \todo ISSUE 26-09-20-18 Melee hit volume tests and swing-event pitch
 struct MeleeSwingEvent {

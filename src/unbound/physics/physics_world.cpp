@@ -658,8 +658,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         contact0.ground ? contact0.ground->height_mm.numerical_value_in(mm) : 0.0;
 
     // Initiate/continue split (physics_world.hpp's step() doc, state.hpp's `jetting` field): a
-    // burn already running (prev.body.jetting) only needs a nonempty pool to continue, but a FRESH
-    // press needs enough banked for k_jet_initiate_ms of full-rate drain -- derived from this
+    // burn already running (prev.live.body.jetting) only needs a nonempty pool to continue, but a
+    // FRESH press needs enough banked for k_jet_initiate_ms of full-rate drain -- derived from this
     // k_energy_drain_per_second, never a separate literal, so the spin-up feels the same length
     // across armors.
     double const jet_initiate_threshold = k_energy_drain_per_second * (k_jet_initiate_ms / 1000.0);
@@ -1395,7 +1395,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // Melee: E ("always ready"), or fire_pressed with the melee slot equipped, commits a fixed
     // swing independent of current_slot/slot_cooldown_remaining -- resolveMeleeHits
     // (world_step.cpp) resolves its arc against the other agents on the tick it commits. The blade
-    // has no energy cost (`melee_spec.energy_cost == 0`, so `prev.vitals.energy >=
+    // has no energy cost (`melee_spec.energy_cost == 0`, so `prev.live.vitals.energy >=
     // melee_spec.energy_cost` is trivially true); the shock lance does --
     // a press with less energy currently banked than `energy_cost` is ignored outright (no swing,
     // no cooldown), same as an arm press during cooldown. While the swing is out (including the
@@ -1543,7 +1543,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // lost, not queued, same as firing on cooldown. The railgun
     // (`InventorySlot::k_arm` equipped with `weapon::WeaponType::k_railgun`, only reachable when
     // `arm_item == ArmItem::k_weapon`, validateLoadout's own invariant) additionally needs
-    // `prev.arm.items_ready > 0` -- the pouch below is its ammo -- and a fire decrements it
+    // `prev.live.arm.items_ready > 0` -- the pouch below is its ammo -- and a fire decrements it
     // (`new_items_ready` isn't computed until the refill block below runs). A
     // magazine weapon additionally needs `magazine_ticks[new_current_slot].can_fire` (rounds > 0
     // and no reload running, computed above from `prev`'s own values) -- `{0, 0, true}` for every
@@ -1622,12 +1622,12 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
 
     // ISSUE 26-09-07-18 Developer decisions: sidearm slots, grenade refill, own mines, throw
     // Grenade pouch refill: sequential, one slot at a time -- a tick where the pouch is short and
-    // no refill is currently running (timer == 0) starts a fresh armReloadNs(prev.arm.item)
+    // no refill is currently running (timer == 0) starts a fresh armReloadNs(prev.live.arm.item)
     // countdown; otherwise the running countdown just decays, granting one item back and
     // resetting to 0 when it reaches 0 (the FOLLOWING tick starts the next countdown if still
     // short). Computed from `prev`'s own count/timer, ahead of the arm's own commit/launch
     // decision below, so a launch this same tick decrements the freshly-refilled count, not last
-    // tick's. `armCapacity`/`armReloadNs` (weapon.hpp) read `prev.arm.item`, so a protector
+    // tick's. `armCapacity`/`armReloadNs` (weapon.hpp) read `prev.live.arm.item`, so a protector
     // pouch (capacity 1, 50s reload) refills exactly like a grenade pouch of size 1 would. The
     // pouch of a mine loadout (`armCarriesMines`) or a marker loadout instead refills toward
     // `armCapacity` minus `live_owned_placed_count` -- a placed item still live on
@@ -1669,14 +1669,14 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // sets `held`, only `release_locked`, so a melee-only swing with no throw_held press never
     // commits a charge at all). `arm.items_ready` gates the COMMIT (an empty pouch never even
     // starts charging); the launch itself decrements it just below.
-    // `armUsesThrowKey(prev.arm.item)` is false for `k_weapon` (F only selects the arm slot; the
-    // arm weapon fires through the ordinary fire path above, never stepArm), so `arm_held` is
+    // `armUsesThrowKey(prev.live.arm.item)` is false for `k_weapon` (F only selects the arm slot;
+    // the arm weapon fires through the ordinary fire path above, never stepArm), so `arm_held` is
     // always false and this never charges/launches for it. `armSpinupNs`/`armFireCooldownNs`
-    // (weapon.hpp) read `prev.arm.item` the same way `armCapacity`/`armReloadNs` do above --
+    // (weapon.hpp) read `prev.live.arm.item` the same way `armCapacity`/`armReloadNs` do above --
     // 0.5s/300ms for a grenade or the protector, 0.5s/1.5s for the grapple (a tap casts once the
     // charge reaches the spin-up). While a grapple
-    // is attached (`prev.grapple.target != k_none`), a `throw_held` tick CUTS the cord instead of
-    // charging a new cast -- consumed here (`arm_held` forced false) so the same held press can
+    // is attached (`prev.live.grapple.target != k_none`), a `throw_held` tick CUTS the cord instead
+    // of charging a new cast -- consumed here (`arm_held` forced false) so the same held press can
     // never also commit a fresh cast; the tether fields/arm charge/cooldown are reset in `out`
     // below, and `arm.items_ready` is left untouched (no launch happens on a cut tick, so the
     // ordinary decrement below never fires).
@@ -1923,9 +1923,9 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     if (held) {
         // The materialising shell never actually moves: undo whatever this tick's (input-starved)
         // movement pipeline computed for position/velocity/support and pin them to prev instead --
-        // this is what makes an explosion's impulse (applyExplosionForce writes prev.body.velocity
-        // between ticks) never displace a held body, since the very next step() zeroes it again
-        // before integrating.
+        // this is what makes an explosion's impulse (applyExplosionForce writes
+        // prev.live.body.velocity between ticks) never displace a held body, since the very next
+        // step() zeroes it again before integrating.
         out.live.body.position = prev.live.body.position;
         out.live.body.prev_position = prev.live.body.position;
         out.live.body.velocity = toExactSpeedVec(Vec3<Speed>{});

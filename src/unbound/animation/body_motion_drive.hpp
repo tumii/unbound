@@ -24,8 +24,8 @@
 //
 // The promises the constants below are bounded by (the body posed by `posedBodyPartPoses(state,
 // aim, now, bodyMotionTarget(state, aim))` of animation/body_pose.hpp, a settled hold, the target
-// on the view ray 10 m and 1 km out, `state.look.view_yaw` the view's yaw; "a gun" is every side
-// arm, small and medium gun on every carrier of that class or a larger one the suit has, as in
+// on the view ray 10 m and 1 km out, `state.live.look.view_yaw` the view's yaw; "a gun" is every
+// side arm, small and medium gun on every carrier of that class or a larger one the suit has, as in
 // `firingWeaponPose`'s clearance contract; "clear" is that contract's clearance: no point of a
 // weapon part but the trigger box strictly inside a body part other than the arm parts that hold
 // it; "reaches" means the right wrist target `humanArmPoses` derives for the gun's grip lies within
@@ -180,7 +180,8 @@ inline constexpr double k_ski_lock_foot_lean = k_ski_lock_board_lean;
 /// \brief World up tipped `lean` away from the face `state` is locked onto, or empty when not
 ///   locked.
 /// \pre `0 <= lean < pi / 2`.
-/// \detail With `n = state.body.ski_normal` and `n_h = (n.x, n.y, 0)`: when `body.ski_locked` and
+/// \detail With `n = state.live.body.ski_normal` and `n_h = (n.x, n.y, 0)`: when `body.ski_locked`
+/// and
 ///   `|n_h| > 1e-6`, returns `cos(lean) * (0, 0, 1) + sin(lean) * o` with `o = n_h / |n_h|`
 ///   (unit; its horizontal part points out of the face, away from the wall; angle to world up
 ///   exactly `lean`; `lean = 0` gives (0, 0, 1)). Otherwise (not locked, or a locked state whose
@@ -310,9 +311,9 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 /// \pre as `bodyMotionTarget`.
 /// \detail With `s` the horizontal speed of `body.velocity`, `d` its unit direction, `h =
 ///   detail::headingBasis(aim.frame)`, `c = dot(d, h.right)` and `leg =
-///   restLegLength(state.suit_type)`: `min(leg * k_step_half_leg_share, s * k_step_half_time_ns *
-///   1e-9 s/ns) / sqrt(1 + 3 c^2)` when `walksOnFoot(state)`, else 0. Depends on `aim` only through
-///   its horizontal heading, not on the view pitch. Pure.
+///   restLegLength(state.spawn.suit_type)`: `min(leg * k_step_half_leg_share, s *
+///   k_step_half_time_ns * 1e-9 s/ns) / sqrt(1 + 3 c^2)` when `walksOnFoot(state)`, else 0. Depends
+///   on `aim` only through its horizontal heading, not on the view pitch. Pure.
 [[nodiscard]] inline Length untaperedHalfStep(PlayerState const& state, WeaponAim const& aim) {
     if (!walksOnFoot(state)) return Length{};
     double const vx = static_cast<double>(state.live.body.velocity.x.numerical_value_in(mm / s));
@@ -351,10 +352,10 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 }
 
 /// \brief The body motion `state` calls for when it aims along `aim`, before smoothing.
-/// \pre `aim.frame` unit; `state.suit_type` valid.
+/// \pre `aim.frame` unit; `state.spawn.suit_type` valid.
 /// \detail With `theta = asin(clamp(aim.frame.z, -1, 1))`, `h =
-///   detail::headingBasis(aim.frame)`, `v = state.body.velocity` (mm/s) and "airborne" meaning none
-///   of `body.grounded`, `body.structure_supported` is set:
+///   detail::headingBasis(aim.frame)`, `v = state.live.body.velocity` (mm/s) and "airborne" meaning
+///   none of `body.grounded`, `body.structure_supported` is set:
 ///   - `root_pitch = k_air_lean_max * clamp(dot(v, h.horizontal) / k_air_lean_full_speed, -1, 1)`
 ///     when airborne, else 0 (also when standing on a structure: the body does not lean onto a
 ///     face); `root_roll` the same with `h.right`. Vertical velocity has no effect. This is the
@@ -377,8 +378,8 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///     the heading basis. Looking along the face gives a pure roll, looking at it a pure pitch.
 ///   - Preparing (`body.ski_preparing` and not locked): `root_pitch = root_roll = 0`, also when
 ///     airborne (no flight lean); `foot_pitch = foot_roll = board_roll = 0`.
-///   - `drop = crouchDrop(state.suit_type)` when `body.skiing` or `body.ski_preparing`,
-///     `walkDrop(state.suit_type) *
+///   - `drop = crouchDrop(state.spawn.suit_type)` when `body.skiing` or `body.ski_preparing`,
+///     `walkDrop(state.spawn.suit_type) *
 ///     walkLookScale(theta)` when walking (below), else 0.
 ///   - `torso_pitch` and `head_pitch`: `applyLookPose(m, theta)` applied last, `m` the motion of
 ///     the other rules (so `head_pitch` sees the lean's `root_pitch`): the torso bends and the
@@ -386,7 +387,7 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///     `theta` on the follow range (`applyLookPose`).
 ///   - Walking (`walksOnFoot(state)` and `k = walkLookScale(theta) > 0`: on foot on terrain or on
 ///     a walkable structure top, never riding a steep structure face or a shaft wall): with `leg =
-///     restLegLength(state.suit_type)`, `s = |(v.x, v.y)|`, `d`
+///     restLegLength(state.spawn.suit_type)`, `s = |(v.x, v.y)|`, `d`
 ///     the unit horizontal velocity, `c = dot(d, h.right)` and `A = untaperedHalfStep(state, aim) *
 ///     k` (that is `min(leg * k_step_half_leg_share, s * k_step_half_time_ns * 1e-9 s/ns) * k /
 ///     sqrt(1 + 3 c^2)`): `stride_forward = A * dot(d, h.horizontal)`, `stride_right = A * c`,
@@ -506,14 +507,14 @@ struct BodyMotionHoldEntry {
 ///   in a renderer, never in the simulation.
 using BodyMotionHold = std::unordered_map<std::uint64_t, BodyMotionHoldEntry>;
 
-/// \brief Advances `state.agent_id`'s entry of `hold` to `pose_ns` and returns its motion.
+/// \brief Advances `state.spawn.agent_id`'s entry of `hold` to `pose_ns` and returns its motion.
 /// \pre as `bodyMotionTarget`.
 /// \detail With `target = bodyMotionTarget(state, aim)`: when there is no entry, or `pose_ns <
 ///   entry.last_ns`, or `pose_ns - entry.last_ns > k_body_motion_snap_ns`, the entry's motion
 ///   becomes `target`; otherwise `approachBodyMotion(entry.motion, target, pose_ns -
 ///   entry.last_ns)`. Stride phase: on a snap it is 0 (the target's); otherwise, with `A_t =
 ///   sqrt(target.stride_forward^2 + target.stride_right^2)` (the tapered half step), `A_u =
-///   untaperedHalfStep(state, aim)`, `s` the horizontal speed of `state.body.velocity` and
+///   untaperedHalfStep(state, aim)`, `s` the horizontal speed of `state.live.body.velocity` and
 ///   `elapsed = (pose_ns - entry.last_ns)` in seconds, it becomes `frac(stride_phase + s * elapsed
 ///   / (4 * A_u))` when `A_t > 0` and is unchanged when `A_t == 0`; the result is always in [0,
 ///   1). The cadence `s / (4 * A_u)` cycles per second does not depend on the view pitch: the look

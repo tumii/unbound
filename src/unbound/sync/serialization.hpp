@@ -88,20 +88,20 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// Decodes a WorldState. If `sections_out` is non-null, writes the sections
 /// bitmask that was present in the serialized data.
 /// @throws std::runtime_error on a bad magic/version, an implausible element
-/// count, a `PlayerState::suit_type` byte >= `toUnderlying(suit::SuitType::k_count)`, a
-/// negative decoded `PlayerState::vitals.spawn_hold_remaining_ns`,
+/// count, a `AgentSpawn::suit_type` byte >= `toUnderlying(suit::SuitType::k_count)`, a
+/// negative decoded `AgentLive::vitals.spawn_hold_remaining_ns`,
 /// `overcharge_remaining_ns` or `jump_cooldown_remaining`, an
 /// out-of-range team byte (the `checkedTeam` check shared by
-/// `PlayerState::team_id`, `DeployableState::team_id` and
-/// `ProjectileState::owner_team`), a `PlayerState::look.aim_target` presence byte other than 0/1,
-/// a decoded `PlayerState::look.view_pitch` or
-/// `PlayerState::melee.swing_pitch` outside `[-k_pitch_quarter_turn_units,
+/// `AgentSpawn::team_id`, `DeployableState::team_id` and
+/// `ProjectileState::owner_team`), a `AgentLive::look.aim_target` presence byte other than 0/1,
+/// a decoded `AgentLive::look.view_pitch` or
+/// `AgentLive::melee.swing_pitch` outside `[-k_pitch_quarter_turn_units,
 /// +k_pitch_quarter_turn_units]` (both share `checkedViewPitch`'s range check), a decoded
 /// `DeployableState::burst_remaining` above `Protector::burst_shots_after_target_lost`, a
-/// `PlayerState::grapple.target` at/past `k_grapple_target_kind_count`, a negative
+/// `AgentLive::grapple.target` at/past `k_grapple_target_kind_count`, a negative
 /// `grapple.rest_length_mm`, a decoded `grapple.bend_count` above `k_grapple_max_bends`, a
 /// `grapple.miss` at/past `k_grapple_miss_kind_count`, a `DeployableState::payload` other than
-/// `k_explosive`, `k_impulse` or `k_shock` (`armThrowPayloads()`), a `PlayerState::arm.weapon`
+/// `k_explosive`, `k_impulse` or `k_shock` (`armThrowPayloads()`), a `AgentLive::arm.weapon`
 /// at/past `weapon::WeaponType::k_count`, not `fitsArmSlot`, or whose `armItemForWeapon` differs
 /// from a decoded `arm_item` other than `k_flag`, a `ProjectileState::weapon`
 /// at/past `weapon::WeaponType::k_count` or whose body is `k_none` (a weapon that fires no

@@ -13,9 +13,9 @@ namespace unbound {
 inline constexpr NanosecondI64 k_laser_warmup_ns = 100'000'000 * ns;
 
 /// \brief Whether `state`'s current slot is occupied and carried by the large carrier:
-///   `carrierClass(state.suit_type, state.loadout.weapons, current) == k_large` (for an admitted
-///   loadout only a heavy's large weapon slot). Pure.
-/// \pre `state.slots.current < k_inventory_slot_count`.
+///   `carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, current) == k_large` (for an
+///   admitted loadout only a heavy's large weapon slot). Pure.
+/// \pre `state.live.slots.current < k_inventory_slot_count`.
 [[nodiscard]] inline bool largeCarrierCurrent(PlayerState const& state) {
     auto const current = static_cast<InventorySlot>(state.live.slots.current);
     return carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, current) ==
@@ -23,12 +23,12 @@ inline constexpr NanosecondI64 k_laser_warmup_ns = 100'000'000 * ns;
 }
 
 /// \brief Whether `state` wants its wrist laser on at `now` (the tick `state` is for).
-/// \detail Large carrier current (`largeCarrierCurrent(state)`): `!state.look.large_laser_off`
-///   AND the draw is finished: `state.slots.switched_at` is empty, or `now - *switched_at >=
-///   slotSwitchDuration(state.suit_type, state.loadout.weapons, current)`; `laser_on` is ignored
-///   there. Every other current slot: `state.look.laser_on` (the laser key held this tick);
-///   `large_laser_off` and `switched_at` are ignored there. Pure.
-/// \pre `state.slots.current < k_inventory_slot_count`; `state.suit_type` valid.
+/// \detail Large carrier current (`largeCarrierCurrent(state)`): `!state.live.look.large_laser_off`
+///   AND the draw is finished: `state.live.slots.switched_at` is empty, or `now - *switched_at >=
+///   slotSwitchDuration(state.spawn.suit_type, state.spawn.loadout.weapons, current)`; `laser_on`
+///   is ignored there. Every other current slot: `state.live.look.laser_on` (the laser key held
+///   this tick); `large_laser_off` and `switched_at` are ignored there. Pure.
+/// \pre `state.live.slots.current < k_inventory_slot_count`; `state.spawn.suit_type` valid.
 [[nodiscard]] inline bool laserWanted(PlayerState const& state, TickPoint now) {
     if (!largeCarrierCurrent(state)) return state.live.look.laser_on;
     if (state.live.look.large_laser_off) return false;
@@ -53,12 +53,12 @@ inline constexpr NanosecondI64 k_laser_warmup_ns = 100'000'000 * ns;
 }
 
 /// \brief Whether `state`'s wrist laser is on (beam drawn for every viewer, left arm pointing):
-///   `state.look.laser_warmup_ns >= k_laser_warmup_ns` AND, when the current slot is carried by
-///   the large carrier (`largeCarrierCurrent(state)`), `!state.look.large_laser_off` (whatever
-///   `laser_on` says: the laser key toggles the latch there, it does not light the laser), else
-///   `state.look.laser_on` (`large_laser_off` is ignored). Below the warm-up it is false whatever
-///   the look flags say. Pure.
-/// \pre `state.slots.current < k_inventory_slot_count`.
+///   `state.live.look.laser_warmup_ns >= k_laser_warmup_ns` AND, when the current slot is carried
+///   by the large carrier (`largeCarrierCurrent(state)`), `!state.live.look.large_laser_off`
+///   (whatever `laser_on` says: the laser key toggles the latch there, it does not light the
+///   laser), else `state.live.look.laser_on` (`large_laser_off` is ignored). Below the warm-up it
+///   is false whatever the look flags say. Pure.
+/// \pre `state.live.slots.current < k_inventory_slot_count`.
 [[nodiscard]] inline bool laserShown(PlayerState const& state) {
     if (state.live.look.laser_warmup_ns < k_laser_warmup_ns) return false;
     if (largeCarrierCurrent(state)) return !state.live.look.large_laser_off;

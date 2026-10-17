@@ -13,8 +13,8 @@ namespace unbound {
 namespace detail {
 
 /// \brief `feet + heading.right * o.right + heading.horizontal * o.forward + world_up * o.up`
-///   for `o` in the body frame (origin at the feet, `state.body.position`; `right`/`forward` along
-///   the horizontal heading, `up` world up). Independent of pitch. Shared with arm_pose.hpp,
+///   for `o` in the body frame (origin at the feet, `state.live.body.position`; `right`/`forward`
+///   along the horizontal heading, `up` world up). Independent of pitch. Shared with arm_pose.hpp,
 ///   body_pose.hpp and the thruster drawing.
 [[nodiscard]] inline Vec3<Length> bodyPoint(PlayerState const& state, HeadingBasis const& heading,
                                             FrameOffsetMm o) {

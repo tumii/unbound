@@ -152,7 +152,7 @@ namespace detail {
 ///   is not evaluated (the result is the hang whatever the slots hold).
 /// \pre as `hangingWeaponPose` and `firingWeaponPose`; `type` the weapon of that side's slot (the
 ///   arm slot on side +1, the large carrier's slot on side -1), or `k_grapple` on side +1 with
-///   `state.arm.item == k_grapple`; every field of `motion` finite.
+///   `state.live.arm.item == k_grapple`; every field of `motion` finite.
 /// \detail Body motion: `J`, `B0`, `V`, `hv`, `R` and `Q` follow the chest of `T`; `B1` and `T1`
 ///   are world-referenced. So the hang end rides on the chest and the drawn end is the same for
 ///   every `motion`. Clearance, rail contact, evenness and detour over the path are checked by

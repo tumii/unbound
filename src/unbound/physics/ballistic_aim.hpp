@@ -81,17 +81,19 @@ struct BallisticFlight {
                                                     int max_ticks);
 
 /// \brief Whether a shot of `author` from `slot` gets the ballistic aim: the large laser is not
-///   switched off (`!author.look.large_laser_off`, the dumb-fire latch), the wrist laser is warm
-///   (`author.look.laser_warmup_ns >= k_laser_warmup_ns`, physics/wrist_laser.hpp), the session
-///   is free heading (`!constraint.clamped()`), `slot` is one of `k_weapon_1..4`, `carrierClass(
-///   author.suit_type, author.loadout.weapons, slot)` is `k_large`, and the slot's weapon
-///   launches a projectile (`launch_speed > 0`) whose body is `affected_by_gravity`. Pure.
+///   switched off (`!author.live.look.large_laser_off`, the dumb-fire latch), the wrist laser is
+///   warm
+///   (`author.live.look.laser_warmup_ns >= k_laser_warmup_ns`, physics/wrist_laser.hpp), the
+///   session is free heading (`!constraint.clamped()`), `slot` is one of `k_weapon_1..4`,
+///   `carrierClass( author.spawn.suit_type, author.spawn.loadout.weapons, slot)` is `k_large`, and
+///   the slot's weapon launches a projectile (`launch_speed > 0`) whose body is
+///   `affected_by_gravity`. Pure.
 /// \detail An empty slot, the melee slot and the arm slot get false. For an admitted loadout
-///   (`capacityHolds(author.suit_type, author.loadout.weapons)`) only the heavy suit has a large
-///   carrier, so every light and medium suit gets false; for a loadout that breaks capacity,
-///   `carrierClass`' fallback gives a large weapon on a light or medium suit `k_large`, and the
-///   result is true when the other conditions hold.
-/// \pre `slot < k_inventory_slot_count`; `author.suit_type` valid.
+///   (`capacityHolds(author.spawn.suit_type, author.spawn.loadout.weapons)`) only the heavy suit
+///   has a large carrier, so every light and medium suit gets false; for a loadout that breaks
+///   capacity, `carrierClass`' fallback gives a large weapon on a light or medium suit `k_large`,
+///   and the result is true when the other conditions hold.
+/// \pre `slot < k_inventory_slot_count`; `author.spawn.suit_type` valid.
 /// \todo ISSUE 26-09-30-32 Ballistic aim solver reachability, pick, cost and loadout
 [[nodiscard]] bool ballisticAimApplies(PlayerState const& author, std::uint8_t slot,
                                        MovementConstraint const& constraint);
@@ -114,7 +116,7 @@ struct BallisticLaunch {
 ///   when `ballisticAimApplies(author, slot, constraint)` is false or the laser ray ends on
 ///   neither an agent nor a solid.
 /// \pre as `ballisticAimApplies`.
-/// \detail The ray is `castLaserRay(agents, map, author.agent_id, eyePoint(author),
+/// \detail The ray is `castLaserRay(agents, map, author.spawn.agent_id, eyePoint(author),
 ///   aimDirFromViewAngles(author), k_marker_laser_range_mm, k_marker_laser_solid_step_mm)`; `Q`
 ///   is its `end`, raised by the radius of the weapon's projectile body when it ended on a solid
 ///   (not on an agent), each component rounded to whole mm. No flight is simulated, so this is
@@ -128,21 +130,22 @@ struct BallisticLaunch {
 /// \pre as `ballisticAimApplies`; `author` is the stepped state of the agent (its `look` is this
 ///   tick's).
 /// \detail `nullopt` unless all of: `ballisticAimApplies(author, slot, constraint)` (so never
-///   while `author.look.large_laser_off`); the ray `castLaserRay(agents, map, author.agent_id,
-///   eyePoint(author), aimDirFromViewAngles(author), k_marker_laser_range_mm,
-///   k_marker_laser_solid_step_mm)` ends on an agent or a solid; and the mark `Q` is at least 1 mm
-///   away horizontally from both muzzles `O1` and `O2` below. `Q` is the ray's `end`, raised by
-///   the radius of the weapon's projectile body when the ray ended on a solid (not when on an
-///   agent), each component rounded to whole mm. Then, with `v = author.body.velocity`, the
-///   weapon's launch speed and body, and `k_ballistic_max_ticks`: `O1 = fireLaunchBasis(author, Q,
-///   first_projectile_id).origin`, `d1 = ballisticLaunchDirection(O1, Q, v, ...)`, `T1 = O1 + d1 *
-///   |Q - O1|` rounded to mm; `O2 = fireLaunchBasis(author, T1, first_projectile_id).origin`, `d2
-///   = ballisticLaunchDirection(O2, Q, v, ...)`, and `aim_point = O2 + d2 * |Q - O2|` rounded to
-///   mm, `elevation_rad = asin(d2.z)`. (Two passes because the muzzle moves with the aim.) So a
-///   shot launched from `O2` toward `aim_point` leaves along `d2` and, in free flight, passes
-///   through `Q` on the low arc, or comes nearest to it when `Q` is out of reach. The laser ray is
-///   the one the drawn beam uses, so the mark is where the player sees the beam end. `mark` is
-///   `Q` (`ballisticMark`) and `muzzle` is `O2`. Pure; costs up to two full solves.
+///   while `author.live.look.large_laser_off`); the ray `castLaserRay(agents, map,
+///   author.spawn.agent_id, eyePoint(author), aimDirFromViewAngles(author),
+///   k_marker_laser_range_mm, k_marker_laser_solid_step_mm)` ends on an agent or a solid; and the
+///   mark `Q` is at least 1 mm away horizontally from both muzzles `O1` and `O2` below. `Q` is the
+///   ray's `end`, raised by the radius of the weapon's projectile body when the ray ended on a
+///   solid (not when on an agent), each component rounded to whole mm. Then, with `v =
+///   author.live.body.velocity`, the weapon's launch speed and body, and `k_ballistic_max_ticks`:
+///   `O1 = fireLaunchBasis(author, Q, first_projectile_id).origin`, `d1 =
+///   ballisticLaunchDirection(O1, Q, v, ...)`, `T1 = O1 + d1 * |Q - O1|` rounded to mm; `O2 =
+///   fireLaunchBasis(author, T1, first_projectile_id).origin`, `d2 = ballisticLaunchDirection(O2,
+///   Q, v, ...)`, and `aim_point = O2 + d2 * |Q - O2|` rounded to mm, `elevation_rad = asin(d2.z)`.
+///   (Two passes because the muzzle moves with the aim.) So a shot launched from `O2` toward
+///   `aim_point` leaves along `d2` and, in free flight, passes through `Q` on the low arc, or comes
+///   nearest to it when `Q` is out of reach. The laser ray is the one the drawn beam uses, so the
+///   mark is where the player sees the beam end. `mark` is `Q` (`ballisticMark`) and `muzzle` is
+///   `O2`. Pure; costs up to two full solves.
 [[nodiscard]] std::optional<BallisticLaunch> ballisticLaunch(
     std::span<PlayerState const> agents, GameMap const& map, MovementConstraint const& constraint,
     PlayerState const& author, std::uint8_t slot, std::uint64_t first_projectile_id);

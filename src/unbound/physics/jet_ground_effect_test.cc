@@ -14,7 +14,7 @@
 
 // The step()-level contract: the thrust-vectoring branch's thrust is
 // scaled by jetGroundEffectGain(debug.jet_clearance_mm); hover, the energy drain and every other
-// branch are unaffected; a dash stamps PlayerState::body.last_dash_at.
+// branch are unaffected; a dash stamps AgentLive::body.last_dash_at.
 namespace unbound {
 namespace {
 

@@ -57,12 +57,12 @@ struct SessionView;
 /// \detail request_id is bumped on every new request so the physics thread can tell "a new
 ///   respawn happened" apart from "the buffer still holds the last one" (SnapshotBuffer::
 ///   read() always returns *something*). `initial_state` already carries its spawn hold
-///   (PlayerState::vitals.spawn_hold_remaining_ns, stamped by makeSpawnState) -- confirming a pick
+///   (AgentLive::vitals.spawn_hold_remaining_ns, stamped by makeSpawnState) -- confirming a pick
 ///   publishes this immediately, with no separate timer. `direction` is the confirmed facing;
 ///   `reserve_only` is the M-while-alive re-pick (map_edit_mode in main.cpp): the
 ///   reservation/marker updates, the body is left exactly as it is. `hold_until_release`
 ///   asks for a body whose spawn hold waits for SPAWN NOW
-///   (`PlayerState::vitals.hold_until_release`): local play and the listen host stamp it on the
+///   (`AgentLive::vitals.hold_until_release`): local play and the listen host stamp it on the
 ///   spawned body, a joined client sends it in its k_spawn_request; the spawn each thread
 ///   remembers for a promotion replay never carries it. main.cpp asks for it only for a re-spawn
 ///   after a real spawn whose `initial_state` hold is > 0.
@@ -196,7 +196,7 @@ struct LocalPlayerView {
     TickPoint world_tick = tickFromNanos(0);
     /// \brief The team the server has this player on right now
     ///   (k_spectator_team while watching or unspawned in a ladder mode) --
-    ///   valid without a body, unlike `state.team_id`.
+    ///   valid without a body, unlike `state.spawn.team_id`.
     /// \detail Published by all three thread mains every frame from their own
     ///   session_team.
     std::uint8_t server_team = 0;
@@ -212,12 +212,12 @@ struct LocalPlayerView {
     ///   MatchStateData::mode_changes has advanced since the first k_match_state it received.
     std::uint32_t mode_changes = 0;
     /// \brief Whether SPAWN NOW would release the local body now: the body
-    ///   exists, `state.vitals.hold_until_release` is set and `0 < spawn_hold_remaining_ns <=
+    ///   exists, `state.live.vitals.hold_until_release` is set and `0 < spawn_hold_remaining_ns <=
     ///   k_physics_tick_ns` (its hold has run out and only the release is missing).
     /// \detail Set by `SessionViewBuilder::setWorld` from the published world, so the host and
     ///   client threads compute it from the live world even while a kill-cam is shown.
     bool spawn_release_ready = false;
-    /// \brief The local body's remaining spawn hold (`state.vitals.spawn_hold_remaining_ns`),
+    /// \brief The local body's remaining spawn hold (`state.live.vitals.spawn_hold_remaining_ns`),
     ///   0 without a body; the SPAWN NOW countdown reads it.
     NanosecondI64 spawn_hold_left{};
 };
@@ -303,7 +303,7 @@ std::vector<PredictedExplosion> lookAheadExplosions(
     WorldState world, WorldInput const& held_input, GameMap const& map, int lookahead_ticks,
     std::unordered_set<std::uint64_t>* already_scheduled);
 
-/// \brief One `WorldInput` for `agents` where the entry whose `PlayerState::agent_id` equals
+/// \brief One `WorldInput` for `agents` where the entry whose `AgentSpawn::agent_id` equals
 ///   `ego_agent_id` carries `ego_input` and every other agent gets a default (no-op) input (its
 ///   `select_slot` is empty, so it never switches).
 /// \detail Matches by id, never by position (see `SessionViewBuilder::setWorld`'s own doc,

@@ -66,7 +66,7 @@ TEST(GrenadePipFillsTest, ReadyZeroShowsOnlyTheRefillProgressOnTheFirstPip) {
 }
 
 // A full pouch never shows a refill pip, even at index == arm.items_ready --
-// "including i == state.arm.items_ready on a full pouch -> 0.0" per the doc.
+// "including i == state.live.arm.items_ready on a full pouch -> 0.0" per the doc.
 TEST(GrenadePipFillsTest, AFullPouchNeverShowsARefillPipEvenIfTheTimerIsStale) {
     PlayerState state;
     state.spawn.suit_type = suit::SuitType::k_heavy;

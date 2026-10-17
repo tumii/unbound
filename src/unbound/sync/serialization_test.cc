@@ -949,7 +949,7 @@ TEST(SerializationTest, MeleeFieldsRoundTrip) {
 }
 
 // ---------------------------------------------------------------------------
-// PlayerState::melee.swing_pitch, range-checked like view_pitch via the same checkedViewPitch.
+// AgentLive::melee.swing_pitch, range-checked like view_pitch via the same checkedViewPitch.
 // ---------------------------------------------------------------------------
 
 TEST(SerializationTest, MeleeSwingPitchRoundTrips) {
@@ -1121,8 +1121,8 @@ TEST(SerializationTest, ProjectileWeaponByteAcceptsArmThrowAndRejectsOnePastIt) 
 }
 
 // PLAN/fix (a dead firer's splash ignores friendly fire): ProjectileState::owner_team
-// rides the wire under the same value space as PlayerState::team_id (its own field comment: "The
-// firer's PlayerState::team_id") -- a numbered team and the spectator sentinel alike round-trip.
+// rides the wire under the same value space as AgentSpawn::team_id (its own field comment: "The
+// firer's AgentSpawn::team_id") -- a numbered team and the spectator sentinel alike round-trip.
 TEST(SerializationTest, ProjectileOwnerTeamRoundTrips) {
     WorldState world = makeVariedWorld();
     ASSERT_GE(world.projectiles.size(), 2u);
@@ -1136,7 +1136,7 @@ TEST(SerializationTest, ProjectileOwnerTeamRoundTrips) {
 }
 
 // A team byte outside the legal set (not 0, not [1, k_max_teams], not k_spectator_team) must be
-// rejected rather than handed to the sim, exactly like PlayerState::team_id's own range check
+// rejected rather than handed to the sim, exactly like AgentSpawn::team_id's own range check
 // (TeamIdSurvivesASnapshotAndIsRangeChecked above).
 TEST(SerializationTest, ProjectileOwnerTeamOnePastMaxTeamsThrows) {
     WorldState world = makeVariedWorld();
@@ -1207,8 +1207,8 @@ TEST(SerializationTest, ExplosionSourceWeaponRoundTrips) {
 }
 
 // Wire 29 -- weapon::PayloadType::k_shock round-trips on every
-// carrier (PlayerState::arm.weapon, ProjectileState::weapon, DeployableState::payload), plus
-// PlayerState::vitals.overcharge_remaining_ns.
+// carrier (AgentLive::arm.weapon, ProjectileState::weapon, DeployableState::payload), plus
+// AgentLive::vitals.overcharge_remaining_ns.
 
 TEST(SerializationTest, PlayerShockArmWeaponRoundTrips) {
     WorldState world = makeVariedWorld();
@@ -1240,7 +1240,7 @@ TEST(SerializationTest, PlayerOverchargeRemainingNsRoundTrips) {
     EXPECT_EQ(toNanos(restored.agents[0].live.vitals.overcharge_remaining_ns), 1'750'000'000);
 }
 
-// PlayerState::vitals.last_damage_yaw rides right after last_damage.
+// AgentLive::vitals.last_damage_yaw rides right after last_damage.
 TEST(SerializationTest, PlayerLastDamageYawRoundTrips) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
@@ -1266,7 +1266,7 @@ TEST(SerializationTest, PlayerLastDamageYawIsZeroWhenLastDamageIsUnset) {
     EXPECT_EQ(restored.agents[1].live.vitals.last_damage_yaw, 0);
 }
 
-// PlayerState::vitals.last_shield_block rides right after last_damage_yaw
+// AgentLive::vitals.last_shield_block rides right after last_damage_yaw
 // -- the set branch.
 TEST(SerializationTest, PlayerLastShieldBlockRoundTrips) {
     WorldState world = makeVariedWorld();
@@ -1291,7 +1291,7 @@ TEST(SerializationTest, PlayerLastShieldBlockRoundTripsWhenUnset) {
     EXPECT_FALSE(restored.agents[1].live.vitals.last_shield_block.has_value());
 }
 
-// PlayerState::body.jump_cooldown_remaining rides right
+// AgentLive::body.jump_cooldown_remaining rides right
 // after the dash-flash countdown, range-checked non-negative like
 // spawn_hold_remaining_ns/overcharge_remaining_ns (deserializeWorldState's own doc).
 TEST(SerializationTest, PlayerJumpCooldownRemainingRoundTrips) {
@@ -1513,7 +1513,7 @@ TEST(SerializationTest, ShieldAboveShieldMaxThrows) {
 }
 
 // ---------------------------------------------------------------------------
-// PlayerState::vitals.spawn_hold_remaining_ns.
+// AgentLive::vitals.spawn_hold_remaining_ns.
 // ---------------------------------------------------------------------------
 
 TEST(SerializationTest, SpawnHoldRoundTrips) {
@@ -1544,7 +1544,7 @@ TEST(SerializationTest, NegativeShieldThrows) {
 }
 
 // ---------------------------------------------------------------------------
-// PlayerState::look.view_yaw/view_pitch.
+// AgentLive::look.view_yaw/view_pitch.
 // ---------------------------------------------------------------------------
 
 TEST(SerializationTest, ViewAnglesSurviveASnapshot) {
@@ -1588,7 +1588,7 @@ TEST(SerializationTest, ViewPitchAtTheQuarterTurnBoundsSurvives) {
 // WorldState::next_deployable_id, DeployableState::aim_yaw_rate (the protector's turn-rate-limited
 // yaw's own carried rate), DeployableState::burst_remaining (the protector's
 // rounds-owed-at-the-last-hittable-point counter), the sixth (arm) inventory slot,
-// PlayerState::grapple.anchor/grapple.remaining_ns, and WorldState::flags/flag_return_ns.
+// AgentLive::grapple.anchor/grapple.remaining_ns, and WorldState::flags/flag_return_ns.
 // ---------------------------------------------------------------------------
 
 // The exact version number is not the contract (it is bumped on every wire-layout change); what
@@ -2303,7 +2303,7 @@ TEST(SerializationTest, AFlagThrowProjectileWithANonFlagIdThrows) {
 }
 
 // ---------------------------------------------------------------------------
-// PlayerState::grapple.target/grapple.target_id/
+// AgentLive::grapple.target/grapple.target_id/
 // grapple.rest_length_mm -- landing right after
 // grapple.remaining_ns.
 // ---------------------------------------------------------------------------
@@ -2360,7 +2360,7 @@ TEST(SerializationTest, NegativeGrappleRestLengthThrows) {
 }
 
 // ---------------------------------------------------------------------------
-// PlayerState::grapple.bend_count/grapple.bends/grapple.miss/
+// AgentLive::grapple.bend_count/grapple.bends/grapple.miss/
 // grapple.cast_origin -- landing right after grapple.rest_length_mm.
 // ---------------------------------------------------------------------------
 
@@ -2424,7 +2424,7 @@ TEST(SerializationTest, GrappleMissAcceptsRetractingAndRejectsKGrappleMissKindCo
 }
 
 // ---------------------------------------------------------------------------
-// PlayerState::slots.magazine_rounds/magazine_reload_remaining, PlayerInputState::
+// AgentLive::slots.magazine_rounds/magazine_reload_remaining, PlayerInputState::
 // reload_pressed, the weapon::ProjectileType values (k_bolt/the ex-tip bolt), and the
 // impaler weapon::WeaponType rows.
 // ---------------------------------------------------------------------------
@@ -2502,7 +2502,7 @@ TEST(SerializationTest, EveryProjectileWeaponArmWeaponAndExplosionWeaponRoundTri
             p.spawn.weapon = d.type;
             world.projectiles.push_back(p);
         }
-        if (fitsArmSlot(d.type)) {  // PlayerState::arm.weapon's documented legal set
+        if (fitsArmSlot(d.type)) {  // AgentLive::arm.weapon's documented legal set
             PlayerState a = agent_template;
             a.spawn.agent_id = next_id;
             a.spawn.arm_weapon = d.type;

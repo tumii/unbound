@@ -217,11 +217,12 @@ void expectDocumentedBladeBasis(PlayerState const& state, double progress) {
 }
 
 // meleeBladePose's own \detail: "blade half width/height from
-// weaponBoxHalfExtents of the melee slot's own occupant" -- reads state.loadout.weapons[k_melee],
-// not a hardcoded k_melee. weaponBoxHalfExtents(k_shock_lance)/meleeOf(k_shock_lance) happen to
-// share the blade's own numbers today (weapon_geometry_test.cc/melee_table_test.cc pin that
-// relation directly), so this test names the equipped weapon explicitly rather than a literal, to
-// stay a real regression pin regardless.
+// weaponBoxHalfExtents of the melee slot's own occupant" -- reads
+// state.spawn.loadout.weapons[k_melee], not a hardcoded k_melee.
+// weaponBoxHalfExtents(k_shock_lance)/meleeOf(k_shock_lance) happen to share the blade's own
+// numbers today (weapon_geometry_test.cc/melee_table_test.cc pin that relation directly), so this
+// test names the equipped weapon explicitly rather than a literal, to stay a real regression pin
+// regardless.
 TEST(MeleeBladePoseTest, UsesTheEquippedMeleeWeaponsOwnSpecAndBox) {
     PlayerState state;
     state.spawn.suit_type = suit::SuitType::k_light;

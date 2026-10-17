@@ -31,7 +31,7 @@ inline constexpr Speed k_jump_directional_boost = 3000.0 * mm / s;
 /// \detail A tick multiple (`k_physics_tick_ns`); one shared value because a jump's ballistic hang
 ///   time is itself suit-independent (`jumpImpulse()`'s vertical component and gravity are both
 ///   shared, and the measured hang time is ~940 ms -- 94 ticks -- for all three suits alike).
-///   Read only by `PlayerState::body.jump_cooldown_remaining`'s decay in `physics_world.cpp`'s
+///   Read only by `AgentLive::body.jump_cooldown_remaining`'s decay in `physics_world.cpp`'s
 ///   `step()`.
 /// \todo ISSUE 26-09-21-05 Jump rate limit drops presses shortly after landing
 inline constexpr NanosecondI64 k_jump_min_interval = std::int64_t{800'000'000} * ns;
@@ -99,7 +99,7 @@ static_assert(dashImpulse(suit::SuitType::k_light, 0.0) <
 
 /// \brief How long a dash suspends `t`'s energy regen: `dash_energy_cost * 1e9 /
 ///   energy_regen_per_second` ns, floored to the nanosecond (integer arithmetic).
-/// \detail Overcharge suspends regen (see `PlayerState::vitals.overcharge_remaining_ns`), so a
+/// \detail Overcharge suspends regen (see `AgentLive::vitals.overcharge_remaining_ns`), so a
 /// dash's
 ///   full price is its cost plus the regen it forgoes for this long.
 /// \pre `t` valid (regen > 0 is a table invariant).
