@@ -240,7 +240,7 @@ std::vector<std::byte> readReplayFile(std::string const& path) {
     return bytes;
 }
 
-/// \brief Draws the replay label (REC/SAVED, app/replay_label.hpp) on
+/// \brief Draws the replay label (REC/SAVED, shell/replay_label.hpp) on
 ///   ImGui's foreground draw list, horizontally centred on the main viewport, one ImGui text line
 ///   (`GetTextLineHeightWithSpacing`) below the time-scale label's top edge, in `color`.
 /// \pre An ImGui frame is open.
