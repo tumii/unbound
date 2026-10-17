@@ -321,6 +321,7 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
 - P-HUD-11 Esc handling: N, open a weapon combo, Esc: only the list closes; Esc again closes the screen, no settings menu; once more opens the menu. Click into the loadout name field, Esc: only leaves the field; hold Esc: screen closes, menu does NOT open from key repeat.
 
 - P-HUD-12 Player Debug window and F3 (3D, then 2D): no Player Debug window at start; F3 shows the window and the force widget/arrows, F3 again hides both; spectating (F8) the window stays as last toggled (Wrong: the window shows at start, or F3 toggles only one of the two).
+- P-HUD-13 Held keys and clicks over panels: in play hold N, F3, F5 (3D), Z and X for two seconds each: each toggles once and stays (Wrong: flicker at key-repeat rate). On the spawn screen with the team or loadout panel open over the map, click and right-drag on the panel: the panel reacts, no spawn pick lands and the map does not pan under it; a pick or pan started on open map and released over a panel still completes (Wrong: a pick under the panel, a pan that never ends). While watching with `team_count = 2`, hold F5: one team request, not a stream.
 ## AUD Audio
 Settings: headphones, default `master_volume_percent`, 3D view. Nothing in the sound design pass (every gain, recipe, the Doppler exaggeration) has been heard yet: judge the whole mix.
 

@@ -486,6 +486,7 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                 }
                 break;
             }
+            // ISSUE 26-10-17-14 F3 toggles the overlay and picks team 3 at once while watching
             case RouteStage::k_debug_overlay: {
                 stage = RouteStage::k_funnel_keys;
                 if (no_panel && playing && fresh_down && key_event->key == k_key_f3) {

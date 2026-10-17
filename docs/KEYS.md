@@ -99,8 +99,8 @@ spectator third/freelook it dollies.
 | Auto-join (server picks the team that needs a player) | F5 | team modes; map/spawn screen or while watching |
 | Spectate | F8 | map/spawn screen or while watching |
 | Confirm spawn at the remembered point; with a held body, Enter (without Alt) releases it once ready | Enter | map/spawn screen |
-| Place spawn (press), set heading (drag >= 6 px), confirm (release); a plain click faces the map centre | LMB | map/spawn screen |
-| Pan the map | RMB drag | map/spawn screen |
+| Place spawn (press), set heading (drag >= 6 px), confirm (release); a plain click faces the map centre; a press on a UI panel over the map is the panel's | LMB | map/spawn screen |
+| Pan the map (not when the press lands on a UI panel) | RMB drag | map/spawn screen |
 | Close the map screen (back to the capsule without restarting the countdown); without team, loadout or spot it nags and blinks own zones; never opens the settings menu here, repeats ignored. `bind_map` does the same | Escape | map/spawn screen |
 | Close the loadout screen (with a combo list open: only the list; in the name field: only leaves the field) | Escape | loadout screen |
 | Cycle window mode (borderless, fullscreen, windowed); saved as graphics `window_mode`; ignored while chat is open | F11 / Alt+Enter | anywhere |
@@ -117,7 +117,9 @@ picker and the debug overlay in game; both it and F5 stay gated to
 `k_playing`. Team keys are gated by `join_flow.hpp`'s `funnelInputLive` (the map
 screen or a deliberate watch), because the app's render mode reads `k_playing`
 while watching. The weapon-slot keys take the exact negation of that
-predicate, so 1/2/3 never mean two things at once.
+predicate, so 1/2/3 never mean two things at once. Held keys never repeat a
+toggle or a request: N, F3, F5, Z, X, the view keys, the team, spectate and
+loadout keys and the tutorial's K act once per press.
 
 **The map/spawn screen is a funnel**, walked in order: select a team, then a
 loadout (choosing a suit is the confirmation), then a spawn point. Nothing
