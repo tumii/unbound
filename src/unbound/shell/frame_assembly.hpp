@@ -104,24 +104,24 @@ struct AssemblyContext {
     std::vector<MapObjective> const* flag_stands = nullptr;
     /// The match HUD view the app built this frame (its banners need the SDL palette).
     MatchHudView const* match = nullptr;
-    std::vector<HudAnnouncement> announcements;
-    std::vector<HudAnnouncement> event_log;
-    Slice slice;                    ///< the active slice
-    double fov_target_deg = 90.0;   ///< this frame's FOV target (controls)
-    std::int64_t tick_wall_ns = 0;  ///< wall ns per sim tick at the current time scale
-    double sub_tick_frac = 0.0;     ///< advanceSubTick's fraction this frame
+    std::vector<HudAnnouncement> announcements;  ///< the `announce` feed, copied to the HUD
+    std::vector<HudAnnouncement> event_log;      ///< the `eventlog` feed, copied to the HUD
+    Slice slice;                                 ///< the active slice
+    double fov_target_deg = 90.0;                ///< this frame's FOV target (controls)
+    std::int64_t tick_wall_ns = 0;               ///< wall ns per sim tick at the current time scale
+    double sub_tick_frac = 0.0;                  ///< advanceSubTick's fraction this frame
     std::optional<ui::SpectatorFrame> spectator_frame;  ///< stepSpectatorCamera's result
-    CameraPose top_view_pose{};  ///< the map's top view on this frame's display
-    ActionLevels levels{};       ///< the controls' action levels this frame
-    HudWeaponKeyLabels weapon_keys;
-    HudKeyLabels key_labels;
+    CameraPose top_view_pose{};                  ///< the map's top view on this frame's display
+    ActionLevels levels{};                       ///< the controls' action levels this frame
+    HudWeaponKeyLabels weapon_keys;              ///< the weapon keys' labels, copied to the HUD
+    HudKeyLabels key_labels;                     ///< the keymap element's labels, copied to the HUD
     bool modal_open = false;                     ///< settings, loadout screen or the connecting box
     ui::TutorialView const* tutorial = nullptr;  ///< null outside a tutorial
-    RenderColor ego_body_color;
-    RenderColor ego_effect_color;
-    float mouse_x = 0.0F;
-    float mouse_y = 0.0F;
-    double reservation_distance_mm = 0.0;  ///< the session's spawn reservation distance
+    RenderColor ego_body_color;                  ///< the ego's body colour in the scene
+    RenderColor ego_effect_color;                ///< the ego's effect colour in the scene
+    float mouse_x = 0.0F;                        ///< the cursor's x in pixels, copied to the scene
+    float mouse_y = 0.0F;                        ///< the cursor's y in pixels, copied to the scene
+    double reservation_distance_mm = 0.0;        ///< the session's spawn reservation distance
     std::optional<Vec3<double>> ego_lock_face;
 };
 
@@ -168,8 +168,10 @@ struct ReplayLabelView {
 
 /// \brief The assembly's start of a frame, run once the session view is read and before the HUD
 ///   pointer.
-/// \detail Upserts every agent of view.others into bot_suit_memory. A view whose world tick (in
-///   ns) differs from last_snapshot_ns stamps snapshot_arrival_ns = now_ns. Counts the frame in
+/// \detail Upserts every agent of view.others into bot_suit_memory. When
+/// toNanos(view.local.world_tick)
+///   differs from last_snapshot_ns, snapshot_arrival_ns becomes now_ns and last_snapshot_ns
+///   becomes that tick in ns; otherwise both are unchanged. Counts the frame in
 ///   the fps window; once now_ns - fps_window_start_ns reaches 1 s, fps becomes the count over
 ///   the elapsed seconds and a new window starts at now_ns. spectator_hud_active becomes true
 ///   while the view's local player uses the spectator cameras (ui::usesSpectatorCameras), in a
@@ -191,15 +193,17 @@ void beginAssemblyFrame(AssemblyState& state, SessionView const& view, ShellSess
 ///   at least 1 px) with last frame's spectator_rows and the view's playback when it is active.
 ///   A hit sets `hit` and, by kind: k_follow sets follow_agent; k_seek issues a k_jump_to
 ///   PlaybackCommand and starts the timeline scrub on that element; k_jump_by, k_toggle_pause,
-///   k_faster, k_slower and k_reset issue that playback command; k_set_speed issues a k_set_speed
-///   command at playbackPercentAtFraction(fraction) and starts the speed-bar drag. Without a
-///   press, a scrub in progress (spectator HUD on, playback active, element index inside the
-///   layout) issues k_jump_to at the time under mouse_x when it differs from the last sent, and a
-///   speed-bar drag issues k_set_speed the same way; a drag whose conditions fail ends.
+///   k_faster and k_slower issue the playback command of the same name, and
+///   SpectatorHudActionKind::k_reset_speed issues PlaybackCommandKind::k_reset; k_set_speed issues
+///   a k_set_speed command at playbackPercentAtFraction(fraction) and starts the speed-bar drag.
+///   Without a press, a scrub in progress (spectator HUD on, playback active, element index inside
+///   the layout) issues k_jump_to at the time under mouse_x when it differs from the last sent, and
+///   a speed-bar drag issues k_set_speed the same way; a drag whose conditions fail ends.
 ///   spectator_rows are the ones the last assembleFrame built (the HUD hits what was drawn) and
 ///   spectator_hud_active the one beginAssemblyFrame set. The app runs this before the frame's
 ///   hot reload, so `reload` holds the layouts as last frame left them; a follow_agent is applied
 ///   by the app to the cameras (followFromHud) before the cameras' watching update.
+/// \pre in.view is non-null.
 HudPointerOutput updateHudPointer(AssemblyState& state, FrameInputs const& in,
                                   HotReloadState const& reload, HudPointerInputs const& pointer,
                                   RequestState& ids, ShellRequests& requests);
@@ -237,22 +241,26 @@ void endHudDrags(AssemblyState& state);
 ///   overview_agents and overview_frame are rebuilt the same way, the viewer being the followed
 ///   agent, else the ego in the world, else none. The follow announcement shows the followed
 ///   name while ui::followAnnouncementAlpha of its age is above 0.
-///   The scene input copies the timing, the camera (the fly pose while flying, the spectator
-///   frame's override and look when set, then the death zoom-out's pose from its start to
-///   `top_view_pose` while one is on), the third-person rig of the followed port (third-person
-///   follow) or of the mouselook view (k_third), the ego, the others and the world lists.
-///   The overlays: the config's suit model, body motion, death debris, glow and tilt; the live
-///   spawn pick; the spawn zones off play and connecting (the picking team's, dimmed while the
-///   exit refusal blinks off); the view's spawn markers (roster colours and name, else grey
-///   "player"; an exclusion ring of reservation_distance_mm on the picking team's side) plus, in
-///   local play off play, the remembered spawn in the player's colours; the tutorial's
-///   checkpoint marker in {0.35, 0.85, 1.0} (a hue the team palette, the spawn zones and
-///   deployableColor do not use); the scoreboard (ui::scoreRowsFrom with bot_suit_memory) while Tab
+///   Timing: hud.fps = state.fps; scene.now_ns = in.now_ns, scene.snapshot_ns =
+///   toNanos(view.local.world_tick), scene.snapshot_arrival_ns = state.snapshot_arrival_ns,
+///   scene.tick_wall_ns = context.tick_wall_ns, scene.agent_frac = scene.pose_frac =
+///   context.sub_tick_frac. The scene input copies the camera (the fly pose while flying, the
+///   spectator frame's override and look when set; then, while death.death_zoom is set,
+///   scene.camera_override = ui::deathZoomPose(death_zoom->start, context.top_view_pose,
+///   in.now_ns - death_zoom->started_ns) and scene.fly_active = true), the third-person rig of the
+///   followed port (third-person follow) or of the mouselook view (k_third), the ego, the others
+///   and the world lists. The overlays: the config's suit model, body motion, death debris, glow
+///   and tilt; the live spawn pick; the spawn zones off play and connecting (the picking team's,
+///   dimmed while the exit refusal blinks off); the view's spawn markers (roster colours and name,
+///   else grey "player"; an exclusion ring of reservation_distance_mm on the picking team's side)
+///   plus, in local play off play, the remembered spawn in the player's colours; the tutorial's
+///   checkpoint marker in its own fixed hue, chosen so the marker never reads as a team, a
+///   spawn zone or a deployable; the scoreboard (ui::scoreRowsFrom with bot_suit_memory) while Tab
 ///   is held at the pump; and `context.match` copied. The hit marker is not assembled here. Runs
 ///   after every other module's update of the frame and after the hot reload: it reads `funnel`,
 ///   `death`, `cameras` and `reload` as this frame left them; spectator_hud_active is the value
 ///   beginAssemblyFrame took from last frame's death state.
-/// \pre in.view and in.config are non-null; context.map, context.overview_terrain,
+/// \pre in.view, in.config and in.session are non-null; context.map, context.overview_terrain,
 ///   context.overview_structures, context.flag_stands and context.match are non-null.
 [[nodiscard]] FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
                                           AssemblyContext const& context, ScreenState const& screen,
