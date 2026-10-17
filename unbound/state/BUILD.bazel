@@ -1,4 +1,4 @@
-load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 # The game state as pure data, one datum per header. Reaches //src/unbound/core and nothing else
 # in //src (scripts/check_structural_deps.sh assertion 9); otherwise only //unbound/common and
@@ -94,6 +94,16 @@ cc_library(
     deps = [
         "//src/unbound/core",
         "//unbound/game:flag",
+    ],
+)
+
+cc_test(
+    name = "rules_test",
+    srcs = ["rules_test.cc"],
+    deps = [
+        ":rules",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
