@@ -1579,9 +1579,10 @@ int main(int argc, char** argv) {
     };
     // Starts the death zoom-out from `start` at wall time
     // `now_ns`; the spectator camera flies free under it (no follow target, no follow HUD).
+    unbound::shell::CameraRequest death_camera_request;
     auto const start_death_zoom = [&](unbound::CameraPose const& start, std::int64_t now_ns) {
         death_zoom = DeathZoom{start, now_ns, false};
-        unbound::shell::startDeathZoomCamera(cameras);
+        death_camera_request.kind = unbound::shell::CameraRequest::Kind::k_start_death_zoom;
     };
     // M or Escape on the spawn screen (`key`), at wall time `now_ns`: ui::spawnScreenExit decides
     // -- back to play (dead: the capsule, its hold untouched; alive: the body; watching: watch),
@@ -2785,8 +2786,10 @@ int main(int argc, char** argv) {
         // The ego's last live position (the re-clamp anchor when leaving a mouselook view, and
         // where a death zoom-out starts from) and the listener pose for the sound thread's 3D
         // placement: the ego, or what the spectator watches.
-        listener_buffer.publish(unbound::shell::updateListener(
-            cameras, frame, active_slice, unbound::toSoundVelocity(snapshot.live.body.velocity)));
+        listener_buffer.publish(
+            unbound::shell::updateListener(cameras, frame, death_camera_request, active_slice,
+                                           unbound::toSoundVelocity(snapshot.live.body.velocity)));
+        death_camera_request = unbound::shell::CameraRequest{};
 
         // Stamp when this snapshot's tick first showed up (steady now_ns), so
         // the backend can glide the projectile head across the tick.

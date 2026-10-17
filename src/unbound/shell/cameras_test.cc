@@ -398,7 +398,9 @@ TEST_F(CamerasTest, FollowFromHudKeepsTheFollowView) {
 
 TEST_F(CamerasTest, DeathZoomFliesFreeWithNoFollow) {
     m_state.spectator_camera.followInstant(5, ui::FollowView::k_first);
-    startDeathZoomCamera(m_state);
+    CameraRequest zoom;
+    zoom.kind = CameraRequest::Kind::k_start_death_zoom;
+    (void)updateListener(m_state, m_in, zoom, Slice{}, SoundVec3{});
     EXPECT_EQ(m_state.spectator_camera.mode(), ui::SpectatorMode::k_free_fly);
     EXPECT_FALSE(m_state.spectator_camera.target().has_value());
 }
@@ -509,7 +511,7 @@ TEST_F(CamerasTest, StepWhileFollowingReturnsAFollowFrameAndAnnounces) {
 // --- listener ---
 
 TEST_F(CamerasTest, ListenerIsTheEgoWhenPlaying) {
-    ListenerPose const pose = updateListener(m_state, m_in, Slice{}, SoundVec3{});
+    ListenerPose const pose = updateListener(m_state, m_in, CameraRequest{}, Slice{}, SoundVec3{});
     EXPECT_EQ(pose.agent_id, std::optional<std::uint64_t>{42});
 }
 
@@ -520,14 +522,14 @@ TEST_F(CamerasTest, ListenerIsTheFollowedAgentWhenSpectating) {
     context.supports_mouselook = true;
     context.destination = CameraPose{};
     (void)stepSpectatorCamera(m_state, m_in, context);
-    ListenerPose const pose = updateListener(m_state, m_in, Slice{}, SoundVec3{});
+    ListenerPose const pose = updateListener(m_state, m_in, CameraRequest{}, Slice{}, SoundVec3{});
     EXPECT_EQ(pose.agent_id, std::optional<std::uint64_t>{9});
 }
 
 TEST_F(CamerasTest, ListenerIsTheCameraWhenSpectatingFree) {
     startWatching();
     m_state.spectator_camera.freeFly();
-    ListenerPose const pose = updateListener(m_state, m_in, Slice{}, SoundVec3{});
+    ListenerPose const pose = updateListener(m_state, m_in, CameraRequest{}, Slice{}, SoundVec3{});
     EXPECT_FALSE(pose.agent_id.has_value());
 }
 
