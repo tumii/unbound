@@ -218,37 +218,6 @@ cc_test(
     ],
 )
 
-# Builds the key mapper's EgoContext from the last published SessionView;
-# leaf (no map/structure access), unit-tested.
-cc_library(
-    name = "ego_context",
-    srcs = ["ego_context.cpp"],
-    hdrs = ["ego_context.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        ":session",
-        "//src/unbound/input:keymap",
-        "//unbound/common:types",
-    ],
-)
-
-cc_test(
-    name = "ego_context_test",
-    srcs = ["ego_context_test.cc"],
-    deps = [
-        ":ego_context",
-        ":session",
-        "//unbound/common:suit",
-        "//unbound/common:types",
-        "//unbound/game:arm_item",
-        "//unbound/kinematics:suit",
-        "//unbound/kinematics:weapon",
-        "//unbound/state:agent",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
 # Shared third/first-person mouselook pitch clamp (data/algorithm leaf: main.cpp
 # must not name a concrete renderer's internals like view_cameras, see the
 # `main` cc_binary comment below).
@@ -485,15 +454,6 @@ cc_test(
 # FOV action-level -> render/fov.hpp FovCommands edge detection: the same
 # header-only shape as :mouselook_pitch, so main.cpp and any test can use it without pulling in a
 # render backend.
-cc_library(
-    name = "fov_input",
-    hdrs = ["fov_input.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        "//src/unbound/input:keymap",
-        "//src/unbound/render:fov",
-    ],
-)
 
 # The large weapon drawn tilted onto its ballistic
 # launch, solved at most once per sim tick, and the crosshair's launch elevation.
@@ -513,13 +473,6 @@ cc_library(
         "//unbound/state:agent",
         "//unbound/state:rules",
     ],
-)
-
-# A shell key that is either held or toggled (C and V).
-cc_library(
-    name = "hold_or_toggle",
-    hdrs = ["hold_or_toggle.hpp"],
-    visibility = ["//visibility:public"],
 )
 
 # The one place that decides what the frame previews (the own path tube,
@@ -583,16 +536,6 @@ cc_test(
 )
 
 cc_test(
-    name = "hold_or_toggle_test",
-    srcs = ["hold_or_toggle_test.cc"],
-    deps = [
-        ":hold_or_toggle",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-cc_test(
     name = "preview_overlays_test",
     srcs = ["preview_overlays_test.cc"],
     deps = [
@@ -624,20 +567,6 @@ cc_test(
         "//unbound/state:flag",
         "//unbound/state:rules",
         "//unbound/state:world",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-cc_test(
-    name = "fov_input_test",
-    srcs = ["fov_input_test.cc"],
-    deps = [
-        ":fov_input",
-        "//src/unbound/config",
-        "//src/unbound/input:keymap",
-        "//src/unbound/render:camera3d",
-        "//src/unbound/render:fov",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -815,51 +744,6 @@ cc_test(
         "//unbound/game:arm",
         "//unbound/kinematics:projectile",
         "//unbound/kinematics:tuning",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# Tutorial action gating: masks ActionLevels down to what the active phase
-# allows, so a locked action reads exactly as "unbound" to the ordinary KeyMapper. Pure.
-cc_library(
-    name = "tutorial_input",
-    hdrs = ["tutorial_input.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        "//src/unbound/input:keymap",
-        "//src/unbound/ui:tutorial_view",
-    ],
-)
-
-cc_test(
-    name = "tutorial_input_test",
-    srcs = ["tutorial_input_test.cc"],
-    deps = [
-        ":tutorial_input",
-        "//src/unbound/input:keymap",
-        "//src/unbound/ui:tutorial_view",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# Whether the sim should receive this frame's live device input at all: pure
-# data/algorithm leaf so main.cpp's modal gate is one rule instead of an ad
-# hoc condition list. Renderer-free, unit-tested.
-cc_library(
-    name = "sim_input_gate",
-    hdrs = ["sim_input_gate.hpp"],
-    visibility = ["//visibility:public"],
-    deps = ["//src/unbound/render:api"],
-)
-
-cc_test(
-    name = "sim_input_gate_test",
-    srcs = ["sim_input_gate_test.cc"],
-    deps = [
-        ":sim_input_gate",
-        "//src/unbound/render:api",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1469,12 +1353,12 @@ cc_binary(
         ":binding_resolve",
         ":cli_args",
         ":config_menu",
-        ":ego_context",
+        "//src/unbound/shell:ego_context",
         ":follow_camera_pose",
-        ":fov_input",
+        "//src/unbound/shell:fov_input",
         ":frame_pump",
         ":frame_scene",
-        ":hold_or_toggle",
+        "//src/unbound/shell:hold_or_toggle",
         "//src/unbound/shell:hot_reload",
         "//src/unbound/shell:hud_state",
         ":hud_weapon_keys",
@@ -1493,11 +1377,11 @@ cc_binary(
         ":screenshot_writer",
         ":session",
         ":shell_panels",
-        ":sim_input_gate",
+        "//src/unbound/shell:sim_input_gate",
         ":sound_feed",
         ":tutorial",
         ":tutorial_channels",
-        ":tutorial_input",
+        "//src/unbound/shell:tutorial_input",
         ":tutorial_shell",
         ":view_cycle",
         ":view_policy",
@@ -1616,7 +1500,7 @@ cc_test(
     name = "ski_board_smoke_test",
     srcs = ["ski_board_smoke_test.cc"],
     deps = [
-        ":ego_context",
+        "//src/unbound/shell:ego_context",
         ":session",
         "//src/unbound/animation:body_motion",
         "//src/unbound/animation:body_motion_drive",
@@ -1652,7 +1536,7 @@ cc_test(
     name = "ski_lock_smoke_test",
     srcs = ["ski_lock_smoke_test.cc"],
     deps = [
-        ":ego_context",
+        "//src/unbound/shell:ego_context",
         ":session",
         "//src/unbound/input:keymap",
         "//src/unbound/physics:sim",

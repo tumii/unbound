@@ -398,6 +398,7 @@ shell -> ui
 shell -> world
 shell -> render:api
 shell -> render:ended_round
+shell -> render:fov
 shell -> render:hud_layout
 
 # tools/scene_viewer: the agent-facing dev tool that boots the 3D renderer on a scripted scene.

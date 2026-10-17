@@ -1082,7 +1082,7 @@ TEST(KeyMapperReloadTest, ResetSuppressesAFreshEdgeUntilReleasedAndRepressed) {
 
 // --------------------------------------------------------------------------
 // The k_fov_* actions are VIEW commands (consumed by
-// app/fov_input.hpp), never read by KeyMapper::map -- the enum's own \detail.
+// shell/fov_input.hpp), never read by KeyMapper::map -- the enum's own \detail.
 // --------------------------------------------------------------------------
 
 TEST(KeyMapperFovActionsTest, EveryFovLevelHeldProducesTheIdenticalOutputAsNoneHeld) {
