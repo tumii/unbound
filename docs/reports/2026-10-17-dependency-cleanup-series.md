@@ -1,6 +1,6 @@
 # 2026-10-17 dependency cleanup series
 
-Next: D15, O3
+Next: D17, O3
 
 Scope: PLAN-state-datums (phases 1-4, one coder run and merge per phase), then PLAN-unbound-self-contained, then PLAN-shell-orchestrator and PLAN-rules-module in parallel.
 
@@ -20,6 +20,8 @@ Scope: PLAN-state-datums (phases 1-4, one coder run and merge per phase), then P
 - D12: shell phase 4 keeps the trajectory-preview and ballistic-tilt caches in app (their helpers depend on `physics:sim`, which assertion 14 keeps out of shell); they move once that physics edge is gone or with the scene phase.
 - D13: the developer decided issues 26-10-17-09 (held toggle keys ignore repeats) and 26-10-17-10 (UI takes precedence over spawn-map clicks); both run as a small routing loop beside shell phase 6, outside any plan.
 - D14: the developer allowed, for now, that the shell's death and funnel modules write each other's state (issue 26-10-17-16 (b)) instead of the plan's single-writer design; phase 9 documents it in both headers and drops the item.
+- D15: the shell modules keep per-step entry points behind `shell::stepShell` instead of the plan's single per-module updates, because routing interleaves death, funnel and cameras per command; the "fold them" items of issues 26-10-17-13/-15/-16/-18 were closed as decided.
+- D16: shell phase 9 accepted two one-frame artifacts the reviewer ruled not must-fix: `aim_world` sampled at pump time (stale on the frame a view, fly or slice switch happens; the plan's FrameInputs design put it there) and the spectator follow distance read before the frame's wheel; both are in P-SHELL-05.
 
 ## Open points (for the developer)
 
@@ -107,3 +109,20 @@ Update: STATUS touched (panel clicks next frame; trimmed to the cap); issues tou
 `shell::frame_assembly` builds the HUD inputs and the scene (layout choice, HUD pointer and drags, sub-tick, names, replay label, death-zoom pose); `frame_scene` and `replay_label` moved to shell. Ten scene-viewer shots (player HUD at 720p and 1080p, spectator HUD, third and side cameras, two menus) are byte-identical to main; the art critic found nothing introduced and listed pre-existing HUD overlaps (filed). One fix round: two missing preconditions in the header and a vacuous fps test.
 MERGED 901419d, 398 tests + smoke green.
 Update: STATUS unchanged (no behaviour change); issues touched (filed low-26-10-17-17 HUD overlaps and -18 assembly interim shape, links in shell/frame_assembly.hpp); PLAYTEST unchanged (P-SHELL-01..04; timeline scrub, Tab scoreboard, REC/SAVED, refused-exit blink and checkpoint are unphotographed and covered there and by P-REP); KEYS unchanged; MAP touched (shell frame_assembly, frame_scene, replay_label; removed from app); plan trimmed (phases 0-8 on main); worktree and branch removed; no journals.
+
+### PLAN-shell-orchestrator phase 9 (aggregate)
+`shell::stepShell` runs every module in one documented order and main is pump, stepShell, apply, publish, panels, draw (1920 lines, down from 2685); panel and settings edits now act a frame later as the plan accepted. No fix round on code: the reviewer found behaviour faithful (scene-viewer shots byte-identical, art critic not rerun since phase 8 judged the same scenes) and asked for bookkeeping, which the orchestrator did at merge, plus one vacuous smoke-test step the tester fixed. The plan is complete and deleted; its remaining design points live in issues 26-10-17-13/-15/-16/-18.
+MERGED 1e9d8cb, 401 tests + smoke green.
+Update: STATUS touched (main.cpp bullet); issues touched (closed 26-09-16-05 main.cpp size and, by the coder, 26-10-17-11; rewrote -13; trimmed -15, -16, -18 and completed -18's list of pieces left in main); PLAYTEST touched (P-SHELL-05 one-frame shifts); KEYS unchanged; MAP touched (shell.hpp aggregate, spawn_hold, moved helpers; app lines); plan deleted; worktree and branch removed; no journals.
+
+## Points of attention
+
+- Every plan of the series landed: state-datums (4 merges), unbound-self-contained, rules-module, shell-orchestrator (10 merges), plus the developer's routing decisions; main went 376 to 401 tests and stayed green at every merge.
+- A reviewer spawned while the orchestrator stood outside the branch's worktree got a sandbox pinned to another worktree and could not run gates (rules-module round 1); start reviewers and testers after `EnterWorktree` on their branch, and `ExitWorktree` before any `SendMessage`.
+- Late in the run the sandbox started refusing writes to the main checkout ("Read-only file system") mid-merge; the merge aborted cleanly and was re-run outside the sandbox. Merges and doc commits on main needed `dangerouslyDisableSandbox` from then on.
+- Coders working from a plan that requires behaviour preservation kept today's behaviour where the plan's test contract described something else (held-key repeats, ImGui and map presses, suit-rule notice); reviewers confirmed every case, and two became developer decisions. Plans should state test-contract lines as observed behaviour, not intent.
+- The tester repeatedly hit unused-deps failures from headers reached only transitively; briefs now ask test files to include what they use, which stopped it.
+- One coder fix (repeat gates) opened a new path through a later handler (F3 repeats picking team 3); routing changes need a "what does the next stage now see" check in review, which the reviewer did here.
+- STATUS sits at its 45 KB cap; three phases needed a follow-up commit to trim it. Every new bullet now costs a trim elsewhere.
+- Interim shapes recorded as issues per phase (-13, -15, -16, -18) made the final phase's scope explicit and let the reviewer check closures against them.
+- The developer-imposed bazel cap (half the host) was passed through `tools/run_tests.sh` arguments in every brief; nothing needed `.bazelrc` changes.

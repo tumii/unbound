@@ -304,7 +304,6 @@ void drawSpawnButton(unbound::app::ScreenRect const& rect, std::string const& te
 
 }  // namespace
 
-// ISSUE 26-09-16-05 main.cpp is about 2820 lines against the < 2000 target
 int main(int argc, char** argv) {
     // Fills the loadouts domain's enum choices from the game's own weapon/suit tables, before
     // anything touches the schema (config dir seeding just below, /schema, any parse).
