@@ -634,6 +634,230 @@ TEST_F(RoutingTest, SpectatorClickNeedsImGuiNotWantingMouse) {
     EXPECT_EQ(countOf<HudPress>(route(press(k_button_left)).commands), 0u);
 }
 
+// --- documented gates (walkthrough, panels, spawn release, kill-cam verdicts) -------------------
+
+TEST_F(RoutingTest, OpenWalkthroughBlocksMenuLoadoutReplayTimeScaleAndPlaybackKeys) {
+    m_context.panels.key_walkthrough_open = true;
+    m_bindings.replay_back = key(k_key_left);
+    m_session.local_play = true;
+    m_context.live_playback = true;
+    EXPECT_EQ(countOf<OpenSettings>(route(down(k_key_escape)).commands), 0u);
+    EXPECT_EQ(countOf<ToggleLoadoutScreen>(route(down(k_n)).commands), 0u);
+    EXPECT_EQ(countOf<ReplayKey>(route(down(k_r)).commands), 0u);
+    EXPECT_EQ(countOf<TimeScaleKey>(route(down(k_p)).commands), 0u);
+    EXPECT_EQ(countOf<PlaybackKey>(route(down(k_key_left)).commands), 0u);
+    m_context.panels.loadout_screen_open = true;
+    EXPECT_EQ(countOf<CloseLoadoutScreen>(route(down(k_key_escape)).commands), 0u);
+    EXPECT_EQ(countOf<SelectLoadoutRow>(route(down(k_key_2)).commands), 0u);
+}
+
+TEST_F(RoutingTest, TutorialDialogIsNotAPanelForLaterHandlers) {
+    m_context.panels.tutorial_dialog_open = true;
+    EventRoute r = route(MouseWheelEvent{.notches = 1.0F});
+    EXPECT_EQ(r.consumer, RouteConsumer::k_shell);
+    EXPECT_EQ(countOf<Wheel>(r.commands), 1u);
+}
+
+TEST_F(RoutingTest, KeysOneToNineOnLoadoutScreenSelectRow) {
+    m_context.panels.loadout_screen_open = true;
+    EventRoute r = route(down(k_key_4));
+    ASSERT_EQ(countOf<SelectLoadoutRow>(r.commands), 1u);
+    EXPECT_EQ(std::get<SelectLoadoutRow>(r.commands[*indexOf<SelectLoadoutRow>(r.commands)]).row,
+              4);
+    m_context.panels.settings_open = true;
+    EXPECT_EQ(countOf<SelectLoadoutRow>(route(down(k_key_4)).commands), 0u);
+}
+
+TEST_F(RoutingTest, KeysOneToNineWithLoadoutScreenClosedSelectNoRow) {
+    EXPECT_EQ(countOf<SelectLoadoutRow>(route(down(k_key_4)).commands), 0u);
+}
+
+TEST_F(RoutingTest, KeyInPlayLatchesReleaseOfUnreadyHeldBodyAndGoesOn) {
+    m_context.spawn_button_shown = true;
+    m_context.spawn_release_ready = false;
+    RouteStep s = step(down(k_a));
+    ASSERT_EQ(s.commands.size(), 1u);
+    EXPECT_TRUE(std::holds_alternative<LatchSpawnRelease>(s.commands[0]));
+    EXPECT_TRUE(s.resume.has_value());
+}
+
+TEST_F(RoutingTest, KeyInPlayReleasesReadyBodyAndResumes) {
+    m_context.spawn_button_shown = true;
+    m_context.spawn_release_ready = true;
+    RouteStep s = step(down(k_k));
+    ASSERT_EQ(s.commands.size(), 1u);
+    EXPECT_TRUE(std::holds_alternative<SpawnNow>(s.commands[0]));
+    ASSERT_TRUE(s.resume.has_value());
+    EXPECT_EQ(*s.resume, RouteStage::k_loadout_escape);
+
+    EventRoute r = route(down(k_k));
+    auto now = indexOf<SpawnNow>(r.commands);
+    auto respawn = indexOf<RespawnKey>(r.commands);
+    ASSERT_TRUE(now.has_value());
+    ASSERT_TRUE(respawn.has_value());
+    EXPECT_LT(*now, *respawn);
+}
+
+TEST_F(RoutingTest, EnterOffPlayWithSpawnButtonIsSwallowed) {
+    m_context.app_mode = AppMode::k_birds_eye_select_spawn;
+    m_context.spawn_button_shown = true;
+    m_context.has_remembered_spawn = true;
+    EXPECT_TRUE(route(down(k_key_return)).commands.empty());
+
+    m_context.spawn_release_ready = true;
+    EventRoute r = route(down(k_key_return));
+    ASSERT_EQ(r.commands.size(), 1u);
+    EXPECT_TRUE(std::holds_alternative<SpawnNow>(r.commands[0]));
+    EXPECT_TRUE(route(down(k_key_return, true)).commands.empty());
+}
+
+TEST_F(RoutingTest, SpawnButtonPressNeedsMouseNotRelative) {
+    m_context.app_mode = AppMode::k_birds_eye_select_spawn;
+    m_context.spawn_button_shown = true;
+    m_context.over_spawn_button = true;
+    m_context.spawn_release_ready = true;
+    m_context.relative_mouse = true;
+    EXPECT_EQ(countOf<SpawnNow>(route(press(k_button_left)).commands), 0u);
+}
+
+TEST_F(RoutingTest, KillCamSkipAndReleaseWhenBodyWaitingButNotReady) {
+    m_context.killcam_on = true;
+    m_context.killcam_skip_allowed = true;
+    m_context.body_waiting = true;
+    m_context.spawn_release_ready = false;
+    EventRoute r = route(press(k_button_middle));
+    ASSERT_EQ(r.commands.size(), 1u);
+    EXPECT_TRUE(std::holds_alternative<KillCamSkipAndRelease>(r.commands[0]));
+}
+
+TEST_F(RoutingTest, KillCamPressOnReadySpawnButtonGivesKillCamSpawnNow) {
+    m_context.killcam_on = true;
+    m_context.killcam_skip_allowed = true;
+    m_context.body_waiting = true;
+    m_context.spawn_button_shown = true;
+    m_context.over_spawn_button = true;
+    m_context.spawn_release_ready = true;
+    EventRoute r = route(press(k_button_left));
+    ASSERT_EQ(r.commands.size(), 1u);
+    EXPECT_TRUE(std::holds_alternative<KillCamSpawnNow>(r.commands[0]));
+}
+
+TEST_F(RoutingTest, CameraKeyDuringDeathZoomOnlyEndsWithoutCommand) {
+    m_context.death_zoom_active = true;
+    EventRoute r = route(down(k_z));
+    EXPECT_TRUE(r.commands.empty());
+}
+
+TEST_F(RoutingTest, KeypadLoadoutKeyChoosesLoadout) {
+    m_bindings.loadout[1] = key(k_key_kp_2);
+    EventRoute r = route(down(k_key_kp_2));
+    ASSERT_EQ(countOf<ChooseLoadout>(r.commands), 1u);
+    EXPECT_EQ(std::get<ChooseLoadout>(r.commands[*indexOf<ChooseLoadout>(r.commands)]).index, 2);
+}
+
+TEST_F(RoutingTest, KeypadLoadoutKeyGates) {
+    m_bindings.loadout[1] = key(k_key_kp_2);
+    auto gives = [&] { return countOf<ChooseLoadout>(route(down(k_key_kp_2)).commands); };
+    EXPECT_EQ(countOf<ChooseLoadout>(route(down(k_key_kp_2, true)).commands), 0u);
+    m_context.spectating = true;
+    EXPECT_EQ(gives(), 0u);
+    m_context.spectating = false;
+    m_context.killcam_on = true;
+    EXPECT_EQ(countOf<ChooseLoadout>(route(down(k_key_kp_2)).commands), 0u);
+    m_context.killcam_on = false;
+    m_context.replay_playback_active = true;
+    EXPECT_EQ(gives(), 0u);
+    m_context.replay_playback_active = false;
+    m_context.app_mode = AppMode::k_connecting;
+    EXPECT_EQ(gives(), 0u);
+    m_context.app_mode = AppMode::k_playing;
+    m_session.tutorial_active = true;
+    EXPECT_EQ(gives(), 0u);
+    m_session.tutorial_active = false;
+    m_session.replay_mode = true;
+    EXPECT_EQ(gives(), 0u);
+    m_session.replay_mode = false;
+    m_context.panels.settings_open = true;
+    EXPECT_EQ(gives(), 0u);
+    m_context.panels.settings_open = false;
+    EXPECT_EQ(gives(), 1u);
+}
+
+TEST_F(RoutingTest, PlaybackKeyRecordsShiftDuringLivePlayback) {
+    m_bindings.replay_back = key(k_key_left);
+    m_context.live_playback = true;
+    EventRoute r = route(down(k_key_left, false, k_mod_shift));
+    ASSERT_EQ(countOf<PlaybackKey>(r.commands), 1u);
+    PlaybackKey const& p = std::get<PlaybackKey>(r.commands[*indexOf<PlaybackKey>(r.commands)]);
+    EXPECT_EQ(p.kind, PlaybackKeyKind::k_back);
+    EXPECT_TRUE(p.shift);
+    r = route(down(k_key_left));
+    ASSERT_EQ(countOf<PlaybackKey>(r.commands), 1u);
+    EXPECT_FALSE(std::get<PlaybackKey>(r.commands[*indexOf<PlaybackKey>(r.commands)]).shift);
+}
+
+TEST_F(RoutingTest, PlaybackKeyGates) {
+    m_bindings.replay_back = key(k_key_left);
+    auto gives = [&] { return countOf<PlaybackKey>(route(down(k_key_left)).commands); };
+    EXPECT_EQ(gives(), 0u);  // no playback
+    m_context.live_playback = true;
+    EXPECT_EQ(countOf<PlaybackKey>(route(down(k_key_left, true)).commands), 0u);
+    m_in.imgui.want_text_input = true;
+    EXPECT_EQ(gives(), 0u);
+    m_in.imgui.want_text_input = false;
+    m_context.panels.settings_open = true;
+    EXPECT_EQ(gives(), 0u);
+    m_context.panels.settings_open = false;
+    EXPECT_EQ(gives(), 1u);
+}
+
+TEST_F(RoutingTest, ReplayAndTimeScaleKeysAreGatedByMode) {
+    m_session.replay_mode = true;
+    EXPECT_EQ(countOf<ReplayKey>(route(down(k_r)).commands), 0u);
+    m_session.replay_mode = false;
+    m_in.imgui.want_text_input = true;
+    EXPECT_EQ(countOf<ReplayKey>(route(down(k_r)).commands), 0u);
+    m_in.imgui.want_text_input = false;
+    m_session.local_play = false;
+    EXPECT_EQ(countOf<TimeScaleKey>(route(down(k_p)).commands), 0u);
+}
+
+TEST_F(RoutingTest, SpectatorLeftPressOnHudGivesHudPressUnlessMouseRelative) {
+    m_context.spectating = true;
+    EventRoute r = route(press(k_button_left, 5.0F, 6.0F));
+    ASSERT_EQ(countOf<HudPress>(r.commands), 1u);
+    HudPress const& h = std::get<HudPress>(r.commands[*indexOf<HudPress>(r.commands)]);
+    EXPECT_EQ(h.x, 5.0F);
+    EXPECT_EQ(h.y, 6.0F);
+    m_context.relative_mouse = true;
+    EXPECT_EQ(countOf<HudPress>(route(press(k_button_left)).commands), 0u);
+}
+
+TEST_F(RoutingTest, LeftPressInReplayGivesHudPress) {
+    m_session.replay_mode = true;
+    EXPECT_EQ(countOf<HudPress>(route(press(k_button_left)).commands), 1u);
+}
+
+// --- routeEvents freezes the context except the two panel flags
+// -----------------------------------
+
+TEST_F(RoutingTest, BatchKillCamSkipDoesNotChangeLaterEventsRoutes) {
+    m_context.killcam_on = true;
+    m_context.killcam_skip_allowed = true;
+    std::vector<EventRoute> routes = routeAll({down(k_a), down(k_a)});
+    ASSERT_EQ(routes.size(), 2u);
+    EXPECT_EQ(countOf<KillCamSkip>(routes[0].commands), 1u);
+    EXPECT_EQ(countOf<KillCamSkip>(routes[1].commands), 1u);
+}
+
+TEST_F(RoutingTest, BatchMapKeyDoesNotChangeAppModeForLaterEvents) {
+    std::vector<EventRoute> routes = routeAll({down(k_m), down(k_m)});
+    ASSERT_EQ(routes.size(), 2u);
+    EXPECT_EQ(countOf<MapKey>(routes[0].commands), 1u);
+    EXPECT_EQ(countOf<MapKey>(routes[1].commands), 1u);
+    EXPECT_EQ(countOf<SpawnScreenExit>(routes[1].commands), 0u);
+}
+
 // --- killCamInputEvent --------------------------------------------------------------------------
 
 TEST(KillCamInputEventTest, ConvertsKeysButtonsAndDropsOthers) {
