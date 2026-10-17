@@ -1,0 +1,115 @@
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <string_view>
+
+#include "src/unbound/shell/death.hpp"
+#include "src/unbound/shell/frame_inputs.hpp"
+#include "src/unbound/shell/funnel_state.hpp"
+#include "src/unbound/shell/requests.hpp"
+#include "src/unbound/shell/routing.hpp"
+#include "src/unbound/shell/screen_state.hpp"
+#include "src/unbound/shell/session_datums.hpp"
+#include "unbound/common/vec3.hpp"
+#include "unbound/game/loadout.hpp"
+
+// The join funnel and the map/spawn screen: the server's team and mode adopted from the view, the
+// team, loadout and spawn picks, the press/drag/release spawn gesture, confirm, and the M, K and
+// Escape keys on and off the spawn screen. The state is FunnelState (shell/funnel_state.hpp).
+namespace unbound::shell {
+
+/// \brief The funnel at the top of a frame, after the session view is read.
+/// \detail In a tutorial (`session.tutorial_active`) app_mode becomes k_playing. The server's
+/// announced respawn delay and
+///   reservation distance are copied from the view's session info. A changed
+///   LocalPlayerView::mode_changes resets the funnel to the team step for the view's team count
+///   (ui::resetFunnelForMode) and clears death.had_real_spawn. The funnel then follows the view's
+///   team count (ui::syncTeamCount: a picked team the count lacks returns to the team step).
+void beginFunnelFrame(FunnelState& state, ScreenState& screen, DeathState& death,
+                      SessionView const& view, ShellSession const& session);
+
+/// \brief The screen after the session's map is known: from k_connecting, a session info with a
+///   map name opens the spawn screen; a `map_changed` (the app loaded another map) in play opens
+///   it too, as a fresh join does. Either way the map pan ends and the map view reset is pending.
+///   Nothing happens otherwise.
+void followSessionMap(FunnelState& state, ScreenState& screen, SessionView const& view,
+                      bool map_changed);
+
+/// \brief Confirms a spawn at `point` facing `direction`: publishRespawn with
+///   death.had_real_spawn; a published one is noted with the death module (noteRespawnPublished)
+///   and app_mode becomes k_playing.
+/// \pre As publishRespawn.
+void confirmRespawn(FunnelState& state, ScreenState& screen, DeathState& death,
+                    FrameInputs const& in, FunnelContext const& context, Vec3d const& point,
+                    Vec3d const& direction, RequestState& ids, ShellRequests& requests);
+
+/// \brief Takes `loadout` (from saved row `index`, unset for a loadout with no row) for the next
+///   spawn; returns false and changes nothing when ui::suitAllowedForTeam refuses its suit for
+///   the funnel's team (team 0 when none is picked).
+/// \detail Sets pending_loadout and pending_loadout_index, confirms the funnel's loadout step
+///   (ui::confirmLoadout, a no-op before a team pick or while watching), and, while the view's
+///   body waits for SPAWN NOW (heldForRelease), sets death.loadout_repick_pending.
+bool chooseLoadout(FunnelState& state, DeathState& death, SessionView const& view,
+                   std::optional<int> index, Loadout const& loadout);
+
+/// \brief Takes saved loadout row `index` (`loadout`, named `name`) as chooseLoadout does; when it
+///   was taken with a team picked and not watching, loadout_notice becomes
+///   app::loadoutSelectedText(name) shown at `now_ns`.
+void chooseSavedLoadout(FunnelState& state, DeathState& death, SessionView const& view, int index,
+                        Loadout const& loadout, std::string_view name, std::int64_t now_ns);
+
+/// \brief Performs one routed funnel command; every other command is ignored (nothing changes).
+/// \pre `in.view`, `in.config` and `in.session` are non-null; `context.map` and
+///   `context.make_body` are non-null.
+/// \detail "Held" is heldForRelease of the view; "waiting" is held or
+///   death.automatic_respawn_in_flight; "alive" is the funnel's has_body and not held.
+///   - PickTeam: ui::pickTeam; an accepted pick issues TeamRequest{team}.
+///   - AutoTeam: ui::requestAutoTeam and a TeamRequest with auto_pick.
+///   - Spectate: ui::pickWatch and a TeamRequest with spectate.
+///   - RespawnKey: waiting -> on the spawn screen, or in play with no body held, the picks end,
+///     app_mode becomes k_playing and the release fires (releaseSpawn) when the view says it is
+///     ready, else it latches (death.spawn_release_latched); in play with a held body nothing
+///     happens. Not waiting, with a body and off the spawn screen -> a SuicideRequest. Otherwise,
+///     with ui::canRequestSpawn and a remembered spot -> confirmRespawn there.
+///   - MapKey: openSpawnScreen (death), then map_edit_mode is ui::mapKeyReopen(alive)'s
+///     preserve_body and spawn_screen_by_map_key is set.
+///   - SpawnScreenExit: ui::spawnScreenExit for its key over (watching, canRequestSpawn,
+///     remembered spot, alive, waiting): k_return ends the nag and the picks and goes to play;
+///     k_confirm is confirmRespawn at the remembered spot; k_refuse sets spawn_exit_refused_at_ns
+///     to in.now_ns.
+///   - ConfirmRememberedSpawn: confirmRespawn at the remembered spot (nothing without one).
+///   - MapPanStart / MapPanEnd: map_pan_active set / cleared.
+///   - MapPress: a pick that acceptSpawnPick takes becomes pending_spawn_point (its y set to 0 in
+///     a networked session without a free heading) with the press pixel as the drag anchor, and
+///     have_live_pick is set; a missing or refused pick changes nothing else.
+///   - MapRelease: have_live_pick clears and confirmRespawn runs at pending_spawn_point facing
+///     ui::spawnDirectionFromDrag(pending_spawn_point, release pick, pixels moved from the
+///     anchor).
+void applyFunnelCommand(FunnelState& state, ScreenState& screen, DeathState& death,
+                        ShellCommand const& command, FrameInputs const& in,
+                        FunnelContext const& context, RequestState& ids, ShellRequests& requests);
+
+/// \brief Performs the last frame's panel clicks (in.panel_actions), in the order the panels are
+///   drawn.
+/// \pre As applyFunnelCommand.
+/// \detail loadout_screen_select is chooseLoadout with its row; pick_team, auto_team and spectate
+///   act as PickTeam, AutoTeam and Spectate; funnel_loadout is chooseSavedLoadout at in.now_ns;
+///   confirm_remembered_spawn is ConfirmRememberedSpawn.
+void applyFunnelPanelActions(FunnelState& state, ScreenState& screen, DeathState& death,
+                             FrameInputs const& in, FunnelContext const& context, RequestState& ids,
+                             ShellRequests& requests);
+
+/// \brief The funnel follows the view's local player: its agent id while it has a body, the
+///   funnel's has_body, server_team when the view's team is playable under the funnel's team
+///   count, a pending auto-join's answer (ui::adoptServerTeam), and a changed forced-move count's
+///   team (ui::adoptForcedTeam).
+void syncFunnelFromView(FunnelState& state, SessionView const& view);
+
+/// \brief The cameras started watching: map-edit mode ends and app_mode becomes k_playing.
+void startWatching(FunnelState& state, ScreenState& screen);
+
+/// \brief The end of the funnel's frame: in play a spawn pick refusal is spent (k_none).
+void endFunnelFrame(FunnelState& state, ScreenState const& screen);
+
+}  // namespace unbound::shell

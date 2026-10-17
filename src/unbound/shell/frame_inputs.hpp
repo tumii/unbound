@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -13,6 +14,7 @@
 #include "src/unbound/shell/keys.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/game/loadout.hpp"
 
 // What one frame of the app shell reads: the window events of the frame as SDL-free values, the
 // ImGui and panel state they were pumped under, and the session view. The app pumps SDL into these
@@ -98,14 +100,30 @@ struct PanelFlags {
     bool tutorial_dialog_open = false;
 };
 
+/// \brief A loadout a panel picked: its row `index` (1-9), the loadout and the row's display name
+///   (the loadout screen's Select leaves `name` empty).
+struct PanelLoadoutPick {
+    int index = 1;
+    Loadout loadout;
+    std::string name;
+};
+
 /// \brief The clicks the ImGui panels reported while the last frame was drawn; the shell consumes
-///   them in the next frame. No panel reports an action through it yet: empty.
-struct PanelActions {};
+///   them in the next frame.
+struct PanelActions {
+    std::optional<PanelLoadoutPick> loadout_screen_select;  ///< the loadout screen's Select
+    std::optional<std::uint8_t> pick_team;                  ///< a team button of the funnel panel
+    bool auto_team = false;                                 ///< the funnel panel's Auto button
+    bool spectate = false;                                  ///< the funnel panel's Spectate button
+    std::optional<PanelLoadoutPick> funnel_loadout;         ///< a saved row of the funnel panel
+    bool confirm_remembered_spawn = false;                  ///< the join prompt's spawn button
+};
 
 /// \brief Launch-time constants the frame logic reads, built once by the app before the frame loop.
 struct ShellSession {
     bool local_play = false;              ///< the in-process local session (no network)
     bool listen_host = false;             ///< this process hosts the networked session
+    bool joined_client = false;           ///< this process joined a session hosted elsewhere
     bool replay_mode = false;             ///< playing back a replay file
     bool tutorial_active = false;         ///< the tutorial course runs
     bool killcam_possible = false;        ///< a host or client session with kill_cam on

@@ -95,6 +95,7 @@ cc_library(
         "//src/unbound/input:keymap",
         "//src/unbound/render:api",
         "//unbound/common:vec3",
+        "//unbound/game:loadout",
     ],
 )
 
@@ -570,6 +571,33 @@ cc_library(
     deps = ["//src/unbound/render:api"],
 )
 
+# The join funnel's state and its spawn primitives: the picks, the map screen's gesture state, the
+# remembered spot and the publishing of a spawn.
+cc_library(
+    name = "funnel_state",
+    srcs = ["funnel_state.cpp"],
+    hdrs = ["funnel_state.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":frame_inputs",
+        ":requests",
+        ":screen_state",
+        ":session_datums",
+        "//src/unbound/config",
+        "//src/unbound/render:api",
+        "//src/unbound/rules:spawn_select",
+        "//src/unbound/ui:join_flow",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "//unbound/state:world",
+    ],
+)
+
 # The local player's death: the death edge and held re-spawn, the kill-cam, the death zoom-out,
 # the start grace and the release latch.
 cc_library(
@@ -581,6 +609,7 @@ cc_library(
         ":cameras",
         ":death_cause",
         ":frame_inputs",
+        ":funnel_state",
         ":killcam",
         ":requests",
         ":routing",
@@ -588,8 +617,35 @@ cc_library(
         ":session_datums",
         "//src/unbound/render:api",
         "//src/unbound/ui:death_zoom",
+        "//unbound/common:types",
         "//unbound/common:units",
+    ],
+)
+
+# The join funnel and the map/spawn screen: team, loadout and spawn picks, the spawn gesture,
+# confirm, and the M, K and Escape keys.
+cc_library(
+    name = "funnel",
+    srcs = ["funnel.cpp"],
+    hdrs = ["funnel.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":death",
+        ":frame_inputs",
+        ":funnel_state",
+        ":loadout_notice",
+        ":requests",
+        ":routing",
+        ":screen_state",
+        ":session_datums",
+        "//src/unbound/render:api",
+        "//src/unbound/ui:join_flow",
+        "//src/unbound/ui:spawn_marker",
+        "//src/unbound/ui:spawn_screen_exit",
+        "//src/unbound/world",
+        "//unbound/common:types",
         "//unbound/common:vec3",
+        "//unbound/game:loadout",
     ],
 )
 
@@ -601,6 +657,7 @@ cc_test(
         ":death",
         ":death_cause",
         ":frame_inputs",
+        ":funnel_state",
         ":killcam",
         ":requests",
         ":routing",
@@ -609,7 +666,62 @@ cc_test(
         "//src/unbound/config",
         "//src/unbound/input:bindings",
         "//src/unbound/render:api",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:types",
         "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "funnel_test",
+    srcs = ["funnel_test.cc"],
+    deps = [
+        ":death",
+        ":frame_inputs",
+        ":funnel",
+        ":funnel_state",
+        ":loadout_notice",
+        ":requests",
+        ":routing",
+        ":screen_state",
+        ":session_datums",
+        "//src/unbound/config",
+        "//src/unbound/input:bindings",
+        "//src/unbound/render:api",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/ui:join_flow",
+        "//src/unbound/ui:spawn_marker",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The saved-loadout pick notice's text and fade.
+cc_library(
+    name = "loadout_notice",
+    hdrs = ["loadout_notice.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "loadout_notice_test",
+    srcs = ["loadout_notice_test.cc"],
+    deps = [
+        ":loadout_notice",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
