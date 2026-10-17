@@ -1,0 +1,94 @@
+#include "src/unbound/shell/keys.hpp"
+
+#include <gtest/gtest.h>
+
+// buttonMask / matches / matchesButton: the SDL-free key vocabulary's queries.
+namespace unbound::shell {
+namespace {
+
+// -- buttonMask -------------------------------------------------------------
+
+TEST(ButtonMaskTest, NoButtonHasNoMaskBit) { EXPECT_EQ(buttonMask(k_button_none), 0u); }
+
+TEST(ButtonMaskTest, EachButtonSetsBitButtonMinusOne) {
+    EXPECT_EQ(buttonMask(k_button_left), 1u << 0u);
+    EXPECT_EQ(buttonMask(k_button_middle), 1u << 1u);
+    EXPECT_EQ(buttonMask(k_button_right), 1u << 2u);
+    EXPECT_EQ(buttonMask(k_button_x1), 1u << 3u);
+    EXPECT_EQ(buttonMask(k_button_x2), 1u << 4u);
+}
+
+TEST(ButtonMaskTest, IsUsableAtCompileTime) {
+    static_assert(buttonMask(k_button_right) != 0u);
+    SUCCEED();
+}
+
+// -- matches ----------------------------------------------------------------
+
+TEST(MatchesTest, EitherSlotMatches) {
+    ResolvedKey binding;
+    binding.keys = {k_key_f5, k_key_kp_5};
+    EXPECT_TRUE(matches(binding, k_key_f5));
+    EXPECT_TRUE(matches(binding, k_key_kp_5));
+}
+
+TEST(MatchesTest, AKeyInNeitherSlotDoesNotMatch) {
+    ResolvedKey binding;
+    binding.keys = {k_key_f5, k_key_kp_5};
+    EXPECT_FALSE(matches(binding, k_key_f8));
+}
+
+TEST(MatchesTest, UnknownKeyNeverMatchesEvenAnUnboundSlot) {
+    ResolvedKey binding;
+    binding.keys = {k_key_escape, k_key_unknown};
+    EXPECT_FALSE(matches(binding, k_key_unknown));
+    EXPECT_FALSE(matches(ResolvedKey{}, k_key_unknown));
+}
+
+TEST(MatchesTest, AMouseMaskDoesNotMakeAKeyMatch) {
+    ResolvedKey binding;
+    binding.mouse_mask = buttonMask(k_button_left);
+    EXPECT_FALSE(matches(binding, k_key_1));
+}
+
+// -- matchesButton ----------------------------------------------------------
+
+TEST(MatchesButtonTest, AButtonWhoseBitIsInTheMaskMatches) {
+    ResolvedKey binding;
+    binding.mouse_mask = buttonMask(k_button_right) | buttonMask(k_button_x2);
+    EXPECT_TRUE(matchesButton(binding, k_button_right));
+    EXPECT_TRUE(matchesButton(binding, k_button_x2));
+}
+
+TEST(MatchesButtonTest, AButtonWhoseBitIsNotInTheMaskDoesNotMatch) {
+    ResolvedKey binding;
+    binding.mouse_mask = buttonMask(k_button_right);
+    EXPECT_FALSE(matchesButton(binding, k_button_left));
+    EXPECT_FALSE(matchesButton(ResolvedKey{}, k_button_left));
+}
+
+TEST(MatchesButtonTest, NoButtonNeverMatches) {
+    ResolvedKey binding;
+    binding.mouse_mask = 0xffffffffu;
+    EXPECT_FALSE(matchesButton(binding, k_button_none));
+}
+
+TEST(MatchesButtonTest, AKeySlotDoesNotMakeAButtonMatch) {
+    ResolvedKey binding;
+    binding.keys = {k_key_1, k_key_2};
+    EXPECT_FALSE(matchesButton(binding, k_button_left));
+}
+
+// -- ShellBindings ----------------------------------------------------------
+
+TEST(ShellBindingsTest, DefaultBindingsMatchNothing) {
+    ShellBindings const bindings;
+    EXPECT_FALSE(matches(bindings.open_menu, k_key_escape));
+    EXPECT_FALSE(matchesButton(bindings.map, k_button_left));
+    for (ResolvedKey const& slot : bindings.loadout) {
+        EXPECT_FALSE(matches(slot, k_key_1));
+    }
+}
+
+}  // namespace
+}  // namespace unbound::shell
