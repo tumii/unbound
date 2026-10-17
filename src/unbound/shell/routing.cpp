@@ -94,6 +94,9 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
     auto const matches_key = [&](ResolvedKey const& binding) {
         return key_down && matches(binding, key_event->key);
     };
+    auto const fresh_key = [&](ResolvedKey const& binding) {
+        return fresh_down && matches(binding, key_event->key);
+    };
     bool const chat_key_down = matches_key(bindings.chat) || matches_key(bindings.chat_team);
     std::optional<app::KillCamInputEvent> const input_event = killCamInputEvent(event);
     auto const bound_to = [&](std::vector<int> const& keys) {
@@ -277,11 +280,10 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                 }
                 break;
             }
-            // ISSUE 26-10-17-09 Decide: held toggle keys repeat
             case RouteStage::k_loadout_screen: {
                 stage = RouteStage::k_loadout_rows;
                 if (!session.replay_mode && !walkthrough_open && !session.tutorial_active &&
-                    !panels.settings_open && matches_key(bindings.loadout_screen)) {
+                    !panels.settings_open && fresh_key(bindings.loadout_screen)) {
                     return fired(RouteConsumer::k_shell, {ToggleLoadoutScreen{}}, stage);
                 }
                 break;
@@ -392,7 +394,7 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
             case RouteStage::k_tutorial_respawn: {
                 stage = RouteStage::k_respawn;
                 if (!walkthrough_open && session.tutorial_active && !panels.settings_open &&
-                    matches_key(bindings.respawn)) {
+                    fresh_key(bindings.respawn)) {
                     return fired(RouteConsumer::k_shell, {SuicideKey{}}, stage);
                 }
                 break;
@@ -420,7 +422,7 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
             case RouteStage::k_fly: {
                 stage = RouteStage::k_spectator_keys;
                 if (no_panel && in.supports_mouselook && !context.spectating && playing &&
-                    key_down && key_event->key == k_key_f5) {
+                    fresh_down && key_event->key == k_key_f5) {
                     return fired(RouteConsumer::k_shell, {ToggleFly{}}, stage);
                 }
                 break;
@@ -453,7 +455,7 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
             }
             case RouteStage::k_view_keys: {
                 stage = RouteStage::k_side_view;
-                if (no_panel && key_down && context.view_keys_allowed) {
+                if (no_panel && fresh_down && context.view_keys_allowed) {
                     std::vector<ShellCommand> commands;
                     if (matches(bindings.toggle_view, key_event->key)) {
                         commands.emplace_back(ToggleView{});
@@ -478,15 +480,16 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
             }
             case RouteStage::k_side_view: {
                 stage = RouteStage::k_debug_overlay;
-                if (no_panel && matches_key(bindings.toggle_slice_view) &&
+                if (no_panel && fresh_key(bindings.toggle_slice_view) &&
                     context.slice_toggle_allowed) {
                     return fired(RouteConsumer::k_shell, {SideView{}}, stage);
                 }
                 break;
             }
+            // ISSUE 26-10-17-14 F3 toggles the overlay and picks team 3 at once while watching
             case RouteStage::k_debug_overlay: {
                 stage = RouteStage::k_funnel_keys;
-                if (no_panel && playing && key_down && key_event->key == k_key_f3) {
+                if (no_panel && playing && fresh_down && key_event->key == k_key_f3) {
                     return fired(RouteConsumer::k_shell, {ToggleDebugOverlay{}}, stage);
                 }
                 break;
@@ -494,7 +497,7 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
             case RouteStage::k_funnel_keys: {
                 stage = RouteStage::k_keypad_loadout;
                 if (!session.replay_mode && no_panel && !session.tutorial_active && !connecting &&
-                    key_down && context.funnel_input_live) {
+                    fresh_down && context.funnel_input_live) {
                     std::vector<ShellCommand> commands;
                     KeyCode const key = key_event->key;
                     for (int index = 1; index <= 9; ++index) {
@@ -568,10 +571,10 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                         !in.imgui.want_capture_mouse && !context.relative_mouse) {
                         commands.emplace_back(HudPress{button_event->x, button_event->y});
                     }
-                    // ISSUE 26-10-17-10 Decide: spawn-map clicks pass through ImGui panels
-                    if (button_event->button == k_button_right && on_spawn_screen) {
+                    bool const map_takes_press = on_spawn_screen && !in.imgui.want_capture_mouse;
+                    if (button_event->button == k_button_right && map_takes_press) {
                         commands.emplace_back(MapPanStart{});
-                    } else if (left && on_spawn_screen && context.can_request_spawn) {
+                    } else if (left && map_takes_press && context.can_request_spawn) {
                         commands.emplace_back(
                             MapPress{button_event->x, button_event->y, button_event->world_pick});
                     }

@@ -1,6 +1,6 @@
 # 2026-10-17 dependency cleanup series
 
-Next: D13, O3
+Next: D14, O3
 
 Scope: PLAN-state-datums (phases 1-4, one coder run and merge per phase), then PLAN-unbound-self-contained, then PLAN-shell-orchestrator and PLAN-rules-module in parallel.
 
@@ -18,6 +18,7 @@ Scope: PLAN-state-datums (phases 1-4, one coder run and merge per phase), then P
 - D10: GUIDELINES' two `core/units.hpp` mentions were repointed to `unbound/common/units.hpp` by the orchestrator at merge, as PLAN-unbound-self-contained assigned (path only, no rule change); issue nit-26-09-27-03 item (c) closed with it.
 - D11: on the developer's instruction (host needed for other work) every agent and the orchestrator's own gate runs cap bazel at half the host: `--jobs=8 --local_resources=cpu=8 --local_resources=memory=15000 --local_test_jobs=8` (16 cores, 30 GB), passed through `tools/run_tests.sh`'s arguments; `.bazelrc` unchanged.
 - D12: shell phase 4 keeps the trajectory-preview and ballistic-tilt caches in app (their helpers depend on `physics:sim`, which assertion 14 keeps out of shell); they move once that physics edge is gone or with the scene phase.
+- D13: the developer decided issues 26-10-17-09 (held toggle keys ignore repeats) and 26-10-17-10 (UI takes precedence over spawn-map clicks); both run as a small routing loop beside shell phase 6, outside any plan.
 
 ## Open points (for the developer)
 
@@ -80,3 +81,13 @@ Update: STATUS touched (main.cpp bullet); issues touched (filed low-26-10-17-09 
 `shell::updateControls` turns action levels and the ego context into the player's input (modal gate, FOV, hold/toggle keys, tutorial gates), with five helpers moved from app; camera and funnel values arrive in a `ControlsContext` until their modules exist, and the preview caches stay in app (D12). No fix round; the reviewer found behaviour identical to the old block and only clean-ups (filed).
 MERGED 89c034d, 394 tests + smoke green.
 Update: STATUS unchanged (no behaviour change; the main.cpp bullet already names the shell); issues touched (filed nit-26-10-17-12, link in shell/controls.hpp; repointed 26-09-02-06); PLAYTEST unchanged (P-SHELL-01 covers FOV and C/V); KEYS unchanged; MAP touched (shell `controls` and helpers; removed from app); plan trimmed (phases 0-4 on main); worktree and branch removed; no journals.
+
+### PLAN-shell-orchestrator phase 5 (cameras)
+`shell::CameraState` owns every camera local of main (views, mouselook, kill-cam save/restore, watching, spectator, listener) and its updates run at their old points in the frame as several entry points; view helpers moved from app. One fix round (unused-deps failure in the new test, header gaps), verified by diff. Its first commit is not green on its own (fixed two commits later; history not rewritten). The relative mouse is now read once per frame; the reviewer found that invisible, P-SHELL-01/04 cover the feel.
+MERGED 02f615f, 395 tests + smoke green.
+Update: STATUS unchanged (no behaviour change); issues touched (filed low-26-10-17-13 single updateCameras owed, link in shell/cameras.hpp); PLAYTEST unchanged (P-SHELL-01..04); KEYS unchanged; MAP touched (shell `cameras` and helpers; removed from app); plan trimmed (phases 0-5 on main); worktree and branch removed; no journals.
+
+### Routing decisions (D13, outside the plans)
+Held toggle keys (N, F3, F5, Z, X, view keys, tutorial K) and the team, spectate and loadout keys act once per press, and a spawn-map press that ImGui takes starts no pick or pan (releases still end a started one). One fix round: the first version let F3/F5 repeats fall through to the funnel keys, which would have put a watcher holding F3 on team 3; the funnel keys now ignore repeats too. A pre-existing overlap of F3's two meanings while watching was filed.
+MERGED bea616b, 395 tests + smoke green.
+Update: STATUS unchanged (no bullet describes held keys); issues touched (closed 26-10-17-09 and -10 by the coder, filed low-26-10-17-14 with its link in shell/routing.cpp); PLAYTEST touched (P-HUD-13); KEYS touched (LMB/RMB over panels, held keys act once); MAP unchanged; no plan; worktree and branch removed; no journals.
