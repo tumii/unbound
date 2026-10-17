@@ -78,8 +78,8 @@ std::size_t countEdits(std::vector<WorldEdit> const& edits) {
                       [](WorldEdit const& e) { return std::holds_alternative<Edit>(e); }));
 }
 
-// DeployableState's defaulted operator== is unusable (Vec3/Vec3Point have none), so WorldEdit
-// and MatchStep equality are compared field by field here.
+// DeployableState, AddDeployable and MatchStep have no operator== (Vec3/Vec3Point have none), so
+// WorldEdit and MatchStep equality are compared field by field here.
 bool sameDeployable(DeployableState const& a, DeployableState const& b) {
     auto same_point = [](auto const& p, auto const& q) {
         return p.x == q.x && p.y == q.y && p.z == q.z;
@@ -659,7 +659,8 @@ TEST(StepMatchTest, KillDetailFollowsTheCauseClass) {
     auto const pistol = weapon::WeaponType::k_pistol;
     auto const thumper = weapon::WeaponType::k_thumper;
     EXPECT_EQ(
-        detail_of({.killer = 2, .victim = 2, .cause = DamageSource::k_projectile, .weapon = pistol}),
+        detail_of(
+            {.killer = 2, .victim = 2, .cause = DamageSource::k_projectile, .weapon = pistol}),
         k_kill_detail_environment)
         << "a self-kill reads environment whatever the cause";
     EXPECT_EQ(detail_of({.killer = 1, .victim = 2, .cause = DamageSource::k_melee}),
@@ -669,10 +670,12 @@ TEST(StepMatchTest, KillDetailFollowsTheCauseClass) {
     EXPECT_EQ(detail_of({.killer = 1, .victim = 2, .cause = DamageSource::k_collision}),
               k_kill_detail_collision);
     EXPECT_EQ(
-        detail_of({.killer = 1, .victim = 2, .cause = DamageSource::k_projectile, .weapon = pistol}),
+        detail_of(
+            {.killer = 1, .victim = 2, .cause = DamageSource::k_projectile, .weapon = pistol}),
         static_cast<std::uint8_t>(pistol));
     EXPECT_EQ(
-        detail_of({.killer = 1, .victim = 2, .cause = DamageSource::k_explosion, .weapon = thumper}),
+        detail_of(
+            {.killer = 1, .victim = 2, .cause = DamageSource::k_explosion, .weapon = thumper}),
         static_cast<std::uint8_t>(thumper));
 }
 
@@ -1191,6 +1194,67 @@ TEST(StepMatchTest, AFinishedMatchReturnsToWarmupWithTheLadderRotated) {
     EXPECT_TRUE(hasEdit(out.edits, RefillPouches{}));
 }
 
+TEST(StepMatchTest, KillsBankDuringWarmup) {
+    AnnounceFixture f;  // tdm held in warmup
+    ASSERT_EQ(f.match.phase, MatchPhase::k_warmup);
+    MatchStep const out =
+        step(f.match, deaths({DeathEvent{.killer = 1, .victim = 2}}), f.map, f.world);
+    EXPECT_EQ(out.next.phase, MatchPhase::k_warmup);
+    EXPECT_EQ(out.next.team_scores[1], f.match.team_scores[1] + 1);
+}
+
+TEST(StepMatchTest, CapturesBankDuringWarmup) {
+    GameMap const map = flatFloor();
+    WorldState const world = worldAt(atSeconds(0), {body(1, 1), body(2, 2)});
+    ModeRules rules = captureRules();
+    rules.warmup_s = 1000;
+    MatchState const warm = recordTeams(withRules(rules, map, world), {{1, 1}, {2, 2}}, map, world);
+    MatchStep const out =
+        step(warm,
+             flagEvents({FlagEvent{
+                 .kind = FlagEventKind::k_captured, .agent = 2, .flag_team = 1, .agent_team = 2}}),
+             map, world);
+    EXPECT_EQ(out.next.phase, MatchPhase::k_warmup);
+    EXPECT_EQ(out.next.team_scores[2], warm.team_scores[2] + 1);
+}
+
+TEST(StepMatchTest, KillsBankDuringIntermission) {
+    GameMap const map = flatFloor();
+    ModeRules rules = teamKillsRules();
+    rules.score_limit = 1;
+    rules.intermission_s = 1000;
+    WorldState world = worldAt(atSeconds(0), {body(1, 1), body(2, 2)});
+    MatchState const live = liveContinuous(rules, map, world);
+    world.tick = atSeconds(1);
+    MatchState const ended =
+        step(live, deaths({DeathEvent{.killer = 1, .victim = 2}}), map, world).next;
+    ASSERT_EQ(ended.phase, MatchPhase::k_intermission);
+    world.tick = atSeconds(2);
+    MatchStep const out = step(ended, deaths({DeathEvent{.killer = 2, .victim = 1}}), map, world);
+    EXPECT_EQ(out.next.phase, MatchPhase::k_intermission);
+    EXPECT_EQ(out.next.team_scores[2], ended.team_scores[2] + 1);
+}
+
+TEST(StepMatchTest, AnIntermissionWithTooFewEntrantsAbandonsTheMatchIntoWarmup) {
+    LiveRound r(duelRules(), {1, 2});
+    MatchStep const ended = r.advance(deaths({DeathEvent{.killer = 1, .victim = 2}}));
+    ASSERT_EQ(ended.next.phase, MatchPhase::k_intermission);
+    ASSERT_FALSE(ended.next.match_over);
+    ASSERT_GT(ended.next.team_scores[teamOf(ended.next, 1)], 0);
+    WorldState const world = r.world();
+    MatchState const left = act(ended.next, LeaveQueue{2}, r.map, world).next;
+    TickPoint const due = atNs(toNanos(r.now) + duelRules().intermission_s * k_second_ns);
+    MatchStep const out = step(left, {}, r.map, worldAt(due, {body(1, 1)}));
+    EXPECT_EQ(out.next.phase, MatchPhase::k_warmup);
+    EXPECT_EQ(out.next.match_winner, 0u);
+    EXPECT_FALSE(out.next.match_over);
+    EXPECT_EQ(out.next.round_index, 0u);
+    EXPECT_EQ(out.next.team_scores, (std::array<std::int64_t, k_max_teams + 1>{}));
+    EXPECT_EQ(out.next.queue, (std::vector<std::uint64_t>{1}));
+    EXPECT_TRUE(hasEdit(out.edits, RefillPouches{}));
+    EXPECT_FALSE(firstOf(out.events, MatchEventKind::k_round_start).has_value());
+}
+
 TEST(StepMatchTest, AFinishedContinuousMatchReturnsToWarmupWithScoresZeroed) {
     GameMap const map = flatFloor();
     ModeRules rules = teamKillsRules();
@@ -1252,6 +1316,7 @@ TEST(StepMatchTest, ASliceWarsCaptureEndsRoundAndMatchAndResetsTheSlice) {
     ASSERT_NE(at(ClearDeployables{}), edits.end());
     ASSERT_NE(at(RefillPouches{}), edits.end());
     EXPECT_LT(at(RemoveBody{1}), at(ResetFlags{}));
+    EXPECT_LT(at(RemoveBody{1}), at(RemoveBody{2})) << "duelists in ladder order";
     EXPECT_LT(at(RemoveBody{2}), at(ResetFlags{}));
     EXPECT_LT(at(ResetFlags{}), at(ClearDeployables{}));
     EXPECT_LT(at(ClearDeployables{}), at(RefillPouches{}));
