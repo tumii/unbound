@@ -18,6 +18,17 @@ TEST(ButtonMaskTest, EachButtonSetsBitButtonMinusOne) {
     EXPECT_EQ(buttonMask(k_button_x2), 1u << 4u);
 }
 
+TEST(ButtonMaskTest, ButtonThirtyTwoIsTheTopBit) {
+    EXPECT_EQ(buttonMask(MouseButton{32}), 1u << 31u);
+}
+
+TEST(ButtonMaskTest, ButtonsAboveThirtyTwoHaveNoMaskBit) {
+    static_assert(buttonMask(MouseButton{33}) == 0u);
+    static_assert(buttonMask(MouseButton{255}) == 0u);
+    EXPECT_EQ(buttonMask(MouseButton{33}), 0u);
+    EXPECT_EQ(buttonMask(MouseButton{255}), 0u);
+}
+
 TEST(ButtonMaskTest, IsUsableAtCompileTime) {
     static_assert(buttonMask(k_button_right) != 0u);
     SUCCEED();
@@ -71,6 +82,13 @@ TEST(MatchesButtonTest, NoButtonNeverMatches) {
     ResolvedKey binding;
     binding.mouse_mask = 0xffffffffu;
     EXPECT_FALSE(matchesButton(binding, k_button_none));
+}
+
+TEST(MatchesButtonTest, ButtonsAboveThirtyTwoNeverMatchEvenAnAllOnesMask) {
+    ResolvedKey binding;
+    binding.mouse_mask = 0xffffffffu;
+    EXPECT_FALSE(matchesButton(binding, MouseButton{33}));
+    EXPECT_FALSE(matchesButton(binding, MouseButton{255}));
 }
 
 TEST(MatchesButtonTest, AKeySlotDoesNotMakeAButtonMatch) {
