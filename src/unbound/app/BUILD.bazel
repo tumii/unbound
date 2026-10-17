@@ -73,10 +73,8 @@ cc_library(
         ":killcam",
         ":local_death",
         ":mine_sound_edges",
-        ":playback_command",
         ":round_ledger",
         ":sound_feed",
-        ":time_scale",
         ":tutorial_channels",
         "//src/unbound/audio:sound",
         "//src/unbound/audio:sound_queue",
@@ -105,7 +103,9 @@ cc_library(
         "//src/unbound/server:slice_wars",
         "//src/unbound/server:spawn_select",
         "//src/unbound/shell:connect_progress",
+        "//src/unbound/shell:playback_command",
         "//src/unbound/shell:session_datums",
+        "//src/unbound/shell:time_scale",
         "//src/unbound/sync",
         "//src/unbound/sync:byte_delta",
         "//src/unbound/sync:latched_input_buffer",
@@ -147,13 +147,13 @@ cc_test(
     srcs = ["session_feed_test.cc"],
     deps = [
         ":killcam",
-        ":playback_command",
         ":session",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/net:game_events",
         "//src/unbound/net:messages",
         "//src/unbound/replay:format",
         "//src/unbound/replay:playback",
+        "//src/unbound/shell:playback_command",
         "//src/unbound/sync",
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:net_test_util",
@@ -290,14 +290,6 @@ cc_test(
     ],
 )
 
-# The playback key press as plain data (a header-only leaf): read by the replay
-# thread and by the live client and host threads.
-cc_library(
-    name = "playback_command",
-    hdrs = ["playback_command.hpp"],
-    visibility = ["//visibility:public"],
-)
-
 # The kill-cam's pure rules (trigger, input classification, texts, the SPAWN NOW
 # button's place). SDL-free.
 cc_library(
@@ -365,10 +357,10 @@ cc_library(
     hdrs = ["replay_thread.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":playback_command",
         ":session",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/replay:playback",
+        "//src/unbound/shell:playback_command",
         "//src/unbound/sync",
         "//unbound/kinematics:tuning",
     ],
@@ -378,7 +370,6 @@ cc_test(
     name = "live_spooling_smoke_test",
     srcs = ["live_spooling_smoke_test.cc"],
     deps = [
-        ":playback_command",
         ":session",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/net",
@@ -386,6 +377,7 @@ cc_test(
         "//src/unbound/replay:playback",
         "//src/unbound/replay:recording_session",
         "//src/unbound/server:game_host",
+        "//src/unbound/shell:playback_command",
         "//src/unbound/testing:net_test_util",
         "//unbound/common:suit",
         "//unbound/common:units",
@@ -468,23 +460,6 @@ cc_library(
         "//src/unbound/render:api",
         "//src/unbound/replay:format",
         "//src/unbound/replay:recording_session",
-    ],
-)
-
-# The development time scale, a header-only pure leaf with no deps.
-cc_library(
-    name = "time_scale",
-    hdrs = ["time_scale.hpp"],
-    visibility = ["//visibility:public"],
-)
-
-cc_test(
-    name = "time_scale_test",
-    srcs = ["time_scale_test.cc"],
-    deps = [
-        ":time_scale",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
     ],
 )
 
@@ -1420,9 +1395,9 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":binding_capture",
-        ":time_scale",
         "//src/unbound/config",
         "//src/unbound/render:hud_layout",
+        "//src/unbound/shell:time_scale",
         "//third_party/sdl3",
         "@imgui",
     ],
@@ -1606,7 +1581,6 @@ cc_binary(
         ":shell_panels",
         ":sim_input_gate",
         ":sound_feed",
-        ":time_scale",
         ":tutorial",
         ":tutorial_channels",
         ":tutorial_input",
@@ -1649,6 +1623,8 @@ cc_binary(
         "//src/unbound/server:spawn_select",
         "//src/unbound/shell:frame_inputs",
         "//src/unbound/shell:keys",
+        "//src/unbound/shell:requests",
+        "//src/unbound/shell:time_scale",
         "//src/unbound/sync",
         "//src/unbound/ui:death_zoom",
         "//src/unbound/ui:event_log",

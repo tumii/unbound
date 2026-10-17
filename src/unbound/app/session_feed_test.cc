@@ -10,7 +10,6 @@
 #include <vector>
 
 #include "src/unbound/app/killcam.hpp"
-#include "src/unbound/app/playback_command.hpp"
 #include "src/unbound/app/session_view.hpp"
 #include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/net/game_events.hpp"
@@ -18,6 +17,7 @@
 #include "src/unbound/replay/playback_clock.hpp"
 #include "src/unbound/replay/reader.hpp"
 #include "src/unbound/replay/replay_format.hpp"
+#include "src/unbound/shell/playback_command.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
