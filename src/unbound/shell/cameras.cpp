@@ -466,13 +466,12 @@ WatchOutput updateWatching(CameraState& state, FrameInputs const& in, CameraRequ
     return out;
 }
 
-void startDeathZoomCamera(CameraState& state) {
-    state.spectator_camera.freeFly();
-    state.spectate = ui::SpectateState{};
-}
-
-ListenerPose updateListener(CameraState& state, FrameInputs const& in, Slice const& active_slice,
-                            SoundVec3 const& ego_velocity) {
+ListenerPose updateListener(CameraState& state, FrameInputs const& in, CameraRequest const& request,
+                            Slice const& active_slice, SoundVec3 const& ego_velocity) {
+    if (request.kind == CameraRequest::Kind::k_start_death_zoom) {
+        state.spectator_camera.freeFly();
+        state.spectate = ui::SpectateState{};
+    }
     LocalPlayerView const& local = in.view->local;
     double const facing_yaw =
         state.view_mode != ViewMode::k_side ? state.look_heading_yaw : sliceYaw(active_slice);
