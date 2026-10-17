@@ -3,8 +3,6 @@
 #include <cstdint>
 #include <vector>
 
-#include "src/unbound/core/types.hpp"
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/debug.hpp"
