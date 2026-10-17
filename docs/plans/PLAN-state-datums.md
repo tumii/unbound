@@ -6,7 +6,7 @@ Backlog source: none (the developer, 2026-10-15, in the planning conversation: "
 Concept sources: none (architecture only; no gameplay row changes).
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as phases land.
 
-Plan 1 of the dependency cleanup series, in this order: PLAN-state-datums, PLAN-shell-orchestrator, PLAN-rules-module; a netcode/wire plan follows them (out of scope here, see the end).
+Plan 1 of the dependency cleanup series, in this order: PLAN-state-datums, PLAN-unbound-self-contained, then PLAN-shell-orchestrator and PLAN-rules-module (these two may run in parallel); a netcode/wire plan follows them (out of scope here, see the end).
 
 ## Goal
 
@@ -26,7 +26,7 @@ The world state lives in physics headers that also carry the algorithms. So ever
   - main.cpp's shell state machines (PLAN-shell-orchestrator).
   - Match state, rounds and the round-start tick, rules out of `GameServer` (PLAN-rules-module).
   - Wire changes beyond dropping the presentation fields: per-datum codecs, tick-indexed ring buffers, user-authoritative events (the netcode plan after the three).
-  - Moving `src/unbound/core` into `//unbound/common` (later cleanup).
+  - Moving `src/unbound/core` into `//unbound/common` (PLAN-unbound-self-contained).
   - `app` and `preview` keep their physics edge (they run `stepWorld`); so do `server`, `client`, `net`, `sync`, `replay`.
   - Any gameplay change. Apart from phase 4's planned format bump and kernel re-pin, behaviour is bit-identical.
 
