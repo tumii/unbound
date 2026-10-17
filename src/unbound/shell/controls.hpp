@@ -18,6 +18,7 @@
 namespace unbound::shell {
 
 /// \brief The controls' state carried from frame to frame.
+/// \todo ISSUE 26-10-17-12 Leftovers of the controls move
 struct ControlsState {
     KeyMapper key_mapper;                      ///< edge and latch state of the gameplay keys
     ActionLevels prev_action_levels{};         ///< the FOV keys' edge-detection frame
