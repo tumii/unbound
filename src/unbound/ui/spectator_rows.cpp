@@ -45,7 +45,7 @@ PlayerScore const* findStats(std::vector<PlayerScore> const& stats, std::uint64_
 /// \brief The resolved row for `id` (see buildSpectatorRows); `agent`/`score` may each be null
 ///   but not both.
 SpectatorRow makeRow(std::uint64_t id, PlayerState const* agent, PlayerScore const* score,
-                     std::vector<PlayerTag> const& roster, std::vector<FlagState> const& flags,
+                     std::vector<AgentIdentity> const& roster, std::vector<FlagState> const& flags,
                      std::optional<std::uint64_t> followed,
                      std::vector<SpectatorRow> const& previous) {
     SpectatorRow row;
@@ -71,7 +71,7 @@ SpectatorRow makeRow(std::uint64_t id, PlayerState const* agent, PlayerScore con
         if (known != previous.end()) row.suit = known->suit;
         row.status = SpectatorStatus::k_dead;
     }
-    auto const tag = std::ranges::find(roster, id, &PlayerTag::agent_id);
+    auto const tag = std::ranges::find(roster, id, &AgentIdentity::agent_id);
     if (tag != roster.end()) {
         row.name = tag->name;
     } else if (score != nullptr && !score->name.empty()) {
@@ -87,7 +87,7 @@ SpectatorRow makeRow(std::uint64_t id, PlayerState const* agent, PlayerScore con
 }  // namespace
 
 std::vector<SpectatorRow> buildSpectatorRows(std::vector<PlayerState> const& agents,
-                                             std::vector<PlayerTag> const& roster,
+                                             std::vector<AgentIdentity> const& roster,
                                              std::vector<PlayerScore> const& stats,
                                              std::vector<FlagState> const& flags,
                                              std::optional<std::uint64_t> followed,

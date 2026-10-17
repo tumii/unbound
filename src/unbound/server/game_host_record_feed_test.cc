@@ -207,7 +207,8 @@ TEST(GameHostRecordFeedTest, TicksFeedMatchEventsGameEventsLoadoutsAndCadenceBro
         rig.pump(peer, 1, check_tick);
     }
     ASSERT_NE(peer.agent_id, k_unspawned_agent_id);
-    peer.link->send(encodePlayerInfo(PlayerInfoData{"joiner", 1, 2, 3}));
+    peer.link->send(
+        encodePlayerInfo(AgentIdentity{.name = "joiner", .body_color = {1, 2, 3, 255}}));
     peer.stream.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 1}));
     // One full re-broadcast window: every convergent type goes out at least once in it.
     for (int i = 0; i < static_cast<int>(k_roster_rebroadcast_ticks); ++i) {
@@ -284,10 +285,12 @@ TEST(GameHostRecordFeedTest, PlayerJoinedWaitsForBothSpawnAndIdentityAndComesOnc
                              });
     };
     EXPECT_EQ(joined(), 0) << "an agent id without an identity is not a join";
-    peer.link->send(encodePlayerInfo(PlayerInfoData{"joiner", 1, 2, 3}));
+    peer.link->send(
+        encodePlayerInfo(AgentIdentity{.name = "joiner", .body_color = {1, 2, 3, 255}}));
     rig.pump(peer, 10);
     EXPECT_EQ(joined(), 1);
-    peer.link->send(encodePlayerInfo(PlayerInfoData{"renamed", 1, 2, 3}));
+    peer.link->send(
+        encodePlayerInfo(AgentIdentity{.name = "renamed", .body_color = {1, 2, 3, 255}}));
     rig.pump(peer, 10);
     EXPECT_EQ(joined(), 1) << "never twice for one connection";
 }
@@ -297,7 +300,8 @@ TEST(GameHostRecordFeedTest, PlayerLeftComesWhenASpawnedJoinerTimesOut) {
     Peer peer{&rig.link.client()};
     rig.join(peer);
     ASSERT_NE(peer.agent_id, k_unspawned_agent_id);
-    peer.link->send(encodePlayerInfo(PlayerInfoData{"joiner", 1, 2, 3}));
+    peer.link->send(
+        encodePlayerInfo(AgentIdentity{.name = "joiner", .body_color = {1, 2, 3, 255}}));
     rig.pump(peer, 10);
     std::size_t left = 0;
     for (int i = 0; i < k_client_timeout_ticks + 50; ++i) {  // the joiner falls silent

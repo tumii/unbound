@@ -212,7 +212,7 @@ TEST(BuildFrameSceneTest, EveryBotIsPresentAndBlended) {
 TEST(BuildFrameSceneTest, MatchedRosterTagSuppliesTheName) {
     FrameSceneInput input;
     input.bots.push_back(makeState(42, {}, {}, suit::SuitType::k_medium));
-    PlayerTag tag;
+    AgentIdentity tag;
     tag.agent_id = 42;
     tag.name = "Nova";
     input.roster.push_back(tag);

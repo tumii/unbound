@@ -240,8 +240,10 @@ void StressClient::processDatagrams() {
                     if (id == k_unspawned_agent_id) {
                         if (m_state == State::k_connecting) {
                             m_state = State::k_joining;
-                            m_link.send(encodePlayerInfo(PlayerInfoData{m_config.player_name, 200,
-                                                                        50, 50, 255, 100, 50, 0}));
+                            m_link.send(encodePlayerInfo(
+                                AgentIdentity{.name = m_config.player_name,
+                                              .body_color = {200, 50, 50, 255},
+                                              .effect_color = {255, 100, 50, 255}}));
                             TeamRequestData team_req;
                             team_req.kind = TeamRequestKind::k_join_team;
                             team_req.team_id = m_config.team_id;

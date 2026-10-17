@@ -3253,7 +3253,7 @@ TEST(DirectHitFlatDamageTest, ShurikenLauncherLDirectHitDealsPenetratingHitpoint
 // ---------------------------------------------------------------------------
 // spawnFiredProjectile/spawnThrownProjectile set the
 // projectile's weapon -- per ProjectileState::weapon's own doc and
-// AgentLive::arm.weapon's own doc ("what spawnThrownProjectile throws").
+// AgentSpawn::arm_weapon's own doc ("what spawnThrownProjectile throws").
 // ---------------------------------------------------------------------------
 
 TEST(SpawnFiredProjectileTest, SetsWeaponFieldToTheCurrentlyEquippedWeapon) {

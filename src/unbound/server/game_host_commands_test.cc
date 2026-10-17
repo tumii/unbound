@@ -110,7 +110,9 @@ struct Rig {
         peer.link->send(encodeHello());
         for (int t = 0; t < 200 && peer.agent_id == k_unspawned_agent_id; ++t) pump(everyone);
         peer.wants_body = false;
-        if (!name.empty()) peer.link->send(encodePlayerInfo(PlayerInfoData{name, 1, 2, 3}));
+        if (!name.empty())
+            peer.link->send(
+                encodePlayerInfo(AgentIdentity{.name = name, .body_color = {1, 2, 3, 255}}));
         if (team) {
             peer.stream.send(
                 encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, *team}));
@@ -326,7 +328,7 @@ TEST(GameHostCommandsTest, ResetTeamsForNewModeSpectatesEveryHuman) {
 TEST(GameHostCommandsTest, CommandPlayersListsHostJoinersAndBots) {
     Rig rig(egoAndBotWorld());
     rig.host.configureServerInfo("s", "flat", 8, /*local_player_is_playing=*/true);
-    rig.host.setLocalIdentity(PlayerInfoData{"hosty", 10, 20, 30});
+    rig.host.setLocalIdentity(AgentIdentity{.name = "hosty", .body_color = {10, 20, 30, 255}});
     Peer a{&rig.link.client()};
     rig.join(a, {&a}, "joiny");
 
@@ -419,7 +421,7 @@ TEST(GameHostCommandsTest, SmokeBotSpawnTeamMoveRestartAndKick) {
     WorldState initial = egoWorld();
     Rig rig(initial);
     rig.host.configureServerInfo("s", "flat", 8, /*local_player_is_playing=*/true);
-    rig.host.setLocalIdentity(PlayerInfoData{"hosty", 10, 20, 30});
+    rig.host.setLocalIdentity(AgentIdentity{.name = "hosty", .body_color = {10, 20, 30, 255}});
     rig.host.setModeRules(rulesFor(ModeKind::k_tdm));
 
     std::vector<BotEntry> roster;

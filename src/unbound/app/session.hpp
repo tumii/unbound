@@ -22,8 +22,8 @@
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
-#include "src/unbound/render/session_types.hpp"  // PlayerTag/PlayerScore/ChatLineTag/... (SDL-free)
-#include "src/unbound/render/view_state.hpp"     // PhysicsTickTiming (SDL-free view contract)
+#include "src/unbound/render/session_types.hpp"  // AgentIdentity/PlayerScore/ChatLineTag/... (SDL-free)
+#include "src/unbound/render/view_state.hpp"  // PhysicsTickTiming (SDL-free view contract)
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/server/bot_roster.hpp"
 #include "src/unbound/server/spawn_select.hpp"  // SpawnPoint (spawnBots' initial_occupied)
@@ -62,7 +62,7 @@ struct SessionView;
 ///   `reserve_only` is the M-while-alive re-pick (map_edit_mode in main.cpp): the
 ///   reservation/marker updates, the body is left exactly as it is. `hold_until_release`
 ///   asks for a body whose spawn hold waits for SPAWN NOW
-///   (`AgentLive::vitals.hold_until_release`): local play and the listen host stamp it on the
+///   (`AgentSpawn::hold_until_release`): local play and the listen host stamp it on the
 ///   spawned body, a joined client sends it in its k_spawn_request; the spawn each thread
 ///   remembers for a promotion replay never carries it. main.cpp asks for it only for a re-spawn
 ///   after a real spawn whose `initial_state` hold is > 0.
@@ -212,7 +212,7 @@ struct LocalPlayerView {
     ///   MatchStateData::mode_changes has advanced since the first k_match_state it received.
     std::uint32_t mode_changes = 0;
     /// \brief Whether SPAWN NOW would release the local body now: the body
-    ///   exists, `state.live.vitals.hold_until_release` is set and `0 < spawn_hold_remaining_ns <=
+    ///   exists, `state.spawn.hold_until_release` is set and `0 < spawn_hold_remaining_ns <=
     ///   k_physics_tick_ns` (its hold has run out and only the release is missing).
     /// \detail Set by `SessionViewBuilder::setWorld` from the published world, so the host and
     ///   client threads compute it from the live world even while a kill-cam is shown.
@@ -235,7 +235,7 @@ struct PlayerIdentity {
     int effect_g = 0;
     int effect_b = 0;
     // GameConfig::player_uid, parsed to its 64-bit value (0 = absent/
-    // unparseable -- see toPlayerInfoData in session.cpp). Lets the server's
+    // unparseable -- see toAgentIdentity in session.cpp). Lets the server's
     // stats accumulator re-attach a reconnect to its existing row.
     std::uint64_t uid = 0;
 };
@@ -492,7 +492,7 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   the rebuilt ego's `arm.items_ready`/`arm.refill_remaining_ns` are the old server's
 ///   `carriedPouchFor(k_ego_agent_id, initial_state.suit_type, initial_state.arm.item)` when that
 ///   is engaged (full otherwise), so dying does not refill the pouch. The rebuilt ego carries
-///   `RespawnRequest::hold_until_release` as its `vitals.hold_until_release`; the
+///   `RespawnRequest::hold_until_release` as its `spawn.hold_until_release`; the
 ///   state a duel promotion replays does not.
 ///   `tutorial` (default `{}`, i.e. no tutorial): when `tutorial.director` is non-null, every
 ///   loop iteration calls its `beforeTick` (after the constraint/team/suicide requests, before

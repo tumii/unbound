@@ -146,7 +146,7 @@ struct GameConfig {
     int effect_color_g = 204;
     int effect_color_b = 255;
     // A stable per-player id, announced alongside name/color as join metadata
-    // (net/messages.hpp PlayerInfoData::uid) so the server's stats accumulator
+    // (unbound/state/agent_identity.hpp AgentIdentity::uid) so the server's stats accumulator
     // survives a reconnect (a fresh connection otherwise gets a fresh agent
     // id and loses its row -- see server/game_server.hpp PlayerStats). Stored
     // as 16 lowercase hex digits (a random 64-bit value) rather than a
@@ -821,7 +821,8 @@ std::string configSchemaJson();
 GameConfig loadGameConfig(std::string const& path, std::vector<std::string>* warnings = nullptr);
 
 /// \brief `GameConfig::player_uid`'s on-disk hex text -> the 64-bit value the wire carries
-///   (net/messages.hpp `PlayerInfoData::uid`, app/session.hpp `PlayerIdentity::uid`).
+///   (unbound/state/agent_identity.hpp `AgentIdentity::uid`, app/session.hpp
+///   `PlayerIdentity::uid`).
 /// \detail Empty or not valid hex (e.g. a hand-edited config) yields 0 -- "no stable identity" --
 ///   never a thrown error: a bad config value must not block a join.
 [[nodiscard]] std::uint64_t parsePlayerUid(std::string const& hex);

@@ -69,7 +69,7 @@ GameHost::GameHost(GameMap map, WorldState initial, Channel* client_link,
 
 void GameHost::setLocalInput(PlayerInputState input) { m_server.setInput(k_ego_agent_id, input); }
 
-void GameHost::setLocalIdentity(PlayerInfoData identity) {
+void GameHost::setLocalIdentity(AgentIdentity identity) {
     m_server.setAgentName(k_ego_agent_id, identity.name);
     m_local_identity = std::move(identity);
     m_roster_dirty = true;
@@ -162,14 +162,18 @@ void GameHost::spawnPromoted(std::uint64_t agent_id) {
     m_server.resetAgent(agent_id, m_spawn_factory(request->loadout, point.x_mm, point.y_mm));
 }
 
-std::vector<RosterEntryData> GameHost::roster() const {
-    std::vector<RosterEntryData> entries;
+std::vector<AgentIdentity> GameHost::roster() const {
+    std::vector<AgentIdentity> entries;
     if (!m_local_identity.name.empty()) {
-        entries.push_back(RosterEntryData{k_ego_agent_id, m_local_identity});
+        AgentIdentity entry = m_local_identity;
+        entry.agent_id = k_ego_agent_id;
+        entries.push_back(std::move(entry));
     }
     for (Joiner const& joiner : m_joiners) {
         if (joiner.agent_id && joiner.identity) {
-            entries.push_back(RosterEntryData{*joiner.agent_id, *joiner.identity});
+            AgentIdentity entry = *joiner.identity;
+            entry.agent_id = *joiner.agent_id;
+            entries.push_back(std::move(entry));
         }
     }
     return entries;

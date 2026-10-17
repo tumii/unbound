@@ -253,15 +253,15 @@ namespace {
 // {r,g,b, effect_r,effect_g,effect_b, u8 name_len, name bytes, u64 uid} -- the
 // shared body of player-info and roster entries. Name capped on encode;
 // over-long lengths rejected on decode. uid is a fixed 8 bytes (any bit
-// pattern is wire-legal -- see PlayerInfoData::uid), so only truncation can
+// pattern is wire-legal -- see AgentIdentity::uid), so only truncation can
 // make it malformed.
-void putPlayerInfo(std::vector<std::byte>& out, PlayerInfoData const& info) {
-    out.push_back(static_cast<std::byte>(info.color_r));
-    out.push_back(static_cast<std::byte>(info.color_g));
-    out.push_back(static_cast<std::byte>(info.color_b));
-    out.push_back(static_cast<std::byte>(info.effect_r));
-    out.push_back(static_cast<std::byte>(info.effect_g));
-    out.push_back(static_cast<std::byte>(info.effect_b));
+void putPlayerInfo(std::vector<std::byte>& out, AgentIdentity const& info) {
+    out.push_back(static_cast<std::byte>(info.body_color.r));
+    out.push_back(static_cast<std::byte>(info.body_color.g));
+    out.push_back(static_cast<std::byte>(info.body_color.b));
+    out.push_back(static_cast<std::byte>(info.effect_color.r));
+    out.push_back(static_cast<std::byte>(info.effect_color.g));
+    out.push_back(static_cast<std::byte>(info.effect_color.b));
     std::size_t const len = std::min(info.name.size(), k_max_player_name_bytes);
     out.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(len)));
     for (std::size_t i = 0; i < len; ++i) {
@@ -272,18 +272,18 @@ void putPlayerInfo(std::vector<std::byte>& out, PlayerInfoData const& info) {
     }
 }
 
-PlayerInfoData getPlayerInfo(std::vector<std::byte> const& bytes, std::size_t* pos) {
+AgentIdentity getPlayerInfo(std::vector<std::byte> const& bytes, std::size_t* pos) {
     auto const u8 = [&]() -> std::uint8_t {
         if (*pos >= bytes.size()) throw std::runtime_error("net message: truncated player info");
         return static_cast<std::uint8_t>(bytes[(*pos)++]);
     };
-    PlayerInfoData info;
-    info.color_r = u8();
-    info.color_g = u8();
-    info.color_b = u8();
-    info.effect_r = u8();
-    info.effect_g = u8();
-    info.effect_b = u8();
+    AgentIdentity info;
+    info.body_color.r = u8();
+    info.body_color.g = u8();
+    info.body_color.b = u8();
+    info.effect_color.r = u8();
+    info.effect_color.g = u8();
+    info.effect_color.b = u8();
     std::uint8_t const len = u8();
     if (len > k_max_player_name_bytes) throw std::runtime_error("net message: name too long");
     for (std::uint8_t i = 0; i < len; ++i) {
@@ -297,35 +297,35 @@ PlayerInfoData getPlayerInfo(std::vector<std::byte> const& bytes, std::size_t* p
 
 }  // namespace
 
-std::vector<std::byte> encodePlayerInfo(PlayerInfoData const& info) {
+std::vector<std::byte> encodePlayerInfo(AgentIdentity const& info) {
     std::vector<std::byte> payload;
     putPlayerInfo(payload, info);
     return withType(MessageType::k_player_info, std::move(payload));
 }
 
-PlayerInfoData decodePlayerInfo(std::vector<std::byte> const& datagram) {
+AgentIdentity decodePlayerInfo(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_player_info);
     std::size_t pos = 1;
     return getPlayerInfo(datagram, &pos);
 }
 
-std::vector<std::byte> encodeRoster(std::vector<RosterEntryData> const& entries) {
+std::vector<std::byte> encodeRoster(std::vector<AgentIdentity> const& entries) {
     std::vector<std::byte> payload;
     payload.push_back(static_cast<std::byte>(
         static_cast<std::uint8_t>(std::min<std::size_t>(entries.size(), 255))));
     std::size_t count = 0;
-    for (RosterEntryData const& entry : entries) {
+    for (AgentIdentity const& entry : entries) {
         if (count++ == 255) break;
         auto const id = entry.agent_id;
         for (int i = 0; i < 8; ++i) {
             payload.push_back(static_cast<std::byte>((id >> (8 * i)) & 0xFFU));
         }
-        putPlayerInfo(payload, entry.info);
+        putPlayerInfo(payload, entry);
     }
     return withType(MessageType::k_roster, std::move(payload));
 }
 
-std::vector<RosterEntryData> decodeRoster(std::vector<std::byte> const& datagram) {
+std::vector<AgentIdentity> decodeRoster(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_roster);
     std::size_t pos = 1;
     auto const u8 = [&]() -> std::uint8_t {
@@ -333,14 +333,15 @@ std::vector<RosterEntryData> decodeRoster(std::vector<std::byte> const& datagram
         return static_cast<std::uint8_t>(datagram[pos++]);
     };
     std::uint8_t const count = u8();
-    std::vector<RosterEntryData> entries;
+    std::vector<AgentIdentity> entries;
     entries.reserve(count);
     for (std::uint8_t e = 0; e < count; ++e) {
-        RosterEntryData entry;
+        std::uint64_t agent_id = 0;
         for (int i = 0; i < 8; ++i) {
-            entry.agent_id |= static_cast<std::uint64_t>(u8()) << (8 * i);
+            agent_id |= static_cast<std::uint64_t>(u8()) << (8 * i);
         }
-        entry.info = getPlayerInfo(datagram, &pos);
+        AgentIdentity entry = getPlayerInfo(datagram, &pos);
+        entry.agent_id = agent_id;
         entries.push_back(std::move(entry));
     }
     return entries;

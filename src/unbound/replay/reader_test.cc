@@ -207,7 +207,7 @@ TEST(ReplayReaderTest, ACorruptDeltaMakesWorldAtThrow) {
 // --- messages -----------------------------------------------------------------------------------
 
 std::vector<std::byte> roster(char const* name) {
-    return encodeRoster({RosterEntryData{1, PlayerInfoData{name}}});
+    return encodeRoster({AgentIdentity{.agent_id = 1, .name = name}});
 }
 std::vector<std::byte> stats(std::int64_t kills) {
     ScoreEntryData row;

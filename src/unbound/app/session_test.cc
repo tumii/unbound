@@ -963,7 +963,7 @@ TEST(SessionViewBuilderSetWorldTest, OffsetIsAddedToTheLocalCopyOnlyNotToOthers)
 TEST(SessionViewBuilderPublishTest, RarelyChangingVectorPointersPersistUntilSetAgain) {
     SnapshotBuffer<SessionView> buffer;
     SessionViewBuilder builder;
-    builder.setRoster({PlayerTag{.agent_id = 1, .name = "a"}});
+    builder.setRoster({AgentIdentity{.agent_id = 1, .name = "a"}});
     builder.setStats({PlayerScore{.agent_id = 1}});
     builder.setSpawnMarkers({SpawnMarkerTag{.agent_id = 1}});
     builder.setChat({ChatLineTag{.from_agent = 1, .text = "hi"}});
@@ -978,7 +978,7 @@ TEST(SessionViewBuilderPublishTest, RarelyChangingVectorPointersPersistUntilSetA
     EXPECT_EQ(first->spawn_markers, second->spawn_markers);
     EXPECT_EQ(first->chat, second->chat);
 
-    builder.setRoster({PlayerTag{.agent_id = 2, .name = "b"}});
+    builder.setRoster({AgentIdentity{.agent_id = 2, .name = "b"}});
     builder.publish(&buffer);
     std::shared_ptr<SessionView const> const third = buffer.readShared();
     EXPECT_NE(third->roster, second->roster) << "setRoster must mint a fresh shared_ptr";

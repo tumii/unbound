@@ -101,7 +101,7 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// `AgentLive::grapple.target` at/past `k_grapple_target_kind_count`, a negative
 /// `grapple.rest_length_mm`, a decoded `grapple.bend_count` above `k_grapple_max_bends`, a
 /// `grapple.miss` at/past `k_grapple_miss_kind_count`, a `DeployableState::payload` other than
-/// `k_explosive`, `k_impulse` or `k_shock` (`armThrowPayloads()`), a `AgentLive::arm.weapon`
+/// `k_explosive`, `k_impulse` or `k_shock` (`armThrowPayloads()`), a `AgentSpawn::arm_weapon`
 /// at/past `weapon::WeaponType::k_count`, not `fitsArmSlot`, or whose `armItemForWeapon` differs
 /// from a decoded `arm_item` other than `k_flag`, a `ProjectileState::weapon`
 /// at/past `weapon::WeaponType::k_count` or whose body is `k_none` (a weapon that fires no

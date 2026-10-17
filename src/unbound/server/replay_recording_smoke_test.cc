@@ -115,7 +115,8 @@ Outcome runSession(replay::Fidelity fidelity, fs::path const& dir) {
             } else if (agent_id == k_unspawned_agent_id) {
                 client.send(encodeSpawnRequest(
                     SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
-                client.send(encodePlayerInfo(PlayerInfoData{"joiner", 1, 2, 3}));
+                client.send(encodePlayerInfo(
+                    AgentIdentity{.name = "joiner", .body_color = {1, 2, 3, 255}}));
                 stream.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 1}));
             }
         }

@@ -51,7 +51,7 @@ PlayerScore score(std::uint64_t id, std::uint8_t team, bool present = true, std:
 
 std::vector<SpectatorRow> build(std::vector<PlayerState> const& agents,
                                 std::vector<PlayerScore> const& stats,
-                                std::vector<PlayerTag> const& roster = {},
+                                std::vector<AgentIdentity> const& roster = {},
                                 std::vector<FlagState> const& flags = {},
                                 std::optional<std::uint64_t> followed = std::nullopt,
                                 std::vector<SpectatorRow> const& previous = {}) {
@@ -157,7 +157,7 @@ TEST(BuildSpectatorRowsTest, SortedByTeamThenAgentId) {
 }
 
 TEST(BuildSpectatorRowsTest, NameFallsBackFromRosterToStatsToBotName) {
-    PlayerTag tag;
+    AgentIdentity tag;
     tag.agent_id = 1;
     tag.name = "rostered";
     std::vector<SpectatorRow> const rows = build(

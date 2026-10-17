@@ -109,6 +109,7 @@ cc_library(
         "//src/unbound/world:overview_terrain",
         "//unbound/common:suit",
         "//unbound/game:match_phase",
+        "//unbound/state:agent_identity",
     ],
 )
 

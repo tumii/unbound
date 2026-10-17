@@ -231,8 +231,9 @@ replay::DecodedReplay syntheticFile() {
         viewer[0] = static_cast<std::byte>(k_viewer_id);
         records.push_back(rec(replay::RecordKind::k_viewer, t, viewer));
         if (n == 20) {
-            records.push_back(rec(replay::RecordKind::k_message, t,
-                                  encodeRoster({RosterEntryData{k_viewer_id, {"ada"}}})));
+            records.push_back(
+                rec(replay::RecordKind::k_message, t,
+                    encodeRoster({AgentIdentity{.agent_id = k_viewer_id, .name = "ada"}})));
             records.push_back(
                 rec(replay::RecordKind::k_message, t, encodeStats({ScoreEntryData{k_viewer_id}})));
             records.push_back(rec(replay::RecordKind::k_message, t,

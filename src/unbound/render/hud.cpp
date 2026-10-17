@@ -795,7 +795,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // loadout, since a live mine can only outlive a switch away from mines for the rest of that
     // life (see GameServer::resetAgent's own detonate-on-switch).
     // \detail A live (non-crossed-out, non-dead) pip fills in `render::armPipColor(snap.arm.item,
-    // snap.arm.weapon)`: the payload colour for grenades, the railgun's and the grapple's own
+    // snap.spawn.arm_weapon)`: the payload colour for grenades, the railgun's and the grapple's own
     // colours for those items, the default arm-throw colour for the protector. `k_weapon` is only
     // reached here once a non-railgun weapon has already returned via the ordinary `draw_row`
     // above, so it always means the railgun.

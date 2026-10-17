@@ -153,9 +153,9 @@ TEST(UdpSessionTest, ReliableSubStreamCarriesJoinMessages) {
         },
         512, 5);
 
-    PlayerInfoData info;
+    AgentIdentity info;
     info.name = "reliable-joiner";
-    info.color_r = 200;
+    info.body_color.r = 200;
 
     // A Hello restarts the host's reliable sequence, so it stays a bare
     // datagram; everything after the first Welcome rides the sub-stream.
@@ -180,8 +180,8 @@ TEST(UdpSessionTest, ReliableSubStreamCarriesJoinMessages) {
                     if (decodeWelcomeAgentId(dg) != k_unspawned_agent_id) spawned = true;
                     break;
                 case MessageType::k_roster:
-                    for (RosterEntryData const& entry : decodeRoster(dg)) {
-                        if (entry.info.name == info.name) named_in_roster = true;
+                    for (AgentIdentity const& entry : decodeRoster(dg)) {
+                        if (entry.name == info.name) named_in_roster = true;
                     }
                     break;
                 default:

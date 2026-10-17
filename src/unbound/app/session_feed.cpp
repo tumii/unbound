@@ -221,12 +221,6 @@ MatchViewState makeMatchView(MatchStateData const& state, std::int64_t world_ns,
     return view;
 }
 
-PlayerTag toPlayerTag(RosterEntryData const& entry) {
-    return PlayerTag{entry.agent_id,      entry.info.name,    entry.info.color_r,
-                     entry.info.color_g,  entry.info.color_b, entry.info.effect_r,
-                     entry.info.effect_g, entry.info.effect_b};
-}
-
 PlayerScore toPlayerScore(ScoreEntryData const& entry) {
     return PlayerScore{entry.agent_id,     entry.kills,          entry.deaths,   entry.damage_dealt,
                        entry.damage_taken, entry.top_speed_mm_s, entry.captures, entry.returns,
@@ -246,11 +240,7 @@ void applyViewMessage(std::vector<std::byte> const& datagram, std::int64_t stamp
     try {
         switch (messageType(datagram)) {
             case MessageType::k_roster: {
-                std::vector<PlayerTag> tags;
-                for (RosterEntryData const& entry : decodeRoster(datagram)) {
-                    tags.push_back(toPlayerTag(entry));
-                }
-                view->setRoster(std::move(tags));
+                view->setRoster(decodeRoster(datagram));
                 break;
             }
             case MessageType::k_spawn_markers: {

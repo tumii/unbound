@@ -147,7 +147,7 @@ TEST(WsSessionTest, ReliableSubStreamCarriesJoinMessagesOverWebSocket) {
         },
         512, 5);
 
-    PlayerInfoData info;
+    AgentIdentity info;
     info.name = "ws-reliable-joiner";
 
     ReliableStream client_stream;
@@ -171,8 +171,8 @@ TEST(WsSessionTest, ReliableSubStreamCarriesJoinMessagesOverWebSocket) {
                     if (decodeWelcomeAgentId(dg) != k_unspawned_agent_id) spawned = true;
                     break;
                 case MessageType::k_roster:
-                    for (RosterEntryData const& entry : decodeRoster(dg)) {
-                        if (entry.info.name == info.name) named_in_roster = true;
+                    for (AgentIdentity const& entry : decodeRoster(dg)) {
+                        if (entry.name == info.name) named_in_roster = true;
                     }
                     break;
                 default:

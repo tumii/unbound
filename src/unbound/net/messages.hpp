@@ -18,6 +18,7 @@
 #include "src/unbound/world/overview_terrain.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 namespace unbound {
 
@@ -104,7 +105,7 @@ enum class JoinRefusalReason : std::uint8_t {
 ///   M-while-alive re-pick: the reservation and marker update, the body (if any) is left alone.
 ///   `dir_x_milli`/`dir_y_milli` is the unit facing direction, milli-units like SpawnMarkerData's.
 ///   `hold_until_release` asks for a re-spawn whose hold waits for a
-///   k_spawn_release (`AgentLive::vitals.hold_until_release`); the server honours it on a
+///   k_spawn_release (`AgentSpawn::hold_until_release`); the server honours it on a
 ///   re-spawn of an agent that already has an id, never on a first spawn or a promotion replay.
 struct SpawnRequestData {
     Loadout loadout;
@@ -116,39 +117,9 @@ struct SpawnRequestData {
     bool hold_until_release = false;
 };
 
-/// \brief Join-time display metadata -- deliberately NOT part of the 100 Hz sim
-///   state (never rides a snapshot): a client announces it once via
-///   k_player_info, and the server broadcasts the known set as a k_roster so
-///   every screen shows the same names/colors.
-/// \detail Name is capped at k_max_player_name_bytes on the wire.
+/// \brief The longest name (bytes) an `AgentIdentity` carries on the wire (k_player_info,
+///   k_roster); a longer name is truncated on encode and rejected on decode.
 inline constexpr std::size_t k_max_player_name_bytes = 32;
-
-/// The k_player_info payload; see k_max_player_name_bytes above.
-struct PlayerInfoData {
-    std::string name;
-    std::uint8_t color_r = 0;
-    std::uint8_t color_g = 0;
-    std::uint8_t color_b = 0;
-    // Skiing-glow / jet-trail tint, carried through the roster like the body
-    // color above.
-    std::uint8_t effect_r = 0;
-    std::uint8_t effect_g = 0;
-    std::uint8_t effect_b = 0;
-    // Stable per-player id from config/game_config.hpp's `player_uid`, so the
-    // server's stats accumulator (server/game_server.hpp) can re-attach a
-    // reconnect to its existing row instead of starting a fresh one at a new
-    // agent id. 0 = "no stable identity announced" -- never merged with
-    // anyone else's stats. UNAUTHENTICATED: any value is wire-legal, so this
-    // is advisory only (see GameServer::setAgentUid) -- it is not proof of
-    // ownership.
-    std::uint64_t uid = 0;
-};
-
-/// One k_roster row: `info` for `agent_id`.
-struct RosterEntryData {
-    std::uint64_t agent_id = 0;
-    PlayerInfoData info;
-};
 
 /// \brief One agent's scoreboard line -- accumulated authoritatively
 ///   server-side (GameServer stats) and broadcast to every client on cadence,
@@ -342,8 +313,13 @@ std::vector<std::byte> encodeSnapshotAck(std::int64_t tick_ns);
 std::vector<std::byte> encodeDeltaSnapshot(
     std::int64_t base_tick_ns, std::vector<std::byte> const& delta,
     std::uint64_t actions_received = k_every_action_received);
-std::vector<std::byte> encodePlayerInfo(PlayerInfoData const& info);
-std::vector<std::byte> encodeRoster(std::vector<RosterEntryData> const& entries);
+/// \brief A k_player_info datagram: `identity` without its `agent_id` (the server knows the
+///   sender) -- r, g, b of `body_color`, r, g, b of `effect_color`, u8 name length, the name
+///   truncated to `k_max_player_name_bytes`, u64 `uid` little-endian. Alpha is not sent.
+std::vector<std::byte> encodePlayerInfo(AgentIdentity const& identity);
+/// \brief A k_roster datagram: u8 count (at most 255; later entries are dropped), then per
+///   entry u64 `agent_id` little-endian followed by the k_player_info body of that identity.
+std::vector<std::byte> encodeRoster(std::vector<AgentIdentity> const& entries);
 std::vector<std::byte> encodeServerInfoRequest();
 std::vector<std::byte> encodeServerInfo(ServerInfoData const& info);
 /// \brief Encodes a k_stats datagram: each row is its numeric fields, then `present` (u8, 0 or
@@ -524,8 +500,13 @@ std::int64_t decodePong(std::vector<std::byte> const& datagram);
 std::int64_t decodeSnapshotAck(std::vector<std::byte> const& datagram);
 std::int64_t decodeDeltaSnapshotBaseTick(std::vector<std::byte> const& datagram);
 std::vector<std::byte> decodeDeltaSnapshotDelta(std::vector<std::byte> const& datagram);
-PlayerInfoData decodePlayerInfo(std::vector<std::byte> const& datagram);
-std::vector<RosterEntryData> decodeRoster(std::vector<std::byte> const& datagram);
+/// \brief The identity a k_player_info datagram carries: `agent_id` 0, both colours with alpha
+///   255. Throws std::runtime_error on a wrong type byte, a truncated body or a name longer than
+///   `k_max_player_name_bytes`.
+AgentIdentity decodePlayerInfo(std::vector<std::byte> const& datagram);
+/// \brief The identities a k_roster datagram carries, in order, each with its `agent_id` and
+///   both colours with alpha 255. Throws std::runtime_error like `decodePlayerInfo`.
+std::vector<AgentIdentity> decodeRoster(std::vector<std::byte> const& datagram);
 ServerInfoData decodeServerInfo(std::vector<std::byte> const& datagram);
 /// \brief Decodes a k_stats datagram encoded by `encodeStats`.
 /// \detail Throws std::runtime_error on a wrong type tag, truncation anywhere (including inside a

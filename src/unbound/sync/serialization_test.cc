@@ -576,7 +576,7 @@ TEST(SerializationTest, LargeLaserOffRoundTripsInADeltaSnapshot) {
     }
 }
 
-// vitals.hold_until_release rides the snapshot; both values survive, per agent.
+// spawn.hold_until_release rides the snapshot; both values survive, per agent.
 TEST(SerializationTest, HoldUntilReleaseRoundTripsBothValues) {
     for (bool const on : {false, true}) {
         WorldState original = makeVariedWorld();
@@ -1207,7 +1207,7 @@ TEST(SerializationTest, ExplosionSourceWeaponRoundTrips) {
 }
 
 // Wire 29 -- weapon::PayloadType::k_shock round-trips on every
-// carrier (AgentLive::arm.weapon, ProjectileState::weapon, DeployableState::payload), plus
+// carrier (AgentSpawn::arm_weapon, ProjectileState::weapon, DeployableState::payload), plus
 // AgentLive::vitals.overcharge_remaining_ns.
 
 TEST(SerializationTest, PlayerShockArmWeaponRoundTrips) {
@@ -2502,7 +2502,7 @@ TEST(SerializationTest, EveryProjectileWeaponArmWeaponAndExplosionWeaponRoundTri
             p.spawn.weapon = d.type;
             world.projectiles.push_back(p);
         }
-        if (fitsArmSlot(d.type)) {  // AgentLive::arm.weapon's documented legal set
+        if (fitsArmSlot(d.type)) {  // AgentSpawn::arm_weapon's documented legal set
             PlayerState a = agent_template;
             a.spawn.agent_id = next_id;
             a.spawn.arm_weapon = d.type;

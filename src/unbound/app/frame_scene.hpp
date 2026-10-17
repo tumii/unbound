@@ -84,7 +84,7 @@ struct FrameSceneInput {
     /// `botDisplayName(suit_type)` (unbound/game/bot_name.hpp) when `roster` has no entry for it).
     /// `roster` may be empty (a scene with no other players).
     std::vector<PlayerState> bots;
-    std::vector<PlayerTag> roster;
+    std::vector<AgentIdentity> roster;
 
     std::vector<ProjectileState> projectiles;
     /// Every recently ended round (`SessionView::ended_rounds`), copied straight through (see
