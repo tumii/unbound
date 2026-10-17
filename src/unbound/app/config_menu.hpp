@@ -9,10 +9,10 @@
 #include <utility>
 #include <vector>
 
-#include "src/unbound/app/time_scale.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "src/unbound/shell/time_scale.hpp"
 
 // The in-game settings menu: a modal ImGui overlay that walks the same
 // descriptor table (game_config_fields.hpp) the browser config UI's /schema
