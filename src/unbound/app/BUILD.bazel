@@ -1335,6 +1335,7 @@ cc_library(
     deps = [
         "//src/unbound/config",
         "//src/unbound/input:bindings",
+        "//src/unbound/shell:keys",
         "//third_party/sdl3",
     ],
 )
@@ -1645,6 +1646,7 @@ cc_binary(
         "//src/unbound/serve:first_start",
         "//src/unbound/server:slice_wars",
         "//src/unbound/server:spawn_select",
+        "//src/unbound/shell:keys",
         "//src/unbound/sync",
         "//src/unbound/ui:death_zoom",
         "//src/unbound/ui:event_log",
