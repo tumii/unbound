@@ -222,7 +222,7 @@ MatchStateData GameHost::matchState() const {
 }
 
 SimRulesData GameHost::simRules() const {
-    return SimRulesData{m_server.state().phase, m_server.state().rules.friendly_fire};
+    return SimRulesData{m_server.match().phase, m_server.state().rules.friendly_fire};
 }
 
 void GameHost::deliverChat(ChatLine const& line) {
@@ -1098,12 +1098,12 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         // datagram heals itself.
         broadcastAndFeed(encodeMatchState(matchState()));
         broadcastAndFeed(encodeSimRules(simRules()));
-        m_last_broadcast_phase = m_server.state().phase;
-    } else if (m_server.state().phase != m_last_broadcast_phase) {
+        m_last_broadcast_phase = m_server.match().phase;
+    } else if (m_server.match().phase != m_last_broadcast_phase) {
         // A phase flip between cadence broadcasts must go out immediately --
         // a late k_sim_rules is a mispredicted tick on every client.
         broadcastAndFeed(encodeSimRules(simRules()));
-        m_last_broadcast_phase = m_server.state().phase;
+        m_last_broadcast_phase = m_server.match().phase;
     }
     // Reliable sub-streams: first sends, timeout resends, and the ack owed to
     // each joiner. Empty on a healthy link once everything queued is acked.

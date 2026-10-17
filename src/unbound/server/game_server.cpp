@@ -111,10 +111,6 @@ MatchStep GameServer::actOnMatch(MatchAction const& action) {
     if (!step.accepted) return step;
     m_match = step.next;
     applyEdits(step.edits);
-    if (!std::holds_alternative<RecordTeam>(action) &&
-        !std::holds_alternative<ForgetAgent>(action)) {
-        m_world.phase = m_match.phase;
-    }
     return step;
 }
 
@@ -709,7 +705,6 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
     m_match = std::move(match_step.next);
     m_match_events = std::move(match_step.events);
     applyEdits(match_step.edits);
-    m_world.phase = m_match.phase;
     // Retain the tick's events for consumers (sound) after stats folded them in.
     m_last_events = std::move(events);
     m_loadout_changes.clear();

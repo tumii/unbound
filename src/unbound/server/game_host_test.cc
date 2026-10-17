@@ -2225,7 +2225,7 @@ TEST(GameHostTest, DuelPutsTheHostAndJoinerOnTheLadderButNotTheBots) {
     link.advance();
     host.poll();
     host.tick();
-    EXPECT_EQ(host.state().phase, MatchPhase::k_live) << "both duelist slots are filled";
+    EXPECT_EQ(host.match().phase, MatchPhase::k_live) << "both duelist slots are filled";
 }
 
 // Chat across the wire: the joiner's line reaches the host's ego and comes back
@@ -2954,7 +2954,7 @@ TEST(GameHostTest, BothDuelJoinersGetBodiesAndTheRoundGoesLive) {
 
     EXPECT_TRUE(hasAgent(host.state(), id_a)) << "the first duelist never got a body";
     EXPECT_TRUE(hasAgent(host.state(), id_b)) << "the second duelist never got a body";
-    EXPECT_EQ(host.state().phase, MatchPhase::k_live)
+    EXPECT_EQ(host.match().phase, MatchPhase::k_live)
         << "warmup never ended: the ladder never filled both duelist slots";
 }
 
@@ -2987,7 +2987,7 @@ TEST(GameHostTest, DuelLoserRespawnsOnceAndTheRoundDoesNotLoop) {
         host.poll();
         host.tick();
     }
-    ASSERT_EQ(host.state().phase, MatchPhase::k_live) << "test setup drifted: never went live";
+    ASSERT_EQ(host.match().phase, MatchPhase::k_live) << "test setup drifted: never went live";
 
     auto const find_agent = [&](std::uint64_t id) -> PlayerState const* {
         for (PlayerState const& a : host.state().agents) {
@@ -3034,7 +3034,7 @@ TEST(GameHostTest, DuelLoserRespawnsOnceAndTheRoundDoesNotLoop) {
     tally();
     ASSERT_EQ(eliminations_of_b, 1) << "test setup drifted: the suicide never eliminated B";
     ASSERT_EQ(round_ends, 1) << "test setup drifted: the round never ended off B's elimination";
-    ASSERT_EQ(host.state().phase, MatchPhase::k_intermission);
+    ASSERT_EQ(host.match().phase, MatchPhase::k_intermission);
 
     // B keeps re-requesting the same far-away spot every tick it has no body
     // -- exactly a client mashing the picker -- and stops once it lands.
@@ -3061,7 +3061,7 @@ TEST(GameHostTest, DuelLoserRespawnsOnceAndTheRoundDoesNotLoop) {
     // round must still be running, not already scored as a second result.
     EXPECT_EQ(host.matchState().round_index, round_index_after_first_kill)
         << "the round index advanced again with no further kill -- the round drew a second time";
-    EXPECT_EQ(host.state().phase, MatchPhase::k_live) << "the round never returned to live play";
+    EXPECT_EQ(host.match().phase, MatchPhase::k_live) << "the round never returned to live play";
     PlayerState const* const survivor_after = find_agent(id_a);
     PlayerState const* const loser_after = find_agent(id_b);
     ASSERT_NE(survivor_after, nullptr);

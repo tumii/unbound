@@ -139,7 +139,6 @@ cc_library(
         ":rules",
         "//unbound/common:types",
         "//unbound/common:units",
-        "//unbound/game:match_phase",
     ],
 )
 

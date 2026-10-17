@@ -139,6 +139,7 @@ cc_library(
         "//unbound/state:agent_identity",
         "//unbound/state:agent_presentation",
         "//unbound/state:controls",
+        "//unbound/state:match",
     ],
 )
 
