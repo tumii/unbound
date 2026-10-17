@@ -113,7 +113,7 @@ struct HudKeyLevels {
 
 /// \brief Display names for the keys the `keymap` HUD element's caps show under each action
 ///   label (render/keycaps.hpp's `Keycap::key_name`), one per `HudKeyLevels` field plus `fire`.
-/// \detail Filled by `app::hudKeyLabels` (app/hud_weapon_keys.hpp) from `GameConfig`: primary
+/// \detail Filled by `app::hudKeyLabels` (shell/hud_weapon_keys.hpp) from `GameConfig`: primary
 ///   binding, else secondary, else empty (drawn as no key-name at all). `jump` reads the
 ///   composite `bind_up_jump` when bound, else the elemental `bind_jump`; `ski` reads
 ///   `bind_ski_down` when bound, else `bind_ski` -- the same "prefer the composite" rule as the
@@ -141,7 +141,7 @@ struct HudKeyLabels {
 ///   `bind_weapon_slot_melee`/`bind_weapon_slot_arm` only when the direct-use binding is itself
 ///   unbound (see `app::hudWeaponKeyLabels`'s own doc for the exact rule). Every field is empty
 ///   when its action is unbound, which draws no label at all regardless of `keys=1`. Filled by
-///   `app::hudWeaponKeyLabels` (app/hud_weapon_keys.hpp) from `GameConfig` -- HudState/render:api
+///   `app::hudWeaponKeyLabels` (shell/hud_weapon_keys.hpp) from `GameConfig` -- HudState/render:api
 ///   may not depend on `config`, so app is the seam, recomputed whenever a binding changes.
 struct HudWeaponKeyLabels {
     std::array<std::string, 4> slot;

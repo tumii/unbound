@@ -967,11 +967,6 @@ PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
                                    spawn_hold);
 }
 
-NanosecondI64 spawnHoldFromDelay(double respawn_delay_s) {
-    if (respawn_delay_s <= 0.0) return 0 * ns;
-    return static_cast<std::int64_t>(std::llround(respawn_delay_s * 1e9)) * ns;
-}
-
 bool worldHasAgent(WorldState const& world, std::uint64_t agent_id) {
     return std::any_of(world.agents.begin(), world.agents.end(),
                        [&](PlayerState const& a) { return a.spawn.agent_id == agent_id; });

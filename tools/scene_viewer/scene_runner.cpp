@@ -6,9 +6,9 @@
 #include <numbers>
 #include <string>
 
-#include "src/unbound/app/loadout_config.hpp"
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
+#include "src/unbound/shell/loadout_config.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"

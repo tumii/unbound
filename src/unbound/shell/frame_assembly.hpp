@@ -104,7 +104,8 @@ struct AssemblyContext {
     OverviewTerrain const* overview_terrain = nullptr;
     OverviewStructures const* overview_structures = nullptr;
     std::vector<MapObjective> const* flag_stands = nullptr;
-    /// The match HUD view the app built this frame (its banners need the SDL palette).
+    /// The match HUD view the app built this frame (its banners need the SDL palette); null when
+    /// the app fills it into the result itself.
     MatchHudView const* match = nullptr;
     std::vector<HudAnnouncement> announcements;  ///< the `announce` feed, copied to the HUD
     std::vector<HudAnnouncement> event_log;      ///< the `eventlog` feed, copied to the HUD
@@ -157,6 +158,8 @@ struct FrameAssembly {
     app::FrameSceneInput scene;
     SceneOverlays overlays;
     bool ego_in_world = false;  ///< the ego's live body is part of the drawn world
+    /// The K/M death prompt, when it shows (set by stepShell, never assembleFrame).
+    std::optional<DeathPromptView> death_prompt;
 };
 
 /// \brief The replay label of one frame: its text ("" for none) and whether it is the SAVED phase.
@@ -202,9 +205,9 @@ void beginAssemblyFrame(AssemblyState& state, SessionView const& view, ShellSess
 ///   the layout) issues k_jump_to at the time under mouse_x when it differs from the last sent, and
 ///   a speed-bar drag issues k_set_speed the same way; a drag whose conditions fail ends.
 ///   spectator_rows are the ones the last assembleFrame built (the HUD hits what was drawn) and
-///   spectator_hud_active the one beginAssemblyFrame set. The app runs this before the frame's
+///   spectator_hud_active the one beginAssemblyFrame set. stepShell runs this before the frame's
 ///   hot reload, so `reload` holds the layouts as last frame left them; a follow_agent is applied
-///   by the app to the cameras (followFromHud) before the cameras' watching update.
+///   by stepShell to the cameras (followFromHud) before the cameras' watching update.
 /// \pre in.view is non-null.
 HudPointerOutput updateHudPointer(AssemblyState& state, FrameInputs const& in,
                                   HotReloadState const& reload, HudPointerInputs const& pointer,
@@ -258,12 +261,13 @@ void endHudDrags(AssemblyState& state);
 ///   plus, in local play off play, the remembered spawn in the player's colours; the tutorial's
 ///   checkpoint marker in its own fixed hue, chosen so the marker never reads as a team, a
 ///   spawn zone or a deployable; the scoreboard (ui::scoreRowsFrom with bot_suit_memory) while Tab
-///   is held at the pump; and `context.match` copied. The hit marker is not assembled here. Runs
+///   is held at the pump; and `*context.match` copied (a default MatchHudView, and hud.match null,
+///   when context.match is null). The hit marker and the death prompt are not assembled here. Runs
 ///   after every other module's update of the frame and after the hot reload: it reads `funnel`,
 ///   `death`, `cameras` and `reload` as this frame left them; spectator_hud_active is the value
 ///   beginAssemblyFrame took from last frame's death state.
 /// \pre in.view, in.config and in.session are non-null; context.map, context.overview_terrain,
-///   context.overview_structures, context.flag_stands and context.match are non-null.
+///   context.overview_structures and context.flag_stands are non-null.
 [[nodiscard]] FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
                                           AssemblyContext const& context, ScreenState const& screen,
                                           CameraState const& cameras, DeathState const& death,

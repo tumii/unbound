@@ -19,8 +19,6 @@
 
 #include "src/unbound/app/ballistic_tilt.hpp"
 #include "src/unbound/app/config_menu.hpp"
-#include "src/unbound/app/hud_weapon_keys.hpp"
-#include "src/unbound/app/loadout_config.hpp"
 #include "src/unbound/app/loadout_screen.hpp"
 #include "src/unbound/app/preview_overlays.hpp"
 #include "src/unbound/app/screenshot_writer.hpp"
@@ -40,6 +38,8 @@
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/shell/frame_scene.hpp"
 #include "src/unbound/shell/hud_state.hpp"
+#include "src/unbound/shell/hud_weapon_keys.hpp"
+#include "src/unbound/shell/loadout_config.hpp"
 #include "src/unbound/shell/time_scale.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/ui/funnel_dialog_layout.hpp"

@@ -12,6 +12,16 @@ using KeyCode = std::uint32_t;
 /// \brief No key; never matches a binding slot.
 inline constexpr KeyCode k_key_unknown = 0;
 
+/// \brief The letter keys the free fly reads (SDL_SCANCODE_A, C, D, E, Q, S, W).
+inline constexpr KeyCode k_key_a = 4;
+inline constexpr KeyCode k_key_c = 6;
+inline constexpr KeyCode k_key_d = 7;
+inline constexpr KeyCode k_key_e = 8;
+inline constexpr KeyCode k_key_q = 20;
+inline constexpr KeyCode k_key_s = 22;
+inline constexpr KeyCode k_key_w = 26;
+/// \brief Space (SDL_SCANCODE_SPACE).
+inline constexpr KeyCode k_key_space = 44;
 /// \brief The letter-row digit keys 1 .. 9 (SDL_SCANCODE_1 .. SDL_SCANCODE_9, consecutive).
 inline constexpr KeyCode k_key_1 = 30;
 inline constexpr KeyCode k_key_2 = 31;

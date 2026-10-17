@@ -19,6 +19,7 @@
 #include "src/unbound/server/bot_roster.hpp"
 #include "src/unbound/shell/playback_command.hpp"
 #include "src/unbound/shell/session_datums.hpp"
+#include "src/unbound/shell/spawn_hold.hpp"
 #include "src/unbound/shell/time_scale.hpp"
 #include "src/unbound/sync/latched_input_buffer.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
@@ -176,10 +177,6 @@ PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
 /// \todo ISSUE 26-09-02-06 App tidy-ups: placement of helpers, spawn helper
 [[nodiscard]] PlayerState makeSpawnStateOnSurface(double spawn_x, double spawn_y, double surface_z,
                                                   Loadout const& loadout, NanosecondI64 spawn_hold);
-
-/// \brief GameConfig::respawn_delay_s as the hold every spawn factory stamps: llround(s * 1e9)
-///   ns, 0 for a non-positive delay.
-[[nodiscard]] NanosecondI64 spawnHoldFromDelay(double respawn_delay_s);
 
 /// \brief Resolves `bot_team` (GameConfig::bot_team) against `team_count`: in range means
 ///   that real team, otherwise bots are teamless.

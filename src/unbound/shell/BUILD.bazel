@@ -90,12 +90,18 @@ cc_library(
     deps = [
         ":keys",
         ":session_datums",
+        ":time_scale",
+        "//src/unbound/audio:sound_types",
         "//src/unbound/config",
         "//src/unbound/input:bindings",
         "//src/unbound/input:keymap",
+        "//src/unbound/overview:overview_structures",
         "//src/unbound/render:api",
+        "//src/unbound/world",
+        "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/game:loadout",
+        "//unbound/state:agent",
     ],
 )
 
@@ -891,6 +897,246 @@ cc_test(
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Relative mouse mode as a pure function of the screen state.
+cc_library(
+    name = "mouse_mode",
+    hdrs = ["mouse_mode.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/unbound/render:api"],
+)
+
+cc_test(
+    name = "mouse_mode_test",
+    srcs = ["mouse_mode_test.cc"],
+    deps = [
+        ":mouse_mode",
+        "//src/unbound/render:api",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# cm/360 + dpi -> radians per mouse count, the live mouselook sensitivity the
+# shell reads from GameConfig every frame. Dependency-free leaf, unit-tested.
+cc_library(
+    name = "mouse_sensitivity",
+    hdrs = ["mouse_sensitivity.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "mouse_sensitivity_test",
+    srcs = ["mouse_sensitivity_test.cc"],
+    deps = [
+        ":mouse_sensitivity",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The `input` config domain's weapon-slot bindings -> HudWeaponKeyLabels (render/view_state.hpp),
+# the seam that lets the `weapons` HUD element show actual key names without render depending on
+# config. Recomputed by app/main.cpp's apply_bindings whenever a binding changes.
+cc_library(
+    name = "hud_weapon_keys",
+    srcs = ["hud_weapon_keys.cpp"],
+    hdrs = ["hud_weapon_keys.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/config",
+        "//src/unbound/render:api",
+        "//src/unbound/ui:tutorial_view",
+    ],
+)
+
+cc_test(
+    name = "hud_weapon_keys_test",
+    srcs = ["hud_weapon_keys_test.cc"],
+    deps = [
+        ":hud_weapon_keys",
+        "//src/unbound/config",
+        "//src/unbound/render:api",
+        "//src/unbound/ui:tutorial_view",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The loadouts config domain <-> unbound/game/loadout.hpp bridge: config stays free of a physics
+# dependency, so this is the first module on both edges. Shared by both binaries (the
+# dedicated server needs installLoadoutChoices too, to validate a hand-edited loadouts file).
+cc_library(
+    name = "loadout_config",
+    srcs = ["loadout_config.cpp"],
+    hdrs = ["loadout_config.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/game:loadout",
+        "//unbound/game:arm_item",
+        "//unbound/common:weapon",
+        "//src/unbound/config",
+        "//unbound/common:suit",
+    ],
+)
+
+# The spectator camera's destination poses: the follow camera's exact pose
+# on an agent and the map's terrain top, so main.cpp need not name render:view_cameras.
+cc_library(
+    name = "follow_camera_pose",
+    srcs = ["follow_camera_pose.cpp"],
+    hdrs = ["follow_camera_pose.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/render:api",
+        "//src/unbound/render:camera3d",
+        "//src/unbound/render:view_cameras",
+        "//src/unbound/ui:spectator_camera",
+        "//src/unbound/world",
+        "//unbound/common:interp",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/state:agent",
+    ],
+)
+
+cc_test(
+    name = "follow_camera_pose_test",
+    srcs = ["follow_camera_pose_test.cc"],
+    deps = [
+        ":follow_camera_pose",
+        "//src/unbound/render:view_cameras",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The spawn hold a respawn delay stamps on every spawned body.
+cc_library(
+    name = "spawn_hold",
+    hdrs = ["spawn_hold.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/common:units"],
+)
+
+# The aggregate: every module's state (ShellState) and the one frame step (stepShell) that runs the
+# modules in their fixed order and reports what the app applies.
+cc_library(
+    name = "shell",
+    srcs = ["shell.cpp"],
+    hdrs = ["shell.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":cameras",
+        ":controls",
+        ":death",
+        ":follow_camera_pose",
+        ":frame_assembly",
+        ":frame_inputs",
+        ":funnel",
+        ":funnel_state",
+        ":hot_reload",
+        ":hud_weapon_keys",
+        ":keys",
+        ":killcam",
+        ":loadout_config",
+        ":loadout_notice",
+        ":mouse_mode",
+        ":mouse_sensitivity",
+        ":playback_command",
+        ":requests",
+        ":routing",
+        ":screen_state",
+        ":session_datums",
+        ":spawn_hold",
+        ":time_scale",
+        ":view_policy",
+        "//src/unbound/audio:sound_types",
+        "//src/unbound/config",
+        "//src/unbound/input:bindings",
+        "//src/unbound/render:api",
+        "//src/unbound/render:fov",
+        "//src/unbound/render:speed_unit",
+        "//src/unbound/render:spectator_hud_geometry",
+        "//src/unbound/ui:join_flow",
+        "//src/unbound/ui:session_derivations",
+        "//src/unbound/ui:spectate",
+        "//src/unbound/ui:spectator_camera",
+        "//src/unbound/ui:tutorial_view",
+        "//src/unbound/world",
+        "//unbound/common:types",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+    ],
+)
+
+# The smoke test drives the join funnel, a spawn, a death and the release through stepShell alone.
+cc_test(
+    name = "shell_smoke_test",
+    srcs = ["shell_smoke_test.cc"],
+    deps = [
+        ":frame_inputs",
+        ":keys",
+        ":routing",
+        ":session_datums",
+        ":shell",
+        "//src/unbound/config",
+        "//src/unbound/input:bindings",
+        "//src/unbound/overview:overview_structures",
+        "//src/unbound/render:api",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# stepShell and makeShellState against shell.hpp's contract: routing, panel actions, requests,
+# renderer ops.
+cc_test(
+    name = "shell_test",
+    srcs = ["shell_test.cc"],
+    deps = [
+        ":frame_inputs",
+        ":keys",
+        ":routing",
+        ":session_datums",
+        ":shell",
+        ":time_scale",
+        "//src/unbound/config",
+        "//src/unbound/input:bindings",
+        "//src/unbound/overview:overview_structures",
+        "//src/unbound/render:api",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "spawn_hold_test",
+    srcs = ["spawn_hold_test.cc"],
+    deps = [
+        ":spawn_hold",
+        "//unbound/common:units",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

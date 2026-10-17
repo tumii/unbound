@@ -1,0 +1,157 @@
+#include <gtest/gtest.h>
+
+#include <memory>
+#include <optional>
+#include <string>
+#include <variant>
+#include <vector>
+
+#include "src/unbound/config/game_config.hpp"
+#include "src/unbound/input/bindings.hpp"
+#include "src/unbound/overview/overview_structures.hpp"
+#include "src/unbound/render/view_state.hpp"
+#include "src/unbound/shell/frame_inputs.hpp"
+#include "src/unbound/shell/keys.hpp"
+#include "src/unbound/shell/routing.hpp"
+#include "src/unbound/shell/session_datums.hpp"
+#include "src/unbound/shell/shell.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/overview_terrain.hpp"
+#include "src/unbound/world/spawn_zone.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
+#include "unbound/game/loadout.hpp"
+#include "unbound/state/agent.hpp"
+
+namespace unbound::shell {
+namespace {
+
+constexpr std::int64_t k_frame_ns = 16'000'000;
+
+PlayerState plainBody(GameMap const& /*map*/, double /*x_mm*/, double /*y_mm*/,
+                      Loadout const& /*loadout*/, NanosecondI64 spawn_hold) {
+    PlayerState body;
+    body.live.vitals.spawn_hold_remaining_ns = spawn_hold;
+    return body;
+}
+
+// flatFloor with team 1's spawn zone on the -x half.
+GameMap teamFloor() {
+    GameMap map = flatFloor();
+    SpawnZone one;
+    one.footprint.center_x_mm = -4000.0;
+    one.footprint.radius_mm = 2000.0;
+    one.team_id = 1;
+    map.spawn_zones = {one};
+    return map;
+}
+
+Vec3d const k_pick{-4000.0, 500.0, 0.0};
+
+// The join funnel, a spawn, a death and the release, driven only through stepShell.
+class ShellSmokeTest : public ::testing::Test {
+   protected:
+    ShellSmokeTest() {
+        m_session.local_play = true;
+        m_session.config_dir = ::testing::TempDir();
+        m_config.respawn_delay_s = 3.0;
+        m_bindings.loadout[0].keys[0] = k_key_1;
+        m_state = makeShellState(m_session, m_config);
+    }
+
+    std::shared_ptr<SessionView> view(bool has_body) {
+        auto v = std::make_shared<SessionView>();
+        v->team_count = 2;
+        v->local.has_body = has_body;
+        if (has_body) {
+            v->local.state.live.vitals.armor = 500;
+            v->local.server_team = 1;
+        }
+        return v;
+    }
+
+    ShellOutputs frame(std::shared_ptr<SessionView const> v, std::vector<ShellEvent> events = {}) {
+        m_now_ns += k_frame_ns;
+        FrameInputs in;
+        in.now_ns = m_now_ns;
+        in.epoch_now_ns = m_now_ns;
+        in.events = std::move(events);
+        in.display_width = 1280.0F;
+        in.display_height = 720.0F;
+        in.window_width = 1280;
+        in.window_height = 720;
+        in.applied_relative_mouse = m_relative_mouse;
+        in.view = std::move(v);
+        in.config = &m_config;
+        in.bindings = &m_bindings;
+        in.input_bindings = &m_input_bindings;
+        in.session = &m_session;
+        in.make_body = &plainBody;
+        in.map = ShellMap{&m_map, &m_terrain, &m_structures, &m_flag_stands, 0.0};
+        ShellOutputs out = stepShell(m_state, in);
+        m_relative_mouse = out.window.relative_mouse;
+        return out;
+    }
+
+    static KeyEvent keyDown(KeyCode key) { return KeyEvent{key, true, false, 0}; }
+
+    GameConfig m_config;
+    ShellBindings m_bindings;
+    InputBindings m_input_bindings;
+    ShellSession m_session;
+    GameMap m_map = teamFloor();
+    OverviewTerrain m_terrain;
+    OverviewStructures m_structures;
+    std::vector<MapObjective> m_flag_stands;
+    ShellState m_state;
+    std::int64_t m_now_ns = 0;
+    std::optional<bool> m_relative_mouse;
+};
+
+TEST_F(ShellSmokeTest, JoinSpawnDieAndRelease) {
+    ASSERT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
+
+    ShellOutputs const team = frame(view(false), {keyDown(k_key_f1)});
+    ASSERT_TRUE(team.requests.team.has_value());
+    EXPECT_EQ(team.requests.team->team_id, 1);
+    EXPECT_FALSE(team.requests.respawn.has_value());
+
+    ShellOutputs const loadout = frame(view(false), {keyDown(k_key_1)});
+    EXPECT_FALSE(loadout.requests.respawn.has_value());
+    ASSERT_TRUE(m_state.funnel.pending_loadout_index.has_value());
+    EXPECT_EQ(*m_state.funnel.pending_loadout_index, 1);
+
+    MouseButtonEvent press{k_button_left, true, 600.0F, 300.0F, 1, k_pick, std::nullopt};
+    MouseButtonEvent release{k_button_left, false, 600.0F, 300.0F, 1, k_pick, std::nullopt};
+    ShellOutputs const spawn = frame(view(false), {press, release});
+    ASSERT_TRUE(spawn.requests.respawn.has_value());
+    EXPECT_NEAR(spawn.requests.respawn->slice.origin.x, k_pick.x, 1e-6);
+    EXPECT_NEAR(spawn.requests.respawn->slice.origin.y, k_pick.y, 1e-6);
+
+    ShellOutputs const alive = frame(view(true));
+    EXPECT_EQ(m_state.screen.app_mode, AppMode::k_playing);
+    EXPECT_TRUE(alive.controls.input_live);
+
+    ShellOutputs const dead = frame(view(false));
+    ASSERT_TRUE(dead.requests.respawn.has_value());
+    EXPECT_TRUE(dead.requests.respawn->hold_until_release);
+    EXPECT_NEAR(dead.requests.respawn->slice.origin.x, k_pick.x, 1e-6);
+
+    auto held = view(true);
+    held->local.state.spawn.hold_until_release = true;
+    held->local.state.live.vitals.spawn_hold_remaining_ns = 1'000'000 * ns;
+    held->local.spawn_release_ready = true;
+    ShellOutputs const release_frame = frame(held, {keyDown(k_key_w)});
+    EXPECT_TRUE(release_frame.requests.spawn_release.has_value());
+    ASSERT_EQ(release_frame.routes.size(), 1U);
+    bool spawn_now = false;
+    for (ShellCommand const& command : release_frame.routes[0].commands) {
+        spawn_now = spawn_now || std::holds_alternative<SpawnNow>(command);
+    }
+    EXPECT_TRUE(spawn_now);
+}
+
+}  // namespace
+}  // namespace unbound::shell

@@ -1,4 +1,4 @@
-#include "src/unbound/app/loadout_config.hpp"
+#include "src/unbound/shell/loadout_config.hpp"
 
 #include <array>
 #include <cstddef>
