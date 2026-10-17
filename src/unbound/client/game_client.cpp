@@ -192,6 +192,7 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
     }
     std::ranges::stable_sort(
         in_flight, [](AgentAction const& a, AgentAction const& b) { return a.tick < b.tick; });
+    // ISSUE 26-10-17-03 Remote spin direction flickers on a joined client
     m_presentation = foldWorldPresentation(m_presentation, prior, m_world, WorldStepEvents{});
     foldAuthoritativeChanges(authoritative);
     TickPoint const first_replayed = authoritative.tick + k_physics_tick_ns * ns;
@@ -245,6 +246,7 @@ void GameClient::foldAuthoritativeChanges(WorldState const& authoritative) {
             bool const hit = hit_at.has_value() && (!was.live.vitals.last_damage.has_value() ||
                                                     *was.live.vitals.last_damage < *hit_at);
             bool const remote = id != m_local_agent_id;
+            // ISSUE 26-10-17-04 Remote dash flash lost at a high render lead
             if (remote && !hit &&
                 now.live.vitals.overcharge_remaining_ns > was.live.vitals.overcharge_remaining_ns) {
                 presentation.last_dash_at = authoritative.tick;
