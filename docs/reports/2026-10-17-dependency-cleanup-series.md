@@ -30,3 +30,8 @@ Update: STATUS touched (simulation core, netcode identity, arms, teams; trimmed 
 Shared geometry, tuning and datum queries moved into `//unbound/kinematics` (assertion 10); physics includes them directly and the old headers forward for outside callers, with no behaviour change. Two fix rounds: the tester's matchers tripped the new assertion (D6), and the constant homes and `deployableSolid` were settled (D7, D8) along with the physics includes that still went through forwarders.
 MERGED 44c4edc, 383 tests + smoke green.
 Update: STATUS touched (state bullet, wrist laser, aim, look rig paths; at the 45 KB cap); issues touched (filed low-26-10-17-02); PLAYTEST unchanged (no behaviour change); KEYS unchanged; MAP touched (`//unbound/kinematics` section, dependency lines, physics `:types`); plan trimmed; worktree and branch removed; no journals.
+
+### PLAN-state-datums phase 3 (cut)
+Render, ui, audio, animation and overview no longer reach physics (assertion 11); all physics forwarders are deleted and about 80 datum-only callers in app, net, sync, replay and preview include state/kinematics directly; 14 tests that step the world moved to app. Two fix rounds, both include/BUILD-only.
+MERGED 9dd7fbe, 383 tests + smoke green.
+Update: STATUS touched (state bullet, layering constraint); issues touched (13 issue files repointed from deleted physics headers); PLAYTEST unchanged (no behaviour change); KEYS unchanged; MAP touched (dependency diagram, state/kinematics users, overview, replay, input, animation, physics `:types`, tests); plan trimmed; worktree and branch removed; no journals.

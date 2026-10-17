@@ -1,7 +1,7 @@
 # Jet gravity gating: record it once, document it, test it
 
 Area: movement
-Where: physics/state.hpp thrust_z; src/unbound/physics/physics_world.cpp step(): jet_cancels_gravity; src/unbound/physics/physics_world.hpp step(); ctf smoke test
+Where: unbound/state/agent.hpp thrust_z; src/unbound/physics/physics_world.cpp step(): jet_cancels_gravity; src/unbound/physics/physics_world.hpp step(); ctf smoke test
 
 Clean up how `step()` gates gravity/thrust in the jet branch; done when the gating is decided once at the dispatch, documented in the headers, and tested.
 - [ ] (a) step() re-derives the jetting branch to gate gravity: `step()` decides whether gravity is in the tick's dv by re-deriving the jetting dispatch's branch choice (`jet_cancels_gravity = jetting && (face_support_active || (!walk_direction_engaged && dir_z == 0.0))`) about 200 lines below the dispatch. A fifth jetting branch must update both places. Make the dispatch record `gravity_in_accel` where it decides and drop the re-derivation. `FlagCarrierGravityGatingTest` (5 mm/s tolerance against an 8.9 mm/s error) covers it today.

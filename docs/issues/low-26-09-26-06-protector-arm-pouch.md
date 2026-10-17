@@ -1,7 +1,7 @@
 # Protector mine predicates and arm pouch extension
 
 Area: weapons
-Where: armPlaces, armCarriesMines (k_grenade, k_protector); src/unbound/physics/weapon.hpp Protector static_assert(pouch_reload == 5 * k_grenade_reload_ns)
+Where: armPlaces, armCarriesMines (k_grenade, k_protector); unbound/kinematics/weapon.hpp Protector static_assert(pouch_reload == 5 * k_grenade_reload_ns)
 
 Protector mine predicates and arm pouch extension. Done when every item below is fixed, or recorded as a decision where it says developer call.
 
