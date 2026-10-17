@@ -111,6 +111,20 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "stats_test",
+    srcs = ["stats_test.cc"],
+    deps = [
+        ":stats",
+        "//unbound/common:units",
+        "//unbound/state:agent",
+        "//unbound/state:events",
+        "//unbound/state:stats",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The match rules over the MatchState datum: stepMatch after every world step, applyMatchAction
 # for every between-tick change, both returning the world edits the server applies.
 cc_library(
