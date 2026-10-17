@@ -21,7 +21,7 @@ namespace unbound::ui {
 enum class FlagHighlightWord : std::uint8_t { k_capture, k_return };
 
 /// \brief One marker: `flag_index` into the input vector; `at_stand` true = mark the stand
-///   (`FlagState::stand`), false = mark the flag itself (`position`, or the holder for k_carried).
+///   (`FlagSpawn::stand`), false = mark the flag itself (`position`, or the holder for k_carried).
 struct FlagHighlight {
     std::size_t flag_index = 0;
     bool at_stand = false;
@@ -44,25 +44,25 @@ struct FlagHighlight {
     std::vector<FlagHighlight> out;
     for (std::size_t i = 0; i < flags.size(); ++i) {
         FlagState const& flag = flags[i];
-        bool const off_stand = flag.phase != FlagPhase::k_home;
+        bool const off_stand = flag.live.phase != FlagPhase::k_home;
         if (!numbered_viewer) {
             if (off_stand) out.push_back(FlagHighlight{i, false, FlagHighlightWord::k_capture});
             continue;
         }
-        bool const own_flag = flag.team_id == viewer_team;
+        bool const own_flag = flag.spawn.team_id == viewer_team;
         if (own_flag) {
             if (off_stand) out.push_back(FlagHighlight{i, false, FlagHighlightWord::k_return});
             continue;
         }
         bool const held_by_viewer =
-            flag.phase == FlagPhase::k_carried && flag.holder == viewer_agent_id;
+            flag.live.phase == FlagPhase::k_carried && flag.live.holder == viewer_agent_id;
         if (off_stand && !held_by_viewer) {
             out.push_back(FlagHighlight{i, false, FlagHighlightWord::k_capture});
         }
     }
     if (numbered_viewer && flagIndexHeldBy(flags, viewer_agent_id).has_value()) {
         for (std::size_t i = 0; i < flags.size(); ++i) {
-            if (flags[i].team_id == viewer_team && flags[i].phase == FlagPhase::k_home) {
+            if (flags[i].spawn.team_id == viewer_team && flags[i].live.phase == FlagPhase::k_home) {
                 out.push_back(FlagHighlight{i, true, FlagHighlightWord::k_capture});
             }
         }

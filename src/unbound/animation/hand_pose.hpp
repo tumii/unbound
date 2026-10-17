@@ -157,7 +157,7 @@ namespace detail {
     return pose;
 }
 
-/// \brief Both hands of `state` for `aim` at `now`: `handPose(state.suit_type, side,
+/// \brief Both hands of `state` for `aim` at `now`: `handPose(state.spawn.suit_type, side,
 ///   posedSkeleton(state, aim, now, motion).bones[that side's hand bone], humanArmPoses(state, aim,
 ///   now, motion).<side>.grip)`.
 /// \pre as `humanArmPoses`.
@@ -179,8 +179,9 @@ namespace detail {
                          .up = arm.hand_up};
     };
     return HumanHandPoses{
-        .left = handPose(state.suit_type, BodySide::k_left, bone(arms.left), arms.left.grip),
-        .right = handPose(state.suit_type, BodySide::k_right, bone(arms.right), arms.right.grip)};
+        .left = handPose(state.spawn.suit_type, BodySide::k_left, bone(arms.left), arms.left.grip),
+        .right =
+            handPose(state.spawn.suit_type, BodySide::k_right, bone(arms.right), arms.right.grip)};
 }
 
 }  // namespace unbound

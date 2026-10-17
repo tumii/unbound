@@ -1,5 +1,5 @@
 // The map edge is not a surface for any round but a k_landing one. A
-// round that leaves the map rectangle is stamped (ProjectileState::left_map_at), flies on under
+// round that leaves the map rectangle is stamped (ProjectileLive::left_map_at), flies on under
 // gravity and drag only, touches nothing, and expires silently k_out_of_map_fade later.
 
 #include <gtest/gtest.h>
@@ -64,13 +64,13 @@ std::string label(WeaponType w) { return std::string{weapon::describe(w).name}; 
 ProjectileState flyingRound(WeaponType w, Vec3Point<ExactLength> pos, Vec3<ExactSpeed> vel,
                             TickPoint spawn = at(0)) {
     ProjectileState p;
-    p.weapon = w;
-    p.id = 11;
-    p.owner = 3;
-    p.spawn_timestamp = spawn;
-    p.position = pos;
-    p.prev_position = pos;
-    p.velocity = vel;
+    p.spawn.weapon = w;
+    p.spawn.id = 11;
+    p.spawn.owner = 3;
+    p.spawn.spawn_timestamp = spawn;
+    p.live.position = pos;
+    p.live.prev_position = pos;
+    p.live.velocity = vel;
     return p;
 }
 
@@ -95,21 +95,23 @@ TEST(MapEdgeStepTest, EveryNonLandingRoundCrossingTheEdgeFliesOnAndIsStamped) {
             w, Vec3Point<ExactLength>{7900 * mm, 0 * mm, 3000 * mm}, k_out_x, at(19 * k_tick));
         ProjectileState const next = stepProjectile(prev, map, now);
 
-        EXPECT_GT(Length{next.position.x}, halfWidth(map));
-        ASSERT_TRUE(next.left_map_at.has_value());
-        EXPECT_EQ(*next.left_map_at, now);
-        EXPECT_FALSE(next.should_despawn);
-        EXPECT_EQ(next.motion, ProjectileMotion::k_free);
-        EXPECT_EQ(next.impact_solid, -1);
+        EXPECT_GT(Length{next.live.position.x}, halfWidth(map));
+        ASSERT_TRUE(next.live.left_map_at.has_value());
+        EXPECT_EQ(*next.live.left_map_at, now);
+        EXPECT_FALSE(next.live.should_despawn);
+        EXPECT_EQ(next.live.motion, ProjectileMotion::k_free);
+        EXPECT_EQ(next.scratch.impact_solid, -1);
 
         // The same round in open air mid-map gets the free-flight velocity: gravity and drag only.
         ProjectileState const mid = flyingRound(
             w, Vec3Point<ExactLength>{0 * mm, 0 * mm, 3000 * mm}, k_out_x, at(19 * k_tick));
         ProjectileState const free = stepProjectile(mid, map, now);
-        ASSERT_FALSE(free.should_despawn);
-        expectSameVelocity(free.velocity, next.velocity);
-        EXPECT_QUANTITY_EQ(free.position.x - mid.position.x, next.position.x - prev.position.x);
-        EXPECT_QUANTITY_EQ(free.position.z - mid.position.z, next.position.z - prev.position.z);
+        ASSERT_FALSE(free.live.should_despawn);
+        expectSameVelocity(free.live.velocity, next.live.velocity);
+        EXPECT_QUANTITY_EQ(free.live.position.x - mid.live.position.x,
+                           next.live.position.x - prev.live.position.x);
+        EXPECT_QUANTITY_EQ(free.live.position.z - mid.live.position.z,
+                           next.live.position.z - prev.live.position.z);
     }
 }
 
@@ -120,9 +122,9 @@ TEST(MapEdgeStepTest, CrossingTheSideEdgeAlongYStampsToo) {
         WeaponType::k_disc_launcher_s, Vec3Point<ExactLength>{0 * mm, -7900 * mm, 3000 * mm},
         Vec3<ExactSpeed>{0 * mm / s, -40'000 * mm / s, 0 * mm / s});
     ProjectileState const next = stepProjectile(prev, map, at(k_tick));
-    EXPECT_LT(Length{next.position.y}, -half_depth);
-    EXPECT_TRUE(next.left_map_at.has_value());
-    EXPECT_FALSE(next.should_despawn);
+    EXPECT_LT(Length{next.live.position.y}, -half_depth);
+    EXPECT_TRUE(next.live.left_map_at.has_value());
+    EXPECT_FALSE(next.live.should_despawn);
 }
 
 TEST(MapEdgeStepTest, GroundContactBeforeTheCrossingWinsAndSetsNoStamp) {
@@ -136,17 +138,17 @@ TEST(MapEdgeStepTest, GroundContactBeforeTheCrossingWinsAndSetsNoStamp) {
             w, Vec3Point<ExactLength>{7900 * mm, 0 * mm, static_cast<Millimeters>(r + 50.0) * mm},
             Vec3<ExactSpeed>{40'000 * mm / s, 0 * mm / s, -40'000 * mm / s});
         ProjectileState const next = stepProjectile(prev, map, at(k_tick));
-        EXPECT_FALSE(next.left_map_at.has_value());
+        EXPECT_FALSE(next.live.left_map_at.has_value());
         switch (weapon::describe(w).behavior) {
             case ImpactBehavior::k_impact:
-                EXPECT_TRUE(next.should_despawn);
+                EXPECT_TRUE(next.live.should_despawn);
                 break;
             case ImpactBehavior::k_sticky:
-                EXPECT_EQ(next.motion, ProjectileMotion::k_stuck);
+                EXPECT_EQ(next.live.motion, ProjectileMotion::k_stuck);
                 break;
             default:  // bouncy, hover: reflected off the ground
-                EXPECT_FALSE(next.should_despawn);
-                EXPECT_GT(next.velocity.z, 0 * mm / s);
+                EXPECT_FALSE(next.live.should_despawn);
+                EXPECT_GT(next.live.velocity.z, 0 * mm / s);
                 break;
         }
     }
@@ -165,10 +167,10 @@ TEST(MapEdgeStepTest, StructureAtTheEdgeStillBouncesARound) {
     ProjectileState const prev = flyingRound(
         WeaponType::k_ball_launcher, Vec3Point<ExactLength>{7700 * mm, 0 * mm, 3000 * mm}, k_out_x);
     ProjectileState const next = stepProjectile(prev, map, at(k_tick));
-    EXPECT_FALSE(next.left_map_at.has_value());
-    EXPECT_FALSE(next.should_despawn);
-    EXPECT_LT(next.velocity.x, 0 * mm / s);
-    EXPECT_LE(Length{next.position.x}, halfWidth(map));
+    EXPECT_FALSE(next.live.left_map_at.has_value());
+    EXPECT_FALSE(next.live.should_despawn);
+    EXPECT_LT(next.live.velocity.x, 0 * mm / s);
+    EXPECT_LE(Length{next.live.position.x}, halfWidth(map));
 }
 
 TEST(MapEdgeStepTest, ARoundWhoseSurfaceOverhangsTheEdgeTouchesNothing) {
@@ -180,9 +182,9 @@ TEST(MapEdgeStepTest, ARoundWhoseSurfaceOverhangsTheEdgeTouchesNothing) {
                                           Vec3Point<ExactLength>{x * mm, 0 * mm, 3000 * mm},
                                           Vec3<ExactSpeed>{100 * mm / s, 0 * mm / s, 0 * mm / s});
     ProjectileState const next = stepProjectile(p, map, at(k_tick));
-    EXPECT_FALSE(next.should_despawn);
-    EXPECT_FALSE(next.left_map_at.has_value());
-    EXPECT_GT(next.velocity.x, 0 * mm / s);
+    EXPECT_FALSE(next.live.should_despawn);
+    EXPECT_FALSE(next.live.left_map_at.has_value());
+    EXPECT_GT(next.live.velocity.x, 0 * mm / s);
 }
 
 // --- stepProjectile: rolling, resting and grazing contacts at the edge ---
@@ -198,11 +200,11 @@ constexpr int k_roll_ticks = 40;
 int rollUntilStamped(GameMap const& map, ProjectileState state) {
     for (int t = 1; t <= k_roll_ticks; ++t) {
         state = stepProjectile(state, map, at(t * k_tick));
-        EXPECT_FALSE(state.should_despawn) << "tick " << t;
-        if (state.should_despawn) return 0;
-        if (state.left_map_at.has_value()) {
-            EXPECT_EQ(*state.left_map_at, at(t * k_tick));
-            EXPECT_GE(Length{state.position.x}, halfWidth(map));
+        EXPECT_FALSE(state.live.should_despawn) << "tick " << t;
+        if (state.live.should_despawn) return 0;
+        if (state.live.left_map_at.has_value()) {
+            EXPECT_EQ(*state.live.left_map_at, at(t * k_tick));
+            EXPECT_GE(Length{state.live.position.x}, halfWidth(map));
             return t;
         }
     }
@@ -302,9 +304,9 @@ TEST(MapEdgeRollTest, ASteepGroundHitJustShortOfTheEdgeHoldsTheRoundBack) {
         Vec3Point<ExactLength>{7960 * mm, 0 * mm, static_cast<Millimeters>(r + 100.0) * mm},
         Vec3<ExactSpeed>{5000 * mm / s, 0 * mm / s, -25'000 * mm / s});
     ProjectileState const next = stepProjectile(prev, map, at(k_tick));
-    EXPECT_FALSE(next.left_map_at.has_value());
-    EXPECT_FALSE(next.should_despawn);
-    EXPECT_GT(next.velocity.z, 0 * mm / s);  // the ordinary bounce
+    EXPECT_FALSE(next.live.left_map_at.has_value());
+    EXPECT_FALSE(next.live.should_despawn);
+    EXPECT_GT(next.live.velocity.z, 0 * mm / s);  // the ordinary bounce
 }
 
 TEST(MapEdgeRollTest, AWallRightAtTheEdgeThatTurnsTheRoundBackKeepsItInside) {
@@ -320,10 +322,10 @@ TEST(MapEdgeRollTest, AWallRightAtTheEdgeThatTurnsTheRoundBackKeepsItInside) {
     ProjectileState const prev = flyingRound(
         WeaponType::k_ball_launcher, Vec3Point<ExactLength>{7800 * mm, 0 * mm, 3000 * mm}, k_out_x);
     ProjectileState const next = stepProjectile(prev, map, at(k_tick));
-    EXPECT_FALSE(next.left_map_at.has_value());
-    EXPECT_FALSE(next.should_despawn);
-    EXPECT_LT(next.velocity.x, 0 * mm / s);
-    EXPECT_LE(Length{next.position.x}, halfWidth(map));
+    EXPECT_FALSE(next.live.left_map_at.has_value());
+    EXPECT_FALSE(next.live.should_despawn);
+    EXPECT_LT(next.live.velocity.x, 0 * mm / s);
+    EXPECT_LE(Length{next.live.position.x}, halfWidth(map));
 }
 
 // --- stepProjectile: a stamped round ---
@@ -335,15 +337,15 @@ TEST(MapEdgeStepTest, AStampedRoundBelowGroundOutsideTheMapFallsFreely) {
         ProjectileState prev =
             flyingRound(w, Vec3Point<ExactLength>{9000 * mm, 0 * mm, -500 * mm},
                         Vec3<ExactSpeed>{40'000 * mm / s, 0 * mm / s, -1000 * mm / s});
-        prev.left_map_at = at(5 * k_tick);
+        prev.live.left_map_at = at(5 * k_tick);
         ProjectileState const next = stepProjectile(prev, map, at(6 * k_tick));
-        EXPECT_EQ(next.motion, ProjectileMotion::k_free);
-        EXPECT_FALSE(next.should_despawn);
-        EXPECT_LT(next.position.z, prev.position.z);
-        ASSERT_TRUE(next.left_map_at.has_value());
-        EXPECT_EQ(*next.left_map_at, at(5 * k_tick));
-        EXPECT_EQ(next.impact_solid, -1);
-        EXPECT_FALSE(next.stuck_this_tick);
+        EXPECT_EQ(next.live.motion, ProjectileMotion::k_free);
+        EXPECT_FALSE(next.live.should_despawn);
+        EXPECT_LT(next.live.position.z, prev.live.position.z);
+        ASSERT_TRUE(next.live.left_map_at.has_value());
+        EXPECT_EQ(*next.live.left_map_at, at(5 * k_tick));
+        EXPECT_EQ(next.scratch.impact_solid, -1);
+        EXPECT_FALSE(next.scratch.stuck_this_tick);
     }
 }
 
@@ -352,11 +354,11 @@ TEST(MapEdgeStepTest, AStampedRoundHeadingBackInsideIsNotRestamped) {
     ProjectileState prev = flyingRound(WeaponType::k_disc_launcher_s,
                                        Vec3Point<ExactLength>{8100 * mm, 0 * mm, 3000 * mm},
                                        Vec3<ExactSpeed>{-40'000 * mm / s, 0 * mm / s, 0 * mm / s});
-    prev.left_map_at = at(3 * k_tick);
+    prev.live.left_map_at = at(3 * k_tick);
     ProjectileState const next = stepProjectile(prev, map, at(4 * k_tick));
-    ASSERT_TRUE(next.left_map_at.has_value());
-    EXPECT_EQ(*next.left_map_at, at(3 * k_tick));
-    EXPECT_FALSE(next.should_despawn);
+    ASSERT_TRUE(next.live.left_map_at.has_value());
+    EXPECT_EQ(*next.live.left_map_at, at(3 * k_tick));
+    EXPECT_FALSE(next.live.should_despawn);
 }
 
 TEST(MapEdgeStepTest, AStampedBouncyRoundPastItsHardFuseDoesNotDespawn) {
@@ -371,17 +373,17 @@ TEST(MapEdgeStepTest, AStampedBouncyRoundPastItsHardFuseDoesNotDespawn) {
         ASSERT_LT(fuse->hard_fuse, now - at(0));
         ProjectileState prev =
             flyingRound(w, Vec3Point<ExactLength>{9000 * mm, 0 * mm, 3000 * mm}, k_out_x, at(0));
-        prev.left_map_at = at(2999 * k_tick);
-        EXPECT_FALSE(stepProjectile(prev, map, now).should_despawn);
+        prev.live.left_map_at = at(2999 * k_tick);
+        EXPECT_FALSE(stepProjectile(prev, map, now).live.should_despawn);
 
         // The crossing tick itself does not fire the hard fuse either.
         ProjectileState crossing = prev;
-        crossing.left_map_at.reset();
-        crossing.position.x = 7900 * mm;
-        crossing.prev_position = crossing.position;
+        crossing.live.left_map_at.reset();
+        crossing.live.position.x = 7900 * mm;
+        crossing.live.prev_position = crossing.live.position;
         ProjectileState const next = stepProjectile(crossing, map, now);
-        EXPECT_TRUE(next.left_map_at.has_value());
-        EXPECT_FALSE(next.should_despawn);
+        EXPECT_TRUE(next.live.left_map_at.has_value());
+        EXPECT_FALSE(next.live.should_despawn);
     }
 }
 
@@ -391,20 +393,20 @@ TEST(MapEdgeStepTest, AStampedLooseStickyRoundKeepsItsCountdown) {
     ProjectileState prev =
         flyingRound(WeaponType::k_grenade_sticky_explosive,
                     Vec3Point<ExactLength>{9000 * mm, 0 * mm, 3000 * mm}, k_out_x);
-    prev.armed_remaining_ns = countdown;
-    prev.left_map_at = at(2 * k_tick);
+    prev.live.armed_remaining_ns = countdown;
+    prev.live.left_map_at = at(2 * k_tick);
     ProjectileState const next = stepProjectile(prev, map, at(3 * k_tick));
-    EXPECT_QUANTITY_EQ(countdown, next.armed_remaining_ns);
-    EXPECT_FALSE(next.should_despawn);
+    EXPECT_QUANTITY_EQ(countdown, next.live.armed_remaining_ns);
+    EXPECT_FALSE(next.live.should_despawn);
 
     // Nor does the crossing tick count it down.
     ProjectileState crossing = prev;
-    crossing.left_map_at.reset();
-    crossing.position.x = 7900 * mm;
-    crossing.prev_position = crossing.position;
+    crossing.live.left_map_at.reset();
+    crossing.live.position.x = 7900 * mm;
+    crossing.live.prev_position = crossing.live.position;
     ProjectileState const crossed = stepProjectile(crossing, map, at(3 * k_tick));
-    EXPECT_TRUE(crossed.left_map_at.has_value());
-    EXPECT_QUANTITY_EQ(countdown, crossed.armed_remaining_ns);
+    EXPECT_TRUE(crossed.live.left_map_at.has_value());
+    EXPECT_QUANTITY_EQ(countdown, crossed.live.armed_remaining_ns);
 }
 
 TEST(MapEdgeStepTest, AThrownFlagStaysInsideAndIsNeverStamped) {
@@ -414,9 +416,9 @@ TEST(MapEdgeStepTest, AThrownFlagStaysInsideAndIsNeverStamped) {
         WeaponType::k_flag_throw, Vec3Point<ExactLength>{7000 * mm, 0 * mm, 3000 * mm}, k_out_x);
     for (int t = 1; t <= 100; ++t) {
         state = stepProjectile(state, map, at(t * k_tick));
-        EXPECT_FALSE(state.left_map_at.has_value());
-        EXPECT_LE(Length{state.position.x}, halfWidth(map));
-        if (state.should_despawn) break;
+        EXPECT_FALSE(state.live.left_map_at.has_value());
+        EXPECT_LE(Length{state.live.position.x}, halfWidth(map));
+        if (state.live.should_despawn) break;
     }
 }
 
@@ -427,7 +429,7 @@ TEST(MapEdgeExpiryTest, AStampedRoundExpiresExactlyOneFadeAfterItsStamp) {
     ProjectileState p =
         flyingRound(WeaponType::k_disc_launcher_s,
                     Vec3Point<ExactLength>{9000 * mm, 0 * mm, 0 * mm}, k_out_x, at(stamp));
-    p.left_map_at = at(stamp);
+    p.live.left_map_at = at(stamp);
     EXPECT_FALSE(isProjectileExpired(p, at(stamp)));
     EXPECT_FALSE(isProjectileExpired(p, at(stamp + fadeNs() - k_tick)));
     EXPECT_TRUE(isProjectileExpired(p, at(stamp + fadeNs())));
@@ -439,7 +441,7 @@ TEST(MapEdgeExpiryTest, AnInfiniteLifetimeRoundStillExpiresAfterTheFade) {
     ProjectileState p = flyingRound(WeaponType::k_mine_explosive,
                                     Vec3Point<ExactLength>{9000 * mm, 0 * mm, 0 * mm}, k_out_x);
     EXPECT_FALSE(isProjectileExpired(p, at(fadeNs() * 10)));  // never, unstamped
-    p.left_map_at = at(10 * k_tick);
+    p.live.left_map_at = at(10 * k_tick);
     EXPECT_FALSE(isProjectileExpired(p, at(10 * k_tick + fadeNs() - k_tick)));
     EXPECT_TRUE(isProjectileExpired(p, at(10 * k_tick + fadeNs())));
 }
@@ -447,8 +449,8 @@ TEST(MapEdgeExpiryTest, AnInfiniteLifetimeRoundStillExpiresAfterTheFade) {
 TEST(MapEdgeExpiryTest, ALooseRoundWithACountdownStillExpiresAfterTheFade) {
     ProjectileState p = flyingRound(WeaponType::k_grenade_sticky_explosive,
                                     Vec3Point<ExactLength>{9000 * mm, 0 * mm, 0 * mm}, k_out_x);
-    p.armed_remaining_ns = 900'000'000 * ns;
-    p.left_map_at = at(10 * k_tick);
+    p.live.armed_remaining_ns = 900'000'000 * ns;
+    p.live.left_map_at = at(10 * k_tick);
     EXPECT_FALSE(isProjectileExpired(p, at(10 * k_tick + fadeNs() - k_tick)));
     EXPECT_TRUE(isProjectileExpired(p, at(10 * k_tick + fadeNs())));
 }
@@ -456,9 +458,9 @@ TEST(MapEdgeExpiryTest, ALooseRoundWithACountdownStillExpiresAfterTheFade) {
 TEST(MapEdgeExpiryTest, AStampedRoundExpiresAfterTheFadeRegardlessOfMotion) {
     ProjectileState p = flyingRound(WeaponType::k_grenade_sticky_explosive,
                                     Vec3Point<ExactLength>{9000 * mm, 0 * mm, 0 * mm}, k_out_x);
-    p.motion = ProjectileMotion::k_stuck;
-    p.armed_remaining_ns = 900'000'000 * ns;
-    p.left_map_at = at(0);
+    p.live.motion = ProjectileMotion::k_stuck;
+    p.live.armed_remaining_ns = 900'000'000 * ns;
+    p.live.left_map_at = at(0);
     EXPECT_TRUE(isProjectileExpired(p, at(fadeNs())));
 }
 
@@ -473,7 +475,7 @@ TEST(OutOfMapFadeTest, IsOneWithoutAStamp) {
 TEST(OutOfMapFadeTest, RunsFromOneAtTheStampToZeroAtTheFade) {
     std::int64_t const stamp = 30 * k_tick;
     ProjectileState p;
-    p.left_map_at = at(stamp);
+    p.live.left_map_at = at(stamp);
     EXPECT_DOUBLE_EQ(outOfMapFade(p, at(stamp)), 1.0);
     EXPECT_NEAR(outOfMapFade(p, at(stamp + fadeNs() / 2)), 0.5, 1e-9);
     EXPECT_DOUBLE_EQ(outOfMapFade(p, at(stamp + fadeNs())), 0.0);
@@ -482,7 +484,7 @@ TEST(OutOfMapFadeTest, RunsFromOneAtTheStampToZeroAtTheFade) {
 
 TEST(OutOfMapFadeTest, IsMonotoneNonIncreasingAndStaysInTheUnitInterval) {
     ProjectileState p;
-    p.left_map_at = at(0);
+    p.live.left_map_at = at(0);
     double last = 1.0;
     for (std::int64_t t = 0; t <= fadeNs() + 5 * k_tick; t += k_tick) {
         double const f = outOfMapFade(p, at(t));
@@ -497,11 +499,11 @@ TEST(OutOfMapFadeTest, IsMonotoneNonIncreasingAndStaysInTheUnitInterval) {
 
 PlayerState agentAtOrigin() {
     PlayerState a;
-    a.agent_id = 2;
-    a.vitals.energy = suit::describe(a.suit_type).energy;
-    a.vitals.armor = suit::describe(a.suit_type).armor;
-    a.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    a.body.prev_position = a.body.position;
+    a.spawn.agent_id = 2;
+    a.live.vitals.energy = suit::describe(a.spawn.suit_type).energy;
+    a.live.vitals.armor = suit::describe(a.spawn.suit_type).armor;
+    a.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    a.live.body.prev_position = a.live.body.position;
     return a;
 }
 
@@ -517,33 +519,33 @@ TEST(MapEdgeCollisionTest, ARoundStampedEarlierMeetsNeitherAgentsNorOtherRounds)
     ProjectileState stamped =
         flyingRound(WeaponType::k_ball_launcher, inside,
                     Vec3<ExactSpeed>{-20'000 * mm / s, 0 * mm / s, 0 * mm / s});
-    stamped.prev_position = inside + Vec3<ExactLength>{200 * mm, 0 * mm, 0 * mm};
-    stamped.left_map_at = at(9 * k_tick);
+    stamped.live.prev_position = inside + Vec3<ExactLength>{200 * mm, 0 * mm, 0 * mm};
+    stamped.live.left_map_at = at(9 * k_tick);
     ProjectileState other = flyingRound(WeaponType::k_ball_launcher,
                                         inside + Vec3<ExactLength>{50 * mm, 0 * mm, 0 * mm},
                                         Vec3<ExactSpeed>{20'000 * mm / s, 0 * mm / s, 0 * mm / s});
-    other.id = 12;
-    other.owner = 4;
-    other.left_map_at = at(9 * k_tick);  // both stamped: neither meets the agent or the other
+    other.spawn.id = 12;
+    other.spawn.owner = 4;
+    other.live.left_map_at = at(9 * k_tick);  // both stamped: neither meets the agent or the other
 
     std::vector<ProjectileState> rounds{stamped, other};
     std::vector<PlayerState> agents{agentAtOrigin()};
-    std::int32_t const energy_before = agents[0].vitals.energy;
+    std::int32_t const energy_before = agents[0].live.vitals.energy;
     std::vector<DamageEvent> damage;
     std::vector<AttachEvent> attaches;
     resolveProjectileCollisions(&agents, at(10 * k_tick), &rounds, &damage, false, &attaches);
 
     EXPECT_TRUE(damage.empty());
     EXPECT_TRUE(attaches.empty());
-    EXPECT_EQ(agents[0].vitals.energy, energy_before);
+    EXPECT_EQ(agents[0].live.vitals.energy, energy_before);
     ASSERT_EQ(rounds.size(), 2u);
     for (std::size_t i = 0; i < 2; ++i) {
         SCOPED_TRACE(i);
         ProjectileState const& before = i == 0 ? stamped : other;
-        EXPECT_FALSE(rounds[i].should_despawn);
-        expectSameVelocity(before.velocity, rounds[i].velocity);
-        EXPECT_QUANTITY_EQ(before.position.x, rounds[i].position.x);
-        EXPECT_TRUE(rounds[i].left_map_at.has_value());
+        EXPECT_FALSE(rounds[i].live.should_despawn);
+        expectSameVelocity(before.live.velocity, rounds[i].live.velocity);
+        EXPECT_QUANTITY_EQ(before.live.position.x, rounds[i].live.position.x);
+        EXPECT_TRUE(rounds[i].live.left_map_at.has_value());
     }
 }
 
@@ -552,20 +554,20 @@ TEST(MapEdgeCollisionTest, AnUnstampedRoundDoesNotMeetAStampedOne) {
     ProjectileState stamped =
         flyingRound(WeaponType::k_ball_launcher, pos,
                     Vec3<ExactSpeed>{-20'000 * mm / s, 0 * mm / s, 0 * mm / s});
-    stamped.left_map_at = at(9 * k_tick);
+    stamped.live.left_map_at = at(9 * k_tick);
     ProjectileState live =
         flyingRound(WeaponType::k_ball_launcher, pos + Vec3<ExactLength>{30 * mm, 0 * mm, 0 * mm},
                     Vec3<ExactSpeed>{20'000 * mm / s, 0 * mm / s, 0 * mm / s});
-    live.id = 12;
-    live.owner = 4;
+    live.spawn.id = 12;
+    live.spawn.owner = 4;
     std::vector<ProjectileState> rounds{stamped, live};
     std::vector<PlayerState> agents;
     resolveProjectileCollisions(&agents, at(10 * k_tick), &rounds);
     ASSERT_EQ(rounds.size(), 2u);
-    expectSameVelocity(stamped.velocity, rounds[0].velocity);
-    expectSameVelocity(live.velocity, rounds[1].velocity);
-    EXPECT_FALSE(rounds[0].should_despawn);
-    EXPECT_FALSE(rounds[1].should_despawn);
+    expectSameVelocity(stamped.live.velocity, rounds[0].live.velocity);
+    expectSameVelocity(live.live.velocity, rounds[1].live.velocity);
+    EXPECT_FALSE(rounds[0].live.should_despawn);
+    EXPECT_FALSE(rounds[1].live.should_despawn);
 }
 
 TEST(MapEdgeCollisionTest, ARoundStampedThisTickStillHitsAnAgentOnItsSegment) {
@@ -575,8 +577,8 @@ TEST(MapEdgeCollisionTest, ARoundStampedThisTickStillHitsAnAgentOnItsSegment) {
     ProjectileState p = flyingRound(
         WeaponType::k_chaingun_s, Vec3Point<ExactLength>{3000 * mm, 0 * mm, agentMidHeight() * mm},
         Vec3<ExactSpeed>{500'000 * mm / s, 0 * mm / s, 0 * mm / s});
-    p.prev_position = Vec3Point<ExactLength>{-2000 * mm, 0 * mm, agentMidHeight() * mm};
-    p.left_map_at = now;
+    p.live.prev_position = Vec3Point<ExactLength>{-2000 * mm, 0 * mm, agentMidHeight() * mm};
+    p.live.left_map_at = now;
     std::vector<ProjectileState> rounds{p};
     std::vector<PlayerState> agents{agentAtOrigin()};
     std::vector<DamageEvent> damage;
@@ -585,8 +587,8 @@ TEST(MapEdgeCollisionTest, ARoundStampedThisTickStillHitsAnAgentOnItsSegment) {
     ASSERT_EQ(damage.size(), 1u);
     EXPECT_EQ(damage[0].target_agent, 2u);
     ASSERT_EQ(rounds.size(), 1u);
-    EXPECT_FALSE(rounds[0].left_map_at.has_value());
-    EXPECT_TRUE(rounds[0].should_despawn);  // an impact round despawns on a direct hit
+    EXPECT_FALSE(rounds[0].live.left_map_at.has_value());
+    EXPECT_TRUE(rounds[0].live.should_despawn);  // an impact round despawns on a direct hit
 }
 
 TEST(MapEdgeCollisionTest, ARoundStampedThisTickThatMissesKeepsItsStamp) {
@@ -594,24 +596,24 @@ TEST(MapEdgeCollisionTest, ARoundStampedThisTickThatMissesKeepsItsStamp) {
     ProjectileState p = flyingRound(WeaponType::k_chaingun_s,
                                     Vec3Point<ExactLength>{3000 * mm, 0 * mm, 10'000 * mm},
                                     Vec3<ExactSpeed>{500'000 * mm / s, 0 * mm / s, 0 * mm / s});
-    p.prev_position = Vec3Point<ExactLength>{-2000 * mm, 0 * mm, 10'000 * mm};
-    p.left_map_at = now;
+    p.live.prev_position = Vec3Point<ExactLength>{-2000 * mm, 0 * mm, 10'000 * mm};
+    p.live.left_map_at = now;
     std::vector<ProjectileState> rounds{p};
     std::vector<PlayerState> agents{agentAtOrigin()};
     std::vector<DamageEvent> damage;
     resolveProjectileCollisions(&agents, now, &rounds, &damage);
     EXPECT_TRUE(damage.empty());
     ASSERT_EQ(rounds.size(), 1u);
-    ASSERT_TRUE(rounds[0].left_map_at.has_value());
-    EXPECT_EQ(*rounds[0].left_map_at, now);
-    EXPECT_FALSE(rounds[0].should_despawn);
+    ASSERT_TRUE(rounds[0].live.left_map_at.has_value());
+    EXPECT_EQ(*rounds[0].live.left_map_at, now);
+    EXPECT_FALSE(rounds[0].live.should_despawn);
 }
 
 // --- Smoke: through stepWorld ---
 
 std::optional<ProjectileState> byId(WorldState const& w, std::uint64_t id) {
     for (ProjectileState const& p : w.projectiles) {
-        if (p.id == id) return p;
+        if (p.spawn.id == id) return p;
     }
     return std::nullopt;
 }
@@ -623,7 +625,7 @@ TEST(MapEdgeSmokeTest, ADiscFiredAtTheEdgeFliesOutFadesAndVanishesSilently) {
     ProjectileState disc =
         flyingRound(WeaponType::k_disc_launcher_s,
                     Vec3Point<ExactLength>{-2000 * mm, 0 * mm, 3000 * mm}, k_out_x, world.tick);
-    disc.id = 77;
+    disc.spawn.id = 77;
     world.projectiles.push_back(disc);
 
     std::optional<TickPoint> stamp;
@@ -637,9 +639,9 @@ TEST(MapEdgeSmokeTest, ADiscFiredAtTheEdgeFliesOutFadesAndVanishesSilently) {
         std::optional<ProjectileState> const p = byId(world, 77);
         if (p.has_value()) {
             EXPECT_FALSE(gone) << "the disc reappeared";
-            if (p->left_map_at.has_value()) {
-                if (stamp.has_value()) EXPECT_EQ(*stamp, *p->left_map_at);
-                stamp = p->left_map_at;
+            if (p->live.left_map_at.has_value()) {
+                if (stamp.has_value()) EXPECT_EQ(*stamp, *p->live.left_map_at);
+                stamp = p->live.left_map_at;
                 EXPECT_LE(toNanos(world.tick - *stamp), fadeNs());
             }
         } else {

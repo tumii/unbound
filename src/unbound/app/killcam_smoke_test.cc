@@ -89,9 +89,9 @@ struct KillCamMatch {
               makeFlatMap(), withEgo(), &link.server(),
               [](Loadout const& loadout, double x, double /*y*/) {
                   PlayerState p = makeAgent(x, 5000.0, 0);  // level with the ego
-                  p.suit_type = loadout.suit;
-                  p.loadout.weapons = loadout.weapons;
-                  p.vitals.spawn_hold_remaining_ns = k_hold_ns * ns;
+                  p.spawn.suit_type = loadout.suit;
+                  p.spawn.loadout.weapons = loadout.weapons;
+                  p.live.vitals.spawn_hold_remaining_ns = k_hold_ns * ns;
                   return p;
               },
               256, 5),
@@ -104,7 +104,7 @@ struct KillCamMatch {
 
     [[nodiscard]] PlayerState const* agent(std::uint64_t id) const {
         for (PlayerState const& a : host.state().agents) {
-            if (a.agent_id == id) return &a;
+            if (a.spawn.agent_id == id) return &a;
         }
         return nullptr;
     }
@@ -177,7 +177,7 @@ struct KillCamMatch {
     [[nodiscard]] bool publishedHas(std::uint64_t id) const {
         auto const& others = *view.current().others;
         return std::any_of(others.begin(), others.end(),
-                           [&](PlayerState const& a) { return a.agent_id == id; });
+                           [&](PlayerState const& a) { return a.spawn.agent_id == id; });
     }
 
     std::int64_t death_ns = 0;
@@ -199,7 +199,7 @@ TEST(KillCamSmokeTest, AKillByAnotherPlaysTheLeadThenEndsItselfAndSpawnNowReleas
         fire.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
         fire.controls.fire_held = true;
         if (PlayerState const* target = match.agent(match.me)) {
-            fire.controls.aim_target = target->body.position;
+            fire.controls.aim_target = target->live.body.position;
         }
         match.iterate(fire);
     }
@@ -262,11 +262,11 @@ TEST(KillCamSmokeTest, AKillByAnotherPlaysTheLeadThenEndsItselfAndSpawnNowReleas
         match.link.client().send(std::move(dg));
     match.iterate();  // the release arrives; this tick is the last held one
     ASSERT_NE(match.agent(match.me), nullptr);
-    EXPECT_FALSE(match.agent(match.me)->vitals.hold_until_release);
+    EXPECT_FALSE(match.agent(match.me)->spawn.hold_until_release);
     EXPECT_FALSE(match.live().spawn_release_ready);
     match.iterate();  // live
     ASSERT_NE(match.agent(match.me), nullptr);
-    EXPECT_QUANTITY_EQ(match.agent(match.me)->vitals.spawn_hold_remaining_ns,
+    EXPECT_QUANTITY_EQ(match.agent(match.me)->live.vitals.spawn_hold_remaining_ns,
                        NanosecondI64{0 * ns});
 }
 
@@ -285,7 +285,7 @@ TEST(KillCamSmokeTest, ASkipKeyIsIgnoredUntilTheGateThenSkipsAndTheHeldRespawnLa
         fire.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
         fire.controls.fire_held = true;
         if (PlayerState const* target = match.agent(match.me)) {
-            fire.controls.aim_target = target->body.position;
+            fire.controls.aim_target = target->live.body.position;
         }
         match.iterate(fire);
     }
@@ -329,7 +329,7 @@ TEST(KillCamSmokeTest, ASkipKeyIsIgnoredUntilTheGateThenSkipsAndTheHeldRespawnLa
     while (!held && match.wall_ns < deadline) {
         match.iterate();
         PlayerState const* a = match.agent(match.me);
-        held = a != nullptr && a->vitals.hold_until_release;
+        held = a != nullptr && a->spawn.hold_until_release;
     }
     ASSERT_TRUE(held) << "the held re-spawn was never published";
     EXPECT_EQ(app::afterDeathView(held), app::AfterDeathView::k_held_play);

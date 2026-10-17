@@ -519,7 +519,7 @@ TEST(RecordingSessionLiveTest, TheLiveReaderRebuildsTheFedWorlds) {
     ASSERT_NE(reader, nullptr);
     WorldState const first = reader->worldAt(reader->start());
     ASSERT_EQ(first.agents.size(), 1u);
-    EXPECT_EQ(first.agents[0].agent_id, worldAt(0).agents[0].agent_id);
+    EXPECT_EQ(first.agents[0].spawn.agent_id, worldAt(0).agents[0].spawn.agent_id);
 }
 
 TEST(RecordingSessionLiveTest, ANewStemClearsTheBufferAndTheSameStemKeepsIt) {

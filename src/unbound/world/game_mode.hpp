@@ -129,7 +129,7 @@ struct ModeRules {
     std::uint32_t intermission_s = 0;
     bool friendly_fire = false;
     /// How long an unheld flag (flying or dropped) waits before it returns home on its own,
-    /// seconds -- `WorldState::flag_return_ns` via `GameServer::setModeRules`. No
+    /// seconds -- `SessionRules::flag_return_ns` via `GameServer::setModeRules`. No
     /// preset overrides this; every mode shares the one default (`config::flag_return_s`, a
     /// server config key, 0 keeps it; 60s).
     std::uint32_t flag_return_s = 60;

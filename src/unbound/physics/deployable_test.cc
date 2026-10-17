@@ -16,12 +16,12 @@ namespace {
 
 DeployableState makeDeployable() {
     DeployableState d;
-    d.id = 1;
-    d.center = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 8901 * mm};
-    d.half_extents = Vec3<ExactLength>{500 * mm, 600 * mm, 700 * mm};
-    d.yaw = 0;
-    d.hitpoints = 1;
-    d.hitpoints_max = 1;
+    d.spawn.id = 1;
+    d.spawn.center = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 8901 * mm};
+    d.spawn.half_extents = Vec3<ExactLength>{500 * mm, 600 * mm, 700 * mm};
+    d.spawn.yaw = 0;
+    d.live.hitpoints = 1;
+    d.spawn.hitpoints_max = 1;
     return d;
 }
 
@@ -33,19 +33,19 @@ TEST(DeployableSolidTest, IsABoxAtTheDeployablesCentreAndHalfExtents) {
     StructurePrimitive const solid = deployableSolid(d);
 
     EXPECT_EQ(solid.kind, StructureKind::k_box);
-    EXPECT_EQ(solid.center_x_mm, toMillimeters(d.center.x));
-    EXPECT_EQ(solid.center_y_mm, toMillimeters(d.center.y));
-    EXPECT_EQ(solid.center_z_mm, toMillimeters(d.center.z));
-    EXPECT_EQ(solid.half_x_mm, toMillimeters(d.half_extents.x));
-    EXPECT_EQ(solid.half_y_mm, toMillimeters(d.half_extents.y));
-    EXPECT_EQ(solid.half_z_mm, toMillimeters(d.half_extents.z));
+    EXPECT_EQ(solid.center_x_mm, toMillimeters(d.spawn.center.x));
+    EXPECT_EQ(solid.center_y_mm, toMillimeters(d.spawn.center.y));
+    EXPECT_EQ(solid.center_z_mm, toMillimeters(d.spawn.center.z));
+    EXPECT_EQ(solid.half_x_mm, toMillimeters(d.spawn.half_extents.x));
+    EXPECT_EQ(solid.half_y_mm, toMillimeters(d.spawn.half_extents.y));
+    EXPECT_EQ(solid.half_z_mm, toMillimeters(d.spawn.half_extents.z));
 }
 
 // \detail: "yaw (yawFromQuantum) copied over" -- a quarter turn (16384 of
 // 65536 units, core/angle.hpp) is exactly pi/2 radians.
 TEST(DeployableSolidTest, YawQuantumConvertsToRadians) {
     DeployableState d = makeDeployable();
-    d.yaw = 16384;
+    d.spawn.yaw = 16384;
     StructurePrimitive const solid = deployableSolid(d);
     EXPECT_NEAR(solid.yaw_rad, std::numbers::pi / 2.0, 1e-9);
 }
@@ -76,10 +76,10 @@ TEST(DeployableSolidTest, ArcOnlyFieldsAreLeftAtStructurePrimitivesDefault) {
 
 DeployableState makeMineOwnedBy(std::uint64_t owner, std::int32_t hitpoints = 1) {
     DeployableState d;
-    d.kind = DeployableKind::k_mine;
-    d.owner = owner;
-    d.hitpoints = hitpoints;
-    d.hitpoints_max = 1;
+    d.spawn.kind = DeployableKind::k_mine;
+    d.spawn.owner = owner;
+    d.live.hitpoints = hitpoints;
+    d.spawn.hitpoints_max = 1;
     return d;
 }
 
@@ -106,13 +106,13 @@ TEST(LiveMineCountForOwnerTest, ADestroyedMineDoesNotCount) {
 // Every other DeployableKind, however owned, is excluded even if hitpoints > 0.
 TEST(LiveMineCountForOwnerTest, NonMineKindsNeverCountRegardlessOfOwner) {
     DeployableState box;
-    box.kind = DeployableKind::k_box;
-    box.owner = 1;
-    box.hitpoints = 100;
+    box.spawn.kind = DeployableKind::k_box;
+    box.spawn.owner = 1;
+    box.live.hitpoints = 100;
     DeployableState protector;
-    protector.kind = DeployableKind::k_protector_turret;
-    protector.owner = 1;
-    protector.hitpoints = 100;
+    protector.spawn.kind = DeployableKind::k_protector_turret;
+    protector.spawn.owner = 1;
+    protector.live.hitpoints = 100;
     EXPECT_EQ(liveMineCountForOwner({box, protector}, 1), 0u);
 }
 
@@ -120,9 +120,9 @@ TEST(LiveMineCountForOwnerTest, NonMineKindsNeverCountRegardlessOfOwner) {
 
 DeployableState makeOwned(DeployableKind kind, std::uint64_t owner, std::int32_t hitpoints = 1) {
     DeployableState d;
-    d.kind = kind;
-    d.owner = owner;
-    d.hitpoints = hitpoints;
+    d.spawn.kind = kind;
+    d.spawn.owner = owner;
+    d.live.hitpoints = hitpoints;
     return d;
 }
 
@@ -217,9 +217,9 @@ TEST(DeployableHalfExtentsTest, MarkerIsWiderThanTallAndSmallerThanTheProtectorO
 
 DeployableState markerAt(Vec3Point<ExactLength> center, ExactLength half_z) {
     DeployableState d;
-    d.kind = DeployableKind::k_marker_turret;
-    d.center = center;
-    d.half_extents = Vec3<ExactLength>{150 * mm, 150 * mm, half_z};
+    d.spawn.kind = DeployableKind::k_marker_turret;
+    d.spawn.center = center;
+    d.spawn.half_extents = Vec3<ExactLength>{150 * mm, 150 * mm, half_z};
     return d;
 }
 
@@ -236,7 +236,7 @@ TEST(MarkerEmitterPointTest, SitsStrictlyAboveTheTopFace) {
     DeployableState const d = markerAt(Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm},
                                        deployableHalfExtents(DeployableKind::k_marker_turret).z);
     Vec3<Length> const e = markerEmitterPoint(d);
-    EXPECT_GT(e.z, Length{d.center.z + d.half_extents.z});
+    EXPECT_GT(e.z, Length{d.spawn.center.z + d.spawn.half_extents.z});
 }
 
 TEST(MarkerEmitterPointTest, IsTranslationInvariant) {
@@ -246,9 +246,9 @@ TEST(MarkerEmitterPointTest, IsTranslationInvariant) {
         markerAt(Vec3Point<ExactLength>{-40'010 * mm, 7'020 * mm, 12'030 * mm}, hz);
     Vec3<Length> const ea = markerEmitterPoint(a);
     Vec3<Length> const eb = markerEmitterPoint(b);
-    EXPECT_QUANTITY_NEAR(Length{b.center.x - a.center.x}, eb.x - ea.x, 1e-9 * mm);
-    EXPECT_QUANTITY_NEAR(Length{b.center.y - a.center.y}, eb.y - ea.y, 1e-9 * mm);
-    EXPECT_QUANTITY_NEAR(Length{b.center.z - a.center.z}, eb.z - ea.z, 1e-9 * mm);
+    EXPECT_QUANTITY_NEAR(Length{b.spawn.center.x - a.spawn.center.x}, eb.x - ea.x, 1e-9 * mm);
+    EXPECT_QUANTITY_NEAR(Length{b.spawn.center.y - a.spawn.center.y}, eb.y - ea.y, 1e-9 * mm);
+    EXPECT_QUANTITY_NEAR(Length{b.spawn.center.z - a.spawn.center.z}, eb.z - ea.z, 1e-9 * mm);
 }
 
 }  // namespace

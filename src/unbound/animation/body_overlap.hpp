@@ -25,7 +25,7 @@ struct PartOverlap {
 ///   (`posedBodyPartOutsideMm < 0` for each). `depth_mm` is the largest `min(-outside_first,
 ///   -outside_second)` over such lattice points. Sorted by `(first, second)`; empty when nothing
 ///   overlaps. Deterministic.
-/// \pre `lattice_mm > 0`; `state.suit_type` valid; `pose` frames orthonormal.
+/// \pre `lattice_mm > 0`; `state.spawn.suit_type` valid; `pose` frames orthonormal.
 /// \detail Exhaustive over the lattice points in the overlap of the two parts' world bounds; a
 ///   region of lattice points is skipped only when `bodyPartOutsideMm`'s lower-bound property
 ///   proves that no point of it lies inside one of the two parts, so the result is the same as

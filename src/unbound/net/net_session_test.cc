@@ -31,6 +31,7 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 // End-to-end netcode over the transport seam: a headless GameServer and
 // GameClient exchanging *serialized* snapshots and inputs across a LoopbackLink
@@ -216,7 +217,7 @@ TEST(NetSessionTest, ClientSeesProjectilesFromAnUnpredictedAgent) {
         // Count only projectiles owned by the bot in the client's world.
         int bot_projectiles = 0;
         for (ProjectileState const& p : client.state().projectiles)
-            if (p.owner == bot) ++bot_projectiles;
+            if (p.spawn.owner == bot) ++bot_projectiles;
         max_client_bot_projectiles = std::max(max_client_bot_projectiles, bot_projectiles);
     }
     EXPECT_GT(max_client_bot_projectiles, 0)
@@ -274,12 +275,12 @@ TEST(NetSessionTest, JoinerHoldsProjectilesMidGame) {
         if (t % 5 == 0) link.server().send(server.snapshot());
         int joiner_projectiles = 0;
         for (ProjectileState const& p : client.state().projectiles)
-            if (p.owner == joiner) ++joiner_projectiles;
+            if (p.spawn.owner == joiner) ++joiner_projectiles;
         max_joiner_projectiles = std::max(max_joiner_projectiles, joiner_projectiles);
         if (joiner_projectiles > 0) ++client_ticks_with_proj;
         int server_joiner_projectiles = 0;
         for (ProjectileState const& p : server.state().projectiles)
-            if (p.owner == joiner) ++server_joiner_projectiles;
+            if (p.spawn.owner == joiner) ++server_joiner_projectiles;
         if (server_joiner_projectiles > 0) ++server_ticks_with_proj;
     }
     EXPECT_GT(max_joiner_projectiles, 0) << "mid-game joiner's own projectiles never appear";
@@ -297,8 +298,8 @@ TEST(NetSessionTest, AClientsHeldChaingunSpinsUpIdenticallyOnTheServerAndItsRoun
     GameMap const map = makeFlatMap();
     GameServer server(map, Slice{}, 512);
     PlayerState shooter_spawn = makeAgent(0.0, 5000.0);
-    shooter_spawn.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    shooter_spawn.slots.previous = shooter_spawn.slots.current;
+    shooter_spawn.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    shooter_spawn.live.slots.previous = shooter_spawn.live.slots.current;
     std::uint64_t const ego = server.addAgent(shooter_spawn);
     server.setAuthored(ego);
     GameClient client(map, ego, server.state(), 512);
@@ -310,7 +311,7 @@ TEST(NetSessionTest, AClientsHeldChaingunSpinsUpIdenticallyOnTheServerAndItsRoun
 
     auto spin_of = [&](WorldState const& w) -> std::optional<NanosecondI64> {
         for (PlayerState const& a : w.agents) {
-            if (a.agent_id == ego) return a.slots.spin_ns;
+            if (a.spawn.agent_id == ego) return a.live.slots.spin_ns;
         }
         return std::nullopt;
     };
@@ -347,10 +348,11 @@ TEST(NetSessionTest, AClientsHeldChaingunSpinsUpIdenticallyOnTheServerAndItsRoun
     EXPECT_TRUE(reached_full_spin);
     PlayerState const* shooter = nullptr;
     for (PlayerState const& a : server.state().agents) {
-        if (a.agent_id == ego) shooter = &a;
+        if (a.spawn.agent_id == ego) shooter = &a;
     }
     ASSERT_NE(shooter, nullptr);
-    EXPECT_GT(shooter->projectiles_spawned, 0u) << "the client's rounds never reached the server";
+    EXPECT_GT(shooter->live.projectiles_spawned, 0u)
+        << "the client's rounds never reached the server";
 }
 
 // Smoke test: a deployable the host adds between ticks
@@ -374,14 +376,14 @@ TEST(NetSessionTest, HostDeployableSyncsAndTheClientsOwnShotDestroysItOnTheHost)
     // spawnFiredProjectile's own doc comment), so every shot converges on it
     // regardless of the ego's drift.
     DeployableState d;
-    d.center = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
-    d.half_extents = Vec3<ExactLength>{500 * mm, 500 * mm, 500 * mm};
+    d.spawn.center = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
+    d.spawn.half_extents = Vec3<ExactLength>{500 * mm, 500 * mm, 500 * mm};
     // Enough hitpoints to survive past the first few periodic snapshots
     // (each landed round does a modest amount of kinetic-energy damage), so
     // the client actually observes it intact before it is eventually
     // destroyed.
-    d.hitpoints = 200;
-    d.hitpoints_max = 200;
+    d.live.hitpoints = 200;
+    d.spawn.hitpoints_max = 200;
     std::uint64_t const deployable_id = server.addDeployable(d);
     ASSERT_NE(deployable_id, 0u);
 
@@ -430,7 +432,7 @@ TEST(NetSessionTest, ClientSeesTheHostsProtectorAndItsFireShootsDownTheClientsDi
     GameServer server(map, Slice{}, 512);
 
     PlayerState shooter = makeAgent(0.0, 5000.0);
-    shooter.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    shooter.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_disc_launcher_s;
     std::uint64_t const ego = server.addAgent(shooter);
     GameClient client(map, ego, server.state(), 512);
@@ -438,13 +440,15 @@ TEST(NetSessionTest, ClientSeesTheHostsProtectorAndItsFireShootsDownTheClientsDi
     // World-owned (owner 0, team 0), sitting exactly on egoInput's own fixed aim_target, so every
     // disc the shooter fires converges on it and starts out already within the 10m track radius.
     DeployableState turret;
-    turret.kind = DeployableKind::k_protector_turret;
-    turret.center = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
-    turret.half_extents = deployableHalfExtents(DeployableKind::k_protector_turret);
-    turret.hitpoints = extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
-    turret.hitpoints_max = extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
-    turret.shield = extension<weapon::Protector>(weapon::WeaponType::k_protector)->shield;
-    turret.shield_max = extension<weapon::Protector>(weapon::WeaponType::k_protector)->shield;
+    turret.spawn.kind = DeployableKind::k_protector_turret;
+    turret.spawn.center = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
+    turret.spawn.half_extents = deployableHalfExtents(DeployableKind::k_protector_turret);
+    turret.live.hitpoints =
+        extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
+    turret.spawn.hitpoints_max =
+        extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
+    turret.live.shield = extension<weapon::Protector>(weapon::WeaponType::k_protector)->shield;
+    turret.spawn.shield_max = extension<weapon::Protector>(weapon::WeaponType::k_protector)->shield;
     std::uint64_t const turret_id = server.addDeployable(turret);
     ASSERT_NE(turret_id, 0u);
 
@@ -475,7 +479,7 @@ TEST(NetSessionTest, ClientSeesTheHostsProtectorAndItsFireShootsDownTheClientsDi
         in.intents.fire_pressed = press;
         in.controls.fire_held = press;
         in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-        in.controls.aim_target = turret.center;
+        in.controls.aim_target = turret.spawn.center;
         in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
         PlayerInputState const stamped = predictStamped(client, in);
         link.client().send(serializePlayerInput(stamped));
@@ -619,7 +623,7 @@ TEST(NetSessionTest, UnclampedSessionCorrectionsAreNoOpsAndStayUnclamped) {
     server.addAgent(makeAgent(6000.0, 5000.0));  // passive bot: never any input
     GameClient client(map, ego, server.state(), 512);
     client.setConstraintOverride(freeHeading());  // the server's announcement
-    ASSERT_FALSE(client.state().constraint.clamped());
+    ASSERT_FALSE(client.state().rules.constraint.clamped());
 
     constexpr int k_latency = 3;
     constexpr int k_lead = k_latency + 1;
@@ -654,7 +658,7 @@ TEST(NetSessionTest, UnclampedSessionCorrectionsAreNoOpsAndStayUnclamped) {
             client.applySnapshot(snap);
             EXPECT_EQ(before, serializeWorldState(client.state()))
                 << "unclamped reconciliation was not a no-op at loop " << t;
-            EXPECT_FALSE(client.state().constraint.clamped())
+            EXPECT_FALSE(client.state().rules.constraint.clamped())
                 << "the snapshot silently re-clamped the session at loop " << t;
             ++corrections_checked;
         }
@@ -668,8 +672,8 @@ TEST(NetSessionTest, UnclampedSessionCorrectionsAreNoOpsAndStayUnclamped) {
         server.tick();
         if (t % 5 == 0) link.server().send(server.snapshot());
         for (PlayerState const& a : server.state().agents) {
-            std::int64_t const y_mm = toMillimeters(a.body.position.y);
-            if (a.agent_id == ego && (y_mm > 100 || y_mm < -100)) moved_off_slice = true;
+            std::int64_t const y_mm = toMillimeters(a.live.body.position.y);
+            if (a.spawn.agent_id == ego && (y_mm > 100 || y_mm < -100)) moved_off_slice = true;
         }
     }
     EXPECT_GT(corrections_checked, 40);  // the property was actually exercised
@@ -693,17 +697,17 @@ TEST(NetSessionTest, ClientReappliesAnnouncedMatchStateAfterEverySnapshot) {
     SimRulesData const announced{MatchPhase::k_warmup, true};
     client.setMatchOverride(announced.phase, announced.friendly_fire);
     EXPECT_EQ(client.state().phase, MatchPhase::k_warmup);
-    EXPECT_TRUE(client.state().friendly_fire);
+    EXPECT_TRUE(client.state().rules.friendly_fire);
 
     server.tick();
     WorldState const snapshot = deserializeWorldState(server.snapshot());
     ASSERT_EQ(snapshot.phase, MatchPhase::k_live);  // the un-announced default
-    ASSERT_FALSE(snapshot.friendly_fire);
+    ASSERT_FALSE(snapshot.rules.friendly_fire);
 
     client.applySnapshot(snapshot);
     EXPECT_EQ(client.state().phase, MatchPhase::k_warmup)
         << "applySnapshot must re-apply the sticky match override";
-    EXPECT_TRUE(client.state().friendly_fire);
+    EXPECT_TRUE(client.state().rules.friendly_fire);
 
     // The wire round-trip a real host/client pair would use.
     SimRulesData const decoded = decodeSimRules(encodeSimRules(announced));
@@ -723,8 +727,8 @@ TEST(NetSessionTest, HeavyDefaultLoadoutSwitchesToMortarSlotAndFiresExactlyOneMo
     GameServer server(map, Slice{}, 512);
     PlayerState heavy = makeAgent(0.0, 5000.0);
     Loadout const loadout = defaultLoadout(suit::SuitType::k_heavy);
-    heavy.suit_type = loadout.suit;
-    heavy.loadout.weapons = loadout.weapons;
+    heavy.spawn.suit_type = loadout.suit;
+    heavy.spawn.loadout.weapons = loadout.weapons;
     std::uint64_t const joiner = server.addAgent(heavy);
     GameClient client(map, joiner, server.state(), 512);
     LoopbackLink
@@ -763,13 +767,13 @@ TEST(NetSessionTest, HeavyDefaultLoadoutSwitchesToMortarSlotAndFiresExactlyOneMo
 
     bool switched = false;
     for (PlayerState const& a : server.state().agents) {
-        if (a.agent_id == joiner && a.slots.current == mortar_slot) switched = true;
+        if (a.spawn.agent_id == joiner && a.live.slots.current == mortar_slot) switched = true;
     }
     EXPECT_TRUE(switched) << "the agent never switched to the mortar slot";
 
     int mortar_count = 0;
     for (ProjectileState const& p : server.state().projectiles) {
-        if (p.owner != joiner) continue;
+        if (p.spawn.owner != joiner) continue;
         EXPECT_EQ(projectileBody(p), weapon::ProjectileType::k_mortar_shell);
         ++mortar_count;
     }
@@ -795,7 +799,7 @@ TEST(NetSessionTest, JoinerMeleeSwingFacingTheHostsEgoDamagesItAndCreditsTheJoin
 
     std::int32_t armor_before = -1;
     for (PlayerState const& a : server.state().agents) {
-        if (a.agent_id == host_ego) armor_before = a.vitals.armor;
+        if (a.spawn.agent_id == host_ego) armor_before = a.live.vitals.armor;
     }
     ASSERT_GT(armor_before, 0) << "test setup: the host's ego must spawn with positive armor";
 
@@ -825,7 +829,7 @@ TEST(NetSessionTest, JoinerMeleeSwingFacingTheHostsEgoDamagesItAndCreditsTheJoin
 
     std::int32_t armor_after = -1;
     for (PlayerState const& a : server.state().agents) {
-        if (a.agent_id == host_ego) armor_after = a.vitals.armor;
+        if (a.spawn.agent_id == host_ego) armor_after = a.live.vitals.armor;
     }
     ASSERT_NE(armor_after, -1) << "the host's ego must still be alive after a single swing";
     EXPECT_LT(armor_after, armor_before) << "the swing must have reduced the target's armor";
@@ -1020,7 +1024,7 @@ TEST(NetSessionTest, JoinerGrabsThrowsAndTheFlagReturnsHomeOnBothSides) {
 
     auto find_ego = [ego](WorldState const& w) -> PlayerState const* {
         for (PlayerState const& a : w.agents) {
-            if (a.agent_id == ego) return &a;
+            if (a.spawn.agent_id == ego) return &a;
         }
         return nullptr;
     };
@@ -1070,26 +1074,28 @@ TEST(NetSessionTest, JoinerGrabsThrowsAndTheFlagReturnsHomeOnBothSides) {
 
         PlayerState const* client_ego = find_ego(client.state());
         PlayerState const* server_ego = find_ego(server.state());
-        if (client_ego != nullptr && client_ego->arm.item == ArmItem::k_flag &&
+        if (client_ego != nullptr && client_ego->live.arm.item == ArmItem::k_flag &&
             flagIndexHeldBy(client.state().flags, ego).has_value()) {
             client_saw_carried = true;
         }
-        if (server_ego != nullptr && server_ego->arm.item == ArmItem::k_flag &&
+        if (server_ego != nullptr && server_ego->live.arm.item == ArmItem::k_flag &&
             flagIndexHeldBy(server.state().flags, ego).has_value()) {
             server_saw_carried = true;
         }
-        if (!client.state().flags.empty() && client.state().flags[0].phase == FlagPhase::k_flying) {
+        if (!client.state().flags.empty() &&
+            client.state().flags[0].live.phase == FlagPhase::k_flying) {
             client_saw_flying = true;
         }
-        if (!server.state().flags.empty() && server.state().flags[0].phase == FlagPhase::k_flying) {
+        if (!server.state().flags.empty() &&
+            server.state().flags[0].live.phase == FlagPhase::k_flying) {
             server_saw_flying = true;
         }
         if (!client.state().flags.empty() &&
-            client.state().flags[0].phase == FlagPhase::k_dropped) {
+            client.state().flags[0].live.phase == FlagPhase::k_dropped) {
             client_saw_dropped = true;
         }
         if (!server.state().flags.empty() &&
-            server.state().flags[0].phase == FlagPhase::k_dropped) {
+            server.state().flags[0].live.phase == FlagPhase::k_dropped) {
             server_saw_dropped = true;
         }
     }
@@ -1104,9 +1110,9 @@ TEST(NetSessionTest, JoinerGrabsThrowsAndTheFlagReturnsHomeOnBothSides) {
 
     ASSERT_FALSE(server.state().flags.empty());
     ASSERT_FALSE(client.state().flags.empty());
-    EXPECT_EQ(server.state().flags[0].phase, FlagPhase::k_home)
+    EXPECT_EQ(server.state().flags[0].live.phase, FlagPhase::k_home)
         << "the server's flag never returned home";
-    EXPECT_EQ(client.state().flags[0].phase, FlagPhase::k_home)
+    EXPECT_EQ(client.state().flags[0].live.phase, FlagPhase::k_home)
         << "the client's own decoded flag never returned home";
 }
 
@@ -1185,7 +1191,7 @@ TEST(NetSessionTest, ClientGrabsThenCapturesTheEnemyFlagWithMatchEventsAndStatsO
 
     // Teleport the carrier onto its own (team 2) stand.
     PlayerState carrying = server.state().agents[0];
-    carrying.body.position = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 0 * mm};
+    carrying.live.body.position = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 0 * mm};
     server.resetAgent(ego, carrying);
     server.tick();  // captures
     link.server().send(server.snapshot());
@@ -1211,7 +1217,7 @@ TEST(NetSessionTest, ClientGrabsThenCapturesTheEnemyFlagWithMatchEventsAndStatsO
     // both sides agree, the same "both sides" check every other test in this file makes.
     for (int t = 12; t <= 20; ++t) step_once(t);
     ASSERT_FALSE(client.state().flags.empty());
-    EXPECT_EQ(client.state().flags[0].phase, FlagPhase::k_home)
+    EXPECT_EQ(client.state().flags[0].live.phase, FlagPhase::k_home)
         << "the client's own decoded snapshot never showed team 1's flag home again";
 }
 
@@ -1356,7 +1362,8 @@ TEST(NetSessionTest, HostAnnouncesAJoinersConnectAndDisconnectToAnotherClient) {
     }
     ASSERT_NE(joiner_id, k_unspawned_agent_id);
     ASSERT_NE(joiner_id, observer_id);
-    link.client().send(encodePlayerInfo(PlayerInfoData{"newbie", 10, 20, 30}));
+    link.client().send(
+        encodePlayerInfo(AgentIdentity{.name = "newbie", .body_color = {10, 20, 30, 255}}));
 
     // A few more ticks so the reliable k_player_joined has time to reach the observer.
     for (int t = 0; t < 20; ++t) {
@@ -1403,15 +1410,15 @@ TEST(NetSessionTest, ClientKillsABotInTdmAndSeesTheKillEventAndItsAuthoritativeS
     GameMap const map = makeFlatMap();
     WorldState initial;
     PlayerState bot = makeAgent(0.0, 0.0, /*id=*/2);  // a body, never a joiner
-    bot.vitals.armor = 1;
-    bot.vitals.shield = 0;
+    bot.live.vitals.armor = 1;
+    bot.live.vitals.shield = 0;
     initial.agents = {bot};
     ProjectileState round;  // owned by the joiner's own (predictable) id 3 -- ids continue past
                             // the seeded bot's id 2 (GameServer's own doc)
-    round.owner = 3;
-    round.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
-    round.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
-    round.prev_position = round.position;
+    round.spawn.owner = 3;
+    round.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
+    round.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    round.live.prev_position = round.live.position;
     initial.projectiles = {round};
 
     LoopbackLink link;
@@ -1516,7 +1523,7 @@ TEST(NetSessionTest, AJoinersHeldLaserReachesTheHostAndTheOtherJoinersSnapshot) 
 
     auto laser_of = [&](WorldState const& w) -> std::optional<bool> {
         for (PlayerState const& a : w.agents) {
-            if (a.agent_id == id_a) return a.look.laser_on;
+            if (a.spawn.agent_id == id_a) return a.live.look.laser_on;
         }
         return std::nullopt;
     };
@@ -1565,7 +1572,7 @@ TEST(NetSessionTest, StaleUidTwinFoldsAtOnceAndAnOrdinaryTimeoutLeavesADepartedR
     // a large, unmistakable top speed -- max-folded, so B's own at-rest 0 can never outrank it).
     std::uint64_t const a_id = handshakeJoiner(host, link, a_link);
     ASSERT_NE(a_id, k_unspawned_agent_id);
-    a_link.send(encodePlayerInfo(PlayerInfoData{.name = "Alice", .uid = k_uid_u}));
+    a_link.send(encodePlayerInfo(AgentIdentity{.name = "Alice", .uid = k_uid_u}));
     // A single tick-tagged input, a couple ticks ahead of "now": GameServer::tick's own "becomes
     // the coasting input" rule keeps A running for the whole window below with no per-tick
     // resend needed (an untimestamped/stale-tagged input would only be dropped as late).
@@ -1616,7 +1623,7 @@ TEST(NetSessionTest, StaleUidTwinFoldsAtOnceAndAnOrdinaryTimeoutLeavesADepartedR
     host.poll();
     host.tick();
     (void)b_link.receive();  // the initial (unspawned) Welcome -- expected, and never repeats
-    b_link.send(encodePlayerInfo(PlayerInfoData{.name = "Alice", .uid = k_uid_u}));
+    b_link.send(encodePlayerInfo(AgentIdentity{.name = "Alice", .uid = k_uid_u}));
     b_link.send(
         encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
     std::uint64_t b_id = k_unspawned_agent_id;
@@ -1672,7 +1679,7 @@ TEST(NetSessionTest, StaleUidTwinFoldsAtOnceAndAnOrdinaryTimeoutLeavesADepartedR
     Channel& d_link = link.addClient();
     std::uint64_t const d_id = handshakeJoiner(host, link, d_link);
     ASSERT_NE(d_id, k_unspawned_agent_id);
-    d_link.send(encodePlayerInfo(PlayerInfoData{.name = "Vic", .uid = k_uid_v}));
+    d_link.send(encodePlayerInfo(AgentIdentity{.name = "Vic", .uid = k_uid_v}));
     for (int t = 0; t < 5; ++t) {
         link.advance();
         host.poll();
@@ -1714,7 +1721,7 @@ TEST(NetSessionTest, TwoLiveJoinersWithTheSameUidBothKeepAccumulatingAndNeitherI
     host.poll();
     host.tick();
     (void)a_link.receive();
-    a_link.send(encodePlayerInfo(PlayerInfoData{.name = "A", .uid = k_uid}));
+    a_link.send(encodePlayerInfo(AgentIdentity{.name = "A", .uid = k_uid}));
     a_link.send(
         encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
     std::uint64_t a_id = k_unspawned_agent_id;
@@ -1739,7 +1746,7 @@ TEST(NetSessionTest, TwoLiveJoinersWithTheSameUidBothKeepAccumulatingAndNeitherI
     host.poll();
     host.tick();
     (void)b_link.receive();
-    b_link.send(encodePlayerInfo(PlayerInfoData{.name = "B", .uid = k_uid}));
+    b_link.send(encodePlayerInfo(AgentIdentity{.name = "B", .uid = k_uid}));
     b_link.send(
         encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 2000, 0}));
     std::uint64_t b_id = k_unspawned_agent_id;
@@ -1798,7 +1805,7 @@ TEST(NetSessionTest, StaleUidTakeoverAnnouncesAPlayerLeftLikeAnOrdinaryTimeout) 
     host.poll();
     host.tick();
     (void)a_link.receive();
-    a_link.send(encodePlayerInfo(PlayerInfoData{.name = "A", .uid = k_uid}));
+    a_link.send(encodePlayerInfo(AgentIdentity{.name = "A", .uid = k_uid}));
     a_link.send(
         encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
     std::uint64_t a_id = k_unspawned_agent_id;
@@ -1829,7 +1836,7 @@ TEST(NetSessionTest, StaleUidTakeoverAnnouncesAPlayerLeftLikeAnOrdinaryTimeout) 
     host.poll();
     host.tick();
     (void)b_link.receive();
-    b_link.send(encodePlayerInfo(PlayerInfoData{.name = "B", .uid = k_uid}));
+    b_link.send(encodePlayerInfo(AgentIdentity{.name = "B", .uid = k_uid}));
     b_link.send(
         encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
     bool found_player_left_for_a = false;
@@ -1924,7 +1931,7 @@ TEST_P(NetSessionRestartMatrixTest, RestartedClientOwnsExactlyOnePresentRowWithI
     bool const teams = rulesFor(cell.mode).team_count > 0;
 
     constexpr std::uint64_t k_uid = 4242;
-    PlayerInfoData const identity{.name = "Alice", .uid = k_uid};
+    AgentIdentity const identity{.name = "Alice", .uid = k_uid};
 
     Channel* new_link = nullptr;
     std::vector<ScoreEntryData> observer_rows;
@@ -2007,7 +2014,7 @@ TEST_P(NetSessionRestartMatrixTest, RestartedClientOwnsExactlyOnePresentRowWithI
     int silent_ticks = 1;
     auto const old_has_body = [&]() {
         return std::any_of(host.state().agents.begin(), host.state().agents.end(),
-                           [&](PlayerState const& a) { return a.agent_id == old_id; });
+                           [&](PlayerState const& a) { return a.spawn.agent_id == old_id; });
     };
     if (cell.old_body == OldBody::k_dead) {
         ASSERT_FALSE(old_has_body()) << "test setup: the old body must be pruned";
@@ -2136,7 +2143,7 @@ void tickKeepingAlive(GameHost& host, LoopbackLink& link, std::vector<Channel*> 
 // team pick when `team` is set, its identity, then its first spawn at (`x_mm`, 0). Returns the id
 // the spawned Welcome carried, k_unspawned_agent_id when none arrived.
 std::uint64_t joinInRealOrder(GameHost& host, LoopbackLink& link, Channel& client,
-                              PlayerInfoData const& identity, std::optional<std::uint8_t> team,
+                              AgentIdentity const& identity, std::optional<std::uint8_t> team,
                               std::int64_t x_mm, std::vector<Channel*> const& keep_alive) {
     client.send(encodeHello());
     tickKeepingAlive(host, link, keep_alive);
@@ -2172,7 +2179,7 @@ std::vector<ScoreEntryData> nextObservedStats(GameHost& host, LoopbackLink& link
 
 bool hostHasBody(GameHost const& host, std::uint64_t agent_id) {
     return std::any_of(host.state().agents.begin(), host.state().agents.end(),
-                       [&](PlayerState const& a) { return a.agent_id == agent_id; });
+                       [&](PlayerState const& a) { return a.spawn.agent_id == agent_id; });
 }
 
 // Exactly one row in `rows` carries `agent_id` or `name`, and it is `agent_id`'s own, present.
@@ -2206,7 +2213,7 @@ TEST(NetSessionTest, DuelJoinerPromotedToADuelistKeepsAPresentRow) {
     tickKeepingAlive(host, link, {});
 
     std::vector<Channel*> const alive = {&observer_link, &joiner_link};
-    PlayerInfoData const identity{.name = "Alice", .uid = 31};
+    AgentIdentity const identity{.name = "Alice", .uid = 31};
     std::uint64_t const joiner_id =
         joinInRealOrder(host, link, joiner_link, identity, std::nullopt, 2000, {&observer_link});
     ASSERT_NE(joiner_id, k_unspawned_agent_id);
@@ -2238,7 +2245,7 @@ TEST(NetSessionTest, TdmJoinerSwitchingTeamAndRespawningKeepsAPresentRow) {
     tickKeepingAlive(host, link, {});
 
     std::vector<Channel*> const alive = {&observer_link, &joiner_link};
-    PlayerInfoData const identity{.name = "Alice", .uid = 32};
+    AgentIdentity const identity{.name = "Alice", .uid = 32};
     std::uint64_t const joiner_id =
         joinInRealOrder(host, link, joiner_link, identity, 1, 2000, {&observer_link});
     ASSERT_NE(joiner_id, k_unspawned_agent_id);
@@ -2273,7 +2280,7 @@ TEST(NetSessionTest, RoamJoinerSpectatingThenRejoiningKeepsAPresentRow) {
     tickKeepingAlive(host, link, {});
 
     std::vector<Channel*> const alive = {&observer_link, &joiner_link};
-    PlayerInfoData const identity{.name = "Alice", .uid = 33};
+    AgentIdentity const identity{.name = "Alice", .uid = 33};
     std::uint64_t const joiner_id =
         joinInRealOrder(host, link, joiner_link, identity, 0, 2000, {&observer_link});
     ASSERT_NE(joiner_id, k_unspawned_agent_id);

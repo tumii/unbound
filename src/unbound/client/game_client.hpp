@@ -108,7 +108,7 @@ class GameClient {
     void applySnapshot(WorldState const& authoritative, bool full = true,
                        std::uint64_t actions_received = k_every_action_received);
 
-    /// \brief Sticky session-constraint override: WorldState::constraint is not serialized, so
+    /// \brief Sticky session-constraint override: SessionRules::constraint is not serialized, so
     ///   every deserialized snapshot reads CLAMPED -- the override must be re-applied before
     ///   replay, or a predicted client would silently re-clamp.
     /// \detail Applied immediately on set and again at the top of every applySnapshot, before the

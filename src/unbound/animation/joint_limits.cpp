@@ -344,7 +344,7 @@ SkeletonPose clampedTrunk(JointLimitTable const& table, SkeletonPose const& pose
         return pose;
     }
     PlayerState state;
-    state.suit_type = table.suit;
+    state.spawn.suit_type = table.suit;
     BodyMotion motion;
     motion.torso_pitch = clampInset(torso, table.torso_pitch) / k_deg_per_rad;
     motion.head_pitch = clampInset(head, table.head_pitch) / k_deg_per_rad;

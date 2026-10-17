@@ -31,19 +31,19 @@ struct Sample {
 TEST(ContactShadowStepWorldTest, ShadowFollowsAnAgentJettingAboveTheRangeAndLanding) {
     GameMap const map = flatFloor();
     WorldState world;
-    world.constraint = freeHeading();
+    world.rules.constraint = freeHeading();
     PlayerState agent;
-    agent.suit_type = suit::SuitType::k_light;
-    agent.vitals.energy = suit::describe(agent.suit_type).energy;
-    agent.vitals.armor = suit::describe(agent.suit_type).armor;
-    agent.body.grounded = true;
+    agent.spawn.suit_type = suit::SuitType::k_light;
+    agent.live.vitals.energy = suit::describe(agent.spawn.suit_type).energy;
+    agent.live.vitals.armor = suit::describe(agent.spawn.suit_type).armor;
+    agent.live.body.grounded = true;
     world.agents.push_back(agent);
 
     std::vector<Sample> samples;
     bool rose_beyond_range = false;
     bool landed_after = false;
     for (int tick = 0; tick < 3000 && !landed_after; ++tick) {
-        double const z_now = world.agents.front().body.position.z.numerical_value_in(mm);
+        double const z_now = world.agents.front().live.body.position.z.numerical_value_in(mm);
         if (z_now > render::k_contact_shadow_range_mm + 500.0) rose_beyond_range = true;
         PlayerInputState in;
         in.controls.jet_held = !rose_beyond_range;
@@ -53,9 +53,9 @@ TEST(ContactShadowStepWorldTest, ShadowFollowsAnAgentJettingAboveTheRangeAndLand
         world = stepWorld(world, input, map);
         ASSERT_EQ(world.agents.size(), 1u);
         PlayerState const& state = world.agents.front();
-        double const z = state.body.position.z.numerical_value_in(mm);
+        double const z = state.live.body.position.z.numerical_value_in(mm);
         samples.push_back({z, render::contactShadow(state, map)});
-        if (rose_beyond_range && state.body.grounded) landed_after = true;
+        if (rose_beyond_range && state.live.body.grounded) landed_after = true;
     }
     ASSERT_TRUE(rose_beyond_range) << "the agent never jetted above the shadow range, max z "
                                    << std::max_element(samples.begin(), samples.end(),
@@ -97,10 +97,11 @@ TEST(ContactShadowStepWorldTest, ShadowFollowsAnAgentJettingAboveTheRangeAndLand
     PlayerState const& landed = world.agents.front();
     ASSERT_TRUE(samples.back().shadow.has_value());
     render::ContactShadow const& s = *samples.back().shadow;
-    EXPECT_DOUBLE_EQ(s.center_mm.x, landed.body.position.x.numerical_value_in(mm));
-    EXPECT_DOUBLE_EQ(s.center_mm.y, landed.body.position.y.numerical_value_in(mm));
+    EXPECT_DOUBLE_EQ(s.center_mm.x, landed.live.body.position.x.numerical_value_in(mm));
+    EXPECT_DOUBLE_EQ(s.center_mm.y, landed.live.body.position.y.numerical_value_in(mm));
     EXPECT_FLOAT_EQ(s.alpha, render::k_contact_shadow_alpha);
-    EXPECT_NEAR(s.radius_mm, suit::describe(landed.suit_type).radius.numerical_value_in(mm), 1e-6);
+    EXPECT_NEAR(s.radius_mm, suit::describe(landed.spawn.suit_type).radius.numerical_value_in(mm),
+                1e-6);
 }
 
 }  // namespace

@@ -19,6 +19,7 @@
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 // THE drop-in proof for the WebSocket transport: the exact join/spawn/step/
 // snapshot flow the UDP session test runs, driven over WebSocketChannels
@@ -47,8 +48,8 @@ TEST(WsSessionTest, JoinerHandshakesAndConvergesOverWebSocket) {
         map, initial, &*host_link,
         [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);  // id assigned server-side
-            p.suit_type = loadout.suit;
-            p.loadout.weapons = loadout.weapons;
+            p.spawn.suit_type = loadout.suit;
+            p.spawn.loadout.weapons = loadout.weapons;
             return p;
         },
         512, 5);
@@ -141,13 +142,13 @@ TEST(WsSessionTest, ReliableSubStreamCarriesJoinMessagesOverWebSocket) {
         map, initial, &*host_link,
         [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
-            p.suit_type = loadout.suit;
-            p.loadout.weapons = loadout.weapons;
+            p.spawn.suit_type = loadout.suit;
+            p.spawn.loadout.weapons = loadout.weapons;
             return p;
         },
         512, 5);
 
-    PlayerInfoData info;
+    AgentIdentity info;
     info.name = "ws-reliable-joiner";
 
     ReliableStream client_stream;
@@ -171,8 +172,8 @@ TEST(WsSessionTest, ReliableSubStreamCarriesJoinMessagesOverWebSocket) {
                     if (decodeWelcomeAgentId(dg) != k_unspawned_agent_id) spawned = true;
                     break;
                 case MessageType::k_roster:
-                    for (RosterEntryData const& entry : decodeRoster(dg)) {
-                        if (entry.info.name == info.name) named_in_roster = true;
+                    for (AgentIdentity const& entry : decodeRoster(dg)) {
+                        if (entry.name == info.name) named_in_roster = true;
                     }
                     break;
                 default:
@@ -223,8 +224,8 @@ TEST(WsSessionTest, ThreeClientsOverWebSocketsGetDistinctIdsAndOwnStreams) {
         map, initial, &*host_link,
         [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
-            p.suit_type = loadout.suit;
-            p.loadout.weapons = loadout.weapons;
+            p.spawn.suit_type = loadout.suit;
+            p.spawn.loadout.weapons = loadout.weapons;
             return p;
         },
         512, 5);

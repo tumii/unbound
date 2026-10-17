@@ -334,7 +334,7 @@ struct FrameScene {
 
     // Respawn / map-select overlay. There is no client-side preview camera or countdown any
     // more (confirm spawns immediately) -- the held shell/capsule draw is driven straight off each
-    // agent's own PlayerState::vitals.spawn_hold_remaining_ns instead.
+    // agent's own AgentLive::vitals.spawn_hold_remaining_ns instead.
     std::vector<SpawnMarker> spawn_markers;
     bool have_live_pick = false;  // the drag anchor is live (mouse down on the map screen)
     Vec3d live_pick_point;        // the anchor a live drag would confirm from

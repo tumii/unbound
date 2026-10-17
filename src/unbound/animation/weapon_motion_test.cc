@@ -66,9 +66,9 @@ inline constexpr MilliMeterF64 k_tol = 1e-6 * mm;
 
 PlayerState makeState(suit::SuitType suit) {
     PlayerState state;
-    state.suit_type = suit;
+    state.spawn.suit_type = suit;
     Loadout const loadout = defaultLoadout(suit);
-    state.loadout.weapons = loadout.weapons;
+    state.spawn.loadout.weapons = loadout.weapons;
     return state;
 }
 
@@ -123,18 +123,18 @@ TEST(MeleeSwingProgressTest, RestIsNulloptCommitIsZeroAndItStaysAValueThroughThe
     weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
 
     PlayerState state;
-    state.melee.cooldown_remaining = 0 * ns;
+    state.live.melee.cooldown_remaining = 0 * ns;
     EXPECT_FALSE(meleeSwingProgress(state).has_value());
 
-    state.melee.cooldown_remaining = meleeCooldown(weapon::WeaponType::k_melee);
+    state.live.melee.cooldown_remaining = meleeCooldown(weapon::WeaponType::k_melee);
     ASSERT_TRUE(meleeSwingProgress(state).has_value());
     EXPECT_NEAR(*meleeSwingProgress(state), 0.0, 1e-9);
 
-    state.melee.cooldown_remaining = meleeCooldown(weapon::WeaponType::k_melee) - spec.swing;
+    state.live.melee.cooldown_remaining = meleeCooldown(weapon::WeaponType::k_melee) - spec.swing;
     ASSERT_TRUE(meleeSwingProgress(state).has_value());
     EXPECT_NEAR(*meleeSwingProgress(state), 1.0, 1e-9);
 
-    state.melee.cooldown_remaining = 1 * ns;
+    state.live.melee.cooldown_remaining = 1 * ns;
     ASSERT_TRUE(meleeSwingProgress(state).has_value());
     EXPECT_NEAR(*meleeSwingProgress(state), 1.0, 1e-9);
 }
@@ -144,8 +144,8 @@ TEST(MeleeBladePoseTest, SweepsFromTheLeftEndToTheRightEndAndSpansTheLeftHandToT
     double const half_angle = std::acos(std::clamp(spec.half_angle_cos, -1.0, 1.0));
 
     PlayerState state;
-    state.suit_type = suit::SuitType::k_light;
-    state.melee.swing_yaw = 0;
+    state.spawn.suit_type = suit::SuitType::k_light;
+    state.live.melee.swing_yaw = 0;
 
     Vec3<Length> const pivot =
         eyePoint(state) - Vec3<Length>{0.0 * mm, 0.0 * mm, k_melee_pivot_below_eye_mm};
@@ -189,10 +189,10 @@ TEST(MeleeBladePoseTest, SweepsFromTheLeftEndToTheRightEndAndSpansTheLeftHandToT
 // cross(forward, up)`, where `tip = pivot + meleeSwingDirection(...) * range`.
 void expectDocumentedBladeBasis(PlayerState const& state, double progress) {
     weapon::WeaponType const w =
-        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+        state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
     weapon::Melee const& spec = meleeOf(w);
-    double const swing_yaw = yawFromQuantum(state.melee.swing_yaw);
-    double const swing_pitch = pitchFromQuantum(state.melee.swing_pitch);
+    double const swing_yaw = yawFromQuantum(state.live.melee.swing_yaw);
+    double const swing_pitch = pitchFromQuantum(state.live.melee.swing_pitch);
     double const half_angle = std::acos(std::clamp(spec.half_angle_cos, -1.0, 1.0));
     Vec3<Length> const pivot =
         eyePoint(state) - Vec3<Length>{0.0 * mm, 0.0 * mm, k_melee_pivot_below_eye_mm};
@@ -217,20 +217,21 @@ void expectDocumentedBladeBasis(PlayerState const& state, double progress) {
 }
 
 // meleeBladePose's own \detail: "blade half width/height from
-// weaponBoxHalfExtents of the melee slot's own occupant" -- reads state.loadout.weapons[k_melee],
-// not a hardcoded k_melee. weaponBoxHalfExtents(k_shock_lance)/meleeOf(k_shock_lance) happen to
-// share the blade's own numbers today (weapon_geometry_test.cc/melee_table_test.cc pin that
-// relation directly), so this test names the equipped weapon explicitly rather than a literal, to
-// stay a real regression pin regardless.
+// weaponBoxHalfExtents of the melee slot's own occupant" -- reads
+// state.spawn.loadout.weapons[k_melee], not a hardcoded k_melee.
+// weaponBoxHalfExtents(k_shock_lance)/meleeOf(k_shock_lance) happen to share the blade's own
+// numbers today (weapon_geometry_test.cc/melee_table_test.cc pin that relation directly), so this
+// test names the equipped weapon explicitly rather than a literal, to stay a real regression pin
+// regardless.
 TEST(MeleeBladePoseTest, UsesTheEquippedMeleeWeaponsOwnSpecAndBox) {
     PlayerState state;
-    state.suit_type = suit::SuitType::k_light;
-    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+    state.spawn.suit_type = suit::SuitType::k_light;
+    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
         weapon::WeaponType::k_shock_lance;
-    state.melee.swing_yaw = 0;
+    state.live.melee.swing_yaw = 0;
 
     weapon::WeaponType const equipped =
-        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+        state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
     weapon::Melee const& spec = meleeOf(equipped);
     Vec3<Length> const silhouette = weaponFrameVec(weaponBoxHalfExtents(equipped));
 
@@ -246,8 +247,8 @@ TEST(MeleeBladePoseTest, UsesTheEquippedMeleeWeaponsOwnSpecAndBox) {
 // meleeBladePose's basis rule at a level latched swing (swing_pitch 0) and a yawed heading.
 TEST(MeleeBladePoseTest, AtPitchZeroTheBasisFollowsTheDocumentedRule) {
     PlayerState state;
-    state.suit_type = suit::SuitType::k_light;
-    state.melee.swing_yaw = yawToQuantum(0.6);
+    state.spawn.suit_type = suit::SuitType::k_light;
+    state.live.melee.swing_yaw = yawToQuantum(0.6);
     for (double const progress : {0.0, 0.5, 1.0}) {
         SCOPED_TRACE(progress);
         expectDocumentedBladeBasis(state, progress);
@@ -258,9 +259,9 @@ TEST(MeleeBladePoseTest, AtPitchZeroTheBasisFollowsTheDocumentedRule) {
 // the tilt moves `up` off world up.
 TEST(MeleeBladePoseTest, TiltsWithTheLatchedPitchPerTheDocumentedBasisRule) {
     PlayerState state;
-    state.suit_type = suit::SuitType::k_light;
-    state.melee.swing_yaw = yawToQuantum(0.2);
-    state.melee.swing_pitch = pitchToQuantum(1.0);
+    state.spawn.suit_type = suit::SuitType::k_light;
+    state.live.melee.swing_yaw = yawToQuantum(0.2);
+    state.live.melee.swing_pitch = pitchToQuantum(1.0);
     for (double const progress : {0.0, 0.5, 1.0}) {
         SCOPED_TRACE(progress);
         expectDocumentedBladeBasis(state, progress);
@@ -276,13 +277,13 @@ TEST(MeleeBladePoseTest, RunsFromTheLeftHandToTheReachTipWithAnOrthonormalBasisA
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         for (double const pitch_deg : {-45.0, 0.0, 45.0}) {
             PlayerState state = makeState(suit);
-            state.body.position = Vec3Point<ExactLength>{-800 * mm, 2500 * mm, 120 * mm};
-            state.melee.swing_yaw = yawToQuantum(2.3);
-            state.melee.swing_pitch = pitchToQuantum(pitch_deg * std::numbers::pi / 180.0);
-            double const yaw = yawFromQuantum(state.melee.swing_yaw);
-            double const pitch = pitchFromQuantum(state.melee.swing_pitch);
-            weapon::Melee const& spec =
-                meleeOf(state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)]);
+            state.live.body.position = Vec3Point<ExactLength>{-800 * mm, 2500 * mm, 120 * mm};
+            state.live.melee.swing_yaw = yawToQuantum(2.3);
+            state.live.melee.swing_pitch = pitchToQuantum(pitch_deg * std::numbers::pi / 180.0);
+            double const yaw = yawFromQuantum(state.live.melee.swing_yaw);
+            double const pitch = pitchFromQuantum(state.live.melee.swing_pitch);
+            weapon::Melee const& spec = meleeOf(
+                state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)]);
             double const h = std::acos(std::clamp(spec.half_angle_cos, -1.0, 1.0));
             Vec3<Length> const pivot =
                 eyePoint(state) - Vec3<Length>{0.0 * mm, 0.0 * mm, k_melee_pivot_below_eye_mm};
@@ -314,13 +315,13 @@ TEST(MeleeBladePoseTest, RunsFromTheLeftHandToTheReachTipWithAnOrthonormalBasisA
 
 TEST(WeaponBoxPosesTest, EmptySlotsAreNulloptAndSwapInProgressShowsBothEnds) {
     PlayerState state = makeState(suit::SuitType::k_medium);
-    ASSERT_EQ(state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
+    ASSERT_EQ(state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
               weapon::WeaponType::k_none);
 
-    state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    state.slots.switched_at =
-        switchStampWithTicksLeft(state.suit_type, switchTicks(state.suit_type));
+    state.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    state.live.slots.switched_at =
+        switchStampWithTicksLeft(state.spawn.suit_type, switchTicks(state.spawn.suit_type));
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =
@@ -342,7 +343,7 @@ TEST(WeaponBoxPosesTest, EmptySlotsAreNulloptAndSwapInProgressShowsBothEnds) {
                          poses[static_cast<std::size_t>(InventorySlot::k_weapon_1)]->center.x,
                          k_tol);
 
-    state.slots.switched_at = switchStampWithTicksLeft(state.suit_type, 0);
+    state.live.slots.switched_at = switchStampWithTicksLeft(state.spawn.suit_type, 0);
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const settled =
         weaponBoxPoses(state, along(state, aim_dir), k_now);
     WeaponBoxPose const expected_small_held =
@@ -364,10 +365,10 @@ TEST(WeaponBoxPosesTest, AfterTheSwapTheCurrentSlotIsTheHeldPoseForAnOffRayAimPo
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         PlayerState state = makeState(suit);
         auto const slot = static_cast<std::size_t>(InventorySlot::k_weapon_1);
-        state.loadout.weapons[slot] = weapon::WeaponType::k_shotgun;
-        state.slots.current = static_cast<std::uint8_t>(slot);
-        state.slots.previous = state.slots.current;
-        state.slots.switched_at = switchStampWithTicksLeft(suit, 0);
+        state.spawn.loadout.weapons[slot] = weapon::WeaponType::k_shotgun;
+        state.live.slots.current = static_cast<std::uint8_t>(slot);
+        state.live.slots.previous = state.live.slots.current;
+        state.live.slots.switched_at = switchStampWithTicksLeft(suit, 0);
         Vec3<double> const view{1.0, 0.0, 0.0};
         WeaponAim const aim = weaponAim(
             state, eyePoint(state) + Vec3<Length>{3000.0 * mm, 1500.0 * mm, 800.0 * mm}, view);
@@ -391,12 +392,13 @@ TEST(WeaponBoxPosesTest, AfterTheSwapTheCurrentSlotIsTheHeldPoseForAnOffRayAimPo
 // idleWeaponPose while a DIFFERENT swap is in flight, not merely at the two tested endpoints.
 TEST(WeaponBoxPosesTest, EveryOtherOccupiedSlotStaysAtItsIdlePoseDuringASwap) {
     PlayerState state = makeState(suit::SuitType::k_medium);
-    ASSERT_NE(state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)],
+    ASSERT_NE(state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)],
               weapon::WeaponType::k_none);
-    state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    state.slots.switched_at = switchStampWithTicksLeft(
-        state.suit_type, switchTicks(state.suit_type) / 2);  // mid-swap, not an endpoint
+    state.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    state.live.slots.switched_at =
+        switchStampWithTicksLeft(state.spawn.suit_type, switchTicks(state.spawn.suit_type) /
+                                                            2);  // mid-swap, not an endpoint
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =
@@ -423,7 +425,7 @@ TEST(WeaponBoxPosesTest, EveryOtherOccupiedSlotStaysAtItsIdlePoseDuringASwap) {
 TEST(WeaponBoxPosesTest, MeleeSlotFollowsTheBladePoseDuringASwing) {
     PlayerState state = makeState(suit::SuitType::k_light);
     weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
-    state.melee.cooldown_remaining =
+    state.live.melee.cooldown_remaining =
         meleeCooldown(weapon::WeaponType::k_melee) - NanosecondI64{toNanos(spec.swing) / 2 * ns};
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
@@ -506,7 +508,7 @@ TEST(WeaponPartPosesTest, SingleBoxWeaponReturnsOneBoxEqualToTheEnvelopeThenItsT
 // catalogue's, for a weapon with no parts table.
 TEST(WeaponPartPosesTest, AStretchedMeleeBladePoseKeepsItsOwnHalfExtents) {
     PlayerState state;
-    state.suit_type = suit::SuitType::k_light;
+    state.spawn.suit_type = suit::SuitType::k_light;
     WeaponBoxPose const blade = meleeBladePose(state, 0.5);
 
     WeaponPartPoses const result =
@@ -720,32 +722,34 @@ TEST(WeaponPartPosesTest, EveryChaingunBarrelHasZeroRoll) {
 
 // `slot` current and its chaingun held for its whole spin-up: full spin.
 void atFullSpin(PlayerState& state, InventorySlot slot) {
-    state.slots.current = static_cast<std::uint8_t>(slot);
-    state.slots.spin_ns = weaponSpinup(state.loadout.weapons[static_cast<std::size_t>(slot)]);
-    state.slots.spin_rising = true;
+    state.live.slots.current = static_cast<std::uint8_t>(slot);
+    state.live.slots.spin_ns =
+        weaponSpinup(state.spawn.loadout.weapons[static_cast<std::size_t>(slot)]);
+    state.live.slots.spin_rising = true;
 }
 
 TEST(ChaingunSpinAngleTest, NonChaingunSlotIsZeroEvenWhileCycling) {
     PlayerState state;
-    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_pistol;
-    state.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+    state.live.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         10'000'000 * ns;
     EXPECT_DOUBLE_EQ(chaingunSpinAngle(state, InventorySlot::k_weapon_1, tickFromNanos(0)), 0.0);
 }
 
 TEST(ChaingunSpinAngleTest, IdleChaingunSlotIsZero) {
     PlayerState state;
-    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
-    state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    state.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = 0 * ns;
+    state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    state.live.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+        0 * ns;
     EXPECT_DOUBLE_EQ(chaingunSpinAngle(state, InventorySlot::k_weapon_2, tickFromNanos(0)), 0.0);
 }
 
 TEST(ChaingunSpinAngleTest, CyclingChaingunSlotIsWithinAFullTurn) {
     PlayerState state;
-    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
     atFullSpin(state, InventorySlot::k_weapon_2);
     double const angle =
@@ -762,7 +766,7 @@ TEST(ChaingunSpinAngleTest, AdvancingByOneFireCooldownAdvancesByTwoPiOverBarrels
     }};
     for (auto const& [type, slot] : cases) {
         PlayerState state;
-        state.loadout.weapons[static_cast<std::size_t>(slot)] = type;
+        state.spawn.loadout.weapons[static_cast<std::size_t>(slot)] = type;
         atFullSpin(state, slot);
         TickPoint const before = tickFromNanos(1'000'000);  // arbitrary, not a period multiple
 
@@ -779,7 +783,7 @@ TEST(ChaingunSpinAngleTest, AdvancingByOneFireCooldownAdvancesByTwoPiOverBarrels
 
 TEST(ChaingunSpinAngleTest, TimestampAtAMultipleOfThePeriodIsZero) {
     PlayerState state;
-    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
         weapon::WeaponType::k_chaingun_m;
     atFullSpin(state, InventorySlot::k_weapon_3);
     std::int64_t const period_ns =
@@ -793,14 +797,14 @@ TEST(ChaingunSpinAngleTest, TimestampAtAMultipleOfThePeriodIsZero) {
 
 PlayerState chaingunInSlot2(weapon::WeaponType w) {
     PlayerState state;
-    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = w;
-    state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = w;
+    state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     return state;
 }
 
 TEST(ChaingunSpinAngleTest, ANonCurrentChaingunSlotIsZeroEvenAtFullSpin) {
     PlayerState state = chaingunInSlot2(weapon::WeaponType::k_chaingun_s);
-    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
         weapon::WeaponType::k_chaingun_m;
     atFullSpin(state, InventorySlot::k_weapon_2);
     EXPECT_DOUBLE_EQ(chaingunSpinAngle(state, InventorySlot::k_weapon_3, tickFromNanos(37'000'000)),
@@ -809,10 +813,10 @@ TEST(ChaingunSpinAngleTest, ANonCurrentChaingunSlotIsZeroEvenAtFullSpin) {
 
 TEST(ChaingunSpinAngleTest, TheCurrentChaingunAtRestIsZeroWhateverTheCooldown) {
     PlayerState state = chaingunInSlot2(weapon::WeaponType::k_chaingun_s);
-    state.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    state.live.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         10'000'000 * ns;
     for (bool const rising : {false, true}) {
-        state.slots.spin_rising = rising;
+        state.live.slots.spin_rising = rising;
         EXPECT_DOUBLE_EQ(
             chaingunSpinAngle(state, InventorySlot::k_weapon_2, tickFromNanos(37'000'000)), 0.0);
     }
@@ -829,10 +833,10 @@ TEST(ChaingunSpinAngleTest, RisingFromRestTheAngleIsOmegaSSquaredOverTwoSpinup) 
          {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_chaingun_m,
           weapon::WeaponType::k_chaingun_l}) {
         PlayerState state = chaingunInSlot2(w);
-        state.slots.spin_rising = true;
+        state.live.slots.spin_rising = true;
         double const spinup = static_cast<double>(toNanos(weaponSpinup(w)));
         for (std::int64_t const ticks : {1, 2, 3}) {
-            state.slots.spin_ns = ticks * k_physics_tick_ns * ns;
+            state.live.slots.spin_ns = ticks * k_physics_tick_ns * ns;
             double const s = static_cast<double>(ticks * k_physics_tick_ns);
             double const expected =
                 std::fmod(omegaOf(w) * s * s / (2.0 * spinup), 2.0 * std::numbers::pi_v<double>);
@@ -845,12 +849,12 @@ TEST(ChaingunSpinAngleTest, RisingFromRestTheAngleIsOmegaSSquaredOverTwoSpinup) 
 
 TEST(ChaingunSpinAngleTest, RisingFromRestEachTickAdvancesAtLeastAsMuchAsTheLast) {
     PlayerState state = chaingunInSlot2(weapon::WeaponType::k_chaingun_l);
-    state.slots.spin_rising = true;
+    state.live.slots.spin_rising = true;
     double previous_angle = 0.0;
     double previous_advance = 0.0;
     // Few enough ticks that the unwrapped angle stays below a full turn (s << S).
     for (std::int64_t t = 1; t <= 4; ++t) {
-        state.slots.spin_ns = t * k_physics_tick_ns * ns;
+        state.live.slots.spin_ns = t * k_physics_tick_ns * ns;
         double const angle = chaingunSpinAngle(state, InventorySlot::k_weapon_2, tickFromNanos(0));
         ASSERT_GT(angle, previous_angle) << "test setup: still inside the first turn at tick " << t;
         double const advance = angle - previous_angle;
@@ -868,9 +872,9 @@ TEST(ChaingunSpinAngleTest, EveryBranchStaysWithinAFullTurn) {
         PlayerState state = chaingunInSlot2(w);
         std::int64_t const n = toNanos(weaponSpinup(w)) / k_physics_tick_ns;
         for (bool const rising : {false, true}) {
-            state.slots.spin_rising = rising;
+            state.live.slots.spin_rising = rising;
             for (std::int64_t t = 0; t <= n; ++t) {
-                state.slots.spin_ns = t * k_physics_tick_ns * ns;
+                state.live.slots.spin_ns = t * k_physics_tick_ns * ns;
                 double const a =
                     chaingunSpinAngle(state, InventorySlot::k_weapon_2, tickFromNanos(t * 7'777));
                 EXPECT_GE(a, 0.0) << static_cast<int>(w) << rising << t;
@@ -884,16 +888,16 @@ TEST(ChaingunSpinAngleTest, EveryBranchStaysWithinAFullTurn) {
 
 TEST(CrossbowSpinAngleTest, NonMagazineWeaponIsZero) {
     PlayerState state;
-    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_pistol;
     EXPECT_EQ(crossbowSpinAngle(state, InventorySlot::k_weapon_2), 0.0);
 }
 
 TEST(CrossbowSpinAngleTest, FullMagazineIsZero) {
     PlayerState state;
-    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
         weapon::WeaponType::k_impaler_m;
-    state.slots.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+    state.live.slots.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
         magazineRounds(weapon::WeaponType::k_impaler_m);
     EXPECT_EQ(crossbowSpinAngle(state, InventorySlot::k_weapon_3), 0.0);
 }
@@ -902,12 +906,12 @@ TEST(CrossbowSpinAngleTest, FullMagazineIsZero) {
 // the first step's start but not reached its end.
 TEST(CrossbowSpinAngleTest, OneRoundFiredMidCooldownIsStrictlyBetweenZeroAndOneStep) {
     PlayerState state;
-    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
         weapon::WeaponType::k_impaler_m;
     weapon::WeaponDescription const& spec = weapon::describe(weapon::WeaponType::k_impaler_m);
-    state.slots.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+    state.live.slots.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
         magazineRounds(spec.type) - 1;
-    state.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+    state.live.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
         spec.cooldown / 2;
 
     double const angle = crossbowSpinAngle(state, InventorySlot::k_weapon_3);
@@ -921,11 +925,12 @@ TEST(CrossbowSpinAngleTest, OneRoundFiredMidCooldownIsStrictlyBetweenZeroAndOneS
 // step * 4 == 4 * (2pi/4) == 2pi, which wraps to exactly 0.
 TEST(CrossbowSpinAngleTest, ReloadingWithEveryRoundFiredWrapsToZero) {
     PlayerState state;
-    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
         weapon::WeaponType::k_impaler_m;
     weapon::WeaponDescription const& spec = weapon::describe(weapon::WeaponType::k_impaler_m);
-    state.slots.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)] = 0;
-    state.slots.magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+    state.live.slots.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)] = 0;
+    state.live.slots
+        .magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
         magazineReload(spec.type);
 
     EXPECT_NEAR(crossbowSpinAngle(state, InventorySlot::k_weapon_3), 0.0, 1e-9);
@@ -938,18 +943,19 @@ TEST(CrossbowSpinAngleTest, ReloadingWithEveryRoundFiredWrapsToZero) {
 // case is its own test (ReloadingWithEveryRoundFiredWrapsToZero).
 TEST(CrossbowSpinAngleTest, AngleNeverDecreasesWhileFiringThroughAMagazine) {
     PlayerState state;
-    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
         weapon::WeaponType::k_impaler_m;
     weapon::WeaponDescription const& spec = weapon::describe(weapon::WeaponType::k_impaler_m);
     std::size_t const slot = static_cast<std::size_t>(InventorySlot::k_weapon_3);
 
     double previous_angle = -1.0;
     for (std::uint8_t fired = 1; fired < magazineRounds(spec.type); ++fired) {
-        state.slots.magazine_rounds[slot] =
+        state.live.slots.magazine_rounds[slot] =
             static_cast<std::uint8_t>(magazineRounds(spec.type) - fired);
         for (int step10 = 0; step10 <= 10; ++step10) {
             std::int64_t const elapsed_ns = toNanos(spec.cooldown) * step10 / 10;
-            state.slots.cooldown_remaining[slot] = spec.cooldown - NanosecondI64{elapsed_ns * ns};
+            state.live.slots.cooldown_remaining[slot] =
+                spec.cooldown - NanosecondI64{elapsed_ns * ns};
             double const angle = crossbowSpinAngle(state, InventorySlot::k_weapon_3);
             EXPECT_GE(angle + 1e-9, previous_angle)
                 << "fired " << static_cast<int>(fired) << " step10 " << step10;
@@ -962,14 +968,14 @@ TEST(CrossbowSpinAngleTest, AngleNeverDecreasesWhileFiringThroughAMagazine) {
 // fresh step boundary reads as a small positive angle, not wrapped negative.
 TEST(CrossbowSpinAngleTest, SignIsPositiveJustAfterAStepBoundary) {
     PlayerState state;
-    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_impaler_s;
     weapon::WeaponDescription const& spec = weapon::describe(weapon::WeaponType::k_impaler_s);
-    state.slots.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    state.live.slots.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         magazineRounds(spec.type) - 1;
     // Just past the fire tick: almost the full cooldown still remaining, i.e. progress just above
     // 0 -- the very start of the first step.
-    state.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    state.live.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         spec.cooldown - NanosecondI64{1'000'000 * ns};
 
     EXPECT_GT(crossbowSpinAngle(state, InventorySlot::k_weapon_2), 0.0);
@@ -984,11 +990,11 @@ TEST(CrossbowSpinAngleTest, CooldownAboveTheWeaponsOwnIsClampedToTheProgressZero
         std::size_t const slot = static_cast<std::size_t>(InventorySlot::k_weapon_2);
         weapon::WeaponDescription const& spec = weapon::describe(w);
         PlayerState at_start;
-        at_start.loadout.weapons[slot] = w;
-        at_start.slots.magazine_rounds[slot] = magazineRounds(w) - 1;
-        at_start.slots.cooldown_remaining[slot] = spec.cooldown;
+        at_start.spawn.loadout.weapons[slot] = w;
+        at_start.live.slots.magazine_rounds[slot] = magazineRounds(w) - 1;
+        at_start.live.slots.cooldown_remaining[slot] = spec.cooldown;
         PlayerState after_switch = at_start;
-        after_switch.slots.cooldown_remaining[slot] = spec.cooldown * 3;
+        after_switch.live.slots.cooldown_remaining[slot] = spec.cooldown * 3;
 
         double const angle = crossbowSpinAngle(after_switch, InventorySlot::k_weapon_2);
         EXPECT_DOUBLE_EQ(angle, crossbowSpinAngle(at_start, InventorySlot::k_weapon_2))
@@ -1006,7 +1012,7 @@ constexpr std::array<suit::SuitType, 3> k_suits = {
 TEST(SlotSwitchProgressTest, IsOneWithoutASwitch) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = makeState(suit);
-        ASSERT_FALSE(state.slots.switched_at.has_value());
+        ASSERT_FALSE(state.live.slots.switched_at.has_value());
         EXPECT_EQ(slotSwitchProgress(state, k_now), 1.0);
     }
 }
@@ -1014,7 +1020,7 @@ TEST(SlotSwitchProgressTest, IsOneWithoutASwitch) {
 TEST(SlotSwitchProgressTest, RunsFromZeroAtTheSwitchThroughHalfToOneAtTheDuration) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = makeState(suit);
-        state.slots.switched_at = k_now;
+        state.live.slots.switched_at = k_now;
         NanosecondI64 const duration = suit::describe(suit).slot_switch_duration;
         EXPECT_EQ(slotSwitchProgress(state, k_now), 0.0);
         EXPECT_NEAR(slotSwitchProgress(state, k_now + duration / 2), 0.5, 1e-12);
@@ -1026,7 +1032,7 @@ TEST(SlotSwitchProgressTest, RunsFromZeroAtTheSwitchThroughHalfToOneAtTheDuratio
 TEST(SlotSwitchProgressTest, IncreasesStrictlyOnEveryTickInsideTheWindow) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = makeState(suit);
-        state.slots.switched_at = k_now;
+        state.live.slots.switched_at = k_now;
         double previous = -1.0;
         for (int tick = 0; tick <= switchTicks(suit); ++tick) {
             double const progress = slotSwitchProgress(
@@ -1044,7 +1050,7 @@ TEST(SlotSwitchProgressTest, IncreasesStrictlyOnEveryTickInsideTheWindow) {
 TEST(SlotStowProgressTest, IsOneWithoutASwitch) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = makeState(suit);
-        ASSERT_FALSE(state.slots.switched_at.has_value());
+        ASSERT_FALSE(state.live.slots.switched_at.has_value());
         EXPECT_EQ(slotStowProgress(state, k_now), 1.0);
     }
 }
@@ -1054,7 +1060,7 @@ TEST(SlotStowProgressTest, IsOneWithoutASwitch) {
 TEST(SlotStowProgressTest, RunsOnTheSuitDurationWhateverTheDestination) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState base = makeState(suit);
-        base.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+        base.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
             weapon::WeaponType::k_railgun;
         NanosecondI64 const duration = suit::describe(suit).slot_switch_duration;
         bool saw_side_arm = false;
@@ -1062,15 +1068,15 @@ TEST(SlotStowProgressTest, RunsOnTheSuitDurationWhateverTheDestination) {
         bool saw_other = false;
         for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
             auto const to = static_cast<InventorySlot>(i);
-            if (base.loadout.weapons[i] == weapon::WeaponType::k_none) continue;
-            weapon::WeaponCategoryType const c = carrierClass(suit, base.loadout.weapons, to);
+            if (base.spawn.loadout.weapons[i] == weapon::WeaponType::k_none) continue;
+            weapon::WeaponCategoryType const c = carrierClass(suit, base.spawn.loadout.weapons, to);
             saw_side_arm = saw_side_arm || c == weapon::WeaponCategoryType::k_side_arm;
             saw_arm = saw_arm || c == weapon::WeaponCategoryType::k_arm;
             saw_other = saw_other || c == weapon::WeaponCategoryType::k_small;
             PlayerState state = base;
-            state.slots.previous = static_cast<std::uint8_t>(i == 1 ? 2 : 1);
-            state.slots.current = static_cast<std::uint8_t>(i);
-            state.slots.switched_at = k_now;
+            state.live.slots.previous = static_cast<std::uint8_t>(i == 1 ? 2 : 1);
+            state.live.slots.current = static_cast<std::uint8_t>(i);
+            state.live.slots.switched_at = k_now;
             SCOPED_TRACE(std::string(suit::name(suit)) + " to slot " + std::to_string(i));
             EXPECT_EQ(slotStowProgress(state, k_now), 0.0);
             EXPECT_NEAR(slotStowProgress(state, k_now + duration / 2), 0.5, 1e-12);
@@ -1086,11 +1092,11 @@ TEST(SlotStowProgressTest, RunsOnTheSuitDurationWhateverTheDestination) {
 TEST(SlotStowProgressTest, IsMonotonicOverEveryTick) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = makeState(suit);
-        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+        state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
             weapon::WeaponType::k_railgun;
-        state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-        state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
-        state.slots.switched_at = k_now;
+        state.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+        state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
+        state.live.slots.switched_at = k_now;
         double previous = -1.0;
         for (int tick = 0; tick <= 2 * switchTicks(suit); ++tick) {
             double const progress = slotStowProgress(
@@ -1108,13 +1114,13 @@ TEST(SlotStowProgressTest, AJustLeftRobotCarriedSlotStowsOverTheRobotArmDraw) {
     bool saw_large = false;
     for (suit::SuitType const suit : k_suits) {
         PlayerState base = makeState(suit);
-        base.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+        base.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
             weapon::WeaponType::k_railgun;
         bool saw_arm = false;
         for (std::size_t from = 0; from < k_inventory_slot_count; ++from) {
-            if (base.loadout.weapons[from] == weapon::WeaponType::k_none) continue;
+            if (base.spawn.loadout.weapons[from] == weapon::WeaponType::k_none) continue;
             weapon::WeaponCategoryType const c =
-                carrierClass(suit, base.loadout.weapons, static_cast<InventorySlot>(from));
+                carrierClass(suit, base.spawn.loadout.weapons, static_cast<InventorySlot>(from));
             bool const robot =
                 c == weapon::WeaponCategoryType::k_arm || c == weapon::WeaponCategoryType::k_large;
             saw_arm = saw_arm || c == weapon::WeaponCategoryType::k_arm;
@@ -1124,9 +1130,9 @@ TEST(SlotStowProgressTest, AJustLeftRobotCarriedSlotStowsOverTheRobotArmDraw) {
             for (std::size_t to = 0; to < k_inventory_slot_count; ++to) {
                 if (to == from) continue;
                 PlayerState state = base;
-                state.slots.previous = static_cast<std::uint8_t>(from);
-                state.slots.current = static_cast<std::uint8_t>(to);
-                state.slots.switched_at = k_now;
+                state.live.slots.previous = static_cast<std::uint8_t>(from);
+                state.live.slots.current = static_cast<std::uint8_t>(to);
+                state.live.slots.switched_at = k_now;
                 SCOPED_TRACE(std::string(suit::name(suit)) + " from " + std::to_string(from) +
                              " to " + std::to_string(to));
                 EXPECT_EQ(slotStowProgress(state, k_now), 0.0);
@@ -1151,12 +1157,12 @@ TEST(SlotStowProgressTest, EqualsSlotSwitchProgressForASuitDurationDraw) {
         PlayerState state = makeState(suit);
         for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
             auto const to = static_cast<InventorySlot>(i);
-            if (slotSwitchDuration(suit, state.loadout.weapons, to) !=
+            if (slotSwitchDuration(suit, state.spawn.loadout.weapons, to) !=
                 suit::describe(suit).slot_switch_duration) {
                 continue;
             }
-            state.slots.current = static_cast<std::uint8_t>(i);
-            state.slots.switched_at = k_now;
+            state.live.slots.current = static_cast<std::uint8_t>(i);
+            state.live.slots.switched_at = k_now;
             for (int tick = 0; tick <= switchTicks(suit); ++tick) {
                 TickPoint const now =
                     k_now + static_cast<std::int64_t>(tick) * k_physics_tick_ns * ns;
@@ -1173,24 +1179,24 @@ TEST(WeaponBoxPosesTest, ASwitchToTheArmSlotStowsTheOutgoingGunOverTheSuitDurati
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
         PlayerState base = makeState(suit);
-        base.arm.item = ArmItem::k_weapon;
-        base.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+        base.live.arm.item = ArmItem::k_weapon;
+        base.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
             weapon::WeaponType::k_railgun;
         NanosecondI64 const stow = suit::describe(suit).slot_switch_duration;
-        ASSERT_LT(stow, slotSwitchDuration(suit, base.loadout.weapons, InventorySlot::k_arm));
+        ASSERT_LT(stow, slotSwitchDuration(suit, base.spawn.loadout.weapons, InventorySlot::k_arm));
         for (InventorySlot const from : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
                                          InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
-            if (base.loadout.weapons[static_cast<std::size_t>(from)] ==
+            if (base.spawn.loadout.weapons[static_cast<std::size_t>(from)] ==
                     weapon::WeaponType::k_none ||
-                carrierClass(suit, base.loadout.weapons, from) ==
+                carrierClass(suit, base.spawn.loadout.weapons, from) ==
                     weapon::WeaponCategoryType::k_large) {
                 continue;
             }
             for (double const t_out : {0.0, 0.5, 0.9, 1.0}) {
                 PlayerState state = base;
-                state.slots.previous = static_cast<std::uint8_t>(from);
-                state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
-                state.slots.switched_at =
+                state.live.slots.previous = static_cast<std::uint8_t>(from);
+                state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
+                state.live.slots.switched_at =
                     k_now - std::llround(static_cast<double>(toNanos(stow)) * t_out) * ns;
                 ASSERT_LT(slotSwitchProgress(state, k_now), 1.0);
                 WeaponAim const aim = along(state, Vec3<double>{1.0, 0.0, 0.0});
@@ -1229,7 +1235,8 @@ weapon::WeaponType firstOfCategory(weapon::WeaponCategoryType category) {
 Vec3<Length> bodyFramePoint(PlayerState const& state, double yaw, FrameOffsetMm o) {
     Vec3<double> const forward{std::cos(yaw), std::sin(yaw), 0.0};
     Vec3<double> const right{std::sin(yaw), -std::cos(yaw), 0.0};
-    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
+    Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
+                            state.live.body.position.z};
     return feet + right * MilliMeterF64{o.right} + forward * MilliMeterF64{o.forward} +
            Vec3<double>{0.0, 0.0, 1.0} * MilliMeterF64{o.up};
 }
@@ -1252,7 +1259,7 @@ PlayerState carrierState(suit::SuitType suit) {
     PlayerState state = makeState(suit);
     suit::WeaponCapacity const& capacity = suit::describe(suit).capacity;
     auto const put = [&](InventorySlot slot, weapon::WeaponCategoryType category, int count) {
-        state.loadout.weapons[static_cast<std::size_t>(slot)] =
+        state.spawn.loadout.weapons[static_cast<std::size_t>(slot)] =
             count > 0 ? firstOfCategory(category) : weapon::WeaponType::k_none;
     };
     put(InventorySlot::k_weapon_1, weapon::WeaponCategoryType::k_side_arm, capacity.sidearm);
@@ -1266,10 +1273,12 @@ std::vector<BackRestCase> backRestCases(PlayerState const& state) {
     std::vector<BackRestCase> cases;
     for (InventorySlot const slot :
          {InventorySlot::k_weapon_2, InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
-        if (state.loadout.weapons[static_cast<std::size_t>(slot)] == weapon::WeaponType::k_none) {
+        if (state.spawn.loadout.weapons[static_cast<std::size_t>(slot)] ==
+            weapon::WeaponType::k_none) {
             continue;
         }
-        cases.push_back({slot, carrierClass(state.suit_type, state.loadout.weapons, slot)});
+        cases.push_back(
+            {slot, carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot)});
     }
     return cases;
 }
@@ -1277,9 +1286,10 @@ std::vector<BackRestCase> backRestCases(PlayerState const& state) {
 TEST(IdleWeaponPoseTest, BackRestsAreTheStowKeyOrTheLargeArmsHangingPose) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = carrierState(suit);
-        state.body.position = Vec3Point<ExactLength>{1200 * mm, -300 * mm, 450 * mm};
+        state.live.body.position = Vec3Point<ExactLength>{1200 * mm, -300 * mm, 450 * mm};
         for (BackRestCase const& c : backRestCases(state)) {
-            weapon::WeaponType const w = state.loadout.weapons[static_cast<std::size_t>(c.slot)];
+            weapon::WeaponType const w =
+                state.spawn.loadout.weapons[static_cast<std::size_t>(c.slot)];
             ASSERT_EQ(c.carrier, weapon::category(w)) << suit::name(suit);
             for (double const yaw : {0.0, 1.1, -2.4}) {
                 Vec3<double> const aim = aimDirFromYawPitch(yaw, 0.0);
@@ -1346,8 +1356,8 @@ TEST(IdleWeaponPoseTest, StowsAreCentredOnTheMirrorPlane) {
     Vec3<double> const aim = aimDirFromYawPitch(2.0, -0.3);
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = carrierState(suit);
-        Vec3<Length> const feet{state.body.position.x, state.body.position.y,
-                                state.body.position.z};
+        Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
+                                state.live.body.position.z};
         for (BackRestCase const& c : backRestCases(state)) {
             if (c.carrier == weapon::WeaponCategoryType::k_large) continue;
             WeaponBoxPose const pose = idleWeaponPose(state, along(state, aim), k_now, c.slot);
@@ -1366,10 +1376,12 @@ std::vector<BackRestCase> everyRestCase(PlayerState const& state) {
     for (InventorySlot const slot :
          {InventorySlot::k_melee, InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
           InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
-        if (state.loadout.weapons[static_cast<std::size_t>(slot)] == weapon::WeaponType::k_none) {
+        if (state.spawn.loadout.weapons[static_cast<std::size_t>(slot)] ==
+            weapon::WeaponType::k_none) {
             continue;
         }
-        cases.push_back({slot, carrierClass(state.suit_type, state.loadout.weapons, slot)});
+        cases.push_back(
+            {slot, carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot)});
     }
     return cases;
 }
@@ -1397,7 +1409,8 @@ TEST(IdleWeaponPoseTest, EveryCarrierClassHasAnOrthonormalBasisAndTheWeaponsHalf
         std::vector<BackRestCase> const cases = everyRestCase(state);
         ASSERT_GE(cases.size(), 3u) << suit::name(suit);
         for (BackRestCase const& c : cases) {
-            weapon::WeaponType const w = state.loadout.weapons[static_cast<std::size_t>(c.slot)];
+            weapon::WeaponType const w =
+                state.spawn.loadout.weapons[static_cast<std::size_t>(c.slot)];
             for (double const yaw : k_rest_yaws_deg) {
                 for (double const pitch : k_rest_pitches_deg) {
                     SCOPED_TRACE(std::string(suit::name(suit)) + " " +
@@ -1416,9 +1429,9 @@ TEST(IdleWeaponPoseTest, EveryCarrierClassHasAnOrthonormalBasisAndTheWeaponsHalf
 TEST(IdleWeaponPoseTest, StowsLieOnTheGapPlaneBehindThePackBottomAndTopAligned) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = carrierState(suit);
-        state.body.position = Vec3Point<ExactLength>{-700 * mm, 2100 * mm, 300 * mm};
-        Vec3<Length> const feet{state.body.position.x, state.body.position.y,
-                                state.body.position.z};
+        state.live.body.position = Vec3Point<ExactLength>{-700 * mm, 2100 * mm, 300 * mm};
+        Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
+                                state.live.body.position.z};
         BodyLandmarks const land = bodyLandmarks(suitGeometry(suit).body_proportions);
         for (BackRestCase const& c : backRestCases(state)) {
             if (c.carrier == weapon::WeaponCategoryType::k_large) continue;
@@ -1454,18 +1467,18 @@ TEST(IdleWeaponPoseTest, StowsLieOnTheGapPlaneBehindThePackBottomAndTopAligned) 
 
 TEST(IdleWeaponPoseTest, TheLargeWeaponHangsFromTheLargeArm) {
     PlayerState state = carrierState(suit::SuitType::k_heavy);
-    state.body.position = Vec3Point<ExactLength>{400 * mm, -900 * mm, 150 * mm};
+    state.live.body.position = Vec3Point<ExactLength>{400 * mm, -900 * mm, 150 * mm};
     for (double const yaw : k_rest_yaws_deg) {
         for (double const pitch : k_rest_pitches_deg) {
             Vec3<double> const aim = aimAt(yaw, pitch);
-            ASSERT_EQ(
-                carrierClass(state.suit_type, state.loadout.weapons, InventorySlot::k_weapon_4),
-                weapon::WeaponCategoryType::k_large);
+            ASSERT_EQ(carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons,
+                                   InventorySlot::k_weapon_4),
+                      weapon::WeaponCategoryType::k_large);
             WeaponBoxPose const pose =
                 idleWeaponPose(state, along(state, aim), k_now, InventorySlot::k_weapon_4);
             WeaponBoxPose const hanging = hangingWeaponPose(
                 state, aim, -1.0,
-                state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)]);
+                state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)]);
             expectNear(hanging.center, pose.center);
             EXPECT_NEAR(dot(hanging.forward, pose.forward), 1.0, 1e-12) << yaw << " " << pitch;
             EXPECT_NEAR(dot(hanging.up, pose.up), 1.0, 1e-12) << yaw << " " << pitch;
@@ -1479,7 +1492,7 @@ TEST(IdleWeaponPoseTest, TheLargeWeaponHangsFromTheLargeArm) {
 void expectOnItsForearm(PlayerState const& state, Vec3<double> const& aim_dir, InventorySlot slot) {
     WeaponAim const aim = along(state, aim_dir);
     weapon::WeaponCategoryType const carrier =
-        carrierClass(state.suit_type, state.loadout.weapons, slot);
+        carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot);
     ASSERT_TRUE(carrier == weapon::WeaponCategoryType::k_side_arm ||
                 carrier == weapon::WeaponCategoryType::k_melee);
     bool const right_arm = carrier == weapon::WeaponCategoryType::k_side_arm;
@@ -1495,7 +1508,7 @@ void expectOnItsForearm(PlayerState const& state, Vec3<double> const& aim_dir, I
                                        : arm.wrist + pose.forward * pose.half_extents.z;
     Vec3<Length> const offset = pose.center - mid;
     EXPECT_QUANTITY_NEAR(dot(offset, axis), 0.0 * mm, k_tol);
-    BodyProportions const& proportions = suitGeometry(state.suit_type).body_proportions;
+    BodyProportions const& proportions = suitGeometry(state.spawn.suit_type).body_proportions;
     Length const expected =
         MilliMeterF64{proportions.forearm_radius.start + proportions.inflation} +
         pose.half_extents.x + k_forearm_rest_gap_mm;
@@ -1510,11 +1523,11 @@ void expectOnItsForearm(PlayerState const& state, Vec3<double> const& aim_dir, I
 TEST(IdleWeaponPoseTest, SidearmAndSwordRestAlongTheOutsideOfTheirPosedForearms) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = carrierState(suit);
-        state.body.position = Vec3Point<ExactLength>{250 * mm, 50 * mm, -80 * mm};
+        state.live.body.position = Vec3Point<ExactLength>{250 * mm, 50 * mm, -80 * mm};
         for (std::uint8_t const current : {static_cast<std::uint8_t>(InventorySlot::k_melee),
                                            static_cast<std::uint8_t>(InventorySlot::k_weapon_2)}) {
-            state.slots.current = current;
-            state.slots.previous = current;
+            state.live.slots.current = current;
+            state.live.slots.previous = current;
             for (double const yaw : k_rest_yaws_deg) {
                 for (double const pitch : k_rest_pitches_deg) {
                     SCOPED_TRACE(std::string(suit::name(suit)) + " current " +
@@ -1531,14 +1544,14 @@ TEST(IdleWeaponPoseTest, SidearmAndSwordRestAlongTheOutsideOfTheirPosedForearms)
 TEST(IdleWeaponPoseTest, TheStrappedSidearmMovesWithTheForearmWhenATwoHandedWeaponIsDrawn) {
     PlayerState state = carrierState(suit::SuitType::k_medium);
     Vec3<double> const aim = aimAt(30.0, 0.0);
-    state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-    state.slots.previous = state.slots.current;
+    state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    state.live.slots.previous = state.live.slots.current;
     WeaponBoxPose const before =
         idleWeaponPose(state, along(state, aim), k_now, InventorySlot::k_weapon_1);
     HumanArmPose const arm_before = humanArmPoses(state, along(state, aim), k_now).right;
 
-    state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    state.slots.previous = state.slots.current;
+    state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    state.live.slots.previous = state.live.slots.current;
     HumanArmPose const arm_after = humanArmPoses(state, along(state, aim), k_now).right;
     ASSERT_EQ(arm_after.hold, HandHold::k_grip);
     ASSERT_GT(magnitude(arm_after.wrist - arm_before.wrist), 10.0 * mm);
@@ -1555,8 +1568,8 @@ TEST(IdleWeaponPoseTest, TheStrappedSwordPointsBackAlongTheForearmWithItsHiltAtT
         PlayerState state = carrierState(suit);
         for (std::uint8_t const current : {static_cast<std::uint8_t>(InventorySlot::k_melee),
                                            static_cast<std::uint8_t>(InventorySlot::k_weapon_2)}) {
-            state.slots.current = current;
-            state.slots.previous = current;
+            state.live.slots.current = current;
+            state.live.slots.previous = current;
             for (double const pitch : k_rest_pitches_deg) {
                 Vec3<double> const aim = aimAt(0.0, pitch);
                 HumanArmPose const arm = humanArmPoses(state, along(state, aim), k_now).left;
@@ -1581,8 +1594,8 @@ TEST(IdleWeaponPoseTest, ForearmRestNormalNeverLeansTowardTheUpperArm) {
         PlayerState state = carrierState(suit);
         for (std::uint8_t const current : {static_cast<std::uint8_t>(InventorySlot::k_melee),
                                            static_cast<std::uint8_t>(InventorySlot::k_weapon_2)}) {
-            state.slots.current = current;
-            state.slots.previous = current;
+            state.live.slots.current = current;
+            state.live.slots.previous = current;
             for (double const yaw : k_rest_yaws_deg) {
                 for (double const pitch : k_rest_pitches_deg) {
                     Vec3<double> const aim = aimAt(yaw, pitch);
@@ -1845,13 +1858,13 @@ TEST(WeaponOpenFractionTest, TheJustLeftSlotClosesOnTheStowProgressForSideArmAnd
     int arm = 0;
     for (suit::SuitType const suit : k_suits) {
         PlayerState base = makeState(suit);
-        base.arm.item = ArmItem::k_weapon;
-        base.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+        base.live.arm.item = ArmItem::k_weapon;
+        base.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
             weapon::WeaponType::k_railgun;
         for (std::size_t to_i = 1; to_i < k_inventory_slot_count; ++to_i) {
             auto const to = static_cast<InventorySlot>(to_i);
             weapon::WeaponCategoryType const to_class =
-                carrierClass(suit, base.loadout.weapons, to);
+                carrierClass(suit, base.spawn.loadout.weapons, to);
             bool const to_side_arm = to_class == weapon::WeaponCategoryType::k_side_arm;
             bool const to_arm = to_class == weapon::WeaponCategoryType::k_arm;
             if (!to_side_arm && !to_arm) continue;
@@ -1859,10 +1872,12 @@ TEST(WeaponOpenFractionTest, TheJustLeftSlotClosesOnTheStowProgressForSideArmAnd
                  {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2, InventorySlot::k_weapon_3,
                   InventorySlot::k_weapon_4}) {
                 auto const from_i = static_cast<std::size_t>(from);
-                if (from == to || base.loadout.weapons[from_i] == weapon::WeaponType::k_none) {
+                if (from == to ||
+                    base.spawn.loadout.weapons[from_i] == weapon::WeaponType::k_none) {
                     continue;
                 }
-                weapon::WeaponCategoryType const c = carrierClass(suit, base.loadout.weapons, from);
+                weapon::WeaponCategoryType const c =
+                    carrierClass(suit, base.spawn.loadout.weapons, from);
                 bool const pair = c == weapon::WeaponCategoryType::k_small ||
                                   c == weapon::WeaponCategoryType::k_medium;
                 bool const large = c == weapon::WeaponCategoryType::k_large;
@@ -1871,9 +1886,9 @@ TEST(WeaponOpenFractionTest, TheJustLeftSlotClosesOnTheStowProgressForSideArmAnd
                     large ? k_robot_arm_draw_duration : suit::describe(suit).slot_switch_duration;
                 for (double const t_out : {0.25, 0.6}) {
                     PlayerState state = base;
-                    state.slots.previous = static_cast<std::uint8_t>(from);
-                    state.slots.current = static_cast<std::uint8_t>(to);
-                    state.slots.switched_at =
+                    state.live.slots.previous = static_cast<std::uint8_t>(from);
+                    state.live.slots.current = static_cast<std::uint8_t>(to);
+                    state.live.slots.switched_at =
                         k_now - std::llround(static_cast<double>(toNanos(stow)) * t_out) * ns;
                     ASSERT_NE(slotSwitchProgress(state, k_now), slotStowProgress(state, k_now));
                     double const expected =
@@ -1896,10 +1911,10 @@ constexpr InventorySlot k_to = InventorySlot::k_weapon_2;
 // A light holding a pistol in position 1 and an impaler S in position 2, `current` drawn.
 PlayerState openState(InventorySlot current) {
     PlayerState state = makeState(suit::SuitType::k_light);
-    state.loadout.weapons[static_cast<std::size_t>(k_from)] = weapon::WeaponType::k_pistol;
-    state.loadout.weapons[static_cast<std::size_t>(k_to)] = weapon::WeaponType::k_impaler_s;
-    state.slots.current = static_cast<std::uint8_t>(current);
-    state.slots.previous = state.slots.current;
+    state.spawn.loadout.weapons[static_cast<std::size_t>(k_from)] = weapon::WeaponType::k_pistol;
+    state.spawn.loadout.weapons[static_cast<std::size_t>(k_to)] = weapon::WeaponType::k_impaler_s;
+    state.live.slots.current = static_cast<std::uint8_t>(current);
+    state.live.slots.previous = state.live.slots.current;
     return state;
 }
 
@@ -1914,9 +1929,9 @@ TEST(WeaponOpenFractionTest, WithoutASwitchOnlyTheCurrentSlotIsOpen) {
 // opens over the second half of the switch; the pistol (the side arm) folds over the whole switch.
 TEST(WeaponOpenFractionTest, DuringASwitchTheCurrentOpensAsThePreviousFolds) {
     PlayerState state = openState(k_to);
-    state.slots.previous = static_cast<std::uint8_t>(k_from);
-    state.slots.switched_at = k_now;
-    NanosecondI64 const duration = suit::describe(state.suit_type).slot_switch_duration;
+    state.live.slots.previous = static_cast<std::uint8_t>(k_from);
+    state.live.slots.switched_at = k_now;
+    NanosecondI64 const duration = suit::describe(state.spawn.suit_type).slot_switch_duration;
     for (auto const& [at, t] :
          {std::pair{k_now, 0.0}, std::pair{k_now + duration / 2, 0.5},
           std::pair{k_now + duration * 3 / 4, 0.75}, std::pair{k_now + duration, 1.0}}) {
@@ -1933,7 +1948,7 @@ PlayerState reloadingAt(double elapsed_fraction) {
     NanosecondI64 const total = magazineReload(weapon::WeaponType::k_impaler_s);
     auto const elapsed = static_cast<std::int64_t>(
         std::llround(static_cast<double>(toNanos(total)) * elapsed_fraction));
-    state.slots.magazine_reload_remaining[static_cast<std::size_t>(k_to)] =
+    state.live.slots.magazine_reload_remaining[static_cast<std::size_t>(k_to)] =
         total - NanosecondI64{elapsed * ns};
     return state;
 }
@@ -1970,16 +1985,16 @@ TEST(WeaponOpenFractionTest, IsNonIncreasingThenNonDecreasingThroughAReloadAndSt
 
 TEST(WeaponOpenFractionTest, AReloadScalesTheSwitchProgress) {
     PlayerState state = reloadingAt(k_fold_reload_fraction / 2.0);
-    state.slots.previous = static_cast<std::uint8_t>(k_from);
-    state.slots.switched_at = k_now;
-    NanosecondI64 const duration = suit::describe(state.suit_type).slot_switch_duration;
+    state.live.slots.previous = static_cast<std::uint8_t>(k_from);
+    state.live.slots.switched_at = k_now;
+    NanosecondI64 const duration = suit::describe(state.spawn.suit_type).slot_switch_duration;
     EXPECT_NEAR(weaponOpenFraction(state, k_now + duration * 3 / 4, k_to), 0.25, 1e-6);
 }
 
 TEST(WeaponOpenFractionTest, AReloadingHolsteredSlotIsFolded) {
     PlayerState state = reloadingAt(1.0 - (k_fold_reload_fraction / 2.0));
-    state.slots.current = static_cast<std::uint8_t>(k_from);
-    state.slots.previous = state.slots.current;
+    state.live.slots.current = static_cast<std::uint8_t>(k_from);
+    state.live.slots.previous = state.live.slots.current;
     EXPECT_EQ(weaponOpenFraction(state, k_now, k_to), 0.0);
 }
 
@@ -1995,8 +2010,8 @@ TEST(WeaponOpenFractionTest, AWeaponWithoutAMagazineReloadIgnoresTheReloadTimer)
     }
     if (no_reload == weapon::WeaponType::k_none) GTEST_SKIP() << "no side arm without a reload";
     PlayerState state = openState(k_from);
-    state.loadout.weapons[static_cast<std::size_t>(k_from)] = no_reload;
-    state.slots.magazine_reload_remaining[static_cast<std::size_t>(k_from)] = 500'000'000 * ns;
+    state.spawn.loadout.weapons[static_cast<std::size_t>(k_from)] = no_reload;
+    state.live.slots.magazine_reload_remaining[static_cast<std::size_t>(k_from)] = 500'000'000 * ns;
     EXPECT_EQ(weaponOpenFraction(state, k_now, k_from), 1.0) << weapon::name(no_reload);
 }
 
@@ -2012,9 +2027,9 @@ TEST(IdleWeaponPoseTest, AnImpalerAtRestUsesItsFoldedEnvelopeForEverySuitAndSize
                 : weapon::category(type) == weapon::WeaponCategoryType::k_medium
                     ? InventorySlot::k_weapon_3
                     : InventorySlot::k_weapon_4;
-            state.loadout.weapons[static_cast<std::size_t>(slot)] = type;
-            state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-            state.slots.previous = state.slots.current;
+            state.spawn.loadout.weapons[static_cast<std::size_t>(slot)] = type;
+            state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+            state.live.slots.previous = state.live.slots.current;
             WeaponBoxPose const pose =
                 idleWeaponPose(state, along(state, aimAt(30.0, 10.0)), k_now, slot);
             SCOPED_TRACE(std::string(suit::name(suit)) + " " + std::string(weapon::name(type)));
@@ -2028,7 +2043,7 @@ TEST(IdleWeaponPoseTest, AnImpalerAtRestUsesItsFoldedEnvelopeForEverySuitAndSize
 
 PlayerState swingingLight() {
     PlayerState state = makeState(suit::SuitType::k_light);
-    state.melee.swing_yaw = 0;
+    state.live.melee.swing_yaw = 0;
     return state;
 }
 
@@ -2080,7 +2095,8 @@ constexpr std::array<InventorySlot, 4> k_numbered = {
     InventorySlot::k_weapon_4};
 
 bool pairCarried(PlayerState const& state, InventorySlot slot) {
-    CarrierCategory const c = carrierClass(state.suit_type, state.loadout.weapons, slot);
+    CarrierCategory const c =
+        carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot);
     return c == CarrierCategory::k_small || c == CarrierCategory::k_medium;
 }
 
@@ -2109,8 +2125,9 @@ TEST(SwingKeyframeTest, HandOverHangsMuzzleDownWithItsInnerFaceOnTheAnchorsPlane
         PlayerState const state = makeState(suit);
         for (InventorySlot const slot : k_numbered) {
             if (!pairCarried(state, slot)) continue;
-            weapon::WeaponType const w = state.loadout.weapons[static_cast<std::size_t>(slot)];
-            CarrierCategory const carrier = carrierClass(suit, state.loadout.weapons, slot);
+            weapon::WeaponType const w =
+                state.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
+            CarrierCategory const carrier = carrierClass(suit, state.spawn.loadout.weapons, slot);
             FrameOffsetMm const handover = suitGeometry(suit).handover;
             for (Vec3<double> const& aim : k_handover_aims) {
                 detail::HeadingBasis const h = detail::headingBasis(aim);
@@ -2144,18 +2161,19 @@ TEST(SwingKeyframeTest, HandOverHangsMuzzleDownWithItsInnerFaceOnTheAnchorsPlane
 
 // A state switching from `from` to `to`, `fraction` of the way through.
 PlayerState switching(PlayerState state, InventorySlot from, InventorySlot to, double fraction) {
-    state.slots.previous = static_cast<std::uint8_t>(from);
-    state.slots.current = static_cast<std::uint8_t>(to);
+    state.live.slots.previous = static_cast<std::uint8_t>(from);
+    state.live.slots.current = static_cast<std::uint8_t>(to);
     auto const robot_carried = [&](InventorySlot slot) {
-        CarrierCategory const c = carrierClass(state.suit_type, state.loadout.weapons, slot);
+        CarrierCategory const c =
+            carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot);
         return c == CarrierCategory::k_arm || c == CarrierCategory::k_large;
     };
     NanosecondI64 const duration = robot_carried(from) || robot_carried(to)
                                        ? k_robot_arm_draw_duration
-                                       : suit::describe(state.suit_type).slot_switch_duration;
+                                       : suit::describe(state.spawn.suit_type).slot_switch_duration;
     auto const elapsed =
         static_cast<std::int64_t>(std::llround(static_cast<double>(toNanos(duration)) * fraction));
-    state.slots.switched_at = k_now - elapsed * ns;
+    state.live.slots.switched_at = k_now - elapsed * ns;
     return state;
 }
 
@@ -2260,11 +2278,12 @@ TEST(WeaponBoxPosesTest, ALargeGunDrawsAlongTheLargeArmsReadyPath) {
     PlayerState const base = makeState(suit::SuitType::k_heavy);
     int checked = 0;
     for (InventorySlot const slot : k_numbered) {
-        if (carrierClass(base.suit_type, base.loadout.weapons, slot) != CarrierCategory::k_large) {
+        if (carrierClass(base.spawn.suit_type, base.spawn.loadout.weapons, slot) !=
+            CarrierCategory::k_large) {
             continue;
         }
         ++checked;
-        weapon::WeaponType const w = base.loadout.weapons[static_cast<std::size_t>(slot)];
+        weapon::WeaponType const w = base.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
         for (double const t : {0.25, 0.5, 0.75, 1.0}) {
             PlayerState const in = switching(base, InventorySlot::k_melee, slot, t);
             WeaponAim const aim = along(in, Vec3<double>{1.0, 0.0, 0.0});
@@ -2497,11 +2516,11 @@ TEST(WeaponBoxPosesTest, ADirectPairToPairSwitchReturnsTheOutgoingGunBesideTheLe
         std::optional<InventorySlot> small;
         std::optional<InventorySlot> medium;
         for (InventorySlot const slot : k_numbered) {
-            if (base.loadout.weapons[static_cast<std::size_t>(slot)] ==
+            if (base.spawn.loadout.weapons[static_cast<std::size_t>(slot)] ==
                 weapon::WeaponType::k_none) {
                 continue;
             }
-            CarrierCategory const c = carrierClass(suit, base.loadout.weapons, slot);
+            CarrierCategory const c = carrierClass(suit, base.spawn.loadout.weapons, slot);
             if (c == CarrierCategory::k_small && !small) small = slot;
             if (c == CarrierCategory::k_medium && !medium) medium = slot;
         }
@@ -2548,10 +2567,11 @@ TEST(WeaponBoxPosesTest, ALargeGunPutAwayIsItsReadyPathBackwards) {
     PlayerState const base = makeState(suit::SuitType::k_heavy);
     int checked = 0;
     for (InventorySlot const slot : k_numbered) {
-        if (carrierClass(base.suit_type, base.loadout.weapons, slot) != CarrierCategory::k_large) {
+        if (carrierClass(base.spawn.suit_type, base.spawn.loadout.weapons, slot) !=
+            CarrierCategory::k_large) {
             continue;
         }
-        weapon::WeaponType const w = base.loadout.weapons[static_cast<std::size_t>(slot)];
+        weapon::WeaponType const w = base.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
         for (double const t : {0.25, 0.5, 0.75}) {
             PlayerState const out = switching(base, slot, InventorySlot::k_melee, t);
             WeaponAim const aim = along(out, Vec3<double>{1.0, 0.0, 0.0});
@@ -2594,13 +2614,14 @@ TEST(UnequipSwingPoseTest, FollowsTheDocumentedScheduleAndIsTheDrawnUnequipBox) 
                     auto const key = [&](SwingKey k) { return swingKeyframe(state, aim, from, k); };
                     WeaponBoxPose const g = firingWeaponPose(state, aim, from);
                     WeaponBoxPose expected{};
-                    if (carrierClass(state.suit_type, state.loadout.weapons, to) ==
+                    if (carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, to) ==
                         weapon::WeaponCategoryType::k_side_arm) {
                         ++side_arm;
-                        double const a = static_cast<double>(toNanos(slotSwitchDuration(
-                                             state.suit_type, state.loadout.weapons, to))) /
-                                         static_cast<double>(toNanos(
-                                             suit::describe(state.suit_type).slot_switch_duration));
+                        double const a =
+                            static_cast<double>(toNanos(slotSwitchDuration(
+                                state.spawn.suit_type, state.spawn.loadout.weapons, to))) /
+                            static_cast<double>(toNanos(
+                                suit::describe(state.spawn.suit_type).slot_switch_duration));
                         expected = t <= a
                                        ? blendWeaponPose(g, key(SwingKey::k_hand_over), t / a)
                                        : blendWeaponPose(key(SwingKey::k_hand_over),
@@ -2667,9 +2688,9 @@ TEST(SideArmSmokeTest, LightSuitHoldsEverySideArmWithPartsInsideAndTheTriggerBel
          {weapon::WeaponType::k_pistol, weapon::WeaponType::k_shotgun,
           weapon::WeaponType::k_thumper, weapon::WeaponType::k_ball_launcher}) {
         PlayerState state = makeState(suit::SuitType::k_light);
-        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = w;
-        state.slots.current = static_cast<std::size_t>(InventorySlot::k_weapon_1);
-        state.slots.previous = state.slots.current;
+        state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = w;
+        state.live.slots.current = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+        state.live.slots.previous = state.live.slots.current;
         WeaponAim const aim = along(state, Vec3<double>{1.0, 0.0, 0.0});
         auto const boxes = weaponBoxPoses(state, aim, k_now);
         std::optional<WeaponBoxPose> const& env =

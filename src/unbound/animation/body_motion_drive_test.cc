@@ -45,17 +45,17 @@ constexpr double k_yaw = 0.0;
 
 PlayerState grounded(suit::SuitType suit) {
     PlayerState state;
-    state.suit_type = suit;
-    state.body.position = Vec3Point<ExactLength>{1200 * mm, -700 * mm, 300 * mm};
-    state.body.prev_position = state.body.position;
-    state.body.grounded = true;
+    state.spawn.suit_type = suit;
+    state.live.body.position = Vec3Point<ExactLength>{1200 * mm, -700 * mm, 300 * mm};
+    state.live.body.prev_position = state.live.body.position;
+    state.live.body.grounded = true;
     return state;
 }
 
 PlayerState airborne(suit::SuitType suit, double vx_mm_s, double vy_mm_s, double vz_mm_s = 0.0) {
     PlayerState state = grounded(suit);
-    state.body.grounded = false;
-    state.body.velocity =
+    state.live.body.grounded = false;
+    state.live.body.velocity =
         Vec3<ExactSpeed>{static_cast<std::int32_t>(std::lround(vx_mm_s)) * mm / s,
                          static_cast<std::int32_t>(std::lround(vy_mm_s)) * mm / s,
                          static_cast<std::int32_t>(std::lround(vz_mm_s)) * mm / s};
@@ -215,8 +215,8 @@ TEST(BodyMotionTargetTest, EachSupportFlagAloneSuppressesTheLean) {
         EXPECT_GT(free.root_roll, 0.0) << suit::name(suit);
         for (int flag = 0; flag < 2; ++flag) {
             PlayerState state = flying;
-            state.body.grounded = flag == 0;
-            state.body.structure_supported = flag == 1;
+            state.live.body.grounded = flag == 0;
+            state.live.body.structure_supported = flag == 1;
             BodyMotion const held = bodyMotionTarget(state, aimAt(0.0));
             EXPECT_EQ(held.root_pitch, 0.0) << suit::name(suit) << " flag " << flag;
             EXPECT_EQ(held.root_roll, 0.0) << suit::name(suit) << " flag " << flag;
@@ -228,7 +228,7 @@ TEST(BodyMotionTargetTest, SkiingCrouchesByTheSuitsDropAndNotSkiingDoesNot) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = grounded(suit);
         EXPECT_QUANTITY_EQ(bodyMotionTarget(state, aimAt(10.0)).drop, 0.0 * mm);
-        state.body.skiing = true;
+        state.live.body.skiing = true;
         EXPECT_QUANTITY_EQ(bodyMotionTarget(state, aimAt(10.0)).drop, crouchDrop(suit));
     }
 }
@@ -282,11 +282,11 @@ TEST(BodyMotionTargetTest, OtherStateFieldsDoNotChangeTheTarget) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const base = airborne(suit, 7'000.0, 3'000.0, 1'000.0);
         PlayerState other = base;
-        other.agent_id = 17;
-        other.loadout.weapons = defaultLoadout(suit).weapons;
-        other.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
-        other.arm.item = ArmItem::k_weapon;
-        other.body.position = Vec3Point<ExactLength>{-5000 * mm, 9000 * mm, 40 * mm};
+        other.spawn.agent_id = 17;
+        other.spawn.loadout.weapons = defaultLoadout(suit).weapons;
+        other.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
+        other.live.arm.item = ArmItem::k_weapon;
+        other.live.body.position = Vec3Point<ExactLength>{-5000 * mm, 9000 * mm, 40 * mm};
         for (double const pitch_deg : {-60.0, 0.0, 35.0}) {
             SCOPED_TRACE(::testing::Message() << suit::name(suit) << " pitch " << pitch_deg);
             expectSameMotion(bodyMotionTarget(base, aimAt(pitch_deg)),
@@ -400,7 +400,7 @@ TEST(ApproachBodyMotionTest, AVeryLongElapsedTimeReachesTheTarget) {
 
 PlayerState agent(std::uint64_t id, double vx_mm_s) {
     PlayerState state = airborne(suit::SuitType::k_medium, vx_mm_s, 0.0);
-    state.agent_id = id;
+    state.spawn.agent_id = id;
     return state;
 }
 
@@ -493,7 +493,7 @@ TEST(BodyMotionHoldTest, HeldBodyMotionOfAnUnknownAgentIsZeroAndCreatesNoEntry) 
 
 PlayerState walking(suit::SuitType suit, double vx_mm_s, double vy_mm_s) {
     PlayerState state = airborne(suit, vx_mm_s, vy_mm_s);
-    state.body.grounded = true;
+    state.live.body.grounded = true;
     return state;
 }
 
@@ -594,11 +594,11 @@ TEST(BodyMotionTargetStrideTest, AirborneSkiingOrAttachedSuppressTheStride) {
         PlayerState const walker = walking(suit, speed, -speed / 3.0);
         ASSERT_GT(bodyMotionTarget(walker, aimAt(0.0)).stride_forward, 0.0 * mm);
         PlayerState flying = walker;
-        flying.body.grounded = false;
+        flying.live.body.grounded = false;
         PlayerState skiing = walker;
-        skiing.body.skiing = true;
+        skiing.live.body.skiing = true;
         PlayerState on_structure = flying;
-        on_structure.body.structure_supported = true;
+        on_structure.live.body.structure_supported = true;
         for (PlayerState const& state : {flying, skiing, on_structure}) {
             SCOPED_TRACE(suit::name(suit));
             expectNoStride(bodyMotionTarget(state, aimAt(10.0)));
@@ -613,16 +613,17 @@ TEST(BodyMotionTargetStrideTest, AttachedTheBodyDoesNotLeanAndTheNormalChangesNo
     for (suit::SuitType const suit : k_suits) {
         for (int flag = 0; flag < 2; ++flag) {
             PlayerState base = airborne(suit, full / 2.0, -full / 3.0, 500.0);
-            base.body.structure_supported = flag == 0;
-            base.body.grounded = flag == 1;
-            base.body.skiing = flag == 1;
+            base.live.body.structure_supported = flag == 0;
+            base.live.body.grounded = flag == 1;
+            base.live.body.skiing = flag == 1;
             for (double const pitch_deg : {-60.0, 0.0, 40.0}) {
                 BodyMotion const reference = bodyMotionTarget(base, aimAt(pitch_deg));
                 for (int k = 0; k <= 8; ++k) {
                     PlayerState state = base;
-                    state.body.ski_normal = k == 8 ? Vec3<double>{0.0, 0.0, 1.0}
-                                                   : Vec3<double>{std::cos(k * 45.0 * k_deg),
-                                                                  std::sin(k * 45.0 * k_deg), 0.0};
+                    state.live.body.ski_normal =
+                        k == 8 ? Vec3<double>{0.0, 0.0, 1.0}
+                               : Vec3<double>{std::cos(k * 45.0 * k_deg),
+                                              std::sin(k * 45.0 * k_deg), 0.0};
                     BodyMotion const m = bodyMotionTarget(state, aimAt(pitch_deg));
                     SCOPED_TRACE(::testing::Message() << suit::name(suit) << " flag " << flag
                                                       << " normal " << k << " pitch " << pitch_deg);
@@ -642,8 +643,8 @@ TEST(BodyMotionTargetStrideTest, AttachedTheBodyDoesNotLeanAndTheNormalChangesNo
 // part along +y); walking support ignores the ski normal.
 PlayerState onStructure(suit::SuitType suit, double normal_z) {
     PlayerState state = walking(suit, legLimitedMmS(suit), 400.0);
-    state.body.structure_supported = true;
-    state.body.ski_normal =
+    state.live.body.structure_supported = true;
+    state.live.body.ski_normal =
         Vec3<double>{0.0, std::sqrt(std::max(0.0, 1.0 - normal_z * normal_z)), normal_z};
     return state;
 }
@@ -657,9 +658,9 @@ TEST(WalksOnFootTest, AGroundedSuitOffItsSkisAboveTheMinimumSpeedWalks) {
         EXPECT_FALSE(walksOnFoot(walking(suit, 0.0, 0.0)));
         PlayerState fast = walking(suit, 3000.0, 0.0);
         PlayerState flying = fast;
-        flying.body.grounded = false;
+        flying.live.body.grounded = false;
         PlayerState skiing = fast;
-        skiing.body.skiing = true;
+        skiing.live.body.skiing = true;
         EXPECT_FALSE(walksOnFoot(flying));
         EXPECT_FALSE(walksOnFoot(skiing));
     }
@@ -668,7 +669,7 @@ TEST(WalksOnFootTest, AGroundedSuitOffItsSkisAboveTheMinimumSpeedWalks) {
 TEST(WalksOnFootTest, VerticalVelocityAloneDoesNotWalk) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = walking(suit, 0.0, 0.0);
-        state.body.velocity.z = 5000 * mm / s;
+        state.live.body.velocity.z = 5000 * mm / s;
         EXPECT_FALSE(walksOnFoot(state)) << suit::name(suit);
     }
 }
@@ -678,7 +679,7 @@ TEST(WalksOnFootTest, TheNormalIsIgnoredOffAStructure) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = walking(suit, 3000.0, 0.0);
         for (double const z : {-1.0, 0.0, 1.0}) {
-            state.body.ski_normal = Vec3<double>{0.0, std::sqrt(1.0 - z * z), z};
+            state.live.body.ski_normal = Vec3<double>{0.0, std::sqrt(1.0 - z * z), z};
             EXPECT_TRUE(walksOnFoot(state)) << suit::name(suit) << " z " << z;
         }
     }
@@ -713,7 +714,7 @@ TEST(UntaperedHalfStepTest, IsZeroExactlyWhenTheSuitDoesNotWalk) {
         EXPECT_QUANTITY_EQ(untaperedHalfStep(walking(suit, minWalkMmS(), 0.0), aimAt(0.0)),
                            0.0 * mm);
         PlayerState skiing = walking(suit, 3000.0, 0.0);
-        skiing.body.skiing = true;
+        skiing.live.body.skiing = true;
         EXPECT_QUANTITY_EQ(untaperedHalfStep(skiing, aimAt(0.0)), 0.0 * mm);
     }
 }
@@ -802,13 +803,13 @@ TEST(BodyMotionHoldStrideTest, WhereTheTaperedHalfStepIsZeroThePhaseIsUnchanged)
 TEST(BodyMotionHoldStrideTest, OnAStructureTopThePhaseAdvancesAsOnTerrain) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState top = onStructure(suit, 1.0);
-        top.agent_id = 4;
+        top.spawn.agent_id = 4;
         PlayerState terrain = walking(suit, legLimitedMmS(suit), 400.0);
-        terrain.agent_id = 4;
+        terrain.spawn.agent_id = 4;
         PlayerState steep = walking(suit, legLimitedMmS(suit), 400.0);
-        steep.agent_id = 4;
-        steep.body.skiing = true;
-        steep.body.ski_normal = Vec3<double>{0.0, 1.0, 0.0};
+        steep.spawn.agent_id = 4;
+        steep.live.body.skiing = true;
+        steep.live.body.ski_normal = Vec3<double>{0.0, 1.0, 0.0};
         SCOPED_TRACE(suit::name(suit));
         double const on_top = phaseAfterOneFrame(top, 0.0);
         EXPECT_GT(on_top, 0.0);
@@ -841,7 +842,7 @@ TEST(BodyMotionHoldStrideTest, InsideTheLookTaperAStanceFootMovesForwardAtTheUnt
             Vec3<Length> first{};
             Length worst{};
             for (int t = 0; t < 1000 && stances < 2; ++t) {
-                state.body.position.x += step_mm * mm;
+                state.live.body.position.x += step_mm * mm;
                 BodyMotion const m = resolveBodyMotion(hold, state, aim, k_t0 + t * k_tick_ns);
                 bool const settled = t * k_tick_ns > 3 * k_body_motion_snap_ns;
                 Vec3<Length> const foot = torsoSkeletonPose(state, aim.frame, m)
@@ -1024,7 +1025,7 @@ TEST(ApproachBodyMotionStrideTest, ThePhaseStaysAndTheAmplitudesApproachLikeTheO
 
 PlayerState walker(std::uint64_t id, double vx_mm_s, double vy_mm_s = 0.0) {
     PlayerState state = walking(suit::SuitType::k_medium, vx_mm_s, vy_mm_s);
-    state.agent_id = id;
+    state.spawn.agent_id = id;
     return state;
 }
 
@@ -1034,8 +1035,8 @@ double phaseAdvance(PlayerState const& state, std::int64_t elapsed_ns) {
     double const a_t = std::hypot(target.stride_forward.numerical_value_in(mm),
                                   target.stride_right.numerical_value_in(mm));
     double const speed =
-        std::hypot(static_cast<double>(state.body.velocity.x.numerical_value_in(mm / s)),
-                   static_cast<double>(state.body.velocity.y.numerical_value_in(mm / s)));
+        std::hypot(static_cast<double>(state.live.body.velocity.x.numerical_value_in(mm / s)),
+                   static_cast<double>(state.live.body.velocity.y.numerical_value_in(mm / s)));
     return speed * (static_cast<double>(elapsed_ns) * 1e-9) / (4.0 * a_t);
 }
 
@@ -1140,7 +1141,7 @@ TEST(BodyMotionHoldStrideTest, AtASteadyWalkAStanceFootStaysPutInTheWorld) {
             Vec3<Length> first{};
             Length widest{};
             for (int t = 0; t < 1000 && stances < 2; ++t) {
-                state.body.position.x += step_mm * mm;
+                state.live.body.position.x += step_mm * mm;
                 BodyMotion const m =
                     resolveBodyMotion(hold, state, aimAt(0.0), k_t0 + t * k_tick_ns);
                 bool const settled = t * k_tick_ns > 3 * k_body_motion_snap_ns;
@@ -1231,8 +1232,8 @@ TEST(ApplyLookPoseTest, TheNeckLimitsHoldForAFullLeanEitherWayAtEveryPitch) {
 TEST(ApplyLookPoseTest, TheDrawnHeadCarriesTheRestEyeOntoTheLookEyeOffset) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = grounded(suit);
-        Vec3<Length> const feet{state.body.position.x, state.body.position.y,
-                                state.body.position.z};
+        Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
+                                state.live.body.position.z};
         FrameOffsetMm const eye = eyeRestPoint(suitGeometry(suit).body_proportions);
         for (int pitch_deg = -89; pitch_deg <= 89; ++pitch_deg) {
             double const theta = pitch_deg * k_deg;
@@ -1257,8 +1258,8 @@ TEST(LookPointOffsetTieTest, MatchesTorsoSkeletonPoseOnTheChestAndTheHead) {
         FrameOffsetMm{.right = 0 * mm, .forward = -90 * mm, .up = 1300 * mm}};
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = grounded(suit);
-        Vec3<Length> const feet{state.body.position.x, state.body.position.y,
-                                state.body.position.z};
+        Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
+                                state.live.body.position.z};
         for (double torso_deg = -k_look_lean_back_max_deg; torso_deg <= k_look_bend_down_max_deg;
              torso_deg += 2.0) {
             for (double head_deg = -k_look_neck_down_limit_deg;

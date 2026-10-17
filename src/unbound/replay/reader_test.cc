@@ -20,6 +20,7 @@
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 // reader.hpp: ReplayReader's world access across segments, its message indexes and the viewer rule,
 // over files built record by record.
@@ -60,9 +61,9 @@ WorldState worldN(std::int64_t n) {
     w.agents = {makeAgent(static_cast<double>(n) * 1000.0, 2000.0, 1),
                 makeAgent(-500.0, static_cast<double>(n) * 400.0, 2)};
     ProjectileState p;
-    p.id = 77;
-    p.position = Vec3Point<ExactLength>{n * 200 * mm, 0 * mm, 1000 * mm};
-    p.prev_position = p.position;
+    p.spawn.id = 77;
+    p.live.position = Vec3Point<ExactLength>{n * 200 * mm, 0 * mm, 1000 * mm};
+    p.live.prev_position = p.live.position;
     w.projectiles = {p};
     return w;
 }
@@ -207,7 +208,7 @@ TEST(ReplayReaderTest, ACorruptDeltaMakesWorldAtThrow) {
 // --- messages -----------------------------------------------------------------------------------
 
 std::vector<std::byte> roster(char const* name) {
-    return encodeRoster({RosterEntryData{1, PlayerInfoData{name}}});
+    return encodeRoster({AgentIdentity{.agent_id = 1, .name = name}});
 }
 std::vector<std::byte> stats(std::int64_t kills) {
     ScoreEntryData row;

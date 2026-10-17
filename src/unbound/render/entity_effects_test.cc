@@ -43,14 +43,14 @@ constexpr std::int64_t k_pose_ns = 3'456'789'012;
 // A body at (x, y) with its laser on, holding its default first weapon.
 PlayerState laserAgent(std::uint64_t id, std::int64_t x_mm, std::int64_t y_mm) {
     PlayerState state;
-    state.agent_id = id;
-    state.suit_type = suit::SuitType::k_medium;
-    state.loadout.weapons = defaultLoadout(state.suit_type).weapons;
-    state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    state.slots.previous = state.slots.current;
-    state.look.laser_on = true;
-    state.body.position = Vec3Point<ExactLength>{x_mm * mm, y_mm * mm, 0 * mm};
-    state.body.prev_position = state.body.position;
+    state.spawn.agent_id = id;
+    state.spawn.suit_type = suit::SuitType::k_medium;
+    state.spawn.loadout.weapons = defaultLoadout(state.spawn.suit_type).weapons;
+    state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    state.live.slots.previous = state.live.slots.current;
+    state.live.look.laser_on = true;
+    state.live.body.position = Vec3Point<ExactLength>{x_mm * mm, y_mm * mm, 0 * mm};
+    state.live.body.prev_position = state.live.body.position;
     return state;
 }
 
@@ -118,7 +118,7 @@ TEST(WristAnchoredBeamTest, ABeamNamingNoAgentIsUnchanged) {
 TEST(WristAnchoredBeamTest, TheEgosBeamStartsAtItsWristPointWithTheDrawnAimAtThePoseTime) {
     FrameScene const scene = laserScene();
     WeaponAim const aim = egoAim(scene.ego);
-    MarkerBeam const beam = fallbackBeam(scene.ego.agent_id);
+    MarkerBeam const beam = fallbackBeam(scene.ego.spawn.agent_id);
     MarkerBeam const out = wristAnchoredBeam(beam, scene, aim, BodyMotionHold{});
     expectStartAt(wristLaserPoint(scene.ego, aim, tickFromNanos(k_pose_ns)), out);
     expectEndAndColorKept(beam, out);
@@ -127,9 +127,9 @@ TEST(WristAnchoredBeamTest, TheEgosBeamStartsAtItsWristPointWithTheDrawnAimAtThe
 TEST(WristAnchoredBeamTest, ARemoteAgentsBeamStartsAtItsWristPointWithItsOwnAim) {
     FrameScene const scene = laserScene();
     for (RenderAgent const& agent : scene.agents) {
-        MarkerBeam const beam = fallbackBeam(agent.state.agent_id);
+        MarkerBeam const beam = fallbackBeam(agent.state.spawn.agent_id);
         MarkerBeam const out = wristAnchoredBeam(beam, scene, egoAim(scene.ego), BodyMotionHold{});
-        SCOPED_TRACE(agent.state.agent_id);
+        SCOPED_TRACE(agent.state.spawn.agent_id);
         expectStartAt(
             wristLaserPoint(agent.state, weaponAimOf(agent.state), tickFromNanos(k_pose_ns)), out);
         expectEndAndColorKept(beam, out);
@@ -147,14 +147,14 @@ TEST(WristAnchoredBeamTest, TheStartFollowsTheNamedAgentsHeldMotion) {
                            .head_pitch = 0.1,
                            .drop = 50.0 * mm};
     BodyMotionHold hold;
-    hold[scene.ego.agent_id] = BodyMotionHoldEntry{.motion = moved};
+    hold[scene.ego.spawn.agent_id] = BodyMotionHoldEntry{.motion = moved};
     for (RenderAgent const& agent : scene.agents) {
-        hold[agent.state.agent_id] = BodyMotionHoldEntry{.motion = moved};
+        hold[agent.state.spawn.agent_id] = BodyMotionHoldEntry{.motion = moved};
     }
     TickPoint const tick = tickFromNanos(k_pose_ns);
 
     MarkerBeam const ego_out =
-        wristAnchoredBeam(fallbackBeam(scene.ego.agent_id), scene, ego_aim, hold);
+        wristAnchoredBeam(fallbackBeam(scene.ego.spawn.agent_id), scene, ego_aim, hold);
     expectStartAt(wristLaserPoint(scene.ego, ego_aim, tick, moved), ego_out);
     Vec3<Length> const upright = wristLaserPoint(scene.ego, ego_aim, tick);
     EXPECT_GT(magnitude(Vec3<Length>{ego_out.start_mm.x * mm, ego_out.start_mm.y * mm,
@@ -162,9 +162,9 @@ TEST(WristAnchoredBeamTest, TheStartFollowsTheNamedAgentsHeldMotion) {
                         upright),
               1.0 * mm);
     for (RenderAgent const& agent : scene.agents) {
-        SCOPED_TRACE(agent.state.agent_id);
+        SCOPED_TRACE(agent.state.spawn.agent_id);
         MarkerBeam const out =
-            wristAnchoredBeam(fallbackBeam(agent.state.agent_id), scene, ego_aim, hold);
+            wristAnchoredBeam(fallbackBeam(agent.state.spawn.agent_id), scene, ego_aim, hold);
         expectStartAt(wristLaserPoint(agent.state, weaponAimOf(agent.state), tick, moved), out);
     }
 }
@@ -182,12 +182,12 @@ TEST(WristAnchoredBeamTest, TheFirstAgentEntryWithTheIdWins) {
 TEST(WristAnchoredBeamTest, ABodilessEgosIdResolvesThroughTheAgentsOrFallsBack) {
     FrameScene scene = laserScene();
     scene.ego_has_body = false;
-    MarkerBeam const beam = fallbackBeam(scene.ego.agent_id);
+    MarkerBeam const beam = fallbackBeam(scene.ego.spawn.agent_id);
     MarkerBeam const out = wristAnchoredBeam(beam, scene, egoAim(scene.ego), BodyMotionHold{});
     expectSameStart(beam, out);
     expectEndAndColorKept(beam, out);
 
-    PlayerState const listed = laserAgent(scene.ego.agent_id, 1500, -2000);
+    PlayerState const listed = laserAgent(scene.ego.spawn.agent_id, 1500, -2000);
     scene.agents.push_back(renderAgent(listed));
     MarkerBeam const via_agents =
         wristAnchoredBeam(beam, scene, egoAim(scene.ego), BodyMotionHold{});
@@ -200,10 +200,10 @@ TEST(WristAnchoredBeamTest, ABodilessEgosIdResolvesThroughTheAgentsOrFallsBack) 
 TEST(WristAnchoredBeamTest, ABodiedEgosIdResolvesToTheEgoEvenWhenAnAgentSharesIt) {
     FrameScene scene = laserScene();
     ASSERT_TRUE(scene.ego_has_body);
-    PlayerState const listed = laserAgent(scene.ego.agent_id, 1500, -2000);
+    PlayerState const listed = laserAgent(scene.ego.spawn.agent_id, 1500, -2000);
     scene.agents.insert(scene.agents.begin(), renderAgent(listed));
     WeaponAim const aim = egoAim(scene.ego);
-    MarkerBeam const beam = fallbackBeam(scene.ego.agent_id);
+    MarkerBeam const beam = fallbackBeam(scene.ego.spawn.agent_id);
     MarkerBeam const out = wristAnchoredBeam(beam, scene, aim, BodyMotionHold{});
     expectStartAt(wristLaserPoint(scene.ego, aim, tickFromNanos(k_pose_ns)), out);
     expectEndAndColorKept(beam, out);
@@ -273,7 +273,7 @@ TEST(MarkerBeamStartOffsetTest, TheEgosWristBeamInFirstPersonStartsAtItsWristPoi
     FrameScene const scene = laserScene();
     WeaponAim const aim = egoAim(scene.ego);
     MarkerBeam const out =
-        wristAnchoredBeam(fallbackBeam(scene.ego.agent_id), scene, aim, BodyMotionHold{});
+        wristAnchoredBeam(fallbackBeam(scene.ego.spawn.agent_id), scene, aim, BodyMotionHold{});
     Vec3<Length> const eye = eyePoint(scene.ego);
     render3d::Vec3 const camera{eye.x.numerical_value_in(mm), eye.y.numerical_value_in(mm),
                                 eye.z.numerical_value_in(mm)};
@@ -285,11 +285,12 @@ TEST(MarkerBeamStartOffsetTest, TheEgosWristBeamInFirstPersonStartsAtItsWristPoi
 
 DeployableState shellDeployable(DeployableKind kind) {
     DeployableState d;
-    d.kind = kind;
-    d.center = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 890 * mm};
-    d.half_extents = kind == DeployableKind::k_box ? Vec3<ExactLength>{400 * mm, 250 * mm, 600 * mm}
-                                                   : deployableHalfExtents(kind);
-    d.yaw = 12'345;
+    d.spawn.kind = kind;
+    d.spawn.center = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 890 * mm};
+    d.spawn.half_extents = kind == DeployableKind::k_box
+                               ? Vec3<ExactLength>{400 * mm, 250 * mm, 600 * mm}
+                               : deployableHalfExtents(kind);
+    d.spawn.yaw = 12'345;
     return d;
 }
 
@@ -308,9 +309,10 @@ void expectSolidCornersInside(DeployableState const& d, ShieldShellBox const& sh
     for (int sx : {-1, 1}) {
         for (int sy : {-1, 1}) {
             for (int sz : {-1, 1}) {
-                expectStrictlyInside(shell, {mmOf(d.center.x) + sx * mmOf(d.half_extents.x),
-                                             mmOf(d.center.y) + sy * mmOf(d.half_extents.y),
-                                             mmOf(d.center.z) + sz * mmOf(d.half_extents.z)});
+                expectStrictlyInside(shell,
+                                     {mmOf(d.spawn.center.x) + sx * mmOf(d.spawn.half_extents.x),
+                                      mmOf(d.spawn.center.y) + sy * mmOf(d.spawn.half_extents.y),
+                                      mmOf(d.spawn.center.z) + sz * mmOf(d.spawn.half_extents.z)});
             }
         }
     }
@@ -321,13 +323,13 @@ TEST(DeployableShieldShellBoxTest, BoxAndMineShellsAreCentredAndUniformlyInflate
     for (DeployableKind kind : {DeployableKind::k_box, DeployableKind::k_mine}) {
         DeployableState const d = shellDeployable(kind);
         ShieldShellBox const shell = deployableShieldShellBox(d);
-        EXPECT_NEAR(mmOf(d.center.x), shell.center_mm.x, k_tol_mm);
-        EXPECT_NEAR(mmOf(d.center.y), shell.center_mm.y, k_tol_mm);
-        EXPECT_NEAR(mmOf(d.center.z), shell.center_mm.z, k_tol_mm);
-        double const ix = shell.half_extents_mm.x - mmOf(d.half_extents.x);
+        EXPECT_NEAR(mmOf(d.spawn.center.x), shell.center_mm.x, k_tol_mm);
+        EXPECT_NEAR(mmOf(d.spawn.center.y), shell.center_mm.y, k_tol_mm);
+        EXPECT_NEAR(mmOf(d.spawn.center.z), shell.center_mm.z, k_tol_mm);
+        double const ix = shell.half_extents_mm.x - mmOf(d.spawn.half_extents.x);
         EXPECT_GT(ix, 0.0);
-        EXPECT_NEAR(ix, shell.half_extents_mm.y - mmOf(d.half_extents.y), k_tol_mm);
-        EXPECT_NEAR(ix, shell.half_extents_mm.z - mmOf(d.half_extents.z), k_tol_mm);
+        EXPECT_NEAR(ix, shell.half_extents_mm.y - mmOf(d.spawn.half_extents.y), k_tol_mm);
+        EXPECT_NEAR(ix, shell.half_extents_mm.z - mmOf(d.spawn.half_extents.z), k_tol_mm);
         expectSolidCornersInside(d, shell);
     }
 }
@@ -356,7 +358,7 @@ TEST(DeployableShieldShellBoxTest, MarkerShellEnclosesTheWholeEmitterBall) {
 TEST(DeployableShieldShellBoxTest, MarkerShellBottomEqualsTheNonMarkerRulesBottom) {
     DeployableState const marker = shellDeployable(DeployableKind::k_marker_turret);
     DeployableState as_box = marker;
-    as_box.kind = DeployableKind::k_box;
+    as_box.spawn.kind = DeployableKind::k_box;
     ShieldShellBox const m = deployableShieldShellBox(marker);
     ShieldShellBox const b = deployableShieldShellBox(as_box);
     EXPECT_NEAR(b.center_mm.z - b.half_extents_mm.z, m.center_mm.z - m.half_extents_mm.z, k_tol_mm);
@@ -373,8 +375,8 @@ TEST(DeployableShieldShellBoxTest, YawDoesNotChangeTheShell) {
          {DeployableKind::k_box, DeployableKind::k_mine, DeployableKind::k_marker_turret}) {
         DeployableState a = shellDeployable(kind);
         DeployableState b = a;
-        a.yaw = 0;
-        b.yaw = 40'000;
+        a.spawn.yaw = 0;
+        b.spawn.yaw = 40'000;
         ShieldShellBox const sa = deployableShieldShellBox(a);
         ShieldShellBox const sb = deployableShieldShellBox(b);
         EXPECT_EQ(sa.center_mm.x, sb.center_mm.x);
@@ -398,7 +400,7 @@ Vec3<double> const k_level_board{0.0, 0.0, 1.0};
 
 TEST(ThrusterDemandTest, JettingWithThrustExhaustsAgainstIt) {
     PlayerState state;
-    state.body.jetting = true;
+    state.live.body.jetting = true;
     PlayerDebugInfo debug;
     debug.thrust_accel = Vec3d{3000.0, 0.0, 4000.0};
     ThrusterDemand const d = thrusterDemand(state, debug, k_level_board);
@@ -408,7 +410,7 @@ TEST(ThrusterDemandTest, JettingWithThrustExhaustsAgainstIt) {
 
 TEST(ThrusterDemandTest, JettingWithTinyThrustExhaustsStraightDown) {
     PlayerState state;
-    state.body.jetting = true;
+    state.live.body.jetting = true;
     PlayerDebugInfo debug;
     debug.thrust_accel = Vec3d{k_thruster_min_thrust_mm_per_s2 / 2.0, 0.0, 0.0};
     ThrusterDemand const d = thrusterDemand(state, debug, k_level_board);
@@ -421,21 +423,21 @@ TEST(ThrusterDemandTest, ALockAssistExhaustsTheBoardUpWithItsVerticalNegatedAway
     double const s2 = std::sqrt(0.5);
     Vec3<double> const board{0.0, -s2, s2};
     PlayerState state;
-    state.body.ski_locked = true;
-    state.body.ski_lock_assisting = true;
-    state.body.ski_normal = Vec3<double>{0.0, -1.0, 0.0};
+    state.live.body.ski_locked = true;
+    state.live.body.ski_lock_assisting = true;
+    state.live.body.ski_normal = Vec3<double>{0.0, -1.0, 0.0};
     ThrusterDemand const d = thrusterDemand(state, PlayerDebugInfo{}, board);
     EXPECT_TRUE(d.lit);
     expectDirNear(d.exhaust, Vec3<double>{board.x, board.y, -board.z});
     EXPECT_LT(d.exhaust.z, 0.0);
-    EXPECT_GT(dot(d.exhaust, state.body.ski_normal), 0.0);
+    EXPECT_GT(dot(d.exhaust, state.live.body.ski_normal), 0.0);
 }
 
 TEST(ThrusterDemandTest, AWorldUpBoardGivesAStraightDownSteadyingExhaust) {
     // body_motion off: the renderer passes world up as the board's up.
     PlayerState state;
-    state.body.ski_locked = true;
-    state.body.ski_lock_assisting = true;
+    state.live.body.ski_locked = true;
+    state.live.body.ski_lock_assisting = true;
     ThrusterDemand const d = thrusterDemand(state, PlayerDebugInfo{}, k_level_board);
     EXPECT_TRUE(d.lit);
     expectDirNear(d.exhaust, Vec3<double>{0.0, 0.0, -1.0});
@@ -444,8 +446,8 @@ TEST(ThrusterDemandTest, AWorldUpBoardGivesAStraightDownSteadyingExhaust) {
 TEST(ThrusterDemandTest, JettingTakesPrecedenceOverTheAssist) {
     double const s2 = std::sqrt(0.5);
     PlayerState state;
-    state.body.jetting = true;
-    state.body.ski_lock_assisting = true;
+    state.live.body.jetting = true;
+    state.live.body.ski_lock_assisting = true;
     PlayerDebugInfo debug;
     debug.thrust_accel = Vec3d{0.0, 0.0, 5000.0};
     ThrusterDemand const d = thrusterDemand(state, debug, Vec3<double>{0.0, s2, s2});
@@ -455,7 +457,7 @@ TEST(ThrusterDemandTest, JettingTakesPrecedenceOverTheAssist) {
 
 TEST(ThrusterDemandTest, NeitherJettingNorAssistingIsUnlit) {
     PlayerState state;
-    state.body.ski_locked = true;
+    state.live.body.ski_locked = true;
     PlayerDebugInfo debug;
     debug.thrust_accel = Vec3d{0.0, 0.0, 5000.0};
     ThrusterDemand const d = thrusterDemand(state, debug, Vec3<double>{0.0, 1.0, 0.0});
@@ -474,9 +476,9 @@ Vec3<double> mmPoint(Vec3<Length> const& p) {
 
 PlayerState podState(suit::SuitType suit) {
     PlayerState state;
-    state.suit_type = suit;
-    state.body.position = Vec3Point<ExactLength>{1200 * mm, -800 * mm, 450 * mm};
-    state.body.prev_position = state.body.position;
+    state.spawn.suit_type = suit;
+    state.live.body.position = Vec3Point<ExactLength>{1200 * mm, -800 * mm, 450 * mm};
+    state.live.body.prev_position = state.live.body.position;
     return state;
 }
 
@@ -503,12 +505,12 @@ std::vector<BodyMotion> podMotions() {
 std::vector<std::pair<PlayerState, PlayerDebugInfo>> podDemands(suit::SuitType suit) {
     PlayerState const idle = podState(suit);
     PlayerState jetting = idle;
-    jetting.body.jetting = true;
+    jetting.live.body.jetting = true;
     PlayerDebugInfo jet_debug;
     jet_debug.thrust_accel = Vec3d{0.0, 2000.0, 9000.0};
     PlayerState steadying = idle;
-    steadying.body.ski_locked = true;
-    steadying.body.ski_lock_assisting = true;
+    steadying.live.body.ski_locked = true;
+    steadying.live.body.ski_lock_assisting = true;
     return {{idle, PlayerDebugInfo{}}, {jetting, jet_debug}, {steadying, PlayerDebugInfo{}}};
 }
 
@@ -667,8 +669,8 @@ SuitMeshTable madeUpSuitMeshTable() {
 
 PlayerState meshAgent(suit::SuitType suit) {
     PlayerState state = laserAgent(7, 1500, -700);
-    state.suit_type = suit;
-    state.loadout.weapons = defaultLoadout(suit).weapons;
+    state.spawn.suit_type = suit;
+    state.spawn.loadout.weapons = defaultLoadout(suit).weapons;
     return state;
 }
 
@@ -704,7 +706,7 @@ void expectDocumentedDraws(PlayerState const& state, WeaponAim const& aim, TickP
                            BodyMotion const& motion, SuitMeshTable const& table,
                            SuitMeshScope scope, bool armor,
                            std::vector<SuitMeshDraw> const& draws) {
-    auto const s = static_cast<std::size_t>(state.suit_type);
+    auto const s = static_cast<std::size_t>(state.spawn.suit_type);
     BodyPartPoses const parts = posedBodyPartPoses(state, aim, now, motion);
     HumanHandPoses const hands = humanHandPoses(state, aim, now, motion);
     std::size_t at = 0;

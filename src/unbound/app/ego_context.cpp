@@ -7,14 +7,14 @@ EgoContext egoContextFrom(SessionView const& view, std::optional<Vec3d> nearest_
     if (!local.has_body) return EgoContext{};
     EgoContext ego;
     ego.has_body = true;
-    ego.grounded = local.state.body.grounded;
-    ego.attached = local.state.body.ski_locked;
-    ego.jetting = local.state.body.jetting;
-    ego.skiing = local.state.body.skiing;
-    ego.weapons = local.state.loadout.weapons;
-    ego.current_slot = local.state.slots.current;
-    ego.arm_item = local.state.arm.item;
-    ego.suit_type = local.state.suit_type;
+    ego.grounded = local.state.live.body.grounded;
+    ego.attached = local.state.live.body.ski_locked;
+    ego.jetting = local.state.live.body.jetting;
+    ego.skiing = local.state.live.body.skiing;
+    ego.weapons = local.state.spawn.loadout.weapons;
+    ego.current_slot = local.state.live.slots.current;
+    ego.arm_item = local.state.live.arm.item;
+    ego.suit_type = local.state.spawn.suit_type;
     ego.facing_face_normal = nearest_face_normal;
     return ego;
 }

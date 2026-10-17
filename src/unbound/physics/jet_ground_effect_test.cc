@@ -14,7 +14,7 @@
 
 // The step()-level contract: the thrust-vectoring branch's thrust is
 // scaled by jetGroundEffectGain(debug.jet_clearance_mm); hover, the energy drain and every other
-// branch are unaffected; a dash stamps PlayerState::body.last_dash_at.
+// branch are unaffected; a dash stamps AgentLive::body.last_dash_at.
 namespace unbound {
 namespace {
 
@@ -22,9 +22,9 @@ namespace {
 // -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
 PlayerState freshAgent() {
     PlayerState state;
-    state.vitals.energy = suit::describe(state.suit_type).energy;
-    state.vitals.armor = suit::describe(state.suit_type).armor;
-    state.arm.items_ready = suit::describe(state.suit_type).grenades;
+    state.live.vitals.energy = suit::describe(state.spawn.suit_type).energy;
+    state.live.vitals.armor = suit::describe(state.spawn.suit_type).armor;
+    state.live.arm.items_ready = suit::describe(state.spawn.suit_type).grenades;
     return state;
 }
 
@@ -90,7 +90,8 @@ TEST(JetGroundEffectGainTest, IsMonotoneNonIncreasingAcrossTheRangeIn100mmSteps)
 TEST(JetGroundEffectStepTest, GroundedThrustVectoringDoublesThrustAndReportsZeroClearance) {
     GameMap const map = makeFlatGroundMap();
     PlayerState state = freshAgent();
-    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // feet on the ground
+    state.live.body.position =
+        Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // feet on the ground
     PlayerInputState input;
     input.controls.jet_held = true;
     input.controls.thrust_z = 1;
@@ -112,7 +113,8 @@ TEST(JetGroundEffectStepTest, GroundedThrustVectoringDoublesThrustAndReportsZero
 TEST(JetGroundEffectStepTest, ForwardOnlyJetReachesThrustVectoringNotHover) {
     GameMap const map = makeFlatGroundMap();
     PlayerState state = freshAgent();
-    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // feet on the ground
+    state.live.body.position =
+        Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // feet on the ground
     PlayerInputState input;
     input.controls.jet_held = true;
     input.controls.move_forward = true;
@@ -126,8 +128,8 @@ TEST(JetGroundEffectStepTest, ForwardOnlyJetReachesThrustVectoringNotHover) {
     EXPECT_NEAR(magnitude(next_step.debug.thrust_accel), pre_plan_mag, pre_plan_mag * 1e-6);
     double const hover_mag = magnitude(next_step.debug.gravity_accel);
     EXPECT_GT(pre_plan_mag, hover_mag);  // the suit's thrust clearly exceeds a mere gravity-cancel
-    double const vx = next.body.velocity.x.numerical_value_in(mm / s);
-    double const vy = next.body.velocity.y.numerical_value_in(mm / s);
+    double const vx = next.live.body.velocity.x.numerical_value_in(mm / s);
+    double const vy = next.live.body.velocity.y.numerical_value_in(mm / s);
     EXPECT_GT(vx * vx + vy * vy, 0.0);  // the agent actually picked up horizontal speed
 }
 
@@ -138,7 +140,8 @@ TEST(JetGroundEffectStepTest, ForwardOnlyJetReachesThrustVectoringNotHover) {
 TEST(JetGroundEffectStepTest, ClampedForwardOnlyJetStillHovers) {
     GameMap const map = makeFlatGroundMap();
     PlayerState state = freshAgent();
-    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // feet on the ground
+    state.live.body.position =
+        Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // feet on the ground
     PlayerInputState input;
     input.controls.jet_held = true;
     input.controls.move_forward = true;
@@ -147,9 +150,9 @@ TEST(JetGroundEffectStepTest, ClampedForwardOnlyJetStillHovers) {
     PlayerState const next = next_step.state;
 
     EXPECT_NEAR(next_step.debug.thrust_accel.z, -next_step.debug.gravity_accel.z, 1.0);
-    double const vx = next.body.velocity.x.numerical_value_in(mm / s);
-    double const vy = next.body.velocity.y.numerical_value_in(mm / s);
-    double const vz = next.body.velocity.z.numerical_value_in(mm / s);
+    double const vx = next.live.body.velocity.x.numerical_value_in(mm / s);
+    double const vy = next.live.body.velocity.y.numerical_value_in(mm / s);
+    double const vz = next.live.body.velocity.z.numerical_value_in(mm / s);
     EXPECT_EQ(vx, 0.0);
     EXPECT_EQ(vy, 0.0);
     EXPECT_NEAR(vz, 0.0, 1.0);
@@ -158,7 +161,7 @@ TEST(JetGroundEffectStepTest, ClampedForwardOnlyJetStillHovers) {
 TEST(JetGroundEffectStepTest, OneAndAHalfMetresClearanceGivesGainWithinOnePercentOfTheFormula) {
     GameMap const map = makeFlatGroundMap();
     PlayerState state = freshAgent();
-    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1500 * mm};
+    state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1500 * mm};
     PlayerInputState input;
     input.controls.jet_held = true;
     input.controls.thrust_z = 1;
@@ -175,7 +178,7 @@ TEST(JetGroundEffectStepTest, OneAndAHalfMetresClearanceGivesGainWithinOnePercen
 TEST(JetGroundEffectStepTest, FiveMetresClearanceIsBeyondCastRangeAndGetsExactlyUnityGain) {
     GameMap const map = makeFlatGroundMap();
     PlayerState state = freshAgent();
-    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     PlayerInputState input;
     input.controls.jet_held = true;
     input.controls.thrust_z = 1;
@@ -195,7 +198,7 @@ TEST(JetGroundEffectStepTest, FiveMetresClearanceIsBeyondCastRangeAndGetsExactly
 TEST(JetGroundEffectStepTest, HoverNearGroundStillExactlyCancelsGravity) {
     GameMap const map = makeFlatGroundMap();
     PlayerState state = freshAgent();
-    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     PlayerInputState input;
     input.controls.jet_held = true;  // no thrust_z, no move keys: hover
 
@@ -208,7 +211,7 @@ TEST(JetGroundEffectStepTest, HoverNearGroundStillExactlyCancelsGravity) {
 TEST(JetGroundEffectStepTest, ClearanceResetsToTheSentinelWhenNotJetting) {
     GameMap const map = makeFlatGroundMap();
     PlayerState state = freshAgent();
-    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState jet_input;
     jet_input.controls.jet_held = true;
     jet_input.controls.thrust_z = 1;
@@ -229,16 +232,16 @@ TEST(JetGroundEffectStepTest, EnergyDrainIsTheSameRegardlessOfTheGroundEffectGai
     input.controls.thrust_z = 1;
 
     PlayerState grounded = freshAgent();
-    grounded.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // gain 2
+    grounded.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // gain 2
     PlayerState const grounded_next = step(grounded, input, k_step_now, map).state;
 
     PlayerState high = freshAgent();
-    high.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // gain 1
+    high.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // gain 1
     PlayerState const high_next = step(high, input, k_step_now, map).state;
 
-    ASSERT_EQ(grounded.vitals.energy, high.vitals.energy);  // same starting pool
-    EXPECT_EQ(grounded.vitals.energy - grounded_next.vitals.energy,
-              high.vitals.energy - high_next.vitals.energy);
+    ASSERT_EQ(grounded.live.vitals.energy, high.live.vitals.energy);  // same starting pool
+    EXPECT_EQ(grounded.live.vitals.energy - grounded_next.live.vitals.energy,
+              high.live.vitals.energy - high_next.live.vitals.energy);
 }
 
 // --- body.last_dash_at: stamped on the dash tick, carried, restamped by a fresh dash. ---
@@ -246,7 +249,7 @@ TEST(JetGroundEffectStepTest, EnergyDrainIsTheSameRegardlessOfTheGroundEffectGai
 TEST(LastDashAtTest, DashStampsTheTickItHappened) {
     GameMap const map = makeFlatGroundMap();
     PlayerState state = freshAgent();
-    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState input;
     input.controls.jet_held = true;
     input.intents.dash_pressed = true;
@@ -254,15 +257,15 @@ TEST(LastDashAtTest, DashStampsTheTickItHappened) {
 
     PlayerState const next = step(state, input, k_step_now, map).state;
 
-    ASSERT_TRUE(next.body.last_dash_at.has_value());
-    EXPECT_EQ(*next.body.last_dash_at, k_step_now);
+    ASSERT_TRUE(next.live.body.last_dash_at.has_value());
+    EXPECT_EQ(*next.live.body.last_dash_at, k_step_now);
     EXPECT_TRUE(dashFlashActive(next, k_step_now));
 }
 
 TEST(LastDashAtTest, LaterTicksCarryTheStampAndTheFlameEndsAfterTheFlashTicks) {
     GameMap const map = makeFlatGroundMap();
     PlayerState state = freshAgent();
-    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState dash_input;
     dash_input.controls.jet_held = true;
     dash_input.intents.dash_pressed = true;
@@ -280,14 +283,14 @@ TEST(LastDashAtTest, LaterTicksCarryTheStampAndTheFlameEndsAfterTheFlashTicks) {
     now = now + k_physics_tick_ns * ns;
     state = step(state, idle_input, now, map).state;
     EXPECT_FALSE(dashFlashActive(state, now));
-    ASSERT_TRUE(state.body.last_dash_at.has_value());
-    EXPECT_EQ(*state.body.last_dash_at, dash_tick);
+    ASSERT_TRUE(state.live.body.last_dash_at.has_value());
+    EXPECT_EQ(*state.live.body.last_dash_at, dash_tick);
 }
 
 TEST(LastDashAtTest, ASecondDashRestamps) {
     GameMap const map = makeFlatGroundMap();
     PlayerState state = freshAgent();
-    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState dash_input;
     dash_input.controls.jet_held = true;
     dash_input.intents.dash_pressed = true;
@@ -300,12 +303,12 @@ TEST(LastDashAtTest, ASecondDashRestamps) {
         now = now + k_physics_tick_ns * ns;
         state = step(state, idle_input, now, map).state;
     }
-    state.vitals.energy = suit::describe(state.suit_type).energy;
+    state.live.vitals.energy = suit::describe(state.spawn.suit_type).energy;
     now = now + k_physics_tick_ns * ns;
     state = step(state, dash_input, now, map).state;
 
-    ASSERT_TRUE(state.body.last_dash_at.has_value());
-    EXPECT_EQ(*state.body.last_dash_at, now);
+    ASSERT_TRUE(state.live.body.last_dash_at.has_value());
+    EXPECT_EQ(*state.live.body.last_dash_at, now);
 }
 
 TEST(DashFlashActiveTest, EmptyStampIsInactive) {
@@ -325,12 +328,12 @@ TEST(JetGroundEffectSmokeTest, GroundEffectLiftsAJettingAgentHigherThanTheSameJe
 
     WorldState grounded_world;
     PlayerState grounded_agent = freshAgent();
-    grounded_agent.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    grounded_agent.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     grounded_world.agents.push_back(grounded_agent);
 
     WorldState high_world;
     PlayerState high_agent = freshAgent();
-    high_agent.body.position =
+    high_agent.live.body.position =
         Vec3Point<ExactLength>{0 * mm, 0 * mm, 4000 * mm};  // clear of the gain
     high_world.agents.push_back(high_agent);
 
@@ -341,11 +344,12 @@ TEST(JetGroundEffectSmokeTest, GroundEffectLiftsAJettingAgentHigherThanTheSameJe
 
     ASSERT_EQ(grounded_world.agents.size(), 1u);
     ASSERT_EQ(high_world.agents.size(), 1u);
-    ExactLength const grounded_climb = grounded_world.agents.front().body.position.z - 0 * mm;
-    ExactLength const high_climb = high_world.agents.front().body.position.z - 4000 * mm;
+    ExactLength const grounded_climb = grounded_world.agents.front().live.body.position.z - 0 * mm;
+    ExactLength const high_climb = high_world.agents.front().live.body.position.z - 4000 * mm;
 
     EXPECT_GT(grounded_climb, high_climb);
-    EXPECT_EQ(grounded_world.agents.front().vitals.energy, high_world.agents.front().vitals.energy);
+    EXPECT_EQ(grounded_world.agents.front().live.vitals.energy,
+              high_world.agents.front().live.vitals.energy);
 }
 
 }  // namespace unbound

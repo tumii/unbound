@@ -47,15 +47,15 @@ constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
 [[nodiscard]] inline PlayerState makeAgent(double x_mm, double z_mm, std::uint64_t id = 0,
                                            suit::SuitType suit = suit::SuitType::k_light) {
     PlayerState p;
-    p.agent_id = id;
-    p.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
-                                             exactLengthFromMm(std::llround(z_mm))};
-    p.body.prev_position = p.body.position;
-    p.suit_type = suit;
-    p.vitals.energy = suit::describe(suit).energy;
-    p.vitals.armor = suit::describe(suit).armor;
-    p.arm.items_ready = armCapacity(suit, p.arm.item);
-    p.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    p.spawn.agent_id = id;
+    p.live.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
+                                                  exactLengthFromMm(std::llround(z_mm))};
+    p.live.body.prev_position = p.live.body.position;
+    p.spawn.suit_type = suit;
+    p.live.vitals.energy = suit::describe(suit).energy;
+    p.live.vitals.armor = suit::describe(suit).armor;
+    p.live.arm.items_ready = armCapacity(suit, p.live.arm.item);
+    p.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
     return p;
 }
@@ -97,7 +97,7 @@ constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
 /// \brief True iff some agent in `w.agents` has `agent_id == id`.
 [[nodiscard]] inline bool hasAgent(WorldState const& w, std::uint64_t id) {
     for (PlayerState const& a : w.agents) {
-        if (a.agent_id == id) return true;
+        if (a.spawn.agent_id == id) return true;
     }
     return false;
 }
@@ -118,28 +118,28 @@ constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
     sig.push_back(toNanos(w.tick));
     sig.push_back(static_cast<std::int64_t>(w.agents.size()));
     for (PlayerState const& a : w.agents) {
-        sig.push_back(static_cast<std::int64_t>(a.agent_id));
-        sig.push_back(toMillimeters(a.body.position.x));
-        sig.push_back(toMillimeters(a.body.position.z));
-        sig.push_back(a.body.velocity.x.numerical_value_in(mm / s));
-        sig.push_back(a.body.velocity.z.numerical_value_in(mm / s));
-        sig.push_back(a.vitals.armor);
-        sig.push_back(a.vitals.shield);
+        sig.push_back(static_cast<std::int64_t>(a.spawn.agent_id));
+        sig.push_back(toMillimeters(a.live.body.position.x));
+        sig.push_back(toMillimeters(a.live.body.position.z));
+        sig.push_back(a.live.body.velocity.x.numerical_value_in(mm / s));
+        sig.push_back(a.live.body.velocity.z.numerical_value_in(mm / s));
+        sig.push_back(a.live.vitals.armor);
+        sig.push_back(a.live.vitals.shield);
     }
     sig.push_back(static_cast<std::int64_t>(w.projectiles.size()));
     for (ProjectileState const& p : w.projectiles) {
-        sig.push_back(static_cast<std::int64_t>(p.id));
-        sig.push_back(toMillimeters(p.position.x));
-        sig.push_back(toMillimeters(p.position.z));
+        sig.push_back(static_cast<std::int64_t>(p.spawn.id));
+        sig.push_back(toMillimeters(p.live.position.x));
+        sig.push_back(toMillimeters(p.live.position.z));
     }
     sig.push_back(static_cast<std::int64_t>(w.deployables.size()));
     for (DeployableState const& d : w.deployables) {
-        sig.push_back(static_cast<std::int64_t>(d.id));
-        sig.push_back(toMillimeters(d.center.x));
-        sig.push_back(toMillimeters(d.center.y));
-        sig.push_back(toMillimeters(d.center.z));
-        sig.push_back(d.hitpoints);
-        sig.push_back(d.shield);
+        sig.push_back(static_cast<std::int64_t>(d.spawn.id));
+        sig.push_back(toMillimeters(d.spawn.center.x));
+        sig.push_back(toMillimeters(d.spawn.center.y));
+        sig.push_back(toMillimeters(d.spawn.center.z));
+        sig.push_back(d.live.hitpoints);
+        sig.push_back(d.live.shield);
     }
     return sig;
 }

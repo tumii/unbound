@@ -29,11 +29,11 @@ void applyStreamRules(std::vector<std::vector<std::byte>> const& convergent, Wor
         try {
             MessageType const type = messageType(datagram);
             if (type == MessageType::k_session_info) {
-                world->constraint = decodeSessionInfo(datagram).constraint;
+                world->rules.constraint = decodeSessionInfo(datagram).constraint;
             } else if (type == MessageType::k_sim_rules) {
                 SimRulesData const rules = decodeSimRules(datagram);
                 world->phase = rules.phase;
-                world->friendly_fire = rules.friendly_fire;
+                world->rules.friendly_fire = rules.friendly_fire;
             }
         } catch (std::exception const&) {
             continue;
@@ -48,21 +48,21 @@ void chainPrevPositions(std::optional<WorldState> const& previous, WorldState* w
     std::unordered_map<std::uint64_t, Vec3Point<ExactLength>> projectile_positions;
     if (previous) {
         for (PlayerState const& agent : previous->agents) {
-            agent_positions.emplace(agent.agent_id, agent.body.position);
+            agent_positions.emplace(agent.spawn.agent_id, agent.live.body.position);
         }
         for (ProjectileState const& projectile : previous->projectiles) {
-            projectile_positions.emplace(projectile.id, projectile.position);
+            projectile_positions.emplace(projectile.spawn.id, projectile.live.position);
         }
     }
     for (PlayerState& agent : world->agents) {
-        auto const found = agent_positions.find(agent.agent_id);
-        agent.body.prev_position =
-            found == agent_positions.end() ? agent.body.position : found->second;
+        auto const found = agent_positions.find(agent.spawn.agent_id);
+        agent.live.body.prev_position =
+            found == agent_positions.end() ? agent.live.body.position : found->second;
     }
     for (ProjectileState& projectile : world->projectiles) {
-        auto const found = projectile_positions.find(projectile.id);
-        projectile.prev_position =
-            found == projectile_positions.end() ? projectile.position : found->second;
+        auto const found = projectile_positions.find(projectile.spawn.id);
+        projectile.live.prev_position =
+            found == projectile_positions.end() ? projectile.live.position : found->second;
     }
 }
 
@@ -221,12 +221,6 @@ MatchViewState makeMatchView(MatchStateData const& state, std::int64_t world_ns,
     return view;
 }
 
-PlayerTag toPlayerTag(RosterEntryData const& entry) {
-    return PlayerTag{entry.agent_id,      entry.info.name,    entry.info.color_r,
-                     entry.info.color_g,  entry.info.color_b, entry.info.effect_r,
-                     entry.info.effect_g, entry.info.effect_b};
-}
-
 PlayerScore toPlayerScore(ScoreEntryData const& entry) {
     return PlayerScore{entry.agent_id,     entry.kills,          entry.deaths,   entry.damage_dealt,
                        entry.damage_taken, entry.top_speed_mm_s, entry.captures, entry.returns,
@@ -246,11 +240,7 @@ void applyViewMessage(std::vector<std::byte> const& datagram, std::int64_t stamp
     try {
         switch (messageType(datagram)) {
             case MessageType::k_roster: {
-                std::vector<PlayerTag> tags;
-                for (RosterEntryData const& entry : decodeRoster(datagram)) {
-                    tags.push_back(toPlayerTag(entry));
-                }
-                view->setRoster(std::move(tags));
+                view->setRoster(decodeRoster(datagram));
                 break;
             }
             case MessageType::k_spawn_markers: {

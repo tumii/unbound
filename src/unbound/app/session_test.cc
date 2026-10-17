@@ -44,6 +44,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 // The look-ahead sound lead's one pure part: step a copy of the authoritative
 // world forward, collect the explosions it predicts, dedup by projectile id.
@@ -86,9 +87,9 @@ void sendPredicted(GameClient& client, PlayerInputState const& input, Channel& c
 // -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
 PlayerState freshAgent() {
     PlayerState state;
-    state.vitals.energy = suit::describe(state.suit_type).energy;
-    state.vitals.armor = suit::describe(state.suit_type).armor;
-    state.arm.items_ready = armCapacity(state.suit_type, state.arm.item);
+    state.live.vitals.energy = suit::describe(state.spawn.suit_type).energy;
+    state.live.vitals.armor = suit::describe(state.spawn.suit_type).armor;
+    state.live.arm.items_ready = armCapacity(state.spawn.suit_type, state.live.arm.item);
     return state;
 }
 
@@ -115,14 +116,14 @@ GameMap makeFlatMap() {
 WorldState worldWithImminentDisc(std::uint64_t disc_id) {
     WorldState world;
     world.tick = tickFromNanos(0);
-    world.slice = Slice{};
+    world.rules.slice = Slice{};
     ProjectileState disc;
-    disc.id = disc_id;
-    disc.owner = 7;
-    disc.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
-    disc.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 200 * mm};
-    disc.prev_position = disc.position;
-    disc.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
+    disc.spawn.id = disc_id;
+    disc.spawn.owner = 7;
+    disc.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
+    disc.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 200 * mm};
+    disc.live.prev_position = disc.live.position;
+    disc.live.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
     world.projectiles.push_back(disc);
     return world;
 }
@@ -167,20 +168,20 @@ TEST(LookAheadExplosionsTest, DoesNotMutateTheCallersWorld) {
 
     // The look-ahead runs on a copy; the caller's world is untouched.
     ASSERT_EQ(world.projectiles.size(), 1u);
-    EXPECT_EQ(world.projectiles[0].position.z, 200 * mm);
-    EXPECT_FALSE(world.projectiles[0].should_despawn);
+    EXPECT_EQ(world.projectiles[0].live.position.z, 200 * mm);
+    EXPECT_FALSE(world.projectiles[0].live.should_despawn);
 }
 
-// heldInputForEgo's own doc contract: the entry whose PlayerState::agent_id matches ego_agent_id
+// heldInputForEgo's own doc contract: the entry whose AgentSpawn::agent_id matches ego_agent_id
 // carries ego_input, matched BY ID -- here the ego sits at index 1, not the vector's front, so a
 // by-position implementation would misapply the input.
 TEST(HeldInputForEgoTest, EgoInputLandsOnTheMatchingAgentIdRegardlessOfPosition) {
     std::vector<PlayerState> agents(3);
-    agents[0].agent_id = 5;
-    agents[0].slots.current = 2;
-    agents[1].agent_id = 0;  // the ego, deliberately not at index 0
-    agents[2].agent_id = 9;
-    agents[2].slots.current = 4;
+    agents[0].spawn.agent_id = 5;
+    agents[0].live.slots.current = 2;
+    agents[1].spawn.agent_id = 0;  // the ego, deliberately not at index 0
+    agents[2].spawn.agent_id = 9;
+    agents[2].live.slots.current = 4;
 
     PlayerInputState ego_input;
     ego_input.controls.fire_held = true;
@@ -210,15 +211,15 @@ TEST(HeldInputForEgoTest, ResultSizeAlwaysEqualsTheAgentSpanSize) {
     EXPECT_EQ(heldInputForEgo({}, /*ego_agent_id=*/0, ego_input).agent_inputs.size(), 0u);
 
     std::vector<PlayerState> agents(5);
-    for (std::size_t i = 0; i < agents.size(); ++i) agents[i].agent_id = i + 100;
+    for (std::size_t i = 0; i < agents.size(); ++i) agents[i].spawn.agent_id = i + 100;
     EXPECT_EQ(heldInputForEgo(agents, /*ego_agent_id=*/0, ego_input).agent_inputs.size(), 5u);
 }
 
 TEST(HeldInputForEgoTest, NoMatchingAgentIdYieldsAllDefaultInputs) {
     std::vector<PlayerState> agents(3);
-    agents[0].agent_id = 1;
-    agents[1].agent_id = 2;
-    agents[2].agent_id = 3;
+    agents[0].spawn.agent_id = 1;
+    agents[1].spawn.agent_id = 2;
+    agents[2].spawn.agent_id = 3;
 
     PlayerInputState ego_input;
     ego_input.controls.fire_held = true;
@@ -274,10 +275,10 @@ TEST(MakeSpawnStateTest, CopiesTheLoadoutSetsTheLargestWeaponsSlotAndZerosEveryC
 
     PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
 
-    EXPECT_EQ(spawn.suit_type, loadout.suit);
-    EXPECT_EQ(spawn.loadout.weapons, loadout.weapons);
-    EXPECT_EQ(spawn.slots.current, static_cast<std::uint8_t>(InventorySlot::k_weapon_4));
-    for (NanosecondI64 const& cooldown : spawn.slots.cooldown_remaining) {
+    EXPECT_EQ(spawn.spawn.suit_type, loadout.suit);
+    EXPECT_EQ(spawn.spawn.loadout.weapons, loadout.weapons);
+    EXPECT_EQ(spawn.live.slots.current, static_cast<std::uint8_t>(InventorySlot::k_weapon_4));
+    for (NanosecondI64 const& cooldown : spawn.live.slots.cooldown_remaining) {
         EXPECT_EQ(cooldown, 0 * ns);
     }
 }
@@ -294,10 +295,10 @@ TEST(MakeSpawnStateTest, CopiesTheLoadoutsGrenadeFillsAFullPouchAndZerosTheReloa
 
     PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
 
-    EXPECT_EQ(weapon::behavior(spawn.arm.weapon), weapon::ImpactBehavior::k_hover);
-    EXPECT_EQ(weapon::payload(spawn.arm.weapon), weapon::PayloadType::k_impulse);
-    EXPECT_EQ(spawn.arm.items_ready, suit::describe(suit::SuitType::k_heavy).grenades);
-    EXPECT_EQ(spawn.arm.refill_remaining_ns, 0 * ns);
+    EXPECT_EQ(weapon::behavior(spawn.spawn.arm_weapon), weapon::ImpactBehavior::k_hover);
+    EXPECT_EQ(weapon::payload(spawn.spawn.arm_weapon), weapon::PayloadType::k_impulse);
+    EXPECT_EQ(spawn.live.arm.items_ready, suit::describe(suit::SuitType::k_heavy).grenades);
+    EXPECT_EQ(spawn.live.arm.refill_remaining_ns, 0 * ns);
 }
 
 // arm.items_ready == suit::describe(loadout.suit).grenades per suit
@@ -307,7 +308,7 @@ TEST(MakeSpawnStateTest, GrenadesReadyMatchesGrenadeCountForSuitForEverySuit) {
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit), 0 * ns);
-        EXPECT_EQ(spawn.arm.items_ready, suit::describe(suit).grenades)
+        EXPECT_EQ(spawn.live.arm.items_ready, suit::describe(suit).grenades)
             << "suit " << static_cast<int>(suit);
     }
 }
@@ -318,8 +319,8 @@ TEST(MakeSpawnStateTest, EnergyAndArmorAreTheSuitsOwnMaximaForEverySuit) {
     for (auto i = 0U; i < toUnderlying(suit::SuitType::k_count); ++i) {
         auto const suit = static_cast<suit::SuitType>(i);
         PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit), 0 * ns);
-        EXPECT_EQ(spawn.vitals.energy, suit::describe(suit).energy) << "suit " << i;
-        EXPECT_EQ(spawn.vitals.armor, suit::describe(suit).armor) << "suit " << i;
+        EXPECT_EQ(spawn.live.vitals.energy, suit::describe(suit).energy) << "suit " << i;
+        EXPECT_EQ(spawn.live.vitals.armor, suit::describe(suit).armor) << "suit " << i;
     }
 }
 
@@ -330,10 +331,10 @@ TEST(MakeSpawnStateTest, SpawnHoldArgumentLandsInTheField) {
     Loadout const loadout = defaultLoadout(suit::SuitType::k_light);
 
     PlayerState const held = makeSpawnState(map, 0.0, 0.0, loadout, 250'000'000 * ns);
-    EXPECT_EQ(held.vitals.spawn_hold_remaining_ns, 250'000'000 * ns);
+    EXPECT_EQ(held.live.vitals.spawn_hold_remaining_ns, 250'000'000 * ns);
 
     PlayerState const live = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
-    EXPECT_EQ(live.vitals.spawn_hold_remaining_ns, 0 * ns);
+    EXPECT_EQ(live.live.vitals.spawn_hold_remaining_ns, 0 * ns);
 }
 
 // makeSpawnState's own doc contract -- magazine_rounds[i] stamped to
@@ -348,11 +349,12 @@ TEST(MakeSpawnStateTest, StampsMagazineRoundsFromTheLoadoutAndLeavesReloadTimers
     PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
 
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        EXPECT_EQ(spawn.slots.magazine_rounds[i], magazineRounds(loadout.weapons[i]))
+        EXPECT_EQ(spawn.live.slots.magazine_rounds[i], magazineRounds(loadout.weapons[i]))
             << "slot " << i;
-        EXPECT_EQ(spawn.slots.magazine_reload_remaining[i], 0 * ns) << "slot " << i;
+        EXPECT_EQ(spawn.live.slots.magazine_reload_remaining[i], 0 * ns) << "slot " << i;
     }
-    EXPECT_GT(spawn.slots.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_2)], 0)
+    EXPECT_GT(spawn.live.slots.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_2)],
+              0)
         << "test setup: the impaler row must actually carry a magazine";
 }
 
@@ -368,7 +370,7 @@ TEST(MakeSpawnStateTest, FreshSpawnHasNoShieldBlockHistory) {
 
     PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
 
-    EXPECT_FALSE(spawn.vitals.last_shield_block.has_value());
+    EXPECT_FALSE(spawn.live.vitals.last_shield_block.has_value());
 }
 
 // makeSpawnStateOnSurface's own doc contract: z == surface_z + k_spawn_height_above_ground_mm,
@@ -378,7 +380,7 @@ TEST(MakeSpawnStateOnSurfaceTest, PlacesTheBodyAboveTheGivenSurfaceHeightWithNoM
 
     PlayerState const spawn = makeSpawnStateOnSurface(0.0, 0.0, 5000.0, loadout, 0 * ns);
 
-    EXPECT_NEAR(static_cast<double>(toMillimeters(spawn.body.position.z)),
+    EXPECT_NEAR(static_cast<double>(toMillimeters(spawn.live.body.position.z)),
                 5000.0 + k_spawn_height_above_ground_mm, 1.0);
 }
 
@@ -397,17 +399,17 @@ TEST(MakeSpawnStateOnSurfaceTest, TheArmCarriesTheLoadoutsArmWeaponAndItsItem) {
         ASSERT_TRUE(validateLoadout(loadout)) << weapon::name(w);
 
         PlayerState const spawn = makeSpawnStateOnSurface(0.0, 0.0, 0.0, loadout, 0 * ns);
-        EXPECT_EQ(spawn.arm.weapon, w) << weapon::name(w);
-        EXPECT_EQ(spawn.arm.item, armItemForWeapon(w)) << weapon::name(w);
+        EXPECT_EQ(spawn.spawn.arm_weapon, w) << weapon::name(w);
+        EXPECT_EQ(spawn.live.arm.item, armItemForWeapon(w)) << weapon::name(w);
     }
 
     Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
     setArmChoices(loadout, ArmItem::k_weapon, weapon::ImpactBehavior::k_bouncy,
                   weapon::PayloadType::k_explosive, weapon::WeaponType::k_railgun);
     PlayerState const spawn = makeSpawnStateOnSurface(0.0, 0.0, 0.0, loadout, 0 * ns);
-    EXPECT_EQ(spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
+    EXPECT_EQ(spawn.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
               weapon::WeaponType::k_railgun);
-    EXPECT_EQ(spawn.arm.item, ArmItem::k_weapon);
+    EXPECT_EQ(spawn.live.arm.item, ArmItem::k_weapon);
 }
 
 // makeSpawnState(map, x, y, loadout, hold) delegates to makeSpawnStateOnSurface with surface_z =
@@ -422,12 +424,12 @@ TEST(MakeSpawnStateOnSurfaceTest, MakeSpawnStateDelegatesToItWithSpawnSurfaceHei
     PlayerState const via_map = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
     PlayerState const via_surface = makeSpawnStateOnSurface(0.0, 0.0, surface_mm, loadout, 0 * ns);
 
-    EXPECT_EQ(via_map.body.position.x, via_surface.body.position.x);
-    EXPECT_EQ(via_map.body.position.y, via_surface.body.position.y);
-    EXPECT_EQ(via_map.body.position.z, via_surface.body.position.z);
-    EXPECT_EQ(via_map.suit_type, via_surface.suit_type);
-    EXPECT_EQ(via_map.loadout.weapons, via_surface.loadout.weapons);
-    EXPECT_EQ(via_map.slots.current, via_surface.slots.current);
+    EXPECT_EQ(via_map.live.body.position.x, via_surface.live.body.position.x);
+    EXPECT_EQ(via_map.live.body.position.y, via_surface.live.body.position.y);
+    EXPECT_EQ(via_map.live.body.position.z, via_surface.live.body.position.z);
+    EXPECT_EQ(via_map.spawn.suit_type, via_surface.spawn.suit_type);
+    EXPECT_EQ(via_map.spawn.loadout.weapons, via_surface.spawn.loadout.weapons);
+    EXPECT_EQ(via_map.live.slots.current, via_surface.live.slots.current);
 }
 
 // spawnHoldFromDelay's own doc contract -- llround(s * 1e9) ns, 0 for a
@@ -459,7 +461,7 @@ TEST(MakeWorldTest, ZeroBotsYieldsJustTheEgo) {
                                        seedBotRoster(0, 0, k_ego_agent_id + 1), 0 * ns);
 
     ASSERT_EQ(world.agents.size(), 1u);
-    EXPECT_EQ(world.agents[0].agent_id, k_ego_agent_id);
+    EXPECT_EQ(world.agents[0].spawn.agent_id, k_ego_agent_id);
 }
 
 TEST(MakeWorldTest, DefaultThreeBotsAreUntagged) {
@@ -473,9 +475,9 @@ TEST(MakeWorldTest, DefaultThreeBotsAreUntagged) {
                                        seedBotRoster(3, 0, k_ego_agent_id + 1), 0 * ns);
 
     ASSERT_EQ(world.agents.size(), 4u);  // ego + 3 bots
-    EXPECT_EQ(world.agents[0].team_id, 0);
+    EXPECT_EQ(world.agents[0].spawn.team_id, 0);
     for (std::size_t i = 1; i < world.agents.size(); ++i) {
-        EXPECT_EQ(world.agents[i].team_id, 0);
+        EXPECT_EQ(world.agents[i].spawn.team_id, 0);
     }
 }
 
@@ -492,8 +494,8 @@ TEST(SpawnBotsTest, CountPastThreeCyclesSuits) {
                                                   suit::SuitType::k_heavy, suit::SuitType::k_light,
                                                   suit::SuitType::k_medium};
     for (std::size_t i = 0; i < bots.size(); ++i) {
-        EXPECT_EQ(bots[i].suit_type, expected[i]);
-        EXPECT_EQ(bots[i].agent_id, k_ego_agent_id + 1 + i);
+        EXPECT_EQ(bots[i].spawn.suit_type, expected[i]);
+        EXPECT_EQ(bots[i].spawn.agent_id, k_ego_agent_id + 1 + i);
     }
 }
 
@@ -508,7 +510,7 @@ TEST(SessionViewBuilderTest, ForcedTeamMovesAndModeChangesSurviveSetWorld) {
 
     WorldState world;
     PlayerState ego;
-    ego.agent_id = k_ego_agent_id;
+    ego.spawn.agent_id = k_ego_agent_id;
     world.agents = {ego};
     builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind{}, 0);
     EXPECT_EQ(builder.current().local.forced_team_moves, 3u);
@@ -538,9 +540,9 @@ TEST(SpawnBotsTest, EachBodyTakesItsEntrysIdTeamAndSuit) {
 
     ASSERT_EQ(bots.size(), roster.size());
     for (std::size_t i = 0; i < bots.size(); ++i) {
-        EXPECT_EQ(bots[i].agent_id, roster[i].agent_id);
-        EXPECT_EQ(bots[i].team_id, roster[i].team);
-        EXPECT_EQ(bots[i].suit_type, roster[i].suit);
+        EXPECT_EQ(bots[i].spawn.agent_id, roster[i].agent_id);
+        EXPECT_EQ(bots[i].spawn.team_id, roster[i].team);
+        EXPECT_EQ(bots[i].spawn.suit_type, roster[i].suit);
     }
 }
 
@@ -552,7 +554,7 @@ TEST(SpawnBotsTest, AllBotsTakeTheGivenTeamId) {
     std::vector<PlayerState> const bots = spawnBots(
         map, slice, clampedTo(slice), rng, seedBotRoster(3, 2, k_ego_agent_id + 1), 0 * ns);
 
-    for (PlayerState const& bot : bots) EXPECT_EQ(bot.team_id, 2);
+    for (PlayerState const& bot : bots) EXPECT_EQ(bot.spawn.team_id, 2);
 }
 
 // makeFlatMap's own extent plus one circular spawn zone bound to team 1, mirroring
@@ -582,8 +584,8 @@ TEST(SpawnBotsTest, EveryBotLandsInsideItsTeamsSpawnZoneOnAZonedMap) {
 
     ASSERT_EQ(bots.size(), 4u);
     for (PlayerState const& bot : bots) {
-        double const x_mm = static_cast<double>(toMillimeters(bot.body.position.x));
-        double const y_mm = static_cast<double>(toMillimeters(bot.body.position.y));
+        double const x_mm = static_cast<double>(toMillimeters(bot.live.body.position.x));
+        double const y_mm = static_cast<double>(toMillimeters(bot.live.body.position.y));
         EXPECT_TRUE(pointInPlanShape(map, map.spawn_zones[0].footprint, x_mm, y_mm))
             << "bot at (" << x_mm << ", " << y_mm << ") landed outside its team's zone";
     }
@@ -608,8 +610,8 @@ TEST(SpawnBotsTest, BotsAreClampedToTheMapExtentWhenNoZoneApplies) {
 
     ASSERT_EQ(bots.size(), 4u);
     for (PlayerState const& bot : bots) {
-        double const x_mm = static_cast<double>(toMillimeters(bot.body.position.x));
-        double const y_mm = static_cast<double>(toMillimeters(bot.body.position.y));
+        double const x_mm = static_cast<double>(toMillimeters(bot.live.body.position.x));
+        double const y_mm = static_cast<double>(toMillimeters(bot.live.body.position.y));
         EXPECT_LE(x_mm, half_w_mm + 1.0) << "x escaped the map extent";
         EXPECT_GE(x_mm, -half_w_mm - 1.0) << "x escaped the map extent";
         EXPECT_LE(y_mm, half_d_mm + 1.0) << "y escaped the map extent";
@@ -632,10 +634,10 @@ TEST(SpawnBotsTest, BotsInOneBatchClearMinBodyOverlapFromEachOther) {
     ASSERT_EQ(bots.size(), 6u);
     for (std::size_t i = 0; i < bots.size(); ++i) {
         for (std::size_t j = i + 1; j < bots.size(); ++j) {
-            double const dx_mm = static_cast<double>(toMillimeters(bots[i].body.position.x) -
-                                                     toMillimeters(bots[j].body.position.x));
-            double const dy_mm = static_cast<double>(toMillimeters(bots[i].body.position.y) -
-                                                     toMillimeters(bots[j].body.position.y));
+            double const dx_mm = static_cast<double>(toMillimeters(bots[i].live.body.position.x) -
+                                                     toMillimeters(bots[j].live.body.position.x));
+            double const dy_mm = static_cast<double>(toMillimeters(bots[i].live.body.position.y) -
+                                                     toMillimeters(bots[j].live.body.position.y));
             EXPECT_GE(dx_mm * dx_mm + dy_mm * dy_mm,
                       k_bot_spawn_separation_mm * k_bot_spawn_separation_mm)
                 << "bots " << i << " and " << j << " are too close";
@@ -659,8 +661,8 @@ TEST(SpawnBotsTest, ClampedBotsLandExactlyOnTheSlice) {
 
     ASSERT_EQ(bots.size(), 20u);
     for (PlayerState const& bot : bots) {
-        double const x_mm = static_cast<double>(toMillimeters(bot.body.position.x));
-        double const y_mm = static_cast<double>(toMillimeters(bot.body.position.y));
+        double const x_mm = static_cast<double>(toMillimeters(bot.live.body.position.x));
+        double const y_mm = static_cast<double>(toMillimeters(bot.live.body.position.y));
         double const cross = (x_mm - slice.origin.x) * slice.direction.y -
                              (y_mm - slice.origin.y) * slice.direction.x;
         EXPECT_NEAR(cross, 0.0, 1.0) << "bot at (" << x_mm << ", " << y_mm << ") left the slice";
@@ -680,7 +682,7 @@ TEST(SpawnBotsTest, EveryBotCarriesTheGivenHold) {
 
     ASSERT_EQ(bots.size(), 3u);
     for (PlayerState const& bot : bots)
-        EXPECT_EQ(bot.vitals.spawn_hold_remaining_ns, 333'000'000 * ns);
+        EXPECT_EQ(bot.live.vitals.spawn_hold_remaining_ns, 333'000'000 * ns);
 }
 
 // makeSpawnState's own doc contract, checked as a relation rather than pinned to one suit's
@@ -698,7 +700,7 @@ TEST(MakeSpawnStateTest, CurrentSlotAlwaysMatchesDefaultSpawnSlotForTheLoadout) 
 
     PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
 
-    EXPECT_EQ(spawn.slots.current, defaultSpawnSlot(loadout.weapons));
+    EXPECT_EQ(spawn.live.slots.current, defaultSpawnSlot(loadout.weapons));
 }
 
 // GameConfig::bot_team resolved against ModeRules::team_count (runPhysicsThread/
@@ -726,10 +728,10 @@ TEST(SessionViewBuilderSetWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
     GameMap const map = makeFlatMap();
     WorldState world;
     world.tick = tickFromNanos(0);
-    world.slice = Slice{};
+    world.rules.slice = Slice{};
     PlayerState other =
         makeSpawnState(map, 100.0, 0.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
-    other.agent_id = 7;
+    other.spawn.agent_id = 7;
     world.agents.push_back(other);
 
     SessionViewBuilder builder;
@@ -739,7 +741,7 @@ TEST(SessionViewBuilderSetWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
     LocalPlayerView const spectator = builder.current().local;
     EXPECT_FALSE(spectator.has_body);
     EXPECT_EQ(spectator.bodiless_kind, ui::BodilessKind::k_watching);
-    EXPECT_EQ(spectator.state.vitals.armor, 0);
+    EXPECT_EQ(spectator.state.live.vitals.armor, 0);
     EXPECT_EQ(builder.current().others->size(), 1u) << "everyone else is still published";
 
     // The same bodiless view with the default kind is a death/funnel step
@@ -773,7 +775,7 @@ TEST(SessionViewBuilderSetWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
 TEST(SessionViewBuilderSetWorldTest, BodilessWorldTickTracksTheWorldNotAFrozenBody) {
     WorldState world;
     world.tick = tickFromNanos(1'000'000'000);
-    world.slice = Slice{};
+    world.rules.slice = Slice{};
 
     SessionViewBuilder builder;
 
@@ -797,13 +799,13 @@ TEST(SessionViewBuilderSetWorldTest, BodilessWorldTickTracksTheWorldNotAFrozenBo
 LocalPlayerView localWithHold(std::int64_t hold_ns, bool flag, bool with_body = true) {
     GameMap const map = makeFlatMap();
     WorldState world;
-    world.slice = Slice{};
+    world.rules.slice = Slice{};
     if (with_body) {
         PlayerState ego =
             makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
-        ego.agent_id = k_ego_agent_id;
-        ego.vitals.spawn_hold_remaining_ns = hold_ns * ns;
-        ego.vitals.hold_until_release = flag;
+        ego.spawn.agent_id = k_ego_agent_id;
+        ego.live.vitals.spawn_hold_remaining_ns = hold_ns * ns;
+        ego.spawn.hold_until_release = flag;
         world.agents.push_back(ego);
     }
     SessionViewBuilder builder;
@@ -834,7 +836,7 @@ TEST(SessionViewBuilderSetWorldTest, SpawnHoldLeftIsTheBodysHoldAndZeroWithoutAB
 TEST(SessionViewBuilderSetLocalPlayerTest, ReplacesTheLocalPlayerButKeepsTheWorldTick) {
     WorldState world;
     world.tick = tickFromNanos(3'000'000'000);
-    world.slice = Slice{};
+    world.rules.slice = Slice{};
     SessionViewBuilder builder;
     builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind::k_owed, 0);
 
@@ -919,13 +921,13 @@ TEST(SessionViewBuilderSetWorldTest, OffsetIsAddedToTheLocalCopyOnlyNotToOthers)
     GameMap const map = makeFlatMap();
     WorldState world;
     world.tick = tickFromNanos(0);
-    world.slice = Slice{};
+    world.rules.slice = Slice{};
     PlayerState other =
         makeSpawnState(map, 5000.0, 6000.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
-    other.agent_id = k_ego_agent_id + 1;
+    other.spawn.agent_id = k_ego_agent_id + 1;
     PlayerState local =
         makeSpawnState(map, 1000.0, 2000.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
-    local.agent_id = k_ego_agent_id;
+    local.spawn.agent_id = k_ego_agent_id;
     // The local agent deliberately sits AFTER the other one, mirroring setWorld's own "never the
     // vector front" rule tested above.
     world.agents.push_back(other);
@@ -937,19 +939,22 @@ TEST(SessionViewBuilderSetWorldTest, OffsetIsAddedToTheLocalCopyOnlyNotToOthers)
 
     LocalPlayerView const view = builder.current().local;
     ASSERT_TRUE(view.has_body);
-    EXPECT_EQ(toMillimeters(view.state.body.position.x) - toMillimeters(local.body.position.x),
-              offset.x);
-    EXPECT_EQ(toMillimeters(view.state.body.position.y) - toMillimeters(local.body.position.y),
-              offset.y);
-    EXPECT_EQ(toMillimeters(view.state.body.position.z) - toMillimeters(local.body.position.z),
-              offset.z);
+    EXPECT_EQ(
+        toMillimeters(view.state.live.body.position.x) - toMillimeters(local.live.body.position.x),
+        offset.x);
+    EXPECT_EQ(
+        toMillimeters(view.state.live.body.position.y) - toMillimeters(local.live.body.position.y),
+        offset.y);
+    EXPECT_EQ(
+        toMillimeters(view.state.live.body.position.z) - toMillimeters(local.live.body.position.z),
+        offset.z);
 
     ASSERT_EQ(builder.current().others->size(), 1u);
     PlayerState const& other_out = builder.current().others->front();
-    EXPECT_EQ(other_out.body.position.x, other.body.position.x)
+    EXPECT_EQ(other_out.live.body.position.x, other.live.body.position.x)
         << "the offset leaked into an agent OTHER than the local one";
-    EXPECT_EQ(other_out.body.position.y, other.body.position.y);
-    EXPECT_EQ(other_out.body.position.z, other.body.position.z);
+    EXPECT_EQ(other_out.live.body.position.y, other.live.body.position.y);
+    EXPECT_EQ(other_out.live.body.position.z, other.live.body.position.z);
 }
 
 // SessionViewBuilder's own doc contract: "the rarely-changing vectors keep their previous
@@ -959,7 +964,7 @@ TEST(SessionViewBuilderSetWorldTest, OffsetIsAddedToTheLocalCopyOnlyNotToOthers)
 TEST(SessionViewBuilderPublishTest, RarelyChangingVectorPointersPersistUntilSetAgain) {
     SnapshotBuffer<SessionView> buffer;
     SessionViewBuilder builder;
-    builder.setRoster({PlayerTag{.agent_id = 1, .name = "a"}});
+    builder.setRoster({AgentIdentity{.agent_id = 1, .name = "a"}});
     builder.setStats({PlayerScore{.agent_id = 1}});
     builder.setSpawnMarkers({SpawnMarkerTag{.agent_id = 1}});
     builder.setChat({ChatLineTag{.from_agent = 1, .text = "hi"}});
@@ -974,7 +979,7 @@ TEST(SessionViewBuilderPublishTest, RarelyChangingVectorPointersPersistUntilSetA
     EXPECT_EQ(first->spawn_markers, second->spawn_markers);
     EXPECT_EQ(first->chat, second->chat);
 
-    builder.setRoster({PlayerTag{.agent_id = 2, .name = "b"}});
+    builder.setRoster({AgentIdentity{.agent_id = 2, .name = "b"}});
     builder.publish(&buffer);
     std::shared_ptr<SessionView const> const third = buffer.readShared();
     EXPECT_NE(third->roster, second->roster) << "setRoster must mint a fresh shared_ptr";
@@ -1184,7 +1189,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotNotM
     GameMap const map = makeFlatMap();
     Loadout const loadout = defaultLoadout(suit::SuitType::k_medium);
     PlayerState const initial_state = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
-    ASSERT_NE(initial_state.slots.current, static_cast<std::uint8_t>(InventorySlot::k_melee))
+    ASSERT_NE(initial_state.live.slots.current, static_cast<std::uint8_t>(InventorySlot::k_melee))
         << "test setup: the default loadout must not itself default to melee";
     Slice const slice;
     ModeRules const duel = rulesFor(ModeKind::k_duel);
@@ -1214,16 +1219,16 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotNotM
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         // The funnel's own confirm: no input_buffer publish ever happens, so runPhysicsThread's
         // very own render-side mirror stays at its all-default (bodiless) value throughout.
-        respawn_buffer.publish(
-            RespawnRequest{/*request_id=*/1, initial_state,
-                           Loadout{initial_state.suit_type, initial_state.loadout.weapons}, slice,
-                           Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
+        respawn_buffer.publish(RespawnRequest{
+            /*request_id=*/1, initial_state,
+            Loadout{initial_state.spawn.suit_type, initial_state.spawn.loadout.weapons}, slice,
+            Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
     }  // jthread's destructor requests stop and joins
 
     LocalPlayerView const view = session_view_buffer.read().local;
     ASSERT_TRUE(view.has_body);
-    EXPECT_EQ(view.state.slots.current, defaultSpawnSlot(loadout.weapons))
+    EXPECT_EQ(view.state.live.slots.current, defaultSpawnSlot(loadout.weapons))
         << "a stale bodiless-ego input mirror must not re-equip melee on spawn";
 }
 
@@ -1261,16 +1266,16 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotNot
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        respawn_buffer.publish(
-            RespawnRequest{/*request_id=*/1, initial_state,
-                           Loadout{initial_state.suit_type, initial_state.loadout.weapons}, slice,
-                           Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
+        respawn_buffer.publish(RespawnRequest{
+            /*request_id=*/1, initial_state,
+            Loadout{initial_state.spawn.suit_type, initial_state.spawn.loadout.weapons}, slice,
+            Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
     }  // jthread's destructor requests stop and joins
 
     LocalPlayerView const view = session_view_buffer.read().local;
     ASSERT_TRUE(view.has_body);
-    EXPECT_EQ(view.state.slots.current, defaultSpawnSlot(loadout.weapons))
+    EXPECT_EQ(view.state.live.slots.current, defaultSpawnSlot(loadout.weapons))
         << "a stale bodiless-ego input mirror must not re-equip melee on the host's own spawn";
 }
 
@@ -1313,28 +1318,30 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotOnAS
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        respawn_buffer.publish(RespawnRequest{/*request_id=*/1, spawn_a,
-                                              Loadout{spawn_a.suit_type, spawn_a.loadout.weapons},
-                                              slice, Vec3d{1.0, 0.0, 0.0},
-                                              /*reserve_only=*/false});
+        respawn_buffer.publish(
+            RespawnRequest{/*request_id=*/1, spawn_a,
+                           Loadout{spawn_a.spawn.suit_type, spawn_a.spawn.loadout.weapons}, slice,
+                           Vec3d{1.0, 0.0, 0.0},
+                           /*reserve_only=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
 
         LocalPlayerView const first = session_view_buffer.read().local;
         ASSERT_TRUE(first.has_body);
-        EXPECT_EQ(first.state.slots.current, defaultSpawnSlot(loadout_a.weapons));
+        EXPECT_EQ(first.state.live.slots.current, defaultSpawnSlot(loadout_a.weapons));
 
         // A second respawn (e.g. died and re-picked) -- a distinct request_id, still no
         // input_buffer publish at all.
-        respawn_buffer.publish(RespawnRequest{/*request_id=*/2, spawn_b,
-                                              Loadout{spawn_b.suit_type, spawn_b.loadout.weapons},
-                                              slice, Vec3d{1.0, 0.0, 0.0},
-                                              /*reserve_only=*/false});
+        respawn_buffer.publish(
+            RespawnRequest{/*request_id=*/2, spawn_b,
+                           Loadout{spawn_b.spawn.suit_type, spawn_b.spawn.loadout.weapons}, slice,
+                           Vec3d{1.0, 0.0, 0.0},
+                           /*reserve_only=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
     }  // jthread's destructor requests stop and joins
 
     LocalPlayerView const second = session_view_buffer.read().local;
     ASSERT_TRUE(second.has_body);
-    EXPECT_EQ(second.state.slots.current, defaultSpawnSlot(loadout_b.weapons))
+    EXPECT_EQ(second.state.live.slots.current, defaultSpawnSlot(loadout_b.weapons))
         << "the SECOND spawn must also draw its own loadout's default slot, not the first "
            "spawn's slot nor melee";
 }
@@ -1377,26 +1384,28 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotOnA
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        respawn_buffer.publish(RespawnRequest{/*request_id=*/1, spawn_a,
-                                              Loadout{spawn_a.suit_type, spawn_a.loadout.weapons},
-                                              slice, Vec3d{1.0, 0.0, 0.0},
-                                              /*reserve_only=*/false});
+        respawn_buffer.publish(
+            RespawnRequest{/*request_id=*/1, spawn_a,
+                           Loadout{spawn_a.spawn.suit_type, spawn_a.spawn.loadout.weapons}, slice,
+                           Vec3d{1.0, 0.0, 0.0},
+                           /*reserve_only=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
 
         LocalPlayerView const first = session_view_buffer.read().local;
         ASSERT_TRUE(first.has_body);
-        EXPECT_EQ(first.state.slots.current, defaultSpawnSlot(loadout_a.weapons));
+        EXPECT_EQ(first.state.live.slots.current, defaultSpawnSlot(loadout_a.weapons));
 
-        respawn_buffer.publish(RespawnRequest{/*request_id=*/2, spawn_b,
-                                              Loadout{spawn_b.suit_type, spawn_b.loadout.weapons},
-                                              slice, Vec3d{1.0, 0.0, 0.0},
-                                              /*reserve_only=*/false});
+        respawn_buffer.publish(
+            RespawnRequest{/*request_id=*/2, spawn_b,
+                           Loadout{spawn_b.spawn.suit_type, spawn_b.spawn.loadout.weapons}, slice,
+                           Vec3d{1.0, 0.0, 0.0},
+                           /*reserve_only=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
     }  // jthread's destructor requests stop and joins
 
     LocalPlayerView const second = session_view_buffer.read().local;
     ASSERT_TRUE(second.has_body);
-    EXPECT_EQ(second.state.slots.current, defaultSpawnSlot(loadout_b.weapons))
+    EXPECT_EQ(second.state.live.slots.current, defaultSpawnSlot(loadout_b.weapons))
         << "the SECOND spawn must also draw its own loadout's default slot on the host's own "
            "ego, not the first spawn's slot nor melee";
 }
@@ -1442,8 +1451,8 @@ TEST(JoinFunnelBypassRegressionTest, RemoteJoinerSpawnsOnTheLoadoutsDefaultSlotN
     // spawn into. input_buffer is never touched, matching the local/host regressions above.
     respawn_buffer.publish(
         RespawnRequest{/*request_id=*/1, initial_state,
-                       Loadout{initial_state.suit_type, initial_state.loadout.weapons}, Slice{},
-                       Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
+                       Loadout{initial_state.spawn.suit_type, initial_state.spawn.loadout.weapons},
+                       Slice{}, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
 
     {
         std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
@@ -1467,7 +1476,7 @@ TEST(JoinFunnelBypassRegressionTest, RemoteJoinerSpawnsOnTheLoadoutsDefaultSlotN
 
     LocalPlayerView const view = session_view_buffer.read().local;
     ASSERT_TRUE(view.has_body) << "the joiner never spawned";
-    EXPECT_EQ(view.state.slots.current, defaultSpawnSlot(loadout.weapons))
+    EXPECT_EQ(view.state.live.slots.current, defaultSpawnSlot(loadout.weapons))
         << "a stale bodiless-ego input mirror must not re-equip melee on a remote joiner's spawn";
 }
 
@@ -1512,8 +1521,8 @@ TEST(JoinFunnelBypassRegressionTest, AServerMapChangeDropsThenRebuildsThePredict
 
     respawn_buffer.publish(
         RespawnRequest{/*request_id=*/1, initial_state,
-                       Loadout{initial_state.suit_type, initial_state.loadout.weapons}, Slice{},
-                       Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
+                       Loadout{initial_state.spawn.suit_type, initial_state.spawn.loadout.weapons},
+                       Slice{}, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
 
     std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                         &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue,
@@ -1550,8 +1559,8 @@ TEST(JoinFunnelBypassRegressionTest, AServerMapChangeDropsThenRebuildsThePredict
     // Back at the picker on the new map: a fresh spawn request must still work.
     respawn_buffer.publish(
         RespawnRequest{/*request_id=*/2, initial_state,
-                       Loadout{initial_state.suit_type, initial_state.loadout.weapons}, Slice{},
-                       Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
+                       Loadout{initial_state.spawn.suit_type, initial_state.spawn.loadout.weapons},
+                       Slice{}, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
     EXPECT_TRUE(pump_until([&] { return session_view_buffer.read().local.has_body; },
                            std::chrono::seconds(2)))
         << "the rebuilt client never spawned again on the new map";
@@ -1605,12 +1614,12 @@ TEST(SessionNetTest, AJoinersFireReachesAnotherJoinersRemoteReconstructor) {
         map, initial, &link.server(),
         [](Loadout const& loadout, double x, double y) {
             PlayerState p = freshAgent();
-            p.agent_id = 0;
-            p.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x)), 0 * mm,
-                                                     exactLengthFromMm(std::llround(y))};
-            p.body.prev_position = p.body.position;
-            p.suit_type = loadout.suit;
-            p.loadout.weapons = loadout.weapons;
+            p.spawn.agent_id = 0;
+            p.live.body.position = Vec3Point<ExactLength>{
+                exactLengthFromMm(std::llround(x)), 0 * mm, exactLengthFromMm(std::llround(y))};
+            p.live.body.prev_position = p.live.body.position;
+            p.spawn.suit_type = loadout.suit;
+            p.spawn.loadout.weapons = loadout.weapons;
             return p;
         },
         256, 5);
@@ -1662,12 +1671,12 @@ TEST(SessionNetTest, AJoinersFireReachesAnotherJoinersRemoteReconstructor) {
 // A joiner that spawns a body and gives GameHost's spawn factory below.
 PlayerState makeSessionTestAgent(Loadout const& loadout, double x_mm, double y_mm) {
     PlayerState p = freshAgent();
-    p.agent_id = 0;
-    p.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
-                                             exactLengthFromMm(std::llround(y_mm))};
-    p.body.prev_position = p.body.position;
-    p.suit_type = loadout.suit;
-    p.loadout.weapons = loadout.weapons;
+    p.spawn.agent_id = 0;
+    p.live.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
+                                                  exactLengthFromMm(std::llround(y_mm))};
+    p.live.body.prev_position = p.live.body.position;
+    p.spawn.suit_type = loadout.suit;
+    p.spawn.loadout.weapons = loadout.weapons;
     return p;
 }
 
@@ -1933,8 +1942,8 @@ TEST(SessionViewSmokeTest, AJoinedClientsViewCarriesRosterStatsAndAHostPostedCha
     // latest-wins), picked up as soon as the handshake's pre-loop Welcome hands it a body.
     respawn_buffer.publish(
         RespawnRequest{/*request_id=*/1, initial_state,
-                       Loadout{initial_state.suit_type, initial_state.loadout.weapons}, Slice{},
-                       Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
+                       Loadout{initial_state.spawn.suit_type, initial_state.spawn.loadout.weapons},
+                       Slice{}, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
 
     {
         std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
@@ -2054,9 +2063,9 @@ TEST(ConnectProgressSmokeTest, ReportsNotConnectedThenConnectedAsAHostAppears) {
 // exactly one and the next publish carries empty ended_rounds with that new epoch.
 TEST(SessionViewBuilderRoundsTest, ResetRoundsBumpsTheEpochAndPublishesNoEndedRounds) {
     ProjectileState p;
-    p.id = 11;
-    p.prev_position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    p.position = Vec3Point<ExactLength>{100 * mm, 0 * mm, 0 * mm};
+    p.spawn.id = 11;
+    p.live.prev_position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    p.live.position = Vec3Point<ExactLength>{100 * mm, 0 * mm, 0 * mm};
     WorldState with_round;
     with_round.tick = tickFromNanos(0);
     with_round.projectiles = {p};
@@ -2125,7 +2134,7 @@ TEST(SpawnRequestForTest, ArmSlotComesFromTheLoadoutNotTheSpawnedStatesClearedSl
     Loadout const loadout = withArm(suit::SuitType::k_light, weapon::WeaponType::k_grapple);
     ASSERT_TRUE(validateLoadout(loadout));
     RespawnRequest respawn = respawnFor(loadout, 0.0, 0.0);
-    respawn.initial_state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+    respawn.initial_state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
         weapon::WeaponType::k_none;
     SpawnRequestData const result = spawnRequestFor(respawn, /*clamped=*/false);
     EXPECT_EQ(armWeapon(result.loadout), weapon::WeaponType::k_grapple);
@@ -2136,8 +2145,8 @@ TEST(SpawnRequestForTest, ClampedZeroesYAndUnclampedKeepsTheStatesPosition) {
         respawnFor(defaultLoadout(suit::SuitType::k_light), 1234.0, -567.0);
     SpawnRequestData const clamped = spawnRequestFor(respawn, /*clamped=*/true);
     SpawnRequestData const free = spawnRequestFor(respawn, /*clamped=*/false);
-    std::int64_t const x = toMillimeters(respawn.initial_state.body.position.x);
-    std::int64_t const y = toMillimeters(respawn.initial_state.body.position.y);
+    std::int64_t const x = toMillimeters(respawn.initial_state.live.body.position.x);
+    std::int64_t const y = toMillimeters(respawn.initial_state.live.body.position.y);
     ASSERT_NE(y, 0) << "test setup: pick a non-zero y";
     EXPECT_EQ(clamped.x_mm, x);
     EXPECT_EQ(clamped.y_mm, 0);
@@ -2173,7 +2182,7 @@ PlayerState joinerBodyOnHost(Loadout const& loadout) {
     WorldState initial;
     initial.agents = {
         makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit::SuitType::k_light), 0 * ns)};
-    initial.agents.front().agent_id = k_ego_agent_id;
+    initial.agents.front().spawn.agent_id = k_ego_agent_id;
     LoopbackLink link;
     GameHost host(
         map, initial, &link.server(),
@@ -2201,7 +2210,7 @@ PlayerState joinerBodyOnHost(Loadout const& loadout) {
         }
     }
     for (PlayerState const& a : host.state().agents) {
-        if (my_id != k_unspawned_agent_id && a.agent_id == my_id) return a;
+        if (my_id != k_unspawned_agent_id && a.spawn.agent_id == my_id) return a;
     }
     ADD_FAILURE() << "the joiner never got a body";
     return PlayerState{};
@@ -2219,7 +2228,7 @@ std::optional<PlayerState> clientThreadJoinerBody(Loadout const& loadout) {
     }
     GameMap const map = makeFlatMap();
     PlayerState initial_state = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
-    initial_state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+    initial_state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
         weapon::WeaponType::k_none;
     WorldState const initial_world;
     GameHost host(
@@ -2267,8 +2276,8 @@ TEST(RunClientThreadSpawnTest, JoinerGetsThePickedGrappleEvenWithAClearedInitial
     ASSERT_TRUE(validateLoadout(loadout));
     std::optional<PlayerState> const body = clientThreadJoinerBody(loadout);
     if (!body) GTEST_SKIP() << "no loopback UDP here";
-    EXPECT_EQ(body->arm.weapon, weapon::WeaponType::k_grapple);
-    EXPECT_EQ(body->arm.item, ArmItem::k_grapple);
+    EXPECT_EQ(body->spawn.arm_weapon, weapon::WeaponType::k_grapple);
+    EXPECT_EQ(body->live.arm.item, ArmItem::k_grapple);
 }
 
 TEST(RunClientThreadSpawnTest, JoinerGetsThePickedNonDefaultThrowable) {
@@ -2279,16 +2288,16 @@ TEST(RunClientThreadSpawnTest, JoinerGetsThePickedNonDefaultThrowable) {
     ASSERT_TRUE(validateLoadout(loadout));
     std::optional<PlayerState> const body = clientThreadJoinerBody(loadout);
     if (!body) GTEST_SKIP() << "no loopback UDP here";
-    EXPECT_EQ(body->arm.weapon, sticky_shock);
-    EXPECT_EQ(body->arm.item, ArmItem::k_grenade);
+    EXPECT_EQ(body->spawn.arm_weapon, sticky_shock);
+    EXPECT_EQ(body->live.arm.item, ArmItem::k_grenade);
 }
 
 TEST(SpawnRequestForSmokeTest, JoinerSpawnsOnTheHostWithTheGrappleArm) {
     Loadout const loadout = withArm(suit::SuitType::k_light, weapon::WeaponType::k_grapple);
     ASSERT_TRUE(validateLoadout(loadout));
     PlayerState const body = joinerBodyOnHost(loadout);
-    EXPECT_EQ(body.arm.weapon, weapon::WeaponType::k_grapple);
-    EXPECT_EQ(body.arm.item, ArmItem::k_grapple);
+    EXPECT_EQ(body.spawn.arm_weapon, weapon::WeaponType::k_grapple);
+    EXPECT_EQ(body.live.arm.item, ArmItem::k_grapple);
 }
 
 TEST(SpawnRequestForSmokeTest, JoinerSpawnsOnTheHostWithANonDefaultThrowable) {
@@ -2299,15 +2308,15 @@ TEST(SpawnRequestForSmokeTest, JoinerSpawnsOnTheHostWithANonDefaultThrowable) {
     Loadout const loadout = withArm(suit::SuitType::k_light, sticky_shock);
     ASSERT_TRUE(validateLoadout(loadout));
     PlayerState const body = joinerBodyOnHost(loadout);
-    EXPECT_EQ(body.arm.weapon, sticky_shock);
-    EXPECT_EQ(body.arm.item, ArmItem::k_grenade);
+    EXPECT_EQ(body.spawn.arm_weapon, sticky_shock);
+    EXPECT_EQ(body.live.arm.item, ArmItem::k_grenade);
 }
 
 // The published view carries the constraint the world steps under.
 TEST(SessionViewBuilderTest, SetWorldPublishesTheWorldsEffectiveConstraint) {
     WorldState world;
-    world.slice = Slice{Vec3d{100.0, 200.0, 0.0}, Vec3d{0.0, 1.0, 0.0}};
-    world.constraint = clampedTo(Slice{});
+    world.rules.slice = Slice{Vec3d{100.0, 200.0, 0.0}, Vec3d{0.0, 1.0, 0.0}};
+    world.rules.constraint = clampedTo(Slice{});
     SessionViewBuilder builder;
     builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind{}, 0);
     ASSERT_TRUE(builder.current().constraint.clamped());
@@ -2315,7 +2324,7 @@ TEST(SessionViewBuilderTest, SetWorldPublishesTheWorldsEffectiveConstraint) {
     EXPECT_EQ(builder.current().constraint.slice().origin.y, 200.0);
     EXPECT_EQ(builder.current().constraint.slice().direction.y, 1.0);
 
-    world.constraint = freeHeading();
+    world.rules.constraint = freeHeading();
     builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind{}, 0);
     EXPECT_FALSE(builder.current().constraint.clamped());
 }
@@ -2326,7 +2335,7 @@ TEST(RunPhysicsThreadPouchTest, RespawnAfterASuicideKeepsTheSpentPouch) {
     GameMap const map = makeFlatMap();
     PlayerState const spawn =
         makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit::SuitType::k_heavy), 0 * ns);
-    std::uint8_t const capacity = armCapacity(spawn.suit_type, spawn.arm.item);
+    std::uint8_t const capacity = armCapacity(spawn.spawn.suit_type, spawn.live.arm.item);
     Slice const slice;
     ModeRules const roam = rulesFor(ModeKind::k_roam);
 
@@ -2342,10 +2351,10 @@ TEST(RunPhysicsThreadPouchTest, RespawnAfterASuicideKeepsTheSpentPouch) {
     SoundSceneQueue scene_queue;
     PlayerIdentity const identity;
     auto const request_spawn = [&](std::uint64_t request_id) {
-        respawn_buffer.publish(RespawnRequest{request_id, spawn,
-                                              Loadout{spawn.suit_type, spawn.loadout.weapons},
-                                              slice, Vec3d{1.0, 0.0, 0.0},
-                                              /*reserve_only=*/false});
+        respawn_buffer.publish(RespawnRequest{
+            request_id, spawn, Loadout{spawn.spawn.suit_type, spawn.spawn.loadout.weapons}, slice,
+            Vec3d{1.0, 0.0, 0.0},
+            /*reserve_only=*/false});
     };
 
     std::uint8_t after_throw = capacity;
@@ -2376,7 +2385,7 @@ TEST(RunPhysicsThreadPouchTest, RespawnAfterASuicideKeepsTheSpentPouch) {
         in.intents.throw_held = false;
         input_buffer.publish(in);
         std::this_thread::sleep_for(std::chrono::milliseconds(200));
-        after_throw = session_view_buffer.read().local.state.arm.items_ready;
+        after_throw = session_view_buffer.read().local.state.live.arm.items_ready;
 
         suicide_buffer.publish(SuicideRequest{/*request_id=*/1});
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
@@ -2389,7 +2398,7 @@ TEST(RunPhysicsThreadPouchTest, RespawnAfterASuicideKeepsTheSpentPouch) {
     EXPECT_TRUE(died) << "test setup: the suicide must kill the ego";
     LocalPlayerView const respawned = session_view_buffer.read().local;
     ASSERT_TRUE(respawned.has_body);
-    EXPECT_LT(respawned.state.arm.items_ready, capacity) << "dying must not refill the pouch";
+    EXPECT_LT(respawned.state.live.arm.items_ready, capacity) << "dying must not refill the pouch";
 }
 
 // Marker reproduction: the host's own ego places a marker while a REAL
@@ -2447,10 +2456,10 @@ void expectJoinerSeesHostMarker(JoinerState joiner_state) {
     PlayerState const joiner_spawn = makeSpawnState(map, -20'000.0, 0.0, loadout, 0 * ns);
     WorldState initial_world;
     PlayerState ego = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
-    ego.agent_id = k_ego_agent_id;
-    ego.arm.item = ArmItem::k_marker_turret;
-    ego.arm.weapon = weapon::WeaponType::k_marker;
-    ego.arm.items_ready = armCapacity(ego.suit_type, ArmItem::k_marker_turret);
+    ego.spawn.agent_id = k_ego_agent_id;
+    ego.live.arm.item = ArmItem::k_marker_turret;
+    ego.spawn.arm_weapon = weapon::WeaponType::k_marker;
+    ego.live.arm.items_ready = armCapacity(ego.spawn.suit_type, ArmItem::k_marker_turret);
     initial_world.agents = {ego};
     constexpr int k_snapshot_period_ticks = 5;
     GameHost host(
@@ -2470,12 +2479,13 @@ void expectJoinerSeesHostMarker(JoinerState joiner_state) {
     SoundQueue sound_queue;
     SoundSceneQueue scene_queue;
     PlayerIdentity const identity;
-    RespawnRequest const spawn{/*request_id=*/1,
-                               joiner_spawn,
-                               Loadout{joiner_spawn.suit_type, joiner_spawn.loadout.weapons},
-                               Slice{},
-                               Vec3d{1.0, 0.0, 0.0},
-                               /*reserve_only=*/false};
+    RespawnRequest const spawn{
+        /*request_id=*/1,
+        joiner_spawn,
+        Loadout{joiner_spawn.spawn.suit_type, joiner_spawn.spawn.loadout.weapons},
+        Slice{},
+        Vec3d{1.0, 0.0, 0.0},
+        /*reserve_only=*/false};
     if (joiner_state == JoinerState::k_alive || joiner_state == JoinerState::k_spawn_held) {
         respawn_buffer.publish(spawn);
     }
@@ -2497,7 +2507,7 @@ void expectJoinerSeesHostMarker(JoinerState joiner_state) {
         SessionView const view = session_view_buffer.read();
         return view.deployables != nullptr &&
                std::ranges::any_of(*view.deployables,
-                                   [id](DeployableState const& d) { return d.id == id; });
+                                   [id](DeployableState const& d) { return d.spawn.id == id; });
     };
 
     std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
@@ -2524,7 +2534,7 @@ void expectJoinerSeesHostMarker(JoinerState joiner_state) {
         ASSERT_TRUE(pump_until(
             [&] {
                 LocalPlayerView const local = session_view_buffer.read().local;
-                return local.has_body && local.state.vitals.hold_until_release;
+                return local.has_body && local.state.spawn.hold_until_release;
             },
             2000))
             << "the joiner never respawned held";
@@ -2533,8 +2543,9 @@ void expectJoinerSeesHostMarker(JoinerState joiner_state) {
     host_link.withhold_full = true;
     PlayerInputState held_throw;
     held_throw.intents.throw_held = true;
-    held_throw.controls.aim_target = Vec3Point<ExactLength>{
-        ego.body.position.x + 5000 * mm, ego.body.position.y, ego.body.position.z + 900 * mm};
+    held_throw.controls.aim_target =
+        Vec3Point<ExactLength>{ego.live.body.position.x + 5000 * mm, ego.live.body.position.y,
+                               ego.live.body.position.z + 900 * mm};
     PlayerInputState released = held_throw;
     released.intents.throw_held = false;
     std::optional<std::uint64_t> marker_id;
@@ -2543,7 +2554,7 @@ void expectJoinerSeesHostMarker(JoinerState joiner_state) {
         host.poll();
         host.tick();
         for (DeployableState const& d : host.state().deployables) {
-            if (d.kind == DeployableKind::k_marker_turret) marker_id = d.id;
+            if (d.spawn.kind == DeployableKind::k_marker_turret) marker_id = d.spawn.id;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }

@@ -95,17 +95,17 @@ SuitMeshTable armTable() {
 
 PlayerState agent(suit::SuitType suit, ArmItem item, double pitch_deg) {
     PlayerState state;
-    state.agent_id = 7;
-    state.suit_type = suit;
-    state.loadout.weapons = defaultLoadout(suit).weapons;
-    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+    state.spawn.agent_id = 7;
+    state.spawn.suit_type = suit;
+    state.spawn.loadout.weapons = defaultLoadout(suit).weapons;
+    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
         weapon::WeaponType::k_railgun;
-    state.arm.item = item;
-    state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-    state.slots.previous = state.slots.current;
-    state.body.position = Vec3Point<ExactLength>{1500 * mm, -700 * mm, 0 * mm};
-    state.body.prev_position = state.body.position;
-    state.look.view_pitch = pitchToQuantum(pitch_deg * std::numbers::pi / 180.0);
+    state.live.arm.item = item;
+    state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    state.live.slots.previous = state.live.slots.current;
+    state.live.body.position = Vec3Point<ExactLength>{1500 * mm, -700 * mm, 0 * mm};
+    state.live.body.prev_position = state.live.body.position;
+    state.live.look.view_pitch = pitchToQuantum(pitch_deg * std::numbers::pi / 180.0);
     return state;
 }
 
@@ -117,7 +117,8 @@ WeaponAim aimAt(PlayerState const& state, double pitch_deg) {
 std::optional<InventorySlot> largeSlot(PlayerState const& s) {
     for (InventorySlot const slot : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
                                      InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
-        if (carrierClass(s.suit_type, s.loadout.weapons, slot) == Category::k_large) return slot;
+        if (carrierClass(s.spawn.suit_type, s.spawn.loadout.weapons, slot) == Category::k_large)
+            return slot;
     }
     return std::nullopt;
 }
@@ -182,7 +183,7 @@ Checked expectDocumentedDraws(PlayerState const& state, WeaponAim const& aim, Ti
             << what;
         return checked;
     }
-    ArmMeshIndices const& keys = table.arm[static_cast<std::size_t>(state.suit_type)];
+    ArmMeshIndices const& keys = table.arm[static_cast<std::size_t>(state.spawn.suit_type)];
     std::size_t d = 0;
     std::size_t fs = 0;
     std::size_t fb = 0;
@@ -317,8 +318,8 @@ TEST(ArmMeshDrawsTest, ADrawnWeaponArmEndsInTheFiveRailClawParts) {
     for (suit::SuitType const suit : k_suits) {
         SCOPED_TRACE(suit::name(suit));
         PlayerState state = agent(suit, ArmItem::k_weapon, 0.0);
-        state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
-        state.slots.previous = state.slots.current;
+        state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
+        state.live.slots.previous = state.live.slots.current;
         WeaponAim const aim = aimAt(state, 0.0);
         ArmMeshDraws const got =
             armMeshDraws(state, aim, t0(), {}, BodyMotion{}, table, RobotArm::k_utility);
@@ -335,7 +336,7 @@ TEST(ArmMeshDrawsTest, TheLargeArmDrawsWithItsSlotOccupiedAndEmpty) {
     std::optional<InventorySlot> const slot = largeSlot(occupied);
     ASSERT_TRUE(slot.has_value());
     PlayerState empty = occupied;
-    empty.loadout.weapons[static_cast<std::size_t>(*slot)] = weapon::WeaponType::k_none;
+    empty.spawn.loadout.weapons[static_cast<std::size_t>(*slot)] = weapon::WeaponType::k_none;
     for (PlayerState const* state : {&occupied, &empty}) {
         WeaponAim const aim = aimAt(*state, 0.0);
         ArmMeshDraws const got =
@@ -412,9 +413,9 @@ TEST(ArmMeshDrawsTest, A3NoPoseOfThePoseSetFallsBack) {
         for (std::int32_t const pitch : k_arm_ready_pitches) {
             for (double const tau : {0.0, 0.25, 0.5, 0.75, 1.0}) {
                 PlayerState state = agent(suit, ArmItem::k_weapon, pitch);
-                state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
-                state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
-                state.slots.switched_at = t0();
+                state.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
+                state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
+                state.live.slots.switched_at = t0();
                 auto const offset = static_cast<std::int64_t>(
                     tau * static_cast<double>(toNanos(k_robot_arm_draw_duration)));
                 check(state, aimAt(state, pitch), tickFromNanos(k_t0_ns + offset),
@@ -425,10 +426,11 @@ TEST(ArmMeshDrawsTest, A3NoPoseOfThePoseSetFallsBack) {
              {ArmItem::k_grenade, ArmItem::k_protector_turret, ArmItem::k_marker_turret}) {
             for (int k = 1; k <= 8; ++k) {
                 PlayerState state = agent(suit, item, 0.0);
-                state.arm.charge_ns = (k * toNanos(k_arm_spinup_ns) / 8) * ns;
+                state.live.arm.charge_ns = (k * toNanos(k_arm_spinup_ns) / 8) * ns;
                 check(state, aimAt(state, 0.0), t0(), name + " windup " + std::to_string(k));
                 PlayerState cooling = agent(suit, item, 0.0);
-                cooling.arm.cooldown_remaining = (k * toNanos(armFireCooldownNs(item)) / 8) * ns;
+                cooling.live.arm.cooldown_remaining =
+                    (k * toNanos(armFireCooldownNs(item)) / 8) * ns;
                 check(cooling, aimAt(cooling, 0.0), t0(), name + " cooldown " + std::to_string(k));
             }
         }
@@ -436,11 +438,12 @@ TEST(ArmMeshDrawsTest, A3NoPoseOfThePoseSetFallsBack) {
         if (std::optional<InventorySlot> const slot = largeSlot(heavy_like)) {
             for (double const pitch : {-89.0, 0.0, 89.0}) {
                 PlayerState drawn = agent(suit, ArmItem::k_grenade, pitch);
-                drawn.slots.current = static_cast<std::uint8_t>(*slot);
-                drawn.slots.previous = drawn.slots.current;
+                drawn.live.slots.current = static_cast<std::uint8_t>(*slot);
+                drawn.live.slots.previous = drawn.live.slots.current;
                 check(drawn, aimAt(drawn, pitch), t0(), name + " large drawn");
                 PlayerState empty = agent(suit, ArmItem::k_grenade, pitch);
-                empty.loadout.weapons[static_cast<std::size_t>(*slot)] = weapon::WeaponType::k_none;
+                empty.spawn.loadout.weapons[static_cast<std::size_t>(*slot)] =
+                    weapon::WeaponType::k_none;
                 check(empty, aimAt(empty, pitch), t0(), name + " large empty");
             }
         }

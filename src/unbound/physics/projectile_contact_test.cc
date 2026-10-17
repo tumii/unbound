@@ -44,17 +44,17 @@ TickPoint at(std::int64_t ns_since_origin) { return tickFromNanos(ns_since_origi
 
 ProjectileState freeRound(WeaponType w) {
     ProjectileState p;
-    p.weapon = w;
-    p.spawn_timestamp = at(0);
+    p.spawn.weapon = w;
+    p.spawn.spawn_timestamp = at(0);
     return p;
 }
 
 // A round a short distance above the flat floor, falling onto it fast enough to touch it this tick.
 ProjectileState fallingOntoFloor(WeaponType w) {
     ProjectileState p = freeRound(w);
-    p.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 300 * mm};
-    p.prev_position = p.position;
-    p.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -60'000 * mm / s};
+    p.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 300 * mm};
+    p.live.prev_position = p.live.position;
+    p.live.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -60'000 * mm / s};
     return p;
 }
 
@@ -73,12 +73,12 @@ void expectSamePosition(Vec3Point<ExactLength> const& a, Vec3Point<ExactLength> 
 // One standing Light-suit agent at the origin.
 PlayerState standingAgent(std::uint64_t id) {
     PlayerState a;
-    a.agent_id = id;
-    a.suit_type = suit::SuitType::k_light;
-    a.vitals.shield = 0;
-    a.vitals.armor = 1'000'000;
-    a.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    a.body.prev_position = a.body.position;
+    a.spawn.agent_id = id;
+    a.spawn.suit_type = suit::SuitType::k_light;
+    a.live.vitals.shield = 0;
+    a.live.vitals.armor = 1'000'000;
+    a.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    a.live.body.prev_position = a.live.body.position;
     return a;
 }
 
@@ -87,11 +87,11 @@ ProjectileState roundSweepingIntoAgent(WeaponType w) {
     Millimeters const mid = static_cast<Millimeters>(
         toMillimetersF64(suit::describe(suit::SuitType::k_light).height) / 2);
     ProjectileState p = freeRound(w);
-    p.owner = 7;
-    p.id = 99;
-    p.prev_position = Vec3Point<ExactLength>{3000 * mm, 0 * mm, mid * mm};
-    p.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, mid * mm};
-    p.velocity = Vec3<ExactSpeed>{-300'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    p.spawn.owner = 7;
+    p.spawn.id = 99;
+    p.live.prev_position = Vec3Point<ExactLength>{3000 * mm, 0 * mm, mid * mm};
+    p.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, mid * mm};
+    p.live.velocity = Vec3<ExactSpeed>{-300'000 * mm / s, 0 * mm / s, 0 * mm / s};
     return p;
 }
 
@@ -167,9 +167,9 @@ TEST(ContactRuleTest, HardFuseIsDueFromTheRowsHardFuseOnwardOnlyWhileFree) {
     EXPECT_FALSE(contactRule(p, at(hard - k_tick)).hard_fuse_due);
     EXPECT_TRUE(contactRule(p, at(hard)).hard_fuse_due);
 
-    p.motion = ProjectileMotion::k_stuck;
+    p.live.motion = ProjectileMotion::k_stuck;
     EXPECT_FALSE(contactRule(p, at(hard)).hard_fuse_due);
-    p.motion = ProjectileMotion::k_attached;
+    p.live.motion = ProjectileMotion::k_attached;
     EXPECT_FALSE(contactRule(p, at(hard)).hard_fuse_due);
 }
 
@@ -187,16 +187,16 @@ TEST(StepProjectileBehaviorTest, ImpactRoundDespawnsOnTheContactTick) {
     GameMap const map = flatFloor();
     ProjectileState const next =
         stepProjectile(fallingOntoFloor(WeaponType::k_disc_launcher_s), map, at(0));
-    EXPECT_TRUE(next.should_despawn);
+    EXPECT_TRUE(next.live.should_despawn);
 }
 
 TEST(StepProjectileBehaviorTest, BouncyRoundInsideItsWindowReflectsAndStaysLive) {
     GameMap const map = flatFloor();
     ProjectileState const next =
         stepProjectile(fallingOntoFloor(WeaponType::k_grenade_launcher_s), map, at(0));
-    EXPECT_FALSE(next.should_despawn);
-    EXPECT_EQ(next.motion, ProjectileMotion::k_free);
-    EXPECT_GT(next.velocity.z, 0 * mm / s);
+    EXPECT_FALSE(next.live.should_despawn);
+    EXPECT_EQ(next.live.motion, ProjectileMotion::k_free);
+    EXPECT_GT(next.live.velocity.z, 0 * mm / s);
 }
 
 TEST(StepProjectileBehaviorTest, BouncyRoundPastItsWindowDespawnsOnContact) {
@@ -206,11 +206,11 @@ TEST(StepProjectileBehaviorTest, BouncyRoundPastItsWindowDespawnsOnContact) {
     ASSERT_FALSE(contactRule(freeRound(w), now).hard_fuse_due) << "isolate contact from hard fuse";
 
     ProjectileState high = freeRound(w);
-    high.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-    high.prev_position = high.position;
-    EXPECT_FALSE(stepProjectile(high, map, now).should_despawn) << "no contact, no despawn";
+    high.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    high.live.prev_position = high.live.position;
+    EXPECT_FALSE(stepProjectile(high, map, now).live.should_despawn) << "no contact, no despawn";
 
-    EXPECT_TRUE(stepProjectile(fallingOntoFloor(w), map, now).should_despawn);
+    EXPECT_TRUE(stepProjectile(fallingOntoFloor(w), map, now).live.should_despawn);
 }
 
 TEST(StepProjectileBehaviorTest, StickyRoundSticksHoldsStillAndDespawnsOneFuseLater) {
@@ -220,46 +220,46 @@ TEST(StepProjectileBehaviorTest, StickyRoundSticksHoldsStillAndDespawnsOneFuseLa
     ASSERT_GT(fuse, 0);
 
     ProjectileState state = stepProjectile(fallingOntoFloor(w), map, at(0));
-    ASSERT_EQ(state.motion, ProjectileMotion::k_stuck);
-    EXPECT_FALSE(state.should_despawn);
-    expectZeroVelocity(state.velocity);
-    EXPECT_QUANTITY_EQ(fuseOf(w).fuse_after_impact, state.armed_remaining_ns);
-    EXPECT_GE(state.position.z, 0 * mm) << "stuck on the floor, not under it";
+    ASSERT_EQ(state.live.motion, ProjectileMotion::k_stuck);
+    EXPECT_FALSE(state.live.should_despawn);
+    expectZeroVelocity(state.live.velocity);
+    EXPECT_QUANTITY_EQ(fuseOf(w).fuse_after_impact, state.live.armed_remaining_ns);
+    EXPECT_GE(state.live.position.z, 0 * mm) << "stuck on the floor, not under it";
 
-    Vec3Point<ExactLength> const held = state.position;
+    Vec3Point<ExactLength> const held = state.live.position;
     std::int64_t ticks = 0;
     std::int64_t const limit = fuse / k_tick + 5;
-    while (!state.should_despawn && ticks < limit) {
+    while (!state.live.should_despawn && ticks < limit) {
         ++ticks;
         state = stepProjectile(state, map, at(ticks * k_tick));
-        expectSamePosition(state.position, held);
-        expectZeroVelocity(state.velocity);
+        expectSamePosition(state.live.position, held);
+        expectZeroVelocity(state.live.velocity);
     }
-    ASSERT_TRUE(state.should_despawn);
+    ASSERT_TRUE(state.live.should_despawn);
     EXPECT_NEAR(static_cast<double>(ticks), static_cast<double>(fuse / k_tick), 1.0);
 }
 
 TEST(StepProjectileBehaviorTest, AttachedRoundKeepsItsAttachmentAndCountsDown) {
     GameMap const map = flatFloor();
     ProjectileState p = freeRound(WeaponType::k_impaler_ex_s);
-    p.motion = ProjectileMotion::k_attached;
-    p.attached_agent = 5;
-    p.attach_offset = Vec3<ExactLength>{100 * mm, 0 * mm, 900 * mm};
-    p.position = Vec3Point<ExactLength>{1100 * mm, 0 * mm, 900 * mm};
-    p.prev_position = Vec3Point<ExactLength>{1000 * mm, 0 * mm, 900 * mm};
-    p.velocity = Vec3<ExactSpeed>{10'000 * mm / s, 0 * mm / s, 0 * mm / s};
-    p.armed_remaining_ns = fuseOf(p.weapon).fuse_after_impact;
+    p.live.motion = ProjectileMotion::k_attached;
+    p.live.attached_agent = 5;
+    p.live.attach_offset = Vec3<ExactLength>{100 * mm, 0 * mm, 900 * mm};
+    p.live.position = Vec3Point<ExactLength>{1100 * mm, 0 * mm, 900 * mm};
+    p.live.prev_position = Vec3Point<ExactLength>{1000 * mm, 0 * mm, 900 * mm};
+    p.live.velocity = Vec3<ExactSpeed>{10'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    p.live.armed_remaining_ns = fuseOf(p.spawn.weapon).fuse_after_impact;
 
     ProjectileState const next = stepProjectile(p, map, at(k_tick));
-    EXPECT_EQ(next.motion, ProjectileMotion::k_attached);
-    EXPECT_EQ(next.attached_agent, 5u);
-    EXPECT_QUANTITY_EQ(p.attach_offset.x, next.attach_offset.x);
-    EXPECT_QUANTITY_EQ(p.attach_offset.z, next.attach_offset.z);
-    EXPECT_QUANTITY_EQ(p.velocity.x, next.velocity.x);
-    expectSamePosition(next.position, p.position);
-    expectSamePosition(next.prev_position, next.position);
-    EXPECT_LT(next.armed_remaining_ns, p.armed_remaining_ns);
-    EXPECT_FALSE(next.should_despawn);
+    EXPECT_EQ(next.live.motion, ProjectileMotion::k_attached);
+    EXPECT_EQ(next.live.attached_agent, 5u);
+    EXPECT_QUANTITY_EQ(p.live.attach_offset.x, next.live.attach_offset.x);
+    EXPECT_QUANTITY_EQ(p.live.attach_offset.z, next.live.attach_offset.z);
+    EXPECT_QUANTITY_EQ(p.live.velocity.x, next.live.velocity.x);
+    expectSamePosition(next.live.position, p.live.position);
+    expectSamePosition(next.live.prev_position, next.live.position);
+    EXPECT_LT(next.live.armed_remaining_ns, p.live.armed_remaining_ns);
+    EXPECT_FALSE(next.live.should_despawn);
 }
 
 // --- resolveProjectileCollisions ---
@@ -271,7 +271,7 @@ TEST(ResolveProjectileCollisionsBehaviorTest, ImpactRoundHitsAndDespawns) {
     std::vector<AttachEvent> attaches;
     resolveProjectileCollisions(&agents, at(0), &rounds, &damage, false, &attaches);
 
-    EXPECT_TRUE(rounds[0].should_despawn);
+    EXPECT_TRUE(rounds[0].live.should_despawn);
     ASSERT_EQ(damage.size(), 1u);
     EXPECT_EQ(damage[0].target_agent, 2u);
     EXPECT_TRUE(attaches.empty());
@@ -279,7 +279,7 @@ TEST(ResolveProjectileCollisionsBehaviorTest, ImpactRoundHitsAndDespawns) {
 
 TEST(ResolveProjectileCollisionsBehaviorTest, StickyRoundHitsThenAttachesToTheAgent) {
     PlayerState agent = standingAgent(2);
-    agent.body.velocity = Vec3<ExactSpeed>{2000 * mm / s, 0 * mm / s, 0 * mm / s};
+    agent.live.body.velocity = Vec3<ExactSpeed>{2000 * mm / s, 0 * mm / s, 0 * mm / s};
     std::vector<PlayerState> agents = {agent};
     WeaponType const w = WeaponType::k_impaler_ex_s;
     std::vector<ProjectileState> rounds = {roundSweepingIntoAgent(w)};
@@ -290,64 +290,64 @@ TEST(ResolveProjectileCollisionsBehaviorTest, StickyRoundHitsThenAttachesToTheAg
     ProjectileState const& p = rounds[0];
     ASSERT_EQ(damage.size(), 1u);
     EXPECT_EQ(damage[0].target_agent, 2u);
-    EXPECT_FALSE(p.should_despawn);
-    EXPECT_EQ(p.motion, ProjectileMotion::k_attached);
-    EXPECT_EQ(p.attached_agent, 2u);
-    EXPECT_QUANTITY_EQ(p.position.x - agent.body.position.x, p.attach_offset.x);
-    EXPECT_QUANTITY_EQ(p.position.y - agent.body.position.y, p.attach_offset.y);
-    EXPECT_QUANTITY_EQ(p.position.z - agent.body.position.z, p.attach_offset.z);
+    EXPECT_FALSE(p.live.should_despawn);
+    EXPECT_EQ(p.live.motion, ProjectileMotion::k_attached);
+    EXPECT_EQ(p.live.attached_agent, 2u);
+    EXPECT_QUANTITY_EQ(p.live.position.x - agent.live.body.position.x, p.live.attach_offset.x);
+    EXPECT_QUANTITY_EQ(p.live.position.y - agent.live.body.position.y, p.live.attach_offset.y);
+    EXPECT_QUANTITY_EQ(p.live.position.z - agent.live.body.position.z, p.live.attach_offset.z);
     // The ex-tip impaler carries a hit_impulse, so the agent IS pushed before the round attaches;
     // the attached round must take that post-push velocity, not the pre-hit one.
     ASSERT_GT(weapon::describe(w).firing.hit_impulse, 0.0 * kg * m / s)
         << "setup: the round must push, or the post-push check below is vacuous";
     Vec3<MomentumF64> const j = projectileHitImpulse(
-        roundSweepingIntoAgent(w),
-        Vec3<Speed>{roundSweepingIntoAgent(w).velocity} - Vec3<Speed>{agent.body.velocity});
+        roundSweepingIntoAgent(w), Vec3<Speed>{roundSweepingIntoAgent(w).live.velocity} -
+                                       Vec3<Speed>{agent.live.body.velocity});
     Speed const expected_vx =
-        Speed{agent.body.velocity.x} + Speed{j.x / suit::describe(agent.suit_type).mass};
-    EXPECT_QUANTITY_NEAR(expected_vx, Speed{agents[0].body.velocity.x}, 1.0 * mm / s);
-    EXPECT_NE(agents[0].body.velocity.x, agent.body.velocity.x);
-    EXPECT_QUANTITY_EQ(agents[0].body.velocity.x, p.velocity.x);
-    EXPECT_QUANTITY_EQ(agents[0].body.velocity.z, p.velocity.z);
-    EXPECT_QUANTITY_EQ(fuseOf(w).fuse_after_impact, p.armed_remaining_ns);
+        Speed{agent.live.body.velocity.x} + Speed{j.x / suit::describe(agent.spawn.suit_type).mass};
+    EXPECT_QUANTITY_NEAR(expected_vx, Speed{agents[0].live.body.velocity.x}, 1.0 * mm / s);
+    EXPECT_NE(agents[0].live.body.velocity.x, agent.live.body.velocity.x);
+    EXPECT_QUANTITY_EQ(agents[0].live.body.velocity.x, p.live.velocity.x);
+    EXPECT_QUANTITY_EQ(agents[0].live.body.velocity.z, p.live.velocity.z);
+    EXPECT_QUANTITY_EQ(fuseOf(w).fuse_after_impact, p.live.armed_remaining_ns);
 
     ASSERT_EQ(attaches.size(), 1u);
     EXPECT_EQ(attaches[0].owner, 7u);
     EXPECT_EQ(attaches[0].projectile_id, 99u);
     EXPECT_EQ(attaches[0].agent_id, 2u);
-    EXPECT_QUANTITY_EQ(p.attach_offset.x, attaches[0].offset.x);
-    EXPECT_QUANTITY_EQ(p.attach_offset.z, attaches[0].offset.z);
+    EXPECT_QUANTITY_EQ(p.live.attach_offset.x, attaches[0].offset.x);
+    EXPECT_QUANTITY_EQ(p.live.attach_offset.z, attaches[0].offset.z);
 
     // The attached round sits inside the capsule on the next call: no second hit, no second attach.
     damage.clear();
     attaches.clear();
-    rounds[0].prev_position = rounds[0].position;
+    rounds[0].live.prev_position = rounds[0].live.position;
     resolveProjectileCollisions(&agents, at(k_tick), &rounds, &damage, false, &attaches);
     EXPECT_TRUE(damage.empty());
     EXPECT_TRUE(attaches.empty());
-    EXPECT_EQ(rounds[0].motion, ProjectileMotion::k_attached);
+    EXPECT_EQ(rounds[0].live.motion, ProjectileMotion::k_attached);
 }
 
 TEST(ResolveProjectileCollisionsBehaviorTest, StuckRoundInsideACapsuleNeitherHitsNorDetonates) {
     std::vector<PlayerState> agents = {standingAgent(2)};
     ProjectileState stuck = roundSweepingIntoAgent(WeaponType::k_grenade_sticky_explosive);
-    stuck.prev_position = stuck.position;
-    stuck.velocity = Vec3<ExactSpeed>{};
-    stuck.motion = ProjectileMotion::k_stuck;
-    stuck.armed_remaining_ns = fuseOf(stuck.weapon).fuse_after_impact;
+    stuck.live.prev_position = stuck.live.position;
+    stuck.live.velocity = Vec3<ExactSpeed>{};
+    stuck.live.motion = ProjectileMotion::k_stuck;
+    stuck.live.armed_remaining_ns = fuseOf(stuck.spawn.weapon).fuse_after_impact;
     std::vector<ProjectileState> rounds = {stuck};
     std::vector<DamageEvent> damage;
     resolveProjectileCollisions(&agents, at(0), &rounds, &damage);
 
     EXPECT_TRUE(damage.empty());
-    EXPECT_FALSE(rounds[0].should_despawn);
-    EXPECT_EQ(rounds[0].motion, ProjectileMotion::k_stuck);
+    EXPECT_FALSE(rounds[0].live.should_despawn);
+    EXPECT_EQ(rounds[0].live.motion, ProjectileMotion::k_stuck);
 }
 
 TEST(ResolveProjectileCollisionsBehaviorTest, LooseStickyRoundWithARunningCountdownPassesThrough) {
     std::vector<PlayerState> agents = {standingAgent(2)};
     ProjectileState loose = roundSweepingIntoAgent(WeaponType::k_impaler_ex_s);
-    loose.armed_remaining_ns = fuseOf(loose.weapon).fuse_after_impact;
+    loose.live.armed_remaining_ns = fuseOf(loose.spawn.weapon).fuse_after_impact;
     std::vector<ProjectileState> rounds = {loose};
     std::vector<DamageEvent> damage;
     std::vector<AttachEvent> attaches;
@@ -355,52 +355,52 @@ TEST(ResolveProjectileCollisionsBehaviorTest, LooseStickyRoundWithARunningCountd
 
     EXPECT_TRUE(damage.empty());
     EXPECT_TRUE(attaches.empty());
-    EXPECT_EQ(rounds[0].motion, ProjectileMotion::k_free);
-    EXPECT_FALSE(rounds[0].should_despawn);
+    EXPECT_EQ(rounds[0].live.motion, ProjectileMotion::k_free);
+    EXPECT_FALSE(rounds[0].live.should_despawn);
 }
 
 TEST(ResolveProjectileCollisionsBehaviorTest, BulletCrossingAStuckExplosiveDespawnsBoth) {
     ProjectileState stuck = freeRound(WeaponType::k_grenade_sticky_explosive);
-    ASSERT_TRUE(yieldPropertiesForWeapon(stuck.weapon).has_explosion);
-    stuck.motion = ProjectileMotion::k_stuck;
-    stuck.armed_remaining_ns = fuseOf(stuck.weapon).fuse_after_impact;
-    stuck.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 2000 * mm};
-    stuck.prev_position = stuck.position;
+    ASSERT_TRUE(yieldPropertiesForWeapon(stuck.spawn.weapon).has_explosion);
+    stuck.live.motion = ProjectileMotion::k_stuck;
+    stuck.live.armed_remaining_ns = fuseOf(stuck.spawn.weapon).fuse_after_impact;
+    stuck.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 2000 * mm};
+    stuck.live.prev_position = stuck.live.position;
 
     ProjectileState bullet = freeRound(WeaponType::k_chaingun_s);
     ASSERT_TRUE(isSmall(projectileBody(bullet)));
-    bullet.owner = 3;
-    bullet.prev_position = Vec3Point<ExactLength>{-2000 * mm, 0 * mm, 2000 * mm};
-    bullet.position = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 2000 * mm};
-    bullet.velocity = Vec3<ExactSpeed>{400'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    bullet.spawn.owner = 3;
+    bullet.live.prev_position = Vec3Point<ExactLength>{-2000 * mm, 0 * mm, 2000 * mm};
+    bullet.live.position = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 2000 * mm};
+    bullet.live.velocity = Vec3<ExactSpeed>{400'000 * mm / s, 0 * mm / s, 0 * mm / s};
 
     std::vector<PlayerState> agents;
     std::vector<ProjectileState> rounds = {stuck, bullet};
     resolveProjectileCollisions(&agents, at(0), &rounds);
-    EXPECT_TRUE(rounds[0].should_despawn);
-    EXPECT_TRUE(rounds[1].should_despawn);
+    EXPECT_TRUE(rounds[0].live.should_despawn);
+    EXPECT_TRUE(rounds[1].live.should_despawn);
 }
 
 TEST(ResolveProjectileCollisionsBehaviorTest, LargeRoundCrossingAStuckRoundLeavesItUntouched) {
     ProjectileState stuck = freeRound(WeaponType::k_grenade_sticky_explosive);
-    stuck.motion = ProjectileMotion::k_stuck;
-    stuck.armed_remaining_ns = fuseOf(stuck.weapon).fuse_after_impact;
-    stuck.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 2000 * mm};
-    stuck.prev_position = stuck.position;
+    stuck.live.motion = ProjectileMotion::k_stuck;
+    stuck.live.armed_remaining_ns = fuseOf(stuck.spawn.weapon).fuse_after_impact;
+    stuck.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 2000 * mm};
+    stuck.live.prev_position = stuck.live.position;
 
     ProjectileState ball = freeRound(WeaponType::k_ball_launcher);
     ASSERT_FALSE(isSmall(projectileBody(ball)));
-    ball.owner = 3;
-    ball.prev_position = Vec3Point<ExactLength>{-500 * mm, 0 * mm, 2000 * mm};
-    ball.position = Vec3Point<ExactLength>{100 * mm, 0 * mm, 2000 * mm};
-    ball.velocity = Vec3<ExactSpeed>{60'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    ball.spawn.owner = 3;
+    ball.live.prev_position = Vec3Point<ExactLength>{-500 * mm, 0 * mm, 2000 * mm};
+    ball.live.position = Vec3Point<ExactLength>{100 * mm, 0 * mm, 2000 * mm};
+    ball.live.velocity = Vec3<ExactSpeed>{60'000 * mm / s, 0 * mm / s, 0 * mm / s};
 
     std::vector<PlayerState> agents;
     std::vector<ProjectileState> rounds = {stuck, ball};
     resolveProjectileCollisions(&agents, at(0), &rounds);
-    expectSamePosition(rounds[0].position, stuck.position);
-    expectZeroVelocity(rounds[0].velocity);
-    EXPECT_EQ(rounds[0].motion, ProjectileMotion::k_stuck);
+    expectSamePosition(rounds[0].live.position, stuck.live.position);
+    expectZeroVelocity(rounds[0].live.velocity);
+    EXPECT_EQ(rounds[0].live.motion, ProjectileMotion::k_stuck);
 }
 
 // --- carryAttachedProjectiles ---
@@ -409,35 +409,35 @@ namespace {
 
 ProjectileState attachedTo(std::uint64_t agent_id) {
     ProjectileState p = freeRound(WeaponType::k_impaler_ex_s);
-    p.motion = ProjectileMotion::k_attached;
-    p.attached_agent = agent_id;
-    p.attach_offset = Vec3<ExactLength>{150 * mm, -20 * mm, 900 * mm};
-    p.position = Vec3Point<ExactLength>{150 * mm, -20 * mm, 900 * mm};
-    p.prev_position = p.position;
-    p.velocity = Vec3<ExactSpeed>{1000 * mm / s, 0 * mm / s, 0 * mm / s};
-    p.armed_remaining_ns = fuseOf(p.weapon).fuse_after_impact / 2;
+    p.live.motion = ProjectileMotion::k_attached;
+    p.live.attached_agent = agent_id;
+    p.live.attach_offset = Vec3<ExactLength>{150 * mm, -20 * mm, 900 * mm};
+    p.live.position = Vec3Point<ExactLength>{150 * mm, -20 * mm, 900 * mm};
+    p.live.prev_position = p.live.position;
+    p.live.velocity = Vec3<ExactSpeed>{1000 * mm / s, 0 * mm / s, 0 * mm / s};
+    p.live.armed_remaining_ns = fuseOf(p.spawn.weapon).fuse_after_impact / 2;
     return p;
 }
 
 PlayerState movedAgent(std::uint64_t id) {
     PlayerState a = standingAgent(id);
-    a.vitals.armor = 100;
-    a.body.position = Vec3Point<ExactLength>{3000 * mm, 400 * mm, 1200 * mm};
-    a.body.velocity = Vec3<ExactSpeed>{5000 * mm / s, -700 * mm / s, 300 * mm / s};
+    a.live.vitals.armor = 100;
+    a.live.body.position = Vec3Point<ExactLength>{3000 * mm, 400 * mm, 1200 * mm};
+    a.live.body.velocity = Vec3<ExactSpeed>{5000 * mm / s, -700 * mm / s, 300 * mm / s};
     return a;
 }
 
 void expectDetachedInPlace(ProjectileState const& before, ProjectileState const& after) {
-    EXPECT_EQ(after.motion, ProjectileMotion::k_free);
-    EXPECT_EQ(after.attached_agent, 0u);
-    EXPECT_QUANTITY_EQ(0 * mm, after.attach_offset.x);
-    EXPECT_QUANTITY_EQ(0 * mm, after.attach_offset.y);
-    EXPECT_QUANTITY_EQ(0 * mm, after.attach_offset.z);
-    expectSamePosition(after.position, before.position);
-    expectSamePosition(after.prev_position, before.prev_position);
-    EXPECT_QUANTITY_EQ(before.velocity.x, after.velocity.x);
-    EXPECT_QUANTITY_EQ(before.velocity.z, after.velocity.z);
-    EXPECT_QUANTITY_EQ(before.armed_remaining_ns, after.armed_remaining_ns);
+    EXPECT_EQ(after.live.motion, ProjectileMotion::k_free);
+    EXPECT_EQ(after.live.attached_agent, 0u);
+    EXPECT_QUANTITY_EQ(0 * mm, after.live.attach_offset.x);
+    EXPECT_QUANTITY_EQ(0 * mm, after.live.attach_offset.y);
+    EXPECT_QUANTITY_EQ(0 * mm, after.live.attach_offset.z);
+    expectSamePosition(after.live.position, before.live.position);
+    expectSamePosition(after.live.prev_position, before.live.prev_position);
+    EXPECT_QUANTITY_EQ(before.live.velocity.x, after.live.velocity.x);
+    EXPECT_QUANTITY_EQ(before.live.velocity.z, after.live.velocity.z);
+    EXPECT_QUANTITY_EQ(before.live.armed_remaining_ns, after.live.armed_remaining_ns);
 }
 
 }  // namespace
@@ -449,13 +449,13 @@ TEST(CarryAttachedProjectilesTest, AttachedRoundFollowsItsAgent) {
     carryAttachedProjectiles({agent}, &rounds);
 
     ProjectileState const& p = rounds[0];
-    EXPECT_EQ(p.motion, ProjectileMotion::k_attached);
-    expectSamePosition(p.prev_position, before.position);
-    expectSamePosition(p.position, agent.body.position + before.attach_offset);
-    EXPECT_QUANTITY_EQ(agent.body.velocity.x, p.velocity.x);
-    EXPECT_QUANTITY_EQ(agent.body.velocity.y, p.velocity.y);
-    EXPECT_QUANTITY_EQ(agent.body.velocity.z, p.velocity.z);
-    EXPECT_QUANTITY_EQ(before.armed_remaining_ns, p.armed_remaining_ns);
+    EXPECT_EQ(p.live.motion, ProjectileMotion::k_attached);
+    expectSamePosition(p.live.prev_position, before.live.position);
+    expectSamePosition(p.live.position, agent.live.body.position + before.live.attach_offset);
+    EXPECT_QUANTITY_EQ(agent.live.body.velocity.x, p.live.velocity.x);
+    EXPECT_QUANTITY_EQ(agent.live.body.velocity.y, p.live.velocity.y);
+    EXPECT_QUANTITY_EQ(agent.live.body.velocity.z, p.live.velocity.z);
+    EXPECT_QUANTITY_EQ(before.live.armed_remaining_ns, p.live.armed_remaining_ns);
 }
 
 TEST(CarryAttachedProjectilesTest, MissingAgentDetachesInPlaceKeepingTheCountdown) {
@@ -467,7 +467,7 @@ TEST(CarryAttachedProjectilesTest, MissingAgentDetachesInPlaceKeepingTheCountdow
 
 TEST(CarryAttachedProjectilesTest, DeadAgentDetachesTheRound) {
     PlayerState agent = movedAgent(4);
-    agent.vitals.armor = 0;
+    agent.live.vitals.armor = 0;
     ProjectileState const before = attachedTo(4);
     std::vector<ProjectileState> rounds = {before};
     carryAttachedProjectiles({agent}, &rounds);
@@ -476,7 +476,7 @@ TEST(CarryAttachedProjectilesTest, DeadAgentDetachesTheRound) {
 
 TEST(CarryAttachedProjectilesTest, SpawnHeldAgentDetachesTheRound) {
     PlayerState agent = movedAgent(4);
-    agent.vitals.spawn_hold_remaining_ns = 100'000'000 * ns;
+    agent.live.vitals.spawn_hold_remaining_ns = 100'000'000 * ns;
     ProjectileState const before = attachedTo(4);
     std::vector<ProjectileState> rounds = {before};
     carryAttachedProjectiles({agent}, &rounds);
@@ -485,23 +485,23 @@ TEST(CarryAttachedProjectilesTest, SpawnHeldAgentDetachesTheRound) {
 
 TEST(CarryAttachedProjectilesTest, NonAttachedRoundsAreUntouched) {
     ProjectileState flying = freeRound(WeaponType::k_disc_launcher_s);
-    flying.position = Vec3Point<ExactLength>{10 * mm, 20 * mm, 30 * mm};
-    flying.prev_position = Vec3Point<ExactLength>{5 * mm, 20 * mm, 30 * mm};
-    flying.velocity = Vec3<ExactSpeed>{500 * mm / s, 0 * mm / s, 0 * mm / s};
+    flying.live.position = Vec3Point<ExactLength>{10 * mm, 20 * mm, 30 * mm};
+    flying.live.prev_position = Vec3Point<ExactLength>{5 * mm, 20 * mm, 30 * mm};
+    flying.live.velocity = Vec3<ExactSpeed>{500 * mm / s, 0 * mm / s, 0 * mm / s};
     ProjectileState stuck = attachedTo(4);
-    stuck.motion = ProjectileMotion::k_stuck;
-    stuck.attached_agent = 0;
-    stuck.attach_offset = Vec3<ExactLength>{};
-    stuck.velocity = Vec3<ExactSpeed>{};
+    stuck.live.motion = ProjectileMotion::k_stuck;
+    stuck.live.attached_agent = 0;
+    stuck.live.attach_offset = Vec3<ExactLength>{};
+    stuck.live.velocity = Vec3<ExactSpeed>{};
 
     std::vector<ProjectileState> rounds = {flying, stuck};
     carryAttachedProjectiles({movedAgent(4)}, &rounds);
-    expectSamePosition(rounds[0].position, flying.position);
-    expectSamePosition(rounds[0].prev_position, flying.prev_position);
-    EXPECT_QUANTITY_EQ(flying.velocity.x, rounds[0].velocity.x);
-    EXPECT_EQ(rounds[0].motion, ProjectileMotion::k_free);
-    expectSamePosition(rounds[1].position, stuck.position);
-    EXPECT_EQ(rounds[1].motion, ProjectileMotion::k_stuck);
+    expectSamePosition(rounds[0].live.position, flying.live.position);
+    expectSamePosition(rounds[0].live.prev_position, flying.live.prev_position);
+    EXPECT_QUANTITY_EQ(flying.live.velocity.x, rounds[0].live.velocity.x);
+    EXPECT_EQ(rounds[0].live.motion, ProjectileMotion::k_free);
+    expectSamePosition(rounds[1].live.position, stuck.live.position);
+    EXPECT_EQ(rounds[1].live.motion, ProjectileMotion::k_stuck);
 }
 
 // --- isProjectileExpired ---
@@ -519,15 +519,15 @@ TEST(IsProjectileExpiredTest, OnlyAFreeUnarmedRoundExpiresAtItsLifetime) {
     EXPECT_TRUE(isProjectileExpired(free_round, past));
 
     ProjectileState stuck = freeRound(w);
-    stuck.motion = ProjectileMotion::k_stuck;
+    stuck.live.motion = ProjectileMotion::k_stuck;
     EXPECT_FALSE(isProjectileExpired(stuck, past));
 
     ProjectileState attached = freeRound(w);
-    attached.motion = ProjectileMotion::k_attached;
+    attached.live.motion = ProjectileMotion::k_attached;
     EXPECT_FALSE(isProjectileExpired(attached, past));
 
     ProjectileState armed = freeRound(w);
-    armed.armed_remaining_ns = 1 * ns;
+    armed.live.armed_remaining_ns = 1 * ns;
     EXPECT_FALSE(isProjectileExpired(armed, past));
 }
 
@@ -556,15 +556,15 @@ GameMap smokeMap() {
 WorldState impalerDuel() {
     WorldState world;
     PlayerState shooter = standingAgent(k_shooter);
-    shooter.vitals.armor = 1000;
+    shooter.live.vitals.armor = 1000;
     auto const slot = static_cast<std::size_t>(InventorySlot::k_weapon_1);
-    shooter.loadout.weapons[slot] = WeaponType::k_impaler_ex_s;
-    shooter.slots.current = static_cast<std::uint8_t>(slot);
-    shooter.slots.magazine_rounds[slot] = magazineRounds(WeaponType::k_impaler_ex_s);
+    shooter.spawn.loadout.weapons[slot] = WeaponType::k_impaler_ex_s;
+    shooter.live.slots.current = static_cast<std::uint8_t>(slot);
+    shooter.live.slots.magazine_rounds[slot] = magazineRounds(WeaponType::k_impaler_ex_s);
     PlayerState target = standingAgent(k_target);
-    target.vitals.armor = 1'000'000;
-    target.body.position = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 0 * mm};
-    target.body.prev_position = target.body.position;
+    target.live.vitals.armor = 1'000'000;
+    target.live.body.position = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 0 * mm};
+    target.live.body.prev_position = target.live.body.position;
     world.agents = {shooter, target};
     return world;
 }
@@ -573,7 +573,7 @@ PlayerInputState fireAtTarget(PlayerState const& target, bool fire, Millimeters 
     PlayerInputState in;
     in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     in.controls.aim_target =
-        target.body.position + Vec3<ExactLength>{0 * mm, 0 * mm, aim_height * mm};
+        target.live.body.position + Vec3<ExactLength>{0 * mm, 0 * mm, aim_height * mm};
     in.controls.fire_held = fire;
     in.intents.fire_pressed = fire;
     return in;
@@ -581,14 +581,14 @@ PlayerInputState fireAtTarget(PlayerState const& target, bool fire, Millimeters 
 
 PlayerState const* agentById(WorldState const& w, std::uint64_t id) {
     for (PlayerState const& a : w.agents) {
-        if (a.agent_id == id) return &a;
+        if (a.spawn.agent_id == id) return &a;
     }
     return nullptr;
 }
 
 ProjectileState const* roundById(WorldState const& w, std::uint64_t id) {
     for (ProjectileState const& p : w.projectiles) {
-        if (p.id == id) return &p;
+        if (p.spawn.id == id) return &p;
     }
     return nullptr;
 }
@@ -637,7 +637,7 @@ TEST(ImpalerExSmokeTest, RoundRidesTheWalkingTargetAndExplodesOnceAFuseLaterAtIt
         nanos(fuseOf(WeaponType::k_impaler_ex_s).fuse_after_impact) / k_tick;
 
     double const start_x =
-        static_cast<double>(toMillimeters(agentById(world, k_target)->body.position.x));
+        static_cast<double>(toMillimeters(agentById(world, k_target)->live.body.position.x));
     std::vector<ExplosionEvent> explosions;
     std::int64_t explosion_ticks_after_attach = -1;
     Vec3Point<ExactLength> target_at_explosion{};
@@ -648,27 +648,28 @@ TEST(ImpalerExSmokeTest, RoundRidesTheWalkingTargetAndExplodesOnceAFuseLaterAtIt
         WorldInput input;
         input.agent_inputs = {PlayerInputState{}, walk};
         WorldStepEvents events;
-        Vec3Point<ExactLength> const target_before = agentById(world, k_target)->body.position;
+        Vec3Point<ExactLength> const target_before = agentById(world, k_target)->live.body.position;
         world = stepWorld(world, input, map, nullptr, &events);
         PlayerState const* target = agentById(world, k_target);
         ASSERT_NE(target, nullptr);
-        max_step_mm = std::max(max_step_mm, distanceMm(target->body.position, target_before));
+        max_step_mm = std::max(max_step_mm, distanceMm(target->live.body.position, target_before));
         for (ExplosionEvent const& e : events.explosions) {
             explosions.push_back(e);
             explosion_ticks_after_attach = (toNanos(e.tick) - toNanos(attach_tick)) / k_tick;
-            target_at_explosion = target->body.position;
+            target_at_explosion = target->live.body.position;
         }
         ProjectileState const* p = roundById(world, attach->projectile_id);
-        if (p == nullptr || p->should_despawn) continue;
+        if (p == nullptr || p->live.should_despawn) continue;
         // The carry runs after every agent's step: the round sits exactly at the target's
         // post-step position plus its offset, with the target's velocity.
-        EXPECT_EQ(p->motion, ProjectileMotion::k_attached) << "tick " << t;
-        expectSamePosition(p->position, target->body.position + attach->offset);
-        EXPECT_QUANTITY_EQ(target->body.velocity.x, p->velocity.x) << "tick " << t;
+        EXPECT_EQ(p->live.motion, ProjectileMotion::k_attached) << "tick " << t;
+        expectSamePosition(p->live.position, target->live.body.position + attach->offset);
+        EXPECT_QUANTITY_EQ(target->live.body.velocity.x, p->live.velocity.x) << "tick " << t;
     }
 
     double const walked =
-        static_cast<double>(toMillimeters(agentById(world, k_target)->body.position.x)) - start_x;
+        static_cast<double>(toMillimeters(agentById(world, k_target)->live.body.position.x)) -
+        start_x;
     EXPECT_GT(walked, 500.0) << "test setup: the target must actually walk";
 
     ASSERT_EQ(explosions.size(), 1u);
@@ -696,9 +697,9 @@ TEST(ImpalerExSmokeTest, RoundFallsFreeWhenItsTargetDiesAndStillExplodesOneFuseA
         nanos(fuseOf(WeaponType::k_impaler_ex_s).fuse_after_impact) / k_tick;
 
     for (PlayerState& a : world.agents) {
-        if (a.agent_id == k_target) {
-            a.vitals.armor = 1;
-            a.vitals.shield = 0;
+        if (a.spawn.agent_id == k_target) {
+            a.live.vitals.armor = 1;
+            a.live.vitals.shield = 0;
         }
     }
 
@@ -726,26 +727,28 @@ TEST(ImpalerExSmokeTest, RoundFallsFreeWhenItsTargetDiesAndStillExplodesOneFuseA
             if (d.victim == k_target) {
                 kill_tick = t;
                 ASSERT_NE(p, nullptr);
-                EXPECT_EQ(p->motion, ProjectileMotion::k_attached) << "carried in the kill tick";
-                position_at_kill = p->position;
+                EXPECT_EQ(p->live.motion, ProjectileMotion::k_attached)
+                    << "carried in the kill tick";
+                position_at_kill = p->live.position;
             }
         }
-        if (p == nullptr || p->should_despawn || !kill_tick || t == *kill_tick) continue;
+        if (p == nullptr || p->live.should_despawn || !kill_tick || t == *kill_tick) continue;
         if (t == *kill_tick + 1) {
-            EXPECT_EQ(p->motion, ProjectileMotion::k_free) << "detached in the tick after the kill";
-            expectSamePosition(p->position, *position_at_kill);
-            last_free_z = toMillimeters(p->position.z);
+            EXPECT_EQ(p->live.motion, ProjectileMotion::k_free)
+                << "detached in the tick after the kill";
+            expectSamePosition(p->live.position, *position_at_kill);
+            last_free_z = toMillimeters(p->live.position.z);
             continue;
         }
-        if (p->motion == ProjectileMotion::k_free) {
+        if (p->live.motion == ProjectileMotion::k_free) {
             EXPECT_FALSE(reached_stuck) << "tick " << t;
             ASSERT_TRUE(last_free_z.has_value());
-            EXPECT_LT(toMillimeters(p->position.z), *last_free_z) << "tick " << t;
-            last_free_z = toMillimeters(p->position.z);
+            EXPECT_LT(toMillimeters(p->live.position.z), *last_free_z) << "tick " << t;
+            last_free_z = toMillimeters(p->live.position.z);
         } else {
-            EXPECT_EQ(p->motion, ProjectileMotion::k_stuck) << "tick " << t;
+            EXPECT_EQ(p->live.motion, ProjectileMotion::k_stuck) << "tick " << t;
             reached_stuck = true;
-            EXPECT_GE(p->position.z, 0 * mm) << "tick " << t;
+            EXPECT_GE(p->live.position.z, 0 * mm) << "tick " << t;
         }
     }
 
@@ -775,20 +778,20 @@ void expectCrossingRoundAttaches(WeaponType w) {
         toMillimetersF64(suit::describe(suit::SuitType::k_light).height) / 2);
     WorldState world;
     PlayerState shooter = standingAgent(k_shooter);
-    shooter.body.position = Vec3Point<ExactLength>{-6000 * mm, 0 * mm, 0 * mm};
-    shooter.body.prev_position = shooter.body.position;
+    shooter.live.body.position = Vec3Point<ExactLength>{-6000 * mm, 0 * mm, 0 * mm};
+    shooter.live.body.prev_position = shooter.live.body.position;
     PlayerState target = standingAgent(k_target);
-    target.body.position = Vec3Point<ExactLength>{7400 * mm, 0 * mm, 0 * mm};
-    target.body.prev_position = target.body.position;
+    target.live.body.position = Vec3Point<ExactLength>{7400 * mm, 0 * mm, 0 * mm};
+    target.live.body.prev_position = target.live.body.position;
     world.agents = {shooter, target};
 
     ProjectileState round = freeRound(w);
-    round.owner = k_shooter;
-    round.id = 555;
-    round.spawn_timestamp = world.tick;
-    round.position = Vec3Point<ExactLength>{6600 * mm, 0 * mm, mid * mm};
-    round.prev_position = round.position;
-    round.velocity = Vec3<ExactSpeed>{250'000 * mm / s, 0 * mm / s, 0 * mm / s};  // 2.5 m/tick
+    round.spawn.owner = k_shooter;
+    round.spawn.id = 555;
+    round.spawn.spawn_timestamp = world.tick;
+    round.live.position = Vec3Point<ExactLength>{6600 * mm, 0 * mm, mid * mm};
+    round.live.prev_position = round.live.position;
+    round.live.velocity = Vec3<ExactSpeed>{250'000 * mm / s, 0 * mm / s, 0 * mm / s};  // 2.5 m/tick
     world.projectiles = {round};
 
     WorldStepEvents events;
@@ -801,7 +804,7 @@ void expectCrossingRoundAttaches(WeaponType w) {
         // stepProjectile zeroed the stored velocity when it stuck; the hit uses the segment
         // velocity instead: along +x, no faster than the launch (the segment ends at the wall).
         EXPECT_GT(d.velocity.x, 0 * mm / s) << static_cast<int>(w);
-        EXPECT_LE(d.velocity.x, round.velocity.x) << static_cast<int>(w);
+        EXPECT_LE(d.velocity.x, round.live.velocity.x) << static_cast<int>(w);
         EXPECT_LT(std::abs(d.velocity.z.numerical_value_in(mm / s)),
                   d.velocity.x.numerical_value_in(mm / s) / 10)
             << static_cast<int>(w);
@@ -809,17 +812,17 @@ void expectCrossingRoundAttaches(WeaponType w) {
     EXPECT_EQ(hits, 1u) << static_cast<int>(w);
     PlayerState const* hurt = agentById(world, k_target);
     ASSERT_NE(hurt, nullptr);
-    ASSERT_TRUE(hurt->vitals.last_damage.has_value());
+    ASSERT_TRUE(hurt->live.vitals.last_damage.has_value());
     // Hurt direction points back where the round flew in from (-x, a half turn), which needs a
     // non-zero impact velocity.
-    EXPECT_NEAR(static_cast<double>(hurt->vitals.last_damage_yaw), 32768.0, 200.0)
+    EXPECT_NEAR(static_cast<double>(hurt->live.vitals.last_damage_yaw), 32768.0, 200.0)
         << static_cast<int>(w);
     ASSERT_EQ(events.attaches.size(), 1u) << static_cast<int>(w);
     EXPECT_EQ(events.attaches[0].agent_id, k_target);
     ProjectileState const* p = roundById(world, 555);
     ASSERT_NE(p, nullptr);
-    EXPECT_EQ(p->motion, ProjectileMotion::k_attached);
-    EXPECT_EQ(p->attached_agent, k_target);
+    EXPECT_EQ(p->live.motion, ProjectileMotion::k_attached);
+    EXPECT_EQ(p->live.attached_agent, k_target);
 }
 
 }  // namespace
@@ -837,37 +840,37 @@ TEST(ImpalerExSmokeTest, StackedRoundsAllFallStickAndExplodeWhenTheirCarrierDies
     WorldState world;
     world.tick = at(100 * k_tick);
     PlayerState shooter = standingAgent(k_shooter);
-    shooter.body.position = Vec3Point<ExactLength>{-10'000 * mm, 0 * mm, 0 * mm};
-    shooter.body.prev_position = shooter.body.position;
+    shooter.live.body.position = Vec3Point<ExactLength>{-10'000 * mm, 0 * mm, 0 * mm};
+    shooter.live.body.prev_position = shooter.live.body.position;
     PlayerState carrier = standingAgent(k_target);
-    carrier.vitals.armor = 1;
-    carrier.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    carrier.body.prev_position = carrier.body.position;
+    carrier.live.vitals.armor = 1;
+    carrier.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    carrier.live.body.prev_position = carrier.live.body.position;
     world.agents = {shooter, carrier};
 
     Vec3<ExactLength> const offset{-200 * mm, 0 * mm, 350 * mm};
     std::vector<std::uint64_t> const stacked = {11, 12, 13};
     for (std::uint64_t id : stacked) {
         ProjectileState p = freeRound(w);
-        p.id = id;
-        p.owner = k_shooter;
-        p.spawn_timestamp = at(90 * k_tick);
-        p.motion = ProjectileMotion::k_attached;
-        p.attached_agent = k_target;
-        p.attach_offset = offset;
-        p.position = carrier.body.position + offset;
-        p.prev_position = p.position;
-        p.armed_remaining_ns = fuseOf(w).fuse_after_impact;
+        p.spawn.id = id;
+        p.spawn.owner = k_shooter;
+        p.spawn.spawn_timestamp = at(90 * k_tick);
+        p.live.motion = ProjectileMotion::k_attached;
+        p.live.attached_agent = k_target;
+        p.live.attach_offset = offset;
+        p.live.position = carrier.live.body.position + offset;
+        p.live.prev_position = p.live.position;
+        p.live.armed_remaining_ns = fuseOf(w).fuse_after_impact;
         world.projectiles.push_back(p);
     }
     // The killing shot: a ball swept into the carrier's upper body, clear of the stacked rounds.
     ProjectileState ball = freeRound(WeaponType::k_ball_launcher);
-    ball.id = 99;
-    ball.owner = k_shooter;
-    ball.spawn_timestamp = at(90 * k_tick);
-    ball.prev_position = Vec3Point<ExactLength>{2500 * mm, 0 * mm, (mid + 400) * mm};
-    ball.position = ball.prev_position;
-    ball.velocity = Vec3<ExactSpeed>{-100'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    ball.spawn.id = 99;
+    ball.spawn.owner = k_shooter;
+    ball.spawn.spawn_timestamp = at(90 * k_tick);
+    ball.live.prev_position = Vec3Point<ExactLength>{2500 * mm, 0 * mm, (mid + 400) * mm};
+    ball.live.position = ball.live.prev_position;
+    ball.live.velocity = Vec3<ExactSpeed>{-100'000 * mm / s, 0 * mm / s, 0 * mm / s};
     world.projectiles.push_back(ball);
 
     std::vector<std::optional<std::int64_t>> last_z(stacked.size());
@@ -883,13 +886,14 @@ TEST(ImpalerExSmokeTest, StackedRoundsAllFallStickAndExplodeWhenTheirCarrierDies
                 if (e.projectile_id == stacked[i]) exploded_at[i] = t;
             }
             ProjectileState const* p = roundById(world, stacked[i]);
-            if (p == nullptr || p->motion == ProjectileMotion::k_attached) continue;
-            std::int64_t const z = toMillimeters(p->position.z);
+            if (p == nullptr || p->live.motion == ProjectileMotion::k_attached) continue;
+            std::int64_t const z = toMillimeters(p->live.position.z);
             if (last_z[i]) EXPECT_LE(z, *last_z[i]) << "round " << i << " rose at tick " << t;
-            if (p->motion == ProjectileMotion::k_free && last_z[i] && !p->should_despawn) {
+            if (p->live.motion == ProjectileMotion::k_free && last_z[i] &&
+                !p->live.should_despawn) {
                 EXPECT_LT(z, *last_z[i]) << "round " << i << " hangs at tick " << t;
             }
-            if (p->motion == ProjectileMotion::k_stuck) stuck[i] = true;
+            if (p->live.motion == ProjectileMotion::k_stuck) stuck[i] = true;
             last_z[i] = z;
         }
     }
@@ -915,7 +919,7 @@ TEST(ContactRuleTest, LooseRoundWithARunningCountdownIsNeverHardFuseDue) {
     WeaponType const w = WeaponType::k_grenade_sticky_explosive;
     std::int64_t const hard = nanos(fuseOf(w).hard_fuse);
     ProjectileState loose = freeRound(w);
-    loose.armed_remaining_ns = 1 * ns;
+    loose.live.armed_remaining_ns = 1 * ns;
     EXPECT_FALSE(contactRule(loose, at(hard)).hard_fuse_due);
     EXPECT_FALSE(contactRule(loose, at(hard * 10)).hard_fuse_due);
 }
@@ -934,23 +938,24 @@ TEST(ContactRuleTest, MortarBouncesUntilItsWindowThenHasItsRowsProximityRadius) 
 
 TEST(ResolveProjectileCollisionsBehaviorTest, TeammateStillCarriesTheRoundWithFriendlyFireOff) {
     PlayerState agent = standingAgent(2);
-    agent.team_id = 1;
+    agent.spawn.team_id = 1;
     PlayerState firer = standingAgent(7);
-    firer.team_id = 1;
-    firer.body.position = Vec3Point<ExactLength>{-20'000 * mm, 0 * mm, 0 * mm};
-    firer.body.prev_position = firer.body.position;
+    firer.spawn.team_id = 1;
+    firer.live.body.position = Vec3Point<ExactLength>{-20'000 * mm, 0 * mm, 0 * mm};
+    firer.live.body.prev_position = firer.live.body.position;
     std::vector<PlayerState> agents = {agent, firer};
     ProjectileState round = roundSweepingIntoAgent(WeaponType::k_impaler_ex_s);
-    round.owner_team = 1;
+    round.spawn.owner_team = 1;
     std::vector<ProjectileState> rounds = {round};
     std::vector<DamageEvent> damage;
     std::vector<AttachEvent> attaches;
     resolveProjectileCollisions(&agents, at(0), &rounds, &damage, false, &attaches);
 
-    EXPECT_EQ(agents[0].vitals.armor, agent.vitals.armor) << "friendly fire off: no damage";
+    EXPECT_EQ(agents[0].live.vitals.armor, agent.live.vitals.armor)
+        << "friendly fire off: no damage";
     EXPECT_TRUE(damage.empty());
-    EXPECT_EQ(rounds[0].motion, ProjectileMotion::k_attached);
-    EXPECT_EQ(rounds[0].attached_agent, 2u);
+    EXPECT_EQ(rounds[0].live.motion, ProjectileMotion::k_attached);
+    EXPECT_EQ(rounds[0].live.attached_agent, 2u);
     EXPECT_EQ(attaches.size(), 1u);
 }
 
@@ -960,22 +965,23 @@ TEST(ExplosionNonFreeRoundsTest, BlastPushesOnlyFreeRounds) {
     blast.source_weapon = WeaponType::k_disc_launcher_s;
 
     ProjectileState free_round = freeRound(WeaponType::k_ball_launcher);
-    free_round.position = Vec3Point<ExactLength>{500 * mm, 0 * mm, 500 * mm};
+    free_round.live.position = Vec3Point<ExactLength>{500 * mm, 0 * mm, 500 * mm};
     ProjectileState stuck = freeRound(WeaponType::k_grenade_sticky_explosive);
-    stuck.motion = ProjectileMotion::k_stuck;
-    stuck.position = Vec3Point<ExactLength>{-500 * mm, 0 * mm, 500 * mm};
+    stuck.live.motion = ProjectileMotion::k_stuck;
+    stuck.live.position = Vec3Point<ExactLength>{-500 * mm, 0 * mm, 500 * mm};
     ProjectileState attached = attachedTo(4);
-    attached.position = Vec3Point<ExactLength>{0 * mm, 500 * mm, 500 * mm};
+    attached.live.position = Vec3Point<ExactLength>{0 * mm, 500 * mm, 500 * mm};
     std::vector<ProjectileState> rounds = {free_round, stuck, attached};
     std::vector<PlayerState> agents;
 
     applyExplosionForce(blast, 1'000'000.0 * kg * mm / s, 100.0, 3, 0, &agents, &rounds);
 
-    EXPECT_GT(rounds[0].velocity.x, 0 * mm / s) << "test setup: the blast reaches the free round";
-    expectZeroVelocity(rounds[1].velocity);
-    EXPECT_QUANTITY_EQ(attached.velocity.x, rounds[2].velocity.x);
-    EXPECT_QUANTITY_EQ(attached.velocity.y, rounds[2].velocity.y);
-    EXPECT_QUANTITY_EQ(attached.velocity.z, rounds[2].velocity.z);
+    EXPECT_GT(rounds[0].live.velocity.x, 0 * mm / s)
+        << "test setup: the blast reaches the free round";
+    expectZeroVelocity(rounds[1].live.velocity);
+    EXPECT_QUANTITY_EQ(attached.live.velocity.x, rounds[2].live.velocity.x);
+    EXPECT_QUANTITY_EQ(attached.live.velocity.y, rounds[2].live.velocity.y);
+    EXPECT_QUANTITY_EQ(attached.live.velocity.z, rounds[2].live.velocity.z);
 }
 
 TEST(ExplosionNonFreeRoundsTest, BlastDoesNotPushALooseRoundWithARunningCountdown) {
@@ -983,21 +989,22 @@ TEST(ExplosionNonFreeRoundsTest, BlastDoesNotPushALooseRoundWithARunningCountdow
     blast.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     blast.source_weapon = WeaponType::k_disc_launcher_s;
     ProjectileState loose = freeRound(WeaponType::k_impaler_ex_s);
-    loose.armed_remaining_ns = fuseOf(loose.weapon).fuse_after_impact;
-    loose.position = Vec3Point<ExactLength>{500 * mm, 0 * mm, 500 * mm};
-    loose.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -300 * mm / s};
+    loose.live.armed_remaining_ns = fuseOf(loose.spawn.weapon).fuse_after_impact;
+    loose.live.position = Vec3Point<ExactLength>{500 * mm, 0 * mm, 500 * mm};
+    loose.live.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -300 * mm / s};
     ProjectileState control = freeRound(WeaponType::k_impaler_ex_s);
-    control.position = loose.position;
-    control.velocity = loose.velocity;
+    control.live.position = loose.live.position;
+    control.live.velocity = loose.live.velocity;
     std::vector<ProjectileState> rounds = {loose, control};
     std::vector<PlayerState> agents;
 
     applyExplosionForce(blast, 1'000'000.0 * kg * mm / s, 100.0, 3, 0, &agents, &rounds);
 
-    EXPECT_GT(rounds[1].velocity.x, 0 * mm / s) << "test setup: the blast reaches an unarmed round";
-    EXPECT_QUANTITY_EQ(loose.velocity.x, rounds[0].velocity.x);
-    EXPECT_QUANTITY_EQ(loose.velocity.y, rounds[0].velocity.y);
-    EXPECT_QUANTITY_EQ(loose.velocity.z, rounds[0].velocity.z);
+    EXPECT_GT(rounds[1].live.velocity.x, 0 * mm / s)
+        << "test setup: the blast reaches an unarmed round";
+    EXPECT_QUANTITY_EQ(loose.live.velocity.x, rounds[0].live.velocity.x);
+    EXPECT_QUANTITY_EQ(loose.live.velocity.y, rounds[0].live.velocity.y);
+    EXPECT_QUANTITY_EQ(loose.live.velocity.z, rounds[0].live.velocity.z);
 }
 
 // --- the k_landing flag round (k_flag_throw) ---
@@ -1011,19 +1018,19 @@ std::int64_t flagRoundRadiusMm() {
 
 ProjectileState flagRound() {
     ProjectileState p = freeRound(WeaponType::k_flag_throw);
-    p.id = flagProjectileId(0, 1);
+    p.spawn.id = flagProjectileId(0, 1);
     return p;
 }
 
 ProjectileState bulletCrossing(Vec3Point<ExactLength> const& through) {
     ProjectileState bullet = freeRound(WeaponType::k_chaingun_s);
-    bullet.id = 5;
-    bullet.owner = 3;
-    bullet.prev_position = through;
-    bullet.prev_position.x -= 2000 * mm;
-    bullet.position = through;
-    bullet.position.x += 2000 * mm;
-    bullet.velocity = Vec3<ExactSpeed>{400'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    bullet.spawn.id = 5;
+    bullet.spawn.owner = 3;
+    bullet.live.prev_position = through;
+    bullet.live.prev_position.x -= 2000 * mm;
+    bullet.live.position = through;
+    bullet.live.position.x += 2000 * mm;
+    bullet.live.velocity = Vec3<ExactSpeed>{400'000 * mm / s, 0 * mm / s, 0 * mm / s};
     return bullet;
 }
 
@@ -1046,24 +1053,25 @@ TEST(ContactRuleTest, FlagRoundBouncesAndLandsWithoutProximityOrHardFuse) {
 TEST(StepProjectileBehaviorTest, FlagRoundFallingOntoAFloorComesToRestAndIsNeverDespawned) {
     GameMap const map = flatFloor();
     ProjectileState p = fallingOntoFloor(WeaponType::k_flag_throw);
-    p.velocity.x = 2000 * mm / s;
+    p.live.velocity.x = 2000 * mm / s;
 
     std::int64_t now = 0;
-    for (int tick = 0; tick < 50 && p.motion == ProjectileMotion::k_free; ++tick) {
+    for (int tick = 0; tick < 50 && p.live.motion == ProjectileMotion::k_free; ++tick) {
         now += k_tick;
         p = stepProjectile(p, map, at(now));
-        ASSERT_FALSE(p.should_despawn) << "tick " << tick;
+        ASSERT_FALSE(p.live.should_despawn) << "tick " << tick;
     }
-    ASSERT_EQ(p.motion, ProjectileMotion::k_stuck);
-    expectZeroVelocity(p.velocity);
-    EXPECT_NEAR(toMillimeters(p.position.z), flagRoundRadiusMm(), 1.0) << "resting on the floor";
-    Vec3Point<ExactLength> const rest = p.position;
+    ASSERT_EQ(p.live.motion, ProjectileMotion::k_stuck);
+    expectZeroVelocity(p.live.velocity);
+    EXPECT_NEAR(toMillimeters(p.live.position.z), flagRoundRadiusMm(), 1.0)
+        << "resting on the floor";
+    Vec3Point<ExactLength> const rest = p.live.position;
     for (int tick = 0; tick < 200; ++tick) {
         now += k_tick;
         p = stepProjectile(p, map, at(now));
-        ASSERT_FALSE(p.should_despawn) << "tick " << tick;
-        ASSERT_EQ(p.motion, ProjectileMotion::k_stuck) << "tick " << tick;
-        expectSamePosition(p.position, rest);
+        ASSERT_FALSE(p.live.should_despawn) << "tick " << tick;
+        ASSERT_EQ(p.live.motion, ProjectileMotion::k_stuck) << "tick " << tick;
+        expectSamePosition(p.live.position, rest);
     }
 }
 
@@ -1072,37 +1080,37 @@ TEST(StepProjectileBehaviorTest, FlagRoundHittingAWallLosesItsIntoWallSpeedThenL
     GameMap const map = verticalSideCavern();
     constexpr std::int64_t k_wall_face_mm = 7800;
     ProjectileState p = flagRound();
-    p.position = Vec3Point<ExactLength>{7000 * mm, 0 * mm, 2000 * mm};
-    p.prev_position = p.position;
-    p.velocity = Vec3<ExactSpeed>{20'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    p.live.position = Vec3Point<ExactLength>{7000 * mm, 0 * mm, 2000 * mm};
+    p.live.prev_position = p.live.position;
+    p.live.velocity = Vec3<ExactSpeed>{20'000 * mm / s, 0 * mm / s, 0 * mm / s};
 
     std::int64_t now = 0;
     bool hit_wall = false;
-    for (int tick = 0; tick < 500 && p.motion == ProjectileMotion::k_free; ++tick) {
+    for (int tick = 0; tick < 500 && p.live.motion == ProjectileMotion::k_free; ++tick) {
         now += k_tick;
         p = stepProjectile(p, map, at(now));
-        ASSERT_FALSE(p.should_despawn) << "tick " << tick;
-        ASSERT_LE(toMillimeters(p.position.x) + flagRoundRadiusMm(), k_wall_face_mm + 1)
+        ASSERT_FALSE(p.live.should_despawn) << "tick " << tick;
+        ASSERT_LE(toMillimeters(p.live.position.x) + flagRoundRadiusMm(), k_wall_face_mm + 1)
             << "inside the wall, tick " << tick;
-        if (!hit_wall && p.velocity.x <= 0 * mm / s) {
+        if (!hit_wall && p.live.velocity.x <= 0 * mm / s) {
             hit_wall = true;
-            EXPECT_EQ(p.motion, ProjectileMotion::k_free) << "a wall contact never lands it";
-            EXPECT_GT(toMillimeters(p.position.z), 1000) << "still well above the floor";
-            EXPECT_QUANTITY_NEAR(0.0 * mm / s, Speed{p.velocity.x}, 1.0 * mm / s)
+            EXPECT_EQ(p.live.motion, ProjectileMotion::k_free) << "a wall contact never lands it";
+            EXPECT_GT(toMillimeters(p.live.position.z), 1000) << "still well above the floor";
+            EXPECT_QUANTITY_NEAR(0.0 * mm / s, Speed{p.live.velocity.x}, 1.0 * mm / s)
                 << "restitution 0: the into-wall component is removed, not reflected";
         }
     }
     ASSERT_TRUE(hit_wall) << "setup: the round never reached the wall";
-    ASSERT_EQ(p.motion, ProjectileMotion::k_stuck) << "it slid down and landed on the floor";
-    EXPECT_NEAR(toMillimeters(p.position.z), flagRoundRadiusMm(), 1.0);
-    EXPECT_FALSE(p.should_despawn);
+    ASSERT_EQ(p.live.motion, ProjectileMotion::k_stuck) << "it slid down and landed on the floor";
+    EXPECT_NEAR(toMillimeters(p.live.position.z), flagRoundRadiusMm(), 1.0);
+    EXPECT_FALSE(p.live.should_despawn);
 }
 
 TEST(ResolveProjectileCollisionsBehaviorTest, FlagRoundPassesThroughAnAgentWithoutAHit) {
     ProjectileState p = roundSweepingIntoAgent(WeaponType::k_flag_throw);
-    p.id = flagProjectileId(0, 1);
+    p.spawn.id = flagProjectileId(0, 1);
     std::vector<PlayerState> agents = {standingAgent(2)};
-    auto const armor_before = agents[0].vitals.armor;
+    auto const armor_before = agents[0].live.vitals.armor;
     std::vector<ProjectileState> rounds = {p};
     std::vector<DamageEvent> damage;
     std::vector<AttachEvent> attaches;
@@ -1111,27 +1119,27 @@ TEST(ResolveProjectileCollisionsBehaviorTest, FlagRoundPassesThroughAnAgentWitho
 
     EXPECT_TRUE(damage.empty());
     EXPECT_TRUE(attaches.empty());
-    EXPECT_EQ(agents[0].vitals.armor, armor_before);
+    EXPECT_EQ(agents[0].live.vitals.armor, armor_before);
     ASSERT_EQ(rounds.size(), 1u);
-    EXPECT_FALSE(rounds[0].should_despawn);
-    EXPECT_EQ(rounds[0].motion, ProjectileMotion::k_free);
-    expectSamePosition(rounds[0].position, p.position);
-    EXPECT_QUANTITY_EQ(p.velocity.x, rounds[0].velocity.x);
-    EXPECT_QUANTITY_EQ(p.velocity.z, rounds[0].velocity.z);
+    EXPECT_FALSE(rounds[0].live.should_despawn);
+    EXPECT_EQ(rounds[0].live.motion, ProjectileMotion::k_free);
+    expectSamePosition(rounds[0].live.position, p.live.position);
+    EXPECT_QUANTITY_EQ(p.live.velocity.x, rounds[0].live.velocity.x);
+    EXPECT_QUANTITY_EQ(p.live.velocity.z, rounds[0].live.velocity.z);
 }
 
 TEST(ResolveProjectileCollisionsBehaviorTest, BulletCrossingAFreeFlagRoundPushesIt) {
     ProjectileState flag = flagRound();
-    flag.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 2000 * mm};
-    flag.prev_position = flag.position;
+    flag.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 2000 * mm};
+    flag.live.prev_position = flag.live.position;
     std::vector<PlayerState> agents;
-    std::vector<ProjectileState> rounds = {flag, bulletCrossing(flag.position)};
+    std::vector<ProjectileState> rounds = {flag, bulletCrossing(flag.live.position)};
 
     resolveProjectileCollisions(&agents, at(0), &rounds);
 
-    EXPECT_GT(rounds[0].velocity.x, 0 * mm / s) << "the flag round is pushed along the bullet";
-    EXPECT_FALSE(rounds[0].should_despawn);
-    EXPECT_EQ(rounds[0].motion, ProjectileMotion::k_free);
+    EXPECT_GT(rounds[0].live.velocity.x, 0 * mm / s) << "the flag round is pushed along the bullet";
+    EXPECT_FALSE(rounds[0].live.should_despawn);
+    EXPECT_EQ(rounds[0].live.motion, ProjectileMotion::k_free);
 }
 
 // A blast pushes a free flag round by applyExplosionForce's documented linear falloff (at the
@@ -1144,8 +1152,8 @@ TEST(ExplosionNonFreeRoundsTest, BlastPushesAFlyingFlagRoundScaledUncapped) {
     blast.source_weapon = WeaponType::k_disc_launcher_s;
     Length const radius = explosionRadius(blast);
     ProjectileState flag = flagRound();
-    flag.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1000 * mm};
-    flag.prev_position = flag.position;
+    flag.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1000 * mm};
+    flag.live.prev_position = flag.live.position;
     std::vector<PlayerState> agents;
 
     for (double peak_kg_mm_s : {1'000'000.0, 100'000'000.0}) {
@@ -1153,32 +1161,33 @@ TEST(ExplosionNonFreeRoundsTest, BlastPushesAFlyingFlagRoundScaledUncapped) {
         MomentumF64 const peak = peak_kg_mm_s * kg * mm / s;
         applyExplosionForce(blast, peak, 0.0, 3, 0, &agents, &rounds);
         Vec3<Length> const blast_at{0.0 * mm, 0.0 * mm, 0.0 * mm};
-        Vec3Point<ExactLength> const pole_base = flagPoleBaseOf(flag.position);
+        Vec3Point<ExactLength> const pole_base = flagPoleBaseOf(flag.live.position);
         Vec3<Length> const base{Length{pole_base.x}, Length{pole_base.y}, Length{pole_base.z}};
         Length const d = magnitude(nearestFlagPoint(base, blast_at) - blast_at);
         double const ratio = (d / radius).numerical_value_in(mp_units::one);
         double const falloff = ratio <= 0.5 ? 1.0 : (1.0 - ratio) / 0.5;
         Speed const expected = peak * falloff * k_flag_impulse_scale /
                                weapon::describe(weapon::ProjectileType::k_flag).mass;
-        EXPECT_QUANTITY_NEAR(expected, Speed{rounds[0].velocity.z}, 1.0 * mm / s) << peak_kg_mm_s;
-        EXPECT_QUANTITY_EQ(0 * mm / s, rounds[0].velocity.x);
+        EXPECT_QUANTITY_NEAR(expected, Speed{rounds[0].live.velocity.z}, 1.0 * mm / s)
+            << peak_kg_mm_s;
+        EXPECT_QUANTITY_EQ(0 * mm / s, rounds[0].live.velocity.x);
     }
 }
 
 TEST(ResolveProjectileCollisionsBehaviorTest, BulletCrossingARestingFlagRoundLeavesItUntouched) {
     ProjectileState flag = flagRound();
-    flag.motion = ProjectileMotion::k_stuck;
-    flag.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 2000 * mm};
-    flag.prev_position = flag.position;
+    flag.live.motion = ProjectileMotion::k_stuck;
+    flag.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 2000 * mm};
+    flag.live.prev_position = flag.live.position;
     std::vector<PlayerState> agents;
-    std::vector<ProjectileState> rounds = {flag, bulletCrossing(flag.position)};
+    std::vector<ProjectileState> rounds = {flag, bulletCrossing(flag.live.position)};
 
     resolveProjectileCollisions(&agents, at(0), &rounds);
 
-    expectZeroVelocity(rounds[0].velocity);
-    expectSamePosition(rounds[0].position, flag.position);
-    EXPECT_EQ(rounds[0].motion, ProjectileMotion::k_stuck);
-    EXPECT_FALSE(rounds[0].should_despawn);
+    expectZeroVelocity(rounds[0].live.velocity);
+    expectSamePosition(rounds[0].live.position, flag.live.position);
+    EXPECT_EQ(rounds[0].live.motion, ProjectileMotion::k_stuck);
+    EXPECT_FALSE(rounds[0].live.should_despawn);
 }
 
 // --- Fuse::arm_delay, ContactRule::armed, the unarmed agent bounce ---
@@ -1254,33 +1263,36 @@ TEST(ResolveProjectileCollisionsBehaviorTest, UnarmedMortarHitsAnAgentThenBounce
 
     ASSERT_EQ(damage.size(), 1u);
     EXPECT_EQ(damage[0].target_agent, 2u);
-    EXPECT_LT(agents[0].vitals.armor, before.vitals.armor);
+    EXPECT_LT(agents[0].live.vitals.armor, before.live.vitals.armor);
     EXPECT_TRUE(attaches.empty());
 
     ProjectileState const& p = rounds[0];
-    EXPECT_FALSE(p.should_despawn) << "no blast before arm_delay";
-    EXPECT_EQ(p.motion, ProjectileMotion::k_free);
+    EXPECT_FALSE(p.live.should_despawn) << "no blast before arm_delay";
+    EXPECT_EQ(p.live.motion, ProjectileMotion::k_free);
     // It came in along -x at the agent standing at the origin: it now flies back along +x and the
     // agent is pushed along -x (resolveBodyCollision with the agent's mass).
-    EXPECT_GT(p.velocity.x, 0 * mm / s);
-    EXPECT_LT(agents[0].body.velocity.x, 0 * mm / s);
-    EXPECT_GT(p.position.x, before.body.position.x) << "pushed out on the side it came from";
+    EXPECT_GT(p.live.velocity.x, 0 * mm / s);
+    EXPECT_LT(agents[0].live.body.velocity.x, 0 * mm / s);
+    EXPECT_GT(p.live.position.x, before.live.body.position.x)
+        << "pushed out on the side it came from";
 }
 
 // --- bouncing contacts and zero-impulse penetrating hits ---------------
 
 namespace {
 
-std::int32_t hitpointsOf(PlayerState const& a) { return a.vitals.shield + a.vitals.armor; }
+std::int32_t hitpointsOf(PlayerState const& a) {
+    return a.live.vitals.shield + a.live.vitals.armor;
+}
 
 // max(1, llround(bluntHitpoints(agent mass · |Δv|))): a bouncing contact's documented demand.
 std::int64_t bouncingDemand(PlayerState const& before, PlayerState const& after) {
-    Vec3<ExactSpeed> const dv = after.body.velocity - before.body.velocity;
+    Vec3<ExactSpeed> const dv = after.live.body.velocity - before.live.body.velocity;
     double const x = static_cast<double>(dv.x.numerical_value_in(mm / s));
     double const y = static_cast<double>(dv.y.numerical_value_in(mm / s));
     double const z = static_cast<double>(dv.z.numerical_value_in(mm / s));
-    MomentumF64 const j{suit::describe(before.suit_type).mass * std::sqrt(x * x + y * y + z * z) *
-                        mm / s};
+    MomentumF64 const j{suit::describe(before.spawn.suit_type).mass *
+                        std::sqrt(x * x + y * y + z * z) * mm / s};
     return std::max<std::int64_t>(1, std::llround(bluntHitpoints(j)));
 }
 
@@ -1293,7 +1305,7 @@ TEST(ResolveProjectileCollisionsBehaviorTest,
     std::vector<ProjectileState> rounds = {roundSweepingIntoAgent(WeaponType::k_mortar)};
     ASSERT_FALSE(contactRule(rounds[0], at(0)).armed);
     resolveProjectileCollisions(&agents, at(0), &rounds, nullptr, false);
-    ASSERT_NE(agents[0].body.velocity.x, 0 * mm / s)
+    ASSERT_NE(agents[0].live.body.velocity.x, 0 * mm / s)
         << "setup: the shell must bounce off the agent";
     EXPECT_EQ(hitpointsOf(before) - hitpointsOf(agents[0]), bouncingDemand(before, agents[0]));
 }
@@ -1303,7 +1315,8 @@ TEST(ResolveProjectileCollisionsBehaviorTest, BallContactDemandsTheBluntHitpoint
     std::vector<PlayerState> agents = {before};
     std::vector<ProjectileState> rounds = {roundSweepingIntoAgent(WeaponType::k_ball_launcher)};
     resolveProjectileCollisions(&agents, at(0), &rounds, nullptr, false);
-    ASSERT_NE(agents[0].body.velocity.x, 0 * mm / s) << "setup: the ball must bounce off the agent";
+    ASSERT_NE(agents[0].live.body.velocity.x, 0 * mm / s)
+        << "setup: the ball must bounce off the agent";
     EXPECT_EQ(hitpointsOf(before) - hitpointsOf(agents[0]), bouncingDemand(before, agents[0]));
 }
 
@@ -1316,11 +1329,12 @@ TEST(ResolveProjectileCollisionsBehaviorTest,
     PlayerState const before = standingAgent(7);  // the round's owner
     std::vector<PlayerState> agents = {before};
     std::vector<ProjectileState> rounds = {roundSweepingIntoAgent(w)};
-    ASSERT_EQ(rounds[0].owner, before.agent_id);
+    ASSERT_EQ(rounds[0].spawn.owner, before.spawn.agent_id);
     ASSERT_FALSE(contactRule(rounds[0], now).armed);
     resolveProjectileCollisions(&agents, now, &rounds, nullptr, false);
-    ASSERT_NE(agents[0].body.velocity.x, 0 * mm / s) << "setup: the shell must reach its shooter";
-    EXPECT_FALSE(rounds[0].should_despawn);
+    ASSERT_NE(agents[0].live.body.velocity.x, 0 * mm / s)
+        << "setup: the shell must reach its shooter";
+    EXPECT_FALSE(rounds[0].live.should_despawn);
     EXPECT_EQ(hitpointsOf(before) - hitpointsOf(agents[0]), bouncingDemand(before, agents[0]));
 }
 
@@ -1337,9 +1351,9 @@ TEST(ResolveProjectileCollisionsBehaviorTest,
         std::vector<ProjectileState> rounds = {roundSweepingIntoAgent(w)};
         ASSERT_TRUE(contactRule(rounds[0], now).armed) << static_cast<int>(w);
         resolveProjectileCollisions(&agents, now, &rounds, nullptr, false);
-        EXPECT_TRUE(rounds[0].should_despawn) << static_cast<int>(w);
+        EXPECT_TRUE(rounds[0].live.should_despawn) << static_cast<int>(w);
         EXPECT_EQ(hitpointsOf(before) - hitpointsOf(agents[0]), 1) << static_cast<int>(w);
-        expectZeroVelocity(agents[0].body.velocity);
+        expectZeroVelocity(agents[0].live.body.velocity);
     }
 }
 
@@ -1355,7 +1369,7 @@ TEST(ResolveProjectileCollisionsBehaviorTest, ArmedMortarInsideItsWindowExplodes
     resolveProjectileCollisions(&agents, now, &rounds, &damage);
 
     EXPECT_EQ(damage.size(), 1u);
-    EXPECT_TRUE(rounds[0].should_despawn);
+    EXPECT_TRUE(rounds[0].live.should_despawn);
 }
 
 // A surface contact bounces the shell until its bounce window ends,
@@ -1366,11 +1380,11 @@ TEST(StepProjectileBehaviorTest, MortarBouncesOffTheFloorUntilItsWindowThenDespa
     std::int64_t const window = nanos(fuseOf(w).bounce_window);
     for (std::int64_t age : {std::int64_t{0}, window - k_tick}) {
         ProjectileState const next = stepProjectile(fallingOntoFloor(w), map, at(age));
-        EXPECT_FALSE(next.should_despawn) << "age " << age;
-        EXPECT_EQ(next.motion, ProjectileMotion::k_free);
-        EXPECT_GT(next.velocity.z, 0 * mm / s) << "age " << age;
+        EXPECT_FALSE(next.live.should_despawn) << "age " << age;
+        EXPECT_EQ(next.live.motion, ProjectileMotion::k_free);
+        EXPECT_GT(next.live.velocity.z, 0 * mm / s) << "age " << age;
     }
-    EXPECT_TRUE(stepProjectile(fallingOntoFloor(w), map, at(window)).should_despawn);
+    EXPECT_TRUE(stepProjectile(fallingOntoFloor(w), map, at(window)).live.should_despawn);
 }
 
 // The mortar row's restitution is 0.75x 0.2 (projectile.hpp's MortarShell); the entity class
@@ -1394,11 +1408,11 @@ TEST(MortarArmingSmokeTest, ShellFiredAtTheFloorNeverBlastsBeforeItsArmDelayAndB
     buildRegionIndex(&map);
     WorldState world;
     PlayerState shooter = standingAgent(k_shooter);
-    shooter.suit_type = suit::SuitType::k_heavy;
+    shooter.spawn.suit_type = suit::SuitType::k_heavy;
     auto const slot = static_cast<std::size_t>(InventorySlot::k_weapon_1);
-    shooter.loadout.weapons[slot] = w;
-    shooter.slots.current = static_cast<std::uint8_t>(slot);
-    shooter.slots.magazine_rounds[slot] = magazineRounds(w);
+    shooter.spawn.loadout.weapons[slot] = w;
+    shooter.live.slots.current = static_cast<std::uint8_t>(slot);
+    shooter.live.slots.magazine_rounds[slot] = magazineRounds(w);
     world.agents = {shooter};
 
     std::optional<std::uint64_t> shell_id;
@@ -1417,9 +1431,9 @@ TEST(MortarArmingSmokeTest, ShellFiredAtTheFloorNeverBlastsBeforeItsArmDelayAndB
         world = stepWorld(world, input, map, nullptr, &events);
         if (!shell_id.has_value()) {
             for (ProjectileState const& p : world.projectiles) {
-                if (p.owner == k_shooter && p.weapon == w) {
-                    shell_id = p.id;
-                    spawn_ns = toNanos(p.spawn_timestamp);
+                if (p.spawn.owner == k_shooter && p.spawn.weapon == w) {
+                    shell_id = p.spawn.id;
+                    spawn_ns = toNanos(p.spawn.spawn_timestamp);
                 }
             }
         }

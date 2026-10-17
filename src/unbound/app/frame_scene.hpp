@@ -14,6 +14,7 @@
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 // The world-facing half of a FrameScene's assembly, factored out of
 // main.cpp's render loop so a caller with no ImGui/roster/match state of its
@@ -84,7 +85,7 @@ struct FrameSceneInput {
     /// `botDisplayName(suit_type)` (unbound/game/bot_name.hpp) when `roster` has no entry for it).
     /// `roster` may be empty (a scene with no other players).
     std::vector<PlayerState> bots;
-    std::vector<PlayerTag> roster;
+    std::vector<AgentIdentity> roster;
 
     std::vector<ProjectileState> projectiles;
     /// Every recently ended round (`SessionView::ended_rounds`), copied straight through (see

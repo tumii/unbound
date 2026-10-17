@@ -64,6 +64,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/state:agent_identity",
         "//unbound/game:arm",
         "//unbound/common:playback_speed",
         ":connect_progress",
@@ -124,6 +125,7 @@ cc_test(
     name = "session_feed_test",
     srcs = ["session_feed_test.cc"],
     deps = [
+        "//unbound/state:agent_identity",
         ":killcam",
         ":playback_command",
         ":session",
@@ -154,6 +156,7 @@ cc_test(
         "//maps:testbed_fpsmap",
     ],
     deps = [
+        "//unbound/state:agent_identity",
         "//unbound/game:loadout",
         "//unbound/game:arm",
         ":session",
@@ -393,6 +396,7 @@ cc_test(
     size = "medium",
     srcs = ["replay_thread_smoke_test.cc"],
     deps = [
+        "//unbound/state:agent_identity",
         ":replay_thread",
         ":session",
         "//src/unbound/audio:sound",
@@ -1334,6 +1338,7 @@ cc_library(
     hdrs = ["frame_scene.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/state:agent_identity",
         ":session",
         "//src/unbound/core",
         "//src/unbound/physics:types",
@@ -1347,6 +1352,7 @@ cc_test(
     name = "frame_scene_test",
     srcs = ["frame_scene_test.cc"],
     deps = [
+        "//unbound/state:agent_identity",
         "//unbound/game:flag",
         ":frame_scene",
         ":session",
@@ -1421,6 +1427,7 @@ cc_binary(
     data = ["//maps:all_fpsmaps"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/state:agent_identity",
         ":ballistic_tilt",
         ":hold_or_toggle",
         ":killcam",

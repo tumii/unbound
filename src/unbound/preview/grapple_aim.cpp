@@ -14,12 +14,13 @@ namespace unbound {
 std::optional<GrappleAimPreview> previewGrappleAim(
     WorldState const& world, GameMap const& map, PlayerState const& ego,
     std::optional<Vec3Point<ExactLength>> const& held_aim_target) {
-    if (ego.arm.item != ArmItem::k_grapple || ego.arm.charge_ns <= 0 * ns) return std::nullopt;
+    if (ego.live.arm.item != ArmItem::k_grapple || ego.live.arm.charge_ns <= 0 * ns)
+        return std::nullopt;
     MilliMeterF64 const range = extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range;
     LaunchBasis const basis = grappleLaunchBasis(ego, effectiveAimTarget(ego, held_aim_target));
     std::vector<StructurePrimitive> const solids = worldSolids(map, world.deployables);
     GrappleHit const hit = grappleCast(basis.origin, basisViewAimDirection(basis), range, map,
-                                       solids, world.agents, ego.agent_id, world.flags);
+                                       solids, world.agents, ego.spawn.agent_id, world.flags);
     return GrappleAimPreview{toLength(basis.origin), range, hit};
 }
 

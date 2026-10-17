@@ -463,7 +463,7 @@ inline constexpr double k_deployable_shield_shell_inflate_mm = 150.0;
 
 // --- Mine visuals -------------------------------- A mine reads in its payload's colour like any
 // grenade (mineCoreColor below) at rest, flashing red once right after it arms, then blinking red
-// at 4Hz while an agent sits inside its capture radius (DeployableState::mine_alert).
+// at 4Hz while an agent sits inside its capture radius (DeployableLive::mine_alert).
 
 inline constexpr SDL_FColor k_mine_alert_color{1.0f, 0.12f, 0.12f, 1.0f};  // red
 
@@ -495,19 +495,19 @@ inline constexpr std::int64_t k_mine_alert_blink_period_ns = 250'000'000;
 
 /// \brief The colour a `k_mine` deployable draws at `sim_now_ns` (the sim tick's own raw
 ///   nanoseconds, `core/units.hpp`'s `toNanos`, never wall-clock): `k_mine_alert_color` while
-///   `d.mine_armed` and fewer than `k_mine_arm_flash_ns` have elapsed since `d.mine_armed_at`
-///   (the post-arm flash), or while `d.mine_alert` and the elapsed time since `mine_armed_at`
-///   falls in the first half of every `k_mine_alert_blink_period_ns` period (the alert blink);
-///   its payload's colour (`mineCoreColor(d.payload)`) otherwise, including the whole time a mine
-///   is still arming (`!mine_armed`).
-/// \pre `d.kind == k_mine`.
+///   `d.live.mine_armed` and fewer than `k_mine_arm_flash_ns` have elapsed since
+///   `d.live.mine_armed_at` (the post-arm flash), or while `d.live.mine_alert` and the elapsed time
+///   since `mine_armed_at` falls in the first half of every `k_mine_alert_blink_period_ns` period
+///   (the alert blink); its payload's colour (`mineCoreColor(d.spawn.payload)`) otherwise,
+///   including the whole time a mine is still arming (`!mine_armed`).
+/// \pre `d.spawn.kind == k_mine`.
 [[nodiscard]] constexpr SDL_FColor mineDisplayColor(DeployableState const& d,
                                                     std::int64_t sim_now_ns) {
-    SDL_FColor const rest = mineCoreColor(d.payload);
-    if (!d.mine_armed) return rest;
-    std::int64_t const since_armed_ns = sim_now_ns - toNanos(d.mine_armed_at);
+    SDL_FColor const rest = mineCoreColor(d.spawn.payload);
+    if (!d.live.mine_armed) return rest;
+    std::int64_t const since_armed_ns = sim_now_ns - toNanos(d.live.mine_armed_at);
     if (since_armed_ns < k_mine_arm_flash_ns) return k_mine_alert_color;
-    if (d.mine_alert &&
+    if (d.live.mine_alert &&
         (since_armed_ns % k_mine_alert_blink_period_ns) < (k_mine_alert_blink_period_ns / 2)) {
         return k_mine_alert_color;
     }
@@ -747,7 +747,7 @@ inline constexpr bool isNumberedTeam(std::uint8_t team_id) {
 struct TrailEntry {
     std::int64_t timestamp_ns = 0;
     Vec3i position;
-    /// The weapon that fired the source projectile (`ProjectileState::weapon`), so
+    /// The weapon that fired the source projectile (`ProjectileSpawn::weapon`), so
     /// `colorForProjectile(weapon)` colours the trail the same way its live body/explosion are (a
     /// grenade by its payload, a shuriken white-blue).
     weapon::WeaponType weapon = weapon::WeaponType::k_none;
@@ -761,7 +761,7 @@ struct TrailEntry {
 ///   becomes `{round.spawn_tick - k_physics_tick_ns: round.muzzle}, {round.end_tick:
 ///   round.end_position}`; a trail whose newest entry is older than `round.end_tick` gains
 ///   `{round.end_tick: round.end_position}`; otherwise (its newest entry at or after
-///   `round.end_tick`) it is unchanged. Entries carry `round.weapon`. Pure.
+///   `round.end_tick`) it is unchanged. Entries carry `round.spawn.weapon`. Pure.
 /// \detail Positions are the rounds' fixed-point millimetres as `Vec3i`. The two entries of an
 ///   empty trail carry `out_of_map_fade` 1; an appended entry carries the trail's newest entry's
 ///   `out_of_map_fade`, so a round already fading outside the map does not flash back to full.

@@ -26,13 +26,13 @@ inline constexpr double k_jet_clearance_probe_mm = 20.0;
 // engineering seed.
 inline constexpr std::uint8_t k_dash_flash_ticks = 15;
 
-/// \brief Whether the dash flame shows at `now`: `state.body.last_dash_at` is set and fewer than
-///   `k_dash_flash_ticks` ticks have passed since it (true on the dash tick itself, false from
+/// \brief Whether the dash flame shows at `now`: `state.live.body.last_dash_at` is set and fewer
+///   than `k_dash_flash_ticks` ticks have passed since it (true on the dash tick itself, false from
 ///   `k_dash_flash_ticks` ticks later on).
-/// \pre `now >= *state.body.last_dash_at` when it is set.
+/// \pre `now >= *state.live.body.last_dash_at` when it is set.
 [[nodiscard]] inline bool dashFlashActive(PlayerState const& state, TickPoint now) {
-    if (!state.body.last_dash_at.has_value()) return false;
-    return now - *state.body.last_dash_at <
+    if (!state.live.body.last_dash_at.has_value()) return false;
+    return now - *state.live.body.last_dash_at <
            static_cast<std::int64_t>(k_dash_flash_ticks) * k_physics_tick_ns * ns;
 }
 

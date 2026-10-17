@@ -20,10 +20,11 @@ namespace unbound::render {
 
 void drawNameplate3d(unbound::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
                      unbound::PlayerState const& state, char const* name) {
-    unbound::render3d::EntityRenderer::CapsuleDims const dims = capsuleDimsForSuit(state.suit_type);
+    unbound::render3d::EntityRenderer::CapsuleDims const dims =
+        capsuleDimsForSuit(state.spawn.suit_type);
     double const total_height_mm =
         static_cast<double>(dims.cylinder_height_mm) + 2.0 * static_cast<double>(dims.radius_mm);
-    unbound::render3d::Vec3 anchor = toRenderVec3(state.body.position);
+    unbound::render3d::Vec3 anchor = toRenderVec3(state.live.body.position);
     anchor.z += total_height_mm + k_nameplate_world_gap_mm;
 
     unbound::render3d::ScreenPoint const top = unbound::render3d::worldToScreen(
@@ -35,10 +36,10 @@ void drawNameplate3d(unbound::render3d::Camera3D const& camera, int viewport_w, 
                                       std::max(top.depth, 1.0)),
                    k_nameplate_bar_width_min_px, k_nameplate_bar_width_max_px);
 
-    double const armor_max = static_cast<double>(suit::describe(state.suit_type).armor);
+    double const armor_max = static_cast<double>(suit::describe(state.spawn.suit_type).armor);
     float const health_frac =
         armor_max > 0.0 ? static_cast<float>(std::clamp(
-                              static_cast<double>(state.vitals.armor) / armor_max, 0.0, 1.0))
+                              static_cast<double>(state.live.vitals.armor) / armor_max, 0.0, 1.0))
                         : 0.0f;
 
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
@@ -77,7 +78,7 @@ void drawNameplate3d(unbound::render3d::Camera3D const& camera, int viewport_w, 
                               bar_top_y - b - unbound::k_status_bar_gap_px - text_size.y);
         // White, pulled toward the team hue for a teamed agent (visuals.hpp).
         SDL_FColor const plate =
-            unbound::teamTinted(SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f}, state.team_id);
+            unbound::teamTinted(SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f}, state.spawn.team_id);
         draw_list->AddText(
             text_pos,
             IM_COL32(static_cast<int>(plate.r * 255.0f), static_cast<int>(plate.g * 255.0f),
@@ -291,7 +292,7 @@ void drawDebugForceWidget3d(unbound::render3d::Camera3D const& camera, HudRect c
         unbound::k_debug_vector_min_accel_mm_per_s2 * unbound::k_debug_vector_min_accel_mm_per_s2) {
         push_arrow(accel_to_px(debug.air_drag_accel), unbound::k_debug_air_drag_style);
     }
-    if (state.body.jetting) {
+    if (state.live.body.jetting) {
         push_arrow(accel_to_px(debug.thrust_accel), unbound::k_debug_thrust_style);
     }
     push_arrow(accel_to_px(debug.net_accel), unbound::k_debug_net_style);
@@ -376,14 +377,16 @@ void drawDebugVectors3d(unbound::render3d::Camera3D const& camera, int viewport_
     // sampled ground point through the capsule's height plus 1m -- mirrors
     // renderer.cpp's drawDebugVectors, minus the slice-horizontal projection
     // (unneeded: the 3D camera already sees the real world x/y).
-    unbound::render3d::EntityRenderer::CapsuleDims const dims = capsuleDimsForSuit(state.suit_type);
+    unbound::render3d::EntityRenderer::CapsuleDims const dims =
+        capsuleDimsForSuit(state.spawn.suit_type);
     double const height_mm =
         static_cast<double>(dims.cylinder_height_mm) + 2.0 * static_cast<double>(dims.radius_mm);
     double const height_above_ground_mm =
-        static_cast<double>(unbound::toMillimeters(state.body.position.z)) - debug.ground_height_mm;
+        static_cast<double>(unbound::toMillimeters(state.live.body.position.z)) -
+        debug.ground_height_mm;
     if (height_above_ground_mm < unbound::k_ground_normal_show_distance_mm) {
         double const line_length_mm = height_mm + unbound::k_ground_normal_extension_above_ego_mm;
-        unbound::render3d::Vec3 const world_xy = toRenderVec3(state.body.position);
+        unbound::render3d::Vec3 const world_xy = toRenderVec3(state.live.body.position);
         unbound::render3d::Vec3 const ground_point{world_xy.x, world_xy.y, debug.ground_height_mm};
         unbound::render3d::Vec3 const normal{debug.ground_normal.x, debug.ground_normal.y,
                                              debug.ground_normal.z};

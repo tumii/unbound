@@ -119,14 +119,15 @@ class Joiner {
         if (!p.actions.empty()) m_stream.send(encodeActions(p.actions));
         PlayerState const* self = nullptr;
         for (PlayerState const& a : m_client.state().agents) {
-            if (a.agent_id == m_id) self = &a;
+            if (a.spawn.agent_id == m_id) self = &a;
         }
         for (AgentAction const& a : p.actions) {
             if (self == nullptr || a.first_projectile_id == 0) continue;
             std::size_t const rounds = roundsSpawnedBy(*self, a);
             for (std::size_t i = 0; i < rounds; ++i) {
                 ProjectileState const spawn = spawnFromBasis(*self, a, i);
-                predicted[spawn.id] = PredictedSpawn{spawn.position, spawn.velocity, spawn.weapon};
+                predicted[spawn.spawn.id] =
+                    PredictedSpawn{spawn.live.position, spawn.live.velocity, spawn.spawn.weapon};
             }
         }
         return p.actions;
@@ -151,13 +152,13 @@ class Joiner {
 
 PlayerState spawnFor(Loadout const& loadout, double x_mm) {
     PlayerState p = makeAgent(x_mm, 0.0, 0, loadout.suit);
-    p.body.grounded = true;
-    p.loadout.weapons = loadout.weapons;
-    p.arm.weapon = armWeapon(loadout);
-    p.arm.item = armItemForWeapon(p.arm.weapon);
-    p.arm.items_ready = armCapacity(loadout.suit, p.arm.item);
+    p.live.body.grounded = true;
+    p.spawn.loadout.weapons = loadout.weapons;
+    p.spawn.arm_weapon = armWeapon(loadout);
+    p.live.arm.item = armItemForWeapon(p.spawn.arm_weapon);
+    p.live.arm.items_ready = armCapacity(loadout.suit, p.live.arm.item);
     for (std::size_t s = 0; s < k_inventory_slot_count; ++s) {
-        p.slots.magazine_rounds[s] = magazineRounds(loadout.weapons[s]);
+        p.live.slots.magazine_rounds[s] = magazineRounds(loadout.weapons[s]);
     }
     return p;
 }
@@ -216,9 +217,9 @@ TEST_P(ClientActionsSmokeTest, AJoinersActionsOverALossyLinkMatchTheHostBitForBi
     GameMap const map = flatFloor();
     WorldState initial;
     PlayerState host_ego = makeAgent(3000.0, 0.0, k_ego_agent_id);
-    host_ego.body.grounded = true;
-    host_ego.loadout.weapons[2] = WeaponType::k_disc_launcher_s;
-    host_ego.slots.current = 2;
+    host_ego.live.body.grounded = true;
+    host_ego.spawn.loadout.weapons[2] = WeaponType::k_disc_launcher_s;
+    host_ego.live.slots.current = 2;
     initial.agents = {host_ego};
     LinkConditions cond;
     cond.latency_ticks = k_latency;
@@ -256,9 +257,9 @@ TEST_P(ClientActionsSmokeTest, AJoinersActionsOverALossyLinkMatchTheHostBitForBi
             PlayerInputState in;
             PlayerState const* self = nullptr;
             for (PlayerState const& a : joiner.client().state().agents) {
-                if (a.agent_id == id) self = &a;
+                if (a.spawn.agent_id == id) self = &a;
             }
-            std::int64_t const x = self ? toMillimeters(self->body.position.x) : 0;
+            std::int64_t const x = self ? toMillimeters(self->live.body.position.x) : 0;
             in.controls.aim_target = Vec3Point<ExactLength>{(x + 500) * mm, 0 * mm, 9000 * mm};
             if (phase_t == 5) in.intents.select_slot = *gun;
             if ((phase_t > 20 && phase_t <= 60) || (phase_t > 120 && phase_t <= 150) ||
@@ -288,10 +289,10 @@ TEST_P(ClientActionsSmokeTest, AJoinersActionsOverALossyLinkMatchTheHostBitForBi
         PlayerInputState host_in;
         if (t == 90) {
             for (PlayerState const& a : host.state().agents) {
-                if (a.agent_id == id) {
+                if (a.spawn.agent_id == id) {
                     host_in.intents.fire_pressed = true;
                     host_in.controls.fire_held = true;
-                    host_in.controls.aim_target = a.body.position;
+                    host_in.controls.aim_target = a.live.body.position;
                 }
             }
         }
@@ -340,9 +341,9 @@ TEST(MapGenerationSmokeTest, EveryBatchAfterAMapChangeMatchesTheWelcomeAndNoOldO
     GameMap const map = flatFloor();
     auto ego_with = [](WeaponType w) {
         PlayerState p = makeAgent(3000.0, 0.0, k_ego_agent_id);
-        p.body.grounded = true;
-        p.loadout.weapons[2] = w;
-        p.slots.current = 2;
+        p.live.body.grounded = true;
+        p.spawn.loadout.weapons[2] = w;
+        p.live.slots.current = 2;
         WorldState initial;
         initial.agents = {p};
         return initial;

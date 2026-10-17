@@ -70,13 +70,13 @@ StructurePrimitive makeBox(double center_x_mm, double half_x_mm, double half_y_m
 PlayerState makeAgentWithCapsuleCenterAt(std::uint64_t id, double x_mm, double capsule_center_z_mm,
                                          suit::SuitType suit = suit::SuitType::k_light) {
     PlayerState p;
-    p.agent_id = id;
-    p.suit_type = suit;
+    p.spawn.agent_id = id;
+    p.spawn.suit_type = suit;
     double const feet_z_mm =
         capsule_center_z_mm - suit::describe(suit).height.numerical_value_in(mm) * 0.5;
-    p.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
-                                             exactLengthFromMm(std::llround(feet_z_mm))};
-    p.body.prev_position = p.body.position;
+    p.live.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
+                                                  exactLengthFromMm(std::llround(feet_z_mm))};
+    p.live.body.prev_position = p.live.body.position;
     return p;
 }
 
@@ -209,9 +209,9 @@ TEST(GrappleCastTest, ANearerSolidWinsOverAFartherOneRegardlessOfSpanOrder) {
 // point -- same "centre, not surface" rule as an agent hit).
 TEST(GrappleCastTest, ADroppedFlagStraightAheadIsHitAtItsPoleMidpoint) {
     FlagState flag;
-    flag.team_id = 1;
-    flag.phase = FlagPhase::k_dropped;
-    flag.position = Vec3Point<ExactLength>{8000 * mm, 0 * mm, 0 * mm};
+    flag.spawn.team_id = 1;
+    flag.live.phase = FlagPhase::k_dropped;
+    flag.live.position = Vec3Point<ExactLength>{8000 * mm, 0 * mm, 0 * mm};
     std::vector<FlagState> const flags = {flag};
     std::vector<StructurePrimitive> const solids;
     std::vector<PlayerState> const agents;
@@ -236,8 +236,8 @@ TEST(GrappleCastTest, ADroppedFlagStraightAheadIsHitAtItsPoleMidpoint) {
 TEST(GrappleCastTest, AHomeOrCarriedFlagIsNeverHit) {
     for (FlagPhase const phase : {FlagPhase::k_home, FlagPhase::k_carried}) {
         FlagState flag;
-        flag.phase = phase;
-        flag.position = Vec3Point<ExactLength>{8000 * mm, 0 * mm, 0 * mm};
+        flag.live.phase = phase;
+        flag.live.position = Vec3Point<ExactLength>{8000 * mm, 0 * mm, 0 * mm};
         std::vector<FlagState> const flags = {flag};
         std::vector<StructurePrimitive> const solids;
         std::vector<PlayerState> const agents;
@@ -259,8 +259,8 @@ TEST(GrappleCastTest, AHomeOrCarriedFlagIsNeverHit) {
 TEST(GrappleCastTest, AFlagBehindABoxYieldsTheBoxInstead) {
     std::vector<StructurePrimitive> const solids = {makeBox(8500.0, 500.0, 1000.0, 1000.0)};
     FlagState flag;
-    flag.phase = FlagPhase::k_dropped;
-    flag.position = Vec3Point<ExactLength>{15000 * mm, 0 * mm, 0 * mm};
+    flag.live.phase = FlagPhase::k_dropped;
+    flag.live.position = Vec3Point<ExactLength>{15000 * mm, 0 * mm, 0 * mm};
     std::vector<FlagState> const flags = {flag};
     std::vector<PlayerState> const agents;
 
@@ -279,8 +279,8 @@ TEST(GrappleCastTest, AFlagBehindABoxYieldsTheBoxInstead) {
 TEST(GrappleCastTest, AFlagCloserThanAnAgentYieldsTheFlag) {
     std::vector<PlayerState> const agents = {makeAgentWithCapsuleCenterAt(7, 15000.0, 1000.0)};
     FlagState flag;
-    flag.phase = FlagPhase::k_dropped;
-    flag.position = Vec3Point<ExactLength>{8000 * mm, 0 * mm, 0 * mm};
+    flag.live.phase = FlagPhase::k_dropped;
+    flag.live.position = Vec3Point<ExactLength>{8000 * mm, 0 * mm, 0 * mm};
     std::vector<FlagState> const flags = {flag};
     std::vector<StructurePrimitive> const solids;
 

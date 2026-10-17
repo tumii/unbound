@@ -124,9 +124,9 @@ struct CarrierArmPoses {
 
 /// \brief The carrier arms of `state` for `aim` at `now`, in the order small left, small right,
 ///   medium left, medium right, large; absent carriers (`segment_count == 0` in
-///   `suitGeometry(state.suit_type).carriers`) skipped.
-/// \pre `aim.frame` unit; `state.suit_type` valid; `state.slots.current`, `state.slots.previous`
-///   < `k_inventory_slot_count`; every field of `motion` finite.
+///   `suitGeometry(state.spawn.suit_type).carriers`) skipped.
+/// \pre `aim.frame` unit; `state.spawn.suit_type` valid; `state.live.slots.current`,
+///   `state.live.slots.previous` < `k_inventory_slot_count`; every field of `motion` finite.
 /// \detail With `Sk = torsoSkeletonPose(state, aim.frame, motion)` and `Q` its chest bone (with
 ///   the zero motion exactly the heading basis `detail::headingBasis(aim.frame)` and world up),
 ///   `P = restPointOn(suit, Sk, k_chest, .)`, `t = slotSwitchProgress(state, now)`, `t_out =
@@ -135,8 +135,8 @@ struct CarrierArmPoses {
 ///   just-left previous slot (unequip) reads `t_out` in place of `t`, its window being `t_out < 1`
 ///   (the two are equal unless the current slot is the side-arm carrier's or the arm slot). A
 ///   carrier's slot `s` is the first numbered slot (`k_weapon_1..4`) with
-///   `carrierClass(state.suit_type, state.loadout.weapons, s) == carrier`; `B = boxes[s]`, `z =
-///   B.half_extents.z`.
+///   `carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, s) == carrier`; `B =
+///   boxes[s]`, `z = B.half_extents.z`.
 ///
 ///   Pair member (side `k_left` or `k_right`): `carrierPairMemberPose(Q, carrier, side, P(root),
 ///   pair, carrierPairFoldsUp(suit, pair.root.up), T, standoff, beyond)` with `pair` the suit's

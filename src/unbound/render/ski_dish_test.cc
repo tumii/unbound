@@ -36,10 +36,10 @@ double suitRadiusMm(suit::SuitType t) {
 
 PlayerState skier(suit::SuitType suit_type, Vec3<double> ski_axis, std::int64_t z_mm = 0) {
     PlayerState s;
-    s.suit_type = suit_type;
-    s.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, z_mm * mm};
-    s.body.skiing = true;
-    s.body.ski_axis = ski_axis;
+    s.spawn.suit_type = suit_type;
+    s.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, z_mm * mm};
+    s.live.body.skiing = true;
+    s.live.body.ski_axis = ski_axis;
     return s;
 }
 
@@ -57,7 +57,7 @@ constexpr suit::SuitType k_suits[] = {suit::SuitType::k_light, suit::SuitType::k
 TEST(SkiDishPoseTest, NotSkiingHasNoDish) {
     GameMap const map = flatFloor();
     PlayerState s = skier(suit::SuitType::k_medium, Vec3<double>{1.0, 0.0, 0.0});
-    s.body.skiing = false;
+    s.live.body.skiing = false;
     EXPECT_FALSE(skiDishPose(s, map).has_value());
 }
 
@@ -119,7 +119,7 @@ TEST(SkiDishPoseTest, ASkiAxisParallelToUpIsTreatedAsOmni) {
 TEST(SkiDishPoseTest, UpIsTheSkiNormalWhenItIsSet) {
     GameMap const map = flatFloor();
     PlayerState s = skier(suit::SuitType::k_medium, Vec3<double>{0.0, 0.0, 1.0}, 1500);
-    s.body.ski_normal = Vec3<double>{2.0, 0.0, 0.0};  // not unit: up is its normalization
+    s.live.body.ski_normal = Vec3<double>{2.0, 0.0, 0.0};  // not unit: up is its normalization
     std::optional<SkiDishPose> const p = skiDishPose(s, map);
     ASSERT_TRUE(p.has_value());
     EXPECT_NEAR(p->up.x, 1.0, 1e-9);
@@ -294,10 +294,10 @@ TEST(SkiDishHoldAlphaTest, ZeroFromHoldPlusFadeOn) {
 
 PlayerState agent(std::uint64_t id, bool skiing, Vec3<double> ski_axis, std::int64_t x_mm = 0) {
     PlayerState s = skier(suit::SuitType::k_medium, ski_axis);
-    s.agent_id = id;
-    s.body.skiing = skiing;
+    s.spawn.agent_id = id;
+    s.live.body.skiing = skiing;
     // Feet a full ski layer above the floor, where the lens needs no lift.
-    s.body.position = Vec3Point<ExactLength>{
+    s.live.body.position = Vec3Point<ExactLength>{
         x_mm * mm, 0 * mm,
         static_cast<std::int64_t>(std::lround(toMillimetersF64(k_ski_layer))) * mm};
     return s;
@@ -371,8 +371,8 @@ TEST(ResolveSkiDishTest, HeldDishFollowsTheMovedBodyWithTheRecordedDirectionalAx
         resolveSkiDish(hold, moved, map, at(k_t0 + k_ski_dish_hold_ns / 2));
     ASSERT_TRUE(d.has_value());
     PlayerState expected = moved;
-    expected.body.skiing = true;
-    expected.body.ski_axis = axis;
+    expected.live.body.skiing = true;
+    expected.live.body.ski_axis = axis;
     std::optional<SkiDishPose> const p = skiDishPose(expected, map);
     ASSERT_TRUE(p.has_value());
     EXPECT_NEAR(d->pose.bottom_mm.x, p->bottom_mm.x, k_tol);
@@ -616,7 +616,7 @@ TEST(SkiDishPoseShapeTest, EqualsTheTwoArgumentFormWithTheShapeItComputes) {
 TEST(SkiDishPoseShapeTest, NotSkiingHasNoDish) {
     GameMap const map = flatFloor();
     PlayerState s = skier(suit::SuitType::k_medium, Vec3<double>{});
-    s.body.skiing = false;
+    s.live.body.skiing = false;
     EXPECT_FALSE(skiDishPose(s, map, shapeAt(0.0, 600.0, 600.0)).has_value());
 }
 
@@ -720,7 +720,7 @@ TEST(SkiDishPoseTest, OnATiltedSkiNormalTheBottomLiesAlongMinusTheNormal) {
     double const s2 = std::sqrt(0.5);
     for (suit::SuitType const t : k_suits) {
         PlayerState s = skier(t, Vec3<double>{0.0, 1.0, 0.0}, 900);
-        s.body.ski_normal = Vec3<double>{s2, 0.0, s2};
+        s.live.body.ski_normal = Vec3<double>{s2, 0.0, s2};
         std::optional<SkiDishPose> const p = skiDishPose(s, map);
         ASSERT_TRUE(p.has_value());
         expectNearVec(p->up, Vec3d{s2, 0.0, s2});
@@ -1174,10 +1174,10 @@ TEST(SkiDiscGroundFitTest, IsPure) {
 TEST(ResolveSkiDishTest, EnteringAndLeavingATroughBlendsTheFittedRadiiWithoutAStep) {
     double const feet = toMillimetersF64(k_ski_layer);
     PlayerState s = skierAt(suit::SuitType::k_medium, Vec3<double>{1.0, 0.0, 0.0}, feet);
-    s.agent_id = 7;
+    s.spawn.agent_id = 7;
     GameMap const flat = flatFloor();
     GameMap const trough = troughAlongY(3.0);
-    double const max_lift = toMillimetersF64(maxSkiFootLift(s.suit_type));
+    double const max_lift = toMillimetersF64(maxSkiFootLift(s.spawn.suit_type));
     SkiDishPose const full_pose = skiDiscGroundFit(*skiDishPose(s, flat), flat, max_lift);
     double const full = full_pose.long_radius_mm;
     double const ratio = full_pose.long_radius_mm / full_pose.short_radius_mm;
@@ -1361,7 +1361,7 @@ TEST(SkiDishPoseShapeTest, TheShapesLiftRaisesTheLensAlongWorldZ) {
     double const s2 = std::sqrt(0.5);
     for (Vec3<double> const normal : {Vec3<double>{}, Vec3<double>{s2, 0.0, s2}}) {
         PlayerState s = skier(suit::SuitType::k_medium, Vec3<double>{0.0, 1.0, 0.0}, 300);
-        s.body.ski_normal = normal;
+        s.live.body.ski_normal = normal;
         SkiDishShape const level = shapeAt(1.0, 800.0, 400.0);
         SkiDishShape const up = liftedShape(1.0, 800.0, 400.0, 75.0);
         std::optional<SkiDishPose> const a = skiDishPose(s, flat, level);
@@ -1379,11 +1379,13 @@ TEST(SkiDishPoseShapeTest, TheShapesLiftRaisesTheLensAlongWorldZ) {
 // A medium skier over a trough at a full layer, not locked: the lens needs a lift.
 PlayerState troughSkier(std::uint64_t id) {
     PlayerState s = skierAt(suit::SuitType::k_medium, Vec3<double>{1.0, 0.0, 0.0}, layerMm());
-    s.agent_id = id;
+    s.spawn.agent_id = id;
     return s;
 }
 
-double maxLiftMm(PlayerState const& s) { return toMillimetersF64(maxSkiFootLift(s.suit_type)); }
+double maxLiftMm(PlayerState const& s) {
+    return toMillimetersF64(maxSkiFootLift(s.spawn.suit_type));
+}
 
 TEST(ResolveSkiDishLiftTest, AFreshEntryDrawsTheGroundFitsLiftCappedByTheKnees) {
     for (double const slope : {0.1, 3.0}) {
@@ -1414,8 +1416,8 @@ TEST(ResolveSkiDishLiftTest, AFullCushionOverFlatGroundHasNoLift) {
 TEST(ResolveSkiDishLiftTest, ALockedSuitGetsNoLiftAndItsOwnShape) {
     GameMap const map = troughAlongY(3.0);
     PlayerState s = troughSkier(5);
-    s.body.ski_locked = true;
-    s.body.ski_normal = Vec3<double>{-1.0, 0.0, 0.0};
+    s.live.body.ski_locked = true;
+    s.live.body.ski_normal = Vec3<double>{-1.0, 0.0, 0.0};
     SkiDishHold hold;
     std::optional<SkiDishDraw> const d = resolveSkiDish(hold, s, map, at(k_t0));
     std::optional<SkiDishPose> const p = skiDishPose(s, map);
@@ -1449,8 +1451,8 @@ TEST(ResolveSkiDishLiftTest, EnteringADipTheLiftBlendsUpWithoutAStepAndLockingDr
         prev = d->lift_mm;
     }
     // Locked on a face across the ski axis (an axis along the lock normal would snap the shape).
-    s.body.ski_locked = true;
-    s.body.ski_normal = Vec3<double>{0.0, -1.0, 0.0};
+    s.live.body.ski_locked = true;
+    s.live.body.ski_normal = Vec3<double>{0.0, -1.0, 0.0};
     t += k_small_ns;
     std::optional<SkiDishDraw> const locked = resolveSkiDish(hold, s, dip, at(t));
     ASSERT_TRUE(locked.has_value());

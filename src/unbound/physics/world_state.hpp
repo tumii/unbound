@@ -17,87 +17,17 @@
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/state/world.hpp"
 
 namespace unbound {
 
-/// \brief The stable agent id the ego (local player) carries by convention; the app reads it back
-///   for the camera/HUD.
-/// \detail Death is signaled by ABSENCE: every dead agent (the ego included) is pruned by
-///   stepWorld, and the app's publish layer reports "no body" to drive the respawn picker.
-inline constexpr std::uint64_t k_ego_agent_id = 0;
-
-/// \brief The entire dynamic simulation state at one tick -- "the whole gamestate" the netcode
-///   snapshots and the replay/rollback machinery rewinds to.
-/// \detail Every per-tick input plus one of these fully determines the next one via stepWorld(),
-///   which is what makes the sim deterministically re-computable (see stepWorld's own contract).
-///   Each agent carries its own stable PlayerState::agent_id (the ego is k_ego_agent_id), so
-///   identity does not depend on position in `agents` -- a dead agent can be removed without
-///   invalidating any ProjectileState::owner. The ego is kept at index 0 as a convenience for the
-///   app, but nothing in the sim relies on that ordering. Projectile ids are minted from each
-///   firer's own PlayerState::projectiles_spawned, so there is no central id counter here.
-struct WorldState {
-    TickPoint tick = tickFromNanos(0);
-    // One world-level playable slice shared by every agent (the mini-
-    // multiplayer demo is a single fixed slice as the level; per-player slice
-    // selection stays only in the single-player prototype's respawn flow).
-    Slice slice;
-    // Session movement mode (see MovementConstraint). The default is CLAMPED,
-    // the fixed-slice 1D movement. `slice` above stays
-    // the single source of truth for the clamped plane -- stepWorld rebinds the
-    // threaded constraint to it each tick -- so only this field's clamped/
-    // unclamped choice is consulted here (a stored plane, if any, is ignored).
-    // Deliberately NOT serialized: a deserialized snapshot defaults to
-    // clamped. The session's real mode travels via the k_session_info
-    // announcement, and GameClient re-applies its sticky override after every
-    // applySnapshot -- without that re-apply a snapshot silently re-clamps.
-    MovementConstraint constraint;
-    // Match state GameServer announces (mode/phase clock + scoring live beside
-    // GameServer::stats(), not here). Deliberately NOT serialized, same
-    // precedent and pitfall as constraint above: the server announces it via
-    // k_sim_rules and GameClient re-applies it after every applySnapshot via
-    // setMatchOverride. Defaults reproduce normal play (always live, no
-    // friendly-fire rule to consult) so every caller that never sets these
-    // stays correct with zero changes -- roam's own preset agrees.
-    MatchPhase phase = MatchPhase::k_live;
-    bool friendly_fire = false;
-    std::vector<PlayerState> agents;
-    std::vector<ProjectileState> projectiles;
-    std::vector<Explosion> explosions;
-    // Placed, static, destructible boxes (see physics/deployable.hpp): every alive one is a
-    // solid the kernel treats exactly like a map structure (agents pushed out/stood on, rounds
-    // impact it) -- see physics/deployable_step.hpp's worldSolids, which is what stitches
-    // map.structures and this vector into the one span every kernel call of a tick shares.
-    std::vector<DeployableState> deployables;
-    /// The next id `stepWorld` (placements, mine conversions) and `GameServer::addDeployable`
-    /// mint from -- starts at 1, never 0, monotonic, incremented by every mint, and rides every
-    /// snapshot (so a joined client's own predicted placements never collide with the host's).
-    std::uint64_t next_deployable_id = 1;
-    /// One entry per `ObjectiveKind::k_flag_stand` objective of the map, seeded by `initialFlags`
-    /// (`GameServer`'s constructors) and stepped every tick by `advanceFlags`/`resolveFlagTouches`
-    /// (physics/flag_step.hpp) regardless of mode -- a map with no flag stands leaves this empty
-    /// and the pass a no-op. Rides every snapshot, including lean ones (a carried flag moves every
-    /// tick).
-    std::vector<FlagState> flags;
-    /// How long an unheld flag (flying or dropped) waits before it returns home on its own --
-    /// `ModeRules::flag_return_s` via `GameServer::setModeRules`, default
-    /// `k_flag_return_default_ns` (60s). A duration, never a timestamp. Rides every snapshot.
-    NanosecondI64 flag_return_ns = k_flag_return_default_ns;
-};
-
 /// \brief The movement constraint stepWorld threads into every agent's step() for `world`:
-///   `clampedTo(world.slice)` when `world.constraint.clamped()`, else `freeHeading()`.
-/// \detail `world.slice` is the single source of truth for the clamped plane; a plane stored in
-///   `world.constraint` itself is ignored.
+///   `clampedTo(world.rules.slice)` when `world.rules.constraint.clamped()`, else `freeHeading()`.
+/// \detail `world.rules.slice` is the single source of truth for the clamped plane; a plane stored
+///   in `world.rules.constraint` itself is ignored.
 [[nodiscard]] constexpr MovementConstraint effectiveConstraint(WorldState const& world) {
-    return world.constraint.clamped() ? clampedTo(world.slice) : freeHeading();
+    return world.rules.constraint.clamped() ? clampedTo(world.rules.slice) : freeHeading();
 }
-
-/// \brief All agents' inputs for one tick, parallel to WorldState::agents by index.
-/// \detail A missing entry (fewer inputs than agents) is treated as a default (no-keys-held,
-///   deciding) input -- e.g. the uncontrolled bots.
-struct WorldInput {
-    std::vector<AgentInput> agent_inputs;
-};
 
 /// \brief Per-phase wall-clock costs of one stepWorld() call, in microseconds.
 /// \detail A side-channel measurement that NEVER affects the returned WorldState (so
@@ -116,7 +46,7 @@ struct WorldStepTiming {
 /// \brief Advances the whole world by one 100Hz tick: steps every agent by its own input (each
 ///   dispatched to its suit, against a solids span built from `map.structures` plus every alive
 ///   deployable), spawns any fired projectiles (each stamped with its firer's own
-///   `PlayerState::team_id` as `ProjectileState::owner_team`, see spawnFiredProjectile/
+///   `AgentSpawn::team_id` as `ProjectileSpawn::owner_team`, see spawnFiredProjectile/
 ///   spawnThrownProjectile), steps the projectiles against the same solids span
 ///   (a structure/deployable impact deals direct-hit damage to the deployable it hit, except for a
 ///   `k_landing` round -- the flag -- which deals none), resolves
@@ -127,19 +57,19 @@ struct WorldStepTiming {
 ///   `DeployableDestroyedEvent` with killer 0, never chain-detonated), and prunes despawned
 ///   projectiles / dead agents / faded explosions / destroyed deployables (`hitpoints <= 0`). Every
 ///   landing hit on an agent (direct projectile, splash, or melee) also records that agent's
-///   `PlayerState::vitals.last_damage_yaw` toward the hit's own origin -- see
+///   `AgentLive::vitals.last_damage_yaw` toward the hit's own origin -- see
 ///   `resolveProjectileCollisions`/ `applyExplosionForce`/`resolveMeleeHits`'s own doc comments for
 ///   which origin each uses.
-/// \detail Pure with respect to state: the same (prev, input, map-via-prev.slice) always yields the
-///   same result, so a recorded WorldInput stream re-simulates identically (see replay_test). An
-///   empty `prev.deployables` reproduces byte-identical results to before deployables existed. A
-///   carried flag's own throw is spawned from the throw loop (before `armPlaces`) -- suppressed by
-///   `step()` itself (`AgentStepOutput::throw_released`) for an agent already overcharged this
-///   tick, so an overcharge that lands mid-swing never lets a throw beat the drop below to the
-///   flag. A thrown flag is a flag projectile (physics/flag_step.hpp's `launchFlagProjectile`) that
-///   takes its first `stepProjectile` this tick. After the deployable prune and before the
-///   death-attribution block, the flag pass runs: a kinetic/shock grenade's landing direct hit on a
-///   flag carrier forces the flag out, then
+/// \detail Pure with respect to state: the same (prev, input, map-via-prev.rules.slice) always
+///   yields the same result, so a recorded WorldInput stream re-simulates identically (see
+///   replay_test). An empty `prev.deployables` reproduces byte-identical results to before
+///   deployables existed. A carried flag's own throw is spawned from the throw loop (before
+///   `armPlaces`) -- suppressed by `step()` itself (`AgentStepOutput::throw_released`) for an agent
+///   already overcharged this tick, so an overcharge that lands mid-swing never lets a throw beat
+///   the drop below to the flag. A thrown flag is a flag projectile (physics/flag_step.hpp's
+///   `launchFlagProjectile`) that takes its first `stepProjectile` this tick. After the deployable
+///   prune and before the death-attribution block, the flag pass runs: a kinetic/shock grenade's
+///   landing direct hit on a flag carrier forces the flag out, then
 ///   `dropFlagsOfOverchargedCarriers` -- it reads `next`'s own
 ///   post-`step()` `overcharge_remaining_ns` (not `prev`'s), so a dash or a shock hit that lands
 ///   THIS tick already drops the flag by the end of THIS tick, one tick sooner than `step()`'s own
@@ -164,7 +94,7 @@ struct WorldStepTiming {
 ///   DamageSource::k_environment}` is reported with the agent as its own source; an agent brought
 ///   to 0 armor this way dies this tick with `DeathEvent{victim, victim, k_environment}` unless a
 ///   later damage event this tick is attributed. The agent/agent pass is `resolveAgentCollisions`
-///   with `prev.agents` as the tick-start poses and `next.friendly_fire`; a crash death is
+///   with `prev.agents` as the tick-start poses and `next.rules.friendly_fire`; a crash death is
 ///   `DeathEvent{other agent, victim, k_collision}`.
 /// \detail Projectile pass order: carry-forward (drops last tick's despawned and expired rounds),
 ///   fire/throw spawns, the protector pass, the `stepProjectile` loop, then
@@ -183,13 +113,13 @@ struct WorldStepTiming {
 ///   `resolveProjectileCollisions`), `explosions`, `despawns`, `melee_swings` and `flags`.
 /// \detail A mine driven to `hitpoints <= 0` this tick (direct damage, its own `stepMine`
 ///   detonation, or another mine's blast in this same chain-reaction sweep) explodes through
-///   `applyExplosionForce` (physics/explosion.hpp) with `source_owner = mine.owner` (so the kill
-///   is credited to whoever placed/threw it, and their own self-hit is exempted the same way a
-///   live agent's self-splash is) and `source_team = mine.team_id`, which
-///   `placedDeployable`/`mineFromProjectile` always stamp `0` (a mine
-///   is team-less) -- so the blast lands on every agent it reaches, including the placer's own
-///   teammates, regardless of `WorldState::friendly_fire` (see `applyExplosionForce`'s own doc for
-///   the `damageLands` rule this follows from).
+///   `applyExplosionForce` (physics/explosion.hpp) with `source_owner = mine.spawn.owner` (so the
+///   kill is credited to whoever placed/threw it, and their own self-hit is exempted the same way a
+///   live agent's self-splash is) and `source_team = mine.spawn.team_id`, which
+///   `placedDeployable`/`mineFromProjectile` always stamp `0` (a mine is team-less) -- so the blast
+///   lands on every agent it reaches, including the placer's own teammates, regardless of
+///   `SessionRules::friendly_fire` (see `applyExplosionForce`'s own doc for the `damageLands` rule
+///   this follows from).
 /// \detail Decide path: an agent whose `AgentInput` holds `PlayerIntents` decides its actions in
 ///   its own step() (`AgentStepOutput::actions`). Every spawn goes through a `LaunchBasis` stored
 ///   in its action, aimed at `effectiveAimTarget(post-step agent, controls.aim_target)`: a

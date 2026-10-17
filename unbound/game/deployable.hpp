@@ -30,7 +30,7 @@ inline constexpr MilliMeterF64 k_mine_half_thickness_mm = 50.0 * mm;
 
 /// \brief The mine's capture radius, as a percent of the grenade blast radius. Arming is
 ///   purely timed (`k_mine_arm_delay_ns`), so this fraction does not gate arming itself -- it gates
-///   `DeployableState::mine_alert` and the retreat-detonate rule instead (see `stepMine`).
+///   `DeployableLive::mine_alert` and the retreat-detonate rule instead (see `stepMine`).
 inline constexpr int k_mine_arm_fraction_percent = 80;
 /// \brief Time from creation (placement or settling) until an armed mine's timer expires. See
 ///   `stepMine`.

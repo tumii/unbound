@@ -27,7 +27,8 @@ Vec3d projectedOff(Vec3d const& v, Vec3d const& unit_axis) {
 }
 
 Vec3d dishUp(PlayerState const& state, GameMap const& map, Vec3d const& feet_mm) {
-    Vec3d const attach{state.body.ski_normal.x, state.body.ski_normal.y, state.body.ski_normal.z};
+    Vec3d const attach{state.live.body.ski_normal.x, state.live.body.ski_normal.y,
+                       state.live.body.ski_normal.z};
     if (length(attach) > k_degenerate_length) return normalized(attach);
     GroundSample const ground =
         sampleGround(map, milliMetersF64(feet_mm.x), milliMetersF64(feet_mm.y));
@@ -90,9 +91,9 @@ SkiDishShape approachSkiDishShape(SkiDishShape const& shown, SkiDishShape const&
 }
 
 std::optional<SkiDishPose> skiDishPose(PlayerState const& state, GameMap const& map) {
-    if (!state.body.skiing) return std::nullopt;
-    double const radius_mm = toMillimetersF64(suit::describe(state.suit_type).radius);
-    Vec3i const feet = toRenderVec3i(state.body.position);
+    if (!state.live.body.skiing) return std::nullopt;
+    double const radius_mm = toMillimetersF64(suit::describe(state.spawn.suit_type).radius);
+    Vec3i const feet = toRenderVec3i(state.live.body.position);
     Vec3d const feet_mm{static_cast<double>(feet.x), static_cast<double>(feet.y),
                         static_cast<double>(feet.z)};
 
@@ -101,7 +102,8 @@ std::optional<SkiDishPose> skiDishPose(PlayerState const& state, GameMap const& 
     pose.height_mm = discThicknessMm();
     pose.bottom_mm = feet_mm - pose.up * pose.height_mm;
 
-    Vec3d const ski_axis{state.body.ski_axis.x, state.body.ski_axis.y, state.body.ski_axis.z};
+    Vec3d const ski_axis{state.live.body.ski_axis.x, state.live.body.ski_axis.y,
+                         state.live.body.ski_axis.z};
     Vec3d const steer_in_plane = projectedOff(ski_axis, pose.up);
     if (length(steer_in_plane) > k_degenerate_length) {
         pose.long_axis = normalized(steer_in_plane);
@@ -117,8 +119,8 @@ std::optional<SkiDishPose> skiDishPose(PlayerState const& state, GameMap const& 
 
 std::optional<SkiDishPose> skiDishPose(PlayerState const& state, GameMap const& map,
                                        SkiDishShape const& shape) {
-    if (!state.body.skiing) return std::nullopt;
-    Vec3i const feet = toRenderVec3i(state.body.position);
+    if (!state.live.body.skiing) return std::nullopt;
+    Vec3i const feet = toRenderVec3i(state.live.body.position);
     Vec3d const feet_mm{static_cast<double>(feet.x), static_cast<double>(feet.y),
                         static_cast<double>(feet.z)};
     SkiDishPose pose;
@@ -131,7 +133,8 @@ std::optional<SkiDishPose> skiDishPose(PlayerState const& state, GameMap const& 
     if (length(in_plane) > k_degenerate_length) {
         pose.long_axis = normalized(in_plane);
     } else {
-        Vec3d const ski_axis{state.body.ski_axis.x, state.body.ski_axis.y, state.body.ski_axis.z};
+        Vec3d const ski_axis{state.live.body.ski_axis.x, state.live.body.ski_axis.y,
+                             state.live.body.ski_axis.z};
         Vec3d const steer_in_plane = projectedOff(ski_axis, pose.up);
         pose.long_axis = length(steer_in_plane) > k_degenerate_length ? normalized(steer_in_plane)
                                                                       : omniAxis(pose.up);
@@ -276,9 +279,9 @@ std::optional<SkiDishPose> blendedPose(SkiDishHoldEntry& entry, PlayerState cons
     std::optional<SkiDishPose> const target_pose = skiDishPose(state, map);
     if (!target_pose.has_value()) return std::nullopt;
     SkiDishShape shape = shapeOf(*target_pose);
-    if (!state.body.ski_locked) {
-        SkiDishPose const fitted =
-            skiDiscGroundFit(*target_pose, map, toMillimetersF64(maxSkiFootLift(state.suit_type)));
+    if (!state.live.body.ski_locked) {
+        SkiDishPose const fitted = skiDiscGroundFit(
+            *target_pose, map, toMillimetersF64(maxSkiFootLift(state.spawn.suit_type)));
         shape = shapeOf(fitted);
         shape.lift_mm = (fitted.bottom_mm + fitted.up * fitted.height_mm).z -
                         (target_pose->bottom_mm + target_pose->up * target_pose->height_mm).z;
@@ -302,16 +305,16 @@ std::optional<SkiDishPose> blendedPose(SkiDishHoldEntry& entry, PlayerState cons
 
 std::optional<SkiDishDraw> resolveSkiDish(SkiDishHold& hold, PlayerState const& state,
                                           GameMap const& map, TickPoint now) {
-    if (state.body.skiing) {
-        SkiDishHoldEntry& entry = hold[state.agent_id];
+    if (state.live.body.skiing) {
+        SkiDishHoldEntry& entry = hold[state.spawn.agent_id];
         entry.last_skiing = now;
-        entry.ski_axis = state.body.ski_axis;
+        entry.ski_axis = state.live.body.ski_axis;
         entry.seen = true;
         std::optional<SkiDishPose> const pose = blendedPose(entry, state, map, now);
         if (!pose.has_value()) return std::nullopt;
         return SkiDishDraw{*pose, k_ski_dish_alpha, entry.shown->lift_mm};
     }
-    auto const it = hold.find(state.agent_id);
+    auto const it = hold.find(state.spawn.agent_id);
     if (it == hold.end()) return std::nullopt;
     it->second.seen = true;
     std::int64_t const elapsed_ns = toNanos(now) - toNanos(it->second.last_skiing);
@@ -321,8 +324,8 @@ std::optional<SkiDishDraw> resolveSkiDish(SkiDishHold& hold, PlayerState const& 
         return std::nullopt;
     }
     PlayerState held = state;
-    held.body.skiing = true;
-    held.body.ski_axis = it->second.ski_axis;
+    held.live.body.skiing = true;
+    held.live.body.ski_axis = it->second.ski_axis;
     std::optional<SkiDishPose> const pose = blendedPose(it->second, held, map, now);
     if (!pose.has_value()) return std::nullopt;
     return SkiDishDraw{*pose, k_ski_dish_alpha * fade, it->second.shown->lift_mm};

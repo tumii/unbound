@@ -174,12 +174,12 @@ TEST(ArmLayoutAimTest, FrameIsTheViewExactlyAndTheTargetLiesOnItsRayFromTheMoved
 TEST(ArmLayoutStateTest, IsAtTheOriginFacingPlusYAtTheGivenPitch) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const s = armLayoutState(suit, 30.0);
-        EXPECT_EQ(s.suit_type, suit);
-        EXPECT_EQ(s.body.position.x, 0 * mm);
-        EXPECT_EQ(s.body.position.y, 0 * mm);
-        EXPECT_EQ(s.body.position.z, 0 * mm);
-        EXPECT_EQ(s.look.view_yaw, yawToQuantum(std::numbers::pi / 2.0));
-        EXPECT_EQ(s.look.view_pitch, pitchToQuantum(30.0 * std::numbers::pi / 180.0));
+        EXPECT_EQ(s.spawn.suit_type, suit);
+        EXPECT_EQ(s.live.body.position.x, 0 * mm);
+        EXPECT_EQ(s.live.body.position.y, 0 * mm);
+        EXPECT_EQ(s.live.body.position.z, 0 * mm);
+        EXPECT_EQ(s.live.look.view_yaw, yawToQuantum(std::numbers::pi / 2.0));
+        EXPECT_EQ(s.live.look.view_pitch, pitchToQuantum(30.0 * std::numbers::pi / 180.0));
     }
 }
 
@@ -204,7 +204,7 @@ TEST(GrappleBoxAtTest, IsGrappleLauncherHeldPoseBitForBit) {
         for (double const yaw : {0.0, 1.9, -2.6}) {
             for (I32 const p : k_arm_layout_pitches) {
                 PlayerState state = armLayoutState(suit, p);
-                state.body.position = Vec3Point<ExactLength>{1300 * mm, -450 * mm, 200 * mm};
+                state.live.body.position = Vec3Point<ExactLength>{1300 * mm, -450 * mm, 200 * mm};
                 Vec3<double> const dir = aimDirFromYawPitch(yaw, p * std::numbers::pi / 180.0);
                 WeaponAim const aim{dir, eyePoint(state) + dir * k_arm_layout_target_mm};
                 WeaponBoxPose const a = detail::grappleBoxAt(grappleMuzzlePoint(state, dir), aim);
@@ -287,31 +287,31 @@ struct Drawn {
 
 Drawn drawnState(suit::SuitType suit, WeaponType w, double side, double pitch, bool settled_draw) {
     PlayerState s = armLayoutState(suit, pitch);
-    s.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_melee;
+    s.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_melee;
     InventorySlot slot = InventorySlot::k_arm;
     if (side > 0.0) {
         if (w == WeaponType::k_grapple) {
-            s.arm.item = ArmItem::k_grapple;
-            s.grapple.target =
+            s.live.arm.item = ArmItem::k_grapple;
+            s.live.grapple.target =
                 settled_draw ? GrappleTargetKind::k_world : GrappleTargetKind::k_none;
         } else {
-            s.arm.item = ArmItem::k_weapon;
-            s.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = w;
+            s.live.arm.item = ArmItem::k_weapon;
+            s.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = w;
         }
     } else {
         if (weapon::category(w) == Category::k_medium) {
-            s.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = w;
+            s.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = w;
             slot = InventorySlot::k_weapon_2;
         } else {
             slot = InventorySlot::k_weapon_1;
         }
-        s.loadout.weapons[static_cast<std::size_t>(slot)] = w;
+        s.spawn.loadout.weapons[static_cast<std::size_t>(slot)] = w;
     }
     InventorySlot const current =
         settled_draw && w != WeaponType::k_grapple ? slot : InventorySlot::k_melee;
-    s.slots.current = static_cast<std::uint8_t>(current);
-    s.slots.previous = s.slots.current;
-    s.slots.switched_at = std::nullopt;
+    s.live.slots.current = static_cast<std::uint8_t>(current);
+    s.live.slots.previous = s.live.slots.current;
+    s.live.slots.switched_at = std::nullopt;
     return {s, slot};
 }
 
@@ -414,13 +414,13 @@ std::optional<std::pair<PlayerState, InventorySlot>> carriedBy(suit::SuitType su
         InventorySlot::k_weapon_4};
     for (std::size_t n = 1; n <= slots.size(); ++n) {
         PlayerState s;
-        s.suit_type = suit;
+        s.spawn.suit_type = suit;
         for (std::size_t i = 0; i < n; ++i)
-            s.loadout.weapons[static_cast<std::size_t>(slots[i])] = w;
+            s.spawn.loadout.weapons[static_cast<std::size_t>(slots[i])] = w;
         for (std::size_t i = 0; i < n; ++i) {
-            if (carrierClass(suit, s.loadout.weapons, slots[i]) == carrier) {
-                s.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-                s.slots.previous = s.slots.current;
+            if (carrierClass(suit, s.spawn.loadout.weapons, slots[i]) == carrier) {
+                s.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+                s.live.slots.previous = s.live.slots.current;
                 return std::pair{s, slots[i]};
             }
         }

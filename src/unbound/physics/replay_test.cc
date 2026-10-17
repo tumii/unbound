@@ -31,9 +31,9 @@ namespace {
 // -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
 PlayerState freshAgent() {
     PlayerState state;
-    state.vitals.energy = suit::describe(state.suit_type).energy;
-    state.vitals.armor = suit::describe(state.suit_type).armor;
-    state.arm.items_ready = armCapacity(state.suit_type, state.arm.item);
+    state.live.vitals.energy = suit::describe(state.spawn.suit_type).energy;
+    state.live.vitals.armor = suit::describe(state.spawn.suit_type).armor;
+    state.live.arm.items_ready = armCapacity(state.spawn.suit_type, state.live.arm.item);
     return state;
 }
 
@@ -44,37 +44,37 @@ PlayerState freshAgent() {
 PlayerState makeAgent(std::uint64_t agent_id, double x_mm, double y_mm, double z_mm,
                       suit::SuitType suit) {
     PlayerState s = freshAgent();
-    s.agent_id = agent_id;
-    s.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
-                                             exactLengthFromMm(std::llround(y_mm)),
-                                             exactLengthFromMm(std::llround(z_mm))};
-    s.body.prev_position = s.body.position;
-    s.suit_type = suit;
+    s.spawn.agent_id = agent_id;
+    s.live.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
+                                                  exactLengthFromMm(std::llround(y_mm)),
+                                                  exactLengthFromMm(std::llround(z_mm))};
+    s.live.body.prev_position = s.live.body.position;
+    s.spawn.suit_type = suit;
     return s;
 }
 
 ProjectileState makeProjectile(weapon::ProjectileType kind, std::uint64_t id, double x_mm,
                                double y_mm, double z_mm, double vx, double vy, double vz) {
     ProjectileState p;
-    p.id = id;
-    p.owner = 99;  // no agent has this index, so it collides with everyone
-    p.weapon = referenceWeapon(kind);
-    p.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
-                                        exactLengthFromMm(std::llround(y_mm)),
-                                        exactLengthFromMm(std::llround(z_mm))};
-    p.prev_position = p.position;
-    p.velocity = Vec3<ExactSpeed>{static_cast<std::int64_t>(std::llround(vx)) * (mm / s),
-                                  static_cast<std::int64_t>(std::llround(vy)) * (mm / s),
-                                  static_cast<std::int64_t>(std::llround(vz)) * (mm / s)};
+    p.spawn.id = id;
+    p.spawn.owner = 99;  // no agent has this index, so it collides with everyone
+    p.spawn.weapon = referenceWeapon(kind);
+    p.live.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
+                                             exactLengthFromMm(std::llround(y_mm)),
+                                             exactLengthFromMm(std::llround(z_mm))};
+    p.live.prev_position = p.live.position;
+    p.live.velocity = Vec3<ExactSpeed>{static_cast<std::int64_t>(std::llround(vx)) * (mm / s),
+                                       static_cast<std::int64_t>(std::llround(vy)) * (mm / s),
+                                       static_cast<std::int64_t>(std::llround(vz)) * (mm / s)};
     return p;
 }
 
 WorldState makeInitialWorld() {
     WorldState w;
-    w.slice = Slice{};  // origin (0,0), +x -- all agents share this one line
+    w.rules.slice = Slice{};  // origin (0,0), +x -- all agents share this one line
     w.tick = tickFromNanos(0);
     PlayerState ego = makeAgent(0, 0.0, 0.0, 5000.0, suit::SuitType::k_light);
-    ego.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    ego.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
     w.agents.push_back(ego);  // ego (id 0)
     w.agents.push_back(
@@ -136,18 +136,18 @@ std::vector<WorldInput> makeInputScript(int ticks, std::size_t agent_count) {
 // A compact integer fingerprint of the authoritative state -- exact fixed-point
 // fields only (no doubles), so equality is unambiguous.
 void appendAgent(std::vector<std::int64_t>& sig, PlayerState const& a) {
-    sig.push_back(toMillimeters(a.body.position.x));
-    sig.push_back(toMillimeters(a.body.position.y));
-    sig.push_back(toMillimeters(a.body.position.z));
-    sig.push_back(a.body.velocity.x.numerical_value_in(mm / s));
-    sig.push_back(a.body.velocity.y.numerical_value_in(mm / s));
-    sig.push_back(a.body.velocity.z.numerical_value_in(mm / s));
-    sig.push_back(a.vitals.energy);
-    sig.push_back(a.vitals.armor);
-    sig.push_back(a.vitals.shield);
-    sig.push_back(static_cast<std::int64_t>(a.suit_type));
-    sig.push_back(a.body.ski_locked ? 1 : 0);
-    sig.push_back(toNanos(a.vitals.spawn_hold_remaining_ns));
+    sig.push_back(toMillimeters(a.live.body.position.x));
+    sig.push_back(toMillimeters(a.live.body.position.y));
+    sig.push_back(toMillimeters(a.live.body.position.z));
+    sig.push_back(a.live.body.velocity.x.numerical_value_in(mm / s));
+    sig.push_back(a.live.body.velocity.y.numerical_value_in(mm / s));
+    sig.push_back(a.live.body.velocity.z.numerical_value_in(mm / s));
+    sig.push_back(a.live.vitals.energy);
+    sig.push_back(a.live.vitals.armor);
+    sig.push_back(a.live.vitals.shield);
+    sig.push_back(static_cast<std::int64_t>(a.spawn.suit_type));
+    sig.push_back(a.live.body.ski_locked ? 1 : 0);
+    sig.push_back(toNanos(a.live.vitals.spawn_hold_remaining_ns));
 }
 
 std::vector<std::int64_t> signature(WorldState const& w) {
@@ -157,36 +157,36 @@ std::vector<std::int64_t> signature(WorldState const& w) {
     for (PlayerState const& a : w.agents) appendAgent(sig, a);
     sig.push_back(static_cast<std::int64_t>(w.projectiles.size()));
     for (ProjectileState const& p : w.projectiles) {
-        sig.push_back(static_cast<std::int64_t>(p.id));
-        sig.push_back(static_cast<std::int64_t>(p.owner));
-        sig.push_back(toMillimeters(p.position.x));
-        sig.push_back(toMillimeters(p.position.y));
-        sig.push_back(toMillimeters(p.position.z));
-        sig.push_back(p.velocity.x.numerical_value_in(mm / s));
-        sig.push_back(p.velocity.y.numerical_value_in(mm / s));
-        sig.push_back(p.velocity.z.numerical_value_in(mm / s));
+        sig.push_back(static_cast<std::int64_t>(p.spawn.id));
+        sig.push_back(static_cast<std::int64_t>(p.spawn.owner));
+        sig.push_back(toMillimeters(p.live.position.x));
+        sig.push_back(toMillimeters(p.live.position.y));
+        sig.push_back(toMillimeters(p.live.position.z));
+        sig.push_back(p.live.velocity.x.numerical_value_in(mm / s));
+        sig.push_back(p.live.velocity.y.numerical_value_in(mm / s));
+        sig.push_back(p.live.velocity.z.numerical_value_in(mm / s));
         sig.push_back(static_cast<std::int64_t>(projectileBody(p)));
-        sig.push_back(p.should_despawn ? 1 : 0);
+        sig.push_back(p.live.should_despawn ? 1 : 0);
     }
     sig.push_back(static_cast<std::int64_t>(w.explosions.size()));
     sig.push_back(static_cast<std::int64_t>(w.deployables.size()));
     for (DeployableState const& d : w.deployables) {
-        sig.push_back(static_cast<std::int64_t>(d.id));
-        sig.push_back(toMillimeters(d.center.x));
-        sig.push_back(toMillimeters(d.center.y));
-        sig.push_back(toMillimeters(d.center.z));
-        sig.push_back(d.hitpoints);
-        sig.push_back(d.shield);
-        sig.push_back(static_cast<std::int64_t>(d.kind));
-        sig.push_back(d.mine_armed ? 1 : 0);
-        sig.push_back(d.mine_nearest_mm);
-        sig.push_back(toNanos(d.mine_arm_remaining_ns));
-        sig.push_back(toNanos(d.mine_armed_at));
-        sig.push_back(d.mine_alert ? 1 : 0);
-        sig.push_back(d.aim_yaw);
-        sig.push_back(d.aim_pitch);
-        sig.push_back(toNanos(d.fire_cooldown_remaining_ns));
-        sig.push_back(static_cast<std::int64_t>(d.rounds_fired));
+        sig.push_back(static_cast<std::int64_t>(d.spawn.id));
+        sig.push_back(toMillimeters(d.spawn.center.x));
+        sig.push_back(toMillimeters(d.spawn.center.y));
+        sig.push_back(toMillimeters(d.spawn.center.z));
+        sig.push_back(d.live.hitpoints);
+        sig.push_back(d.live.shield);
+        sig.push_back(static_cast<std::int64_t>(d.spawn.kind));
+        sig.push_back(d.live.mine_armed ? 1 : 0);
+        sig.push_back(d.live.mine_nearest_mm);
+        sig.push_back(toNanos(d.live.mine_arm_remaining_ns));
+        sig.push_back(toNanos(d.live.mine_armed_at));
+        sig.push_back(d.live.mine_alert ? 1 : 0);
+        sig.push_back(d.live.aim_yaw);
+        sig.push_back(d.live.aim_pitch);
+        sig.push_back(toNanos(d.live.fire_cooldown_remaining_ns));
+        sig.push_back(static_cast<std::int64_t>(d.live.rounds_fired));
     }
     sig.push_back(static_cast<std::int64_t>(w.next_deployable_id));
     return sig;
@@ -214,7 +214,7 @@ TEST(ReplayTest, MultiAgentWorldReSimulatesIdentically) {
 
     // Guard against a vacuously-true test: the sim must actually have advanced
     // (the ego fell under gravity from its 5m spawn).
-    EXPECT_LT(toMillimeters(a.agents.front().body.position.z), 5000);
+    EXPECT_LT(toMillimeters(a.agents.front().live.body.position.z), 5000);
 }
 
 // A railgun-armed agent (equipping and firing the arm slot on a duty cycle)
@@ -228,15 +228,15 @@ TEST(ReplayTest, MultiAgentWorldReSimulatesIdentically) {
 TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
     GameMap const map = makeFlatMap();
     WorldState initial;
-    initial.slice = Slice{};
+    initial.rules.slice = Slice{};
 
     PlayerState railgunner = makeAgent(0, 0.0, 0.0, 5000.0, suit::SuitType::k_light);
-    railgunner.arm.item = ArmItem::k_weapon;
-    railgunner.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+    railgunner.live.arm.item = ArmItem::k_weapon;
+    railgunner.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
         weapon::WeaponType::k_railgun;
 
     PlayerState grappler = makeAgent(1, 2000.0, 0.0, 5000.0, suit::SuitType::k_light);
-    grappler.arm.item = ArmItem::k_grapple;
+    grappler.live.arm.item = ArmItem::k_grapple;
     // With both agents at rest, the horizontal separation never
     // changes (the vertical free-fall is synchronized), so the tether stays exactly at its own
     // rest length -- slack -- for the whole attached window, and tetherImpulse's spring/hard-stop
@@ -244,7 +244,7 @@ TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
     // initial velocity straight away from the railgunner (not input-driven -- movement input is a
     // no-op while airborne, see step()'s grounded-only ground/ski dispatch) keeps stretching the
     // cord past its rest length for the whole attached window instead.
-    grappler.body.velocity = Vec3<ExactSpeed>{3000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    grappler.live.body.velocity = Vec3<ExactSpeed>{3000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
 
     initial.agents = {railgunner, grappler};
 
@@ -276,16 +276,16 @@ TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
     auto const arm_signature = [](WorldState const& w) {
         std::vector<std::int64_t> sig = signature(w);
         for (PlayerState const& a : w.agents) {
-            sig.push_back(a.slots.current);
-            sig.push_back(a.arm.items_ready);
-            sig.push_back(static_cast<std::int64_t>(a.arm.item));
-            sig.push_back(toMillimeters(a.grapple.anchor.x));
-            sig.push_back(toMillimeters(a.grapple.anchor.y));
-            sig.push_back(toMillimeters(a.grapple.anchor.z));
-            sig.push_back(toNanos(a.grapple.remaining_ns));
-            sig.push_back(static_cast<std::int64_t>(a.grapple.target));
-            sig.push_back(static_cast<std::int64_t>(a.grapple.target_id));
-            sig.push_back(a.grapple.rest_length_mm);
+            sig.push_back(a.live.slots.current);
+            sig.push_back(a.live.arm.items_ready);
+            sig.push_back(static_cast<std::int64_t>(a.live.arm.item));
+            sig.push_back(toMillimeters(a.live.grapple.anchor.x));
+            sig.push_back(toMillimeters(a.live.grapple.anchor.y));
+            sig.push_back(toMillimeters(a.live.grapple.anchor.z));
+            sig.push_back(toNanos(a.live.grapple.remaining_ns));
+            sig.push_back(static_cast<std::int64_t>(a.live.grapple.target));
+            sig.push_back(static_cast<std::int64_t>(a.live.grapple.target_id));
+            sig.push_back(a.live.grapple.rest_length_mm);
         }
         return sig;
     };
@@ -313,11 +313,11 @@ TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
 TEST(ReplayTest, HeldAgentWorldReSimulatesIdentically) {
     GameMap const map = makeFlatMap();
     WorldState initial;
-    initial.slice = Slice{};
+    initial.rules.slice = Slice{};
     PlayerState ego = makeAgent(0, 0.0, 0.0, 5000.0, suit::SuitType::k_light);
-    ego.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    ego.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
-    ego.vitals.spawn_hold_remaining_ns = 200'000'000 * ns;  // 20 ticks
+    ego.live.vitals.spawn_hold_remaining_ns = 200'000'000 * ns;  // 20 ticks
     initial.agents.push_back(ego);
 
     int const ticks = 60;  // spans the hold boundary and runs on well past it
@@ -338,7 +338,7 @@ TEST(ReplayTest, HeldAgentWorldReSimulatesIdentically) {
     }
 
     ASSERT_FALSE(a.agents.empty());
-    EXPECT_EQ(toNanos(a.agents.front().vitals.spawn_hold_remaining_ns), 0)
+    EXPECT_EQ(toNanos(a.agents.front().live.vitals.spawn_hold_remaining_ns), 0)
         << "test setup: the hold must have run out well before the end of this trajectory";
 }
 
@@ -437,7 +437,7 @@ std::vector<WorldInput> makeUnclampedInputScript(int ticks, std::size_t agent_co
 TEST(ReplayTest, UnclampedWorldReSimulatesIdentically) {
     GameMap const map = makeFlatMap();
     WorldState initial = makeInitialWorld();
-    initial.constraint = freeHeading();
+    initial.rules.constraint = freeHeading();
     int const ticks = 300;
     std::vector<WorldInput> const inputs = makeUnclampedInputScript(ticks, initial.agents.size());
 
@@ -457,7 +457,7 @@ TEST(ReplayTest, UnclampedWorldReSimulatesIdentically) {
 
     // Not vacuous: free heading must have driven the ego OFF the +x slice line
     // (nonzero y), which the clamped sim can never do.
-    EXPECT_NE(toMillimeters(a.agents.front().body.position.y), 0);
+    EXPECT_NE(toMillimeters(a.agents.front().live.body.position.y), 0);
 }
 
 StructurePrimitive boxStructure(double cx, double cy, double cz, double hx, double hy, double hz) {
@@ -509,11 +509,11 @@ TEST(ReplayTest, GrappleWorldAnchorReSimulatesIdentically) {
     GameMap map = makeFlatMap();
     map.structures.push_back(boxStructure(8000.0, 0.0, 5900.0, 1000.0, 1000.0, 1000.0));
     WorldState initial;
-    initial.slice = Slice{};
+    initial.rules.slice = Slice{};
 
     PlayerState grappler = makeAgent(0, 0.0, 0.0, 5000.0, suit::SuitType::k_light);
-    grappler.arm.item = ArmItem::k_grapple;
-    grappler.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), 3000 * (mm / s), 0 * (mm / s)};
+    grappler.live.arm.item = ArmItem::k_grapple;
+    grappler.live.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), 3000 * (mm / s), 0 * (mm / s)};
     initial.agents = {grappler};
 
     int const ticks = 200;
@@ -533,15 +533,15 @@ TEST(ReplayTest, GrappleWorldAnchorReSimulatesIdentically) {
     auto const world_anchor_signature = [](WorldState const& w) {
         std::vector<std::int64_t> sig = signature(w);
         for (PlayerState const& a : w.agents) {
-            sig.push_back(a.arm.items_ready);
-            sig.push_back(static_cast<std::int64_t>(a.arm.item));
-            sig.push_back(toMillimeters(a.grapple.anchor.x));
-            sig.push_back(toMillimeters(a.grapple.anchor.y));
-            sig.push_back(toMillimeters(a.grapple.anchor.z));
-            sig.push_back(toNanos(a.grapple.remaining_ns));
-            sig.push_back(static_cast<std::int64_t>(a.grapple.target));
-            sig.push_back(static_cast<std::int64_t>(a.grapple.target_id));
-            sig.push_back(a.grapple.rest_length_mm);
+            sig.push_back(a.live.arm.items_ready);
+            sig.push_back(static_cast<std::int64_t>(a.live.arm.item));
+            sig.push_back(toMillimeters(a.live.grapple.anchor.x));
+            sig.push_back(toMillimeters(a.live.grapple.anchor.y));
+            sig.push_back(toMillimeters(a.live.grapple.anchor.z));
+            sig.push_back(toNanos(a.live.grapple.remaining_ns));
+            sig.push_back(static_cast<std::int64_t>(a.live.grapple.target));
+            sig.push_back(static_cast<std::int64_t>(a.live.grapple.target_id));
+            sig.push_back(a.live.grapple.rest_length_mm);
         }
         return sig;
     };
@@ -553,7 +553,8 @@ TEST(ReplayTest, GrappleWorldAnchorReSimulatesIdentically) {
     for (int t = 0; t < ticks; ++t) {
         a = stepWorld(a, inputs[t], map);
         trajectory_a.push_back(world_anchor_signature(a));
-        if (!a.agents.empty() && a.agents.front().grapple.target == GrappleTargetKind::k_world) {
+        if (!a.agents.empty() &&
+            a.agents.front().live.grapple.target == GrappleTargetKind::k_world) {
             ever_attached_to_world = true;
         }
     }
@@ -572,9 +573,9 @@ TEST(ReplayTest, GrappleWorldAnchorReSimulatesIdentically) {
 std::vector<std::int64_t> bendSignature(WorldState const& w) {
     std::vector<std::int64_t> sig = signature(w);
     for (PlayerState const& a : w.agents) {
-        sig.push_back(static_cast<std::int64_t>(a.grapple.target));
-        sig.push_back(a.grapple.bend_count);
-        for (Vec3Point<ExactLength> const& bend : a.grapple.bends) {
+        sig.push_back(static_cast<std::int64_t>(a.live.grapple.target));
+        sig.push_back(a.live.grapple.bend_count);
+        for (Vec3Point<ExactLength> const& bend : a.live.grapple.bends) {
             sig.push_back(toMillimeters(bend.x));
             sig.push_back(toMillimeters(bend.y));
             sig.push_back(toMillimeters(bend.z));
@@ -594,11 +595,11 @@ TEST(ReplayTest, GrappleWrapThenUnwrapAroundAPillarReSimulatesIdentically) {
     map.structures.push_back(boxStructure(5000.0, 0.0, 5000.0, 300.0, 300.0, 5000.0));   // pillar
 
     WorldState initial;
-    initial.slice = Slice{};
-    initial.constraint = freeHeading();
+    initial.rules.slice = Slice{};
+    initial.rules.constraint = freeHeading();
     PlayerState grappler = makeAgent(0, 0.0, 3000.0, 5000.0, suit::SuitType::k_light);
-    grappler.arm.item = ArmItem::k_grapple;
-    grappler.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), -3000 * (mm / s), 0 * (mm / s)};
+    grappler.live.arm.item = ArmItem::k_grapple;
+    grappler.live.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), -3000 * (mm / s), 0 * (mm / s)};
     initial.agents = {grappler};
 
     int const ticks = 500;
@@ -626,10 +627,10 @@ TEST(ReplayTest, GrappleWrapThenUnwrapAroundAPillarReSimulatesIdentically) {
         trajectory_a.push_back(bendSignature(a));
         ASSERT_FALSE(a.agents.empty()) << "tick " << t;
         PlayerState const& agent = a.agents.front();
-        if (agent.grapple.target == GrappleTargetKind::k_world) ever_attached = true;
-        if (agent.grapple.bend_count > 0) ever_bent = true;
-        if (ever_bent && agent.grapple.bend_count == 0 &&
-            agent.grapple.target == GrappleTargetKind::k_world) {
+        if (agent.live.grapple.target == GrappleTargetKind::k_world) ever_attached = true;
+        if (agent.live.grapple.bend_count > 0) ever_bent = true;
+        if (ever_bent && agent.live.grapple.bend_count == 0 &&
+            agent.live.grapple.target == GrappleTargetKind::k_world) {
             unwrapped_after_bending = true;
         }
     }
@@ -658,12 +659,12 @@ TEST(ReplayTest, GrappleThreePillarsCutsTheCordReSimulatesIdentically) {
     map.structures.push_back(boxStructure(13000.0, 0.0, 5000.0, 300.0, 300.0, 5000.0));  // pillar C
 
     WorldState initial;
-    initial.slice = Slice{};
-    initial.constraint = freeHeading();
+    initial.rules.slice = Slice{};
+    initial.rules.constraint = freeHeading();
     PlayerState grappler = makeAgent(0, 0.0, 3000.0, 5000.0, suit::SuitType::k_light);
-    grappler.arm.item = ArmItem::k_grapple;
-    grappler.arm.charge_ns = armSpinupNs(ArmItem::k_grapple);
-    grappler.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), -3000 * (mm / s), 0 * (mm / s)};
+    grappler.live.arm.item = ArmItem::k_grapple;
+    grappler.live.arm.charge_ns = armSpinupNs(ArmItem::k_grapple);
+    grappler.live.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), -3000 * (mm / s), 0 * (mm / s)};
     initial.agents = {grappler};
 
     int const ticks = 500;
@@ -690,12 +691,13 @@ TEST(ReplayTest, GrappleThreePillarsCutsTheCordReSimulatesIdentically) {
         trajectory_a.push_back(bendSignature(a));
         ASSERT_FALSE(a.agents.empty()) << "tick " << t;
         PlayerState const& agent = a.agents.front();
-        if (agent.grapple.target == GrappleTargetKind::k_world) ever_attached = true;
-        if (ever_attached && agent.grapple.target == GrappleTargetKind::k_none) ever_cut = true;
+        if (agent.live.grapple.target == GrappleTargetKind::k_world) ever_attached = true;
+        if (ever_attached && agent.live.grapple.target == GrappleTargetKind::k_none)
+            ever_cut = true;
     }
     EXPECT_TRUE(ever_attached) << "test setup: the cast never actually hit the wall";
     EXPECT_TRUE(ever_cut) << "test setup: three pillars never actually cut the cord";
-    EXPECT_EQ(a.agents.front().grapple.target, GrappleTargetKind::k_none)
+    EXPECT_EQ(a.agents.front().live.grapple.target, GrappleTargetKind::k_none)
         << "must end detached, not re-attached";
 
     WorldState b = initial;
@@ -715,11 +717,11 @@ TEST(ReplayTest, DeployablesWorldReSimulatesIdentically) {
     GameMap const map = makeFlatMap();
     WorldState initial = makeInitialWorld();
     DeployableState deployable;
-    deployable.id = 77;
-    deployable.center = Vec3Point<ExactLength>{1500 * mm, 0 * mm, 4000 * mm};
-    deployable.half_extents = Vec3<ExactLength>{1000 * mm, 1000 * mm, 2000 * mm};
-    deployable.hitpoints = 500;
-    deployable.hitpoints_max = 500;
+    deployable.spawn.id = 77;
+    deployable.spawn.center = Vec3Point<ExactLength>{1500 * mm, 0 * mm, 4000 * mm};
+    deployable.spawn.half_extents = Vec3<ExactLength>{1000 * mm, 1000 * mm, 2000 * mm};
+    deployable.live.hitpoints = 500;
+    deployable.spawn.hitpoints_max = 500;
     initial.deployables = {deployable};
 
     int const ticks = 300;
@@ -731,7 +733,7 @@ TEST(ReplayTest, DeployablesWorldReSimulatesIdentically) {
     bool deployable_ever_damaged = false;
     for (int t = 0; t < ticks; ++t) {
         a = stepWorld(a, inputs[t], map);
-        if (a.deployables.empty() || a.deployables.front().hitpoints < 500) {
+        if (a.deployables.empty() || a.deployables.front().live.hitpoints < 500) {
             deployable_ever_damaged = true;
         }
         trajectory_a.push_back(signature(a));
@@ -883,17 +885,18 @@ GameMap makeShaftMap() {
 TEST(ReplayTest, WallRideWorldReSimulatesIdentically) {
     GameMap const map = makeShaftMap();
     WorldState initial = makeInitialWorld();
-    initial.constraint = freeHeading();
+    initial.rules.constraint = freeHeading();
     for (PlayerState& agent : initial.agents) {
-        agent.body.position.z = exactLengthFromMm(8000);
-        agent.body.prev_position = agent.body.position;
-        agent.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 12'000 * (mm / s)};
+        agent.live.body.position.z = exactLengthFromMm(8000);
+        agent.live.body.prev_position = agent.live.body.position;
+        agent.live.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 12'000 * (mm / s)};
     }
     // Starting the ego partway out toward the 4000mm-radius wall (rather than dead-centre) keeps
     // this test's own "it must actually touch a wall" premise true: the script's dashes alone do
     // not carry a centred start to the wall.
-    initial.agents[0].body.position.x = initial.agents[0].body.position.x + exactLengthFromMm(3400);
-    initial.agents[0].body.prev_position = initial.agents[0].body.position;
+    initial.agents[0].live.body.position.x =
+        initial.agents[0].live.body.position.x + exactLengthFromMm(3400);
+    initial.agents[0].live.body.prev_position = initial.agents[0].live.body.position;
     initial.projectiles.clear();
     int const ticks = 300;
     std::vector<WorldInput> const inputs = makeUnclampedInputScript(ticks, initial.agents.size());
@@ -905,8 +908,8 @@ TEST(ReplayTest, WallRideWorldReSimulatesIdentically) {
     for (int t = 0; t < ticks; ++t) {
         a = stepWorld(a, inputs[t], map);
         for (PlayerState const& agent : a.agents)
-            rode_a_wall = rode_a_wall ||
-                          (agent.body.skiing && isSkiLockFace(agent.body.ski_normal, skiUp(agent)));
+            rode_a_wall = rode_a_wall || (agent.live.body.skiing &&
+                                          isSkiLockFace(agent.live.body.ski_normal, skiUp(agent)));
         trajectory_a.push_back(signature(a));
     }
     EXPECT_TRUE(rode_a_wall) << "the script never actually skied a shaft wall";
@@ -990,9 +993,9 @@ TEST(ReplayTest, StepWorldEmitsDespawnEvents) {
 std::vector<std::int64_t> armSignature(WorldState const& w) {
     std::vector<std::int64_t> sig;
     for (PlayerState const& a : w.agents) {
-        sig.push_back(toNanos(a.arm.charge_ns));
-        sig.push_back(toNanos(a.arm.cooldown_remaining));
-        sig.push_back(static_cast<std::int64_t>(a.arm.item));
+        sig.push_back(toNanos(a.live.arm.charge_ns));
+        sig.push_back(toNanos(a.live.arm.cooldown_remaining));
+        sig.push_back(static_cast<std::int64_t>(a.live.arm.item));
     }
     return sig;
 }
@@ -1046,7 +1049,7 @@ TEST(ReplayTest, MeleeSwingsWithVaryingPitchReSimulateIdentically) {
     double const distance_mm = spec.range.numerical_value_in(mm) * 0.6;
 
     WorldState initial;
-    initial.slice = Slice{};
+    initial.rules.slice = Slice{};
     PlayerState const attacker = makeAgent(0, 0.0, 0.0, 5000.0, suit::SuitType::k_light);
     PlayerState const target =
         makeAgent(1, first_aim.x * distance_mm, first_aim.y * distance_mm,
@@ -1071,9 +1074,9 @@ TEST(ReplayTest, MeleeSwingsWithVaryingPitchReSimulateIdentically) {
     auto const melee_signature = [](WorldState const& w) {
         std::vector<std::int64_t> sig = signature(w);
         for (PlayerState const& a : w.agents) {
-            sig.push_back(static_cast<std::int64_t>(a.melee.swing_yaw));
-            sig.push_back(static_cast<std::int64_t>(a.melee.swing_pitch));
-            sig.push_back(toNanos(a.melee.swing_remaining_ns));
+            sig.push_back(static_cast<std::int64_t>(a.live.melee.swing_yaw));
+            sig.push_back(static_cast<std::int64_t>(a.live.melee.swing_pitch));
+            sig.push_back(toNanos(a.live.melee.swing_remaining_ns));
         }
         return sig;
     };
@@ -1086,7 +1089,7 @@ TEST(ReplayTest, MeleeSwingsWithVaryingPitchReSimulateIdentically) {
         trajectory_a.push_back(melee_signature(a));
     }
     ASSERT_GT(a.agents.size(), 1u);
-    EXPECT_LT(a.agents[1].vitals.armor, 500)
+    EXPECT_LT(a.agents[1].live.vitals.armor, 500)
         << "test setup: the first swing (t=0) never actually landed";
 
     WorldState b = initial;
@@ -1105,15 +1108,15 @@ TEST(ReplayTest, MeleeSwingsWithVaryingPitchReSimulateIdentically) {
 TEST(ReplayTest, ShotgunVolleyReplaysWithIdenticalProjectileIdsAndPositions) {
     GameMap const map = makeFlatMap();
     WorldState initial;
-    initial.slice = Slice{};
+    initial.rules.slice = Slice{};
     PlayerState agent = makeAgent(0, 0.0, 0.0, 5000.0, suit::SuitType::k_light);
-    agent.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+    agent.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_shotgun;
-    agent.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    agent.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     initial.agents.push_back(agent);
 
     PlayerInputState fire;
-    fire.intents.select_slot = agent.slots.current;
+    fire.intents.select_slot = agent.live.slots.current;
     fire.controls.fire_held = true;
     fire.intents.fire_pressed = true;
     fire.controls.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};
@@ -1126,15 +1129,15 @@ TEST(ReplayTest, ShotgunVolleyReplaysWithIdenticalProjectileIdsAndPositions) {
     ASSERT_EQ(a.projectiles.size(), b.projectiles.size());
     ASSERT_FALSE(a.projectiles.empty()) << "test setup: the shotgun never actually fired";
     for (std::size_t i = 0; i < a.projectiles.size(); ++i) {
-        EXPECT_EQ(a.projectiles[i].id, b.projectiles[i].id) << "pellet " << i;
-        EXPECT_EQ(toMillimeters(a.projectiles[i].position.x),
-                  toMillimeters(b.projectiles[i].position.x))
+        EXPECT_EQ(a.projectiles[i].spawn.id, b.projectiles[i].spawn.id) << "pellet " << i;
+        EXPECT_EQ(toMillimeters(a.projectiles[i].live.position.x),
+                  toMillimeters(b.projectiles[i].live.position.x))
             << "pellet " << i;
-        EXPECT_EQ(toMillimeters(a.projectiles[i].position.y),
-                  toMillimeters(b.projectiles[i].position.y))
+        EXPECT_EQ(toMillimeters(a.projectiles[i].live.position.y),
+                  toMillimeters(b.projectiles[i].live.position.y))
             << "pellet " << i;
-        EXPECT_EQ(toMillimeters(a.projectiles[i].position.z),
-                  toMillimeters(b.projectiles[i].position.z))
+        EXPECT_EQ(toMillimeters(a.projectiles[i].live.position.z),
+                  toMillimeters(b.projectiles[i].live.position.z))
             << "pellet " << i;
     }
 }
@@ -1147,39 +1150,39 @@ TEST(ReplayTest, ProtectorAndMinePlacementWorldReSimulatesIdentically) {
     GameMap const map = makeFlatMap();
 
     WorldState initial;
-    initial.slice = Slice{};
+    initial.rules.slice = Slice{};
     initial.tick = tickFromNanos(0);
 
     PlayerState protector_placer = makeAgent(0, 0.0, 0.0, 5000.0, suit::SuitType::k_heavy);
-    protector_placer.arm.item = ArmItem::k_protector_turret;
-    protector_placer.arm.items_ready =
+    protector_placer.live.arm.item = ArmItem::k_protector_turret;
+    protector_placer.live.arm.items_ready =
         armCapacity(suit::SuitType::k_heavy, ArmItem::k_protector_turret);
     initial.agents.push_back(protector_placer);
 
     PlayerState mine_placer = makeAgent(1, 3000.0, 0.0, 5000.0, suit::SuitType::k_light);
-    mine_placer.arm.weapon =
+    mine_placer.spawn.arm_weapon =
         weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_explosive);
-    mine_placer.arm.items_ready = suit::describe(suit::SuitType::k_light).grenades;
+    mine_placer.live.arm.items_ready = suit::describe(suit::SuitType::k_light).grenades;
     initial.agents.push_back(mine_placer);
 
     PlayerState walker = makeAgent(2, -4000.0, 0.0, 5000.0, suit::SuitType::k_light);
     initial.agents.push_back(walker);
 
     DeployableState existing_mine;
-    existing_mine.id = 500;
-    existing_mine.owner = 0;
-    existing_mine.kind = DeployableKind::k_mine;
-    existing_mine.center = Vec3Point<ExactLength>{-2000 * mm, 0 * mm, 5050 * mm};
-    existing_mine.half_extents = deployableHalfExtents(DeployableKind::k_mine);
-    existing_mine.hitpoints = k_mine_hitpoints;
-    existing_mine.hitpoints_max = k_mine_hitpoints;
+    existing_mine.spawn.id = 500;
+    existing_mine.spawn.owner = 0;
+    existing_mine.spawn.kind = DeployableKind::k_mine;
+    existing_mine.spawn.center = Vec3Point<ExactLength>{-2000 * mm, 0 * mm, 5050 * mm};
+    existing_mine.spawn.half_extents = deployableHalfExtents(DeployableKind::k_mine);
+    existing_mine.live.hitpoints = k_mine_hitpoints;
+    existing_mine.spawn.hitpoints_max = k_mine_hitpoints;
     initial.deployables.push_back(existing_mine);
     initial.next_deployable_id = 501;
 
     ProjectileState disc = makeProjectile(weapon::ProjectileType::k_disc, 1'000'003, 6000.0, 0.0,
                                           5000.0, 0.0, 0.0, 0.0);
-    disc.owner_team = 3;  // hostile to any team-0 turret
-    disc.motion = ProjectileMotion::k_free;
+    disc.spawn.owner_team = 3;  // hostile to any team-0 turret
+    disc.live.motion = ProjectileMotion::k_free;
     initial.projectiles.push_back(disc);
 
     int const ticks = 130;
@@ -1224,8 +1227,9 @@ TEST(ReplayTest, ProtectorAndMinePlacementWorldReSimulatesIdentically) {
     bool saw_protector = false;
     bool saw_placed_mine = false;
     for (DeployableState const& d : a.deployables) {
-        if (d.kind == DeployableKind::k_protector_turret) saw_protector = true;
-        if (d.kind == DeployableKind::k_mine && d.id != existing_mine.id) saw_placed_mine = true;
+        if (d.spawn.kind == DeployableKind::k_protector_turret) saw_protector = true;
+        if (d.spawn.kind == DeployableKind::k_mine && d.spawn.id != existing_mine.spawn.id)
+            saw_placed_mine = true;
     }
     EXPECT_TRUE(saw_protector) << "test setup: the protector was never placed";
     EXPECT_TRUE(saw_placed_mine) << "test setup: the ground_mine was never placed";

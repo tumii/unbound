@@ -67,7 +67,7 @@ void expectSameBits(Vec3<Length> const& a, Vec3<Length> const& b) {
 
 PlayerState stateOf(suit::SuitType suit) {
     PlayerState state;
-    state.suit_type = suit;
+    state.spawn.suit_type = suit;
     return state;
 }
 

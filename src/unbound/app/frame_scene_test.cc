@@ -22,6 +22,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 namespace unbound::app {
 namespace {
@@ -32,11 +33,11 @@ PlayerState makeState(std::uint64_t agent_id, Vec3Point<ExactLength> prev_positi
                       Vec3Point<ExactLength> position,
                       suit::SuitType suit = suit::SuitType::k_light) {
     PlayerState state;
-    state.agent_id = agent_id;
-    state.body.prev_position = prev_position;
-    state.body.position = position;
-    state.suit_type = suit;
-    state.vitals.energy = 777;
+    state.spawn.agent_id = agent_id;
+    state.live.body.prev_position = prev_position;
+    state.live.body.position = position;
+    state.spawn.suit_type = suit;
+    state.live.vitals.energy = 777;
     return state;
 }
 
@@ -140,11 +141,11 @@ TEST(BuildFrameSceneTest, EgoPositionIsSubTickBlendedByAgentFrac) {
     Vec3Point<ExactLength> const expected = lerpPoint(prev, now, 0.25);
 
     EXPECT_TRUE(scene.ego_has_body);
-    EXPECT_EQ(scene.ego.agent_id, 5u);
-    EXPECT_EQ(scene.ego.vitals.energy, 777);
-    EXPECT_QUANTITY_EQ(expected.x, scene.ego.body.position.x);
-    EXPECT_QUANTITY_EQ(expected.y, scene.ego.body.position.y);
-    EXPECT_QUANTITY_EQ(expected.z, scene.ego.body.position.z);
+    EXPECT_EQ(scene.ego.spawn.agent_id, 5u);
+    EXPECT_EQ(scene.ego.live.vitals.energy, 777);
+    EXPECT_QUANTITY_EQ(expected.x, scene.ego.live.body.position.x);
+    EXPECT_QUANTITY_EQ(expected.y, scene.ego.live.body.position.y);
+    EXPECT_QUANTITY_EQ(expected.z, scene.ego.live.body.position.z);
 }
 
 // agent_frac's own default (1.0) is documented as "keeps position as-is
@@ -160,9 +161,9 @@ TEST(BuildFrameSceneTest, DefaultAgentFracLeavesPositionAtTheLiveValue) {
 
     FrameScene const scene = buildFrameScene(input);
 
-    EXPECT_QUANTITY_EQ(now.x, scene.ego.body.position.x);
-    EXPECT_QUANTITY_EQ(now.y, scene.ego.body.position.y);
-    EXPECT_QUANTITY_EQ(now.z, scene.ego.body.position.z);
+    EXPECT_QUANTITY_EQ(now.x, scene.ego.live.body.position.x);
+    EXPECT_QUANTITY_EQ(now.y, scene.ego.live.body.position.y);
+    EXPECT_QUANTITY_EQ(now.z, scene.ego.live.body.position.z);
 }
 
 // The spectator follow target is blended exactly like the ego.
@@ -178,7 +179,7 @@ TEST(BuildFrameSceneTest, FollowStateIsBlendedLikeTheEgo) {
     FrameScene const scene = buildFrameScene(input);
     Vec3Point<ExactLength> const expected = lerpPoint(prev, now, 0.5);
 
-    EXPECT_QUANTITY_EQ(expected.x, scene.follow_state.body.position.x);
+    EXPECT_QUANTITY_EQ(expected.x, scene.follow_state.live.body.position.x);
 }
 
 // Every bot in input.bots survives to a RenderAgent, each blended by
@@ -197,14 +198,14 @@ TEST(BuildFrameSceneTest, EveryBotIsPresentAndBlended) {
 
     auto const find = [&](std::uint64_t id) -> RenderAgent const& {
         for (RenderAgent const& agent : scene.agents) {
-            if (agent.state.agent_id == id) return agent;
+            if (agent.state.spawn.agent_id == id) return agent;
         }
         ADD_FAILURE() << "no agent with id " << id;
         return scene.agents.front();
     };
 
-    EXPECT_QUANTITY_EQ(500 * mm, find(101).state.body.position.x);
-    EXPECT_QUANTITY_EQ(1000 * mm, find(102).state.body.position.y);
+    EXPECT_QUANTITY_EQ(500 * mm, find(101).state.live.body.position.x);
+    EXPECT_QUANTITY_EQ(1000 * mm, find(102).state.live.body.position.y);
 }
 
 // A bot whose agent_id has a roster entry is drawn under that entry's name
@@ -212,7 +213,7 @@ TEST(BuildFrameSceneTest, EveryBotIsPresentAndBlended) {
 TEST(BuildFrameSceneTest, MatchedRosterTagSuppliesTheName) {
     FrameSceneInput input;
     input.bots.push_back(makeState(42, {}, {}, suit::SuitType::k_medium));
-    PlayerTag tag;
+    AgentIdentity tag;
     tag.agent_id = 42;
     tag.name = "Nova";
     input.roster.push_back(tag);
@@ -256,8 +257,8 @@ TEST(BuildFrameSceneTest, ProjectilesAndExplosionsPassThroughUnblended) {
     input.agent_frac = 0.5;
 
     ProjectileState projectile;
-    projectile.id = 7;
-    projectile.position = Vec3Point<ExactLength>{500 * mm, 0 * mm, 0 * mm};
+    projectile.spawn.id = 7;
+    projectile.live.position = Vec3Point<ExactLength>{500 * mm, 0 * mm, 0 * mm};
     input.projectiles.push_back(projectile);
 
     Explosion explosion;
@@ -267,8 +268,8 @@ TEST(BuildFrameSceneTest, ProjectilesAndExplosionsPassThroughUnblended) {
     FrameScene const scene = buildFrameScene(input);
 
     ASSERT_EQ(scene.projectiles.size(), 1u);
-    EXPECT_EQ(scene.projectiles[0].id, 7u);
-    EXPECT_QUANTITY_EQ(500 * mm, scene.projectiles[0].position.x);
+    EXPECT_EQ(scene.projectiles[0].spawn.id, 7u);
+    EXPECT_QUANTITY_EQ(500 * mm, scene.projectiles[0].live.position.x);
 
     ASSERT_EQ(scene.explosions.size(), 1u);
     EXPECT_QUANTITY_EQ(300 * mm, scene.explosions[0].position.x);
@@ -282,9 +283,9 @@ TEST(BuildFrameSceneTest, FlagsAndFlagStandsPassThroughUnblended) {
     input.agent_frac = 0.5;
 
     FlagState flag;
-    flag.team_id = 2;
-    flag.phase = FlagPhase::k_dropped;
-    flag.position = Vec3Point<ExactLength>{700 * mm, 0 * mm, 0 * mm};
+    flag.spawn.team_id = 2;
+    flag.live.phase = FlagPhase::k_dropped;
+    flag.live.position = Vec3Point<ExactLength>{700 * mm, 0 * mm, 0 * mm};
     input.flags.push_back(flag);
 
     MapObjective stand;
@@ -296,9 +297,9 @@ TEST(BuildFrameSceneTest, FlagsAndFlagStandsPassThroughUnblended) {
     FrameScene const scene = buildFrameScene(input);
 
     ASSERT_EQ(scene.flags.size(), 1u);
-    EXPECT_EQ(scene.flags[0].team_id, 2);
-    EXPECT_EQ(scene.flags[0].phase, FlagPhase::k_dropped);
-    EXPECT_QUANTITY_EQ(700 * mm, scene.flags[0].position.x);
+    EXPECT_EQ(scene.flags[0].spawn.team_id, 2);
+    EXPECT_EQ(scene.flags[0].live.phase, FlagPhase::k_dropped);
+    EXPECT_QUANTITY_EQ(700 * mm, scene.flags[0].live.position.x);
 
     ASSERT_EQ(scene.flag_stands.size(), 1u);
     EXPECT_EQ(scene.flag_stands[0].team_id, 1);
@@ -351,11 +352,11 @@ PlayerState makeTimedState(std::uint64_t agent_id) {
     PlayerState state = makeState(agent_id, Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm},
                                   Vec3Point<ExactLength>{1000 * mm, 0 * mm, 0 * mm});
     NanosecondI64 const running = 3 * k_physics_tick_ns * ns;
-    state.arm.charge_ns = running;
-    state.arm.cooldown_remaining = running;
-    state.melee.cooldown_remaining = running;
-    state.slots.cooldown_remaining[1] = running;
-    state.slots.magazine_reload_remaining[2] = running;
+    state.live.arm.charge_ns = running;
+    state.live.arm.cooldown_remaining = running;
+    state.live.melee.cooldown_remaining = running;
+    state.live.slots.cooldown_remaining[1] = running;
+    state.live.slots.magazine_reload_remaining[2] = running;
     return state;
 }
 
@@ -373,14 +374,15 @@ FrameSceneInput timedInput(double pose_frac) {
 }
 
 void expectTimersEqual(PlayerState const& expected, PlayerState const& actual) {
-    EXPECT_QUANTITY_EQ(expected.arm.charge_ns, actual.arm.charge_ns);
-    EXPECT_QUANTITY_EQ(expected.arm.cooldown_remaining, actual.arm.cooldown_remaining);
-    EXPECT_QUANTITY_EQ(expected.melee.cooldown_remaining, actual.melee.cooldown_remaining);
-    for (std::size_t i = 0; i < expected.slots.cooldown_remaining.size(); ++i) {
-        EXPECT_QUANTITY_EQ(expected.slots.cooldown_remaining[i],
-                           actual.slots.cooldown_remaining[i]);
-        EXPECT_QUANTITY_EQ(expected.slots.magazine_reload_remaining[i],
-                           actual.slots.magazine_reload_remaining[i]);
+    EXPECT_QUANTITY_EQ(expected.live.arm.charge_ns, actual.live.arm.charge_ns);
+    EXPECT_QUANTITY_EQ(expected.live.arm.cooldown_remaining, actual.live.arm.cooldown_remaining);
+    EXPECT_QUANTITY_EQ(expected.live.melee.cooldown_remaining,
+                       actual.live.melee.cooldown_remaining);
+    for (std::size_t i = 0; i < expected.live.slots.cooldown_remaining.size(); ++i) {
+        EXPECT_QUANTITY_EQ(expected.live.slots.cooldown_remaining[i],
+                           actual.live.slots.cooldown_remaining[i]);
+        EXPECT_QUANTITY_EQ(expected.live.slots.magazine_reload_remaining[i],
+                           actual.live.slots.magazine_reload_remaining[i]);
     }
 }
 
@@ -396,8 +398,8 @@ TEST(BuildFrameSceneTest, ZeroPoseFracDrawsAtTheSnapshotWithTheInputTimers) {
     ASSERT_EQ(scene.agents.size(), 1u);
     expectTimersEqual(input.bots[0], scene.agents[0].state);
     Vec3Point<ExactLength> const blended =
-        lerpPoint(input.ego.body.prev_position, input.ego.body.position, 0.5);
-    EXPECT_QUANTITY_EQ(blended.x, scene.ego.body.position.x);
+        lerpPoint(input.ego.live.body.prev_position, input.ego.live.body.position, 0.5);
+    EXPECT_QUANTITY_EQ(blended.x, scene.ego.live.body.position.x);
 }
 
 // pose_frac = 0.5 draws half a sim tick ahead and advances every agent's timers by that much.
@@ -427,8 +429,8 @@ TEST(BuildFrameSceneTest, TheBlendKeepsAimTargetMinusPositionAtTheTicksValue) {
     Vec3Point<ExactLength> const prev{0 * mm, 0 * mm, 0 * mm};
     Vec3Point<ExactLength> const now{1001 * mm, -333 * mm, 77 * mm};
     PlayerState aiming = makeState(0, prev, now);
-    aiming.look.aim_target = Vec3Point<ExactLength>{900 * mm, -2500 * mm, -1200 * mm};
-    Vec3<ExactLength> const offset = *aiming.look.aim_target - aiming.body.position;
+    aiming.live.look.aim_target = Vec3Point<ExactLength>{900 * mm, -2500 * mm, -1200 * mm};
+    Vec3<ExactLength> const offset = *aiming.live.look.aim_target - aiming.live.body.position;
 
     for (double const frac : {0.0, 0.5, 1.0}) {
         FrameSceneInput input;
@@ -442,8 +444,8 @@ TEST(BuildFrameSceneTest, TheBlendKeepsAimTargetMinusPositionAtTheTicksValue) {
         ASSERT_EQ(scene.agents.size(), 1u);
         for (PlayerState const* s : {&scene.ego, &scene.follow_state, &scene.agents[0].state}) {
             SCOPED_TRACE(frac);
-            ASSERT_TRUE(s->look.aim_target.has_value());
-            Vec3<ExactLength> const got = *s->look.aim_target - s->body.position;
+            ASSERT_TRUE(s->live.look.aim_target.has_value());
+            Vec3<ExactLength> const got = *s->live.look.aim_target - s->live.body.position;
             EXPECT_QUANTITY_EQ(offset.x, got.x);
             EXPECT_QUANTITY_EQ(offset.y, got.y);
             EXPECT_QUANTITY_EQ(offset.z, got.z);
@@ -461,10 +463,10 @@ TEST(BuildFrameSceneTest, AnUnsetAimTargetStaysUnsetThroughTheBlend) {
     input.follow_state = input.ego;
     input.bots.push_back(input.ego);
     FrameScene const scene = buildFrameScene(input);
-    EXPECT_FALSE(scene.ego.look.aim_target.has_value());
-    EXPECT_FALSE(scene.follow_state.look.aim_target.has_value());
+    EXPECT_FALSE(scene.ego.live.look.aim_target.has_value());
+    EXPECT_FALSE(scene.follow_state.live.look.aim_target.has_value());
     ASSERT_EQ(scene.agents.size(), 1u);
-    EXPECT_FALSE(scene.agents[0].state.look.aim_target.has_value());
+    EXPECT_FALSE(scene.agents[0].state.live.look.aim_target.has_value());
 }
 
 }  // namespace

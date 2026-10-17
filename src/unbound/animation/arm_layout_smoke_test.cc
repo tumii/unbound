@@ -56,24 +56,24 @@ bool finite(Vec3<Length> const& p) {
 
 PlayerState const* agentIn(WorldState const& w) {
     for (PlayerState const& a : w.agents) {
-        if (a.agent_id == k_agent) return &a;
+        if (a.spawn.agent_id == k_agent) return &a;
     }
     return nullptr;
 }
 
 PlayerState armed(suit::SuitType suit) {
     PlayerState s;
-    s.agent_id = k_agent;
-    s.suit_type = suit;
-    s.vitals.energy = suit::describe(suit).energy;
-    s.vitals.armor = suit::describe(suit).armor;
-    s.body.grounded = true;
-    s.loadout.weapons = defaultLoadout(suit).weapons;
-    s.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+    s.spawn.agent_id = k_agent;
+    s.spawn.suit_type = suit;
+    s.live.vitals.energy = suit::describe(suit).energy;
+    s.live.vitals.armor = suit::describe(suit).armor;
+    s.live.body.grounded = true;
+    s.spawn.loadout.weapons = defaultLoadout(suit).weapons;
+    s.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
         weapon::WeaponType::k_railgun;
-    s.arm.item = ArmItem::k_weapon;
-    s.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    s.slots.previous = s.slots.current;
+    s.live.arm.item = ArmItem::k_weapon;
+    s.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    s.live.slots.previous = s.live.slots.current;
     return s;
 }
 
@@ -81,7 +81,8 @@ PlayerState armed(suit::SuitType suit) {
 std::optional<InventorySlot> largeSlot(PlayerState const& s) {
     for (InventorySlot const slot : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
                                      InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
-        if (carrierClass(s.suit_type, s.loadout.weapons, slot) == Category::k_large) return slot;
+        if (carrierClass(s.spawn.suit_type, s.spawn.loadout.weapons, slot) == Category::k_large)
+            return slot;
     }
     return std::nullopt;
 }
@@ -108,7 +109,7 @@ bool checkSettled(PlayerState const& s, WeaponAim const& aim, double side,
                   WeaponBoxPose const& held, weapon::WeaponType w, Vec3<Length> const& effector,
                   std::string const& what) {
     WeaponPart const rail = *weaponRail(w, side > 0.0 ? Category::k_arm : Category::k_large);
-    Length const l = MilliMeterF64{suitGeometry(s.suit_type).arm.segment_lengths[0]};
+    Length const l = MilliMeterF64{suitGeometry(s.spawn.suit_type).arm.segment_lengths[0]};
     Length const comfort = l * 2.0 * (1.0 - k_rail_arm_soft_reach_band);
     Vec3<Length> const root = weaponArmRoot(s, aim.frame, side);
     if (!railReachInterval(root, comfort, held, rail).has_value()) return false;
@@ -121,7 +122,7 @@ bool checkSettled(PlayerState const& s, WeaponAim const& aim, double side,
 void checkFrame(PlayerState const& s, TickPoint now, Checked& checked, std::string const& what) {
     ++checked.frames;
     WeaponAim const aim = weaponAimOf(s);
-    SuitGeometry const& g = suitGeometry(s.suit_type);
+    SuitGeometry const& g = suitGeometry(s.spawn.suit_type);
 
     ArmPose const arm = armPose(s, aim, now, {});
     for (std::size_t i = 0; i <= arm.segment_count; ++i) EXPECT_TRUE(finite(arm.joint[i])) << what;
@@ -161,21 +162,22 @@ void checkFrame(PlayerState const& s, TickPoint now, Checked& checked, std::stri
     }
 
     bool const settled = slotSwitchProgress(s, now) >= 1.0;
-    auto const current = static_cast<InventorySlot>(s.slots.current);
+    auto const current = static_cast<InventorySlot>(s.live.slots.current);
     if (settled && current == InventorySlot::k_arm) {
         ++checked.settled_arm;
         checked.reached_arm +=
             checkSettled(s, aim, 1.0, firingWeaponPose(s, aim, InventorySlot::k_arm),
-                         s.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
+                         s.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
                          arm.joint[2], what + " utility arm settled");
     }
     std::optional<InventorySlot> const large = largeSlot(s);
     if (settled && large.has_value() && current == *large) {
         ++checked.settled_large;
         ASSERT_TRUE(large_effector.has_value()) << what;
-        checked.reached_large += checkSettled(s, aim, -1.0, firingWeaponPose(s, aim, *large),
-                                              s.loadout.weapons[static_cast<std::size_t>(*large)],
-                                              *large_effector, what + " large arm settled");
+        checked.reached_large +=
+            checkSettled(s, aim, -1.0, firingWeaponPose(s, aim, *large),
+                         s.spawn.loadout.weapons[static_cast<std::size_t>(*large)], *large_effector,
+                         what + " large arm settled");
     }
 }
 
@@ -199,7 +201,7 @@ void drawSweepAndStow(WorldState& world, GameMap const& map, InventorySlot slot,
         PlayerState const* agent = agentIn(world);
         ASSERT_NE(agent, nullptr);
         checkFrame(*agent, world.tick, checked, what + " tick " + std::to_string(t));
-        if (t == 1) EXPECT_EQ(agent->slots.current, static_cast<std::uint8_t>(slot)) << what;
+        if (t == 1) EXPECT_EQ(agent->live.slots.current, static_cast<std::uint8_t>(slot)) << what;
     }
 }
 

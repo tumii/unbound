@@ -205,29 +205,29 @@ WeaponAim along(PlayerState const& state, Vec3<double> const& dir) {
 // on the utility arm.
 PlayerState settled(suit::SuitType suit, InventorySlot current) {
     PlayerState state;
-    state.agent_id = 7;
-    state.suit_type = suit;
-    state.body.position = Vec3Point<ExactLength>{800 * mm, -450 * mm, 120 * mm};
-    state.body.prev_position = state.body.position;
-    state.body.grounded = true;
-    state.arm.item = ArmItem::k_grenade;
-    state.arm.items_ready = armCapacity(suit, ArmItem::k_grenade);
-    state.loadout.weapons = defaultLoadout(suit).weapons;
+    state.spawn.agent_id = 7;
+    state.spawn.suit_type = suit;
+    state.live.body.position = Vec3Point<ExactLength>{800 * mm, -450 * mm, 120 * mm};
+    state.live.body.prev_position = state.live.body.position;
+    state.live.body.grounded = true;
+    state.live.arm.item = ArmItem::k_grenade;
+    state.live.arm.items_ready = armCapacity(suit, ArmItem::k_grenade);
+    state.spawn.loadout.weapons = defaultLoadout(suit).weapons;
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        state.slots.magazine_rounds[i] = magazineRounds(state.loadout.weapons[i]);
+        state.live.slots.magazine_rounds[i] = magazineRounds(state.spawn.loadout.weapons[i]);
     }
-    state.slots.current = static_cast<std::uint8_t>(current);
-    state.slots.previous = state.slots.current;
-    state.look.laser_warmup_ns = k_laser_warmup_ns;
+    state.live.slots.current = static_cast<std::uint8_t>(current);
+    state.live.slots.previous = state.live.slots.current;
+    state.live.look.laser_warmup_ns = k_laser_warmup_ns;
     return state;
 }
 
 bool occupied(PlayerState const& state, InventorySlot slot) {
-    return state.loadout.weapons[idx(slot)] != weapon::WeaponType::k_none;
+    return state.spawn.loadout.weapons[idx(slot)] != weapon::WeaponType::k_none;
 }
 
 Category classOf(PlayerState const& state, InventorySlot slot) {
-    return carrierClass(state.suit_type, state.loadout.weapons, slot);
+    return carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot);
 }
 
 bool pairCarried(PlayerState const& state, InventorySlot slot) {
@@ -421,7 +421,8 @@ TEST(MotionRelationsTest, TheIdleUtilityArmRidesOnTheChest) {
 TEST(MotionRelationsTest, AtTheReleaseTheHandIsOnThrowOriginForEveryMotionWithinReach) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = settled(suit, InventorySlot::k_weapon_1);
-        state.arm.cooldown_remaining = armFireCooldownNs(state.arm.item) - k_arm_throw_swing_ns;
+        state.live.arm.cooldown_remaining =
+            armFireCooldownNs(state.live.arm.item) - k_arm_throw_swing_ns;
         ASSERT_EQ(armMotion(state).phase, ArmPhase::k_return);
         ASSERT_EQ(armMotion(state).progress, 0.0);
         auto const lengths = suitGeometry(suit).arm.segment_lengths;
@@ -633,10 +634,10 @@ TEST(MotionRelationsTest, TheLowerBodyStaysUnderATorsoBendAndMovesUnderARootLean
 TEST(MotionRelationsTest, TheHeldFlagDiffersOnlyByTheMovedHand) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState holder = settled(suit, InventorySlot::k_weapon_1);
-        holder.arm.item = ArmItem::k_flag;
+        holder.live.arm.item = ArmItem::k_flag;
         FlagState flag;
-        flag.phase = FlagPhase::k_carried;
-        flag.holder = holder.agent_id;
+        flag.live.phase = FlagPhase::k_carried;
+        flag.live.holder = holder.spawn.agent_id;
         for (Vec3<double> const& dir : k_aim_dirs) {
             WeaponAim const aim{dir, eyePoint(holder) + dir * k_view_aim_distance_mm};
             FlagPose const rest = heldFlagPose(holder, flag, dir, k_now);
@@ -666,8 +667,8 @@ TEST(MotionRelationsTest, TheHeldFlagDiffersOnlyByTheMovedHand) {
 TEST(MotionRelationsTest, TheHangingArmSlotGunRidesOnTheChest) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = settled(suit, InventorySlot::k_weapon_1);
-        state.arm.item = ArmItem::k_weapon;
-        state.loadout.weapons[idx(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
+        state.live.arm.item = ArmItem::k_weapon;
+        state.spawn.loadout.weapons[idx(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
         for (Vec3<double> const& dir : k_aim_dirs) {
             WeaponAim const aim = along(state, dir);
             for (BodyMotion const& m : k_motions) {
@@ -775,10 +776,10 @@ TEST(MotionRelationsTest, AHoldingPairMemberStaysOnItsTarget) {
 TEST(MotionRelationsTest, TheHeldPlaceableIsTheDocumentedBoxOfTheMovedHand) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = settled(suit, InventorySlot::k_weapon_1);
-        state.arm.item = ArmItem::k_protector_turret;
-        state.arm.items_ready = armCapacity(suit, state.arm.item);
-        state.arm.charge_ns = k_arm_spinup_ns / 2;
-        Vec3<ExactLength> const ext = deployableHalfExtents(armPlacedKind(state.arm.item));
+        state.live.arm.item = ArmItem::k_protector_turret;
+        state.live.arm.items_ready = armCapacity(suit, state.live.arm.item);
+        state.live.arm.charge_ns = k_arm_spinup_ns / 2;
+        Vec3<ExactLength> const ext = deployableHalfExtents(armPlacedKind(state.live.arm.item));
         for (Vec3<double> const& dir : k_aim_dirs) {
             WeaponAim const aim = along(state, dir);
             detail::HeadingBasis const h = detail::headingBasis(dir);
@@ -808,7 +809,7 @@ TEST(MotionRelationsTest, TheHeldPlaceableIsTheDocumentedBoxOfTheMovedHand) {
 TEST(MotionRelationsTest, TheHeldThrowableIsTheMovedHand) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = settled(suit, InventorySlot::k_weapon_1);
-        state.arm.charge_ns = k_arm_spinup_ns / 2;
+        state.live.arm.charge_ns = k_arm_spinup_ns / 2;
         for (Vec3<double> const& dir : k_aim_dirs) {
             WeaponAim const aim = along(state, dir);
             for (BodyMotion const& m : k_motions) {
@@ -837,7 +838,7 @@ TEST(MotionRelationsTest, TheSteadyPalmStaysOnItsEdgeAndTheLaserWristFollowsTheP
                 if (!occupied(state, current) || classOf(state, current) == Category::k_large) {
                     continue;
                 }
-                state.look.laser_on = laser_on;
+                state.live.look.laser_on = laser_on;
                 for (Vec3<double> const& dir : k_aim_dirs) {
                     WeaponAim const aim = along(state, dir);
                     HumanArmPose const rest = humanArmPoses(state, aim, k_now).left;
@@ -986,11 +987,11 @@ TEST(MovableRigSmokeTest, ASwitchAndAThrowPoseFinitelyUnderAnyMotionAndTheHeldGu
     for (suit::SuitType const suit : k_suits) {
         SCOPED_TRACE(::testing::Message() << suit::name(suit));
         PlayerState agent = settled(suit, InventorySlot::k_melee);
-        agent.agent_id = k_agent;
-        agent.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-        agent.body.prev_position = agent.body.position;
-        agent.vitals.energy = suit::describe(suit).energy;
-        agent.vitals.armor = suit::describe(suit).armor;
+        agent.spawn.agent_id = k_agent;
+        agent.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        agent.live.body.prev_position = agent.live.body.position;
+        agent.live.vitals.energy = suit::describe(suit).energy;
+        agent.live.vitals.armor = suit::describe(suit).armor;
         ASSERT_TRUE(occupied(agent, InventorySlot::k_weapon_1));
         WorldState world;
         world.agents.push_back(agent);
@@ -1013,7 +1014,7 @@ TEST(MovableRigSmokeTest, ASwitchAndAThrowPoseFinitelyUnderAnyMotionAndTheHeldGu
             in.intents.select_slot.reset();
             PlayerState const* author = nullptr;
             for (PlayerState const& a : world.agents) {
-                if (a.agent_id == k_agent) author = &a;
+                if (a.spawn.agent_id == k_agent) author = &a;
             }
             ASSERT_NE(author, nullptr);
             for (AgentActionRecord const& r : events.actions) {
@@ -1021,7 +1022,7 @@ TEST(MovableRigSmokeTest, ASwitchAndAThrowPoseFinitelyUnderAnyMotionAndTheHeldGu
                     thrown = true;
                 }
             }
-            bool const settled_now = author->slots.current == idx(InventorySlot::k_weapon_1) &&
+            bool const settled_now = author->live.slots.current == idx(InventorySlot::k_weapon_1) &&
                                      slotSwitchProgress(*author, world.tick) >= 1.0;
             if (settled_now && !switched) {
                 switched = true;
@@ -1066,7 +1067,7 @@ TEST(MovableRigSmokeTest, ASwitchAndAThrowPoseFinitelyUnderAnyMotionAndTheHeldGu
                 ++settled_held;
                 auto const rest = weaponBoxPoses(*author, aim, world.tick);
                 auto const moved = weaponBoxPoses(*author, aim, world.tick, motion);
-                std::size_t const cur = author->slots.current;
+                std::size_t const cur = author->live.slots.current;
                 ASSERT_TRUE(rest[cur].has_value() && moved[cur].has_value());
                 WeaponBoxPose const held = heldWeaponPose(*author, aim);
                 expectBoxEq(held, *rest[cur]);

@@ -35,10 +35,10 @@ TEST(RemoteProjectileReconstructorSmoke,
     // -- current_slot/arm_item set directly at spawn, same construction the physics layer's own
     // fixture uses (render/visuals_test.cc's BeamSegmentTest), no loadout-switch tick needed.
     PlayerState shooter = makeAgent(0.0, 5000.0);
-    shooter.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+    shooter.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
         weapon::WeaponType::k_railgun;
-    shooter.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
-    shooter.arm.item = ArmItem::k_weapon;
+    shooter.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    shooter.live.arm.item = ArmItem::k_weapon;
     std::uint64_t const shooter_id = server.addAgent(shooter);
 
     LinkConditions cond;
@@ -81,7 +81,7 @@ TEST(RemoteProjectileReconstructorSmoke,
         PlayerInputState fire;
         fire.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
         fire.controls.aim_target =
-            shooter.body.position + Vec3<ExactLength>{50'000 * mm, 0 * mm, 0 * mm};
+            shooter.live.body.position + Vec3<ExactLength>{50'000 * mm, 0 * mm, 0 * mm};
         fire.controls.fire_held = true;
         fire.intents.fire_pressed = (t == 1);  // the mapper's own rising edge of fire_held
         server.setInput(shooter_id, fire);

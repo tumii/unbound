@@ -32,9 +32,9 @@ namespace {
 // -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
 PlayerState freshAgent() {
     PlayerState state;
-    state.vitals.energy = suit::describe(state.suit_type).energy;
-    state.vitals.armor = suit::describe(state.suit_type).armor;
-    state.arm.items_ready = suit::describe(state.suit_type).grenades;
+    state.live.vitals.energy = suit::describe(state.spawn.suit_type).energy;
+    state.live.vitals.armor = suit::describe(state.spawn.suit_type).armor;
+    state.live.arm.items_ready = suit::describe(state.spawn.suit_type).grenades;
     return state;
 }
 
@@ -254,13 +254,13 @@ struct BlockExtent {
 };
 
 BlockExtent extentOf(DeployableState const& d) {
-    return BlockExtent{mmOf(d.center.x) - mmOf(d.half_extents.x),
-                       mmOf(d.center.x) + mmOf(d.half_extents.x),
-                       mmOf(d.center.y) - mmOf(d.half_extents.y),
-                       mmOf(d.center.y) + mmOf(d.half_extents.y),
-                       mmOf(d.center.z) - mmOf(d.half_extents.z),
-                       mmOf(d.center.z) + mmOf(d.half_extents.z),
-                       mmOf(d.center.x)};
+    return BlockExtent{mmOf(d.spawn.center.x) - mmOf(d.spawn.half_extents.x),
+                       mmOf(d.spawn.center.x) + mmOf(d.spawn.half_extents.x),
+                       mmOf(d.spawn.center.y) - mmOf(d.spawn.half_extents.y),
+                       mmOf(d.spawn.center.y) + mmOf(d.spawn.half_extents.y),
+                       mmOf(d.spawn.center.z) - mmOf(d.spawn.half_extents.z),
+                       mmOf(d.spawn.center.z) + mmOf(d.spawn.half_extents.z),
+                       mmOf(d.spawn.center.x)};
 }
 
 // Three block widths per block: room between them, whole-millimetre centres.
@@ -316,14 +316,14 @@ TEST(BlockerDeployablesTest, KindsFollowBlockerSetOrderWithTheirDocumentedHealth
         for (std::size_t i = 0; i < set.size(); ++i) {
             DeployableState const& d = blocks[i];
             if (set[i] == BlockKind::k_plain) {
-                EXPECT_EQ(d.shield, 0) << g << " block " << i;
-                EXPECT_EQ(d.shield_max, 0) << g << " block " << i;
-                EXPECT_EQ(d.hitpoints, d.hitpoints_max) << g << " block " << i;
+                EXPECT_EQ(d.live.shield, 0) << g << " block " << i;
+                EXPECT_EQ(d.spawn.shield_max, 0) << g << " block " << i;
+                EXPECT_EQ(d.live.hitpoints, d.spawn.hitpoints_max) << g << " block " << i;
             } else {
-                EXPECT_EQ(d.hitpoints, k_shielded_block_hitpoints) << g << " block " << i;
-                EXPECT_EQ(d.hitpoints_max, k_shielded_block_hitpoints) << g << " block " << i;
-                EXPECT_EQ(d.shield, k_shielded_block_shield) << g << " block " << i;
-                EXPECT_EQ(d.shield_max, k_shielded_block_shield) << g << " block " << i;
+                EXPECT_EQ(d.live.hitpoints, k_shielded_block_hitpoints) << g << " block " << i;
+                EXPECT_EQ(d.spawn.hitpoints_max, k_shielded_block_hitpoints) << g << " block " << i;
+                EXPECT_EQ(d.live.shield, k_shielded_block_shield) << g << " block " << i;
+                EXPECT_EQ(d.spawn.shield_max, k_shielded_block_shield) << g << " block " << i;
             }
         }
     }
@@ -478,8 +478,8 @@ std::vector<DeployableState> blockerGroup(std::size_t group) {
 double nearFaceMm(std::vector<DeployableState> const& blocks) {
     double near_mm = 1e300;
     for (DeployableState const& d : blocks) {
-        near_mm = std::min(near_mm, static_cast<double>(toMillimeters(d.center.x)) -
-                                        static_cast<double>(toMillimeters(d.half_extents.x)));
+        near_mm = std::min(near_mm, static_cast<double>(toMillimeters(d.spawn.center.x)) -
+                                        static_cast<double>(toMillimeters(d.spawn.half_extents.x)));
     }
     return near_mm;
 }
@@ -491,16 +491,20 @@ double gapZoneWestEdgeMm() {
 
 PlayerState makeEgo(double x_mm, double z_mm) {
     PlayerState state = freshAgent();
-    state.suit_type = suit::SuitType::k_light;
-    state.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
-                                                 exactLengthFromMm(std::llround(z_mm))};
-    state.body.prev_position = state.body.position;
-    state.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
+    state.spawn.suit_type = suit::SuitType::k_light;
+    state.live.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
+                                                      exactLengthFromMm(std::llround(z_mm))};
+    state.live.body.prev_position = state.live.body.position;
+    state.live.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
     return state;
 }
 
-double xMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.body.position.x)); }
-double zMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.body.position.z)); }
+double xMm(PlayerState const& s) {
+    return static_cast<double>(toMillimeters(s.live.body.position.x));
+}
+double zMm(PlayerState const& s) {
+    return static_cast<double>(toMillimeters(s.live.body.position.z));
+}
 
 PlayerState stepEgo(PlayerState const& s, PlayerInputState const& input) {
     return step(s, input, k_step_now, tutorialMap()).state;
@@ -518,20 +522,20 @@ PlayerState stepEgoFreeHeading(PlayerState const& s, PlayerInputState const& inp
 // the y = 0 course line).
 PlayerState makeEgo3d(double x_mm, double y_mm, double z_mm) {
     PlayerState state = freshAgent();
-    state.suit_type = suit::SuitType::k_light;
-    state.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
-                                                 exactLengthFromMm(std::llround(y_mm)),
-                                                 exactLengthFromMm(std::llround(z_mm))};
-    state.body.prev_position = state.body.position;
-    state.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
+    state.spawn.suit_type = suit::SuitType::k_light;
+    state.live.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
+                                                      exactLengthFromMm(std::llround(y_mm)),
+                                                      exactLengthFromMm(std::llround(z_mm))};
+    state.live.body.prev_position = state.live.body.position;
+    state.live.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
     return state;
 }
 
 bool insideZone(MapZone const& zone, PlayerState const& s) {
     return mapZoneContains(tutorialMap(), zone,
-                           static_cast<double>(toMillimeters(s.body.position.x)),
-                           static_cast<double>(toMillimeters(s.body.position.y)),
-                           static_cast<double>(toMillimeters(s.body.position.z)));
+                           static_cast<double>(toMillimeters(s.live.body.position.x)),
+                           static_cast<double>(toMillimeters(s.live.body.position.y)),
+                           static_cast<double>(toMillimeters(s.live.body.position.z)));
 }
 
 // (a) A ski-only run from the house roof, 2 m before the house's own east edge (x -32 m,
@@ -554,7 +558,7 @@ TEST(TutorialCourseSimTest, SkiOnlyFromTheRampNeverReachesTheGapZone) {
         input.controls.ski_held = true;
         state = stepEgo(state, input);
         if (xMm(state) >= 16000.0) reached_lip = true;
-        if (state.body.grounded && xMm(state) >= 18000.0 && zMm(state) < 6000.0) {
+        if (state.live.body.grounded && xMm(state) >= 18000.0 && zMm(state) < 6000.0) {
             landed_in_valley = true;
         }
         ASSERT_LT(xMm(state), gap_west_mm)
@@ -578,14 +582,14 @@ TEST(TutorialCourseSimTest, SkiPlusJetFromTheKickerClearsTheGapWithinFifteenSeco
             input.controls.thrust_z = 1;
         }
         state = stepEgo(state, input);
-        if (state.body.grounded && xMm(state) >= 58000.0 && xMm(state) < 168000.0 &&
+        if (state.live.body.grounded && xMm(state) >= 58000.0 && xMm(state) < 168000.0 &&
             zMm(state) >= 6000.0) {
             landed_far_side = true;
         }
     }
     EXPECT_TRUE(landed_far_side) << "never landed grounded on the ledge/shore within 15 s; ended "
                                  << "at x=" << xMm(state) << " z=" << zMm(state)
-                                 << " grounded=" << state.body.grounded;
+                                 << " grounded=" << state.live.body.grounded;
 }
 
 // (c) Jetting continuously straight up from the valley floor (x 30 m, on the real terrain
@@ -617,7 +621,7 @@ TEST(TutorialCourseSimTest, JettingFromTheValleyFloorNeverClearsTheLedgesUndersi
 // group's near face.
 std::vector<DeployableState> deployablesWithIds(std::vector<DeployableState> chosen) {
     std::uint64_t next_id = 1;
-    for (DeployableState& d : chosen) d.id = next_id++;
+    for (DeployableState& d : chosen) d.spawn.id = next_id++;
     return chosen;
 }
 
@@ -698,7 +702,7 @@ TEST(TutorialCourseSimTest, JumpingWithoutJetUnderTheBeaconNeverEntersItsCheckpo
     double const ground_mm = layerSurfaceAt(tutorialMap(), 0, anchor.x_mm * mm, anchor.y_mm * mm)
                                  .height_mm.numerical_value_in(mm);
     PlayerState state = makeEgo3d(anchor.x_mm, anchor.y_mm, ground_mm + 50.0);
-    state.body.grounded = true;
+    state.live.body.grounded = true;
     for (int t = 0; t < 300; ++t) {
         PlayerInputState input;
         input.intents.jump_pressed = (t == 0);
@@ -710,13 +714,13 @@ TEST(TutorialCourseSimTest, JumpingWithoutJetUnderTheBeaconNeverEntersItsCheckpo
 
 // -- Finding 6 add-on: bossLoadout()'s grenade spec actually reaches a thrown projectile --------
 // (app/tutorial_boss.hpp's bossInput only decides WHEN to throw -- world_step.cpp's arm-launch
-// path is what reads PlayerState::arm.weapon, so this is the integration check that the sticky/
-// kinetic throwable bossLoadout() carries survives spawn (session.cpp's state.arm.weapon =
+// path is what reads AgentSpawn::arm_weapon, so this is the integration check that the sticky/
+// kinetic throwable bossLoadout() carries survives spawn (session.cpp's state.spawn.arm_weapon =
 // armWeapon(loadout)) through to the spawned ProjectileState.)
 TEST(TutorialCourseSimTest, BossLoadoutGrenadeSpawnsAStickyKineticThrownProjectile) {
     WorldState world;
     PlayerState boss = makeEgo(0.0, 20000.0);
-    boss.arm.weapon = armWeapon(bossLoadout());
+    boss.spawn.arm_weapon = armWeapon(bossLoadout());
     world.agents = {boss};
 
     bool found = false;

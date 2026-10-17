@@ -55,31 +55,32 @@ render::SuitMeshTable armTable() {
 
 PlayerState armed(suit::SuitType suit) {
     PlayerState s;
-    s.agent_id = k_agent;
-    s.suit_type = suit;
-    s.vitals.energy = suit::describe(suit).energy;
-    s.vitals.armor = suit::describe(suit).armor;
-    s.body.grounded = true;
-    s.loadout.weapons = defaultLoadout(suit).weapons;
-    s.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+    s.spawn.agent_id = k_agent;
+    s.spawn.suit_type = suit;
+    s.live.vitals.energy = suit::describe(suit).energy;
+    s.live.vitals.armor = suit::describe(suit).armor;
+    s.live.body.grounded = true;
+    s.spawn.loadout.weapons = defaultLoadout(suit).weapons;
+    s.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
         weapon::WeaponType::k_railgun;
-    s.arm.item = ArmItem::k_weapon;
-    s.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-    s.slots.previous = s.slots.current;
+    s.live.arm.item = ArmItem::k_weapon;
+    s.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    s.live.slots.previous = s.live.slots.current;
     return s;
 }
 
 std::optional<InventorySlot> largeSlot(PlayerState const& s) {
     for (InventorySlot const slot : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
                                      InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
-        if (carrierClass(s.suit_type, s.loadout.weapons, slot) == Category::k_large) return slot;
+        if (carrierClass(s.spawn.suit_type, s.spawn.loadout.weapons, slot) == Category::k_large)
+            return slot;
     }
     return std::nullopt;
 }
 
 PlayerState const* agentIn(WorldState const& w) {
     for (PlayerState const& a : w.agents) {
-        if (a.agent_id == k_agent) return &a;
+        if (a.spawn.agent_id == k_agent) return &a;
     }
     return nullptr;
 }

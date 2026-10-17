@@ -10,12 +10,13 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/game/bot_name.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 namespace unbound::ui {
 namespace {
 
-PlayerTag const* findTag(std::vector<PlayerTag> const& roster, std::uint64_t agent_id) {
-    for (PlayerTag const& tag : roster) {
+AgentIdentity const* findTag(std::vector<AgentIdentity> const& roster, std::uint64_t agent_id) {
+    for (AgentIdentity const& tag : roster) {
         if (tag.agent_id == agent_id) return &tag;
     }
     return nullptr;
@@ -24,12 +25,12 @@ PlayerTag const* findTag(std::vector<PlayerTag> const& roster, std::uint64_t age
 // The one display-name rule every feed here shares: the roster's own name, else a live bot's
 // suit-derived name (unbound/game/bot_name.hpp's botDisplayName, the one source), else the caller's
 // remembered suit for a bot no longer live, else "agent <id>".
-std::string nameFor(std::uint64_t agent_id, std::vector<PlayerTag> const& roster,
+std::string nameFor(std::uint64_t agent_id, std::vector<AgentIdentity> const& roster,
                     std::span<PlayerState const> others,
                     std::unordered_map<std::uint64_t, suit::SuitType> const& bot_suit_memory) {
-    if (PlayerTag const* tag = findTag(roster, agent_id); tag != nullptr) return tag->name;
+    if (AgentIdentity const* tag = findTag(roster, agent_id); tag != nullptr) return tag->name;
     for (PlayerState const& b : others) {
-        if (b.agent_id == agent_id) return std::string(botDisplayName(b.suit_type));
+        if (b.spawn.agent_id == agent_id) return std::string(botDisplayName(b.spawn.suit_type));
     }
     if (auto const it = bot_suit_memory.find(agent_id); it != bot_suit_memory.end()) {
         return std::string(botDisplayName(it->second));
@@ -56,16 +57,16 @@ SegmentColor toSegmentColor(float r, float g, float b) {
 // A feed name segment's colour: the roster's own colour, a live bot's own team colour, else white
 // -- never the line's tone colour, matching main.cpp's rule.
 std::optional<SegmentColor> segmentColorFor(std::uint64_t agent_id,
-                                            std::vector<PlayerTag> const& roster,
+                                            std::vector<AgentIdentity> const& roster,
                                             std::span<PlayerState const> others) {
-    if (PlayerTag const* tag = findTag(roster, agent_id); tag != nullptr) {
-        return SegmentColor{static_cast<std::uint8_t>(tag->color_r),
-                            static_cast<std::uint8_t>(tag->color_g),
-                            static_cast<std::uint8_t>(tag->color_b)};
+    if (AgentIdentity const* tag = findTag(roster, agent_id); tag != nullptr) {
+        return SegmentColor{static_cast<std::uint8_t>(tag->body_color.r),
+                            static_cast<std::uint8_t>(tag->body_color.g),
+                            static_cast<std::uint8_t>(tag->body_color.b)};
     }
     for (PlayerState const& b : others) {
-        if (b.agent_id != agent_id) continue;
-        TeamHue const hue = teamHue(b.team_id).value_or(TeamHue{1.0f, 1.0f, 1.0f});
+        if (b.spawn.agent_id != agent_id) continue;
+        TeamHue const hue = teamHue(b.spawn.team_id).value_or(TeamHue{1.0f, 1.0f, 1.0f});
         return toSegmentColor(hue.r, hue.g, hue.b);
     }
     return SegmentColor{255, 255, 255};
@@ -95,7 +96,7 @@ std::optional<SegmentColor> tintColorFor(SegmentTint tint, std::uint8_t tint_val
 }
 
 std::vector<HudTextSegment> toHudSegments(std::vector<TextSegment> const& segments,
-                                          std::vector<PlayerTag> const& roster,
+                                          std::vector<AgentIdentity> const& roster,
                                           std::span<PlayerState const> others) {
     std::vector<HudTextSegment> out;
     out.reserve(segments.size());
@@ -110,7 +111,7 @@ std::vector<HudTextSegment> toHudSegments(std::vector<TextSegment> const& segmen
 }  // namespace
 
 std::vector<ScoreRow> scoreRowsFrom(
-    std::vector<PlayerScore> const& stats, std::vector<PlayerTag> const& roster,
+    std::vector<PlayerScore> const& stats, std::vector<AgentIdentity> const& roster,
     std::span<PlayerState const> others,
     std::unordered_map<std::uint64_t, suit::SuitType> const& bot_suit_memory) {
     std::vector<ScoreRow> rows;
@@ -129,7 +130,7 @@ std::vector<ScoreRow> scoreRowsFrom(
 }
 
 std::vector<ChatOverlayLine> chatOverlayLinesFrom(std::vector<ChatLineTag> const& chat,
-                                                  std::vector<PlayerTag> const& roster,
+                                                  std::vector<AgentIdentity> const& roster,
                                                   std::vector<PlayerScore> const& stats,
                                                   std::uint8_t viewer_team, std::int64_t now_ns,
                                                   ScopeColorFn scope_color, bool chat_input_open) {
@@ -151,16 +152,17 @@ std::vector<ChatOverlayLine> chatOverlayLinesFrom(std::vector<ChatLineTag> const
         if (alpha <= 0.0f) continue;
 
         bool const from_server = line.from_agent == k_server_chat_agent_id;
-        PlayerTag const* tag = from_server ? nullptr : findTag(roster, line.from_agent);
+        AgentIdentity const* tag = from_server ? nullptr : findTag(roster, line.from_agent);
         ChatOverlayLine out;
         out.speaker = from_server      ? "server"
                       : tag != nullptr ? tag->name
                                        : "agent " + std::to_string(line.from_agent);
-        out.name_color = from_server      ? SegmentColor{200, 200, 200}
-                         : tag != nullptr ? SegmentColor{static_cast<std::uint8_t>(tag->color_r),
-                                                         static_cast<std::uint8_t>(tag->color_g),
-                                                         static_cast<std::uint8_t>(tag->color_b)}
-                                          : SegmentColor{200, 200, 200};
+        out.name_color = from_server ? SegmentColor{200, 200, 200}
+                         : tag != nullptr
+                             ? SegmentColor{static_cast<std::uint8_t>(tag->body_color.r),
+                                            static_cast<std::uint8_t>(tag->body_color.g),
+                                            static_cast<std::uint8_t>(tag->body_color.b)}
+                             : SegmentColor{200, 200, 200};
         std::uint8_t const from_team = teamOfAgent(line.from_agent, stats, viewer_team);
         out.scope = line.scope;
         out.line_color = scope_color(line.scope, from_team, viewer_team);
@@ -174,7 +176,7 @@ std::vector<ChatOverlayLine> chatOverlayLinesFrom(std::vector<ChatLineTag> const
 }
 
 std::vector<HudAnnouncement> eventLogFrom(
-    std::vector<MatchEventTag> const& events, std::vector<PlayerTag> const& roster,
+    std::vector<MatchEventTag> const& events, std::vector<AgentIdentity> const& roster,
     std::span<PlayerState const> others,
     std::unordered_map<std::uint64_t, suit::SuitType> const& bot_suit_memory,
     std::vector<PlayerScore> const& stats, std::uint64_t viewer_agent, std::uint8_t viewer_team,
@@ -205,7 +207,7 @@ std::vector<HudAnnouncement> eventLogFrom(
 }
 
 std::vector<HudAnnouncement> announcementsFrom(
-    std::vector<MatchEventTag> const& events, std::vector<PlayerTag> const& roster,
+    std::vector<MatchEventTag> const& events, std::vector<AgentIdentity> const& roster,
     std::span<PlayerState const> others,
     std::unordered_map<std::uint64_t, suit::SuitType> const& bot_suit_memory,
     std::uint8_t viewer_team, std::int64_t now_ns) {

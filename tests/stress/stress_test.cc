@@ -41,14 +41,14 @@ struct TestHarness {
 
         GameMap const map = makeFlatMap();
         WorldState world;
-        world.slice = Slice{};
-        world.constraint = freeHeading();
+        world.rules.slice = Slice{};
+        world.rules.constraint = freeHeading();
 
         auto spawn_factory = [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
-            p.suit_type = loadout.suit;
-            p.vitals.energy = suit::describe(loadout.suit).energy;
-            p.vitals.armor = suit::describe(loadout.suit).armor;
+            p.spawn.suit_type = loadout.suit;
+            p.live.vitals.energy = suit::describe(loadout.suit).energy;
+            p.live.vitals.armor = suit::describe(loadout.suit).armor;
             return p;
         };
         host = std::make_unique<GameHost>(map, std::move(world), &*host_link, spawn_factory, 256,
@@ -93,7 +93,7 @@ struct TestHarness {
 
     PlayerState const* findAgent(std::uint64_t id) const {
         for (PlayerState const& a : host->state().agents) {
-            if (a.agent_id == id) return &a;
+            if (a.spawn.agent_id == id) return &a;
         }
         return nullptr;
     }
@@ -125,7 +125,7 @@ TEST(StressClient, FireProducesProjectiles) {
         auto const proj_count = static_cast<int>(state.projectiles.size());
         if (proj_count > max_projectiles_seen) max_projectiles_seen = proj_count;
         for (FireEvent const& f : h.host->events().fires) {
-            if (!state.agents.empty() && f.owner == state.agents[0].agent_id) {
+            if (!state.agents.empty() && f.owner == state.agents[0].spawn.agent_id) {
                 ++fire_events;
             }
         }
@@ -194,7 +194,7 @@ TEST(StressClient, EnergyCyclesJetSkiJet) {
         h.tick();
         auto const& state = h.host->state();
         if (!state.agents.empty()) {
-            std::int32_t const e = state.agents[0].vitals.energy;
+            std::int32_t const e = state.agents[0].live.vitals.energy;
             if (e <= 0) saw_empty = true;
             if (saw_empty && e >= jet_initiate_threshold) saw_refill_after_empty = true;
             if (saw_refill_after_empty && e <= 0) saw_second_drain = true;
@@ -249,7 +249,7 @@ TEST_P(CircleMovementTest, AgentStaysOnCircle) {
         h.tick();
         auto const& state = h.host->state();
         if (!state.agents.empty()) {
-            auto const& pos = state.agents[0].body.position;
+            auto const& pos = state.agents[0].live.body.position;
             double const x = static_cast<double>(pos.x.numerical_value_in(mm));
             double const y = static_cast<double>(pos.y.numerical_value_in(mm));
             double const r = std::sqrt(x * x + y * y);
@@ -298,14 +298,14 @@ TEST(StressTest, EightClientsConnectPlayAndRespawn) {
 
     GameMap const map = makeFlatMap();
     WorldState world;
-    world.slice = Slice{};
-    world.constraint = freeHeading();
+    world.rules.slice = Slice{};
+    world.rules.constraint = freeHeading();
 
     auto spawn_factory = [](Loadout const& loadout, double x, double y) {
         PlayerState p = makeAgent(x, y, 0);
-        p.suit_type = loadout.suit;
-        p.vitals.energy = suit::describe(loadout.suit).energy;
-        p.vitals.armor = suit::describe(loadout.suit).armor;
+        p.spawn.suit_type = loadout.suit;
+        p.live.vitals.energy = suit::describe(loadout.suit).energy;
+        p.live.vitals.armor = suit::describe(loadout.suit).armor;
         return p;
     };
     GameHost host(map, std::move(world), &*host_link, spawn_factory, 256, k_snapshot_period);

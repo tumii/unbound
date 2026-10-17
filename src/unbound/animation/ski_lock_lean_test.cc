@@ -73,17 +73,17 @@ void expectOrthonormalRightHanded(BoneFrame const& f) {
 
 PlayerState bodyOf(suit::SuitType suit) {
     PlayerState state;
-    state.suit_type = suit;
-    state.body.position = Vec3Point<ExactLength>{1200 * mm, -700 * mm, 300 * mm};
-    state.body.prev_position = state.body.position;
+    state.spawn.suit_type = suit;
+    state.live.body.position = Vec3Point<ExactLength>{1200 * mm, -700 * mm, 300 * mm};
+    state.live.body.prev_position = state.live.body.position;
     return state;
 }
 
 PlayerState lockedOn(suit::SuitType suit, Vec3<double> const& normal) {
     PlayerState state = bodyOf(suit);
-    state.body.skiing = true;
-    state.body.ski_locked = true;
-    state.body.ski_normal = normal;
+    state.live.body.skiing = true;
+    state.live.body.ski_locked = true;
+    state.live.body.ski_normal = normal;
     return state;
 }
 
@@ -99,8 +99,8 @@ Vec3<double> headingRight(double yaw_deg) {
 }
 
 Vec3<Length> feetOf(PlayerState const& s) {
-    return Vec3<Length>{Length{s.body.position.x}, Length{s.body.position.y},
-                        Length{s.body.position.z}};
+    return Vec3<Length>{Length{s.live.body.position.x}, Length{s.live.body.position.y},
+                        Length{s.live.body.position.z}};
 }
 
 Length shoulderUp(suit::SuitType suit) {
@@ -115,8 +115,8 @@ double horizontalDistanceMm(Vec3<Length> const& a, Vec3<Length> const& b) {
 
 TEST(SkiLockLeanUpTest, NotLockedIsEmpty) {
     PlayerState state = bodyOf(suit::SuitType::k_medium);
-    state.body.skiing = true;
-    state.body.ski_normal = Vec3<double>{1.0, 0.0, 0.0};
+    state.live.body.skiing = true;
+    state.live.body.ski_normal = Vec3<double>{1.0, 0.0, 0.0};
     EXPECT_FALSE(skiLockLeanUp(state, k_ski_lock_body_lean).has_value());
     EXPECT_FALSE(skiLockLeanUp(state, k_ski_lock_foot_lean).has_value());
 }
@@ -287,7 +287,7 @@ TEST(BodySoleFrameTest, DropTorsoHeadStrideAndBoardRollChangeNothing) {
 TEST(BodySoleFrameTest, TranslationMovesTheOriginOnly) {
     PlayerState const state = bodyOf(suit::SuitType::k_heavy);
     PlayerState moved = state;
-    moved.body.position = Vec3Point<ExactLength>{-4000 * mm, 2500 * mm, 1700 * mm};
+    moved.live.body.position = Vec3Point<ExactLength>{-4000 * mm, 2500 * mm, 1700 * mm};
     Vec3<double> const aim = aimAt(135.0, 5.0).frame;
     BodyMotion const m{.root_pitch = 0.2, .root_roll = 0.3, .foot_pitch = 0.4, .foot_roll = -0.1};
     BoneFrame const a = bodySoleFrame(state, aim, m);
@@ -386,7 +386,7 @@ TEST(BodyMotionTargetLockTest, ALockedBodyHasNoFlightLean) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState fast = lockedOn(suit, Vec3<double>{-1.0, 0.0, 0.0});
         PlayerState still = fast;
-        fast.body.velocity = Vec3<ExactSpeed>{0 * mm / s, 20'000 * mm / s, -3'000 * mm / s};
+        fast.live.body.velocity = Vec3<ExactSpeed>{0 * mm / s, 20'000 * mm / s, -3'000 * mm / s};
         BodyMotion const a = bodyMotionTarget(fast, aimAt(90.0, 0.0));
         BodyMotion const b = bodyMotionTarget(still, aimAt(90.0, 0.0));
         EXPECT_NEAR(a.root_pitch, b.root_pitch, 1e-12) << suit::name(suit);
@@ -399,11 +399,11 @@ TEST(BodyMotionTargetLockTest, ALockedBodyHasNoFlightLean) {
 TEST(BodyMotionTargetPreparingTest, PreparingHasNoFlightLeanAndCrouches) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = bodyOf(suit);
-        state.body.velocity = Vec3<ExactSpeed>{0 * mm / s, 20'000 * mm / s, -2'000 * mm / s};
+        state.live.body.velocity = Vec3<ExactSpeed>{0 * mm / s, 20'000 * mm / s, -2'000 * mm / s};
         BodyMotion const flying = bodyMotionTarget(state, aimAt(0.0, 0.0));
         EXPECT_NE(flying.root_roll, 0.0) << suit::name(suit);
         EXPECT_QUANTITY_EQ(flying.drop, 0.0 * mm);
-        state.body.ski_preparing = true;
+        state.live.body.ski_preparing = true;
         BodyMotion const preparing = bodyMotionTarget(state, aimAt(0.0, 0.0));
         EXPECT_EQ(preparing.root_pitch, 0.0) << suit::name(suit);
         EXPECT_EQ(preparing.root_roll, 0.0) << suit::name(suit);
@@ -417,14 +417,14 @@ TEST(BodyMotionTargetPreparingTest, PreparingHasNoFlightLeanAndCrouches) {
 TEST(BodyMotionTargetPreparingTest, NotLockedTheFeetAndBoardAreLevel) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState flying = bodyOf(suit);
-        flying.body.velocity = Vec3<ExactSpeed>{15'000 * mm / s, -9'000 * mm / s, 0 * mm / s};
+        flying.live.body.velocity = Vec3<ExactSpeed>{15'000 * mm / s, -9'000 * mm / s, 0 * mm / s};
         PlayerState skiing = bodyOf(suit);
-        skiing.body.skiing = true;
-        skiing.body.grounded = true;
-        skiing.body.ski_normal = Vec3<double>{-1.0, 0.0, 0.0};  // riding a face, not locked
+        skiing.live.body.skiing = true;
+        skiing.live.body.grounded = true;
+        skiing.live.body.ski_normal = Vec3<double>{-1.0, 0.0, 0.0};  // riding a face, not locked
         PlayerState supported = bodyOf(suit);
-        supported.body.structure_supported = true;
-        supported.body.ski_normal = Vec3<double>{0.0, 1.0, 0.0};
+        supported.live.body.structure_supported = true;
+        supported.live.body.ski_normal = Vec3<double>{0.0, 1.0, 0.0};
         for (PlayerState const& state : {flying, skiing, supported}) {
             for (double const pitch : {-45.0, 0.0, 45.0}) {
                 BodyMotion const m = bodyMotionTarget(state, aimAt(30.0, pitch));
@@ -688,13 +688,13 @@ TEST(BodySoleFrameTest, TheFootLiftChangesNothing) {
 TEST(BodyMotionTargetFootLiftTest, IsAlwaysZero) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState skiing = bodyOf(suit);
-        skiing.body.skiing = true;
-        skiing.body.grounded = true;
-        skiing.body.ski_normal = k_world_up;
+        skiing.live.body.skiing = true;
+        skiing.live.body.grounded = true;
+        skiing.live.body.ski_normal = k_world_up;
         PlayerState preparing = bodyOf(suit);
-        preparing.body.ski_preparing = true;
+        preparing.live.body.ski_preparing = true;
         PlayerState flying = bodyOf(suit);
-        flying.body.velocity = Vec3<ExactSpeed>{9'000 * mm / s, 0 * mm / s, -4'000 * mm / s};
+        flying.live.body.velocity = Vec3<ExactSpeed>{9'000 * mm / s, 0 * mm / s, -4'000 * mm / s};
         for (PlayerState const& state :
              {bodyOf(suit), skiing, preparing, flying, lockedOn(suit, k_axis_normals[0])}) {
             for (double const pitch : {-45.0, 0.0, 45.0}) {

@@ -109,7 +109,7 @@ inline constexpr Speed k_ski_edge_speed_ref = 20000.0 * mm / s;
 ///   OWN `energyDrainPerSecond()`, before it may fire at all -- physics_world.hpp's `step()`
 ///   derives the actual energy threshold from this and the suit passed in, so every armor class
 ///   gets the same time-based spin-up rather than a shared absolute energy number. An
-///   already-firing burn (see `PlayerState::body.jetting`) is exempt: it keeps running down to
+///   already-firing burn (see `AgentLive::body.jetting`) is exempt: it keeps running down to
 ///   exactly 0 once started, never cut off mid-burn by this rule.
 /// \detail Prevents a held jet at "empty" energy from re-firing the instant one regen tick
 ///   nudges the pool back above 0, proportionally to the suit's own numbers. Loose seed,

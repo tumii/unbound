@@ -10,6 +10,7 @@
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/render/spectator_row.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 // The spectator HUD's player-list rows and the weapon text badge, pure.
 namespace unbound::ui {
@@ -43,7 +44,7 @@ using render::SpectatorStatus;
 ///   Pure.
 /// \todo ISSUE 26-09-30-06 Spectator HUD lists, config menu errors and hit-test size
 [[nodiscard]] std::vector<SpectatorRow> buildSpectatorRows(
-    std::vector<PlayerState> const& agents, std::vector<PlayerTag> const& roster,
+    std::vector<PlayerState> const& agents, std::vector<AgentIdentity> const& roster,
     std::vector<PlayerScore> const& stats, std::vector<FlagState> const& flags,
     std::optional<std::uint64_t> followed, std::vector<SpectatorRow> const& previous);
 

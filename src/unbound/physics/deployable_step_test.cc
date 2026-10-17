@@ -27,9 +27,9 @@ namespace {
 // -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
 PlayerState freshAgent() {
     PlayerState state;
-    state.vitals.energy = suit::describe(state.suit_type).energy;
-    state.vitals.armor = suit::describe(state.suit_type).armor;
-    state.arm.items_ready = suit::describe(state.suit_type).grenades;
+    state.live.vitals.energy = suit::describe(state.spawn.suit_type).energy;
+    state.live.vitals.armor = suit::describe(state.spawn.suit_type).armor;
+    state.live.arm.items_ready = suit::describe(state.spawn.suit_type).grenades;
     return state;
 }
 
@@ -47,13 +47,13 @@ StructurePrimitive box(double cx, double cy, double cz, double hx, double hy, do
 
 DeployableState makeDeployable(std::uint64_t id, double cx, double cy, double cz) {
     DeployableState d;
-    d.id = id;
-    d.center =
+    d.spawn.id = id;
+    d.spawn.center =
         Vec3Point<ExactLength>{static_cast<Millimeters>(cx) * mm, static_cast<Millimeters>(cy) * mm,
                                static_cast<Millimeters>(cz) * mm};
-    d.half_extents = Vec3<ExactLength>{300 * mm, 300 * mm, 300 * mm};
-    d.hitpoints = 100;
-    d.hitpoints_max = 100;
+    d.spawn.half_extents = Vec3<ExactLength>{300 * mm, 300 * mm, 300 * mm};
+    d.live.hitpoints = 100;
+    d.spawn.hitpoints_max = 100;
     return d;
 }
 
@@ -112,114 +112,114 @@ TEST(WorldSolidsTest, NoStructuresYieldsExactlyTheDeployables) {
 
 TEST(ApplyDeployableDamageTest, ZeroDamageIsANoOpIncludingLastDamage) {
     DeployableState d;
-    d.shield = 50;
-    d.shield_max = 100;
-    d.hitpoints = 80;
-    d.hitpoints_max = 100;
+    d.live.shield = 50;
+    d.spawn.shield_max = 100;
+    d.live.hitpoints = 80;
+    d.spawn.hitpoints_max = 100;
     TickPoint const now = tickFromNanos(1'000'000'000);
     std::int32_t const removed = applyDeployableDamage(d, 0, now);
     EXPECT_EQ(removed, 0);
-    EXPECT_EQ(d.shield, 50);
-    EXPECT_EQ(d.hitpoints, 80);
-    EXPECT_FALSE(d.last_damage.has_value());
+    EXPECT_EQ(d.live.shield, 50);
+    EXPECT_EQ(d.live.hitpoints, 80);
+    EXPECT_FALSE(d.live.last_damage.has_value());
 }
 
 TEST(ApplyDeployableDamageTest, NegativeDamageIsANoOpIncludingLastDamage) {
     DeployableState d;
-    d.shield = 50;
-    d.shield_max = 100;
-    d.hitpoints = 80;
-    d.hitpoints_max = 100;
+    d.live.shield = 50;
+    d.spawn.shield_max = 100;
+    d.live.hitpoints = 80;
+    d.spawn.hitpoints_max = 100;
     TickPoint const now = tickFromNanos(1'000'000'000);
     std::int32_t const removed = applyDeployableDamage(d, -10, now);
     EXPECT_EQ(removed, 0);
-    EXPECT_EQ(d.shield, 50);
-    EXPECT_EQ(d.hitpoints, 80);
-    EXPECT_FALSE(d.last_damage.has_value());
+    EXPECT_EQ(d.live.shield, 50);
+    EXPECT_EQ(d.live.hitpoints, 80);
+    EXPECT_FALSE(d.live.last_damage.has_value());
 }
 
 TEST(ApplyDeployableDamageTest, DamageLessThanShieldOnlyReducesShield) {
     DeployableState d;
-    d.shield = 100;
-    d.shield_max = 100;
-    d.hitpoints = 50;
-    d.hitpoints_max = 50;
+    d.live.shield = 100;
+    d.spawn.shield_max = 100;
+    d.live.hitpoints = 50;
+    d.spawn.hitpoints_max = 50;
     TickPoint const now = tickFromNanos(2'000'000'000);
     std::int32_t const removed = applyDeployableDamage(d, 30, now);
     EXPECT_EQ(removed, 30);
-    EXPECT_EQ(d.shield, 70);
-    EXPECT_EQ(d.hitpoints, 50);
-    ASSERT_TRUE(d.last_damage.has_value());
-    EXPECT_EQ(*d.last_damage, now);
+    EXPECT_EQ(d.live.shield, 70);
+    EXPECT_EQ(d.live.hitpoints, 50);
+    ASSERT_TRUE(d.live.last_damage.has_value());
+    EXPECT_EQ(*d.live.last_damage, now);
 }
 
 // Boundary: damage == shield exactly drains the shield to 0 without touching
 // hitpoints at all.
 TEST(ApplyDeployableDamageTest, DamageExactlyEqualToShieldDrainsItWithoutTouchingHitpoints) {
     DeployableState d;
-    d.shield = 40;
-    d.shield_max = 100;
-    d.hitpoints = 50;
-    d.hitpoints_max = 50;
+    d.live.shield = 40;
+    d.spawn.shield_max = 100;
+    d.live.hitpoints = 50;
+    d.spawn.hitpoints_max = 50;
     TickPoint const now = tickFromNanos(3'000'000'000);
     std::int32_t const removed = applyDeployableDamage(d, 40, now);
     EXPECT_EQ(removed, 40);
-    EXPECT_EQ(d.shield, 0);
-    EXPECT_EQ(d.hitpoints, 50);
+    EXPECT_EQ(d.live.shield, 0);
+    EXPECT_EQ(d.live.hitpoints, 50);
 }
 
 TEST(ApplyDeployableDamageTest, DamageSpanningShieldIntoHitpointsSplitsAcrossBoth) {
     DeployableState d;
-    d.shield = 50;
-    d.shield_max = 100;
-    d.hitpoints = 100;
-    d.hitpoints_max = 100;
+    d.live.shield = 50;
+    d.spawn.shield_max = 100;
+    d.live.hitpoints = 100;
+    d.spawn.hitpoints_max = 100;
     TickPoint const now = tickFromNanos(4'000'000'000);
     std::int32_t const removed = applyDeployableDamage(d, 80, now);
     EXPECT_EQ(removed, 80);
-    EXPECT_EQ(d.shield, 0);
-    EXPECT_EQ(d.hitpoints, 70);  // 30 of the 80 overflowed past the shield
+    EXPECT_EQ(d.live.shield, 0);
+    EXPECT_EQ(d.live.hitpoints, 70);  // 30 of the 80 overflowed past the shield
 }
 
 TEST(ApplyDeployableDamageTest,
      DamageBeyondBothFloorsHitpointsAtZeroAndReportsWhatWasActuallyLost) {
     DeployableState d;
-    d.shield = 10;
-    d.shield_max = 100;
-    d.hitpoints = 20;
-    d.hitpoints_max = 100;
+    d.live.shield = 10;
+    d.spawn.shield_max = 100;
+    d.live.hitpoints = 20;
+    d.spawn.hitpoints_max = 100;
     TickPoint const now = tickFromNanos(5'000'000'000);
     std::int32_t const removed = applyDeployableDamage(d, 1000, now);
-    EXPECT_EQ(d.shield, 0);
-    EXPECT_EQ(d.hitpoints, 0);
+    EXPECT_EQ(d.live.shield, 0);
+    EXPECT_EQ(d.live.hitpoints, 0);
     EXPECT_EQ(removed, 30);  // shield (10) + hitpoints (20) actually removed, not the raw damage
 }
 
 TEST(ApplyDeployableDamageTest, ShieldMaxZeroSendsAllDamageStraightToHitpoints) {
     DeployableState d;
-    d.shield = 0;
-    d.shield_max = 0;
-    d.hitpoints = 100;
-    d.hitpoints_max = 100;
+    d.live.shield = 0;
+    d.spawn.shield_max = 0;
+    d.live.hitpoints = 100;
+    d.spawn.hitpoints_max = 100;
     TickPoint const now = tickFromNanos(6'000'000'000);
     std::int32_t const removed = applyDeployableDamage(d, 40, now);
     EXPECT_EQ(removed, 40);
-    EXPECT_EQ(d.shield, 0);
-    EXPECT_EQ(d.hitpoints, 60);
+    EXPECT_EQ(d.live.shield, 0);
+    EXPECT_EQ(d.live.hitpoints, 60);
 }
 
 TEST(ApplyDeployableDamageTest, AlreadyEmptyHitTouchesLastDamageButRemovesNothing) {
     DeployableState d;
-    d.shield = 0;
-    d.shield_max = 0;
-    d.hitpoints = 0;
-    d.hitpoints_max = 100;
+    d.live.shield = 0;
+    d.spawn.shield_max = 0;
+    d.live.hitpoints = 0;
+    d.spawn.hitpoints_max = 100;
     TickPoint const now = tickFromNanos(7'000'000'000);
     std::int32_t const removed = applyDeployableDamage(d, 25, now);
     EXPECT_EQ(removed, 0);
-    EXPECT_EQ(d.hitpoints, 0);
-    ASSERT_TRUE(d.last_damage.has_value());
-    EXPECT_EQ(*d.last_damage, now);
+    EXPECT_EQ(d.live.hitpoints, 0);
+    ASSERT_TRUE(d.live.last_damage.has_value());
+    EXPECT_EQ(*d.live.last_damage, now);
 }
 
 // --- stepDeployableShield ---
@@ -232,27 +232,27 @@ TEST(ApplyDeployableDamageTest, AlreadyEmptyHitTouchesLastDamageButRemovesNothin
 // ticks of repeated integration instead of a single call.
 TEST(StepDeployableShieldTest, NeverDamagedGrowsOverManyTicks) {
     DeployableState d;
-    d.shield = 0;
-    d.shield_max = 500;
+    d.live.shield = 0;
+    d.spawn.shield_max = 500;
     // Never damaged (last_damage stays nullopt) throughout.
     TickPoint now = tickFromNanos(0);
     for (int i = 0; i < 500; ++i) {
         now = tickFromNanos(toNanos(now) + k_physics_tick_ns);
         d = stepDeployableShield(d, now);
-        ASSERT_LE(d.shield, d.shield_max);
-        ASSERT_GE(d.shield, 0);
+        ASSERT_LE(d.live.shield, d.spawn.shield_max);
+        ASSERT_GE(d.live.shield, 0);
     }
-    EXPECT_GT(d.shield, 0);
+    EXPECT_GT(d.live.shield, 0);
 }
 
 TEST(StepDeployableShieldTest, DamageExactlyAtNowBlocksRegen) {
     DeployableState d;
-    d.shield = 100;
-    d.shield_max = 500;
+    d.live.shield = 100;
+    d.spawn.shield_max = 500;
     TickPoint const now = tickFromNanos(10 * toNanos(k_shield_regen_delay));
-    d.last_damage = now;  // 0 elapsed: well inside the gate
+    d.live.last_damage = now;  // 0 elapsed: well inside the gate
     DeployableState const next = stepDeployableShield(d, now);
-    EXPECT_EQ(next.shield, 100);
+    EXPECT_EQ(next.live.shield, 100);
 }
 
 // Inclusive boundary: elapsed == k_shield_regen_delay already counts as open
@@ -262,49 +262,49 @@ TEST(StepDeployableShieldTest, DamageExactlyAtNowBlocksRegen) {
 // continued elapsed time instead.
 TEST(StepDeployableShieldTest, ElapsedExactlyTheDelayAlreadyRegens) {
     DeployableState d;
-    d.shield = 100;
-    d.shield_max = 500;
+    d.live.shield = 100;
+    d.spawn.shield_max = 500;
     TickPoint const last_damage = tickFromNanos(0);
-    d.last_damage = last_damage;
+    d.live.last_damage = last_damage;
     TickPoint now = tickFromNanos(toNanos(last_damage) + toNanos(k_shield_regen_delay));
     for (int i = 0; i < 500; ++i) {
         d = stepDeployableShield(d, now);
         now = tickFromNanos(toNanos(now) + k_physics_tick_ns);
     }
-    EXPECT_GT(d.shield, 100);
+    EXPECT_GT(d.live.shield, 100);
 }
 
 TEST(StepDeployableShieldTest, AtShieldMaxStaysUnchanged) {
     DeployableState d;
-    d.shield = 500;
-    d.shield_max = 500;
+    d.live.shield = 500;
+    d.spawn.shield_max = 500;
     // Never damaged: the gate is wide open, so only the max clamp is under test.
     DeployableState const next = stepDeployableShield(d, tickFromNanos(50'000'000'000));
-    EXPECT_EQ(next.shield, 500);
+    EXPECT_EQ(next.live.shield, 500);
 }
 
 TEST(StepDeployableShieldTest, ShieldMaxZeroIsIdentity) {
     DeployableState d;
-    d.shield = 0;
-    d.shield_max = 0;
-    d.hitpoints = 42;
+    d.live.shield = 0;
+    d.spawn.shield_max = 0;
+    d.live.hitpoints = 42;
     DeployableState const next = stepDeployableShield(d, tickFromNanos(999'000'000'000));
-    EXPECT_EQ(next.shield, 0);
-    EXPECT_EQ(next.hitpoints, d.hitpoints);
+    EXPECT_EQ(next.live.shield, 0);
+    EXPECT_EQ(next.live.hitpoints, d.live.hitpoints);
 }
 
 TEST(StepDeployableShieldTest, ResultNeverExceedsMaxOrDropsBelowZero) {
     DeployableState d;
-    d.shield = 0;
-    d.shield_max = 500;
+    d.live.shield = 0;
+    d.spawn.shield_max = 500;
     TickPoint now = tickFromNanos(0);
     for (int i = 0; i < 2000; ++i) {
         now = tickFromNanos(toNanos(now) + k_physics_tick_ns);
         d = stepDeployableShield(d, now);
-        ASSERT_GE(d.shield, 0);
-        ASSERT_LE(d.shield, d.shield_max);
+        ASSERT_GE(d.live.shield, 0);
+        ASSERT_LE(d.live.shield, d.spawn.shield_max);
     }
-    EXPECT_EQ(d.shield, d.shield_max) << "should have fully regenerated by now";
+    EXPECT_EQ(d.live.shield, d.spawn.shield_max) << "should have fully regenerated by now";
 }
 
 // --- Sanity coverage for the coder's own steps; the tester's contract
@@ -315,12 +315,12 @@ TEST(StepDeployableShieldTest, ResultNeverExceedsMaxOrDropsBelowZero) {
 
 PlayerState makePlacer(double x_mm, double y_mm, double z_mm) {
     PlayerState placer = freshAgent();
-    placer.agent_id = 7;
-    placer.team_id = 2;
-    placer.suit_type = suit::SuitType::k_heavy;
-    placer.body.position = Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm,
-                                                  static_cast<Millimeters>(y_mm) * mm,
-                                                  static_cast<Millimeters>(z_mm) * mm};
+    placer.spawn.agent_id = 7;
+    placer.spawn.team_id = 2;
+    placer.spawn.suit_type = suit::SuitType::k_heavy;
+    placer.live.body.position = Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm,
+                                                       static_cast<Millimeters>(y_mm) * mm,
+                                                       static_cast<Millimeters>(z_mm) * mm};
     return placer;
 }
 
@@ -355,7 +355,7 @@ TEST(DeployPlacementTest, NoHorizontalAimFallsBackToViewYaw) {
 
 TEST(PlacedDeployableTest, MineFieldsMatchTheDocumentedContract) {
     PlayerState placer = makePlacer(0.0, 0.0, 0.0);
-    placer.arm.weapon =
+    placer.spawn.arm_weapon =
         weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_impulse);
     PlayerInputState input;
     input.controls.view_yaw = 1234;
@@ -363,22 +363,22 @@ TEST(PlacedDeployableTest, MineFieldsMatchTheDocumentedContract) {
     DeployableState const d =
         placedDeployable(DeployableKind::k_mine, placer, input.controls.view_yaw, center, 42);
 
-    EXPECT_EQ(d.id, 42u);
-    EXPECT_EQ(d.owner, placer.agent_id);
+    EXPECT_EQ(d.spawn.id, 42u);
+    EXPECT_EQ(d.spawn.owner, placer.spawn.agent_id);
     // A mine is team-less regardless of the placer's own team.
-    EXPECT_EQ(d.team_id, 0);
-    EXPECT_EQ(d.kind, DeployableKind::k_mine);
-    EXPECT_EQ(d.hitpoints, k_mine_hitpoints);
-    EXPECT_EQ(d.hitpoints_max, k_mine_hitpoints);
-    EXPECT_EQ(d.shield_max, 0);
-    EXPECT_EQ(d.payload, weapon::PayloadType::k_impulse);
-    EXPECT_EQ(d.yaw, 1234);
+    EXPECT_EQ(d.spawn.team_id, 0);
+    EXPECT_EQ(d.spawn.kind, DeployableKind::k_mine);
+    EXPECT_EQ(d.live.hitpoints, k_mine_hitpoints);
+    EXPECT_EQ(d.spawn.hitpoints_max, k_mine_hitpoints);
+    EXPECT_EQ(d.spawn.shield_max, 0);
+    EXPECT_EQ(d.spawn.payload, weapon::PayloadType::k_impulse);
+    EXPECT_EQ(d.spawn.yaw, 1234);
     // A placed mine starts unarmed with a fresh arm-delay countdown.
-    EXPECT_EQ(d.mine_arm_remaining_ns, k_mine_arm_delay_ns);
-    EXPECT_FALSE(d.mine_armed);
+    EXPECT_EQ(d.live.mine_arm_remaining_ns, k_mine_arm_delay_ns);
+    EXPECT_FALSE(d.live.mine_armed);
     // "placedDeployable always leaves it at its default false" -- a
     // placed mine is always a ground mine, never the two-disc hover figure.
-    EXPECT_FALSE(d.mine_hovers);
+    EXPECT_FALSE(d.spawn.mine_hovers);
 }
 
 TEST(PlacedDeployableTest, ProtectorFieldsMatchTheDocumentedContract) {
@@ -388,38 +388,39 @@ TEST(PlacedDeployableTest, ProtectorFieldsMatchTheDocumentedContract) {
     DeployableState const d = placedDeployable(DeployableKind::k_protector_turret, placer,
                                                input.controls.view_yaw, center, 9);
 
-    EXPECT_EQ(d.kind, DeployableKind::k_protector_turret);
-    EXPECT_EQ(d.hitpoints,
+    EXPECT_EQ(d.spawn.kind, DeployableKind::k_protector_turret);
+    EXPECT_EQ(d.live.hitpoints,
               extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints);
-    EXPECT_EQ(d.shield, extension<weapon::Protector>(weapon::WeaponType::k_protector)->shield);
-    EXPECT_EQ(d.shield_max, extension<weapon::Protector>(weapon::WeaponType::k_protector)->shield);
+    EXPECT_EQ(d.live.shield, extension<weapon::Protector>(weapon::WeaponType::k_protector)->shield);
+    EXPECT_EQ(d.spawn.shield_max,
+              extension<weapon::Protector>(weapon::WeaponType::k_protector)->shield);
 }
 
 TEST(MineFromProjectileTest, CopiesPositionAndOwnerButTeamIsAlwaysZero) {
     ProjectileState p;
-    p.weapon = weapon::WeaponType::k_mine_impulse;
-    p.owner = 3;
-    p.owner_team = 1;
-    p.position = Vec3Point<ExactLength>{500 * mm, -200 * mm, 4000 * mm};
+    p.spawn.weapon = weapon::WeaponType::k_mine_impulse;
+    p.spawn.owner = 3;
+    p.spawn.owner_team = 1;
+    p.live.position = Vec3Point<ExactLength>{500 * mm, -200 * mm, 4000 * mm};
 
     DeployableState const d = mineFromProjectile(p, 11);
-    EXPECT_EQ(d.id, 11u);
-    EXPECT_EQ(d.owner, 3u);
+    EXPECT_EQ(d.spawn.id, 11u);
+    EXPECT_EQ(d.spawn.owner, 3u);
     // A mine is team-less regardless of the projectile's owner_team.
-    EXPECT_EQ(d.team_id, 0);
-    EXPECT_EQ(d.kind, DeployableKind::k_mine);
-    EXPECT_EQ(toMillimeters(d.center.x), 500);
-    EXPECT_EQ(toMillimeters(d.center.y), -200);
-    EXPECT_EQ(toMillimeters(d.center.z), 4000);
-    EXPECT_EQ(d.payload, weapon::PayloadType::k_impulse);
+    EXPECT_EQ(d.spawn.team_id, 0);
+    EXPECT_EQ(d.spawn.kind, DeployableKind::k_mine);
+    EXPECT_EQ(toMillimeters(d.spawn.center.x), 500);
+    EXPECT_EQ(toMillimeters(d.spawn.center.y), -200);
+    EXPECT_EQ(toMillimeters(d.spawn.center.z), 4000);
+    EXPECT_EQ(d.spawn.payload, weapon::PayloadType::k_impulse);
     // A settled hover mine starts unarmed with a fresh arm-delay countdown,
     // same as a placed ground mine.
-    EXPECT_EQ(d.mine_arm_remaining_ns, k_mine_arm_delay_ns);
-    EXPECT_FALSE(d.mine_armed);
+    EXPECT_EQ(d.live.mine_arm_remaining_ns, k_mine_arm_delay_ns);
+    EXPECT_FALSE(d.live.mine_armed);
     // "mine_hovers = the projectile's contact rule's hovers" --
     // derived from the rule rather than hardcoded, so this tracks it instead of pinning today's
     // k_mine row value directly.
-    EXPECT_EQ(d.mine_hovers, contactRule(p, p.spawn_timestamp).hovers);
+    EXPECT_EQ(d.spawn.mine_hovers, contactRule(p, p.spawn.spawn_timestamp).hovers);
 }
 
 // "Kind mine -> team 0 for a team-1 and a team-0
@@ -427,12 +428,12 @@ TEST(MineFromProjectileTest, CopiesPositionAndOwnerButTeamIsAlwaysZero) {
 // the other boundary -- a placer with no team of their own (FFA).
 TEST(PlacedDeployableTest, MineIsTeamlessEvenForATeamZeroPlacer) {
     PlayerState placer = makePlacer(0.0, 0.0, 0.0);
-    placer.team_id = 0;
+    placer.spawn.team_id = 0;
     PlayerInputState const input;
     Vec3Point<ExactLength> const center{1000 * mm, 2000 * mm, 300 * mm};
     DeployableState const d =
         placedDeployable(DeployableKind::k_mine, placer, input.controls.view_yaw, center, 42);
-    EXPECT_EQ(d.team_id, 0);
+    EXPECT_EQ(d.spawn.team_id, 0);
 }
 
 // "Kind turret/box -> placer's team" -- the OTHER half
@@ -444,10 +445,11 @@ TEST(PlacedDeployableTest, ProtectorKeepsThePlacersOwnTeamForATeamZeroAndATeamTw
     Vec3Point<ExactLength> const center{0 * mm, 0 * mm, 0 * mm};
     for (std::uint8_t const placer_team : {std::uint8_t{0}, std::uint8_t{2}}) {
         PlayerState placer = makePlacer(0.0, 0.0, 0.0);
-        placer.team_id = placer_team;
+        placer.spawn.team_id = placer_team;
         DeployableState const turret = placedDeployable(DeployableKind::k_protector_turret, placer,
                                                         input.controls.view_yaw, center, 1);
-        EXPECT_EQ(turret.team_id, placer_team) << "placer_team=" << static_cast<int>(placer_team);
+        EXPECT_EQ(turret.spawn.team_id, placer_team)
+            << "placer_team=" << static_cast<int>(placer_team);
     }
 }
 
@@ -464,9 +466,9 @@ double capsuleCenterZMm(suit::SuitType suit) {
 
 PlayerState makeAgentOfSuitAt(suit::SuitType suit, double x_mm) {
     PlayerState agent = freshAgent();
-    agent.agent_id = 1;
-    agent.suit_type = suit;
-    agent.body.position =
+    agent.spawn.agent_id = 1;
+    agent.spawn.suit_type = suit;
+    agent.live.body.position =
         Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm, 0 * mm, 0 * mm};
     return agent;
 }
@@ -567,32 +569,33 @@ constexpr NanosecondI64 k_mine_test_dt = k_physics_tick_ns * ns;
 
 DeployableState makeMine(double x_mm) {
     DeployableState mine;
-    mine.kind = DeployableKind::k_mine;
-    mine.hitpoints = k_mine_hitpoints;
-    mine.hitpoints_max = k_mine_hitpoints;
-    mine.center = Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm, 0 * mm, 900 * mm};
-    mine.mine_arm_remaining_ns = k_mine_arm_delay_ns;
+    mine.spawn.kind = DeployableKind::k_mine;
+    mine.live.hitpoints = k_mine_hitpoints;
+    mine.spawn.hitpoints_max = k_mine_hitpoints;
+    mine.spawn.center =
+        Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm, 0 * mm, 900 * mm};
+    mine.live.mine_arm_remaining_ns = k_mine_arm_delay_ns;
     return mine;
 }
 
 DeployableState makeArmedMine(double x_mm) {
     DeployableState mine = makeMine(x_mm);
-    mine.mine_arm_remaining_ns = 0 * ns;
-    mine.mine_armed = true;
-    mine.mine_armed_at = tickFromNanos(0);
+    mine.live.mine_arm_remaining_ns = 0 * ns;
+    mine.live.mine_armed = true;
+    mine.live.mine_armed_at = tickFromNanos(0);
     return mine;
 }
 
 // Feet on the mine's own z-level plane isn't required (stepMine's mine sits at z=900mm, a light
 // suit's own capsule center) -- every stepMine test below uses a light-suit agent unless it says
-// otherwise, so `mineSurfaceDistanceMm(mine.center, makeAgentAt(x))` collapses to
+// otherwise, so `mineSurfaceDistanceMm(mine.spawn.center, makeAgentAt(x))` collapses to
 // `x - suit::describe(k_light).radius`, matching the horizontal-only geometry
 // `MineSurfaceDistanceMmTest` already pins.
 PlayerState makeAgentAt(double x_mm) {
     PlayerState agent = freshAgent();
-    agent.agent_id = 1;
-    agent.suit_type = suit::SuitType::k_light;
-    agent.body.position =
+    agent.spawn.agent_id = 1;
+    agent.spawn.suit_type = suit::SuitType::k_light;
+    agent.live.body.position =
         Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm, 0 * mm, 0 * mm};
     return agent;
 }
@@ -617,47 +620,47 @@ TEST(StepMineTest, UnarmedMineIsInertOnContactByAnyoneBeforeItsArmDelayElapses) 
     std::vector<PlayerState> const agents = {makeAgentAt(0.0)};  // standing right on it
     MineTick const tick = stepMine(mine, agents, tickFromNanos(0), k_mine_test_dt);
     EXPECT_FALSE(tick.detonate);
-    EXPECT_FALSE(tick.next.mine_armed);
-    EXPECT_FALSE(tick.next.mine_alert);
-    EXPECT_EQ(tick.next.mine_arm_remaining_ns, k_mine_arm_delay_ns - k_mine_test_dt);
+    EXPECT_FALSE(tick.next.live.mine_armed);
+    EXPECT_FALSE(tick.next.live.mine_alert);
+    EXPECT_EQ(tick.next.live.mine_arm_remaining_ns, k_mine_arm_delay_ns - k_mine_test_dt);
 }
 
 TEST(StepMineTest, TheArmingTickArmsStampsMineArmedAtToNowAndNeverDetonatesEvenOnContact) {
     DeployableState mine = makeMine(0.0);
-    mine.mine_arm_remaining_ns = k_mine_test_dt;                 // one tick from arming
+    mine.live.mine_arm_remaining_ns = k_mine_test_dt;            // one tick from arming
     std::vector<PlayerState> const agents = {makeAgentAt(0.0)};  // contact, even so
     TickPoint const now = tickFromNanos(5'000'000'000);
     MineTick const tick = stepMine(mine, agents, now, k_mine_test_dt);
     EXPECT_FALSE(tick.detonate);
-    EXPECT_TRUE(tick.next.mine_armed);
-    EXPECT_EQ(tick.next.mine_armed_at, now);
-    EXPECT_EQ(tick.next.mine_arm_remaining_ns, 0 * ns);
+    EXPECT_TRUE(tick.next.live.mine_armed);
+    EXPECT_EQ(tick.next.live.mine_armed_at, now);
+    EXPECT_EQ(tick.next.live.mine_arm_remaining_ns, 0 * ns);
 }
 
 TEST(StepMineTest, ArmedWithNoAgentsAtAllClearsAlertAndNeverDetonates) {
     DeployableState mine = makeArmedMine(0.0);
-    mine.mine_alert = true;
-    mine.mine_nearest_mm = 3000;
+    mine.live.mine_alert = true;
+    mine.live.mine_nearest_mm = 3000;
     MineTick const tick = stepMine(mine, {}, tickFromNanos(0), k_mine_test_dt);
     EXPECT_FALSE(tick.detonate);
-    EXPECT_TRUE(tick.next.mine_armed);
-    EXPECT_FALSE(tick.next.mine_alert);
-    EXPECT_EQ(tick.next.mine_nearest_mm, 0);
+    EXPECT_TRUE(tick.next.live.mine_armed);
+    EXPECT_FALSE(tick.next.live.mine_alert);
+    EXPECT_EQ(tick.next.live.mine_nearest_mm, 0);
 }
 
 TEST(StepMineTest, ArmedIgnoresASpawnHeldAgentEvenInContact) {
     DeployableState const mine = makeArmedMine(0.0);
     PlayerState agent = makeAgentAt(0.0);
-    agent.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
+    agent.live.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
     MineTick const tick = stepMine(mine, {agent}, tickFromNanos(0), k_mine_test_dt);
     EXPECT_FALSE(tick.detonate);
-    EXPECT_FALSE(tick.next.mine_alert);
+    EXPECT_FALSE(tick.next.live.mine_alert);
 }
 
 TEST(StepMineTest, ArmedIgnoresAZeroArmorAgentEvenInContact) {
     DeployableState const mine = makeArmedMine(0.0);
     PlayerState agent = makeAgentAt(0.0);
-    agent.vitals.armor = 0;
+    agent.live.vitals.armor = 0;
     MineTick const tick = stepMine(mine, {agent}, tickFromNanos(0), k_mine_test_dt);
     EXPECT_FALSE(tick.detonate);
 }
@@ -666,9 +669,9 @@ TEST(StepMineTest, ArmedIgnoresAZeroArmorAgentEvenInContact) {
 // it exactly like any other agent would.
 TEST(StepMineTest, ArmedDetonatesOnContactByItsOwnPlacer) {
     DeployableState mine = makeArmedMine(0.0);
-    mine.owner = 1;
+    mine.spawn.owner = 1;
     PlayerState placer = makeAgentAt(0.0);
-    placer.agent_id = 1;
+    placer.spawn.agent_id = 1;
     MineTick const tick = stepMine(mine, {placer}, tickFromNanos(0), k_mine_test_dt);
     EXPECT_TRUE(tick.detonate);
 }
@@ -676,33 +679,33 @@ TEST(StepMineTest, ArmedDetonatesOnContactByItsOwnPlacer) {
 // No friend-or-foe: a teammate on the placer's own numbered team also detonates it on contact.
 TEST(StepMineTest, ArmedDetonatesOnContactByATeammate) {
     DeployableState mine = makeArmedMine(0.0);
-    mine.owner = 1;
-    mine.team_id = 7;
+    mine.spawn.owner = 1;
+    mine.spawn.team_id = 7;
     PlayerState teammate = makeAgentAt(0.0);
-    teammate.agent_id = 2;
-    teammate.team_id = 7;
+    teammate.spawn.agent_id = 2;
+    teammate.spawn.team_id = 7;
     MineTick const tick = stepMine(mine, {teammate}, tickFromNanos(0), k_mine_test_dt);
     EXPECT_TRUE(tick.detonate);
 }
 
 TEST(StepMineTest, ArmedTeammateInsideTheCaptureRadiusSetsAlertWithoutDetonating) {
     DeployableState mine = makeArmedMine(0.0);
-    mine.owner = 1;
-    mine.team_id = 7;
+    mine.spawn.owner = 1;
+    mine.spawn.team_id = 7;
     std::int32_t const ds_mm = 3000;  // inside 80% of 6000mm = 4800mm, not in contact
     PlayerState teammate = makeAgentAt(static_cast<double>(ds_mm + lightSuitRadiusMm()));
-    teammate.agent_id = 2;
-    teammate.team_id = 7;
+    teammate.spawn.agent_id = 2;
+    teammate.spawn.team_id = 7;
     MineTick const tick = stepMine(mine, {teammate}, tickFromNanos(0), k_mine_test_dt);
     EXPECT_FALSE(tick.detonate);
-    EXPECT_TRUE(tick.next.mine_alert);
-    EXPECT_EQ(tick.next.mine_nearest_mm, ds_mm);
+    EXPECT_TRUE(tick.next.live.mine_alert);
+    EXPECT_EQ(tick.next.live.mine_nearest_mm, ds_mm);
 }
 
 TEST(StepMineTest, AlertThenDistanceRisingByOneMillimetreDetonates) {
     DeployableState mine = makeArmedMine(0.0);
-    mine.mine_alert = true;
-    mine.mine_nearest_mm = 3000;
+    mine.live.mine_alert = true;
+    mine.live.mine_nearest_mm = 3000;
     std::vector<PlayerState> const agents = {
         makeAgentAt(static_cast<double>(3001 + lightSuitRadiusMm()))};
     MineTick const tick = stepMine(mine, agents, tickFromNanos(0), k_mine_test_dt);
@@ -711,14 +714,14 @@ TEST(StepMineTest, AlertThenDistanceRisingByOneMillimetreDetonates) {
 
 TEST(StepMineTest, AlertThenDistanceFallingDoesNotDetonateAndUpdatesNearest) {
     DeployableState mine = makeArmedMine(0.0);
-    mine.mine_alert = true;
-    mine.mine_nearest_mm = 3000;
+    mine.live.mine_alert = true;
+    mine.live.mine_nearest_mm = 3000;
     std::vector<PlayerState> const agents = {
         makeAgentAt(static_cast<double>(2500 + lightSuitRadiusMm()))};
     MineTick const tick = stepMine(mine, agents, tickFromNanos(0), k_mine_test_dt);
     EXPECT_FALSE(tick.detonate);
-    EXPECT_TRUE(tick.next.mine_alert);
-    EXPECT_EQ(tick.next.mine_nearest_mm, 2500);
+    EXPECT_TRUE(tick.next.live.mine_alert);
+    EXPECT_EQ(tick.next.live.mine_nearest_mm, 2500);
 }
 
 // The alert boundary sits exactly at the capture radius in SURFACE-distance terms: a light suit
@@ -731,14 +734,14 @@ TEST(StepMineTest, AlertTurnsOnExactlyAtCaptureRadiusAndNotOneMillimetreBeyond) 
     PlayerState const at_radius =
         makeAgentAt(static_cast<double>(capture_radius_mm + lightSuitRadiusMm()));
     MineTick const tick_at_radius = stepMine(mine, {at_radius}, tickFromNanos(0), k_mine_test_dt);
-    EXPECT_TRUE(tick_at_radius.next.mine_alert);
-    EXPECT_EQ(tick_at_radius.next.mine_nearest_mm, capture_radius_mm);
+    EXPECT_TRUE(tick_at_radius.next.live.mine_alert);
+    EXPECT_EQ(tick_at_radius.next.live.mine_nearest_mm, capture_radius_mm);
 
     PlayerState const one_beyond =
         makeAgentAt(static_cast<double>(capture_radius_mm + 1 + lightSuitRadiusMm()));
     MineTick const tick_beyond = stepMine(mine, {one_beyond}, tickFromNanos(0), k_mine_test_dt);
-    EXPECT_FALSE(tick_beyond.next.mine_alert);
-    EXPECT_EQ(tick_beyond.next.mine_nearest_mm, 0);
+    EXPECT_FALSE(tick_beyond.next.live.mine_alert);
+    EXPECT_EQ(tick_beyond.next.live.mine_nearest_mm, 0);
 }
 
 // A heavy and a light whose capsule SURFACES sit at the
@@ -752,17 +755,17 @@ TEST(StepMineTest, HeavyAndLightWithEqualSurfaceDistanceAreATie) {
         makeAgentOfSuitAt(suit::SuitType::k_light,
                           static_cast<double>(ds_mm) +
                               toMillimetersF64(suit::describe(suit::SuitType::k_light).radius));
-    light.agent_id = 1;
+    light.spawn.agent_id = 1;
     PlayerState heavy =
         makeAgentOfSuitAt(suit::SuitType::k_heavy,
                           static_cast<double>(ds_mm) +
                               toMillimetersF64(suit::describe(suit::SuitType::k_heavy).radius));
-    heavy.agent_id = 2;
-    ASSERT_LT(toMillimeters(light.body.position.x), toMillimeters(heavy.body.position.x))
+    heavy.spawn.agent_id = 2;
+    ASSERT_LT(toMillimeters(light.live.body.position.x), toMillimeters(heavy.live.body.position.x))
         << "the light's own axis distance must be the nearer of the two";
 
     MineTick const tick = stepMine(mine, {light, heavy}, tickFromNanos(0), k_mine_test_dt);
-    EXPECT_EQ(tick.next.mine_nearest_mm, ds_mm);
+    EXPECT_EQ(tick.next.live.mine_nearest_mm, ds_mm);
 }
 
 // A heavy whose surface is nearer than a light's surface is
@@ -771,18 +774,18 @@ TEST(StepMineTest, HeavyAndLightWithEqualSurfaceDistanceAreATie) {
 TEST(StepMineTest, HeavyNearerBySurfaceIsTrackedEvenWhenFartherByAxis) {
     DeployableState const mine = makeArmedMine(0.0);
     PlayerState heavy = makeAgentOfSuitAt(suit::SuitType::k_heavy, 3000.0);
-    heavy.agent_id = 1;
+    heavy.spawn.agent_id = 1;
     PlayerState light = makeAgentOfSuitAt(suit::SuitType::k_light, 2900.0);
-    light.agent_id = 2;
-    ASSERT_LT(toMillimeters(light.body.position.x), toMillimeters(heavy.body.position.x))
+    light.spawn.agent_id = 2;
+    ASSERT_LT(toMillimeters(light.live.body.position.x), toMillimeters(heavy.live.body.position.x))
         << "the light must be the nearer of the two by axis distance";
 
-    std::int32_t const heavy_ds = mineSurfaceDistanceMm(mine.center, heavy);
-    std::int32_t const light_ds = mineSurfaceDistanceMm(mine.center, light);
+    std::int32_t const heavy_ds = mineSurfaceDistanceMm(mine.spawn.center, heavy);
+    std::int32_t const light_ds = mineSurfaceDistanceMm(mine.spawn.center, light);
     ASSERT_LT(heavy_ds, light_ds) << "the heavy must be the nearer of the two by surface distance";
 
     MineTick const tick = stepMine(mine, {heavy, light}, tickFromNanos(0), k_mine_test_dt);
-    EXPECT_EQ(tick.next.mine_nearest_mm, heavy_ds);
+    EXPECT_EQ(tick.next.live.mine_nearest_mm, heavy_ds);
 }
 
 // A stationary agent that
@@ -792,18 +795,18 @@ TEST(StepMineTest, HeavyNearerBySurfaceIsTrackedEvenWhenFartherByAxis) {
 TEST(StepMineTest, NearerStationaryAgentMasksAFartherFlyByWithoutDetonating) {
     DeployableState mine = makeArmedMine(0.0);
     PlayerState placer = makeAgentAt(2000.0);  // ds well inside the capture radius, stays put
-    placer.agent_id = 1;
-    std::int32_t const placer_ds = mineSurfaceDistanceMm(mine.center, placer);
+    placer.spawn.agent_id = 1;
+    std::int32_t const placer_ds = mineSurfaceDistanceMm(mine.spawn.center, placer);
 
     for (double const flyby_x_mm : {5000.0, 4000.0, 3000.0, 4000.0, 5000.0}) {
         PlayerState flyby = makeAgentAt(flyby_x_mm);
-        flyby.agent_id = 2;
-        ASSERT_GT(mineSurfaceDistanceMm(mine.center, flyby), placer_ds)
+        flyby.spawn.agent_id = 2;
+        ASSERT_GT(mineSurfaceDistanceMm(mine.spawn.center, flyby), placer_ds)
             << "the fly-by must never come closer than the placer at x=" << flyby_x_mm;
         MineTick const tick = stepMine(mine, {placer, flyby}, tickFromNanos(0), k_mine_test_dt);
         ASSERT_FALSE(tick.detonate) << "at x=" << flyby_x_mm;
-        EXPECT_TRUE(tick.next.mine_alert);
-        EXPECT_EQ(tick.next.mine_nearest_mm, placer_ds);
+        EXPECT_TRUE(tick.next.live.mine_alert);
+        EXPECT_EQ(tick.next.live.mine_nearest_mm, placer_ds);
         mine = tick.next;
     }
 }
@@ -826,9 +829,9 @@ TEST(StepMineTest, TouchingHeavyDetonatesDespiteANearerByAxisNonTouchingLight) {
         << "the light itself must not be in contact at that axis distance";
 
     PlayerState light = makeAgentOfSuitAt(suit::SuitType::k_light, light_non_contact_axis_mm);
-    light.agent_id = 1;
+    light.spawn.agent_id = 1;
     PlayerState heavy = makeAgentOfSuitAt(suit::SuitType::k_heavy, heavy_contact_axis_mm);
-    heavy.agent_id = 2;
+    heavy.spawn.agent_id = 2;
 
     MineTick const tick = stepMine(mine, {light, heavy}, tickFromNanos(0), k_mine_test_dt);
     EXPECT_TRUE(tick.detonate);
@@ -841,13 +844,13 @@ TEST(StepMineTest, ContactBoundaryMatchesTheOldAxisRuleForEverySuit) {
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         DeployableState mine;
-        mine.kind = DeployableKind::k_mine;
-        mine.hitpoints = k_mine_hitpoints;
-        mine.hitpoints_max = k_mine_hitpoints;
-        mine.center = mineCenterLevelWith(suit, 0.0);
-        mine.mine_armed = true;
-        mine.mine_arm_remaining_ns = 0 * ns;
-        mine.mine_armed_at = tickFromNanos(0);
+        mine.spawn.kind = DeployableKind::k_mine;
+        mine.live.hitpoints = k_mine_hitpoints;
+        mine.spawn.hitpoints_max = k_mine_hitpoints;
+        mine.spawn.center = mineCenterLevelWith(suit, 0.0);
+        mine.live.mine_armed = true;
+        mine.live.mine_arm_remaining_ns = 0 * ns;
+        mine.live.mine_armed_at = tickFromNanos(0);
 
         double const contact_axis_mm =
             toMillimetersF64(suit::describe(suit).radius) + toMillimetersF64(k_mine_radius_mm);
@@ -870,7 +873,7 @@ TEST(StepMineTest, AnAgentOutsideTheCaptureRadiusMovingAwayWithoutEverAlertingDo
     std::vector<PlayerState> const agents = {makeAgentAt(9000.0)};  // well past the 4800mm radius
     MineTick const tick = stepMine(mine, agents, tickFromNanos(0), k_mine_test_dt);
     EXPECT_FALSE(tick.detonate);
-    EXPECT_FALSE(tick.next.mine_alert);
+    EXPECT_FALSE(tick.next.live.mine_alert);
 }
 
 TEST(StepMineTest, ArmedContactDetonatesRegardlessOfPriorAlertState) {
@@ -899,22 +902,23 @@ TEST(StepMineTest, ArmedNeverDetonatesWhileAnAgentKeepsClosingAndSetsAlertOnceIn
         MineTick const tick = stepMine(mine, agents, tickFromNanos(0), k_mine_test_dt);
         ASSERT_FALSE(tick.detonate)
             << "must not detonate while the agent keeps closing (x=" << x_mm << ")";
-        if (tick.next.mine_alert) alerted_at_some_point = true;
+        if (tick.next.live.mine_alert) alerted_at_some_point = true;
         mine = tick.next;
     }
     EXPECT_TRUE(alerted_at_some_point);
-    EXPECT_TRUE(mine.mine_alert) << "well inside the capture radius by the end of the approach";
+    EXPECT_TRUE(mine.live.mine_alert)
+        << "well inside the capture radius by the end of the approach";
 }
 
-// DeployableState::mine_hovers's own \detail (physics/deployable.hpp): "A pure render hint:
+// DeployableSpawn::mine_hovers's own \detail (physics/deployable.hpp): "A pure render hint:
 // stepMine and every other sim rule ignore it." Two otherwise- identical armed mines, one a settled
 // hover mine and one a placed ground mine, in contact with the same agent must arm/alert/detonate
 // identically.
 TEST(StepMineTest, MineHoversNeverChangesArmingAlertOrDetonationBehaviour) {
     DeployableState ground_mine = makeArmedMine(0.0);
-    ground_mine.mine_hovers = false;
+    ground_mine.spawn.mine_hovers = false;
     DeployableState hover_mine = makeArmedMine(0.0);
-    hover_mine.mine_hovers = true;
+    hover_mine.spawn.mine_hovers = true;
 
     std::vector<PlayerState> const contact_agents = {makeAgentAt(0.0)};  // standing right on it
     MineTick const ground_contact_tick =
@@ -931,88 +935,89 @@ TEST(StepMineTest, MineHoversNeverChangesArmingAlertOrDetonationBehaviour) {
     MineTick const hover_alert_tick =
         stepMine(hover_mine, alert_agents, tickFromNanos(0), k_mine_test_dt);
     EXPECT_EQ(ground_alert_tick.detonate, hover_alert_tick.detonate);
-    EXPECT_EQ(ground_alert_tick.next.mine_alert, hover_alert_tick.next.mine_alert);
-    EXPECT_EQ(ground_alert_tick.next.mine_nearest_mm, hover_alert_tick.next.mine_nearest_mm);
+    EXPECT_EQ(ground_alert_tick.next.live.mine_alert, hover_alert_tick.next.live.mine_alert);
+    EXPECT_EQ(ground_alert_tick.next.live.mine_nearest_mm,
+              hover_alert_tick.next.live.mine_nearest_mm);
 
     DeployableState unarmed_ground = makeMine(0.0);
-    unarmed_ground.mine_hovers = false;
+    unarmed_ground.spawn.mine_hovers = false;
     DeployableState unarmed_hover = makeMine(0.0);
-    unarmed_hover.mine_hovers = true;
+    unarmed_hover.spawn.mine_hovers = true;
     MineTick const ground_arm_tick =
         stepMine(unarmed_ground, contact_agents, tickFromNanos(0), k_mine_test_dt);
     MineTick const hover_arm_tick =
         stepMine(unarmed_hover, contact_agents, tickFromNanos(0), k_mine_test_dt);
-    EXPECT_EQ(ground_arm_tick.next.mine_armed, hover_arm_tick.next.mine_armed);
-    EXPECT_EQ(ground_arm_tick.next.mine_arm_remaining_ns,
-              hover_arm_tick.next.mine_arm_remaining_ns);
+    EXPECT_EQ(ground_arm_tick.next.live.mine_armed, hover_arm_tick.next.live.mine_armed);
+    EXPECT_EQ(ground_arm_tick.next.live.mine_arm_remaining_ns,
+              hover_arm_tick.next.live.mine_arm_remaining_ns);
 }
 
 // --- hostileToDeployable ---
 
 TEST(HostileToDeployableTest, DifferentNumberedTeamsAreHostile) {
     ProjectileState p;
-    p.owner_team = 1;
+    p.spawn.owner_team = 1;
     DeployableState d;
-    d.team_id = 2;
+    d.spawn.team_id = 2;
     EXPECT_TRUE(hostileToDeployable(p, d));
 }
 
 TEST(HostileToDeployableTest, SameNumberedTeamIsNotHostile) {
     ProjectileState p;
-    p.owner_team = 1;
+    p.spawn.owner_team = 1;
     DeployableState d;
-    d.team_id = 1;
+    d.spawn.team_id = 1;
     EXPECT_FALSE(hostileToDeployable(p, d));
 }
 
 TEST(HostileToDeployableTest, FfaDifferentOwnerIsHostile) {
     ProjectileState p;
-    p.owner = 5;
+    p.spawn.owner = 5;
     DeployableState d;
-    d.owner = 6;
+    d.spawn.owner = 6;
     EXPECT_TRUE(hostileToDeployable(p, d));
 }
 
 TEST(HostileToDeployableTest, FfaSameOwnerIsNotHostile) {
     ProjectileState p;
-    p.owner = 5;
+    p.spawn.owner = 5;
     DeployableState d;
-    d.owner = 5;
+    d.spawn.owner = 5;
     EXPECT_FALSE(hostileToDeployable(p, d));
 }
 
 // The PlayerState overload applies the identical owner/team rule.
 TEST(HostileToDeployableTest, AgentOverloadDifferentNumberedTeamsAreHostile) {
     PlayerState agent = freshAgent();
-    agent.team_id = 1;
+    agent.spawn.team_id = 1;
     DeployableState d;
-    d.team_id = 2;
+    d.spawn.team_id = 2;
     EXPECT_TRUE(hostileToDeployable(agent, d));
 }
 
 TEST(HostileToDeployableTest, AgentOverloadSameNumberedTeamIsNotHostile) {
     PlayerState agent = freshAgent();
-    agent.agent_id = 9;
-    agent.team_id = 1;
+    agent.spawn.agent_id = 9;
+    agent.spawn.team_id = 1;
     DeployableState d;
-    d.owner = 1;
-    d.team_id = 1;
+    d.spawn.owner = 1;
+    d.spawn.team_id = 1;
     EXPECT_FALSE(hostileToDeployable(agent, d));
 }
 
 TEST(HostileToDeployableTest, AgentOverloadFfaDifferentOwnerIsHostile) {
     PlayerState agent = freshAgent();
-    agent.agent_id = 5;
+    agent.spawn.agent_id = 5;
     DeployableState d;
-    d.owner = 6;
+    d.spawn.owner = 6;
     EXPECT_TRUE(hostileToDeployable(agent, d));
 }
 
 TEST(HostileToDeployableTest, AgentOverloadFfaSameOwnerIsNotHostile) {
     PlayerState agent = freshAgent();
-    agent.agent_id = 5;
+    agent.spawn.agent_id = 5;
     DeployableState d;
-    d.owner = 5;
+    d.spawn.owner = 5;
     EXPECT_FALSE(hostileToDeployable(agent, d));
 }
 
@@ -1071,48 +1076,50 @@ TEST(ProtectorAimDirectionTest, LeadsAMovingTargetSoTheRoundActuallyMeetsIt) {
 
 DeployableState makeTurret() {
     DeployableState turret;
-    turret.id = 1;
-    turret.owner = 4;
-    turret.team_id = 1;
-    turret.kind = DeployableKind::k_protector_turret;
-    turret.center = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1000 * mm};
-    turret.hitpoints = extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
-    turret.hitpoints_max = extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
+    turret.spawn.id = 1;
+    turret.spawn.owner = 4;
+    turret.spawn.team_id = 1;
+    turret.spawn.kind = DeployableKind::k_protector_turret;
+    turret.spawn.center = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1000 * mm};
+    turret.live.hitpoints =
+        extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
+    turret.spawn.hitpoints_max =
+        extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
     return turret;
 }
 
 TEST(StepProtectorTest, NoProjectilesDecaysCooldownAndFiresNothing) {
     DeployableState turret = makeTurret();
-    turret.fire_cooldown_remaining_ns = 10'000'000 * ns;
+    turret.live.fire_cooldown_remaining_ns = 10'000'000 * ns;
     ProtectorTick const tick = stepProtector(turret, {}, tickFromNanos(0), k_physics_tick_ns * ns);
     EXPECT_FALSE(tick.round.has_value());
-    EXPECT_LT(tick.next.fire_cooldown_remaining_ns, turret.fire_cooldown_remaining_ns);
-    EXPECT_EQ(tick.next.aim_yaw, turret.aim_yaw);
+    EXPECT_LT(tick.next.live.fire_cooldown_remaining_ns, turret.live.fire_cooldown_remaining_ns);
+    EXPECT_EQ(tick.next.live.aim_yaw, turret.live.aim_yaw);
 }
 
 TEST(StepProtectorTest, HostileDiscWithinRangeFiresAChaingunRound) {
     DeployableState const turret = makeTurret();
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
-    projectiles[0].owner = 99;
-    projectiles[0].owner_team = 2;  // hostile to the turret's team 1
-    projectiles[0].motion = ProjectileMotion::k_free;
-    projectiles[0].position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
+    projectiles[0].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
+    projectiles[0].spawn.owner = 99;
+    projectiles[0].spawn.owner_team = 2;  // hostile to the turret's team 1
+    projectiles[0].live.motion = ProjectileMotion::k_free;
+    projectiles[0].live.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
 
     ProtectorTick const tick =
         stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns);
     ASSERT_TRUE(tick.round.has_value());
     EXPECT_EQ(projectileBody(*tick.round), weapon::ProjectileType::k_bullet_light);
-    EXPECT_EQ(tick.round->weapon, weapon::WeaponType::k_chaingun_s);
-    EXPECT_EQ(tick.round->owner, turret.owner);
-    EXPECT_EQ(tick.round->owner_team, turret.team_id);
-    EXPECT_EQ(tick.round->id, deployableProjectileId(turret.id, 0));
-    EXPECT_EQ(tick.next.rounds_fired, 1u);
-    EXPECT_GT(tick.next.fire_cooldown_remaining_ns, 0 * ns);
+    EXPECT_EQ(tick.round->spawn.weapon, weapon::WeaponType::k_chaingun_s);
+    EXPECT_EQ(tick.round->spawn.owner, turret.spawn.owner);
+    EXPECT_EQ(tick.round->spawn.owner_team, turret.spawn.team_id);
+    EXPECT_EQ(tick.round->spawn.id, deployableProjectileId(turret.spawn.id, 0));
+    EXPECT_EQ(tick.next.live.rounds_fired, 1u);
+    EXPECT_GT(tick.next.live.fire_cooldown_remaining_ns, 0 * ns);
     // Muzzle sits Protector::muzzle from the centre, further out than the target's own
     // 4000mm remaining approach distance is close -- just check it moved off the exact centre
     // in the target's direction (+x).
-    EXPECT_GT(toMillimeters(tick.round->position.x), 0);
+    EXPECT_GT(toMillimeters(tick.round->live.position.x), 0);
 }
 
 // The turret fires as soon as a projectile is within a pi/4 cone: a lead solution 30 degrees off
@@ -1121,12 +1128,12 @@ TEST(StepProtectorTest, HostileDiscWithinRangeFiresAChaingunRound) {
 TEST(StepProtectorTest, FiresAssoonAsTheLeadSolutionEntersTheWiderFireCone) {
     DeployableState const turret = makeTurret();  // aim_yaw 0
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
-    projectiles[0].owner_team = 2;
-    projectiles[0].motion = ProjectileMotion::k_free;
+    projectiles[0].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
+    projectiles[0].spawn.owner_team = 2;
+    projectiles[0].live.motion = ProjectileMotion::k_free;
     double const bearing_rad = 30.0 * std::numbers::pi_v<double> / 180.0;
     double const range_mm = 8000.0;
-    projectiles[0].position = Vec3Point<ExactLength>{
+    projectiles[0].live.position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(std::llround(range_mm * std::cos(bearing_rad))) * mm,
         static_cast<Millimeters>(std::llround(range_mm * std::sin(bearing_rad))) * mm, 1000 * mm};
 
@@ -1141,20 +1148,20 @@ TEST(StepProtectorTest, AFlyingFlagRoundIsNeverATarget) {
     DeployableState const turret = makeTurret();
     for (std::uint8_t team : {std::uint8_t{0}, std::uint8_t{2}}) {
         std::vector<ProjectileState> projectiles(1);
-        projectiles[0].id = flagProjectileId(0, 1);
-        projectiles[0].weapon = weapon::WeaponType::k_flag_throw;
-        projectiles[0].owner = 99;
-        projectiles[0].owner_team = team;
-        projectiles[0].motion = ProjectileMotion::k_free;
-        projectiles[0].position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
-        projectiles[0].velocity = Vec3<ExactSpeed>{-3000 * mm / s, 0 * mm / s, 0 * mm / s};
+        projectiles[0].spawn.id = flagProjectileId(0, 1);
+        projectiles[0].spawn.weapon = weapon::WeaponType::k_flag_throw;
+        projectiles[0].spawn.owner = 99;
+        projectiles[0].spawn.owner_team = team;
+        projectiles[0].live.motion = ProjectileMotion::k_free;
+        projectiles[0].live.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
+        projectiles[0].live.velocity = Vec3<ExactSpeed>{-3000 * mm / s, 0 * mm / s, 0 * mm / s};
 
         ProtectorTick const tick =
             stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns);
         EXPECT_FALSE(tick.round.has_value()) << "team " << int{team};
 
-        projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
-        projectiles[0].owner_team = 2;
+        projectiles[0].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
+        projectiles[0].spawn.owner_team = 2;
         EXPECT_TRUE(stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns)
                         .round.has_value())
             << "setup: a hostile disc there is a target";
@@ -1164,10 +1171,10 @@ TEST(StepProtectorTest, AFlyingFlagRoundIsNeverATarget) {
 TEST(StepProtectorTest, FriendlyDiscIsNeverATarget) {
     DeployableState const turret = makeTurret();
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
-    projectiles[0].owner_team = 1;  // same team as the turret
-    projectiles[0].motion = ProjectileMotion::k_free;
-    projectiles[0].position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
+    projectiles[0].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
+    projectiles[0].spawn.owner_team = 1;  // same team as the turret
+    projectiles[0].live.motion = ProjectileMotion::k_free;
+    projectiles[0].live.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
 
     ProtectorTick const tick =
         stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns);
@@ -1177,10 +1184,10 @@ TEST(StepProtectorTest, FriendlyDiscIsNeverATarget) {
 TEST(StepProtectorTest, TargetBeyondTrackRadiusIsIgnored) {
     DeployableState const turret = makeTurret();
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
-    projectiles[0].owner_team = 2;
-    projectiles[0].motion = ProjectileMotion::k_free;
-    projectiles[0].position = Vec3Point<ExactLength>{11000 * mm, 0 * mm, 1000 * mm};  // > 10m
+    projectiles[0].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
+    projectiles[0].spawn.owner_team = 2;
+    projectiles[0].live.motion = ProjectileMotion::k_free;
+    projectiles[0].live.position = Vec3Point<ExactLength>{11000 * mm, 0 * mm, 1000 * mm};  // > 10m
 
     ProtectorTick const tick =
         stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns);
@@ -1190,10 +1197,10 @@ TEST(StepProtectorTest, TargetBeyondTrackRadiusIsIgnored) {
 TEST(StepProtectorTest, SmallChaingunRoundIsNeverATarget) {
     DeployableState const turret = makeTurret();
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
-    projectiles[0].owner_team = 2;
-    projectiles[0].motion = ProjectileMotion::k_free;
-    projectiles[0].position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
+    projectiles[0].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
+    projectiles[0].spawn.owner_team = 2;
+    projectiles[0].live.motion = ProjectileMotion::k_free;
+    projectiles[0].live.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
 
     ProtectorTick const tick =
         stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns);
@@ -1206,24 +1213,25 @@ TEST(StepProtectorTest, SmallChaingunRoundIsNeverATarget) {
 TEST(StepProtectorTest, FiredRoundSitsAtTheMuzzleAtMuzzleSpeedAndGatesTheNextTick) {
     DeployableState const turret = makeTurret();  // centre (0, 0, 1000)
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
-    projectiles[0].owner_team = 2;
-    projectiles[0].motion = ProjectileMotion::k_free;
-    projectiles[0].position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};  // straight +x
+    projectiles[0].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
+    projectiles[0].spawn.owner_team = 2;
+    projectiles[0].live.motion = ProjectileMotion::k_free;
+    projectiles[0].live.position =
+        Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};  // straight +x
 
     ProtectorTick const tick =
         stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns);
     ASSERT_TRUE(tick.round.has_value());
 
     EXPECT_QUANTITY_NEAR(extension<weapon::Protector>(weapon::WeaponType::k_protector)->muzzle,
-                         tick.round->position.x - turret.center.x, 1.0 * mm);
-    EXPECT_QUANTITY_NEAR(0.0 * mm, tick.round->position.y - turret.center.y, 1.0 * mm);
-    EXPECT_QUANTITY_NEAR(0.0 * mm, tick.round->position.z - turret.center.z, 1.0 * mm);
+                         tick.round->live.position.x - turret.spawn.center.x, 1.0 * mm);
+    EXPECT_QUANTITY_NEAR(0.0 * mm, tick.round->live.position.y - turret.spawn.center.y, 1.0 * mm);
+    EXPECT_QUANTITY_NEAR(0.0 * mm, tick.round->live.position.z - turret.spawn.center.z, 1.0 * mm);
 
-    Speed const round_speed = magnitude(Vec3<Speed>{tick.round->velocity});
+    Speed const round_speed = magnitude(Vec3<Speed>{tick.round->live.velocity});
     EXPECT_QUANTITY_NEAR(launchSpeedMmPerSecond(weapon::WeaponType::k_chaingun_s) * mm / s,
                          round_speed, 1.0 * mm / s);
-    EXPECT_EQ(tick.next.fire_cooldown_remaining_ns,
+    EXPECT_EQ(tick.next.live.fire_cooldown_remaining_ns,
               weapon::describe(weapon::WeaponType::k_chaingun_s).cooldown);
 
     // Same target still there, one tick later: the cooldown just spent must withhold a second
@@ -1240,33 +1248,35 @@ TEST(StepProtectorTest, EveryDocumentedRejectionTogetherStillFiresNothing) {
     DeployableState const turret = makeTurret();  // owner 4, team 1, centre (0, 0, 1000)
     std::vector<ProjectileState> projectiles(5);
 
-    projectiles[0].weapon =
+    projectiles[0].spawn.weapon =
         referenceWeapon(weapon::ProjectileType::k_disc);  // friendly (same team)
-    projectiles[0].owner_team = 1;
-    projectiles[0].motion = ProjectileMotion::k_free;
-    projectiles[0].position = Vec3Point<ExactLength>{4000 * mm, 0 * mm, 1000 * mm};
+    projectiles[0].spawn.owner_team = 1;
+    projectiles[0].live.motion = ProjectileMotion::k_free;
+    projectiles[0].live.position = Vec3Point<ExactLength>{4000 * mm, 0 * mm, 1000 * mm};
 
-    projectiles[1].weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);  // small
-    projectiles[1].owner_team = 2;
-    projectiles[1].motion = ProjectileMotion::k_free;
-    projectiles[1].position = Vec3Point<ExactLength>{4000 * mm, 0 * mm, 1000 * mm};
+    projectiles[1].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);  // small
+    projectiles[1].spawn.owner_team = 2;
+    projectiles[1].live.motion = ProjectileMotion::k_free;
+    projectiles[1].live.position = Vec3Point<ExactLength>{4000 * mm, 0 * mm, 1000 * mm};
 
-    projectiles[2].weapon =
+    projectiles[2].spawn.weapon =
         referenceWeapon(weapon::ProjectileType::k_disc);  // past the track radius
-    projectiles[2].owner_team = 2;
-    projectiles[2].motion = ProjectileMotion::k_free;
-    projectiles[2].position = Vec3Point<ExactLength>{11000 * mm, 0 * mm, 1000 * mm};
+    projectiles[2].spawn.owner_team = 2;
+    projectiles[2].live.motion = ProjectileMotion::k_free;
+    projectiles[2].live.position = Vec3Point<ExactLength>{11000 * mm, 0 * mm, 1000 * mm};
 
-    projectiles[3].weapon = referenceWeapon(weapon::ProjectileType::k_disc);  // already despawning
-    projectiles[3].owner_team = 2;
-    projectiles[3].motion = ProjectileMotion::k_free;
-    projectiles[3].should_despawn = true;
-    projectiles[3].position = Vec3Point<ExactLength>{4000 * mm, 0 * mm, 1000 * mm};
+    projectiles[3].spawn.weapon =
+        referenceWeapon(weapon::ProjectileType::k_disc);  // already despawning
+    projectiles[3].spawn.owner_team = 2;
+    projectiles[3].live.motion = ProjectileMotion::k_free;
+    projectiles[3].live.should_despawn = true;
+    projectiles[3].live.position = Vec3Point<ExactLength>{4000 * mm, 0 * mm, 1000 * mm};
 
-    projectiles[4].weapon = weapon::WeaponType::k_grenade_sticky_explosive;  // stuck, not k_free
-    projectiles[4].owner_team = 2;
-    projectiles[4].motion = ProjectileMotion::k_stuck;
-    projectiles[4].position = Vec3Point<ExactLength>{4000 * mm, 0 * mm, 1000 * mm};
+    projectiles[4].spawn.weapon =
+        weapon::WeaponType::k_grenade_sticky_explosive;  // stuck, not k_free
+    projectiles[4].spawn.owner_team = 2;
+    projectiles[4].live.motion = ProjectileMotion::k_stuck;
+    projectiles[4].live.position = Vec3Point<ExactLength>{4000 * mm, 0 * mm, 1000 * mm};
 
     ProtectorTick const tick =
         stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns);
@@ -1280,16 +1290,16 @@ TEST(StepProtectorTest, TwoHostileTargetsAimsAtTheCloserOne) {
     std::vector<ProjectileState> projectiles(2);
 
     // The farther target, listed FIRST (index order must not matter): along +y, 8000mm out.
-    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
-    projectiles[0].owner_team = 2;
-    projectiles[0].motion = ProjectileMotion::k_free;
-    projectiles[0].position = Vec3Point<ExactLength>{0 * mm, 8000 * mm, 1000 * mm};
+    projectiles[0].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
+    projectiles[0].spawn.owner_team = 2;
+    projectiles[0].live.motion = ProjectileMotion::k_free;
+    projectiles[0].live.position = Vec3Point<ExactLength>{0 * mm, 8000 * mm, 1000 * mm};
 
     // The closer target: along +x, 3000mm out.
-    projectiles[1].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
-    projectiles[1].owner_team = 2;
-    projectiles[1].motion = ProjectileMotion::k_free;
-    projectiles[1].position = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
+    projectiles[1].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
+    projectiles[1].spawn.owner_team = 2;
+    projectiles[1].live.motion = ProjectileMotion::k_free;
+    projectiles[1].live.position = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
 
     ProtectorTick const tick =
         stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns);
@@ -1297,10 +1307,10 @@ TEST(StepProtectorTest, TwoHostileTargetsAimsAtTheCloserOne) {
     // Straight toward +x (yaw 0), not the +y target's 90-degree yaw -- well outside a 1-unit
     // quantization tolerance either way, so this really tells the two apart.
     std::uint16_t const expected_yaw = yawToQuantum(0.0);
-    std::uint16_t const yaw_diff = tick.next.aim_yaw > expected_yaw
-                                       ? tick.next.aim_yaw - expected_yaw
-                                       : expected_yaw - tick.next.aim_yaw;
-    EXPECT_LE(yaw_diff, 1) << "aim_yaw=" << tick.next.aim_yaw << " expected~" << expected_yaw;
+    std::uint16_t const yaw_diff = tick.next.live.aim_yaw > expected_yaw
+                                       ? tick.next.live.aim_yaw - expected_yaw
+                                       : expected_yaw - tick.next.live.aim_yaw;
+    EXPECT_LE(yaw_diff, 1) << "aim_yaw=" << tick.next.live.aim_yaw << " expected~" << expected_yaw;
 }
 
 // A target almost straight overhead pushes asin(dir.z) toward the +/-90-degree boundary; the
@@ -1308,16 +1318,16 @@ TEST(StepProtectorTest, TwoHostileTargetsAimsAtTheCloserOne) {
 TEST(StepProtectorTest, AimPitchNeverExceedsTheQuarterTurnClampForATargetNearlyOverhead) {
     DeployableState const turret = makeTurret();  // centre (0, 0, 1000)
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
-    projectiles[0].owner_team = 2;
-    projectiles[0].motion = ProjectileMotion::k_free;
+    projectiles[0].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
+    projectiles[0].spawn.owner_team = 2;
+    projectiles[0].live.motion = ProjectileMotion::k_free;
     // Directly above the centre -- the steepest pitch stepProtector can ever be asked for.
-    projectiles[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 9000 * mm};
+    projectiles[0].live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 9000 * mm};
 
     ProtectorTick const tick =
         stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns);
-    EXPECT_LE(tick.next.aim_pitch, k_pitch_quarter_turn_units);
-    EXPECT_GE(tick.next.aim_pitch, -k_pitch_quarter_turn_units);
+    EXPECT_LE(tick.next.live.aim_pitch, k_pitch_quarter_turn_units);
+    EXPECT_GE(tick.next.live.aim_pitch, -k_pitch_quarter_turn_units);
 }
 
 // --- stepProtector turn-rate/turn-acceleration limiting ---
@@ -1328,10 +1338,10 @@ TEST(StepProtectorTest, AimPitchNeverExceedsTheQuarterTurnClampForATargetNearlyO
 bool trackAndFireAtBearing(DeployableState* turret, std::int64_t* now_ns, double bearing_rad,
                            double range_mm, int max_ticks) {
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
-    projectiles[0].owner_team = 2;
-    projectiles[0].motion = ProjectileMotion::k_free;
-    projectiles[0].position = Vec3Point<ExactLength>{
+    projectiles[0].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
+    projectiles[0].spawn.owner_team = 2;
+    projectiles[0].live.motion = ProjectileMotion::k_free;
+    projectiles[0].live.position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(std::llround(range_mm * std::cos(bearing_rad))) * mm,
         static_cast<Millimeters>(std::llround(range_mm * std::sin(bearing_rad))) * mm, 1000 * mm};
 
@@ -1422,12 +1432,12 @@ TEST(StepProtectorTurnRateTest, TwoOppositeSidesEngageFewerShotsThanASingleSide)
 TEST(StepProtectorTurnRateTest, AimIsNotInstantYetEventuallyReachesAColdTarget) {
     DeployableState turret = makeTurret();  // aim_yaw 0, aim_yaw_rate 0
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
-    projectiles[0].owner_team = 2;
-    projectiles[0].motion = ProjectileMotion::k_free;
+    projectiles[0].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
+    projectiles[0].spawn.owner_team = 2;
+    projectiles[0].live.motion = ProjectileMotion::k_free;
     double const bearing_rad = 90.0 * std::numbers::pi_v<double> / 180.0;  // a quarter turn away
     double const range_mm = 8000.0;
-    projectiles[0].position = Vec3Point<ExactLength>{
+    projectiles[0].live.position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(std::llround(range_mm * std::cos(bearing_rad))) * mm,
         static_cast<Millimeters>(std::llround(range_mm * std::sin(bearing_rad))) * mm, 1000 * mm};
 
@@ -1451,19 +1461,19 @@ TEST(StepProtectorTurnRateTest, AimIsNotInstantYetEventuallyReachesAColdTarget) 
     EXPECT_GT(ticks_to_fire, 1) << "the turn rate reached the target in a single tick, not a ramp";
 }
 
-// deployable.hpp's own DeployableState::aim_yaw_rate doc: "magnitude never exceeds
+// deployable.hpp's own DeployableLive::aim_yaw_rate doc: "magnitude never exceeds
 // angleUnitsPerSecondFromRadians(Protector::turn_rate_max_rad_per_s)". Driven hard by a target
 // requiring close to a full reversal, so the trapezoidal profile spends most of the run cruising at
 // (or ramping toward) the cap.
 TEST(StepProtectorTurnRateTest, AimYawRateNeverExceedsTheDocumentedRateCap) {
     DeployableState turret = makeTurret();  // aim_yaw/aim_yaw_rate start at 0
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
-    projectiles[0].owner_team = 2;
-    projectiles[0].motion = ProjectileMotion::k_free;
+    projectiles[0].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
+    projectiles[0].spawn.owner_team = 2;
+    projectiles[0].live.motion = ProjectileMotion::k_free;
     double const bearing_rad = 170.0 * std::numbers::pi_v<double> / 180.0;  // near-full reversal
     double const range_mm = 8000.0;
-    projectiles[0].position = Vec3Point<ExactLength>{
+    projectiles[0].live.position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(std::llround(range_mm * std::cos(bearing_rad))) * mm,
         static_cast<Millimeters>(std::llround(range_mm * std::sin(bearing_rad))) * mm, 1000 * mm};
 
@@ -1475,8 +1485,9 @@ TEST(StepProtectorTurnRateTest, AimYawRateNeverExceedsTheDocumentedRateCap) {
         ProtectorTick const tick = stepProtector(
             turret, projectiles, tickFromNanos(i * k_physics_tick_ns), k_physics_tick_ns * ns);
         turret = tick.next;
-        ASSERT_LE(std::abs(turret.aim_yaw_rate), rate_cap_units + k_quantization_tolerance_units)
-            << "tick " << i << " aim_yaw_rate=" << turret.aim_yaw_rate;
+        ASSERT_LE(std::abs(turret.live.aim_yaw_rate),
+                  rate_cap_units + k_quantization_tolerance_units)
+            << "tick " << i << " aim_yaw_rate=" << turret.live.aim_yaw_rate;
     }
 }
 
@@ -1487,12 +1498,12 @@ TEST(StepProtectorTurnRateTest, AimYawRateNeverExceedsTheDocumentedRateCap) {
 TEST(StepProtectorTurnRateTest, AimYawRateNeverChangesFasterThanTheDocumentedAccelCapPerTick) {
     DeployableState turret = makeTurret();
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
-    projectiles[0].owner_team = 2;
-    projectiles[0].motion = ProjectileMotion::k_free;
+    projectiles[0].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
+    projectiles[0].spawn.owner_team = 2;
+    projectiles[0].live.motion = ProjectileMotion::k_free;
     double const bearing_rad = 170.0 * std::numbers::pi_v<double> / 180.0;
     double const range_mm = 8000.0;
-    projectiles[0].position = Vec3Point<ExactLength>{
+    projectiles[0].live.position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(std::llround(range_mm * std::cos(bearing_rad))) * mm,
         static_cast<Millimeters>(std::llround(range_mm * std::sin(bearing_rad))) * mm, 1000 * mm};
 
@@ -1502,16 +1513,16 @@ TEST(StepProtectorTurnRateTest, AimYawRateNeverChangesFasterThanTheDocumentedAcc
     double const max_rate_delta_per_tick = accel_cap_units * dt_s;
     double const k_quantization_tolerance_units = 2.0;
 
-    std::int32_t prev_rate = turret.aim_yaw_rate;
+    std::int32_t prev_rate = turret.live.aim_yaw_rate;
     for (int i = 0; i < 200; ++i) {
         ProtectorTick const tick = stepProtector(
             turret, projectiles, tickFromNanos(i * k_physics_tick_ns), k_physics_tick_ns * ns);
         turret = tick.next;
-        double const rate_delta =
-            std::abs(static_cast<double>(turret.aim_yaw_rate) - static_cast<double>(prev_rate));
+        double const rate_delta = std::abs(static_cast<double>(turret.live.aim_yaw_rate) -
+                                           static_cast<double>(prev_rate));
         ASSERT_LE(rate_delta, max_rate_delta_per_tick + k_quantization_tolerance_units)
-            << "tick " << i << " prev=" << prev_rate << " next=" << turret.aim_yaw_rate;
-        prev_rate = turret.aim_yaw_rate;
+            << "tick " << i << " prev=" << prev_rate << " next=" << turret.live.aim_yaw_rate;
+        prev_rate = turret.live.aim_yaw_rate;
     }
 }
 
@@ -1521,12 +1532,12 @@ TEST(StepProtectorTurnRateTest, AimYawRateNeverChangesFasterThanTheDocumentedAcc
 TEST(StepProtectorTurnRateTest, AimYawPerTickChangeNeverExceedsTheRateCap) {
     DeployableState turret = makeTurret();
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
-    projectiles[0].owner_team = 2;
-    projectiles[0].motion = ProjectileMotion::k_free;
+    projectiles[0].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
+    projectiles[0].spawn.owner_team = 2;
+    projectiles[0].live.motion = ProjectileMotion::k_free;
     double const bearing_rad = 170.0 * std::numbers::pi_v<double> / 180.0;
     double const range_mm = 8000.0;
-    projectiles[0].position = Vec3Point<ExactLength>{
+    projectiles[0].live.position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(std::llround(range_mm * std::cos(bearing_rad))) * mm,
         static_cast<Millimeters>(std::llround(range_mm * std::sin(bearing_rad))) * mm, 1000 * mm};
 
@@ -1536,7 +1547,7 @@ TEST(StepProtectorTurnRateTest, AimYawPerTickChangeNeverExceedsTheRateCap) {
     double const max_yaw_delta_per_tick = rate_cap_units * dt_s;
     double const k_quantization_tolerance_units = 2.0;
 
-    std::uint16_t prev_yaw = turret.aim_yaw;
+    std::uint16_t prev_yaw = turret.live.aim_yaw;
     for (int i = 0; i < 200; ++i) {
         ProtectorTick const tick = stepProtector(
             turret, projectiles, tickFromNanos(i * k_physics_tick_ns), k_physics_tick_ns * ns);
@@ -1544,12 +1555,12 @@ TEST(StepProtectorTurnRateTest, AimYawPerTickChangeNeverExceedsTheRateCap) {
 
         // Shortest signed distance between consecutive quantized yaws, wrapping at the circle.
         std::int32_t raw_diff =
-            static_cast<std::int32_t>(turret.aim_yaw) - static_cast<std::int32_t>(prev_yaw);
+            static_cast<std::int32_t>(turret.live.aim_yaw) - static_cast<std::int32_t>(prev_yaw);
         if (raw_diff > 32768) raw_diff -= 65536;
         if (raw_diff < -32768) raw_diff += 65536;
         ASSERT_LE(std::abs(raw_diff), max_yaw_delta_per_tick + k_quantization_tolerance_units)
-            << "tick " << i << " prev_yaw=" << prev_yaw << " next_yaw=" << turret.aim_yaw;
-        prev_yaw = turret.aim_yaw;
+            << "tick " << i << " prev_yaw=" << prev_yaw << " next_yaw=" << turret.live.aim_yaw;
+        prev_yaw = turret.live.aim_yaw;
     }
 }
 
@@ -1563,12 +1574,12 @@ TEST(StepProtectorTurnRateTest,
      CooldownStaysZeroWhileYawCatchesUpThenFiresTheInstantItIsInTheCone) {
     DeployableState turret = makeTurret();  // aim_yaw 0, fire_cooldown_remaining_ns 0
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
-    projectiles[0].owner_team = 2;
-    projectiles[0].motion = ProjectileMotion::k_free;
+    projectiles[0].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
+    projectiles[0].spawn.owner_team = 2;
+    projectiles[0].live.motion = ProjectileMotion::k_free;
     double const bearing_rad = 90.0 * std::numbers::pi_v<double> / 180.0;  // a quarter turn away
     double const range_mm = 8000.0;
-    projectiles[0].position = Vec3Point<ExactLength>{
+    projectiles[0].live.position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(std::llround(range_mm * std::cos(bearing_rad))) * mm,
         static_cast<Millimeters>(std::llround(range_mm * std::sin(bearing_rad))) * mm, 1000 * mm};
 
@@ -1583,11 +1594,11 @@ TEST(StepProtectorTurnRateTest,
         }
         // No round this tick: the cooldown must stay clamped at 0, never a full reload, while the
         // turret is still turning to catch up.
-        ASSERT_EQ(tick.next.fire_cooldown_remaining_ns, 0 * ns) << "tick " << i;
+        ASSERT_EQ(tick.next.live.fire_cooldown_remaining_ns, 0 * ns) << "tick " << i;
         turret = tick.next;
     }
     ASSERT_TRUE(fired) << "turret never caught up to the target within 200 ticks";
-    EXPECT_EQ(turret.fire_cooldown_remaining_ns,
+    EXPECT_EQ(turret.live.fire_cooldown_remaining_ns,
               weapon::describe(weapon::WeaponType::k_chaingun_s).cooldown);
 }
 
@@ -1602,10 +1613,10 @@ TEST(StepProtectorTurnRateTest,
 TEST(StepProtectorBurstTest, KeepsFiringAtTheLastHittablePointForExactlyTheBurstCountThenStops) {
     DeployableState turret = makeTurret();  // aim_yaw 0, centre (0, 0, 1000)
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
-    projectiles[0].owner_team = 2;
-    projectiles[0].motion = ProjectileMotion::k_free;
-    projectiles[0].position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
+    projectiles[0].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
+    projectiles[0].spawn.owner_team = 2;
+    projectiles[0].live.motion = ProjectileMotion::k_free;
+    projectiles[0].live.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
 
     int const ticks_per_shot = static_cast<int>(
         toNanos(weapon::describe(weapon::WeaponType::k_chaingun_s).cooldown) / k_physics_tick_ns);
@@ -1619,12 +1630,13 @@ TEST(StepProtectorBurstTest, KeepsFiringAtTheLastHittablePointForExactlyTheBurst
         if (tick.round.has_value()) ++live_fires;
     }
     ASSERT_GT(live_fires, 0);
-    ASSERT_EQ(turret.burst_remaining, extension<weapon::Protector>(weapon::WeaponType::k_protector)
-                                          ->burst_shots_after_target_lost);
+    ASSERT_EQ(turret.live.burst_remaining,
+              extension<weapon::Protector>(weapon::WeaponType::k_protector)
+                  ->burst_shots_after_target_lost);
 
-    std::uint16_t const frozen_yaw = turret.aim_yaw;
-    std::int16_t const frozen_pitch = turret.aim_pitch;
-    std::int32_t const frozen_rate = turret.aim_yaw_rate;
+    std::uint16_t const frozen_yaw = turret.live.aim_yaw;
+    std::int16_t const frozen_pitch = turret.live.aim_pitch;
+    std::int32_t const frozen_rate = turret.live.aim_yaw_rate;
 
     int burst_fires = 0;
     for (int i = 0;
@@ -1637,14 +1649,14 @@ TEST(StepProtectorBurstTest, KeepsFiringAtTheLastHittablePointForExactlyTheBurst
         turret = tick.next;
         now_ns += k_physics_tick_ns;
         if (tick.round.has_value()) ++burst_fires;
-        EXPECT_EQ(turret.aim_yaw, frozen_yaw);
-        EXPECT_EQ(turret.aim_pitch, frozen_pitch);
-        EXPECT_EQ(turret.aim_yaw_rate, frozen_rate);
+        EXPECT_EQ(turret.live.aim_yaw, frozen_yaw);
+        EXPECT_EQ(turret.live.aim_pitch, frozen_pitch);
+        EXPECT_EQ(turret.live.aim_yaw_rate, frozen_rate);
     }
     EXPECT_EQ(burst_fires,
               static_cast<int>(extension<weapon::Protector>(weapon::WeaponType::k_protector)
                                    ->burst_shots_after_target_lost));
-    EXPECT_EQ(turret.burst_remaining, 0);
+    EXPECT_EQ(turret.live.burst_remaining, 0);
 }
 
 // A brand-new hostile target appearing partway through the burst is re-acquired immediately: the
@@ -1653,17 +1665,18 @@ TEST(StepProtectorBurstTest, KeepsFiringAtTheLastHittablePointForExactlyTheBurst
 TEST(StepProtectorBurstTest, NewTargetMidBurstResetsTheBurstAndResumesTrackingImmediately) {
     DeployableState turret = makeTurret();  // aim_yaw 0, centre (0, 0, 1000)
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
-    projectiles[0].owner_team = 2;
-    projectiles[0].motion = ProjectileMotion::k_free;
-    projectiles[0].position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
+    projectiles[0].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
+    projectiles[0].spawn.owner_team = 2;
+    projectiles[0].live.motion = ProjectileMotion::k_free;
+    projectiles[0].live.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
 
     ProtectorTick const first =
         stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns);
     ASSERT_TRUE(first.round.has_value());
     turret = first.next;
-    ASSERT_EQ(turret.burst_remaining, extension<weapon::Protector>(weapon::WeaponType::k_protector)
-                                          ->burst_shots_after_target_lost);
+    ASSERT_EQ(turret.live.burst_remaining,
+              extension<weapon::Protector>(weapon::WeaponType::k_protector)
+                  ->burst_shots_after_target_lost);
 
     int const ticks_per_shot = static_cast<int>(
         toNanos(weapon::describe(weapon::WeaponType::k_chaingun_s).cooldown) / k_physics_tick_ns);
@@ -1677,22 +1690,24 @@ TEST(StepProtectorBurstTest, NewTargetMidBurstResetsTheBurstAndResumesTrackingIm
         burst_fired = tick.round.has_value();
     }
     ASSERT_TRUE(burst_fired);
-    ASSERT_EQ(turret.burst_remaining, extension<weapon::Protector>(weapon::WeaponType::k_protector)
-                                              ->burst_shots_after_target_lost -
-                                          1);
+    ASSERT_EQ(turret.live.burst_remaining,
+              extension<weapon::Protector>(weapon::WeaponType::k_protector)
+                      ->burst_shots_after_target_lost -
+                  1);
 
     std::vector<ProjectileState> new_target(1);
-    new_target[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
-    new_target[0].owner_team = 2;
-    new_target[0].motion = ProjectileMotion::k_free;
-    new_target[0].position = Vec3Point<ExactLength>{0 * mm, 8000 * mm, 1000 * mm};  // 90 deg away
+    new_target[0].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
+    new_target[0].spawn.owner_team = 2;
+    new_target[0].live.motion = ProjectileMotion::k_free;
+    new_target[0].live.position =
+        Vec3Point<ExactLength>{0 * mm, 8000 * mm, 1000 * mm};  // 90 deg away
 
     ProtectorTick const reacquired =
         stepProtector(turret, new_target, tickFromNanos(now_ns), k_physics_tick_ns * ns);
-    EXPECT_EQ(reacquired.next.burst_remaining,
+    EXPECT_EQ(reacquired.next.live.burst_remaining,
               extension<weapon::Protector>(weapon::WeaponType::k_protector)
                   ->burst_shots_after_target_lost);
-    EXPECT_NE(reacquired.next.aim_yaw_rate, 0)
+    EXPECT_NE(reacquired.next.live.aim_yaw_rate, 0)
         << "resumes turning toward the new target instead of staying frozen";
 }
 
@@ -1703,7 +1718,7 @@ TEST(StepProtectorBurstTest, NeverHavingATargetLeavesTheBurstAllowanceAtZero) {
     DeployableState const turret = makeTurret();
     ProtectorTick const tick = stepProtector(turret, {}, tickFromNanos(0), k_physics_tick_ns * ns);
     EXPECT_FALSE(tick.round.has_value());
-    EXPECT_EQ(tick.next.burst_remaining, 0);
+    EXPECT_EQ(tick.next.live.burst_remaining, 0);
 }
 
 // --- turnYawLimited ---
@@ -1996,25 +2011,25 @@ TEST(StepProtectorTest, AStillHostileProjectileIsTrackedToAConstantAimAfterTheSe
     TurnLimits const limits{"protector", p.turn_rate_max_rad_per_s, p.turn_accel_max_rad_per_s2};
     DeployableState turret = makeTurret();
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
-    projectiles[0].owner = 99;
-    projectiles[0].owner_team = 2;
-    projectiles[0].motion = ProjectileMotion::k_free;
-    projectiles[0].position = Vec3Point<ExactLength>{-3000 * mm, 4000 * mm, 1000 * mm};
-    projectiles[0].prev_position = projectiles[0].position;
+    projectiles[0].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
+    projectiles[0].spawn.owner = 99;
+    projectiles[0].spawn.owner_team = 2;
+    projectiles[0].live.motion = ProjectileMotion::k_free;
+    projectiles[0].live.position = Vec3Point<ExactLength>{-3000 * mm, 4000 * mm, 1000 * mm};
+    projectiles[0].live.prev_position = projectiles[0].live.position;
     NanosecondI64 const dt = k_physics_tick_ns * ns;
     int tick = 0;
     for (; tick < settleBoundTicks(limits); ++tick) {
         turret =
             stepProtector(turret, projectiles, tickFromNanos(tick * k_physics_tick_ns), dt).next;
     }
-    std::uint16_t const settled = turret.aim_yaw;
-    EXPECT_EQ(turret.aim_yaw_rate, 0);
+    std::uint16_t const settled = turret.live.aim_yaw;
+    EXPECT_EQ(turret.live.aim_yaw_rate, 0);
     for (int i = 0; i < 50; ++i, ++tick) {
         turret =
             stepProtector(turret, projectiles, tickFromNanos(tick * k_physics_tick_ns), dt).next;
-        ASSERT_EQ(turret.aim_yaw, settled) << "aim moved, tick " << i;
-        ASSERT_EQ(turret.aim_yaw_rate, 0) << "tick " << i;
+        ASSERT_EQ(turret.live.aim_yaw, settled) << "aim moved, tick " << i;
+        ASSERT_EQ(turret.live.aim_yaw_rate, 0) << "tick " << i;
     }
 }
 
@@ -2025,14 +2040,14 @@ constexpr std::array<DeployableKind, 3> k_placed_kinds = {
 
 DeployableState liveOfKind(DeployableKind kind, std::uint64_t owner, Vec3Point<ExactLength> c) {
     DeployableState d;
-    d.id = 50;
-    d.kind = kind;
-    d.owner = owner;
-    d.team_id = 1;
-    d.half_extents = deployableHalfExtents(kind);
-    d.center = c;
-    d.hitpoints = 10;
-    d.hitpoints_max = 10;
+    d.spawn.id = 50;
+    d.spawn.kind = kind;
+    d.spawn.owner = owner;
+    d.spawn.team_id = 1;
+    d.spawn.half_extents = deployableHalfExtents(kind);
+    d.spawn.center = c;
+    d.live.hitpoints = 10;
+    d.spawn.hitpoints_max = 10;
     return d;
 }
 
@@ -2051,9 +2066,9 @@ TEST(PlacementBlockedTest, EveryKindAtTheSameSpotIsBlockedByEveryLiveKindAnyOwne
               DeployableKind::k_marker_turret}) {
             DeployableState d = liveOfKind(existing, 3, k_spot);
             if (existing == DeployableKind::k_box) {
-                d.half_extents = Vec3<ExactLength>{300 * mm, 300 * mm, 300 * mm};
+                d.spawn.half_extents = Vec3<ExactLength>{300 * mm, 300 * mm, 300 * mm};
             }
-            d.team_id = 2;
+            d.spawn.team_id = 2;
             EXPECT_TRUE(placementBlocked(placed, k_spot, {d}, std::nullopt))
                 << static_cast<int>(placed) << " on " << static_cast<int>(existing);
         }
@@ -2092,7 +2107,7 @@ TEST(PlacementBlockedTest, AVerticalGapOfTheHalfHeightSumDoesNotBlockOneMillimet
 TEST(PlacementBlockedTest, ADeadDeployableDoesNotBlock) {
     for (DeployableKind const kind : k_placed_kinds) {
         DeployableState dead = liveOfKind(kind, 3, k_spot);
-        dead.hitpoints = 0;
+        dead.live.hitpoints = 0;
         EXPECT_FALSE(placementBlocked(kind, k_spot, {dead}, std::nullopt))
             << static_cast<int>(kind);
     }
@@ -2125,19 +2140,19 @@ TEST(PlacedDeployableTest, MarkerFieldsMatchTheDocumentedContract) {
     Vec3Point<ExactLength> const center{1000 * mm, 0 * mm, 500 * mm};
     DeployableState const d =
         placedDeployable(DeployableKind::k_marker_turret, placer, 4321, center, 17);
-    EXPECT_EQ(d.id, 17u);
-    EXPECT_EQ(d.kind, DeployableKind::k_marker_turret);
-    EXPECT_EQ(d.owner, placer.agent_id);
-    EXPECT_EQ(d.team_id, placer.team_id);
-    EXPECT_EQ(d.yaw, 4321);
-    EXPECT_EQ(d.aim_yaw, 4321);
-    EXPECT_EQ(d.aim_pitch, 0);
-    EXPECT_EQ(d.aim_yaw_rate, 0);
-    EXPECT_FALSE(d.marked_agent.has_value());
-    EXPECT_EQ(d.hitpoints, marker.hitpoints);
-    EXPECT_EQ(d.hitpoints_max, marker.hitpoints);
-    EXPECT_EQ(d.shield, marker.shield);
-    EXPECT_EQ(d.shield_max, marker.shield);
+    EXPECT_EQ(d.spawn.id, 17u);
+    EXPECT_EQ(d.spawn.kind, DeployableKind::k_marker_turret);
+    EXPECT_EQ(d.spawn.owner, placer.spawn.agent_id);
+    EXPECT_EQ(d.spawn.team_id, placer.spawn.team_id);
+    EXPECT_EQ(d.spawn.yaw, 4321);
+    EXPECT_EQ(d.live.aim_yaw, 4321);
+    EXPECT_EQ(d.live.aim_pitch, 0);
+    EXPECT_EQ(d.live.aim_yaw_rate, 0);
+    EXPECT_FALSE(d.live.marked_agent.has_value());
+    EXPECT_EQ(d.live.hitpoints, marker.hitpoints);
+    EXPECT_EQ(d.spawn.hitpoints_max, marker.hitpoints);
+    EXPECT_EQ(d.live.shield, marker.shield);
+    EXPECT_EQ(d.spawn.shield_max, marker.shield);
 }
 
 // --- stepMarker ---
@@ -2162,26 +2177,27 @@ double markerRangeMm() {
 // A team-1 marker owned by agent 4, standing on the floor at the origin, barrel along +x.
 DeployableState makeMarker(std::uint8_t team = 1) {
     DeployableState m;
-    m.id = 2;
-    m.owner = 4;
-    m.team_id = team;
-    m.kind = DeployableKind::k_marker_turret;
-    m.half_extents = deployableHalfExtents(DeployableKind::k_marker_turret);
-    m.center = Vec3Point<ExactLength>{0 * mm, 0 * mm, m.half_extents.z};
-    m.hitpoints = 100;
-    m.hitpoints_max = 100;
+    m.spawn.id = 2;
+    m.spawn.owner = 4;
+    m.spawn.team_id = team;
+    m.spawn.kind = DeployableKind::k_marker_turret;
+    m.spawn.half_extents = deployableHalfExtents(DeployableKind::k_marker_turret);
+    m.spawn.center = Vec3Point<ExactLength>{0 * mm, 0 * mm, m.spawn.half_extents.z};
+    m.live.hitpoints = 100;
+    m.spawn.hitpoints_max = 100;
     return m;
 }
 
 PlayerState markerAgent(std::uint64_t id, std::uint8_t team, double x_mm, double y_mm,
                         double z_mm = 0.0) {
     PlayerState a = freshAgent();
-    a.agent_id = id;
-    a.team_id = team;
-    a.suit_type = suit::SuitType::k_light;
-    a.body.position = Vec3Point<ExactLength>{static_cast<Millimeters>(std::llround(x_mm)) * mm,
-                                             static_cast<Millimeters>(std::llround(y_mm)) * mm,
-                                             static_cast<Millimeters>(std::llround(z_mm)) * mm};
+    a.spawn.agent_id = id;
+    a.spawn.team_id = team;
+    a.spawn.suit_type = suit::SuitType::k_light;
+    a.live.body.position =
+        Vec3Point<ExactLength>{static_cast<Millimeters>(std::llround(x_mm)) * mm,
+                               static_cast<Millimeters>(std::llround(y_mm)) * mm,
+                               static_cast<Millimeters>(std::llround(z_mm)) * mm};
     return a;
 }
 
@@ -2196,7 +2212,7 @@ int markerConvergeTicks() {
 // Steps until the turret marks someone (or the bound runs out); returns the last state.
 DeployableState stepMarkerUntilMarked(DeployableState turret,
                                       std::vector<PlayerState> const& agents, GameMap const& map) {
-    for (int i = 0; i < markerConvergeTicks() && !turret.marked_agent.has_value(); ++i) {
+    for (int i = 0; i < markerConvergeTicks() && !turret.live.marked_agent.has_value(); ++i) {
         turret = stepMarker(turret, agents, map, k_tick);
     }
     return turret;
@@ -2205,12 +2221,12 @@ DeployableState stepMarkerUntilMarked(DeployableState turret,
 // Steps the whole bound and asserts nothing is ever marked and the barrel never turns.
 void expectNeverTargets(DeployableState turret, std::vector<PlayerState> const& agents,
                         GameMap const& map) {
-    std::uint16_t const yaw0 = turret.aim_yaw;
+    std::uint16_t const yaw0 = turret.live.aim_yaw;
     for (int i = 0; i < markerConvergeTicks(); ++i) {
         turret = stepMarker(turret, agents, map, k_tick);
-        ASSERT_FALSE(turret.marked_agent.has_value()) << "tick " << i;
-        ASSERT_EQ(turret.aim_yaw, yaw0) << "turned toward a non-candidate, tick " << i;
-        ASSERT_EQ(turret.aim_yaw_rate, 0) << "tick " << i;
+        ASSERT_FALSE(turret.live.marked_agent.has_value()) << "tick " << i;
+        ASSERT_EQ(turret.live.aim_yaw, yaw0) << "turned toward a non-candidate, tick " << i;
+        ASSERT_EQ(turret.live.aim_yaw_rate, 0) << "tick " << i;
     }
 }
 
@@ -2218,8 +2234,8 @@ TEST(StepMarkerTest, AVisibleEnemyInsideRangeOffTheBarrelIsTurnedOntoAndMarked) 
     GameMap const map = wideFlatFloor();
     std::vector<PlayerState> const agents{markerAgent(9, 2, 0.0, 10'000.0)};
     DeployableState const marked = stepMarkerUntilMarked(makeMarker(), agents, map);
-    ASSERT_TRUE(marked.marked_agent.has_value());
-    EXPECT_EQ(*marked.marked_agent, 9u);
+    ASSERT_TRUE(marked.live.marked_agent.has_value());
+    EXPECT_EQ(*marked.live.marked_agent, 9u);
 }
 
 TEST(StepMarkerTest, AnEnemyJustInsideRangeIsMarked) {
@@ -2227,8 +2243,8 @@ TEST(StepMarkerTest, AnEnemyJustInsideRangeIsMarked) {
     double const x = markerRangeMm() - 1000.0;
     std::vector<PlayerState> const agents{markerAgent(9, 2, x, 0.0)};
     DeployableState const marked = stepMarkerUntilMarked(makeMarker(), agents, map);
-    ASSERT_TRUE(marked.marked_agent.has_value());
-    EXPECT_EQ(*marked.marked_agent, 9u);
+    ASSERT_TRUE(marked.live.marked_agent.has_value());
+    EXPECT_EQ(*marked.live.marked_agent, 9u);
 }
 
 TEST(StepMarkerTest, AnEnemyJustOutsideRangeIsIgnored) {
@@ -2245,11 +2261,11 @@ TEST(StepMarkerTest, ATeammateIsIgnored) {
 TEST(StepMarkerTest, InATeamlessModeTheOwnerIsIgnoredAndAnyoneElseIsMarked) {
     GameMap const map = wideFlatFloor();
     DeployableState const turret = makeMarker(0);
-    expectNeverTargets(turret, {markerAgent(turret.owner, 0, 0.0, 10'000.0)}, map);
+    expectNeverTargets(turret, {markerAgent(turret.spawn.owner, 0, 0.0, 10'000.0)}, map);
     DeployableState const marked =
-        stepMarkerUntilMarked(turret, {markerAgent(turret.owner + 1, 0, 0.0, 10'000.0)}, map);
-    ASSERT_TRUE(marked.marked_agent.has_value());
-    EXPECT_EQ(*marked.marked_agent, turret.owner + 1);
+        stepMarkerUntilMarked(turret, {markerAgent(turret.spawn.owner + 1, 0, 0.0, 10'000.0)}, map);
+    ASSERT_TRUE(marked.live.marked_agent.has_value());
+    EXPECT_EQ(*marked.live.marked_agent, turret.spawn.owner + 1);
 }
 
 TEST(StepMarkerTest, AnEnemyBehindAStructureIsIgnored) {
@@ -2262,14 +2278,14 @@ TEST(StepMarkerTest, AnEnemyBehindAStructureIsIgnored) {
 TEST(StepMarkerTest, ADeadEnemyIsIgnored) {
     GameMap const map = wideFlatFloor();
     PlayerState dead = markerAgent(9, 2, 0.0, 10'000.0);
-    dead.vitals.armor = 0;
+    dead.live.vitals.armor = 0;
     expectNeverTargets(makeMarker(), {dead}, map);
 }
 
 TEST(StepMarkerTest, AnEnemyInSpawnHoldIsIgnored) {
     GameMap const map = wideFlatFloor();
     PlayerState held = markerAgent(9, 2, 0.0, 10'000.0);
-    held.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
+    held.live.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
     expectNeverTargets(makeMarker(), {held}, map);
 }
 
@@ -2279,18 +2295,18 @@ TEST(StepMarkerTest, AnEnemyOnTheBeamIsUnmarkedOnceItsArmorIsZero) {
     GameMap const map = wideFlatFloor();
     std::vector<PlayerState> agents{markerAgent(9, 2, 10'000.0, 0.0)};
     DeployableState const marked = stepMarkerUntilMarked(makeMarker(), agents, map);
-    ASSERT_EQ(marked.marked_agent, std::optional<std::uint64_t>{9u});
-    agents[0].vitals.armor = 0;
-    EXPECT_FALSE(stepMarker(marked, agents, map, k_tick).marked_agent.has_value());
+    ASSERT_EQ(marked.live.marked_agent, std::optional<std::uint64_t>{9u});
+    agents[0].live.vitals.armor = 0;
+    EXPECT_FALSE(stepMarker(marked, agents, map, k_tick).live.marked_agent.has_value());
 }
 
 TEST(StepMarkerTest, AnEnemyOnTheBeamIsUnmarkedOnceItIsInSpawnHold) {
     GameMap const map = wideFlatFloor();
     std::vector<PlayerState> agents{markerAgent(9, 2, 10'000.0, 0.0)};
     DeployableState const marked = stepMarkerUntilMarked(makeMarker(), agents, map);
-    ASSERT_EQ(marked.marked_agent, std::optional<std::uint64_t>{9u});
-    agents[0].vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
-    EXPECT_FALSE(stepMarker(marked, agents, map, k_tick).marked_agent.has_value());
+    ASSERT_EQ(marked.live.marked_agent, std::optional<std::uint64_t>{9u});
+    agents[0].live.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
+    EXPECT_FALSE(stepMarker(marked, agents, map, k_tick).live.marked_agent.has_value());
 }
 
 TEST(StepMarkerTest, TheNearerOfTwoVisibleEnemiesWins) {
@@ -2298,8 +2314,8 @@ TEST(StepMarkerTest, TheNearerOfTwoVisibleEnemiesWins) {
     std::vector<PlayerState> const agents{markerAgent(3, 2, 0.0, 20'000.0),
                                           markerAgent(8, 2, 0.0, -8'000.0)};
     DeployableState const marked = stepMarkerUntilMarked(makeMarker(), agents, map);
-    ASSERT_TRUE(marked.marked_agent.has_value());
-    EXPECT_EQ(*marked.marked_agent, 8u);
+    ASSERT_TRUE(marked.live.marked_agent.has_value());
+    EXPECT_EQ(*marked.live.marked_agent, 8u);
 }
 
 TEST(StepMarkerTest, AnEqualDistanceTieGoesToTheLowerAgentId) {
@@ -2308,20 +2324,20 @@ TEST(StepMarkerTest, AnEqualDistanceTieGoesToTheLowerAgentId) {
     std::vector<PlayerState> const agents{markerAgent(7, 2, 0.0, 10'000.0),
                                           markerAgent(3, 2, 0.0, -10'000.0)};
     DeployableState const marked = stepMarkerUntilMarked(makeMarker(), agents, map);
-    ASSERT_TRUE(marked.marked_agent.has_value());
-    EXPECT_EQ(*marked.marked_agent, 3u);
+    ASSERT_TRUE(marked.live.marked_agent.has_value());
+    EXPECT_EQ(*marked.live.marked_agent, 3u);
 }
 
 TEST(StepMarkerTest, TheTargetSwitchesWhenANearerEnemyAppears) {
     GameMap const map = wideFlatFloor();
     std::vector<PlayerState> agents{markerAgent(9, 2, 20'000.0, 0.0)};
     DeployableState turret = stepMarkerUntilMarked(makeMarker(), agents, map);
-    ASSERT_EQ(turret.marked_agent, std::optional<std::uint64_t>{9u});
+    ASSERT_EQ(turret.live.marked_agent, std::optional<std::uint64_t>{9u});
     agents.push_back(markerAgent(5, 2, 0.0, 8'000.0));
     bool switched = false;
     for (int i = 0; i < markerConvergeTicks() && !switched; ++i) {
         turret = stepMarker(turret, agents, map, k_tick);
-        switched = turret.marked_agent == std::optional<std::uint64_t>{5u};
+        switched = turret.live.marked_agent == std::optional<std::uint64_t>{5u};
     }
     EXPECT_TRUE(switched);
 }
@@ -2330,11 +2346,11 @@ TEST(StepMarkerTest, NoMarkWhileTheBarrelStillTurnsOntoATargetBehindIt) {
     GameMap const map = wideFlatFloor();
     std::vector<PlayerState> const agents{markerAgent(9, 2, -10'000.0, 0.0)};
     DeployableState turret = stepMarker(makeMarker(), agents, map, k_tick);
-    EXPECT_FALSE(turret.marked_agent.has_value()) << "marked on the tick the target appeared";
-    EXPECT_NE(turret.aim_yaw_rate, 0) << "did not start turning";
+    EXPECT_FALSE(turret.live.marked_agent.has_value()) << "marked on the tick the target appeared";
+    EXPECT_NE(turret.live.aim_yaw_rate, 0) << "did not start turning";
     turret = stepMarkerUntilMarked(turret, agents, map);
-    ASSERT_TRUE(turret.marked_agent.has_value()) << "never converged within the turn limits";
-    EXPECT_EQ(*turret.marked_agent, 9u);
+    ASSERT_TRUE(turret.live.marked_agent.has_value()) << "never converged within the turn limits";
+    EXPECT_EQ(*turret.live.marked_agent, 9u);
 }
 
 TEST(StepMarkerTest, ATeammateBetweenTheBeamAndTheEnemyBlocksTheMark) {
@@ -2345,7 +2361,7 @@ TEST(StepMarkerTest, ATeammateBetweenTheBeamAndTheEnemyBlocksTheMark) {
     DeployableState turret = makeMarker(1);
     for (int i = 0; i < markerConvergeTicks(); ++i) {
         turret = stepMarker(turret, agents, map, k_tick);
-        ASSERT_FALSE(turret.marked_agent.has_value()) << "tick " << i;
+        ASSERT_FALSE(turret.live.marked_agent.has_value()) << "tick " << i;
     }
 }
 
@@ -2355,9 +2371,9 @@ TEST(StepMarkerTest, AimPitchStaysWithinTheQuarterTurnClampForANearlyOverheadTar
     DeployableState turret = makeMarker();
     for (int i = 0; i < 10; ++i) {
         turret = stepMarker(turret, agents, map, k_tick);
-        ASSERT_LE(std::abs(static_cast<int>(turret.aim_pitch)), k_pitch_quarter_turn_units);
+        ASSERT_LE(std::abs(static_cast<int>(turret.live.aim_pitch)), k_pitch_quarter_turn_units);
     }
-    EXPECT_GT(turret.aim_pitch, 0) << "an overhead target pitches the barrel up";
+    EXPECT_GT(turret.live.aim_pitch, 0) << "an overhead target pitches the barrel up";
 }
 
 TEST(StepMarkerTest, YawRateNeverExceedsTheMarkersTurnRateLimit) {
@@ -2368,7 +2384,7 @@ TEST(StepMarkerTest, YawRateNeverExceedsTheMarkersTurnRateLimit) {
     DeployableState turret = makeMarker();
     for (int i = 0; i < markerConvergeTicks(); ++i) {
         turret = stepMarker(turret, agents, map, k_tick);
-        ASSERT_LE(std::abs(turret.aim_yaw_rate), cap_units + 1.0) << "tick " << i;
+        ASSERT_LE(std::abs(turret.live.aim_yaw_rate), cap_units + 1.0) << "tick " << i;
     }
 }
 
@@ -2381,11 +2397,11 @@ TEST(StepMarkerTrackedTest, TrackedAgentIsTheNearestVisibleHostileFromTheFirstTi
     std::vector<PlayerState> const agents{markerAgent(3, 2, 0.0, 20'000.0),
                                           markerAgent(8, 2, -8'000.0, 0.0)};
     DeployableState const first = stepMarker(makeMarker(), agents, map, k_tick);
-    EXPECT_EQ(first.tracked_agent, std::optional<std::uint64_t>{8u});
-    EXPECT_FALSE(first.marked_agent.has_value());
+    EXPECT_EQ(first.live.tracked_agent, std::optional<std::uint64_t>{8u});
+    EXPECT_FALSE(first.live.marked_agent.has_value());
     DeployableState const marked = stepMarkerUntilMarked(first, agents, map);
-    EXPECT_EQ(marked.tracked_agent, std::optional<std::uint64_t>{8u});
-    EXPECT_EQ(marked.marked_agent, std::optional<std::uint64_t>{8u});
+    EXPECT_EQ(marked.live.tracked_agent, std::optional<std::uint64_t>{8u});
+    EXPECT_EQ(marked.live.marked_agent, std::optional<std::uint64_t>{8u});
 }
 
 TEST(StepMarkerTrackedTest, NoCandidateLeavesTrackedAgentEmpty) {
@@ -2394,11 +2410,11 @@ TEST(StepMarkerTrackedTest, NoCandidateLeavesTrackedAgentEmpty) {
     walled.structures.push_back(box(0.0, 5'000.0, 2'500.0, 3'000.0, 250.0, 2'500.0));
     PlayerState beyond = markerAgent(9, 2, 0.0, markerRangeMm() + 1000.0);
     PlayerState dead = markerAgent(9, 2, 0.0, 10'000.0);
-    dead.vitals.armor = 0;
+    dead.live.vitals.armor = 0;
     PlayerState held = markerAgent(9, 2, 0.0, 10'000.0);
-    held.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
+    held.live.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
     DeployableState was_tracking = makeMarker();
-    was_tracking.tracked_agent = 9;
+    was_tracking.live.tracked_agent = 9;
     struct Case {
         char const* name;
         PlayerState agent;
@@ -2407,10 +2423,12 @@ TEST(StepMarkerTrackedTest, NoCandidateLeavesTrackedAgentEmpty) {
     for (Case const& c : {Case{"beyond range", beyond, &map}, Case{"dead", dead, &map},
                           Case{"spawn held", held, &map},
                           Case{"behind a solid", markerAgent(9, 2, 0.0, 10'000.0), &walled}}) {
-        EXPECT_FALSE(stepMarker(was_tracking, {c.agent}, *c.map, k_tick).tracked_agent.has_value())
+        EXPECT_FALSE(
+            stepMarker(was_tracking, {c.agent}, *c.map, k_tick).live.tracked_agent.has_value())
             << c.name;
     }
-    EXPECT_FALSE(stepMarker(was_tracking, {}, map, k_tick).tracked_agent.has_value()) << "nobody";
+    EXPECT_FALSE(stepMarker(was_tracking, {}, map, k_tick).live.tracked_agent.has_value())
+        << "nobody";
 }
 
 // The target losing candidacy clears tracked_agent on that tick.
@@ -2418,9 +2436,9 @@ TEST(StepMarkerTrackedTest, TrackedAgentClearsWhenTheTargetDies) {
     GameMap const map = wideFlatFloor();
     std::vector<PlayerState> agents{markerAgent(9, 2, 10'000.0, 0.0)};
     DeployableState const marked = stepMarkerUntilMarked(makeMarker(), agents, map);
-    ASSERT_EQ(marked.tracked_agent, std::optional<std::uint64_t>{9u});
-    agents[0].vitals.armor = 0;
-    EXPECT_FALSE(stepMarker(marked, agents, map, k_tick).tracked_agent.has_value());
+    ASSERT_EQ(marked.live.tracked_agent, std::optional<std::uint64_t>{9u});
+    agents[0].live.vitals.armor = 0;
+    EXPECT_FALSE(stepMarker(marked, agents, map, k_tick).live.tracked_agent.has_value());
 }
 
 }  // namespace

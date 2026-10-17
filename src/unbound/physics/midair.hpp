@@ -12,7 +12,7 @@ namespace unbound {
 enum class HitDelivery : std::uint8_t {
     k_direct,             ///< the round's own contact with the target (resolveProjectileCollisions)
     k_own_contact_blast,  ///< the blast of a round whose contact with this same target ended it
-                          ///< this tick (ProjectileState::struck_agent), dealt to that target
+                          ///< this tick (ProjectileScratch::struck_agent), dealt to that target
     k_other,              ///< any other blast (surface, terrain, structure, deployable, fuse,
                           ///< lifetime, proximity, round-round, mine, a sticky timer, a bystander
                           ///< of a contact blast), melee, environment, collision
@@ -42,9 +42,10 @@ enum class HitDelivery : std::uint8_t {
 [[nodiscard]] constexpr bool isMidairHit(HitDelivery delivery, weapon::WeaponType weapon,
                                          std::uint64_t source_agent, std::uint8_t source_team,
                                          PlayerState const& target) {
-    bool const hostile = source_team == 0 || target.team_id == 0 || source_team != target.team_id;
+    bool const hostile =
+        source_team == 0 || target.spawn.team_id == 0 || source_team != target.spawn.team_id;
     return delivery != HitDelivery::k_other && weapon::countsMidair(weapon) &&
-           source_agent != target.agent_id && hostile && isAirborne(target.body);
+           source_agent != target.spawn.agent_id && hostile && isAirborne(target.live.body);
 }
 
 }  // namespace unbound

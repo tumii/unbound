@@ -55,27 +55,27 @@ GameMap wideFlatFloor() {
 // warm (held, or its large weapon drawn, longer than the warm-up).
 PlayerState agentAt(std::uint64_t id, suit::SuitType suit, double x_mm) {
     PlayerState p;
-    p.agent_id = id;
-    p.suit_type = suit;
-    p.vitals.energy = suit::describe(suit).energy;
-    p.vitals.armor = suit::describe(suit).armor;
-    p.body.position = Vec3Point<ExactLength>{std::llround(x_mm) * mm, 0 * mm, 0 * mm};
-    p.body.prev_position = p.body.position;
-    p.body.grounded = true;
-    p.look.laser_warmup_ns = k_laser_warmup_ns;
+    p.spawn.agent_id = id;
+    p.spawn.suit_type = suit;
+    p.live.vitals.energy = suit::describe(suit).energy;
+    p.live.vitals.armor = suit::describe(suit).armor;
+    p.live.body.position = Vec3Point<ExactLength>{std::llround(x_mm) * mm, 0 * mm, 0 * mm};
+    p.live.body.prev_position = p.live.body.position;
+    p.live.body.grounded = true;
+    p.live.look.laser_warmup_ns = k_laser_warmup_ns;
     for (InventorySlot const s : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
                                   InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
-        p.loadout.weapons[static_cast<std::size_t>(s)] = WeaponType::k_none;
+        p.spawn.loadout.weapons[static_cast<std::size_t>(s)] = WeaponType::k_none;
     }
     return p;
 }
 
 void equip(PlayerState& p, InventorySlot slot, WeaponType w) {
     auto const i = static_cast<std::size_t>(slot);
-    p.loadout.weapons[i] = w;
-    p.slots.magazine_rounds[i] = magazineRounds(w);
-    p.slots.current = static_cast<std::uint8_t>(slot);
-    p.slots.previous = p.slots.current;
+    p.spawn.loadout.weapons[i] = w;
+    p.live.slots.magazine_rounds[i] = magazineRounds(w);
+    p.live.slots.current = static_cast<std::uint8_t>(slot);
+    p.live.slots.previous = p.live.slots.current;
 }
 
 std::int16_t pitchOnFloorAhead(PlayerState const& p, double ahead_mm) {
@@ -87,22 +87,22 @@ std::int16_t pitchOnFloorAhead(PlayerState const& p, double ahead_mm) {
 PlayerState mortarHeavy() {
     PlayerState p = agentAt(k_heavy_id, suit::SuitType::k_heavy, 0.0);
     equip(p, k_w4, WeaponType::k_mortar);
-    p.look.view_pitch = pitchOnFloorAhead(p, 30'000.0);
+    p.live.look.view_pitch = pitchOnFloorAhead(p, 30'000.0);
     return p;
 }
 
 // A light with a small disc launcher, facing the same way from behind the heavy.
 PlayerState discLight() {
     PlayerState p = agentAt(k_light_id, suit::SuitType::k_light, -10'000.0);
-    p.body.position.y = 5'000 * mm;
-    p.body.prev_position = p.body.position;
+    p.live.body.position.y = 5'000 * mm;
+    p.live.body.prev_position = p.live.body.position;
     equip(p, InventorySlot::k_weapon_1, WeaponType::k_disc_launcher_s);
-    p.look.view_pitch = pitchOnFloorAhead(p, 30'000.0);
+    p.live.look.view_pitch = pitchOnFloorAhead(p, 30'000.0);
     return p;
 }
 
 std::uint64_t nextShotId(PlayerState const& p) {
-    return (p.agent_id << 32U) | p.projectiles_spawned;
+    return (p.spawn.agent_id << 32U) | p.live.projectiles_spawned;
 }
 
 Vec3d asMm(Vec3Point<ExactLength> const& p) {
@@ -120,8 +120,8 @@ TEST(BallisticTiltsTest, OnlyTheAgentWithALaunchTiltsAndItCarriesThatLaunch) {
     ASSERT_EQ(tilts.size(), 1U);
     EXPECT_EQ(tilts[0].agent_id, k_heavy_id);
     PlayerState const& heavy = agents[1];
-    std::optional<BallisticLaunch> const launch =
-        ballisticLaunch(agents, map, freeHeading(), heavy, heavy.slots.current, nextShotId(heavy));
+    std::optional<BallisticLaunch> const launch = ballisticLaunch(
+        agents, map, freeHeading(), heavy, heavy.live.slots.current, nextShotId(heavy));
     ASSERT_TRUE(launch.has_value());
     Vec3d const expected = asMm(launch->aim_point);
     EXPECT_DOUBLE_EQ(tilts[0].aim_point_mm.x, expected.x);
@@ -134,37 +134,37 @@ TEST(BallisticTiltsTest, EntriesFollowAgentsOrder) {
     GameMap const map = wideFlatFloor();
     PlayerState a = mortarHeavy();
     PlayerState b = mortarHeavy();
-    b.agent_id = 77;
-    b.body.position.y = 8'000 * mm;
-    b.body.prev_position = b.body.position;
+    b.spawn.agent_id = 77;
+    b.live.body.position.y = 8'000 * mm;
+    b.live.body.prev_position = b.live.body.position;
     for (bool const swapped : {false, true}) {
         std::vector<PlayerState> const agents =
             swapped ? std::vector<PlayerState>{b, a} : std::vector<PlayerState>{a, b};
         std::vector<BallisticTilt> const tilts = ballisticTilts(agents, map, freeHeading());
         ASSERT_EQ(tilts.size(), 2U);
-        EXPECT_EQ(tilts[0].agent_id, agents[0].agent_id);
-        EXPECT_EQ(tilts[1].agent_id, agents[1].agent_id);
+        EXPECT_EQ(tilts[0].agent_id, agents[0].spawn.agent_id);
+        EXPECT_EQ(tilts[1].agent_id, agents[1].spawn.agent_id);
     }
 }
 
 TEST(BallisticTiltsTest, NoTiltWhenLatchedOffClampedOrLaserOnTheSky) {
     GameMap const map = wideFlatFloor();
     PlayerState latched = mortarHeavy();
-    latched.look.large_laser_off = true;
+    latched.live.look.large_laser_off = true;
     EXPECT_TRUE(ballisticTilts(std::vector<PlayerState>{latched}, map, freeHeading()).empty());
     EXPECT_TRUE(
         ballisticTilts(std::vector<PlayerState>{mortarHeavy()}, map, clampedTo(Slice{})).empty());
     PlayerState sky = mortarHeavy();
-    sky.look.view_pitch = pitchToQuantum(0.4);
+    sky.live.look.view_pitch = pitchToQuantum(0.4);
     EXPECT_TRUE(ballisticTilts(std::vector<PlayerState>{sky}, map, freeHeading()).empty());
 }
 
 TEST(BallisticTiltsTest, AnotherSlotCurrentDoesNotTilt) {
     GameMap const map = wideFlatFloor();
     PlayerState p = mortarHeavy();
-    std::int16_t const pitch = p.look.view_pitch;
+    std::int16_t const pitch = p.live.look.view_pitch;
     equip(p, InventorySlot::k_weapon_3, WeaponType::k_chaingun_m);
-    p.look.view_pitch = pitch;
+    p.live.look.view_pitch = pitch;
     EXPECT_TRUE(ballisticTilts(std::vector<PlayerState>{p}, map, freeHeading()).empty());
 }
 
@@ -174,13 +174,13 @@ TEST(BallisticTiltsTest, TheDrawnAimPointIsTheFiredRoundsAimTarget) {
     GameMap const map = wideFlatFloor();
     PlayerState p = mortarHeavy();
     for (std::uint32_t const spawned : {0U, 3U}) {
-        p.projectiles_spawned = spawned;
+        p.live.projectiles_spawned = spawned;
         std::vector<PlayerState> const agents{p};
         std::vector<BallisticTilt> const tilts = ballisticTilts(agents, map, freeHeading());
         ASSERT_EQ(tilts.size(), 1U);
         Vec3Point<ExactLength> const plain{30'000 * mm, 0 * mm, 0 * mm};
-        Vec3d const fired = asMm(ballisticAimTarget(agents, map, freeHeading(), p, p.slots.current,
-                                                    plain, nextShotId(p)));
+        Vec3d const fired = asMm(ballisticAimTarget(agents, map, freeHeading(), p,
+                                                    p.live.slots.current, plain, nextShotId(p)));
         EXPECT_DOUBLE_EQ(tilts[0].aim_point_mm.x, fired.x);
         EXPECT_DOUBLE_EQ(tilts[0].aim_point_mm.y, fired.y);
         EXPECT_DOUBLE_EQ(tilts[0].aim_point_mm.z, fired.z);
@@ -193,12 +193,12 @@ TEST(BallisticTiltsTest, TheNextTicksShotLaunchesTowardTheDrawnAimPoint) {
     GameMap const map = wideFlatFloor();
     PlayerState const heavy = mortarHeavy();
     WorldState w;
-    w.constraint = freeHeading();
+    w.rules.constraint = freeHeading();
     w.agents.push_back(heavy);
     auto input = [&](bool fire) {
         PlayerInputState in;
         in.controls.tick = w.tick + k_physics_tick_ns * ns;
-        in.controls.view_pitch = heavy.look.view_pitch;
+        in.controls.view_pitch = heavy.live.look.view_pitch;
         in.controls.aim_target = Vec3Point<ExactLength>{30'000 * mm, 0 * mm, 0 * mm};
         in.controls.fire_held = fire;
         in.intents.fire_pressed = fire;
@@ -207,7 +207,7 @@ TEST(BallisticTiltsTest, TheNextTicksShotLaunchesTowardTheDrawnAimPoint) {
         return wi;
     };
     for (int t = 0; t < 3; ++t) w = stepWorld(w, input(false), map, nullptr, nullptr);
-    std::vector<BallisticTilt> const tilts = ballisticTilts(w.agents, map, w.constraint);
+    std::vector<BallisticTilt> const tilts = ballisticTilts(w.agents, map, w.rules.constraint);
     ASSERT_EQ(tilts.size(), 1U);
     WorldStepEvents events;
     (void)stepWorld(w, input(true), map, nullptr, &events);
@@ -238,7 +238,7 @@ TEST(BallisticTiltCacheTest, TheSameTickKeepsTheStoredListWhateverTheAgents) {
     GameMap const map = wideFlatFloor();
     std::vector<PlayerState> const tilting{mortarHeavy()};
     PlayerState latched = mortarHeavy();
-    latched.look.large_laser_off = true;
+    latched.live.look.large_laser_off = true;
     std::vector<PlayerState> const not_tilting{latched};
     BallisticTiltCache cache;
     TickPoint const t0 = tickFromNanos(0);
@@ -250,7 +250,7 @@ TEST(BallisticTiltCacheTest, ANewTickSolvesAgain) {
     GameMap const map = wideFlatFloor();
     std::vector<PlayerState> const tilting{mortarHeavy()};
     PlayerState latched = mortarHeavy();
-    latched.look.large_laser_off = true;
+    latched.live.look.large_laser_off = true;
     std::vector<PlayerState> const not_tilting{latched};
     BallisticTiltCache cache;
     TickPoint const t0 = tickFromNanos(0);
@@ -294,12 +294,12 @@ TEST(BallisticTiltCacheTest, TiltsIsWhatTheLastUpdateReturned) {
 TEST(DrawnBallisticLaunchTest, IsTheLaunchOfTheCurrentSlotWithTheNextShotsId) {
     GameMap const map = wideFlatFloor();
     PlayerState p = mortarHeavy();
-    p.projectiles_spawned = 4;
+    p.live.projectiles_spawned = 4;
     std::vector<PlayerState> const agents{p};
     std::optional<BallisticLaunch> const drawn =
         drawnBallisticLaunch(agents, map, freeHeading(), p);
     std::optional<BallisticLaunch> const launch =
-        ballisticLaunch(agents, map, freeHeading(), p, p.slots.current, nextShotId(p));
+        ballisticLaunch(agents, map, freeHeading(), p, p.live.slots.current, nextShotId(p));
     ASSERT_TRUE(drawn.has_value());
     ASSERT_TRUE(launch.has_value());
     EXPECT_EQ(asMm(drawn->aim_point).x, asMm(launch->aim_point).x);
@@ -307,7 +307,7 @@ TEST(DrawnBallisticLaunchTest, IsTheLaunchOfTheCurrentSlotWithTheNextShotsId) {
     EXPECT_EQ(asMm(drawn->aim_point).z, asMm(launch->aim_point).z);
     EXPECT_DOUBLE_EQ(drawn->elevation_rad, launch->elevation_rad);
     PlayerState latched = p;
-    latched.look.large_laser_off = true;
+    latched.live.look.large_laser_off = true;
     EXPECT_FALSE(
         drawnBallisticLaunch(std::vector<PlayerState>{latched}, map, freeHeading(), latched)
             .has_value());
@@ -316,12 +316,12 @@ TEST(DrawnBallisticLaunchTest, IsTheLaunchOfTheCurrentSlotWithTheNextShotsId) {
 TEST(BallisticTiltsTest, TheEntryCarriesTheAgentsFeet) {
     GameMap const map = wideFlatFloor();
     PlayerState p = mortarHeavy();
-    p.body.position.y = 3'000 * mm;
-    p.body.prev_position = p.body.position;
+    p.live.body.position.y = 3'000 * mm;
+    p.live.body.prev_position = p.live.body.position;
     std::vector<BallisticTilt> const tilts =
         ballisticTilts(std::vector<PlayerState>{p}, map, freeHeading());
     ASSERT_EQ(tilts.size(), 1U);
-    Vec3d const feet = asMm(p.body.position);
+    Vec3d const feet = asMm(p.live.body.position);
     EXPECT_DOUBLE_EQ(tilts[0].agent_position_mm.x, feet.x);
     EXPECT_DOUBLE_EQ(tilts[0].agent_position_mm.y, feet.y);
     EXPECT_DOUBLE_EQ(tilts[0].agent_position_mm.z, feet.z);
@@ -330,8 +330,8 @@ TEST(BallisticTiltsTest, TheEntryCarriesTheAgentsFeet) {
 // --- BallisticTiltCache reuse ---
 
 PlayerState shiftedSideways(PlayerState p, std::int64_t dy_mm) {
-    p.body.position.y = p.body.position.y + dy_mm * mm;
-    p.body.prev_position = p.body.position;
+    p.live.body.position.y = p.live.body.position.y + dy_mm * mm;
+    p.live.body.prev_position = p.live.body.position;
     return p;
 }
 
@@ -364,7 +364,7 @@ TEST(BallisticTiltCacheTest, ASmallMoveReusesTheStoredSolveButReportsTheFeetNow)
         cache.update(t0 + k_physics_tick_ns * ns, std::vector<PlayerState>{p1}, map, freeHeading());
     ASSERT_EQ(second.size(), 1U);
     expectSameSolve(second[0], first[0]);
-    EXPECT_DOUBLE_EQ(second[0].agent_position_mm.y, asMm(p1.body.position).y);
+    EXPECT_DOUBLE_EQ(second[0].agent_position_mm.y, asMm(p1.live.body.position).y);
 }
 
 TEST(BallisticTiltCacheTest, AMoveBeyondTheTolerancesSolvesAfresh) {
@@ -384,7 +384,7 @@ TEST(BallisticTiltCacheTest, AVelocityChangeBeyondTheToleranceSolvesAfresh) {
     GameMap const map = wideFlatFloor();
     PlayerState const p0 = mortarHeavy();
     PlayerState p1 = p0;
-    p1.body.velocity.x = 5'000 * mm / s;
+    p1.live.body.velocity.x = 5'000 * mm / s;
     BallisticTiltCache cache;
     TickPoint const t0 = tickFromNanos(0);
     std::vector<BallisticTilt> const first =
@@ -431,7 +431,7 @@ TEST(BallisticTiltCacheTest, ATickWithoutAMarkDropsTheStoredSolve) {
     GameMap const map = wideFlatFloor();
     PlayerState const p0 = mortarHeavy();
     PlayerState latched = p0;
-    latched.look.large_laser_off = true;
+    latched.live.look.large_laser_off = true;
     PlayerState const p2 = shiftedSideways(p0, 5);
     BallisticTiltCache cache;
     TickPoint const t0 = tickFromNanos(0);
@@ -449,9 +449,9 @@ TEST(BallisticTiltCacheTest, ATickWithoutAMarkDropsTheStoredSolve) {
 
 TEST(CrosshairOwnerTest, FirstPersonFollowOwnsThirdPersonFollowHasNone) {
     FrameScene scene;
-    scene.ego.agent_id = 1;
+    scene.ego.spawn.agent_id = 1;
     scene.ego_has_body = true;
-    scene.follow_state.agent_id = 2;
+    scene.follow_state.spawn.agent_id = 2;
     scene.follow_active = true;
     scene.follow_first_person = true;
     EXPECT_EQ(crosshairOwner(scene), std::optional<std::uint64_t>{2U});
@@ -461,8 +461,8 @@ TEST(CrosshairOwnerTest, FirstPersonFollowOwnsThirdPersonFollowHasNone) {
 
 TEST(CrosshairOwnerTest, WithoutAFollowTheEgoOwnsItOnlyWithABody) {
     FrameScene scene;
-    scene.ego.agent_id = 1;
-    scene.follow_state.agent_id = 2;
+    scene.ego.spawn.agent_id = 1;
+    scene.follow_state.spawn.agent_id = 2;
     scene.follow_first_person = true;
     scene.ego_has_body = true;
     EXPECT_EQ(crosshairOwner(scene), std::optional<std::uint64_t>{1U});

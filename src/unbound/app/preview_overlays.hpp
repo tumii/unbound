@@ -55,16 +55,17 @@ struct PreviewOverlays {
 };
 
 /// \brief Whether the path of the agent `turret` marks is shown to a viewer: with
-///   `turret.team_id != 0`, iff `viewer_team == turret.team_id`; with team 0 (a teamless mode),
-///   iff `viewer_id == turret.owner`. A spectator (`k_spectator_team`) never matches a numbered
-///   team. Pure.
+///   `turret.spawn.team_id != 0`, iff `viewer_team == turret.spawn.team_id`; with team 0 (a
+///   teamless mode), iff `viewer_id == turret.spawn.owner`. A spectator (`k_spectator_team`) never
+///   matches a numbered team. Pure.
 [[nodiscard]] bool markerMarkVisibleTo(DeployableState const& turret, std::uint8_t viewer_team,
                                        std::uint64_t viewer_id);
 
-/// \brief The marker turret's beam colour: `markerTeamColor(turret.team_id)` (render/visuals.hpp,
-///   the one rule the 3D emitter sphere uses too): `teamColor(turret.team_id)` for a team with a
-///   hue, else the neutral `k_bot_effect_color` (a teamless mode's team 0, which has no hue, so
-///   every viewer sees the same neutral grey-blue beam); alpha 1. Pure.
+/// \brief The marker turret's beam colour: `markerTeamColor(turret.spawn.team_id)`
+///   (render/visuals.hpp, the one rule the 3D emitter sphere uses too):
+///   `teamColor(turret.spawn.team_id)` for a team with a hue, else the neutral `k_bot_effect_color`
+///   (a teamless mode's team 0, which has no hue, so every viewer sees the same neutral grey-blue
+///   beam); alpha 1. Pure.
 [[nodiscard]] RenderColor markerBeamColor(DeployableState const& turret);
 
 /// \brief Whether any agent of `world.agents` shows its wrist laser (`laserShown`,
@@ -81,7 +82,7 @@ struct PreviewOverlays {
 ///   Let `L = laserShown(ego)` (physics/wrist_laser.hpp: V held, or the large weapon drawn and not
 ///   latched off, for at least the 100 ms warm-up -- the predicted ego's own state, never the
 ///   local key, so a tap shorter than the warm-up never shows a beam).
-///   (2) when L, ego_has_body and castMarkerLaser(*world, *map, ego.agent_id,
+///   (2) when L, ego_has_body and castMarkerLaser(*world, *map, ego.spawn.agent_id,
 ///   eyePoint(ego), aimDirFromViewAngles(ego), k_marker_laser_range_mm) ends on an agent that
 ///   is in world->agents, that agent's predictTrajectory with
 ///   inferHeldControls(agent, constraint) (a grounded runner is assumed to keep running), same
@@ -89,29 +90,29 @@ struct PreviewOverlays {
 ///   Every tube uses effect_color's RGB with alpha k_trajectory_tube_alpha, and its radius and
 ///   centres converted to mm doubles. `beam` is set exactly when L and ego_has_body: from
 ///   wristLaserPoint(ego, weaponAimOf(ego), world->tick) to the cast's `end` (mm doubles), in
-///   effect_color's RGB at alpha 1, `wrist_agent = ego.agent_id` (the renderer moves the start to
-///   the drawn wrist, `render::wristAnchoredBeam`). `lasered_agent` is the cast's agent id when
-///   tube (2) exists, else empty. With L false or no body: no beam, no second tube, lasered_agent
-///   empty. A lasered agent equal to path_subject's id still gets its own tube. `grapple_aim` is
-///   set iff ego_has_body and previewGrappleAim(*world, *map, ego, held.aim_target) has a value:
-///   origin_mm and range_mm from it (mm doubles), shell_color = k_grapple_line_color's RGB at
-///   k_grapple_aim_shell_alpha. Its orb, by the cast's outcome: k_attached, at hit.anchor with
-///   radius grappleAimOrbRadiusMm(|anchor - origin| in mm), in k_grapple_line_color (alpha 1),
-///   opaque; k_ground, at hit.anchor with the same radius rule, in k_grapple_aim_ground_color, not
-///   opaque; k_miss, no orb. It is independent of show_path and L. `turret_beams`: one per
-///   deployable with kind k_marker_turret, hitpoints > 0 and tracked_agent set (a marker
-///   with no target draws no beam), in world->deployables order, from
+///   effect_color's RGB at alpha 1, `wrist_agent = ego.spawn.agent_id` (the renderer moves the
+///   start to the drawn wrist, `render::wristAnchoredBeam`). `lasered_agent` is the cast's agent id
+///   when tube (2) exists, else empty. With L false or no body: no beam, no second tube,
+///   lasered_agent empty. A lasered agent equal to path_subject's id still gets its own tube.
+///   `grapple_aim` is set iff ego_has_body and previewGrappleAim(*world, *map, ego,
+///   held.aim_target) has a value: origin_mm and range_mm from it (mm doubles), shell_color =
+///   k_grapple_line_color's RGB at k_grapple_aim_shell_alpha. Its orb, by the cast's outcome:
+///   k_attached, at hit.anchor with radius grappleAimOrbRadiusMm(|anchor - origin| in mm), in
+///   k_grapple_line_color (alpha 1), opaque; k_ground, at hit.anchor with the same radius rule, in
+///   k_grapple_aim_ground_color, not opaque; k_miss, no orb. It is independent of show_path and L.
+///   `turret_beams`: one per deployable with kind k_marker_turret, hitpoints > 0 and tracked_agent
+///   set (a marker with no target draws no beam), in world->deployables order, from
 ///   markerEmitterPoint(d) to castLaserRay(world->agents, *map, nullopt, markerEmitterPoint(d),
 ///   markerAimDirection(d), Marker::range, k_marker_laser_solid_step_mm).end (mm doubles), in
 ///   markerBeamColor(d); for every viewer, with or without a body. `agent_beams`: one per agent of
 ///   world->agents with laserShown(agent), in world->agents order, skipping the ego (the agent with
-///   ego.agent_id) when ego_has_body (a bodiless viewer skips none), from wristLaserPoint(agent,
-///   weaponAimOf(agent), world->tick) to castMarkerLaser(*world, *map, agent.agent_id,
-///   eyePoint(agent), aimDirFromViewAngles(agent), k_marker_laser_range_mm).end (mm doubles), in
-///   markerTeamColor(agent.team_id)'s RGB at alpha 1, `wrist_agent = agent.agent_id`; for every
-///   viewer, spectators included. Turret beams leave `wrist_agent` empty. `start_mm` here is the
-///   snapshot state's wrist point, the fallback; the drawn beam starts at the interpolated agent's
-///   wrist at the drawn pose time
+///   ego.spawn.agent_id) when ego_has_body (a bodiless viewer skips none), from
+///   wristLaserPoint(agent, weaponAimOf(agent), world->tick) to castMarkerLaser(*world, *map,
+///   agent.spawn.agent_id, eyePoint(agent), aimDirFromViewAngles(agent),
+///   k_marker_laser_range_mm).end (mm doubles), in markerTeamColor(agent.spawn.team_id)'s RGB at
+///   alpha 1, `wrist_agent = agent.spawn.agent_id`; for every viewer, spectators included. Turret
+///   beams leave `wrist_agent` empty. `start_mm` here is the snapshot state's wrist point, the
+///   fallback; the drawn beam starts at the interpolated agent's wrist at the drawn pose time
 ///   (`render::wristAnchoredBeam`).
 ///   Marker tubes, appended to `tubes` after (1) and (2): for each deployable with kind
 ///   k_marker_turret and hitpoints > 0 (tracked_agent not required), in order, with marked_agent
@@ -119,7 +120,7 @@ struct PreviewOverlays {
 ///   world->agents: that agent's predictTrajectory with inferHeldControls(agent, constraint)
 ///   (same start tick, constraint, solids, ticks and sampling as tube (2)), in markerBeamColor(d)'s
 ///   RGB at k_trajectory_tube_alpha, starting outside the agent's body: the leading centres closer
-///   than `suit::describe(agent.suit_type).height / 2 + tube radius` to the first centre (the
+///   than `suit::describe(agent.spawn.suit_type).height / 2 + tube radius` to the first centre (the
 ///   agent's current capsule centre) are dropped, and with fewer than 2 centres left there is no
 ///   tube for that agent (e.g. a standing enemy). At most one tube per marked agent (the first
 ///   turret in order wins), and none for the agent tube (2) shows (`lasered_agent`).

@@ -53,8 +53,8 @@ class TutorialDirectorInterface {
     /// \brief See TutorialDirector::view.
     [[nodiscard]] virtual ui::TutorialView const& view() const = 0;
     /// \brief The last enemy's roster name (physics/tutorial_course.hpp's
-    ///   `k_boss_name`) -- so whichever roster/`PlayerTag` builder names `k_boss_agent_id` reads
-    ///   it from the director instead of a second copy of the string.
+    ///   `k_boss_name`) -- so whichever roster/`AgentIdentity` builder names `k_boss_agent_id`
+    ///   reads it from the director instead of a second copy of the string.
     [[nodiscard]] virtual std::string_view bossName() const = 0;
     /// \brief Drains the chat lines the tutor wants posted since the last call, oldest first,
     ///   already substituted (no `{placeholder}` left). Empty when nothing happened. The caller

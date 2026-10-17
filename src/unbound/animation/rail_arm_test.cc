@@ -50,15 +50,15 @@ std::vector<std::pair<weapon::WeaponType, WeaponPart>> railGuns(Category carrier
 
 PlayerState mediumState() {
     PlayerState state;
-    state.suit_type = suit::SuitType::k_medium;
-    state.body.position = Vec3Point<ExactLength>{1300 * mm, -450 * mm, 200 * mm};
+    state.spawn.suit_type = suit::SuitType::k_medium;
+    state.live.body.position = Vec3Point<ExactLength>{1300 * mm, -450 * mm, 200 * mm};
     return state;
 }
 
 Vec3<double> const k_aim{1.0, 0.0, 0.0};
 
 double reachMm(PlayerState const& state) {
-    std::array<Length, 2> const l = detail::weaponArmSegmentLengths(state.suit_type);
+    std::array<Length, 2> const l = detail::weaponArmSegmentLengths(state.spawn.suit_type);
     return lengthMm(l[0] + l[1]);
 }
 
@@ -105,7 +105,7 @@ Probe firstArmGun() {
 
 TEST(RailArmPoseTest, ChainIsTwoSegmentsFromTheRootWithExactLengths) {
     PlayerState const state = mediumState();
-    std::array<Length, 2> const l = detail::weaponArmSegmentLengths(state.suit_type);
+    std::array<Length, 2> const l = detail::weaponArmSegmentLengths(state.spawn.suit_type);
     for (double const d : {0.3, 0.9, 2.0}) {
         Probe const p = firstArmGun();
         WeaponBoxPose const box = boxWithAnchorAt(state, p.rail, sideways(d * reachMm(state)));
@@ -220,7 +220,8 @@ TEST(RailArmPoseTest, TheElbowBendsTowardTheBodyFixedHintAndIgnoresTheGunsRoll) 
     PlayerState const state = mediumState();
     BoneFrame const chest =
         torsoSkeletonPose(state, k_aim, BodyMotion{}).bones[toUnderlying(Bone::k_chest)];
-    Vec3<double> const h = railArmFireHint(chest, suitGeometry(state.suit_type).arm.fire_hint, 1.0);
+    Vec3<double> const h =
+        railArmFireHint(chest, suitGeometry(state.spawn.suit_type).arm.fire_hint, 1.0);
     Probe const p = firstArmGun();
     Vec3<Length> const root = weaponArmRoot(state, k_aim, 1.0);
     WeaponBoxPose const box = boxWithAnchorAt(state, p.rail, sideways(0.6 * reachMm(state)));
@@ -260,8 +261,8 @@ TEST(RailArmPoseTest, IsDeterministic) {
 
 PlayerState heavyState() {
     PlayerState state;
-    state.suit_type = suit::SuitType::k_heavy;
-    state.body.position = Vec3Point<ExactLength>{-200 * mm, 900 * mm, 50 * mm};
+    state.spawn.suit_type = suit::SuitType::k_heavy;
+    state.live.body.position = Vec3Point<ExactLength>{-200 * mm, 900 * mm, 50 * mm};
     return state;
 }
 
@@ -271,7 +272,7 @@ TEST(RailArmPoseLeftTest, ReachAndSoftBandHoldOnTheLargeArm) {
     PlayerState const state = heavyState();
     double const r = reachMm(state);
     double const c = (1.0 - k_rail_arm_soft_reach_band) * r;
-    std::array<Length, 2> const l = detail::weaponArmSegmentLengths(state.suit_type);
+    std::array<Length, 2> const l = detail::weaponArmSegmentLengths(state.spawn.suit_type);
     Vec3<Length> const root = weaponArmRoot(state, k_aim, -1.0);
     auto const guns = railGuns(Category::k_large);
     ASSERT_FALSE(guns.empty());
@@ -306,7 +307,7 @@ TEST(RailArmPoseLeftTest, TheElbowBendsTowardTheMirroredHint) {
     BoneFrame const chest =
         torsoSkeletonPose(state, k_aim, BodyMotion{}).bones[toUnderlying(Bone::k_chest)];
     Vec3<double> const h =
-        railArmFireHint(chest, suitGeometry(state.suit_type).arm.fire_hint, -1.0);
+        railArmFireHint(chest, suitGeometry(state.spawn.suit_type).arm.fire_hint, -1.0);
     Vec3<Length> const root = weaponArmRoot(state, k_aim, -1.0);
     for (auto const& [w, rail] : railGuns(Category::k_large)) {
         SCOPED_TRACE(std::string(weapon::name(w)));
@@ -505,7 +506,7 @@ TEST(RailReachSlideTest, IsContinuousForABoxMovedContinuouslyWhileReached) {
 
 TEST(RailArmFireHintTest, IsUnitAndItsPolesAreTheChestsUpForwardAndTheArmsSide) {
     PlayerState state = mediumState();
-    state.look.view_yaw = yawToQuantum(0.7);
+    state.live.look.view_yaw = yawToQuantum(0.7);
     BoneFrame const chest =
         torsoSkeletonPose(state, normalized(Vec3<double>{0.3, 0.8, 0.2}), BodyMotion{})
             .bones[toUnderlying(Bone::k_chest)];
@@ -538,7 +539,7 @@ TEST(RailArmFireHintTest, IsUnitAndItsPolesAreTheChestsUpForwardAndTheArmsSide) 
 
 TEST(RailArmPoseTest, IsRailArmSolveOfTheRootLengthsAndHint) {
     for (PlayerState const& state : {mediumState(), heavyState()}) {
-        std::vector<double> const sides = state.suit_type == suit::SuitType::k_heavy
+        std::vector<double> const sides = state.spawn.suit_type == suit::SuitType::k_heavy
                                               ? std::vector<double>{1.0, -1.0}
                                               : std::vector<double>{1.0};
         for (double const side : sides) {
@@ -546,8 +547,8 @@ TEST(RailArmPoseTest, IsRailArmSolveOfTheRootLengthsAndHint) {
             BoneFrame const chest =
                 torsoSkeletonPose(state, k_aim, BodyMotion{}).bones[toUnderlying(Bone::k_chest)];
             Vec3<double> const hint =
-                railArmFireHint(chest, suitGeometry(state.suit_type).arm.fire_hint, side);
-            std::array<Length, 2> const l = detail::weaponArmSegmentLengths(state.suit_type);
+                railArmFireHint(chest, suitGeometry(state.spawn.suit_type).arm.fire_hint, side);
+            std::array<Length, 2> const l = detail::weaponArmSegmentLengths(state.spawn.suit_type);
             Vec3<Length> const root = weaponArmRoot(state, k_aim, side);
             for (auto const& [w, rail] : railGuns(carrier)) {
                 for (double const d : {0.4, 1.3}) {

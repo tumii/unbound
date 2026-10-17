@@ -39,9 +39,9 @@ namespace unbound {
 ///   stood), and it then travels to the carry pose, which it reaches without a jump; outside the
 ///   pull-in the pole follows the arm through the carry and a throw's windup, swing and return.
 ///   Pure.
-/// \pre `aim_dir` unit; `flag.phase == k_carried && flag.holder == holder.agent_id` and
-///   `holder.arm.item == ArmItem::k_flag` for the carried pose (any other pair still gives a
-///   finite pose hanging from the holder's current arm); every field of `motion` finite.
+/// \pre `aim_dir` unit; `flag.live.phase == k_carried && flag.live.holder == holder.spawn.agent_id`
+///   and `holder.live.arm.item == ArmItem::k_flag` for the carried pose (any other pair still gives
+///   a finite pose hanging from the holder's current arm); every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(holder, aim_dir, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
@@ -70,7 +70,7 @@ namespace unbound {
     Vec3<double> const pole_bottom = pole_top - up * toMillimetersF64(k_flag_pole_height_mm);
     Vec3<double> tbar_axis = detail::headingBasis(aim_dir).right;
     if (pull_in.has_value()) {
-        double const share = std::clamp(static_cast<double>(toNanos(now - *flag.grabbed_at)) /
+        double const share = std::clamp(static_cast<double>(toNanos(now - *flag.live.grabbed_at)) /
                                             static_cast<double>(toNanos(k_flag_pull_in_ns)),
                                         0.0, 1.0);
         tbar_axis = slerpUnit(Vec3<double>{1.0, 0.0, 0.0}, tbar_axis, share, up);
@@ -144,8 +144,8 @@ inline constexpr double k_patch_projection_near_mm = 1.0;
 /// \detail `pose` is given, so sweeping `pitch_rad` here moves the camera over a fixed patch (the
 ///   carried idle flag's pose depends on the holder's heading only, not on pitch).
 /// \detail To reproduce the first-person render's own number: `pose = heldFlagPose(holder, flag,
-///   aim_dir, now)` with `holder.arm.item == ArmItem::k_flag` (`heldFlagPose`'s own `\pre` -- any
-///   other `arm_item` gives a DIFFERENT, equally well-defined pose, not the flag's own carry
+///   aim_dir, now)` with `holder.live.arm.item == ArmItem::k_flag` (`heldFlagPose`'s own `\pre` --
+///   any other `arm_item` gives a DIFFERENT, equally well-defined pose, not the flag's own carry
 ///   posture, and this function has no way to tell the difference); `eye_mm` =
 ///   `physics/weapon_pose.hpp`'s `eyePoint(holder)` (the SAME eye
 ///   both renderers place the first-person camera at, `render/view_cameras.hpp`'s own

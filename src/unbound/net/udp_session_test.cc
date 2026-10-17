@@ -20,6 +20,7 @@
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 // The full two-endpoint path on real sockets, in one process: a GameHost and a
 // joining GameClient handshake over loopback UDP, then exchange inputs/snapshots.
@@ -47,8 +48,8 @@ TEST(UdpSessionTest, JoinerHandshakesAndConverges) {
         map, initial, &*host_link,
         [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);  // id assigned server-side
-            p.suit_type = loadout.suit;
-            p.loadout.weapons = loadout.weapons;
+            p.spawn.suit_type = loadout.suit;
+            p.spawn.loadout.weapons = loadout.weapons;
             return p;
         },
         512, 5);
@@ -147,15 +148,15 @@ TEST(UdpSessionTest, ReliableSubStreamCarriesJoinMessages) {
         map, initial, &*host_link,
         [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
-            p.suit_type = loadout.suit;
-            p.loadout.weapons = loadout.weapons;
+            p.spawn.suit_type = loadout.suit;
+            p.spawn.loadout.weapons = loadout.weapons;
             return p;
         },
         512, 5);
 
-    PlayerInfoData info;
+    AgentIdentity info;
     info.name = "reliable-joiner";
-    info.color_r = 200;
+    info.body_color.r = 200;
 
     // A Hello restarts the host's reliable sequence, so it stays a bare
     // datagram; everything after the first Welcome rides the sub-stream.
@@ -180,8 +181,8 @@ TEST(UdpSessionTest, ReliableSubStreamCarriesJoinMessages) {
                     if (decodeWelcomeAgentId(dg) != k_unspawned_agent_id) spawned = true;
                     break;
                 case MessageType::k_roster:
-                    for (RosterEntryData const& entry : decodeRoster(dg)) {
-                        if (entry.info.name == info.name) named_in_roster = true;
+                    for (AgentIdentity const& entry : decodeRoster(dg)) {
+                        if (entry.name == info.name) named_in_roster = true;
                     }
                     break;
                 default:
@@ -580,8 +581,8 @@ TEST(UdpSessionTest, ThreeClientsOnRealSocketsGetDistinctIdsAndOwnStreams) {
         map, initial, &*host_link,
         [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
-            p.suit_type = loadout.suit;
-            p.loadout.weapons = loadout.weapons;
+            p.spawn.suit_type = loadout.suit;
+            p.spawn.loadout.weapons = loadout.weapons;
             return p;
         },
         512, 5);

@@ -45,7 +45,7 @@ std::vector<weapon::ProjectileType> everyBodyButNone() {
 
 void expectHelpersReadTheWeapon(weapon::WeaponType w) {
     ProjectileState p;
-    p.weapon = w;
+    p.spawn.weapon = w;
     EXPECT_EQ(projectileBody(p), weapon::projectile(w)) << weapon::name(w);
     EXPECT_EQ(projectileBehavior(p), weapon::behavior(w)) << weapon::name(w);
     EXPECT_EQ(projectilePayload(p), weapon::payload(w)) << weapon::name(w);
@@ -59,7 +59,7 @@ TEST(ProjectileIdentityTest, HelpersReadTheReferenceWeaponOfEveryBody) {
         if (w == weapon::WeaponType::k_none) continue;  // a body no weapon fires
         expectHelpersReadTheWeapon(w);
         ProjectileState p;
-        p.weapon = w;
+        p.spawn.weapon = w;
         EXPECT_EQ(projectileBody(p), body) << weapon::name(w);
     }
 }
@@ -80,14 +80,14 @@ TEST(ProjectileIdentityTest, EveryFlyingThrowableIsThrownAsTheArmWeapon) {
     for (weapon::WeaponType const w : armThrowables()) {
         if (weapon::behavior(w) == weapon::ImpactBehavior::k_placed) continue;
         PlayerState state;
-        state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-        state.arm.weapon = w;
-        state.arm.item = armItemForWeapon(w);
+        state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+        state.spawn.arm_weapon = w;
+        state.live.arm.item = armItemForWeapon(w);
         PlayerInputState input;
         input.controls.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 6'000 * mm};
 
         ProjectileState const thrown = spawnThrownProjectile(state, input, k_spawn_tick);
-        EXPECT_EQ(thrown.weapon, state.arm.weapon) << weapon::name(w);
+        EXPECT_EQ(thrown.spawn.weapon, state.spawn.arm_weapon) << weapon::name(w);
     }
 }
 

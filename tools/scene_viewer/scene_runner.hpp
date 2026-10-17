@@ -46,10 +46,10 @@ inline constexpr double k_aim_distance_mm = 10'000.0;
 [[nodiscard]] Loadout resolveLoadout(SceneScript const& script, GameConfig const& config);
 
 /// \brief `state` with `position.z` reset to the surface it would land and rest on: `state`'s own
-///   xy footprint (`suit::describe(state.suit_type).radius`), queried from `state.body.position.z`
-///   (the height to fall from -- comfortably above any realistic map geometry when `state` was just
-///   built by `makeSpawnState`).
-/// \detail `PlayerState::body.position` is the capsule's FEET (its lowest point), so no suit-height
+///   xy footprint (`suit::describe(state.spawn.suit_type).radius`), queried from
+///   `state.live.body.position.z` (the height to fall from -- comfortably above any realistic map
+///   geometry when `state` was just built by `makeSpawnState`).
+/// \detail `AgentLive::body.position` is the capsule's FEET (its lowest point), so no suit-height
 ///   offset is added on top -- resting means the feet sit exactly at the bearing face's height,
 ///   same as `stepAgent`'s own ground clamp. The surface itself is found by
 ///   `classifyVolumeContact` -- the ACTUAL ground-contact code `stepAgent` resolves against --
@@ -90,10 +90,10 @@ struct SceneSetup {
 ///   `makeSpawnState` (a flying start, `k_spawn_height_above_ground_mm` above the ground) then,
 ///   unless `z_mm` is given (an exact override) or this is `script.agents[0]` under
 ///   `script.spawn == SceneSpawn::k_air` (which keeps the flying start), reset to the surface via
-///   `spawnOnSurface`. `world.constraint = freeHeading()`. Then the top-level seeding: `--flags`
-///   forces `agents[0].arm_item = k_flag`/`arm.items_ready = 1` and appends a team-2 home flag 4m
-///   ahead/2.5m right of the ego plus a second team-2 flag it carries; `--flag-dropped` (with
-///   `--flags`) additionally appends a team-1 `k_dropped` flag 6m ahead/2.5m left,
+///   `spawnOnSurface`. `world.rules.constraint = freeHeading()`. Then the top-level seeding:
+///   `--flags` forces `agents[0].arm_item = k_flag`/`arm.items_ready = 1` and appends a team-2 home
+///   flag 4m ahead/2.5m right of the ego plus a second team-2 flag it carries; `--flag-dropped`
+///   (with `--flags`) additionally appends a team-1 `k_dropped` flag 6m ahead/2.5m left,
 ///   `return_remaining_ns` 42s; `--flag-ahead <mm>` appends a team-2 `k_home` flag on a stand that
 ///   many mm (rounded to whole mm) along +x from the ego's spawn, at its height, the ego not
 ///   carrying it; `--box` appends one 2m-cube `StructurePrimitive` to (a copy of) `map.structures`,

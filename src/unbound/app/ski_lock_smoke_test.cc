@@ -80,7 +80,7 @@ GameMap rampIntoWall() {
 
 PlayerState const* findAgent(WorldState const& w) {
     for (PlayerState const& a : w.agents) {
-        if (a.agent_id == k_id) return &a;
+        if (a.spawn.agent_id == k_id) return &a;
     }
     return nullptr;
 }
@@ -96,20 +96,20 @@ TEST(SkiLockSmokeTest, SkiOffARampLockOntoTheWallHoldAndJumpAway) {
 
     // At rest near the ramp's high end, standing on its slope.
     PlayerState body;
-    body.agent_id = k_id;
-    body.suit_type = suit::SuitType::k_light;
-    body.vitals.armor = suit::describe(body.suit_type).armor;
-    body.vitals.energy = suit::describe(body.suit_type).energy;
+    body.spawn.agent_id = k_id;
+    body.spawn.suit_type = suit::SuitType::k_light;
+    body.live.vitals.armor = suit::describe(body.spawn.suit_type).armor;
+    body.live.vitals.energy = suit::describe(body.spawn.suit_type).energy;
     double const start_x = k_lip_x_mm + 0.8 * k_ramp_len_mm;
     double const start_z = k_lip_z_mm + 0.8 * k_ramp_drop_mm + 50.0;
-    body.body.position =
+    body.live.body.position =
         Vec3Point<ExactLength>{exactLengthFromMm(std::llround(start_x)), exactLengthFromMm(0),
                                exactLengthFromMm(std::llround(start_z))};
-    body.body.prev_position = body.body.position;
+    body.live.body.prev_position = body.live.body.position;
 
     WorldState world;
     world.agents = {body};
-    world.constraint = freeHeading();
+    world.rules.constraint = freeHeading();
 
     KeyMapper mapper;
     KeymapSettings const settings;  // k_side, the default
@@ -169,17 +169,19 @@ TEST(SkiLockSmokeTest, SkiOffARampLockOntoTheWallHoldAndJumpAway) {
             before_jump = *findAgent(prev_world);
             after_jump = *next;
             phase = Phase::k_jumped;
-        } else if (phase == Phase::k_ramp && next->body.ski_locked) {
+        } else if (phase == Phase::k_ramp && next->live.body.ski_locked) {
             phase = Phase::k_hold;
             // It locked on the wall, off the ramp's lip, with its skis on the wall's face.
-            EXPECT_LT(next->body.position.x, exactLengthFromMm(std::llround(k_lip_x_mm)));
-            EXPECT_LT(next->body.ski_normal.y, -0.99);
-            lock_z_mm = static_cast<double>(next->body.position.z.numerical_value_in(mm));
+            EXPECT_LT(next->live.body.position.x, exactLengthFromMm(std::llround(k_lip_x_mm)));
+            EXPECT_LT(next->live.body.ski_normal.y, -0.99);
+            lock_z_mm = static_cast<double>(next->live.body.position.z.numerical_value_in(mm));
         } else if (phase == Phase::k_hold) {
-            ASSERT_TRUE(next->body.ski_locked) << "lost the lock after " << hold_ticks << " ticks";
-            ASSERT_GT(next->vitals.energy, 0);
-            double const vz = static_cast<double>(next->body.velocity.z.numerical_value_in(mm / s));
-            double const z = static_cast<double>(next->body.position.z.numerical_value_in(mm));
+            ASSERT_TRUE(next->live.body.ski_locked)
+                << "lost the lock after " << hold_ticks << " ticks";
+            ASSERT_GT(next->live.vitals.energy, 0);
+            double const vz =
+                static_cast<double>(next->live.body.velocity.z.numerical_value_in(mm / s));
+            double const z = static_cast<double>(next->live.body.position.z.numerical_value_in(mm));
             if (!arrest_z_mm && (vz >= 0.0 || (hold_ticks > 0 && z == prev_z_mm))) {
                 arrest_z_mm = z;
                 lowest_after_arrest_mm = z;
@@ -204,9 +206,10 @@ TEST(SkiLockSmokeTest, SkiOffARampLockOntoTheWallHoldAndJumpAway) {
     ::testing::Test::RecordProperty("entry_drop_mm", std::to_string(entry_drop_mm));
     ::testing::Test::RecordProperty("hold_drop_mm", std::to_string(hold_drop_mm));
     // The jump ends the lock and leaves along the wall's normal (-y, away from the wall).
-    EXPECT_FALSE(after_jump.body.ski_locked);
-    double const dvy = static_cast<double>(
-        (after_jump.body.velocity.y - before_jump.body.velocity.y).numerical_value_in(mm / s));
+    EXPECT_FALSE(after_jump.live.body.ski_locked);
+    double const dvy =
+        static_cast<double>((after_jump.live.body.velocity.y - before_jump.live.body.velocity.y)
+                                .numerical_value_in(mm / s));
     EXPECT_LT(dvy, -1000.0);
 }
 

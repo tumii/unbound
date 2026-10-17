@@ -49,15 +49,15 @@ std::vector<ProjectileState> roundsAt(PlayerState const& target, std::uint64_t o
     std::vector<ProjectileState> out;
     for (std::int64_t const dz : {0, 600, 1200}) {
         ProjectileState p;
-        p.id = first_id++;
-        p.owner = owner;
-        p.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
-        p.spawn_timestamp = tickFromNanos(0);
-        p.position =
-            Vec3Point<ExactLength>{target.body.position.x - 1500 * mm, target.body.position.y,
-                                   target.body.position.z + dz * mm};
-        p.prev_position = p.position;
-        p.velocity = Vec3<ExactSpeed>{100'000 * mm / s, 0 * mm / s, 0 * mm / s};
+        p.spawn.id = first_id++;
+        p.spawn.owner = owner;
+        p.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
+        p.spawn.spawn_timestamp = tickFromNanos(0);
+        p.live.position = Vec3Point<ExactLength>{target.live.body.position.x - 1500 * mm,
+                                                 target.live.body.position.y,
+                                                 target.live.body.position.z + dz * mm};
+        p.live.prev_position = p.live.position;
+        p.live.velocity = Vec3<ExactSpeed>{100'000 * mm / s, 0 * mm / s, 0 * mm / s};
         out.push_back(p);
     }
     return out;
@@ -66,14 +66,14 @@ std::vector<ProjectileState> roundsAt(PlayerState const& target, std::uint64_t o
 // A bouncy grenade of `owner` dropped from 1.5 m onto the flat floor, far from every agent.
 ProjectileState droppedGrenade(std::uint64_t owner, std::uint64_t id, double x_mm) {
     ProjectileState p;
-    p.id = id;
-    p.owner = owner;
-    p.weapon = weapon::WeaponType::k_grenade_bouncy_explosive;
-    p.spawn_timestamp = tickFromNanos(0);
-    p.position =
+    p.spawn.id = id;
+    p.spawn.owner = owner;
+    p.spawn.weapon = weapon::WeaponType::k_grenade_bouncy_explosive;
+    p.spawn.spawn_timestamp = tickFromNanos(0);
+    p.live.position =
         Vec3Point<ExactLength>{static_cast<std::int64_t>(x_mm) * mm, 40'000 * mm, 1500 * mm};
-    p.prev_position = p.position;
-    p.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -6000 * mm / s};
+    p.live.prev_position = p.live.position;
+    p.live.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -6000 * mm / s};
     return p;
 }
 
@@ -90,7 +90,7 @@ TEST(GameClientSoundTest, OwnHitOnARemoteIsReportedOnTheStepThatPredictsIt) {
         initial.projectiles.push_back(p);
     }
     std::int32_t const remote_vitals =
-        initial.agents[1].vitals.armor + initial.agents[1].vitals.shield;
+        initial.agents[1].live.vitals.armor + initial.agents[1].live.vitals.shield;
     GameClient client(makeFlatMap(), 0, initial, 512);
     std::vector<WorldState> before;
     int hits = 0;
@@ -103,8 +103,9 @@ TEST(GameClientSoundTest, OwnHitOnARemoteIsReportedOnTheStepThatPredictsIt) {
         }
     }
     ASSERT_EQ(hits, 1);
-    EXPECT_LT(client.state().agents[1].vitals.armor + client.state().agents[1].vitals.shield,
-              remote_vitals);
+    EXPECT_LT(
+        client.state().agents[1].live.vitals.armor + client.state().agents[1].live.vitals.shield,
+        remote_vitals);
 
     client.applySnapshot(before[static_cast<std::size_t>(hit_step)]);
     for (int t = 0; t < 5; ++t) EXPECT_FALSE(client.predict(PlayerInputState{}).local_hit);
@@ -116,11 +117,12 @@ TEST(GameClientSoundTest, ARemotesHitOnTheLocalAgentIsNotALocalHit) {
         initial.projectiles.push_back(p);
     }
     std::int32_t const ego_vitals =
-        initial.agents[0].vitals.armor + initial.agents[0].vitals.shield;
+        initial.agents[0].live.vitals.armor + initial.agents[0].live.vitals.shield;
     GameClient client(makeFlatMap(), 0, initial, 512);
     for (int t = 0; t < 20; ++t) EXPECT_FALSE(client.predict(PlayerInputState{}).local_hit) << t;
-    EXPECT_LT(client.state().agents[0].vitals.armor + client.state().agents[0].vitals.shield,
-              ego_vitals);
+    EXPECT_LT(
+        client.state().agents[0].live.vitals.armor + client.state().agents[0].live.vitals.shield,
+        ego_vitals);
 }
 
 TEST(GameClientSoundTest, OwnGrenadeBounceIsReportedOnceAndNotAfterAReconcile) {
@@ -221,7 +223,7 @@ TEST(GameClientTest, ReconcileWithLaggingSnapshotRollsBackAndReplays) {
     EXPECT_NE(worldSignature(client.state()), worldSignature(predicted));
 }
 
-// PlayerState::vitals.last_damage_yaw is authoritative and "rides the wire"
+// AgentLive::vitals.last_damage_yaw is authoritative and "rides the wire"
 // (state.hpp's own field doc), and GameClient::applySnapshot's own doc says a full apply "adopts
 // the entire world" -- so a remote agent's damage bearing set by the server must survive the
 // client's reconcile exactly like every other authoritative field, not just the ones worldSignature
@@ -240,20 +242,20 @@ TEST(GameClientTest, FullSnapshotAppliesTheAuthoritativeLastDamageYaw) {
     // step has nothing left to replay -- the client's post-apply state is the forged world as-is.
     WorldState authoritative = client.state();
     ASSERT_EQ(authoritative.agents.size(), 2u);
-    ASSERT_EQ(authoritative.agents[1].agent_id, 1u);
-    authoritative.agents[1].vitals.last_damage = authoritative.tick;
-    authoritative.agents[1].vitals.last_damage_yaw = yawToQuantum(std::numbers::pi / 3.0);
+    ASSERT_EQ(authoritative.agents[1].spawn.agent_id, 1u);
+    authoritative.agents[1].live.vitals.last_damage = authoritative.tick;
+    authoritative.agents[1].live.vitals.last_damage_yaw = yawToQuantum(std::numbers::pi / 3.0);
 
     client.applySnapshot(authoritative);
 
     ASSERT_EQ(client.state().agents.size(), 2u);
-    ASSERT_EQ(client.state().agents[1].agent_id, 1u);
-    EXPECT_TRUE(client.state().agents[1].vitals.last_damage.has_value());
-    EXPECT_EQ(client.state().agents[1].vitals.last_damage_yaw,
+    ASSERT_EQ(client.state().agents[1].spawn.agent_id, 1u);
+    EXPECT_TRUE(client.state().agents[1].live.vitals.last_damage.has_value());
+    EXPECT_EQ(client.state().agents[1].live.vitals.last_damage_yaw,
               yawToQuantum(std::numbers::pi / 3.0));
 }
 
-// The sticky constraint override: WorldState::constraint is deliberately not
+// The sticky constraint override: SessionRules::constraint is deliberately not
 // serialized, so a deserialized snapshot always reads clamped; the override
 // must survive every applySnapshot so an unclamped (free-heading) session's
 // prediction never silently re-clamps.
@@ -265,7 +267,7 @@ TEST(GameClientTest, ConstraintOverrideSurvivesSnapshots) {
 
     server.setConstraint(freeHeading());
     client.setConstraintOverride(freeHeading());
-    EXPECT_FALSE(client.state().constraint.clamped());  // applied immediately
+    EXPECT_FALSE(client.state().rules.constraint.clamped());  // applied immediately
 
     for (int t = 1; t <= 20; ++t) {
         PredictedTick const predicted = client.predict(egoInput(t));
@@ -276,7 +278,7 @@ TEST(GameClientTest, ConstraintOverrideSurvivesSnapshots) {
     // Without the override, this reconcile would re-clamp (documented
     // landmine); with it, the movement mode survives the round trip.
     client.applySnapshot(deserializeWorldState(server.snapshot()));
-    EXPECT_FALSE(client.state().constraint.clamped());
+    EXPECT_FALSE(client.state().rules.constraint.clamped());
     EXPECT_EQ(worldSignature(client.state()), worldSignature(server.state()));
 
     // A clamped override carrying a plane re-points the world slice (the
@@ -285,9 +287,9 @@ TEST(GameClientTest, ConstraintOverrideSurvivesSnapshots) {
     Slice const reclamp{Vec3d{1000.0, 2000.0, 0.0}, Vec3d{0.0, 1.0, 0.0}};
     server.setConstraint(clampedTo(reclamp));
     client.setConstraintOverride(clampedTo(reclamp));
-    EXPECT_TRUE(client.state().constraint.clamped());
-    EXPECT_EQ(client.state().slice.direction.x, reclamp.direction.x);
-    EXPECT_EQ(client.state().slice.direction.y, reclamp.direction.y);
+    EXPECT_TRUE(client.state().rules.constraint.clamped());
+    EXPECT_EQ(client.state().rules.slice.direction.x, reclamp.direction.x);
+    EXPECT_EQ(client.state().rules.slice.direction.y, reclamp.direction.y);
 }
 
 // The un-overridden default documents the landmine itself: a snapshot round
@@ -297,11 +299,11 @@ TEST(GameClientTest, WithoutOverrideSnapshotsReclampByDefault) {
     std::uint64_t const ego = server.addAgent(makeAgent(0.0, 5000.0));
     GameClient client(makeFlatMap(), ego, server.state(), 512);
     server.setConstraint(freeHeading());
-    EXPECT_FALSE(server.state().constraint.clamped());
+    EXPECT_FALSE(server.state().rules.constraint.clamped());
 
     server.tick();
     client.applySnapshot(deserializeWorldState(server.snapshot()));
-    EXPECT_TRUE(client.state().constraint.clamped());
+    EXPECT_TRUE(client.state().rules.constraint.clamped());
 }
 
 // Two-tier snapshots: a LEAN (agents-only) snapshot updates agents but must
@@ -312,12 +314,12 @@ TEST(GameClientTest, LeanSnapshotPreservesOwnPredictedProjectiles) {
     WorldState initial;
     initial.agents.push_back(makeAgent(0.0, 5000.0));  // ego, id 0
     ProjectileState shot;
-    shot.id = 42;
-    shot.owner = 0;
-    shot.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
-    shot.spawn_timestamp = tickFromNanos(0);
-    shot.position = Vec3Point<ExactLength>{1000 * mm, 5000 * mm, 1000 * mm};
-    shot.prev_position = shot.position;
+    shot.spawn.id = 42;
+    shot.spawn.owner = 0;
+    shot.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
+    shot.spawn.spawn_timestamp = tickFromNanos(0);
+    shot.live.position = Vec3Point<ExactLength>{1000 * mm, 5000 * mm, 1000 * mm};
+    shot.live.prev_position = shot.live.position;
     initial.projectiles.push_back(shot);
 
     GameClient client(map, /*local_agent_id=*/0, initial, 512);
@@ -330,7 +332,7 @@ TEST(GameClientTest, LeanSnapshotPreservesOwnPredictedProjectiles) {
     ASSERT_TRUE(lean.projectiles.empty());  // the wire carried no projectile bodies
     client.applySnapshot(lean, /*full=*/false);
     ASSERT_EQ(client.state().projectiles.size(), 1u) << "lean apply erased the own shot";
-    EXPECT_EQ(client.state().projectiles.front().id, 42u);
+    EXPECT_EQ(client.state().projectiles.front().spawn.id, 42u);
 
     // A full snapshot adopts server truth -- here an authoritative world with no
     // projectiles -- so the predicted shot is correctly dropped.
@@ -348,13 +350,13 @@ TEST(GameClientTest, LeanSnapshotDoesNotDoubleAdvanceOwnPredictedProjectiles) {
     WorldState initial;
     initial.agents.push_back(makeAgent(0.0, 5000.0));  // ego, id 0
     ProjectileState shot;
-    shot.id = 42;
-    shot.owner = 0;
-    shot.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
-    shot.spawn_timestamp = tickFromNanos(0);
-    shot.position = Vec3Point<ExactLength>{1000 * mm, 5000 * mm, 1000 * mm};
-    shot.prev_position = shot.position;
-    shot.velocity = Vec3<ExactSpeed>{50000 * mm / s, 0 * mm / s, 0 * mm / s};
+    shot.spawn.id = 42;
+    shot.spawn.owner = 0;
+    shot.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
+    shot.spawn.spawn_timestamp = tickFromNanos(0);
+    shot.live.position = Vec3Point<ExactLength>{1000 * mm, 5000 * mm, 1000 * mm};
+    shot.live.prev_position = shot.live.position;
+    shot.live.velocity = Vec3<ExactSpeed>{50000 * mm / s, 0 * mm / s, 0 * mm / s};
     initial.projectiles.push_back(shot);
 
     // The lagging lean snapshot: agents-only, stamped at tick 0 -- built from
@@ -369,17 +371,17 @@ TEST(GameClientTest, LeanSnapshotDoesNotDoubleAdvanceOwnPredictedProjectiles) {
         (void)client.predict(PlayerInputState{});  // non-firing: no new projectiles spawned
     }
     ASSERT_EQ(client.state().projectiles.size(), 1u);
-    Vec3Point<ExactLength> const expected = client.state().projectiles.front().position;
+    Vec3Point<ExactLength> const expected = client.state().projectiles.front().live.position;
     // Positive control: the round actually moved under its own velocity.
-    ASSERT_NE(expected.x.numerical_value_in(mm), shot.position.x.numerical_value_in(mm));
+    ASSERT_NE(expected.x.numerical_value_in(mm), shot.live.position.x.numerical_value_in(mm));
 
     client.applySnapshot(lagging_lean, /*full=*/false);
     ASSERT_EQ(client.state().projectiles.size(), 1u);
-    EXPECT_EQ(client.state().projectiles.front().id, 42u);
-    EXPECT_EQ(client.state().projectiles.front().position.x.numerical_value_in(mm),
+    EXPECT_EQ(client.state().projectiles.front().spawn.id, 42u);
+    EXPECT_EQ(client.state().projectiles.front().live.position.x.numerical_value_in(mm),
               expected.x.numerical_value_in(mm))
         << "preserved own round was fast-forwarded a second time by the replay";
-    EXPECT_EQ(client.state().projectiles.front().position.z.numerical_value_in(mm),
+    EXPECT_EQ(client.state().projectiles.front().live.position.z.numerical_value_in(mm),
               expected.z.numerical_value_in(mm))
         << "preserved own round was fast-forwarded a second time by the replay";
 }
@@ -393,11 +395,11 @@ TEST(GameClientTest, LeanAndFullSnapshotsBothAdoptTheServersDeployables) {
     WorldState initial;
     initial.agents.push_back(makeAgent(0.0, 5000.0));  // ego, id 0
     DeployableState d;
-    d.id = 9;
-    d.center = Vec3Point<ExactLength>{1000 * mm, 0 * mm, 0 * mm};
-    d.half_extents = Vec3<ExactLength>{300 * mm, 300 * mm, 300 * mm};
-    d.hitpoints = 50;
-    d.hitpoints_max = 50;
+    d.spawn.id = 9;
+    d.spawn.center = Vec3Point<ExactLength>{1000 * mm, 0 * mm, 0 * mm};
+    d.spawn.half_extents = Vec3<ExactLength>{300 * mm, 300 * mm, 300 * mm};
+    d.live.hitpoints = 50;
+    d.spawn.hitpoints_max = 50;
 
     GameClient client(map, /*local_agent_id=*/0, initial, 512);
     ASSERT_TRUE(client.state().deployables.empty());
@@ -412,7 +414,7 @@ TEST(GameClientTest, LeanAndFullSnapshotsBothAdoptTheServersDeployables) {
     ASSERT_EQ(sections, SnapshotSections::k_agents_only | SnapshotSections::k_deployables);
     client.applySnapshot(lean, /*full=*/false);
     ASSERT_EQ(client.state().deployables.size(), 1u) << "lean apply did not adopt the deployable";
-    EXPECT_EQ(client.state().deployables.front().id, 9u);
+    EXPECT_EQ(client.state().deployables.front().spawn.id, 9u);
 
     // A full snapshot adopts server truth -- here an authoritative world with
     // no deployables at all (it was destroyed) -- so the stale entry drops.
@@ -431,22 +433,22 @@ TEST(GameClientTest, LeanSnapshotReplacesDifferingDeployablesAndKeepsOwnPredicte
     initial.agents.push_back(makeAgent(0.0, 5000.0));  // ego, id 0
     auto const deployable = [](std::uint64_t id, std::int64_t x_mm) {
         DeployableState d;
-        d.id = id;
-        d.kind = DeployableKind::k_protector_turret;
-        d.center = Vec3Point<ExactLength>{x_mm * mm, 0 * mm, 300 * mm};
-        d.half_extents = Vec3<ExactLength>{300 * mm, 300 * mm, 300 * mm};
-        d.hitpoints = 50;
-        d.hitpoints_max = 50;
+        d.spawn.id = id;
+        d.spawn.kind = DeployableKind::k_protector_turret;
+        d.spawn.center = Vec3Point<ExactLength>{x_mm * mm, 0 * mm, 300 * mm};
+        d.spawn.half_extents = Vec3<ExactLength>{300 * mm, 300 * mm, 300 * mm};
+        d.live.hitpoints = 50;
+        d.spawn.hitpoints_max = 50;
         return d;
     };
     initial.deployables = {deployable(9, 1000), deployable(10, 3000)};
     ProjectileState shot;
-    shot.id = 42;
-    shot.owner = 0;
-    shot.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
-    shot.spawn_timestamp = tickFromNanos(0);
-    shot.position = Vec3Point<ExactLength>{1000 * mm, 5000 * mm, 1000 * mm};
-    shot.prev_position = shot.position;
+    shot.spawn.id = 42;
+    shot.spawn.owner = 0;
+    shot.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
+    shot.spawn.spawn_timestamp = tickFromNanos(0);
+    shot.live.position = Vec3Point<ExactLength>{1000 * mm, 5000 * mm, 1000 * mm};
+    shot.live.prev_position = shot.live.position;
     initial.projectiles.push_back(shot);
 
     GameClient client(map, /*local_agent_id=*/0, initial, 512);
@@ -454,7 +456,7 @@ TEST(GameClientTest, LeanSnapshotReplacesDifferingDeployablesAndKeepsOwnPredicte
 
     WorldState server = client.state();
     DeployableState turned = deployable(9, 1000);
-    turned.aim_yaw = 12345;
+    turned.live.aim_yaw = 12345;
     server.deployables = {turned, deployable(11, -2000)};
     WorldState const lean = deserializeWorldState(serializeWorldState(
         server, SnapshotSections::k_agents_only | SnapshotSections::k_deployables));
@@ -465,17 +467,17 @@ TEST(GameClientTest, LeanSnapshotReplacesDifferingDeployablesAndKeepsOwnPredicte
     bool saw_turned = false;
     bool saw_added = false;
     for (DeployableState const& d : after) {
-        EXPECT_NE(d.id, 10u) << "the removed deployable survived the lean apply";
-        if (d.id == 9u) {
+        EXPECT_NE(d.spawn.id, 10u) << "the removed deployable survived the lean apply";
+        if (d.spawn.id == 9u) {
             saw_turned = true;
-            EXPECT_EQ(d.aim_yaw, 12345) << "the server's turret aim was not adopted";
+            EXPECT_EQ(d.live.aim_yaw, 12345) << "the server's turret aim was not adopted";
         }
-        saw_added |= d.id == 11u;
+        saw_added |= d.spawn.id == 11u;
     }
     EXPECT_TRUE(saw_turned);
     EXPECT_TRUE(saw_added);
     ASSERT_EQ(client.state().projectiles.size(), 1u) << "lean apply erased the own shot";
-    EXPECT_EQ(client.state().projectiles.front().id, 42u);
+    EXPECT_EQ(client.state().projectiles.front().spawn.id, 42u);
 }
 
 // Smoke test: the headline scenario, end to end through the
@@ -503,13 +505,13 @@ TEST(GameClientTest,
     server.tick();  // grabs team 1's flag
     std::optional<std::size_t> const held_index = flagIndexHeldBy(server.state().flags, carrier);
     ASSERT_TRUE(held_index.has_value()) << "test setup: the carrier must actually grab a flag";
-    ASSERT_EQ(server.state().agents[0].arm.item, ArmItem::k_flag);
+    ASSERT_EQ(server.state().agents[0].live.arm.item, ArmItem::k_flag);
 
     // Lifted off the ground first: a drop landing exactly at ground level would settle to
     // k_dropped within this same tick (advanceFlags' own "landing sticks" rule), which would
     // muddy this test's own "flying" check with a second, unrelated flag rule.
     PlayerState airborne = server.state().agents[0];
-    airborne.body.position.z = 5000 * mm;
+    airborne.live.body.position.z = 5000 * mm;
     server.resetAgent(carrier, airborne);
 
     GameClient client(map, carrier, server.state(), 64);
@@ -526,9 +528,9 @@ TEST(GameClientTest,
 
     ASSERT_EQ(server.state().flags.size(), 2u);
     FlagState const& server_flag = server.state().flags[*held_index];
-    EXPECT_EQ(server_flag.phase, FlagPhase::k_flying)
+    EXPECT_EQ(server_flag.live.phase, FlagPhase::k_flying)
         << "the dash's own overcharge must drop the carried flag this same tick";
-    EXPECT_EQ(server_flag.holder, 0u);
+    EXPECT_EQ(server_flag.live.holder, 0u);
     bool dropped = false;
     for (FlagEvent const& event : server.events().flags) {
         if (event.kind == FlagEventKind::k_dropped && event.agent == carrier) dropped = true;
@@ -536,16 +538,16 @@ TEST(GameClientTest,
     EXPECT_TRUE(dropped);
 
     ASSERT_EQ(server.state().agents.size(), 1u);
-    ASSERT_EQ(server.state().agents[0].suit_type, suit::SuitType::k_light) << "test setup";
-    EXPECT_EQ(server.state().agents[0].vitals.overcharge_remaining_ns,
+    ASSERT_EQ(server.state().agents[0].spawn.suit_type, suit::SuitType::k_light) << "test setup";
+    EXPECT_EQ(server.state().agents[0].live.vitals.overcharge_remaining_ns,
               dashOverchargeNs(suit::SuitType::k_light));
 
     ASSERT_EQ(client.state().agents.size(), 1u);
     ASSERT_EQ(client.state().flags.size(), 2u);
-    EXPECT_EQ(client.state().agents[0].vitals.overcharge_remaining_ns,
-              server.state().agents[0].vitals.overcharge_remaining_ns)
+    EXPECT_EQ(client.state().agents[0].live.vitals.overcharge_remaining_ns,
+              server.state().agents[0].live.vitals.overcharge_remaining_ns)
         << "the client must independently predict the same overcharge as the server";
-    EXPECT_EQ(client.state().flags[*held_index].phase, FlagPhase::k_flying)
+    EXPECT_EQ(client.state().flags[*held_index].live.phase, FlagPhase::k_flying)
         << "the client must independently predict the same flag drop as the server";
 }
 

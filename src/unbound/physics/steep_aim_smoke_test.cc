@@ -50,24 +50,24 @@ Length distanceFromLine(Vec3<Length> const& origin, Vec3<double> const& dir,
 
 PlayerState const* findAgent(WorldState const& w, std::uint64_t id) {
     for (PlayerState const& a : w.agents) {
-        if (a.agent_id == id) return &a;
+        if (a.spawn.agent_id == id) return &a;
     }
     return nullptr;
 }
 
 PlayerState pistolShooter(suit::SuitType suit) {
     PlayerState shooter;
-    shooter.agent_id = k_shooter;
-    shooter.suit_type = suit;
-    shooter.vitals.energy = suit::describe(suit).energy;
-    shooter.vitals.armor = suit::describe(suit).armor;
-    shooter.body.grounded = true;
-    shooter.arm.items_ready = armCapacity(suit, shooter.arm.item);
+    shooter.spawn.agent_id = k_shooter;
+    shooter.spawn.suit_type = suit;
+    shooter.live.vitals.energy = suit::describe(suit).energy;
+    shooter.live.vitals.armor = suit::describe(suit).armor;
+    shooter.live.body.grounded = true;
+    shooter.live.arm.items_ready = armCapacity(suit, shooter.live.arm.item);
     auto const slot = static_cast<std::size_t>(k_slot);
-    shooter.loadout.weapons[slot] = WeaponType::k_pistol;
-    shooter.slots.magazine_rounds[slot] = magazineRounds(WeaponType::k_pistol);
-    shooter.slots.current = static_cast<std::uint8_t>(slot);
-    shooter.slots.previous = shooter.slots.current;
+    shooter.spawn.loadout.weapons[slot] = WeaponType::k_pistol;
+    shooter.live.slots.magazine_rounds[slot] = magazineRounds(WeaponType::k_pistol);
+    shooter.live.slots.current = static_cast<std::uint8_t>(slot);
+    shooter.live.slots.previous = shooter.live.slots.current;
     return shooter;
 }
 
@@ -76,7 +76,8 @@ PlayerState pistolShooter(suit::SuitType suit) {
 void fireStraight(suit::SuitType suit, double vertical_mm) {
     GameMap const map = flatFloor();
     PlayerState const shooter = pistolShooter(suit);
-    ASSERT_EQ(firingMountForSlot(suit, k_slot, shooter.loadout.weapons), FiringMount::k_sidearm)
+    ASSERT_EQ(firingMountForSlot(suit, k_slot, shooter.spawn.loadout.weapons),
+              FiringMount::k_sidearm)
         << suit::name(suit);
     WorldState world;
     world.agents.push_back(shooter);
@@ -118,7 +119,7 @@ void fireStraight(suit::SuitType suit, double vertical_mm) {
             EXPECT_QUANTITY_NEAR(muzzle.z, origin.z, 1.0 * mm) << suit::name(suit);
 
             Vec3<double> const heading = detail::headingBasis(aim.frame).horizontal;
-            Vec3<Length> const from_feet = origin - asLength(author->body.position);
+            Vec3<Length> const from_feet = origin - asLength(author->live.body.position);
             MilliMeterF64 const chest{
                 bodyLandmarks(suitGeometry(suit).body_proportions).chest_front};
             EXPECT_GT(dot(from_feet, heading), chest)

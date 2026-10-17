@@ -60,25 +60,25 @@ bool holdingRightArm(BodyPartPose const& part) {
 
 PlayerState pistolHolder(suit::SuitType suit) {
     PlayerState state;
-    state.agent_id = k_shooter;
-    state.suit_type = suit;
-    state.vitals.energy = suit::describe(suit).energy;
-    state.vitals.armor = suit::describe(suit).armor;
-    state.body.grounded = true;
-    state.arm.items_ready = armCapacity(suit, state.arm.item);
+    state.spawn.agent_id = k_shooter;
+    state.spawn.suit_type = suit;
+    state.live.vitals.energy = suit::describe(suit).energy;
+    state.live.vitals.armor = suit::describe(suit).armor;
+    state.live.body.grounded = true;
+    state.live.arm.items_ready = armCapacity(suit, state.live.arm.item);
     auto const slot = static_cast<std::size_t>(k_slot);
-    state.loadout.weapons[slot] = WeaponType::k_pistol;
-    state.slots.magazine_rounds[slot] = magazineRounds(WeaponType::k_pistol);
-    state.slots.current = static_cast<std::uint8_t>(slot);
-    state.slots.previous = state.slots.current;
-    state.look.view_yaw = yawToQuantum(k_yaw);
-    state.look.view_pitch = pitchToQuantum(k_pitch);
+    state.spawn.loadout.weapons[slot] = WeaponType::k_pistol;
+    state.live.slots.magazine_rounds[slot] = magazineRounds(WeaponType::k_pistol);
+    state.live.slots.current = static_cast<std::uint8_t>(slot);
+    state.live.slots.previous = state.live.slots.current;
+    state.live.look.view_yaw = yawToQuantum(k_yaw);
+    state.live.look.view_pitch = pitchToQuantum(k_pitch);
     return state;
 }
 
 PlayerState const* findAgent(WorldState const& w, std::uint64_t id) {
     for (PlayerState const& a : w.agents) {
-        if (a.agent_id == id) return &a;
+        if (a.spawn.agent_id == id) return &a;
     }
     return nullptr;
 }
@@ -143,16 +143,18 @@ TEST(LookPitchSmokeTest, APistolHolderLookingSteeplyDownSeesPastItsBodyAndFiresC
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         SCOPED_TRACE(suit::name(suit));
         PlayerState const state = pistolHolder(suit);
-        ASSERT_EQ(firingMountForSlot(suit, k_slot, state.loadout.weapons), FiringMount::k_sidearm);
+        ASSERT_EQ(firingMountForSlot(suit, k_slot, state.spawn.loadout.weapons),
+                  FiringMount::k_sidearm);
         WeaponAim const aim = weaponAimOf(state);
         BodyMotion const motion = bodyMotionTarget(state, aim);
-        Vec3<Length> const feet{state.body.position.x, state.body.position.y,
-                                state.body.position.z};
+        Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
+                                state.live.body.position.z};
         Vec3<Length> const eye = eyePoint(state);
 
         // (i) The first-person eye is the sim eye.
-        render3d::Vec3 const offset = render::firstPersonEyeOffsetMm(
-            suit, yawFromQuantum(state.look.view_yaw), pitchFromQuantum(state.look.view_pitch));
+        render3d::Vec3 const offset =
+            render::firstPersonEyeOffsetMm(suit, yawFromQuantum(state.live.look.view_yaw),
+                                           pitchFromQuantum(state.live.look.view_pitch));
         EXPECT_NEAR(feet.x.numerical_value_in(mm) + offset.x, eye.x.numerical_value_in(mm), 1e-6);
         EXPECT_NEAR(feet.y.numerical_value_in(mm) + offset.y, eye.y.numerical_value_in(mm), 1e-6);
         EXPECT_NEAR(feet.z.numerical_value_in(mm) + offset.z, eye.z.numerical_value_in(mm), 1e-6);
@@ -207,8 +209,8 @@ TEST(LookPitchSmokeTest, APistolHolderLookingSteeplyDownSeesPastItsBodyAndFiresC
         WorldState world;
         world.agents.push_back(state);
         PlayerInputState in;
-        in.controls.view_yaw = state.look.view_yaw;
-        in.controls.view_pitch = state.look.view_pitch;
+        in.controls.view_yaw = state.live.look.view_yaw;
+        in.controls.view_pitch = state.live.look.view_pitch;
         Vec3<Length> const target = eye + view * (10'000.0 * mm);
         in.controls.aim_target =
             Vec3Point<ExactLength>{std::llround(target.x.numerical_value_in(mm)) * mm,
@@ -223,7 +225,7 @@ TEST(LookPitchSmokeTest, APistolHolderLookingSteeplyDownSeesPastItsBodyAndFiresC
         WorldState const next = stepWorld(world, wi, map, nullptr, &events);
         PlayerState const* author = findAgent(next, k_shooter);
         ASSERT_NE(author, nullptr);
-        ASSERT_EQ(author->look.view_pitch, state.look.view_pitch);
+        ASSERT_EQ(author->live.look.view_pitch, state.live.look.view_pitch);
         ASSERT_FALSE(events.fires.empty());
         WeaponAim const fired_aim = weaponAimOf(*author);
         Vec3<Length> const expected = firingPoint(*author, fired_aim.frame, FiringMount::k_sidearm);

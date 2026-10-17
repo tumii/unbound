@@ -18,6 +18,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 namespace unbound {
 namespace {
@@ -26,12 +27,12 @@ WorldState makeWorld() {
     WorldState w;
     w.tick = tickFromNanos(70'000'000);
     PlayerState ego;
-    ego.agent_id = 0;
-    ego.body.position = Vec3Point<ExactLength>{1000 * mm, 0 * mm, 5000 * mm};
-    ego.vitals.armor = 100;
+    ego.spawn.agent_id = 0;
+    ego.live.body.position = Vec3Point<ExactLength>{1000 * mm, 0 * mm, 5000 * mm};
+    ego.live.vitals.armor = 100;
     PlayerState bot;
-    bot.agent_id = 3;
-    bot.body.position = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
+    bot.spawn.agent_id = 3;
+    bot.live.body.position = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
     w.agents = {ego, bot};
     return w;
 }
@@ -51,10 +52,10 @@ TEST(MessagesTest, WelcomeCarriesAgentIdAndWorld) {
     WorldState const got = decodeWelcomeWorld(dg);
     EXPECT_EQ(toNanos(got.tick), toNanos(world.tick));
     ASSERT_EQ(got.agents.size(), world.agents.size());
-    EXPECT_EQ(got.agents[0].agent_id, 0U);
-    EXPECT_EQ(got.agents[1].agent_id, 3U);
-    EXPECT_EQ(toMillimeters(got.agents[1].body.position.x),
-              toMillimeters(world.agents[1].body.position.x));
+    EXPECT_EQ(got.agents[0].spawn.agent_id, 0U);
+    EXPECT_EQ(got.agents[1].spawn.agent_id, 3U);
+    EXPECT_EQ(toMillimeters(got.agents[1].live.body.position.x),
+              toMillimeters(world.agents[1].live.body.position.x));
 }
 
 TEST(MessagesTest, InputRoundTrips) {
@@ -210,48 +211,51 @@ TEST(MessagesTest, SnapshotAckAndDeltaSnapshotRoundTrip) {
 }
 
 TEST(MessagesTest, PlayerInfoAndRosterRoundTrip) {
-    PlayerInfoData info;
+    AgentIdentity info;
     info.name = "Shazbot Enjoyer";
-    info.color_r = 255;
-    info.color_g = 128;
-    info.color_b = 0;
-    info.effect_r = 0;
-    info.effect_g = 224;
-    info.effect_b = 255;
+    info.body_color.r = 255;
+    info.body_color.g = 128;
+    info.body_color.b = 0;
+    info.effect_color.r = 0;
+    info.effect_color.g = 224;
+    info.effect_color.b = 255;
     info.uid = 0xDEADBEEFCAFEF00DULL;
     std::vector<std::byte> const msg = encodePlayerInfo(info);
     EXPECT_EQ(messageType(msg), MessageType::k_player_info);
-    PlayerInfoData const round = decodePlayerInfo(msg);
+    AgentIdentity const round = decodePlayerInfo(msg);
     EXPECT_EQ(round.name, info.name);
-    EXPECT_EQ(round.color_r, 255);
-    EXPECT_EQ(round.color_g, 128);
-    EXPECT_EQ(round.color_b, 0);
-    EXPECT_EQ(round.effect_r, 0);
-    EXPECT_EQ(round.effect_g, 224);
-    EXPECT_EQ(round.effect_b, 255);
+    EXPECT_EQ(round.body_color.r, 255);
+    EXPECT_EQ(round.body_color.g, 128);
+    EXPECT_EQ(round.body_color.b, 0);
+    EXPECT_EQ(round.effect_color.r, 0);
+    EXPECT_EQ(round.effect_color.g, 224);
+    EXPECT_EQ(round.effect_color.b, 255);
     EXPECT_EQ(round.uid, 0xDEADBEEFCAFEF00DULL);
 
     // Default-constructed uid (absent from config) round-trips as 0, not an
     // error -- a joiner with no stable identity must still join cleanly.
-    EXPECT_EQ(decodePlayerInfo(encodePlayerInfo(PlayerInfoData{"anon", 1, 2, 3})).uid, 0u);
+    EXPECT_EQ(decodePlayerInfo(
+                  encodePlayerInfo(AgentIdentity{.name = "anon", .body_color = {1, 2, 3, 255}}))
+                  .uid,
+              0u);
 
     // Over-long names are capped on encode, never rejected.
-    PlayerInfoData longname;
+    AgentIdentity longname;
     longname.name = std::string(100, 'x');
     EXPECT_EQ(decodePlayerInfo(encodePlayerInfo(longname)).name.size(), k_max_player_name_bytes);
 
-    std::vector<RosterEntryData> const entries = {
-        RosterEntryData{0, info}, RosterEntryData{42, PlayerInfoData{"joiner", 1, 2, 3}}};
-    std::vector<RosterEntryData> const roster = decodeRoster(encodeRoster(entries));
+    std::vector<AgentIdentity> const entries = {
+        info, AgentIdentity{.agent_id = 42, .name = "joiner", .body_color = {1, 2, 3, 255}}};
+    std::vector<AgentIdentity> const roster = decodeRoster(encodeRoster(entries));
     ASSERT_EQ(roster.size(), 2u);
     EXPECT_EQ(roster[0].agent_id, 0u);
-    EXPECT_EQ(roster[0].info.name, "Shazbot Enjoyer");
-    EXPECT_EQ(roster[0].info.effect_g, 224);
-    EXPECT_EQ(roster[0].info.uid, 0xDEADBEEFCAFEF00DULL);
+    EXPECT_EQ(roster[0].name, "Shazbot Enjoyer");
+    EXPECT_EQ(roster[0].effect_color.g, 224);
+    EXPECT_EQ(roster[0].uid, 0xDEADBEEFCAFEF00DULL);
     EXPECT_EQ(roster[1].agent_id, 42u);
-    EXPECT_EQ(roster[1].info.name, "joiner");
-    EXPECT_EQ(roster[1].info.color_b, 3);
-    EXPECT_EQ(roster[1].info.uid, 0u);
+    EXPECT_EQ(roster[1].name, "joiner");
+    EXPECT_EQ(roster[1].body_color.b, 3);
+    EXPECT_EQ(roster[1].uid, 0u);
 
     EXPECT_THROW(decodeRoster(msg), std::runtime_error);  // player info is not a roster
 
@@ -260,6 +264,54 @@ TEST(MessagesTest, PlayerInfoAndRosterRoundTrip) {
     std::vector<std::byte> truncated = msg;
     truncated.resize(truncated.size() - 4);
     EXPECT_THROW(decodePlayerInfo(truncated), std::runtime_error);
+}
+
+TEST(MessagesTest, PlayerInfoDropsAgentIdAndAlpha) {
+    AgentIdentity const sent{.agent_id = 77,
+                             .name = "pilot",
+                             .body_color = {10, 20, 30, 40},
+                             .effect_color = {50, 60, 70, 0},
+                             .uid = 9};
+    AgentIdentity const got = decodePlayerInfo(encodePlayerInfo(sent));
+    EXPECT_EQ(got.agent_id, 0u);
+    EXPECT_EQ(got.body_color.r, 10);
+    EXPECT_EQ(got.body_color.g, 20);
+    EXPECT_EQ(got.body_color.b, 30);
+    EXPECT_EQ(got.body_color.a, 255);
+    EXPECT_EQ(got.effect_color.r, 50);
+    EXPECT_EQ(got.effect_color.g, 60);
+    EXPECT_EQ(got.effect_color.b, 70);
+    EXPECT_EQ(got.effect_color.a, 255);
+    EXPECT_EQ(got.uid, 9u);
+}
+
+TEST(MessagesTest, RosterKeepsAgentIdsAndOrderButNotAlpha) {
+    std::vector<AgentIdentity> const sent = {
+        AgentIdentity{.agent_id = 5, .name = "b", .body_color = {1, 2, 3, 4}},
+        AgentIdentity{.agent_id = 3, .name = "a", .effect_color = {7, 8, 9, 10}},
+        AgentIdentity{.agent_id = 9, .name = ""}};
+    std::vector<AgentIdentity> const got = decodeRoster(encodeRoster(sent));
+    ASSERT_EQ(got.size(), sent.size());
+    for (std::size_t i = 0; i < sent.size(); ++i) {
+        EXPECT_EQ(got[i].agent_id, sent[i].agent_id) << i;
+        EXPECT_EQ(got[i].name, sent[i].name) << i;
+        EXPECT_EQ(got[i].body_color.r, sent[i].body_color.r) << i;
+        EXPECT_EQ(got[i].effect_color.b, sent[i].effect_color.b) << i;
+        EXPECT_EQ(got[i].body_color.a, 255) << i;
+        EXPECT_EQ(got[i].effect_color.a, 255) << i;
+    }
+    EXPECT_TRUE(decodeRoster(encodeRoster({})).empty());
+}
+
+TEST(MessagesTest, PlayerInfoDecodeRejectsOverlongName) {
+    // Documented layout: type, 3 body bytes, 3 effect bytes, u8 name length, name, u64 uid.
+    std::vector<std::byte> msg =
+        encodePlayerInfo(AgentIdentity{.name = std::string(k_max_player_name_bytes, 'n')});
+    constexpr std::size_t k_length_at = 1 + 3 + 3;
+    ASSERT_EQ(static_cast<std::size_t>(msg[k_length_at]), k_max_player_name_bytes);
+    msg[k_length_at] = static_cast<std::byte>(k_max_player_name_bytes + 1);
+    msg.insert(msg.begin() + static_cast<std::ptrdiff_t>(k_length_at + 1), std::byte{'n'});
+    EXPECT_THROW(decodePlayerInfo(msg), std::runtime_error);
 }
 
 TEST(MessagesTest, StatsRoundTrip) {

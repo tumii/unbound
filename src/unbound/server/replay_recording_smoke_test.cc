@@ -25,6 +25,7 @@
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 // Smoke test: a GameHost with two bots and one joiner over LoopbackLink, recorded
 // by a server RecordingSession fed the way the dedicated server feeds it (record feed on, then per
@@ -115,7 +116,8 @@ Outcome runSession(replay::Fidelity fidelity, fs::path const& dir) {
             } else if (agent_id == k_unspawned_agent_id) {
                 client.send(encodeSpawnRequest(
                     SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
-                client.send(encodePlayerInfo(PlayerInfoData{"joiner", 1, 2, 3}));
+                client.send(encodePlayerInfo(
+                    AgentIdentity{.name = "joiner", .body_color = {1, 2, 3, 255}}));
                 stream.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 1}));
             }
         }

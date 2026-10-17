@@ -5,6 +5,7 @@
 #include "src/unbound/animation/sub_tick.hpp"
 #include "src/unbound/core/interp.hpp"
 #include "unbound/game/bot_name.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 namespace unbound::app {
 
@@ -14,9 +15,9 @@ namespace {
 constexpr RenderColor k_bot_body_color{0.6f, 0.6f, 0.68f, 1.0f};
 constexpr RenderColor k_bot_effect_color{0.7f, 0.7f, 0.78f, 1.0f};
 
-[[nodiscard]] PlayerTag const* findRosterTag(std::vector<PlayerTag> const& roster,
-                                             std::uint64_t agent_id) {
-    for (PlayerTag const& tag : roster) {
+[[nodiscard]] AgentIdentity const* findRosterTag(std::vector<AgentIdentity> const& roster,
+                                                 std::uint64_t agent_id) {
+    for (AgentIdentity const& tag : roster) {
         if (tag.agent_id == agent_id) return &tag;
     }
     return nullptr;
@@ -57,11 +58,12 @@ FrameScene buildFrameScene(FrameSceneInput const& input) {
     auto const interpolate_agent = [frac = input.agent_frac,
                                     ahead = pose_ahead_ns * ns](PlayerState agent) {
         Vec3Point<ExactLength> const blended =
-            lerpPoint(agent.body.prev_position, agent.body.position, frac);
-        if (agent.look.aim_target.has_value()) {
-            agent.look.aim_target = *agent.look.aim_target + (blended - agent.body.position);
+            lerpPoint(agent.live.body.prev_position, agent.live.body.position, frac);
+        if (agent.live.look.aim_target.has_value()) {
+            agent.live.look.aim_target =
+                *agent.live.look.aim_target + (blended - agent.live.body.position);
         }
-        agent.body.position = blended;
+        agent.live.body.position = blended;
         return subTickPoseState(std::move(agent), ahead);
     };
 
@@ -79,14 +81,17 @@ FrameScene buildFrameScene(FrameSceneInput const& input) {
     for (PlayerState const& other : input.bots) {
         RenderAgent agent;
         agent.state = interpolate_agent(other);
-        if (PlayerTag const* tag = findRosterTag(input.roster, other.agent_id); tag != nullptr) {
-            agent.body_color = colorFromRgb255(tag->color_r, tag->color_g, tag->color_b);
-            agent.effect_color = colorFromRgb255(tag->effect_r, tag->effect_g, tag->effect_b);
+        if (AgentIdentity const* tag = findRosterTag(input.roster, other.spawn.agent_id);
+            tag != nullptr) {
+            agent.body_color =
+                colorFromRgb255(tag->body_color.r, tag->body_color.g, tag->body_color.b);
+            agent.effect_color =
+                colorFromRgb255(tag->effect_color.r, tag->effect_color.g, tag->effect_color.b);
             agent.name = tag->name;
         } else {
             agent.body_color = k_bot_body_color;
             agent.effect_color = k_bot_effect_color;
-            agent.name = botDisplayName(other.suit_type);
+            agent.name = botDisplayName(other.spawn.suit_type);
         }
         scene.agents.push_back(std::move(agent));
     }

@@ -102,16 +102,16 @@ struct KeymapSettings {
 struct EgoContext {
     bool has_body = false;
     bool grounded = false;
-    /// The ego's ski field is locked onto a face (PlayerState::body.ski_locked).
+    /// The ego's ski field is locked onto a face (AgentLive::body.ski_locked).
     bool attached = false;
     bool jetting = false;
-    /// The ego's ski field acted this tick (PlayerState::body.skiing).
+    /// The ego's ski field acted this tick (AgentLive::body.skiing).
     bool skiing = false;
-    /// The ego's own inventory (PlayerState::loadout.weapons) -- k_none marks an empty slot.
+    /// The ego's own inventory (AgentSpawn::loadout.weapons) -- k_none marks an empty slot.
     std::array<weapon::WeaponType, k_inventory_slot_count> weapons = k_all_melee_weapons;
-    /// The ego's own equipped slot (PlayerState::slots.current).
+    /// The ego's own equipped slot (AgentLive::slots.current).
     std::uint8_t current_slot = 0;
-    /// The ego's own arm item (PlayerState::arm.item): when this is
+    /// The ego's own arm item (AgentLive::arm.item): when this is
     /// `ArmItem::k_weapon`, F/k_weapon_slot_arm select the arm slot instead of throwing.
     ArmItem arm_item = ArmItem::k_grenade;
     suit::SuitType suit_type = suit::SuitType::k_light;

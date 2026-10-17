@@ -81,23 +81,23 @@ std::optional<std::uint64_t> sliceWarsCapturer(GameMap const& map,
                                                std::span<std::uint8_t const> zone_owners,
                                                WorldState const& world) {
     for (FlagState const& flag : world.flags) {
-        if (flag.phase != FlagPhase::k_carried) continue;
+        if (flag.live.phase != FlagPhase::k_carried) continue;
         PlayerState const* holder = nullptr;
         for (PlayerState const& agent : world.agents) {
-            if (agent.agent_id == flag.holder) {
+            if (agent.spawn.agent_id == flag.live.holder) {
                 holder = &agent;
                 break;
             }
         }
         if (holder == nullptr) continue;
-        if (holder->team_id == flag.team_id) continue;
+        if (holder->spawn.team_id == flag.spawn.team_id) continue;
 
-        double const x_mm = static_cast<double>(toMillimeters(holder->body.position.x));
-        double const y_mm = static_cast<double>(toMillimeters(holder->body.position.y));
+        double const x_mm = static_cast<double>(toMillimeters(holder->live.body.position.x));
+        double const y_mm = static_cast<double>(toMillimeters(holder->live.body.position.y));
         for (std::size_t s = 0; s < map.spawn_zones.size(); ++s) {
-            if (effectiveSpawnZoneTeam(map, zone_owners, s) != holder->team_id) continue;
+            if (effectiveSpawnZoneTeam(map, zone_owners, s) != holder->spawn.team_id) continue;
             if (pointInPlanShape(map, map.spawn_zones[s].footprint, x_mm, y_mm)) {
-                return holder->agent_id;
+                return holder->spawn.agent_id;
             }
         }
     }
@@ -137,21 +137,23 @@ DeployableState sliceWarsProtector(GameMap const& map, std::uint8_t front) {
     double const centre_z_mm = stand->z_mm + static_cast<double>(toMillimeters(half_extents.z));
 
     DeployableState turret;
-    turret.id = 0;
-    turret.owner = 0;
-    turret.team_id = defending_team;
-    turret.center = Vec3Point<ExactLength>{
+    turret.spawn.id = 0;
+    turret.spawn.owner = 0;
+    turret.spawn.team_id = defending_team;
+    turret.spawn.center = Vec3Point<ExactLength>{
         exactLengthFromMm(static_cast<std::int64_t>(std::llround(centre_x_mm))),
         exactLengthFromMm(static_cast<std::int64_t>(std::llround(centre_y_mm))),
         exactLengthFromMm(static_cast<std::int64_t>(std::llround(centre_z_mm)))};
-    turret.half_extents = half_extents;
-    turret.yaw = 0;
-    turret.hitpoints = extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
-    turret.hitpoints_max = extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
-    turret.shield = extension<weapon::Protector>(weapon::WeaponType::k_protector)->shield;
-    turret.shield_max = extension<weapon::Protector>(weapon::WeaponType::k_protector)->shield;
-    turret.kind = DeployableKind::k_protector_turret;
-    turret.aim_yaw = 0;
+    turret.spawn.half_extents = half_extents;
+    turret.spawn.yaw = 0;
+    turret.live.hitpoints =
+        extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
+    turret.spawn.hitpoints_max =
+        extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
+    turret.live.shield = extension<weapon::Protector>(weapon::WeaponType::k_protector)->shield;
+    turret.spawn.shield_max = extension<weapon::Protector>(weapon::WeaponType::k_protector)->shield;
+    turret.spawn.kind = DeployableKind::k_protector_turret;
+    turret.live.aim_yaw = 0;
     return turret;
 }
 

@@ -86,17 +86,17 @@ double pitchAt(int tick) {
 TEST(MannequinStepWorldSmokeTest, ThreeSuitsWalkSkiAndLookUpAndDownWithoutClipping) {
     GameMap const map = flatFloor();
     WorldState world;
-    world.constraint = freeHeading();
+    world.rules.constraint = freeHeading();
     for (std::size_t i = 0; i < k_suits.size(); ++i) {
         PlayerState agent;
-        agent.agent_id = i + 1;
-        agent.suit_type = k_suits[i];
-        agent.vitals.energy = suit::describe(k_suits[i]).energy;
-        agent.vitals.armor = suit::describe(k_suits[i]).armor;
-        agent.body.position =
+        agent.spawn.agent_id = i + 1;
+        agent.spawn.suit_type = k_suits[i];
+        agent.live.vitals.energy = suit::describe(k_suits[i]).energy;
+        agent.live.vitals.armor = suit::describe(k_suits[i]).armor;
+        agent.live.body.position =
             Vec3Point<ExactLength>{0 * mm, static_cast<std::int64_t>(4000 * i) * mm, 0 * mm};
-        agent.body.prev_position = agent.body.position;
-        agent.body.grounded = true;
+        agent.live.body.prev_position = agent.live.body.position;
+        agent.live.body.grounded = true;
         world.agents.push_back(agent);
     }
     render::SuitMeshTable const meshes = madeUpSuitMeshTable();
@@ -118,15 +118,16 @@ TEST(MannequinStepWorldSmokeTest, ThreeSuitsWalkSkiAndLookUpAndDownWithoutClippi
         ASSERT_EQ(world.agents.size(), k_suits.size());
         for (std::size_t i = 0; i < k_suits.size(); ++i) {
             PlayerState const& state = world.agents[i];
-            auto const s = static_cast<std::size_t>(state.suit_type);
+            auto const s = static_cast<std::size_t>(state.spawn.suit_type);
             std::size_t armour_meshes = 0;
             for (std::size_t p = 0; p < k_body_part_max; ++p) {
-                bool const hand = suitBody(state.suit_type)[p].kind == BodyPartKind::k_hand;
+                bool const hand = suitBody(state.spawn.suit_type)[p].kind == BodyPartKind::k_hand;
                 if (!hand && meshes.armor_mesh[s][p]) ++armour_meshes;
             }
-            SCOPED_TRACE(::testing::Message() << suit::name(state.suit_type) << " tick " << tick);
+            SCOPED_TRACE(::testing::Message()
+                         << suit::name(state.spawn.suit_type) << " tick " << tick);
             if (walksOnFoot(state)) walked[i] = true;
-            if (state.body.skiing) skied[i] = true;
+            if (state.live.body.skiing) skied[i] = true;
             Vec3<double> const aim_dir = aimDirFromViewAngles(state);
             WeaponAim const aim =
                 weaponAim(state, eyePoint(state) + aim_dir * (10'000.0 * mm), aim_dir);
@@ -142,7 +143,7 @@ TEST(MannequinStepWorldSmokeTest, ThreeSuitsWalkSkiAndLookUpAndDownWithoutClippi
             for (EyeSeat const seat : {EyeSeat::k_drawn, EyeSeat::k_mesh}) {
                 EyeOrbPoses const orbs =
                     eyeOrbPosesOn(state, posedSkeleton(state, aim, world.tick, motion), seat);
-                EXPECT_EQ(orbs.count, armorLayout(state.suit_type).helmet_optics);
+                EXPECT_EQ(orbs.count, armorLayout(state.spawn.suit_type).helmet_optics);
                 for (std::size_t o = 0; o < orbs.count; ++o) {
                     EXPECT_TRUE(finite(orbs.orbs[o].center));
                     EXPECT_TRUE(std::isfinite(orbs.orbs[o].radius.numerical_value_in(mm)));
@@ -229,17 +230,17 @@ TEST(MannequinStepWorldSmokeTest, AStandingHeavyAndLightKeepTheHipBallHiddenAndT
     GameMap const map = flatFloor();
     for (double const pitch : {-89.0, 89.0}) {
         WorldState world;
-        world.constraint = freeHeading();
+        world.rules.constraint = freeHeading();
         for (std::size_t i = 0; i < k_standing.size(); ++i) {
             PlayerState agent;
-            agent.agent_id = i + 1;
-            agent.suit_type = k_standing[i];
-            agent.vitals.energy = suit::describe(k_standing[i]).energy;
-            agent.vitals.armor = suit::describe(k_standing[i]).armor;
-            agent.body.position =
+            agent.spawn.agent_id = i + 1;
+            agent.spawn.suit_type = k_standing[i];
+            agent.live.vitals.energy = suit::describe(k_standing[i]).energy;
+            agent.live.vitals.armor = suit::describe(k_standing[i]).armor;
+            agent.live.body.position =
                 Vec3Point<ExactLength>{0 * mm, static_cast<std::int64_t>(4000 * i) * mm, 0 * mm};
-            agent.body.prev_position = agent.body.position;
-            agent.body.grounded = true;
+            agent.live.body.prev_position = agent.live.body.position;
+            agent.live.body.grounded = true;
             world.agents.push_back(agent);
         }
         for (int tick = 0; tick < ticks; ++tick) {
@@ -253,7 +254,7 @@ TEST(MannequinStepWorldSmokeTest, AStandingHeavyAndLightKeepTheHipBallHiddenAndT
         }
         ASSERT_EQ(world.agents.size(), k_standing.size());
         for (PlayerState const& state : world.agents) {
-            suit::SuitType const t = state.suit_type;
+            suit::SuitType const t = state.spawn.suit_type;
             SCOPED_TRACE(::testing::Message() << suit::name(t) << " pitch " << pitch);
             Vec3<double> const aim_dir = aimDirFromViewAngles(state);
             WeaponAim const aim =

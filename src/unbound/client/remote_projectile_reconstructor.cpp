@@ -20,14 +20,14 @@ void RemoteProjectileReconstructor::ingest(std::vector<NetGameEvent> const& even
                 if (e.owner == m_local_agent_id) break;
                 if (weapon::projectile(e.weapon) == weapon::ProjectileType::k_none) break;
                 ProjectileState ps;
-                ps.id = e.projectile_id;
-                ps.owner = e.owner;
-                ps.weapon = e.weapon;
-                ps.position = e.position;
-                ps.prev_position = e.position;
-                ps.velocity = e.velocity;
-                ps.spawn_timestamp = e.tick;
-                ps.should_despawn = false;
+                ps.spawn.id = e.projectile_id;
+                ps.spawn.owner = e.owner;
+                ps.spawn.weapon = e.weapon;
+                ps.live.position = e.position;
+                ps.live.prev_position = e.position;
+                ps.live.velocity = e.velocity;
+                ps.spawn.spawn_timestamp = e.tick;
+                ps.live.should_despawn = false;
                 // Seeded ONE TICK "before" its own fire tick, unstepped (prev_position ==
                 // position == the wire event's own muzzle) -- step()'s catch-up loop below then
                 // takes this Tracked entry's own first iteration AT e.tick (next == stepped_to +
@@ -45,16 +45,16 @@ void RemoteProjectileReconstructor::ingest(std::vector<NetGameEvent> const& even
                 break;
             }
             case NetEventKind::k_attach: {
-                auto const it =
-                    std::find_if(m_tracked.begin(), m_tracked.end(),
-                                 [&](Tracked const& t) { return t.state.id == e.projectile_id; });
+                auto const it = std::find_if(
+                    m_tracked.begin(), m_tracked.end(),
+                    [&](Tracked const& t) { return t.state.spawn.id == e.projectile_id; });
                 if (it == m_tracked.end() || it->finished_at.has_value()) break;
                 if (projectileBehavior(it->state) != weapon::ImpactBehavior::k_sticky) break;
-                weapon::Fuse const* const fuse = extension<weapon::Fuse>(it->state.weapon);
-                it->state.motion = ProjectileMotion::k_attached;
-                it->state.attached_agent = e.attached_agent;
-                it->state.attach_offset = e.attach_offset;
-                it->state.armed_remaining_ns =
+                weapon::Fuse const* const fuse = extension<weapon::Fuse>(it->state.spawn.weapon);
+                it->state.live.motion = ProjectileMotion::k_attached;
+                it->state.live.attached_agent = e.attached_agent;
+                it->state.live.attach_offset = e.attach_offset;
+                it->state.live.armed_remaining_ns =
                     fuse != nullptr ? fuse->fuse_after_impact : NanosecondI64{0 * ns};
                 break;
             }
@@ -62,9 +62,9 @@ void RemoteProjectileReconstructor::ingest(std::vector<NetGameEvent> const& even
                 break;
             case NetEventKind::k_despawn:
             case NetEventKind::k_explosion: {
-                auto const it =
-                    std::find_if(m_tracked.begin(), m_tracked.end(),
-                                 [&](Tracked const& t) { return t.state.id == e.projectile_id; });
+                auto const it = std::find_if(
+                    m_tracked.begin(), m_tracked.end(),
+                    [&](Tracked const& t) { return t.state.spawn.id == e.projectile_id; });
                 if (it == m_tracked.end()) break;
                 if (isBeamProjectile(projectileBody(it->state)) && !it->finished_at.has_value()) {
                     it->despawn_requested = true;
@@ -97,21 +97,23 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
                (t.stepped_to < now_tick || (beam && t.despawn_requested))) {
             TickPoint const next = tickFromNanos(toNanos(t.stepped_to) + k_physics_tick_ns);
             t.state = stepProjectile(t.state, map, next, constraint, solids);
-            if (t.state.bounced_this_tick) {
-                m_bounces.push_back(BounceEvent{next, t.state.owner, t.state.id, t.state.weapon,
-                                                t.state.position, t.state.velocity});
+            if (t.state.scratch.bounced_this_tick) {
+                m_bounces.push_back(BounceEvent{next, t.state.spawn.owner, t.state.spawn.id,
+                                                t.state.spawn.weapon, t.state.live.position,
+                                                t.state.live.velocity});
             }
-            if (t.state.motion == ProjectileMotion::k_attached) {
+            if (t.state.live.motion == ProjectileMotion::k_attached) {
                 std::vector<ProjectileState> carried{t.state};
                 carryAttachedProjectiles(agents, &carried);
                 t.state = carried.front();
             }
             t.stepped_to = next;
             ++steps;
-            bool const ended = t.state.should_despawn || isProjectileExpired(t.state, t.stepped_to);
+            bool const ended =
+                t.state.live.should_despawn || isProjectileExpired(t.state, t.stepped_to);
             if (!ended) continue;
             if (!beam) return true;
-            t.state.should_despawn = false;
+            t.state.live.should_despawn = false;
             t.finished_at = t.stepped_to;
             return false;
         }

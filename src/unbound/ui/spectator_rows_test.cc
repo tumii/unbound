@@ -22,6 +22,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/shield.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 // spectator_rows.hpp's own Doxygen: buildSpectatorRows's candidate set, order, per-row
 // resolution (fractions against the suit table, weapon, speed, flag status, dead rows, name
@@ -34,9 +35,9 @@ using weapon::WeaponType;
 PlayerState agent(std::uint64_t id, std::uint8_t team,
                   suit::SuitType suit_type = suit::SuitType::k_light) {
     PlayerState s;
-    s.agent_id = id;
-    s.team_id = team;
-    s.suit_type = suit_type;
+    s.spawn.agent_id = id;
+    s.spawn.team_id = team;
+    s.spawn.suit_type = suit_type;
     return s;
 }
 
@@ -51,7 +52,7 @@ PlayerScore score(std::uint64_t id, std::uint8_t team, bool present = true, std:
 
 std::vector<SpectatorRow> build(std::vector<PlayerState> const& agents,
                                 std::vector<PlayerScore> const& stats,
-                                std::vector<PlayerTag> const& roster = {},
+                                std::vector<AgentIdentity> const& roster = {},
                                 std::vector<FlagState> const& flags = {},
                                 std::optional<std::uint64_t> followed = std::nullopt,
                                 std::vector<SpectatorRow> const& previous = {}) {
@@ -61,19 +62,19 @@ std::vector<SpectatorRow> build(std::vector<PlayerState> const& agents,
 TEST(BuildSpectatorRowsTest, LivingAgentFractionsAgainstItsSuitMaximaWeaponAndSpeed) {
     PlayerState a = agent(7, 1, suit::SuitType::k_medium);
     auto const& suit_desc = suit::describe(suit::SuitType::k_medium);
-    a.vitals.armor = suit_desc.armor / 2;
-    a.vitals.energy = suit_desc.energy / 4;
-    a.vitals.shield = k_shield_max_hitpoints / 5;
-    a.body.velocity = Vec3<ExactSpeed>{3'000 * (mm / s), 0 * (mm / s), 4'000 * (mm / s)};
+    a.live.vitals.armor = suit_desc.armor / 2;
+    a.live.vitals.energy = suit_desc.energy / 4;
+    a.live.vitals.shield = k_shield_max_hitpoints / 5;
+    a.live.body.velocity = Vec3<ExactSpeed>{3'000 * (mm / s), 0 * (mm / s), 4'000 * (mm / s)};
     std::vector<SpectatorRow> const rows = build({a}, {score(7, 1)});
     ASSERT_EQ(rows.size(), 1u);
     SpectatorRow const& r = rows[0];
     EXPECT_EQ(r.agent_id, 7u);
     EXPECT_EQ(r.team, 1);
     EXPECT_EQ(r.suit, suit::SuitType::k_medium);
-    EXPECT_NEAR(r.health, static_cast<float>(a.vitals.armor) / suit_desc.armor, 1e-5);
-    EXPECT_NEAR(r.energy, static_cast<float>(a.vitals.energy) / suit_desc.energy, 1e-5);
-    EXPECT_NEAR(r.shield, static_cast<float>(a.vitals.shield) / k_shield_max_hitpoints, 1e-5);
+    EXPECT_NEAR(r.health, static_cast<float>(a.live.vitals.armor) / suit_desc.armor, 1e-5);
+    EXPECT_NEAR(r.energy, static_cast<float>(a.live.vitals.energy) / suit_desc.energy, 1e-5);
+    EXPECT_NEAR(r.shield, static_cast<float>(a.live.vitals.shield) / k_shield_max_hitpoints, 1e-5);
     EXPECT_EQ(r.weapon, currentWeapon(a));
     EXPECT_EQ(r.weapon_badge, weaponBadge(currentWeapon(a)));
     EXPECT_NEAR(r.speed_mm_s, 5'000.0, 1.0);
@@ -83,9 +84,9 @@ TEST(BuildSpectatorRowsTest, LivingAgentFractionsAgainstItsSuitMaximaWeaponAndSp
 
 TEST(BuildSpectatorRowsTest, FractionsClampToOne) {
     PlayerState a = agent(1, 1);
-    a.vitals.armor = suit::describe(a.suit_type).armor * 3;
-    a.vitals.energy = suit::describe(a.suit_type).energy * 3;
-    a.vitals.shield = k_shield_max_hitpoints * 3;
+    a.live.vitals.armor = suit::describe(a.spawn.suit_type).armor * 3;
+    a.live.vitals.energy = suit::describe(a.spawn.suit_type).energy * 3;
+    a.live.vitals.shield = k_shield_max_hitpoints * 3;
     std::vector<SpectatorRow> const rows = build({a}, {});
     ASSERT_EQ(rows.size(), 1u);
     EXPECT_FLOAT_EQ(rows[0].health, 1.0f);
@@ -119,13 +120,13 @@ TEST(BuildSpectatorRowsTest, DeadRowWithoutPreviousIsLight) {
 
 TEST(BuildSpectatorRowsTest, FlagCarrierShowsThatFlagsTeam) {
     FlagState home;
-    home.team_id = 1;
-    home.phase = FlagPhase::k_home;
-    home.holder = 5;
+    home.spawn.team_id = 1;
+    home.live.phase = FlagPhase::k_home;
+    home.live.holder = 5;
     FlagState carried;
-    carried.team_id = 2;
-    carried.phase = FlagPhase::k_carried;
-    carried.holder = 5;
+    carried.spawn.team_id = 2;
+    carried.live.phase = FlagPhase::k_carried;
+    carried.live.holder = 5;
     std::vector<SpectatorRow> const rows =
         build({agent(5, 1), agent(6, 1)}, {}, {}, {home, carried});
     ASSERT_EQ(rows.size(), 2u);
@@ -157,7 +158,7 @@ TEST(BuildSpectatorRowsTest, SortedByTeamThenAgentId) {
 }
 
 TEST(BuildSpectatorRowsTest, NameFallsBackFromRosterToStatsToBotName) {
-    PlayerTag tag;
+    AgentIdentity tag;
     tag.agent_id = 1;
     tag.name = "rostered";
     std::vector<SpectatorRow> const rows = build(
