@@ -109,7 +109,7 @@ GameMap slopedFloor() {
 TEST(AdvanceFlagsTest, CarriedFlagFollowsItsLivingHolder) {
     GameMap const map = flatFloor();
     WorldState next;
-    next.flag_return_ns = 30'000'000'000 * ns;
+    next.rules.flag_return_ns = 30'000'000'000 * ns;
     PlayerState holder = agentAt(3, 1000.0, 2000.0, 500.0);
     next.agents = {holder};
     FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
@@ -134,7 +134,7 @@ TEST(AdvanceFlagsTest, CarriedFlagFollowsItsLivingHolder) {
 TEST(AdvanceFlagsTest, CarriedFlagWithAMissingHolderDropsWhereItIs) {
     GameMap const map = flatFloor();
     WorldState next;
-    next.flag_return_ns = 12'000'000'000 * ns;
+    next.rules.flag_return_ns = 12'000'000'000 * ns;
     next.agents = {};  // holder 5 is not present at all
     FlagState flag = homeFlag(1, 500.0, -500.0, 100.0);
     flag.live.phase = FlagPhase::k_carried;
@@ -151,7 +151,7 @@ TEST(AdvanceFlagsTest, CarriedFlagWithAMissingHolderDropsWhereItIs) {
     EXPECT_EQ(result.live.velocity.x.numerical_value_in(mm / s), 0);
     EXPECT_EQ(result.live.velocity.y.numerical_value_in(mm / s), 0);
     EXPECT_EQ(result.live.velocity.z.numerical_value_in(mm / s), 0);
-    EXPECT_EQ(result.live.return_remaining_ns, next.flag_return_ns);
+    EXPECT_EQ(result.live.return_remaining_ns, next.rules.flag_return_ns);
     // Dropped where the flag actually was, not snapped to any other point.
     EXPECT_EQ(toMillimeters(result.live.position.x), 9000);
     EXPECT_EQ(toMillimeters(result.live.position.y), -9000);
@@ -166,7 +166,7 @@ TEST(AdvanceFlagsTest, CarriedFlagWithAMissingHolderDropsWhereItIs) {
 TEST(AdvanceFlagsTest, CarriedFlagWithADeadHolderDropsAndRestoresTheHoldersArm) {
     GameMap const map = flatFloor();
     WorldState next;
-    next.flag_return_ns = 10'000'000'000 * ns;
+    next.rules.flag_return_ns = 10'000'000'000 * ns;
     PlayerState holder = agentAt(9, 0.0, 0.0, 0.0);
     holder.live.vitals.armor = 0;
     holder.live.arm.item = ArmItem::k_flag;
@@ -198,7 +198,7 @@ TEST(AdvanceFlagsTest, CarriedFlagWithADeadHolderDropsAndRestoresTheHoldersArm) 
 WorldState flyingFlagWorld(Vec3Point<ExactLength> const& pole_base,
                            Vec3<ExactSpeed> const& velocity) {
     WorldState world;
-    world.flag_return_ns = 30'000'000'000 * ns;
+    world.rules.flag_return_ns = 30'000'000'000 * ns;
     world.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
     launchFlagProjectile(&world, 0, pole_base, velocity, 0);
     return world;
@@ -314,7 +314,7 @@ TEST(AdvanceFlagsTest, FlyingFlagOnACircleMapEndsInsideWithNoOutwardRadialVeloci
 TEST(AdvanceFlagsTest, DroppedFlagReturnsHomeWhenItsTimerExpires) {
     GameMap const map = flatFloor();
     WorldState next;
-    next.flag_return_ns =
+    next.rules.flag_return_ns =
         30'000'000'000 * ns;  // irrelevant here -- this flag's own timer is set directly
     FlagState flag = homeFlag(1, 2000.0, 3000.0, 0.0);
     flag.live.phase = FlagPhase::k_dropped;
@@ -345,7 +345,7 @@ TEST(AdvanceFlagsTest, DroppedFlagReturnsHomeWhenItsTimerExpires) {
 TEST(AdvanceFlagsTest, HomeFlagIsUntouched) {
     GameMap const map = flatFloor();
     WorldState next;
-    next.flag_return_ns = 30'000'000'000 * ns;
+    next.rules.flag_return_ns = 30'000'000'000 * ns;
     FlagState const flag = homeFlag(2, 1234.0, -4321.0, 0.0);
     next.flags = {flag};
 
@@ -363,7 +363,7 @@ TEST(AdvanceFlagsTest, HomeFlagIsUntouched) {
 TEST(AdvanceFlagsTest, NullEventsOutIsAccepted) {
     GameMap const map = flatFloor();
     WorldState next;
-    next.flag_return_ns = 30'000'000'000 * ns;
+    next.rules.flag_return_ns = 30'000'000'000 * ns;
     FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
     flag.live.phase = FlagPhase::k_dropped;
     flag.live.return_remaining_ns = k_dt;  // expires this very tick
@@ -400,10 +400,10 @@ TEST(AdvanceFlagsTest, LandingZeroesEveryAxisOfVelocity) {
 TEST(AdvanceFlagsTest, PlantedFlagNeverMovesEvenWithALeftoverVelocity) {
     GameMap const map = flatFloor();
     WorldState next;
-    next.flag_return_ns = 30'000'000'000 * ns;
+    next.rules.flag_return_ns = 30'000'000'000 * ns;
     FlagState flag = homeFlag(1, 1234.0, -4321.0, 0.0);
     flag.live.phase = FlagPhase::k_dropped;
-    flag.live.return_remaining_ns = next.flag_return_ns;
+    flag.live.return_remaining_ns = next.rules.flag_return_ns;
     flag.live.velocity = Vec3<ExactSpeed>{5'000 * (mm / s), -2'000 * (mm / s), 500 * (mm / s)};
     next.flags = {flag};
     std::int64_t const start_x = toMillimeters(next.flags[0].live.position.x);
@@ -422,7 +422,7 @@ TEST(AdvanceFlagsTest, PlantedFlagNeverMovesEvenWithALeftoverVelocity) {
             << "tick " << tick;
         EXPECT_EQ(next.flags[0].live.velocity.z.numerical_value_in(mm / s), 500) << "tick " << tick;
     }
-    EXPECT_LT(next.flags[0].live.return_remaining_ns, next.flag_return_ns)
+    EXPECT_LT(next.flags[0].live.return_remaining_ns, next.rules.flag_return_ns)
         << "the return timer must still be decaying underneath the planted flag";
 }
 
@@ -840,7 +840,7 @@ TEST(LaunchFlagTest, CarrierThrowsTowardAimTargetPlusOwnVelocity) {
                 1.0);
     EXPECT_NEAR(thrown.live.velocity.z.numerical_value_in(mm / s),
                 toward_target.z * launch_speed + 300.0, 1.0);
-    EXPECT_EQ(thrown.live.return_remaining_ns, next.flag_return_ns);
+    EXPECT_EQ(thrown.live.return_remaining_ns, next.rules.flag_return_ns);
 
     ASSERT_EQ(next.agents.size(), 1u);
     EXPECT_EQ(next.agents[0].live.arm.item, ArmItem::k_grenade);
@@ -925,7 +925,7 @@ TEST(ApplyForcedFlagDropsTest, ConcDropVelocityDeltaMatchesTheDocumentedConcSpee
     carrier.live.arm.item = ArmItem::k_flag;
     carrier.live.body.velocity = Vec3<ExactSpeed>{500 * (mm / s), -200 * (mm / s), 0 * (mm / s)};
     next.agents = {carrier};
-    next.flag_return_ns = 20'000'000'000 * ns;
+    next.rules.flag_return_ns = 20'000'000'000 * ns;
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
     flag.live.phase = FlagPhase::k_carried;
     flag.live.holder = 5;
@@ -943,7 +943,7 @@ TEST(ApplyForcedFlagDropsTest, ConcDropVelocityDeltaMatchesTheDocumentedConcSpee
     FlagState const& dropped = next.flags[0];
     EXPECT_EQ(dropped.live.phase, FlagPhase::k_flying);
     EXPECT_EQ(dropped.live.holder, 0u);
-    EXPECT_EQ(dropped.live.return_remaining_ns, next.flag_return_ns);
+    EXPECT_EQ(dropped.live.return_remaining_ns, next.rules.flag_return_ns);
 
     double const dvx = dropped.live.velocity.x.numerical_value_in(mm / s) -
                        carrier.live.body.velocity.x.numerical_value_in(mm / s);
@@ -971,7 +971,7 @@ TEST(ApplyForcedFlagDropsTest, ConcDropWithZeroEventVelocityGoesStraightUp) {
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
     carrier.live.arm.item = ArmItem::k_flag;
     next.agents = {carrier};
-    next.flag_return_ns = 20'000'000'000 * ns;
+    next.rules.flag_return_ns = 20'000'000'000 * ns;
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
     flag.live.phase = FlagPhase::k_carried;
     flag.live.holder = 5;
@@ -996,7 +996,7 @@ TEST(ApplyForcedFlagDropsTest, InPlaceDropSetsExactlyZeroVelocity) {
     carrier.live.arm.item = ArmItem::k_flag;
     carrier.live.body.velocity = Vec3<ExactSpeed>{1000 * (mm / s), 500 * (mm / s), 0 * (mm / s)};
     next.agents = {carrier};
-    next.flag_return_ns = 20'000'000'000 * ns;
+    next.rules.flag_return_ns = 20'000'000'000 * ns;
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
     flag.live.phase = FlagPhase::k_carried;
     flag.live.holder = 5;
@@ -1080,7 +1080,7 @@ TEST(ApplyForcedFlagDropsTest, TwoEventsOnTheSameCarrierYieldOnlyOneDrop) {
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
     carrier.live.arm.item = ArmItem::k_flag;
     next.agents = {carrier};
-    next.flag_return_ns = 20'000'000'000 * ns;
+    next.rules.flag_return_ns = 20'000'000'000 * ns;
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
     flag.live.phase = FlagPhase::k_carried;
     flag.live.holder = 5;
@@ -1147,7 +1147,7 @@ TEST(ApplyForcedFlagDropsTest, NullEventsOutIsAccepted) {
 // event.
 TEST(DropFlagsOfOverchargedCarriersTest, OverchargedCarrierLosesTheFlagAtItsOwnVelocity) {
     WorldState next;
-    next.flag_return_ns = 20'000'000'000 * ns;
+    next.rules.flag_return_ns = 20'000'000'000 * ns;
     PlayerState carrier = agentAt(5, 1000.0, 2000.0, 300.0);
     carrier.live.arm.item = ArmItem::k_flag;
     carrier.live.arm.items_ready = 1;
@@ -1176,7 +1176,7 @@ TEST(DropFlagsOfOverchargedCarriersTest, OverchargedCarrierLosesTheFlagAtItsOwnV
     EXPECT_QUANTITY_EQ(carrier.live.body.velocity.x, next.flags[0].live.velocity.x);
     EXPECT_QUANTITY_EQ(carrier.live.body.velocity.y, next.flags[0].live.velocity.y);
     EXPECT_QUANTITY_EQ(carrier.live.body.velocity.z, next.flags[0].live.velocity.z);
-    EXPECT_EQ(next.flags[0].live.return_remaining_ns, next.flag_return_ns);
+    EXPECT_EQ(next.flags[0].live.return_remaining_ns, next.rules.flag_return_ns);
 
     ASSERT_EQ(next.agents.size(), 1u);
     EXPECT_EQ(next.agents[0].live.arm.item, ArmItem::k_grenade);
@@ -1499,7 +1499,7 @@ TEST(StepWorldFlagIntegrationTest, EmptyFlagsStayEmptyAndStepWorldStaysDetermini
 TEST(StepWorldFlagIntegrationTest, ShootingADroppedFlagDoesNotMoveItThroughStepWorld) {
     GameMap const map = flatFloor();
     WorldState prev;
-    prev.flag_return_ns = 30'000'000'000 * ns;
+    prev.rules.flag_return_ns = 30'000'000'000 * ns;
     FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
     flag.live.phase = FlagPhase::k_dropped;
     flag.live.return_remaining_ns = 20'000'000'000 * ns;
@@ -1528,7 +1528,7 @@ TEST(StepWorldFlagIntegrationTest, ShootingADroppedFlagDoesNotMoveItThroughStepW
 TEST(StepWorldFlagIntegrationTest, OneHundredChaingunRoundsInOneTickNeverMoveAPlantedFlag) {
     GameMap const map = flatFloor();
     WorldState prev;
-    prev.flag_return_ns = 30'000'000'000 * ns;
+    prev.rules.flag_return_ns = 30'000'000'000 * ns;
     FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
     flag.live.phase = FlagPhase::k_dropped;
     flag.live.return_remaining_ns = 20'000'000'000 * ns;
@@ -1568,7 +1568,7 @@ TEST(StepWorldFlagIntegrationTest,
      ShockHitOnAZeroEnergyCarrierStillForcesTheFlagDropThroughStepWorld) {
     GameMap const map = flatFloor();
     WorldState prev;
-    prev.flag_return_ns = 20'000'000'000 * ns;
+    prev.rules.flag_return_ns = 20'000'000'000 * ns;
 
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
     carrier.live.vitals.energy = 0;
@@ -1623,7 +1623,7 @@ TEST(StepWorldFlagIntegrationTest,
      ForcedInPlaceDropOnAStandingStillCarrierIsNotReGrabbedWhileOvercharged) {
     GameMap const map = flatFloor();
     WorldState world;
-    world.flag_return_ns = 20'000'000'000 * ns;
+    world.rules.flag_return_ns = 20'000'000'000 * ns;
 
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
     carrier.spawn.team_id = 1;
@@ -1702,7 +1702,7 @@ TEST(StepWorldFlagIntegrationTest,
     for (weapon::PayloadType const payload :
          {weapon::PayloadType::k_impulse, weapon::PayloadType::k_shock}) {
         WorldState prev;
-        prev.flag_return_ns = 20'000'000'000 * ns;
+        prev.rules.flag_return_ns = 20'000'000'000 * ns;
 
         PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
         carrier.live.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;  // still materialising
@@ -1757,7 +1757,7 @@ TEST(StepWorldFlagIntegrationTest,
     GrenadeProjectile const grenade;
 
     WorldState prev;
-    prev.flag_return_ns = 20'000'000'000 * ns;
+    prev.rules.flag_return_ns = 20'000'000'000 * ns;
 
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
     carrier.live.arm.item = ArmItem::k_flag;
@@ -1806,7 +1806,7 @@ TEST(StepWorldFlagIntegrationTest, FullLifecycleGoesCarriedFlyingDroppedHomeInOr
     GameMap const map = flatFloor();  // 16 m square (+/- 8000 mm)
     constexpr double k_start_x = -6000.0;
     WorldState world;
-    world.flag_return_ns = 20'000'000'000 * ns;
+    world.rules.flag_return_ns = 20'000'000'000 * ns;
     world.flags = {homeFlag(2, k_start_x, 0.0, 0.0)};
 
     PlayerState agent = agentAt(1, k_start_x, 0.0, 0.0);  // standing right on the enemy flag
@@ -2035,7 +2035,7 @@ void expectVelocity(Vec3<ExactSpeed> const& v, std::int64_t x, std::int64_t y, s
 
 WorldState plantedFlagWorld(Vec3Point<ExactLength> const& at, std::uint32_t launches) {
     WorldState world;
-    world.flag_return_ns = 30'000'000'000 * ns;
+    world.rules.flag_return_ns = 30'000'000'000 * ns;
     world.tick = tickFromNanos(5 * 10'000'000);
     FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
     flag.live.phase = FlagPhase::k_dropped;
@@ -2065,7 +2065,8 @@ TEST(LaunchFlagProjectileTest, MakesTheFlagFlyingAndAppendsItsDocumentedProjecti
     EXPECT_EQ(toMillimeters(flag.live.position.y), -2000);
     EXPECT_EQ(toMillimeters(flag.live.position.z), 300);
     expectVelocity(flag.live.velocity, 1200, -300, 4500);
-    EXPECT_EQ(flag.live.return_remaining_ns, world.flag_return_ns) << "timer reset by default";
+    EXPECT_EQ(flag.live.return_remaining_ns, world.rules.flag_return_ns)
+        << "timer reset by default";
 
     ASSERT_EQ(world.projectiles.size(), 2u);
     EXPECT_EQ(world.projectiles[0].spawn.id, 42u);
@@ -2088,7 +2089,7 @@ TEST(LaunchFlagProjectileTest, MakesTheFlagFlyingAndAppendsItsDocumentedProjecti
 TEST(LaunchFlagProjectileTest, KeepReturnTimerLeavesTheRunningTimer) {
     WorldState world = plantedFlagWorld(pointAt(0.0, 0.0, 0.0), 0);
     NanosecondI64 const running = world.flags[0].live.return_remaining_ns;
-    ASSERT_NE(running, world.flag_return_ns);
+    ASSERT_NE(running, world.rules.flag_return_ns);
 
     launchFlagProjectile(&world, 0, pointAt(0.0, 0.0, 0.0), Vec3<ExactSpeed>{}, 3, true);
 
@@ -2213,7 +2214,7 @@ TEST(AdvanceFlagsTest, UnclaimedFlagProjectilesAreErasedAndOtherRoundsKept) {
 TEST(AdvanceFlagsTest, DeadHoldersFlagFliesFromTheHoldersPoleBaseWithZeroVelocity) {
     GameMap const map = flatFloor();
     WorldState world;
-    world.flag_return_ns = 30'000'000'000 * ns;
+    world.rules.flag_return_ns = 30'000'000'000 * ns;
     PlayerState holder = agentAt(4, 1000.0, 2000.0, 500.0);
     holder.live.vitals.armor = 0;
     holder.live.arm.item = ArmItem::k_flag;
@@ -2426,7 +2427,7 @@ TEST(UnearthPlantedFlagsTest, ThresholdsCompareAgainstTheScaledPush) {
 TEST(UnearthPlantedFlagsTest, OnlyPlantedFlagsAreUnearthed) {
     Vec3Point<ExactLength> const base = pointAt(0.0, 0.0, 0.0);
     WorldState world;
-    world.flag_return_ns = 30'000'000'000 * ns;
+    world.rules.flag_return_ns = 30'000'000'000 * ns;
     world.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
 
     unearthPlantedFlags(&world, {blastAt(base, 11)});
@@ -2824,7 +2825,7 @@ TEST(StepWorldFlagIntegrationTest, ThrownKineticHitOnACarrierConcsTheFlagAtTheDo
     suit::SuitType const suit = suit::SuitType::k_light;
     GrenadeProjectile const grenade;
     WorldState prev;
-    prev.flag_return_ns = 20'000'000'000 * ns;
+    prev.rules.flag_return_ns = 20'000'000'000 * ns;
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
     carrier.live.arm.item = ArmItem::k_flag;
     prev.agents = {carrier};
@@ -2874,11 +2875,11 @@ TEST(StepWorldFlagIntegrationTest, ThrownKineticHitOnACarrierConcsTheFlagAtTheDo
 // return it; released, it plants and stays planted.
 WorldState taughtRopeOnAPlantedFlag() {
     WorldState world;
-    world.flag_return_ns = 60'000'000'000 * ns;
+    world.rules.flag_return_ns = 60'000'000'000 * ns;
     FlagState flag = homeFlag(2, 7000.0, 0.0, 0.0);
     flag.live.phase = FlagPhase::k_dropped;
     flag.live.position = pointAt(4000.0, 0.0, 0.0);
-    flag.live.return_remaining_ns = world.flag_return_ns;
+    flag.live.return_remaining_ns = world.rules.flag_return_ns;
     world.flags = {flag};
     PlayerState grappler = agentAt(1, -2000.0, 0.0, 0.0);
     grappler.spawn.team_id = 1;
@@ -2975,7 +2976,7 @@ TEST(StepWorldFlagIntegrationTest, AFlagThrownAtAWallStaysOutOfItPlantsAndCanBeG
     GameMap const map = ctfCavern();
     constexpr std::int64_t k_wall_face_mm = 8000 - 200;
     WorldState world;
-    world.flag_return_ns = 60'000'000'000 * ns;
+    world.rules.flag_return_ns = 60'000'000'000 * ns;
     world.flags = initialFlags(map);
     ASSERT_EQ(world.flags.size(), 2u);
     PlayerState agent = agentAt(1, 4000.0, 0.0, 0.0);  // on the enemy stand

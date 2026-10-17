@@ -193,7 +193,7 @@ TEST(BallisticTiltsTest, TheNextTicksShotLaunchesTowardTheDrawnAimPoint) {
     GameMap const map = wideFlatFloor();
     PlayerState const heavy = mortarHeavy();
     WorldState w;
-    w.constraint = freeHeading();
+    w.rules.constraint = freeHeading();
     w.agents.push_back(heavy);
     auto input = [&](bool fire) {
         PlayerInputState in;
@@ -207,7 +207,7 @@ TEST(BallisticTiltsTest, TheNextTicksShotLaunchesTowardTheDrawnAimPoint) {
         return wi;
     };
     for (int t = 0; t < 3; ++t) w = stepWorld(w, input(false), map, nullptr, nullptr);
-    std::vector<BallisticTilt> const tilts = ballisticTilts(w.agents, map, w.constraint);
+    std::vector<BallisticTilt> const tilts = ballisticTilts(w.agents, map, w.rules.constraint);
     ASSERT_EQ(tilts.size(), 1U);
     WorldStepEvents events;
     (void)stepWorld(w, input(true), map, nullptr, &events);

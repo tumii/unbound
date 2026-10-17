@@ -77,7 +77,7 @@ WeaponAim aimOf(PlayerState const& state, Vec3<double> const& dir) {
 TEST(ThrusterOrbsStepWorldTest, EveryFrameHasTheSuitsOrbsWithUnitAxesAndNoFlameWhileUnlit) {
     GameMap const map = flatFloor();
     WorldState world;
-    world.constraint = freeHeading();
+    world.rules.constraint = freeHeading();
     for (std::size_t s = 0; s < k_suits.size(); ++s) {
         PlayerState agent;
         agent.spawn.agent_id = s + 1;
@@ -155,7 +155,7 @@ TEST(ThrusterOrbsStepWorldTest, JettingEveryWayNoFlameCrossesAnOrbAndSomeOrbFire
         for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
             JetDirection const g = k_jet_directions[k];
             WorldState world;
-            world.constraint = freeHeading();
+            world.rules.constraint = freeHeading();
             PlayerState agent;
             agent.spawn.agent_id = 1;
             agent.spawn.suit_type = suit;

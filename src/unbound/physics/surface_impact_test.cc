@@ -131,8 +131,9 @@ ImpactRun runTicks(WorldState world, GameMap const& map, int ticks, InputFn inpu
             if (run.first_event_tick < 0 && e.target_agent == k_id) {
                 run.first_event_tick = t;
                 if (PlayerState const* a = findAgent(before, k_id)) {
-                    MovementConstraint const constraint =
-                        before.constraint.clamped() ? clampedTo(before.slice) : freeHeading();
+                    MovementConstraint const constraint = before.rules.constraint.clamped()
+                                                              ? clampedTo(before.rules.slice)
+                                                              : freeHeading();
                     run.demand_on_first_event_tick =
                         step(*a, input_for(t), before.tick + k_physics_tick_ns * ns, map,
                              constraint)
@@ -309,7 +310,7 @@ TEST(SurfaceImpactTest, TenSecondsOfEverydayMovementCostNoArmorOnFlatGroundAndAS
 
 WorldState freeWorldWith(PlayerState body) {
     WorldState w = worldWith(body);
-    w.constraint = freeHeading();
+    w.rules.constraint = freeHeading();
     return w;
 }
 

@@ -56,7 +56,7 @@ using namespace mp_units::si::unit_symbols;
 AgentStepOutput stepOutputOf(WorldState const& world, std::size_t index, AgentInput const& input,
                              GameMap const& map) {
     MovementConstraint const constraint =
-        world.constraint.clamped() ? clampedTo(world.slice) : freeHeading();
+        world.rules.constraint.clamped() ? clampedTo(world.rules.slice) : freeHeading();
     std::vector<StructurePrimitive> const solids = worldSolids(map, world.deployables);
     PlayerState const& agent = world.agents[index];
     return step(agent, input, world.tick + k_physics_tick_ns * ns, map, constraint, solids,
@@ -1581,7 +1581,7 @@ TEST(StepWorldDeployablesTest, MineOutsideACirclePlayAreaButInsideItsSquareIsCul
 // solid nor outside the circle, and two runs are identical.
 std::vector<PlayerState> runDropSmoke(GameMap const& map, suit::SuitType t) {
     WorldState world;
-    world.constraint = freeHeading();
+    world.rules.constraint = freeHeading();
     PlayerState agent = freshAgent();
     agent.spawn.agent_id = 1;
     agent.spawn.suit_type = t;
@@ -7562,7 +7562,7 @@ TEST(StepWorldDeployablesTest, FriendlyFireRuleAppliesWithNoOwnerSelfExemption) 
     auto const hitpoints_after_one_shot = [&](std::uint8_t owner_team, std::uint8_t deployable_team,
                                               bool friendly_fire) {
         WorldState world;
-        world.friendly_fire = friendly_fire;
+        world.rules.friendly_fire = friendly_fire;
         PlayerState owner = freshAgent();
         owner.spawn.agent_id = 1;
         owner.spawn.team_id = owner_team;
@@ -7638,7 +7638,7 @@ TEST(StepWorldDeployablesTest, MineDrivenToZeroHitpointsExplodesDamagesNearbyAge
 TEST(StepWorldDeployablesTest, TeammatesChaingunRoundDestroysATeammatesMineWithFriendlyFireOff) {
     GameMap const map = makeFlatTestMap();
     WorldState world;
-    world.friendly_fire = false;
+    world.rules.friendly_fire = false;
 
     DeployableState mine;
     mine.spawn.id = 7;
@@ -7680,7 +7680,7 @@ TEST(StepWorldDeployablesTest, TeammatesBlastDestroysATeammatesMineWithFriendlyF
     GameMap const map = makeFlatTestMap();
     ASSERT_TRUE(yieldPropertiesForWeapon(weapon::WeaponType::k_impaler_ex_s).has_explosion);
     WorldState world;
-    world.friendly_fire = false;
+    world.rules.friendly_fire = false;
 
     DeployableState mine;
     mine.spawn.id = 7;
@@ -7738,7 +7738,7 @@ TEST(StepWorldDeployablesTest,
      SameTeamShotDoesNotDamageASameTeamProtectorTurretWithFriendlyFireOff) {
     GameMap const map = makeFlatTestMap();
     WorldState world;
-    world.friendly_fire = false;
+    world.rules.friendly_fire = false;
 
     DeployableState turret;
     turret.spawn.id = 9;

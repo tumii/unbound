@@ -622,7 +622,7 @@ TEST(NetSessionTest, UnclampedSessionCorrectionsAreNoOpsAndStayUnclamped) {
     server.addAgent(makeAgent(6000.0, 5000.0));  // passive bot: never any input
     GameClient client(map, ego, server.state(), 512);
     client.setConstraintOverride(freeHeading());  // the server's announcement
-    ASSERT_FALSE(client.state().constraint.clamped());
+    ASSERT_FALSE(client.state().rules.constraint.clamped());
 
     constexpr int k_latency = 3;
     constexpr int k_lead = k_latency + 1;
@@ -657,7 +657,7 @@ TEST(NetSessionTest, UnclampedSessionCorrectionsAreNoOpsAndStayUnclamped) {
             client.applySnapshot(snap);
             EXPECT_EQ(before, serializeWorldState(client.state()))
                 << "unclamped reconciliation was not a no-op at loop " << t;
-            EXPECT_FALSE(client.state().constraint.clamped())
+            EXPECT_FALSE(client.state().rules.constraint.clamped())
                 << "the snapshot silently re-clamped the session at loop " << t;
             ++corrections_checked;
         }
@@ -696,17 +696,17 @@ TEST(NetSessionTest, ClientReappliesAnnouncedMatchStateAfterEverySnapshot) {
     SimRulesData const announced{MatchPhase::k_warmup, true};
     client.setMatchOverride(announced.phase, announced.friendly_fire);
     EXPECT_EQ(client.state().phase, MatchPhase::k_warmup);
-    EXPECT_TRUE(client.state().friendly_fire);
+    EXPECT_TRUE(client.state().rules.friendly_fire);
 
     server.tick();
     WorldState const snapshot = deserializeWorldState(server.snapshot());
     ASSERT_EQ(snapshot.phase, MatchPhase::k_live);  // the un-announced default
-    ASSERT_FALSE(snapshot.friendly_fire);
+    ASSERT_FALSE(snapshot.rules.friendly_fire);
 
     client.applySnapshot(snapshot);
     EXPECT_EQ(client.state().phase, MatchPhase::k_warmup)
         << "applySnapshot must re-apply the sticky match override";
-    EXPECT_TRUE(client.state().friendly_fire);
+    EXPECT_TRUE(client.state().rules.friendly_fire);
 
     // The wire round-trip a real host/client pair would use.
     SimRulesData const decoded = decodeSimRules(encodeSimRules(announced));

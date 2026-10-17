@@ -378,7 +378,7 @@ TEST(ActionEquivalenceTest, AGrappleCastOnAFlagAppliesExactlyAsDecided) {
         dropped.spawn.stand = pointAt(6000, 0, 0);
         dropped.live.position = pointAt(1000, 0, 0);
         dropped.live.phase = FlagPhase::k_dropped;
-        dropped.live.return_remaining_ns = w.flag_return_ns;
+        dropped.live.return_remaining_ns = w.rules.flag_return_ns;
         w.flags = {dropped};
         Scenario sc{std::string(suit::describe(suit).name) + "/grapple on flag",
                     w,
@@ -1946,7 +1946,7 @@ TEST(CheckAuthoredActionsTest, ABallisticallyLiftedMortarShotAppliesExactlyAsDec
     a.live.slots.previous = a.live.slots.current;
     a.live.look.laser_warmup_ns = k_laser_warmup_ns;
     WorldState w;
-    w.constraint = freeHeading();
+    w.rules.constraint = freeHeading();
     w.agents.push_back(a);
 
     // The view meets the floor 8 m ahead; the plain aim point is that floor point.

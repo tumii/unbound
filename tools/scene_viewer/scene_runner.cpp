@@ -162,7 +162,7 @@ SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
     setup.map = base_map;
     WorldState& world = setup.world;
     world.tick = tickFromNanos(0);
-    world.constraint = freeHeading();
+    world.rules.constraint = freeHeading();
 
     for (std::size_t i = 0; i < script.agents.size(); ++i) {
         SceneAgentSpec const& spec = script.agents[i];

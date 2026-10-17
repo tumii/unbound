@@ -82,7 +82,7 @@ TEST(DebrisStepWorldTest, AnExplosiveKillBurstsTheVictimAwayFromTheBlastAndTheDe
     victim.live.vitals.armor = 1;
 
     WorldState world;
-    world.constraint = freeHeading();
+    world.rules.constraint = freeHeading();
     world.agents = {shooter, victim};
 
     render::DebrisField field;

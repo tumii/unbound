@@ -570,7 +570,7 @@ TEST(SkateparkMapTest, EverySuitSpawnedForEitherTeamStandsOnItsHillFor100Ticks) 
                     << "team " << int{team};
 
                 WorldState world;
-                world.constraint = freeHeading();  // the 3D game
+                world.rules.constraint = freeHeading();  // the 3D game
                 PlayerState agent;
                 agent.spawn.agent_id = 1;
                 agent.spawn.team_id = team;

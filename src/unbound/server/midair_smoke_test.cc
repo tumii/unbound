@@ -107,7 +107,7 @@ struct Seen {
 };
 
 Seen runUntilBDies(WorldState initial) {
-    initial.constraint = freeHeading();
+    initial.rules.constraint = freeHeading();
     GameServer server(flatFloor(), initial, 64);
     Seen seen;
     seen.a_name = server.nameOf(k_a);
@@ -214,7 +214,7 @@ TEST(MidairSmokeTest, GroundSplashUnderAnAirborneTargetIsAPlainKill) {
 TEST(GameServerMidairTest, TwoShootersEachLandingAMidairOnOneTargetInOneTickEachGetOne) {
     PlayerState const b = agentAt(k_b, suit::SuitType::k_heavy, 0.0, 0.0, 5000.0, false, 100'000);
     WorldState w;
-    w.constraint = freeHeading();
+    w.rules.constraint = freeHeading();
     w.agents = {shooterA(), b,
                 agentAt(k_c, suit::SuitType::k_medium, -6000.0, 3000.0, 0.0, true, 1'000)};
     w.projectiles = {discAt(b, k_a, 11, -150.0), discAt(b, k_c, 12, 150.0)};
@@ -244,7 +244,7 @@ TEST(GameServerMidairTest, SelfKillCarriesValueZero) {
     PlayerState const a = agentAt(k_a, suit::SuitType::k_medium, 0.0, 0.0, 0.0, true, 1);
     double const beside = toMillimetersF64(suit::describe(a.spawn.suit_type).radius) + 400.0;
     WorldState w;
-    w.constraint = freeHeading();
+    w.rules.constraint = freeHeading();
     w.agents = {a, agentAt(k_b, suit::SuitType::k_light, 7000.0, 0.0, 0.0, true, 1'000)};
     w.projectiles = {disc(k_a, 11, pointAt(beside, 0.0, 300.0),
                           Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -discSpeed()})};

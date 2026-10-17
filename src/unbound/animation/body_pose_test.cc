@@ -313,7 +313,7 @@ TEST(BodyPartPosesSmokeTest, BodyFollowsARunningAgentSteppedByStepWorld) {
     GameMap const map = flatFloor();
     for (suit::SuitType const suit : k_suit_types) {
         WorldState world;
-        world.constraint = freeHeading();
+        world.rules.constraint = freeHeading();
         PlayerState agent;
         agent.spawn.suit_type = suit;
         agent.live.vitals.energy = suit::describe(suit).energy;

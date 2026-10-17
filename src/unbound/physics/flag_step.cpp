@@ -144,7 +144,7 @@ void launchFlagProjectile(WorldState* next, std::size_t flag_index,
     flag.live.launches += 1;
     flag.live.position = pole_base;
     flag.live.velocity = velocity;
-    if (!keep_return_timer) flag.live.return_remaining_ns = next->flag_return_ns;
+    if (!keep_return_timer) flag.live.return_remaining_ns = next->rules.flag_return_ns;
 
     ProjectileState projectile;
     projectile.spawn.id = flagProjectileId(flag_index, flag.live.launches);

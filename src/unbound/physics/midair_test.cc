@@ -354,7 +354,7 @@ Outcome runUntilBlast(WorldState w, GameMap const& map) {
 
 WorldState sceneWith(PlayerState const& target, ProjectileState const& round) {
     WorldState w;
-    w.constraint = freeHeading();
+    w.rules.constraint = freeHeading();
     w.agents = {agentAt(k_shooter, suit::SuitType::k_medium, -7000.0, 0.0, 0.0, true), target};
     w.projectiles = {round};
     w.projectiles[0].spawn.spawn_timestamp = w.tick - 20 * k_physics_tick_ns * ns;

@@ -109,7 +109,7 @@ TEST(SkiLockSmokeTest, SkiOffARampLockOntoTheWallHoldAndJumpAway) {
 
     WorldState world;
     world.agents = {body};
-    world.constraint = freeHeading();
+    world.rules.constraint = freeHeading();
 
     KeyMapper mapper;
     KeymapSettings const settings;  // k_side, the default

@@ -216,7 +216,7 @@ GameMap makeScenarioMap() {
 ///   turret of agent 0 at `k_seeded_marker_x_mm`.
 WorldState makeInitialWorld(GameMap const& map) {
     WorldState w;
-    w.slice = Slice{};
+    w.rules.slice = Slice{};
     w.tick = tickFromNanos(0);
     for (std::size_t i = 0; i < k_setups.size(); ++i) {
         AgentSetup const& setup = k_setups[i];
@@ -241,7 +241,7 @@ WorldState makeInitialWorld(GameMap const& map) {
         w.agents.push_back(p);
     }
     w.flags = initialFlags(map);
-    w.flag_return_ns = k_flag_return_ns;
+    w.rules.flag_return_ns = k_flag_return_ns;
     DeployableState box;
     box.spawn.id = w.next_deployable_id++;
     EXPECT_EQ(box.spawn.id, k_box_id);

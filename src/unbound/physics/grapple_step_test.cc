@@ -744,7 +744,7 @@ TEST(ApplyGrappleTethersTest, HookedFlagSlackStaysDropped) {
 
 WorldState stretchedFlagWorld(FlagPhase phase) {
     WorldState world;
-    world.flag_return_ns = 30'000'000'000 * ns;
+    world.rules.flag_return_ns = 30'000'000'000 * ns;
     PlayerState owner = agentAt(1, 0.0, 0.0, 0.0);
     owner.live.grapple.target = GrappleTargetKind::k_flag;
     owner.live.grapple.target_id = 0;
@@ -1044,13 +1044,13 @@ TEST(StepWorldGrappleSmokeTest,
         static_cast<std::int64_t>(-cord_y / cord_len * tangential_speed_mm_s) * mm / s,
         static_cast<std::int64_t>(cord_x / cord_len * tangential_speed_mm_s) * mm / s, 0 * mm / s};
     world.agents = {hooked};
-    // WorldState::constraint defaults to CLAMPED (the 2D origin/+x slice, world_state.hpp's own
+    // SessionRules::constraint defaults to CLAMPED (the 2D origin/+x slice, world_state.hpp's own
     // \detail): every tick would otherwise project position and horizontal velocity back onto
     // y = 0, killing this scenario's whole y-tangent push (the box, and so the anchor, sits at
     // y = 0 too, so the tangential direction here is almost entirely along y) and turning it into
     // a degenerate 2D drop under gravity instead of the free orbit "never reverses rotation" means
     // to exercise.
-    world.constraint = freeHeading();
+    world.rules.constraint = freeHeading();
 
     Length const rest = static_cast<double>(hooked.live.grapple.rest_length_mm) * mm;
     double const max_len_mm = grappleMaxLength(rest).numerical_value_in(mm);

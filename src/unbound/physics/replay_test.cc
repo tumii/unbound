@@ -71,7 +71,7 @@ ProjectileState makeProjectile(weapon::ProjectileType kind, std::uint64_t id, do
 
 WorldState makeInitialWorld() {
     WorldState w;
-    w.slice = Slice{};  // origin (0,0), +x -- all agents share this one line
+    w.rules.slice = Slice{};  // origin (0,0), +x -- all agents share this one line
     w.tick = tickFromNanos(0);
     PlayerState ego = makeAgent(0, 0.0, 0.0, 5000.0, suit::SuitType::k_light);
     ego.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
@@ -228,7 +228,7 @@ TEST(ReplayTest, MultiAgentWorldReSimulatesIdentically) {
 TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
     GameMap const map = makeFlatMap();
     WorldState initial;
-    initial.slice = Slice{};
+    initial.rules.slice = Slice{};
 
     PlayerState railgunner = makeAgent(0, 0.0, 0.0, 5000.0, suit::SuitType::k_light);
     railgunner.live.arm.item = ArmItem::k_weapon;
@@ -313,7 +313,7 @@ TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
 TEST(ReplayTest, HeldAgentWorldReSimulatesIdentically) {
     GameMap const map = makeFlatMap();
     WorldState initial;
-    initial.slice = Slice{};
+    initial.rules.slice = Slice{};
     PlayerState ego = makeAgent(0, 0.0, 0.0, 5000.0, suit::SuitType::k_light);
     ego.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
@@ -437,7 +437,7 @@ std::vector<WorldInput> makeUnclampedInputScript(int ticks, std::size_t agent_co
 TEST(ReplayTest, UnclampedWorldReSimulatesIdentically) {
     GameMap const map = makeFlatMap();
     WorldState initial = makeInitialWorld();
-    initial.constraint = freeHeading();
+    initial.rules.constraint = freeHeading();
     int const ticks = 300;
     std::vector<WorldInput> const inputs = makeUnclampedInputScript(ticks, initial.agents.size());
 
@@ -509,7 +509,7 @@ TEST(ReplayTest, GrappleWorldAnchorReSimulatesIdentically) {
     GameMap map = makeFlatMap();
     map.structures.push_back(boxStructure(8000.0, 0.0, 5900.0, 1000.0, 1000.0, 1000.0));
     WorldState initial;
-    initial.slice = Slice{};
+    initial.rules.slice = Slice{};
 
     PlayerState grappler = makeAgent(0, 0.0, 0.0, 5000.0, suit::SuitType::k_light);
     grappler.live.arm.item = ArmItem::k_grapple;
@@ -595,8 +595,8 @@ TEST(ReplayTest, GrappleWrapThenUnwrapAroundAPillarReSimulatesIdentically) {
     map.structures.push_back(boxStructure(5000.0, 0.0, 5000.0, 300.0, 300.0, 5000.0));   // pillar
 
     WorldState initial;
-    initial.slice = Slice{};
-    initial.constraint = freeHeading();
+    initial.rules.slice = Slice{};
+    initial.rules.constraint = freeHeading();
     PlayerState grappler = makeAgent(0, 0.0, 3000.0, 5000.0, suit::SuitType::k_light);
     grappler.live.arm.item = ArmItem::k_grapple;
     grappler.live.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), -3000 * (mm / s), 0 * (mm / s)};
@@ -659,8 +659,8 @@ TEST(ReplayTest, GrappleThreePillarsCutsTheCordReSimulatesIdentically) {
     map.structures.push_back(boxStructure(13000.0, 0.0, 5000.0, 300.0, 300.0, 5000.0));  // pillar C
 
     WorldState initial;
-    initial.slice = Slice{};
-    initial.constraint = freeHeading();
+    initial.rules.slice = Slice{};
+    initial.rules.constraint = freeHeading();
     PlayerState grappler = makeAgent(0, 0.0, 3000.0, 5000.0, suit::SuitType::k_light);
     grappler.live.arm.item = ArmItem::k_grapple;
     grappler.live.arm.charge_ns = armSpinupNs(ArmItem::k_grapple);
@@ -885,7 +885,7 @@ GameMap makeShaftMap() {
 TEST(ReplayTest, WallRideWorldReSimulatesIdentically) {
     GameMap const map = makeShaftMap();
     WorldState initial = makeInitialWorld();
-    initial.constraint = freeHeading();
+    initial.rules.constraint = freeHeading();
     for (PlayerState& agent : initial.agents) {
         agent.live.body.position.z = exactLengthFromMm(8000);
         agent.live.body.prev_position = agent.live.body.position;
@@ -1049,7 +1049,7 @@ TEST(ReplayTest, MeleeSwingsWithVaryingPitchReSimulateIdentically) {
     double const distance_mm = spec.range.numerical_value_in(mm) * 0.6;
 
     WorldState initial;
-    initial.slice = Slice{};
+    initial.rules.slice = Slice{};
     PlayerState const attacker = makeAgent(0, 0.0, 0.0, 5000.0, suit::SuitType::k_light);
     PlayerState const target =
         makeAgent(1, first_aim.x * distance_mm, first_aim.y * distance_mm,
@@ -1108,7 +1108,7 @@ TEST(ReplayTest, MeleeSwingsWithVaryingPitchReSimulateIdentically) {
 TEST(ReplayTest, ShotgunVolleyReplaysWithIdenticalProjectileIdsAndPositions) {
     GameMap const map = makeFlatMap();
     WorldState initial;
-    initial.slice = Slice{};
+    initial.rules.slice = Slice{};
     PlayerState agent = makeAgent(0, 0.0, 0.0, 5000.0, suit::SuitType::k_light);
     agent.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_shotgun;
@@ -1150,7 +1150,7 @@ TEST(ReplayTest, ProtectorAndMinePlacementWorldReSimulatesIdentically) {
     GameMap const map = makeFlatMap();
 
     WorldState initial;
-    initial.slice = Slice{};
+    initial.rules.slice = Slice{};
     initial.tick = tickFromNanos(0);
 
     PlayerState protector_placer = makeAgent(0, 0.0, 0.0, 5000.0, suit::SuitType::k_heavy);

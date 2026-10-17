@@ -115,10 +115,10 @@ void GameClient::setConstraintOverride(MovementConstraint const& constraint) {
 
 void GameClient::applyConstraintOverride() {
     if (!m_constraint_override.has_value()) return;
-    m_world.constraint = *m_constraint_override;
+    m_world.rules.constraint = *m_constraint_override;
     // Mirror GameServer::setConstraint: a carried plane IS the clamped plane
-    // (world.slice is its source of truth -- see world_state.hpp).
-    if (m_constraint_override->clamped()) m_world.slice = m_constraint_override->slice();
+    // (world.rules.slice is its source of truth -- see world_state.hpp).
+    if (m_constraint_override->clamped()) m_world.rules.slice = m_constraint_override->slice();
 }
 
 void GameClient::setMatchOverride(MatchPhase phase, bool friendly_fire) {
@@ -130,7 +130,7 @@ void GameClient::setMatchOverride(MatchPhase phase, bool friendly_fire) {
 void GameClient::applyMatchOverride() {
     if (!m_match_override.has_value()) return;
     m_world.phase = m_match_override->phase;
-    m_world.friendly_fire = m_match_override->friendly_fire;
+    m_world.rules.friendly_fire = m_match_override->friendly_fire;
 }
 
 void GameClient::applySnapshot(WorldState const& authoritative, bool full,

@@ -159,7 +159,7 @@ TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWh
             render3d::buildSuitMeshes(suit);
 
         WorldState world;
-        world.constraint = freeHeading();
+        world.rules.constraint = freeHeading();
         PlayerState agent;
         agent.spawn.suit_type = suit;
         agent.live.vitals.energy = suit::describe(suit).energy;
@@ -265,7 +265,7 @@ TEST(BodyProportionsStepWorldTest, TheTelescopedAbdomenIsDrawnInBothModesWhileSt
         ASSERT_EQ(suitCoreBody(suit)[k_abdomen_index].kind, BodyPartKind::k_abdomen);
         ASSERT_EQ(suitCoreBody(suit)[k_pelvis_index].kind, BodyPartKind::k_pelvis);
         WorldState world;
-        world.constraint = freeHeading();
+        world.rules.constraint = freeHeading();
         PlayerState agent;
         agent.spawn.suit_type = suit;
         agent.live.vitals.energy = suit::describe(suit).energy;

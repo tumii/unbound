@@ -487,7 +487,7 @@ GameMap flatMap() {
 TEST(PlantedFlagSmokeTest, DiscFiredAtAPlantedFlagsPatchExplodesOnItsVolumeAndOnlyNudgesIt) {
     GameMap const map = flatMap();
     WorldState world;
-    world.flag_return_ns = 30'000'000'000 * ns;
+    world.rules.flag_return_ns = 30'000'000'000 * ns;
     Vec3Point<ExactLength> const base = pointMm(0, 0, 0);
     FlagState flag = flagIn(FlagPhase::k_dropped, base);
     flag.live.return_remaining_ns = 30'000'000'000 * ns;
@@ -658,7 +658,7 @@ ProjectileState const* findRound(WorldState const& w, std::uint64_t id) {
 void expectReboundsOffAPlantedFlag(WeaponType w) {
     GameMap const map = flatMap();
     WorldState world;
-    world.flag_return_ns = 30'000'000'000 * ns;
+    world.rules.flag_return_ns = 30'000'000'000 * ns;
     Vec3Point<ExactLength> const base = pointMm(0, 0, 0);
     FlagState flag = flagIn(FlagPhase::k_dropped, base);
     flag.live.return_remaining_ns = 30'000'000'000 * ns;
@@ -719,7 +719,7 @@ TEST(PlantedFlagSmokeTest, BallReboundsOffAPlantedFlagAndLeavesIt) {
 TEST(FlagPairSmokeTest, GrenadeInItsWindowSeparatesFromAFlyingFlagInsteadOfDriftingThrough) {
     GameMap const map = flatMap();
     WorldState world;
-    world.flag_return_ns = 30'000'000'000 * ns;
+    world.rules.flag_return_ns = 30'000'000'000 * ns;
     world.flags = {FlagState{}};
     Vec3Point<ExactLength> const launch_base = pointMm(0, 0, 20'000);
     launchFlagProjectile(&world, 0, launch_base, Vec3<ExactSpeed>{}, 9);
@@ -1021,7 +1021,7 @@ TEST(FlagBlastScaleTest, AFlyingFlagRoundReceivesFlagBlastVelocityDeltaAtItsPole
 TEST(FlagBlastSmokeTest, AThrownFlagPassingADetonatingDiscTurnsAwayNotDown) {
     GameMap const map = flatMap();
     WorldState world;
-    world.flag_return_ns = 30'000'000'000 * ns;
+    world.rules.flag_return_ns = 30'000'000'000 * ns;
     world.flags = {FlagState{}};
     Vec3Point<ExactLength> const launch_base = pointMm(0, -2000, 20'000);
     launchFlagProjectile(&world, 0, launch_base,

@@ -106,8 +106,8 @@ int main(int argc, char** argv) {
     server_link.setLatchFilter(static_cast<std::uint8_t>(unbound::MessageType::k_hello));
 
     unbound::WorldState world;
-    world.slice = unbound::Slice{};
-    world.constraint = unbound::freeHeading();
+    world.rules.slice = unbound::Slice{};
+    world.rules.constraint = unbound::freeHeading();
 
     constexpr std::size_t k_history = 256;
     constexpr int k_snapshot_period = 5;

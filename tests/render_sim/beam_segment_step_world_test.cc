@@ -76,7 +76,7 @@ TEST(BeamSegmentTest, EndLiesWithinOneHookRadiusOfTheBoxFaceAtFortyMetresInAStep
     map.structures.push_back(box);
 
     WorldState world;
-    world.constraint = freeHeading();
+    world.rules.constraint = freeHeading();
     world.agents.push_back(agent);
 
     PlayerInputState in;

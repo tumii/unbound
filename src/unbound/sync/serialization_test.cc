@@ -98,8 +98,8 @@ void appendPlayer(std::vector<std::int64_t>& sig, PlayerState const& p) {
 std::vector<std::int64_t> signature(WorldState const& w) {
     std::vector<std::int64_t> sig;
     sig.push_back(toNanos(w.tick));
-    appendVec3d(sig, w.slice.origin);
-    appendVec3d(sig, w.slice.direction);
+    appendVec3d(sig, w.rules.slice.origin);
+    appendVec3d(sig, w.rules.slice.direction);
     sig.push_back(static_cast<std::int64_t>(w.agents.size()));
     for (PlayerState const& a : w.agents) appendPlayer(sig, a);
     sig.push_back(static_cast<std::int64_t>(w.projectiles.size()));
@@ -172,7 +172,7 @@ PlayerState makeAgentBeta() {
 WorldState makeVariedWorld() {
     WorldState w;
     w.tick = tickFromNanos(1'230'000'000);
-    w.slice = Slice{Vec3d{500.0, -250.0, 0.0}, Vec3d{0.6, 0.8, 0.0}};  // non-axis
+    w.rules.slice = Slice{Vec3d{500.0, -250.0, 0.0}, Vec3d{0.6, 0.8, 0.0}};  // non-axis
     w.agents = {makeAgentAlpha(), makeAgentBeta()};
 
     ProjectileState grenade;
@@ -2112,7 +2112,7 @@ void appendFlag(std::vector<std::int64_t>& sig, FlagState const& f) {
 // flag_return_ns -- the plan's own fixture (Test contract).
 TEST(SerializationTest, FlagsInEveryPhaseAndTheCarriersArmRoundTrip) {
     WorldState world = makeVariedWorld();
-    world.flag_return_ns = 12'000'000'000 * ns;
+    world.rules.flag_return_ns = 12'000'000'000 * ns;
     world.flags = {makeFlagAlpha(), makeFlagBeta(), makeFlagGamma(), makeFlagDelta()};
     ASSERT_FALSE(world.agents.empty());
     world.agents[0].live.arm.item = ArmItem::k_flag;
@@ -2120,7 +2120,7 @@ TEST(SerializationTest, FlagsInEveryPhaseAndTheCarriersArmRoundTrip) {
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
 
-    EXPECT_EQ(toNanos(restored.flag_return_ns), 12'000'000'000);
+    EXPECT_EQ(toNanos(restored.rules.flag_return_ns), 12'000'000'000);
     ASSERT_EQ(restored.flags.size(), world.flags.size());
     for (std::size_t i = 0; i < world.flags.size(); ++i) {
         std::vector<std::int64_t> expected;
@@ -2153,7 +2153,7 @@ TEST(SerializationTest, LeanAgentsOnlySnapshotStillCarriesFlags) {
 
 TEST(SerializationTest, FlagReturnNsNegativeThrows) {
     WorldState world = makeVariedWorld();
-    world.flag_return_ns = -1 * ns;
+    world.rules.flag_return_ns = -1 * ns;
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 

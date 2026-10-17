@@ -43,7 +43,7 @@ WorldInput egoInput(int t, std::size_t agent_count) {
 
 WorldState makeInitialWorld() {
     WorldState w;
-    w.slice = Slice{};
+    w.rules.slice = Slice{};
     w.agents.push_back(makeAgent(0.0, 5000.0, 0, suit::SuitType::k_light));      // ego
     w.agents.push_back(makeAgent(3000.0, 5000.0, 1, suit::SuitType::k_medium));  // bot
     return w;

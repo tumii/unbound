@@ -529,7 +529,7 @@ WorldState makeWorld(PlayerState const& ego, Slice const& slice,
                      std::mt19937& bot_rng, std::span<BotEntry const> roster,
                      NanosecondI64 spawn_hold) {
     WorldState world;
-    world.slice = slice;
+    world.rules.slice = slice;
     world.agents.push_back(ego);
     std::array<SpawnPoint, 1> const ego_occupied = {SpawnPoint{
         static_cast<double>(toMillimeters(ego.live.body.position.x)),
@@ -573,10 +573,10 @@ WorldState botsOnlyWorld(GameMap const& map, MovementConstraint const& constrain
                          std::mt19937& bot_rng, std::span<BotEntry const> roster,
                          NanosecondI64 spawn_hold) {
     WorldState world;
-    world.slice = Slice{};
-    world.constraint = constraint;
+    world.rules.slice = Slice{};
+    world.rules.constraint = constraint;
     for (PlayerState const& bot :
-         spawnBots(map, world.slice, constraint, bot_rng, roster, spawn_hold)) {
+         spawnBots(map, world.rules.slice, constraint, bot_rng, roster, spawn_hold)) {
         world.agents.push_back(bot);
     }
     return world;
@@ -809,12 +809,12 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
     // decides whether that world clamps to the shared slice or runs free.
     std::mt19937 bot_rng(0xB0715EEDu);
     WorldState world;
-    world.slice = Slice{};
-    world.constraint = session_constraint;
+    world.rules.slice = Slice{};
+    world.rules.constraint = session_constraint;
     std::vector<BotEntry> bot_roster =
         seedBotRoster(bots, requestedBotTeam(bot_team), k_ego_agent_id + 1);
     for (PlayerState const& bot :
-         spawnBots(*map, world.slice, session_constraint, bot_rng,
+         spawnBots(*map, world.rules.slice, session_constraint, bot_rng,
                    resolvedRoster(bot_roster, mode_rules.team_count), spawn_hold)) {
         world.agents.push_back(bot);
     }
@@ -1564,7 +1564,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             // The respawn rebuild preserves the session's movement mode:
             // clamped re-points at the freshly picked slice (the plane a
             // MovementConstraint stores is never its own source of truth --
-            // world.slice is, see world_state.hpp), unclamped stays unclamped
+            // world.rules.slice is, see world_state.hpp), unclamped stays unclamped
             // so a third-person player respawns still free-heading.
             session_constraint =
                 session_constraint.clamped() ? clampedTo(respawn.slice) : freeHeading();
@@ -1575,7 +1575,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             WorldState world = makeWorld(
                 respawn.initial_state, respawn.slice, session_constraint, *active_map, bot_rng,
                 resolvedRoster(bot_roster, mode_rules.team_count), bot_spawn_hold);
-            world.constraint = session_constraint;
+            world.rules.constraint = session_constraint;
             // The team outlives the body everywhere else (it is kept per stable
             // id); a whole-server rebuild has to carry it across by hand --
             // stamped on the ego BEFORE the server reads the world, so the
@@ -1963,7 +1963,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     WorldState host_world =
         makeWorld(initial_state, initial_slice, session_constraint, *map, bot_rng,
                   resolvedRoster(bot_roster, mode_rules.team_count), bot_spawn_hold);
-    host_world.constraint = session_constraint;
+    host_world.rules.constraint = session_constraint;
     GameHost host(*map, std::move(host_world), &link, spawn_factory, k_history_capacity,
                   k_snapshot_period_ticks);
     host.setModeRules(mode_rules);  // the served match's rules, before the first tick

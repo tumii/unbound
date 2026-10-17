@@ -101,8 +101,8 @@ class GameServer {
     ///   `recentChat()`, the match queue/ladder, the next agent id counter, the active
     ///   ModeRules and the auto-join parity cursor. Finishes by calling
     ///   `setModeRules(modeRules())`, which re-seeds the phase clock (warmup, or live for k_roam),
-    ///   `m_world.friendly_fire`/`flag_return_ns`, the round index and the live zone owners against
-    ///   the NEW map's own zones.
+    ///   `m_world.rules.friendly_fire`/`flag_return_ns`, the round index and the live zone owners
+    ///   against the NEW map's own zones.
     /// \pre Between ticks, same discipline as setConstraint.
     /// \todo ISSUE 26-09-29-14 Pouch Doxygen, test gaps and ArmPouch placement
     void resetWorld(GameMap map, WorldState initial);
@@ -327,8 +327,8 @@ class GameServer {
     ///   change mid-step.
     /// \todo ISSUE 26-09-26-14 no_slice listen host swap failure and SessionInfo
     void setConstraint(MovementConstraint const& constraint) {
-        m_world.constraint = constraint;
-        if (constraint.clamped()) m_world.slice = constraint.slice();
+        m_world.rules.constraint = constraint;
+        if (constraint.clamped()) m_world.rules.slice = constraint.slice();
     }
 
     /// \brief Configures the match rules (mode preset + config overrides).

@@ -570,7 +570,7 @@ TEST(ProjectilePairSmokeTest, BallUnderProtectorFireKeepsFlying) {
 TEST(ProjectilePairSmokeTest, DiscExplodesOnAFlyingFlagThatStaysFree) {
     GameMap const map = openMap();
     WorldState world;
-    world.flag_return_ns = 30'000'000'000 * ns;
+    world.rules.flag_return_ns = 30'000'000'000 * ns;
     FlagState flag;
     flag.spawn.team_id = 1;
     flag.live.phase = FlagPhase::k_home;

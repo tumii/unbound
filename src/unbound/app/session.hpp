@@ -417,7 +417,7 @@ inline constexpr double k_bot_spawn_separation_mm = 2000.0;
 /// \detail `roster` is the session's bot roster, its teams already resolved against the mode's
 ///   team_count. The ego's position and team seed spawnBots' occupied set. `constraint` is passed
 ///   straight through to spawnBots (see its own doc) -- this function does not itself set
-///   `WorldState::constraint`; every call site does that on the returned world separately.
+///   `SessionRules::constraint`; every call site does that on the returned world separately.
 [[nodiscard]] WorldState makeWorld(PlayerState const& ego, Slice const& slice,
                                    MovementConstraint const& constraint, GameMap const& map,
                                    std::mt19937& bot_rng, std::span<BotEntry const> roster,

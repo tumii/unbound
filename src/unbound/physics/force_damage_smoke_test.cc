@@ -62,7 +62,7 @@ WorldState restingWorld() {
     w.agents = {bot(k_firer, suit::SuitType::k_medium, 0.0),
                 bot(k_light, suit::SuitType::k_light, k_light_y_mm),
                 bot(k_heavy, suit::SuitType::k_heavy, k_heavy_y_mm)};
-    w.constraint = freeHeading();  // free 3D movement, so the bots keep their own y
+    w.rules.constraint = freeHeading();  // free 3D movement, so the bots keep their own y
     w.agents[0].live.body.position = pointAt(-7000.0, 0.0, 0.0);
     w.agents[0].live.body.prev_position = w.agents[0].live.body.position;
     return w;

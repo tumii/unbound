@@ -351,7 +351,7 @@ TEST(GameServerTest, SnapshotDecodesToAuthoritativeState) {
 // differs from victim (2), so no owner grace applies to the hit.
 TEST(GameServerTest, EventStreamAccumulatesKillDamageAndTopSpeedStats) {
     WorldState initial;
-    initial.slice = Slice{};
+    initial.rules.slice = Slice{};
     PlayerState victim = makeAgent(0.0, 0.0);  // origin
     victim.spawn.agent_id = 2;
     victim.live.vitals.armor = 1;  // one hit kills it
@@ -393,7 +393,7 @@ TEST(GameServerTest, EventStreamAccumulatesKillDamageAndTopSpeedStats) {
 // killing projectile's kind as detail.
 TEST(GameServerTest, KillEmitsExactlyOneKillEventNamingVictimKillerTeamAndWeapon) {
     WorldState initial;
-    initial.slice = Slice{};
+    initial.rules.slice = Slice{};
     PlayerState victim = makeAgent(0.0, 0.0);
     victim.spawn.agent_id = 2;
     victim.live.vitals.armor = 1;
@@ -896,7 +896,7 @@ TEST(GameServerTest, ResetWorldTeamZeroBodyThenAssignTeamIsNotASwitch) {
 // pinned live, no scoring, no round, no clock, even though a kill happens.
 TEST(GameServerTest, RoamIsUnchangedByTheMatchClock) {
     WorldState initial;
-    initial.slice = Slice{};
+    initial.rules.slice = Slice{};
     PlayerState victim = makeAgent(0.0, 0.0);
     victim.spawn.agent_id = 2;
     victim.live.vitals.armor = 1;
@@ -920,13 +920,13 @@ TEST(GameServerTest, RoamIsUnchangedByTheMatchClock) {
     for (std::int64_t score : server.teamScores()) EXPECT_EQ(score, 0);
     EXPECT_EQ(server.roundIndex(), 0u);
     EXPECT_EQ(server.phaseEndsNs(), 0);
-    EXPECT_FALSE(server.state().friendly_fire);
+    EXPECT_FALSE(server.state().rules.friendly_fire);
 }
 
 // warmup -> live -> intermission, driven by a kill reaching score_limit.
 TEST(GameServerTest, PhaseTransitionsOnScoreLimit) {
     WorldState initial;
-    initial.slice = Slice{};
+    initial.rules.slice = Slice{};
     PlayerState victim = makeAgent(0.0, 0.0);
     victim.spawn.agent_id = 2;
     victim.live.vitals.armor = 1;
@@ -1331,7 +1331,7 @@ TEST(GameServerTest, ChooseAutoTeamAlternatesOnAFullTie) {
 std::unique_ptr<GameServer> serverWithTeamKillCounts(int team1_kills, int team2_kills) {
     static constexpr double k_victim_x_mm[] = {40000.0, 60000.0, 80000.0, 100000.0};
     WorldState initial;
-    initial.slice = Slice{};
+    initial.rules.slice = Slice{};
     PlayerState k1 = makeAgent(0.0, 0.0, 1);
     k1.spawn.team_id = 1;
     PlayerState k2 = makeAgent(20000.0, 0.0, 2);
@@ -1955,7 +1955,7 @@ TEST(GameServerTest, AddDeployableMintsSequentialIdsStartingAtOne) {
 // as m_next_agent_id.
 TEST(GameServerTest, PreComposedWorldDeployableIdsContinuePastTheHighestExisting) {
     WorldState initial;
-    initial.slice = Slice{};
+    initial.rules.slice = Slice{};
     DeployableState a = validDeployable();
     a.spawn.id = 5;
     DeployableState b = validDeployable();
@@ -2050,7 +2050,7 @@ TEST(GameServerTest, RemoveDeployableReturnsFalseForAnUnknownIdAndTrueOnRemoval)
 // events().deployable_destroyed -- the same event stream deaths/damage use.
 TEST(GameServerTest, TickPrunesADestroyedDeployableAndNamesItInEvents) {
     WorldState initial;
-    initial.slice = Slice{};
+    initial.rules.slice = Slice{};
     DeployableState d = validDeployable();
     d.spawn.id = 5;
     d.live.hitpoints = 1;
@@ -2082,7 +2082,7 @@ TEST(GameServerTest, TickPrunesADestroyedDeployableAndNamesItInEvents) {
 // doc comment on the deployable event types).
 TEST(GameServerTest, StatsAreUnaffectedByDeployableDamage) {
     WorldState initial;
-    initial.slice = Slice{};
+    initial.rules.slice = Slice{};
     PlayerState shooter = makeAgent(50'000.0, 0.0);  // far away, uninvolved otherwise
     shooter.spawn.agent_id = 7;
     initial.agents = {shooter};
@@ -2533,7 +2533,7 @@ TEST(GameServerTest, PreComposedWorldWithNonEmptyFlagsIsKeptAsGiven) {
     map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 100.0, 0.0, 0.0});
 
     WorldState initial;
-    initial.slice = Slice{};
+    initial.rules.slice = Slice{};
     FlagState custom;
     custom.spawn.team_id = 2;  // deliberately not what the map's own objective would seed (team 1)
     initial.flags = {custom};
@@ -2548,7 +2548,7 @@ TEST(GameServerTest, SetModeRulesAppliesFlagReturnSToWorldFlagReturnNs) {
     ModeRules rules;
     rules.flag_return_s = 7;
     server.setModeRules(rules);
-    EXPECT_EQ(toNanos(server.state().flag_return_ns), 7'000'000'000);
+    EXPECT_EQ(toNanos(server.state().rules.flag_return_ns), 7'000'000'000);
 }
 
 // Drives an agent onto the enemy stand (grabbing that team's flag), then onto its own (capturing
@@ -2626,7 +2626,7 @@ TEST(GameServerTest, ResetWorldClearsStatsAndScoresButKeepsRosterAndChatAndResee
     map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 2, 20000.0, 0.0, 0.0});
 
     WorldState initial;
-    initial.slice = Slice{};
+    initial.rules.slice = Slice{};
     PlayerState victim = makeAgent(0.0, 0.0, 2);
     victim.live.vitals.armor = 1;
     victim.live.vitals.shield = 0;
@@ -2814,7 +2814,7 @@ TEST(GameServerTest, CaptureProducesAFlagCapturedMatchEventAndCreditsTheCapturer
 TEST(GameServerTest, TouchReturnProducesAFlagReturnedMatchEventAndCreditsTheReturnersStats) {
     GameMap const map = makeFlatMap();
     WorldState initial;
-    initial.slice = Slice{};
+    initial.rules.slice = Slice{};
     FlagState flag;
     flag.spawn.team_id = 1;
     flag.live.phase = FlagPhase::k_dropped;
@@ -2822,7 +2822,7 @@ TEST(GameServerTest, TouchReturnProducesAFlagReturnedMatchEventAndCreditsTheRetu
     flag.live.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 0 * mm};  // off its own stand
     flag.live.return_remaining_ns = 30'000'000'000 * ns;  // plenty left: not a timeout
     initial.flags = {flag};
-    initial.flag_return_ns = 30'000'000'000 * ns;
+    initial.rules.flag_return_ns = 30'000'000'000 * ns;
 
     GameServer server(map, initial, 16);
     ModeRules rules;
@@ -2857,7 +2857,7 @@ TEST(GameServerTest, TouchReturnProducesAFlagReturnedMatchEventAndCreditsTheRetu
 TEST(GameServerTest, TimedReturnProducesAFlagReturnedMatchEventWithNoSubjectAndCreditsNobody) {
     GameMap const map = makeFlatMap();
     WorldState initial;
-    initial.slice = Slice{};
+    initial.rules.slice = Slice{};
     FlagState flag;
     flag.spawn.team_id = 1;
     flag.live.phase = FlagPhase::k_dropped;
@@ -2865,7 +2865,7 @@ TEST(GameServerTest, TimedReturnProducesAFlagReturnedMatchEventWithNoSubjectAndC
     flag.live.position = Vec3Point<ExactLength>{50000 * mm, 0 * mm, 0 * mm};  // far from anyone
     flag.live.return_remaining_ns = k_test_tick_ns * ns;  // exactly one tick's dt left
     initial.flags = {flag};
-    initial.flag_return_ns = 30'000'000'000 * ns;
+    initial.rules.flag_return_ns = 30'000'000'000 * ns;
 
     GameServer server(map, initial, 16);  // no agents at all -- nobody can touch it
     ModeRules rules;
@@ -3018,7 +3018,7 @@ TEST(GameServerTest, ThrowingTheFlagFiresAFlagDroppedMatchEventWithDetailOne) {
 // proven to reach GameServer's own match-event stream too.
 TEST(GameServerTest, ShockForcedFlagDropFiresAFlagDroppedMatchEventWhileTheCarrierSurvives) {
     WorldState initial;
-    initial.slice = Slice{};
+    initial.rules.slice = Slice{};
     PlayerState carrier = makeAgent(0.0, 0.0);
     carrier.spawn.agent_id = 3;
     carrier.live.vitals.armor = 1'000'000;  // must outlast whatever this tick's blast deals -- only
@@ -3041,7 +3041,7 @@ TEST(GameServerTest, ShockForcedFlagDropFiresAFlagDroppedMatchEventWhileTheCarri
     flag.spawn.stand = Vec3Point<ExactLength>{90'000 * mm, 90'000 * mm, 0 * mm};
     flag.live.position = carrier.live.body.position;
     initial.flags = {flag};
-    initial.flag_return_ns = 30'000'000'000 * ns;
+    initial.rules.flag_return_ns = 30'000'000'000 * ns;
 
     ProjectileState shock;  // resting exactly on the carrier: zero relative velocity
     shock.spawn.owner = 7;
@@ -3183,7 +3183,7 @@ bool sliceWarsTickUntilKilled(GameServer& server, std::uint64_t shooter, std::ui
 // project back onto a single line every tick.
 GameServer sliceWarsServer(GameMap map, std::size_t history_capacity) {
     WorldState initial;
-    initial.constraint = freeHeading();
+    initial.rules.constraint = freeHeading();
     return GameServer(std::move(map), initial, history_capacity);
 }
 
@@ -3443,7 +3443,7 @@ TEST(GameServerTest, LightRammingAStandingHeavyDiesCreditedToTheHeavy) {
     constexpr std::uint64_t k_light = 3;
     constexpr std::uint64_t k_heavy = 4;
     WorldState initial;
-    initial.slice = Slice{};
+    initial.rules.slice = Slice{};
     initial.agents = {impactBody(k_light, suit::SuitType::k_light, -1500.0, 0.0, 100'000, 0),
                       impactBody(k_heavy, suit::SuitType::k_heavy, 0.0, 0.0, 0, 0)};
     GameServer server(flatFloor(), initial, 64);
@@ -3474,7 +3474,7 @@ TEST(GameServerTest, LightRammingAStandingHeavyDiesCreditedToTheHeavy) {
 TEST(GameServerTest, FallDeathReadsEnvironmentAndCreditsNoKill) {
     constexpr std::uint64_t k_faller = 3;
     WorldState initial;
-    initial.slice = Slice{};
+    initial.rules.slice = Slice{};
     auto const fall_mm_s =
         static_cast<std::int64_t>(1.3 * k_landing_lethal_speed.numerical_value_in(mm / s));
     initial.agents = {impactBody(k_faller, suit::SuitType::k_light, 0.0, 300.0, 0, -fall_mm_s)};
@@ -3853,7 +3853,7 @@ TEST(GameServerOvertimeTest, OvertimeClearsOnResetWorld) {
     ASSERT_TRUE(tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks).changed);
     ASSERT_EQ(server.overtime(), OvertimeKind::k_sudden_death);
     WorldState fresh;
-    fresh.slice = Slice{};
+    fresh.rules.slice = Slice{};
     server.resetWorld(server.map(), fresh);
     EXPECT_EQ(server.overtime(), OvertimeKind::k_none) << "/map goes through here";
 }

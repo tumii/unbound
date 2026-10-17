@@ -86,7 +86,7 @@ double pitchAt(int tick) {
 TEST(MannequinStepWorldSmokeTest, ThreeSuitsWalkSkiAndLookUpAndDownWithoutClipping) {
     GameMap const map = flatFloor();
     WorldState world;
-    world.constraint = freeHeading();
+    world.rules.constraint = freeHeading();
     for (std::size_t i = 0; i < k_suits.size(); ++i) {
         PlayerState agent;
         agent.spawn.agent_id = i + 1;
@@ -230,7 +230,7 @@ TEST(MannequinStepWorldSmokeTest, AStandingHeavyAndLightKeepTheHipBallHiddenAndT
     GameMap const map = flatFloor();
     for (double const pitch : {-89.0, 89.0}) {
         WorldState world;
-        world.constraint = freeHeading();
+        world.rules.constraint = freeHeading();
         for (std::size_t i = 0; i < k_standing.size(); ++i) {
             PlayerState agent;
             agent.spawn.agent_id = i + 1;
