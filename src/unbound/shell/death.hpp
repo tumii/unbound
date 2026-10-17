@@ -105,6 +105,9 @@ struct DeathOutput {
 
 /// \brief Whether the published local body waits for SPAWN NOW: it exists, holds until release
 ///   and its hold has not run out to 0 (a hold of 0 is a live body whatever the flag says).
+/// \detail True when local.has_body, local.state.spawn.hold_until_release and
+///   local.state.live.vitals.spawn_hold_remaining_ns > 0; LocalPlayerView::spawn_hold_left is not
+///   read.
 /// \todo ISSUE 26-09-30-03 Spawn-hold latch in menus and kill-cam test gaps
 [[nodiscard]] bool heldForRelease(LocalPlayerView const& local);
 
@@ -131,6 +134,7 @@ void noteRespawnPublished(DeathState& state);
 /// \brief SPAWN NOW: issues a SpawnReleaseRequest and returns to play at once.
 /// \detail A set `killcam_death_ns` is recorded as dismissed; the death zoom-out, a waiting crater
 ///   zoom and the start grace end; app_mode becomes k_playing. Returns leave_picks.
+///   spawn_release_latched is left as it is (updateDeath clears it when its latch fires).
 [[nodiscard]] DeathEffects releaseSpawn(DeathState& state, ScreenState& screen,
                                         std::optional<std::int64_t> killcam_death_ns,
                                         RequestState& ids, ShellRequests& requests);
@@ -138,9 +142,13 @@ void noteRespawnPublished(DeathState& state);
 /// \brief Performs one routed death command; every other command is ignored (no effects).
 /// \detail "Dismiss" issues a KillCamRequest k_skip, records the kill-cam's death time as
 ///   dismissed and drops a waiting crater zoom. "Land" is where a death lands: the spawn screen
-///   (openSpawnScreen) when the view has no body, none was published last frame and
+///   (openSpawnScreen) when the view has no body, state.ego_had_body_last_frame is false and
 ///   app::afterDeathView(death_respawn_published) says so; otherwise play (the grace ends,
-///   leave_picks, k_playing).
+///   leave_picks, k_playing). updateDeath sets ego_had_body_last_frame to this frame's has_body
+///   before its own lands, so inside updateDeath, and in any call after it in the same frame, the
+///   field means "a body this frame"; during routing (before updateDeath) and on updateDeath's
+///   kill-cam-leaving path it is last frame's.
+///   KillCamSkip is not gated here; routing applies killcam_skip_allowed before emitting it.
 ///   - KillCamSkip: with a kill-cam on, dismiss it, killcam_on false, land; else the zoom-out
 ///     ends and the death lands.
 ///   - KillCamMapKey: a kill-cam on is dismissed, killcam_on false, the spawn screen opens and
@@ -167,8 +175,10 @@ void noteRespawnPublished(DeathState& state);
 ///   death edge, the zoom-out, the release latch, the loadout re-pick, the body's arrival, the
 ///   grace and the after-death clock.
 /// \pre `in.view`, `in.config` and `in.session` are non-null; `publish` is callable.
-/// \detail In this order ("land" and "dismiss" as applyDeathCommand defines them; "held" is
-///   heldForRelease of the view):
+/// \detail It runs after the cameras' updateWatching and reads screen.app_mode and
+///   context.map_edit_mode as watch_started left them (the app sets k_playing and leaves map-edit
+///   mode when the cameras start watching). In this order ("land" and "dismiss" as
+///   applyDeathCommand defines them; "held" is heldForRelease of the view):
 ///   - A kill-cam entering (on, none shown) becomes the shown one, starts the after-death clock
 ///     when unset, ends the grace, leave_picks and k_playing. A kill-cam leaving (off, one shown)
 ///     clears the shown one and, when the view's kill-cam end count rose and the shell did not
@@ -176,15 +186,16 @@ void noteRespawnPublished(DeathState& state);
 ///   - The death edge (a body last frame, none now; not in a tutorial nor watching) ends map-edit
 ///     mode and, after a real spawn with a remembered spot, calls `publish`; a published respawn
 ///     is noted (noteRespawnPublished) and becomes the automatic one in flight and
-///     death_respawn_published. In play with no kill-cam on, a published held re-spawn in a
-///     session that can show a kill-cam with a positive app::killCamLead starts the grace
+///     death_respawn_published. In play with no kill-cam on, a published held re-spawn with
+///     in.session->killcam_possible and a positive app::killCamLead starts the grace
 ///     (app::k_killcam_start_grace_ns); otherwise the death lands.
-///   - A rise of the local death count, outside a tutorial, a replay and watching, on a mouselook
-///     backend with app::deathZoomFollows(cause, kill_cam): a suicide starts the zoom-out from
-///     ui::deathZoomStartPose(death point, yaw) at once (camera k_start_death_zoom); a crater
-///     keeps that pose waiting.
+///   - A rise of the local death count, outside a tutorial, a replay and watching, with
+///     in.supports_mouselook and app::deathZoomFollows(cause, kill_cam): a suicide starts the
+///     zoom-out from ui::deathZoomStartPose(death point, yaw) at once (camera k_start_death_zoom);
+///     a crater keeps that pose waiting.
 ///   - A latched release lapses when nothing is held or in flight, off k_playing or with a
-///     kill-cam on; else it fires (releaseSpawn) once the body is release-ready.
+///     kill-cam on; else, once the body is release-ready, the latch clears and it fires
+///     (releaseSpawn).
 ///   - A pending loadout re-pick clears; held, with a remembered spot, on the spawn screen and not
 ///     in map-edit mode, it calls `publish` (noted when published).
 ///   - A body sets had_real_spawn. A live body (armor above 0) clears awaiting_respawn and the
@@ -194,7 +205,8 @@ void noteRespawnPublished(DeathState& state);
 ///   - A grace past `in.now_ns` with no kill-cam on ends, landing when in play.
 ///   - A waiting crater zoom with no kill-cam or grace, in play, starts (camera
 ///     k_start_death_zoom).
-///   - The zoom-out ends off k_playing, off a mouselook backend or watching; else no body or a
+///   - The zoom-out ends off k_playing, without in.supports_mouselook (in.backend_3d is never
+///     read) or watching; else no body or a
 ///     held one marks the body gone, and a live body after that ends it.
 ///   - The after-death clock starts with a kill-cam or zoom-out on screen and clears when neither
 ///     is on nor a crater zoom waits.
