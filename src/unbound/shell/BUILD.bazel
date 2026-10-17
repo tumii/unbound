@@ -678,6 +678,38 @@ cc_test(
     ],
 )
 
+cc_test(
+    name = "funnel_test",
+    srcs = ["funnel_test.cc"],
+    deps = [
+        ":death",
+        ":frame_inputs",
+        ":funnel",
+        ":funnel_state",
+        ":loadout_notice",
+        ":requests",
+        ":routing",
+        ":screen_state",
+        ":session_datums",
+        "//src/unbound/config",
+        "//src/unbound/input:bindings",
+        "//src/unbound/render:api",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/ui:join_flow",
+        "//src/unbound/ui:spawn_marker",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The saved-loadout pick notice's text and fade.
 cc_library(
     name = "loadout_notice",
