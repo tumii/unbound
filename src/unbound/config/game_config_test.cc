@@ -26,7 +26,7 @@ namespace {
 
 // The loadouts domain's suit/weapon-slot EnumFields start with EMPTY choices (config stays free of
 // a `physics` dependency -- see game_config_fields.hpp's setEnumFieldChoices, filled for real by
-// app/loadout_config.hpp's installLoadoutChoices at startup). This module's own round-trip tests
+// shell/loadout_config.hpp's installLoadoutChoices at startup). This module's own round-trip tests
 // below need SOME choices installed so this file's own default values parse back rather than
 // warning, so a global constructor installs a minimal set (covering exactly GameConfig's own
 // loadout defaults) once, before any TEST body runs.

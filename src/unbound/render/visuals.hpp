@@ -332,6 +332,14 @@ inline constexpr double k_grapple_line_min_camera_distance_mm = 600.0;  // ~0.6m
 // the effect-color analogue of main.cpp's k_bot_color body tint.
 inline constexpr SDL_FColor k_bot_effect_color{0.7f, 0.7f, 0.78f, 1.0f};
 
+// --- Map-screen spawn markers -------------------------------------------------
+namespace render {
+// Yellow, matching the 2D birds-eye crosshair (255,220,60); the heading arrow
+// (render/hud_common.hpp's drawSpawnDragArrow, both backends) is translucent (alpha 160/255).
+inline constexpr SDL_FColor k_map_spawn_marker_color{1.0f, 0.863f, 0.235f, 1.0f};
+inline constexpr SDL_FColor k_map_dir_line_color{1.0f, 0.863f, 0.235f, 0.627f};
+}  // namespace render
+
 // --- Team tint ------------------------------------------------------------
 // The one team palette: capsules and nameplates in BOTH render paths tint from
 // here, never from a second table. Identity (the roster's per-player color)

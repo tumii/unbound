@@ -95,7 +95,7 @@ std::vector<FieldDescriptor> const& fieldDescriptors();
 /// \brief Replaces the named `EnumField`'s `choices` in place -- the one mutable part of the
 ///   otherwise fixed descriptor table, for a field whose legal values are not known until runtime
 ///   (the loadouts domain: `config` stays free of a `physics` dependency, so its own enum choices
-///   start empty and a caller outside this module -- app/loadout_config.hpp's
+///   start empty and a caller outside this module -- shell/loadout_config.hpp's
 ///   installLoadoutChoices -- fills them from the game's weapon/suit tables at startup).
 /// \pre The FIRST call to this function (for any key) is called before `fieldDescriptors()` is
 ///   ever read (the first parse, serialize, `/schema` request, or config-dir seeding) and before

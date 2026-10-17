@@ -1,4 +1,4 @@
-#include "src/unbound/app/hud_weapon_keys.hpp"
+#include "src/unbound/shell/hud_weapon_keys.hpp"
 
 namespace unbound::app {
 

@@ -1,4 +1,4 @@
-#include "src/unbound/app/mouse_mode.hpp"
+#include "src/unbound/shell/mouse_mode.hpp"
 
 #include "gtest/gtest.h"
 

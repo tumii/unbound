@@ -421,7 +421,6 @@ cc_library(
     name = "view_tuning",
     hdrs = ["view_tuning.hpp"],
     visibility = ["//visibility:public"],
-    deps = ["//third_party/sdl3"],
 )
 
 # The map/spawn screen's zoom-and-pan state relative to its whole-map fit -- a dependency-free
