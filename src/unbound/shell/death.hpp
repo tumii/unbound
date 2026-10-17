@@ -183,6 +183,7 @@ void applyDeathCommand(DeathState& state, ScreenState& screen, FunnelState& funn
 ///   - The after-death clock starts with a kill-cam or zoom-out on screen and clears when neither
 ///     is on nor a crater zoom waits.
 /// \todo ISSUE 26-09-30-35 Held re-spawn published without a death or stale
+/// \todo ISSUE 26-10-17-15 The death module's interim hand-offs to main
 [[nodiscard]] CameraRequest updateDeath(DeathState& state, ScreenState& screen, FunnelState& funnel,
                                         FrameInputs const& in, CameraState const& cameras,
                                         FunnelContext const& context, RequestState& ids,
