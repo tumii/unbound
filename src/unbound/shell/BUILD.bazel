@@ -1,0 +1,14 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+# The app shell's frame logic, SDL- and ImGui-free: state datums with their update functions, read
+# by app (which owns SDL, ImGui, the window and the threads), tools/scene_viewer and the tests.
+# Every target here is namespace unbound::shell. scripts/check_structural_deps.sh assertion 14
+# keeps SDL, ImGui and the session stack out of deps(//src/unbound/shell/...).
+
+# The SDL-free key vocabulary (key codes, modifiers, mouse buttons) and the resolved shell bindings.
+cc_library(
+    name = "keys",
+    srcs = ["keys.cpp"],
+    hdrs = ["keys.hpp"],
+    visibility = ["//visibility:public"],
+)

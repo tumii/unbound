@@ -102,6 +102,7 @@
 #include "src/unbound/serve/first_start.hpp"
 #include "src/unbound/server/slice_wars.hpp"
 #include "src/unbound/server/spawn_select.hpp"
+#include "src/unbound/shell/keys.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/ui/death_zoom.hpp"
 #include "src/unbound/ui/event_log.hpp"
@@ -592,40 +593,7 @@ int main(int argc, char** argv) {
     unbound::HudWeaponKeyLabels weapon_key_labels;
     unbound::HudKeyLabels key_labels;
     unbound::ui::TutorialKeyNames tutorial_key_names;
-    SDL_Scancode toggle_view_keys[2];
-    SDL_Scancode view_first_keys[2];
-    SDL_Scancode view_third_1_keys[2];
-    SDL_Scancode view_third_2_keys[2];
-    SDL_Scancode view_third_3_keys[2];
-    SDL_Scancode toggle_slice_view_keys[2];
-    SDL_Scancode open_menu_keys[2];
-    SDL_Scancode respawn_keys[2];
-    SDL_Scancode map_keys[2];
-    SDL_Scancode loadout_screen_keys[2];
-    SDL_Scancode chat_keys[2];
-    SDL_Scancode chat_team_keys[2];
-    SDL_Scancode screenshot_keys[2];
-    SDL_Scancode time_faster_keys[2];
-    SDL_Scancode time_slower_keys[2];
-    SDL_Scancode time_reset_keys[2];
-    SDL_Scancode time_pause_keys[2];
-    SDL_Scancode replay_record_keys[2];
-    SDL_Scancode replay_save_ring_keys[2];
-    SDL_Scancode replay_back_keys[2];
-    SDL_Scancode replay_forward_keys[2];
-    SDL_Scancode replay_start_keys[2];
-    SDL_Scancode replay_end_keys[2];
-    SDL_Scancode spec_next_team_1_keys[2];
-    SDL_Scancode spec_next_team_2_keys[2];
-    SDL_Scancode spec_prev_team_1_keys[2];
-    SDL_Scancode spec_prev_team_2_keys[2];
-    SDL_Scancode spec_top_view_keys[2];
-    SDL_Scancode spec_first_person_keys[2];
-    SDL_Scancode spec_third_person_keys[2];
-    SDL_Scancode spec_freelook_keys[2];
-    SDL_Scancode spec_toggle_free_keys[2];
-    SDL_Scancode spec_next_keys[2];
-    SDL_Scancode loadout_pick_keys[9][2];
+    unbound::shell::ShellBindings shell_bindings;
     unbound::KeymapSettings keymap_settings;
     auto const action_binding = [&](unbound::InputAction action) {
         return &bindings.actions[static_cast<std::size_t>(action)];
@@ -682,49 +650,8 @@ int main(int argc, char** argv) {
                       action_binding(unbound::InputAction::k_marker_laser));
         // View toggle and the remaining app-level (non-gameplay) bindings stay
         // key-down-edge driven directly in the SDL event loop, so keyboard-only
-        // via resolveBinding.
-        resolveBinding(config.bind_toggle_view, toggle_view_keys);
-        resolveBinding(config.bind_view_first, view_first_keys);
-        resolveBinding(config.bind_view_third_1, view_third_1_keys);
-        resolveBinding(config.bind_view_third_2, view_third_2_keys);
-        resolveBinding(config.bind_view_third_3, view_third_3_keys);
-        resolveBinding(config.bind_toggle_slice_view, toggle_slice_view_keys);
-        resolveBinding(config.bind_open_menu, open_menu_keys);
-        resolveBinding(config.bind_respawn, respawn_keys);
-        resolveBinding(config.bind_map, map_keys);
-        resolveBinding(config.bind_loadout_screen, loadout_screen_keys);
-        resolveBinding(config.bind_chat, chat_keys);
-        resolveBinding(config.bind_chat_team, chat_team_keys);
-        resolveBinding(config.bind_screenshot, screenshot_keys);
-        resolveBinding(config.bind_time_faster, time_faster_keys);
-        resolveBinding(config.bind_time_slower, time_slower_keys);
-        resolveBinding(config.bind_time_reset, time_reset_keys);
-        resolveBinding(config.bind_time_pause, time_pause_keys);
-        resolveBinding(config.bind_replay_record, replay_record_keys);
-        resolveBinding(config.bind_replay_save_ring, replay_save_ring_keys);
-        resolveBinding(config.bind_replay_back, replay_back_keys);
-        resolveBinding(config.bind_replay_forward, replay_forward_keys);
-        resolveBinding(config.bind_replay_start, replay_start_keys);
-        resolveBinding(config.bind_replay_end, replay_end_keys);
-        resolveBinding(config.bind_spec_next_team_1, spec_next_team_1_keys);
-        resolveBinding(config.bind_spec_next_team_2, spec_next_team_2_keys);
-        resolveBinding(config.bind_spec_prev_team_1, spec_prev_team_1_keys);
-        resolveBinding(config.bind_spec_prev_team_2, spec_prev_team_2_keys);
-        resolveBinding(config.bind_spec_top_view, spec_top_view_keys);
-        resolveBinding(config.bind_spec_first_person, spec_first_person_keys);
-        resolveBinding(config.bind_spec_third_person, spec_third_person_keys);
-        resolveBinding(config.bind_spec_freelook, spec_freelook_keys);
-        resolveBinding(config.bind_spec_toggle_free, spec_toggle_free_keys);
-        resolveBinding(config.bind_spec_next, spec_next_keys);
-        resolveBinding(config.bind_loadout_1, loadout_pick_keys[0]);
-        resolveBinding(config.bind_loadout_2, loadout_pick_keys[1]);
-        resolveBinding(config.bind_loadout_3, loadout_pick_keys[2]);
-        resolveBinding(config.bind_loadout_4, loadout_pick_keys[3]);
-        resolveBinding(config.bind_loadout_5, loadout_pick_keys[4]);
-        resolveBinding(config.bind_loadout_6, loadout_pick_keys[5]);
-        resolveBinding(config.bind_loadout_7, loadout_pick_keys[6]);
-        resolveBinding(config.bind_loadout_8, loadout_pick_keys[7]);
-        resolveBinding(config.bind_loadout_9, loadout_pick_keys[8]);
+        // via resolveShellBindings.
+        shell_bindings = resolveShellBindings(config);
         keymap_settings.jet_down_enabled = config.jet_down_enabled;
         keymap_settings.attach_with_ski = config.attach_with_ski;
         keymap_settings.attach_with_direction = config.attach_with_direction;
@@ -2339,22 +2266,27 @@ int main(int argc, char** argv) {
         // only the view keys stay out.
         unbound::app::KillCamBindings play_release_bindings;
         {
-            auto const add_keys = [](std::vector<int>* out, SDL_Scancode const(&keys)[2]) {
-                for (SDL_Scancode const key : keys) {
-                    if (key != SDL_SCANCODE_UNKNOWN) out->push_back(static_cast<int>(key));
+            auto const add_keys = [](std::vector<int>* out,
+                                     unbound::shell::ResolvedKey const& binding) {
+                for (unbound::shell::KeyCode const key : binding.keys) {
+                    if (key != unbound::shell::k_key_unknown) out->push_back(static_cast<int>(key));
                 }
             };
-            for (auto const* keys :
-                 {&time_faster_keys, &time_slower_keys, &time_reset_keys, &time_pause_keys,
-                  &replay_back_keys, &replay_forward_keys, &replay_start_keys, &replay_end_keys}) {
+            for (auto const* keys : {&shell_bindings.time_faster, &shell_bindings.time_slower,
+                                     &shell_bindings.time_reset, &shell_bindings.time_pause,
+                                     &shell_bindings.replay_back, &shell_bindings.replay_forward,
+                                     &shell_bindings.replay_start, &shell_bindings.replay_end}) {
                 add_keys(&killcam_bindings.playback, *keys);
             }
             for (auto const* keys :
-                 {&spec_next_team_1_keys, &spec_next_team_2_keys, &spec_prev_team_1_keys,
-                  &spec_prev_team_2_keys, &spec_top_view_keys, &spec_first_person_keys,
-                  &spec_third_person_keys, &spec_freelook_keys, &spec_toggle_free_keys,
-                  &spec_next_keys, &toggle_view_keys, &view_first_keys, &view_third_1_keys,
-                  &view_third_2_keys, &view_third_3_keys}) {
+                 {&shell_bindings.spec_next_team_1, &shell_bindings.spec_next_team_2,
+                  &shell_bindings.spec_prev_team_1, &shell_bindings.spec_prev_team_2,
+                  &shell_bindings.spec_top_view, &shell_bindings.spec_first_person,
+                  &shell_bindings.spec_third_person, &shell_bindings.spec_freelook,
+                  &shell_bindings.spec_toggle_free, &shell_bindings.spec_next,
+                  &shell_bindings.toggle_view, &shell_bindings.view_first,
+                  &shell_bindings.view_third_1, &shell_bindings.view_third_2,
+                  &shell_bindings.view_third_3}) {
                 add_keys(&killcam_bindings.camera, *keys);
             }
             if (spectator_camera.mode() == unbound::ui::SpectatorMode::k_free_fly) {
@@ -2362,26 +2294,28 @@ int main(int argc, char** argv) {
                     killcam_bindings.camera.push_back(static_cast<int>(key));
                 }
             }
-            add_keys(&killcam_bindings.screenshot, screenshot_keys);
-            add_keys(&play_release_bindings.playback, time_faster_keys);
-            for (auto const* keys :
-                 {&time_slower_keys, &time_reset_keys, &time_pause_keys, &replay_back_keys,
-                  &replay_forward_keys, &replay_start_keys, &replay_end_keys}) {
+            add_keys(&killcam_bindings.screenshot, shell_bindings.screenshot);
+            add_keys(&play_release_bindings.playback, shell_bindings.time_faster);
+            for (auto const* keys : {&shell_bindings.time_slower, &shell_bindings.time_reset,
+                                     &shell_bindings.time_pause, &shell_bindings.replay_back,
+                                     &shell_bindings.replay_forward, &shell_bindings.replay_start,
+                                     &shell_bindings.replay_end}) {
                 add_keys(&play_release_bindings.playback, *keys);
             }
-            for (auto const* keys : {&toggle_view_keys, &view_first_keys, &view_third_1_keys,
-                                     &view_third_2_keys, &view_third_3_keys}) {
+            for (auto const* keys : {&shell_bindings.toggle_view, &shell_bindings.view_first,
+                                     &shell_bindings.view_third_1, &shell_bindings.view_third_2,
+                                     &shell_bindings.view_third_3}) {
                 add_keys(&play_release_bindings.camera, *keys);
             }
-            add_keys(&play_release_bindings.screenshot, screenshot_keys);
+            add_keys(&play_release_bindings.screenshot, shell_bindings.screenshot);
             // ISSUE 26-10-01-17 Respawn flow: tautological smoke half, untested main.cpp wiring,
             killcam_bindings.screens.push_back(static_cast<int>(SDL_SCANCODE_ESCAPE));
-            for (auto const* keys :
-                 {&open_menu_keys, &loadout_screen_keys, &chat_keys, &chat_team_keys}) {
+            for (auto const* keys : {&shell_bindings.open_menu, &shell_bindings.loadout_screen,
+                                     &shell_bindings.chat, &shell_bindings.chat_team}) {
                 add_keys(&killcam_bindings.screens, *keys);
             }
-            add_keys(&killcam_bindings.respawn, respawn_keys);
-            add_keys(&killcam_bindings.map, map_keys);
+            add_keys(&killcam_bindings.respawn, shell_bindings.respawn);
+            add_keys(&killcam_bindings.map, shell_bindings.map);
             // ISSUE 26-08-03-03 Make every key configurable via the descriptor table
             killcam_bindings.window_mode.push_back(static_cast<int>(SDL_SCANCODE_F11));
             killcam_bindings.window_mode_with_alt.push_back(static_cast<int>(SDL_SCANCODE_RETURN));
@@ -2488,9 +2422,10 @@ int main(int argc, char** argv) {
             }
             // bind_chat / bind_chat_team open that field (all-chat and
             // team-chat share one input, differing only in scope).
-            bool const chat_key_down = event.type == SDL_EVENT_KEY_DOWN &&
-                                       (matchesBinding(event.key.scancode, chat_keys) ||
-                                        matchesBinding(event.key.scancode, chat_team_keys));
+            bool const chat_key_down =
+                event.type == SDL_EVENT_KEY_DOWN &&
+                (unbound::shell::matches(shell_bindings.chat, event.key.scancode) ||
+                 unbound::shell::matches(shell_bindings.chat_team, event.key.scancode));
             if (!replay_mode && !unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
                 !loadout_screen.open && chat_key_down) {
                 // During a kill-cam or the death zoom-out, chat is a screen key: only a press the
@@ -2508,9 +2443,10 @@ int main(int argc, char** argv) {
                     }
                     skip_after_death_view();
                 }
-                open_chat_input(matchesBinding(event.key.scancode, chat_team_keys)
-                                    ? unbound::ChatScope::k_team
-                                    : unbound::ChatScope::k_all);
+                open_chat_input(
+                    unbound::shell::matches(shell_bindings.chat_team, event.key.scancode)
+                        ? unbound::ChatScope::k_team
+                        : unbound::ChatScope::k_all);
                 chat_opened_this_frame = true;
                 continue;
             }
@@ -2693,7 +2629,7 @@ int main(int argc, char** argv) {
             // ignored, so a held Escape that closed another screen never opens it.
             if (!unbound::app::keyPickerOpen(key_picker) && !loadout_screen.open &&
                 event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
-                matchesBinding(event.key.scancode, open_menu_keys)) {
+                unbound::shell::matches(shell_bindings.open_menu, event.key.scancode)) {
                 if (config_menu.open) {
                     config_menu.open = false;
                 } else {
@@ -2705,7 +2641,7 @@ int main(int argc, char** argv) {
             // mouselook capture below. Blocked while the settings menu owns the modal.
             if (!replay_mode && !unbound::app::keyPickerOpen(key_picker) && !tutorial_active &&
                 !config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
-                matchesBinding(event.key.scancode, loadout_screen_keys)) {
+                unbound::shell::matches(shell_bindings.loadout_screen, event.key.scancode)) {
                 loadout_screen.open = !loadout_screen.open;
                 if (loadout_screen.open) {
                     unbound::app::openLoadoutScreen(&loadout_screen, config);
@@ -2726,7 +2662,7 @@ int main(int argc, char** argv) {
                 }
             }
             if (event.type == SDL_EVENT_KEY_DOWN &&
-                matchesBinding(event.key.scancode, screenshot_keys)) {
+                unbound::shell::matches(shell_bindings.screenshot, event.key.scancode)) {
                 renderer->requestScreenshot();
             }
             // bind_replay_record / bind_replay_save_ring: one request per
@@ -2735,11 +2671,11 @@ int main(int argc, char** argv) {
             if (!replay_mode && !unbound::app::keyPickerOpen(key_picker) &&
                 !ImGui::GetIO().WantTextInput && event.type == SDL_EVENT_KEY_DOWN &&
                 !event.key.repeat) {
-                if (matchesBinding(event.key.scancode, replay_record_keys)) {
+                if (unbound::shell::matches(shell_bindings.replay_record, event.key.scancode)) {
                     replay_buffer.publish(unbound::ReplayRequest{
                         next_replay_request_id++, unbound::ReplayRequestKind::k_toggle_recording});
                 }
-                if (matchesBinding(event.key.scancode, replay_save_ring_keys)) {
+                if (unbound::shell::matches(shell_bindings.replay_save_ring, event.key.scancode)) {
                     replay_buffer.publish(unbound::ReplayRequest{
                         next_replay_request_id++, unbound::ReplayRequestKind::k_save_ring});
                 }
@@ -2748,16 +2684,16 @@ int main(int argc, char** argv) {
                 event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
                 // ISSUE 26-09-29-18 Time-scale keys in text fields and time-scale nits
                 unbound::app::TimeScale next = time_scale;
-                if (matchesBinding(event.key.scancode, time_faster_keys)) {
+                if (unbound::shell::matches(shell_bindings.time_faster, event.key.scancode)) {
                     next = applyTimeScaleCommand(next, unbound::app::TimeScaleCommand::k_faster);
                 }
-                if (matchesBinding(event.key.scancode, time_slower_keys)) {
+                if (unbound::shell::matches(shell_bindings.time_slower, event.key.scancode)) {
                     next = applyTimeScaleCommand(next, unbound::app::TimeScaleCommand::k_slower);
                 }
-                if (matchesBinding(event.key.scancode, time_reset_keys)) {
+                if (unbound::shell::matches(shell_bindings.time_reset, event.key.scancode)) {
                     next = applyTimeScaleCommand(next, unbound::app::TimeScaleCommand::k_reset);
                 }
-                if (matchesBinding(event.key.scancode, time_pause_keys)) {
+                if (unbound::shell::matches(shell_bindings.time_pause, event.key.scancode)) {
                     next =
                         applyTimeScaleCommand(next, unbound::app::TimeScaleCommand::k_toggle_pause);
                 }
@@ -2782,30 +2718,30 @@ int main(int argc, char** argv) {
                                                  ? unbound::k_jump_long_ns
                                                  : unbound::k_jump_short_ns;
                 SDL_Scancode const key = event.key.scancode;
-                if (matchesBinding(key, time_faster_keys)) {
+                if (unbound::shell::matches(shell_bindings.time_faster, key)) {
                     send_playback(unbound::PlaybackCommandKind::k_faster, 0);
                 }
-                if (matchesBinding(key, time_slower_keys)) {
+                if (unbound::shell::matches(shell_bindings.time_slower, key)) {
                     send_playback(unbound::PlaybackCommandKind::k_slower, 0);
                 }
-                if (matchesBinding(key, time_reset_keys)) {
+                if (unbound::shell::matches(shell_bindings.time_reset, key)) {
                     send_playback(unbound::PlaybackCommandKind::k_reset, 0);
                 }
-                if (matchesBinding(key, time_pause_keys)) {
+                if (unbound::shell::matches(shell_bindings.time_pause, key)) {
                     send_playback(unbound::PlaybackCommandKind::k_toggle_pause, 0);
                 }
                 // ISSUE 26-09-30-30 Left/Right are both move keys and 5 s seek in live/replay
-                if (matchesBinding(key, replay_back_keys)) {
+                if (unbound::shell::matches(shell_bindings.replay_back, key)) {
                     send_playback(unbound::PlaybackCommandKind::k_jump_by, -jump_ns);
                 }
-                if (matchesBinding(key, replay_forward_keys)) {
+                if (unbound::shell::matches(shell_bindings.replay_forward, key)) {
                     send_playback(unbound::PlaybackCommandKind::k_jump_by, jump_ns);
                 }
-                if (matchesBinding(key, replay_start_keys)) {
+                if (unbound::shell::matches(shell_bindings.replay_start, key)) {
                     send_playback(unbound::PlaybackCommandKind::k_jump_to,
                                   live_playback ? view->replay_playback.start_ns : replay_start_ns);
                 }
-                if (matchesBinding(key, replay_end_keys)) {
+                if (unbound::shell::matches(shell_bindings.replay_end, key)) {
                     send_playback(
                         unbound::PlaybackCommandKind::k_jump_to,
                         live_playback ? std::numeric_limits<std::int64_t>::max() : replay_end_ns);
@@ -2837,7 +2773,7 @@ int main(int argc, char** argv) {
             // suicide-only: the director owns respawning at the active phase's section start.
             if (!unbound::app::keyPickerOpen(key_picker) && tutorial_active && !config_menu.open &&
                 event.type == SDL_EVENT_KEY_DOWN &&
-                matchesBinding(event.key.scancode, respawn_keys)) {
+                unbound::shell::matches(shell_bindings.respawn, event.key.scancode)) {
                 suicide_buffer.publish(unbound::SuicideRequest{next_suicide_request_id++});
             }
             // Elsewhere K means respawn while a re-spawn waits (held in the capsule or on its way):
@@ -2850,7 +2786,8 @@ int main(int argc, char** argv) {
             if (!replay_mode && !unbound::app::keyPickerOpen(key_picker) && !tutorial_active &&
                 !config_menu.open && !loadout_screen.open &&
                 app_mode != unbound::AppMode::k_connecting && event.type == SDL_EVENT_KEY_DOWN &&
-                !event.key.repeat && matchesBinding(event.key.scancode, respawn_keys)) {
+                !event.key.repeat &&
+                unbound::shell::matches(shell_bindings.respawn, event.key.scancode)) {
                 bool const on_spawn_screen = app_mode == unbound::AppMode::k_birds_eye_select_spawn;
                 if (held_for_release() || automatic_respawn_in_flight) {
                     if (on_spawn_screen || !spawn_button_shown) {
@@ -2876,7 +2813,8 @@ int main(int argc, char** argv) {
             // Escape does (exit_spawn_screen: close, confirm, or nag).
             if (!replay_mode && !unbound::app::keyPickerOpen(key_picker) && !tutorial_active &&
                 !config_menu.open && !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
-                !event.key.repeat && matchesBinding(event.key.scancode, map_keys)) {
+                !event.key.repeat &&
+                unbound::shell::matches(shell_bindings.map, event.key.scancode)) {
                 if (app_mode == unbound::AppMode::k_playing) {
                     open_map_screen();
                 } else if (app_mode == unbound::AppMode::k_birds_eye_select_spawn) {
@@ -2914,30 +2852,33 @@ int main(int argc, char** argv) {
                 auto const push = [&](SpectatorCommandKind kind) {
                     spectator_commands.push_back(SpectatorCommand{kind, shift});
                 };
-                if (matchesBinding(key, spec_next_team_1_keys)) {
+                if (unbound::shell::matches(shell_bindings.spec_next_team_1, key)) {
                     push(SpectatorCommandKind::k_next_team_1);
                 }
-                if (matchesBinding(key, spec_next_team_2_keys)) {
+                if (unbound::shell::matches(shell_bindings.spec_next_team_2, key)) {
                     push(SpectatorCommandKind::k_next_team_2);
                 }
-                if (matchesBinding(key, spec_prev_team_1_keys)) {
+                if (unbound::shell::matches(shell_bindings.spec_prev_team_1, key)) {
                     push(SpectatorCommandKind::k_prev_team_1);
                 }
-                if (matchesBinding(key, spec_prev_team_2_keys)) {
+                if (unbound::shell::matches(shell_bindings.spec_prev_team_2, key)) {
                     push(SpectatorCommandKind::k_prev_team_2);
                 }
-                if (matchesBinding(key, spec_top_view_keys)) push(SpectatorCommandKind::k_top);
-                if (matchesBinding(key, spec_first_person_keys)) {
+                if (unbound::shell::matches(shell_bindings.spec_top_view, key))
+                    push(SpectatorCommandKind::k_top);
+                if (unbound::shell::matches(shell_bindings.spec_first_person, key)) {
                     push(SpectatorCommandKind::k_first_person);
                 }
-                if (matchesBinding(key, spec_third_person_keys)) {
+                if (unbound::shell::matches(shell_bindings.spec_third_person, key)) {
                     push(SpectatorCommandKind::k_third_person);
                 }
-                if (matchesBinding(key, spec_freelook_keys)) push(SpectatorCommandKind::k_freelook);
-                if (matchesBinding(key, spec_toggle_free_keys)) {
+                if (unbound::shell::matches(shell_bindings.spec_freelook, key))
+                    push(SpectatorCommandKind::k_freelook);
+                if (unbound::shell::matches(shell_bindings.spec_toggle_free, key)) {
                     push(SpectatorCommandKind::k_toggle_free);
                 }
-                if (matchesBinding(key, spec_next_keys)) push(SpectatorCommandKind::k_next);
+                if (unbound::shell::matches(shell_bindings.spec_next, key))
+                    push(SpectatorCommandKind::k_next);
             }
             // bind_toggle_view (default Z): cycles first person -> the enabled
             // third-person ports -> first person live, mid-life, no respawn
@@ -2960,7 +2901,7 @@ int main(int argc, char** argv) {
                                ? 0
                                : spectate_port)
                         : mouselook_view;
-                if (matchesBinding(event.key.scancode, toggle_view_keys)) {
+                if (unbound::shell::matches(shell_bindings.toggle_view, event.key.scancode)) {
                     if (spectate.following || view_mode != unbound::ViewMode::k_side) {
                         int const next_view =
                             unbound::app::nextMouselookView(current_view, third_ports_enabled());
@@ -2969,10 +2910,14 @@ int main(int argc, char** argv) {
                         requested_view = last_mouselook_view;
                     }
                 }
-                if (matchesBinding(event.key.scancode, view_first_keys)) requested_view = 0;
-                if (matchesBinding(event.key.scancode, view_third_1_keys)) requested_view = 1;
-                if (matchesBinding(event.key.scancode, view_third_2_keys)) requested_view = 2;
-                if (matchesBinding(event.key.scancode, view_third_3_keys)) requested_view = 3;
+                if (unbound::shell::matches(shell_bindings.view_first, event.key.scancode))
+                    requested_view = 0;
+                if (unbound::shell::matches(shell_bindings.view_third_1, event.key.scancode))
+                    requested_view = 1;
+                if (unbound::shell::matches(shell_bindings.view_third_2, event.key.scancode))
+                    requested_view = 2;
+                if (unbound::shell::matches(shell_bindings.view_third_3, event.key.scancode))
+                    requested_view = 3;
             }
             if (requested_view.has_value()) {
                 if (spectator_views) {
@@ -3007,7 +2952,7 @@ int main(int argc, char** argv) {
             // backend toggle needs no free-heading gate (side works either way).
             if (!unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
                 !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
-                matchesBinding(event.key.scancode, toggle_slice_view_keys) &&
+                unbound::shell::matches(shell_bindings.toggle_slice_view, event.key.scancode) &&
                 (!tutorial_active || tutorial_view.gates.side_view || tutorial_view.completed) &&
                 unbound::app::sliceToggleAllowed(unbound::app::ViewPolicyInputs{
                     !local_play, !session_free_heading(), view->session.slice_view_allowed})) {
@@ -3077,7 +3022,8 @@ int main(int argc, char** argv) {
                 app_mode != unbound::AppMode::k_connecting && event.type == SDL_EVENT_KEY_DOWN &&
                 !event.key.repeat) {
                 for (int i = 1; i <= 9; ++i) {
-                    if (matchesBinding(event.key.scancode, loadout_pick_keys[i - 1])) {
+                    if (unbound::shell::matches(shell_bindings.loadout[i - 1],
+                                                event.key.scancode)) {
                         choose_loadout_by_index(i);
                     }
                 }
@@ -3384,7 +3330,7 @@ int main(int argc, char** argv) {
         look_fov_deg = fov_target_deg;
 
         // Weapon-select actions default to keys (1-4) that overlap the join-funnel's
-        // loadout-step keys (1-9) -- see funnelInputLive/matchesBinding above the
+        // loadout-step keys (1-9) -- see funnelInputLive/shell::matches above the
         // event loop: those two bindings must never both be live, so weapon-select
         // levels are dropped here whenever the funnel screen could be showing
         // (not k_playing, or watching).
