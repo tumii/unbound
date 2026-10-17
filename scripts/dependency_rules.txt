@@ -381,6 +381,24 @@ ui -> state
 
 testing -> world
 
+# //src/unbound/shell: the app shell's SDL- and ImGui-free frame logic (state datums and their
+# update functions). It reads the world through //unbound/state datums and the session view, never
+# the session stack: scripts/check_structural_deps.sh assertion 14 keeps SDL, ImGui, app, physics,
+# server, client, net, sync and platform out of its deps, and every replay target but :status and
+# :format.
+shell -> audio
+shell -> config
+shell -> game
+shell -> input
+shell -> kinematics
+shell -> overview
+shell -> replay
+shell -> state
+shell -> ui
+shell -> world
+shell -> render:api
+shell -> render:ended_round
+
 # tools/scene_viewer: the agent-facing dev tool that boots the 3D renderer on a scripted scene.
 # testonly (depends on testing:map_fixtures for its flat-map option); never linked into a shipped
 # binary, so this is its own package rather than folded into `app`.
@@ -401,6 +419,7 @@ tools/scene_viewer -> render:suit_model
 tools/scene_viewer -> render:glow_tuning
 tools/scene_viewer -> render:visuals
 tools/scene_viewer -> render:view_tuning
+tools/scene_viewer -> shell
 tools/scene_viewer -> testing
 tools/scene_viewer -> ui
 tools/scene_viewer -> world

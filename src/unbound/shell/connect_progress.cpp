@@ -1,4 +1,4 @@
-#include "src/unbound/app/connect_progress.hpp"
+#include "src/unbound/shell/connect_progress.hpp"
 
 #include <algorithm>
 #include <cassert>

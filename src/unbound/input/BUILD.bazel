@@ -48,7 +48,6 @@ cc_test(
     srcs = ["bindings_test.cc"],
     deps = [
         ":bindings",
-        ":keymap",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
