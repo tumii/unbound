@@ -89,7 +89,7 @@ cc_library(
     hdrs = ["serialization.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/world:game_mode",
+        "//unbound/game:game_mode",
         "//unbound/common:angle",
         "//unbound/common:suit",
         "//unbound/common:weapon",
@@ -117,7 +117,7 @@ cc_test(
     deps = [
         ":byte_delta",
         ":serialization",
-        "//src/unbound/world:game_mode",
+        "//unbound/game:game_mode",
         "//unbound/common:angle",
         "//unbound/common:extension",
         "//unbound/common:suit",

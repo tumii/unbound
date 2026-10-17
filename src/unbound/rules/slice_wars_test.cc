@@ -1,4 +1,4 @@
-#include "src/unbound/server/slice_wars.hpp"
+#include "src/unbound/rules/slice_wars.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -20,7 +20,7 @@
 #include "unbound/state/world.hpp"
 
 // The mode's map contract, front/owner arithmetic, the capture test and the protector
-// placement -- all pure functions over map data + WorldState (server/slice_wars.hpp), plus the
+// placement -- all pure functions over map data + WorldState (rules/slice_wars.hpp), plus the
 // baked maps/slice_valley.fpsmap accepted at the end.
 namespace unbound {
 namespace {

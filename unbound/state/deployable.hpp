@@ -105,7 +105,7 @@ struct DeployableLive {
 ///   circle) about world +z. `hitpoints` never regenerates; `shield` regenerates toward
 ///   `shield_max` on the agents' own gate/rate (physics/deployable_step.hpp). `shield_max == 0`
 ///   means "no shield at all" -- `shield` stays 0 and never regenerates. `team_id` follows
-///   world/game_mode.hpp (0 = no team) for `k_protector_turret`, `k_marker_turret` and `k_box`,
+///   game/game_mode.hpp (0 = no team) for `k_protector_turret`, `k_marker_turret` and `k_box`,
 ///   taking the placer's
 ///   team; a `k_mine` is always team 0 regardless of the placer's own team (a mine is team-less, so
 ///   `physics_world.hpp`'s `damageLands` lets any team's shot damage it and any agent's contact

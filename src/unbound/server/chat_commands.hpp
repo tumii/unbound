@@ -14,7 +14,7 @@
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/chat_command.hpp"
-#include "src/unbound/world/game_mode.hpp"
+#include "unbound/game/game_mode.hpp"
 
 namespace unbound {
 

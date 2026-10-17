@@ -123,9 +123,6 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     next.rules.slice = prev.rules.slice;
     next.rules.constraint =
         prev.rules.constraint;  // session movement mode is carried forward unchanged
-    // Announced match state is server-driven, not stepWorld-driven -- carried
-    // forward unchanged like constraint (see WorldState::phase).
-    next.phase = prev.phase;
     next.rules.friendly_fire = prev.rules.friendly_fire;
     // The world clock advances by exactly one fixed tick, unconditionally --
     // never derived from any agent's own timestamp: an agent-derived clock

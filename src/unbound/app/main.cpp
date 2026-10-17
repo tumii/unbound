@@ -98,10 +98,10 @@
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
+#include "src/unbound/rules/slice_wars.hpp"
+#include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/serve/config_server.hpp"
 #include "src/unbound/serve/first_start.hpp"
-#include "src/unbound/server/slice_wars.hpp"
-#include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
 #include "src/unbound/shell/keys.hpp"
 #include "src/unbound/shell/requests.hpp"
@@ -121,7 +121,6 @@
 #include "src/unbound/ui/spectate.hpp"
 #include "src/unbound/ui/spectator_camera.hpp"
 #include "src/unbound/ui/spectator_rows.hpp"
-#include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
@@ -132,6 +131,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/bot_name.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
@@ -789,7 +789,7 @@ int main(int argc, char** argv) {
                                               ? unbound::rulesFor(unbound::ModeKind::k_roam)
                                               : unbound::modeRulesFromConfig(config);
     int const effective_bots = tutorial_active ? 0 : config.bots;
-    // A hosted slice_wars match needs the map's four-rule layout (server/slice_wars.hpp) -- local
+    // A hosted slice_wars match needs the map's four-rule layout (rules/slice_wars.hpp) -- local
     // play (no host) is left alone: it behaves like a plain duel over the authored owners, which
     // is a legitimate way to free-play the mode's assets without a second player.
     if ((net.mode == NetMode::k_host || net.mode == NetMode::k_serve) &&
@@ -4735,7 +4735,7 @@ int main(int argc, char** argv) {
 
         // Spawn markers: every known player's reservation (own included -- the map screen draws
         // its own exclusion ring too now), each with a same-side reservation's exclusion ring
-        // (server/spawn_select.hpp's sameSide) around it. Local play never populates
+        // (rules/spawn_select.hpp's sameSide) around it. Local play never populates
         // SessionView::spawn_markers (nobody else to reserve against), so its own remembered spawn
         // is appended by hand instead.
         {

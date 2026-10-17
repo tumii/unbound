@@ -43,13 +43,13 @@
 #include "src/unbound/platform/socket.hpp"
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_format.hpp"
+#include "src/unbound/rules/slice_wars.hpp"
+#include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/server/bot_roster.hpp"
 #include "src/unbound/server/chat_commands.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/server/server_command.hpp"
-#include "src/unbound/server/slice_wars.hpp"
-#include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/ui/duel_spawn.hpp"
@@ -977,22 +977,6 @@ bool worldHasAgent(WorldState const& world, std::uint64_t agent_id) {
                        [&](PlayerState const& a) { return a.spawn.agent_id == agent_id; });
 }
 
-// The k_match_state payload for an in-process server -- the local path's
-// counterpart of GameHost::matchState (mirroring scoresFromServer below).
-MatchStateData matchStateFromServer(GameServer const& server) {
-    MatchStateData data;
-    data.mode = server.modeRules().kind;
-    data.phase = server.state().phase;
-    data.phase_ends_ns = server.phaseEndsNs();
-    data.team_scores = server.teamScores();
-    data.round_index = server.roundIndex();
-    data.team_count = server.modeRules().team_count;
-    data.queue.assign(server.queue().begin(), server.queue().end());
-    data.zone_owners = server.zoneOwners();
-    data.overtime = server.overtime();
-    return data;
-}
-
 // The spawn decision the ladder's promotion leaves to the client (app/
 // duel_spawn.hpp), from the state each session path already holds.
 // `has_confirmed_spawn` is whether the join funnel has EVER produced a real
@@ -1852,7 +1836,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         std::int64_t const sound_now_ns = nowNs();
         // Match state + announcements: the in-process server is the authority,
         // so this is the very payload a joiner would receive.
-        MatchStateData const match_state = matchStateFromServer(server);
+        MatchStateData const match_state = server.matchStateData();
         for (MatchEventData const& event : server.matchEvents()) {
             pushMatchEvent(event, sound_now_ns, &match_event_ring);
             (void)local_death.observe(event, k_ego_agent_id);
@@ -2425,14 +2409,14 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         reload_map_for(info.map_name);
     };
     // The announced sim rules (phase + friendly_fire): a snapshot never
-    // carries them (see WorldState::phase), so this sticky value re-applies
+    // carries friendly_fire (see SessionRules), so this sticky value re-applies
     // to the predicted client after every (re)build and reconcile -- same
     // precedent/pitfall as announced_constraint above.
     std::optional<SimRulesData> announced_sim_rules;
     auto const adopt_sim_rules = [&](std::vector<std::byte> const& datagram) {
         SimRulesData const r = decodeSimRules(datagram);
         announced_sim_rules = r;
-        if (client) client->setMatchOverride(r.phase, r.friendly_fire);
+        if (client) client->setMatchOverride(r.friendly_fire);
     };
     // What the connecting box shows: seconds_waiting is
     // measured from the FIRST Hello this attempt sends, not from thread start.
@@ -2453,8 +2437,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     event_generation = decodeWelcomeMapGeneration(datagram);
                     if (announced_constraint) client->setConstraintOverride(*announced_constraint);
                     if (announced_sim_rules) {
-                        client->setMatchOverride(announced_sim_rules->phase,
-                                                 announced_sim_rules->friendly_fire);
+                        client->setMatchOverride(announced_sim_rules->friendly_fire);
                     }
                     connect_progress.connected = true;
                     session_view.setConnectProgress(connect_progress);
@@ -2745,8 +2728,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // Same re-arm for the sticky match override (the fresh
                         // world defaults to live/no-friendly-fire otherwise).
                         if (announced_sim_rules) {
-                            client->setMatchOverride(announced_sim_rules->phase,
-                                                     announced_sim_rules->friendly_fire);
+                            client->setMatchOverride(announced_sim_rules->friendly_fire);
                         }
                         last_applied_snapshot_ns = -1;
                         // Remote-entity state (the reliable stream's

@@ -14,11 +14,11 @@
 
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/render/spectator_hud_geometry.hpp"
-#include "src/unbound/world/game_mode.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/bot_name.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/kinematics/agent_queries.hpp"
 #include "unbound/state/agent.hpp"

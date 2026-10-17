@@ -1,0 +1,178 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+# The match rules: pure functions over the match datum, the map and the world, never ticking the
+# world themselves. rules reaches state, game, common, kinematics and world, never physics, server,
+# net or sync.
+package(default_visibility = ["//visibility:public"])
+
+# CTF overtime rules: pure verdicts over a score table and the carried flags;
+# MatchState carries the resulting OvertimeKind across ticks (rules/match.hpp).
+cc_library(
+    name = "overtime",
+    srcs = ["overtime.cpp"],
+    hdrs = ["overtime.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/game:game_mode"],
+)
+
+cc_test(
+    name = "overtime_test",
+    srcs = ["overtime_test.cc"],
+    deps = [
+        ":overtime",
+        "//unbound/game:game_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Team-aware spawn placement over the map's authored spawn zones -- the
+# algorithm half of world/spawn_zone.hpp, server-side and never in the sim.
+# Reservation-based: the caller's own reservation table plus a configured
+# Separation distance is the whole clearance rule -- no
+# physics/weapon-table dependency any more, the spawn hold in
+# AgentVitals::spawn_hold_remaining_ns is what protects a fresh spawn instead.
+cc_library(
+    name = "spawn_select",
+    srcs = ["spawn_select.cpp"],
+    hdrs = ["spawn_select.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/world",
+        "//unbound/common:types",
+    ],
+)
+
+cc_test(
+    name = "spawn_select_test",
+    srcs = ["spawn_select_test.cc"],
+    deps = [
+        ":spawn_select",
+        "//src/unbound/testing:map_fixtures",
+        # The picker's refusal prompt: this test is where the pick-validity rule
+        # and the wording the player sees are checked against each other.
+        "//src/unbound/ui:join_prompt",
+        "//src/unbound/world",
+        "//unbound/game:game_mode",
+        "//unbound/common:types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The slice-wars mode's map contract, front/owner arithmetic, capture test and protector
+# placement -- pure functions over map data + WorldState, never ticking anything; GameServer
+# carries the result across ticks as ordinary between-tick state.
+cc_library(
+    name = "slice_wars",
+    srcs = ["slice_wars.cpp"],
+    hdrs = ["slice_wars.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/world",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:deployable",
+        "//unbound/state:deployable",
+        "//unbound/state:world",
+    ],
+)
+
+cc_test(
+    name = "slice_wars_test",
+    srcs = ["slice_wars_test.cc"],
+    data = ["//maps:slice_valley_fpsmap"],
+    deps = [
+        ":slice_wars",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:units",
+        "//unbound/game:deployable",
+        "//unbound/game:flag",
+        "//unbound/state:agent",
+        "//unbound/state:deployable",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The per-agent session stats fold over one step's events and the stepped agents.
+cc_library(
+    name = "stats",
+    srcs = ["stats.cpp"],
+    hdrs = ["stats.hpp"],
+    deps = [
+        "//unbound/common:units",
+        "//unbound/state:agent",
+        "//unbound/state:events",
+        "//unbound/state:stats",
+    ],
+)
+
+cc_test(
+    name = "stats_test",
+    srcs = ["stats_test.cc"],
+    deps = [
+        ":stats",
+        "//unbound/common:units",
+        "//unbound/state:agent",
+        "//unbound/state:events",
+        "//unbound/state:stats",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The match rules over the MatchState datum: stepMatch after every world step, applyMatchAction
+# for every between-tick change, both returning the world edits the server applies.
+cc_library(
+    name = "match",
+    srcs = ["match.cpp"],
+    hdrs = ["match.hpp"],
+    deps = [
+        ":overtime",
+        ":slice_wars",
+        "//src/unbound/world",
+        "//unbound/common:units",
+        "//unbound/game:flag",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_event",
+        "//unbound/game:match_phase",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:deployable",
+        "//unbound/state:events",
+        "//unbound/state:flag",
+        "//unbound/state:match",
+        "//unbound/state:world",
+    ],
+)
+
+cc_test(
+    name = "match_test",
+    srcs = ["match_test.cc"],
+    data = ["//maps:slice_valley_fpsmap"],
+    deps = [
+        ":match",
+        ":slice_wars",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:flag",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_event",
+        "//unbound/game:match_phase",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:deployable",
+        "//unbound/state:events",
+        "//unbound/state:flag",
+        "//unbound/state:match",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

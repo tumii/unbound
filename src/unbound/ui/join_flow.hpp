@@ -4,8 +4,8 @@
 #include <optional>
 
 #include "src/unbound/ui/bodiless_kind.hpp"
-#include "src/unbound/world/game_mode.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/game_mode.hpp"
 
 // The join funnel: a session joins bodiless, in the map overview, and walks one
 // ordered path -- team, then loadout, then spawn point -- before anything may

@@ -31,7 +31,7 @@ inline constexpr std::int64_t k_jump_long_ns = 30'000'000'000;
 ///      jumpTo(ns)); then the clock advances by the wall time elapsed since the last iteration.
 ///      A jump "happened" this iteration when the clock's jumps() changed.
 ///   2. The world is `reader.worldAt(position)`, with `constraint` from the latest k_session_info
-///      and `phase`/`friendly_fire` from the latest k_sim_rules at the position (neither rides a
+///      and `friendly_fire` from the latest k_sim_rules at the position (neither rides a
 ///      world record). Every agent and projectile that was in the previously published world
 ///      under the same id gets `prev_position` = its previously published position, unless a
 ///      jump happened; otherwise `prev_position` = `position`. A world that fails to decode keeps
