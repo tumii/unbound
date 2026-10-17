@@ -1,7 +1,7 @@
 # Throw origin inside thrower capsule or solid
 
 Area: physics
-Where: throwOrigin, stepProjectile; k_owner_collision_grace (physics/projectile.hpp), throwOrigin (physics/weapon_pose.hpp)
+Where: throwOrigin, stepProjectile; k_owner_collision_grace (physics/projectile.hpp), throwOrigin (unbound/kinematics/weapon_pose.hpp)
 
 `throwOrigin` can place the round inside the thrower capsule or solid; done when it clears the capsule (or grace extends) and low-ceiling behaviour is tested.
 - [ ] (a) throwOrigin may sit above the capsule top and inside solid geometry under a low ceiling: `throwOrigin` may sit up to about 190 mm above the capsule top and inside the thrower's capsule radius at steep downward aims (owner grace covers self-hits); under a low ceiling a grenade may spawn inside solid geometry; what `stepProjectile` does then is untested.

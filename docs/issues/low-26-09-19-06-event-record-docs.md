@@ -1,7 +1,7 @@
 # Document DeathEvent attribution and FireEvent rounding
 
 Area: docs
-Where: DeathEvent; src/unbound/physics/events.hpp FireEvent
+Where: DeathEvent; unbound/state/events.hpp FireEvent
 
 Done when both event headers state the rules below and tests pin them.
 
