@@ -95,6 +95,7 @@ struct DeathContext {
 /// \brief Publishes the held re-spawn at the remembered spot and loadout, leaving map-edit mode
 ///   first; returns whether a respawn was published. Supplied by the app, which owns the spawn
 ///   pick.
+/// \todo ISSUE 26-10-17-15 The death module's interim hand-offs to main
 using HeldRespawnPublisher = std::function<bool()>;
 
 /// \brief What one death frame asks of the app and the cameras.
