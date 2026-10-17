@@ -35,12 +35,9 @@
 #include "src/unbound/app/binding_resolve.hpp"
 #include "src/unbound/app/cli_args.hpp"
 #include "src/unbound/app/config_menu.hpp"
-#include "src/unbound/app/ego_context.hpp"
 #include "src/unbound/app/follow_camera_pose.hpp"
-#include "src/unbound/app/fov_input.hpp"
 #include "src/unbound/app/frame_pump.hpp"
 #include "src/unbound/app/frame_scene.hpp"
-#include "src/unbound/app/hold_or_toggle.hpp"
 #include "src/unbound/app/hud_weapon_keys.hpp"
 #include "src/unbound/app/key_picker.hpp"
 #include "src/unbound/app/launch.hpp"
@@ -58,10 +55,8 @@
 #include "src/unbound/app/session_feed.hpp"
 #include "src/unbound/app/session_view.hpp"
 #include "src/unbound/app/shell_panels.hpp"
-#include "src/unbound/app/sim_input_gate.hpp"
 #include "src/unbound/app/sound_feed.hpp"
 #include "src/unbound/app/tutorial_director.hpp"
-#include "src/unbound/app/tutorial_input.hpp"
 #include "src/unbound/app/tutorial_shell.hpp"
 #include "src/unbound/app/view_cycle.hpp"
 #include "src/unbound/app/view_policy.hpp"
@@ -100,14 +95,19 @@
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/serve/config_server.hpp"
 #include "src/unbound/serve/first_start.hpp"
+#include "src/unbound/shell/ego_context.hpp"
+#include "src/unbound/shell/fov_input.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
+#include "src/unbound/shell/hold_or_toggle.hpp"
 #include "src/unbound/shell/hot_reload.hpp"
 #include "src/unbound/shell/hud_state.hpp"
 #include "src/unbound/shell/keys.hpp"
 #include "src/unbound/shell/killcam.hpp"
 #include "src/unbound/shell/requests.hpp"
 #include "src/unbound/shell/routing.hpp"
+#include "src/unbound/shell/sim_input_gate.hpp"
 #include "src/unbound/shell/time_scale.hpp"
+#include "src/unbound/shell/tutorial_input.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/ui/death_zoom.hpp"
 #include "src/unbound/ui/event_log.hpp"
@@ -1345,7 +1345,7 @@ int main(int argc, char** argv) {
     // FOV (render/fov.hpp): fov_state is the stepped base the player has dialled in, seeded from
     // and re-seeded whenever config.fov_deg itself changes (a menu edit or a config load moves
     // the rest value); fov_rest_seen is what "changed" is measured against. prev_action_levels
-    // is fovCommandsFromLevels' edge-detection frame (app/fov_input.hpp) -- named distinctly from
+    // is fovCommandsFromLevels' edge-detection frame (shell/fov_input.hpp) -- named distinctly from
     // KeyMapper's own internal edge state below, which this is independent of.
     unbound::render::FovControlState fov_state{static_cast<double>(config.fov_deg)};
     int fov_rest_seen = config.fov_deg;

@@ -8,7 +8,6 @@
 
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_motion_drive.hpp"
-#include "src/unbound/app/ego_context.hpp"
 #include "src/unbound/app/session_view.hpp"
 #include "src/unbound/input/keymap.hpp"
 #include "src/unbound/physics/physics_world.hpp"
@@ -17,6 +16,7 @@
 #include "src/unbound/render/entity_effects.hpp"
 #include "src/unbound/render/ski_dish.hpp"
 #include "src/unbound/render/view_cameras.hpp"
+#include "src/unbound/shell/ego_context.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/types.hpp"

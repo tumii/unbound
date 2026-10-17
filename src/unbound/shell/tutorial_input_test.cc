@@ -1,8 +1,8 @@
-#include "src/unbound/app/tutorial_input.hpp"
+#include "src/unbound/shell/tutorial_input.hpp"
 
 #include <gtest/gtest.h>
 
-// app/tutorial_input.hpp's applyTutorialGates: masks exactly per its own \detail -- one gate
+// shell/tutorial_input.hpp's applyTutorialGates: masks exactly per its own \detail -- one gate
 // flag per group of actions, the always-masked trio, fov pass-through, and the completed
 // identity.
 namespace unbound::app {

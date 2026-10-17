@@ -48,7 +48,7 @@ enum class ConfigWidgetKind {
 ///   change; `window_mode` is diffed against the window's last-applied mode every frame and
 ///   re-applied to the live SDL_Window* -- see app/window_mode_apply.hpp -- and written back to the
 ///   active graphics config the moment it changes, unlike every other field here; `fov_*` is read
-///   off `config` each frame at the view site, app/fov_input.hpp; `suit_model`, `body_motion`,
+///   off `config` each frame at the view site, shell/fov_input.hpp; `suit_model`, `body_motion`,
 ///   `death_debris`, `glow_percent` and `first_person_tilt_percent` are read off `config` into
 ///   every frame's scene) -- window
 ///   size, render backend and view_mode still need a relaunch. Within `server`, `respawn_delay_s`

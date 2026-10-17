@@ -18,9 +18,9 @@ namespace unbound {
 /// \brief Every bindable action the mapper understands: elemental movement/jet/jump/ski/attach,
 ///   the composite convenience bindings, fire and weapon selection.
 /// \detail The `k_fov_*` actions are VIEW commands: bindable and sampled like every other action,
-///   but KeyMapper::map never reads them and they never reach PlayerInputState (app/fov_input.hpp
+///   but KeyMapper::map never reads them and they never reach PlayerInputState (shell/fov_input.hpp
 ///   consumes them). `k_trajectory_preview` and `k_marker_laser` are shell keys the same way
-///   (the shell's app/hold_or_toggle.hpp consumes them).
+///   (the shell's shell/hold_or_toggle.hpp consumes them).
 enum class InputAction : std::uint8_t {
     k_move_left,
     k_move_right,

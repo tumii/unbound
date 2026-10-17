@@ -296,3 +296,117 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Builds the key mapper's EgoContext from the published SessionView; leaf (no map/structure
+# access), unit-tested.
+cc_library(
+    name = "ego_context",
+    srcs = ["ego_context.cpp"],
+    hdrs = ["ego_context.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":session_datums",
+        "//src/unbound/input:keymap",
+        "//unbound/common:types",
+    ],
+)
+
+cc_test(
+    name = "ego_context_test",
+    srcs = ["ego_context_test.cc"],
+    deps = [
+        ":ego_context",
+        ":session_datums",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/game:arm_item",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:weapon",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Whether the sim should receive this frame's live device input at all: one rule for the modal
+# gate. Unit-tested.
+cc_library(
+    name = "sim_input_gate",
+    hdrs = ["sim_input_gate.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/unbound/render:api"],
+)
+
+cc_test(
+    name = "sim_input_gate_test",
+    srcs = ["sim_input_gate_test.cc"],
+    deps = [
+        ":sim_input_gate",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# A shell key that is either held or toggled (C and V).
+cc_library(
+    name = "hold_or_toggle",
+    hdrs = ["hold_or_toggle.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "hold_or_toggle_test",
+    srcs = ["hold_or_toggle_test.cc"],
+    deps = [
+        ":hold_or_toggle",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The FOV keys' edges and holds from the action levels (render/fov.hpp's FovCommands).
+cc_library(
+    name = "fov_input",
+    hdrs = ["fov_input.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/input:keymap",
+        "//src/unbound/render:fov",
+    ],
+)
+
+cc_test(
+    name = "fov_input_test",
+    srcs = ["fov_input_test.cc"],
+    deps = [
+        ":fov_input",
+        "//src/unbound/config",
+        "//src/unbound/input:keymap",
+        "//src/unbound/render:camera3d",
+        "//src/unbound/render:fov",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Tutorial action gating: masks ActionLevels down to what the active phase
+# allows, so a locked action reads exactly as "unbound" to the ordinary KeyMapper. Pure.
+cc_library(
+    name = "tutorial_input",
+    hdrs = ["tutorial_input.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/input:keymap",
+        "//src/unbound/ui:tutorial_view",
+    ],
+)
+
+cc_test(
+    name = "tutorial_input_test",
+    srcs = ["tutorial_input_test.cc"],
+    deps = [
+        ":tutorial_input",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
