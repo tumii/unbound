@@ -3435,7 +3435,7 @@ int main(int argc, char** argv) {
             // a different clock that made age_s come out large-negative and
             // left a line to fall off the ring instead of fading. Same
             // convention the hit marker and match banner compare against.
-            // While the input field is open, chatOverlayLinesFrom's own routing.chat_input_open
+            // While the input field is open, chatOverlayLinesFrom's own chat_input_open argument
             // holds every line at alpha 1 without reading chat_now_ns at all.
             std::int64_t const chat_now_ns =
                 std::chrono::duration_cast<std::chrono::nanoseconds>(frame_start.time_since_epoch())

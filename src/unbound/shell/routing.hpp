@@ -231,19 +231,30 @@ struct RoutingState {
 ///   ui::funnelInputLive and ui::canRequestSpawn of the join funnel. The two binding sets are the
 ///   kill-cam's key sets (killcam_bindings) and the in-play release sets (play_release_bindings),
 ///   never null.
+///   Terms the handler list of routeEventStep uses: "in play" is app_mode == k_playing, "on the
+///   spawn screen" is k_birds_eye_select_spawn, "connecting" is k_connecting; "a mouselook
+///   backend" is in.supports_mouselook; "in a replay" is session->replay_mode, "the tutorial"
+///   session->tutorial_active, "local play" session->local_play; "the body is ready" is
+///   spawn_release_ready; "no kill-cam shown" tests killcam_on only; "any playback" is
+///   replay_playback_active; "the after-death view" is killcam_on || death_zoom_active; "ImGui
+///   wanting the mouse" is in.imgui.want_capture_mouse and "ImGui text input" is
+///   in.imgui.want_text_input. "No panel open" means panels.key_walkthrough_open,
+///   panels.settings_open and panels.loadout_screen_open are all false; "neither panel open"
+///   means settings_open and loadout_screen_open are both false (the walkthrough not tested).
+///   panels.tutorial_dialog_open is never one of these panels: it acts only in k_start.
 struct RouteContext {
     PanelFlags panels;
     AppMode app_mode = AppMode::k_playing;
-    bool killcam_on = false;
-    bool death_zoom_active = false;
-    bool spawn_button_shown = false;
-    bool body_waiting = false;
-    bool killcam_skip_allowed = false;
-    bool spawn_release_ready = false;
+    bool killcam_on = false;            ///< a kill-cam is on screen (not dismissed this frame)
+    bool death_zoom_active = false;     ///< the death zoom-out runs
+    bool spawn_button_shown = false;    ///< the local body is held for SPAWN NOW (button shown)
+    bool body_waiting = false;          ///< a re-spawn waits: held, or the automatic one on its way
+    bool killcam_skip_allowed = false;  ///< the after-death view has shown for its skip delay
+    bool spawn_release_ready = false;   ///< the held body can be released now
     bool over_hud_action = false;
     bool over_spawn_button = false;
     bool relative_mouse = false;
-    bool spectating = false;
+    bool spectating = false;  ///< the local player watches (no body of its own)
     bool replay_playback_active = false;
     bool live_playback = false;
     bool view_keys_allowed = true;
@@ -253,9 +264,9 @@ struct RouteContext {
     bool has_remembered_spawn = false;
     bool have_live_pick = false;
     bool map_pan_active = false;
-    std::uint8_t team_count = 0;
-    int window_width = 0;
-    int window_height = 0;
+    std::uint8_t team_count = 0;  ///< the server's team count (0: a teamless mode)
+    int window_width = 0;         ///< the window's applied drawable width in pixels
+    int window_height = 0;        ///< the window's applied drawable height in pixels
     app::KillCamBindings const* killcam_bindings = nullptr;
     app::KillCamBindings const* play_release_bindings = nullptr;
 };
@@ -340,14 +351,16 @@ void beginRouteFrame(RoutingState& state);
 ///     dialog takes the same kinds except an Escape down (k_dialog, no command).
 ///   - k_chat_open: a chat or team-chat key down, outside a replay and with no walkthrough,
 ///     settings menu or loadout screen open. During the after-death view the press goes through
-///     classifyKillCamInput (no HUD, no button): anything but k_skip ends the event without a
-///     command, k_skip gives KillCamSkip and resumes at k_chat_open_after_skip, which opens the
-///     field (chat_input_open, chat_scope, chat_opened_this_frame set; OpenChat) and ends.
+///     classifyKillCamInput (no HUD, no button, body_held = body_waiting): anything but k_skip ends
+///     the event without a command, k_skip gives KillCamSkip and resumes at k_chat_open_after_skip,
+///     which opens the field (chat_input_open, chat_scope, chat_opened_this_frame set; OpenChat)
+///     and ends.
 ///   - k_binding_capture: while the settings menu captures a binding, a key down, button down or
 ///     wheel goes to k_binding_capture and ends.
 ///   - k_killcam: during the after-death view, with neither panel open and no chat key down,
-///     keys and mouse events are classified: k_skip of a map key gives KillCamMapKey and ends;
-///     other k_skip gives KillCamSkip, ending the event unless the key is a screen or respawn
+///     keys and mouse events are classified (classifyKillCamInput with over_hud_action,
+///     over_spawn_button and body_held = body_waiting): k_skip of a map key gives KillCamMapKey and
+///     ends; other k_skip gives KillCamSkip, ending the event unless the key is a screen or respawn
 ///     key (then it resumes at k_killcam_repeat); k_skip_and_release, k_spawn_now and k_gated
 ///     end (KillCamSkipAndRelease, KillCamSpawnNow, nothing); k_interact ends without a command
 ///     when no kill-cam shows, else gives KillCamInteract and resumes at k_killcam_repeat;
@@ -358,20 +371,28 @@ void beginRouteFrame(RoutingState& state);
 ///     the body is ready); a left press on the button with the body ready and the mouse not
 ///     relative gives SpawnNow and ends; in play an event requestsSpawnRelease accepts gives
 ///     SpawnNow (ready) or LatchSpawnRelease and goes on.
-///   - k_loadout_escape: Escape down on the open loadout screen ends the event, closing it
+///   - k_loadout_escape: Escape down on the open loadout screen, no walkthrough open, ends the
+///   event, closing it
 ///     (CloseLoadoutScreen) unless a repeat or an ImGui popup or text field owns it.
 ///   - k_spawn_screen_escape: Escape down on the spawn screen with no panel open ends the event
 ///     (SpawnScreenExit{k_escape} unless a repeat).
-///   - k_open_menu: the menu key down, not a repeat, loadout screen closed: CloseSettings or
+///   - k_open_menu: the menu key down, not a repeat, no walkthrough open, loadout screen closed:
+///   CloseSettings or
 ///     OpenSettings.
-///   - k_loadout_screen: the loadout key down outside a replay and the tutorial, settings closed:
+///   - k_loadout_screen: the loadout key down outside a replay and the tutorial, no walkthrough
+///   open,
+///     settings closed:
 ///     ToggleLoadoutScreen (repeats included).
-///   - k_loadout_rows: keys 1-9 down on the open loadout screen: SelectLoadoutRow.
+///   - k_loadout_rows: keys 1-9 down on the open loadout screen, no walkthrough open, settings
+///     closed: SelectLoadoutRow.
 ///   - k_screenshot: the screenshot key down: Screenshot.
-///   - k_replay_keys: outside a replay, no ImGui text input, a non-repeat down: ReplayKey per
+///   - k_replay_keys: outside a replay, no walkthrough open, no ImGui text input, a non-repeat
+///   down: ReplayKey per
 ///     matching replay binding.
-///   - k_time_scale: local play, a non-repeat down: TimeScaleKey per matching time-scale binding.
-///   - k_playback: a replay or live rewind playback, settings closed, no ImGui text input, a
+///   - k_time_scale: local play, no walkthrough open, a non-repeat down: TimeScaleKey per matching
+///   time-scale binding.
+///   - k_playback: a replay or live rewind playback (live_playback), no walkthrough open,
+///     settings closed, no ImGui text input, a
 ///     non-repeat down: PlaybackKey per matching playback binding, in binding order.
 ///   - k_window_mode: F11 or Alt+Enter down, not a repeat: CycleWindowMode.
 ///   - k_pixel_size: a pixel-size event differing from the window size: WindowResized.
@@ -422,6 +443,14 @@ void beginRouteFrame(RoutingState& state);
 ///   follow the commands (OpenSettings and CloseSettings set and clear settings_open,
 ///   ToggleLoadoutScreen flips and CloseLoadoutScreen clears loadout_screen_open); every other
 ///   context field stays as given. One route per event, same index.
+///   Unlike the app, which rebuilds the whole context before every step, this form freezes every
+///   RouteContext field except panels.settings_open and panels.loadout_screen_open for the whole
+///   frame: app_mode, killcam_on, death_zoom_active, spawn_button_shown, body_waiting,
+///   killcam_skip_allowed, spawn_release_ready, over_hud_action, over_spawn_button (the same
+///   values for every event), relative_mouse, spectating, the playback, view, funnel and map
+///   flags, team_count, the window size, the binding sets and the other panel flags. A command
+///   that would change one of them (a kill-cam skip, MapKey, MapPress, ...) does not affect the
+///   later events' routes.
 [[nodiscard]] std::vector<EventRoute> routeEvents(RoutingState& state, FrameInputs const& in,
                                                   RouteContext const& context);
 
