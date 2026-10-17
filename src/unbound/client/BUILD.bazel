@@ -13,6 +13,7 @@ cc_library(
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
         "//src/unbound/world",
+        "//unbound/common:weapon",
         "//unbound/game:match_phase",
         "//unbound/kinematics:presentation_fold",
         "//unbound/kinematics:tuning",

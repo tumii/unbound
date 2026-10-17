@@ -320,11 +320,9 @@ Vec3Point<ExactLength> getPoint(Reader& r) {
     return Vec3Point<ExactLength>{x, y, z};
 }
 
-// A narrower point encoding (i32 per axis) for
-// AgentLive::grapple.bends/AgentPresentation::grapple_cast_origin -- these never legitimately leave
-// a map's own
-// +-2.1km-plus range, so the wider i64 putPoint/getPoint pair would only spend bytes a live rope
-// never needs.
+// A narrower point encoding (i32 per axis) for AgentLive::grapple.bends and
+// AgentPresentation::grapple_cast_origin -- these never legitimately leave a map's own +-2.1km-plus
+// range, so the wider i64 putPoint/getPoint pair would only spend bytes a live rope never needs.
 void putI32Point(Bytes& b, Vec3Point<ExactLength> const& p) {
     putI32(b, static_cast<std::int32_t>(toMillimeters(p.x)));
     putI32(b, static_cast<std::int32_t>(toMillimeters(p.y)));
