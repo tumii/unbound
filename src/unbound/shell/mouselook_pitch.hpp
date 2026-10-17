@@ -4,7 +4,6 @@
 
 #include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/render/renderer_api.hpp"
-#include "src/unbound/render/view_tuning.hpp"
 
 // The shared third/first-person mouselook pitch clamp: pure data/algorithm
 // leaf so the shell (main.cpp, which must not name a concrete renderer's

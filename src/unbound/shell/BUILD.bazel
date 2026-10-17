@@ -462,7 +462,6 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/render:api",
-        "//src/unbound/render:view_tuning",
     ],
 )
 
@@ -523,7 +522,6 @@ cc_library(
         ":mouselook_pitch",
         ":requests",
         ":routing",
-        ":session_datums",
         ":view_cycle",
         ":view_policy",
         "//src/unbound/audio:sound_types",
@@ -537,7 +535,6 @@ cc_library(
         "//unbound/common:types",
         "//unbound/common:units",
         "//unbound/common:vec3",
-        "//unbound/state:agent",
         "//unbound/state:rules",
     ],
 )
