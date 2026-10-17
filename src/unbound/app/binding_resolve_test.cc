@@ -3,8 +3,10 @@
 #include <SDL3/SDL.h>
 #include <gtest/gtest.h>
 
+#include <cstdint>
+
 #include "src/unbound/config/game_config.hpp"
-#include "src/unbound/input/input_sampler.hpp"
+#include "src/unbound/input/bindings.hpp"
 #include "src/unbound/input/keymap.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
@@ -39,8 +41,8 @@ TEST(ResolveActionTest, AWheelUpNameAloneSetsOnlyTheWheelMask) {
     InputBindings::Action out;
     resolveAction(binding, &out);
     EXPECT_EQ(out.wheel_mask, k_wheel_up_bit);
-    EXPECT_EQ(out.keys[0], SDL_SCANCODE_UNKNOWN);
-    EXPECT_EQ(out.keys[1], SDL_SCANCODE_UNKNOWN);
+    EXPECT_EQ(out.keys[0], static_cast<std::uint32_t>(SDL_SCANCODE_UNKNOWN));
+    EXPECT_EQ(out.keys[1], static_cast<std::uint32_t>(SDL_SCANCODE_UNKNOWN));
     EXPECT_EQ(out.mouse_mask, 0u);
 }
 
@@ -48,7 +50,7 @@ TEST(ResolveActionTest, AKeyPlusAWheelDownNameSetsBothTheKeyAndTheWheelMask) {
     GameConfig::Binding const binding{"Q", "Mouse Wheel Down"};
     InputBindings::Action out;
     resolveAction(binding, &out);
-    EXPECT_EQ(out.keys[0], SDL_SCANCODE_Q);
+    EXPECT_EQ(out.keys[0], static_cast<std::uint32_t>(SDL_SCANCODE_Q));
     EXPECT_EQ(out.wheel_mask, k_wheel_down_bit);
 }
 
@@ -56,7 +58,7 @@ TEST(ResolveActionTest, AMouseButtonPlusAWheelUpNameSetsBothTheMouseMaskAndTheWh
     GameConfig::Binding const binding{"Mouse Left", "Mouse Wheel Up"};
     InputBindings::Action out;
     resolveAction(binding, &out);
-    EXPECT_EQ(out.mouse_mask, SDL_BUTTON_LMASK);
+    EXPECT_EQ(out.mouse_mask, static_cast<std::uint32_t>(SDL_BUTTON_LMASK));
     EXPECT_EQ(out.wheel_mask, k_wheel_up_bit);
 }
 
@@ -73,8 +75,8 @@ TEST(ResolveActionTest, TheShippedFovHoldDefaultsResolveToRealSdlNames) {
     GameConfig::Binding const binding{"Mouse Middle", "Left Alt"};
     InputBindings::Action out;
     resolveAction(binding, &out);
-    EXPECT_EQ(out.mouse_mask, SDL_BUTTON_MMASK);
-    EXPECT_TRUE(matchesBinding(SDL_SCANCODE_LALT, out.keys));
+    EXPECT_EQ(out.mouse_mask, static_cast<std::uint32_t>(SDL_BUTTON_MMASK));
+    EXPECT_TRUE(matchesBinding(static_cast<std::uint32_t>(SDL_SCANCODE_LALT), out.keys));
 }
 
 // -- Smoke: config override -> resolved binding -> wheel notch -> mapper ----

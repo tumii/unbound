@@ -1334,7 +1334,7 @@ cc_library(
     hdrs = ["binding_resolve.hpp"],
     deps = [
         "//src/unbound/config",
-        "//src/unbound/input",
+        "//src/unbound/input:bindings",
         "//third_party/sdl3",
     ],
 )
@@ -1345,7 +1345,7 @@ cc_test(
     deps = [
         ":binding_resolve",
         "//src/unbound/config",
-        "//src/unbound/input",
+        "//src/unbound/input:bindings",
         "//src/unbound/input:keymap",
         "//third_party/sdl3",
         "//unbound/common:suit",

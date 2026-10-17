@@ -7,7 +7,7 @@
 #include <string>
 
 #include "src/unbound/config/game_config.hpp"
-#include "src/unbound/input/input_sampler.hpp"
+#include "src/unbound/input/bindings.hpp"
 
 // GameConfig stores scancode NAMES (SDL-free, browser-UI-friendly); the app edge
 // owns SDL, so the resolution of those names to live SDL scancodes / mouse masks
@@ -39,6 +39,11 @@ void resolveAction(unbound::GameConfig::Binding const& binding,
 /// \detail A SDL_SCANCODE_UNKNOWN \p pressed never matches, even against an unbound
 ///   (also SDL_SCANCODE_UNKNOWN) slot.
 [[nodiscard]] bool matchesBinding(SDL_Scancode pressed, SDL_Scancode const (&slots)[2]);
+
+/// \brief True when this key code matches either key slot of a resolved InputBindings::Action.
+/// \detail A 0 (SDL_SCANCODE_UNKNOWN) \p pressed never matches, even against an unbound (also 0)
+///   slot.
+[[nodiscard]] bool matchesBinding(std::uint32_t pressed, std::uint32_t const (&slots)[2]);
 
 }  // namespace unbound::app
 

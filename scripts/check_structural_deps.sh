@@ -44,11 +44,11 @@ if [ -n "$out" ]; then
     fail "backend_3d does not reach backend_2d" "$out"
 fi
 
-# 4. input:keymap stays config- and SDL-free (input_sampler.hpp/:input is
+# 4. input:keymap and input:bindings stay config- and SDL-free (input_sampler.hpp/:input is
 # the only SDL-touching target in this package).
-out=$(bazel query 'deps(//src/unbound/input:keymap)' 2>/dev/null | grep -E '^//src/unbound/config|third_party/sdl3' || true)
+out=$(bazel query 'deps(//src/unbound/input:keymap + //src/unbound/input:bindings)' 2>/dev/null | grep -E '^//src/unbound/config|third_party/sdl3' || true)
 if [ -n "$out" ]; then
-    fail "deps(//src/unbound/input:keymap) is free of config and sdl3" "$out"
+    fail "deps(//src/unbound/input:keymap + //src/unbound/input:bindings) is free of config and sdl3" "$out"
 fi
 
 # 5. only physics's own targets (and the packages scripts/dependency_rules.txt already allows, e.g.

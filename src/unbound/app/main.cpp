@@ -2245,7 +2245,7 @@ int main(int argc, char** argv) {
         std::optional<std::pair<float, float>> spectator_hud_press;
 
         // Accumulated from this frame's SDL_EVENT_MOUSE_WHEEL events, consumed once by
-        // sampleActions below and reset next frame -- see input/input_sampler.hpp's WheelNotches.
+        // sampleActions below and reset next frame -- see input/bindings.hpp's WheelNotches.
         unbound::WheelNotches wheel_notches;
         // Set by the wheel handler below when a notch in first person steps the FOV instead of
         // reaching the renderer (render/fov.hpp); ORed into this frame's FovCommands after

@@ -1,10 +1,10 @@
-#include "src/unbound/input/input_sampler.hpp"
+#include "src/unbound/input/bindings.hpp"
 
 #include <gtest/gtest.h>
 
 // applyWheelNotches / wheelDirectionBound are the pure parts of the wheel-as-
-// binding surface (input/input_sampler.hpp's own \detail: "Pure; no SDL state
-// read"); sampleActions itself needs a live SDL device and is exercised only
+// binding surface (input/bindings.hpp's own \detail: "Pure; no SDL state
+// read"); sampleActions (input_sampler.hpp) needs a live SDL device and is exercised only
 // through the app (pure parts only).
 namespace unbound {
 namespace {
