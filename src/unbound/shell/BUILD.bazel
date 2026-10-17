@@ -146,3 +146,75 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The HUD half of a frame's render input (render/view_state.hpp's HudState), factored out of
+# main.cpp's render loop so tools/scene_viewer builds the same HudState the game does from plain
+# values.
+cc_library(
+    name = "hud_state",
+    srcs = ["hud_state.cpp"],
+    hdrs = ["hud_state.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":session_datums",
+        "//src/unbound/config",
+        "//src/unbound/input:keymap",
+        "//src/unbound/overview:overview_structures",
+        "//src/unbound/render:api",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/kinematics:debug",
+        "//unbound/kinematics:deployable",
+        "//unbound/kinematics:presentation_fold",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:controls",
+        "//unbound/state:debug",
+        "//unbound/state:flag",
+    ],
+)
+
+cc_test(
+    name = "hud_state_test",
+    srcs = ["hud_state_test.cc"],
+    deps = [
+        ":hud_state",
+        ":session_datums",
+        "//src/unbound/config",
+        "//src/unbound/input:keymap",
+        "//src/unbound/render:api",
+        "//src/unbound/render:hud_layout",
+        "//src/unbound/render:speed_unit",
+        "//src/unbound/ui:tutorial_view",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:arm_item",
+        "//unbound/game:deployable",
+        "//unbound/kinematics:deployable",
+        "//unbound/kinematics:suit",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:deployable",
+        "//unbound/state:flag",
+        "//unbound/state:projectile",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The live HUD layouts and crosshair set: re-parsed when the config lines change and re-read when
+# the hud or crosshair file changes on disk (the one shell module that reads the filesystem).
+cc_library(
+    name = "hot_reload",
+    srcs = ["hot_reload.cpp"],
+    hdrs = ["hot_reload.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":hud_state",
+        "//src/unbound/config",
+        "//src/unbound/render:hud_layout",
+    ],
+)
