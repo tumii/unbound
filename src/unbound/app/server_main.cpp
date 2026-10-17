@@ -7,12 +7,12 @@
 #include "src/unbound/app/cli_args.hpp"
 #include "src/unbound/app/loadout_config.hpp"
 #include "src/unbound/app/session.hpp"
-#include "src/unbound/app/view_policy.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/rules/slice_wars.hpp"
+#include "src/unbound/shell/view_policy.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/game/game_mode.hpp"
 

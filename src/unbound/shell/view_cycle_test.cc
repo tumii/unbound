@@ -1,4 +1,4 @@
-#include "src/unbound/app/view_cycle.hpp"
+#include "src/unbound/shell/view_cycle.hpp"
 
 #include <gtest/gtest.h>
 

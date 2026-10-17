@@ -6,7 +6,7 @@
 #include "src/unbound/render/fov.hpp"
 
 // Turns this frame's + last frame's FOV-related action levels into
-// render/fov.hpp's FovCommands: the same shape as app/mouselook_pitch.hpp --
+// render/fov.hpp's FovCommands: the same shape as shell/mouselook_pitch.hpp --
 // a header-only, dependency-free (beyond input:keymap and render:fov) leaf
 // so the shell's controls and any test can use it without pulling in a render backend.
 namespace unbound::app {
