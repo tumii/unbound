@@ -1,6 +1,6 @@
 # 2026-10-17 dependency cleanup series
 
-Next: D10, O3
+Next: D11, O3
 
 Scope: PLAN-state-datums (phases 1-4, one coder run and merge per phase), then PLAN-unbound-self-contained, then PLAN-shell-orchestrator and PLAN-rules-module in parallel.
 
@@ -15,6 +15,7 @@ Scope: PLAN-state-datums (phases 1-4, one coder run and merge per phase), then P
 - D7: `deployableSolid` moves to `//unbound/kinematics` with a type-only `kinematics -> world` edge (allowed by the plan), so render keeps calling one box geometry instead of re-deriving it in phase 3; `initialFlags` stays in physics.
 - D8: `k_action_late_window_ticks` (a netcode lateness window nothing presentational reads) stays in `//unbound/state/controls.hpp`, and `k_attach_normal_scale` (a state/wire quantum) goes to `//unbound/state`; `k_max_actions_per_message` goes to `net/messages.hpp`.
 - D9: state-datums phase 4: a joined client derives other agents' dash, shield block and grapple miss from snapshot-to-snapshot changes and its reconcile replay; a hit it never simulated gets an approximate damage yaw (from the velocity loss) instead of a yaw on the wire, which the plan rules out.
+- D10: GUIDELINES' two `core/units.hpp` mentions were repointed to `unbound/common/units.hpp` by the orchestrator at merge, as PLAN-unbound-self-contained assigned (path only, no rule change); issue nit-26-09-27-03 item (c) closed with it.
 
 ## Open points (for the developer)
 
@@ -42,3 +43,8 @@ Update: STATUS touched (state bullet, layering constraint); issues touched (13 i
 Presentation (`AgentPresentation`/`FlagPresentation`) left the state and the network snapshot: `stepWorld` emits samples that every viewer folds, a joined client derives other agents' dash, shield block and grapple miss from snapshot-to-snapshot changes (D9), and replays record the folded presentation; snapshot format 62, replay format 2, kernel hash re-pinned. All 55 scene-viewer shots are byte-identical to main; the art critic found nothing introduced. Round 1 fixed the joined-client gap and restored the shield-block contract; round 2 was header wording plus one contract test (contract pinning only).
 MERGED ac92a62, 385 tests + smoke green.
 Update: STATUS touched (snapshot/replay format, kernel hash, state bullet, shield block, chaingun spin; trimmed to the cap); issues touched (filed low-26-10-17-03 remote spin flicker, low-26-10-17-04 remote dash flash at high lead, links in game_client.cpp; art critic's pre-existing items all match open issues); PLAYTEST touched (P-NET-11, P-REP-14); KEYS unchanged (no bindings); MAP touched (`agent_presentation.hpp`, `presentation_fold.hpp`); plan deleted (all phases on main); worktree and branch removed; no journals.
+
+### PLAN-unbound-self-contained
+`src/unbound/core` moved into `//unbound/common`, the three structure-data headers into `//unbound/structure` and the quantity matchers into `//unbound/test_support`; no `//unbound` target reaches `//src` any more (assertion 13), with no behaviour, format or hash change. No fix round on defects; one comment-only round (stale `core` mentions, a false depgraph docstring example).
+MERGED fe3e07f, 385 tests + smoke green.
+Update: STATUS touched (render interpolation and untyped-render paths, layering line); issues touched (26-10-17-02 closed by the coder, nit-26-09-27-03 (c) closed, two "Where:" lines repointed by the coder); PLAYTEST unchanged (no behaviour change); KEYS unchanged; MAP touched (dependency diagram, leaves, `//unbound/structure` and `//unbound/test_support` sections, `common` headers, `core` section removed, world/state/kinematics/keymap/animation/preview/render/replay/overview/scene_viewer deps); GUIDELINES paths (D10); plan deleted; worktree and branch removed; no journals.

@@ -12,33 +12,35 @@ code they test; shared test support lives in `src/unbound/testing/`.
 ## Dependency direction (package level, from `scripts/dependency-graph.sh`)
 
 ```
-core  <- world <- physics(:types | :sim) <- sync <- net <- server
+structure <- world <- physics(:types | :sim) <- sync <- net <- server
                                    ^                         ^
                                    +-- preview, app          +-- client
-state <- kinematics <- physics     (state -> core, common, game; kinematics -> state, modelling, common, game, core, world)
+state <- kinematics <- physics     (state -> common, game; kinematics -> state, modelling, common, game, structure)
 state, kinematics <- render:api <- render:backend_2d, render:backend_3d
                   <- ui, audio, animation, overview         (never physics: check_structural_deps.sh assertion 11)
                      ui <- render:api (+ render:camera3d, see below)
 config <- serve                platform <- net, serve, app
-input:keymap <- core, state, common:suit      app depends on everything
+input:keymap <- common, state, common:suit      app depends on everything
 game (//unbound/game) <- physics, client, net, input, serve, sync, testing, render:(api, backend_2d,
                           hud, hud_bar_values, shield_regen, suit_render, entity_effects, melee_trail, weapon_pips,
                           backend_3d),
                           tools/scene_viewer, server, ui, app
-common (//unbound/common) <- game, core, world, physics, audio, net, overview, ui, client,
+common (//unbound/common) <- game, structure users, world, physics, audio, net, overview, ui, client,
                               render:* (api, backend_2d, backend_3d, hud, hud_bar_values,
                               hud_layout, hud_overlays_3d, melee_trail, minimap_layout, suit_render, view_cameras,
                               visuals), input, serve, server, sync, testing, tools/scene_viewer
 modelling (//unbound/modelling) <- physics, animation, render:(entity_effects, entity_visual_tuning)  (modelling -> common only)
 state (//unbound/state) <- kinematics, physics, sync, net, client, server, replay, preview, input, overview, render:*, ui, audio, animation, app, testing, tools/scene_viewer
+structure (//unbound/structure) <- kinematics, world, physics, overview, render:(backend_2d, hud, structure_mesh), tools/scene_viewer
 kinematics (//unbound/kinematics) <- physics, sync, client, server, preview, overview, render:*, ui, audio, animation, app, tools/scene_viewer
 ```
 
+- No `//unbound` target depends on anything in `//src` (assertion 13).
 - Leaves: `common` (`//unbound/common`: pure types and definitions, no
   out-edge to `src/`; `check_structural_deps.sh` assertion 6), `game`
   (`//unbound/game`: common only; assertion 7), `modelling`
-  (`//unbound/modelling`: common only; assertion 8), `core` (common only),
-  `world` (core, common), `platform` (OS only), `config` (world only, for
+  (`//unbound/modelling`: common only; assertion 8), `structure`
+  (`//unbound/structure`: nothing; assertion 12), `world` (structure, common), `platform` (OS only), `config` (world only, for
   `ModeKind`).
 - `//unbound/<path>:<t>` shows in the graph as package `<path>`; a name that
   collides with a `//src/unbound` package makes the script exit 2. The query
@@ -77,7 +79,7 @@ kinematics (//unbound/kinematics) <- physics, sync, client, server, preview, ove
 Pure types shared by every layer. One Bazel package, depends on nothing in `src/`.
 Include the narrowest header and give the including target a direct
 `//unbound/common:*` dep so the graph sees the edge.
-- `fundamental_types.hpp`, `units.hpp` (mp-units quantities, `toNanos`), `enum.hpp`, `extension.hpp` (per-row optional extensions), `color.hpp`, `playback_speed.hpp` (playback-percent snapping shared with render).
+- `fundamental_types.hpp`, `units.hpp` (every mp-units alias and helper, `TickPoint`, `toNanos`; add an alias here first), `types.hpp` (Vec2/3 doubles), `vec3.hpp` (typed vectors), `angle.hpp` (quantized uint16 turns), `interp.hpp` (sub-tick lerp), `enum.hpp`, `extension.hpp` (per-row optional extensions), `color.hpp`, `playback_speed.hpp` (playback-percent snapping shared with render).
 - `weapon/` (`:weapon`): the enums `weapon_type`, `projectile_type`, `payload_type`, `impact_behavior`, `weapon_category_type` with their `*_description` headers; the tables `weapons.hpp` (`weapon::describe`, arm predicates, `weaponFromName`), `projectiles.hpp`, `payloads.hpp`, `impact_behaviors.hpp`, `weapon_categories.hpp`; per-row extensions `explosion`, `fuse`, `grapple`, `protector`, `marker`, `magazine`, `melee`, `spinup`, `damage_profile`; constexpr data `weapon_table.hpp` (catalogue), `melee_table.hpp`, `slot.hpp` (`InventorySlot`), `projectile_properties.hpp` (physics/yield per kind; what audio and render read). `projectile_palette.hpp` (`:projectile_palette`): projectile colour per payload, kind and weapon.
 - `suit/` (`:suit`): `suit_type.hpp`, `suit_description.hpp` (`SuitDescription`, `WeaponCapacity`), `suits.hpp` (`k_suits`, `describe`, `suitFromName`).
 
@@ -94,32 +96,35 @@ Geometric facts of suits and weapons as integer mm data plus constexpr lookups. 
 - `suit/` (`:suit`): `suit_geometry.hpp` (`k_suit_geometries`, `suitGeometry`: eye height, thrusters, utility-arm root, firing mounts, carrier arms, swing and handover, steep standoff, skeleton); `body.hpp` + `body_proportions.hpp` (the derived body model, `bodyLandmarks`); `skeleton.hpp` (17 bones, one rest joint each); `thruster.hpp` (roles, pod radius, exhaust and flame constants), `thruster_field.hpp` (jet directions, per-suit fields of fire), `thruster_placement.hpp` (`derivedThrusterLayout`: every orb centre by rule from `BodyProportions`; `derivedThrusters`, `thrusterBone`), `thruster_mount.hpp` (arm-socket and pack-blend constants); `steady_pitch.hpp` (per suit and gun: the searched steady intervals and right-hand grip tops); `gripper.hpp`, `hand.hpp`, `rail_claw.hpp`, `armor.hpp` (integer armour layouts).
 - `:anatomy` (`anatomy.hpp`: `hasAnatomy`, the plain undersuit (the anatomy host) and helmet outside distances); `:body_solid` (`body_solid.hpp`: `bodyPartOutsideMm`, the exact per-part solid).
 
+### `//unbound/structure`
+Pure structure data, depends on nothing (assertion 12): `structure_primitive.hpp` (`StructureKind`, `ArcEdge`, `StructurePrimitive`: box, wedge, pipe, frustum, sphere, bend), `structure_style.hpp`, `layer_style.hpp`. The map (`world`) and its algorithms stay in `src/unbound/world`.
+
+### `//unbound/test_support`
+Test-only: `quantity_matchers.hpp` (gtest matchers for mp-units quantities), used by `//unbound` and `//src` tests alike.
+
 ### `//unbound/state`
-The game state as pure data: one datum per header, data and enums plus trivial accessors, one Bazel target per header. Depends on `src/unbound/core`, `common` and `game` only (`check_structural_deps.sh` assertion 9). Entities are composed from a spawn part (fixed for a life; only a server action between steps changes it) and a live part (what `stepWorld` advances).
+The game state as pure data: one datum per header, data and enums plus trivial accessors, one Bazel target per header. Depends on `common` and `game` only (`check_structural_deps.sh` assertion 9). Entities are composed from a spawn part (fixed for a life; only a server action between steps changes it) and a live part (what `stepWorld` advances).
 - `agent.hpp` (`AgentSpawn`, `AgentLive` with `AgentBody`/`AgentVitals`/`AgentSlots`/`AgentArm`/`AgentGrapple`/`AgentMelee`/`AgentLook`, `PlayerState { spawn, live }`, grapple enums), `projectile.hpp` (`ProjectileSpawn`/`ProjectileLive`/`ProjectileScratch`/`ProjectileState`, `ProjectileMotion`), `deployable.hpp`, `flag.hpp`, `explosion.hpp`.
 - `controls.hpp` (`PlayerControls`, `PlayerIntents`, `PlayerInputState`, the `AgentAction` family, `AgentInput`, `WorldInput`), `events.hpp` (`WorldStepEvents` and its event structs), `rules.hpp` (`MovementConstraint`, `SessionRules`), `world.hpp` (`WorldState`, `k_ego_agent_id`), `debug.hpp` (`PlayerDebugInfo`, `AgentDebugSample`), `agent_identity.hpp` (`AgentIdentity`: who an agent is to the players; roster, `k_player_info`/`k_roster` and render). `agent_presentation.hpp` (`AgentPresentation`, `FlagPresentation`, `WorldPresentation`, the per-step `PresentationSample`s: what viewers fold, never state or wire).
 - Every user declares the header's target directly.
 
 ### `//unbound/kinematics`
-Pure functions of the datums and the game tables that the sim and presentation both call, plus the shared game tuning. Depends on `state`, `modelling`, `common`, `game`, `src/unbound/core` and `src/unbound/world` (for `StructurePrimitive`) only; `check_structural_deps.sh` assertion 10 checks its libraries. One target per header.
+Pure functions of the datums and the game tables that the sim and presentation both call, plus the shared game tuning. Depends on `state`, `modelling`, `common`, `game` and `structure` only; `check_structural_deps.sh` assertion 10 checks its libraries. One target per header.
 - `tuning.hpp` (tick, gravity, aim frame and the game constants read outside physics), `volume.hpp` (`Capsule`, `Sphere`), `suit.hpp` (derived suit physics: capsule, thrust, friction, dash), `weapon.hpp` (table reads), `look_rig.hpp` (head and eye follow), `weapon_pose.hpp` (`WeaponAim`, held pose and firing points from `modelling:suit`), `wrist_laser.hpp`, `jet_ground_effect.hpp`, `flag_standing_pose.hpp`, `presentation_fold.hpp` (`foldPresentation`, `foldWorldPresentation`, `presentationOf`).
 - Queries over datums: `agent_queries.hpp` (`currentWeapon`, `grappleCordVisible`, `isOvercharged`), `flag.hpp`, `deployable.hpp` (extents, marker aim, live counts, `deployableSolid`), `explosion.hpp` (radius, payload, falloff), `projectile.hpp` (body, behaviour, payload, out-of-map fade), `constraint.hpp` (`effectiveConstraint`), `debug.hpp` (`agentDebugOf`).
 
 ## Packages under `src/unbound/`
 
-### core
-Dependency-free value types: `types.hpp` (Vec2/3 doubles), `vec3.hpp` (typed vectors), `units.hpp` (every mp-units alias; add the alias here first), `angle.hpp` (quantized uint16 turns), `interp.hpp` (sub-tick lerp).
-
 ### world
 The map and everything derived from it, physics-free.
-- `map_data.hpp` (`GameMap`: layers, structures, regions, spawn zones, objectives; `.fpsmap` I/O; `effectivePlayBounds`), `terrain_square.hpp` (Torque two-triangle height rule), `layer_style.hpp`, `region.hpp` (plan-view shapes, the only vertical faces), `spawn_zone.hpp` (`MapZone` capture|course, zone-ownership resolver), `play_bounds.hpp` (rectangle/circle play area, `clampToBounds`), `structure_primitive.hpp` (box, wedge, pipe, frustum, sphere, bend), `pipe_bend.hpp` (a bend's meridian frame: corner or bowl side, sweep-end faces), `box_section.hpp` (a box's plan section at a height, tapered-box validity), `structure_reflect.hpp` (`:structure_reflect`: mirror a structure in x or y, swapping local-y insets; used by the bake and `transformMapOrientation`), `structure_style.hpp`, `structure_footprint.hpp`, `structure_contains.hpp`.
+- `map_data.hpp` (`GameMap`: layers, structures, regions, spawn zones, objectives; `.fpsmap` I/O; `effectivePlayBounds`), `terrain_square.hpp` (Torque two-triangle height rule), `region.hpp` (plan-view shapes, the only vertical faces), `spawn_zone.hpp` (`MapZone` capture|course, zone-ownership resolver), `play_bounds.hpp` (rectangle/circle play area, `clampToBounds`), `pipe_bend.hpp` (a bend's meridian frame: corner or bowl side, sweep-end faces), `box_section.hpp` (a box's plan section at a height, tapered-box validity), `structure_reflect.hpp` (`:structure_reflect`: mirror a structure in x or y, swapping local-y insets; used by the bake and `transformMapOrientation`), `structure_footprint.hpp`, `structure_contains.hpp`.
 - `volume_sample.hpp` (solid intervals, boundaries, edge-inclusive plan-shape tests), `jet_clearance.hpp` (`clearanceAlong`, read by `physics:sim`).
 - `team_palette.hpp` (the team hue table), `overview_terrain.hpp` (grey height-shade grid for minimap and spawn screen).
 - Dependency-free leaves: `game_mode`, `match_event`, `score_rules` (per-mode score formula), `chat_command` (`/`-command parsing), `chat` (data + sanitizer); `map_catalog.hpp` (`discoverMapNames`, filesystem).
 - Build tools `map_compile` / `map_export` (`map_compile_lib.hpp`) bake `maps/<name>_source/` (JSON + 16-bit PNG) into `maps/<name>.fpsmap`; their stb/json deps never enter the game graph.
 
 ### overview
-`overview.hpp` (`buildOverviewFrame`: agents, shots, blasts for the HUD minimap, map screens and browser watch view), `overview_structures.hpp` (structure footprints as the flat overviews draw them). Depends on `core`, `state`, `kinematics`, `world`.
+`overview.hpp` (`buildOverviewFrame`: agents, shots, blasts for the HUD minimap, map screens and browser watch view), `overview_structures.hpp` (structure footprints as the flat overviews draw them). Depends on `common`, `structure`, `state`, `kinematics`, `world`.
 
 ### physics
 The deterministic simulation. `stepWorld(WorldState, WorldInput, map) -> WorldState` is pure, fixed point (int mm, mm/s), time is the affine `TickPoint` at 100 Hz. Suits are rows of `common:suit`; `step` reads `prev.spawn.suit_type`; static polymorphism only, no vtables. `replay_test` pins determinism.
@@ -141,7 +146,7 @@ Headless prediction and reconciliation: `game_client.hpp` (`GameClient`), `remot
 
 ### replay
 Recording and playback. Deps common, state, sync, net; nothing in replay reaches server, client, app or render.
-- `replay_format.hpp` (`:format`, data leaf), `replay_codec.hpp` (`:codec`: encode, decode, scan, `ChainDecoder`), `stream_memory.hpp` + `recorder.hpp` (`:recorder`), `ring.hpp`, `summary.hpp`, `interpolate.hpp` + `reader.hpp` + `playback_clock.hpp` (`:playback`: `ReplayReader`, `PlaybackClock`; rule `replay -> core`), `recording_session.hpp` (file lifecycle, map roll, ring save, live buffer).
+- `replay_format.hpp` (`:format`, data leaf), `replay_codec.hpp` (`:codec`: encode, decode, scan, `ChainDecoder`), `stream_memory.hpp` + `recorder.hpp` (`:recorder`), `ring.hpp`, `summary.hpp`, `interpolate.hpp` + `reader.hpp` + `playback_clock.hpp` (`:playback`: `ReplayReader`, `PlaybackClock`; rule `replay -> common`), `recording_session.hpp` (file lifecycle, map roll, ring save, live buffer).
 - `replay_info` binary: `bazel run //src/unbound/replay:replay_info -- FILE`.
 
 ### config
@@ -154,13 +159,13 @@ Config as data, SDL-free: `game_config.hpp` / `game_config_fields.hpp` (every `k
 The OS seam: `socket.hpp` (+ `socket_types.hpp` data leaf and its `sendBuffer`/`recvBuffer`/`bufferLen` adapters), `process.hpp`, `paths.hpp` (`resolveRuntimePath`: exe dir, cwd, install prefix), `windows_command_line.hpp` (pure `CreateProcessW` argument quoter, built everywhere). One implementation per OS, chosen by a `select()` with no default arm: `*_posix.cpp`, `*_windows.cpp`.
 
 ### input
-`input_sampler.hpp` (`:input`, SDL key capture to `ActionLevels`). `keymap.hpp` (`:keymap`, deps `core` + `//unbound/state` only, no SDL, no config): `KeyMapper` turns action levels plus an `EgoContext` into the command fields of `PlayerInputState`. Edges, the dash double-tap window and attach hold/toggle live here, never in `step()`.
+`input_sampler.hpp` (`:input`, SDL key capture to `ActionLevels`). `keymap.hpp` (`:keymap`, deps `common` + `//unbound/state` only, no SDL, no config): `KeyMapper` turns action levels plus an `EgoContext` into the command fields of `PlayerInputState`. Edges, the dash double-tap window and attach hold/toggle live here, never in `step()`.
 
 ### audio
 Procedural sound; all SDL-free except the player. `sound_types.hpp` (events, scene, listener), `sound_queue.hpp`, `spatial.hpp` (placement, Doppler, tape speed), `synth.hpp`, `sound_cues.hpp` (`cueRecipe`), `voice_budget.hpp`, `voice.hpp`, `sound_mixer.hpp`, `sound_player.hpp` (the SDL audio thread). No `audio -> physics` edge; it reads projectile yield data from `common:weapon`. The session-side feed is `app/sound_feed.hpp`.
 
 ### animation
-Presentation poses that renderers draw and the simulation never reads. Depends on `state`, `kinematics`, `core`, `common`, `game`, `modelling`, never physics; `render:backend_2d`, `render:backend_3d`, `render:entity_effects`, `render:melee_trail` depend on it; tools and `app:main` reach it only through render. Physics must never depend on animation. Every pose takes a defaulted `BodyMotion` and follows the torso skeleton.
+Presentation poses that renderers draw and the simulation never reads. Depends on `state`, `kinematics`, `common`, `game`, `modelling`, never physics; `render:backend_2d`, `render:backend_3d`, `render:entity_effects`, `render:melee_trail` depend on it; tools and `app:main` reach it only through render. Physics must never depend on animation. Every pose takes a defaulted `BodyMotion` and follows the torso skeleton.
 - Frames and body: `body_frame.hpp` (`detail::bodyPoint`, heading-frame placement), `skeleton_frame.hpp` (`BoneFrame`, `SkeletonPose`, `bonePoint`), `skeleton_pose.hpp` (`posedSkeleton`), `body_motion.hpp` (`BodyMotion`, torso skeleton pose), `body_motion_drive.hpp` (targets, hold, crouch, walk and stride), `body_pose.hpp` (`bodyPartPoses`, the drawn body), `body_overlap.hpp`, `sub_tick.hpp` (`subTickPoseState`, used by `app:frame_scene`).
 - Arms: `arm_chain.hpp` (bounded FABRIK, two-bone IK), `arm_rig.hpp` (utility-arm keyframes and FK), `arm_pose.hpp`, `arm_ready_pose.hpp` (the one ready/stow rule), `arm_layout.hpp` (arm-layout model and violation checks), `rail_arm.hpp` (two-segment arm on a rail), `carrier_arm_pose.hpp`, `carrier_layout.hpp` (`:carrier_layout`: the carrier-pair clearance model the `arm_layout` pair search uses), `human_arm_pose.hpp` (`settledHoldArms`: grip, steady and their eased releases), `held_arm_model.hpp` (`:held_arm_model`: held cases, the human-arm violation report the hand-mount, steady and grip searches use), `handover_pose.hpp` (slot-switch swing), `grapple_pose.hpp`, `flag_grip.hpp`, `flag_pose.hpp`.
 - Hands and grippers: `hand_pose.hpp`, `gripper_pose.hpp` (the 2D view draws only the utility gripper).
@@ -169,10 +174,10 @@ Presentation poses that renderers draw and the simulation never reads. Depends o
 - Joint limits: `joint_angles.hpp`, `joint_limits.hpp` (table types and file format), `joint_limit_build.hpp` (package-private generator); the `:joint_limit_gen` tool bakes `<suit>.jlt` into the filegroup `:joint_limit_tables`.
 
 ### preview
-Headless, pure, SDL-free; deps physics (`:sim`, `:types`), world, core, common; nothing in render depends on it. `trajectory.hpp` (`predictTrajectory`: one agent stepped through the real `step()` with fixed controls), `marker_laser.hpp` (`castMarkerLaser`), `grapple_aim.hpp` (`previewGrappleAim`). Read by `app:preview_overlays` and `tools/scene_viewer`. The drawn shapes (`TrajectoryTube`, `MarkerBeam`) live in `render:api`.
+Headless, pure, SDL-free; deps physics (`:sim`, `:types`), world, structure, common; nothing in render depends on it. `trajectory.hpp` (`predictTrajectory`: one agent stepped through the real `step()` with fixed controls), `marker_laser.hpp` (`castMarkerLaser`), `grapple_aim.hpp` (`previewGrappleAim`). Read by `app:preview_overlays` and `tools/scene_viewer`. The drawn shapes (`TrajectoryTube`, `MarkerBeam`) live in `render:api`.
 
 ### render
-One package, layers (`render_api/` and `render3d/` do not exist). Render code stays untyped (no mp-units); it crosses through `core/units.hpp` / `core/vec3.hpp` helpers. Rules: `render:*` never depends on `app`; the two backends never depend on each other (shared data goes to `:visuals` or the shared leaves).
+One package, layers (`render_api/` and `render3d/` do not exist). Render code stays untyped (no mp-units); it crosses through `unbound/common/units.hpp` / `vec3.hpp` helpers. Rules: `render:*` never depends on `app`; the two backends never depend on each other (shared data goes to `:visuals` or the shared leaves).
 - `:api`, the renderer-agnostic contract, SDL-free: `renderer_api.hpp` (abstract `Renderer`, `FrameScene`, `ViewMode`), `view_state.hpp` (HUD state, `PlaybackView`), `session_types.hpp` (roster, match, chat data the session publishes; names no `app` type), `camera_pose.hpp` (`CameraPose`, `Ray3d`, pitch limits), `screenshot.hpp`. Leaves around it: `suit_model.hpp` (`SuitModel` body|capsule|mesh; the 2D view always draws capsules), `ended_round.hpp`. Backend selection is the `--//src/unbound/render:backend=both|2d|3d` flag (`:backend`, `:backend_2d_flag`, `:backend_3d_flag`, `:backend_both`).
 - Shared leaves (both backends): tuning (`view_tuning`, `hud_overlay_tuning`, `entity_visual_tuning`, `bounds_grid_tuning`, `glow_tuning`, `ski_dish_tuning`), `suit_render.hpp`, `visuals.hpp` (the one team/entity palette, `weaponColor`, `TrailEntry`), `hud_common.hpp` (hit marker, spawn ring, scoreboard), `speed_unit.hpp`, `fov.hpp`, `map_view.hpp` (map zoom/pan), `ended_round`.
 - Mesh builders (pure): `terrain_mesh`, `region_wall_faces` (world-only wall quads and caps), `region_wall_mesh` (unstyled), `styled_region_wall_mesh` (styled walls on `structure_mesh`), `structure_mesh`, `spawn_zone_mesh`, `bounds_grid_mesh`, `primitives`, `entity_vertex.hpp` (28-byte vertex), `surface_nets.hpp` (SDF mesher), `loft_mesh`, `mount_mesh` (stalk tubes, arm sockets), `suit_mesh.hpp` (undersuit and armour meshes per body part), `plate_mesh.hpp` (faceted solids, surface and draped chevrons; leaf under `suit_mesh`), `armor_fit.hpp` (armour cast solids, keep-outs, piece thickness, envelope bound, mail scales and coverage; not yet laid by `suit_mesh`), `mannequin_mesh`, `anatomy_mesh`, `arm_mesh`.
@@ -195,7 +200,7 @@ The shell. Binaries: `//src/unbound/app:main` (client; selects the backends by t
 - Tutorial (`app:tutorial`): `tutorial_channels` (director seam), `tutorial_director` (phase machine on the physics thread), `tutorial_input` (per-phase gating), `tutorial_boss`, `tutorial_shell`. `maps/tutorial_source/tutorial.json` is edited in the map editor.
 
 ### testing
-Test-only support: `quantity_matchers.hpp`, `map_fixtures.hpp` (small in-C++ map builders), `net_test_util.hpp`, `equirect_fixture.hpp` (synthetic skybox image).
+Test-only support (quantity matchers are in `//unbound/test_support`): `map_fixtures.hpp` (small in-C++ map builders), `net_test_util.hpp`, `equirect_fixture.hpp` (synthetic skybox image).
 
 ### dist (top level, no C++)
 Packaging via `rules_pkg`. `:data` (maps, default configs, README, the `unbound.portable` marker) builds everywhere and is checked by `:layout_test`; `:windows_bin` and `:unbound_windows_zip` are `target_compatible_with` Windows and take the DLL from `//third_party/sdl3:runtime_dll`. Nothing depends on it.
@@ -204,7 +209,7 @@ Packaging via `rules_pkg`. `:data` (maps, default configs, README, the `unbound.
 
 - `tests/render_sim`: render helpers checked against a real `stepWorld` (a `render` test may not reach physics: `check_structural_deps.sh` assertions 5 and 11). Animation tests that step the world live in `//src/unbound/app`.
 - `tests/stress`: many scripted clients against a `GameHost` over UDP (`maps/cave_stress`), writes `stress_report.csv`.
-- `tools/scene_viewer/`: the agents' eye. `scene_viewer` (`testonly`) boots the 3D renderer on a scripted scene and writes screenshots; `scene_script.hpp` (pure CLI-to-`SceneScript` grammar); `scene_runner` (no SDL/GPU: builds map and world from a script, steps it) shared with the sandbox-runnable `scene_trace` binary, which writes a plain-text integer-only state trace (format in STATUS "Scene trajectories"); `scenes/*.sh` are canned scripts. `scene_viewer` depends on `app` (`frame_scene`, `session`, `screenshot_writer`), `render`, `ui`, `overview`, `physics`, `world`, `core`, `config`, `platform`, `testing`; never `net`/`serve`.
+- `tools/scene_viewer/`: the agents' eye. `scene_viewer` (`testonly`) boots the 3D renderer on a scripted scene and writes screenshots; `scene_script.hpp` (pure CLI-to-`SceneScript` grammar); `scene_runner` (no SDL/GPU: builds map and world from a script, steps it) shared with the sandbox-runnable `scene_trace` binary, which writes a plain-text integer-only state trace (format in STATUS "Scene trajectories"); `scenes/*.sh` are canned scripts. `scene_viewer` depends on `app` (`frame_scene`, `session`, `screenshot_writer`), `render`, `ui`, `overview`, `physics`, `world`, `structure`, `common`, `config`, `platform`, `testing`; never `net`/`serve`.
 - `tools/arm_layout/`: deterministic `search` binary that produces the utility-arm rows and, with `--hands`/`--steady`/`--grip`/`--pairs [--key]`, the hand mounts, steady intervals, grip tops and carrier-pair rows (tools sit above every module).
 - `tools/`: `format_and_tidy.sh` (pre-commit), `run_tests.sh`, `gen_compile_commands.py`, `install_git_hooks.sh`, `shaders/`, `toolchain/`, `windows/`. `scripts/`: `dependency-graph.sh`, `depgraph.py`, `check_structural_deps.sh`, `unused_deps.py`, `usage_gauge.py` (advisory token spend), `check_docs_refs.py`.
 
