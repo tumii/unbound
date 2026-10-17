@@ -9,10 +9,10 @@
 #include <unordered_map>
 #include <utility>
 
-#include "src/unbound/app/killcam.hpp"
 #include "src/unbound/app/sound_feed.hpp"
 #include "src/unbound/audio/sound_cues.hpp"
 #include "src/unbound/net/game_events.hpp"
+#include "src/unbound/shell/killcam.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "unbound/common/playback_speed.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"

@@ -231,3 +231,68 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The kill-cam's pure rules (trigger, input classification, texts, the SPAWN NOW
+# button's place). SDL-free.
+cc_library(
+    name = "killcam",
+    srcs = ["killcam.cpp"],
+    hdrs = ["killcam.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":death_cause",
+        "//unbound/game:match_event",
+        "//unbound/common:playback_speed",
+        "//unbound/common:units",
+    ],
+)
+
+cc_test(
+    name = "killcam_test",
+    srcs = ["killcam_test.cc"],
+    deps = [
+        ":killcam",
+        "//unbound/game:match_event",
+        "//unbound/common:playback_speed",
+        "//unbound/common:units",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Input routing: which modal owner consumes each window event, whether ImGui sees it, and which
+# shell command it asks for.
+cc_library(
+    name = "routing",
+    srcs = ["routing.cpp"],
+    hdrs = ["routing.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":frame_inputs",
+        ":keys",
+        ":killcam",
+        ":session_datums",
+        ":time_scale",
+        "//src/unbound/render:api",
+        "//src/unbound/ui:spawn_screen_exit",
+        "//src/unbound/world:chat",
+        "//unbound/common:vec3",
+        "//unbound/game:game_mode",
+    ],
+)
+
+cc_test(
+    name = "routing_test",
+    srcs = ["routing_test.cc"],
+    deps = [
+        ":frame_inputs",
+        ":keys",
+        ":killcam",
+        ":routing",
+        "//src/unbound/config",
+        "//src/unbound/input:bindings",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
