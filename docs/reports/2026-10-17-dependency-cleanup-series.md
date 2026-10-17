@@ -2,13 +2,13 @@
 
 Next: D9, O2
 
-Scope: PLAN-state-datums (phases 1-4, one coder run and merge per phase), then PLAN-shell-orchestrator, then PLAN-rules-module.
+Scope: PLAN-state-datums (phases 1-4, one coder run and merge per phase), then PLAN-unbound-self-contained, then PLAN-shell-orchestrator and PLAN-rules-module in parallel.
 
 ## Decisions (taken without the developer)
 
 - D1: PLAN-hold-aim-fire and PLAN-core-tube-arms wait until this series has landed (the state-datums plan forbids them running alongside phases 1 and 3; the developer named this series to run).
 - D2: each state-datums phase is its own coder/tester/reviewer loop and its own merge into main (the plan's "phases merge one by one").
-- D3: the two follow-up plans are `draft` only because their API sketches wait for the final datum names; after state-datums lands, the planner agent rewrites those names against main and the orchestrator sets them `ready` (no design decision is reopened).
+- D3: the two follow-up plans are `draft` only because their API sketches wait for the final datum names; after state-datums phases 1-3 landed they were handed to the developer's parallel planner session (developer's instruction), together with a new follow-up plan that removes the series' `//unbound -> //src/unbound` edges.
 - D4: state-datums phase 1 keeps `AgentSpawn::loadout` as the weapons-only `AgentLoadout` instead of the sketch's `game::Loadout` (which also holds the suit and would duplicate `suit_type`).
 - D5: `AgentIdentity::uid` stays `std::uint64_t` instead of the sketch's `std::string`, so the wire bytes stay unchanged as phase 1 requires.
 - D6: structural assertions for `//unbound/kinematics` constrain its libraries only; its tests may use `//src/unbound/testing` like tests elsewhere.

@@ -42,14 +42,14 @@ The sim fires from a fixed per-mount offset table (`firingOffset`) plus a steep-
 
 ## Current state
 
-- Sim fire origin: `spawnFiredProjectile` (`src/unbound/physics/projectile.cpp:1205`) -> `fireLaunchBasis` (`:1173`) -> `muzzlePoint(author, aim, index)` (`physics/weapon_pose.hpp:615`) = `firingPoint(...)` (`:508`) + the barrel's muzzle offset; `firingPoint` = `detail::mountPoint` (`:412`): pivot `feet + (0,0,shoulder_up)`, then `firingOffset(suit, mount)` (`unbound/modelling/suit/suit_geometry.hpp:1377`; rows per suit ~l.713/807/906, (right, forward, up) in the aim basis from the capsule axis at eye height) plus `heading * S * aim_dir.z^2` with `S` from `lookSteepStandoff` (`physics/look_rig.hpp:396`, non-zero for `k_hand`/`k_sidearm` only). `throwOrigin` (`:654`) = `firingPoint(k_throw)` (eye-relative); `grappleMuzzlePoint` (`:662`) = `firingPoint(k_right_shoulder)`. Mount per slot: `firingMountForSlot` (`:396`) -> `firingMount(carrierClass(...))` (`suit_geometry.hpp:1397`): side_arm `k_sidearm`, small/medium `k_hand`, large `k_left_shoulder`, arm `k_right_shoulder`.
-- Aim: `weaponAim` (`weapon_pose.hpp:318`): frame = normalize(target - eye) up to 75 deg elevation, heading blends to the view yaw 75-85, elevation capped at 89 (`physics/sim_constants.hpp` `k_aim_frame_*`). Rounds fly along `roundDirection(origin, aim)` toward the target.
-- Drawn gun: `detail::weaponPoseAt` (`:433`) puts the muzzle anchor on the firing point with forward = `roundDirection`; `firingWeaponPose`/`heldWeaponPose` (`:588/601`); the gun rolls about its barrel below -87 deg (issue 26-10-01-10).
+- Sim fire origin: `spawnFiredProjectile` (`src/unbound/physics/projectile.cpp:1216`) -> `fireLaunchBasis` (`:1184`) -> `muzzlePoint(author, aim, index)` (`unbound/kinematics/weapon_pose.hpp:617`) = `firingPoint(...)` (`:509`) + the barrel's muzzle offset; `firingPoint` = `detail::mountPoint` (`:413`): pivot `feet + (0,0,shoulder_up)`, then `firingOffset(suit, mount)` (`unbound/modelling/suit/suit_geometry.hpp:1377`; rows per suit ~l.713/807/906, (right, forward, up) in the aim basis from the capsule axis at eye height) plus `heading * S * aim_dir.z^2` with `S` from `lookSteepStandoff` (`unbound/kinematics/look_rig.hpp:396`, non-zero for `k_hand`/`k_sidearm` only). `throwOrigin` (`weapon_pose.hpp:657`) = `firingPoint(k_throw)` (eye-relative); `grappleMuzzlePoint` (`:665`) = `firingPoint(k_right_shoulder)`. Mount per slot: `firingMountForSlot` (`:396`) -> `firingMount(carrierClass(...))` (`suit_geometry.hpp:1397`): side_arm `k_sidearm`, small/medium `k_hand`, large `k_left_shoulder`, arm `k_right_shoulder`.
+- Aim: `weaponAim` (`weapon_pose.hpp:319`): frame = normalize(target - eye) up to 75 deg elevation, heading blends to the view yaw 75-85, elevation capped at 89 (`unbound/kinematics/tuning.hpp` `k_aim_frame_*`). Rounds fly along `roundDirection(origin, aim)` toward the target.
+- Drawn gun: `detail::weaponPoseAt` (`weapon_pose.hpp:434`) puts the muzzle anchor on the firing point with forward = `roundDirection`; `firingWeaponPose`/`heldWeaponPose` (`:589/603`); the gun rolls about its barrel below -87 deg (issue 26-10-01-10).
 - Hands (`src/unbound/animation/human_arm_pose.hpp`): `settledHoldTargets` (`:830`) grips only side_arm/small/medium; `gripPitchWeight` (`:200`) releases the right hand over 5 deg above `k_grip_pitch_tops` (`unbound/modelling/suit/steady_pitch.hpp:141`); left steady `k_steady_pitch_intervals` (`:40`); two-bone `solvedArmPose` (`:359`), `clampedToReach` (`:386`), `readyElbowHint` (`:397`); grip contact rules `triggerGripPoint`/`fistGripPoint`/`gripPalmPoint` (`:418/430/447`).
 - Utility arm (`animation/arm_pose.hpp`, `arm_ready_pose.hpp`, `rail_arm.hpp`): FK keyframes; arm gun = `armWeaponBoxPose` (`:410`) at `firingWeaponPose(..., k_arm)`; segments 200/200/400 mm (`suit_geometry.hpp:162-172`), unreached at most pitches (issue 26-10-12-00). Large carrier: 2 x 200 mm, claws on the `k_large` rail (`railClawAnchor`).
 - Layout tooling: `animation/arm_layout.hpp` (`armFiringViolations`, `armReadyViolations`), `animation/held_arm_model.hpp` (grip and arm-clip assertions on the held set), joint limits `animation/joint_limits.hpp`, search `tools/arm_layout` (`layout_search`, `search_main.cpp`).
 - First-person draw: `src/unbound/render/renderer3d_impl.cpp:1458-1500`. No cover metric exists.
-- Pinned origins: `physics/kernel_identity_test.cc:48` (`0x43d0248a44da0a3e`), `projectile_test.cc` `SpawnFiredProjectileTest` (~l.2445-2857), `weapon_pose_test.cc` (muzzle, firing point), `muzzle_alignment_smoke_test.cc:60`, `steep_aim_smoke_test.cc:138/145`.
+- Pinned origins: `src/unbound/physics/kernel_identity_test.cc` (the hash pinned there when this plan starts; PLAN-state-datums phase 4 re-pins it), `projectile_test.cc` `SpawnFiredProjectileTest` (~l.2445-2857), `weapon_pose_test.cc` (muzzle, firing point), `muzzle_alignment_smoke_test.cc:60`, `steep_aim_smoke_test.cc:138/145`.
 - Issues this plan closes (the coder deletes each file and every `ISSUE` link to it in the branch): high-26-09-28-01 (chaingun L fills first person), high-26-10-01-10 (gun roll below -87), low-26-09-28-13 (weapon arms cannot reach grips), low-26-10-06-02 (held arm in the view ray), low-26-10-12-00 (utility arm reach), low-26-10-03-04 (arm-slot pose art), low-26-09-28-12 (held box vs chest), low-26-10-12-04 (mount search ignores clearance and view ray), low-26-10-12-07 (held grip release contracts), low-26-09-30-02 (gun covers a quarter of the screen), low-26-09-16-11 (rounds leave below aim). Trimmed, not closed: low-26-09-28-03 (first-person clutter: only its gun and arm items), low-26-09-30-11 (steep-aim art: only the hold items). Left open: high-26-09-03-22 (fire origin while moving: a read-order question).
 
 ## Design
@@ -70,7 +70,7 @@ The sim fires from a fixed per-mount offset table (`firingOffset`) plus a steep-
 
 - `weaponGripPoint(type)`: the holder contact point in the weapon frame, relative to the muzzle anchor (`weaponMuzzleAnchor`). For hand-held guns, the palm point of the existing grip rule (`gripPalmPoint` for the gun at the identity pose); for large and arm guns, the claw or gripper anchor (`railClawAnchor`'s point for `k_large`, the arm gripper's for arm guns). `human_arm_pose.hpp`'s grip helpers call it, so drawn and simulated grips are one number.
 
-### Sim (`physics/weapon_pose.hpp`)
+### Sim (`unbound/kinematics/weapon_pose.hpp`)
 
 - `heldGunMuzzleAnchor(state, aim, weapon, cls)`: `g = pivot + H * holdAt(...).grip`, `f = H * barrel`, weapon basis `B = aimBasis(f, heading)`; the muzzle anchor is `g - B * weaponGripPoint(weapon)` (the grip point is given relative to the muzzle anchor). `H` maps the hold frame to world.
 - `firingPoint(state, aim, mount)`: unchanged for `k_throw`; every other mount maps to its hold class through the weapon in the current slot and returns `heldGunMuzzleAnchor`. `muzzlePoint` adds the per-barrel muzzle offset in `B` (as today it does in the aim basis). `grappleMuzzlePoint` uses the k_arm curve.
@@ -171,7 +171,7 @@ struct HoldSample { Vec3<double> grip_mm; Vec3<double> barrel; Vec3<double> elbo
 ```
 
 ```cpp
-// src/unbound/physics/weapon_pose.hpp
+// unbound/kinematics/weapon_pose.hpp
 /// \brief A held gun: its muzzle anchor in the world and its basis (forward = the barrel).
 struct HeldGun { Vec3<Length> muzzle_anchor; AimBasis basis; };
 
@@ -267,7 +267,7 @@ None.
 
 - [x] Every function in the API sketch has `\brief`, and `\pre` where a precondition is real.
 - [x] Every number has a source.
-- [x] No new dependency edge violates MAP.md; no include cycle (`//unbound/modelling` data read by physics and animation, as `suit_geometry` is; `animation:view_cover` reads physics and modelling).
+- [x] No new dependency edge violates MAP.md; no include cycle (`//unbound/modelling` data read by kinematics and animation, as `suit_geometry` is; `animation:view_cover` reads state, kinematics and modelling, never physics: structural assertion 11).
 - [x] Simulation invariants in GUIDELINES.md hold (the hold table is static data; `stepWorld` stays pure and deterministic; the kernel change is deliberate and re-pinned).
 - [x] Acceptance criteria and test contract cover every "In" scope line.
 - [x] Open questions empty.
