@@ -6,9 +6,9 @@
 #include <span>
 #include <vector>
 
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/explosion.hpp"

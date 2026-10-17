@@ -6,9 +6,9 @@
 #include <stdexcept>
 #include <vector>
 
-#include "src/unbound/core/angle.hpp"
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "unbound/common/angle.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/state/controls.hpp"

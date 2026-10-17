@@ -1,6 +1,6 @@
 #pragma once
 
-#include "src/unbound/core/types.hpp"
+#include "unbound/common/types.hpp"
 
 // Renderer-agnostic camera and ray data the shell and the spectator camera controller share with
 // the backends. Plain data, SDL-free; the conventions are the ones render/camera3d.hpp documents

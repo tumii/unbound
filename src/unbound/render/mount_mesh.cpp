@@ -6,9 +6,9 @@
 #include <utility>
 #include <vector>
 
-#include "src/unbound/core/vec3.hpp"
 #include "src/unbound/render/loft_mesh.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/modelling/suit/thruster_mount.hpp"
 
 namespace unbound::render3d {

@@ -4,11 +4,11 @@
 #include <cstdint>
 #include <vector>
 
-#include "src/unbound/core/types.hpp"
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"

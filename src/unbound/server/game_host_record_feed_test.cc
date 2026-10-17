@@ -8,7 +8,6 @@
 #include <string>
 #include <vector>
 
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
@@ -19,6 +18,7 @@
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/match_event.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/controls.hpp"

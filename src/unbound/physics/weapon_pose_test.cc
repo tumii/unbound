@@ -9,9 +9,8 @@
 #include <string>
 #include <vector>
 
-#include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/collision.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
@@ -23,6 +22,7 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {

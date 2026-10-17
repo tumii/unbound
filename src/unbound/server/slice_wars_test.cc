@@ -8,11 +8,11 @@
 #include <vector>
 
 #include "gtest/gtest.h"
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/state/agent.hpp"

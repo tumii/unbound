@@ -11,13 +11,13 @@
 #include <vector>
 
 #include "src/unbound/animation/body_motion_drive.hpp"
-#include "src/unbound/core/types.hpp"
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/core/vec3.hpp"
 #include "src/unbound/render/ski_dish_tuning.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"

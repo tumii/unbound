@@ -13,12 +13,12 @@
 #include <string>
 #include <vector>
 
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/fuse.hpp"
 #include "unbound/common/weapon/projectiles.hpp"

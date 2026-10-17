@@ -4,12 +4,12 @@
 #include <span>
 #include <vector>
 
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/grapple_state.hpp"
-#include "src/unbound/world/structure_primitive.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 // The grappling hook's own cast (with a
 // hit kind and flag targets): a pure function of state + map solids, with no physics effect of

@@ -16,9 +16,9 @@
 #include "src/unbound/world/map_compile_lib.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_contains.hpp"
-#include "src/unbound/world/structure_primitive.hpp"
 #include "src/unbound/world/structure_reflect.hpp"
-#include "src/unbound/world/structure_style.hpp"
+#include "unbound/structure/structure_primitive.hpp"
+#include "unbound/structure/structure_style.hpp"
 
 // Box cuts through their public contract: expandBoxCuts tiles exactly "host minus cuts" with
 // valid boxes in the documented order and grid phase, the manifest parses and serializes "cuts",

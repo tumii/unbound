@@ -1,7 +1,7 @@
 #pragma once
 
-#include "src/unbound/core/vec3.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/vec3.hpp"
 
 namespace unbound {
 

@@ -7,8 +7,7 @@
 #include <cstdint>
 #include <numbers>
 
-#include "src/unbound/core/angle.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/game/damage.hpp"
@@ -17,6 +16,7 @@
 #include "unbound/game/shock.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {

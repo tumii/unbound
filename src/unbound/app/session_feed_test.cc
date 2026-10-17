@@ -21,7 +21,6 @@
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/match_event.hpp"
 #include "unbound/common/playback_speed.hpp"
@@ -31,6 +30,7 @@
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 // session_feed.hpp: applyViewMessage, the view-only messages of a recorded stream landing in the
 // builder and the stream state.

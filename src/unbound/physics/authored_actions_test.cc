@@ -11,16 +11,15 @@
 #include <string>
 #include <vector>
 
-#include "src/unbound/core/angle.hpp"
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
@@ -35,6 +34,7 @@
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
 #include "unbound/state/rules.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 // The decide path and the apply path of stepWorld agree (the
 // equivalence property world_state.hpp's stepWorld promises), the apply path gates in-time

@@ -6,7 +6,7 @@
 #include <optional>
 #include <vector>
 
-#include "src/unbound/core/units.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/state/agent.hpp"

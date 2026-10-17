@@ -5,8 +5,8 @@
 #include <cstdint>
 #include <optional>
 
-#include "src/unbound/core/units.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"

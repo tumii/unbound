@@ -9,8 +9,8 @@
 #include <vector>
 
 #include "src/unbound/replay/replay_format.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 // ring.hpp: the newest span of a record stream, cut only at world keys.
 namespace unbound::replay {

@@ -10,7 +10,6 @@
 #include <vector>
 
 #include "src/unbound/client/game_client.hpp"
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
@@ -20,6 +19,7 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"

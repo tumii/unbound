@@ -4,9 +4,9 @@
 
 #include <cstdint>
 
-#include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/playback_speed.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 // playback_clock.hpp: PlaybackClock's speed steps, pause, advance and jumps.
 namespace unbound::replay {

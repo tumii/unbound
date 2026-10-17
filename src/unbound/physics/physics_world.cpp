@@ -8,7 +8,6 @@
 #include <utility>
 #include <variant>
 
-#include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
@@ -20,6 +19,7 @@
 #include "src/unbound/physics/volume_contact.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/game/arm.hpp"

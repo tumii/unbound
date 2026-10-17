@@ -1,4 +1,4 @@
-#include "src/unbound/core/angle.hpp"
+#include "unbound/common/angle.hpp"
 
 #include <cmath>
 #include <cstdint>

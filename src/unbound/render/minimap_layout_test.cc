@@ -7,10 +7,10 @@
 #include <utility>
 #include <vector>
 
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/kinematics/suit.hpp"
 
 // The pure fit/projection/symbol-size math behind the `minimap` HUD element: fitOverviewView's

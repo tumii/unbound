@@ -6,13 +6,13 @@
 #include <vector>
 
 #include "src/unbound/world/map_data.hpp"
-#include "src/unbound/world/structure_primitive.hpp"
 #include "unbound/kinematics/debug.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
 #include "unbound/state/rules.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound {
 
@@ -554,7 +554,7 @@ std::int32_t applyDamage(PlayerState& state, std::int32_t damage, TickPoint now)
 ///   or an already-empty armor.
 std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint now);
 
-/// \brief The world yaw quantum (core/angle.hpp convention: 0 = +x, increasing toward +y) of
+/// \brief The world yaw quantum (common/angle.hpp convention: 0 = +x, increasing toward +y) of
 ///   `toward_origin_mm`'s horizontal (x/y) direction, or empty when its horizontal length is below
 ///   1 mm (a source directly overhead/underfoot); z is otherwise ignored. Pure.
 [[nodiscard]] std::optional<std::uint16_t> damageYawToward(Vec3<double> const& toward_origin_mm);
@@ -643,7 +643,7 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 ///   `melee_committed`, reads
 ///   `meleeOf` of the weapon in `a`'s own melee inventory slot, decodes `yaw =
 ///   yawFromQuantum(a.live.melee.swing_yaw)` and `pitch =
-///   pitchFromQuantum(a.live.melee.swing_pitch)` (`core/angle.hpp`), and builds the swing frame
+///   pitchFromQuantum(a.live.melee.swing_pitch)` (`common/angle.hpp`), and builds the swing frame
 ///   `kinematics/weapon_pose.hpp` also draws from: `f = aimDirFromYawPitch(yaw, pitch)` (the
 ///   latched aim direction) and `n = meleeSwingNormal(yaw, pitch)` (the swing plane's unit normal).
 ///   For every OTHER agent `t` in `*agents` (vector order, `t != a`), with `v` the displacement

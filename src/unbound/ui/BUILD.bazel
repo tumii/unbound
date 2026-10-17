@@ -35,7 +35,7 @@ cc_library(
     name = "spawn_marker",
     visibility = ["//visibility:public"],
     hdrs = ["spawn_marker.hpp"],
-    deps = ["//src/unbound/core"],
+    deps = ["//unbound/common:types"],
 )
 
 cc_test(
@@ -57,8 +57,8 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/audio:sound_types",
-        "//src/unbound/core",
         "//src/unbound/world:game_mode",
+        "//unbound/common:units",
         "//unbound/state:agent",
     ],
 )
@@ -173,8 +173,8 @@ cc_library(
     hdrs = ["death_zoom.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/core",
         "//src/unbound/render:api",
+        "//unbound/common:types",
     ],
 )
 
@@ -183,8 +183,8 @@ cc_test(
     srcs = ["death_zoom_test.cc"],
     deps = [
         ":death_zoom",
-        "//src/unbound/core",
         "//src/unbound/render:api",
+        "//unbound/common:types",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -410,9 +410,11 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":spectate",
-        "//src/unbound/core",
         "//src/unbound/render:api",
+        "//unbound/common:angle",
         "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
     ],
@@ -423,9 +425,9 @@ cc_test(
     srcs = ["spectator_camera_test.cc"],
     deps = [
         ":spectator_camera",
-        "//src/unbound/core",
         "//src/unbound/render:camera3d",
         "//src/unbound/world:game_mode",
+        "//unbound/common:angle",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -458,11 +460,11 @@ cc_test(
     srcs = ["spectator_rows_test.cc"],
     deps = [
         ":spectator_rows",
-        "//src/unbound/core",
         "//src/unbound/render:api",
         "//src/unbound/render:spectator_hud_geometry",
         "//src/unbound/world:game_mode",
         "//unbound/common:suit",
+        "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/game:bot_name",
         "//unbound/game:shield",

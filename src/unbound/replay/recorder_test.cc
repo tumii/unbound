@@ -16,12 +16,12 @@
 #include "src/unbound/replay/stream_memory.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/world.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 // stream_memory.hpp (the per-role message whitelist and StreamMemory) and recorder.hpp (Recorder's
 // clock, cadence, chains, keyframe groups and message filtering).

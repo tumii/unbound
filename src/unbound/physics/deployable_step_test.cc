@@ -9,9 +9,8 @@
 #include <optional>
 #include <vector>
 
-#include "src/unbound/core/angle.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/marker.hpp"
 #include "unbound/common/weapon/protector.hpp"
@@ -20,6 +19,7 @@
 #include "unbound/kinematics/deployable.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {
@@ -1729,7 +1729,7 @@ constexpr double k_test_accel_max = 8.0 * std::numbers::pi;
 NanosecondI64 const k_tick = k_physics_tick_ns * ns;
 double const k_tick_s = static_cast<double>(k_physics_tick_ns) / 1e9;
 
-// One quantized yaw unit in radians (core/angle.hpp: 65536 units per turn).
+// One quantized yaw unit in radians (common/angle.hpp: 65536 units per turn).
 constexpr double k_yaw_unit_rad = 2.0 * std::numbers::pi / k_angle_units_per_turn;
 
 double degrees(double d) { return d * std::numbers::pi / 180.0; }

@@ -2,8 +2,8 @@
 
 #include <optional>
 
-#include "src/unbound/core/types.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/types.hpp"
 #include "unbound/state/agent.hpp"
 
 // The contact shadow: a soft dark disc on the ground under a suit drawn from meshes, darkest and

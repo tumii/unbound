@@ -19,8 +19,6 @@
 #include <vector>
 
 #include "gtest/gtest.h"
-#include "src/unbound/core/types.hpp"
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/projectile.hpp"
@@ -30,8 +28,9 @@
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
-#include "src/unbound/world/structure_primitive.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
@@ -42,6 +41,7 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound {
 namespace {

@@ -9,9 +9,9 @@
 
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/view_state.hpp"
-#include "src/unbound/world/layer_style.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
+#include "unbound/structure/layer_style.hpp"
 
 namespace unbound {
 

@@ -3,8 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
-#include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/game/arm.hpp"

@@ -4,11 +4,11 @@
 #include <string>
 #include <vector>
 
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/speed_unit.hpp"
 #include "unbound/common/color.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/state/agent.hpp"

@@ -4,7 +4,7 @@
 #include <cassert>
 #include <cstdint>
 
-#include "src/unbound/core/units.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"

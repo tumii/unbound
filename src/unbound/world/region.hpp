@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <optional>
 
-#include "src/unbound/world/structure_style.hpp"
+#include "unbound/structure/structure_style.hpp"
 
 namespace unbound {
 

@@ -4,8 +4,8 @@
 #include <cstdint>
 #include <optional>
 
-#include "src/unbound/core/types.hpp"
-#include "src/unbound/world/layer_style.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/structure/layer_style.hpp"
 
 namespace unbound {
 

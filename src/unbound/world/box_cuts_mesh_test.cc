@@ -11,7 +11,7 @@
 #include "src/unbound/world/map_compile_lib.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_contains.hpp"
-#include "src/unbound/world/structure_primitive.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 // The mesh of a cut host -- a tapered, yawed box with a tunnel through local y, split by
 // expandBoxCuts -- read as one solid: outlines only on the solid's real creases (the host's

@@ -14,10 +14,10 @@
 #include <vector>
 
 #include "src/unbound/animation/thruster_mount.hpp"
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/core/vec3.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/thruster_mount.hpp"
 

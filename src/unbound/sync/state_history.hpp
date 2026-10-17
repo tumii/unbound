@@ -4,7 +4,7 @@
 #include <deque>
 #include <utility>
 
-#include "src/unbound/core/units.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/world.hpp"
 

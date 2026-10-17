@@ -9,13 +9,13 @@
 #include <variant>
 #include <vector>
 
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/server/chat_commands.hpp"
 #include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/world/score_rules.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/state/agent_identity.hpp"
 
 namespace unbound {

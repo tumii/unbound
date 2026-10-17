@@ -4,10 +4,10 @@
 
 #include <vector>
 
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/state/deployable.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 // MineSoundEdges: a rising-edge detector over mine deployables' own
 // mine_armed/mine_alert flags. Every case below is drawn from the class's own doc comment

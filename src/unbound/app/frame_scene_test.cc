@@ -8,13 +8,12 @@
 
 #include "src/unbound/animation/sub_tick.hpp"
 #include "src/unbound/app/session.hpp"
-#include "src/unbound/core/interp.hpp"
-#include "src/unbound/core/types.hpp"
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/render/renderer_api.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/interp.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -23,6 +22,7 @@
 #include "unbound/state/explosion.hpp"
 #include "unbound/state/flag.hpp"
 #include "unbound/state/projectile.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound::app {
 namespace {

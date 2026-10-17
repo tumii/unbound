@@ -7,12 +7,12 @@
 #include <optional>
 #include <vector>
 
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/kinematics/suit.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 // physics/flag.hpp's data plus its pure predicates -- initialFlags,
 // armCanHandleFlag, flagTouches, flagIndexHeldBy.

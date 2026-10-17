@@ -6,15 +6,15 @@
 #include <deque>
 #include <optional>
 
-#include "src/unbound/core/types.hpp"
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/core/vec3.hpp"
 #include "src/unbound/render/ended_round.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/match_event.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/color.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
@@ -240,14 +240,14 @@ struct BeamSegment {
 ///   `distanceForMiss` below.
 /// \pre `velocity` is nonzero.
 /// \detail `velocity` is converted to a plain double `Vec3` (mm/s) before normalizing rather than
-///   calling `normalized`/`magnitude` on the `Vec3<ExactSpeed>` directly: `core/vec3.hpp`'s generic
-///   `normalized`/`magnitude` divide component-by-component (`v.x / len`), and for an INTEGER-rep
-///   quantity like `ExactSpeed` that division truncates in C++'s own integer-division sense --
-///   `4906584 / 4999999` (a real fired velocity's own x-component over its own magnitude) is `0`,
-///   not `~0.98`, so every component but the (rare) single dominant axis lands on exactly `0`,
-///   collapsing the whole direction to `{0,0,0}` for almost any real velocity (found while pinning
-///   this very function's own test). `weapon_pose.hpp`'s `beamMuzzlePoint` had the identical latent
-///   bug -- fixed alongside this one; see its own doc.
+///   calling `normalized`/`magnitude` on the `Vec3<ExactSpeed>` directly: `common/vec3.hpp`'s
+///   generic `normalized`/`magnitude` divide component-by-component (`v.x / len`), and for an
+///   INTEGER-rep quantity like `ExactSpeed` that division truncates in C++'s own integer-division
+///   sense -- `4906584 / 4999999` (a real fired velocity's own x-component over its own magnitude)
+///   is `0`, not `~0.98`, so every component but the (rare) single dominant axis lands on exactly
+///   `0`, collapsing the whole direction to `{0,0,0}` for almost any real velocity (found while
+///   pinning this very function's own test). `weapon_pose.hpp`'s `beamMuzzlePoint` had the
+///   identical latent bug -- fixed alongside this one; see its own doc.
 [[nodiscard]] inline BeamSegment beamSegment(Vec3<Length> const& prev_position,
                                              Vec3<Length> const& position_at_despawn,
                                              Vec3<ExactSpeed> const& velocity) {
@@ -494,7 +494,7 @@ inline constexpr std::int64_t k_mine_arm_flash_ns = 200'000'000;
 inline constexpr std::int64_t k_mine_alert_blink_period_ns = 250'000'000;
 
 /// \brief The colour a `k_mine` deployable draws at `sim_now_ns` (the sim tick's own raw
-///   nanoseconds, `core/units.hpp`'s `toNanos`, never wall-clock): `k_mine_alert_color` while
+///   nanoseconds, `common/units.hpp`'s `toNanos`, never wall-clock): `k_mine_alert_color` while
 ///   `d.live.mine_armed` and fewer than `k_mine_arm_flash_ns` have elapsed since
 ///   `d.live.mine_armed_at` (the post-arm flash), or while `d.live.mine_alert` and the elapsed time
 ///   since `mine_armed_at` falls in the first half of every `k_mine_alert_blink_period_ns` period
