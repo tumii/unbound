@@ -70,7 +70,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":host_port_mapping",
-        ":killcam",
+        "//src/unbound/shell:killcam",
         ":local_death",
         ":mine_sound_edges",
         ":round_ledger",
@@ -146,7 +146,7 @@ cc_test(
     name = "session_feed_test",
     srcs = ["session_feed_test.cc"],
     deps = [
-        ":killcam",
+        "//src/unbound/shell:killcam",
         ":session",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/net:game_events",
@@ -290,21 +290,6 @@ cc_test(
     ],
 )
 
-# The kill-cam's pure rules (trigger, input classification, texts, the SPAWN NOW
-# button's place). SDL-free.
-cc_library(
-    name = "killcam",
-    srcs = ["killcam.cpp"],
-    hdrs = ["killcam.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        "//src/unbound/shell:death_cause",
-        "//unbound/game:match_event",
-        "//unbound/common:playback_speed",
-        "//unbound/common:units",
-    ],
-)
-
 # The session threads' local-death rules (the death count and
 # cause, the pending suicide request, the kill-cam a death starts). Pure.
 cc_library(
@@ -313,7 +298,7 @@ cc_library(
     hdrs = ["local_death.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":killcam",
+        "//src/unbound/shell:killcam",
         "//src/unbound/shell:death_cause",
         "//src/unbound/shell:session_datums",
         "//unbound/game:match_event",
@@ -325,24 +310,10 @@ cc_test(
     name = "local_death_test",
     srcs = ["local_death_test.cc"],
     deps = [
-        ":killcam",
+        "//src/unbound/shell:killcam",
         ":local_death",
         "//src/unbound/shell:death_cause",
         "//unbound/game:match_event",
-        "//unbound/common:units",
-        "//unbound/test_support:quantity_matchers",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-cc_test(
-    name = "killcam_test",
-    srcs = ["killcam_test.cc"],
-    deps = [
-        ":killcam",
-        "//unbound/game:match_event",
-        "//unbound/common:playback_speed",
         "//unbound/common:units",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
@@ -394,7 +365,7 @@ cc_test(
     name = "killcam_smoke_test",
     srcs = ["killcam_smoke_test.cc"],
     deps = [
-        ":killcam",
+        "//src/unbound/shell:killcam",
         ":session",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/net",
@@ -1508,7 +1479,7 @@ cc_binary(
         "//src/unbound/shell:hud_state",
         ":hud_weapon_keys",
         ":key_picker",
-        ":killcam",
+        "//src/unbound/shell:killcam",
         ":launch",
         ":loadout_config",
         ":loadout_notice",
@@ -1567,6 +1538,7 @@ cc_binary(
         "//src/unbound/shell:frame_inputs",
         "//src/unbound/shell:keys",
         "//src/unbound/shell:requests",
+        "//src/unbound/shell:routing",
         "//src/unbound/shell:time_scale",
         "//src/unbound/sync",
         "//src/unbound/ui:death_zoom",

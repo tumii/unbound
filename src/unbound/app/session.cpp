@@ -22,7 +22,6 @@
 #include <vector>
 
 #include "src/unbound/app/host_port_mapping.hpp"
-#include "src/unbound/app/killcam.hpp"
 #include "src/unbound/app/local_death.hpp"
 #include "src/unbound/app/mine_sound_edges.hpp"
 #include "src/unbound/app/session_feed.hpp"
@@ -50,6 +49,7 @@
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/server/server_command.hpp"
+#include "src/unbound/shell/killcam.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/ui/duel_spawn.hpp"

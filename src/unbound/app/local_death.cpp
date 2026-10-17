@@ -1,6 +1,6 @@
 #include "src/unbound/app/local_death.hpp"
 
-#include "src/unbound/app/killcam.hpp"
+#include "src/unbound/shell/killcam.hpp"
 
 namespace unbound::app {
 
