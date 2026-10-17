@@ -31,7 +31,8 @@ common (//unbound/common) <- game, core, world, physics, audio, net, overview, u
                               hud_layout, hud_overlays_3d, melee_trail, minimap_layout, suit_render, view_cameras,
                               visuals), input, serve, server, sync, testing, tools/scene_viewer
 modelling (//unbound/modelling) <- physics, animation, render:(entity_effects, entity_visual_tuning)  (modelling -> common only)
-state (//unbound/state) <- physics, net, server, render:api, ui, app, tools/scene_viewer  (state -> core, common, game)
+state (//unbound/state) <- physics, net, server, render:api, ui, app, tools/scene_viewer, kinematics  (state -> core, common, game)
+kinematics (//unbound/kinematics) <- physics  (kinematics -> state, modelling, common, game, core, world)
 ```
 
 - Leaves: `common` (`//unbound/common`: pure types and definitions, no
@@ -99,6 +100,11 @@ The game state as pure data: one datum per header, data and enums plus trivial a
 - `controls.hpp` (`PlayerControls`, `PlayerIntents`, `PlayerInputState`, the `AgentAction` family, `AgentInput`, `WorldInput`), `events.hpp` (`WorldStepEvents` and its event structs), `rules.hpp` (`MovementConstraint`, `SessionRules`), `world.hpp` (`WorldState`, `k_ego_agent_id`), `debug.hpp` (`PlayerDebugInfo`, `AgentDebugSample`), `agent_identity.hpp` (`AgentIdentity`: who an agent is to the players; roster, `k_player_info`/`k_roster` and render).
 - Users: physics, net, server, render:api, ui, app, tools/scene_viewer (each declares the header's target directly).
 
+### `//unbound/kinematics`
+Pure functions of the datums and the game tables that the sim and presentation both call, plus the shared game tuning. Depends on `state`, `modelling`, `common`, `game`, `src/unbound/core` and `src/unbound/world` (for `StructurePrimitive`) only; `check_structural_deps.sh` assertion 10 checks its libraries. One target per header.
+- `tuning.hpp` (tick, gravity, aim frame and the game constants read outside physics), `volume.hpp` (`Capsule`, `Sphere`), `suit.hpp` (derived suit physics: capsule, thrust, friction, dash), `weapon.hpp` (table reads), `look_rig.hpp` (head and eye follow), `weapon_pose.hpp` (`WeaponAim`, held pose and firing points from `modelling:suit`), `wrist_laser.hpp`, `jet_ground_effect.hpp`, `flag_standing_pose.hpp`.
+- Queries over datums: `agent_queries.hpp` (`currentWeapon`, `grappleCordVisible`, `isOvercharged`), `flag.hpp`, `deployable.hpp` (extents, marker aim, live counts, `deployableSolid`), `explosion.hpp` (radius, payload, falloff), `projectile.hpp` (body, behaviour, payload, out-of-map fade), `constraint.hpp` (`effectiveConstraint`), `debug.hpp` (`agentDebugOf`).
+
 ## Packages under `src/unbound/`
 
 ### core
@@ -117,7 +123,7 @@ The map and everything derived from it, physics-free.
 
 ### physics
 The deterministic simulation. `stepWorld(WorldState, WorldInput, map) -> WorldState` is pure, fixed point (int mm, mm/s), time is the affine `TickPoint` at 100 Hz. Suits are rows of `common:suit`; `step` reads `prev.spawn.suit_type`; static polymorphism only, no vtables. `replay_test` pins determinism.
-- `:types` (read-only helpers over the `//unbound/state` datums, whose headers they include): `state.hpp` (`currentWeapon`, `isOvercharged`), `world_state.hpp` (`effectiveConstraint`), `agent_input.hpp`, `agent_action.hpp` (verdicts), `physics_world.hpp` (`stepWorld`, `step`), `entity.hpp`, `volume.hpp` (collision shapes), `suit.hpp` (derived suit physics: capsule, thrust, friction, dash), `weapon.hpp` (table reads), `projectile_motion.hpp`, `explosion.hpp`, `grapple_state.hpp`, `deployable.hpp`, `flag.hpp`, `flag_standing_pose.hpp`, `midair.hpp`, `impact_damage.hpp` (crash and landing damage), `look_rig.hpp` (head and eye follow), `ski_field.hpp` (ski surface, lock and edge rules), `wrist_laser.hpp`, `player_debug.hpp`, `sim_constants.hpp` / `constants.hpp` (tuning `k_` values), `jet_ground_effect.hpp`, `movement_constraint.hpp`, `weapon_pose.hpp` (sim-read held pose and aim model from `modelling:suit` firing positions), `tutorial_course.hpp` (`:tutorial_course`, deps `world`: phases and zones resolved from the map's `k_course` zones, no world coordinates in code).
+- `:types`: `physics_world.hpp` (`stepWorld`, `step`), `entity.hpp`, `midair.hpp`, `impact_damage.hpp` (crash and landing damage), `ski_field.hpp` (ski surface, lock and edge rules), `constants.hpp` (physics-private tuning), `grapple_state.hpp` (`GrappleCastOutcome`), `tutorial_course.hpp` (`:tutorial_course`, deps `world`: phases and zones resolved from the map's `k_course` zones), `initialFlags`. The other headers here (`state`, `world_state`, `agent_input`, `agent_action`, `events`, `projectile_motion`, `movement_constraint`, `deployable`, `flag`, `explosion`, `player_debug`, `sim_constants`, `volume`, `suit`, `look_rig`, `weapon_pose`, `wrist_laser`, `jet_ground_effect`, `flag_standing_pose`, `weapon`) forward to `//unbound/state` and `//unbound/kinematics` for callers outside physics; physics itself includes the new paths.
 - `:sim` (algorithms): `movement`, `surface_contact`, `volume_contact`, `collision` (shape-agnostic primitives), `projectile.hpp` (`projectileBody`, behaviour, payload, contact rules), `action_gate.hpp` (gates, `spawnFromBasis`, `checkAuthoredActions`), `grapple.hpp` (swept attach cast), `grapple_step.hpp` (tether impulses), `deployable_step.hpp` (mine, protector, shield, marker steps), `flag_step.hpp` (`advanceFlags`, `launchFlag`), `flag_hit_volume.hpp`, `laser_ray.hpp` (the one eye-ray cast), `ballistic_aim.hpp` (heavy's elevation solve onto the laser mark).
 - Physics never depends on animation.
 
