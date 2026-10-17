@@ -170,7 +170,7 @@ cc_binary(
         ":scene_script",
         "//src/unbound/app:ballistic_tilt",
         "//src/unbound/app:config_menu",
-        "//src/unbound/app:frame_scene",
+        "//src/unbound/shell:frame_scene",
         "//src/unbound/shell:hud_state",
         "//src/unbound/app:hud_weapon_keys",
         "//src/unbound/app:loadout_config",

@@ -1,9 +1,9 @@
-#include "src/unbound/app/replay_label.hpp"
+#include "src/unbound/shell/replay_label.hpp"
 
 #include <gtest/gtest.h>
 
-#include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_format.hpp"
+#include "src/unbound/replay/status.hpp"
 
 // replay_label.hpp: the REC/SAVED label text.
 namespace unbound::app {
