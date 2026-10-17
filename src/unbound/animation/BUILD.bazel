@@ -2,10 +2,10 @@ load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 # Animation: how drawn things move between the positions the simulation and `//unbound/modelling`
 # define (poses, keyframes, blends, inverse kinematics). No simulation code reads it. Depends on
-# //unbound/state, //unbound/kinematics, core, //unbound/common, //unbound/game and
+# //unbound/state, //unbound/kinematics, //unbound/common, //unbound/game and
 # //unbound/modelling, never on physics; render and app depend on it; physics must never.
 
-# The chain kernels (slerpUnit, solveChain FABRIK, solveTwoBone) -- core only.
+# The chain kernels (slerpUnit, solveChain FABRIK, solveTwoBone) -- //unbound/common only.
 cc_library(
     name = "arm_chain",
     srcs = ["arm_chain.cpp"],
@@ -659,7 +659,7 @@ cc_library(
 
 # Where each thruster orb points and whether it fires, the rest-pose flame clearance and the
 # clear-direction table (thrusterFiring, k_thruster_idle_axis, exhaustClearsBody,
-# buildThrusterClearance). On core and modelling only, so render:suit_mesh
+# buildThrusterClearance). On //unbound/common and modelling only, so render:suit_mesh
 # reads the idle axis without pulling in :pose.
 cc_library(
     name = "thruster_firing",
@@ -801,7 +801,7 @@ cc_library(
     ],
 )
 
-# The chain kernel (slerpUnit, solveChain, solveTwoBone) -- :arm_chain + core only, no
+# The chain kernel (slerpUnit, solveChain, solveTwoBone) -- :arm_chain + //unbound/common only, no
 # state/map/render types, matching the library's own dependency direction.
 cc_test(
     name = "arm_chain_test",

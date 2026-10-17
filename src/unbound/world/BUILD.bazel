@@ -207,7 +207,7 @@ cc_test(
     ],
 )
 
-# maps/*.fpsmap discovery for the server's /map command -- deps core (std::filesystem) only, kept
+# maps/*.fpsmap discovery for the server's /map command -- deps std::filesystem only, kept
 # apart from :world so a catalogue consumer never links the map data/algorithm library.
 cc_library(
     name = "map_catalog",

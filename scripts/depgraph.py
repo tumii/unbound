@@ -67,7 +67,8 @@ r"""\brief The query selecting the graph: every cc_library/cc_binary under //src
 \detail `deps($s) intersect $s` keeps only edges whose both ends are selected targets, so
   external (`@repo//...`) deps, tests and non-cc rules never appear. A plain pattern query
   under `--output=graph` is not used because it silently drops real direct edges (e.g.
-  `//unbound/kinematics:deployable -> //unbound/structure:structure_primitive`).
+  `//src/unbound/animation:arm_chain -> //unbound/common:units`, also reached through
+  `//unbound/common:vec3`).
 """
 
 QUERY_ARGV = ("bazel", "query", "--output=graph", "--notool_deps", QUERY_EXPRESSION)
