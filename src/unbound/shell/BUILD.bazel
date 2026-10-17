@@ -136,3 +136,13 @@ cc_library(
         ":time_scale",
     ],
 )
+
+cc_test(
+    name = "requests_test",
+    srcs = ["requests_test.cc"],
+    deps = [
+        ":requests",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
