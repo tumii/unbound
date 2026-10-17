@@ -255,7 +255,7 @@ TEST(GameClientTest, FullSnapshotAppliesTheAuthoritativeLastDamageYaw) {
               yawToQuantum(std::numbers::pi / 3.0));
 }
 
-// The sticky constraint override: WorldState::constraint is deliberately not
+// The sticky constraint override: SessionRules::constraint is deliberately not
 // serialized, so a deserialized snapshot always reads clamped; the override
 // must survive every applySnapshot so an unclamped (free-heading) session's
 // prediction never silently re-clamps.
@@ -267,7 +267,7 @@ TEST(GameClientTest, ConstraintOverrideSurvivesSnapshots) {
 
     server.setConstraint(freeHeading());
     client.setConstraintOverride(freeHeading());
-    EXPECT_FALSE(client.state().constraint.clamped());  // applied immediately
+    EXPECT_FALSE(client.state().rules.constraint.clamped());  // applied immediately
 
     for (int t = 1; t <= 20; ++t) {
         PredictedTick const predicted = client.predict(egoInput(t));
@@ -278,7 +278,7 @@ TEST(GameClientTest, ConstraintOverrideSurvivesSnapshots) {
     // Without the override, this reconcile would re-clamp (documented
     // landmine); with it, the movement mode survives the round trip.
     client.applySnapshot(deserializeWorldState(server.snapshot()));
-    EXPECT_FALSE(client.state().constraint.clamped());
+    EXPECT_FALSE(client.state().rules.constraint.clamped());
     EXPECT_EQ(worldSignature(client.state()), worldSignature(server.state()));
 
     // A clamped override carrying a plane re-points the world slice (the
@@ -287,9 +287,9 @@ TEST(GameClientTest, ConstraintOverrideSurvivesSnapshots) {
     Slice const reclamp{Vec3d{1000.0, 2000.0, 0.0}, Vec3d{0.0, 1.0, 0.0}};
     server.setConstraint(clampedTo(reclamp));
     client.setConstraintOverride(clampedTo(reclamp));
-    EXPECT_TRUE(client.state().constraint.clamped());
-    EXPECT_EQ(client.state().slice.direction.x, reclamp.direction.x);
-    EXPECT_EQ(client.state().slice.direction.y, reclamp.direction.y);
+    EXPECT_TRUE(client.state().rules.constraint.clamped());
+    EXPECT_EQ(client.state().rules.slice.direction.x, reclamp.direction.x);
+    EXPECT_EQ(client.state().rules.slice.direction.y, reclamp.direction.y);
 }
 
 // The un-overridden default documents the landmine itself: a snapshot round
@@ -299,11 +299,11 @@ TEST(GameClientTest, WithoutOverrideSnapshotsReclampByDefault) {
     std::uint64_t const ego = server.addAgent(makeAgent(0.0, 5000.0));
     GameClient client(makeFlatMap(), ego, server.state(), 512);
     server.setConstraint(freeHeading());
-    EXPECT_FALSE(server.state().constraint.clamped());
+    EXPECT_FALSE(server.state().rules.constraint.clamped());
 
     server.tick();
     client.applySnapshot(deserializeWorldState(server.snapshot()));
-    EXPECT_TRUE(client.state().constraint.clamped());
+    EXPECT_TRUE(client.state().rules.constraint.clamped());
 }
 
 // Two-tier snapshots: a LEAN (agents-only) snapshot updates agents but must

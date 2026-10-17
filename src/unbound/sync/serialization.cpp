@@ -1026,8 +1026,8 @@ std::vector<std::byte> serializeWorldState(WorldState const& state, SnapshotSect
     putU8(b, static_cast<std::uint8_t>(sections));
     putTick(b, state.tick);
     putU64(b, state.next_deployable_id);
-    putNanos(b, state.flag_return_ns);
-    putSlice(b, state.slice);
+    putNanos(b, state.rules.flag_return_ns);
+    putSlice(b, state.rules.slice);
     putU32(b, static_cast<std::uint32_t>(state.agents.size()));
     bool const with_loadouts = hasSection(sections, SnapshotSections::k_loadouts);
     for (PlayerState const& a : state.agents) putPlayer(b, a, with_loadouts);
@@ -1072,8 +1072,8 @@ WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
     if (state.next_deployable_id < 1) {
         throw std::runtime_error("deserialize: bad next_deployable_id");
     }
-    state.flag_return_ns = checkedNonNegativeNanos(r);
-    state.slice = getSlice(r);
+    state.rules.flag_return_ns = checkedNonNegativeNanos(r);
+    state.rules.slice = getSlice(r);
     std::uint32_t const agent_count = checkedCount(r);
     state.agents.reserve(agent_count);
     bool const with_loadouts = hasSection(sections, SnapshotSections::k_loadouts);

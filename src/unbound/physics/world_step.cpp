@@ -117,12 +117,13 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     std::vector<ExplosionEvent> local_explosions;
 
     WorldState next;
-    next.slice = prev.slice;
-    next.constraint = prev.constraint;  // session movement mode is carried forward unchanged
+    next.rules.slice = prev.rules.slice;
+    next.rules.constraint =
+        prev.rules.constraint;  // session movement mode is carried forward unchanged
     // Announced match state is server-driven, not stepWorld-driven -- carried
     // forward unchanged like constraint (see WorldState::phase).
     next.phase = prev.phase;
-    next.friendly_fire = prev.friendly_fire;
+    next.rules.friendly_fire = prev.rules.friendly_fire;
     // The world clock advances by exactly one fixed tick, unconditionally --
     // never derived from any agent's own timestamp: an agent-derived clock
     // lets a respawn reset drag the world clock backwards, making clients
@@ -137,7 +138,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // Flags carry forward unchanged before the flag pass below, same convention as
     // deployables above.
     next.flags = prev.flags;
-    next.flag_return_ns = prev.flag_return_ns;
+    next.rules.flag_return_ns = prev.rules.flag_return_ns;
     std::vector<StructurePrimitive> const solids = worldSolids(map, next.deployables);
     NanosecondI64 const dt = k_physics_tick_ns * ns;
 
@@ -466,7 +467,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             if (deployable_index < next.deployables.size()) {
                 DeployableState& deployable = next.deployables[deployable_index];
                 std::uint8_t const owner_team = teamOfAgent(next.agents, projectile.spawn.owner);
-                if (damageLands(owner_team, deployable.spawn.team_id, next.friendly_fire)) {
+                if (damageLands(owner_team, deployable.spawn.team_id, next.rules.friendly_fire)) {
                     std::int32_t const removed = applyDeployableDamage(
                         deployable, projectileImpactDamage(projectile, Vec3<Speed>{v0}), next.tick);
                     if (events_out != nullptr && removed > 0) {
@@ -498,13 +499,14 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     auto const collision_start = std::chrono::steady_clock::now();
     // A swing lands the tick it commits -- resolved before the projectile pass, so melee and a
     // simultaneous shot both land on the same tick they're each requested.
-    resolveMeleeHits(&next.agents, outputs, next.tick, damage_out, next.friendly_fire);
+    resolveMeleeHits(&next.agents, outputs, next.tick, damage_out, next.rules.friendly_fire);
     // owner is a stable agent id, so the self-collision grace applies to
     // the firer only; agents also push apart from each other.
     resolveProjectileCollisions(
-        &next.agents, next.tick, &next.projectiles, damage_out, next.friendly_fire,
+        &next.agents, next.tick, &next.projectiles, damage_out, next.rules.friendly_fire,
         events_out != nullptr ? &events_out->attaches : nullptr, next.flags);
-    resolveAgentCollisions(&next.agents, prev.agents, next.tick, damage_out, next.friendly_fire);
+    resolveAgentCollisions(&next.agents, prev.agents, next.tick, damage_out,
+                           next.rules.friendly_fire);
     std::int64_t const collision_resolve_us = microsSince(collision_start);
 
     // The grapple tether pass:
@@ -579,7 +581,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         applyExplosionForce(explosion, yield_props.explosion_peak_impulse,
                             yield_props.explosion_explosive_damage, p.spawn.owner,
                             p.spawn.owner_team, &next.agents, &next.projectiles, damage_out,
-                            next.friendly_fire, &next.deployables, deployable_damage_out);
+                            next.rules.friendly_fire, &next.deployables, deployable_damage_out);
         next.explosions.push_back(explosion);
         if (!struck.has_value()) continue;
         auto const target = std::ranges::find(
@@ -627,7 +629,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             applyExplosionForce(explosion, mine_yield.explosion_peak_impulse,
                                 mine_yield.explosion_explosive_damage, mine.spawn.owner,
                                 mine.spawn.team_id, &next.agents, &next.projectiles, damage_out,
-                                next.friendly_fire, &next.deployables, deployable_damage_out);
+                                next.rules.friendly_fire, &next.deployables, deployable_damage_out);
             next.explosions.push_back(explosion);
         }
     }

@@ -636,7 +636,7 @@ struct Shot {
 
 WorldState sceneFor(PlayerState const& shooter, bool clamped) {
     WorldState w;
-    w.constraint = clamped ? clampedTo(Slice{}) : freeHeading();
+    w.rules.constraint = clamped ? clampedTo(Slice{}) : freeHeading();
     w.agents.push_back(shooter);
     return w;
 }

@@ -5,7 +5,6 @@
 
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
-#include "unbound/game/flag.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/deployable.hpp"
@@ -34,29 +33,13 @@ inline constexpr std::uint64_t k_ego_agent_id = 0;
 ///   firer's own AgentLive::projectiles_spawned, so there is no central id counter here.
 struct WorldState {
     TickPoint tick = tickFromNanos(0);
-    // One world-level playable slice shared by every agent (the mini-
-    // multiplayer demo is a single fixed slice as the level; per-player slice
-    // selection stays only in the single-player prototype's respawn flow).
-    Slice slice;
-    // Session movement mode (see MovementConstraint). The default is CLAMPED,
-    // the fixed-slice 1D movement. `slice` above stays
-    // the single source of truth for the clamped plane -- stepWorld rebinds the
-    // threaded constraint to it each tick -- so only this field's clamped/
-    // unclamped choice is consulted here (a stored plane, if any, is ignored).
-    // Deliberately NOT serialized: a deserialized snapshot defaults to
-    // clamped. The session's real mode travels via the k_session_info
-    // announcement, and GameClient re-applies its sticky override after every
-    // applySnapshot -- without that re-apply a snapshot silently re-clamps.
-    MovementConstraint constraint;
-    // Match state GameServer announces (mode/phase clock + scoring live beside
+    SessionRules rules;
+    // Match phase GameServer announces (mode/phase clock + scoring live beside
     // GameServer::stats(), not here). Deliberately NOT serialized, same
-    // precedent and pitfall as constraint above: the server announces it via
+    // precedent and pitfall as SessionRules::constraint: the server announces it via
     // k_sim_rules and GameClient re-applies it after every applySnapshot via
-    // setMatchOverride. Defaults reproduce normal play (always live, no
-    // friendly-fire rule to consult) so every caller that never sets these
-    // stays correct with zero changes -- roam's own preset agrees.
+    // setMatchOverride. The default (always live) reproduces normal play.
     MatchPhase phase = MatchPhase::k_live;
-    bool friendly_fire = false;
     std::vector<PlayerState> agents;
     std::vector<ProjectileState> projectiles;
     std::vector<Explosion> explosions;
@@ -75,10 +58,6 @@ struct WorldState {
     /// and the pass a no-op. Rides every snapshot, including lean ones (a carried flag moves every
     /// tick).
     std::vector<FlagState> flags;
-    /// How long an unheld flag (flying or dropped) waits before it returns home on its own --
-    /// `ModeRules::flag_return_s` via `GameServer::setModeRules`, default
-    /// `k_flag_return_default_ns` (60s). A duration, never a timestamp. Rides every snapshot.
-    NanosecondI64 flag_return_ns = k_flag_return_default_ns;
 };
 
 }  // namespace unbound

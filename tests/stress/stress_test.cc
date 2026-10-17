@@ -41,8 +41,8 @@ struct TestHarness {
 
         GameMap const map = makeFlatMap();
         WorldState world;
-        world.slice = Slice{};
-        world.constraint = freeHeading();
+        world.rules.slice = Slice{};
+        world.rules.constraint = freeHeading();
 
         auto spawn_factory = [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
@@ -298,8 +298,8 @@ TEST(StressTest, EightClientsConnectPlayAndRespawn) {
 
     GameMap const map = makeFlatMap();
     WorldState world;
-    world.slice = Slice{};
-    world.constraint = freeHeading();
+    world.rules.slice = Slice{};
+    world.rules.constraint = freeHeading();
 
     auto spawn_factory = [](Loadout const& loadout, double x, double y) {
         PlayerState p = makeAgent(x, y, 0);

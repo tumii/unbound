@@ -44,7 +44,7 @@ bool hasVisibleContent(std::string_view text) {
 
 GameServer::GameServer(GameMap map, Slice slice, std::size_t history_capacity)
     : m_map(std::move(map)), m_history(history_capacity) {
-    m_world.slice = slice;
+    m_world.rules.slice = slice;
     m_world.tick = tickFromNanos(0);
     if (m_world.flags.empty()) m_world.flags = initialFlags(m_map);
     // Baseline (tick 0, before any input) so a rewind can reach the start.
@@ -719,8 +719,9 @@ void GameServer::queueActions(std::uint64_t agent_id, std::vector<AgentAction> a
     PlayerControls const controls = author_index < at->input.agent_inputs.size()
                                         ? at->input.agent_inputs[author_index].controls
                                         : PlayerControls{};
-    MovementConstraint const constraint =
-        before->state.constraint.clamped() ? clampedTo(before->state.slice) : freeHeading();
+    MovementConstraint const constraint = before->state.rules.constraint.clamped()
+                                              ? clampedTo(before->state.rules.slice)
+                                              : freeHeading();
     std::vector<std::optional<ActionRejectReason>> const judged = checkAuthoredActions(
         before->state.agents[author_index], controls, actions, m_map, constraint);
     TickPoint const applied_at = m_world.tick + k_physics_tick_ns * ns;
@@ -940,8 +941,9 @@ void GameServer::setModeRules(ModeRules const& rules) {
     // roam is pinned live with no clock (today's free play, unchanged);
     // every other mode starts its match at warmup.
     m_world.phase = m_rules.kind == ModeKind::k_roam ? MatchPhase::k_live : MatchPhase::k_warmup;
-    m_world.friendly_fire = m_rules.friendly_fire;
-    m_world.flag_return_ns = static_cast<std::int64_t>(m_rules.flag_return_s) * 1'000'000'000 * ns;
+    m_world.rules.friendly_fire = m_rules.friendly_fire;
+    m_world.rules.flag_return_ns =
+        static_cast<std::int64_t>(m_rules.flag_return_s) * 1'000'000'000 * ns;
 
     m_zone_owners.resize(m_map.zones.size());
     for (std::size_t i = 0; i < m_map.zones.size(); ++i) {

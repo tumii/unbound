@@ -85,7 +85,10 @@ cc_library(
 cc_library(
     name = "rules",
     hdrs = ["rules.hpp"],
-    deps = ["//src/unbound/core"],
+    deps = [
+        "//src/unbound/core",
+        "//unbound/game:flag",
+    ],
 )
 
 cc_library(
@@ -99,7 +102,6 @@ cc_library(
         ":projectile",
         ":rules",
         "//src/unbound/core",
-        "//unbound/game:flag",
         "//unbound/game:match_phase",
     ],
 )

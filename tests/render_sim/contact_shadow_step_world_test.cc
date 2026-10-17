@@ -31,7 +31,7 @@ struct Sample {
 TEST(ContactShadowStepWorldTest, ShadowFollowsAnAgentJettingAboveTheRangeAndLanding) {
     GameMap const map = flatFloor();
     WorldState world;
-    world.constraint = freeHeading();
+    world.rules.constraint = freeHeading();
     PlayerState agent;
     agent.spawn.suit_type = suit::SuitType::k_light;
     agent.live.vitals.energy = suit::describe(agent.spawn.suit_type).energy;

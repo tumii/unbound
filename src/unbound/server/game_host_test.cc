@@ -645,7 +645,7 @@ TEST(GameHostTest, AnnouncesTheSessionClampToJoiners) {
     auto announced_unclamped = [&](MovementConstraint session) -> bool {
         WorldState initial;
         initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
-        initial.constraint = session;
+        initial.rules.constraint = session;
         LoopbackLink link;
         GameHost host(map, initial, &link.server(), spawn, 256, 5);
         link.client().send(encodeHello());
@@ -775,7 +775,7 @@ TEST(GameHostTest, AnnouncesSliceViewAllowedByDefault) {
     auto const spawn = [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); };
     WorldState initial;
     initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
-    initial.constraint = freeHeading();
+    initial.rules.constraint = freeHeading();
     LoopbackLink link;
     GameHost host(map, initial, &link.server(), spawn, 256, 5);
     link.client().send(encodeHello());
@@ -792,7 +792,7 @@ TEST(GameHostTest, AnnouncesSliceViewForbiddenAtJoinAndOnCadence) {
     auto const spawn = [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); };
     WorldState initial;
     initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
-    initial.constraint = freeHeading();
+    initial.rules.constraint = freeHeading();
     LoopbackLink link;
     GameHost host(map, initial, &link.server(), spawn, 256, 5);
     host.setSliceViewAllowed(false);
@@ -811,7 +811,7 @@ TEST(GameHostTest, SetSliceViewAllowedTakesEffectFromTheNextSessionInfo) {
     auto const spawn = [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); };
     WorldState initial;
     initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
-    initial.constraint = freeHeading();
+    initial.rules.constraint = freeHeading();
     LoopbackLink link;
     GameHost host(map, initial, &link.server(), spawn, 256, 5);
     link.client().send(encodeHello());
@@ -830,7 +830,7 @@ TEST(GameHostTest, ClampedSessionAnnouncesSliceViewAllowedUntilUnclamped) {
     auto const spawn = [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); };
     WorldState initial;
     initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
-    initial.constraint = clampedTo(Slice{});
+    initial.rules.constraint = clampedTo(Slice{});
     LoopbackLink link;
     GameHost host(map, initial, &link.server(), spawn, 256, 5);
     host.setSliceViewAllowed(false);
@@ -858,7 +858,7 @@ TEST(GameHostTest, MapChangeSessionInfoCarriesSliceViewForbidden) {
     auto const spawn = [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); };
     WorldState initial;
     initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
-    initial.constraint = freeHeading();
+    initial.rules.constraint = freeHeading();
     LoopbackLink link;
     GameHost host(map, initial, &link.server(), spawn, 256, 5);
     host.setSliceViewAllowed(false);
@@ -1211,7 +1211,7 @@ TEST(GameHostTest, ConfirmsAJoinerHitToThePeer) {
 // alone) is already in flight toward it; every k_hit_confirm the peer receives is collected.
 std::vector<HitConfirmData> joinerConfirms(PlayerState target, ProjectileState round) {
     WorldState initial;
-    initial.constraint = freeHeading();
+    initial.rules.constraint = freeHeading();
     target.spawn.agent_id = k_ego_agent_id;
     target.live.vitals.shield = 0;
     target.live.vitals.armor = 100'000;
@@ -3298,8 +3298,9 @@ GameMap sliceWarsValidMap() {
 TEST(GameHostTest,
      SliceWarsSmokeBothJoinersSpawnInTheFrontAKillMovesItAndZoneOwnersRideMatchState) {
     GameMap const map = sliceWarsValidMap();
-    WorldState initial;                  // no ego -- both duelists are remote joiners
-    initial.constraint = freeHeading();  // duelists move along both x (team) and y (the front)
+    WorldState initial;  // no ego -- both duelists are remote joiners
+    initial.rules.constraint =
+        freeHeading();  // duelists move along both x (team) and y (the front)
     LoopbackLink link;
     Channel& second_link = link.addClient();
     GameHost host(

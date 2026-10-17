@@ -245,7 +245,7 @@ struct GameConfig {
     // by the damage path; the config only carries and announces it.
     int friendly_fire = 0;
     // Seconds an unheld flag (flying or dropped) waits before it returns home on its own
-    // ModeRules::flag_return_s, WorldState::flag_return_ns. Defaults to the one
+    // ModeRules::flag_return_s, SessionRules::flag_return_ns. Defaults to the one
     // value every mode preset shares (60s; no mode overrides it); 0 in a
     // config file means "keep the preset", the same zero-means-preset idiom as the other fields
     // above, which here happens to be the same number.

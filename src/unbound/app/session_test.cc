@@ -115,7 +115,7 @@ GameMap makeFlatMap() {
 WorldState worldWithImminentDisc(std::uint64_t disc_id) {
     WorldState world;
     world.tick = tickFromNanos(0);
-    world.slice = Slice{};
+    world.rules.slice = Slice{};
     ProjectileState disc;
     disc.spawn.id = disc_id;
     disc.spawn.owner = 7;
@@ -727,7 +727,7 @@ TEST(SessionViewBuilderSetWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
     GameMap const map = makeFlatMap();
     WorldState world;
     world.tick = tickFromNanos(0);
-    world.slice = Slice{};
+    world.rules.slice = Slice{};
     PlayerState other =
         makeSpawnState(map, 100.0, 0.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
     other.spawn.agent_id = 7;
@@ -774,7 +774,7 @@ TEST(SessionViewBuilderSetWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
 TEST(SessionViewBuilderSetWorldTest, BodilessWorldTickTracksTheWorldNotAFrozenBody) {
     WorldState world;
     world.tick = tickFromNanos(1'000'000'000);
-    world.slice = Slice{};
+    world.rules.slice = Slice{};
 
     SessionViewBuilder builder;
 
@@ -798,7 +798,7 @@ TEST(SessionViewBuilderSetWorldTest, BodilessWorldTickTracksTheWorldNotAFrozenBo
 LocalPlayerView localWithHold(std::int64_t hold_ns, bool flag, bool with_body = true) {
     GameMap const map = makeFlatMap();
     WorldState world;
-    world.slice = Slice{};
+    world.rules.slice = Slice{};
     if (with_body) {
         PlayerState ego =
             makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
@@ -835,7 +835,7 @@ TEST(SessionViewBuilderSetWorldTest, SpawnHoldLeftIsTheBodysHoldAndZeroWithoutAB
 TEST(SessionViewBuilderSetLocalPlayerTest, ReplacesTheLocalPlayerButKeepsTheWorldTick) {
     WorldState world;
     world.tick = tickFromNanos(3'000'000'000);
-    world.slice = Slice{};
+    world.rules.slice = Slice{};
     SessionViewBuilder builder;
     builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind::k_owed, 0);
 
@@ -920,7 +920,7 @@ TEST(SessionViewBuilderSetWorldTest, OffsetIsAddedToTheLocalCopyOnlyNotToOthers)
     GameMap const map = makeFlatMap();
     WorldState world;
     world.tick = tickFromNanos(0);
-    world.slice = Slice{};
+    world.rules.slice = Slice{};
     PlayerState other =
         makeSpawnState(map, 5000.0, 6000.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
     other.spawn.agent_id = k_ego_agent_id + 1;
@@ -2314,8 +2314,8 @@ TEST(SpawnRequestForSmokeTest, JoinerSpawnsOnTheHostWithANonDefaultThrowable) {
 // The published view carries the constraint the world steps under.
 TEST(SessionViewBuilderTest, SetWorldPublishesTheWorldsEffectiveConstraint) {
     WorldState world;
-    world.slice = Slice{Vec3d{100.0, 200.0, 0.0}, Vec3d{0.0, 1.0, 0.0}};
-    world.constraint = clampedTo(Slice{});
+    world.rules.slice = Slice{Vec3d{100.0, 200.0, 0.0}, Vec3d{0.0, 1.0, 0.0}};
+    world.rules.constraint = clampedTo(Slice{});
     SessionViewBuilder builder;
     builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind{}, 0);
     ASSERT_TRUE(builder.current().constraint.clamped());
@@ -2323,7 +2323,7 @@ TEST(SessionViewBuilderTest, SetWorldPublishesTheWorldsEffectiveConstraint) {
     EXPECT_EQ(builder.current().constraint.slice().origin.y, 200.0);
     EXPECT_EQ(builder.current().constraint.slice().direction.y, 1.0);
 
-    world.constraint = freeHeading();
+    world.rules.constraint = freeHeading();
     builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind{}, 0);
     EXPECT_FALSE(builder.current().constraint.clamped());
 }

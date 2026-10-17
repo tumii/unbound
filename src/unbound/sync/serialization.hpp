@@ -80,7 +80,7 @@ std::vector<std::byte> serializePlayerInput(PlayerInputState const& input);
 std::vector<std::byte> serializePlayerControls(std::vector<PlayerControls> const& controls);
 
 /// Encodes the session's movement clamp announcement -- its own wire message,
-/// never part of a snapshot (see WorldState::constraint).
+/// never part of a snapshot (see SessionRules::constraint).
 std::vector<std::byte> serializeMovementConstraint(MovementConstraint const& constraint);
 /// @throws std::runtime_error on a bad magic/version or a truncated buffer.
 MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& bytes);

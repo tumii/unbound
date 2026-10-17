@@ -356,7 +356,7 @@ TEST(DropMapTest, EverySuitSpawnedForEitherTeamStandsOnItsTowerTopFor100Ticks) {
             EXPECT_NEAR(surface, top, k_tol_mm);
 
             WorldState world;
-            world.constraint = freeHeading();  // the 3D game
+            world.rules.constraint = freeHeading();  // the 3D game
             PlayerState agent;
             agent.spawn.agent_id = 1;
             agent.spawn.team_id = team;
@@ -422,7 +422,7 @@ TEST(DropMapTest, SkiingIntoTheCornerTowerWedgeReportsAnyOvershoot) {
                     double const ty = r * std::sin(wedge);
                     double const len = std::hypot(tx - sx, ty - sy);
                     WorldState world;
-                    world.constraint = freeHeading();
+                    world.rules.constraint = freeHeading();
                     PlayerState agent;
                     agent.spawn.agent_id = 1;
                     agent.spawn.suit_type = t;

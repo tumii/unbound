@@ -22,11 +22,12 @@
 namespace unbound {
 
 /// \brief The movement constraint stepWorld threads into every agent's step() for `world`:
-///   `clampedTo(world.slice)` when `world.constraint.clamped()`, else `freeHeading()`.
-/// \detail `world.slice` is the single source of truth for the clamped plane; a plane stored in
-///   `world.constraint` itself is ignored.
+///   `clampedTo(world.rules.slice)` when `world.rules.constraint.clamped()`, else `freeHeading()`.
+/// \detail `world.rules.slice` is the single source of truth for the clamped plane; a plane stored
+/// in
+///   `world.rules.constraint` itself is ignored.
 [[nodiscard]] constexpr MovementConstraint effectiveConstraint(WorldState const& world) {
-    return world.constraint.clamped() ? clampedTo(world.slice) : freeHeading();
+    return world.rules.constraint.clamped() ? clampedTo(world.rules.slice) : freeHeading();
 }
 
 /// \brief Per-phase wall-clock costs of one stepWorld() call, in microseconds.
@@ -60,7 +61,8 @@ struct WorldStepTiming {
 ///   `AgentLive::vitals.last_damage_yaw` toward the hit's own origin -- see
 ///   `resolveProjectileCollisions`/ `applyExplosionForce`/`resolveMeleeHits`'s own doc comments for
 ///   which origin each uses.
-/// \detail Pure with respect to state: the same (prev, input, map-via-prev.slice) always yields the
+/// \detail Pure with respect to state: the same (prev, input, map-via-prev.rules.slice) always
+/// yields the
 ///   same result, so a recorded WorldInput stream re-simulates identically (see replay_test). An
 ///   empty `prev.deployables` reproduces byte-identical results to before deployables existed. A
 ///   carried flag's own throw is spawned from the throw loop (before `armPlaces`) -- suppressed by
@@ -94,7 +96,7 @@ struct WorldStepTiming {
 ///   DamageSource::k_environment}` is reported with the agent as its own source; an agent brought
 ///   to 0 armor this way dies this tick with `DeathEvent{victim, victim, k_environment}` unless a
 ///   later damage event this tick is attributed. The agent/agent pass is `resolveAgentCollisions`
-///   with `prev.agents` as the tick-start poses and `next.friendly_fire`; a crash death is
+///   with `prev.agents` as the tick-start poses and `next.rules.friendly_fire`; a crash death is
 ///   `DeathEvent{other agent, victim, k_collision}`.
 /// \detail Projectile pass order: carry-forward (drops last tick's despawned and expired rounds),
 ///   fire/throw spawns, the protector pass, the `stepProjectile` loop, then
@@ -118,8 +120,8 @@ struct WorldStepTiming {
 ///   live agent's self-splash is) and `source_team = mine.team_id`, which
 ///   `placedDeployable`/`mineFromProjectile` always stamp `0` (a mine
 ///   is team-less) -- so the blast lands on every agent it reaches, including the placer's own
-///   teammates, regardless of `WorldState::friendly_fire` (see `applyExplosionForce`'s own doc for
-///   the `damageLands` rule this follows from).
+///   teammates, regardless of `SessionRules::friendly_fire` (see `applyExplosionForce`'s own doc
+///   for the `damageLands` rule this follows from).
 /// \detail Decide path: an agent whose `AgentInput` holds `PlayerIntents` decides its actions in
 ///   its own step() (`AgentStepOutput::actions`). Every spawn goes through a `LaunchBasis` stored
 ///   in its action, aimed at `effectiveAimTarget(post-step agent, controls.aim_target)`: a

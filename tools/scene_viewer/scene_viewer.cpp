@@ -661,7 +661,7 @@ int main(int argc, char** argv) {
         unbound::app::FrameSceneInput scene_input;
         scene_input.now_ns = tick * unbound::k_physics_tick_ns;
         scene_input.snapshot_ns = scene_input.now_ns;
-        scene_input.slice = world.slice;
+        scene_input.slice = world.rules.slice;
         scene_input.app_mode = app_mode;
         scene_input.view_mode = camera_plan.view_mode;
         scene_input.debug_overlay = script.debug_overlay;

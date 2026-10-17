@@ -577,7 +577,7 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   EMITTED WHEN `removed > 0` OR `flag_drop != k_none` (a `k_shock` direct hit on a zero-energy
 ///   target has `removed == 0` yet still emits the event so the drop lands: a direct hit on a
 ///   carrier drops the flag in place and carries no energy floor). `friendly_fire` is the session
-///   rule (WorldState::friendly_fire): with it off, a round still despawns/bounces on a teammate
+///   rule (SessionRules::friendly_fire): with it off, a round still despawns/bounces on a teammate
 ///   but deals no damage AND drops no flag (the whole block, including `flag_drop`, is inside the
 ///   `damageLands` gate); the firer's team is read off `agents` by owner id. A landing hit
 ///   (`removed > 0`) also calls `recordDamageDirection` (physics_world.hpp) on the target with the

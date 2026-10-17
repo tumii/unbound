@@ -3,6 +3,8 @@
 #include <optional>
 
 #include "src/unbound/core/types.hpp"
+#include "src/unbound/core/units.hpp"
+#include "unbound/game/flag.hpp"
 
 // The rules a session runs under, as pure data.
 namespace unbound {
@@ -56,5 +58,26 @@ struct MovementConstraint {
 [[nodiscard]] constexpr MovementConstraint freeHeading() {
     return MovementConstraint{std::nullopt};
 }
+
+/// \brief The rules a session runs under, fixed for the session or changed only by a server action
+///   between steps.
+/// \detail `slice`: the one world-level playable slice shared by every agent; the single source of
+///   truth for the clamped plane (stepWorld rebinds the threaded constraint to it each tick).
+///   Rides every snapshot. `constraint`: the session movement mode (see MovementConstraint); only
+///   its clamped/unclamped choice is consulted (a stored plane is ignored). The default is CLAMPED.
+///   Not serialized: a deserialized snapshot defaults to clamped; the session's real mode travels
+///   via the k_session_info announcement, and GameClient re-applies its sticky override after
+///   every applySnapshot. `friendly_fire`: whether a teammate's damage lands; not serialized, the
+///   server announces it via k_sim_rules and GameClient re-applies it after every applySnapshot
+///   (setMatchOverride); false by default. `flag_return_ns`: how long an unheld flag (flying or
+///   dropped) waits before it returns home on its own -- `ModeRules::flag_return_s` via
+///   `GameServer::setModeRules`, default `k_flag_return_default_ns` (60s); a duration, never a
+///   timestamp; rides every snapshot.
+struct SessionRules {
+    Slice slice;
+    MovementConstraint constraint;
+    bool friendly_fire = false;
+    NanosecondI64 flag_return_ns = k_flag_return_default_ns;
+};
 
 }  // namespace unbound

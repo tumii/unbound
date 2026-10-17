@@ -145,7 +145,7 @@ TEST(SkiBoardSmokeTest, PrepareLandSkiThenLockWithALeanedBoardAndSteadyingJets) 
         GameMap const map = flatOnly();
         WorldState world;
         world.agents = {lightAt(0.0, 3.0 * Length{k_ski_prepare_range}.numerical_value_in(mm))};
-        world.constraint = freeHeading();
+        world.rules.constraint = freeHeading();
         bool prepared_first = false;
         bool skied = false;
         for (int t = 0; t < 300 && !skied; ++t) {
@@ -178,7 +178,7 @@ TEST(SkiBoardSmokeTest, PrepareLandSkiThenLockWithALeanedBoardAndSteadyingJets) 
     WorldState world;
     world.agents = {
         lightAt(k_lip_x_mm + 0.8 * k_ramp_len_mm, k_lip_z_mm + 0.8 * k_ramp_drop_mm + 50.0)};
-    world.constraint = freeHeading();
+    world.rules.constraint = freeHeading();
     KeyMapper mapper;
     KeymapSettings const settings;
     ASSERT_EQ(settings.attach_mode, AttachMode::k_side);
