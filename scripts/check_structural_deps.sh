@@ -109,5 +109,21 @@ if [ -n "$out" ]; then
     fail "deps(//unbound/modelling/...) contains no //src/... or //unbound/game/... label" "$out"
 fi
 
+# 9. //unbound/state holds the game state as pure data: its only //src dependency is
+# //src/unbound/core. Fails (never passes vacuously) when the query errors or //unbound/state/...
+# matches no target.
+if ! targets=$(bazel query '//unbound/state/...' 2>&1); then
+    fail "bazel query //unbound/state/... succeeds" "$targets"
+fi
+if [ -z "$(printf '%s\n' "$targets" | grep '^//unbound/state' || true)" ]; then
+    fail "//unbound/state/... matches at least one target" "$targets"
+fi
+if ! out=$(bazel query 'deps(//unbound/state/...) intersect //src/... except //src/unbound/core/...' 2>/dev/null); then
+    fail "bazel query 'deps(//unbound/state/...) intersect //src/... except //src/unbound/core/...' succeeds" "$out"
+fi
+if [ -n "$out" ]; then
+    fail "deps(//unbound/state/...) contains no //src/... label outside //src/unbound/core" "$out"
+fi
+
 echo "check_structural_deps.sh: all structural assertions pass"
 exit 0

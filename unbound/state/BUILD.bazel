@@ -1,0 +1,105 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+# The game state as pure data, one datum per header. Reaches //src/unbound/core and nothing else
+# in //src (scripts/check_structural_deps.sh assertion 9); otherwise only //unbound/common and
+# //unbound/game.
+package(default_visibility = [
+    "//src:__subpackages__",
+    "//tests:__subpackages__",
+    "//tools:__subpackages__",
+    "//unbound:__subpackages__",
+])
+
+cc_library(
+    name = "agent",
+    hdrs = ["agent.hpp"],
+    deps = [
+        "//src/unbound/core",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:arm_item",
+        "//unbound/game:loadout",
+        "//unbound/game:shield",
+    ],
+)
+
+cc_library(
+    name = "controls",
+    hdrs = ["controls.hpp"],
+    deps = ["//src/unbound/core"],
+)
+
+cc_library(
+    name = "debug",
+    hdrs = ["debug.hpp"],
+    deps = ["//src/unbound/core"],
+)
+
+cc_library(
+    name = "deployable",
+    hdrs = ["deployable.hpp"],
+    deps = [
+        "//src/unbound/core",
+        "//unbound/common:weapon",
+        "//unbound/game:deployable",
+    ],
+)
+
+cc_library(
+    name = "events",
+    hdrs = ["events.hpp"],
+    deps = [
+        ":controls",
+        "//src/unbound/core",
+        "//unbound/common:weapon",
+    ],
+)
+
+cc_library(
+    name = "explosion",
+    hdrs = ["explosion.hpp"],
+    deps = [
+        "//src/unbound/core",
+        "//unbound/common:weapon",
+    ],
+)
+
+cc_library(
+    name = "flag",
+    hdrs = ["flag.hpp"],
+    deps = [
+        "//src/unbound/core",
+        "//unbound/game:flag",
+    ],
+)
+
+cc_library(
+    name = "projectile",
+    hdrs = ["projectile.hpp"],
+    deps = [
+        "//src/unbound/core",
+        "//unbound/common:weapon",
+    ],
+)
+
+cc_library(
+    name = "rules",
+    hdrs = ["rules.hpp"],
+    deps = ["//src/unbound/core"],
+)
+
+cc_library(
+    name = "world",
+    hdrs = ["world.hpp"],
+    deps = [
+        ":agent",
+        ":deployable",
+        ":explosion",
+        ":flag",
+        ":projectile",
+        ":rules",
+        "//src/unbound/core",
+        "//unbound/game:flag",
+        "//unbound/game:match_phase",
+    ],
+)
