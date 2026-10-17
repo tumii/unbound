@@ -6,10 +6,10 @@
 #include <optional>
 #include <string>
 
-#include "src/unbound/app/connect_progress.hpp"
 #include "src/unbound/app/key_picker.hpp"
 #include "src/unbound/app/tutorial_shell.hpp"
 #include "src/unbound/config/game_config.hpp"
+#include "src/unbound/shell/connect_progress.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
 #include "unbound/common/types.hpp"

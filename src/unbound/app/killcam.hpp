@@ -6,7 +6,7 @@
 #include <string_view>
 #include <vector>
 
-#include "src/unbound/app/death_cause.hpp"
+#include "src/unbound/shell/death_cause.hpp"
 #include "unbound/common/playback_speed.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/match_event.hpp"

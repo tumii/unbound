@@ -82,6 +82,14 @@ cc_library(
     deps = [":format"],
 )
 
+# What the render thread shows of a session thread's recording, without the recorder.
+cc_library(
+    name = "status",
+    hdrs = ["status.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":format"],
+)
+
 # One session thread's recording: stream memory, file recording (naming, start/stop, map roll,
 # flush), ring save and the in-memory live buffer.
 cc_library(
@@ -95,6 +103,7 @@ cc_library(
         ":playback",
         ":recorder",
         ":ring",
+        ":status",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent_presentation",
         "//unbound/state:controls",

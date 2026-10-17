@@ -7,7 +7,8 @@
 #include <string>
 
 #include "src/unbound/config/game_config.hpp"
-#include "src/unbound/input/input_sampler.hpp"
+#include "src/unbound/input/bindings.hpp"
+#include "src/unbound/shell/keys.hpp"
 
 // GameConfig stores scancode NAMES (SDL-free, browser-UI-friendly); the app edge
 // owns SDL, so the resolution of those names to live SDL scancodes / mouse masks
@@ -18,9 +19,16 @@ namespace unbound::app {
 ///   silently; any other unresolved name maps to SDL_SCANCODE_UNKNOWN and warns to stdout.
 [[nodiscard]] SDL_Scancode resolveScancode(std::string const& name);
 
-/// \brief A two-slot binding -> a pair of SDL scancodes (keyboard-only actions),
-///   written into \p out in primary/secondary order via resolveScancode.
-void resolveBinding(unbound::GameConfig::Binding const& binding, SDL_Scancode (&out)[2]);
+/// \brief A two-slot binding -> a shell ResolvedKey: `keys` holds the primary and secondary
+///   names through resolveScancode, in that order (a "Mouse ..." button name warns and leaves its
+///   key slot unbound, as any unknown key name); `mouse_mask` ORs mouseMaskForName of both names.
+[[nodiscard]] unbound::shell::ResolvedKey resolveShellKey(
+    unbound::GameConfig::Binding const& binding);
+
+/// \brief Every shell binding of `config` through resolveShellKey, each ShellBindings member from
+///   the GameConfig field of the same name with the `bind_` prefix (`loadout[i]` from
+///   `bind_loadout_<i + 1>`).
+[[nodiscard]] unbound::shell::ShellBindings resolveShellBindings(unbound::GameConfig const& config);
 
 /// \brief "Mouse ..." names bind mouse buttons (movement actions only); anything else,
 ///   including empty, maps to 0. Exact, case-sensitive match.
@@ -34,11 +42,6 @@ void resolveBinding(unbound::GameConfig::Binding const& binding, SDL_Scancode (&
 ///   mask bit, or a scancode (an unknown scancode name warns and leaves that key slot unbound).
 void resolveAction(unbound::GameConfig::Binding const& binding,
                    unbound::InputBindings::Action* out);
-
-/// \brief True when this key event matches either slot of a resolved binding.
-/// \detail A SDL_SCANCODE_UNKNOWN \p pressed never matches, even against an unbound
-///   (also SDL_SCANCODE_UNKNOWN) slot.
-[[nodiscard]] bool matchesBinding(SDL_Scancode pressed, SDL_Scancode const (&slots)[2]);
 
 }  // namespace unbound::app
 

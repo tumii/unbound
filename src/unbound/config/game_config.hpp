@@ -286,7 +286,7 @@ struct GameConfig {
     // "Mouse Right" / "Mouse X1" / "Mouse X2" (movement actions only -- weapon
     // slots are keyboard-only), or one of the mouse WHEEL directions
     // "Mouse Wheel Up" / "Mouse Wheel Down" (accepted for every action, a
-    // one-frame level per notch -- see input/input_sampler.hpp's
+    // one-frame level per notch -- see input/bindings.hpp's
     // WheelNotches). An empty name = unbound slot. Fire (left mouse) and aim
     // stay hardwired to the mouse for now.
     struct Binding {

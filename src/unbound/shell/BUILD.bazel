@@ -1,0 +1,148 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+# The app shell's frame logic, SDL- and ImGui-free: state datums with their update functions, read
+# by app (which owns SDL, ImGui, the window and the threads), tools/scene_viewer and the tests.
+# New code here is namespace unbound::shell; helpers moved in from app keep their namespace.
+# scripts/check_structural_deps.sh assertion 14 keeps SDL, ImGui and the session stack out of
+# deps(//src/unbound/shell/...).
+
+# The SDL-free key vocabulary (key codes, modifiers, mouse buttons) and the resolved shell bindings.
+cc_library(
+    name = "keys",
+    srcs = ["keys.cpp"],
+    hdrs = ["keys.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "keys_test",
+    srcs = ["keys_test.cc"],
+    deps = [
+        ":keys",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Why the local player died (data leaf).
+cc_library(
+    name = "death_cause",
+    hdrs = ["death_cause.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+# The joining client's own handshake progress and the connecting box's wording, split out so the
+# text is unit-testable without ImGui or a socket.
+cc_library(
+    name = "connect_progress",
+    srcs = ["connect_progress.cpp"],
+    hdrs = ["connect_progress.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "connect_progress_test",
+    srcs = ["connect_progress_test.cc"],
+    deps = [
+        ":connect_progress",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The datums the session threads and the render thread exchange: the shell's requests and the
+# published SessionView. Free of the session stack (no sync, net, server or replay recorder).
+cc_library(
+    name = "session_datums",
+    hdrs = ["session_datums.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":connect_progress",
+        ":death_cause",
+        "//src/unbound/render:api",
+        "//src/unbound/render:ended_round",
+        "//src/unbound/replay:status",
+        "//src/unbound/ui:bodiless_kind",
+        "//src/unbound/ui:tutorial_view",
+        "//src/unbound/world:chat",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "//unbound/state:agent_identity",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:debug",
+        "//unbound/state:deployable",
+        "//unbound/state:explosion",
+        "//unbound/state:flag",
+        "//unbound/state:projectile",
+        "//unbound/state:rules",
+    ],
+)
+
+# What one frame of the shell reads: SDL-free window events, the ImGui and panel flags, the session
+# view and the app-owned config and bindings.
+cc_library(
+    name = "frame_inputs",
+    hdrs = ["frame_inputs.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":keys",
+        ":session_datums",
+        "//src/unbound/config",
+        "//src/unbound/input:bindings",
+        "//src/unbound/input:keymap",
+        "//src/unbound/render:api",
+        "//unbound/common:vec3",
+    ],
+)
+
+# The playback key press as plain data (a header-only leaf): read by the replay thread and by the
+# live client and host threads.
+cc_library(
+    name = "playback_command",
+    hdrs = ["playback_command.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+# The development time scale, a header-only pure leaf with no deps.
+cc_library(
+    name = "time_scale",
+    hdrs = ["time_scale.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "time_scale_test",
+    srcs = ["time_scale_test.cc"],
+    deps = [
+        ":time_scale",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The cross-thread requests of one frame and their id counters; app publishes each set request
+# to its session channel at frame end.
+cc_library(
+    name = "requests",
+    srcs = ["requests.cpp"],
+    hdrs = ["requests.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":playback_command",
+        ":session_datums",
+        ":time_scale",
+    ],
+)
+
+cc_test(
+    name = "requests_test",
+    srcs = ["requests_test.cc"],
+    deps = [
+        ":requests",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

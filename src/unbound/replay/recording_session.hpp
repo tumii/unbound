@@ -13,6 +13,7 @@
 #include "src/unbound/replay/recorder.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/replay/ring.hpp"
+#include "src/unbound/replay/status.hpp"
 #include "src/unbound/replay/stream_memory.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
@@ -30,14 +31,6 @@ struct Settings {
     bool ring = false;                    ///< keep a k_high Ring of k_ring_span_ticks
     std::filesystem::path directory;      ///< created on the first file open
     bool live_buffer = false;  ///< keep the whole map in memory as a readable k_low replay
-};
-
-/// \brief What the render thread shows: the fidelity being recorded (none when idle), a counter
-///   that rises by one on every saved file (stop or ring save), and that file's name.
-struct Status {
-    std::optional<Fidelity> recording;
-    std::uint32_t saves = 0;
-    std::string last_saved;
 };
 
 /// \brief `<YYYYMMDD-HHMMSS>-<stem>-<role>-<fidelity>[-ring].ubreplay`, the time being
