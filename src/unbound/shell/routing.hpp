@@ -396,24 +396,23 @@ void beginRouteFrame(RoutingState& state);
 ///     non-repeat down: PlaybackKey per matching playback binding, in binding order.
 ///   - k_window_mode: F11 or Alt+Enter down, not a repeat: CycleWindowMode.
 ///   - k_pixel_size: a pixel-size event differing from the window size: WindowResized.
-///   - k_tutorial_respawn: the respawn key down in the tutorial, no walkthrough, settings closed
+///   - k_tutorial_respawn: the respawn key down in the tutorial, no walkthrough, settings closed,
 ///     not a repeat: SuicideKey.
 ///   - k_respawn: the respawn key down, not a repeat, outside a replay and the tutorial, no panel
 ///     open, not connecting: RespawnKey.
 ///   - k_map: the map key down, not a repeat, outside a replay and the tutorial, no panel open:
 ///     MapKey in play, SpawnScreenExit{k_map} on the spawn screen, nothing while connecting.
 ///   - k_fly: F5 down, not a repeat, in play, no panel open, a mouselook backend, not spectating:
-///   ToggleFly.
+///     ToggleFly.
 ///   - k_spectator_keys: a non-repeat down while spectating in play on a mouselook backend, no
 ///     panel or chat field open: SpectatorKey per matching spec binding (Shift recorded), in
 ///     binding order.
 ///   - k_view_keys: a non-repeat key down with no panel open and view_keys_allowed: ToggleView for
-///   the
-///     toggle-view key, SelectView{0..3} for the direct view keys, in that order.
+///     the toggle-view key, SelectView{0..3} for the direct view keys, in that order.
 ///   - k_side_view: the side-view key down, not a repeat, with no panel open and
-///   slice_toggle_allowed: SideView.
+///     slice_toggle_allowed: SideView.
 ///   - k_debug_overlay: F3 down, not a repeat, in play with no panel open: ToggleDebugOverlay.
-///   - k_funnel_keys: a key down outside a replay and the tutorial, no panel open, not
+///   - k_funnel_keys: a non-repeat key down outside a replay and the tutorial, no panel open, not
 ///     connecting, with funnel_input_live: ChooseLoadout for keys 1-9; PickTeam{0} for F1 when
 ///     team_count is 0, else PickTeam{1..4} for F1..F4 and AutoTeam for F5; Spectate for F8.
 ///   - k_keypad_loadout: a non-repeat down outside a replay, the tutorial and any playback, not

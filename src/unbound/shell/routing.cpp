@@ -496,7 +496,7 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
             case RouteStage::k_funnel_keys: {
                 stage = RouteStage::k_keypad_loadout;
                 if (!session.replay_mode && no_panel && !session.tutorial_active && !connecting &&
-                    key_down && context.funnel_input_live) {
+                    fresh_down && context.funnel_input_live) {
                     std::vector<ShellCommand> commands;
                     KeyCode const key = key_event->key;
                     for (int index = 1; index <= 9; ++index) {
