@@ -453,9 +453,8 @@ cc_test(
     ],
 )
 
-# Shared third/first-person mouselook pitch clamp (data/algorithm leaf: main.cpp
-# must not name a concrete renderer's internals like view_cameras, see the
-# `main` cc_binary comment below).
+# Shared third/first-person mouselook pitch clamp: a data/algorithm leaf on render:api only, so
+# the cameras module and its tests need no concrete renderer internals such as view_cameras.
 cc_library(
     name = "mouselook_pitch",
     hdrs = ["mouselook_pitch.hpp"],
@@ -493,7 +492,7 @@ cc_test(
     ],
 )
 
-# The server's view policy: header-only pure predicates for main.cpp.
+# The server's view policy: header-only pure predicates for the cameras module and server_main.
 cc_library(
     name = "view_policy",
     hdrs = ["view_policy.hpp"],

@@ -7,6 +7,7 @@
 #include <optional>
 #include <vector>
 
+#include "src/unbound/audio/sound_types.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/input/bindings.hpp"
 #include "src/unbound/render/camera_pose.hpp"
@@ -15,6 +16,7 @@
 #include "src/unbound/shell/frame_inputs.hpp"
 #include "src/unbound/shell/requests.hpp"
 #include "src/unbound/shell/routing.hpp"
+#include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/ui/spectator_camera.hpp"
 #include "unbound/common/types.hpp"

@@ -185,11 +185,11 @@ struct SpectatorStepContext {
 /// \detail The view mode follows the target, which becomes the remembered view; the heading is
 ///   seeded from `context.active_slice`'s direction and the pitch zeroed; the free heading is
 ///   issued as a ConstraintRequest when the session owns the clamp (local play or a listen
-///   host). No effects.
-[[nodiscard]] CameraEffects enterMouselook(CameraState& state, int target,
-                                           CameraContext const& context,
-                                           ShellSession const& session, RequestState& ids,
-                                           ShellRequests& requests);
+///   host). The returned effects are always empty (the slice is untouched); the return type
+///   matches leaveMouselook so every mouselook change reports its effects alike.
+CameraEffects enterMouselook(CameraState& state, int target, CameraContext const& context,
+                             ShellSession const& session, RequestState& ids,
+                             ShellRequests& requests);
 
 /// \brief Leaves the mouselook view for side.
 /// \detail In play with no respawn awaited the slice re-clamps to the vertical plane through
@@ -215,12 +215,14 @@ void reseedLook(CameraState& state, Vec3d const& direction);
                                              ShellRequests& requests);
 
 /// \brief The cameras at the top of a frame, after the session view `view` is read.
-/// \detail client_session_unclamped follows the view's announced session. When the view policy
-///   (app::forcesMouselook: a networked clamp-free session whose server forbids the slice view)
-///   stops forcing mouselook, mouselook_swap_failed clears. While it forces it and the ego is in
-///   side view, not spectating and no swap is pending: a mouselook backend enters the remembered
-///   view; else, when the build can swap and no swap failed, the swap is requested
-///   (pending_backend_swap) and the view entered.
+/// \detail client_session_unclamped takes `view.session.unclamped`. The view policy is
+///   app::forcesMouselook with networked = !session.local_play, clamped = !sessionFreeHeading
+///   (after that update) and `view.session.slice_view_allowed`. When it does not force mouselook,
+///   mouselook_swap_failed clears. While it forces it and view_mode is k_side, not spectating and
+///   pending_backend_swap is false: with context.supports_mouselook, enterMouselook(
+///   last_mouselook_view) runs (issuing the free-heading constraint as enterMouselook says);
+///   else, when context.can_hot_swap and not mouselook_swap_failed, pending_backend_swap is set
+///   and enterMouselook(last_mouselook_view) runs; otherwise nothing changes.
 [[nodiscard]] CameraEffects beginCameraFrame(CameraState& state, SessionView const& view,
                                              ShellSession const& session,
                                              CameraContext const& context, RequestState& ids,
@@ -229,27 +231,32 @@ void reseedLook(CameraState& state, Vec3d const& direction);
 /// \brief Performs the camera commands of one routing step, in order; other commands are ignored.
 /// \pre `in.config`, `in.input_bindings` and `in.session` are non-null.
 /// \detail
-///   - ToggleFly and ToggleDebugOverlay flip their flag.
+///   - ToggleFly and ToggleDebugOverlay flip their flag unconditionally; ToggleFly's gate (3D
+///     backend, k_playing, no panel open, not spectating) is routing's k_fly stage.
 ///   - SpectatorKey queues its command for updateWatching.
 ///   - ToggleView asks for the next view of app::nextMouselookView (first -> enabled ports ->
 ///     first) from the view on screen (the spectator's followed view while following), or the
 ///     remembered view from side; SelectView asks for its view. The last view asked for in the
 ///     step is applied after the step: a spectator on a mouselook backend changes the followed
 ///     view (0 first person; a port becomes spectate_port, leaving first person for third), a
-///     spectator not following ignores it; from side, unless the session is clamped or the build
-///     has no 3D backend at all (a log line says why), the view is entered (a 2D backend also
+///     spectator not following ignores it; from side, unless the session is clamped
+///     (sessionFreeHeading false) or the build has neither a mouselook backend nor
+///     context.can_hot_swap (a log line says why; mouselook_swap_failed is left untouched on
+///     refusal), the view is entered (a 2D backend also
 ///     requests the swap); in a mouselook view the view switches with no re-seed, the pitch
 ///     re-clamped for the new view.
 ///   - SideView from a mouselook view leaves it; in side view it requests the backend swap when
 ///     the build can swap.
-///   - Wheel: a positive notch sets the up direction, a negative one the down direction. With a
-///     mouselook backend while spectating or flying, the camera takes the notch: its direction is
-///     unset again and reported in wheel_notches_taken, which clears it for the whole frame so
-///     far (an earlier notch's sampled direction included). A free-flying spectator accumulates it,
+///   - Wheel: a positive notch (wheel turned away from the user) sets the up direction, a
+///     negative one the down direction, zero neither. With a mouselook backend while spectating
+///     or flying, the camera takes the notch: its direction (down for a zero notch) is unset
+///     again and reported in wheel_notches_taken, which clears it for the whole frame so far (an
+///     earlier notch's sampled direction included). A free-flying spectator accumulates it,
 ///     a third-person or freelook follow hands it to the renderer as k_third, the F5 fly
 ///     accumulates it. Otherwise a zero notch goes to the renderer; a notch whose direction is
-///     bound stays an action only; an unbound notch steps the FOV in first person on a mouselook
-///     backend, else goes to the renderer in the view on screen.
+///     bound (wheelDirectionBound(*in.input_bindings, bit)) stays an action only; an unbound notch
+///     steps the FOV in first person on a mouselook backend, else goes to the renderer in the view
+///     on screen.
 [[nodiscard]] CameraCommandOutput applyCameraCommands(CameraState& state, FrameInputs const& in,
                                                       std::span<ShellCommand const> commands,
                                                       CameraContext const& context,
@@ -259,17 +266,21 @@ void reseedLook(CameraState& state, Vec3d const& direction);
 ///   mouse motion left for the spectator camera.
 /// \pre `in.config` is non-null.
 /// \detail In a mouselook view on a mouselook backend, not spectating or flying, no settings,
-///   loadout screen or chat open and in play, the motion turns the heading (right turns right)
-///   and the pitch (up looks up), the pitch clamped for the view on screen, and is consumed. The
-///   free fly integrates (frame time since last_fly_ns, capped at k_max_camera_dt_s, 0 on the
-///   first call) while on and on a mouselook backend: the held keys and, with relative mouse on,
-///   the motion (consumed) when no settings, loadout screen, chat or key walkthrough is open,
-///   plus the wheel notches; else the fly stops. The fly's notches are cleared every call.
+///   loadout screen or chat open and in play, the motion turns the heading (yaw -= dx *
+///   radians_per_pixel: positive dx, right, turns right) and the pitch (pitch -= dy *
+///   radians_per_pixel: negative dy, up, looks up), the pitch clamped for the view on screen, and
+///   is consumed. The free fly integrates (frame time since last_fly_ns, capped at
+///   k_max_camera_dt_s, 0 on the first call) while on and on a mouselook backend: the held keys
+///   and, with relative mouse on, the motion (consumed) when no settings, loadout screen, chat or
+///   key walkthrough is open, plus the wheel notches; else the fly stops. The fly's notches are
+///   cleared every call.
 [[nodiscard]] MouseDelta updateCameraLook(CameraState& state, FrameInputs const& in,
                                           LookContext const& context);
 
 /// \brief Flies the spectator camera to `agent_id` (a HUD row click), keeping the follow view
 ///   when already on an agent, else in first person.
+/// \detail "On an agent": spectate.following (as the last stepSpectatorCamera left it), or the
+///   spectator camera flying to or awaiting an agent.
 void followFromHud(CameraState& state, std::uint64_t agent_id);
 
 /// \brief The spectator cameras' frame logic: kill-cam enter and leave, the watching edge, a
@@ -282,10 +293,12 @@ void followFromHud(CameraState& state, std::uint64_t agent_id);
 ///     resets the follow, puts the spectator camera in free fly and ends the F5 fly;
 ///     watch_started reports a change to watching.
 ///   - k_enter_killcam follows the viewer at once in first person; k_leave_killcam restores the
-///     saved camera exactly (when one was saved) and resets the follow.
+///     saved camera exactly (when one was saved) and resets the follow. It does not end
+///     spectating by itself: spectating is recomputed from `context` in the step above.
 ///   - In a replay, the first frame spectating on a mouselook backend whose recorded viewer is
 ///     followable, the camera follows it at once in first person (once per session).
-///   - Spectating on a mouselook backend, the queued keys apply in pressed order (team steps fly
+///   - Spectating on a mouselook backend, the queued keys apply in pressed order (team steps keep
+///     the follow view when on an agent, as followFromHud defines it, else first person; they fly
 ///     with Shift, else cut; top view; the follow views; free <-> back to the last or next agent;
 ///     next), then a click ray in top or free-fly mode flies to the agent it picks. The queue is
 ///     cleared every call.
@@ -298,10 +311,11 @@ void startDeathZoomCamera(CameraState& state);
 
 /// \brief Tracks the ego's last live pose and returns the sound listener.
 /// \pre `in.view` is non-null.
-/// \detail With a body, last_ego_pos_mm takes its feet and last_body_yaw its view yaw (the
-///   heading in a mouselook view, the slice direction's yaw in side). The listener is
-///   ui::listenerPose over the view's agents: the ego's pose (last_ego_pos_mm, the same yaw,
-///   `ego_velocity` and its id when it has a body) when not spectating; when spectating, the
+/// \detail With a body, last_ego_pos_mm takes its fixed-point feet position in render mm and
+///   last_body_yaw its view yaw in radians (the heading in a mouselook view, the slice
+///   direction's yaw in side). The listener is ui::listenerPose over `*in.view->others` (the ego
+///   excluded): the ego's pose (last_ego_pos_mm, the same yaw; `ego_velocity` and its id only
+///   with a body, `ego_velocity` ignored without one) when not spectating; when spectating, the
 ///   followed agent, or the spectator camera's own pose (the fly pose when not spectating).
 /// \todo ISSUE 26-09-30-38 Sound mute off-by-one, reversed-event race, spin voice, zoom listener
 [[nodiscard]] ListenerPose updateListener(CameraState& state, FrameInputs const& in,
