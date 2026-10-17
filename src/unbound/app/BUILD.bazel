@@ -71,6 +71,7 @@ cc_library(
     deps = [
         ":host_port_mapping",
         "//src/unbound/shell:killcam",
+        "//src/unbound/shell:spawn_hold",
         ":local_death",
         ":mine_sound_edges",
         ":round_ledger",

@@ -1,0 +1,198 @@
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <variant>
+#include <vector>
+
+#include "src/unbound/audio/sound_types.hpp"
+#include "src/unbound/config/game_config.hpp"
+#include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/view_state.hpp"
+#include "src/unbound/shell/cameras.hpp"
+#include "src/unbound/shell/controls.hpp"
+#include "src/unbound/shell/death.hpp"
+#include "src/unbound/shell/frame_assembly.hpp"
+#include "src/unbound/shell/frame_inputs.hpp"
+#include "src/unbound/shell/funnel_state.hpp"
+#include "src/unbound/shell/hot_reload.hpp"
+#include "src/unbound/shell/killcam.hpp"
+#include "src/unbound/shell/requests.hpp"
+#include "src/unbound/shell/routing.hpp"
+#include "src/unbound/shell/screen_state.hpp"
+#include "unbound/common/types.hpp"
+
+// The app shell's frame logic as one aggregate: every module's state in ShellState, and stepShell,
+// which runs the modules over one frame's FrameInputs in one fixed order and reports what the app
+// must apply (SDL, ImGui, the renderer, the session channels).
+namespace unbound::shell {
+
+/// \brief Every module's state, carried from frame to frame.
+/// \detail `active_slice` is the vertical plane the ego plays in (side view and the sim's clamp):
+///   a leaving mouselook view re-clamps it and, in local play, a published spawn moves it.
+struct ShellState {
+    HotReloadState reload;
+    RoutingState routing;
+    ScreenState screen;
+    FunnelState funnel;
+    DeathState death;
+    CameraState cameras;
+    ControlsState controls;
+    AssemblyState assembly;
+    RequestState request_ids;
+    Slice active_slice{};
+};
+
+/// \brief The renderer learns the new active slice (Renderer::onSliceChanged).
+struct SliceChanged {
+    Slice slice;
+};
+/// \brief The renderer drops its trails (Renderer::clearTrails).
+struct ClearTrails {};
+/// \brief The map view resets to the whole-map fit (Renderer::resetMapView).
+struct ResetMapView {};
+/// \brief A wheel notch for the gameplay camera (Renderer::onMouseWheel).
+struct GameplayWheel {
+    float notches = 0.0F;
+    ViewMode view_mode = ViewMode::k_side;
+};
+/// \brief A wheel notch for the map view (Renderer::onMapWheel).
+struct MapViewWheel {
+    float notches = 0.0F;
+};
+/// \brief A right-button drag of the map view (Renderer::onMapDrag).
+struct MapViewDrag {
+    float dx = 0.0F;
+    float dy = 0.0F;
+};
+/// \brief Take a screenshot of the next drawn frame (Renderer::requestScreenshot).
+struct TakeScreenshot {};
+/// \brief One renderer call the frame asks of the app.
+using RendererOp = std::variant<SliceChanged, ClearTrails, ResetMapView, GameplayWheel,
+                                MapViewWheel, MapViewDrag, TakeScreenshot>;
+
+/// \brief Open the settings menu, seeded from disk.
+struct OpenSettingsPanel {};
+/// \brief Close the settings menu.
+struct CloseSettingsPanel {};
+/// \brief Open the loadout screen, seeded from the config.
+struct OpenLoadoutPanel {};
+/// \brief Close the loadout screen, keeping its working copy.
+struct CloseLoadoutPanel {};
+/// \brief Select row `row` (1-9) of the open loadout screen.
+struct SelectLoadoutPanelRow {
+    int row = 1;
+};
+/// \brief Empty the chat field's draft.
+struct ClearChatDraft {};
+/// \brief One change of the app-owned panels the frame asks of the app.
+using PanelCommand = std::variant<OpenSettingsPanel, CloseSettingsPanel, OpenLoadoutPanel,
+                                  CloseLoadoutPanel, SelectLoadoutPanelRow, ClearChatDraft>;
+
+/// \brief What the window and its loop must do.
+struct WindowCommands {
+    bool quit = false;           ///< leave the frame loop
+    int window_mode_cycles = 0;  ///< advance config.window_mode this many times (F11, Alt+Enter)
+    bool reapply_window_mode = false;  ///< the drawable size differs: re-apply the window mode
+    bool relative_mouse = false;       ///< the relative mouse mode this frame wants
+};
+
+/// \brief The saved-loadout notice on screen.
+struct LoadoutNoticeView {
+    std::string text;
+    float alpha = 1.0F;  ///< in (0, 1]
+};
+
+/// \brief The SPAWN NOW button (or its countdown) on the spawn screen.
+struct SpawnButtonView {
+    std::string text;
+    bool ready = false;     ///< the held body can be released (the button, not a countdown)
+    std::uint8_t team = 0;  ///< the local team, whose hue the button takes
+    std::string key_hint;   ///< app::spawnButtonKeyHint
+    app::ScreenRect rect;   ///< where it sits on the display
+};
+
+/// \brief The labels the app draws over the frame with ImGui, from this frame's shell state.
+struct FrameLabels {
+    std::optional<std::string> replay_label;  ///< REC or SAVED, when one shows
+    bool replay_label_saved = false;          ///< replay_label is the SAVED phase
+    std::optional<LoadoutNoticeView> loadout_notice;
+    std::optional<std::string> killcam_label;     ///< the KILLCAM label while a kill-cam shows
+    std::optional<SpawnButtonView> spawn_button;  ///< on the spawn screen while the body is held
+    /// The spawn countdown's remaining hold in seconds while a held-free body counts down.
+    std::optional<double> spawn_countdown_s;
+    bool spawning_in_flight = false;  ///< a confirmed spawn waits for its first body
+    bool spawn_exit_nagging = false;  ///< a refused spawn-screen exit nags
+    std::uint8_t chat_own_team = 0;   ///< the viewer's team for the chat colours
+};
+
+/// \brief One frame's results for the app to act on.
+/// \detail `frame.hud` points into the ShellState, the FrameInputs' map data and session view;
+///   it stays valid until the next stepShell on the same state. `routes` has one entry per event
+///   of the frame, in order: whether ImGui sees it and which consumer takes it (from the event's
+///   first routing step), with every command the event gave.
+struct ShellOutputs {
+    std::vector<EventRoute> routes;
+    HotReloadOutput reload;
+    ControlsOutput controls;
+    ShellRequests requests;
+    ListenerPose listener;
+    FrameAssembly frame;
+    std::vector<PanelCommand> panels;
+    WindowCommands window;
+    std::vector<RendererOp> renderer;
+    FrameLabels labels;
+};
+
+/// \brief The initial state from the launch constants: the hot reload's layouts parsed from
+///   `config` and `session.config_dir`, the controls, the funnel, the cameras (the placeholder
+///   body at `session.ego_start_mm`) and the assembly at time 0; the screen in play for the
+///   tutorial or a replay, connecting for a joined client, else on the spawn screen; the default
+///   active slice.
+[[nodiscard]] ShellState makeShellState(ShellSession const& session, GameConfig const& config);
+
+/// \brief Runs one frame of the shell.
+/// \pre in.view, in.config, in.bindings, in.input_bindings, in.session, in.make_body and every
+///   in.map pointer are non-null.
+/// \detail The order, each step reading the state the steps before it left this frame and the
+///   steps after it as they left the last frame:
+///   1. The frame top: beginDeathFrame (the kill-cam on screen, the skip delay, the held
+///      re-spawn's release), beginFunnelFrame; in.backend_swap clears
+///      cameras.pending_backend_swap and runs applyBackendSwap; in.map_changed makes the next
+///      spawn a first spawn again (had_real_spawn and the kill-cam grace cleared);
+///      followSessionMap; beginCameraFrame.
+///   2. Routing: beginRouteFrame, then last frame's panel actions (applyFunnelPanelActions), then
+///      every event handler by handler (routeEventStep). Between two steps the RouteContext is
+///      rebuilt from the live state, so a later handler sees what an earlier one changed (never the
+///      frozen routeEvents form). Each step's commands go, in order, to the death module
+///      (applyDeathCommand), the funnel (applyFunnelCommand) and the frame's own actions (panels,
+///      chat draft, replay, time-scale and playback keys, window mode, suicide, map view, HUD
+///      press, spectator click, scrub end), then as one batch to the cameras (applyCameraCommands).
+///      The panel flags follow the panel commands within the frame (a loadout key right after N
+///      reads the rows openLoadoutScreen seeds, loadoutFromConfig); the key walkthrough's and the
+///      binding capture's own effects arrive next frame (the app feeds them the routed events).
+///   3. After the events: the relative mouse mode (app::wantsRelativeMouse over the panels, chat,
+///      fly, spectating and the held right button), the look and fly (updateCameraLook, the
+///      motion zeroed on a frame that switches the mode), the levels with the wheel notches the
+///      cameras left, updateControls (ControlsContext from the cameras and the active slice).
+///   4. beginAssemblyFrame, the HUD pointer (updateHudPointer; a row's follow goes to
+///      followFromHud and drops the spectator click), syncFunnelFromView, updateWatching (the
+///      last spectator click's cursor ray; the kill-cam request killcamCameraRequest),
+///      startWatching, updateDeath, updateListener (with updateDeath's request), endFunnelFrame.
+///   5. updateHotReload (a changed spectator layout ends the HUD drags); advanceSubTick at the
+///      frame's time scale; stepSpectatorCamera toward the follow camera on its target
+///      (followCameraPose); the announce and event-log feeds; assembleFrame (context.match null:
+///      the app fills the match HUD view in); the death prompt; the labels. The hit marker is
+///      the app's (its duration lives in the ImGui-bound render:hud_overlay_tuning).
+///   Every spawn the funnel or death publishes re-points the slice (local play), clears the
+///   trails and re-seeds the look; an opened spawn screen resets the map view: each as a
+///   RendererOp in the order it happened. Requests of every step go into `requests`; a
+///   time-scale key changes the time scale from in.time_scale and reports it there.
+///   Reads a value a later step writes: the death module's kill-cam flags as beginDeathFrame set
+///   them for the whole of routing; the HUD pointer and assembly's spectator layout from last
+///   frame's death state (beginAssemblyFrame); the panel actions against last frame's
+///   syncFunnelFromView; in.aim_world from last frame's cameras and slice.
+[[nodiscard]] ShellOutputs stepShell(ShellState& state, FrameInputs const& in);
+
+}  // namespace unbound::shell

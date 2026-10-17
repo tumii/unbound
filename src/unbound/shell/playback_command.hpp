@@ -6,6 +6,11 @@
 // and the live client and host threads (session.hpp) read it.
 namespace unbound {
 
+/// \brief Left/Right jump by this much recording time.
+inline constexpr std::int64_t k_jump_short_ns = 5'000'000'000;
+/// \brief Shift+Left/Right jump by this much recording time.
+inline constexpr std::int64_t k_jump_long_ns = 30'000'000'000;
+
 /// \brief What one playback key press asks for (PlaybackClock's operations).
 enum class PlaybackCommandKind : std::uint8_t {
     k_faster,

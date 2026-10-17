@@ -32,12 +32,6 @@ struct LoadoutNotice {
     std::int64_t shown_at_ns = 0;
 };
 
-/// \brief Builds a fresh spawn body on `map` at plan position (`spawn_x_mm`, `spawn_y_mm`) with
-///   `loadout` and `spawn_hold`. The app supplies its spawn factory (app::makeSpawnState).
-/// \todo ISSUE 26-10-17-15 The death module's interim hand-offs to main
-using SpawnBodyFactory = PlayerState (*)(GameMap const& map, double spawn_x_mm, double spawn_y_mm,
-                                         Loadout const& loadout, NanosecondI64 spawn_hold);
-
 /// \brief The app-owned facts a spawn is published against, read when it is published.
 struct FunnelContext {
     GameMap const* map = nullptr;          ///< the loaded map, never null

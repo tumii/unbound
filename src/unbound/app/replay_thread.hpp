@@ -16,11 +16,6 @@
 // spectator's.
 namespace unbound {
 
-/// \brief Left/Right jump by this much recording time.
-inline constexpr std::int64_t k_jump_short_ns = 5'000'000'000;
-/// \brief Shift+Left/Right jump by this much recording time.
-inline constexpr std::int64_t k_jump_long_ns = 30'000'000'000;
-
 /// \brief The replay thread main: publishes one SessionView per k_physics_tick_ns of wall time
 ///   from `reader` under a replay::PlaybackClock over [reader.start(), reader.end()] (starting at
 ///   start, 100 %, playing), until `stop_token` is stopped.
