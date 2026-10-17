@@ -392,6 +392,9 @@ shell -> game
 shell -> input
 shell -> kinematics
 shell -> overview
+# The join funnel judges a spawn pick by rules:spawn_select's spawnPickRefusal, the server's own
+# rule, before it publishes one.
+shell -> rules
 shell -> replay
 shell -> state
 shell -> ui

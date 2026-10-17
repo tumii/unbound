@@ -1,0 +1,228 @@
+#include "src/unbound/shell/funnel.hpp"
+
+#include <cmath>
+#include <string>
+#include <type_traits>
+#include <variant>
+
+#include "src/unbound/render/view_state.hpp"
+#include "src/unbound/shell/loadout_notice.hpp"
+#include "src/unbound/ui/join_flow.hpp"
+#include "src/unbound/ui/spawn_marker.hpp"
+#include "src/unbound/ui/spawn_screen_exit.hpp"
+#include "src/unbound/world/spawn_zone.hpp"
+#include "unbound/common/types.hpp"
+
+namespace unbound::shell {
+namespace {
+
+/// \brief A team pick: an accepted one issues its TeamRequest.
+void pickTeam(FunnelState& state, std::uint8_t team, RequestState& ids, ShellRequests& requests) {
+    if (!ui::pickTeam(&state.join_funnel, team)) return;
+    issue(ids, requests, TeamRequest{0, team, /*spectate=*/false});
+}
+
+/// \brief An auto-team request: the funnel waits for the server's answer.
+void requestAutoTeam(FunnelState& state, RequestState& ids, ShellRequests& requests) {
+    ui::requestAutoTeam(&state.join_funnel);
+    issue(ids, requests, TeamRequest{0, 0, /*spectate=*/false, /*auto_pick=*/true});
+}
+
+/// \brief A spectate request: the funnel parks watching.
+void requestSpectate(FunnelState& state, RequestState& ids, ShellRequests& requests) {
+    ui::pickWatch(&state.join_funnel);
+    issue(ids, requests, TeamRequest{0, 0, /*spectate=*/true});
+}
+
+/// \brief Confirms the remembered spot, when there is one.
+void confirmRemembered(FunnelState& state, ScreenState& screen, DeathState& death,
+                       FrameInputs const& in, FunnelContext const& context, RequestState& ids,
+                       ShellRequests& requests) {
+    if (!state.remembered_spawn.has_value()) return;
+    Slice const spot = *state.remembered_spawn;
+    confirmRespawn(state, screen, death, in, context, spot.origin, spot.direction, ids, requests);
+}
+
+}  // namespace
+
+void beginFunnelFrame(FunnelState& state, ScreenState& screen, DeathState& death,
+                      SessionView const& view, ShellSession const& session) {
+    if (session.tutorial_active) screen.app_mode = AppMode::k_playing;
+    state.client_respawn_delay_s = view.session.respawn_delay_s;
+    state.client_reservation_distance_m = view.session.spawn_reservation_distance_m;
+    if (view.local.mode_changes != state.seen_mode_changes) {
+        state.seen_mode_changes = view.local.mode_changes;
+        ui::resetFunnelForMode(&state.join_funnel, view.team_count);
+        death.had_real_spawn = false;
+    }
+    ui::syncTeamCount(&state.join_funnel, view.team_count);
+}
+
+void followSessionMap(FunnelState& state, ScreenState& screen, SessionView const& view,
+                      bool map_changed) {
+    bool const joined = screen.app_mode == AppMode::k_connecting && !view.session.map_name.empty();
+    bool const map_reset = map_changed && screen.app_mode == AppMode::k_playing;
+    if (!joined && !map_reset) return;
+    screen.app_mode = AppMode::k_birds_eye_select_spawn;
+    state.map_pan_active = false;
+    state.map_view_reset_pending = true;
+}
+
+void confirmRespawn(FunnelState& state, ScreenState& screen, DeathState& death,
+                    FrameInputs const& in, FunnelContext const& context, Vec3d const& point,
+                    Vec3d const& direction, RequestState& ids, ShellRequests& requests) {
+    if (publishRespawn(state, screen, in, context, death.had_real_spawn, point, direction, ids,
+                       requests)) {
+        noteRespawnPublished(death);
+        screen.app_mode = AppMode::k_playing;
+    }
+}
+
+bool chooseLoadout(FunnelState& state, DeathState& death, SessionView const& view,
+                   std::optional<int> index, Loadout const& loadout) {
+    if (!ui::suitAllowedForTeam(loadout.suit, state.join_funnel.team.value_or(0))) return false;
+    state.pending_loadout = loadout;
+    state.pending_loadout_index = index;
+    ui::confirmLoadout(&state.join_funnel);
+    if (heldForRelease(view.local)) death.loadout_repick_pending = true;
+    return true;
+}
+
+void chooseSavedLoadout(FunnelState& state, DeathState& death, SessionView const& view, int index,
+                        Loadout const& loadout, std::string_view name, std::int64_t now_ns) {
+    if (chooseLoadout(state, death, view, index, loadout) && state.join_funnel.team.has_value() &&
+        !state.join_funnel.watching) {
+        state.loadout_notice = LoadoutNotice{app::loadoutSelectedText(name), now_ns};
+    }
+}
+
+void applyFunnelCommand(FunnelState& state, ScreenState& screen, DeathState& death,
+                        ShellCommand const& command, FrameInputs const& in,
+                        FunnelContext const& context, RequestState& ids, ShellRequests& requests) {
+    SessionView const& view = *in.view;
+    bool const held = heldForRelease(view.local);
+    bool const waiting = held || death.automatic_respawn_in_flight;
+    bool const alive = state.join_funnel.has_body && !held;
+    std::visit(
+        [&](auto const& c) {
+            using T = std::decay_t<decltype(c)>;
+            if constexpr (std::is_same_v<T, PickTeam>) {
+                pickTeam(state, c.team, ids, requests);
+            } else if constexpr (std::is_same_v<T, AutoTeam>) {
+                requestAutoTeam(state, ids, requests);
+            } else if constexpr (std::is_same_v<T, Spectate>) {
+                requestSpectate(state, ids, requests);
+            } else if constexpr (std::is_same_v<T, RespawnKey>) {
+                bool const on_spawn_screen = screen.app_mode == AppMode::k_birds_eye_select_spawn;
+                if (waiting) {
+                    if (on_spawn_screen || !held) {
+                        leaveSpawnPicks(state);
+                        screen.app_mode = AppMode::k_playing;
+                        if (view.local.spawn_release_ready) {
+                            releaseSpawn(death, screen, state, std::nullopt, ids, requests);
+                        } else {
+                            death.spawn_release_latched = true;
+                        }
+                    }
+                } else if (state.join_funnel.has_body && !on_spawn_screen) {
+                    issue(ids, requests, SuicideRequest{});
+                } else if (ui::canRequestSpawn(state.join_funnel)) {
+                    confirmRemembered(state, screen, death, in, context, ids, requests);
+                }
+            } else if constexpr (std::is_same_v<T, MapKey>) {
+                openSpawnScreen(death, screen, state);
+                state.map_edit_mode = ui::mapKeyReopen(alive).preserve_body;
+                screen.spawn_screen_by_map_key = true;
+            } else if constexpr (std::is_same_v<T, SpawnScreenExit>) {
+                ui::SpawnScreenExitInputs const inputs{
+                    state.join_funnel.watching, ui::canRequestSpawn(state.join_funnel),
+                    state.remembered_spawn.has_value(), alive, waiting};
+                switch (ui::spawnScreenExit(inputs, c.key)) {
+                    case ui::SpawnScreenExit::k_return:
+                        state.spawn_exit_refused_at_ns.reset();
+                        leaveSpawnPicks(state);
+                        screen.app_mode = AppMode::k_playing;
+                        break;
+                    case ui::SpawnScreenExit::k_confirm:
+                        confirmRemembered(state, screen, death, in, context, ids, requests);
+                        break;
+                    case ui::SpawnScreenExit::k_refuse:
+                        state.spawn_exit_refused_at_ns = in.now_ns;
+                        break;
+                }
+            } else if constexpr (std::is_same_v<T, ConfirmRememberedSpawn>) {
+                confirmRemembered(state, screen, death, in, context, ids, requests);
+            } else if constexpr (std::is_same_v<T, MapPanStart>) {
+                state.map_pan_active = true;
+            } else if constexpr (std::is_same_v<T, MapPanEnd>) {
+                state.map_pan_active = false;
+            } else if constexpr (std::is_same_v<T, MapPress>) {
+                if (c.pick && acceptSpawnPick(state, in, context, *c.pick)) {
+                    state.pending_spawn_point = *c.pick;
+                    if (!in.session->local_play && !context.free_heading) {
+                        state.pending_spawn_point.y = 0.0;
+                    }
+                    state.drag_anchor_px_x = c.x;
+                    state.drag_anchor_px_y = c.y;
+                    state.have_live_pick = true;
+                }
+            } else if constexpr (std::is_same_v<T, MapRelease>) {
+                state.have_live_pick = false;
+                float const dx = c.x - state.drag_anchor_px_x;
+                float const dy = c.y - state.drag_anchor_px_y;
+                float const moved_px = std::sqrt(dx * dx + dy * dy);
+                Vec3d const direction =
+                    ui::spawnDirectionFromDrag(state.pending_spawn_point, c.pick, moved_px);
+                Vec3d const point = state.pending_spawn_point;
+                confirmRespawn(state, screen, death, in, context, point, direction, ids, requests);
+            }
+        },
+        command);
+}
+
+void applyFunnelPanelActions(FunnelState& state, ScreenState& screen, DeathState& death,
+                             FrameInputs const& in, FunnelContext const& context, RequestState& ids,
+                             ShellRequests& requests) {
+    PanelActions const& actions = in.panel_actions;
+    SessionView const& view = *in.view;
+    if (actions.loadout_screen_select.has_value()) {
+        static_cast<void>(chooseLoadout(state, death, view, actions.loadout_screen_select->index,
+                                        actions.loadout_screen_select->loadout));
+    }
+    if (actions.pick_team.has_value()) pickTeam(state, *actions.pick_team, ids, requests);
+    if (actions.auto_team) requestAutoTeam(state, ids, requests);
+    if (actions.spectate) requestSpectate(state, ids, requests);
+    if (actions.funnel_loadout.has_value()) {
+        chooseSavedLoadout(state, death, view, actions.funnel_loadout->index,
+                           actions.funnel_loadout->loadout, actions.funnel_loadout->name,
+                           in.now_ns);
+    }
+    if (actions.confirm_remembered_spawn) {
+        confirmRemembered(state, screen, death, in, context, ids, requests);
+    }
+}
+
+void syncFunnelFromView(FunnelState& state, SessionView const& view) {
+    LocalPlayerView const& local = view.local;
+    if (local.has_body) state.local_agent_id = local.state.spawn.agent_id;
+    state.join_funnel.has_body = local.has_body;
+    if (ui::teamPlayable(local.server_team, state.join_funnel.team_count)) {
+        state.server_team = local.server_team;
+    }
+    static_cast<void>(ui::adoptServerTeam(&state.join_funnel, local.server_team));
+    if (local.forced_team_moves != state.seen_forced_team_moves) {
+        state.seen_forced_team_moves = local.forced_team_moves;
+        static_cast<void>(ui::adoptForcedTeam(&state.join_funnel, local.server_team));
+    }
+}
+
+void startWatching(FunnelState& state, ScreenState& screen) {
+    state.map_edit_mode = false;
+    screen.app_mode = AppMode::k_playing;
+}
+
+void endFunnelFrame(FunnelState& state, ScreenState const& screen) {
+    if (screen.app_mode == AppMode::k_playing) state.spawn_pick_refused = SpawnPickRefusal::k_none;
+}
+
+}  // namespace unbound::shell

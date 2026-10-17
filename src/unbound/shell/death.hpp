@@ -1,22 +1,21 @@
 #pragma once
 
 #include <cstdint>
-#include <functional>
 #include <optional>
 
 #include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/shell/cameras.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
+#include "src/unbound/shell/funnel_state.hpp"
 #include "src/unbound/shell/requests.hpp"
 #include "src/unbound/shell/routing.hpp"
 #include "src/unbound/shell/screen_state.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "unbound/common/units.hpp"
-#include "unbound/common/vec3.hpp"
 
 // The local player's death in the shell: the death edge and its held re-spawn, the kill-cam's
 // enter, skip and leave, the death zoom-out, the start grace and the release latch. The cameras
-// follow it through CameraRequest; the join funnel's pick state follows it through DeathEffects.
+// follow it through CameraRequest; it writes the join funnel's pick state (FunnelState) directly.
 namespace unbound::shell {
 
 /// \brief The death zoom-out on screen: its start pose, the wall time it started, and whether the
@@ -71,39 +70,6 @@ struct DeathState {
     bool killcam_skip_allowed = false;
 };
 
-/// \brief What a death change asks of the join funnel's pick state (owned by the app).
-struct DeathEffects {
-    bool leave_map_edit = false;  ///< map-edit mode ends
-    /// The live spawn pick, the map pan and map-edit mode end (the shell lands in play or opens
-    /// the spawn screen).
-    bool leave_picks = false;
-    /// The spawn screen opened: the map view resets to the whole-map fit and a running
-    /// spawn-exit nag ends (leave_picks is set too).
-    bool spawn_screen_opened = false;
-};
-
-/// \brief The app-owned facts the death frame reads.
-struct DeathContext {
-    NanosecondI64 respawn_hold = 0 * ns;  ///< the session's spawn hold (its respawn delay)
-    bool funnel_watching = false;         ///< the player picked watching in the join funnel
-    bool has_remembered_spawn = false;    ///< a spawn spot is remembered
-    bool map_edit_mode = false;           ///< the spawn screen re-picks for a live body (M)
-    Vec3d death_point_mm{};               ///< the ego's last live feet position (render mm)
-    double death_yaw_rad = 0.0;           ///< the ego's last live view yaw
-};
-
-/// \brief Publishes the held re-spawn at the remembered spot and loadout, leaving map-edit mode
-///   first; returns whether a respawn was published. Supplied by the app, which owns the spawn
-///   pick.
-/// \todo ISSUE 26-10-17-15 The death module's interim hand-offs to main
-using HeldRespawnPublisher = std::function<bool()>;
-
-/// \brief What one death frame asks of the app and the cameras.
-struct DeathOutput {
-    DeathEffects effects;
-    CameraRequest camera;  ///< k_start_death_zoom when a zoom-out started, else k_none
-};
-
 /// \brief Whether the published local body waits for SPAWN NOW: it exists, holds until release
 ///   and its hold has not run out to 0 (a hold of 0 is a live body whatever the flag says).
 /// \detail True when local.has_body, local.state.spawn.hold_until_release and
@@ -128,44 +94,46 @@ void beginDeathFrame(DeathState& state, ScreenState& screen, SessionView const& 
 void noteRespawnPublished(DeathState& state);
 
 /// \brief Opens the spawn screen: the start grace, the death zoom-out and a waiting crater zoom
-///   end, and app_mode becomes k_birds_eye_select_spawn.
-/// \detail Returns leave_picks and spawn_screen_opened.
-[[nodiscard]] DeathEffects openSpawnScreen(DeathState& state, ScreenState& screen);
+///   end, app_mode becomes k_birds_eye_select_spawn and the funnel notes it
+///   (noteSpawnScreenOpened: the live pick, the pan and map-edit mode end, the spawn-exit nag
+///   ends, the map view reset is pending).
+void openSpawnScreen(DeathState& state, ScreenState& screen, FunnelState& funnel);
 
 /// \brief SPAWN NOW: issues a SpawnReleaseRequest and returns to play at once.
 /// \detail A set `killcam_death_ns` is recorded as dismissed; the death zoom-out, a waiting crater
-///   zoom and the start grace end; app_mode becomes k_playing. Returns leave_picks.
-///   spawn_release_latched is left as it is (updateDeath clears it when its latch fires).
-[[nodiscard]] DeathEffects releaseSpawn(DeathState& state, ScreenState& screen,
-                                        std::optional<std::int64_t> killcam_death_ns,
-                                        RequestState& ids, ShellRequests& requests);
+///   zoom and the start grace end; app_mode becomes k_playing and the funnel's picks end
+///   (leaveSpawnPicks). spawn_release_latched is left as it is (updateDeath clears it when its
+///   latch fires).
+void releaseSpawn(DeathState& state, ScreenState& screen, FunnelState& funnel,
+                  std::optional<std::int64_t> killcam_death_ns, RequestState& ids,
+                  ShellRequests& requests);
 
-/// \brief Performs one routed death command; every other command is ignored (no effects).
+/// \brief Performs one routed death command; every other command is ignored (nothing changes).
 /// \detail "Dismiss" issues a KillCamRequest k_skip, records the kill-cam's death time as
 ///   dismissed and drops a waiting crater zoom. "Land" is where a death lands: the spawn screen
 ///   (openSpawnScreen) when the view has no body, state.ego_had_body_last_frame is false and
-///   app::afterDeathView(death_respawn_published) says so; otherwise play (the grace ends,
-///   leave_picks, k_playing). updateDeath sets ego_had_body_last_frame to this frame's has_body
-///   before its own lands, so inside updateDeath, and in any call after it in the same frame, the
-///   field means "a body this frame"; during routing (before updateDeath) and on updateDeath's
-///   kill-cam-leaving path it is last frame's.
-///   KillCamSkip is not gated here; routing applies killcam_skip_allowed before emitting it.
+///   app::afterDeathView(death_respawn_published) says so; otherwise play (the grace ends, the
+///   funnel's picks end (leaveSpawnPicks), k_playing). updateDeath sets ego_had_body_last_frame to
+///   this frame's has_body before its own lands, so inside updateDeath, and in any call after it in
+///   the same frame, the field means "a body this frame"; during routing (before updateDeath) and
+///   on updateDeath's kill-cam-leaving path it is last frame's. KillCamSkip is not gated here;
+///   routing applies killcam_skip_allowed before emitting it.
 ///   - KillCamSkip: with a kill-cam on, dismiss it, killcam_on false, land; else the zoom-out
 ///     ends and the death lands.
 ///   - KillCamMapKey: a kill-cam on is dismissed, killcam_on false, the spawn screen opens and
 ///     spawn_screen_by_map_key is set.
 ///   - KillCamSkipAndRelease: a release-ready body is released (releaseSpawn, with the kill-cam's
 ///     death time when one is on); otherwise a kill-cam on is dismissed with the grace ended,
-///     leave_picks and k_playing, or without one the zoom-out ends and app_mode becomes
-///     k_playing, and the release latches. killcam_on goes false.
+///     the picks ended and k_playing, or without one the zoom-out ends and app_mode becomes
+///     k_playing (the picks untouched), and the release latches. killcam_on goes false.
 ///   - KillCamSpawnNow: releaseSpawn (with the kill-cam's death time when one is on), killcam_on
 ///     false.
 ///   - KillCamInteract: issues a KillCamRequest k_interact.
 ///   - SpawnNow: releaseSpawn with no kill-cam.
 ///   - LatchSpawnRelease: the release latches.
-[[nodiscard]] DeathEffects applyDeathCommand(DeathState& state, ScreenState& screen,
-                                             ShellCommand const& command, SessionView const& view,
-                                             RequestState& ids, ShellRequests& requests);
+void applyDeathCommand(DeathState& state, ScreenState& screen, FunnelState& funnel,
+                       ShellCommand const& command, SessionView const& view, RequestState& ids,
+                       ShellRequests& requests);
 
 /// \brief The kill-cam request for the cameras this frame: k_enter_killcam with the kill-cam's
 ///   viewer when one is on and none is shown yet, k_leave_killcam when none is on and one is
@@ -174,47 +142,51 @@ void noteRespawnPublished(DeathState& state);
 
 /// \brief The death frame after the cameras' watching update: the kill-cam's enter and leave, the
 ///   death edge, the zoom-out, the release latch, the loadout re-pick, the body's arrival, the
-///   grace and the after-death clock.
-/// \pre `in.view`, `in.config` and `in.session` are non-null; `publish` is callable.
+///   grace and the after-death clock. Returns k_start_death_zoom when a zoom-out started this
+///   frame, else k_none.
+/// \pre `in.view`, `in.config` and `in.session` are non-null; `context.map` and
+///   `context.make_body` are non-null.
 /// \detail It runs after the cameras' updateWatching and reads screen.app_mode and
-///   context.map_edit_mode as watch_started left them (the app sets k_playing and leaves map-edit
-///   mode when the cameras start watching). In this order ("land" and "dismiss" as
-///   applyDeathCommand defines them; "held" is heldForRelease of the view):
+///   funnel.map_edit_mode as the watching start left them (startWatching sets k_playing and ends
+///   map-edit mode). "Watching" is funnel.join_funnel.watching. "Publish the held re-spawn" ends
+///   map-edit mode and, with a remembered spot, calls publishRespawn at it with
+///   state.had_real_spawn; without one nothing is published. In this order ("land" and "dismiss"
+///   as applyDeathCommand defines them; "held" is heldForRelease of the view):
 ///   - A kill-cam entering (on, none shown) becomes the shown one, starts the after-death clock
-///     when unset, ends the grace, leave_picks and k_playing. A kill-cam leaving (off, one shown)
-///     clears the shown one and, when the view's kill-cam end count rose and the shell did not
-///     dismiss it itself, lands.
+///     when unset, ends the grace, the picks end and k_playing. A kill-cam leaving (off, one
+///     shown) clears the shown one and, when the view's kill-cam end count rose and the shell did
+///     not dismiss it itself, lands.
 ///   - The death edge (a body last frame, none now; not in a tutorial nor watching) ends map-edit
-///     mode and, after a real spawn with a remembered spot, calls `publish`; a published respawn
-///     is noted (noteRespawnPublished) and becomes the automatic one in flight and
-///     death_respawn_published. In play with no kill-cam on, a published held re-spawn with
-///     in.session->killcam_possible and a positive app::killCamLead starts the grace
-///     (app::k_killcam_start_grace_ns); otherwise the death lands.
+///     mode and, after a real spawn with a remembered spot, publishes the held re-spawn; a
+///     published respawn is noted (noteRespawnPublished) and becomes the automatic one in flight
+///     and death_respawn_published. In play with no kill-cam on, a published held re-spawn with
+///     in.session->killcam_possible and a positive app::killCamLead(context.respawn_hold) starts
+///     the grace (app::k_killcam_start_grace_ns); otherwise the death lands.
 ///   - A rise of the local death count, outside a tutorial, a replay and watching, with
 ///     in.supports_mouselook and app::deathZoomFollows(cause, kill_cam): a suicide starts the
-///     zoom-out from ui::deathZoomStartPose(death point, yaw) at once (camera k_start_death_zoom);
-///     a crater keeps that pose waiting.
+///     zoom-out from ui::deathZoomStartPose(cameras.last_ego_pos_mm, cameras.last_body_yaw) at
+///     once (k_start_death_zoom); a crater keeps that pose waiting.
 ///   - A latched release lapses when nothing is held or in flight, off k_playing or with a
 ///     kill-cam on; else, once the body is release-ready, the latch clears and it fires
 ///     (releaseSpawn).
 ///   - A pending loadout re-pick clears; held, with a remembered spot, on the spawn screen and not
-///     in map-edit mode, it calls `publish` (noted when published).
+///     in map-edit mode, it publishes the held re-spawn (noted when published).
 ///   - A body sets had_real_spawn. A live body (armor above 0) clears awaiting_respawn and the
 ///     automatic respawn, and leaves a spawn screen for play unless in map-edit mode or held.
 ///     Otherwise, outside a tutorial, in play, with nothing awaited, not watching, and no kill-cam,
 ///     grace, zoom-out or crater zoom, the spawn screen opens.
 ///   - A grace past `in.now_ns` with no kill-cam on ends, landing when in play.
-///   - A waiting crater zoom with no kill-cam or grace, in play, starts (camera
-///     k_start_death_zoom).
+///   - A waiting crater zoom with no kill-cam or grace, in play, starts (k_start_death_zoom).
 ///   - The zoom-out ends off k_playing, without in.supports_mouselook (in.backend_3d is never
-///     read) or watching; else no body or a
-///     held one marks the body gone, and a live body after that ends it.
+///     read) or watching; else no body or a held one marks the body gone, and a live body after
+///     that ends it.
 ///   - The after-death clock starts with a kill-cam or zoom-out on screen and clears when neither
 ///     is on nor a crater zoom waits.
 /// \todo ISSUE 26-09-30-35 Held re-spawn published without a death or stale
-[[nodiscard]] DeathOutput updateDeath(DeathState& state, ScreenState& screen, FrameInputs const& in,
-                                      DeathContext const& context,
-                                      HeldRespawnPublisher const& publish, RequestState& ids,
-                                      ShellRequests& requests);
+/// \todo ISSUE 26-10-17-15 The death module's interim hand-offs to main
+[[nodiscard]] CameraRequest updateDeath(DeathState& state, ScreenState& screen, FunnelState& funnel,
+                                        FrameInputs const& in, CameraState const& cameras,
+                                        FunnelContext const& context, RequestState& ids,
+                                        ShellRequests& requests);
 
 }  // namespace unbound::shell
