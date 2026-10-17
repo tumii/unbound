@@ -3577,5 +3577,50 @@ TEST(ResolveProjectileCollisionsTest,
     EXPECT_LT(agents[0].live.vitals.shield, k_shield_max_hitpoints);
 }
 
+/// A light chaingun round 10 mm inside a light suit at rest at the origin, flying -x, against agent
+/// 2 with `shield` and `spawn_hold`; returns the events.
+std::vector<DamageEvent> directHitEvents(int shield, NanosecondI64 spawn_hold) {
+    suit::SuitType const suit = suit::SuitType::k_light;
+    ChaingunRound const round;
+    std::vector<ProjectileState> rounds(1);
+    rounds[0].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
+    rounds[0].spawn.owner = 7;
+    rounds[0].live.position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(
+            asMm(suit::describe(suit).radius + round.collisionVolume().radius_mm) - 10.0) *
+            mm,
+        0 * mm, static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0) * mm};
+    rounds[0].live.prev_position = rounds[0].live.position;
+    rounds[0].live.velocity = Vec3<ExactSpeed>{-50000 * mm / s, 0 * mm / s, 0 * mm / s};
+    std::vector<PlayerState> agents(1, freshAgent());
+    agents[0].spawn.agent_id = 2;
+    agents[0].live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].live.body.prev_position = agents[0].live.body.position;
+    agents[0].live.vitals.shield = shield;
+    agents[0].live.vitals.spawn_hold_remaining_ns = spawn_hold;
+    std::vector<DamageEvent> damage;
+    resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
+    return damage;
+}
+
+TEST(ResolveProjectileCollisionsTest, ADirectHitOnAShieldIsABlock) {
+    std::vector<DamageEvent> const damage = directHitEvents(k_shield_max_hitpoints, 0 * ns);
+    ASSERT_EQ(damage.size(), 1u);
+    EXPECT_TRUE(damage[0].shield_blocked);
+}
+
+TEST(ResolveProjectileCollisionsTest, ADirectHitOnAnEmptyShieldIsNotABlock) {
+    std::vector<DamageEvent> const damage = directHitEvents(0, 0 * ns);
+    ASSERT_EQ(damage.size(), 1u);
+    EXPECT_FALSE(damage[0].shield_blocked);
+}
+
+TEST(ResolveProjectileCollisionsTest, ADirectHitOnASpawnHeldTargetReportsNoBlockAndNoYaw) {
+    for (DamageEvent const& d : directHitEvents(k_shield_max_hitpoints, 1'000'000'000 * ns)) {
+        EXPECT_FALSE(d.shield_blocked);
+        EXPECT_FALSE(d.source_yaw.has_value());
+    }
+}
+
 }  // namespace
 }  // namespace unbound
