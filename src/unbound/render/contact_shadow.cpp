@@ -2,10 +2,10 @@
 
 #include <array>
 
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/core/vec3.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 
 namespace unbound::render {
 

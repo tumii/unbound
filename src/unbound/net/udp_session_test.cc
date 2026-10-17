@@ -8,8 +8,6 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/client/game_client.hpp"
-#include "src/unbound/core/types.hpp"
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/udp_channel.hpp"
@@ -18,6 +16,8 @@
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/controls.hpp"

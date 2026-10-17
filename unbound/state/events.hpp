@@ -4,8 +4,8 @@
 #include <optional>
 #include <vector>
 
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/core/vec3.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
@@ -102,7 +102,7 @@ struct DamageEvent {
     ///   emitter appends an event only when hitpoints were removed, except a direct hit that only
     ///   forces a flag drop, which then reports `shield_blocked` false and no `source_yaw`.
     bool shield_blocked = false;
-    /// \brief The world yaw quantum (core/angle.hpp) from the target toward where this hit came
+    /// \brief The world yaw quantum (common/angle.hpp) from the target toward where this hit came
     ///   from, when the emitter's source direction had a horizontal length of at least 1 mm
     ///   (`damageYawToward`, physics/physics_world.hpp); empty otherwise. Presentation only: the
     ///   step folds it into the target's `PresentationSample::damage_yaw`.

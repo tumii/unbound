@@ -12,11 +12,11 @@
 #include <utility>
 
 #include "src/unbound/animation/skeleton_frame.hpp"
-#include "src/unbound/core/angle.hpp"
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/core/vec3.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"

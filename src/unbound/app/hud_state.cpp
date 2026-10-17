@@ -1,6 +1,6 @@
 #include "src/unbound/app/hud_state.hpp"
 
-#include "src/unbound/core/angle.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/kinematics/debug.hpp"
 #include "unbound/kinematics/deployable.hpp"
 #include "unbound/kinematics/presentation_fold.hpp"

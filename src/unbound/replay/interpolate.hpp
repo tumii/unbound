@@ -10,7 +10,7 @@ namespace unbound::replay {
 ///   - `tick` = a.tick + f * (b.tick - a.tick), rounded to the ns, when b.tick > a.tick; a.tick
 ///     otherwise (a world reset lies between them).
 ///   - For every agent whose `agent_id` is in both: `body.position` linear, rounded to the mm
-///     (core/interp.hpp's lerpPoint); `body.velocity` linear, rounded to the mm/s;
+///     (common/interp.hpp's lerpPoint); `body.velocity` linear, rounded to the mm/s;
 ///     `look.view_yaw` along the shorter arc of its u16 circle (a difference of exactly half the
 ///     circle goes the increasing way), rounded to the unit and wrapped; `look.view_pitch` linear,
 ///     rounded; `look.aim_target` linear (rounded to the mm) when both are set, else a's.

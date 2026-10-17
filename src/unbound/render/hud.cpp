@@ -18,7 +18,6 @@
 #include <utility>
 #include <vector>
 
-#include "src/unbound/core/angle.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/render/compass_layout.hpp"
 #include "src/unbound/render/hud_bar_values.hpp"
@@ -39,6 +38,7 @@
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/team_palette.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/color.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/melee_table.hpp"

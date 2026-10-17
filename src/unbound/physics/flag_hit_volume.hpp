@@ -2,10 +2,10 @@
 
 #include <optional>
 
-#include "src/unbound/core/types.hpp"
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/explosion.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
 // The volume projectiles hit on a free or planted flag: the drawn

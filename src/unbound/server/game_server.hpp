@@ -13,7 +13,6 @@
 #include <utility>
 #include <vector>
 
-#include "src/unbound/core/types.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/overtime.hpp"
@@ -22,6 +21,7 @@
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/match_event.hpp"
+#include "unbound/common/types.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/match_phase.hpp"

@@ -17,7 +17,7 @@
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
-#include "src/unbound/core/angle.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/melee_table.hpp"

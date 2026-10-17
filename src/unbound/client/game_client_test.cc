@@ -8,9 +8,6 @@
 #include <vector>
 
 #include "gtest/gtest.h"
-#include "src/unbound/core/angle.hpp"
-#include "src/unbound/core/types.hpp"
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/game_server.hpp"
@@ -18,8 +15,11 @@
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/grapple.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/kinematics/flag.hpp"

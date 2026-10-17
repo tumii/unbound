@@ -4,11 +4,11 @@
 #include <gtest/gtest.h>
 
 #include "src/unbound/config/game_config.hpp"
-#include "src/unbound/core/types.hpp"
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/input/input_sampler.hpp"
 #include "src/unbound/input/keymap.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/state/controls.hpp"

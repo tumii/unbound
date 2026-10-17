@@ -5,10 +5,10 @@
 #include <string>
 #include <vector>
 
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/world/play_bounds.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/structure/layer_style.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 

@@ -6,8 +6,8 @@
 #include <exception>
 #include <thread>
 
-#include "src/unbound/core/units.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/state/agent_identity.hpp"
 
 namespace unbound {

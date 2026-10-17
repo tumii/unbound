@@ -7,11 +7,11 @@
 #include <vector>
 
 #include "gtest/gtest.h"
-#include "src/unbound/core/types.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/volume_sample.hpp"
+#include "unbound/common/types.hpp"
 
 namespace unbound {
 namespace {

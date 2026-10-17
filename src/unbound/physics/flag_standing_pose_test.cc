@@ -4,8 +4,8 @@
 
 #include <cmath>
 
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/core/vec3.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/game/flag.hpp"
 
 // The standing/settled flag pose (flagPoseAt), moved from animation/flag_pose_test.cc.

@@ -2,8 +2,7 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 # The shared pure geometry and game tuning the sim and presentation both read: pure functions of
 # the //unbound/state datums and the game tables. Its libraries reach //unbound/{state,modelling,
-# common,game,structure} and //src/unbound/core only (scripts/check_structural_deps.sh
-# assertion 10).
+# common,game,structure} only (scripts/check_structural_deps.sh assertion 10).
 package(default_visibility = [
     "//src:__subpackages__",
     "//tests:__subpackages__",
@@ -15,7 +14,7 @@ cc_library(
     name = "agent_queries",
     hdrs = ["agent_queries.hpp"],
     deps = [
-        "//src/unbound/core",
+        "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/state:agent",
     ],
@@ -40,7 +39,9 @@ cc_library(
     name = "deployable",
     hdrs = ["deployable.hpp"],
     deps = [
-        "//src/unbound/core",
+        "//unbound/common:angle",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
         "//unbound/common:weapon",
         "//unbound/game:arm",
         "//unbound/game:arm_item",
@@ -54,8 +55,9 @@ cc_library(
     name = "explosion",
     hdrs = ["explosion.hpp"],
     deps = [
-        "//src/unbound/core",
         "//unbound/common:extension",
+        "//unbound/common:types",
+        "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/state:explosion",
     ],
@@ -65,7 +67,8 @@ cc_library(
     name = "flag",
     hdrs = ["flag.hpp"],
     deps = [
-        "//src/unbound/core",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
         "//unbound/common:weapon",
         "//unbound/game:flag",
         "//unbound/state:flag",
@@ -76,7 +79,8 @@ cc_library(
     name = "flag_standing_pose",
     hdrs = ["flag_standing_pose.hpp"],
     deps = [
-        "//src/unbound/core",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
         "//unbound/game:flag",
     ],
 )
@@ -86,7 +90,7 @@ cc_library(
     hdrs = ["jet_ground_effect.hpp"],
     deps = [
         ":tuning",
-        "//src/unbound/core",
+        "//unbound/common:units",
         "//unbound/state:agent_presentation",
     ],
 )
@@ -97,10 +101,10 @@ cc_library(
     deps = [
         ":suit",
         ":tuning",
-        "//src/unbound/core",
         "//unbound/common:enum",
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",
+        "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
@@ -112,7 +116,7 @@ cc_library(
     name = "presentation_fold",
     hdrs = ["presentation_fold.hpp"],
     deps = [
-        "//src/unbound/core",
+        "//unbound/common:units",
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
         "//unbound/state:events",
@@ -124,7 +128,7 @@ cc_library(
     name = "projectile",
     hdrs = ["projectile.hpp"],
     deps = [
-        "//src/unbound/core",
+        "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/state:projectile",
     ],
@@ -136,8 +140,8 @@ cc_library(
     deps = [
         ":tuning",
         ":volume",
-        "//src/unbound/core",
         "//unbound/common:suit",
+        "//unbound/common:units",
         "//unbound/modelling:suit",
     ],
 )
@@ -145,13 +149,13 @@ cc_library(
 cc_library(
     name = "tuning",
     hdrs = ["tuning.hpp"],
-    deps = ["//src/unbound/core"],
+    deps = ["//unbound/common:units"],
 )
 
 cc_library(
     name = "volume",
     hdrs = ["volume.hpp"],
-    deps = ["//src/unbound/core"],
+    deps = ["//unbound/common:units"],
 )
 
 cc_library(
@@ -170,8 +174,11 @@ cc_library(
         ":look_rig",
         ":suit",
         ":tuning",
-        "//src/unbound/core",
+        "//unbound/common:angle",
         "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
         "//unbound/modelling:frame_offset",
@@ -185,7 +192,7 @@ cc_library(
     name = "wrist_laser",
     hdrs = ["wrist_laser.hpp"],
     deps = [
-        "//src/unbound/core",
+        "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
         "//unbound/state:agent",
@@ -270,7 +277,8 @@ cc_test(
     srcs = ["presentation_fold_test.cc"],
     deps = [
         ":presentation_fold",
-        "//src/unbound/core",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
         "//unbound/state:events",

@@ -5,8 +5,8 @@
 
 #include <cstdint>
 
-#include "src/unbound/core/units.hpp"
 #include "unbound/common/color.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
 // Tuning for the 3D path's ImGui-foreground-draw-list HUD overlays: the

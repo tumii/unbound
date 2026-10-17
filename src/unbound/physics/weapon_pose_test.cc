@@ -9,8 +9,8 @@
 #include <string>
 #include <vector>
 
-#include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/collision.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/projectiles.hpp"

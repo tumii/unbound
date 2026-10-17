@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-#include "src/unbound/core/types.hpp"
+#include "unbound/common/types.hpp"
 
 // The per-agent debug force breakdown, as pure data.
 namespace unbound {

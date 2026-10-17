@@ -8,8 +8,8 @@
 #include <utility>
 #include <vector>
 
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"

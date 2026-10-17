@@ -7,9 +7,9 @@
 #include <span>
 #include <vector>
 
-#include "src/unbound/core/angle.hpp"
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/core/vec3.hpp"
+#include "unbound/common/angle.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
@@ -52,7 +52,7 @@ namespace unbound {
 }
 
 /// \brief The unit direction of the turret's barrel: `(cos p cos y, cos p sin y, sin p)` with
-///   `y = yawFromQuantum(aim_yaw)` and `p = pitchFromQuantum(aim_pitch)` (core/angle.hpp; + pitch
+///   `y = yawFromQuantum(aim_yaw)` and `p = pitchFromQuantum(aim_pitch)` (common/angle.hpp; + pitch
 ///   is up). Pure.
 /// \todo ISSUE 26-09-20-13 Deployable/mine physics doc, include and test nits
 [[nodiscard]] inline Vec3<double> markerAimDirection(DeployableState const& turret) {

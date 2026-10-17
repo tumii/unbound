@@ -9,13 +9,13 @@
 #include <span>
 #include <vector>
 
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/flag_step.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/grapple.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"

@@ -4,8 +4,8 @@
 #include <optional>
 #include <vector>
 
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/units.hpp"
 
 namespace unbound {
 

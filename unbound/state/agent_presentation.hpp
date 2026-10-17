@@ -6,8 +6,8 @@
 #include <optional>
 #include <vector>
 
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/core/vec3.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 
 // What only presentation reads of an agent or a flag, as pure data: never part of the sim state or
 // a network snapshot. A step reports it as samples (WorldStepEvents::presentation); whoever steps
@@ -30,7 +30,7 @@ inline constexpr std::size_t k_grapple_miss_kind_count = 3;
 ///   skis. `ski_lock_assisting`: the lock assist's automatic jets added speed.
 ///   `structure_supported`: the body stands on a walkable structure top.
 ///   `last_dash_at`/`last_shield_block`: the tick of the latest dash / shield block (empty until
-///   the first one). `last_damage_yaw`: the world yaw (core/angle.hpp quantum) from the agent
+///   the first one). `last_damage_yaw`: the world yaw (common/angle.hpp quantum) from the agent
 ///   toward the source of the latest damage whose source had a horizontal offset. `previous_slot`:
 ///   the slot equipped before the latest slot change (the swap animation's outgoing slot).
 ///   `spin_rising`: the current weapon's spin is growing or held at full (barrels turn forward),

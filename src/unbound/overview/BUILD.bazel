@@ -13,9 +13,9 @@ cc_library(
     hdrs = ["overview.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/core",
         "//src/unbound/world",
         "//unbound/common:suit",
+        "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/kinematics:explosion",
         "//unbound/kinematics:projectile",
@@ -32,9 +32,10 @@ cc_test(
     srcs = ["overview_test.cc"],
     deps = [
         ":overview",
-        "//src/unbound/core",
         "//src/unbound/testing:net_test_util",
         "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/game:flag",
         "//unbound/kinematics:explosion",
@@ -56,9 +57,9 @@ cc_library(
     hdrs = ["overview_structures.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/core",
         "//src/unbound/world",
         "//src/unbound/world:structure_footprint",
+        "//unbound/common:units",
         "//unbound/structure:structure_style",
     ],
 )

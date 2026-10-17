@@ -1,15 +1,15 @@
-#include "src/unbound/core/vec3.hpp"
+#include "unbound/common/vec3.hpp"
 
 #include "gtest/gtest.h"
-#include "src/unbound/core/types.hpp"
-#include "src/unbound/core/units.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/common/units.hpp"
 
 namespace unbound {
 namespace {
 
 using namespace mp_units::si::unit_symbols;
 
-// toRenderVec3i is documented constexpr (core/vec3.hpp's own doc comment) --
+// toRenderVec3i is documented constexpr (common/vec3.hpp's own doc comment) --
 // confirm it's actually usable in a constant expression, not just marked so.
 static_assert(toRenderVec3i(Vec3Point<ExactLength>{1 * mm, 2 * mm, 3 * mm}).x == 1);
 
@@ -40,7 +40,7 @@ TEST(ToRenderVec3iTest, CarriesEachComponentsRawMillimetreCountUnchanged) {
     EXPECT_EQ(rendered.z, 0);
 }
 
-// Round trip: exactLengthFromMm (core/units.hpp) followed by toRenderVec3i
+// Round trip: exactLengthFromMm (common/units.hpp) followed by toRenderVec3i
 // must reproduce the original raw millimetre triple exactly -- ExactLength is
 // already integer millimetres, so this boundary conversion is lossless.
 TEST(ToRenderVec3iTest, RoundTripsThroughExactLengthFromMm) {

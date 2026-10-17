@@ -3,9 +3,9 @@
 #include <cassert>
 #include <cmath>
 
-#include "src/unbound/core/types.hpp"
-#include "src/unbound/core/units.hpp"
 #include "unbound/common/extension.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/state/explosion.hpp"

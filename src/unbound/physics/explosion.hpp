@@ -5,9 +5,9 @@
 #include <cstdint>
 #include <vector>
 
-#include "src/unbound/core/types.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "unbound/common/extension.hpp"
+#include "unbound/common/types.hpp"
 #include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/kinematics/deployable.hpp"

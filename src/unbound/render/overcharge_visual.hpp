@@ -1,7 +1,7 @@
 #pragma once
 
-#include "src/unbound/core/units.hpp"
 #include "unbound/common/color.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/projectile_palette.hpp"
 
 // The overcharge indicator: a suit hit by a shock payload or that just dashed

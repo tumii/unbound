@@ -16,10 +16,10 @@
 
 #include "src/unbound/animation/carrier_layout.hpp"
 #include "src/unbound/animation/joint_limits.hpp"
-#include "src/unbound/core/units.hpp"
 #include "tools/arm_layout/layout_search.hpp"
 #include "unbound/common/fundamental_types.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
 namespace unbound::tools {

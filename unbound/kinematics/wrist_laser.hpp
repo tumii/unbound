@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-#include "src/unbound/core/units.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/state/agent.hpp"

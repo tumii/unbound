@@ -4,10 +4,10 @@
 #include <optional>
 #include <vector>
 
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/kinematics/deployable.hpp"
 #include "unbound/state/agent.hpp"
@@ -213,7 +213,7 @@ namespace detail {
 ///   `Protector::turn_accel_max_rad_per_s2` (accelerate, cruise, brake on the step-ahead error,
 ///   then land exactly on the bearing at rate 0 and hold it while the bearing stands still) --
 ///   `aim_yaw_rate` carries the resulting rate forward tick to tick (quantized angle units/second,
-///   `core/angle.hpp`'s `angleUnitsPerSecondFromRadians`); `next.burst_remaining` is set to
+///   `common/angle.hpp`'s `angleUnitsPerSecondFromRadians`); `next.burst_remaining` is set to
 ///   `Protector::burst_shots_after_target_lost` every such tick, whether or not it fires this tick.
 ///   Reaching the cooldown with the yaw still outside `Protector::fire_cone_rad` withholds the shot
 ///   WITHOUT spending the cooldown (it stays clamped at 0, so the very next tick the aim is within
@@ -238,7 +238,7 @@ struct ProtectorTick {
                                           TickPoint now, NanosecondI64 dt);
 
 /// \brief One yaw step under a turn-rate and turn-acceleration limit: the yaw reached (quantized,
-///   core/angle.hpp) and the turn rate carried into the next tick (quantized angle units/second,
+///   common/angle.hpp) and the turn rate carried into the next tick (quantized angle units/second,
 ///   `angleUnitsPerSecondFromRadians`, rounded to the nearest unit).
 struct YawStep {
     std::uint16_t yaw = 0;

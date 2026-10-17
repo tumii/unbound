@@ -7,8 +7,8 @@
 
 #include "src/unbound/animation/arm_pose.hpp"
 #include "src/unbound/animation/weapon_progress.hpp"
-#include "src/unbound/core/units.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/kinematics/tuning.hpp"

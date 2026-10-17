@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <numbers>
 
-#include "src/unbound/core/angle.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/game/damage.hpp"

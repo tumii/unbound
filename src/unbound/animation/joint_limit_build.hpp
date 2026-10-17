@@ -7,9 +7,9 @@
 #include <vector>
 
 #include "src/unbound/animation/joint_limits.hpp"
-#include "src/unbound/core/vec3.hpp"
 #include "unbound/common/fundamental_types.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/modelling/suit/body.hpp"
 
 // How a suit's joint-limit table is built: the

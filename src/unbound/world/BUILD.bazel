@@ -24,7 +24,8 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":game_mode",
-        "//src/unbound/core",
+        "//unbound/common:types",
+        "//unbound/common:units",
         "//unbound/structure:layer_style",
         "//unbound/structure:structure_primitive",
         "//unbound/structure:structure_style",
@@ -41,7 +42,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":world",
-        "//src/unbound/core",
+        "//unbound/common:vec3",
         "//unbound/structure:structure_primitive",
     ],
 )
@@ -91,7 +92,8 @@ cc_library(
     deps = [
         ":structure_contains",
         ":world",
-        "//src/unbound/core",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
     ],
 )
 
@@ -104,7 +106,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":world",
-        "//src/unbound/core",
+        "//unbound/common:units",
     ],
 )
 
@@ -500,8 +502,8 @@ cc_test(
         ":game_mode",
         ":map_compile_lib",
         ":structure_contains",
-        "//src/unbound/core",
         "//src/unbound/testing:map_fixtures",
+        "//unbound/common:units",
         "//unbound/structure:structure_primitive",
         "//unbound/structure:structure_style",
         "//unbound/test_support:quantity_matchers",
@@ -585,8 +587,9 @@ cc_test(
         ":structure_footprint",
         ":structure_reflect",
         ":world",
-        "//src/unbound/core",
         "//src/unbound/testing:map_fixtures",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
         "//unbound/structure:structure_primitive",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
