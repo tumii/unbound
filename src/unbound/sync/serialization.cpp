@@ -128,7 +128,7 @@ weapon::WeaponType checkedWeapon(Reader& r) {
         throw std::runtime_error("deserialize: bad weapon::WeaponType");
     return static_cast<weapon::WeaponType>(raw);
 }
-// An inventory-slot index off the wire (PlayerState::slots.current, PlayerIntents::
+// An inventory-slot index off the wire (AgentLive::slots.current, PlayerIntents::
 // select_slot) indexes straight into a k_inventory_slot_count-wide array downstream -- reject
 // anything at or past it, the same as every other index byte this module decodes.
 std::uint8_t checkedInventorySlot(Reader& r) {
@@ -178,7 +178,7 @@ weapon::WeaponType checkedProjectileWeapon(Reader& r) {
     }
     return w;
 }
-/// \brief Reads a `PlayerState::arm.weapon` for an already decoded `arm_item`: `checkedWeapon`,
+/// \brief Reads a `AgentLive::arm.weapon` for an already decoded `arm_item`: `checkedWeapon`,
 ///   `fitsArmSlot`, and `arm_item` is `k_flag` or `armItemForWeapon` of it (state.hpp's legal set),
 ///   else throws `std::runtime_error`.
 /// \detail A throwing arm (`k_grenade`) then always holds a body-bearing throwable.
@@ -217,7 +217,7 @@ FlagPhase checkedFlagPhase(Reader& r) {
     if (raw >= k_flag_phase_count) throw std::runtime_error("deserialize: bad FlagPhase");
     return static_cast<FlagPhase>(raw);
 }
-// FlagState::team_id is the owning stand's team -- unlike PlayerState::team_id/DeployableState::
+// FlagState::team_id is the owning stand's team -- unlike AgentSpawn::team_id/DeployableState::
 // team_id, 0 (no team) is never valid for a flag.
 std::uint8_t checkedFlagTeam(Reader& r) {
     std::uint8_t const team = checkedTeam(r);
@@ -233,7 +233,7 @@ TickPoint getTick(Reader& r) { return tickFromNanos(r.i64()); }
 void putNanos(Bytes& b, NanosecondI64 n) { putI64(b, toNanos(n)); }
 NanosecondI64 getNanos(Reader& r) { return fromNanos(r.i64()); }
 
-// PlayerState::vitals.spawn_hold_remaining_ns is counted down by step() and never negative on any
+// AgentLive::vitals.spawn_hold_remaining_ns is counted down by step() and never negative on any
 // legitimately produced state -- reject a forged/corrupt negative value here, same spirit as the
 // checked* enum readers above.
 NanosecondI64 checkedNonNegativeNanos(Reader& r) {
@@ -242,7 +242,7 @@ NanosecondI64 checkedNonNegativeNanos(Reader& r) {
     return fromNanos(raw);
 }
 
-// PlayerState::grapple.remaining_ns is counted down by step() and never
+// AgentLive::grapple.remaining_ns is counted down by step() and never
 // negative on any legitimately produced state -- reject a forged/corrupt negative value here,
 // same spirit as checkedNonNegativeNanos above.
 NanosecondI64 checkedGrappleRemainingNs(Reader& r) {
@@ -251,7 +251,7 @@ NanosecondI64 checkedGrappleRemainingNs(Reader& r) {
     return fromNanos(raw);
 }
 
-// PlayerState::grapple.target is a GrappleTargetKind byte -- reject any
+// AgentLive::grapple.target is a GrappleTargetKind byte -- reject any
 // raw value at/past k_grapple_target_kind_count, same spirit as the checked* enum readers above.
 GrappleTargetKind checkedGrappleTargetKind(Reader& r) {
     std::uint8_t const raw = r.u8();
@@ -261,7 +261,7 @@ GrappleTargetKind checkedGrappleTargetKind(Reader& r) {
     return static_cast<GrappleTargetKind>(raw);
 }
 
-// PlayerState::grapple.rest_length_mm is a rounded centre-to-anchor
+// AgentLive::grapple.rest_length_mm is a rounded centre-to-anchor
 // distance, never negative on any legitimately produced state.
 std::int32_t checkedGrappleRestLengthMm(Reader& r) {
     std::int32_t const raw = r.i32();
@@ -269,7 +269,7 @@ std::int32_t checkedGrappleRestLengthMm(Reader& r) {
     return raw;
 }
 
-// PlayerState::grapple.bend_count never legitimately exceeds
+// AgentLive::grapple.bend_count never legitimately exceeds
 // k_grapple_max_bends -- reject any raw value past it, same spirit as the checked* enum readers
 // above.
 std::uint8_t checkedGrappleBendCount(Reader& r) {
@@ -278,7 +278,7 @@ std::uint8_t checkedGrappleBendCount(Reader& r) {
     return raw;
 }
 
-// PlayerState::grapple.miss is a GrappleMissKind byte -- reject any raw value
+// AgentLive::grapple.miss is a GrappleMissKind byte -- reject any raw value
 // at/past k_grapple_miss_kind_count, same spirit as the checked* enum readers above.
 GrappleMissKind checkedGrappleMissKind(Reader& r) {
     std::uint8_t const raw = r.u8();
@@ -288,7 +288,7 @@ GrappleMissKind checkedGrappleMissKind(Reader& r) {
     return static_cast<GrappleMissKind>(raw);
 }
 
-// Shared by PlayerState::look.view_pitch and PlayerState::melee.swing_pitch, both of which mirror
+// Shared by AgentLive::look.view_pitch and AgentLive::melee.swing_pitch, both of which mirror
 // PlayerInputState::view_pitch's own CLAMPED convention (core/angle.hpp) -- a forged/corrupt value
 // outside the clamp bound is rejected here, same spirit as the checked* enum readers above.
 // `field_name` names the offending field in the thrown message so a decode failure points at the
@@ -320,7 +320,7 @@ Vec3Point<ExactLength> getPoint(Reader& r) {
 }
 
 // A narrower point encoding (i32 per axis) for
-// PlayerState::grapple.bends/grapple.cast_origin -- these never legitimately leave a map's own
+// AgentLive::grapple.bends/grapple.cast_origin -- these never legitimately leave a map's own
 // +-2.1km-plus range, so the wider i64 putPoint/getPoint pair would only spend bytes a live rope
 // never needs.
 void putI32Point(Bytes& b, Vec3Point<ExactLength> const& p) {

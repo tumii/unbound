@@ -253,7 +253,7 @@ struct HudState {
     bool hide_melee_slot = false;
     /// \brief True while the 2D tutorial course has not granted a throwable -- no phase does today
     ///   (physics/tutorial_course.hpp's `armVisibleForPhase`), so the `weapons` element's
-    ///   arm/grenade row is skipped although `PlayerState::arm.item` defaults to a live grenade
+    ///   arm/grenade row is skipped although `AgentLive::arm.item` defaults to a live grenade
     ///   regardless of phase. False (the default) outside the tutorial, where the arm row always
     ///   shows.
     bool hide_arm_slot = false;

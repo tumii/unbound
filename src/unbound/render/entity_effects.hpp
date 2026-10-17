@@ -129,8 +129,8 @@ enum class SuitMeshScope : std::uint8_t { k_whole, k_first_person_arms };
 ///   `hand_mesh[s][p]` on its box of `humanHandPoses(state, aim, now, motion)` (origin the box
 ///   centre, axes the box's `right`, `up`, `forward`). `k_first_person_arms`: the same rule
 ///   restricted to the `k_elbow_joint` and `k_forearm` parts (both sides), then the two hands. `s`
-///   is `state.suit_type`. No draw uses a `k_hand` base mesh. Pure.
-/// \pre as `posedBodyPartPoses`; `meshes` filled for `state.suit_type`.
+///   is `state.spawn.suit_type`. No draw uses a `k_hand` base mesh. Pure.
+/// \pre as `posedBodyPartPoses`; `meshes` filled for `state.spawn.suit_type`.
 [[nodiscard]] std::vector<SuitMeshDraw> suitMeshDraws(unbound::PlayerState const& state,
                                                       unbound::WeaponAim const& aim,
                                                       unbound::TickPoint now,
@@ -165,7 +165,7 @@ struct ArmMeshDraws {
 
 /// \brief The mesh-mode draws of `arm` of `state`, in draw order. Pure.
 /// \pre as `armPose` (`k_utility`) or `carrierArmPoses` (`k_large`); `meshes.arm` filled for
-///   `state.suit_type`.
+///   `state.spawn.suit_type`.
 /// \detail `k_utility`: `A = armPose(state, aim, now, flags, motion)`, `G =
 ///   utilityGripperPose(state, aim, now, flags, motion)`. `k_large`: `A` the
 ///   `carrierArmPoses(state, aim, now, motion)` entry with `carrier == k_large` and `G` the
@@ -174,8 +174,8 @@ struct ArmMeshDraws {
 ///   `A.joint[i]` of radius `r * k_arm_elbow_joint_radius_scale` for every `i < n`; then segment
 ///   `i < n` from `A.joint[i]` to `A.joint[i + 1]` (the last to `G.hub_center`), skipped (no draw,
 ///   no fallback) when shorter than 1e-6 mm; then the ball at `G.hub_center` of `G.hub_radius`;
-///   then `G.parts[0 .. G.count)`. Each element is matched in `meshes.arm[state.suit_type]`: a
-///   segment by its length `|end - start|`, a ball by its radius, a block by its `half_extents`
+///   then `G.parts[0 .. G.count)`. Each element is matched in `meshes.arm[state.spawn.suit_type]`:
+///   a segment by its length `|end - start|`, a ball by its radius, a block by its `half_extents`
 ///   per axis, each within `k_arm_mesh_match_mm` (0.5 mm; the first entry in table order that
 ///   matches wins), and becomes a `SuitMeshDraw` of that mesh on its frame. Segment frame:
 ///   `origin` the start, `forward` the unit direction to the end, `right = unit(cross(forward,
@@ -225,9 +225,9 @@ struct ThrusterDemand {
 /// \brief The thruster demand of `state`, whose drawn board (feet) faces `board_up`.
 /// \pre `board_up` unit.
 /// \detail By case, first match:
-///   - `state.body.jetting`: lit; exhaust `-normalized(debug.thrust_accel)` when its magnitude
+///   - `state.live.body.jetting`: lit; exhaust `-normalized(debug.thrust_accel)` when its magnitude
 ///     exceeds `k_thruster_min_thrust_mm_per_s2`, else `(0, 0, -1)` (today's rule).
-///   - `state.body.ski_lock_assisting` (the steadying jets of a ski lock): lit; exhaust
+///   - `state.live.body.ski_lock_assisting` (the steadying jets of a ski lock): lit; exhaust
 ///   `(board_up.x, board_up.y, -board_up.z)` -- down and away from the face (the
 ///     board's sole faces the wall, so its up points away from it), so the reaction pushes the
 ///     suit up and onto the face. With a level `board_up` of (0, 0, 1) the exhaust is (0, 0, -1).
@@ -256,15 +256,15 @@ struct ThrusterPodPoses {
 
 /// \brief The orbs of `state` posed on the drawn torso, with the firing rule's outcome.
 /// \pre `aim.frame` unit; every field of `motion` finite; `debug` is `state`'s force breakdown of
-///   the current tick; `clearance` is `buildThrusterClearance(state.suit_type, ...)`.
+///   the current tick; `clearance` is `buildThrusterClearance(state.spawn.suit_type, ...)`.
 /// \detail `torso = torsoSkeletonPose(state, aim.frame, motion)`, the torso `posedBodyPartPoses(
 ///   state, aim, now, motion)` places every non-arm part on, so a pod rides its bone exactly as
 ///   the pack (on `k_chest`) and the shins do; only the heading of `aim.frame` matters, as for
-///   `torsoSkeletonPose`. `count = suitThrusters(state.suit_type).size()`; orb `i` (`spec`, bone
-///   `B = thrusterBone(spec)`, frame `F = torso.bones[B]`) has `center_mm = restPointOn(
-///   state.suit_type, torso, B, spec.center)` in mm and input axes `F.right, F.forward, F.up`;
-///   with `D = thrusterDemand(state, debug, torso.bones[k_right_foot].up)` (the foot's up is the
-///   board's) and `fires = thrusterFiring(state.suit_type, clearance, inputs,
+///   `torsoSkeletonPose`. `count = suitThrusters(state.spawn.suit_type).size()`; orb `i` (`spec`,
+///   bone `B = thrusterBone(spec)`, frame `F = torso.bones[B]`) has `center_mm = restPointOn(
+///   state.spawn.suit_type, torso, B, spec.center)` in mm and input axes `F.right, F.forward,
+///   F.up`; with `D = thrusterDemand(state, debug, torso.bones[k_right_foot].up)` (the foot's up is
+///   the board's) and `fires = thrusterFiring(state.spawn.suit_type, clearance, inputs,
 ///   detail::headingBasis(aim.frame).horizontal, D.exhaust, D.lit, k_thruster_flame_length_mm)`,
 ///   `pods[i] = {center_mm, fires[i].axis, fires[i].firing}`.
 ///   Consequence: each chest orb's centre, expressed in
@@ -326,26 +326,26 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
 ///   aim, now)`: mount, swap blend and melee sweep are all `weaponBoxPoses`' own decision -- this
 ///   expands each returned pose through `weaponPartPoses(pose, weapon, chaingunSpinAngle(state,
 ///   slot) + crossbowSpinAngle(state, slot), 1 - weaponOpenFraction(state, now, slot),
-///   shotgunBreakRad(state, slot, now), carrierClass(state.suit_type, state.loadout.weapons,
-///   slot))` (exactly one of the two spins is ever nonzero; the fold; the shotgun's break; the
-///   carrier picks the trigger box or the rail) and draws whatever comes back (`k_box` parts via
-///   `addOrientedBox`, `k_cylinder` parts via `addOrientedCylinder(center, forward, half_extents.x,
-///   half_extents.z, colour)`, `k_frustum` parts via `addOrientedFrustum(center - forward *
-///   half_extents.z, center + forward * half_extents.z, half_extents.y, half_extents.x, colour)`:
-///   rear radius at the rear end, front radius at the front end), plus `pistolMagazinePose(state,
-///   aim, now)` when engaged, as one `k_box` part in `color_for_weapon(k_pistol)`. `aim` drives
-///   every hand/shoulder/side/back pose's orientation -- the caller supplies it (the ego's own
-///   `weaponAim` of its own aim point for itself; a remote agent's comes off the wire, see
-///   `physics/weapon_pose.hpp`'s `weaponAimOf`). `color_for_weapon` resolves each part's colour
-///   (the caller passes `render/visuals.hpp`'s `weaponColor` or `weaponColor` -- this file itself
-///   stays decoupled from the colour palette, same as `effect_color` above being a parameter rather
-///   than a lookup here; `weaponColor` is the one every call site actually passes so the melee
-///   slot's own box reads cyan for the shock lance -- it is identical to `weaponColor` for every
-///   other `weapon::WeaponType`, since only the melee slot can ever hold `k_shock_lance`). A slot
-///   holding `weapon::WeaponType::k_none` draws nothing. `now` is the published world tick (the
-///   chaingun barrel spin reads it). `motion`: the drawn body's motion (`BodyMotion`, the
-///   renderer's `heldBodyMotion` of the agent, zero with the graphics setting `body_motion` off),
-///   passed to every pose call.
+///   shotgunBreakRad(state, slot, now), carrierClass(state.spawn.suit_type,
+///   state.spawn.loadout.weapons, slot))` (exactly one of the two spins is ever nonzero; the fold;
+///   the shotgun's break; the carrier picks the trigger box or the rail) and draws whatever comes
+///   back (`k_box` parts via `addOrientedBox`, `k_cylinder` parts via `addOrientedCylinder(center,
+///   forward, half_extents.x, half_extents.z, colour)`, `k_frustum` parts via
+///   `addOrientedFrustum(center - forward * half_extents.z, center + forward * half_extents.z,
+///   half_extents.y, half_extents.x, colour)`: rear radius at the rear end, front radius at the
+///   front end), plus `pistolMagazinePose(state, aim, now)` when engaged, as one `k_box` part in
+///   `color_for_weapon(k_pistol)`. `aim` drives every hand/shoulder/side/back pose's orientation --
+///   the caller supplies it (the ego's own `weaponAim` of its own aim point for itself; a remote
+///   agent's comes off the wire, see `physics/weapon_pose.hpp`'s `weaponAimOf`). `color_for_weapon`
+///   resolves each part's colour (the caller passes `render/visuals.hpp`'s `weaponColor` or
+///   `weaponColor` -- this file itself stays decoupled from the colour palette, same as
+///   `effect_color` above being a parameter rather than a lookup here; `weaponColor` is the one
+///   every call site actually passes so the melee slot's own box reads cyan for the shock lance --
+///   it is identical to `weaponColor` for every other `weapon::WeaponType`, since only the melee
+///   slot can ever hold `k_shock_lance`). A slot holding `weapon::WeaponType::k_none` draws
+///   nothing. `now` is the published world tick (the chaingun barrel spin reads it). `motion`: the
+///   drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the agent, zero with the
+///   graphics setting `body_motion` off), passed to every pose call.
 void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                     unbound::TickPoint now,
@@ -382,15 +382,15 @@ void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `utilityGripperPose(state, aim, now, flags)` (animation/gripper_pose.hpp): a sphere of
 ///   `hub_radius` at `hub_center` and each of its `count` digit boxes via `addOrientedBox`; no
 ///   sphere at the effector. The hub and digits read in the plain `body_color` (undarkened)
-///   whenever something hangs off it -- `state.arm.item` is `k_weapon`, `k_grapple` or `k_flag`, or
-///   the arm places (`armPlaces(item, state.arm.weapon)`: protector, marker, ground mine) -- and in
-///   the darkened body colour otherwise (`effect_color` is unused here but kept for the signature
-///   every other `add*` entity-effect function in this header shares). Drawn in every phase. From
-///   state alone, so a joined client draws a remote throw identically. `motion`: the drawn body's
-///   motion (`BodyMotion`, the renderer's `heldBodyMotion` of the agent, zero with the graphics
-///   setting `body_motion` off), passed to every pose call. The above is the draw of every `model`
-///   but `k_mesh`; `meshes` and `armor_color` are not read then. `k_mesh`: one
-///   `addRigidMesh(draw.mesh, draw.origin, draw.right, draw.up, draw.forward,
+///   whenever something hangs off it -- `state.live.arm.item` is `k_weapon`, `k_grapple` or
+///   `k_flag`, or the arm places (`armPlaces(item, state.spawn.arm_weapon)`: protector, marker,
+///   ground mine) -- and in the darkened body colour otherwise (`effect_color` is unused here but
+///   kept for the signature every other `add*` entity-effect function in this header shares). Drawn
+///   in every phase. From state alone, so a joined client draws a remote throw identically.
+///   `motion`: the drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the agent,
+///   zero with the graphics setting `body_motion` off), passed to every pose call. The above is the
+///   draw of every `model` but `k_mesh`; `meshes` and `armor_color` are not read then. `k_mesh`:
+///   one `addRigidMesh(draw.mesh, draw.origin, draw.right, draw.up, draw.forward,
 ///   suitMeshPalette(armor_color, body_color, effect_color), glowForAlpha(k_glow_suit_seam, 1))`
 ///   per entry of `armMeshDraws(state, aim, now, flags, motion, meshes,
 ///   RobotArm::k_utility).draws`, in order, then its fallbacks as the primitives above in the
@@ -469,16 +469,16 @@ void addHeldPlaceable(unbound::render3d::EntityRenderer& entity_renderer,
                       unbound::TickPoint now, unbound::BodyMotion const& motion);
 
 /// \brief The round in the throwing hand: at `animation/arm_pose.hpp`'s `heldThrowableCenter(state,
-///   aim, now)`, the figure the 3D projectile pass draws for a live round of `state.arm.weapon`: a
-///   hover-mine chassis (`weapon::behavior(state.arm.weapon) == k_hover`) as the two hover-mine
-///   discs of `hoverMineDiscAxes(hoverMinePose(toNanos(now), 0))` (radius `k_mine_radius_mm`, half
-///   thickness half of `k_mine_half_thickness_mm`) in `mineCoreColor(weapon::payload(
-///   state.arm.weapon))`; every other round as an opaque sphere of
-///   `projectileHeadRenderRadiusMm(weapon::projectile(state.arm.weapon))` in
-///   `color_for_weapon(state.arm.weapon)`. Nothing when `heldThrowableCenter` is `nullopt`. From
-///   state alone, so a joined client draws a remote throw identically.
-///   `motion`: the drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the
-///   agent, zero with the graphics setting `body_motion` off), passed to every pose call.
+///   aim, now)`, the figure the 3D projectile pass draws for a live round of
+///   `state.spawn.arm_weapon`: a hover-mine chassis (`weapon::behavior(state.spawn.arm_weapon) ==
+///   k_hover`) as the two hover-mine discs of `hoverMineDiscAxes(hoverMinePose(toNanos(now), 0))`
+///   (radius `k_mine_radius_mm`, half thickness half of `k_mine_half_thickness_mm`) in
+///   `mineCoreColor(weapon::payload( state.spawn.arm_weapon))`; every other round as an opaque
+///   sphere of `projectileHeadRenderRadiusMm(weapon::projectile(state.spawn.arm_weapon))` in
+///   `color_for_weapon(state.spawn.arm_weapon)`. Nothing when `heldThrowableCenter` is `nullopt`.
+///   From state alone, so a joined client draws a remote throw identically. `motion`: the drawn
+///   body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the agent, zero with the
+///   graphics setting `body_motion` off), passed to every pose call.
 /// \pre `aim.frame` is a unit vector.
 void addHeldThrowable(unbound::render3d::EntityRenderer& entity_renderer,
                       unbound::PlayerState const& state, unbound::WeaponAim const& aim,

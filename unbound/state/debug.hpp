@@ -27,7 +27,7 @@ struct PlayerDebugInfo {
     double jet_clearance_mm = -1.0;
 };
 
-/// \brief One agent's debug info for one tick, keyed by its stable `PlayerState::agent_id`.
+/// \brief One agent's debug info for one tick, keyed by its stable `AgentSpawn::agent_id`.
 struct AgentDebugSample {
     std::uint64_t agent_id = 0;
     PlayerDebugInfo info;

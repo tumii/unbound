@@ -27,14 +27,14 @@ struct GrappleAimPreview {
 };
 
 /// \brief The grapple cast `ego` would make if it released the throw key this tick, or nullopt
-///   when it is not charging a grapple (`ego.arm.item != ArmItem::k_grapple` or
-///   `ego.arm.charge_ns <= 0`).
+///   when it is not charging a grapple (`ego.live.arm.item != ArmItem::k_grapple` or
+///   `ego.live.arm.charge_ns <= 0`).
 /// \pre `ego` is in `world.agents` or is the ego of a preview world built by previewWorld.
 /// \detail The same composition stepWorld's cast uses (world_step.cpp's decidingAimTarget +
 ///   grapple pass): aim target = effectiveAimTarget(ego, held_aim_target); basis =
 ///   grappleLaunchBasis(ego, aim target); dir = basisViewAimDirection(basis); hit =
 ///   grappleCast(basis.origin, dir, Grapple::range, map, worldSolids(map, world.deployables),
-///   world.agents, ego.agent_id, world.flags). origin = basis.origin. range = Grapple::range.
+///   world.agents, ego.spawn.agent_id, world.flags). origin = basis.origin. range = Grapple::range.
 ///   The sim casts from the release tick's post-step state, so the orb leads the real cast by at
 ///   most one tick of the ego's own motion. It is identical for an agent that does not move in
 ///   that tick. Pure.

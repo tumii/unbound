@@ -261,7 +261,7 @@ namespace detail {
 namespace detail {
 
 /// \brief The root of the two-segment weapon arm on `side` carried by the chest of `torso`:
-///   `restPointOn(state.suit_type, torso, k_chest, o)` with `o` the utility root
+///   `restPointOn(state.spawn.suit_type, torso, k_chest, o)` with `o` the utility root
 ///   `suitGeometry(suit).arm.root` (`+1`) or the large carrier's root
 ///   `suitGeometry(suit).carriers.large_arm.root` (`-1`).
 /// \pre `side` +1, or -1 on a suit with a large carrier; `torso` a pose of `state`'s suit.
@@ -274,7 +274,7 @@ namespace detail {
 
 }  // namespace detail
 
-/// \brief The root of the two-segment weapon arm on `side`: `restPointOn(state.suit_type,
+/// \brief The root of the two-segment weapon arm on `side`: `restPointOn(state.spawn.suit_type,
 ///   torsoSkeletonPose(state, aim_frame, motion), k_chest, o)` with `o` the utility root
 ///   `suitGeometry(suit).arm.root` (`+1`) or the large carrier's root
 ///   `suitGeometry(suit).carriers.large_arm.root` (`-1`); with the zero motion that is

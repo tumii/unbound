@@ -117,13 +117,13 @@ namespace detail {
 
 /// \brief `state`'s skeleton facing the heading of `aim_dir` and moved by `motion`, the arms in
 ///   the ready pose carried by the chest.
-/// \pre `aim_dir` unit; `state.suit_type` valid; every field of `motion` finite; `0 <=
-///   motion.drop`, and `motion.drop` below `restLegLength(state.suit_type)`; `0 <=
+/// \pre `aim_dir` unit; `state.spawn.suit_type` valid; every field of `motion` finite; `0 <=
+///   motion.drop`, and `motion.drop` below `restLegLength(state.spawn.suit_type)`; `0 <=
 ///   motion.stride_phase < 1`; `motion.stride_lift >= 0`.
 /// \detail With `R = restSkeletonPose(state, aim_dir)`, `j = suitSkeleton(suit).joint`, `P0 =
-///   state.body.position + (0, 0, shoulder_up)` (`suitGeometry(suit).body_proportions`). A pitch
-///   by `p` about `right` maps `forward` to `forward cos p - up sin p` and `up` to `up cos p +
-///   forward sin p`; a roll by `q` about `forward` maps `up` to `up cos q + right sin q` and
+///   state.live.body.position + (0, 0, shoulder_up)` (`suitGeometry(suit).body_proportions`). A
+///   pitch by `p` about `right` maps `forward` to `forward cos p - up sin p` and `up` to `up cos p
+///   + forward sin p`; a roll by `q` about `forward` maps `up` to `up cos q + right sin q` and
 ///   `right` to `right cos q - up sin q`.
 ///   - Root transform `T`: the pitch by `root_pitch` of `R`'s axes, then the roll by `root_roll`
 ///     about the pitched `forward`; a point `x` goes to `P0 + T(x - P0)` (for a rest joint that is
@@ -219,7 +219,7 @@ namespace detail {
 ///   stays on `P0`); `torso_pitch` moves only the abdomen, chest, neck, head and arm bones;
 ///   `head_pitch` changes only the head's axes; a forward `root_pitch` moves the head origin
 ///   forward and the feet origins back, a right `root_roll` moves the head right, a forward
-///   `torso_pitch` moves the neck forward. Translating `state.body.position` translates every
+///   `torso_pitch` moves the neck forward. Translating `state.live.body.position` translates every
 ///   origin and leaves every axis unchanged; turning the heading of `aim_dir` about world up
 ///   rotates every origin about the vertical line through the feet and every axis by that angle
 ///   (within floating-point rounding); only the heading of `aim_dir` matters, as
@@ -371,13 +371,13 @@ namespace detail {
 ///   (the rest pelvis axes pitched by `root_pitch`, rolled by `root_roll`, then pitched by
 ///   `foot_pitch` and rolled by `foot_roll`; the left foot has the same axes). Origin: `P0 -
 ///   T.up * shoulder_up`, with `T` the root axes (pitch and roll only), `P0 =
-///   state.body.position + (0, 0, shoulder_up)` and `shoulder_up` from
-///   `suitGeometry(state.suit_type).body_proportions` -- the point `state.body.position` maps to
-///   under the root transform. With all four angles 0 the origin is `state.body.position`
-///   (1e-9 mm) and `up` is `(0, 0, 1)`. The origin depends on `motion` only through `root_pitch`
-///   and `root_roll`; the axes only through those and `foot_pitch`, `foot_roll` (not drop, torso,
-///   head, stride, `board_roll` or `foot_lift`). Translating `state.body.position` translates the
-///   origin. Pure.
+///   state.live.body.position + (0, 0, shoulder_up)` and `shoulder_up` from
+///   `suitGeometry(state.spawn.suit_type).body_proportions` -- the point `state.live.body.position`
+///   maps to under the root transform. With all four angles 0 the origin is
+///   `state.live.body.position` (1e-9 mm) and `up` is `(0, 0, 1)`. The origin depends on `motion`
+///   only through `root_pitch` and `root_roll`; the axes only through those and `foot_pitch`,
+///   `foot_roll` (not drop, torso, head, stride, `board_roll` or `foot_lift`). Translating
+///   `state.live.body.position` translates the origin. Pure.
 [[nodiscard]] inline BoneFrame bodySoleFrame(PlayerState const& state, Vec3<double> const& aim_dir,
                                              BodyMotion const& motion) {
     BodyMotion axes_only;

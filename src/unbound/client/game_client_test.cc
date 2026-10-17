@@ -223,7 +223,7 @@ TEST(GameClientTest, ReconcileWithLaggingSnapshotRollsBackAndReplays) {
     EXPECT_NE(worldSignature(client.state()), worldSignature(predicted));
 }
 
-// PlayerState::vitals.last_damage_yaw is authoritative and "rides the wire"
+// AgentLive::vitals.last_damage_yaw is authoritative and "rides the wire"
 // (state.hpp's own field doc), and GameClient::applySnapshot's own doc says a full apply "adopts
 // the entire world" -- so a remote agent's damage bearing set by the server must survive the
 // client's reconcile exactly like every other authoritative field, not just the ones worldSignature

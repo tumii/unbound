@@ -69,8 +69,8 @@ namespace detail {
 
 /// \brief `state`'s skeleton for `aim` at `now`: the torso skeleton of `motion` with both arms
 ///   posed by `humanArmPoses(state, aim, now, motion)`.
-/// \pre as `humanArmPoses` (`aim.frame` unit; `state.slots.current < k_inventory_slot_count`;
-///   `state.suit_type` valid; every field of `motion` finite).
+/// \pre as `humanArmPoses` (`aim.frame` unit; `state.live.slots.current < k_inventory_slot_count`;
+///   `state.spawn.suit_type` valid; every field of `motion` finite).
 /// \detail Let `R = torsoSkeletonPose(state, aim.frame, motion)` (with the zero motion exactly
 ///   `restSkeletonPose(state, aim.frame)`) and `A = humanArmPoses(state, aim, now, motion)`.
 ///   - `k_pelvis`, `k_abdomen`, `k_chest`, `k_neck`, `k_head` and the six leg bones equal `R`'s
@@ -114,20 +114,20 @@ namespace detail {
 ///   direction, `hand_up` world up since the rest forearm is level); for every arm whose segments
 ///   are longer than 1e-9 mm, the upper arm's rotation applied to its rest direction `d_a0` is its
 ///   posed direction `d_a` within 1e-9, and likewise for the forearm. Translation: translating
-///   `state.body.position` and `aim.target` by the same vector translates every origin by it and
-///   leaves every axis unchanged (within floating-point rounding). Heading: turning `aim.frame`,
-///   `aim.target` (about the vertical line through the feet), `state.look.view_yaw` and
-///   `state.melee.swing_yaw` by the same angle about world up rotates every origin about the
-///   vertical line through the feet and every axis by that angle (within floating-point rounding).
-///   The exception inherited from `humanArmPoses`: while a melee swing is in flight the left hand
-///   follows the latched `state.melee.swing_yaw`, not `aim.frame`, so turning the aim alone leaves
-///   the left hand's world point where the latched yaw puts it and the left arm's bones do not turn
-///   with the heading. `motion`: the body's motion; body-attached points and directions follow
-///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
-///   every reach and clearance statement above is for the zero
-///   motion. Every non-arm bone is `torsoSkeletonPose(state, aim.frame, motion)`'s; the arm rules
-///   above are unchanged. Pure.
+///   `state.live.body.position` and `aim.target` by the same vector translates every origin by it
+///   and leaves every axis unchanged (within floating-point rounding). Heading: turning
+///   `aim.frame`, `aim.target` (about the vertical line through the feet),
+///   `state.live.look.view_yaw` and `state.live.melee.swing_yaw` by the same angle about world up
+///   rotates every origin about the vertical line through the feet and every axis by that angle
+///   (within floating-point rounding). The exception inherited from `humanArmPoses`: while a melee
+///   swing is in flight the left hand follows the latched `state.live.melee.swing_yaw`, not
+///   `aim.frame`, so turning the aim alone leaves the left hand's world point where the latched yaw
+///   puts it and the left arm's bones do not turn with the heading. `motion`: the body's motion;
+///   body-attached points and directions follow `torsoSkeletonPose(state, aim.frame, motion)`
+///   (chest, or pelvis for the hip keys), world-referenced ones do not. With the zero motion the
+///   result is the unmoved pose; every reach and clearance statement above is for the zero motion.
+///   Every non-arm bone is `torsoSkeletonPose(state, aim.frame, motion)`'s; the arm rules above are
+///   unchanged. Pure.
 [[nodiscard]] inline SkeletonPose posedSkeleton(PlayerState const& state, WeaponAim const& aim,
                                                 TickPoint now, BodyMotion const& motion = {}) {
     return detail::skeletonWithArms(state, aim, humanArmPoses(state, aim, now, motion), motion);

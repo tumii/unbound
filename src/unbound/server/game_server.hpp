@@ -192,21 +192,21 @@ class GameServer {
     ///   picks a team. Likewise a no-op while that id is eliminated from the current round (see
     ///   isEliminated) -- that is how LifeKind::k_round_based keeps a downed player down until the
     ///   next round starts. When `state`'s own loadout is not a mine loadout
-    ///   (`!armCarriesMines(state.arm.item, state.arm.weapon)`, weapon.hpp), every one of
-    ///   `agent_id`'s own live `DeployableKind::k_mine` deployables is zeroed (`hitpoints = 0`)
+    ///   (`!armCarriesMines(state.live.arm.item, state.spawn.arm_weapon)`, weapon.hpp), every one
+    ///   of `agent_id`'s own live `DeployableKind::k_mine` deployables is zeroed (`hitpoints = 0`)
     ///   here -- the next tick's ordinary mine-chain explosion pass (world_step.cpp) detonates it
     ///   exactly like any other zeroed mine, so switching away from a mine loadout on respawn
     ///   always clears the field of it (so a mine cannot be kept across a loadout switch). The
     ///   spawned
-    ///   pouch then starts at `armCapacity(state.suit_type, state.arm.item)` minus
-    ///   `livePlacedCountForArm(deployables, agent_id, state.arm.item, state.arm.weapon)` (floored
-    ///   at 0), whatever `state.arm.items_ready` held: the owner's still-live mines (mine arm) or
-    ///   marker turrets (marker arm) keep their pouch slots across a respawn or arm switch, as the
-    ///   Refill cap does while alive. Before that trim, when `agent_id` has a
-    ///   pouch record (see `carriedPouchFor`), `state.arm.items_ready` and
-    ///   `state.arm.refill_remaining_ns` are replaced by `carriedPouchFor(agent_id,
-    ///   state.suit_type, state.arm.item)` and the trim then yields `min(carried, capacity -
-    ///   live placed)`; with no record (none yet, or erased at a round or match
+    ///   pouch then starts at `armCapacity(state.spawn.suit_type, state.live.arm.item)` minus
+    ///   `livePlacedCountForArm(deployables, agent_id, state.live.arm.item,
+    ///   state.spawn.arm_weapon)` (floored at 0), whatever `state.live.arm.items_ready` held: the
+    ///   owner's still-live mines (mine arm) or marker turrets (marker arm) keep their pouch slots
+    ///   across a respawn or arm switch, as the Refill cap does while alive. Before that trim, when
+    ///   `agent_id` has a pouch record (see `carriedPouchFor`), `state.live.arm.items_ready` and
+    ///   `state.live.arm.refill_remaining_ns` are replaced by `carriedPouchFor(agent_id,
+    ///   state.spawn.suit_type, state.live.arm.item)` and the trim then yields `min(carried,
+    ///   capacity - live placed)`; with no record (none yet, or erased at a round or match
     ///   boundary, see `carriedPouchFor`) the pouch starts full (minus the trim) and
     ///   `refill_remaining_ns` is kept as given; a flag carrier's record is the empty pouch, so a
     ///   carrier's respawn starts from zero aged by the time dead. The record is not changed here.
@@ -412,10 +412,10 @@ class GameServer {
 
     /// \brief Adds a deployable to the authoritative world and returns its id.
     /// \pre Call between ticks (setConstraint's discipline). `state.half_extents` > 0 on every
-    ///   axis, `state.hitpoints >= 1`, `0 <= state.vitals.shield <= state.shield_max`,
-    ///   `state.hitpoints <= state.hitpoints_max`, `state.team_id` is 0 or in [1, k_max_teams]
-    ///   (never k_spectator_team), `state.kind < k_deployable_kind_count` -- a violation returns 0
-    ///   and adds nothing.
+    ///   axis, `state.hitpoints >= 1`, `0 <= state.live.vitals.shield <= state.shield_max`,
+    ///   `state.hitpoints <= state.hitpoints_max`, `state.spawn.team_id` is 0 or in [1,
+    ///   k_max_teams] (never k_spectator_team), `state.kind < k_deployable_kind_count` -- a
+    ///   violation returns 0 and adds nothing.
     /// \detail `state.id == 0` mints the next id from `state().next_deployable_id` (starting at 1,
     ///   continuing past the highest id in a pre-composed world -- the constructor raises it above
     ///   the highest id already present) and increments that counter; a nonzero `state.id` is

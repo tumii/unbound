@@ -30,9 +30,10 @@ struct SkiDishPose {
     double height_mm = 0.0;
 };
 
-/// \brief The disc (lens) drawn under a skiing agent, or nullopt when `state.body.skiing` is
+/// \brief The disc (lens) drawn under a skiing agent, or nullopt when `state.live.body.skiing` is
 ///   false.
-/// \detail r = suit::describe(state.suit_type).radius in mm; `feet` = body.position (rounded to
+/// \detail r = suit::describe(state.spawn.suit_type).radius in mm; `feet` = body.position (rounded
+/// to
 ///   whole mm as the renderer draws it).
 ///   - `up`: normalize(ski_normal) when ski_normal is non-zero. Otherwise the normalized
 ///   sampleGround(map, x, y).normal at the feet, when that
@@ -93,8 +94,8 @@ struct SkiDishShape {
 ///   form's axis rule for the state's ski axis); long and short radius = shape's; `up`, bottom
 ///   and height as the two-argument form, then raised along world z by `shape.lift_mm` (the top
 ///   is the feet plus `(0, 0, shape.lift_mm)`; exactly the feet for the default 0). nullopt when
-///   `state.body.skiing` is false. skiDishPose(state, map) equals this with the shape it computes
-///   itself. Pure.
+///   `state.live.body.skiing` is false. skiDishPose(state, map) equals this with the shape it
+///   computes itself. Pure.
 /// \pre shape radii positive.
 [[nodiscard]] std::optional<SkiDishPose> skiDishPose(PlayerState const& state, GameMap const& map,
                                                      SkiDishShape const& shape);
@@ -228,10 +229,11 @@ struct SkiDishDraw {
 };
 
 /// \brief The dish to draw under `state` at `now`, with visual hysteresis over `hold`.
-/// \detail By case, for `state.agent_id`'s entry:
-///   - `state.body.skiing` true: the entry is created if absent; its last_skiing = now, ski_axis
-///     = state.body.ski_axis, and it is marked seen (`shown` and `last_resolved` are kept). The
-///     target is skiDishPose(state, map); the drawn pose is the blended one below, at alpha
+/// \detail By case, for `state.spawn.agent_id`'s entry:
+///   - `state.live.body.skiing` true: the entry is created if absent; its last_skiing = now,
+///   ski_axis
+///     = state.live.body.ski_axis, and it is marked seen (`shown` and `last_resolved` are kept).
+///     The target is skiDishPose(state, map); the drawn pose is the blended one below, at alpha
 ///     k_ski_dish_alpha -- a dish appears, at its target shape, on the first skiing frame.
 ///   - Not skiing, no entry: the entry stays absent; nullopt.
 ///   - Not skiing, entry with now earlier than its last_skiing (a clock reset): the entry is

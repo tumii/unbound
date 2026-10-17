@@ -46,7 +46,7 @@ struct WorldStepTiming {
 /// \brief Advances the whole world by one 100Hz tick: steps every agent by its own input (each
 ///   dispatched to its suit, against a solids span built from `map.structures` plus every alive
 ///   deployable), spawns any fired projectiles (each stamped with its firer's own
-///   `PlayerState::team_id` as `ProjectileState::owner_team`, see spawnFiredProjectile/
+///   `AgentSpawn::team_id` as `ProjectileState::owner_team`, see spawnFiredProjectile/
 ///   spawnThrownProjectile), steps the projectiles against the same solids span
 ///   (a structure/deployable impact deals direct-hit damage to the deployable it hit, except for a
 ///   `k_landing` round -- the flag -- which deals none), resolves
@@ -57,7 +57,7 @@ struct WorldStepTiming {
 ///   `DeployableDestroyedEvent` with killer 0, never chain-detonated), and prunes despawned
 ///   projectiles / dead agents / faded explosions / destroyed deployables (`hitpoints <= 0`). Every
 ///   landing hit on an agent (direct projectile, splash, or melee) also records that agent's
-///   `PlayerState::vitals.last_damage_yaw` toward the hit's own origin -- see
+///   `AgentLive::vitals.last_damage_yaw` toward the hit's own origin -- see
 ///   `resolveProjectileCollisions`/ `applyExplosionForce`/`resolveMeleeHits`'s own doc comments for
 ///   which origin each uses.
 /// \detail Pure with respect to state: the same (prev, input, map-via-prev.slice) always yields the

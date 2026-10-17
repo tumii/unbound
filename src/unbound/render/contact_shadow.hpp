@@ -35,8 +35,8 @@ struct ContactShadow {
 
 /// \brief The shadow under `state`, or `nullopt` when no solid lies within
 ///   `k_contact_shadow_range_mm` below its feet.
-/// \pre `state.suit_type` valid.
-/// \detail With the feet `F = state.body.position` (whole mm): `hit = clearanceAlong(map, F,
+/// \pre `state.spawn.suit_type` valid.
+/// \detail With the feet `F = state.live.body.position` (whole mm): `hit = clearanceAlong(map, F,
 ///   (0, 0, -1), k_contact_shadow_range_mm, k_contact_shadow_step_mm, 0)`
 ///   (world/jet_clearance.hpp). No hit: `nullopt`. Otherwise `h` is the depth below `F` of the
 ///   top of the solid that hit found, to within 1 mm: `hit.distance_mm` (0 when the feet are
@@ -44,7 +44,7 @@ struct ContactShadow {
 ///   10 mm it fell in at 1 mm, so `h <= hit.distance_mm` and `F.z - h` is the solid's top surface
 ///   (terrain or structure) within 1 mm, not a step deep inside it. With `q = h /
 ///   k_contact_shadow_range_mm` in [0, 1]: `center = F - (0, 0, h) + (0, 0,
-///   k_contact_shadow_lift_mm)`; `radius = describe(state.suit_type).radius * (1 + q *
+///   k_contact_shadow_lift_mm)`; `radius = describe(state.spawn.suit_type).radius * (1 + q *
 ///   k_contact_shadow_spread)`; `alpha = k_contact_shadow_alpha * (1 - q)`. So a standing suit
 ///   has the darkest and smallest patch under its feet, a flying suit a fainter and wider one on
 ///   the ground (or the structure) below it, and none above the range; the patch's radius grows

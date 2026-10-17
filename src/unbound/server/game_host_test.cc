@@ -1474,7 +1474,7 @@ TEST(GameHostTest, DamageTakenByAJoinerWhoseAgentIsGoneCarriesAnEmptyPool) {
 }
 
 // The joiner's team pick travels reliably and comes back on the snapshot as
-// PlayerState::team_id; a team the mode has not got is rejected and leaves the
+// AgentSpawn::team_id; a team the mode has not got is rejected and leaves the
 // joiner where it was.
 TEST(GameHostTest, AppliesAJoinersTeamRequestAndRejectsAnOutOfRangeTeam) {
     GameMap const map = makeFlatMap();
@@ -3009,7 +3009,7 @@ TEST(GameHostTest, DuelLoserRespawnsOnceAndTheRoundDoesNotLoop) {
 }
 
 // selectSpawn has no enemy-clearance search; the spawn orb
-// (PlayerState::vitals.spawn_hold_remaining_ns) protects a fresh spawn instead: an enemy
+// (AgentLive::vitals.spawn_hold_remaining_ns) protects a fresh spawn instead: an enemy
 // reservation does not move a pick at all, so there is no "requesting the survivor's exact spot
 // still lands clear" test here. The round-machinery regression above
 // (DuelLoserRespawnsOnceAndTheRound DoesNotLoop) still covers the spawn/despawn loop itself.

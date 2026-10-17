@@ -1280,7 +1280,7 @@ int main(int argc, char** argv) {
     // still owed before anything may ask for a body. Its `team_count` follows
     // the server's broadcast and its `has_body` the authoritative snapshot, so
     // the only local part is the ordering itself. A team pick is intent -- the
-    // server validates it and the truth arrives as PlayerState::team_id.
+    // server validates it and the truth arrives as AgentSpawn::team_id.
     unbound::ui::JoinFunnel join_funnel;
     // A replay watcher is bodiless by choice from the start: the spectator cameras, never the
     // map/spawn screen.
@@ -1766,7 +1766,7 @@ int main(int argc, char** argv) {
     // bird's-eye pick, the no-click "reuse the remembered spawn" confirm) and the held re-spawn a
     // death or K publishes. Remembers the spawn and publishes the RespawnRequest
     // immediately -- there is no countdown to arm, the spawn hold is sim-side
-    // (PlayerState::vitals.spawn_hold_remaining_ns); after a real spawn it holds until SPAWN NOW
+    // (AgentLive::vitals.spawn_hold_remaining_ns); after a real spawn it holds until SPAWN NOW
     // (hold_until_release). In map-edit mode (bind_map, alive) the request is reserve_only: the
     // reservation/marker updates, the body is untouched, and the app returns to play. Returns
     // whether a (non-reserve) respawn was published; the caller decides the screen.

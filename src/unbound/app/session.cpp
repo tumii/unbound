@@ -3089,7 +3089,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             // Team pick: one-shot intent, so it goes through the reliable
             // sub-stream (a dropped datagram would silently leave the player on
             // the wrong team). The server validates it; the accepted assignment
-            // comes back on the next snapshot as PlayerState::team_id.
+            // comes back on the next snapshot as AgentSpawn::team_id.
             TeamRequest const team_request = team_buffer->read();
             if (team_request.request_id != 0 && team_request.request_id != last_team_request_id) {
                 last_team_request_id = team_request.request_id;

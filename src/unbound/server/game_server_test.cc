@@ -1852,7 +1852,7 @@ TEST(GameServerTest, SuicideDiesThroughTheOrdinaryDeathPath) {
 
 // killAgent's own doc says it "drains this agent's armor" directly -- bypassing
 // applyDamage/applyArmorDamage entirely, unlike every real hit.
-// PlayerState::vitals.last_damage_yaw's own field doc names recordDamageDirection (called only
+// AgentLive::vitals.last_damage_yaw's own field doc names recordDamageDirection (called only
 // right after an applyDamage/applyArmorDamage that actually removed hitpoints) as its one writer,
 // so a suicide must leave both last_damage and last_damage_yaw untouched even though it zeroes the
 // agent's armor outright -- checked before the next tick() prunes the body, per killAgent's own

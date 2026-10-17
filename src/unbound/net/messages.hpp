@@ -104,7 +104,7 @@ enum class JoinRefusalReason : std::uint8_t {
 ///   M-while-alive re-pick: the reservation and marker update, the body (if any) is left alone.
 ///   `dir_x_milli`/`dir_y_milli` is the unit facing direction, milli-units like SpawnMarkerData's.
 ///   `hold_until_release` asks for a re-spawn whose hold waits for a
-///   k_spawn_release (`PlayerState::vitals.hold_until_release`); the server honours it on a
+///   k_spawn_release (`AgentLive::vitals.hold_until_release`); the server honours it on a
 ///   re-spawn of an agent that already has an id, never on a first spawn or a promotion replay.
 struct SpawnRequestData {
     Loadout loadout;
@@ -185,7 +185,7 @@ struct ScoreEntryData {
 ///   k_roster. Direction is a horizontal unit vector carried as milli-units (component * 1000,
 ///   rounded); position is integer world millimetres, matching the sim's fixed-point rule.
 ///   Reservations are permanent (the draft's own word) -- there is no "spawning_now" flag any
-///   more, since the spawn orb (PlayerState::vitals.spawn_hold_remaining_ns) is drawn from the
+///   more, since the spawn orb (AgentLive::vitals.spawn_hold_remaining_ns) is drawn from the
 ///   snapshot's own hold field, not from this join-metadata message.
 struct SpawnMarkerData {
     std::int64_t x_mm = 0;
@@ -282,7 +282,7 @@ enum class TeamRequestKind : std::uint8_t {
 ///   datagram would silently leave the player on the wrong team).
 /// \detail Intent only -- the server validates `team_id` against the active
 ///   ModeRules::team_count and the accepted assignment comes back on the
-///   snapshot, as PlayerState::team_id.
+///   snapshot, as AgentSpawn::team_id.
 struct TeamRequestData {
     TeamRequestKind kind = TeamRequestKind::k_join_team;
     std::uint8_t team_id = 0;  // meaningful only for k_join_team; 0 = no team (FFA)

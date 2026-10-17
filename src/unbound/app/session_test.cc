@@ -171,7 +171,7 @@ TEST(LookAheadExplosionsTest, DoesNotMutateTheCallersWorld) {
     EXPECT_FALSE(world.projectiles[0].live.should_despawn);
 }
 
-// heldInputForEgo's own doc contract: the entry whose PlayerState::agent_id matches ego_agent_id
+// heldInputForEgo's own doc contract: the entry whose AgentSpawn::agent_id matches ego_agent_id
 // carries ego_input, matched BY ID -- here the ego sits at index 1, not the vector's front, so a
 // by-position implementation would misapply the input.
 TEST(HeldInputForEgoTest, EgoInputLandsOnTheMatchingAgentIdRegardlessOfPosition) {

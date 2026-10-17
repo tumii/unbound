@@ -38,7 +38,7 @@ struct ProjectileSpawn {
     // reproducible from the input stream (used e.g. for per-ball trail
     // rendering and, later, network reference).
     std::uint64_t id = 0;
-    // The stable agent id (PlayerState::agent_id, NOT a vector index) of the
+    // The stable agent id (AgentSpawn::agent_id, NOT a vector index) of the
     // agent that fired this projectile (ego = 0; bots and networked players
     // get their own). Scopes the self-collision grace to *its* firer only -- a
     // shot passes through the agent that fired it for the first few ticks but
@@ -46,7 +46,7 @@ struct ProjectileSpawn {
     // k_owner_collision_grace). Being a stable id (not an index), it stays
     // correct even as agents are added/removed mid-round.
     std::uint64_t owner = 0;
-    // The firer's PlayerState::team_id, stamped once at spawn (world_step.cpp) and carried forward
+    // The firer's AgentSpawn::team_id, stamped once at spawn (world_step.cpp) and carried forward
     // unchanged by every stepProjectile call after -- unlike `owner` (looked up live against
     // `agents` by resolveProjectileCollisions to attribute a direct hit), applyExplosionForce reads
     // this field directly so a splash still resolves the correct friendly-fire team even once its
@@ -87,7 +87,7 @@ struct ProjectileLive {
     // after coming loose), 0 meaning "not armed", and reaching 0 detonates it. Stays 0 for every
     // non-sticky weapon.
     NanosecondI64 armed_remaining_ns = 0 * ns;
-    /// The agent a k_attached round rides on (`PlayerState::agent_id`); 0 and unread otherwise.
+    /// The agent a k_attached round rides on (`AgentSpawn::agent_id`); 0 and unread otherwise.
     std::uint64_t attached_agent = 0;
     /// A k_attached round's offset from its agent's `position` in world axes (exact mm); zero
     /// otherwise.

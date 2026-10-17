@@ -7,7 +7,7 @@ namespace unbound {
 namespace {
 
 // makeAgent's trailing `suit` parameter (the default is the light suit) round-trips into
-// PlayerState::suit_type.
+// AgentSpawn::suit_type.
 TEST(MakeAgentTest, DefaultsToLightSuitWhenNoSuitIsGiven) {
     PlayerState const agent = makeAgent(0.0, 0.0, 7);
     EXPECT_EQ(agent.spawn.suit_type, suit::SuitType::k_light);

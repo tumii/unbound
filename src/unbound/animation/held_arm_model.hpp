@@ -243,7 +243,8 @@ struct HeldArmPoseFinding {
 ///   ready pose is checked; one finding per (arm, kind) that occurs, the left arm first, kinds in
 ///   enum order. A greenlit arm gives no finding. For reloads, melee swings and switches (any pose
 ///   `humanArmPoses` makes). Pure, deterministic.
-/// \pre `table.suit == state.suit_type`, well formed; `arms` built on `torsoSkeletonPose(state,
+/// \pre `table.suit == state.spawn.suit_type`, well formed; `arms` built on
+/// `torsoSkeletonPose(state,
 ///   aim.frame, motion)`; `held`'s axes unit and orthogonal.
 [[nodiscard]] std::vector<HeldArmPoseFinding> heldArmPoseViolations(
     JointLimitTable const& table, PlayerState const& state, WeaponAim const& aim,

@@ -68,8 +68,8 @@ namespace detail {
 ///   its grip `weaponGripHalfExtents(weapon)`) on the carrier `carrier` (the medium stow for
 ///   `k_medium`, the small stow for every other class; every other key is the same for both),
 ///   placed on `torso` (a `torsoSkeletonPose` of `state`) with the hand-over anchor `handover`
-///   (body frame, in place of `suitGeometry(state.suit_type).handover`; `k_hand_back` uses its
-///   mirror image): `k_hand_over` and `k_hand_back` on its pelvis bone, `k_stow` on its chest
+///   (body frame, in place of `suitGeometry(state.spawn.suit_type).handover`; `k_hand_back` uses
+///   its mirror image): `k_hand_over` and `k_hand_back` on its pelvis bone, `k_stow` on its chest
 ///   bone.
 /// \pre `torso` a pose of `state`'s suit.
 [[nodiscard]] inline WeaponBoxPose swingKeyframeAt(PlayerState const& state,
@@ -135,7 +135,7 @@ namespace detail {
 }
 
 /// \brief `swingKeyframeAt(state, torso, weapon, carrier, key,
-///   suitGeometry(state.suit_type).handover)`: the key with the suit's own hand-over anchor.
+///   suitGeometry(state.spawn.suit_type).handover)`: the key with the suit's own hand-over anchor.
 /// \pre `torso` a pose of `state`'s suit.
 [[nodiscard]] inline WeaponBoxPose swingKeyframeFor(PlayerState const& state,
                                                     SkeletonPose const& torso,
@@ -155,7 +155,7 @@ namespace detail {
 ///   or a `k_side_arm` carrier (it draws the side arm); the left hand
 ///   for a `k_large` or `k_arm` carrier (the laser arm); neither for `k_melee`, `k_none` or
 ///   `k_count`. A melee swing in flight is not counted. Pure.
-/// \pre `state.slots.current < k_inventory_slot_count`; `side` is `k_left` or `k_right`.
+/// \pre `state.live.slots.current < k_inventory_slot_count`; `side` is `k_left` or `k_right`.
 [[nodiscard]] inline bool currentSlotNeedsHand(PlayerState const& state, BodySide side) {
     using Category = weapon::WeaponCategoryType;
     Category const incoming = carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons,
@@ -168,14 +168,14 @@ namespace detail {
 }
 
 /// \brief Whether the just-left slot `slot` returns beside its own flank: true exactly when `slot`
-///   is `state.slots.previous`, differs from `state.slots.current`, is pair-carried
+///   is `state.live.slots.previous`, differs from `state.live.slots.current`, is pair-carried
 ///   (`carrierClass` `k_small` or `k_medium`), and the current slot needs the left hand
 ///   (`currentSlotNeedsHand(state, k_left)`: a `k_large` or `k_arm` carrier), whose flank the
 ///   unequip path otherwise hands the gun back on. Then the gun runs its own equip path backwards
 ///   (`unequipSwingPose`) through the hand-over key beside the right hip, held by the right hand,
 ///   which the current slot never needs as well. The same rule for both pair classes.
 ///   Independent of the switch progress. Pure.
-/// \pre `slot`, `state.slots.current`, `state.slots.previous` < `k_inventory_slot_count`.
+/// \pre `slot`, `state.live.slots.current`, `state.live.slots.previous` < `k_inventory_slot_count`.
 [[nodiscard]] inline bool returnsBesideOwnFlank(PlayerState const& state, InventorySlot slot) {
     using Category = weapon::WeaponCategoryType;
     auto const index = static_cast<std::size_t>(slot);
@@ -187,8 +187,9 @@ namespace detail {
     return currentSlotNeedsHand(state, BodySide::k_left);
 }
 
-/// \brief The box of `slot`'s gun at `key`, for its carrier `c = carrierClass(state.suit_type,
-///   state.loadout.weapons, slot)` (`k_small` or `k_medium`). Half extents `(x, y, z) =
+/// \brief The box of `slot`'s gun at `key`, for its carrier `c =
+/// carrierClass(state.spawn.suit_type,
+///   state.spawn.loadout.weapons, slot)` (`k_small` or `k_medium`). Half extents `(x, y, z) =
 ///   weaponFrameVec(weaponFoldedHalfExtents(weapon))` (also the result's). With `T =
 ///   torsoSkeletonPose(state, aim.frame, motion)` and `b` the key's bone (`k_pelvis` for
 ///   `k_hand_over` and `k_hand_back`, `k_chest` for `k_stow`): `R`, `F`, `U` the `right`,
@@ -278,15 +279,15 @@ namespace detail {
 ///   `blend(H, K(k_stow), 2t - 1)` after. So the box is `G'` at `t = 0`, the return key at `t =
 ///   1/2` and the stow at `t = 1`, continuous in `t`. Side-arm draw
 ///   (no hand holds the gun, its pair carries it close to the body
-///   from the first frame): when `carrierClass` of `state.slots.current` is `k_side_arm`, with `a
-///   = slotSwitchDuration(suit, weapons, current) / suit::describe(suit).slot_switch_duration`
+///   from the first frame): when `carrierClass` of `state.live.slots.current` is `k_side_arm`, with
+///   `a = slotSwitchDuration(suit, weapons, current) / suit::describe(suit).slot_switch_duration`
 ///   (the side-arm draw's share of the stow), the equip path backwards compressed so the gun
 ///   reaches the hand-over key while the side arm is drawn: `blend(G', K(k_hand_over), t / a)`
 ///   for `t <= a`, `blend(K(k_hand_over), K(k_stow), (t - a) / (1 - a))` after; this rule wins
 ///   over the two above. `t` is not clamped by this function (the blends clamp). Pure.
 /// \pre `aim.frame` unit; `slot` is `k_weapon_1..4`, occupied and carried by `k_small` or
-///   `k_medium`; `state.slots.current`, `state.slots.previous` < `k_inventory_slot_count`; every
-///   field of `motion` finite.
+///   `k_medium`; `state.live.slots.current`, `state.live.slots.previous` <
+///   `k_inventory_slot_count`; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. With the zero motion the result is the unmoved pose;

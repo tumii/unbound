@@ -36,10 +36,11 @@ namespace unbound {
 
 /// \brief The sim's spin level of the chaingun in `slot`, per barrel cluster, in [0, 1]: 0 still,
 ///   1 fully spun up (the spin-up of continuous fire reached).
-/// \detail Reads `state.slots.spin_ns` (the current slot's spin, ns of effective hold) normalised
+/// \detail Reads `state.live.slots.spin_ns` (the current slot's spin, ns of effective hold)
+/// normalised
 ///   by the sim's own `weaponSpinup(weapon)`; the sim keeps one value for both clusters of the
 ///   large chaingun, so both entries carry it there; entry [1] is 0 for s and m. {0, 0} when the
-///   weapon in `slot` is not a chaingun, and when `slot` is not `state.slots.current` (the sim
+///   weapon in `slot` is not a chaingun, and when `slot` is not `state.live.slots.current` (the sim
 ///   spins the current slot only). The only code that reads the sim's spin field. Pure.
 /// \pre slot < k_inventory_slot_count.
 [[nodiscard]] std::array<double, 2> chaingunSpinLevels(PlayerState const& state,

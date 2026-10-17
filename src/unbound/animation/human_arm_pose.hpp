@@ -205,7 +205,8 @@ inline constexpr double k_steady_release_pitch_band = 5.0;
     return s * s * (3.0 - (2.0 * s));
 }
 
-/// \brief `state`'s view pitch in degrees (`pitchFromQuantum(state.look.view_pitch)`), the pitch
+/// \brief `state`'s view pitch in degrees (`pitchFromQuantum(state.live.look.view_pitch)`), the
+/// pitch
 ///   the steady interval is read at. Pure.
 [[nodiscard]] inline double steadyViewPitchDeg(PlayerState const& state) {
     return pitchFromQuantum(state.live.look.view_pitch) * (180.0 / std::numbers::pi);
@@ -585,9 +586,9 @@ namespace detail {
 
 /// \brief The direction of `state`'s latched melee swing at swing `progress`:
 ///   `meleeSwingDirection(yaw, pitch, h - 2*h*progress)` with `yaw`/`pitch` the latched swing
-///   angles (`state.melee.swing_yaw`, `state.melee.swing_pitch`) and `h` the melee half angle (as
-///   `meleeBladePose`: `acos` of `meleeOf(w).half_angle_cos`, clamped to [-1, 1], of the melee
-///   slot's occupant). Unit.
+///   angles (`state.live.melee.swing_yaw`, `state.live.melee.swing_pitch`) and `h` the melee half
+///   angle (as `meleeBladePose`: `acos` of `meleeOf(w).half_angle_cos`, clamped to [-1, 1], of the
+///   melee slot's occupant). Unit.
 /// \pre `progress` in [0, 1]; the melee slot's occupant is a melee weapon.
 [[nodiscard]] inline Vec3<double> meleeHandDirection(PlayerState const& state, double progress) {
     weapon::WeaponType const melee_weapon =
@@ -602,8 +603,8 @@ namespace detail {
 }  // namespace detail
 
 /// \brief The left wrist at swing `progress` of `state`'s latched melee swing, in the swing's
-///   own frame (heading from `state.melee.swing_yaw`, pitch 0).
-/// \pre `progress` in [0, 1]; `state.suit_type` valid; every field of `motion` finite.
+///   own frame (heading from `state.live.melee.swing_yaw`, pitch 0).
+/// \pre `progress` in [0, 1]; `state.spawn.suit_type` valid; every field of `motion` finite.
 /// \detail Target `pivot + detail::meleeHandDirection(state, progress) * forearm_length` with
 ///   `pivot = eyePoint(state) - (0, 0, k_melee_pivot_below_eye_mm)` (the direction is
 ///   `meleeSwingDirection(yaw, pitch, h - 2*h*progress)`, `h` the melee half angle as
@@ -1005,7 +1006,8 @@ namespace detail {
         -chest.right - chest.up, 0.0);
 }
 
-/// \brief `settledHoldArms(state, aim, held, steady_pitch, gripPitchTop(state.suit_type, weapon),
+/// \brief `settledHoldArms(state, aim, held, steady_pitch, gripPitchTop(state.spawn.suit_type,
+/// weapon),
 ///   motion)` with `weapon` the current slot's: the suit's own grip top. Pure.
 /// \pre as the overload above.
 [[nodiscard]] inline HumanArmPoses settledHoldArms(PlayerState const& state, WeaponAim const& aim,
@@ -1020,7 +1022,7 @@ namespace detail {
         motion);
 }
 
-/// \brief `settledHoldArms(state, aim, held, steadyPitchInterval(state.suit_type, weapon),
+/// \brief `settledHoldArms(state, aim, held, steadyPitchInterval(state.spawn.suit_type, weapon),
 ///   motion)` with `weapon` the current slot's: the settled hold with the suit's own steady
 ///   interval of the held gun, as `humanArmPoses` holds it. Pure.
 /// \pre as the overload above.
@@ -1036,7 +1038,8 @@ namespace detail {
 }
 
 /// \brief Both human arms of `state` for `aim` at `now`, on the body moved by `motion`.
-/// \pre `aim.frame` unit; `state.slots.current < k_inventory_slot_count`; `state.suit_type` valid;
+/// \pre `aim.frame` unit; `state.live.slots.current < k_inventory_slot_count`;
+/// `state.spawn.suit_type` valid;
 ///   every field of `motion` finite.
 /// \detail Symbols. `R = upper_arm_length + forearm_length` of the suit; `(a, b, c) =
 ///   suitHand(suit).palm_half`, `o = suitHand(suit).wrist_to_palm`; `T = torsoSkeletonPose(state,
@@ -1050,8 +1053,8 @@ namespace detail {
 ///   (with the zero motion the rest shoulder); `levelUp(f, side)` is world
 ///   up made orthogonal to `f` and normalised, or, when that is shorter than 1e-6, `side` made
 ///   orthogonal to `f` and normalised; `s = +1` for the right hand and `-1` for the left. `c_class
-///   = carrierClass(state.suit_type, state.loadout.weapons, current)`, `weapon =
-///   state.loadout.weapons[current]`, `B = firingWeaponPose(state, aim, current)` with its
+///   = carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, current)`, `weapon =
+///   state.spawn.loadout.weapons[current]`, `B = firingWeaponPose(state, aim, current)` with its
 ///   `half_extents` replaced by `weaponFrameVec(weaponGripHalfExtents(weapon))` (same centre and
 ///   axes: the impaler's spine, every other weapon's own envelope).
 ///
@@ -1266,10 +1269,10 @@ namespace detail {
 ///   face in `B`'s left face plane, and, when `W` is the edge's front end, the placement along
 ///   `B.forward` of the `k_steady` row. Heading
 ///   covariance: turning `aim.frame`, `aim.target` (about the vertical line through the feet),
-///   `state.look.view_yaw` and `state.melee.swing_yaw` by the same angle about world up turns every
-///   point and axis about the vertical through the feet (the left hand in a melee swing follows the
-///   latched `swing_yaw`, not `aim.frame`); translating `state.body.position` and `aim.target`
-///   translates every point.
+///   `state.live.look.view_yaw` and `state.live.melee.swing_yaw` by the same angle about world up
+///   turns every point and axis about the vertical through the feet (the left hand in a melee swing
+///   follows the latched `swing_yaw`, not `aim.frame`); translating `state.live.body.position` and
+///   `aim.target` translates every point.
 ///
 ///   Motion. `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
@@ -1485,8 +1488,8 @@ namespace detail {
 ///   every agent.
 /// \pre as `humanArmPoses`.
 /// \detail With `L = humanArmPoses(state, aim, now, motion).left`,
-///   `P = palmCenter(state.suit_type, L)`, `f = L.hand_forward`, `u = L.hand_up`, `(a, b, c) =
-///   suitHand(suit).palm_half`, `t` the hand's digit half thickness (every digit's) and `ar` the
+///   `P = palmCenter(state.spawn.suit_type, L)`, `f = L.hand_forward`, `u = L.hand_up`, `(a, b, c)
+///   = suitHand(suit).palm_half`, `t` the hand's digit half thickness (every digit's) and `ar` the
 ///   forearm's radius at the elbow grown by the full inflation (`forearm_radius.start + inflation`
 ///   of the suit's body proportions, a clearance envelope at or outside the drawn forearm):
 ///   `forward = f`, `up = u`, `right = cross(f, u)` (so `up == cross(right, forward)`, orthonormal
@@ -1507,9 +1510,9 @@ namespace detail {
 ///   switch in progress, a melee swing), for a closer target, or with the laser not shown.
 ///   Heading covariance: rotating `aim.frame` (and with it the heading) about the world vertical
 ///   by an angle, all else equal, rotates the box (centre and axes) about the vertical line
-///   through `state.body.position` by the same angle (except while `meleeSwingProgress(state)`
-///   is a value `< 1`, when the left hand follows the latched `state.melee.swing_yaw`);
-///   translating `state.body.position` translates it.
+///   through `state.live.body.position` by the same angle (except while `meleeSwingProgress(state)`
+///   is a value `< 1`, when the left hand follows the latched `state.live.melee.swing_yaw`);
+///   translating `state.live.body.position` translates it.
 ///   `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
@@ -1542,8 +1545,8 @@ namespace detail {
 ///   mid-swing) and `aim.target` is at least 0.5 m from `eyePoint(state)`, the segment from here to
 ///   `aim.target` enters no box of the left hand for every suit, carrier and pitch in [-45, 45]
 ///   degrees; the transient states make no promise (see `wristLaserBox`). Heading covariant like
-///   `wristLaserBox` (rotates about the vertical through `state.body.position` with the heading).
-///   Pure.
+///   `wristLaserBox` (rotates about the vertical through `state.live.body.position` with the
+///   heading). Pure.
 /// \pre as `humanArmPoses`.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),

@@ -22,15 +22,16 @@
 
 namespace unbound {
 
-/// \brief The weapon currently equipped by `s`: `s.weapons[s.slots.current]`.
-/// \pre `s.slots.current < k_inventory_slot_count`.
+/// \brief The weapon currently equipped by `s`: `s.weapons[s.live.slots.current]`.
+/// \pre `s.live.slots.current < k_inventory_slot_count`.
 [[nodiscard]] inline weapon::WeaponType currentWeapon(PlayerState const& s) {
     return s.spawn.loadout.weapons[s.live.slots.current];
 }
 
 /// \brief Whether either renderer draws `s`'s grapple cord this tick: attached
-///   (`s.grapple.target != k_none`) or the post-miss line still showing (`s.grapple.remaining_ns
-///   > 0`). The cord runs from the arm's hand to `s.grapple.anchor` in both cases. Pure.
+///   (`s.live.grapple.target != k_none`) or the post-miss line still showing
+///   (`s.live.grapple.remaining_ns > 0`). The cord runs from the arm's hand to
+///   `s.live.grapple.anchor` in both cases. Pure.
 [[nodiscard]] inline bool grappleCordVisible(PlayerState const& s) {
     return s.live.grapple.target != GrappleTargetKind::k_none ||
            s.live.grapple.remaining_ns > 0 * ns;

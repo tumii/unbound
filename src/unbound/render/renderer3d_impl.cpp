@@ -690,7 +690,7 @@ class Renderer3d final : public Renderer {
 
     /// \brief Where `state`'s ski disc stands when its body leans: the origin and `up` of
     ///   `bodySoleFrame(state, aim.frame, motion)` when `s.body_motion` and
-    ///   `state.body.ski_locked`, else nullopt (the disc keeps its cushion pose).
+    ///   `state.live.body.ski_locked`, else nullopt (the disc keeps its cushion pose).
     [[nodiscard]] static std::optional<render::SkiDiscLean> skiDiscLeanOf(
         FrameScene const& s, PlayerState const& state, WeaponAim const& aim,
         BodyMotion const& motion) {
@@ -724,7 +724,7 @@ class Renderer3d final : public Renderer {
     }
 
     /// \brief `aim` with its `target` replaced by the `aim_point_mm` of `agent`'s entry in
-    ///   `s.ballistic_tilts`, moved by `agent.body.position - agent_position_mm` (the drawn
+    ///   `s.ballistic_tilts`, moved by `agent.live.body.position - agent_position_mm` (the drawn
     ///   sub-tick blend), rounded to whole mm (`roundedAimPoint`); `aim` unchanged when it has
     ///   none. The frame is kept, so only the held weapons' barrels (which point at the target)
     ///   tilt.
@@ -759,7 +759,7 @@ class Renderer3d final : public Renderer {
     /// \brief The motion `agent` is drawn with: `egoMotion(s)` when it is the ego with a body (so
     /// in
     ///   first person the ego's look fields are the frame's own, as for every ego draw),
-    ///   `motionOf(agent.agent_id)` for every other agent. Pairs with `agentAim`.
+    ///   `motionOf(agent.spawn.agent_id)` for every other agent. Pairs with `agentAim`.
     [[nodiscard]] BodyMotion agentMotion(FrameScene const& s, PlayerState const& agent) const {
         if (s.ego_has_body && agent.spawn.agent_id == s.ego.spawn.agent_id) return egoMotion(s);
         return motionOf(agent.spawn.agent_id);

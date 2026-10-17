@@ -51,9 +51,9 @@ void launchFlagProjectile(WorldState* next, std::size_t flag_index,
 
 /// \brief Advances every flag of `*next` by one tick, index `i` in vector order.
 ///   `k_carried`: follows its holder (looked up by id in `next->agents`: `position =
-///   holder.body.position`); a missing holder, or one with `armor <= 0`, drops it through
-///   `launchFlagProjectile` with zero velocity at pole base `holder.body.position` (the flag's own
-///   `position` when the holder is missing), owner the old holder, the return timer reset; the
+///   holder.live.body.position`); a missing holder, or one with `armor <= 0`, drops it through
+///   `launchFlagProjectile` with zero velocity at pole base `holder.live.body.position` (the flag's
+///   own `position` when the holder is missing), owner the old holder, the return timer reset; the
 ///   holder's arm is restored when present (`arm_item = armItemForWeapon(arm_weapon)`, pouch
 ///   cleared) and a `FlagEvent{k_dropped, old holder, flag team, 0}` is emitted; the return timer
 ///   does not decay on that tick. `k_flying`: looks up its projectile `flagProjectileId(i,
@@ -101,7 +101,7 @@ void advanceFlags(WorldState* next, GameMap const& map, NanosecondI64 dt,
 ///   team returns it
 ///   (`k_returned` with `agent` set). A `k_flying` flag is never touched; a carried flag only
 ///   changes hands through its holder's throw or death. GRAB and RETURN targets are exactly the
-///   flags with `flagHandleable(flag, agent.team_id)` (GRAB: another team's, RETURN: the own
+///   flags with `flagHandleable(flag, agent.spawn.team_id)` (GRAB: another team's, RETURN: the own
 ///   team's). RETURN and CAPTURE leave `grabbed_at` and `grabbed_from` unchanged.
 /// \detail Arm release = `arm_item = armItemForWeapon(arm_weapon); arm.items_ready = 0;
 ///   arm.refill_remaining_ns = 0` (grenades are lost on flag pickup). `events_out` may
@@ -109,13 +109,13 @@ void advanceFlags(WorldState* next, GameMap const& map, NanosecondI64 dt,
 void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out);
 
 /// \brief The throw of a carried flag by `agent` from `basis` (called by stepWorld from the throw
-///   loop when `agent.arm.item == k_flag` and a `k_arm_throw` happens; the decide path's basis is
-///   `flagThrowLaunchBasis`, physics/action_gate.hpp): with `dir =
-///   basisViewAimDirection(basis)` (toward `basis.aim_target`, the basis view direction when the
-///   target is within 1 mm of `basis.origin`), the flag `agent` holds is launched through
-///   `launchFlagProjectile` at pole base `basis.origin` with velocity `basis.shooter_velocity + dir
-///   * flagThrowSpeed()` (rounded to mm/s), owner `agent.agent_id`, the return timer reset; the arm
-///   is released and a `FlagEvent{k_thrown, agent id, flag team, agent team}` is emitted.
+///   loop when `agent.live.arm.item == k_flag` and a `k_arm_throw` happens; the decide path's basis
+///   is `flagThrowLaunchBasis`, physics/action_gate.hpp): with `dir = basisViewAimDirection(basis)`
+///   (toward `basis.aim_target`, the basis view direction when the target is within 1 mm of
+///   `basis.origin`), the flag `agent` holds is launched through `launchFlagProjectile` at pole
+///   base `basis.origin` with velocity `basis.shooter_velocity + dir
+///   * flagThrowSpeed()` (rounded to mm/s), owner `agent.spawn.agent_id`, the return timer reset;
+///   the arm is released and a `FlagEvent{k_thrown, agent id, flag team, agent team}` is emitted.
 /// \pre `agent` is an element of `next->agents`.
 /// \detail When `agent` holds no flag (inconsistent state) only the arm is released and no event
 ///   is emitted. `events_out` may be null.
@@ -166,10 +166,10 @@ void unearthPlantedFlags(WorldState* next, std::vector<ExplosionEvent> const& ex
 /// \brief Forces the flag out of every carrier named by a `damage_events` entry with `flag_drop
 ///   != k_none` (see `FlagDropKind`, physics/events.hpp): the carrier's arm is released (as a
 ///   capture/throw/death does) and its flag is launched through `launchFlagProjectile` at pole
-///   base `carrier.body.position`, owner the carrier, the return timer reset, with velocity
-///   `normalize(event.velocity) * k_flag_conc_speed_mm_s + carrier.body.velocity` for `k_conc`
-///   (`(0, 0, 1) * k_flag_conc_speed_mm_s + carrier.body.velocity` when `event.velocity` is the
-///   zero vector) or the zero vector for `k_in_place`; a `FlagEvent{k_dropped, carrier_id,
+///   base `carrier.live.body.position`, owner the carrier, the return timer reset, with velocity
+///   `normalize(event.velocity) * k_flag_conc_speed_mm_s + carrier.live.body.velocity` for `k_conc`
+///   (`(0, 0, 1) * k_flag_conc_speed_mm_s + carrier.live.body.velocity` when `event.velocity` is
+///   the zero vector) or the zero vector for `k_in_place`; a `FlagEvent{k_dropped, carrier_id,
 ///   flag_team, 0}` is emitted. The carrier's `armor` does not matter (a carrier the hit or a blast
 ///   killed this tick still drops the flag this way). An event naming an agent that is missing,
 ///   does not have `arm_item == k_flag`, or is not the CURRENT holder of a `k_carried` flag (e.g. a
@@ -190,11 +190,12 @@ void applyForcedFlagDrops(WorldState* next, std::vector<DamageEvent> const& dama
 ///   agent of `*next` with `arm_item == k_flag` and `isOvercharged(agent)` (overcharge, whether
 ///   from a dash or a shock blast, drops a carried flag the very tick it starts) lets its flag go:
 ///   the arm is released (as a throw does), and, when it is the CURRENT holder of a `k_carried`
-///   flag, that flag is launched through `launchFlagProjectile` at pole base `agent.body.position`
-///   with velocity `agent.body.velocity` (let go, not pushed -- unlike `applyForcedFlagDrops`'s
-///   `k_conc`, no extra speed is added), owner the agent, the return timer reset, and a
-///   `FlagEvent{k_dropped, agent.agent_id, flag_team, 0}` is appended to `events_out`. A spawn-held
-///   agent is skipped entirely, arm included -- the same invulnerability every other flag rule
+///   flag, that flag is launched through `launchFlagProjectile` at pole base
+///   `agent.live.body.position` with velocity `agent.live.body.velocity` (let go, not pushed --
+///   unlike `applyForcedFlagDrops`'s `k_conc`, no extra speed is added), owner the agent, the
+///   return timer reset, and a `FlagEvent{k_dropped, agent.spawn.agent_id, flag_team, 0}` is
+///   appended to `events_out`. A spawn-held agent is skipped entirely, arm included -- the same
+///   invulnerability every other flag rule
 ///   (`resolveFlagTouches`) already grants a materialising body, needed here because a direct shock
 ///   hit still raises `overcharge_remaining_ns` on a spawn-held target
 ///   (`resolveProjectileCollisions`'s own `damageLands`-only gate) even though its OWN flag_drop is
