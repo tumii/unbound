@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -8,6 +9,7 @@
 #include "src/unbound/world/structure_primitive.hpp"
 #include "unbound/kinematics/debug.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
 #include "unbound/state/rules.hpp"
@@ -71,12 +73,22 @@ struct AgentStepOutput {
     std::vector<RejectedAction> rejected;
 };
 
-/// \brief step()'s result: the agent's next state, this tick's outputs and the step's force
-///   breakdown for the debug overlays (`debug`, never part of the state; see `PlayerDebugInfo`).
+/// \brief step()'s result: the agent's next state, this tick's outputs, the step's force
+///   breakdown for the debug overlays (`debug`, never part of the state; see `PlayerDebugInfo`)
+///   and the presentation values the step produced (`presentation`, never part of the state).
+/// \detail `presentation.agent_id` is `prev.spawn.agent_id`. For a live (not spawn-held) body:
+///   `ski_axis` = the ski heading quantized like `ski_normal` while the ski field acted this tick
+///   with a directional command (a direction key or a lock), zero otherwise; `ski_preparing`,
+///   `ski_lock_assisting` and `structure_supported` follow step()'s steps 12 and 14 below;
+///   `dashed` = a dash impulse was applied this tick. For a spawn-held body the ski fields are
+///   false/zero, `dashed` false and `structure_supported` = a walkable structure top in contact at
+///   the (unchanged) start-of-tick feet. step() never sets `shield_blocked`, `damage_yaw` or
+///   `grapple_miss`; stepWorld fills those from this tick's damage and grapple cast.
 struct AgentStep {
     PlayerState state;
     AgentStepOutput output;
     PlayerDebugInfo debug;
+    PresentationSample presentation;
 };
 
 /// \brief Advances one agent's PlayerState by one physics tick with the tunables of
@@ -552,6 +564,11 @@ std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint
 ///   `last_damage_yaw` at its previous value; z is otherwise ignored.
 /// \pre Call only after an `applyDamage`/`applyArmorDamage` on `state` that returned > 0.
 void recordDamageDirection(PlayerState& state, Vec3<double> const& toward_origin_mm);
+
+/// \brief The world yaw quantum (core/angle.hpp convention: 0 = +x, increasing toward +y) of
+///   `toward_origin_mm`'s horizontal (x/y) direction, or empty when its horizontal length is below
+///   1 mm (a source directly overhead/underfoot); z is otherwise ignored. Pure.
+[[nodiscard]] std::optional<std::uint16_t> damageYawToward(Vec3<double> const& toward_origin_mm);
 
 /// \brief The friendly-fire rule, consulted by every damage site so a predicting client and the
 ///   server agree on whether a shot hurts.

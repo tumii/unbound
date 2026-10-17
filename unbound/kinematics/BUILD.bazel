@@ -110,6 +110,18 @@ cc_library(
 )
 
 cc_library(
+    name = "presentation_fold",
+    hdrs = ["presentation_fold.hpp"],
+    deps = [
+        "//src/unbound/core",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:events",
+        "//unbound/state:world",
+    ],
+)
+
+cc_library(
     name = "projectile",
     hdrs = ["projectile.hpp"],
     deps = [

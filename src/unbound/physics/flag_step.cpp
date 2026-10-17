@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 
@@ -19,6 +20,7 @@
 #include "unbound/kinematics/agent_queries.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/state/agent_presentation.hpp"
 
 namespace unbound {
 
@@ -254,12 +256,17 @@ void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out) {
         }
 
         if (!acted && armCanHandleFlag(agent.live.arm.item)) {
-            for (FlagState& flag : next->flags) {
+            for (std::size_t flag_index = 0; flag_index < next->flags.size(); ++flag_index) {
+                FlagState& flag = next->flags[flag_index];
                 if (flag.spawn.team_id == agent.spawn.team_id) continue;
                 if (!flagHandleable(flag, agent.spawn.team_id)) continue;
                 if (!flagTouches(flag, agent.live.body.position)) continue;
                 flag.live.grabbed_at = next->tick;
                 flag.live.grabbed_from = flag.live.position;
+                if (events_out != nullptr) {
+                    events_out->flag_presentation.push_back(FlagPresentationSample{
+                        static_cast<std::uint32_t>(flag_index), flag.live.position});
+                }
                 agent.live.arm.item = ArmItem::k_flag;
                 agent.live.arm.items_ready = 1;
                 agent.live.arm.refill_remaining_ns = 0 * ns;

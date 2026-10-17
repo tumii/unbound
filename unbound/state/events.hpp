@@ -1,11 +1,13 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 
 // Everything one world step reports beside the next state, as pure data.
@@ -91,6 +93,15 @@ struct DamageEvent {
     ///   any other blast's (a surface, fuse, proximity, round-round or mine blast, a bystander of a
     ///   contact blast), melee, environment, collision, a self-hit, a zero-amount event.
     bool midair = false;
+    /// \brief Whether the target's shield absorbed > 0 hitpoints of this hit (set by the emitters
+    ///   of shield-reaching hits, resolveProjectileCollisions and applyExplosionForce; false for
+    ///   melee, environment and collision damage, which bypass the shield).
+    bool shield_blocked = false;
+    /// \brief The world yaw quantum (core/angle.hpp) from the target toward where this hit came
+    ///   from, when the emitter's source direction had a horizontal length of at least 1 mm
+    ///   (`damageYawToward`, physics/physics_world.hpp); empty otherwise. Presentation only: the
+    ///   step folds it into the target's `PresentationSample::damage_yaw`.
+    std::optional<std::uint16_t> source_yaw;
 };
 
 /// \brief An agent's armor reached 0 this tick and it was pruned.
@@ -264,6 +275,12 @@ struct WorldStepEvents {
     /// \brief Every authored action stepWorld refused this tick (the gate, a late resource, the
     ///   plausibility or projectile-id checks), per agent in agent order.
     std::vector<RejectedAction> rejected_actions;
+    /// \brief One sample per agent of the stepped world, in `WorldState::agents` order (agents
+    ///   that died this step have none): the presentation values this step produced for it (see
+    ///   `PresentationSample`). Never read by stepWorld.
+    std::vector<PresentationSample> presentation;
+    /// \brief One sample per flag grabbed this step, in grab order (see `FlagPresentationSample`).
+    std::vector<FlagPresentationSample> flag_presentation;
 };
 
 }  // namespace unbound
