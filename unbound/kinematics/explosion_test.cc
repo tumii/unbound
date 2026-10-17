@@ -1,0 +1,88 @@
+#include "unbound/kinematics/explosion.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cstddef>
+#include <optional>
+
+#include "src/unbound/testing/quantity_matchers.hpp"
+
+namespace unbound {
+namespace {
+
+using namespace mp_units::si::unit_symbols;
+
+// The first catalogue weapon with a blast of positive radius.
+std::optional<weapon::WeaponType> blastWeapon() {
+    for (std::size_t i = 1; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+        auto const w = static_cast<weapon::WeaponType>(i);
+        weapon::Explosion const* const blast = extension<weapon::Explosion>(w);
+        if (blast != nullptr && blast->radius > 0.0 * mm) return w;
+    }
+    return std::nullopt;
+}
+
+Explosion blastAtOrigin() {
+    std::optional<weapon::WeaponType> const w = blastWeapon();
+    EXPECT_TRUE(w.has_value());
+    Explosion e;
+    e.source_weapon = w.value_or(weapon::WeaponType::k_none);
+    e.position =
+        Vec3Point<ExactLength>{exactLengthFromMm(0), exactLengthFromMm(0), exactLengthFromMm(0)};
+    return e;
+}
+
+TEST(ExplosionRadiusTest, IsTheSourceWeaponsBlastRadius) {
+    Explosion const e = blastAtOrigin();
+    EXPECT_QUANTITY_EQ(extension<weapon::Explosion>(e.source_weapon)->radius, explosionRadius(e));
+}
+
+TEST(ExplosionPayloadTest, IsTheSourceWeaponsPayload) {
+    Explosion const e = blastAtOrigin();
+    EXPECT_EQ(explosionPayload(e), weapon::payload(e.source_weapon));
+}
+
+TEST(ExplosionPayloadTest, NoneSourceGivesNonePayload) {
+    Explosion e;
+    e.source_weapon = weapon::WeaponType::k_none;
+    EXPECT_EQ(explosionPayload(e), weapon::PayloadType::k_none);
+}
+
+TEST(ExplosionFalloffTest, FullOutToHalfTheRadius) {
+    Explosion const e = blastAtOrigin();
+    double const r = explosionRadius(e).numerical_value_in(mm);
+    EXPECT_DOUBLE_EQ(explosionFalloff(e, Vec3d{0.0, 0.0, 0.0}), 1.0);
+    EXPECT_DOUBLE_EQ(explosionFalloff(e, Vec3d{0.0, r * 0.25, 0.0}), 1.0);
+    EXPECT_DOUBLE_EQ(explosionFalloff(e, Vec3d{0.0, 0.0, r * 0.5}), 1.0);
+}
+
+TEST(ExplosionFalloffTest, LinearTaperBetweenHalfRadiusAndRadius) {
+    Explosion const e = blastAtOrigin();
+    double const r = explosionRadius(e).numerical_value_in(mm);
+    EXPECT_NEAR(explosionFalloff(e, Vec3d{r * 0.75, 0.0, 0.0}), 0.5, 1e-9);
+    double const a = explosionFalloff(e, Vec3d{r * 0.6, 0.0, 0.0});
+    double const b = explosionFalloff(e, Vec3d{r * 0.9, 0.0, 0.0});
+    EXPECT_GT(a, b);
+    EXPECT_GT(b, 0.0);
+    EXPECT_LT(a, 1.0);
+}
+
+TEST(ExplosionFalloffTest, ZeroAtAndBeyondTheRadius) {
+    Explosion const e = blastAtOrigin();
+    double const r = explosionRadius(e).numerical_value_in(mm);
+    EXPECT_DOUBLE_EQ(explosionFalloff(e, Vec3d{r, 0.0, 0.0}), 0.0);
+    EXPECT_DOUBLE_EQ(explosionFalloff(e, Vec3d{0.0, -2.0 * r, 0.0}), 0.0);
+}
+
+TEST(ExplosionFalloffTest, MeasuredFromTheExplosionPosition) {
+    Explosion e = blastAtOrigin();
+    e.position = Vec3Point<ExactLength>{exactLengthFromMm(10'000), exactLengthFromMm(0),
+                                        exactLengthFromMm(0)};
+    EXPECT_DOUBLE_EQ(explosionFalloff(e, Vec3d{10'000.0, 0.0, 0.0}), 1.0);
+    double const r = explosionRadius(e).numerical_value_in(mm);
+    EXPECT_NEAR(explosionFalloff(e, Vec3d{10'000.0 + r * 0.75, 0.0, 0.0}), 0.5, 1e-9);
+    EXPECT_DOUBLE_EQ(explosionFalloff(e, Vec3d{10'000.0, 2.0 * r, 0.0}), 0.0);
+}
+
+}  // namespace
+}  // namespace unbound
