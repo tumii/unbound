@@ -1,4 +1,4 @@
-#include "src/unbound/app/mouselook_pitch.hpp"
+#include "src/unbound/shell/mouselook_pitch.hpp"
 
 #include "gtest/gtest.h"
 

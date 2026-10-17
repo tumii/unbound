@@ -12,7 +12,7 @@
 //src/unbound/app:main -> //src/unbound/render:backend_2d  # select()-chosen backend: links Renderer2D and sets UNBOUND_HAVE_2D; main.cpp reaches it through render:api
 //src/unbound/app:main -> //src/unbound/ui:tutorial_view  # used without include: TutorialView at src/unbound/app/main.cpp:1616
 //src/unbound/app:mouse_mode_test -> //src/unbound/render:api  # used without include: ViewMode at src/unbound/app/mouse_mode_test.cc:11
-//src/unbound/app:mouselook_pitch_test -> //src/unbound/render:api  # used without include: ViewMode at src/unbound/app/mouselook_pitch_test.cc:11
+//src/unbound/shell:mouselook_pitch_test -> //src/unbound/render:api  # used without include: ViewMode at src/unbound/shell/mouselook_pitch_test.cc:11
 //src/unbound/app:preview_overlays_test -> //src/unbound/render:api  # used without include: TrajectoryTube at src/unbound/app/preview_overlays_test.cc:73
 //src/unbound/app:preview_overlays_test -> //src/unbound/world:world  # used without include: GameMap at src/unbound/app/preview_overlays_test.cc:54
 //src/unbound/app:round_ledger_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types

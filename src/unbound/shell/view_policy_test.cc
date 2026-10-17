@@ -1,4 +1,4 @@
-#include "src/unbound/app/view_policy.hpp"
+#include "src/unbound/shell/view_policy.hpp"
 
 #include <gtest/gtest.h>
 
