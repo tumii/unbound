@@ -142,24 +142,25 @@ class GameClient {
     ///   and `was`'s is empty or earlier:
     ///   - dash: `now.live.vitals.overcharge_remaining_ns > was`'s and no hit sets
     ///     `last_dash_at = authoritative.tick`. Not for the local agent (its prediction reports its
-    ///     own dashes).
+    ///     own dashes). Accepted approximations: a 0-damage shock hit (it raises the overcharge
+    ///     without touching `last_damage`) reads as a dash, a dash and a hit in the same snapshot
+    ///     interval give no dash, and a dash while a longer overcharge is still running is missed.
     ///   - grapple miss: `now.live.grapple.remaining_ns > was`'s with `now.live.grapple.target ==
     ///     k_none` sets `grapple_miss` (`k_flying_off` while that remaining time exceeds the
     ///     grapple's `Grapple::retract`, else `k_retracting`) and `grapple_cast_origin =
     ///     grappleLaunchBasis(now, now.live.grapple.anchor).origin`. Not for the local agent.
     ///   - shield block: a hit with `now.live.vitals.shield < was`'s sets `last_shield_block =
-    ///     *now.live.vitals.last_damage`, unless it already holds that tick or a later one. Every
-    ///     agent, the local one included.
+    ///     *now.live.vitals.last_damage` when that moves it forward: `last_shield_block` advances
+    ///     to the hit tick and never moves back. Every agent, the local one included.
     ///   - damage yaw: a hit that no predicted or replayed step reported (no sample of that agent
     ///     with a `damage_yaw` at the tick `*now.live.vitals.last_damage`) sets `last_damage_yaw =
     ///     damageYawToward(was.velocity - now.velocity)` (mm/s, physics_world.hpp), the horizontal
     ///     velocity loss the way stepWorld's environment damage points its yaw; unchanged when that
     ///     loss has no horizontal length. Every agent.
     /// \detail So for another agent a joined client shows: a dash, a grapple miss and a shield
-    /// block
-    ///   when a snapshot reveals them (stamped at the snapshot's tick, a shield block at its hit
-    ///   tick), a hit's direction approximated from the velocity it lost unless the client's own
-    ///   prediction produced that hit, and the ski and support values of its neutral-input
+    ///   block when a snapshot reveals them (stamped at the snapshot's tick, a shield block at its
+    ///   hit tick), a hit's direction approximated from the velocity it lost unless the client's
+    ///   own prediction produced that hit, and the ski and support values of its neutral-input
     ///   prediction. Nothing extra rides the wire.
     [[nodiscard]] WorldPresentation const& presentation() const { return m_presentation; }
 
