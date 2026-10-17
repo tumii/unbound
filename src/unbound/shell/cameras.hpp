@@ -32,6 +32,7 @@ namespace unbound::shell {
 inline constexpr double k_max_camera_dt_s = 0.1;
 
 /// \brief The cameras' state carried from frame to frame.
+/// \todo ISSUE 26-10-17-13 The cameras module still has several entry points
 struct CameraState {
     ViewMode view_mode = ViewMode::k_side;  ///< k_side, or the mouselook view on screen
     int mouselook_view = 0;                 ///< the mouselook view: 0 first person, 1..3 a port
