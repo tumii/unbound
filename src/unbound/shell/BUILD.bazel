@@ -122,3 +122,17 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The cross-thread requests of one frame and their id counters; app publishes each set request
+# to its session channel at frame end.
+cc_library(
+    name = "requests",
+    srcs = ["requests.cpp"],
+    hdrs = ["requests.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":playback_command",
+        ":session_datums",
+        ":time_scale",
+    ],
+)
