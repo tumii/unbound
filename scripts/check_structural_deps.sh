@@ -125,5 +125,22 @@ if [ -n "$out" ]; then
     fail "deps(//unbound/state/...) contains no //src/... label outside //src/unbound/core" "$out"
 fi
 
+# 10. //unbound/kinematics holds the shared pure geometry and game tuning over the datums: it
+# depends on //unbound/{state,modelling,common,game} and //src/unbound/core only. Fails (never
+# passes vacuously) when the query errors or //unbound/kinematics/... matches no target.
+if ! targets=$(bazel query '//unbound/kinematics/...' 2>&1); then
+    fail "bazel query //unbound/kinematics/... succeeds" "$targets"
+fi
+if [ -z "$(printf '%s\n' "$targets" | grep '^//unbound/kinematics' || true)" ]; then
+    fail "//unbound/kinematics/... matches at least one target" "$targets"
+fi
+kinematics_allowed='//unbound/kinematics/... + //unbound/state/... + //unbound/modelling/... + //unbound/common/... + //unbound/game/... + //src/unbound/core/...'
+if ! out=$(bazel query "deps(//unbound/kinematics/...) intersect (//src/... + //unbound/...) except ($kinematics_allowed)" 2>/dev/null); then
+    fail "bazel query 'deps(//unbound/kinematics/...) intersect (//src/... + //unbound/...) except (allowed)' succeeds" "$out"
+fi
+if [ -n "$out" ]; then
+    fail "deps(//unbound/kinematics/...) reaches only state, modelling, common, game and core" "$out"
+fi
+
 echo "check_structural_deps.sh: all structural assertions pass"
 exit 0
