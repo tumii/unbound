@@ -9,12 +9,12 @@
 #include <string_view>
 #include <vector>
 
-#include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/deployable.hpp"
 
 // The tutorial course as a phase table plus the names of the map zones it reacts to
 //. Every place the course cares about -- targets, respawn anchors,

@@ -21,7 +21,6 @@
 #include "gtest/gtest.h"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/flag.hpp"
@@ -41,6 +40,7 @@
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/deployable.hpp"
 
 namespace unbound {
 namespace {

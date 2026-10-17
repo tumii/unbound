@@ -14,7 +14,6 @@
 #include <utility>
 #include <vector>
 
-#include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/flag.hpp"
@@ -29,6 +28,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/kinematics/deployable.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {

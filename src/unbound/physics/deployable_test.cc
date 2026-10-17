@@ -1,4 +1,4 @@
-#include "src/unbound/physics/deployable.hpp"
+#include "unbound/kinematics/deployable.hpp"
 
 #include <gtest/gtest.h>
 

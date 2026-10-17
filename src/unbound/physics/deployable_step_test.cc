@@ -17,6 +17,7 @@
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/shield.hpp"
+#include "unbound/kinematics/deployable.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 

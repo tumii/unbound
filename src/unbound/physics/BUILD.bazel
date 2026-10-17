@@ -127,6 +127,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/kinematics:deployable",
         "//unbound/game:deployable",
         "//unbound/game:flag",
         "//unbound/game:loadout",
@@ -152,9 +153,9 @@ cc_library(
     hdrs = ["tutorial_course.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/kinematics:deployable",
         "//unbound/game:loadout",
         "//unbound/common:weapon",
-        ":types",
         "//src/unbound/core",
         "//src/unbound/world",
         "//unbound/common:suit",
@@ -165,10 +166,10 @@ cc_test(
     name = "deployable_test",
     srcs = ["deployable_test.cc"],
     deps = [
+        "//unbound/kinematics:deployable",
         "//unbound/common:weapon",
         "//unbound/game:arm_item",
         "//unbound/game:deployable",
-        ":types",
         "//src/unbound/testing:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -179,6 +180,7 @@ cc_test(
     name = "deployable_step_test",
     srcs = ["deployable_step_test.cc"],
     deps = [
+        "//unbound/kinematics:deployable",
         "//unbound/game:flag",
         "//unbound/game:shield",
         ":sim",
@@ -206,6 +208,8 @@ cc_test(
     name = "physics_world_test",
     srcs = ["physics_world_test.cc"],
     deps = [
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/kinematics:suit",
         "//unbound/game:damage",
         "//unbound/game:shield",
         "//unbound/game:shock",
@@ -340,6 +344,8 @@ cc_test(
     name = "projectile_test",
     srcs = ["projectile_test.cc"],
     deps = [
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/kinematics:suit",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/game:damage",
@@ -404,6 +410,7 @@ cc_test(
     name = "projectile_pair_test",
     srcs = ["projectile_pair_test.cc"],
     deps = [
+        "//unbound/kinematics:deployable",
         "//unbound/game:deployable",
         "//unbound/game:flag",
         ":sim",
@@ -604,6 +611,7 @@ cc_test(
     name = "flag_step_test",
     srcs = ["flag_step_test.cc"],
     deps = [
+        "//unbound/kinematics:deployable",
         "//unbound/game:deployable",
         "//unbound/game:flag",
         "//unbound/game:loadout",
@@ -704,6 +712,7 @@ cc_test(
     srcs = ["kernel_identity_test.cc"],
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
+        "//unbound/kinematics:deployable",
         "//unbound/game:deployable",
         "//unbound/game:flag",
         "//unbound/game:loadout",
@@ -878,6 +887,7 @@ cc_test(
     name = "weapon_warmup_test",
     srcs = ["weapon_warmup_test.cc"],
     deps = [
+        "//unbound/kinematics:wrist_laser",
         ":sim",
         "//unbound/common:suit",
         "//unbound/common:weapon",
