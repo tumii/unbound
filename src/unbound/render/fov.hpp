@@ -6,7 +6,7 @@
 // command application, the render-side glide toward a target, and the
 // horizontal -> vertical FOV conversion the projection matrix consumes.
 // Dependency-free -- no SDL, no ImGui, no other render leaf -- so both the
-// shell (app/fov_input.hpp) and the 3D backend can use it without a cycle.
+// shell (shell/fov_input.hpp) and the 3D backend can use it without a cycle.
 // Degrees throughout are HORIZONTAL field of view at the viewport's real
 // aspect ratio; radians are used only for the vertical result callers feed
 // straight into Camera3D::vertical_fov.

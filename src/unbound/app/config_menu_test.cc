@@ -213,7 +213,7 @@ TEST(SuitModelTokensTest, ConfigChoicesAreTheRenderTokensInOrder) {
 }
 
 // The five fov_* fields are another live exception in the otherwise restart-only
-// `graphics` domain (read off `config` each frame at the view site, app/fov_input.hpp).
+// `graphics` domain (read off `config` each frame at the view site, shell/fov_input.hpp).
 // window_mode is the domain's other live exception (re-applied to the
 // live SDL_Window* the moment it changes, app/window_mode_apply.hpp).
 // suit_model is read off `config` into every frame's scene; body_motion,

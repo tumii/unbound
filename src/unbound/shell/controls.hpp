@@ -1,0 +1,91 @@
+#pragma once
+
+#include <optional>
+
+#include "src/unbound/config/game_config.hpp"
+#include "src/unbound/input/keymap.hpp"
+#include "src/unbound/render/fov.hpp"
+#include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/view_state.hpp"
+#include "src/unbound/shell/frame_inputs.hpp"
+#include "src/unbound/shell/hold_or_toggle.hpp"
+#include "unbound/common/vec3.hpp"
+#include "unbound/state/controls.hpp"
+
+// The player's controls for one frame: the sampled action levels and the ego's context (from the
+// published session view) turned into the PlayerInputState the sim receives, plus the FOV and the
+// hold-or-toggle preview keys.
+namespace unbound::shell {
+
+/// \brief The controls' state carried from frame to frame.
+struct ControlsState {
+    KeyMapper key_mapper;                      ///< edge and latch state of the gameplay keys
+    ActionLevels prev_action_levels{};         ///< the FOV keys' edge-detection frame
+    bool prev_ego_has_body = false;            ///< whether the ego had a body last frame
+    app::HoldOrToggle trajectory_preview_key;  ///< C: the own path tube
+    app::HoldOrToggle marker_laser_key;        ///< V: the marker laser
+    render::FovControlState fov_state;         ///< the stepped FOV base the player dialled in
+    int fov_rest_seen = 0;                     ///< the config.fov_deg the base was last seeded from
+    double look_fov_deg = 0.0;  ///< the FOV the last frame targeted (mouse look scaling)
+};
+
+/// \brief The frame's shell state the controls read that the shell's other state owners keep
+///   (the screen, the join funnel, the routing, the panels and the cameras), as of after this
+///   frame's events, plus the values the app resolves itself.
+struct ControlsContext {
+    AppMode app_mode = AppMode::k_playing;  ///< the screen the shell shows
+    bool funnel_watching = false;           ///< the join funnel watches (spectator step)
+    bool chat_input_open = false;           ///< the chat field is open
+    PanelFlags panels;                      ///< the modal panels after this frame's events
+    ViewMode view_mode = ViewMode::k_side;  ///< the ego's view mode
+    MouseLookAngles look;                   ///< the mouselook heading and pitch (radians)
+    double side_view_yaw = 0.0;             ///< the slice direction's yaw, used in the side view
+    std::optional<Vec3d> facing_normal;     ///< the lock face the attach arrow points at
+    KeymapSettings keymap_settings;         ///< the key mapper's settings from the config
+    bool wheel_fov_step_in = false;         ///< an unbound first-person wheel notch away
+    bool wheel_fov_step_out = false;        ///< an unbound first-person wheel notch toward
+};
+
+/// \brief One frame's controls.
+struct ControlsOutput {
+    PlayerInputState input;              ///< what the app publishes to the sim
+    bool input_live = false;             ///< no modal owns input and the app is playing
+    ActionLevels levels{};               ///< the levels the controls used, after every mask
+    double fov_target_deg = 0.0;         ///< the FOV the view eases toward
+    bool trajectory_preview_on = false;  ///< the own path tube shows
+};
+
+/// \brief The controls' initial state: the FOV base, its rest and the look FOV seeded from
+///   `config.fov_deg`, every key released, no body seen.
+[[nodiscard]] ControlsState makeControlsState(GameConfig const& config);
+
+/// \brief This frame's player controls from the action levels, the ego context of the published
+///   view and the look state.
+/// \pre `in.view` and `in.config` are non-null.
+/// \detail In this order:
+///   - A change of `in.view->local.has_body` against `prev_ego_has_body` resets the key mapper
+///     (a key held across a spawn or death does not fire a second edge), then the flag follows.
+///   - input_live = app::simInputLive(app_mode, panels.settings_open, chat_input_open,
+///     panels.loadout_screen_open, panels.key_walkthrough_open, panels.tutorial_dialog_open).
+///     When it is false every level is dropped (all false) for everything below.
+///   - FOV: app::fovCommandsFromLevels against `prev_action_levels` (then stored), the context's
+///     wheel steps ORed in; a `config.fov_deg` different from `fov_rest_seen` re-seeds the base
+///     to the normalised rest; render::applyFovCommands gives fov_target_deg, which
+///     `look_fov_deg` takes.
+///   - The weapon-select levels (slots 1-4, melee, arm, next, prev, last) are dropped while
+///     `app_mode` is not k_playing or the funnel watches. The FOV commands above still see them.
+///   - In a tutorial session (`in.session` non-null and tutorial_active) the levels pass
+///     app::applyTutorialGates with the view's tutorial gates (a view without a tutorial: all
+///     gates closed, not completed).
+///   - The hold-or-toggle C (config.trajectory_preview_toggle) gives trajectory_preview_on; the
+///     laser key follows app::updateLaserKey with the large carrier's current.
+///   - The key mapper maps the levels with app::egoContextFrom(view, facing_normal), the
+///     context's settings, the tick of `in.now_ns`, the aim point (`in.aim_world`, origin when
+///     unset) and the view angles: `look` in a mouselook view (view_mode not k_side),
+///     {side_view_yaw, 0} in the side view. The controls' laser_held is input_live and the laser
+///     key's result.
+///   Pure apart from `state`.
+[[nodiscard]] ControlsOutput updateControls(ControlsState& state, FrameInputs const& in,
+                                            ControlsContext const& context);
+
+}  // namespace unbound::shell

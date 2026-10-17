@@ -35,12 +35,9 @@
 #include "src/unbound/app/binding_resolve.hpp"
 #include "src/unbound/app/cli_args.hpp"
 #include "src/unbound/app/config_menu.hpp"
-#include "src/unbound/app/ego_context.hpp"
 #include "src/unbound/app/follow_camera_pose.hpp"
-#include "src/unbound/app/fov_input.hpp"
 #include "src/unbound/app/frame_pump.hpp"
 #include "src/unbound/app/frame_scene.hpp"
-#include "src/unbound/app/hold_or_toggle.hpp"
 #include "src/unbound/app/hud_weapon_keys.hpp"
 #include "src/unbound/app/key_picker.hpp"
 #include "src/unbound/app/launch.hpp"
@@ -58,10 +55,8 @@
 #include "src/unbound/app/session_feed.hpp"
 #include "src/unbound/app/session_view.hpp"
 #include "src/unbound/app/shell_panels.hpp"
-#include "src/unbound/app/sim_input_gate.hpp"
 #include "src/unbound/app/sound_feed.hpp"
 #include "src/unbound/app/tutorial_director.hpp"
-#include "src/unbound/app/tutorial_input.hpp"
 #include "src/unbound/app/tutorial_shell.hpp"
 #include "src/unbound/app/view_cycle.hpp"
 #include "src/unbound/app/view_policy.hpp"
@@ -100,6 +95,7 @@
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/serve/config_server.hpp"
 #include "src/unbound/serve/first_start.hpp"
+#include "src/unbound/shell/controls.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
 #include "src/unbound/shell/hot_reload.hpp"
 #include "src/unbound/shell/hud_state.hpp"
@@ -565,7 +561,6 @@ int main(int argc, char** argv) {
         keymap_settings.dash_while_carrying = config.dash_while_carrying;
     };
     apply_bindings();
-    unbound::KeyMapper key_mapper;
     // Mutable: refreshed on a config-menu identity edit (see the local_identity
     // diff, right after drawConfigMenu below) so the ego's own capsule/trail
     // tint updates live, with no restart. SDL-free RenderColor -- the backend
@@ -1147,9 +1142,6 @@ int main(int argc, char** argv) {
     // reservation): no pick is placed and the join prompt says why (ui/join_prompt.hpp). Cleared
     // by the next accepted pick or by re-opening the picker.
     unbound::SpawnPickRefusal spawn_pick_refused = unbound::SpawnPickRefusal::k_none;
-    // Drives key_mapper.reset() on a has_body transition (spawn or death), so
-    // a key held across the transition fires no stale edge.
-    bool prev_ego_has_body = false;
     // The server-assigned id of this client's OWN agent, refreshed from every embodied snapshot
     // -- what accept_spawn_pick excludes from SessionView::spawn_markers before checking
     // reservationBlocks, so a re-pick (M) is never refused by the player's own existing
@@ -1342,28 +1334,19 @@ int main(int argc, char** argv) {
     int spectate_port = unbound::app::launchThirdPort(third_ports_enabled());
     double look_heading_yaw = 0.0;  // radians; seeded from the slice on entry
     double look_view_pitch = 0.0;   // radians, clamped per view_mode (mouselook_pitch.hpp)
-    // FOV (render/fov.hpp): fov_state is the stepped base the player has dialled in, seeded from
-    // and re-seeded whenever config.fov_deg itself changes (a menu edit or a config load moves
-    // the rest value); fov_rest_seen is what "changed" is measured against. prev_action_levels
-    // is fovCommandsFromLevels' edge-detection frame (app/fov_input.hpp) -- named distinctly from
-    // KeyMapper's own internal edge state below, which this is independent of.
-    unbound::render::FovControlState fov_state{static_cast<double>(config.fov_deg)};
-    int fov_rest_seen = config.fov_deg;
-    double look_fov_deg = static_cast<double>(config.fov_deg);
-    auto const look_radians_per_pixel = [&config, &look_fov_deg] {
+    // The player's controls (shell/controls.hpp): key mapper, FOV, the C and V keys.
+    unbound::shell::ControlsState controls = unbound::shell::makeControlsState(config);
+    auto const look_radians_per_pixel = [&config, &controls] {
         double const base =
             unbound::app::mouseRadiansPerPixel(config.mouse_dpi, config.mouse_cm_per_360);
         if (!config.mouse_fov_scaling) return base;
         double const rest_deg = unbound::render::normalizeFovRange(
                                     config.fov_min_deg, config.fov_deg, config.fov_max_deg)
                                     .rest_deg;
-        return base * unbound::app::fovSensitivityScale(look_fov_deg, rest_deg);
+        return base * unbound::app::fovSensitivityScale(controls.look_fov_deg, rest_deg);
     };
-    unbound::ActionLevels prev_action_levels{};
-    // C (own path tube) and V (marker laser), each held or toggled; the
-    // overlays come from app/preview_overlays.hpp's PreviewOverlayCache (its own rebuild rules).
-    unbound::app::HoldOrToggle trajectory_preview_key;
-    unbound::app::HoldOrToggle marker_laser_key;
+    // The overlays come from app/preview_overlays.hpp's PreviewOverlayCache (its own rebuild
+    // rules).
     unbound::app::PreviewOverlayCache preview_cache;
     unbound::app::BallisticTiltCache ballistic_tilt_cache;
     std::uint64_t ballistic_tilt_epoch = 0;
@@ -2764,92 +2747,45 @@ int main(int argc, char** argv) {
         unbound::Vec3d const aim_world_position =
             renderer->aimWorldPosition(view_mode, fly_active, active_slice, mouse_x, mouse_y);
 
-        // In a mouselook view (third/first), view_yaw/view_pitch come from the
-        // shared mouselook heading and camera pitch. In side/2D, no override:
-        // the slice-direction placeholder fill stays byte-identical.
-        // ISSUE 26-09-07-19 Real view_yaw for bots and side-view players
-        unbound::MouseLookAngles const view_angles =
-            view_mode != unbound::ViewMode::k_side
-                ? unbound::MouseLookAngles{look_heading_yaw, look_view_pitch}
-                : unbound::MouseLookAngles{
-                      std::atan2(active_slice.direction.y, active_slice.direction.x), 0.0};
-
         if (tutorial_active) tutorial_app_buffer.publish(tutorial_shell.appState());
 
         unbound::LocalPlayerView const& local_view = view->local;
         unbound::PlayerState const& snapshot = local_view.state;
-        if (local_view.has_body != prev_ego_has_body) key_mapper.reset();
-        prev_ego_has_body = local_view.has_body;
         if (local_view.has_body) local_agent_id = snapshot.spawn.agent_id;
 
-        bool const input_live = unbound::app::simInputLive(
-            app_mode, config_menu.open, routing.chat_input_open, loadout_screen.open,
-            unbound::app::keyPickerOpen(key_picker), tutorial_shell.dialogOpen());
-        unbound::ActionLevels levels =
-            input_live ? unbound::sampleActions(bindings, wheel_notches) : unbound::ActionLevels{};
+        frame.levels = unbound::sampleActions(bindings, wheel_notches);
         wheel_notches = unbound::WheelNotches{};
-
-        // FOV (render/fov.hpp): edges/holds from this frame's levels, the first-person wheel
-        // notch ORed in as an additional step, re-seeding the stepped base whenever config.fov_deg
-        // itself moves (a menu edit or a config load) so that edit is what the view snaps toward,
-        // while a min/max-only edit just re-clamps the existing base.
-        unbound::render::FovCommands fov_commands =
-            unbound::app::fovCommandsFromLevels(levels, prev_action_levels);
-        prev_action_levels = levels;
-        fov_commands.step_in |= wheel_fov_step_in;
-        fov_commands.step_out |= wheel_fov_step_out;
-        unbound::render::FovRange const fov_range = unbound::render::normalizeFovRange(
-            config.fov_min_deg, config.fov_deg, config.fov_max_deg);
-        if (config.fov_deg != fov_rest_seen) {
-            fov_rest_seen = config.fov_deg;
-            fov_state.base_deg = fov_range.rest_deg;
-        }
-        double const fov_target_deg = unbound::render::applyFovCommands(
-            &fov_state, fov_range, config.fov_step_deg, fov_commands);
-        look_fov_deg = fov_target_deg;
-
-        // Weapon-select actions default to keys (1-4) that overlap the join-funnel's
-        // loadout-step keys (1-9) -- see funnelInputLive/shell::matches above the
-        // event loop: those two bindings must never both be live, so weapon-select
-        // levels are dropped here whenever the funnel screen could be showing
-        // (not k_playing, or watching).
-        if (app_mode != unbound::AppMode::k_playing || join_funnel.watching) {
-            constexpr unbound::InputAction k_weapon_actions[] = {
-                unbound::InputAction::k_weapon_slot_1,     unbound::InputAction::k_weapon_slot_2,
-                unbound::InputAction::k_weapon_slot_3,     unbound::InputAction::k_weapon_slot_4,
-                unbound::InputAction::k_weapon_slot_melee, unbound::InputAction::k_weapon_slot_arm,
-                unbound::InputAction::k_weapon_next,       unbound::InputAction::k_weapon_prev,
-                unbound::InputAction::k_weapon_last};
-            for (unbound::InputAction action : k_weapon_actions) {
-                levels[static_cast<std::size_t>(action)] = false;
-            }
-        }
+        frame.aim_world = aim_world_position;
+        unbound::shell::ControlsContext controls_context;
+        controls_context.app_mode = app_mode;
+        controls_context.funnel_watching = join_funnel.watching;
+        controls_context.chat_input_open = routing.chat_input_open;
+        controls_context.panels.settings_open = config_menu.open;
+        controls_context.panels.loadout_screen_open = loadout_screen.open;
+        controls_context.panels.key_walkthrough_open = unbound::app::keyPickerOpen(key_picker);
+        controls_context.panels.tutorial_dialog_open = tutorial_shell.dialogOpen();
+        controls_context.view_mode = view_mode;
+        controls_context.look = unbound::MouseLookAngles{look_heading_yaw, look_view_pitch};
+        // ISSUE 26-09-07-19 Real view_yaw for bots and side-view players
+        controls_context.side_view_yaw =
+            std::atan2(active_slice.direction.y, active_slice.direction.x);
         std::optional<unbound::Vec3<double>> const ego_lock_face =
             local_view.has_body ? unbound::skiLockFaceNear(
                                       snapshot, map, unbound::worldSolids(map, *view->deployables))
                                 : std::nullopt;
-        std::optional<unbound::Vec3d> const facing_normal =
-            ego_lock_face.has_value() ? std::optional<unbound::Vec3d>(unbound::Vec3d{
-                                            ego_lock_face->x, ego_lock_face->y, ego_lock_face->z})
-                                      : std::nullopt;
-        if (tutorial_active) {
-            levels = unbound::app::applyTutorialGates(levels, tutorial_view.gates,
-                                                      tutorial_view.completed);
+        if (ego_lock_face.has_value()) {
+            controls_context.facing_normal =
+                unbound::Vec3d{ego_lock_face->x, ego_lock_face->y, ego_lock_face->z};
         }
-        unbound::EgoContext const ego = unbound::app::egoContextFrom(*view, facing_normal);
-        bool const trajectory_preview_on = unbound::app::updateHoldOrToggle(
-            &trajectory_preview_key,
-            levels[static_cast<std::size_t>(unbound::InputAction::k_trajectory_preview)],
-            config.trajectory_preview_toggle);
-        bool const large_carrier_current = unbound::largeCarrierCurrent(snapshot);
-        bool const laser_key_held = unbound::app::updateLaserKey(
-            &marker_laser_key,
-            levels[static_cast<std::size_t>(unbound::InputAction::k_marker_laser)],
-            config.marker_laser_toggle, large_carrier_current);
-        unbound::PlayerInputState input =
-            key_mapper.map(levels, ego, keymap_settings, unbound::tickFromNanos(now_ns),
-                           aim_world_position, view_angles);
-        input.controls.laser_held = input_live && laser_key_held;
+        controls_context.keymap_settings = keymap_settings;
+        controls_context.wheel_fov_step_in = wheel_fov_step_in;
+        controls_context.wheel_fov_step_out = wheel_fov_step_out;
+        unbound::shell::ControlsOutput const controls_out =
+            unbound::shell::updateControls(controls, frame, controls_context);
+        unbound::PlayerInputState const& input = controls_out.input;
+        unbound::ActionLevels const& levels = controls_out.levels;
+        double const fov_target_deg = controls_out.fov_target_deg;
+        bool const trajectory_preview_on = controls_out.trajectory_preview_on;
         input_buffer.publish(input);
         // The vector-valued fields are zero-copy: the published SessionView hands out the
         // session thread's immutable snapshot; only the pointer crosses the lock.

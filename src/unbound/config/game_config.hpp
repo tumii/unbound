@@ -362,7 +362,7 @@ struct GameConfig {
     Binding bind_weapon_next{"", ""};
     Binding bind_weapon_prev{"", ""};
     Binding bind_weapon_last{"Q", ""};
-    // FOV keys (app/fov_input.hpp): hold_in/out are levels (release returns to the stepped
+    // FOV keys (shell/fov_input.hpp): hold_in/out are levels (release returns to the stepped
     // value); step/min/max/reset are presses. The unbound mouse wheel steps the FOV in first
     // person without any binding.
     Binding bind_fov_hold_in{"Mouse Middle", ""};
