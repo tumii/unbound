@@ -2,7 +2,8 @@
 
 #include <algorithm>
 
-#include "src/unbound/physics/projectile.hpp"
+#include "unbound/common/weapon/projectile_properties.hpp"
+#include "unbound/state/projectile.hpp"
 
 namespace unbound {
 

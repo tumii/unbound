@@ -518,7 +518,7 @@ void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
                     SDL_FColor armor_color, SDL_FColor effect_color);
 
 /// \brief The grapple cord (a polyline with a screen-space width bound and fade): draws
-///   `physics/grapple_pose.hpp`'s `grappleRopeGeometry(state, grappleMuzzlePoint(state,
+///   `animation/grapple_pose.hpp`'s `grappleRopeGeometry(state, grappleMuzzlePoint(state,
 ///   aim.frame))` (the player end is the launcher's own muzzle -- the same point the sim casts
 ///   from) as a chain of cylinders (one per consecutive point pair) in `k_grapple_line_color` with
 ///   its own alpha applied. Draws nothing when `grappleRopeGeometry` returns fewer than two points

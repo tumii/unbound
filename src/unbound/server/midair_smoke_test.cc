@@ -17,8 +17,6 @@
 #include "src/unbound/app/sound_feed.hpp"
 #include "src/unbound/audio/sound_types.hpp"
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -29,7 +27,9 @@
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/projectile.hpp"
 #include "unbound/state/rules.hpp"
+#include "unbound/state/world.hpp"
 
 namespace unbound {
 namespace {

@@ -11,7 +11,6 @@
 #include <vector>
 
 #include "src/unbound/net/messages.hpp"
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/replay/stream_memory.hpp"
@@ -22,6 +21,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/state/world.hpp"
 
 // stream_memory.hpp (the per-role message whitelist and StreamMemory) and recorder.hpp (Recorder's
 // clock, cadence, chains, keyframe groups and message filtering).

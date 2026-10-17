@@ -15,7 +15,6 @@
 #include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/messages.hpp"
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/replay/playback_clock.hpp"
 #include "src/unbound/replay/reader.hpp"
 #include "src/unbound/replay/replay_format.hpp"
@@ -29,7 +28,9 @@
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/projectile.hpp"
 #include "unbound/state/rules.hpp"
+#include "unbound/state/world.hpp"
 
 // session_feed.hpp: applyViewMessage, the view-only messages of a recorded stream landing in the
 // builder and the stream state.

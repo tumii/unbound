@@ -15,7 +15,6 @@
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
@@ -29,11 +28,15 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/bot_name.hpp"
+#include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/weapon.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/state/events.hpp"
+#include "unbound/state/projectile.hpp"
 #include "unbound/state/rules.hpp"
+#include "unbound/state/world.hpp"
 
 namespace unbound {
 namespace {

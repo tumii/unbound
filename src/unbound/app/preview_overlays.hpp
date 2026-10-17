@@ -6,14 +6,14 @@
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/deployable.hpp"
+#include "unbound/state/flag.hpp"
 #include "unbound/state/rules.hpp"
+#include "unbound/state/world.hpp"
 
 namespace unbound::app {
 

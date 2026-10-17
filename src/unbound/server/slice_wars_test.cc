@@ -10,7 +10,6 @@
 #include "gtest/gtest.h"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
@@ -18,6 +17,7 @@
 #include "unbound/game/flag.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/deployable.hpp"
+#include "unbound/state/world.hpp"
 
 // The mode's map contract, front/owner arithmetic, the capture test and the protector
 // placement -- all pure functions over map data + WorldState (server/slice_wars.hpp), plus the

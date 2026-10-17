@@ -15,7 +15,6 @@
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
@@ -26,6 +25,7 @@
 #include "src/unbound/world/chat.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/world.hpp"
 
 // Smoke test: a GameHost with two bots and one joiner over LoopbackLink, recorded
 // by a server RecordingSession fed the way the dedicated server feeds it (record feed on, then per

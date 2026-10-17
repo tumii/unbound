@@ -9,12 +9,12 @@
 #include "src/unbound/app/session_view.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/input/keymap.hpp"
-#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/debug.hpp"
+#include "unbound/state/flag.hpp"
 
 // The HUD half of a frame's render input (render/view_state.hpp's HudState), factored out of
 // main.cpp's render loop next to app/frame_scene.hpp so tools/scene_viewer builds the same

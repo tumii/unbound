@@ -12,7 +12,6 @@
 #include "gtest/gtest.h"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/impact_damage.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/serialization.hpp"
@@ -27,10 +26,13 @@
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/kinematics/deployable.hpp"
+#include "unbound/kinematics/flag.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/state/flag.hpp"
 
 // The headless GameServer must (a) run the same deterministic kernel -- two
 // servers fed identical inputs produce byte-identical snapshots every tick;

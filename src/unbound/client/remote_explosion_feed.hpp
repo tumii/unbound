@@ -5,7 +5,7 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/net/game_events.hpp"
-#include "src/unbound/physics/explosion.hpp"
+#include "unbound/state/explosion.hpp"
 
 namespace unbound {
 

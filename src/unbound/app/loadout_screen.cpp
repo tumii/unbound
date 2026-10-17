@@ -19,12 +19,12 @@
 
 #include "src/unbound/app/loadout_config.hpp"
 #include "src/unbound/app/loadout_panel_model.hpp"
-#include "src/unbound/physics/constants.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/loadout_stats.hpp"
+#include "unbound/kinematics/tuning.hpp"
 
 namespace unbound::app {
 

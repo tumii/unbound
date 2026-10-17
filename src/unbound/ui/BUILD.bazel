@@ -57,8 +57,8 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/audio:sound_types",
-        "//src/unbound/world:game_mode",
         "//src/unbound/core",
+        "//src/unbound/world:game_mode",
         "//unbound/state:agent",
     ],
 )
@@ -318,17 +318,17 @@ cc_library(
     hdrs = ["session_derivations.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//unbound/state:agent_identity",
         ":event_log",
         ":flag_announcement",
         ":scoreboard_layout",
         "//src/unbound/render:api",
         "//src/unbound/render:speed_unit",
-        "//unbound/common:projectile_palette",
         "//src/unbound/world:team_palette",
+        "//unbound/common:projectile_palette",
         "//unbound/common:suit",
         "//unbound/game:bot_name",
         "//unbound/state:agent",
+        "//unbound/state:agent_identity",
     ],
 )
 
@@ -341,9 +341,6 @@ cc_test(
     name = "session_derivations_test",
     srcs = ["session_derivations_test.cc"],
     deps = [
-        "//unbound/state:agent_identity",
-        "//unbound/common:suit",
-        "//unbound/common:weapon",
         ":event_log",
         ":flag_announcement",
         ":session_derivations",
@@ -352,13 +349,16 @@ cc_test(
         "//src/unbound/world:chat",
         "//src/unbound/world:game_mode",
         "//src/unbound/world:match_event",
-        "//unbound/common:projectile_palette",
         "//src/unbound/world:team_palette",
+        "//unbound/common:projectile_palette",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
         "//unbound/game:bot_name",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
         "//unbound/kinematics:suit",
         "//unbound/state:agent",
+        "//unbound/state:agent_identity",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -381,8 +381,8 @@ cc_library(
     hdrs = ["flag_highlight.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//unbound/game:flag",
         "//src/unbound/world:game_mode",
+        "//unbound/game:flag",
         "//unbound/kinematics:flag",
         "//unbound/state:flag",
     ],
@@ -392,12 +392,12 @@ cc_test(
     name = "flag_highlight_test",
     srcs = ["flag_highlight_test.cc"],
     deps = [
-        "//unbound/game:flag",
         ":flag_highlight",
         "//src/unbound/world:game_mode",
+        "//unbound/game:flag",
+        "//unbound/state:flag",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
-        "//unbound/state:flag",
     ],
 )
 
@@ -439,7 +439,6 @@ cc_library(
     hdrs = ["spectator_rows.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//unbound/state:agent_identity",
         "//src/unbound/render:api",
         "//src/unbound/render:spectator_row",
         "//src/unbound/world:game_mode",
@@ -447,9 +446,10 @@ cc_library(
         "//unbound/common:weapon",
         "//unbound/game:bot_name",
         "//unbound/game:shield",
-        "//unbound/state:agent",
-        "//unbound/state:flag",
         "//unbound/kinematics:agent_queries",
+        "//unbound/state:agent",
+        "//unbound/state:agent_identity",
+        "//unbound/state:flag",
     ],
 )
 
@@ -457,7 +457,6 @@ cc_test(
     name = "spectator_rows_test",
     srcs = ["spectator_rows_test.cc"],
     deps = [
-        "//unbound/state:agent_identity",
         ":spectator_rows",
         "//src/unbound/core",
         "//src/unbound/render:api",
@@ -467,11 +466,12 @@ cc_test(
         "//unbound/common:weapon",
         "//unbound/game:bot_name",
         "//unbound/game:shield",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
         "//unbound/kinematics:agent_queries",
         "//unbound/state:agent",
+        "//unbound/state:agent_identity",
         "//unbound/state:flag",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 

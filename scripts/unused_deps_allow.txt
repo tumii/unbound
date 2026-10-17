@@ -60,14 +60,13 @@
 //src/unbound/physics:weapon_pose_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/physics:weapon_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/app:body_pose_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
-//src/unbound/app:body_pose_test -> //src/unbound/world:world  # used without include: GameMap at src/unbound/animation/body_pose_test.cc:230
-//src/unbound/app:body_pose_test -> //unbound/common:suit  # used without include: SuitType at src/unbound/animation/body_pose_test.cc:28
-//src/unbound/animation:thruster_firing_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/app:body_pose_test -> //src/unbound/world:world  # used without include: GameMap at src/unbound/app/body_pose_test.cc:230
+//src/unbound/app:body_pose_test -> //unbound/common:suit  # used without include: SuitType at src/unbound/app/body_pose_test.cc:28
 //src/unbound/app:carrier_arm_pose_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
-//src/unbound/app:carrier_arm_pose_test -> //src/unbound/world:world  # used without include: GameMap at src/unbound/animation/carrier_arm_pose_test.cc:521
+//src/unbound/app:carrier_arm_pose_test -> //src/unbound/world:world  # used without include: GameMap at src/unbound/app/carrier_arm_pose_test.cc:521
 //src/unbound/animation:human_arm -> //unbound/common:suit  # used without include: SuitType at src/unbound/animation/human_arm_pose.hpp:68
 //src/unbound/app:human_arm_pose_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
-//src/unbound/app:human_arm_pose_test -> //src/unbound/world:world  # used without include: GameMap at src/unbound/animation/human_arm_pose_test.cc:727
+//src/unbound/app:human_arm_pose_test -> //src/unbound/world:world  # used without include: GameMap at src/unbound/app/human_arm_pose_test.cc:727
 //src/unbound/app:motion_relations_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/app:skeleton_pose_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/animation:sub_tick_test -> //unbound/game:loadout  # used without include: InventorySlot at src/unbound/animation/sub_tick_test.cc:155
@@ -101,6 +100,6 @@
 //tools/scene_viewer:scene_viewer -> //src/unbound/render:speed_unit  # used without include: SpeedUnit at tools/scene_viewer/scene_viewer.cpp:745
 //unbound/game:loadout -> //unbound/common:enum  # used without include: toUnderlying at unbound/game/loadout.hpp:165
 //src/unbound/app:hand_pose_test -> //src/unbound/physics:sim  # link: stepWorld and the other kernel functions its :types headers declare are defined in :sim
-//src/unbound/app:gripper_pose_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld at src/unbound/animation/gripper_pose_test.cc (GripperSmokeTest)
+//src/unbound/app:gripper_pose_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld at src/unbound/app/gripper_pose_test.cc (GripperSmokeTest)
 //src/unbound/physics:midair_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; resolveProjectileCollisions and stepWorld in the test
 //src/unbound/app:arm_base_smoke_test -> //src/unbound/physics:sim  # link: stepWorld is defined in :sim, which also re-exports :types; stepWorld in the smoke test

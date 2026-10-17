@@ -7,13 +7,13 @@
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/world.hpp"
 
 // The shared library behind both scene_viewer (pixels) and scene_trace (a plain-text state trace):
 // builds a GameMap + WorldState from a SceneScript, steps it through the real stepWorld one tick at

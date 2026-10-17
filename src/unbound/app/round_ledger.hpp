@@ -6,9 +6,9 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/ended_round.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/state/world.hpp"
 
 namespace unbound {
 

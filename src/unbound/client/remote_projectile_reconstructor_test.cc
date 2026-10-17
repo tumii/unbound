@@ -7,6 +7,7 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/physics/projectile.hpp"
+#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"

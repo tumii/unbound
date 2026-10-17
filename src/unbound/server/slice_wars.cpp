@@ -7,6 +7,7 @@
 #include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/weapon/protector.hpp"
+#include "unbound/kinematics/deployable.hpp"
 
 namespace unbound {
 

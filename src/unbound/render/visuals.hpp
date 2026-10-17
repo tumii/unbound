@@ -314,7 +314,7 @@ struct BeamSegment {
 inline constexpr SDL_FColor k_ego_trail_color{0.3f, 0.8f, 0.5f, 1.0f};
 
 // --- Grapple line (screen-space width bound, polyline/fade)
-// ------------------------------------------------- The cord: physics/grapple_pose.hpp's
+// ------------------------------------------------- The cord: animation/grapple_pose.hpp's
 // grappleRopeGeometry(state, hand) polyline (one cylinder per leg), at its own alpha, in both
 // render paths. The 3D backend's own cylinder radius is not a fixed physical size: a fixed radius
 // reads as a wide opaque wedge in first person, where the camera sits right at a segment's own near

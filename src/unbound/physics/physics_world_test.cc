@@ -14,6 +14,7 @@
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
+#include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/impact_damage.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -31,6 +32,7 @@
 #include "unbound/game/shock.hpp"
 #include "unbound/kinematics/agent_queries.hpp"
 #include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 
 namespace unbound {

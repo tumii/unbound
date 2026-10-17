@@ -11,7 +11,6 @@
 #include "src/unbound/app/session_view.hpp"
 #include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/net/loopback_link.hpp"
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/replay/playback_clock.hpp"
 #include "src/unbound/replay/reader.hpp"
 #include "src/unbound/replay/recording_session.hpp"
@@ -22,6 +21,8 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/world.hpp"
 
 // Live-spooling smoke: a GameHost with two bots feeds a client-role RecordingSession with a
 // live buffer (the host world as the presented world); nextSpoolState and a SpoolPublisher are
