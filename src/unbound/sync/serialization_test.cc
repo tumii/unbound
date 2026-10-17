@@ -2120,6 +2120,70 @@ TEST(SerializationTest, PresentationOutOfRangeSlotOrMissThrows) {
                  std::runtime_error);
 }
 
+/// A presentation with an entry for the first agent and one flag.
+WorldPresentation somePresentation(WorldState const& world) {
+    WorldPresentation presentation;
+    AgentPresentation& p = presentation.agents[world.agents[0].spawn.agent_id];
+    p.last_dash_at = tickFromNanos(1'200'000'000);
+    p.spin_rising = true;
+    p.grapple_miss = GrappleMissKind::k_retracting;
+    presentation.flags.resize(1);
+    presentation.flags[0].grabbed_at = tickFromNanos(900'000'000);
+    return presentation;
+}
+
+// "No other section ever carries presentation": the network sections encode the same bytes whether
+// or not a presentation is handed in, and decode no presentation.
+TEST(SerializationTest, NetworkSectionsNeverCarryAGivenPresentation) {
+    WorldState world = makeVariedWorld();
+    world.flags = {makeFlagAlpha()};
+    WorldPresentation const presentation = somePresentation(world);
+    for (SnapshotSections const sections : {SnapshotSections::k_full, k_with_loadouts}) {
+        std::vector<std::byte> const bytes = serializeWorldState(world, sections, &presentation);
+        EXPECT_EQ(bytes, serializeWorldState(world, sections));
+        WorldPresentation restored = presentation;
+        SnapshotSections decoded{};
+        (void)deserializeWorldState(bytes, &decoded, &restored);
+        EXPECT_FALSE(hasSection(decoded, SnapshotSections::k_presentation));
+        EXPECT_TRUE(restored.agents.empty());
+        EXPECT_TRUE(restored.flags.empty());
+    }
+}
+
+// The presentation section does not change the decoded world: with and without it the world
+// re-encodes to the network bytes, and with it the whole buffer re-encodes identically.
+TEST(SerializationTest, ThePresentationSectionLeavesTheWorldUnchangedAndReEncodesIdentically) {
+    WorldState world = makeVariedWorld();
+    world.flags = {makeFlagAlpha()};
+    WorldPresentation const presentation = somePresentation(world);
+    SnapshotSections const recorded = k_with_loadouts | SnapshotSections::k_presentation;
+    std::vector<std::byte> const bytes = serializeWorldState(world, recorded, &presentation);
+    WorldPresentation restored;
+    WorldState const decoded = deserializeWorldState(bytes, nullptr, &restored);
+    EXPECT_EQ(serializeWorldState(decoded, k_with_loadouts),
+              serializeWorldState(world, k_with_loadouts));
+    EXPECT_EQ(serializeWorldState(decoded, recorded, &restored), bytes);
+    // Without presentation_out the carried presentation is dropped; the world still decodes.
+    EXPECT_EQ(serializeWorldState(deserializeWorldState(bytes), k_with_loadouts),
+              serializeWorldState(world, k_with_loadouts));
+}
+
+// A decoder rejects any version byte but its own -- the previous format and the next alike --
+// with the presentation section too.
+TEST(SerializationTest, AdjacentFormatVersionsAreRejectedWithThePresentationSection) {
+    WorldState const world = makeVariedWorld();
+    WorldPresentation const presentation = somePresentation(world);
+    std::vector<std::byte> const bytes = serializeWorldState(
+        world, SnapshotSections::k_full | SnapshotSections::k_presentation, &presentation);
+    ASSERT_GT(bytes.size(), 4u);
+    for (int delta : {-1, 1}) {
+        std::vector<std::byte> other = bytes;
+        other[4] = std::byte{static_cast<std::uint8_t>(k_snapshot_format_version + delta)};
+        EXPECT_THROW((void)deserializeWorldState(other), std::runtime_error) << delta;
+    }
+    EXPECT_NO_THROW((void)deserializeWorldState(bytes));
+}
+
 // A flying flag and its flag projectile round-trip, and so
 // does `launches`; a k_flag_throw projectile whose id is not a flag id is rejected.
 namespace {
