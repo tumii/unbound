@@ -4,7 +4,7 @@
 
 // Whether the physics sim should receive this frame's live device input at
 // all. Pure data/algorithm leaf (see join_flow.hpp's mapKeyReopen for
-// the same pattern) so main.cpp's modal gate has one rule
+// the same pattern) so the controls' modal gate has one rule
 // instead of an ad hoc condition list.
 namespace unbound::app {
 

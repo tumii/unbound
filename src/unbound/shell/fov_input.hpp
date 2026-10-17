@@ -8,7 +8,7 @@
 // Turns this frame's + last frame's FOV-related action levels into
 // render/fov.hpp's FovCommands: the same shape as app/mouselook_pitch.hpp --
 // a header-only, dependency-free (beyond input:keymap and render:fov) leaf
-// so main.cpp and any test can use it without pulling in a render backend.
+// so the shell's controls and any test can use it without pulling in a render backend.
 namespace unbound::app {
 
 /// \brief Turns this frame's and last frame's action levels into FOV commands: `hold_in` /
@@ -17,7 +17,8 @@ namespace unbound::app {
 ///   in `levels` and false in `prev_levels` (rising edge).
 /// \detail Pure. A level that stays true across frames (a key held, or a wheel-bound action
 ///   notched on consecutive frames) fires once -- the same edge rule KeyMapper applies to weapon
-///   selection. The caller ORs the unbound-wheel first-person steps in afterwards (main.cpp).
+///   selection. The caller ORs the unbound-wheel first-person steps in afterwards
+///   (shell/controls.hpp).
 [[nodiscard]] inline render::FovCommands fovCommandsFromLevels(ActionLevels const& levels,
                                                                ActionLevels const& prev_levels) {
     auto const level = [&](InputAction action) { return levels[static_cast<std::size_t>(action)]; };
