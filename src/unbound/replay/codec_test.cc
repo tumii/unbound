@@ -146,6 +146,9 @@ TEST(ReplayCodecTest, AnotherFormatVersionThrows) {
     EXPECT_EQ(file[k_format_offset], std::byte{k_replay_format_version});
     file[k_format_offset] = std::byte{static_cast<std::uint8_t>(k_replay_format_version + 1)};
     EXPECT_THROW((void)decodeReplay(file), std::runtime_error);
+    // The previous format (a file without recorded presentation) is rejected as well.
+    file[k_format_offset] = std::byte{static_cast<std::uint8_t>(k_replay_format_version - 1)};
+    EXPECT_THROW((void)decodeReplay(file), std::runtime_error);
 }
 
 TEST(ReplayCodecTest, AnotherSnapshotVersionThrows) {

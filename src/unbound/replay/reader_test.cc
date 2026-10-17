@@ -20,6 +20,7 @@
 #include "src/unbound/world/chat.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/world.hpp"
@@ -127,6 +128,91 @@ TEST(ReplayReaderTest, WorldAtClampsBeforeStartAndAfterEnd) {
     ReplayReader reader(decoded(threeSegments()));
     EXPECT_EQ(bytesOf(reader.worldAt(at(0))), bytesOf(worldN(0)));
     EXPECT_EQ(bytesOf(reader.worldAt(at(timeOf(11) + (50 * k_step_ns)))), bytesOf(worldN(11)));
+}
+
+// --- recorded presentation ----------------------------------------------------------------------
+
+// The presentation recorded with world n: agent 1 dashed at world n's tick, a flag grabbed then.
+WorldPresentation presentationN(std::int64_t n) {
+    WorldPresentation p;
+    p.agents[1].last_dash_at = worldN(n).tick;
+    p.agents[1].spin_rising = n % 2 == 0;
+    p.flags.resize(1);
+    p.flags[0].grabbed_at = worldN(n).tick;
+    return p;
+}
+
+constexpr SnapshotSections k_recorded = k_sections | SnapshotSections::k_presentation;
+
+// Worlds 0..11 with their presentation, keys at n = 0, 4 and 8 and deltas otherwise.
+std::vector<Record> threeSegmentsWithPresentation() {
+    std::vector<Record> out;
+    std::vector<std::byte> previous;
+    for (std::int64_t n = 0; n < 12; ++n) {
+        WorldPresentation const presentation = presentationN(n);
+        std::vector<std::byte> const full =
+            serializeWorldState(worldN(n), k_recorded, &presentation);
+        out.push_back(n % 4 == 0 ? rec(RecordKind::k_world_key, timeOf(n), full)
+                                 : rec(RecordKind::k_world_delta, timeOf(n),
+                                       encodeByteDelta(previous, full)));
+        previous = full;
+    }
+    return out;
+}
+
+void expectPresentationOf(WorldPresentation const& got, std::int64_t n) {
+    WorldPresentation const want = presentationN(n);
+    ASSERT_EQ(got.agents.size(), want.agents.size()) << n;
+    ASSERT_EQ(got.agents.count(1), 1u) << n;
+    EXPECT_EQ(got.agents.at(1).last_dash_at, want.agents.at(1).last_dash_at) << n;
+    EXPECT_EQ(got.agents.at(1).spin_rising, want.agents.at(1).spin_rising) << n;
+    ASSERT_EQ(got.flags.size(), 1u) << n;
+    EXPECT_EQ(got.flags[0].grabbed_at, want.flags[0].grabbed_at) << n;
+}
+
+TEST(ReplayReaderPresentationTest, AtARecordTimeIsThatRecordsPresentation) {
+    ReplayReader reader(decoded(threeSegmentsWithPresentation()));
+    for (std::int64_t n = 0; n < 12; ++n)
+        expectPresentationOf(reader.presentationAt(at(timeOf(n))), n);
+}
+
+TEST(ReplayReaderPresentationTest, BetweenRecordsIsTheEarlierRecordsNotInterpolated) {
+    ReplayReader reader(decoded(threeSegmentsWithPresentation()));
+    for (std::int64_t n = 0; n < 11; ++n) {
+        expectPresentationOf(reader.presentationAt(at(timeOf(n) + (k_step_ns / 2))), n);
+        expectPresentationOf(reader.presentationAt(at(timeOf(n + 1) - 1)), n);
+    }
+}
+
+TEST(ReplayReaderPresentationTest, ClampsBeforeStartAndAfterEnd) {
+    ReplayReader reader(decoded(threeSegmentsWithPresentation()));
+    expectPresentationOf(reader.presentationAt(at(0)), 0);
+    expectPresentationOf(reader.presentationAt(at(timeOf(11) + (50 * k_step_ns))), 11);
+}
+
+TEST(ReplayReaderPresentationTest, JumpingBackAcrossSegmentsGivesTheSamePresentation) {
+    ReplayReader reader(decoded(threeSegmentsWithPresentation()));
+    for (std::int64_t n : {11, 2, 9, 0, 5, 3}) {
+        expectPresentationOf(reader.presentationAt(at(timeOf(n))), n);
+    }
+}
+
+TEST(ReplayReaderPresentationTest, ARecordWithoutPresentationGivesAnEmptyOne) {
+    ReplayReader reader(decoded(threeSegments()));
+    for (std::int64_t n : {0, 5, 11}) {
+        WorldPresentation const got = reader.presentationAt(at(timeOf(n)));
+        EXPECT_TRUE(got.agents.empty()) << n;
+        EXPECT_TRUE(got.flags.empty()) << n;
+    }
+}
+
+TEST(ReplayReaderPresentationTest, ThePresentationSectionDoesNotChangeTheWorlds) {
+    ReplayReader with(decoded(threeSegmentsWithPresentation()));
+    ReplayReader without(decoded(threeSegments()));
+    for (std::int64_t n = 0; n < 12; ++n) {
+        EXPECT_EQ(bytesOf(with.worldAt(at(timeOf(n)))), bytesOf(without.worldAt(at(timeOf(n)))))
+            << n;
+    }
 }
 
 TEST(ReplayReaderTest, ABackwardSweepOverThreeSegmentsEqualsAForwardSweep) {
