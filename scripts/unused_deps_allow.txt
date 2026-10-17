@@ -95,7 +95,7 @@
 //src/unbound/world:skatepark_map_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld in src/unbound/world/skatepark_map_test.cc
 //tools/scene_viewer:preview_smoke_test -> //src/unbound/render:api  # used without include: TrajectoryTube at tools/scene_viewer/preview_smoke_test.cc:84
 //tools/scene_viewer:scene_runner -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld at tools/scene_viewer/scene_runner.cpp:327
-//tools/scene_viewer:scene_viewer -> //src/unbound/app:connect_progress  # used without include: ConnectProgress at tools/scene_viewer/scene_viewer.cpp:775
+//tools/scene_viewer:scene_viewer -> //src/unbound/shell:connect_progress  # used without include: ConnectProgress at tools/scene_viewer/scene_viewer.cpp:775
 //tools/scene_viewer:scene_viewer -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld at tools/scene_viewer/scene_viewer.cpp:849
 //tools/scene_viewer:scene_viewer -> //src/unbound/render:speed_unit  # used without include: SpeedUnit at tools/scene_viewer/scene_viewer.cpp:745
 //unbound/game:loadout -> //unbound/common:enum  # used without include: toUnderlying at unbound/game/loadout.hpp:165

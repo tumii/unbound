@@ -44,11 +44,11 @@ if [ -n "$out" ]; then
     fail "backend_3d does not reach backend_2d" "$out"
 fi
 
-# 4. input:keymap stays config- and SDL-free (input_sampler.hpp/:input is
+# 4. input:keymap and input:bindings stay config- and SDL-free (input_sampler.hpp/:input is
 # the only SDL-touching target in this package).
-out=$(bazel query 'deps(//src/unbound/input:keymap)' 2>/dev/null | grep -E '^//src/unbound/config|third_party/sdl3' || true)
+out=$(bazel query 'deps(//src/unbound/input:keymap + //src/unbound/input:bindings)' 2>/dev/null | grep -E '^//src/unbound/config|third_party/sdl3' || true)
 if [ -n "$out" ]; then
-    fail "deps(//src/unbound/input:keymap) is free of config and sdl3" "$out"
+    fail "deps(//src/unbound/input:keymap + //src/unbound/input:bindings) is free of config and sdl3" "$out"
 fi
 
 # 5. only physics's own targets (and the packages scripts/dependency_rules.txt already allows, e.g.
@@ -190,6 +190,25 @@ if ! out=$(bazel query 'deps(//unbound/...) intersect //src/...' 2>/dev/null); t
 fi
 if [ -n "$out" ]; then
     fail "deps(//unbound/...) contains no //src/... label" "$out"
+fi
+
+# 14. //src/unbound/shell holds the app shell's frame logic, SDL- and ImGui-free and off the session
+# stack: no target under it, tests included, depends on SDL3 or ImGui (//third_party/sdl3,
+# @sdl3_src, @sdl3_windows, @imgui) or on anything in //src/unbound/{app,physics,server,client,net,
+# sync,platform}, and of //src/unbound/replay only :status and :format. Fails (never passes
+# vacuously) when the query errors or //src/unbound/shell/... matches no target.
+if ! targets=$(bazel query '//src/unbound/shell/...' 2>&1); then
+    fail "bazel query //src/unbound/shell/... succeeds" "$targets"
+fi
+if [ -z "$(printf '%s\n' "$targets" | grep '^//src/unbound/shell' || true)" ]; then
+    fail "//src/unbound/shell/... matches at least one target" "$targets"
+fi
+if ! shell_deps=$(bazel query 'deps(//src/unbound/shell/...)' 2>/dev/null); then
+    fail "bazel query 'deps(//src/unbound/shell/...)' succeeds" "$shell_deps"
+fi
+out=$(printf '%s\n' "$shell_deps" | grep -E '^(//third_party/sdl3|//third_party/imgui|@+[^/]*(sdl3|imgui)[^/]*//)|^//src/unbound/(app|physics|server|client|net|sync|platform)[:/]|^//src/unbound/replay[:/]' | grep -vE '^//src/unbound/replay:(status|format|status\.hpp|replay_format\.(hpp|cpp))$' || true)
+if [ -n "$out" ]; then
+    fail "deps(//src/unbound/shell/...) has no SDL3, ImGui, app, physics, server, client, net, sync or platform label, and of replay only :status and :format" "$out"
 fi
 
 echo "check_structural_deps.sh: all structural assertions pass"

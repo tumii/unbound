@@ -1,6 +1,6 @@
 # PLAN-shell-orchestrator: main.cpp as a minimal orchestration loop over SDL-free shell modules, each a state datum with an update function
 
-Status: ready
+Status: in-progress (phases 0-1 on main)
 High pair: no
 Backlog source: none (the developer, 2026-10-15: "a lot of logic is in the main which should be really just a minimal orchestrating loop"; "input mapping shall use the world+ego state and player keys to generate the player controls"). Folds in docs/backlog/NEXT--1--investigate-architectural-debt.md ("dependency cutter keymapper check (state in (context aware), keys in, context-aware commands out)").
 Concept sources: none (architecture only). GUIDELINES.md "Architecture": "the main loop shall be only minimal orchestration, everything that can be made into separate modules shall move there".
@@ -69,7 +69,7 @@ Plan 3 of the dependency cleanup series. It runs after PLAN-state-datums and PLA
   - Stay in app: window, renderer, threads, buffers, `config`, `config_menu`, `loadout_screen`, `key_picker`, tutorial name dialog state, `chat_draft`, `applied_relative_mouse`, `local_window_mode_token`, `pending_window_mode_apply`, `time_scale` (published by app from the request), volume and identity trackers, `tutorial_director`/`tutorial_shell`.
 - Existing SDL-free helpers in `src/unbound/app` that the moved code calls, among them: `ego_context`, `sim_input_gate`, `hold_or_toggle`, `fov_input`, `view_cycle`, `view_policy`, `mouselook_pitch`, `mouse_mode`, `mouse_sensitivity`, `killcam`, `local_death`, `death_cause`, `follow_camera_pose`, `preview_overlays`, `ballistic_tilt`, `loadout_notice`, `loadout_config`, `loadout_panel_model`, `hud_state`, `hud_weapon_keys`, `frame_scene`, `replay_label`, `time_scale`, `playback_command`, `connect_progress`, `round_ledger`, `tutorial_shell`, `tutorial_input`, `tutorial_channels`, `launch`. SDL- or ImGui-bound app headers: `binding_capture`, `binding_resolve`, `config_menu`, `key_picker`, `window_mode_apply` (and the .cpp of `loadout_screen` and `shell_panels`).
 - `app/session_view.hpp` includes `app/session.hpp`, which pulls net, server, replay, world and audio. `SessionView` (l.61), `LocalPlayerView` (`session.hpp` l.191), `KillCamView`, `LocalDeathView` and the request datums (`RespawnRequest` l.72, `ConstraintRequest`, `SuicideRequest`, `TeamRequest`, `ChatRequest`, `ReplayRequest`, `SpawnReleaseRequest`, `KillCamRequest`, `IdentityRequest`, `PlayerIdentity`) are datums the shell needs without the session stack.
-- Shell-level keys are matched through `InputBindings` (`input/input_sampler.hpp`, holds `SDL_Scancode`) and `app/binding_resolve.hpp` (SDL), plus hardcoded `SDL_SCANCODE_*` keys (Escape, Enter, F3, F5, F8, F9, F10, F11, 1-9, keypad 1-9, Home, End, Left/Right).
+- Shell-level keys are matched through `InputBindings` (`input/input_sampler.hpp`, holds `SDL_Scancode`) and `app/binding_resolve.hpp` (SDL), plus hardcoded `SDL_SCANCODE_*` keys: Escape, Return, F1-F4 (team picks, `SDL_SCANCODE_F1 + (team - 1)`), F3, F5, F8, F11, 1-9 (`SDL_SCANCODE_1 + (i - 1)`), Tab (held, scoreboard) and the shift/alt modifiers. The time-scale, playback and spectator keys are bindings, not hardcoded keys.
 - Issues linked in the moved code move with it (`grep -n 'ISSUE' src/unbound/app/main.cpp`); none is closed by this plan.
 
 ## Design
@@ -86,7 +86,7 @@ Plan 3 of the dependency cleanup series. It runs after PLAN-state-datums and PLA
   - `app -> shell` (covered by `app -> *`) and `tools/scene_viewer -> shell`.
 - `replay::Status` (today in `replay/recording_session.hpp`, which pulls the recorder) moves to `src/unbound/replay/status.hpp` (target `replay:status`, deps `replay:format`). `recording_session.hpp` includes it.
 - Helpers move with their first user. When a phase moves code that calls an SDL-free app helper, that helper is `git mv`ed to `src/unbound/shell/` in the same phase: same file name, same target name, includes rewritten, `tools/scene_viewer` and app deps repointed. SDL-bound helpers never move; their effects come from routes and commands (below).
-- Phase 0 moves the session datums: `src/unbound/shell/session_datums.hpp` (target `:session_datums`) receives `LocalPlayerView`, `PlayerIdentity`, the nine request structs, `KillCamView`, `LocalDeathView`, `SessionView` and the types they hold that live in app (`DeathCause` from `death_cause.hpp`, `ConnectProgress` from `connect_progress.hpp`, `LocalDeathView`'s header `local_death.hpp`, moved by the helper rule). `app/session.hpp` and `app/session_view.hpp` include it; `SessionViewBuilder` stays in `app/session_view.hpp`. `session_datums` depends on state, `render:session_types`, `render:view_state`, `render:ended_round`, `ui:bodiless_kind`, `ui:tutorial_view`, `replay:status` and the moved app datum headers, and not on `sync` (only `SessionViewBuilder::publish` needs `SnapshotBuffer`, and it stays in app).
+- Phase 0 moves the session datums: `src/unbound/shell/session_datums.hpp` (target `:session_datums`) receives `LocalPlayerView`, `PlayerIdentity`, the nine request structs, `KillCamView`, `LocalDeathView`, `SessionView` and the types they hold that live in app (`DeathCause` from `death_cause.hpp`, `ConnectProgress` from `connect_progress.hpp`, both moved by the helper rule). `LocalDeathView` itself moves into `session_datums.hpp`; `LocalDeathTracker` (session-thread logic) stays in `app/local_death.hpp`, which includes the datum. `app/session.hpp` and `app/session_view.hpp` include it; `SessionViewBuilder` stays in `app/session_view.hpp`. `session_datums` depends on state, `render:session_types`, `render:view_state`, `render:ended_round`, `ui:bodiless_kind`, `ui:tutorial_view`, `replay:status` and the moved app datum headers, and not on `sync` (only `SessionViewBuilder::publish` needs `SnapshotBuffer`, and it stays in app).
 
 ### The frame datums (phase 0)
 
@@ -97,10 +97,9 @@ Plan 3 of the dependency cleanup series. It runs after PLAN-state-datums and PLA
 using KeyCode = std::uint32_t;
 inline constexpr KeyCode k_key_unknown = 0;
 /// \brief The hardcoded shell keys main.cpp matches today, one constant each, named after the
-///   key (k_key_escape, k_key_return, k_key_kp_enter, k_key_f3, k_key_f5, k_key_f8, k_key_f9,
-///   k_key_f10, k_key_f11, k_key_1 .. k_key_9, k_key_kp_1 .. k_key_kp_9, k_key_home, k_key_end,
-///   k_key_left, k_key_right, k_key_lshift, k_key_rshift, k_key_lalt, k_key_ralt), values equal to
-///   SDL3's SDL_SCANCODE_*.
+///   key (k_key_escape, k_key_return, k_key_tab, k_key_f1 .. k_key_f4, k_key_f3, k_key_f5,
+///   k_key_f8, k_key_f11, k_key_1 .. k_key_9, k_key_lshift, k_key_rshift, k_key_lalt,
+///   k_key_ralt), values equal to SDL3's SDL_SCANCODE_*. No constant for a key nothing reads.
 /// \brief Modifier bits of a key event (SDL_KMOD_* values for shift, alt, ctrl, gui).
 using KeyMods = std::uint16_t;
 /// \brief Mouse buttons (SDL_BUTTON_* values) and their mask bits (SDL_BUTTON_*MASK).
@@ -119,7 +118,8 @@ struct ResolvedKey {
 /// \brief Every non-gameplay binding main.cpp resolves today, by its GameConfig field name minus
 ///   the `bind_` prefix (open_menu, loadout_screen, chat, chat_team, respawn, map, toggle_view,
 ///   view_first, view_third_1..3, toggle_slice_view, replay_record, replay_save_ring, the
-///   spec_* keys, the time-scale and playback keys, screenshot, fov_*), one ResolvedKey each.
+///   spec_* keys, the time-scale and playback keys, screenshot), one ResolvedKey each. The fov_*
+///   keys are gameplay actions and stay in InputBindings (sampled into ActionLevels).
 struct ShellBindings { /* one ResolvedKey member per binding listed above */ };
 ```
 
@@ -134,8 +134,12 @@ struct MouseWheelEvent { float notches = 0; float x = 0; float y = 0; };
 struct TextInputEvent {};                                ///< only its position matters (chat drop)
 struct PixelSizeEvent { int width = 0; int height = 0; };
 struct QuitEvent {};
+/// \brief Any other window event (focus, window, IME, ...): the shell reads nothing of it, but it
+///   keeps its index so `events` stays index-aligned with the pump's raw SDL events and ImGui
+///   still sees every event in order.
+struct OtherEvent {};
 using ShellEvent = std::variant<KeyEvent, MouseButtonEvent, MouseMotionEvent, MouseWheelEvent,
-                                TextInputEvent, PixelSizeEvent, QuitEvent>;
+                                TextInputEvent, PixelSizeEvent, QuitEvent, OtherEvent>;
 
 /// \brief What ImGui reported at the end of the last frame (read once at pump time; constant
 ///   over the event loop exactly as today, since ImGui recomputes it only in NewFrame).
@@ -163,11 +167,15 @@ struct FrameInputs {
     ShellSession const* session = nullptr;           ///< launch constants (below), never null
 };
 
-/// \brief Launch-time constants the frame logic reads (net mode, local_play, killcam_possible,
-///   tutorial_active, replay_mode, replay start/end, host_session_unclamped, the map's overview
-///   data pointers, k_free_camera_start_pose); built once by main.
-struct ShellSession { /* the consts main.cpp computes before the loop that the moved code reads */ };
+/// \brief Launch-time constants the frame logic reads, built once by main before the loop.
+/// \detail Phase 0 holds local_play, replay_mode, tutorial_active, killcam_possible,
+///   host_session_unclamped, replay_start_ns/replay_end_ns and free_camera_start_pose. A later
+///   phase adds the launch constant its moved code reads in the same commit (the net mode and
+///   the map's overview data are expected in phases 5-8), never a field nothing reads.
+struct ShellSession { /* the fields above */ };
 ```
+
+- `FrameInputs` holds the app-owned config, bindings and session as `T const*` documented "never null" (and `stepShell`'s `\pre`), not as references: the datum is built by hand in tests and stays default-constructible and copy-assignable. Decided; not to be revisited when `stepShell` lands.
 
 - `InputBindings` keeps its SDL types in `input/input_sampler.hpp`. Phase 0 moves `struct InputBindings` and `WheelNotches`/`applyWheelNotches`/`wheelDirectionBound` into an SDL-free `input/bindings.hpp` (target `input:bindings`), with `KeyCode`/`std::uint32_t` instead of `SDL_Scancode`/`SDL_MouseButtonFlags` (same numeric values). `input_sampler.hpp` includes it and converts at the SDL boundary. `input/BUILD.bazel` assertion 4 (`input:keymap` SDL-free) is extended to `input:bindings`.
 - `app/frame_pump.hpp/.cpp` (app, SDL): `FramePump pumpFrame(...)` polls SDL. It keeps the raw `SDL_Event`s (index-aligned with `FrameInputs::events`), converts each to a `ShellEvent`, resolves `world_pick` through the renderer for every mouse-button event (the same `pick_world` call the handlers make today, now made at pump time from the same last-frame cameras), samples `levels`, `held_keys`, `aim_world` and the ImGui and panel flags. It does not feed ImGui yet (routing decides, below).
@@ -389,7 +397,7 @@ No new numbers. Every constant the moved code uses (poll interval, kill-cam dela
 1. `//src/unbound/shell` exists, and assertion 14 (no SDL, no ImGui, none of app/physics/server/client/net/sync/replay/platform in its deps) is in `scripts/check_structural_deps.sh` and passes. `scripts/dependency-graph.sh --check` passes.
 2. After phase 9, `main.cpp`'s frame loop contains: the pump call, `stepShell`, route application, window commands, publishing, panel drawing, `buildHudState`/`buildFrameScene`/`drawFrame`, and nothing else. No `SDL_Event` field is read outside `app/frame_pump.cpp` and the route application. `main.cpp` holds none of the locals listed under Current state as module locals.
 3. Each module phase removes its locals from `main.cpp` and adds the module with tests. `main.cpp` builds and runs after every phase.
-4. Behaviour is unchanged except for: panel actions taking effect one frame later; requests published at frame end; walkthrough and binding capture and ImGui receiving events after routing within the same frame. Every existing test passes unchanged apart from include paths and moved-target labels.
+4. Behaviour is unchanged except for: panel actions taking effect one frame later; requests published at frame end; walkthrough and binding capture and ImGui receiving events after routing within the same frame. Every existing test passes unchanged apart from include paths, moved-target labels and the type conversions the SDL-free `InputBindings` forces (casts between `SDL_Scancode`/`SDL_MouseButtonFlags` and `KeyCode`/`std::uint32_t`, e.g. in `binding_resolve_test`); no expected value changes.
 5. `input:bindings` exists without SDL types, and assertion 4 covers it.
 6. Every moved SDL-free helper is a `//src/unbound/shell` target with its tests, and `tools/scene_viewer` depends on it there.
 7. The session datums live in `shell:session_datums`. `app/session.hpp` and `session_view.hpp` include them; `SessionViewBuilder` stays in app.
@@ -470,13 +478,8 @@ Each phase's merge repeats these (the orchestrator adds them once as P-SHELL-NN)
 ## Sequencing
 
 Each phase is one merge with several commits that each build and pass `tools/run_tests.sh`. Phases run strictly in order.
-0. **Frame.**
-   - (a) `input:bindings` without SDL.
-   - (b) Package, `keys.hpp` with `ShellBindings`, built by `binding_resolve` in app; main matches shell keys through it.
-   - (c) `shell:session_datums` split.
-   - (d) `frame_inputs.hpp` and `app/frame_pump`; the event loop iterates `FrameInputs::events` with each handler reading `ShellEvent` fields (mechanical); ImGui still fed in the pump in this phase.
-   - (e) Assertion 14.
-1. **Requests**: `RequestState`/`ShellRequests`/`issue`; every publish site in main issues into one per-frame `ShellRequests` published at frame end.
+0. **Frame**: on main.
+1. **Requests**: on main.
 2. **Hot reload.**
 3. **Routing**: `routeEvents`, `ShellCommand`, `EventRoute`. The handlers in main switch on commands; ImGui, key walkthrough capture and binding capture move behind the routes.
 4. **Controls.**

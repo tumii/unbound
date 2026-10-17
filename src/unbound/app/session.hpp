@@ -9,8 +9,6 @@
 #include <unordered_set>
 #include <vector>
 
-#include "src/unbound/app/playback_command.hpp"
-#include "src/unbound/app/time_scale.hpp"
 #include "src/unbound/app/tutorial_channels.hpp"
 #include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/net/messages.hpp"
@@ -19,6 +17,9 @@
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/rules/spawn_select.hpp"  // SpawnPoint (spawnBots' initial_occupied)
 #include "src/unbound/server/bot_roster.hpp"
+#include "src/unbound/shell/playback_command.hpp"
+#include "src/unbound/shell/session_datums.hpp"
+#include "src/unbound/shell/time_scale.hpp"
 #include "src/unbound/sync/latched_input_buffer.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
@@ -39,12 +40,6 @@
 
 namespace unbound {
 
-// Forward-declared only: app/session_view.hpp's SessionView includes THIS header (for
-// LocalPlayerView), so a full include here would cycle. The three thread mains below only ever
-// take a pointer to a SnapshotBuffer<SessionView>, which needs no more than this forward
-// declaration; session.cpp includes session_view.hpp for the full definition.
-struct SessionView;
-
 // The session layer: the three per-net-role simulation thread mains, plus the
 // tiny types they exchange with the render thread. main.cpp keeps only the
 // app shell (SDL/ImGui window, input sampling, the render loop); everything
@@ -52,35 +47,6 @@ struct SessionView;
 // tuning constants (k_simulated_ping_ms, k_snapshot_hz, client lead, ...) live
 // at the top of session.cpp; folding them into GameConfig is tracked in
 // ISSUE 26-07-03-00.
-
-/// \brief Sent from the main thread to the physics thread to reset its state and reorient
-///   the playable slice, or (reserve_only) to update the spawn reservation alone.
-/// \detail request_id is bumped on every new request so the physics thread can tell "a new
-///   respawn happened" apart from "the buffer still holds the last one" (SnapshotBuffer::
-///   read() always returns *something*). `initial_state` already carries its spawn hold
-///   (AgentLive::vitals.spawn_hold_remaining_ns, stamped by makeSpawnState) -- confirming a pick
-///   publishes this immediately, with no separate timer. `direction` is the confirmed facing;
-///   `reserve_only` is the M-while-alive re-pick (map_edit_mode in main.cpp): the
-///   reservation/marker updates, the body is left exactly as it is. `hold_until_release`
-///   asks for a body whose spawn hold waits for SPAWN NOW
-///   (`AgentSpawn::hold_until_release`): local play and the listen host stamp it on the
-///   spawned body, a joined client sends it in its k_spawn_request; the spawn each thread
-///   remembers for a promotion replay never carries it. main.cpp asks for it only for a re-spawn
-///   after a real spawn whose `initial_state` hold is > 0.
-/// \pre `direction` is a horizontal unit vector (z == 0, x/y normalized) -- ui/spawn_marker.hpp's
-///   `directionTowardMapCentre`/`spawnDirectionFromDrag` already produce one.
-struct RespawnRequest {
-    std::uint64_t request_id = 0;
-    PlayerState initial_state;
-    /// The loadout the player picked for this spawn, unmodified: the arm slot holds the arm's
-    /// weapon whatever the arm item (unlike `initial_state`, whose arm slot is cleared unless the
-    /// arm fires a weapon). What a joiner sends the server.
-    Loadout loadout;
-    Slice slice;
-    Vec3d direction{1.0, 0.0, 0.0};
-    bool reserve_only = false;
-    bool hold_until_release = false;
-};
 
 /// \brief The k_spawn_request a joining client sends for `respawn`: `loadout = respawn.loadout`,
 ///   `x_mm` = the initial state's body x (rounded to mm, as toMillimeters), `y_mm` = 0 when
@@ -90,166 +56,6 @@ struct RespawnRequest {
 ///   grapple, protector, weapon), so the server's `armWeapon(loadout)` is the player's choice;
 ///   `initial_state`'s own (possibly cleared) arm slot is never read. Pure.
 [[nodiscard]] SpawnRequestData spawnRequestFor(RespawnRequest const& respawn, bool clamped);
-
-/// \brief Sent from the main thread to the physics thread to switch the session's movement
-///   mode -- clamped (fixed slice) <-> free heading -- live, mid-life: the view toggle's
-///   sim-side half.
-/// \detail Same request_id pattern as RespawnRequest (SnapshotBuffer::read() always returns
-///   *something*; the id tells "a new switch" apart from "the buffer still holds the last
-///   one"; 0 = never requested). Applied at the physics loop's top, so the constraint only
-///   ever changes at a tick boundary. When the constraint carries a plane, that plane
-///   becomes the world's slice (the app's re-clamp through the ego's current position).
-///   LOCAL play and the listen-HOST both own their clamp through this channel (the host
-///   announces the change to its joiner via SessionInfo); a pure CLIENT does not -- its
-///   clamp is fixed by the server's announcement.
-struct ConstraintRequest {
-    std::uint64_t request_id = 0;
-    MovementConstraint constraint;
-};
-
-/// \brief Sent from the main thread to the session thread when the player asks to die and
-///   re-pick (bind_respawn).
-/// \detail Same request_id dedup pattern as RespawnRequest (0 = never requested). Intent
-///   only: every path routes it to the authoritative server (GameServer::killAgent), which
-///   kills the body through the ordinary death path -- a client never removes its own body
-///   locally.
-struct SuicideRequest {
-    std::uint64_t request_id = 0;
-};
-
-/// \brief Sent from the main thread to the session thread when the player picks a team (or
-///   spectate) on the map/spawn screen.
-/// \detail Same request_id dedup pattern as RespawnRequest (0 = never requested). Intent
-///   only: the authoritative paths (local play, listen host) hand it straight to the
-///   GameServer, which validates it against the mode's team_count; a pure client sends it
-///   reliably and learns the accepted assignment from the next snapshot.
-struct TeamRequest {
-    std::uint64_t request_id = 0;
-    std::uint8_t team_id = 0;  // 0 = no team (FFA); ignored when spectate or auto_pick is set
-    bool spectate = false;     // a distinct request, never a team number
-    /// \brief Let the server choose the team; exclusive with spectate.
-    bool auto_pick = false;
-};
-
-/// \brief Sent from the main thread to the session thread when the player sends a chat
-///   line.
-/// \detail Same request_id dedup pattern as RespawnRequest (0 = never requested). Intent
-///   only: the server sanitizes the text, validates the scope and decides the recipients --
-///   what comes back on the chat-lines buffer is authoritative.
-struct ChatRequest {
-    std::uint64_t request_id = 0;
-    ChatScope scope = ChatScope::k_all;
-    std::string text;
-};
-
-/// \brief Which replay key was pressed.
-enum class ReplayRequestKind : std::uint8_t { k_toggle_recording, k_save_ring };
-
-/// \brief One press of a replay key; a session thread acts once per new request_id (0 = none).
-/// \detail Same request_id dedup pattern as ChatRequest. `k_toggle_recording` stops the running
-///   recording, or starts one at the configured fidelity when idle; `k_save_ring` saves the
-///   last-minute ring (replay::RecordingSession::saveRing).
-struct ReplayRequest {
-    std::uint64_t request_id = 0;
-    ReplayRequestKind kind = ReplayRequestKind::k_toggle_recording;
-};
-
-/// \brief One SPAWN NOW press; a session thread acts once per new request_id
-///   (0 = none).
-/// \detail Same request_id dedup pattern as SuicideRequest. Intent only: local play and the
-///   listen host call `GameServer::releaseSpawnHold(k_ego_agent_id)` (through
-///   `GameHost::releaseLocalSpawnHold` on the host), a joined client sends k_spawn_release
-///   through its reliable stream. A running kill-cam of the host or client thread ends (live) on
-///   the same iteration.
-struct SpawnReleaseRequest {
-    std::uint64_t request_id = 0;
-};
-
-/// \brief What a kill-cam input the thread cannot see as a playback command asks for.
-enum class KillCamRequestKind : std::uint8_t {
-    k_interact,  ///< a camera key, the look button or a HUD click: keep the kill-cam up
-    k_skip,      ///< any other key or button: leave the kill-cam for live
-};
-
-/// \brief One kill-cam input from the render thread; a host or client thread
-///   acts once per new request_id (0 = none).
-/// \detail Same request_id dedup pattern as SuicideRequest (latest wins within one thread
-///   iteration). Ignored when no kill-cam runs.
-struct KillCamRequest {
-    std::uint64_t request_id = 0;
-    KillCamRequestKind kind = KillCamRequestKind::k_interact;
-};
-
-/// \brief What the render thread sees of the locally-controlled agent.
-/// \detail `has_body` makes "no local agent in the world" (unspawned client, dead-and-
-///   pruned agent) explicit -- death/respawn UI keys on it, never on a faked armor value
-///   (armor is still zeroed without a body, but purely for HUD display). `bodiless_kind`
-///   separates the two bodiless cases (ui/bodiless_kind.hpp): a watcher is bodiless BY
-///   CHOICE and must not be pushed into the respawn picker as a death would; the funnel-
-///   owed case is the opposite -- it belongs on the map screen, never the spectator
-///   cameras. Meaningless while has_body is true; every producer publishes k_owed then.
-struct LocalPlayerView {
-    PlayerState state;
-    bool has_body = false;
-    unbound::ui::BodilessKind bodiless_kind = unbound::ui::BodilessKind::k_owed;
-    // The published world's own tick -- the frame's clock (the one sim clock; a bodiless view
-    // has no agent state to time anything off).
-    TickPoint world_tick = tickFromNanos(0);
-    /// \brief The team the server has this player on right now
-    ///   (k_spectator_team while watching or unspawned in a ladder mode) --
-    ///   valid without a body, unlike `state.spawn.team_id`.
-    /// \detail Published by all three thread mains every frame from their own
-    ///   session_team.
-    std::uint8_t server_team = 0;
-    /// \brief How many times the server has moved this player by command (/team, /spec) this
-    ///   session; the render thread reacts when the value changes.
-    /// \detail Published by all three thread mains (SessionViewBuilder::setForcedTeamMoves).
-    std::uint32_t forced_team_moves = 0;
-    /// \brief How many `/mode` commands have taken effect for this player this session; the render
-    ///   thread resets the join funnel whenever the value changes (the server moved everyone to
-    ///   spectators, even when the new mode equals the old one).
-    /// \detail Published by all three thread mains (SessionViewBuilder::setModeChanges): local and
-    ///   host count the SetModeCommands they execute; a client counts how far
-    ///   MatchStateData::mode_changes has advanced since the first k_match_state it received.
-    std::uint32_t mode_changes = 0;
-    /// \brief Whether SPAWN NOW would release the local body now: the body
-    ///   exists, `state.spawn.hold_until_release` is set and `0 < spawn_hold_remaining_ns <=
-    ///   k_physics_tick_ns` (its hold has run out and only the release is missing).
-    /// \detail Set by `SessionViewBuilder::setWorld` from the published world, so the host and
-    ///   client threads compute it from the live world even while a kill-cam is shown.
-    bool spawn_release_ready = false;
-    /// \brief The local body's remaining spawn hold (`state.live.vitals.spawn_hold_remaining_ns`),
-    ///   0 without a body; the SPAWN NOW countdown reads it.
-    NanosecondI64 spawn_hold_left{};
-};
-
-/// \brief The locally-controlled player's display identity, from GameConfig -- join
-///   metadata, never sim state.
-/// \detail In networked play the client announces it to the host (k_player_info) and the
-///   host broadcasts the known set (k_roster), so every screen shows the same names/colors.
-struct PlayerIdentity {
-    std::string name;
-    int color_r = 0;
-    int color_g = 0;
-    int color_b = 0;
-    int effect_r = 0;
-    int effect_g = 0;
-    int effect_b = 0;
-    // GameConfig::player_uid, parsed to its 64-bit value (0 = absent/
-    // unparseable -- see toAgentIdentity in session.cpp). Lets the server's
-    // stats accumulator re-attach a reconnect to its existing row.
-    std::uint64_t uid = 0;
-};
-
-/// \brief Sent from the main thread to the session thread when the player edits their
-///   name/color/effect_color in the config menu -- lets identity apply live instead of
-///   waiting for a restart.
-/// \detail Same request_id pattern as RespawnRequest/ConstraintRequest above (0 = never
-///   requested).
-struct IdentityRequest {
-    std::uint64_t request_id = 0;
-    PlayerIdentity identity;
-};
 
 // toRenderVec3i (the render/trail boundary crossing helper) lives in
 // common/vec3.hpp, alongside common/units.hpp's other typed->untyped crossings --

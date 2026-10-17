@@ -20,6 +20,7 @@ state, kinematics <- render:api <- render:backend_2d, render:backend_3d
                   <- ui, audio, animation, overview         (never physics: check_structural_deps.sh assertion 11)
                      ui <- render:api (+ render:camera3d, see below)
 config <- serve                platform <- net, serve, app
+shell <- app, tools/scene_viewer      (no SDL, no ImGui: assertion 14)
 input:keymap <- common, state, common:suit      app depends on everything
 game (//unbound/game) <- physics, client, net, input, serve, sync, testing, render:(api, backend_2d,
                           hud, hud_bar_values, shield_regen, suit_render, entity_effects, melee_trail, weapon_pips,
@@ -146,7 +147,7 @@ Headless prediction and reconciliation: `game_client.hpp` (`GameClient`), `remot
 
 ### replay
 Recording and playback. Deps common, state, sync, net; nothing in replay reaches server, client, app or render.
-- `replay_format.hpp` (`:format`, data leaf), `replay_codec.hpp` (`:codec`: encode, decode, scan, `ChainDecoder`), `stream_memory.hpp` + `recorder.hpp` (`:recorder`), `ring.hpp`, `summary.hpp`, `interpolate.hpp` + `reader.hpp` + `playback_clock.hpp` (`:playback`: `ReplayReader`, `PlaybackClock`; rule `replay -> common`), `recording_session.hpp` (file lifecycle, map roll, ring save, live buffer).
+- `replay_format.hpp` (`:format`, data leaf), `replay_codec.hpp` (`:codec`: encode, decode, scan, `ChainDecoder`), `stream_memory.hpp` + `recorder.hpp` (`:recorder`), `ring.hpp`, `summary.hpp`, `interpolate.hpp` + `reader.hpp` + `playback_clock.hpp` (`:playback`: `ReplayReader`, `PlaybackClock`; rule `replay -> common`), `recording_session.hpp` (file lifecycle, map roll, ring save, live buffer), `status.hpp` (`:status`, `replay::Status`, the recorder state the shell shows).
 - `replay_info` binary: `bazel run //src/unbound/replay:replay_info -- FILE`.
 
 ### config
@@ -159,7 +160,7 @@ Config as data, SDL-free: `game_config.hpp` / `game_config_fields.hpp` (every `k
 The OS seam: `socket.hpp` (+ `socket_types.hpp` data leaf and its `sendBuffer`/`recvBuffer`/`bufferLen` adapters), `process.hpp`, `paths.hpp` (`resolveRuntimePath`: exe dir, cwd, install prefix), `windows_command_line.hpp` (pure `CreateProcessW` argument quoter, built everywhere). One implementation per OS, chosen by a `select()` with no default arm: `*_posix.cpp`, `*_windows.cpp`.
 
 ### input
-`input_sampler.hpp` (`:input`, SDL key capture to `ActionLevels`). `keymap.hpp` (`:keymap`, deps `common` + `//unbound/state` only, no SDL, no config): `KeyMapper` turns action levels plus an `EgoContext` into the command fields of `PlayerInputState`. Edges, the dash double-tap window and attach hold/toggle live here, never in `step()`.
+`bindings.hpp` (`:bindings`, SDL-free: `InputBindings`, wheel notch helpers). `input_sampler.hpp` (`:input`, SDL key capture to `ActionLevels`). `keymap.hpp` (`:keymap`, deps `common` + `//unbound/state` only, no SDL, no config): `KeyMapper` turns action levels plus an `EgoContext` into the command fields of `PlayerInputState`. Edges, the dash double-tap window and attach hold/toggle live here, never in `step()`.
 
 ### audio
 Procedural sound; all SDL-free except the player. `sound_types.hpp` (events, scene, listener), `sound_queue.hpp`, `spatial.hpp` (placement, Doppler, tape speed), `synth.hpp`, `sound_cues.hpp` (`cueRecipe`), `voice_budget.hpp`, `voice.hpp`, `sound_mixer.hpp`, `sound_player.hpp` (the SDL audio thread). No `audio -> physics` edge; it reads projectile yield data from `common:weapon`. The session-side feed is `app/sound_feed.hpp`.
@@ -191,11 +192,14 @@ One package, layers (`render_api/` and `render3d/` do not exist). Render code st
 Pure, tested leaves that shape what the shell shows (namespace `unbound::ui`). Depends on `render:api` (and `render:camera3d`, see the leftover above), never on `app`.
 `join_flow`, `join_prompt`, `duel_spawn`, `spectate`, `spectator_rows`, `spectator_camera` (free-fly / follow mode machine, picking), `scoreboard_layout`, `funnel_dialog_layout`, `spawn_marker`, `spawn_screen_exit`, `death_zoom`, `follow_announcement`, `projectile_tracer`, `bodiless_kind`, `session_derivations` (score rows, chat lines, event log, announcements from `render/session_types.hpp` data), `event_log`, `flag_announcement`, `flag_highlight`, `tutorial_view` (checklist, gates, key-name substitution; dependency-free).
 
+### shell
+The frame shell's SDL- and ImGui-free modules (assertion 14), each a state datum plus an update function; `app` and `tools/scene_viewer` depend on it, it depends on nothing in app. `keys.hpp` (`KeyCode`/`KeyMods`/`MouseButton` constants equal to SDL's, `ShellBindings`, `matches`), `frame_inputs.hpp` (`ShellEvent`, `FrameInputs`: one frame's pumped input), `session_datums.hpp` (`SessionView`, `LocalPlayerView`, the request structs the session threads read), `requests.hpp` (`ShellRequests`, `RequestState`, `issue`: one frame's requests with their ids, published at frame end), `playback_command.hpp`, `time_scale.hpp`, `death_cause.hpp`, `connect_progress.hpp`.
+
 ### app
-The shell. Binaries: `//src/unbound/app:main` (client; selects the backends by the `render:backend_*` labels) and `:server_main` (dedicated server, links no SDL). `main.cpp` is minimal orchestration by intent.
-- Session: `session.hpp` (the per-role thread mains: local / host / joining client), `session_view.hpp` (`SessionView`, the one struct the session threads publish per tick), `session_feed.hpp` (view helpers shared with the replay thread; live spooling), `replay_thread.hpp`, `local_death.hpp`, `death_cause.hpp`, `killcam.hpp`, `round_ledger.hpp`, `playback_command.hpp`, `connect_progress.hpp`, `host_port_mapping.hpp`, `follow_camera_pose.hpp`, `replay_label.hpp`.
+The shell binary. Binaries: `//src/unbound/app:main` (client; selects the backends by the `render:backend_*` labels) and `:server_main` (dedicated server, links no SDL). `main.cpp` is minimal orchestration by intent.
+- Session: `session.hpp` (the per-role thread mains: local / host / joining client), `session_view.hpp` (`SessionViewBuilder`; `SessionView` itself is in `shell:session_datums`), `session_feed.hpp` (view helpers shared with the replay thread; live spooling), `replay_thread.hpp`, `local_death.hpp`, `killcam.hpp`, `round_ledger.hpp`, `host_port_mapping.hpp`, `follow_camera_pose.hpp`, `replay_label.hpp`.
 - Scene and HUD building: `frame_scene.hpp` (world-facing `FrameScene`, shared with `tools/scene_viewer`), `hud_state.hpp` (`buildHudState`), `hud_weapon_keys.hpp`, `preview_overlays.hpp`, `ballistic_tilt.hpp`, `sound_feed.hpp`, `mine_sound_edges.hpp`.
-- Input and config bridge: `ego_context.hpp` (builds the `EgoContext` for `input:keymap`), `binding_resolve.hpp` (scancode names to SDL), `binding_capture.hpp`, `key_picker.hpp`, `config_menu.hpp`, `loadout_config.hpp`, `cli_args.hpp` (also the first-start guard), `launch.hpp`; small pure leaves `sim_input_gate`, `mouselook_pitch`, `mouse_mode`, `mouse_sensitivity`, `fov_input`, `view_policy` (also linked by `:server_main`), `view_cycle`, `hold_or_toggle`, `time_scale`, `window_mode_apply`, `screenshot_writer`.
+- Input and config bridge: `ego_context.hpp` (builds the `EgoContext` for `input:keymap`), `frame_pump.hpp` (polls SDL once per frame into `shell::FrameInputs`, resolves world picks), `binding_resolve.hpp` (config key names to `InputBindings` and `ShellBindings`), `binding_capture.hpp`, `key_picker.hpp`, `config_menu.hpp`, `loadout_config.hpp`, `cli_args.hpp` (also the first-start guard), `launch.hpp`; small pure leaves `sim_input_gate`, `mouselook_pitch`, `mouse_mode`, `mouse_sensitivity`, `fov_input`, `view_policy` (also linked by `:server_main`), `view_cycle`, `hold_or_toggle`, `window_mode_apply`, `screenshot_writer`.
 - Panels: `loadout_screen` (+ `_row`, `loadout_panel_model`, `loadout_notice`), `shell_panels` (name dialog, connecting box, funnel panel, spawn button, tutorial popups).
 - Tutorial (`app:tutorial`): `tutorial_channels` (director seam), `tutorial_director` (phase machine on the physics thread), `tutorial_input` (per-phase gating), `tutorial_boss`, `tutorial_shell`. `maps/tutorial_source/tutorial.json` is edited in the map editor.
 
