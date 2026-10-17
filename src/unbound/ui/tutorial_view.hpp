@@ -15,7 +15,7 @@
 // app/tutorial_director and render/hud_common can name it without a cycle.
 namespace unbound::ui {
 
-/// \brief Which actions the tutorial lets through right now (app/tutorial_input.hpp applies it).
+/// \brief Which actions the tutorial lets through right now (shell/tutorial_input.hpp applies it).
 /// \detail Each gate opens at a phase (physics/tutorial_course.hpp's Phase order) and, except
 ///   `side_view`, never closes again: move >= k_move_left, jump >= k_jump, ski >= k_ski, jet >=
 ///   k_building, fire and weapon_slot_1 >= k_fire, weapon_select >= k_disc, throw_grenade >=

@@ -1,4 +1,4 @@
-#include "src/unbound/app/ego_context.hpp"
+#include "src/unbound/shell/ego_context.hpp"
 
 namespace unbound::app {
 

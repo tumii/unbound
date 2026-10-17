@@ -1,10 +1,10 @@
-#include "src/unbound/app/ego_context.hpp"
+#include "src/unbound/shell/ego_context.hpp"
 
 #include <gtest/gtest.h>
 
 #include <optional>
 
-#include "src/unbound/app/session_view.hpp"
+#include "src/unbound/shell/session_datums.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/game/arm_item.hpp"

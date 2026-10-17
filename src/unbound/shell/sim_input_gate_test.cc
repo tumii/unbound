@@ -1,4 +1,4 @@
-#include "src/unbound/app/sim_input_gate.hpp"
+#include "src/unbound/shell/sim_input_gate.hpp"
 
 #include "gtest/gtest.h"
 
