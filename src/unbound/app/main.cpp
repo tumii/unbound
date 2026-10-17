@@ -1168,6 +1168,7 @@ int main(int argc, char** argv) {
     // then cleared.
     unbound::shell::RequestState request_ids;
     unbound::shell::ShellRequests frame_requests;
+    // ISSUE 26-10-17-05 Requests of one frame apply in the session's read order
     auto const publish_frame_requests = [&] {
         if (frame_requests.respawn) respawn_buffer.publish(*frame_requests.respawn);
         if (frame_requests.team) team_buffer.publish(*frame_requests.team);
