@@ -210,15 +210,13 @@ using ShellCommand = std::variant<
     AutoTeam, Spectate, ConfirmRememberedSpawn, MapWheel, Wheel, SpectatorClick, HudPress,
     MapPanStart, MapPanEnd, MapPress, MapRelease, MapPan, ScrubRelease>;
 
-/// \brief The router's own state: the chat field and the spawn screen's refused-exit nag.
+/// \brief The router's own state: the chat field.
 /// \detail `chat_opened_this_frame` is frame-local (beginRouteFrame clears it): set when a chat
 ///   key opened the field, it keeps the rest of the frame's text events from ImGui.
-///   `spawn_exit_refused_at_ns` is written by the spawn screen's exit handling, not the router.
 struct RoutingState {
     bool chat_input_open = false;
     ChatScope chat_scope = ChatScope::k_all;
     bool chat_opened_this_frame = false;
-    std::optional<std::int64_t> spawn_exit_refused_at_ns;
 };
 
 /// \brief What the router reads besides the event and the frame: the live panel flags and the
