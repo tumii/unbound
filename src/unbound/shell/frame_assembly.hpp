@@ -50,6 +50,8 @@ namespace unbound::shell {
 inline constexpr std::int64_t k_saved_label_ms = 3000;
 
 /// \brief The HUD and scene state carried from frame to frame.
+/// \todo ISSUE 26-10-17-18 The frame assembly's interim shape
+/// \todo ISSUE 26-10-17-17 HUD and menu overlaps seen in the scene viewer
 struct AssemblyState {
     /// Every bot's suit as last seen alive, by agent id: a pruned dead bot keeps its bot_<suit>
     /// name for the rest of the session. Never erased.
