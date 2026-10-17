@@ -164,8 +164,10 @@ struct WorldStepTiming {
 ///   world, in agent order: its own step()'s `AgentStep::presentation` with `grapple_miss` and
 ///   `grapple_cast_origin` set by this tick's grapple cast when it did not attach (`k_retracting`
 ///   for `k_ground`, `k_flying_off` for `k_miss`, origin = the cast basis origin),
-///   `shield_blocked` true when any of this tick's `DamageEvent`s on it has `shield_blocked`, and
-///   `damage_yaw` = the `source_yaw` of the last of those events that has one.
+///   `shield_blocked` = the OR of `shield_blocked` over this tick's `DamageEvent`s on it (false
+///   when it took none), and `damage_yaw` = the `source_yaw` of the last of those events, in
+///   `events_out->damage` order, that has one (empty when none has). An agent that died this
+///   step (pruned) gets no sample, whatever it took.
 ///   `events_out->flag_presentation` receives one `FlagPresentationSample` per flag grab
 ///   (`resolveFlagTouches`). stepWorld never reads presentation; neither output affects the
 ///   returned world.

@@ -817,9 +817,9 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
     }
     std::size_t const agents_before = m_world.agents.size();
     WorldStepEvents events;
-    WorldState const before = m_world;
-    m_world = stepWorld(m_world, input, m_map, timing_out, &events, debug_out);
-    m_presentation = foldWorldPresentation(m_presentation, before, m_world, events);
+    WorldState next = stepWorld(m_world, input, m_map, timing_out, &events, debug_out);
+    m_presentation = foldWorldPresentation(m_presentation, m_world, next, events);
+    m_world = std::move(next);
     m_history.record(m_world, input);
     for (RejectedAction const& rejected : events.rejected_actions) {
         ActionVerdict verdict;

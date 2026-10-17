@@ -27,7 +27,10 @@ namespace unbound {
 ///   when the two differ, else `prev`'s; `last_shield_block` is cleared when
 ///   `after.live.vitals.last_damage` is empty (every shield block stamps `last_damage`, so a life
 ///   that never took damage blocked nothing: a body respawned in place does not inherit the
-///   previous life's shield flash). Pure.
+///   previous life's shield flash); `last_dash_at` is cleared when
+///   `after.live.vitals.spawn_hold_remaining_ns > 0` (a materialising body ignores the dash, so a
+///   respawn within a dash flash's window does not show the previous life's flash; a body moved
+///   without a spawn hold keeps it). Pure.
 /// \pre `before` and `after` are the same agent (equal `spawn.agent_id`); `sample`, when given,
 ///   too (`sample->agent_id`).
 [[nodiscard]] inline AgentPresentation foldPresentation(AgentPresentation const& prev,
@@ -51,6 +54,7 @@ namespace unbound {
     }
     if (after.live.grapple.remaining_ns == 0 * ns) next.grapple_miss = GrappleMissKind::k_none;
     if (!after.live.vitals.last_damage.has_value()) next.last_shield_block.reset();
+    if (after.live.vitals.spawn_hold_remaining_ns > 0 * ns) next.last_dash_at.reset();
     bool const slot_changed = after.live.slots.current != before.live.slots.current;
     if (slot_changed) {
         next.previous_slot = before.live.slots.current;
@@ -90,13 +94,12 @@ namespace unbound {
 ///   to `after` with the samples of `events` (the step that produced `after`, or any events with no
 ///   samples when `after` was not stepped from `before`, e.g. a snapshot correction).
 /// \detail One entry per agent of `after` (agents absent from `after` are dropped):
-/// `foldPresentation`
-///   of `presentationOf(prev, id)`, the agent with the same `agent_id` in `before` (the agent of
-///   `after` itself when `before` has none, so a new agent derives nothing from the states), the
-///   first sample of `events.presentation` with that `agent_id` (none when absent) and
-///   `now = after.tick`. One flag entry per flag of `after`, in order: `foldFlagPresentation` of
-///   `flagPresentationOf(prev, i)` with the last sample of `events.flag_presentation` whose
-///   `flag_index` is `i` (none when absent) at `after.tick`. Pure.
+///   `foldPresentation` of `presentationOf(prev, id)`, the agent with the same `agent_id` in
+///   `before` (the agent of `after` itself when `before` has none, so a new agent derives nothing
+///   from the states), the first sample of `events.presentation` with that `agent_id` (none when
+///   absent) and `now = after.tick`. One flag entry per flag of `after`, in order:
+///   `foldFlagPresentation` of `flagPresentationOf(prev, i)` with the last sample of
+///   `events.flag_presentation` whose `flag_index` is `i` (none when absent) at `after.tick`. Pure.
 [[nodiscard]] inline WorldPresentation foldWorldPresentation(WorldPresentation const& prev,
                                                              WorldState const& before,
                                                              WorldState const& after,

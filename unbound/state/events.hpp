@@ -96,6 +96,11 @@ struct DamageEvent {
     /// \brief Whether the target's shield absorbed > 0 hitpoints of this hit (set by the emitters
     ///   of shield-reaching hits, resolveProjectileCollisions and applyExplosionForce; false for
     ///   melee, environment and collision damage, which bypass the shield).
+    /// \detail A hit that lands entirely on armor, including any hit on a target whose shield was
+    ///   already 0, is not a block (false). A spawn-held target (`spawn_hold_remaining_ns > 0`)
+    ///   takes no damage, so its hit is never a block and has no `source_yaw` either; every
+    ///   emitter appends an event only when hitpoints were removed, except a direct hit that only
+    ///   forces a flag drop, which then reports `shield_blocked` false and no `source_yaw`.
     bool shield_blocked = false;
     /// \brief The world yaw quantum (core/angle.hpp) from the target toward where this hit came
     ///   from, when the emitter's source direction had a horizontal length of at least 1 mm

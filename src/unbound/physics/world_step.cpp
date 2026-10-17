@@ -155,8 +155,6 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     outputs.reserve(prev.agents.size());
     std::vector<AgentDebugSample> debug_samples;
     if (debug_out != nullptr) debug_samples.reserve(prev.agents.size());
-    // This tick's presentation samples, parallel to next.agents like `outputs`; written here and
-    // by the grapple cast and damage passes below, read only into events_out.
     std::vector<PresentationSample> samples;
     samples.reserve(prev.agents.size());
     for (std::size_t i = 0; i < prev.agents.size(); ++i) {

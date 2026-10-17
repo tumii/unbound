@@ -409,7 +409,8 @@ void TutorialDirector::afterTick(GameServer const& server, WorldStepEvents const
         }
         if (ego->live.body.skiing) ++m_ski_ticks;
         if (m_phase == Phase::k_p_dash &&
-            dashFlashActive(presentationOf(server.presentation(), 0), state.tick)) {
+            dashFlashActive(presentationOf(server.presentation(), ego->spawn.agent_id),
+                            state.tick)) {
             m_dashed_this_phase = true;
         }
         if (m_phase == Phase::k_p_grind && ego->live.body.ski_locked) {
