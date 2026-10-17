@@ -510,3 +510,34 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Every camera of the shell: view mode and mouselook look, the spectator cameras, the F5 free fly,
+# the F3 overlay flag and the sound listener.
+cc_library(
+    name = "cameras",
+    srcs = ["cameras.cpp"],
+    hdrs = ["cameras.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":frame_inputs",
+        ":mouselook_pitch",
+        ":requests",
+        ":routing",
+        ":session_datums",
+        ":view_cycle",
+        ":view_policy",
+        "//src/unbound/audio:sound_types",
+        "//src/unbound/config",
+        "//src/unbound/input:bindings",
+        "//src/unbound/render:api",
+        "//src/unbound/ui:follow_announcement",
+        "//src/unbound/ui:join_flow",
+        "//src/unbound/ui:spectate",
+        "//src/unbound/ui:spectator_camera",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/state:agent",
+        "//unbound/state:rules",
+    ],
+)

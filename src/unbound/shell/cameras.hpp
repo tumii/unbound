@@ -1,0 +1,320 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <vector>
+
+#include "src/unbound/audio/sound_types.hpp"
+#include "src/unbound/config/game_config.hpp"
+#include "src/unbound/input/bindings.hpp"
+#include "src/unbound/render/camera_pose.hpp"
+#include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/view_state.hpp"
+#include "src/unbound/shell/frame_inputs.hpp"
+#include "src/unbound/shell/requests.hpp"
+#include "src/unbound/shell/routing.hpp"
+#include "src/unbound/ui/follow_announcement.hpp"
+#include "src/unbound/ui/spectate.hpp"
+#include "src/unbound/ui/spectator_camera.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/common/vec3.hpp"
+
+// Every camera of the shell: the ego's view mode (side, first person, the third-person ports) and
+// its mouselook heading and pitch, the spectator cameras, the F5 free fly, the F3 debug overlay
+// flag and the sound listener's pose. The app applies the effects these functions report (a new
+// slice, the backend swap, the renderer's wheel) and draws from the state.
+namespace unbound::shell {
+
+/// \brief The longest frame time, in seconds, the free fly and the spectator camera integrate in
+///   one step (a stall does not fling the camera).
+inline constexpr double k_max_camera_dt_s = 0.1;
+
+/// \brief The cameras' state carried from frame to frame.
+struct CameraState {
+    ViewMode view_mode = ViewMode::k_side;  ///< k_side, or the mouselook view on screen
+    int mouselook_view = 0;                 ///< the mouselook view: 0 first person, 1..3 a port
+    int last_mouselook_view = 0;            ///< the mouselook view Z and X return to from side
+    int spectate_port = 1;          ///< the port whose rig the spectator's third/freelook use
+    double look_heading_yaw = 0.0;  ///< the mouselook heading (radians)
+    double look_view_pitch = 0.0;   ///< the mouselook pitch (radians), clamped per view
+    bool spectating = false;        ///< the spectator cameras apply (watching, kill-cam, zoom)
+    bool watching_cameras = false;  ///< the player asked to watch and has no body
+    ui::SpectatorCamera spectator_camera{CameraPose{}};  ///< the spectator cameras
+    ui::SpectateState spectate;           ///< whom the spectator camera follows this frame
+    std::int64_t last_spectator_ns = -1;  ///< the spectator camera's last step (-1: none yet)
+    std::optional<std::uint64_t> last_followed_id;  ///< the last agent followed
+    double spectator_look_yaw = 0.0;                ///< the spectator camera's look yaw
+    double spectator_wheel_notches = 0.0;           ///< wheel notches for the free-flying spectator
+    bool fly_active = false;                        ///< the F5 free fly is on
+    ui::FreeFly free_fly;                           ///< the F5 free fly's speed state
+    CameraPose fly_pose{};                          ///< the F5 free fly's pose
+    std::int64_t last_fly_ns = -1;                  ///< the free fly's last step (-1: none yet)
+    double fly_wheel_notches = 0.0;                 ///< wheel notches for the F5 free fly
+    bool debug_overlay_visible = false;             ///< the F3 debug overlay shows
+    Vec3d last_ego_pos_mm{};     ///< the ego's last live feet position (render mm)
+    double last_body_yaw = 0.0;  ///< the ego's last live view yaw
+    std::optional<ui::SpectatorCamera> camera_before_killcam;  ///< restored when it ends
+    bool replay_follow_started = false;  ///< a replay's camera is on its recorded viewer
+    std::optional<ui::FollowAnnouncement> follow_announcement;  ///< the followed name label
+    std::optional<std::uint64_t> last_follow_target;            ///< last frame's follow target
+    bool mouselook_swap_failed = false;     ///< a 2D -> 3D swap for a no-slice session failed
+    bool client_session_unclamped = false;  ///< the announced session has a free heading
+    bool pending_backend_swap = false;      ///< the app swaps the backend at the next frame top
+    std::vector<SpectatorCommand> pending_spectator_commands;  ///< this frame's spectator keys
+};
+
+/// \brief What the death code asks of the cameras this frame.
+struct CameraRequest {
+    enum class Kind : std::uint8_t { k_none, k_enter_killcam, k_leave_killcam };
+    Kind kind = Kind::k_none;
+    std::uint64_t killcam_viewer = 0;  ///< k_enter_killcam: the killer to watch first-person
+};
+
+/// \brief The app-owned state the mouselook changes read, as of the call.
+struct CameraContext {
+    AppMode app_mode = AppMode::k_playing;  ///< the screen the shell shows
+    bool awaiting_respawn = false;          ///< a confirmed respawn waits for its body
+    Slice active_slice;                     ///< the slice the ego plays in
+    bool supports_mouselook = false;        ///< the backend on screen draws the mouselook views
+    bool can_hot_swap = false;              ///< this build links both backends
+};
+
+/// \brief What a camera change asks of the app.
+struct CameraEffects {
+    std::optional<Slice> slice;  ///< the new active slice (the app tells the renderer)
+};
+
+/// \brief Where an unbound wheel notch goes in the renderer.
+struct RendererWheel {
+    float notches = 0.0F;                   ///< the notches, as the event carried them
+    ViewMode view_mode = ViewMode::k_side;  ///< the view the renderer zooms or dollies
+};
+
+/// \brief What a step's camera commands ask of the app.
+struct CameraCommandOutput {
+    CameraEffects effects;
+    WheelNotches wheel_notches;       ///< wheel directions the action sampler sees this frame
+    bool wheel_fov_step_in = false;   ///< a first-person notch away steps the FOV in
+    bool wheel_fov_step_out = false;  ///< a first-person notch toward steps the FOV out
+    std::optional<RendererWheel> renderer_wheel;  ///< a notch the renderer takes
+};
+
+/// \brief The result of the app's backend swap at the frame top.
+struct BackendSwap {
+    bool succeeded = false;  ///< the wanted backend came up
+    bool to_3d = false;      ///< the swap wanted the 3D backend
+};
+
+/// \brief The app-owned state the look and fly update reads after the frame's events.
+struct LookContext {
+    AppMode app_mode = AppMode::k_playing;
+    bool chat_input_open = false;
+    PanelFlags panels;  ///< settings, loadout screen and key walkthrough
+    bool supports_mouselook = false;
+    bool relative_mouse = false;  ///< relative mouse mode is applied
+    float mouse_dx = 0.0F;        ///< relative mouse motion since the last read (px)
+    float mouse_dy = 0.0F;
+    double radians_per_pixel = 0.0;  ///< the mouse sensitivity
+    ui::FlyInput fly_keys;           ///< the free-fly keys held (no look, no wheel)
+};
+
+/// \brief The relative mouse motion a look update left unconsumed.
+struct MouseDelta {
+    float dx = 0.0F;
+    float dy = 0.0F;
+};
+
+/// \brief The app-owned state the spectator-camera update reads.
+struct WatchContext {
+    bool killcam_on = false;         ///< a kill-cam is on screen this frame
+    bool death_zoom_active = false;  ///< the death zoom-out is on screen (as of last frame)
+    bool funnel_watching = false;    ///< the player picked watching in the join funnel
+    bool supports_mouselook = false;
+    std::optional<Ray3d> click_ray;  ///< the ray under this frame's spectator click, if any
+};
+
+/// \brief What the spectator-camera update asks of the app.
+struct WatchOutput {
+    bool watch_started = false;  ///< the cameras switched to a watching player this frame
+};
+
+/// \brief The app-owned state the spectator step reads.
+struct SpectatorStepContext {
+    bool chat_input_open = false;
+    PanelFlags panels;
+    bool supports_mouselook = false;
+    bool look_held = false;       ///< the spectator look button is held
+    bool relative_mouse = false;  ///< relative mouse mode is applied
+    MouseDelta mouse;             ///< what the look update left
+    double radians_per_pixel = 0.0;
+    ui::FlyInput fly_keys;                  ///< the free-fly keys held (no look, no wheel)
+    std::optional<CameraPose> destination;  ///< the follow camera on the target, if alive
+    CameraPose top_view_pose;               ///< the top view of the map on this display
+};
+
+/// \brief The spectator camera tuning from the graphics config's five `spectator_*` fields.
+[[nodiscard]] ui::CameraTuning cameraTuningFrom(GameConfig const& config);
+
+/// \brief Which third-person ports the config enables (ports 1..3 at index 0..2).
+[[nodiscard]] std::array<bool, 3> thirdPortsEnabled(GameConfig const& config);
+
+/// \brief Third-person port `port`'s rig (config metres to mm); any port other than 1 or 2 is
+///   port 3.
+[[nodiscard]] ThirdPersonRig thirdPortRig(GameConfig const& config, int port);
+
+/// \brief The cameras' initial state: side view; the remembered mouselook view first person
+///   when `config.view_mode` is "first", else the first enabled port (app::launchThirdPort),
+///   which `spectate_port` also takes; the spectator and fly cameras at
+///   `session.free_camera_start_pose`; `last_ego_pos_mm` at `ego_start_mm`; nothing toggled.
+[[nodiscard]] CameraState makeCameraState(ShellSession const& session, GameConfig const& config,
+                                          Vec3d const& ego_start_mm);
+
+/// \brief Whether the session lets the view drive a free heading: always in local play, the
+///   served session's mode on a listen host, the announced one
+///   (`state.client_session_unclamped`) on a client.
+[[nodiscard]] bool sessionFreeHeading(CameraState const& state, ShellSession const& session);
+
+/// \brief The view on screen: `state.view_mode`, unless the spectator camera follows an agent,
+///   then k_first for its first-person follow view and k_third for the others.
+[[nodiscard]] ViewMode activeViewMode(CameraState const& state);
+
+/// \brief Enters mouselook view `target` (0 first person, 1..3 a port) from side.
+/// \detail The view mode follows the target, which becomes the remembered view; the heading is
+///   seeded from `context.active_slice`'s direction and the pitch zeroed; the free heading is
+///   issued as a ConstraintRequest when the session owns the clamp (local play or a listen
+///   host). No effects.
+[[nodiscard]] CameraEffects enterMouselook(CameraState& state, int target,
+                                           CameraContext const& context,
+                                           ShellSession const& session, RequestState& ids,
+                                           ShellRequests& requests);
+
+/// \brief Leaves the mouselook view for side.
+/// \detail In play with no respawn awaited the slice re-clamps to the vertical plane through
+///   `last_ego_pos_mm` along the heading (returned in effects.slice); otherwise the active slice
+///   stays. The clamp to the resulting slice is issued when the session owns the clamp.
+/// \todo ISSUE 26-09-26-14 no_slice listen host swap failure and SessionInfo
+[[nodiscard]] CameraEffects leaveMouselook(CameraState& state, CameraContext const& context,
+                                           ShellSession const& session, RequestState& ids,
+                                           ShellRequests& requests);
+
+/// \brief Re-seeds the mouselook heading to face `direction` with a level pitch, in a mouselook
+///   view; in side view nothing changes (a fresh life faces the way the player picked).
+void reseedLook(CameraState& state, Vec3d const& direction);
+
+/// \brief The cameras after the app's frame-top backend swap.
+/// \detail A swap to 2D that succeeded ends the free fly, the spectator follow (free fly) and the
+///   mouselook view (leaveMouselook); a swap to 3D that succeeded changes nothing. A failed swap
+///   ends the free fly and the mouselook view; a failed swap to 3D sets mouselook_swap_failed
+///   (logging once that a no-slice session cannot be honoured).
+[[nodiscard]] CameraEffects applyBackendSwap(CameraState& state, BackendSwap const& swap,
+                                             bool slice_view_allowed, CameraContext const& context,
+                                             ShellSession const& session, RequestState& ids,
+                                             ShellRequests& requests);
+
+/// \brief The cameras at the top of a frame, after the session view is read.
+/// \pre `in.view` and `in.session` are non-null.
+/// \detail client_session_unclamped follows the view's announced session. When the view policy
+///   (app::forcesMouselook: a networked clamp-free session whose server forbids the slice view)
+///   stops forcing mouselook, mouselook_swap_failed clears. While it forces it and the ego is in
+///   side view, not spectating and no swap is pending: a mouselook backend enters the remembered
+///   view; else, when the build can swap and no swap failed, the swap is requested
+///   (pending_backend_swap) and the view entered.
+[[nodiscard]] CameraEffects beginCameraFrame(CameraState& state, FrameInputs const& in,
+                                             CameraContext const& context, RequestState& ids,
+                                             ShellRequests& requests);
+
+/// \brief Performs the camera commands of one routing step, in order; other commands are ignored.
+/// \pre `in.config`, `in.input_bindings` and `in.session` are non-null.
+/// \detail
+///   - ToggleFly and ToggleDebugOverlay flip their flag.
+///   - SpectatorKey queues its command for updateWatching.
+///   - ToggleView asks for the next view of app::nextMouselookView (first -> enabled ports ->
+///     first) from the view on screen (the spectator's followed view while following), or the
+///     remembered view from side; SelectView asks for its view. The last view asked for in the
+///     step is applied after the step: a spectator on a mouselook backend changes the followed
+///     view (0 first person; a port becomes spectate_port, leaving first person for third), a
+///     spectator not following ignores it; from side, unless the session is clamped or the build
+///     has no 3D backend at all (a log line says why), the view is entered (a 2D backend also
+///     requests the swap); in a mouselook view the view switches with no re-seed, the pitch
+///     re-clamped for the new view.
+///   - SideView from a mouselook view leaves it; in side view it requests the backend swap when
+///     the build can swap.
+///   - Wheel: a positive notch sets the up direction, a negative one the down direction. With a
+///     mouselook backend while spectating or flying, the camera takes the notch (no direction is
+///     sampled): a free-flying spectator accumulates it, a third-person or freelook follow hands
+///     it to the renderer as k_third, the F5 fly accumulates it. Otherwise a zero notch goes to
+///     the renderer; a notch whose direction is bound stays an action only; an unbound notch
+///     steps the FOV in first person on a mouselook backend, else goes to the renderer in the
+///     view on screen.
+[[nodiscard]] CameraCommandOutput applyCameraCommands(CameraState& state, FrameInputs const& in,
+                                                      std::span<ShellCommand const> commands,
+                                                      CameraContext const& context,
+                                                      RequestState& ids, ShellRequests& requests);
+
+/// \brief The mouselook look and the F5 free fly after the frame's events; returns the relative
+///   mouse motion left for the spectator camera.
+/// \pre `in.config` is non-null.
+/// \detail In a mouselook view on a mouselook backend, not spectating or flying, no settings,
+///   loadout screen or chat open and in play, the motion turns the heading (right turns right)
+///   and the pitch (up looks up), the pitch clamped for the view on screen, and is consumed. The
+///   free fly integrates (frame time since last_fly_ns, capped at k_max_camera_dt_s, 0 on the
+///   first call) while on and on a mouselook backend: the held keys and, with relative mouse on,
+///   the motion (consumed) when no settings, loadout screen, chat or key walkthrough is open,
+///   plus the wheel notches; else the fly stops. The fly's notches are cleared every call.
+[[nodiscard]] MouseDelta updateCameraLook(CameraState& state, FrameInputs const& in,
+                                          LookContext const& context);
+
+/// \brief Flies the spectator camera to `agent_id` (a HUD row click), keeping the follow view
+///   when already on an agent, else in first person.
+void followFromHud(CameraState& state, std::uint64_t agent_id);
+
+/// \brief The spectator cameras' frame logic: kill-cam enter and leave, the watching edge, a
+///   replay's first follow, the queued spectator keys and the click pick.
+/// \pre `in.view` and `in.session` are non-null.
+/// \detail In this order:
+///   - k_enter_killcam saves the spectator camera (camera_before_killcam).
+///   - spectating becomes ui::usesSpectatorCameras(view) or a kill-cam or the death zoom-out on
+///     screen; watching_cameras becomes the funnel's watching without a body. A change of either
+///     resets the follow, puts the spectator camera in free fly and ends the F5 fly;
+///     watch_started reports a change to watching.
+///   - k_enter_killcam follows the viewer at once in first person; k_leave_killcam restores the
+///     saved camera exactly (when one was saved) and resets the follow.
+///   - In a replay, the first frame spectating on a mouselook backend whose recorded viewer is
+///     followable, the camera follows it at once in first person (once per session).
+///   - Spectating on a mouselook backend, the queued keys apply in pressed order (team steps fly
+///     with Shift, else cut; top view; the follow views; free <-> back to the last or next agent;
+///     next), then a click ray in top or free-fly mode flies to the agent it picks. The queue is
+///     cleared every call.
+/// \todo ISSUE 26-08-04-02 2D backend gaps: spectator camera and marker beams
+[[nodiscard]] WatchOutput updateWatching(CameraState& state, FrameInputs const& in,
+                                         CameraRequest const& request, WatchContext const& context);
+
+/// \brief The death zoom-out starts: the spectator camera flies free under it with no follow.
+void startDeathZoomCamera(CameraState& state);
+
+/// \brief Tracks the ego's last live pose and returns the sound listener.
+/// \pre `in.view` is non-null.
+/// \detail With a body, last_ego_pos_mm takes its feet and last_body_yaw its view yaw (the
+///   heading in a mouselook view, the slice direction's yaw in side). The listener is
+///   ui::listenerPose over the view's agents: the ego's pose (last_ego_pos_mm, the same yaw,
+///   `ego_velocity` and its id when it has a body) when not spectating; when spectating, the
+///   followed agent, or the spectator camera's own pose (the fly pose when not spectating).
+/// \todo ISSUE 26-09-30-38 Sound mute off-by-one, reversed-event race, spin voice, zoom listener
+[[nodiscard]] ListenerPose updateListener(CameraState& state, FrameInputs const& in,
+                                          Slice const& active_slice, SoundVec3 const& ego_velocity);
+
+/// \brief Steps the spectator camera and the followed-name announcement.
+/// \pre `in.view` and `in.config` are non-null.
+/// \detail Frame time since last_spectator_ns, capped at k_max_camera_dt_s (0 on the first call).
+///   Spectating on a mouselook backend: the held keys (when no settings, loadout screen, chat or
+///   key walkthrough is open), the motion while the look button is held with relative mouse on,
+///   and the spectator's wheel notches drive ui::SpectatorCamera::step toward `destination`; the
+///   follow, last_followed_id and spectator_look_yaw follow the frame, which is returned.
+///   Otherwise the follow resets and nothing is returned. The wheel notches clear every call.
+///   The announcement restarts on every new follow target and ends when the follow ends.
+[[nodiscard]] std::optional<ui::SpectatorFrame> stepSpectatorCamera(
+    CameraState& state, FrameInputs const& in, SpectatorStepContext const& context);
+
+}  // namespace unbound::shell
