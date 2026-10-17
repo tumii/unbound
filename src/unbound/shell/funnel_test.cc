@@ -20,6 +20,7 @@
 #include "src/unbound/shell/screen_state.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/spawn_marker.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
