@@ -281,3 +281,18 @@ cc_library(
         "//unbound/game:game_mode",
     ],
 )
+
+cc_test(
+    name = "routing_test",
+    srcs = ["routing_test.cc"],
+    deps = [
+        ":frame_inputs",
+        ":keys",
+        ":killcam",
+        ":routing",
+        "//src/unbound/config",
+        "//src/unbound/input:bindings",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
