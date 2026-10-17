@@ -142,3 +142,8 @@ cc_library(
         "//unbound/game:match_phase",
     ],
 )
+
+cc_library(
+    name = "stats",
+    hdrs = ["stats.hpp"],
+)

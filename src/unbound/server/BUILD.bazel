@@ -11,6 +11,7 @@ cc_library(
     deps = [
         "//src/unbound/rules:overtime",
         "//src/unbound/rules:slice_wars",
+        "//src/unbound/rules:stats",
         "//src/unbound/net:messages",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
@@ -34,6 +35,7 @@ cc_library(
         "//unbound/state:controls",
         "//unbound/state:deployable",
         "//unbound/state:events",
+        "//unbound/state:stats",
     ],
 )
 
