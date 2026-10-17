@@ -403,6 +403,11 @@ shell -> render:api
 shell -> render:ended_round
 shell -> render:fov
 shell -> render:hud_layout
+# The frame assembly hit-tests the spectator HUD and reads the speed unit and suit model tokens.
+shell -> render:spectator_hud_geometry
+shell -> render:spectator_row
+shell -> render:speed_unit
+shell -> render:suit_model
 
 # tools/scene_viewer: the agent-facing dev tool that boots the 3D renderer on a scripted scene.
 # testonly (depends on testing:map_fixtures for its flat-map option); never linked into a shipped
