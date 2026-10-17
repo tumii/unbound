@@ -4,7 +4,7 @@
 
 #include <cstdint>
 
-#include "src/unbound/world/game_mode.hpp"
+#include "unbound/game/game_mode.hpp"
 
 // teamHue's classes: numbered teams 1..k_max_teams are engaged; "no team" (0), the spectator
 // sentinel and anything past k_max_teams are not -- see team_palette.hpp's own \detail ("THE

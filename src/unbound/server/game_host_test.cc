@@ -13,21 +13,21 @@
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
-#include "src/unbound/server/spawn_select.hpp"
+#include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
-#include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
-#include "src/unbound/world/match_event.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/bot_name.hpp"
+#include "unbound/game/game_mode.hpp"
+#include "unbound/game/match_event.hpp"
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/weapon.hpp"
 #include "unbound/state/agent.hpp"
@@ -2225,7 +2225,7 @@ TEST(GameHostTest, DuelPutsTheHostAndJoinerOnTheLadderButNotTheBots) {
     link.advance();
     host.poll();
     host.tick();
-    EXPECT_EQ(host.state().phase, MatchPhase::k_live) << "both duelist slots are filled";
+    EXPECT_EQ(host.match().phase, MatchPhase::k_live) << "both duelist slots are filled";
 }
 
 // Chat across the wire: the joiner's line reaches the host's ego and comes back
@@ -2954,7 +2954,7 @@ TEST(GameHostTest, BothDuelJoinersGetBodiesAndTheRoundGoesLive) {
 
     EXPECT_TRUE(hasAgent(host.state(), id_a)) << "the first duelist never got a body";
     EXPECT_TRUE(hasAgent(host.state(), id_b)) << "the second duelist never got a body";
-    EXPECT_EQ(host.state().phase, MatchPhase::k_live)
+    EXPECT_EQ(host.match().phase, MatchPhase::k_live)
         << "warmup never ended: the ladder never filled both duelist slots";
 }
 
@@ -2987,7 +2987,7 @@ TEST(GameHostTest, DuelLoserRespawnsOnceAndTheRoundDoesNotLoop) {
         host.poll();
         host.tick();
     }
-    ASSERT_EQ(host.state().phase, MatchPhase::k_live) << "test setup drifted: never went live";
+    ASSERT_EQ(host.match().phase, MatchPhase::k_live) << "test setup drifted: never went live";
 
     auto const find_agent = [&](std::uint64_t id) -> PlayerState const* {
         for (PlayerState const& a : host.state().agents) {
@@ -3034,7 +3034,7 @@ TEST(GameHostTest, DuelLoserRespawnsOnceAndTheRoundDoesNotLoop) {
     tally();
     ASSERT_EQ(eliminations_of_b, 1) << "test setup drifted: the suicide never eliminated B";
     ASSERT_EQ(round_ends, 1) << "test setup drifted: the round never ended off B's elimination";
-    ASSERT_EQ(host.state().phase, MatchPhase::k_intermission);
+    ASSERT_EQ(host.match().phase, MatchPhase::k_intermission);
 
     // B keeps re-requesting the same far-away spot every tick it has no body
     // -- exactly a client mashing the picker -- and stops once it lands.
@@ -3056,12 +3056,12 @@ TEST(GameHostTest, DuelLoserRespawnsOnceAndTheRoundDoesNotLoop) {
     EXPECT_EQ(eliminations_of_b, 1)
         << "the loser was eliminated again with no further kill -- the spawn/despawn loop";
     EXPECT_EQ(round_ends, 1) << "the round drew/ended again with no further kill";
-    // round_index only advances when a round CONCLUDES (endRoundIfDecided),
-    // never when one begins (beginRound) -- with no second kill, the second
+    // round_index only advances when a round CONCLUDES (the round end),
+    // never when one begins (the round start) -- with no second kill, the second
     // round must still be running, not already scored as a second result.
     EXPECT_EQ(host.matchState().round_index, round_index_after_first_kill)
         << "the round index advanced again with no further kill -- the round drew a second time";
-    EXPECT_EQ(host.state().phase, MatchPhase::k_live) << "the round never returned to live play";
+    EXPECT_EQ(host.match().phase, MatchPhase::k_live) << "the round never returned to live play";
     PlayerState const* const survivor_after = find_agent(id_a);
     PlayerState const* const loser_after = find_agent(id_b);
     ASSERT_NE(survivor_after, nullptr);
@@ -3302,7 +3302,7 @@ TEST(GameHostTest, PlayBoundsNeverStopsAnInFlightProjectile) {
 // at zones[0]'s center and team 2's at zones[2]'s, and every zone has one linked spawn zone per
 // team: 400mm-radius circles at x = -5000 (team 1) / +5000 (team 2) mm, same y as their own zone.
 // spawn_zones ends up ordered [zone0/team1, zone0/team2, zone1/team1, zone1/team2, zone2/team1,
-// zone2/team2]. Matches server/slice_wars_test.cc's and game_server_test.cc's own fixtures (kept
+// zone2/team2]. Matches rules/slice_wars_test.cc's and game_server_test.cc's own fixtures (kept
 // independent per-file, see BUILD).
 GameMap sliceWarsValidMap() {
     GameMap map = flatFloor();

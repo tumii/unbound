@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "src/unbound/render/view_state.hpp"
-#include "src/unbound/world/game_mode.hpp"
+#include "unbound/game/game_mode.hpp"
 
 // Pure layout for the Tab scoreboard: how `ScoreRow`s (render/view_state.hpp)
 // group into per-team blocks and what rows each block draws, in order --

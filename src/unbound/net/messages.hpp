@@ -9,10 +9,10 @@
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/world/chat.hpp"
-#include "src/unbound/world/game_mode.hpp"
-#include "src/unbound/world/match_event.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/game_mode.hpp"
+#include "unbound/game/match_event.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
@@ -175,7 +175,7 @@ struct AgentLoadoutEntryData {
 
 /// One k_spawn_markers row: `marker` for `agent_id`, held by `team_id` (0 = no team) -- what a
 ///   receiving client compares against its own picking team to decide whether to draw an
-///   exclusion ring around it (server/spawn_select.hpp's sameSide).
+///   exclusion ring around it (rules/spawn_select.hpp's sameSide).
 struct SpawnMarkerEntryData {
     std::uint64_t agent_id = 0;
     std::uint8_t team_id = 0;
@@ -200,7 +200,7 @@ struct ServerInfoData {
 /// \detail Convergent: a client that misses one gets the next on cadence.
 ///   team_scores is indexed by team_id (k_max_teams + 1 slots, one per valid
 ///   team id [1, k_max_teams] plus index 0, the FFA/no-team bucket matching
-///   ModeRules::team_count = 0 in world/game_mode.hpp). `team_count` is the
+///   ModeRules::team_count = 0 in game/game_mode.hpp). `team_count` is the
 ///   mode's own ModeRules::team_count -- a JOINING client has no ModeRules of
 ///   its own (only a config guess), so this is the authoritative source its
 ///   team picker must offer from.
@@ -219,7 +219,7 @@ struct MatchStateData {
     std::uint32_t round_index = 0;
     std::uint8_t team_count = 0;
     // GameServer::zoneOwners() -- one byte per map zone in map order, each in [0, k_max_teams]
-    // (world/game_mode.hpp) or 255 (world/game_mode.hpp's k_zone_closed, live-only, never
+    // (game/game_mode.hpp) or 255 (game/game_mode.hpp's k_zone_closed, live-only, never
     // authored). Empty for a map without zones, or before this server has ever called
     // setModeRules. Capped at 255 entries on the wire, like queue above.
     std::vector<std::uint8_t> zone_owners;
@@ -233,7 +233,7 @@ struct MatchStateData {
 };
 
 /// \brief The announced, non-serialized sim state a client must consult to
-///   predict correctly (see WorldState::phase/friendly_fire): sent on the
+///   predict correctly (the match phase and SessionRules::friendly_fire): sent on the
 ///   roster cadence like k_match_state, but ALSO immediately on change -- a
 ///   late phase flip is a mispredicted tick.
 struct SimRulesData {
@@ -336,7 +336,7 @@ std::vector<std::byte> encodeStats(std::vector<ScoreEntryData> const& scores);
 ///   the shared countdown every client must use (a match rule, not a
 ///   per-client preference); `spawn_reservation_distance_m` is
 ///   GameConfig::spawn_reservation_distance_m, the shared minimum a same-team
-///   spawn pick must clear (server/spawn_select.hpp) -- a joiner refuses with
+///   spawn pick must clear (rules/spawn_select.hpp) -- a joiner refuses with
 ///   THIS announced value, never its own local config.
 struct SessionInfoData {
     MovementConstraint constraint;
@@ -389,7 +389,7 @@ DamageTakenData decodeDamageTaken(std::vector<std::byte> const& datagram);
 std::vector<std::byte> encodeMatchState(MatchStateData const& state);
 /// \brief The announced sim rules; the client feeds this to
 ///   GameClient::setMatchOverride (a snapshot never carries
-///   phase/friendly_fire).
+///   friendly_fire).
 std::vector<std::byte> encodeSimRules(SimRulesData const& rules);
 /// \brief A client's team pick; send it through net/reliable_stream (see
 ///   TeamRequestData).
@@ -408,7 +408,7 @@ std::vector<std::byte> encodeTeamAssigned(TeamAssignedData const& data);
 ///   payloads are rejected on DECODE, not merely trimmed at the UI.
 std::vector<std::byte> encodeChat(ChatMessage const& message);
 std::vector<std::byte> encodeChatLine(ChatLine const& line);
-/// \brief One match announcement (world/match_event.hpp), server -> clients
+/// \brief One match announcement (game/match_event.hpp), server -> clients
 ///   through net/reliable_stream: a round transition, a promotion or an
 ///   elimination.
 /// \detail One-shot by nature -- nothing later restates it, so it must not be

@@ -9,11 +9,11 @@
 
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/ui/event_log.hpp"
-#include "src/unbound/world/game_mode.hpp"
-#include "src/unbound/world/match_event.hpp"
+#include "unbound/game/game_mode.hpp"
+#include "unbound/game/match_event.hpp"
 
 // Pure text for the `announce` HUD element's feed lines: which of the three flag events
-// (world/match_event.hpp's k_flag_taken/k_flag_returned/k_flag_captured) a viewer is told about,
+// (game/match_event.hpp's k_flag_taken/k_flag_returned/k_flag_captured) a viewer is told about,
 // and in what words -- renderer-free, unit-tested, shared by every backend. Builds the same
 // TextSegment vocabulary as ui/event_log.hpp so main.cpp composes both feeds (and the HUD draws
 // both) the same way: the acting player's name is its own segment, carrying the agent id so the

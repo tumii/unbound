@@ -13,7 +13,7 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/physics/world_state.hpp"
-#include "src/unbound/server/spawn_select.hpp"
+#include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/play_bounds.hpp"
 #include "src/unbound/world/region.hpp"

@@ -18,11 +18,11 @@
 
 #include "json.hpp"
 #include "src/unbound/world/box_section.hpp"
-#include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/pipe_bend.hpp"
 #include "src/unbound/world/structure_reflect.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "stb_image.h"
+#include "unbound/game/game_mode.hpp"
 
 namespace unbound {
 namespace {

@@ -1,13 +1,13 @@
-#include "src/unbound/server/overtime.hpp"
+#include "src/unbound/rules/overtime.hpp"
 
 #include <array>
 #include <cstdint>
 #include <vector>
 
 #include "gtest/gtest.h"
-#include "src/unbound/world/game_mode.hpp"
+#include "unbound/game/game_mode.hpp"
 
-// The pure overtime rules, from server/overtime.hpp's Doxygen only.
+// The pure overtime rules, from rules/overtime.hpp's Doxygen only.
 namespace unbound {
 namespace {
 

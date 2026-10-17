@@ -7,17 +7,17 @@
 #include <string>
 #include <vector>
 
-#include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/region.hpp"
+#include "unbound/game/game_mode.hpp"
 
 namespace unbound {
 
 // DATA, not algorithm: the map-authored, mode-facing placements -- where a
 // team may spawn and where a mode's objectives stand -- apart from the
-// server-side functions that select over them (server/spawn_select.hpp).
+// server-side functions that select over them (rules/spawn_select.hpp).
 //
 // A `team_id` of 0 is UNBOUND: no team owns it, so every team may use it.
-// Otherwise it is a real team id in [1, k_max_teams] (world/game_mode.hpp),
+// Otherwise it is a real team id in [1, k_max_teams] (game/game_mode.hpp),
 // which the bake validates -- k_spectator_team is never a valid binding.
 
 /// \brief What a zone is for: `k_capture` is an area a mode can hand to a team (JSON "capture");
@@ -106,9 +106,9 @@ struct GameMap;
                                    double y_mm, double z_mm);
 
 /// \brief Why a spawn-screen pick was refused, for the on-screen prompt.
-/// \detail Lives here (not server/spawn_select.hpp, which computes it, or ui/join_prompt.hpp,
+/// \detail Lives here (not rules/spawn_select.hpp, which computes it, or ui/join_prompt.hpp,
 ///   which reads it to word the prompt) because both of those already depend on `world` and
-///   neither may depend on the other -- server/spawn_select.hpp's `spawnPickRefusal` returns this,
+///   neither may depend on the other -- rules/spawn_select.hpp's `spawnPickRefusal` returns this,
 ///   ui/join_prompt.hpp's `spawnPickPromptFor` takes it, and putting it in the one package both
 ///   already reach avoids inventing a dependency edge just to move one enum value.
 /// \todo ISSUE 26-08-04-09 Uneven teams and spawn-funnel leftovers
