@@ -116,7 +116,6 @@ cc_test(
         ":byte_delta",
         ":serialization",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//src/unbound/world:game_mode",
         "//unbound/common:extension",
         "//unbound/common:suit",

@@ -15,7 +15,6 @@
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/constants.hpp"  // k_attach_normal_scale
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "unbound/common/extension.hpp"
