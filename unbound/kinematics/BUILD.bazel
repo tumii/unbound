@@ -41,6 +41,7 @@ cc_library(
     hdrs = ["deployable.hpp"],
     deps = [
         "//src/unbound/core",
+        # ISSUE 26-10-17-02 Kinematics reaches the whole world target for one type
         "//src/unbound/world",
         "//unbound/common:weapon",
         "//unbound/game:arm",
