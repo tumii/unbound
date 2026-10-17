@@ -11,6 +11,7 @@
 #include "src/unbound/input/bindings.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
 #include "src/unbound/shell/keys.hpp"
+#include "src/unbound/shell/killcam.hpp"
 
 namespace unbound::shell {
 namespace {
@@ -51,7 +52,7 @@ class RoutingTest : public ::testing::Test {
         m_bindings.spec_next = key(k_b);
 
         m_killcam_keys.screens = {static_cast<int>(k_key_escape), static_cast<int>(k_n),
-                                static_cast<int>(k_t), static_cast<int>(k_y)};
+                                  static_cast<int>(k_t), static_cast<int>(k_y)};
         m_killcam_keys.respawn = {static_cast<int>(k_k)};
         m_killcam_keys.map = {static_cast<int>(k_m)};
         m_killcam_keys.camera = {static_cast<int>(k_z), static_cast<int>(k_b)};
