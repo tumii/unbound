@@ -624,7 +624,6 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
     return fired(RouteConsumer::k_shell, {}, std::nullopt);
 }
 
-// ISSUE 26-10-17-11 routeEvents freezes the context main rebuilds per handler
 std::vector<EventRoute> routeEvents(RoutingState& state, FrameInputs const& in,
                                     RouteContext const& context) {
     beginRouteFrame(state);

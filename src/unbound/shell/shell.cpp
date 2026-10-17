@@ -1,0 +1,758 @@
+#include "src/unbound/shell/shell.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <limits>
+#include <span>
+#include <string>
+#include <type_traits>
+#include <utility>
+#include <variant>
+
+#include "src/unbound/input/bindings.hpp"
+#include "src/unbound/render/fov.hpp"
+#include "src/unbound/render/spectator_hud_geometry.hpp"
+#include "src/unbound/render/speed_unit.hpp"
+#include "src/unbound/shell/follow_camera_pose.hpp"
+#include "src/unbound/shell/funnel.hpp"
+#include "src/unbound/shell/hud_weapon_keys.hpp"
+#include "src/unbound/shell/keys.hpp"
+#include "src/unbound/shell/loadout_config.hpp"
+#include "src/unbound/shell/loadout_notice.hpp"
+#include "src/unbound/shell/mouse_mode.hpp"
+#include "src/unbound/shell/mouse_sensitivity.hpp"
+#include "src/unbound/shell/playback_command.hpp"
+#include "src/unbound/shell/session_datums.hpp"
+#include "src/unbound/shell/spawn_hold.hpp"
+#include "src/unbound/shell/time_scale.hpp"
+#include "src/unbound/shell/view_policy.hpp"
+#include "src/unbound/ui/join_flow.hpp"
+#include "src/unbound/ui/session_derivations.hpp"
+#include "src/unbound/ui/spectate.hpp"
+#include "src/unbound/ui/spectator_camera.hpp"
+#include "src/unbound/ui/tutorial_view.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/agent.hpp"
+
+namespace unbound::shell {
+
+namespace {
+
+/// \brief The free-fly keys: forward, back, right, left, up (two), down (two), boost -- the one
+///   set flyKeysHeld reads and a kill-cam counts as camera keys while flying free.
+constexpr std::array<KeyCode, 9> k_fly_keys{k_key_w, k_key_s, k_key_d, k_key_a,     k_key_space,
+                                            k_key_e, k_key_c, k_key_q, k_key_lshift};
+
+/// \brief Whether `key` is held in `held`.
+[[nodiscard]] bool keyHeld(std::vector<bool> const& held, KeyCode key) {
+    return key < held.size() && held[key];
+}
+
+/// \brief The free-fly keys held in `held` (W/S forward, D/A right, Space or E up, C or Q down,
+///   Left Shift boost), as a FlyInput with no look and no wheel.
+[[nodiscard]] ui::FlyInput flyKeysHeld(std::vector<bool> const& held) {
+    auto const key = [&](std::size_t i) { return keyHeld(held, k_fly_keys[i]) ? 1 : 0; };
+    ui::FlyInput input;
+    input.forward = key(0) - key(1);
+    input.right = key(2) - key(3);
+    input.up = std::max(key(4), key(5)) - std::max(key(6), key(7));
+    input.boost = key(8) != 0;
+    return input;
+}
+
+/// \brief Appends both key slots of `binding` that are bound to `out`.
+void addKeys(std::vector<int>* out, ResolvedKey const& binding) {
+    for (KeyCode const key : binding.keys) {
+        if (key != k_key_unknown) out->push_back(static_cast<int>(key));
+    }
+}
+
+/// \brief The key sets the kill-cam rules know (`killcam`) and the ones the in-play release
+///   reads (`play_release`).
+struct ReleaseBindings {
+    app::KillCamBindings killcam;
+    app::KillCamBindings play_release;
+};
+
+/// \brief The kill-cam's and the in-play release's key sets from `bindings`.
+/// \detail The free-fly keys count as kill-cam camera keys only while the spectator camera flies
+///   free. In play the spectator and free-fly keys request the release like any key; only the
+///   view keys stay out.
+[[nodiscard]] ReleaseBindings releaseBindings(ShellBindings const& bindings,
+                                              CameraState const& cameras) {
+    ReleaseBindings out;
+    app::KillCamBindings& killcam = out.killcam;
+    app::KillCamBindings& play = out.play_release;
+    for (auto const* keys : {&bindings.time_faster, &bindings.time_slower, &bindings.time_reset,
+                             &bindings.time_pause, &bindings.replay_back, &bindings.replay_forward,
+                             &bindings.replay_start, &bindings.replay_end}) {
+        addKeys(&killcam.playback, *keys);
+    }
+    for (auto const* keys :
+         {&bindings.spec_next_team_1, &bindings.spec_next_team_2, &bindings.spec_prev_team_1,
+          &bindings.spec_prev_team_2, &bindings.spec_top_view, &bindings.spec_first_person,
+          &bindings.spec_third_person, &bindings.spec_freelook, &bindings.spec_toggle_free,
+          &bindings.spec_next, &bindings.toggle_view, &bindings.view_first, &bindings.view_third_1,
+          &bindings.view_third_2, &bindings.view_third_3}) {
+        addKeys(&killcam.camera, *keys);
+    }
+    if (cameras.spectator_camera.mode() == ui::SpectatorMode::k_free_fly) {
+        for (KeyCode const key : k_fly_keys) killcam.camera.push_back(static_cast<int>(key));
+    }
+    addKeys(&killcam.screenshot, bindings.screenshot);
+    addKeys(&play.playback, bindings.time_faster);
+    for (auto const* keys :
+         {&bindings.time_slower, &bindings.time_reset, &bindings.time_pause, &bindings.replay_back,
+          &bindings.replay_forward, &bindings.replay_start, &bindings.replay_end}) {
+        addKeys(&play.playback, *keys);
+    }
+    for (auto const* keys : {&bindings.toggle_view, &bindings.view_first, &bindings.view_third_1,
+                             &bindings.view_third_2, &bindings.view_third_3}) {
+        addKeys(&play.camera, *keys);
+    }
+    addKeys(&play.screenshot, bindings.screenshot);
+    // ISSUE 26-10-01-17 Respawn flow: tautological smoke half, untested main.cpp wiring,
+    killcam.screens.push_back(static_cast<int>(k_key_escape));
+    for (auto const* keys :
+         {&bindings.open_menu, &bindings.loadout_screen, &bindings.chat, &bindings.chat_team}) {
+        addKeys(&killcam.screens, *keys);
+    }
+    addKeys(&killcam.respawn, bindings.respawn);
+    addKeys(&killcam.map, bindings.map);
+    // ISSUE 26-08-03-03 Make every key configurable via the descriptor table
+    killcam.window_mode.push_back(static_cast<int>(k_key_f11));
+    killcam.window_mode_with_alt.push_back(static_cast<int>(k_key_return));
+    play.window_mode = killcam.window_mode;
+    play.window_mode_with_alt = killcam.window_mode_with_alt;
+    play.screens = killcam.screens;
+    play.respawn = killcam.respawn;
+    play.map = killcam.map;
+    return out;
+}
+
+/// \brief One frame of stepShell: the state, the inputs and the outputs, and the frame-local
+///   values the steps hand each other.
+class Frame {
+   public:
+    /// \brief Starts a frame over `state` and `in` (copied: the frame adds the wheel to its
+    ///   levels).
+    Frame(ShellState& state, FrameInputs const& in)
+        : m_s(state),
+          m_in(in),
+          m_view(*in.view),
+          m_session(*in.session),
+          m_config(*in.config),
+          m_panels(in.panels),
+          m_time_scale(in.time_scale) {}
+
+    /// \brief Runs every step in stepShell's order and returns the outputs.
+    ShellOutputs run() {
+        frameTop();
+        route();
+        afterEvents();
+        assemble();
+        return std::move(m_out);
+    }
+
+   private:
+    /// \brief The camera context as of now.
+    [[nodiscard]] CameraContext cameraContext() const {
+        CameraContext context;
+        context.app_mode = m_s.screen.app_mode;
+        context.awaiting_respawn = m_s.death.awaiting_respawn;
+        context.active_slice = m_s.active_slice;
+        context.supports_mouselook = m_in.supports_mouselook;
+        context.can_hot_swap = m_session.can_hot_swap;
+        return context;
+    }
+
+    /// \brief Applies a camera change's effects: a new slice re-points the active slice and the
+    ///   renderer.
+    void applyCameraEffects(CameraEffects const& effects) {
+        if (!effects.slice.has_value()) return;
+        m_s.active_slice = *effects.slice;
+        m_out.renderer.emplace_back(SliceChanged{m_s.active_slice});
+    }
+
+    /// \brief What a published spawn is built against, as of now.
+    [[nodiscard]] FunnelContext funnelContext() const {
+        FunnelContext context;
+        context.map = m_in.map.map;
+        context.active_slice = m_s.active_slice;
+        context.free_heading = sessionFreeHeading(m_s.cameras, m_session);
+        context.respawn_hold =
+            spawnHoldFromDelay(sessionRespawnDelayS(m_s.funnel, m_session, m_config));
+        context.make_body = m_in.make_body;
+        return context;
+    }
+
+    /// \brief Applies what the funnel and death calls left: a published spawn re-points the slice
+    ///   (local play), the renderer learns it and drops its trails, the look re-seeds along it; an
+    ///   opened spawn screen resets the map view.
+    void applyFunnelEffects() {
+        FunnelAppEffects const effects = takeFunnelAppEffects(m_s.funnel);
+        if (effects.published_spawn.has_value()) {
+            if (m_session.local_play) m_s.active_slice = *effects.published_spawn;
+            m_out.renderer.emplace_back(SliceChanged{m_s.active_slice});
+            m_out.renderer.emplace_back(ClearTrails{});
+            reseedLook(m_s.cameras, effects.published_spawn->direction);
+        }
+        if (effects.reset_map_view) m_out.renderer.emplace_back(ResetMapView{});
+    }
+
+    /// \brief The mouse sensitivity in radians per pixel, scaled by the FOV the controls last
+    ///   targeted when mouse_fov_scaling is on.
+    [[nodiscard]] double lookRadiansPerPixel() const {
+        double const base =
+            app::mouseRadiansPerPixel(m_config.mouse_dpi, m_config.mouse_cm_per_360);
+        if (!m_config.mouse_fov_scaling) return base;
+        double const rest_deg =
+            render::normalizeFovRange(m_config.fov_min_deg, m_config.fov_deg, m_config.fov_max_deg)
+                .rest_deg;
+        return base * app::fovSensitivityScale(m_s.controls.look_fov_deg, rest_deg);
+    }
+
+    /// \brief The frame top: the death and funnel frame starts, the backend swap, the map change,
+    ///   the session's map and clamp.
+    void frameTop() {
+        beginDeathFrame(m_s.death, m_s.screen, m_view, m_in.now_ns,
+                        spawnHoldFromDelay(sessionRespawnDelayS(m_s.funnel, m_session, m_config)),
+                        m_s.request_ids, m_out.requests);
+        m_spawn_button_shown = heldForRelease(m_view.local);
+        m_body_waiting = m_spawn_button_shown || m_s.death.automatic_respawn_in_flight;
+        beginFunnelFrame(m_s.funnel, m_s.screen, m_s.death, m_view, m_session);
+        if (m_in.backend_swap.has_value()) {
+            m_s.cameras.pending_backend_swap = false;
+            applyCameraEffects(applyBackendSwap(m_s.cameras, *m_in.backend_swap,
+                                                m_view.session.slice_view_allowed, cameraContext(),
+                                                m_session, m_s.request_ids, m_out.requests));
+        }
+        if (m_in.map_changed) {
+            m_s.death.had_real_spawn = false;
+            m_s.death.killcam_grace_until_ns.reset();
+        }
+        followSessionMap(m_s.funnel, m_s.screen, m_view, m_in.map_changed);
+        applyFunnelEffects();
+        applyCameraEffects(beginCameraFrame(m_s.cameras, m_view, m_session, cameraContext(),
+                                            m_s.request_ids, m_out.requests));
+    }
+
+    /// \brief The router's context for `routed`, from the live state.
+    [[nodiscard]] RouteContext routeContext(ShellEvent const& routed,
+                                            ReleaseBindings const& release) const {
+        ui::TutorialView const tutorial_view = m_view.tutorial.value_or(ui::TutorialView{});
+        RouteContext context;
+        context.panels = m_panels;
+        context.app_mode = m_s.screen.app_mode;
+        context.killcam_on = m_s.death.killcam_on;
+        context.death_zoom_active = m_s.death.death_zoom.has_value();
+        context.spawn_button_shown = m_spawn_button_shown;
+        context.body_waiting = m_body_waiting;
+        context.killcam_skip_allowed = m_s.death.killcam_skip_allowed;
+        context.spawn_release_ready = m_view.local.spawn_release_ready;
+        context.relative_mouse = m_in.window_relative_mouse;
+        context.spectating = m_s.cameras.spectating;
+        context.replay_playback_active = m_view.replay_playback.active;
+        context.live_playback =
+            !m_session.replay_mode && m_view.replay_playback.active && m_view.replay_playback.live;
+        context.view_keys_allowed = !m_session.tutorial_active || tutorial_view.gates.view_toggle ||
+                                    tutorial_view.completed;
+        context.slice_toggle_allowed =
+            (!m_session.tutorial_active || tutorial_view.gates.side_view ||
+             tutorial_view.completed) &&
+            app::sliceToggleAllowed(app::ViewPolicyInputs{
+                !m_session.local_play, !sessionFreeHeading(m_s.cameras, m_session),
+                m_view.session.slice_view_allowed});
+        context.funnel_input_live =
+            ui::funnelInputLive(m_s.funnel.join_funnel, m_s.screen.app_mode != AppMode::k_playing);
+        context.can_request_spawn = ui::canRequestSpawn(m_s.funnel.join_funnel);
+        context.has_remembered_spawn = m_s.funnel.remembered_spawn.has_value();
+        context.have_live_pick = m_s.funnel.have_live_pick;
+        context.map_pan_active = m_s.funnel.map_pan_active;
+        context.team_count = m_s.funnel.join_funnel.team_count;
+        context.window_width = m_in.window_width;
+        context.window_height = m_in.window_height;
+        context.killcam_bindings = &release.killcam;
+        context.play_release_bindings = &release.play_release;
+        auto const* const press = std::get_if<MouseButtonEvent>(&routed);
+        if (press != nullptr && press->down && press->button == k_button_left) {
+            context.over_spawn_button =
+                m_spawn_button_shown && app::rectContains(m_spawn_button_rect, press->x, press->y);
+            HudState hit_state;
+            hit_state.spectator_rows = &m_s.assembly.spectator_rows;
+            hit_state.playback = m_view.replay_playback.active ? &m_view.replay_playback : nullptr;
+            context.over_hud_action =
+                render::spectatorHudHit(m_s.reload.spectator_hud_layout, hit_state,
+                                        std::max(1, static_cast<int>(m_in.display_width)),
+                                        std::max(1, static_cast<int>(m_in.display_height)),
+                                        press->x, press->y)
+                    .has_value();
+        }
+        return context;
+    }
+
+    /// \brief Sends one playback key to the session thread as its PlaybackCommand.
+    void playbackKey(PlaybackKey const& key) {
+        bool const live_playback =
+            !m_session.replay_mode && m_view.replay_playback.active && m_view.replay_playback.live;
+        std::int64_t const jump_ns = key.shift ? k_jump_long_ns : k_jump_short_ns;
+        auto const send = [&](PlaybackCommandKind kind, std::int64_t value_ns) {
+            issue(m_s.request_ids, m_out.requests, PlaybackCommand{0, kind, value_ns});
+        };
+        switch (key.kind) {
+            case PlaybackKeyKind::k_faster:
+                send(PlaybackCommandKind::k_faster, 0);
+                break;
+            case PlaybackKeyKind::k_slower:
+                send(PlaybackCommandKind::k_slower, 0);
+                break;
+            case PlaybackKeyKind::k_reset:
+                send(PlaybackCommandKind::k_reset, 0);
+                break;
+            case PlaybackKeyKind::k_toggle_pause:
+                send(PlaybackCommandKind::k_toggle_pause, 0);
+                break;
+            case PlaybackKeyKind::k_back:
+                send(PlaybackCommandKind::k_jump_by, -jump_ns);
+                break;
+            case PlaybackKeyKind::k_forward:
+                send(PlaybackCommandKind::k_jump_by, jump_ns);
+                break;
+            case PlaybackKeyKind::k_start:
+                send(PlaybackCommandKind::k_jump_to,
+                     live_playback ? m_view.replay_playback.start_ns : m_session.replay_start_ns);
+                break;
+            case PlaybackKeyKind::k_end:
+                send(PlaybackCommandKind::k_jump_to, live_playback
+                                                         ? std::numeric_limits<std::int64_t>::max()
+                                                         : m_session.replay_end_ns);
+                break;
+        }
+    }
+
+    /// \brief Performs one routed command of `event`: the death module, the funnel, then the
+    ///   frame's own actions.
+    void perform(ShellCommand const& command, ShellEvent const& event) {
+        applyDeathCommand(m_s.death, m_s.screen, m_s.funnel, command, m_view, m_s.request_ids,
+                          m_out.requests);
+        applyFunnelCommand(m_s.funnel, m_s.screen, m_s.death, command, m_frame_in, funnelContext(),
+                           m_s.request_ids, m_out.requests);
+        applyFunnelEffects();
+        std::visit(
+            [&](auto const& c) {
+                using T = std::decay_t<decltype(c)>;
+                if constexpr (std::is_same_v<T, CloseChat>) {
+                    m_s.routing.chat_input_open = false;
+                    m_out.panels.emplace_back(ClearChatDraft{});
+                } else if constexpr (std::is_same_v<T, OpenChat>) {
+                    m_out.panels.emplace_back(ClearChatDraft{});
+                } else if constexpr (std::is_same_v<T, CloseLoadoutScreen>) {
+                    m_panels.loadout_screen_open = false;
+                    m_out.panels.emplace_back(CloseLoadoutPanel{});
+                } else if constexpr (std::is_same_v<T, OpenSettings>) {
+                    m_panels.settings_open = true;
+                    m_out.panels.emplace_back(OpenSettingsPanel{});
+                } else if constexpr (std::is_same_v<T, CloseSettings>) {
+                    m_panels.settings_open = false;
+                    m_out.panels.emplace_back(CloseSettingsPanel{});
+                } else if constexpr (std::is_same_v<T, ToggleLoadoutScreen>) {
+                    m_panels.loadout_screen_open = !m_panels.loadout_screen_open;
+                    if (m_panels.loadout_screen_open) {
+                        m_loadout_rows_seeded = true;
+                        m_out.panels.emplace_back(OpenLoadoutPanel{});
+                    } else {
+                        m_out.panels.emplace_back(CloseLoadoutPanel{});
+                    }
+                } else if constexpr (std::is_same_v<T, SelectLoadoutRow>) {
+                    m_out.panels.emplace_back(SelectLoadoutPanelRow{c.row});
+                    Loadout const loadout =
+                        m_loadout_rows_seeded
+                            ? app::loadoutFromConfig(m_config, c.row)
+                            : m_in.loadout_screen_rows[static_cast<std::size_t>(c.row - 1)];
+                    static_cast<void>(chooseLoadout(m_s.funnel, m_s.death, m_view, c.row, loadout));
+                } else if constexpr (std::is_same_v<T, Screenshot>) {
+                    m_out.renderer.emplace_back(TakeScreenshot{});
+                } else if constexpr (std::is_same_v<T, ReplayKey>) {
+                    issue(m_s.request_ids, m_out.requests, ReplayRequest{0, c.kind});
+                } else if constexpr (std::is_same_v<T, TimeScaleKey>) {
+                    app::TimeScale const next = app::applyTimeScaleCommand(m_time_scale, c.command);
+                    if (next != m_time_scale) {
+                        m_time_scale = next;
+                        m_out.requests.time_scale = m_time_scale;
+                    }
+                } else if constexpr (std::is_same_v<T, PlaybackKey>) {
+                    playbackKey(c);
+                } else if constexpr (std::is_same_v<T, CycleWindowMode>) {
+                    ++m_out.window.window_mode_cycles;
+                } else if constexpr (std::is_same_v<T, WindowResized>) {
+                    m_out.window.reapply_window_mode = true;
+                } else if constexpr (std::is_same_v<T, SuicideKey>) {
+                    issue(m_s.request_ids, m_out.requests, SuicideRequest{});
+                } else if constexpr (std::is_same_v<T, ChooseLoadout>) {
+                    chooseSavedLoadout(m_s.funnel, m_s.death, m_view, c.index,
+                                       app::loadoutFromConfig(m_config, c.index),
+                                       app::loadoutName(m_config, c.index), m_in.now_ns);
+                } else if constexpr (std::is_same_v<T, MapWheel>) {
+                    m_out.renderer.emplace_back(MapViewWheel{c.notches});
+                } else if constexpr (std::is_same_v<T, SpectatorClick>) {
+                    m_spectator_click = true;
+                    auto const* const button = std::get_if<MouseButtonEvent>(&event);
+                    m_spectator_click_ray =
+                        button != nullptr ? button->cursor_ray : std::optional<Ray3d>{};
+                } else if constexpr (std::is_same_v<T, HudPress>) {
+                    m_hud_press = std::pair<float, float>{c.x, c.y};
+                } else if constexpr (std::is_same_v<T, ScrubRelease>) {
+                    endHudDrags(m_s.assembly);
+                } else if constexpr (std::is_same_v<T, MapPan>) {
+                    m_out.renderer.emplace_back(MapViewDrag{c.dx, c.dy});
+                }
+            },
+            command);
+    }
+
+    /// \brief Routing: the panel actions, then every event handler by handler.
+    void route() {
+        m_spawn_button_rect = app::spawnButtonRect(static_cast<int>(m_in.display_width),
+                                                   static_cast<int>(m_in.display_height));
+        ReleaseBindings const release = releaseBindings(*m_in.bindings, m_s.cameras);
+        beginRouteFrame(m_s.routing);
+        applyFunnelPanelActions(m_s.funnel, m_s.screen, m_s.death, m_frame_in, funnelContext(),
+                                m_s.request_ids, m_out.requests);
+        applyFunnelEffects();
+        if (m_in.panel_actions.chat_send.has_value()) {
+            if (!m_in.panel_actions.chat_send->empty()) {
+                issue(m_s.request_ids, m_out.requests,
+                      ChatRequest{0, m_s.routing.chat_scope, *m_in.panel_actions.chat_send});
+            }
+            m_s.routing.chat_input_open = false;
+        }
+        m_out.routes.reserve(m_in.events.size());
+        for (ShellEvent const& event : m_in.events) {
+            EventRoute& route = m_out.routes.emplace_back();
+            std::optional<RouteStage> stage = RouteStage::k_start;
+            bool first_step = true;
+            while (stage.has_value()) {
+                RouteStep const step = routeEventStep(m_s.routing, event, m_frame_in,
+                                                      routeContext(event, release), *stage);
+                stage = step.resume;
+                if (first_step) {
+                    first_step = false;
+                    route.forward_to_imgui = step.forward_to_imgui;
+                    route.consumer = step.consumer;
+                    if (step.consumer == RouteConsumer::k_quit) m_out.window.quit = true;
+                }
+                for (ShellCommand const& command : step.commands) {
+                    perform(command, event);
+                    route.commands.push_back(command);
+                }
+                CameraCommandOutput const camera_step =
+                    applyCameraCommands(m_s.cameras, m_frame_in, step.commands, cameraContext(),
+                                        m_s.request_ids, m_out.requests);
+                applyCameraEffects(camera_step.effects);
+                m_wheel.up = (m_wheel.up || camera_step.wheel_notches.up) &&
+                             !camera_step.wheel_notches_taken.up;
+                m_wheel.down = (m_wheel.down || camera_step.wheel_notches.down) &&
+                               !camera_step.wheel_notches_taken.down;
+                m_wheel_fov_step_in = m_wheel_fov_step_in || camera_step.wheel_fov_step_in;
+                m_wheel_fov_step_out = m_wheel_fov_step_out || camera_step.wheel_fov_step_out;
+                if (camera_step.renderer_wheel.has_value()) {
+                    m_out.renderer.emplace_back(
+                        GameplayWheel{camera_step.renderer_wheel->notches,
+                                      camera_step.renderer_wheel->view_mode});
+                }
+            }
+        }
+    }
+
+    /// \brief After the events: the relative mouse, the look and fly, the controls, the HUD
+    ///   pointer, the funnel's view sync, the spectator cameras, the death frame and the listener.
+    void afterEvents() {
+        CameraState const& cameras = m_s.cameras;
+        bool const spectator_turns_view =
+            cameras.spectator_camera.mode() == ui::SpectatorMode::k_free_fly ||
+            (cameras.spectator_camera.mode() == ui::SpectatorMode::k_follow &&
+             cameras.spectator_camera.followView() == ui::FollowView::k_freelook);
+        m_spectator_look_held = cameras.spectating && m_in.supports_mouselook &&
+                                spectator_turns_view &&
+                                (m_in.mouse_buttons & buttonMask(k_button_right)) != 0;
+        app::MouseOwners owners;
+        owners.config_menu_open = m_panels.settings_open;
+        owners.loadout_screen_open = m_panels.loadout_screen_open;
+        owners.chat_open = m_s.routing.chat_input_open;
+        owners.key_picker_open = m_panels.key_walkthrough_open;
+        owners.tutorial_dialog_open = m_panels.tutorial_dialog_open;
+        owners.fly_active = cameras.fly_active;
+        owners.spectating = cameras.spectating;
+        owners.has_body = !cameras.spectating;
+        owners.spectator_look_held = m_spectator_look_held;
+        owners.app_mode = m_s.screen.app_mode;
+        owners.view_mode = cameras.view_mode;
+        m_relative_mouse = app::wantsRelativeMouse(owners);
+        m_out.window.relative_mouse = m_relative_mouse;
+        bool const mode_switched = m_in.applied_relative_mouse != m_relative_mouse;
+
+        LookContext look_context;
+        look_context.app_mode = m_s.screen.app_mode;
+        look_context.chat_input_open = m_s.routing.chat_input_open;
+        look_context.panels.settings_open = m_panels.settings_open;
+        look_context.panels.loadout_screen_open = m_panels.loadout_screen_open;
+        look_context.panels.key_walkthrough_open = m_panels.key_walkthrough_open;
+        look_context.supports_mouselook = m_in.supports_mouselook;
+        look_context.relative_mouse = m_relative_mouse;
+        look_context.mouse_dx = mode_switched ? 0.0F : m_in.mouse_dx;
+        look_context.mouse_dy = mode_switched ? 0.0F : m_in.mouse_dy;
+        look_context.radians_per_pixel = lookRadiansPerPixel();
+        look_context.fly_keys = flyKeysHeld(m_in.held_keys);
+        m_mouse_left = updateCameraLook(m_s.cameras, m_frame_in, look_context);
+
+        applyWheelNotches(*m_in.input_bindings, m_wheel, &m_frame_in.levels);
+        ControlsContext controls_context;
+        controls_context.app_mode = m_s.screen.app_mode;
+        controls_context.funnel_watching = m_s.funnel.join_funnel.watching;
+        controls_context.chat_input_open = m_s.routing.chat_input_open;
+        controls_context.panels.settings_open = m_panels.settings_open;
+        controls_context.panels.loadout_screen_open = m_panels.loadout_screen_open;
+        controls_context.panels.key_walkthrough_open = m_panels.key_walkthrough_open;
+        controls_context.panels.tutorial_dialog_open = m_panels.tutorial_dialog_open;
+        controls_context.view_mode = m_s.cameras.view_mode;
+        controls_context.look =
+            MouseLookAngles{m_s.cameras.look_heading_yaw, m_s.cameras.look_view_pitch};
+        // ISSUE 26-09-07-19 Real view_yaw for bots and side-view players
+        controls_context.side_view_yaw =
+            std::atan2(m_s.active_slice.direction.y, m_s.active_slice.direction.x);
+        if (m_in.ego_lock_face.has_value()) {
+            controls_context.facing_normal =
+                Vec3d{m_in.ego_lock_face->x, m_in.ego_lock_face->y, m_in.ego_lock_face->z};
+        }
+        controls_context.keymap_settings = m_in.keymap_settings;
+        controls_context.wheel_fov_step_in = m_wheel_fov_step_in;
+        controls_context.wheel_fov_step_out = m_wheel_fov_step_out;
+        m_out.controls = updateControls(m_s.controls, m_frame_in, controls_context);
+
+        beginAssemblyFrame(m_s.assembly, m_view, m_session, m_s.death, m_in.now_ns);
+        HudPointerInputs pointer;
+        pointer.press = m_hud_press;
+        pointer.mouse_x = m_in.mouse_x;
+        HudPointerOutput const pointer_out = updateHudPointer(
+            m_s.assembly, m_frame_in, m_s.reload, pointer, m_s.request_ids, m_out.requests);
+        if (pointer_out.hit) m_spectator_click = false;
+        if (pointer_out.follow_agent.has_value()) {
+            followFromHud(m_s.cameras, *pointer_out.follow_agent);
+        }
+
+        syncFunnelFromView(m_s.funnel, m_view);
+        WatchContext watch_context;
+        watch_context.killcam_on = m_s.death.killcam_on;
+        watch_context.death_zoom_active = m_s.death.death_zoom.has_value();
+        watch_context.funnel_watching = m_s.funnel.join_funnel.watching;
+        watch_context.supports_mouselook = m_in.supports_mouselook;
+        if (m_spectator_click) watch_context.click_ray = m_spectator_click_ray;
+        WatchOutput const watch_out = updateWatching(
+            m_s.cameras, m_frame_in, killcamCameraRequest(m_s.death, m_view), watch_context);
+        if (watch_out.watch_started) startWatching(m_s.funnel, m_s.screen);
+        CameraRequest const death_camera =
+            updateDeath(m_s.death, m_s.screen, m_s.funnel, m_frame_in, m_s.cameras, funnelContext(),
+                        m_s.request_ids, m_out.requests);
+        applyFunnelEffects();
+        m_out.listener = updateListener(m_s.cameras, m_frame_in, death_camera, m_s.active_slice,
+                                        m_in.ego_velocity);
+        m_playing = m_s.screen.app_mode == AppMode::k_playing;
+        m_connecting = m_s.screen.app_mode == AppMode::k_connecting;
+        endFunnelFrame(m_s.funnel, m_s.screen);
+    }
+
+    /// \brief The hot reload, the spectator camera's step, and the frame's HUD, scene and labels.
+    void assemble() {
+        m_out.reload = updateHotReload(m_s.reload, m_in.now_ns, m_config, m_session.config_dir);
+        if (m_out.reload.spectator_layout_changed) endHudDrags(m_s.assembly);
+
+        LocalPlayerView const& local_view = m_view.local;
+        PlayerState const& snapshot = local_view.state;
+        std::vector<PlayerState> const& bots = *m_view.others;
+        std::vector<AgentIdentity> const& roster = *m_view.roster;
+        GameMap const& map = *m_in.map.map;
+
+        std::int64_t const tick_wall_ns = app::tickWallPeriodNs(m_time_scale, k_physics_tick_ns);
+        double const sub_tick_frac =
+            advanceSubTick(m_s.assembly, toNanos(local_view.world_tick), m_in.now_ns, tick_wall_ns);
+
+        double const top_view_aspect =
+            m_in.window_height > 0
+                ? static_cast<double>(m_in.window_width) / static_cast<double>(m_in.window_height)
+                : 16.0 / 9.0;
+        CameraPose const top_view_pose =
+            ui::topViewPose(map.width_m * 1000.0, map.depth_m * 1000.0, m_in.map.max_terrain_mm,
+                            render::verticalFovRad(m_out.controls.fov_target_deg, top_view_aspect),
+                            top_view_aspect);
+        SpectatorStepContext step_context;
+        step_context.chat_input_open = m_s.routing.chat_input_open;
+        step_context.panels.settings_open = m_panels.settings_open;
+        step_context.panels.loadout_screen_open = m_panels.loadout_screen_open;
+        step_context.panels.key_walkthrough_open = m_panels.key_walkthrough_open;
+        step_context.supports_mouselook = m_in.supports_mouselook;
+        step_context.look_held = m_spectator_look_held;
+        step_context.relative_mouse = m_relative_mouse;
+        step_context.mouse = m_mouse_left;
+        step_context.radians_per_pixel = lookRadiansPerPixel();
+        step_context.fly_keys = flyKeysHeld(m_in.held_keys);
+        step_context.top_view_pose = top_view_pose;
+        CameraState const& cameras = m_s.cameras;
+        if (cameras.spectating && m_in.supports_mouselook) {
+            ui::SpectateState const destination_target{true, cameras.spectator_camera.target()};
+            if (PlayerState const* const agent = ui::followedAgent(bots, destination_target);
+                agent != nullptr) {
+                step_context.destination =
+                    app::followCameraPose(*agent, cameras.spectator_camera.followView(),
+                                          cameras.spectator_camera.followLook(*agent),
+                                          thirdPortRig(m_config, cameras.spectate_port),
+                                          m_in.third_person_distance_scale, map, sub_tick_frac);
+            }
+        }
+        std::optional<ui::SpectatorFrame> const spectator_frame =
+            stepSpectatorCamera(m_s.cameras, m_frame_in, step_context);
+
+        MatchViewState const& match = m_view.match;
+        render::SpeedUnit const event_speed_unit =
+            render::speedUnitFromToken(m_config.speed_unit).value_or(render::SpeedUnit::k_kmh);
+        ui::TutorialView const tutorial_view = m_view.tutorial.value_or(ui::TutorialView{});
+
+        AssemblyContext context;
+        context.map = m_in.map.map;
+        context.overview_terrain = m_in.map.overview_terrain;
+        context.overview_structures = m_in.map.overview_structures;
+        context.flag_stands = m_in.map.flag_stands;
+        context.announcements =
+            ui::announcementsFrom(match.events, roster, bots, m_s.assembly.bot_suit_memory,
+                                  match.local_team, m_in.epoch_now_ns);
+        context.event_log = ui::eventLogFrom(
+            match.events, roster, bots, m_s.assembly.bot_suit_memory, *m_view.stats,
+            match.local_agent_id, match.local_team, event_speed_unit, m_in.epoch_now_ns);
+        context.slice = m_s.active_slice;
+        context.fov_target_deg = m_out.controls.fov_target_deg;
+        context.tick_wall_ns = tick_wall_ns;
+        context.sub_tick_frac = sub_tick_frac;
+        context.spectator_frame = spectator_frame;
+        context.top_view_pose = top_view_pose;
+        context.levels = m_out.controls.levels;
+        context.weapon_keys = m_in.weapon_key_labels;
+        context.key_labels = m_in.key_labels;
+        context.modal_open = m_panels.settings_open || m_panels.loadout_screen_open || m_connecting;
+        context.tutorial = m_session.tutorial_active ? &tutorial_view : nullptr;
+        context.ego_body_color = m_in.ego_body_color;
+        context.ego_effect_color = m_in.ego_effect_color;
+        context.mouse_x = m_in.mouse_x;
+        context.mouse_y = m_in.mouse_y;
+        context.reservation_distance_mm =
+            sessionReservationDistanceMm(m_s.funnel, m_session, m_config);
+        context.ego_lock_face = m_in.ego_lock_face;
+        m_out.frame = assembleFrame(m_s.assembly, m_frame_in, context, m_s.screen, m_s.cameras,
+                                    m_s.death, m_s.funnel, m_s.reload);
+
+        DeathState const& death = m_s.death;
+        if (m_playing && !m_panels.settings_open && !m_panels.loadout_screen_open &&
+            !m_s.routing.chat_input_open &&
+            (death.killcam_on || death.death_zoom.has_value() || heldForRelease(local_view) ||
+             death.automatic_respawn_in_flight)) {
+            m_out.frame.death_prompt = DeathPromptView{
+                app::bindingKeyLabel(m_config.bind_respawn),
+                app::bindingKeyLabel(m_config.bind_map),
+                app::deathPromptTimerText(local_view.spawn_hold_left,
+                                          local_view.spawn_release_ready),
+                app::deathPromptVisible(m_view.killcam.interacted && death.killcam_on, m_in.now_ns),
+                m_spawn_button_rect.x,
+                m_spawn_button_rect.y,
+                m_spawn_button_rect.width,
+                m_spawn_button_rect.height};
+        }
+
+        FrameLabels& labels = m_out.labels;
+        ReplayLabelView const replay_label =
+            replayLabelFor(m_s.assembly, m_view.replay_status, m_in.now_ns);
+        if (!replay_label.text.empty()) {
+            labels.replay_label = replay_label.text;
+            labels.replay_label_saved = replay_label.saved;
+        }
+        if (m_s.funnel.loadout_notice.has_value()) {
+            double const age_s = std::max(
+                0.0,
+                static_cast<double>(m_in.now_ns - m_s.funnel.loadout_notice->shown_at_ns) / 1e9);
+            float const alpha = app::loadoutNoticeAlpha(age_s);
+            if (alpha > 0.0F) {
+                labels.loadout_notice = LoadoutNoticeView{m_s.funnel.loadout_notice->text, alpha};
+            } else {
+                m_s.funnel.loadout_notice.reset();
+            }
+        }
+        if (death.killcam_on) {
+            labels.killcam_label = app::killCamLabel(
+                displayName(m_s.assembly, roster, bots, m_view.killcam.viewer_id));
+        }
+        bool const on_spawn_screen = m_s.screen.app_mode == AppMode::k_birds_eye_select_spawn;
+        if (m_spawn_button_shown && !m_connecting && on_spawn_screen) {
+            labels.spawn_button = SpawnButtonView{
+                app::spawnButtonText(local_view.spawn_hold_left, local_view.spawn_release_ready),
+                local_view.spawn_release_ready, local_view.server_team,
+                std::string(app::spawnButtonKeyHint(on_spawn_screen)), m_spawn_button_rect};
+        }
+        std::int64_t const hold_ns = toNanos(snapshot.live.vitals.spawn_hold_remaining_ns);
+        if (local_view.has_body && hold_ns > 0 && !m_spawn_button_shown) {
+            labels.spawn_countdown_s = static_cast<double>(hold_ns) / 1e9;
+        }
+        labels.spawning_in_flight =
+            death.awaiting_respawn && !death.automatic_respawn_in_flight && !local_view.has_body;
+        labels.spawn_exit_nagging =
+            m_s.funnel.spawn_exit_refused_at_ns.has_value() &&
+            m_in.now_ns - *m_s.funnel.spawn_exit_refused_at_ns < ui::k_spawn_exit_nag_ns;
+        labels.chat_own_team =
+            cameras.spectating && !death.killcam_on && !death.death_zoom.has_value()
+                ? k_spectator_team
+                : snapshot.spawn.team_id;
+    }
+
+    ShellState& m_s;
+    FrameInputs const& m_in;
+    FrameInputs m_frame_in{m_in};
+    SessionView const& m_view;
+    ShellSession const& m_session;
+    GameConfig const& m_config;
+    ShellOutputs m_out;
+    PanelFlags m_panels;
+    app::TimeScale m_time_scale;
+    bool m_spawn_button_shown = false;
+    bool m_body_waiting = false;
+    app::ScreenRect m_spawn_button_rect;
+    bool m_loadout_rows_seeded = false;
+    WheelNotches m_wheel;
+    bool m_wheel_fov_step_in = false;
+    bool m_wheel_fov_step_out = false;
+    bool m_spectator_click = false;
+    std::optional<Ray3d> m_spectator_click_ray;
+    std::optional<std::pair<float, float>> m_hud_press;
+    bool m_spectator_look_held = false;
+    bool m_relative_mouse = false;
+    MouseDelta m_mouse_left;
+    bool m_playing = false;
+    bool m_connecting = false;
+};
+
+}  // namespace
+
+ShellState makeShellState(ShellSession const& session, GameConfig const& config) {
+    ShellState state;
+    state.reload = makeHotReloadState(config, session.config_dir, 0);
+    state.screen.app_mode = session.tutorial_active || session.replay_mode ? AppMode::k_playing
+                            : session.joined_client ? AppMode::k_connecting
+                                                    : AppMode::k_birds_eye_select_spawn;
+    state.funnel = makeFunnelState(session, config);
+    state.cameras = makeCameraState(session, config, session.ego_start_mm);
+    state.controls = makeControlsState(config);
+    state.assembly = makeAssemblyState(0);
+    return state;
+}
+
+ShellOutputs stepShell(ShellState& state, FrameInputs const& in) { return Frame(state, in).run(); }
+
+}  // namespace unbound::shell

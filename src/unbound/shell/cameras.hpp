@@ -104,12 +104,6 @@ struct CameraCommandOutput {
     std::optional<RendererWheel> renderer_wheel;  ///< a notch the renderer takes
 };
 
-/// \brief The result of the app's backend swap at the frame top.
-struct BackendSwap {
-    bool succeeded = false;  ///< the wanted backend came up
-    bool to_3d = false;      ///< the swap wanted the 3D backend
-};
-
 /// \brief The app-owned state the look and fly update reads after the frame's events.
 struct LookContext {
     AppMode app_mode = AppMode::k_playing;

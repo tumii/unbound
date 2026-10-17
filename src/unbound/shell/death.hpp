@@ -27,6 +27,18 @@ struct DeathZoom {
 };
 
 /// \brief The death state carried from frame to frame.
+/// \detail The death module and the funnel (shell/funnel.hpp) write each other's state; this is
+///   the accepted design, unlike a single writer per state datum. The death module writes into
+///   FunnelState: map_edit_mode (cleared by a death edge and the held re-spawn), have_live_pick
+///   and map_pan_active (leaveSpawnPicks, whenever it returns to play or opens the spawn screen),
+///   spawn_exit_refused_at_ns and map_view_reset_pending (noteSpawnScreenOpened, when it opens the
+///   spawn screen), and remembered_spawn, spawn_pick_refused and published_spawn (publishRespawn,
+///   for the held re-spawn a death publishes). The funnel writes into DeathState: had_real_spawn
+///   (cleared on a mode change), awaiting_respawn and automatic_respawn_in_flight
+///   (noteRespawnPublished, on a published spawn), loadout_repick_pending (a loadout pick while
+///   the body is held), spawn_release_latched (a release asked for before the body is ready), and
+///   killcam_grace_until_ns, death_zoom and pending_crater_zoom (releaseSpawn and openSpawnScreen,
+///   which it calls for K, M, SPAWN NOW and the release).
 /// \todo ISSUE 26-10-03-07 Spawn loop and kill-cam: refused respawn, zoom, grace
 struct DeathState {
     /// A respawn was published and its body has not arrived alive yet: the stale dead snapshots

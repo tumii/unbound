@@ -389,9 +389,11 @@ void beginRouteFrame(RoutingState& state);
 ///     matching replay binding.
 ///   - k_time_scale: local play, no walkthrough open, a non-repeat down: TimeScaleKey per matching
 ///   time-scale binding.
-///   - k_playback: a replay or live rewind playback (live_playback), no walkthrough open,
-///     settings closed, no ImGui text input, a
-///     non-repeat down: PlaybackKey per matching playback binding, in binding order.
+///   - k_playback: in a replay or while live_playback (a live rewind buffer plays outside a
+///     replay), no walkthrough open, settings closed, no ImGui text input, a non-repeat down:
+///     PlaybackKey per matching playback binding, in this order: time_faster k_faster,
+///     time_slower k_slower, time_reset k_reset, time_pause k_toggle_pause, replay_back k_back,
+///     replay_forward k_forward, replay_start k_start, replay_end k_end; `shift` is Shift held.
 ///   - k_window_mode: F11 or Alt+Enter down, not a repeat: CycleWindowMode.
 ///   - k_pixel_size: a pixel-size event differing from the window size: WindowResized.
 ///   - k_tutorial_respawn: the respawn key down in the tutorial, no walkthrough, settings closed,
@@ -415,7 +417,7 @@ void beginRouteFrame(RoutingState& state);
 ///     team_count is 0, else PickTeam{1..4} for F1..F4 and AutoTeam for F5; Spectate for F8.
 ///   - k_keypad_loadout: a non-repeat down outside a replay, the tutorial and any playback, not
 ///     spectating, no kill-cam shown, no panel or chat field open, not connecting: ChooseLoadout
-///     per matching keypad loadout binding.
+///     {i} for each ShellBindings::loadout[i - 1] (i = 1..9) the key matches.
 ///   - k_confirm_spawn: Enter down without Alt on the spawn screen with a remembered spot and no
 ///     panel open: ConfirmRememberedSpawn.
 ///   - k_wheel: the wheel with no panel open: MapWheel on the spawn screen, Wheel elsewhere.

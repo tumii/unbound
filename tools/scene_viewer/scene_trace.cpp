@@ -11,9 +11,9 @@
 #include <variant>
 #include <vector>
 
-#include "src/unbound/app/loadout_config.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/platform/paths.hpp"
+#include "src/unbound/shell/loadout_config.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "tools/scene_viewer/scene_runner.hpp"

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -7,14 +8,23 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/audio/sound_types.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/input/bindings.hpp"
 #include "src/unbound/input/keymap.hpp"
+#include "src/unbound/overview/overview_structures.hpp"
 #include "src/unbound/render/camera_pose.hpp"
+#include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/shell/keys.hpp"
 #include "src/unbound/shell/session_datums.hpp"
+#include "src/unbound/shell/time_scale.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/overview_terrain.hpp"
+#include "src/unbound/world/spawn_zone.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/state/agent.hpp"
 
 // What one frame of the app shell reads: the window events of the frame as SDL-free values, the
 // ImGui and panel state they were pumped under, and the session view. The app pumps SDL into these
@@ -33,8 +43,9 @@ struct KeyEvent {
 /// \brief A mouse button pressed (`down`) or released at window pixel (`x`, `y`); `clicks` is 1
 ///   for a single click, 2 for a double click, and so on.
 /// \detail `world_pick` is the point of the spawn map under (`x`, `y`) as the renderer picked it
-///   with the cameras of the last drawn frame, nullopt when nothing is under the cursor; the app
-///   resolves it once when it pumps the event.
+///   with the cameras of the last drawn frame, nullopt when nothing is under the cursor;
+///   `cursor_ray` is the world ray under (`x`, `y`) through the same cameras (nullopt on a backend
+///   without 3D cameras). The app resolves both once when it pumps the event.
 struct MouseButtonEvent {
     MouseButton button = k_button_none;
     bool down = true;
@@ -42,6 +53,7 @@ struct MouseButtonEvent {
     float y = 0.0F;
     std::uint8_t clicks = 1;
     std::optional<Vec3d> world_pick;
+    std::optional<Ray3d> cursor_ray;
 };
 
 /// \brief The mouse moved to window pixel (`x`, `y`), by (`dx`, `dy`) pixels since the last
@@ -117,6 +129,34 @@ struct PanelActions {
     bool spectate = false;                                  ///< the funnel panel's Spectate button
     std::optional<PanelLoadoutPick> funnel_loadout;         ///< a saved row of the funnel panel
     bool confirm_remembered_spawn = false;                  ///< the join prompt's spawn button
+    /// The chat field's Enter with what was typed (possibly empty): the field closes and a
+    /// non-empty line is sent in the field's scope.
+    std::optional<std::string> chat_send;
+};
+
+/// \brief Builds a fresh spawn body on `map` at plan position (`spawn_x_mm`, `spawn_y_mm`) with
+///   `loadout` and `spawn_hold`. The app supplies its spawn factory (makeSpawnState, which needs
+///   the physics tables the shell may not reach).
+/// \todo ISSUE 26-10-17-15 The death module's interim hand-offs to main
+using SpawnBodyFactory = PlayerState (*)(GameMap const& map, double spawn_x_mm, double spawn_y_mm,
+                                         Loadout const& loadout, NanosecondI64 spawn_hold);
+
+/// \brief The render backend swap the app ran at the top of this frame, as the cameras asked for
+///   it (CameraState::pending_backend_swap).
+struct BackendSwap {
+    bool succeeded = false;  ///< the wanted backend came up
+    bool to_3d = false;      ///< the swap wanted the 3D backend
+};
+
+/// \brief The loaded map and what the app derives from it once per map load.
+/// \detail The pointers are app-owned, outlive the frame, and are never null in a frame the shell
+///   steps.
+struct ShellMap {
+    GameMap const* map = nullptr;
+    OverviewTerrain const* overview_terrain = nullptr;
+    OverviewStructures const* overview_structures = nullptr;
+    std::vector<MapObjective> const* flag_stands = nullptr;
+    double max_terrain_mm = 0.0;  ///< the map's highest terrain (app::maxTerrainHeightMm)
 };
 
 /// \brief Launch-time constants the frame logic reads, built once by the app before the frame loop.
@@ -131,22 +171,56 @@ struct ShellSession {
     std::int64_t replay_start_ns = 0;     ///< the replay file's first recording time
     std::int64_t replay_end_ns = 0;       ///< the replay file's last recording time
     CameraPose free_camera_start_pose;    ///< where the free spectator and fly cameras start
+    bool can_hot_swap = false;            ///< this build links both render backends
+    std::string config_dir;               ///< the config directory (the hud and crosshair files)
+    Vec3d ego_start_mm{};                 ///< the placeholder body's feet before any spawn (mm)
 };
 
 /// \brief Everything one frame of the shell reads.
-/// \detail `levels` and `aim_world` are not pump-time values: they depend on what this frame's
-///   events change (wheel notches, the view mode, the fly camera), and app/frame_pump leaves them
-///   default.
+/// \detail Every field is a pump-time value: the app fills it before the frame's shell logic runs.
+///   `levels` are the held actions without the wheel: the frame ORs in the notches its events
+///   leave to the actions (applyWheelNotches). `aim_world` is the backend's aim point for the
+///   view mode, fly camera and slice the last frame left, at the pumped cursor.
+///   `mouse_dx`/`mouse_dy` is the relative motion since the last read; a frame that changes the
+///   relative mouse mode treats it as zero (the app drains it with the switch).
 struct FrameInputs {
-    std::int64_t now_ns = 0;         ///< steady clock since start
-    std::vector<ShellEvent> events;  ///< this frame's events, in the order the window sent them
-    ActionLevels levels{};           ///< the action levels after the events, wheel notches included
-    std::vector<bool> held_keys;     ///< which keys are held at the pump, indexed by KeyCode
-    std::optional<Vec3d> aim_world;  ///< the backend's aim point after the events
-    float display_width = 0.0F;      ///< the ImGui display size in pixels at the pump
-    float display_height = 0.0F;     ///< the ImGui display size in pixels at the pump
-    bool backend_3d = false;         ///< the 3D backend draws this frame
-    bool supports_mouselook = false;  ///< the backend can draw the mouselook views
+    std::int64_t now_ns = 0;             ///< steady clock since start
+    std::int64_t epoch_now_ns = 0;       ///< the same instant on the steady clock's own epoch
+    std::vector<ShellEvent> events;      ///< this frame's events, in the order the window sent them
+    ActionLevels levels{};               ///< the held actions at the pump, no wheel notches
+    std::vector<bool> held_keys;         ///< which keys are held at the pump, indexed by KeyCode
+    std::optional<Vec3d> aim_world;      ///< the backend's aim point at the pump
+    float mouse_x = 0.0F;                ///< the cursor's window pixel at the pump
+    float mouse_y = 0.0F;                ///< the cursor's window pixel at the pump
+    std::uint32_t mouse_buttons = 0;     ///< the held mouse buttons at the pump (buttonMask bits)
+    float mouse_dx = 0.0F;               ///< relative mouse motion since the last read (px)
+    float mouse_dy = 0.0F;               ///< relative mouse motion since the last read (px)
+    bool window_relative_mouse = false;  ///< the window holds the mouse in relative mode
+    /// The relative mouse mode the app last applied; nullopt forces the frame to re-apply it.
+    std::optional<bool> applied_relative_mouse;
+    int window_width = 0;                      ///< the window's applied drawable width in pixels
+    int window_height = 0;                     ///< the window's applied drawable height in pixels
+    float display_width = 0.0F;                ///< the ImGui display size in pixels at the pump
+    float display_height = 0.0F;               ///< the ImGui display size in pixels at the pump
+    bool backend_3d = false;                   ///< the 3D backend draws this frame
+    bool supports_mouselook = false;           ///< the backend can draw the mouselook views
+    double third_person_distance_scale = 1.0;  ///< the backend's wheel scale of the rig distances
+    std::optional<BackendSwap> backend_swap;   ///< the swap the app ran at this frame's top
+    bool map_changed = false;  ///< the app loaded the session's new map at this frame's top
+    ShellMap map;              ///< the loaded map and its derived data
+    SpawnBodyFactory make_body = nullptr;  ///< the app's spawn factory, never null
+    /// The wall face the ego's ski lock would attach to (physics-derived; the app computes it from
+    /// the view), nullopt without a body.
+    std::optional<Vec3<double>> ego_lock_face;
+    SoundVec3 ego_velocity{};              ///< the published ego body velocity for the listener
+    KeymapSettings keymap_settings;        ///< the key mapper's settings as the app resolved them
+    HudWeaponKeyLabels weapon_key_labels;  ///< the weapon keys' labels as the app resolved them
+    HudKeyLabels key_labels;               ///< the keymap element's labels
+    RenderColor ego_body_color;            ///< the ego's body colour
+    RenderColor ego_effect_color;          ///< the ego's effect colour
+    app::TimeScale time_scale;             ///< the development time scale at the pump
+    /// The open loadout screen's nine rows (its working copy) at the pump; read by keys 1-9.
+    std::array<Loadout, 9> loadout_screen_rows{};
     ImGuiCapture imgui;
     PanelFlags panels;
     PanelActions panel_actions;                     ///< the last frame's panel clicks

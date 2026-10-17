@@ -1,4 +1,4 @@
-#include "src/unbound/app/follow_camera_pose.hpp"
+#include "src/unbound/shell/follow_camera_pose.hpp"
 
 #include <gtest/gtest.h>
 

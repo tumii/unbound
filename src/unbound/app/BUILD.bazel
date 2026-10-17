@@ -71,6 +71,7 @@ cc_library(
     deps = [
         ":host_port_mapping",
         "//src/unbound/shell:killcam",
+        "//src/unbound/shell:spawn_hold",
         ":local_death",
         ":mine_sound_edges",
         ":round_ledger",
@@ -345,25 +346,6 @@ cc_test(
         "//unbound/state:agent_identity",
         "//unbound/state:world",
         "//unbound/test_support:quantity_matchers",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# Relative mouse mode as a pure function of the screen state.
-cc_library(
-    name = "mouse_mode",
-    hdrs = ["mouse_mode.hpp"],
-    visibility = ["//visibility:public"],
-    deps = ["//src/unbound/render:api"],
-)
-
-cc_test(
-    name = "mouse_mode_test",
-    srcs = ["mouse_mode_test.cc"],
-    deps = [
-        ":mouse_mode",
-        "//src/unbound/render:api",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -719,24 +701,6 @@ cc_test(
     ],
 )
 
-# cm/360 + dpi -> radians per mouse count, the live mouselook sensitivity the
-# shell reads from GameConfig every frame. Dependency-free leaf, unit-tested.
-cc_library(
-    name = "mouse_sensitivity",
-    hdrs = ["mouse_sensitivity.hpp"],
-    visibility = ["//visibility:public"],
-)
-
-cc_test(
-    name = "mouse_sensitivity_test",
-    srcs = ["mouse_sensitivity_test.cc"],
-    deps = [
-        ":mouse_sensitivity",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
 # Net-role argv parsing. Dependency-free and shared by BOTH binaries, so the
 # dedicated server reads its port and config selection off the same parse the
 # client does.
@@ -757,28 +721,11 @@ cc_test(
     ],
 )
 
-# The loadouts config domain <-> unbound/game/loadout.hpp bridge: config stays free of a physics
-# dependency, so this is the first module on both edges. Shared by both binaries (the
-# dedicated server needs installLoadoutChoices too, to validate a hand-edited loadouts file).
-cc_library(
-    name = "loadout_config",
-    srcs = ["loadout_config.cpp"],
-    hdrs = ["loadout_config.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        "//unbound/game:loadout",
-        "//unbound/game:arm_item",
-        "//unbound/common:weapon",
-        "//src/unbound/config",
-        "//unbound/common:suit",
-    ],
-)
-
 cc_test(
     name = "loadout_config_test",
     srcs = ["loadout_config_test.cc"],
     deps = [
-        ":loadout_config",
+        "//src/unbound/shell:loadout_config",
         "//src/unbound/client:game_client",
         "//src/unbound/config",
         "//src/unbound/net",
@@ -812,7 +759,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":key_picker",
-        ":loadout_config",
+        "//src/unbound/shell:loadout_config",
         ":tutorial_shell",
         "//src/unbound/config",
         "//src/unbound/render:view_tuning",
@@ -824,34 +771,6 @@ cc_library(
         "//unbound/common:types",
         "//unbound/game:loadout",
         "@imgui",
-    ],
-)
-
-# The `input` config domain's weapon-slot bindings -> HudWeaponKeyLabels (render/view_state.hpp),
-# the seam that lets the `weapons` HUD element show actual key names without render depending on
-# config. Recomputed by app/main.cpp's apply_bindings whenever a binding changes.
-cc_library(
-    name = "hud_weapon_keys",
-    srcs = ["hud_weapon_keys.cpp"],
-    hdrs = ["hud_weapon_keys.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        "//src/unbound/config",
-        "//src/unbound/render:api",
-        "//src/unbound/ui:tutorial_view",
-    ],
-)
-
-cc_test(
-    name = "hud_weapon_keys_test",
-    srcs = ["hud_weapon_keys_test.cc"],
-    deps = [
-        ":hud_weapon_keys",
-        "//src/unbound/config",
-        "//src/unbound/render:api",
-        "//src/unbound/ui:tutorial_view",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
     ],
 )
 
@@ -911,7 +830,7 @@ cc_library(
     hdrs = ["loadout_screen.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":loadout_config",
+        "//src/unbound/shell:loadout_config",
         ":loadout_panel_model",
         ":loadout_screen_row",
         "//src/unbound/config",
@@ -933,7 +852,7 @@ cc_test(
     name = "loadout_screen_test",
     srcs = ["loadout_screen_test.cc"],
     deps = [
-        ":loadout_config",
+        "//src/unbound/shell:loadout_config",
         ":loadout_screen",
         "//src/unbound/config",
         "//unbound/common:suit",
@@ -1149,39 +1068,6 @@ cc_library(
     ],
 )
 
-# The spectator camera's destination poses: the follow camera's exact pose
-# on an agent and the map's terrain top, so main.cpp need not name render:view_cameras.
-cc_library(
-    name = "follow_camera_pose",
-    srcs = ["follow_camera_pose.cpp"],
-    hdrs = ["follow_camera_pose.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        "//src/unbound/render:api",
-        "//src/unbound/render:camera3d",
-        "//src/unbound/render:view_cameras",
-        "//src/unbound/ui:spectator_camera",
-        "//src/unbound/world",
-        "//unbound/common:interp",
-        "//unbound/common:suit",
-        "//unbound/common:units",
-        "//unbound/state:agent",
-    ],
-)
-
-cc_test(
-    name = "follow_camera_pose_test",
-    srcs = ["follow_camera_pose_test.cc"],
-    deps = [
-        ":follow_camera_pose",
-        "//src/unbound/render:view_cameras",
-        "//src/unbound/testing:map_fixtures",
-        "//unbound/common:units",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
 # The app shell: SDL/ImGui window, input sampling, event loop, and the
 # per-frame FrameScene it hands to the abstract render:api Renderer. It names
 # ONLY the interface (render:api) + the select()ed concrete backend(s) -- never
@@ -1200,24 +1086,18 @@ cc_binary(
         ":cli_args",
         ":config_menu",
         "//src/unbound/shell:cameras",
-        "//src/unbound/shell:death",
-        "//src/unbound/shell:funnel",
         "//src/unbound/shell:funnel_state",
-        "//src/unbound/shell:controls",
-        ":follow_camera_pose",
+        "//src/unbound/shell:follow_camera_pose",
         ":frame_pump",
         "//src/unbound/shell:frame_assembly",
         "//src/unbound/shell:hot_reload",
         "//src/unbound/shell:hud_state",
-        ":hud_weapon_keys",
+        "//src/unbound/shell:hud_weapon_keys",
         ":key_picker",
         "//src/unbound/shell:killcam",
         ":launch",
-        ":loadout_config",
-        "//src/unbound/shell:loadout_notice",
+        "//src/unbound/shell:loadout_config",
         ":loadout_screen",
-        ":mouse_mode",
-        ":mouse_sensitivity",
         ":preview_overlays",
         "//src/unbound/shell:replay_label",
         ":replay_thread",
@@ -1245,12 +1125,9 @@ cc_binary(
         "//src/unbound/platform:paths",
         "//src/unbound/platform:process",
         "//src/unbound/render:api",
-        "//src/unbound/render:fov",
         "//src/unbound/render:hud_common",
         "//src/unbound/render:hud_layout",
         "//src/unbound/render:hud_overlay_tuning",
-        "//src/unbound/render:spectator_hud_geometry",
-        "//src/unbound/render:speed_unit",
         "//src/unbound/render:suit_model",
         "//src/unbound/render:suit_render",
         "//src/unbound/render:view_tuning",
@@ -1263,23 +1140,15 @@ cc_binary(
         "//src/unbound/serve:first_start",
         "//src/unbound/rules:slice_wars",
         "//src/unbound/shell:frame_inputs",
-        "//src/unbound/shell:keys",
         "//src/unbound/shell:requests",
         "//src/unbound/shell:routing",
-        "//src/unbound/shell:screen_state",
+        "//src/unbound/shell:shell",
         "//src/unbound/shell:time_scale",
         "//src/unbound/sync",
-        "//src/unbound/ui:event_log",
-        "//src/unbound/ui:flag_announcement",
         "//src/unbound/ui:funnel_dialog_layout",
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:join_prompt",
-        "//src/unbound/ui:scoreboard_layout",
         "//src/unbound/ui:session_derivations",
-        "//src/unbound/ui:spawn_marker",
-        "//src/unbound/ui:spawn_screen_exit",
-        "//src/unbound/ui:spectate",
-        "//src/unbound/ui:spectator_camera",
         "//src/unbound/ui:tutorial_view",
         "//src/unbound/world",
         "//unbound/game:game_mode",
@@ -1319,7 +1188,7 @@ cc_binary(
     visibility = ["//visibility:public"],
     deps = [
         ":cli_args",
-        ":loadout_config",
+        "//src/unbound/shell:loadout_config",
         ":session",
         "//src/unbound/shell:view_policy",
         "//src/unbound/config",

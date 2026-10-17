@@ -1,8 +1,6 @@
 #ifndef UNBOUND_APP_VIEW_TUNING_HPP
 #define UNBOUND_APP_VIEW_TUNING_HPP
 
-#include <SDL3/SDL.h>
-
 // Camera/view tuning for the 3D path: the debug fly camera, the gameplay chase
 // camera, the third/first-person mouselook cameras, and the top-down map-select
 // (respawn) camera plus its spawn-pick raymarch and preview markers. All numbers
@@ -28,9 +26,9 @@ constexpr double k_free_camera_far_mm = 3'000'000.0;  // FrameScene::camera_over
 constexpr double k_chase_distance_default_mm = 6'000.0;  // 6 m off the slice
 constexpr double k_chase_distance_min_mm = 2'000.0;      // 2 m (closest dolly)
 /// \todo ISSUE 26-09-03-15 Scene viewer: top camera, distance clamp, camera offset
-constexpr double k_chase_distance_max_mm = 20'000.0;     // 20 m (furthest dolly)
-constexpr double k_chase_dolly_step = 1.15;              // per wheel notch (matches 2D zoom step)
-constexpr double k_chase_height_mm = 1'800.0;     // camera height above the ego's feet anchor
+constexpr double k_chase_distance_max_mm = 20'000.0;  // 20 m (furthest dolly)
+constexpr double k_chase_dolly_step = 1.15;           // per wheel notch (matches 2D zoom step)
+constexpr double k_chase_height_mm = 1'800.0;         // camera height above the ego's feet anchor
 constexpr double k_chase_look_height_mm = 900.0;  // look-at height above the ego's feet (mid-body)
 constexpr double k_chase_near_mm = 100.0;         // 0.1 m
 constexpr double k_chase_far_mm = 3'000'000.0;    // 3 km: see across the ~800 m map through fog
@@ -39,7 +37,7 @@ constexpr double k_chase_far_mm = 3'000'000.0;    // 3 km: see across the ~800 m
 // camera's step/clamps (k_chase_dolly_step, k_chase_distance_min/max) so the
 // wheel feels identical in both views. Look sensitivity is NOT a knob here --
 // it is a player setting (GameConfig's mouse_dpi/mouse_cm_per_360, converted
-// by app/mouse_sensitivity.hpp).
+// by shell/mouse_sensitivity.hpp).
 constexpr double k_third_distance_default_mm = 5'000.0;  // 5 m behind the ego
 constexpr double k_third_height_mm = 1'400.0;  // camera height above the ego's feet anchor
 // The wheel's dolly scale on a third-person port rig's distance: the legacy wheel range relative
@@ -85,10 +83,8 @@ constexpr double k_map_pick_max_distance_mm = 3'000'000.0;
 // marker reads without dominating the view).
 constexpr double k_map_marker_radius_mm = 4'000.0;     // spawn point dot (~4 m)
 constexpr double k_map_preview_z_offset_mm = 1'000.0;  // lift markers ~1 m so they aren't buried
-// Yellow, matching the 2D birds-eye crosshair (255,220,60); the heading arrow
-// (render/hud_common.hpp's drawSpawnDragArrow, both backends) is translucent (alpha 160/255).
-constexpr SDL_FColor k_map_spawn_marker_color{1.0f, 0.863f, 0.235f, 1.0f};
-constexpr SDL_FColor k_map_dir_line_color{1.0f, 0.863f, 0.235f, 0.627f};
+// The spawn markers' colours are render/visuals.hpp's k_map_spawn_marker_color and
+// k_map_dir_line_color (SDL colours, kept out of this SDL-free leaf).
 // Neither spawn marker is a depth-tested 3D sphere: the remembered/
 // selected one is render/hud_overlays_3d.cpp's drawSpawnMarker3d (ring + heading
 // arrow, PRIMARY fill / SECONDARY ring + name), and the live in-progress pick
