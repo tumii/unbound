@@ -105,6 +105,7 @@ struct PanelActions {};
 /// \brief Launch-time constants the frame logic reads, built once by the app before the frame loop.
 struct ShellSession {
     bool local_play = false;              ///< the in-process local session (no network)
+    bool listen_host = false;             ///< this process hosts the networked session
     bool replay_mode = false;             ///< playing back a replay file
     bool tutorial_active = false;         ///< the tutorial course runs
     bool killcam_possible = false;        ///< a host or client session with kill_cam on

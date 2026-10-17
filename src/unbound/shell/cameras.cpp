@@ -1,0 +1,533 @@
+#include "src/unbound/shell/cameras.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <type_traits>
+#include <variant>
+
+#include "src/unbound/shell/mouselook_pitch.hpp"
+#include "src/unbound/shell/view_cycle.hpp"
+#include "src/unbound/shell/view_policy.hpp"
+#include "src/unbound/ui/join_flow.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/state/rules.hpp"
+
+namespace unbound::shell {
+
+namespace {
+
+/// \brief The view mode of mouselook view `index`: k_first for 0, k_third for a port.
+ViewMode mouselookViewMode(int index) { return index == 0 ? ViewMode::k_first : ViewMode::k_third; }
+
+/// \brief Issues `constraint` when the session owns the clamp (local play or a listen host); a
+///   pure client never publishes one.
+void publishConstraint(MovementConstraint const& constraint, ShellSession const& session,
+                       RequestState& ids, ShellRequests& requests) {
+    if (!session.local_play && !session.listen_host) return;
+    issue(ids, requests, ConstraintRequest{0, constraint});
+}
+
+/// \brief Third <-> first: the same constraint and look state, so only the camera changes; the
+///   pitch is re-clamped for the new view (third person allows less than first).
+void switchMouselook(CameraState& state, int target) {
+    state.view_mode = mouselookViewMode(target);
+    state.mouselook_view = target;
+    state.last_mouselook_view = target;
+    state.look_view_pitch = app::clampMouselookPitch(state.look_view_pitch, state.view_mode);
+}
+
+/// \brief Whether a mouselook entry is refused (logging why): a clamped session locks the
+///   heading, and a build without a 3D backend cannot draw the view.
+bool mouselookBlocked(CameraState const& state, CameraContext const& context,
+                      ShellSession const& session) {
+    if (!sessionFreeHeading(state, session)) {
+        std::printf(
+            "[view] this session is clamped -- movement heading is locked, mouselook toggle "
+            "ignored\n");
+        return true;
+    }
+    if (!context.supports_mouselook && !context.can_hot_swap) {
+        std::printf("[view] this build has no 3D backend -- mouselook toggle ignored\n");
+        return true;
+    }
+    return false;
+}
+
+/// \brief The yaw of `slice`'s direction.
+double sliceYaw(Slice const& slice) { return std::atan2(slice.direction.y, slice.direction.x); }
+
+/// \brief Applies the view asked for by a step's view keys.
+CameraEffects applyRequestedView(CameraState& state, int requested_view,
+                                 CameraContext const& context, ShellSession const& session,
+                                 RequestState& ids, ShellRequests& requests) {
+    if (state.spectating && context.supports_mouselook) {
+        if (state.spectate.following) {
+            if (requested_view == 0) {
+                state.spectator_camera.setFollowView(ui::FollowView::k_first);
+            } else {
+                state.spectate_port = requested_view;
+                if (state.spectator_camera.followView() == ui::FollowView::k_first) {
+                    state.spectator_camera.setFollowView(ui::FollowView::k_third);
+                }
+            }
+        }
+        return {};
+    }
+    if (state.view_mode == ViewMode::k_side) {
+        if (mouselookBlocked(state, context, session)) return {};
+        if (!context.supports_mouselook) state.pending_backend_swap = true;
+        return enterMouselook(state, requested_view, context, session, ids, requests);
+    }
+    switchMouselook(state, requested_view);
+    return {};
+}
+
+/// \brief Performs one Wheel command into `out`.
+void applyWheel(CameraState& state, FrameInputs const& in, float wheel_y,
+                CameraContext const& context, CameraCommandOutput& out) {
+    std::uint8_t wheel_bit = 0;
+    if (wheel_y > 0.0F) {
+        out.wheel_notches.up = true;
+        wheel_bit = k_wheel_up_bit;
+    } else if (wheel_y < 0.0F) {
+        out.wheel_notches.down = true;
+        wheel_bit = k_wheel_down_bit;
+    }
+    bool const camera_takes_wheel =
+        context.supports_mouselook && (state.spectating || state.fly_active);
+    if (camera_takes_wheel) {
+        (wheel_y > 0.0F ? out.wheel_notches.up : out.wheel_notches.down) = false;
+    }
+    if (state.spectating && context.supports_mouselook) {
+        bool const following_third = state.spectate.following &&
+                                     state.spectator_camera.followView() != ui::FollowView::k_first;
+        if (state.spectator_camera.mode() == ui::SpectatorMode::k_free_fly) {
+            state.spectator_wheel_notches += wheel_y;
+        } else if (following_third) {
+            out.renderer_wheel = RendererWheel{wheel_y, ViewMode::k_third};
+        }
+    } else if (state.fly_active && context.supports_mouselook) {
+        state.fly_wheel_notches += wheel_y;
+    } else if (wheel_bit == 0) {
+        out.renderer_wheel = RendererWheel{wheel_y, activeViewMode(state)};
+    } else if (!wheelDirectionBound(*in.input_bindings, wheel_bit)) {
+        if (activeViewMode(state) == ViewMode::k_first && context.supports_mouselook) {
+            (wheel_y > 0.0F ? out.wheel_fov_step_in : out.wheel_fov_step_out) = true;
+        } else {
+            out.renderer_wheel = RendererWheel{wheel_y, activeViewMode(state)};
+        }
+    }
+}
+
+/// \brief Whether a modal panel or the chat field owns the camera keys.
+bool cameraInputLive(PanelFlags const& panels, bool chat_input_open) {
+    return !panels.settings_open && !panels.loadout_screen_open && !chat_input_open &&
+           !panels.key_walkthrough_open;
+}
+
+/// \brief The capped frame time since `last_ns` (0 on the first call), and `last_ns` moved on.
+double cameraDt(std::int64_t& last_ns, std::int64_t now_ns) {
+    double const dt_s =
+        last_ns >= 0 ? std::min(k_max_camera_dt_s, static_cast<double>(now_ns - last_ns) / 1e9)
+                     : 0.0;
+    last_ns = now_ns;
+    return dt_s;
+}
+
+/// \brief Applies the queued spectator keys and the click pick.
+void applySpectatorCommands(CameraState& state, std::vector<PlayerState> const& bots, bool teamless,
+                            std::optional<Ray3d> const& click_ray) {
+    ui::SpectatorCamera& camera = state.spectator_camera;
+    bool const on_agent = state.spectate.following || camera.flyingToAgent() || camera.awaiting();
+    ui::FollowView const team_view = on_agent ? camera.followView() : ui::FollowView::k_first;
+    auto const go_to = [&](std::optional<std::uint64_t> agent_id, bool fly) {
+        if (!agent_id.has_value()) return;
+        if (fly) {
+            camera.flyToAgent(*agent_id, team_view);
+        } else {
+            camera.followInstant(*agent_id, team_view);
+        }
+    };
+    auto const step_team = [&](std::uint8_t team, int direction, bool fly) {
+        go_to(ui::nextInTeam(bots, team, teamless, camera.target(), direction), fly);
+    };
+    for (SpectatorCommand const& command : state.pending_spectator_commands) {
+        switch (command.kind) {
+            case SpectatorCommandKind::k_next_team_1:
+                step_team(1, +1, command.shift);
+                break;
+            case SpectatorCommandKind::k_next_team_2:
+                step_team(2, +1, command.shift);
+                break;
+            case SpectatorCommandKind::k_prev_team_1:
+                step_team(1, -1, command.shift);
+                break;
+            case SpectatorCommandKind::k_prev_team_2:
+                step_team(2, -1, command.shift);
+                break;
+            case SpectatorCommandKind::k_top:
+                if (command.shift) {
+                    camera.flyToTop();
+                } else {
+                    camera.topView();
+                }
+                break;
+            case SpectatorCommandKind::k_first_person:
+                camera.setFollowView(ui::FollowView::k_first);
+                break;
+            case SpectatorCommandKind::k_third_person:
+                camera.setFollowView(ui::FollowView::k_third);
+                break;
+            case SpectatorCommandKind::k_freelook:
+                camera.setFollowView(ui::FollowView::k_freelook);
+                break;
+            case SpectatorCommandKind::k_toggle_free:
+                if (on_agent) {
+                    camera.freeFly();
+                } else {
+                    ui::SpectateState const last{true, state.last_followed_id};
+                    std::optional<std::uint64_t> const back_to =
+                        ui::followedAgent(bots, last) != nullptr
+                            ? state.last_followed_id
+                            : ui::nextSpectateTarget(bots, std::nullopt);
+                    if (back_to.has_value()) camera.followInstant(*back_to, camera.followView());
+                }
+                break;
+            case SpectatorCommandKind::k_next:
+                camera.cycleNext(bots);
+                break;
+        }
+    }
+    bool const pick_mode =
+        camera.mode() == ui::SpectatorMode::k_top || camera.mode() == ui::SpectatorMode::k_free_fly;
+    if (click_ray.has_value() && pick_mode) {
+        std::optional<std::uint64_t> const picked =
+            ui::pickAgentAlongRay(*click_ray, bots, ui::k_pick_radius_mm);
+        if (picked.has_value()) camera.flyToAgent(*picked, ui::FollowView::k_first);
+    }
+}
+
+}  // namespace
+
+ui::CameraTuning cameraTuningFrom(GameConfig const& config) {
+    return ui::CameraTuning{config.spectator_fly_speed_mps, config.spectator_fly_boost,
+                            config.spectator_flyto_max_speed_mps, config.spectator_flyto_accel_mps2,
+                            config.spectator_flyto_turn_dps};
+}
+
+std::array<bool, 3> thirdPortsEnabled(GameConfig const& config) {
+    return {config.third_1_enabled, config.third_2_enabled, config.third_3_enabled};
+}
+
+ThirdPersonRig thirdPortRig(GameConfig const& config, int port) {
+    double const distance_m = port == 1   ? config.third_1_distance_m
+                              : port == 2 ? config.third_2_distance_m
+                                          : config.third_3_distance_m;
+    double const height_m = port == 1   ? config.third_1_height_m
+                            : port == 2 ? config.third_2_height_m
+                                        : config.third_3_height_m;
+    double const side_m = port == 1   ? config.third_1_side_m
+                          : port == 2 ? config.third_2_side_m
+                                      : config.third_3_side_m;
+    return ThirdPersonRig{distance_m * 1000.0, height_m * 1000.0, side_m * 1000.0};
+}
+
+CameraState makeCameraState(ShellSession const& session, GameConfig const& config,
+                            Vec3d const& ego_start_mm) {
+    CameraState state;
+    int const launch_port = app::launchThirdPort(thirdPortsEnabled(config));
+    state.last_mouselook_view = config.view_mode == "first" ? 0 : launch_port;
+    state.spectate_port = launch_port;
+    state.spectator_camera = ui::SpectatorCamera{session.free_camera_start_pose};
+    state.fly_pose = session.free_camera_start_pose;
+    state.last_ego_pos_mm = ego_start_mm;
+    return state;
+}
+
+bool sessionFreeHeading(CameraState const& state, ShellSession const& session) {
+    if (session.local_play) return true;
+    if (session.listen_host) return session.host_session_unclamped;
+    return state.client_session_unclamped;
+}
+
+ViewMode activeViewMode(CameraState const& state) {
+    if (!state.spectate.following) return state.view_mode;
+    return state.spectator_camera.followView() == ui::FollowView::k_first ? ViewMode::k_first
+                                                                          : ViewMode::k_third;
+}
+
+CameraEffects enterMouselook(CameraState& state, int target, CameraContext const& context,
+                             ShellSession const& session, RequestState& ids,
+                             ShellRequests& requests) {
+    state.view_mode = mouselookViewMode(target);
+    state.mouselook_view = target;
+    state.last_mouselook_view = target;
+    state.look_heading_yaw = sliceYaw(context.active_slice);
+    state.look_view_pitch = 0.0;
+    publishConstraint(freeHeading(), session, ids, requests);
+    return {};
+}
+
+CameraEffects leaveMouselook(CameraState& state, CameraContext const& context,
+                             ShellSession const& session, RequestState& ids,
+                             ShellRequests& requests) {
+    state.view_mode = ViewMode::k_side;
+    CameraEffects effects;
+    Slice slice = context.active_slice;
+    if (context.app_mode == AppMode::k_playing && !context.awaiting_respawn) {
+        slice = Slice{state.last_ego_pos_mm, Vec3d{std::cos(state.look_heading_yaw),
+                                                   std::sin(state.look_heading_yaw), 0.0}};
+        effects.slice = slice;
+    }
+    publishConstraint(clampedTo(slice), session, ids, requests);
+    return effects;
+}
+
+void reseedLook(CameraState& state, Vec3d const& direction) {
+    if (state.view_mode == ViewMode::k_side) return;
+    state.look_heading_yaw = std::atan2(direction.y, direction.x);
+    state.look_view_pitch = 0.0;
+}
+
+CameraEffects applyBackendSwap(CameraState& state, BackendSwap const& swap, bool slice_view_allowed,
+                               CameraContext const& context, ShellSession const& session,
+                               RequestState& ids, ShellRequests& requests) {
+    if (swap.succeeded) {
+        if (swap.to_3d) return {};
+        state.fly_active = false;
+        state.spectate = ui::SpectateState{};
+        state.spectator_camera.freeFly();
+        return leaveMouselook(state, context, session, ids, requests);
+    }
+    if (swap.to_3d && !state.mouselook_swap_failed && !slice_view_allowed) {
+        std::printf("[view] no 3D backend -- this session's no-slice policy can't be honoured\n");
+    }
+    if (swap.to_3d) state.mouselook_swap_failed = true;
+    state.fly_active = false;
+    return leaveMouselook(state, context, session, ids, requests);
+}
+
+CameraEffects beginCameraFrame(CameraState& state, FrameInputs const& in,
+                               CameraContext const& context, RequestState& ids,
+                               ShellRequests& requests) {
+    ShellSession const& session = *in.session;
+    state.client_session_unclamped = in.view->session.unclamped;
+    app::ViewPolicyInputs const policy{!session.local_play, !sessionFreeHeading(state, session),
+                                       in.view->session.slice_view_allowed};
+    bool const forced = app::forcesMouselook(policy);
+    if (!forced) state.mouselook_swap_failed = false;
+    if (!forced || state.view_mode != ViewMode::k_side || state.spectating ||
+        state.pending_backend_swap) {
+        return {};
+    }
+    if (context.supports_mouselook) {
+        return enterMouselook(state, state.last_mouselook_view, context, session, ids, requests);
+    }
+    if (context.can_hot_swap && !state.mouselook_swap_failed) {
+        state.pending_backend_swap = true;
+        return enterMouselook(state, state.last_mouselook_view, context, session, ids, requests);
+    }
+    return {};
+}
+
+CameraCommandOutput applyCameraCommands(CameraState& state, FrameInputs const& in,
+                                        std::span<ShellCommand const> commands,
+                                        CameraContext const& context, RequestState& ids,
+                                        ShellRequests& requests) {
+    CameraCommandOutput out;
+    std::optional<int> requested_view;
+    std::array<bool, 3> const enabled = thirdPortsEnabled(*in.config);
+    for (ShellCommand const& command : commands) {
+        std::visit(
+            [&](auto const& c) {
+                using T = std::decay_t<decltype(c)>;
+                if constexpr (std::is_same_v<T, ToggleFly>) {
+                    state.fly_active = !state.fly_active;
+                } else if constexpr (std::is_same_v<T, ToggleDebugOverlay>) {
+                    state.debug_overlay_visible = !state.debug_overlay_visible;
+                } else if constexpr (std::is_same_v<T, SpectatorKey>) {
+                    state.pending_spectator_commands.push_back(c.command);
+                } else if constexpr (std::is_same_v<T, ToggleView>) {
+                    int const current_view =
+                        state.spectate.following
+                            ? (state.spectator_camera.followView() == ui::FollowView::k_first
+                                   ? 0
+                                   : state.spectate_port)
+                            : state.mouselook_view;
+                    if (state.spectate.following || state.view_mode != ViewMode::k_side) {
+                        int const next_view = app::nextMouselookView(current_view, enabled);
+                        if (next_view != current_view) requested_view = next_view;
+                    } else {
+                        requested_view = state.last_mouselook_view;
+                    }
+                } else if constexpr (std::is_same_v<T, SelectView>) {
+                    requested_view = c.view;
+                } else if constexpr (std::is_same_v<T, SideView>) {
+                    if (state.view_mode == ViewMode::k_side) {
+                        if (context.can_hot_swap) state.pending_backend_swap = true;
+                    } else {
+                        out.effects = leaveMouselook(state, context, *in.session, ids, requests);
+                    }
+                } else if constexpr (std::is_same_v<T, Wheel>) {
+                    applyWheel(state, in, c.notches, context, out);
+                }
+            },
+            command);
+    }
+    if (requested_view.has_value()) {
+        CameraEffects const effects =
+            applyRequestedView(state, *requested_view, context, *in.session, ids, requests);
+        if (effects.slice.has_value()) out.effects = effects;
+    }
+    return out;
+}
+
+MouseDelta updateCameraLook(CameraState& state, FrameInputs const& in, LookContext const& context) {
+    MouseDelta delta{context.mouse_dx, context.mouse_dy};
+    if (context.supports_mouselook && state.view_mode != ViewMode::k_side && !state.spectating &&
+        !state.fly_active && !context.panels.settings_open && !context.panels.loadout_screen_open &&
+        !context.chat_input_open && context.app_mode == AppMode::k_playing) {
+        state.look_heading_yaw -= delta.dx * context.radians_per_pixel;
+        state.look_view_pitch -= delta.dy * context.radians_per_pixel;
+        state.look_view_pitch =
+            app::clampMouselookPitch(state.look_view_pitch, activeViewMode(state));
+        delta = MouseDelta{};
+    }
+    double const fly_dt_s = cameraDt(state.last_fly_ns, in.now_ns);
+    if (state.fly_active && context.supports_mouselook) {
+        bool const live = cameraInputLive(context.panels, context.chat_input_open);
+        ui::FlyInput fly_input = live ? context.fly_keys : ui::FlyInput{};
+        if (live && context.relative_mouse) {
+            fly_input.look_yaw_rad = -delta.dx * context.radians_per_pixel;
+            fly_input.look_pitch_rad = -delta.dy * context.radians_per_pixel;
+            delta = MouseDelta{};
+        }
+        fly_input.wheel_notches = state.fly_wheel_notches;
+        state.fly_pose =
+            state.free_fly.step(state.fly_pose, fly_input, cameraTuningFrom(*in.config), fly_dt_s);
+    } else {
+        state.free_fly.stop();
+    }
+    state.fly_wheel_notches = 0.0;
+    return delta;
+}
+
+void followFromHud(CameraState& state, std::uint64_t agent_id) {
+    bool const on_agent = state.spectate.following || state.spectator_camera.flyingToAgent() ||
+                          state.spectator_camera.awaiting();
+    state.spectator_camera.flyToAgent(
+        agent_id, on_agent ? state.spectator_camera.followView() : ui::FollowView::k_first);
+}
+
+WatchOutput updateWatching(CameraState& state, FrameInputs const& in, CameraRequest const& request,
+                           WatchContext const& context) {
+    WatchOutput out;
+    SessionView const& view = *in.view;
+    LocalPlayerView const& local = view.local;
+    std::vector<PlayerState> const& bots = *view.others;
+    if (request.kind == CameraRequest::Kind::k_enter_killcam) {
+        state.camera_before_killcam = state.spectator_camera;
+    }
+    bool const watching = context.funnel_watching && !local.has_body;
+    bool const server_watching = ui::usesSpectatorCameras(local.has_body, local.bodiless_kind) ||
+                                 context.killcam_on || context.death_zoom_active;
+    if (server_watching != state.spectating || watching != state.watching_cameras) {
+        state.spectating = server_watching;
+        state.watching_cameras = watching;
+        state.spectate = ui::SpectateState{};
+        state.spectator_camera.freeFly();
+        state.fly_active = false;
+        out.watch_started = watching;
+    }
+    if (request.kind == CameraRequest::Kind::k_enter_killcam) {
+        state.spectator_camera.followInstant(request.killcam_viewer, ui::FollowView::k_first);
+    }
+    if (request.kind == CameraRequest::Kind::k_leave_killcam) {
+        if (state.camera_before_killcam.has_value()) {
+            state.spectator_camera = *state.camera_before_killcam;
+        }
+        state.camera_before_killcam.reset();
+        state.spectate = ui::SpectateState{};
+    }
+    if (in.session->replay_mode && !state.replay_follow_started && state.spectating &&
+        context.supports_mouselook && view.replay_playback.viewer.has_value()) {
+        ui::SpectateState const on_viewer{true, view.replay_playback.viewer};
+        if (ui::followedAgent(bots, on_viewer) != nullptr) {
+            state.spectator_camera.followInstant(*view.replay_playback.viewer,
+                                                 ui::FollowView::k_first);
+            state.replay_follow_started = true;
+        }
+    }
+    if (state.spectating && context.supports_mouselook) {
+        applySpectatorCommands(state, bots, view.team_count == 0, context.click_ray);
+    }
+    state.pending_spectator_commands.clear();
+    return out;
+}
+
+void startDeathZoomCamera(CameraState& state) {
+    state.spectator_camera.freeFly();
+    state.spectate = ui::SpectateState{};
+}
+
+ListenerPose updateListener(CameraState& state, FrameInputs const& in, Slice const& active_slice,
+                            SoundVec3 const& ego_velocity) {
+    LocalPlayerView const& local = in.view->local;
+    double const facing_yaw =
+        state.view_mode != ViewMode::k_side ? state.look_heading_yaw : sliceYaw(active_slice);
+    if (local.has_body) {
+        auto const& position = local.state.live.body.position;
+        state.last_ego_pos_mm = Vec3d{static_cast<double>(toMillimeters(position.x)),
+                                      static_cast<double>(toMillimeters(position.y)),
+                                      static_cast<double>(toMillimeters(position.z))};
+        state.last_body_yaw = facing_yaw;
+    }
+    ListenerPose ego_pose{.position = SoundVec3{state.last_ego_pos_mm.x, state.last_ego_pos_mm.y,
+                                                state.last_ego_pos_mm.z},
+                          .facing_yaw = facing_yaw};
+    if (local.has_body) {
+        ego_pose.velocity = ego_velocity;
+        ego_pose.agent_id = local.state.spawn.agent_id;
+    }
+    CameraPose const free_pose = state.spectating ? state.spectator_camera.pose() : state.fly_pose;
+    ListenerPose const fly_listener{
+        .position =
+            SoundVec3{free_pose.position_mm.x, free_pose.position_mm.y, free_pose.position_mm.z},
+        .facing_yaw = free_pose.yaw_rad};
+    return ui::listenerPose(*in.view->others, state.spectate, state.spectating,
+                            state.spectator_look_yaw, fly_listener, ego_pose);
+}
+
+std::optional<ui::SpectatorFrame> stepSpectatorCamera(CameraState& state, FrameInputs const& in,
+                                                      SpectatorStepContext const& context) {
+    std::optional<ui::SpectatorFrame> frame;
+    double const camera_dt_s = cameraDt(state.last_spectator_ns, in.now_ns);
+    std::vector<PlayerState> const& bots = *in.view->others;
+    if (state.spectating && context.supports_mouselook) {
+        bool const live = cameraInputLive(context.panels, context.chat_input_open);
+        ui::FlyInput camera_input = live ? context.fly_keys : ui::FlyInput{};
+        if (live && context.look_held && context.relative_mouse) {
+            camera_input.look_yaw_rad = -context.mouse.dx * context.radians_per_pixel;
+            camera_input.look_pitch_rad = -context.mouse.dy * context.radians_per_pixel;
+        }
+        camera_input.wheel_notches = state.spectator_wheel_notches;
+        frame =
+            state.spectator_camera.step(bots, context.destination, context.top_view_pose,
+                                        camera_input, cameraTuningFrom(*in.config), camera_dt_s);
+        state.spectate = ui::SpectateState{frame->follow_id.has_value(), frame->follow_id};
+        if (state.spectate.following) state.last_followed_id = state.spectate.target_id;
+        state.spectator_look_yaw = frame->look_yaw_rad;
+    } else {
+        state.spectate = ui::SpectateState{};
+    }
+    state.spectator_wheel_notches = 0.0;
+    std::optional<std::uint64_t> const follow_target =
+        state.spectating && state.spectate.following ? state.spectate.target_id : std::nullopt;
+    state.follow_announcement = ui::nextFollowAnnouncement(
+        state.follow_announcement, state.last_follow_target, follow_target, in.now_ns);
+    state.last_follow_target = follow_target;
+    return frame;
+}
+
+}  // namespace unbound::shell
