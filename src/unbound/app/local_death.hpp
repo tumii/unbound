@@ -3,7 +3,8 @@
 #include <cstdint>
 #include <optional>
 
-#include "src/unbound/app/death_cause.hpp"
+#include "src/unbound/shell/death_cause.hpp"
+#include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/world/match_event.hpp"
 #include "unbound/common/units.hpp"
 
@@ -11,16 +12,6 @@
 // counting them with their cause, remembering a pending suicide request, and the kill-cam a death
 // should start. Pure, SDL-free; the three thread mains in app/session.cpp each own one tracker.
 namespace unbound {
-
-/// \brief The local player's deaths as the session saw them: `count` rises by one per `k_kill`
-///   of the local agent; `cause` is the last one's (`app::localDeathCause`). Published by every
-///   session thread (local play included) as `SessionView::local_death`; the shell keys the death
-///   zoom-out on a rise of `count`.
-struct LocalDeathView {
-    std::uint32_t count = 0;
-    app::DeathCause cause = app::DeathCause::k_killed;
-};
-
 namespace app {
 
 /// \brief One session thread's record of the local player's deaths: the published `view`, whether

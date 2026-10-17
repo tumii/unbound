@@ -13,9 +13,59 @@ SDL_Scancode resolveScancode(std::string const& name) {
     return code;
 }
 
-void resolveBinding(unbound::GameConfig::Binding const& binding, SDL_Scancode (&out)[2]) {
-    out[0] = resolveScancode(binding.primary);
-    out[1] = resolveScancode(binding.secondary);
+unbound::shell::ResolvedKey resolveShellKey(unbound::GameConfig::Binding const& binding) {
+    unbound::shell::ResolvedKey out;
+    out.keys[0] = resolveScancode(binding.primary);
+    out.keys[1] = resolveScancode(binding.secondary);
+    out.mouse_mask = mouseMaskForName(binding.primary) | mouseMaskForName(binding.secondary);
+    return out;
+}
+
+unbound::shell::ShellBindings resolveShellBindings(unbound::GameConfig const& config) {
+    unbound::shell::ShellBindings out;
+    out.open_menu = resolveShellKey(config.bind_open_menu);
+    out.loadout_screen = resolveShellKey(config.bind_loadout_screen);
+    out.chat = resolveShellKey(config.bind_chat);
+    out.chat_team = resolveShellKey(config.bind_chat_team);
+    out.respawn = resolveShellKey(config.bind_respawn);
+    out.map = resolveShellKey(config.bind_map);
+    out.toggle_view = resolveShellKey(config.bind_toggle_view);
+    out.view_first = resolveShellKey(config.bind_view_first);
+    out.view_third_1 = resolveShellKey(config.bind_view_third_1);
+    out.view_third_2 = resolveShellKey(config.bind_view_third_2);
+    out.view_third_3 = resolveShellKey(config.bind_view_third_3);
+    out.toggle_slice_view = resolveShellKey(config.bind_toggle_slice_view);
+    out.screenshot = resolveShellKey(config.bind_screenshot);
+    out.time_faster = resolveShellKey(config.bind_time_faster);
+    out.time_slower = resolveShellKey(config.bind_time_slower);
+    out.time_reset = resolveShellKey(config.bind_time_reset);
+    out.time_pause = resolveShellKey(config.bind_time_pause);
+    out.replay_record = resolveShellKey(config.bind_replay_record);
+    out.replay_save_ring = resolveShellKey(config.bind_replay_save_ring);
+    out.replay_back = resolveShellKey(config.bind_replay_back);
+    out.replay_forward = resolveShellKey(config.bind_replay_forward);
+    out.replay_start = resolveShellKey(config.bind_replay_start);
+    out.replay_end = resolveShellKey(config.bind_replay_end);
+    out.spec_next_team_1 = resolveShellKey(config.bind_spec_next_team_1);
+    out.spec_next_team_2 = resolveShellKey(config.bind_spec_next_team_2);
+    out.spec_prev_team_1 = resolveShellKey(config.bind_spec_prev_team_1);
+    out.spec_prev_team_2 = resolveShellKey(config.bind_spec_prev_team_2);
+    out.spec_top_view = resolveShellKey(config.bind_spec_top_view);
+    out.spec_first_person = resolveShellKey(config.bind_spec_first_person);
+    out.spec_third_person = resolveShellKey(config.bind_spec_third_person);
+    out.spec_freelook = resolveShellKey(config.bind_spec_freelook);
+    out.spec_toggle_free = resolveShellKey(config.bind_spec_toggle_free);
+    out.spec_next = resolveShellKey(config.bind_spec_next);
+    out.loadout[0] = resolveShellKey(config.bind_loadout_1);
+    out.loadout[1] = resolveShellKey(config.bind_loadout_2);
+    out.loadout[2] = resolveShellKey(config.bind_loadout_3);
+    out.loadout[3] = resolveShellKey(config.bind_loadout_4);
+    out.loadout[4] = resolveShellKey(config.bind_loadout_5);
+    out.loadout[5] = resolveShellKey(config.bind_loadout_6);
+    out.loadout[6] = resolveShellKey(config.bind_loadout_7);
+    out.loadout[7] = resolveShellKey(config.bind_loadout_8);
+    out.loadout[8] = resolveShellKey(config.bind_loadout_9);
+    return out;
 }
 
 SDL_MouseButtonFlags mouseMaskForName(std::string const& name) {
@@ -52,11 +102,6 @@ void resolveAction(unbound::GameConfig::Binding const& binding,
             out->keys[key_slot++] = resolveScancode(*name);
         }
     }
-}
-
-bool matchesBinding(SDL_Scancode pressed, SDL_Scancode const (&slots)[2]) {
-    if (pressed == SDL_SCANCODE_UNKNOWN) return false;
-    return pressed == slots[0] || pressed == slots[1];
 }
 
 }  // namespace unbound::app

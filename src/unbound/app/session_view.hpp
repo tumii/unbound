@@ -1,125 +1,27 @@
 #pragma once
 
 #include <cstdint>
-#include <memory>
 #include <optional>
 #include <vector>
 
-#include "src/unbound/app/connect_progress.hpp"
-#include "src/unbound/app/death_cause.hpp"
-#include "src/unbound/app/local_death.hpp"
 #include "src/unbound/app/round_ledger.hpp"
-#include "src/unbound/app/session.hpp"
-#include "src/unbound/render/ended_round.hpp"
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/render/view_state.hpp"
+#include "src/unbound/replay/status.hpp"
+#include "src/unbound/shell/connect_progress.hpp"
+#include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
 #include "unbound/common/vec3.hpp"
-#include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/debug.hpp"
-#include "unbound/state/deployable.hpp"
-#include "unbound/state/explosion.hpp"
-#include "unbound/state/flag.hpp"
-#include "unbound/state/projectile.hpp"
-#include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
 
-// Everything the render thread may know about the game this tick, as one
-// published value. The
-// three thread mains fill a SessionViewBuilder and publish it; main.cpp reads the one buffer and
-// derives HudState/EgoContext/scoreboard/chat/tutorial from it (see app/hud_state.hpp,
-// app/ego_context.hpp, ui/session_derivations.hpp, app/tutorial_shell.hpp).
+// The SessionViewBuilder the three thread mains fill and publish as one SessionView
+// (shell/session_datums.hpp) per tick.
 namespace unbound {
-
-/// \brief The kill-cam a host or client thread is showing; inactive otherwise.
-/// \detail `viewer_id` is whose first person the shell follows (`app::killCamViewer`: the killer
-///   for a kill by another, the local player's own past body for a crater, as the recording has
-///   them) and `cause` the death's `app::DeathCause`; the times are recording times of the live
-///   buffer (`PlaybackView`'s clock): `death_time_ns` is when the kill event entered the buffer
-///   and `end_ns` = death_time_ns + k_killcam_tail_ns, where the kill-cam ends on its own unless
-///   `interacted`. `ends` counts, for the whole session, the kill-cams that ended on their own
-///   (when it rises, the shell lands the death as `app::afterDeathView` says); it is published
-///   whether or not a kill-cam is active.
-struct KillCamView {
-    bool active = false;
-    std::uint64_t viewer_id = 0;
-    app::DeathCause cause = app::DeathCause::k_killed;
-    std::int64_t death_time_ns = 0;
-    std::int64_t end_ns = 0;
-    bool interacted = false;
-    std::uint32_t ends = 0;
-};
-
-/// \brief Everything the render thread may know about the game this tick (see Design). Every
-///   pointer member is non-null after the first publish (empty vectors, not null) -- and, thanks
-///   to SessionView's own default member initializers, even before the first `setWorld`/
-///   `setRoster`/etc. call.
-/// \todo ISSUE 26-10-03-07 Spawn loop and kill-cam: refused respawn, zoom, grace
-struct SessionView {
-    TickPoint world_tick = tickFromNanos(0);
-    /// The movement constraint the published world steps under (`effectiveConstraint` of the
-    /// world last passed to `setWorld`); the trajectory preview predicts with it.
-    MovementConstraint constraint;
-    LocalPlayerView local;
-    std::shared_ptr<std::vector<PlayerState> const> others =
-        std::make_shared<std::vector<PlayerState> const>();
-    std::shared_ptr<std::vector<ProjectileState> const> projectiles =
-        std::make_shared<std::vector<ProjectileState> const>();
-    std::shared_ptr<std::vector<Explosion> const> explosions =
-        std::make_shared<std::vector<Explosion> const>();
-    std::shared_ptr<std::vector<DeployableState> const> deployables =
-        std::make_shared<std::vector<DeployableState> const>();
-    std::shared_ptr<std::vector<FlagState> const> flags =
-        std::make_shared<std::vector<FlagState> const>();
-    /// The presentation of the published world (every agent's by agent id, every flag's in
-    ///   `flags` order), as the publishing thread folded it from the steps it ran
-    ///   (`GameServer::presentation`, `GameHost::presentation`, `GameClient::presentation`) or as a
-    ///   replay recorded it; set by `SessionViewBuilder::setPresentation`.
-    std::shared_ptr<WorldPresentation const> presentation =
-        std::make_shared<WorldPresentation const>();
-    /// Every round that ended within `k_trail_history_retention_ns` of the latest stepped world,
-    /// oldest end first (the builder's `RoundLedger::ended()` at `publish` time).
-    std::shared_ptr<std::vector<EndedRound> const> ended_rounds =
-        std::make_shared<std::vector<EndedRound> const>();
-    /// Bumped by every `SessionViewBuilder::resetRounds` (respawn rebuild, map change, reconnect):
-    /// the world clock and round ids may restart, so a renderer seeing a new value drops every
-    /// projectile trail it holds (`FrameScene::round_epoch`). Published together with the
-    /// emptied `ended_rounds`, so no stale ended round ever carries the new epoch.
-    std::uint64_t round_epoch = 0;
-    /// The force breakdown of every agent the publishing thread stepped this tick (the local
-    /// server's, the host's or the predicting client's own world), by agent id.
-    std::shared_ptr<std::vector<AgentDebugSample> const> agent_debug =
-        std::make_shared<std::vector<AgentDebugSample> const>();
-    std::shared_ptr<std::vector<AgentIdentity> const> roster =
-        std::make_shared<std::vector<AgentIdentity> const>();
-    std::shared_ptr<std::vector<PlayerScore> const> stats =
-        std::make_shared<std::vector<PlayerScore> const>();
-    std::shared_ptr<std::vector<SpawnMarkerTag> const> spawn_markers =
-        std::make_shared<std::vector<SpawnMarkerTag> const>();
-    MatchViewState match;
-    std::shared_ptr<std::vector<ChatLineTag> const> chat =
-        std::make_shared<std::vector<ChatLineTag> const>();
-    SessionInfo session;
-    std::uint8_t team_count = 0;
-    NetworkPing ping;
-    PhysicsTickTiming timing;
-    HitConfirmation hit;
-    std::optional<ui::TutorialView> tutorial;
-    ConnectProgress connect;  ///< the joining client's handshake progress (k_connecting box)
-    /// The publishing thread's replay recording: idle, no saves, on a
-    /// thread that does not record (local play).
-    replay::Status replay_status;
-    /// The replay being played back; inactive on every other thread main.
-    PlaybackView replay_playback;
-    /// The kill-cam being shown; inactive outside one.
-    KillCamView killcam;
-    /// The local player's deaths so far and the last one's cause.
-    LocalDeathView local_death;
-};
 
 /// \brief Accumulates the pieces a thread main knows and publishes one consistent SessionView.
 /// \detail `setWorld` splits the world by `local_agent_id` exactly as `publishWorld` did (id

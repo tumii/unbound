@@ -3,9 +3,12 @@
 #include <SDL3/SDL.h>
 #include <gtest/gtest.h>
 
+#include <cstdint>
+
 #include "src/unbound/config/game_config.hpp"
-#include "src/unbound/input/input_sampler.hpp"
+#include "src/unbound/input/bindings.hpp"
 #include "src/unbound/input/keymap.hpp"
+#include "src/unbound/shell/keys.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
@@ -39,8 +42,8 @@ TEST(ResolveActionTest, AWheelUpNameAloneSetsOnlyTheWheelMask) {
     InputBindings::Action out;
     resolveAction(binding, &out);
     EXPECT_EQ(out.wheel_mask, k_wheel_up_bit);
-    EXPECT_EQ(out.keys[0], SDL_SCANCODE_UNKNOWN);
-    EXPECT_EQ(out.keys[1], SDL_SCANCODE_UNKNOWN);
+    EXPECT_EQ(out.keys[0], static_cast<std::uint32_t>(SDL_SCANCODE_UNKNOWN));
+    EXPECT_EQ(out.keys[1], static_cast<std::uint32_t>(SDL_SCANCODE_UNKNOWN));
     EXPECT_EQ(out.mouse_mask, 0u);
 }
 
@@ -48,7 +51,7 @@ TEST(ResolveActionTest, AKeyPlusAWheelDownNameSetsBothTheKeyAndTheWheelMask) {
     GameConfig::Binding const binding{"Q", "Mouse Wheel Down"};
     InputBindings::Action out;
     resolveAction(binding, &out);
-    EXPECT_EQ(out.keys[0], SDL_SCANCODE_Q);
+    EXPECT_EQ(out.keys[0], static_cast<std::uint32_t>(SDL_SCANCODE_Q));
     EXPECT_EQ(out.wheel_mask, k_wheel_down_bit);
 }
 
@@ -56,7 +59,7 @@ TEST(ResolveActionTest, AMouseButtonPlusAWheelUpNameSetsBothTheMouseMaskAndTheWh
     GameConfig::Binding const binding{"Mouse Left", "Mouse Wheel Up"};
     InputBindings::Action out;
     resolveAction(binding, &out);
-    EXPECT_EQ(out.mouse_mask, SDL_BUTTON_LMASK);
+    EXPECT_EQ(out.mouse_mask, static_cast<std::uint32_t>(SDL_BUTTON_LMASK));
     EXPECT_EQ(out.wheel_mask, k_wheel_up_bit);
 }
 
@@ -65,16 +68,59 @@ TEST(ResolveActionTest, AMouseButtonPlusAWheelUpNameSetsBothTheMouseMaskAndTheWh
 // resolveAction's own \brief promises only that each name "becomes ... a
 // scancode" -- not which of the two key slots it lands in (resolveAction
 // packs resolved scancodes into the first free slot rather than mirroring
-// primary/secondary position 1:1, and matchesBinding's own \brief says
-// exactly that: it "matches EITHER slot" -- so this checks presence via
-// matchesBinding, the same query the real key-down handler makes, rather
-// than pinning an exact keys[] index the header never promises).
+// primary/secondary position 1:1) -- so this checks that either slot holds
+// it rather than pinning an exact keys[] index the header never promises.
 TEST(ResolveActionTest, TheShippedFovHoldDefaultsResolveToRealSdlNames) {
     GameConfig::Binding const binding{"Mouse Middle", "Left Alt"};
     InputBindings::Action out;
     resolveAction(binding, &out);
-    EXPECT_EQ(out.mouse_mask, SDL_BUTTON_MMASK);
-    EXPECT_TRUE(matchesBinding(SDL_SCANCODE_LALT, out.keys));
+    EXPECT_EQ(out.mouse_mask, static_cast<std::uint32_t>(SDL_BUTTON_MMASK));
+    auto const lalt = static_cast<std::uint32_t>(SDL_SCANCODE_LALT);
+    EXPECT_TRUE(out.keys[0] == lalt || out.keys[1] == lalt);
+}
+
+// -- resolveShellKey / resolveShellBindings ---------------------------------
+
+TEST(ResolveShellKeyTest, PrimaryAndSecondaryNamesLandInSlotOrder) {
+    shell::ResolvedKey const key = resolveShellKey(GameConfig::Binding{"Q", "Escape"});
+    EXPECT_EQ(key.keys[0], static_cast<shell::KeyCode>(SDL_SCANCODE_Q));
+    EXPECT_EQ(key.keys[1], static_cast<shell::KeyCode>(SDL_SCANCODE_ESCAPE));
+    EXPECT_EQ(key.mouse_mask, 0u);
+}
+
+TEST(ResolveShellKeyTest, AMouseNameSetsTheMaskAndLeavesItsKeySlotUnbound) {
+    shell::ResolvedKey const key = resolveShellKey(GameConfig::Binding{"Mouse Right", "Q"});
+    EXPECT_EQ(key.keys[0], shell::k_key_unknown);
+    EXPECT_EQ(key.keys[1], static_cast<shell::KeyCode>(SDL_SCANCODE_Q));
+    EXPECT_EQ(key.mouse_mask, static_cast<std::uint32_t>(mouseMaskForName("Mouse Right")));
+    EXPECT_TRUE(shell::matchesButton(key, shell::k_button_right));
+}
+
+TEST(ResolveShellKeyTest, EmptyNamesGiveAnUnboundKey) {
+    shell::ResolvedKey const key = resolveShellKey(GameConfig::Binding{"", ""});
+    EXPECT_EQ(key.keys[0], shell::k_key_unknown);
+    EXPECT_EQ(key.keys[1], shell::k_key_unknown);
+    EXPECT_EQ(key.mouse_mask, 0u);
+}
+
+TEST(ResolveShellBindingsTest, EachMemberComesFromTheSameNamedConfigField) {
+    GameConfig config;
+    config.bind_open_menu = GameConfig::Binding{"F10", ""};
+    config.bind_screenshot = GameConfig::Binding{"", "Home"};
+    shell::ShellBindings const bindings = resolveShellBindings(config);
+    EXPECT_TRUE(shell::matches(bindings.open_menu, shell::k_key_f10));
+    EXPECT_TRUE(shell::matches(bindings.screenshot, shell::k_key_home));
+    EXPECT_FALSE(shell::matches(bindings.open_menu, shell::k_key_home));
+}
+
+TEST(ResolveShellBindingsTest, LoadoutIndexIIsBindLoadoutIPlusOne) {
+    GameConfig config;
+    config.bind_loadout_1 = GameConfig::Binding{"1", ""};
+    config.bind_loadout_9 = GameConfig::Binding{"9", ""};
+    shell::ShellBindings const bindings = resolveShellBindings(config);
+    EXPECT_TRUE(shell::matches(bindings.loadout[0], shell::k_key_1));
+    EXPECT_TRUE(shell::matches(bindings.loadout[8], shell::k_key_9));
+    EXPECT_FALSE(shell::matches(bindings.loadout[0], shell::k_key_9));
 }
 
 // -- Smoke: config override -> resolved binding -> wheel notch -> mapper ----
