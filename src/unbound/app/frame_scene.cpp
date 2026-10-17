@@ -5,6 +5,7 @@
 #include "src/unbound/animation/sub_tick.hpp"
 #include "src/unbound/core/interp.hpp"
 #include "unbound/game/bot_name.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 namespace unbound::app {
 

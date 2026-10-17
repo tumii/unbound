@@ -315,6 +315,7 @@ cc_library(
     hdrs = ["session_derivations.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/state:agent_identity",
         ":event_log",
         ":flag_announcement",
         ":scoreboard_layout",
@@ -337,6 +338,7 @@ cc_test(
     name = "session_derivations_test",
     srcs = ["session_derivations_test.cc"],
     deps = [
+        "//unbound/state:agent_identity",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         ":event_log",
@@ -431,6 +433,7 @@ cc_library(
     hdrs = ["spectator_rows.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/state:agent_identity",
         "//src/unbound/physics:types",
         "//src/unbound/render:api",
         "//src/unbound/render:spectator_row",
@@ -446,6 +449,7 @@ cc_test(
     name = "spectator_rows_test",
     srcs = ["spectator_rows_test.cc"],
     deps = [
+        "//unbound/state:agent_identity",
         ":spectator_rows",
         "//src/unbound/core",
         "//src/unbound/physics:types",

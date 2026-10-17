@@ -236,6 +236,7 @@ cc_test(
     name = "reader_test",
     srcs = ["reader_test.cc"],
     deps = [
+        "//unbound/state:agent_identity",
         ":codec",
         ":format",
         ":playback",

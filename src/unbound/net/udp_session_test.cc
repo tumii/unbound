@@ -20,6 +20,7 @@
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 // The full two-endpoint path on real sockets, in one process: a GameHost and a
 // joining GameClient handshake over loopback UDP, then exchange inputs/snapshots.

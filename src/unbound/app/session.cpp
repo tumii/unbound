@@ -59,6 +59,7 @@
 #include "src/unbound/world/score_rules.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 namespace unbound {
 

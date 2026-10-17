@@ -24,6 +24,7 @@
 #include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 namespace unbound {
 

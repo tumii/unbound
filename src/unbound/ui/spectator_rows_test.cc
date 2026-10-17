@@ -22,6 +22,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/shield.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 // spectator_rows.hpp's own Doxygen: buildSpectatorRows's candidate set, order, per-row
 // resolution (fractions against the suit table, weapon, speed, flag status, dead rows, name

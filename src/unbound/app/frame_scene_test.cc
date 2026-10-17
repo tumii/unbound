@@ -22,6 +22,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 namespace unbound::app {
 namespace {

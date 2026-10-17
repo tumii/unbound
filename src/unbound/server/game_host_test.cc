@@ -32,6 +32,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/bot_name.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 namespace unbound {
 namespace {

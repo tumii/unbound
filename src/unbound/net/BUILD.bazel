@@ -117,6 +117,7 @@ cc_test(
     name = "messages_test",
     srcs = ["messages_test.cc"],
     deps = [
+        "//unbound/state:agent_identity",
         "//unbound/game:arm_item",
         "//unbound/common:suit",
         "//unbound/common:weapon",
@@ -253,6 +254,7 @@ cc_test(
         "//maps:testbed_fpsmap",
     ],
     deps = [
+        "//unbound/state:agent_identity",
         "//unbound/game:flag",
         "//unbound/game:loadout",
         ":messages",
@@ -299,6 +301,7 @@ cc_test(
     srcs = ["ws_session_test.cc"],
     tags = ["requires-network"],
     deps = [
+        "//unbound/state:agent_identity",
         ":messages",
         ":net",
         ":reliable_stream",
@@ -319,6 +322,7 @@ cc_test(
     srcs = ["udp_session_test.cc"],
     tags = ["requires-network"],
     deps = [
+        "//unbound/state:agent_identity",
         ":messages",
         ":net",
         ":reliable_stream",

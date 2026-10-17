@@ -192,6 +192,7 @@ cc_library(
     hdrs = ["game_host.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/state:agent_identity",
         ":chat_commands",
         ":game_server",
         ":server_command",
@@ -218,6 +219,7 @@ cc_test(
     name = "game_host_commands_test",
     srcs = ["game_host_commands_test.cc"],
     deps = [
+        "//unbound/state:agent_identity",
         ":bot_roster",
         ":game_host",
         ":server_command",
@@ -280,6 +282,7 @@ cc_test(
     name = "game_host_test",
     srcs = ["game_host_test.cc"],
     deps = [
+        "//unbound/state:agent_identity",
         ":game_host",
         ":spawn_select",
         "//src/unbound/client:game_client",
@@ -307,6 +310,7 @@ cc_test(
     name = "game_host_record_feed_test",
     srcs = ["game_host_record_feed_test.cc"],
     deps = [
+        "//unbound/state:agent_identity",
         ":game_host",
         "//src/unbound/core",
         "//src/unbound/net",
@@ -350,6 +354,7 @@ cc_test(
     name = "replay_recording_smoke_test",
     srcs = ["replay_recording_smoke_test.cc"],
     deps = [
+        "//unbound/state:agent_identity",
         ":game_host",
         "//src/unbound/net",
         "//src/unbound/net:game_events",

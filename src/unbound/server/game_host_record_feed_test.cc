@@ -23,6 +23,7 @@
 #include "src/unbound/world/match_event.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 // GameHost's record feed (setRecordFeed / takeRecordFeed) and
 // lastAppliedInput, over the loopback link.

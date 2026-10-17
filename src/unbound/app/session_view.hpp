@@ -24,6 +24,7 @@
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 // Everything the render thread may know about the game this tick, as one
 // published value. The
