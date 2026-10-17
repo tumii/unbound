@@ -8,8 +8,8 @@
 #include <vector>
 
 #include "gtest/gtest.h"
-#include "src/unbound/app/loadout_config.hpp"
 #include "src/unbound/config/game_config.hpp"
+#include "src/unbound/shell/loadout_config.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"

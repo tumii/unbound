@@ -1,4 +1,4 @@
-#include "src/unbound/app/mouse_sensitivity.hpp"
+#include "src/unbound/shell/mouse_sensitivity.hpp"
 
 #include <cmath>
 #include <limits>

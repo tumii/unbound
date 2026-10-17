@@ -36,15 +36,10 @@
 #include "src/unbound/app/binding_resolve.hpp"
 #include "src/unbound/app/cli_args.hpp"
 #include "src/unbound/app/config_menu.hpp"
-#include "src/unbound/app/follow_camera_pose.hpp"
 #include "src/unbound/app/frame_pump.hpp"
-#include "src/unbound/app/hud_weapon_keys.hpp"
 #include "src/unbound/app/key_picker.hpp"
 #include "src/unbound/app/launch.hpp"
-#include "src/unbound/app/loadout_config.hpp"
 #include "src/unbound/app/loadout_screen.hpp"
-#include "src/unbound/app/mouse_mode.hpp"
-#include "src/unbound/app/mouse_sensitivity.hpp"
 #include "src/unbound/app/preview_overlays.hpp"
 #include "src/unbound/app/replay_thread.hpp"
 #include "src/unbound/app/screenshot_writer.hpp"
@@ -92,15 +87,20 @@
 #include "src/unbound/shell/cameras.hpp"
 #include "src/unbound/shell/controls.hpp"
 #include "src/unbound/shell/death.hpp"
+#include "src/unbound/shell/follow_camera_pose.hpp"
 #include "src/unbound/shell/frame_assembly.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
 #include "src/unbound/shell/funnel.hpp"
 #include "src/unbound/shell/funnel_state.hpp"
 #include "src/unbound/shell/hot_reload.hpp"
 #include "src/unbound/shell/hud_state.hpp"
+#include "src/unbound/shell/hud_weapon_keys.hpp"
 #include "src/unbound/shell/keys.hpp"
 #include "src/unbound/shell/killcam.hpp"
+#include "src/unbound/shell/loadout_config.hpp"
 #include "src/unbound/shell/loadout_notice.hpp"
+#include "src/unbound/shell/mouse_mode.hpp"
+#include "src/unbound/shell/mouse_sensitivity.hpp"
 #include "src/unbound/shell/replay_label.hpp"
 #include "src/unbound/shell/requests.hpp"
 #include "src/unbound/shell/routing.hpp"
@@ -2118,7 +2118,7 @@ int main(int argc, char** argv) {
         // Map-select loadout picker: a clickable alternative to the 1-9
         // keys (both stay live -- a click reaches the funnel next frame as the same saved-row
         // pick the keys make, reading the same saved config via loadoutFromConfig). Names/suits
-        // come from the loadouts config domain (app/loadout_config.hpp), not a duplicated string
+        // come from the loadouts config domain (shell/loadout_config.hpp), not a duplicated string
         // literal. Anchored by its top-right corner to the viewport's top-right (pivot (1,0)) at
         // the funnel dialog column's FIXED width (k_funnel_dialog_width_px -- the join prompt below
         // shares both the edge and the width, see joinPromptAnchorY); play mode's own top-right HUD
@@ -2318,7 +2318,7 @@ int main(int argc, char** argv) {
 
         // The spectator cameras: the destination pose of the agent the
         // camera follows, flies to or awaits is the follow camera's exact pose this frame
-        // (app/follow_camera_pose.hpp), so a glide hands over without a cut. Keys and the held
+        // (shell/follow_camera_pose.hpp), so a glide hands over without a cut. Keys and the held
         // look button move free fly and the freelook orbit while no modal owns input. The top view
         // of this map on this frame's display is also the death zoom-out's destination
         //.

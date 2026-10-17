@@ -408,6 +408,9 @@ shell -> render:spectator_hud_geometry
 shell -> render:spectator_row
 shell -> render:speed_unit
 shell -> render:suit_model
+# The spectator camera's destination is the follow camera's exact pose (shell:follow_camera_pose).
+shell -> render:camera3d
+shell -> render:view_cameras
 
 # tools/scene_viewer: the agent-facing dev tool that boots the 3D renderer on a scripted scene.
 # testonly (depends on testing:map_fixtures for its flat-map option); never linked into a shipped

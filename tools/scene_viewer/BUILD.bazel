@@ -47,7 +47,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":scene_script",
-        "//src/unbound/app:loadout_config",
+        "//src/unbound/shell:loadout_config",
         "//src/unbound/app:session",
         "//src/unbound/config",
         "//src/unbound/physics:sim",
@@ -172,8 +172,8 @@ cc_binary(
         "//src/unbound/app:config_menu",
         "//src/unbound/shell:frame_scene",
         "//src/unbound/shell:hud_state",
-        "//src/unbound/app:hud_weapon_keys",
-        "//src/unbound/app:loadout_config",
+        "//src/unbound/shell:hud_weapon_keys",
+        "//src/unbound/shell:loadout_config",
         "//src/unbound/app:loadout_screen",
         "//src/unbound/app:preview_overlays",
         "//src/unbound/app:screenshot_writer",
@@ -229,7 +229,7 @@ cc_binary(
     deps = [
         ":scene_runner",
         ":scene_script",
-        "//src/unbound/app:loadout_config",
+        "//src/unbound/shell:loadout_config",
         "//src/unbound/config",
         "//src/unbound/platform:paths",
         "//src/unbound/testing:map_fixtures",
