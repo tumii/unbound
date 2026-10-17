@@ -9,8 +9,6 @@
 #include <unordered_set>
 #include <vector>
 
-#include "src/unbound/app/playback_command.hpp"
-#include "src/unbound/app/time_scale.hpp"
 #include "src/unbound/app/tutorial_channels.hpp"
 #include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/net/messages.hpp"
@@ -19,7 +17,9 @@
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/server/bot_roster.hpp"
 #include "src/unbound/server/spawn_select.hpp"  // SpawnPoint (spawnBots' initial_occupied)
+#include "src/unbound/shell/playback_command.hpp"
 #include "src/unbound/shell/session_datums.hpp"
+#include "src/unbound/shell/time_scale.hpp"
 #include "src/unbound/sync/latched_input_buffer.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"

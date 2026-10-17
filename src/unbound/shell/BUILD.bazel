@@ -97,3 +97,28 @@ cc_library(
         "//unbound/common:vec3",
     ],
 )
+
+# The playback key press as plain data (a header-only leaf): read by the replay thread and by the
+# live client and host threads.
+cc_library(
+    name = "playback_command",
+    hdrs = ["playback_command.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+# The development time scale, a header-only pure leaf with no deps.
+cc_library(
+    name = "time_scale",
+    hdrs = ["time_scale.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "time_scale_test",
+    srcs = ["time_scale_test.cc"],
+    deps = [
+        ":time_scale",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
