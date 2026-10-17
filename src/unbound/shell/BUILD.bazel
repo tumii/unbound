@@ -538,3 +538,27 @@ cc_library(
         "//unbound/state:rules",
     ],
 )
+
+cc_test(
+    name = "cameras_test",
+    srcs = ["cameras_test.cc"],
+    deps = [
+        ":cameras",
+        ":frame_inputs",
+        ":requests",
+        ":routing",
+        ":session_datums",
+        "//src/unbound/audio:sound_types",
+        "//src/unbound/config",
+        "//src/unbound/input:bindings",
+        "//src/unbound/render:api",
+        "//src/unbound/ui:bodiless_kind",
+        "//src/unbound/ui:spectator_camera",
+        "//unbound/common:types",
+        "//unbound/common:vec3",
+        "//unbound/state:agent",
+        "//unbound/state:rules",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
