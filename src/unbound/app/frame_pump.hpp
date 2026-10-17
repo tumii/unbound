@@ -27,12 +27,11 @@ struct FramePump {
 };
 
 /// \brief `event` as a shell value: key down/up -> KeyEvent (scancode, repeat, modifiers); mouse
-///   button down/up -> MouseButtonEvent (button, position, clicks, `world_pick = pick_world(x,
-///   y)`); motion -> MouseMotionEvent (position, relative motion); wheel -> MouseWheelEvent
-///   (vertical notches, negated when SDL reports the flipped direction, and the cursor position);
-///   text input
-///   -> TextInputEvent; window pixel size change -> PixelSizeEvent; quit -> QuitEvent; any other
-///   event -> OtherEvent.
+///   button down/up -> MouseButtonEvent (button, position, clicks, and `world_pick` =
+///   `pick_world(x, y)`); motion -> MouseMotionEvent (position, relative motion); wheel ->
+///   MouseWheelEvent (vertical notches, negated when SDL reports the flipped direction, and the
+///   cursor position); text input -> TextInputEvent; window pixel size change -> PixelSizeEvent;
+///   quit -> QuitEvent; any other event -> OtherEvent.
 /// \pre `pick_world` is callable.
 [[nodiscard]] shell::ShellEvent toShellEvent(SDL_Event const& event, WorldPicker const& pick_world);
 
