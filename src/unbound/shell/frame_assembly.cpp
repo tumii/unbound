@@ -426,7 +426,7 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
     if (overlays.show_scoreboard) {
         overlays.scoreboard = ui::scoreRowsFrom(*view.stats, roster, bots, state.bot_suit_memory);
     }
-    overlays.match = *context.match;
+    overlays.match = context.match != nullptr ? *context.match : MatchHudView{};
     return out;
 }
 

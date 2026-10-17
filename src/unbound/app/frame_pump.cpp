@@ -9,6 +9,10 @@ namespace unbound::app {
 namespace {
 
 namespace sh = unbound::shell;
+static_assert(sh::k_key_a == SDL_SCANCODE_A && sh::k_key_c == SDL_SCANCODE_C &&
+              sh::k_key_d == SDL_SCANCODE_D && sh::k_key_e == SDL_SCANCODE_E &&
+              sh::k_key_q == SDL_SCANCODE_Q && sh::k_key_s == SDL_SCANCODE_S &&
+              sh::k_key_w == SDL_SCANCODE_W && sh::k_key_space == SDL_SCANCODE_SPACE);
 static_assert(sh::k_key_1 == SDL_SCANCODE_1 && sh::k_key_2 == SDL_SCANCODE_2 &&
               sh::k_key_3 == SDL_SCANCODE_3 && sh::k_key_4 == SDL_SCANCODE_4 &&
               sh::k_key_5 == SDL_SCANCODE_5 && sh::k_key_6 == SDL_SCANCODE_6 &&
