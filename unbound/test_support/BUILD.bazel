@@ -1,0 +1,21 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+package(default_visibility = [
+    "//src:__subpackages__",
+    "//tests:__subpackages__",
+    "//tools:__subpackages__",
+    "//unbound:__subpackages__",
+])
+
+# Test-only support: EXPECT_QUANTITY_EQ / EXPECT_QUANTITY_NEAR for asserting
+# on mp-units quantities directly (no `.numerical_value_in(...)` unwrapping
+# in the test source).
+cc_library(
+    name = "quantity_matchers",
+    testonly = True,
+    hdrs = ["quantity_matchers.hpp"],
+    deps = [
+        "@googletest//:gtest",
+        "@mp-units",
+    ],
+)

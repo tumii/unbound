@@ -17,12 +17,12 @@
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/world.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 // Live-spooling smoke: a GameHost with two bots feeds a client-role RecordingSession with a
 // live buffer (the host world as the presented world); nextSpoolState and a SpoolPublisher are

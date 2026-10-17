@@ -20,7 +20,6 @@
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -32,6 +31,7 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/explosion.hpp"
 #include "unbound/structure/structure_primitive.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound::render {
 namespace {

@@ -27,7 +27,6 @@
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/magazine.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
@@ -46,6 +45,7 @@
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
 #include "unbound/state/world.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {

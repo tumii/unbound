@@ -12,7 +12,6 @@
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/grapple_state.hpp"
 #include "src/unbound/physics/world_state.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/grapple.hpp"
@@ -28,6 +27,7 @@
 #include "unbound/state/events.hpp"
 #include "unbound/state/flag.hpp"
 #include "unbound/structure/structure_primitive.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 // grapple_aim.hpp's contract: previewGrappleAim's hit is what a stepWorld tick
 // releasing the throw key produces in agent.grapple, for an agent that does not move that tick.

@@ -11,7 +11,6 @@
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/marker.hpp"
 #include "unbound/common/weapon/protector.hpp"
@@ -20,6 +19,7 @@
 #include "unbound/kinematics/deployable.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {

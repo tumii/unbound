@@ -9,7 +9,6 @@
 
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/explosion.hpp"
@@ -20,6 +19,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/state/rules.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {

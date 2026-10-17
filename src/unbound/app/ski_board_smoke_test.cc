@@ -20,7 +20,6 @@
 #include "src/unbound/render/ski_dish.hpp"
 #include "src/unbound/render/view_cameras.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/kinematics/suit.hpp"
@@ -32,6 +31,7 @@
 #include "unbound/state/debug.hpp"
 #include "unbound/state/events.hpp"
 #include "unbound/state/rules.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 // Smoke test, through stepWorld and the pure animation and render
 // functions the app draws with: a light falls onto a floor with ski held (it prepares, crouching,

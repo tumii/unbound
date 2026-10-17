@@ -9,8 +9,8 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 // laser_ray.hpp's own contract: the exclusion is optional (nullopt excludes nobody) and the solid
 // sample spacing is a parameter. castMarkerLaser's equivalence with it lives in

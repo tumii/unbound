@@ -21,12 +21,12 @@ cc_test(
     deps = [
         ":keymap",
         "//src/unbound/core",
-        "//src/unbound/testing:quantity_matchers",
         "//unbound/game:arm_item",
         "//unbound/game:loadout",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:weapon",
         "//unbound/state:controls",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

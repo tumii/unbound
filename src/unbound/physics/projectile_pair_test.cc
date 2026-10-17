@@ -20,7 +20,6 @@
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/weapon/fuse.hpp"
 #include "unbound/common/weapon/protector.hpp"
@@ -30,6 +29,7 @@
 #include "unbound/kinematics/deployable.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {
