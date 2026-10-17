@@ -6,7 +6,6 @@
 #include <string>
 #include <vector>
 
-#include "src/unbound/app/playback_command.hpp"
 #include "src/unbound/app/session_feed.hpp"
 #include "src/unbound/app/session_view.hpp"
 #include "src/unbound/audio/sound_queue.hpp"
@@ -16,6 +15,7 @@
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/server/game_host.hpp"
+#include "src/unbound/shell/playback_command.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
