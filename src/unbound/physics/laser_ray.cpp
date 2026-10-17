@@ -4,8 +4,8 @@
 #include <cmath>
 
 #include "src/unbound/physics/collision.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
+#include "unbound/kinematics/suit.hpp"
 
 namespace unbound {
 namespace {

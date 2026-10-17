@@ -13,6 +13,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/damage.hpp"
 #include "unbound/game/shock.hpp"
+#include "unbound/kinematics/deployable.hpp"
 
 namespace unbound {
 

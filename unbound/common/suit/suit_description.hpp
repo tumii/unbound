@@ -20,7 +20,7 @@ struct WeaponCapacity {
 };
 
 /// \brief Static properties of one \ref SuitType, the design data of a suit.
-///   Everything derived from it (capsule, thrust, dash) lives in physics/suit.hpp.
+///   Everything derived from it (capsule, thrust, dash) lives in kinematics/suit.hpp.
 /// \todo ISSUE 26-09-28-15 Remaining floats in //unbound/common
 struct SuitDescription {
     SuitType type;                  ///< key; equals the entry's index in \ref k_suits

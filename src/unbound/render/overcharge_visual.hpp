@@ -20,7 +20,7 @@ namespace unbound::render {
 inline constexpr Color k_overcharge_color = k_shock_hue;
 
 /// \brief Whether the overcharge indicator is lit at tick `now` for an agent whose overcharge
-///   state is `overcharged` (callers pass `isOvercharged(state)`, physics/state.hpp).
+///   state is `overcharged` (callers pass `isOvercharged(state)`, kinematics/agent_queries.hpp).
 /// \detail False whenever `overcharged` is false, for every `now`. When true: true iff `now`
 ///   falls in an ODD half-period of `k_shield_blink_half_period_ns` (render/visuals.hpp), i.e.
 ///   `(toNanos(now) / k_shield_blink_half_period_ns) % 2 == 1`; so false at `now == 0`, false one

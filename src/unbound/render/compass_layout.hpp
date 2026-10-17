@@ -12,7 +12,7 @@
 namespace unbound::render {
 
 /// \brief A thing the compass points at: its world bearing (radians, the yaw convention of
-///   physics/weapon_pose.hpp -- 0 = +x/east, pi/2 = +y/north, counter-clockwise from above) and
+///   kinematics/weapon_pose.hpp -- 0 = +x/east, pi/2 = +y/north, counter-clockwise from above) and
 ///   the team hue to draw it in (0 = none).
 struct CompassTarget {
     double bearing_rad = 0.0;

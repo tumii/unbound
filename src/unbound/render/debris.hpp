@@ -106,13 +106,13 @@ struct DebrisSuit {
 ///   piece's centre (world up when they coincide within 1 mm) + for every `e` of `explosions` with
 ///   `|pose_ns - toNanos(e.spawn_timestamp)| <= k_debris_blast_window_ns` and `d = |centre -
 ///   e.position| < R = explosionRadius(e)`: `k_debris_blast_speed * f` with `f =
-///   explosionFalloff(e, centre)` (physics/explosion.hpp: 1 for `d <= R / 2`, then linear to 0 at
-///   `R`; the same for every payload) along the unit vector from `e.position` to the centre (world
-///   up when `d < 1 mm`); contributions of several explosions add. An explosion outside the window
-///   or at `d >= R` adds nothing. `spin_axis` is unit and `0 <= spin_rate <= k_debris_spin_max`;
-///   both depend only on `suit.state.agent_id` and the piece's index (a fixed integer hash, no
-///   random number generator), and differ between indices of one agent. Two calls with equal
-///   arguments give identical pieces. Pure.
+///   explosionFalloff(e, centre)` (kinematics/explosion.hpp: 1 for `d <= R / 2`, then linear to 0
+///   at `R`; the same for every payload) along the unit vector from `e.position` to the centre
+///   (world up when `d < 1 mm`); contributions of several explosions add. An explosion outside the
+///   window or at `d >= R` adds nothing. `spin_axis` is unit and `0 <= spin_rate <=
+///   k_debris_spin_max`; both depend only on `suit.state.agent_id` and the piece's index (a fixed
+///   integer hash, no random number generator), and differ between indices of one agent. Two calls
+///   with equal arguments give identical pieces. Pure.
 /// \todo ISSUE 26-10-01-00 Fix death debris colour and resting art
 [[nodiscard]] std::vector<DebrisPiece> spawnDebris(DebrisSuit const& suit,
                                                    std::span<Explosion const> explosions,

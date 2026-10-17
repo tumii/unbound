@@ -36,7 +36,7 @@
 // How a weapon is drawn, never read by the simulation: the posed parts of a weapon box, barrel
 // and crossbow spin, the resting box of every slot on its carrier (//unbound/modelling:suit
 // stows, the posed forearms) and its switch-blended box, the swap progress and the melee blade's
-// swept pose. Built on physics/weapon_pose.hpp's firing-aligned held pose (firingWeaponPose,
+// swept pose. Built on kinematics/weapon_pose.hpp's firing-aligned held pose (firingWeaponPose,
 // heldWeaponPose), which stays in physics because the muzzle reads the same firing point. Pure, a
 // function of state (plus a caller-supplied aim and time) alone.
 namespace unbound {

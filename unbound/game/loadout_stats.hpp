@@ -120,8 +120,8 @@ struct LoadoutStats {
     std::string_view suit_name;  ///< `suit::displayName(loadout.suit)`.
     double mass_kg = 0.0;
     int armor_max = 0;
-    /// The shield pool: `k_shield_max_hitpoints` (sim_constants.hpp) -- the same for every suit,
-    /// unlike armor/energy/mass.
+    /// The shield pool: `k_shield_max_hitpoints` (unbound/game/shield.hpp) -- the same for every
+    /// suit, unlike armor/energy/mass.
     int shield_max = 0;
     int energy_max = 0;
     int energy_regen_per_s = 0;
@@ -150,7 +150,7 @@ struct LoadoutStats {
 /// \brief `loadout`'s stats readout, read from the suit table (`suit::describe`),
 ///   `weapon::k_weapons`, `unbound/game/weapon_rating.hpp`, `unbound/game/loadout.hpp`'s arm
 ///   throwables,
-///   `physics/weapon.hpp`'s `armCapacity` and `physics/flag.hpp`'s `armCanHandleFlag` only.
+///   `unbound/game/arm.hpp`'s `armCapacity` and `unbound/game/flag.hpp`'s `armCanHandleFlag` only.
 /// \detail `suit_name`/`mass_kg`/`armor_max`/`energy_max`/`energy_regen_per_s`/`thruster_count`/
 ///   `dash_energy_cost` are `suit::describe(loadout.suit)`'s `display_name`/`mass` (in kg)/`armor`/
 ///   `energy`/`energy_regen_per_second`/`thruster_count`/`dash_energy_cost`; `shield_max` is the

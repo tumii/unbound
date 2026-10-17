@@ -1,6 +1,6 @@
 // The chaingun spin-up (AgentSlots::spin_ns/spin_rising, FireGateInputs::
-// spun_up) and the wrist-laser warm-up (physics/wrist_laser.hpp, AgentLook::laser_warmup_ns), from
-// the pure helpers up to step(). Every expectation is a relation to weaponSpinup(w),
+// spun_up) and the wrist-laser warm-up (kinematics/wrist_laser.hpp, AgentLook::laser_warmup_ns),
+// from the pure helpers up to step(). Every expectation is a relation to weaponSpinup(w),
 // k_laser_warmup_ns, slotSwitchDuration and k_physics_tick_ns, never a tuning literal.
 
 #include <gtest/gtest.h>
@@ -9,11 +9,11 @@
 
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/physics_world.hpp"
-#include "src/unbound/physics/wrist_laser.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/wrist_laser.hpp"
 
 namespace unbound {
 namespace {

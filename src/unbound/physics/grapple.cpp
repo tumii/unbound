@@ -8,12 +8,12 @@
 
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/weapon/grapple.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/kinematics/suit.hpp"
 
 namespace unbound {
 

@@ -294,7 +294,7 @@ struct ThrusterPodPoses {
 ///   radius shrinks linearly to 0 and is `thrusterFlameRadiusMm` at every point; during
 ///   `dashFlashActive(state, now)` the same cone, opaque and whitened (no wider); and the backfire
 ///   sphere from `world::clearanceAlong` along the axis -- the render-side counterpart of
-///   `physics/jet_ground_effect.hpp`'s own cast. Lighting: `setLighting` is never called; every
+///   `kinematics/jet_ground_effect.hpp`'s own cast. Lighting: `setLighting` is never called; every
 ///   draw keeps the lighting current at the call. The caller passes the same `aim` and `motion`
 ///   it passes to `addSuitBody` for that agent, so the orbs ride the drawn torso. The stalks are
 ///   static parts of the mesh-mode suit (`suitMeshDraws`); no model draws a moving mount.
@@ -336,12 +336,12 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
 ///   front end), plus `pistolMagazinePose(state, aim, now)` when engaged, as one `k_box` part in
 ///   `color_for_weapon(k_pistol)`. `aim` drives every hand/shoulder/side/back pose's orientation --
 ///   the caller supplies it (the ego's own `weaponAim` of its own aim point for itself; a remote
-///   agent's comes off the wire, see `physics/weapon_pose.hpp`'s `weaponAimOf`). `color_for_weapon`
-///   resolves each part's colour (the caller passes `render/visuals.hpp`'s `weaponColor` or
-///   `weaponColor` -- this file itself stays decoupled from the colour palette, same as
-///   `effect_color` above being a parameter rather than a lookup here; `weaponColor` is the one
-///   every call site actually passes so the melee slot's own box reads cyan for the shock lance --
-///   it is identical to `weaponColor` for every other `weapon::WeaponType`, since only the melee
+///   agent's comes off the wire, see `kinematics/weapon_pose.hpp`'s `weaponAimOf`).
+///   `color_for_weapon` resolves each part's colour (the caller passes `render/visuals.hpp`'s
+///   `weaponColor` or `weaponColor` -- this file itself stays decoupled from the colour palette,
+///   same as `effect_color` above being a parameter rather than a lookup here; `weaponColor` is the
+///   one every call site actually passes so the melee slot's own box reads cyan for the shock lance
+///   -- it is identical to `weaponColor` for every other `weapon::WeaponType`, since only the melee
 ///   slot can ever hold `k_shock_lance`). A slot holding `weapon::WeaponType::k_none` draws
 ///   nothing. `now` is the published world tick (the chaingun barrel spin reads it). `motion`: the
 ///   drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the agent, zero with the

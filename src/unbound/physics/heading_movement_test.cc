@@ -10,9 +10,9 @@
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/kinematics/suit.hpp"
 
 // Acceptance tests for the free-heading (unclamped) sim mode: with the plane
 // clamp dropped, horizontal accel follows the input's quantized view_yaw (W/S

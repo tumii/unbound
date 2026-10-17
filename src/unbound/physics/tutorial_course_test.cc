@@ -13,13 +13,13 @@
 
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/suit.hpp"
 
 // physics/tutorial_course.hpp's own contract: the phase table's data (loadouts, slot selection,
 // checklist groups, the boss loadout) plus physics checks driven against the real baked
@@ -594,7 +594,7 @@ TEST(TutorialCourseSimTest, SkiPlusJetFromTheKickerClearsTheGapWithinFifteenSeco
 
 // (c) Jetting continuously straight up from the valley floor (x 30 m, on the real terrain
 // surface there) never gets anywhere near the ledge's 3 m underside: the ground-effect-boosted
-// straight-up peak (jetGroundEffectGain, physics/jet_ground_effect.hpp, gives up to 2x thrust
+// straight-up peak (jetGroundEffectGain, kinematics/jet_ground_effect.hpp, gives up to 2x thrust
 // within 3 m of a surface) rises well under this ceiling with room to spare -- the shore bank
 // alone (more than 50 m from the valley floor to the ledge) is what stops the straight-up jet.
 TEST(TutorialCourseSimTest, JettingFromTheValleyFloorNeverClearsTheLedgesUnderside) {

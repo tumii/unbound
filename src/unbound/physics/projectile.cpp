@@ -15,15 +15,15 @@
 #include "src/unbound/physics/midair.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
-#include "src/unbound/physics/weapon.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/damage.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/shock.hpp"
+#include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/weapon.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 
 namespace unbound {
 
