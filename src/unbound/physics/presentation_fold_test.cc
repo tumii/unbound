@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
@@ -160,6 +161,10 @@ TEST(PresentationFoldScenarioTest, FoldedPresentationFollowsTheStepEveryTick) {
             if (sample.grapple_miss != GrappleMissKind::k_none) {
                 observed.grapple_missed = true;
                 EXPECT_EQ(folded.grapple_miss, sample.grapple_miss);
+                // The only cast aims straight up over flatFloor, which has nothing above it: a
+                // k_miss cast (GrappleCastOutcome), so the cord flies off.
+                EXPECT_EQ(sample.agent_id, k_runner);
+                EXPECT_EQ(sample.grapple_miss, GrappleMissKind::k_flying_off);
             }
         }
         for (std::size_t a = 0; a < next.agents.size(); ++a) {
@@ -193,6 +198,110 @@ TEST(PresentationFoldScenarioTest, FoldedPresentationFollowsTheStepEveryTick) {
     EXPECT_TRUE(observed.spin_rising);
     EXPECT_TRUE(observed.spin_falling);
     EXPECT_TRUE(observed.grapple_missed);
+}
+
+// --- stepWorld's per-agent sample aggregation (world_state.hpp) ---------------------------------
+
+constexpr std::uint64_t k_target = 5;
+
+/// A chaingun round of agent `owner` (team 2) inside the target's chest, `side_mm` east (+) or west
+/// (-) of it, flying toward it.
+ProjectileState roundAt(WorldState const& world, std::uint64_t id, std::int64_t side_mm) {
+    ProjectileState p;
+    p.spawn.id = id;
+    p.spawn.owner = 9;
+    p.spawn.owner_team = 2;
+    p.spawn.weapon = weapon::WeaponType::k_chaingun_l;
+    p.spawn.spawn_timestamp = world.tick;
+    p.live.position = liftedFeet(world, k_target, 900);
+    p.live.position.x += exactLengthFromMm(side_mm);
+    p.live.prev_position = p.live.position;
+    p.live.velocity =
+        Vec3<ExactSpeed>{(side_mm > 0 ? -60000 : 60000) * mm / s, 0 * mm / s, 0 * mm / s};
+    return p;
+}
+
+/// The target (team 1) standing on the floor, with `shield`, hit by two rounds from both sides in
+/// the first step.
+WorldState twoHitWorld(int shield) {
+    WorldState world;
+    world.tick = tickFromNanos(0);
+    PlayerState target = makeAgent(0.0, 0.0, k_target, suit::SuitType::k_heavy);
+    target.spawn.team_id = 1;
+    target.live.vitals.shield = shield;
+    world.agents = {target};
+    world.projectiles = {roundAt(world, 1, 150), roundAt(world, 2, -150)};
+    return world;
+}
+
+WorldStepEvents stepOnce(WorldState const& world, WorldState* next = nullptr) {
+    GameMap const map = flatFloor();
+    WorldInput input;
+    input.agent_inputs.emplace_back();
+    WorldStepEvents events;
+    WorldState const out = stepWorld(world, input, map, nullptr, &events);
+    if (next != nullptr) *next = out;
+    return events;
+}
+
+PresentationSample const* sampleFor(WorldStepEvents const& events, std::uint64_t id) {
+    for (PresentationSample const& s : events.presentation) {
+        if (s.agent_id == id) return &s;
+    }
+    return nullptr;
+}
+
+TEST(StepWorldSamplesTest, ShieldBlockedIsTheOrOverTheAgentsDamageEvents) {
+    for (int shield : {0, 1000}) {
+        WorldStepEvents const events = stepOnce(twoHitWorld(shield));
+        bool any_block = false;
+        int hits = 0;
+        for (DamageEvent const& d : events.damage) {
+            if (d.target_agent != k_target) continue;
+            ++hits;
+            any_block = any_block || d.shield_blocked;
+        }
+        ASSERT_GT(hits, 0) << "test setup: the rounds hit";
+        PresentationSample const* sample = sampleFor(events, k_target);
+        ASSERT_NE(sample, nullptr);
+        EXPECT_EQ(sample->shield_blocked, any_block) << shield;
+    }
+}
+
+TEST(StepWorldSamplesTest, DamageYawIsTheSourceYawOfTheLastEventThatHasOne) {
+    WorldStepEvents const events = stepOnce(twoHitWorld(1000));
+    std::optional<std::uint16_t> last_yaw;
+    int with_yaw = 0;
+    for (DamageEvent const& d : events.damage) {
+        if (d.target_agent != k_target || !d.source_yaw.has_value()) continue;
+        last_yaw = d.source_yaw;
+        ++with_yaw;
+    }
+    ASSERT_GE(with_yaw, 2) << "test setup: both rounds hit with a direction";
+    PresentationSample const* sample = sampleFor(events, k_target);
+    ASSERT_NE(sample, nullptr);
+    EXPECT_EQ(sample->damage_yaw, last_yaw);
+}
+
+TEST(StepWorldSamplesTest, AnUnhurtAgentHasNoBlockAndNoYaw) {
+    WorldState world = twoHitWorld(1000);
+    world.projectiles.clear();
+    WorldStepEvents const events = stepOnce(world);
+    PresentationSample const* sample = sampleFor(events, k_target);
+    ASSERT_NE(sample, nullptr);
+    EXPECT_FALSE(sample->shield_blocked);
+    EXPECT_FALSE(sample->damage_yaw.has_value());
+}
+
+TEST(StepWorldSamplesTest, AnAgentThatDiedThisStepGetsNoSample) {
+    WorldState world = twoHitWorld(0);
+    world.agents[0].live.vitals.armor = 1;
+    WorldState next;
+    WorldStepEvents const events = stepOnce(world, &next);
+    bool survived = false;
+    for (PlayerState const& a : next.agents) survived = survived || a.spawn.agent_id == k_target;
+    ASSERT_FALSE(survived) << "test setup: the target dies this step";
+    EXPECT_EQ(sampleFor(events, k_target), nullptr);
 }
 
 }  // namespace
