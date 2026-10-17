@@ -170,8 +170,8 @@ struct LookVector {
 ///   simulation cannot call animation; a test ties the two to 1e-6 mm). Write `rot_x(f, u) = (f
 ///   cos x + u sin x, u cos x - f sin x)` for the pitch by `x` (positive forward) of a vector
 ///   `(forward, up)`. With `p = pose.torso_pitch`, `j = suitSkeleton(suit).joint` (every trunk
-///   joint has forward 0), `a = abdomen.half_forward`, `c = chest.half_forward` of
-///   `suitGeometry(suit).body_proportions`:
+///   joint has forward 0), `a = abdomen.half_forward`, `c = chest.half_forward`
+///   of `suitGeometry(suit).body_proportions`:
 ///   - `p == 0`: the chest origin `C = (0, j[k_chest].up)`.
 ///   - `p != 0`: `s = sign(p)`, `q = p * k_waist_abdomen_share`; the abdomen origin `A = (0,
 ///     j[k_abdomen].up) + rot_q(s a, 0) - (s a, 0)`; `J = A + rot_q(0, j[k_chest].up -

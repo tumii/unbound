@@ -157,8 +157,8 @@ struct ProjectileState {
 /// \brief The largest magnitude (mm) a decoded `attach_offset` component may have on the wire
 ///   (`ProjectileLive::attach_offset` in a snapshot, `NetGameEvent::attach_offset` in the event
 ///   stream): 2^31 mm, a representational bound -- far beyond any map -- that keeps
-///   `agent.live.body.position + attach_offset` clear of overflow; both decoders reject anything
-///   larger.
+///   `agent.live.body.position + attach_offset` clear of overflow; both decoders reject
+///   anything larger.
 inline constexpr std::int64_t k_max_wire_attach_offset_mm = std::int64_t{1} << 31;
 
 }  // namespace unbound
