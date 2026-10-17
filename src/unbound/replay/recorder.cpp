@@ -62,10 +62,14 @@ bool Recorder::writeChain(ChainState& chain, RecordKind key_kind, RecordKind del
     return is_key;
 }
 
-void Recorder::recordWorld(WorldState const& world, StreamMemory const& memory) {
-    bool const key = writeChain(
-        m_world_chain, RecordKind::k_world_key, RecordKind::k_world_delta,
-        serializeWorldState(world, SnapshotSections::k_full | SnapshotSections::k_loadouts));
+void Recorder::recordWorld(WorldState const& world, WorldPresentation const& presentation,
+                           StreamMemory const& memory) {
+    bool const key =
+        writeChain(m_world_chain, RecordKind::k_world_key, RecordKind::k_world_delta,
+                   serializeWorldState(world,
+                                       SnapshotSections::k_full | SnapshotSections::k_loadouts |
+                                           SnapshotSections::k_presentation,
+                                       &presentation));
     if (!key) return;
     for (std::vector<std::byte>& datagram : memory.convergentMessages()) {
         push(RecordKind::k_message, std::move(datagram));
@@ -77,9 +81,9 @@ void Recorder::recordWorld(WorldState const& world, StreamMemory const& memory) 
 
 void Recorder::recordServerTick(WorldState const& world, WorldInput const* applied_input,
                                 std::span<std::vector<std::byte> const> messages,
-                                StreamMemory const& memory) {
+                                StreamMemory const& memory, WorldPresentation const& presentation) {
     advanceClock();
-    if (worldDue()) recordWorld(world, memory);
+    if (worldDue()) recordWorld(world, presentation, memory);
     if (m_fidelity == Fidelity::k_high && applied_input != nullptr) {
         (void)writeChain(m_input_chain, RecordKind::k_input_key, RecordKind::k_input_delta,
                          serializeWorldInput(*applied_input));
@@ -92,8 +96,9 @@ void Recorder::recordServerTick(WorldState const& world, WorldInput const* appli
 
 void Recorder::beginClientTick() { advanceClock(); }
 
-void Recorder::recordPresentedWorld(WorldState const& world, StreamMemory const& memory) {
-    if (worldDue()) recordWorld(world, memory);
+void Recorder::recordPresentedWorld(WorldState const& world, StreamMemory const& memory,
+                                    WorldPresentation const& presentation) {
+    if (worldDue()) recordWorld(world, presentation, memory);
 }
 
 void Recorder::recordReceivedMessage(std::vector<std::byte> const& datagram) {

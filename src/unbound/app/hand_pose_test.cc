@@ -554,7 +554,6 @@ PlayerState holding(suit::SuitType suit, SlotWeapons const& weapons, InventorySl
     state.live.body.prev_position = state.live.body.position;
     state.spawn.loadout.weapons = weapons;
     state.live.slots.current = static_cast<std::uint8_t>(current);
-    state.live.slots.previous = state.live.slots.current;
     state.live.look.laser_warmup_ns = k_laser_warmup_ns;
     if (current == InventorySlot::k_arm) state.live.arm.item = ArmItem::k_weapon;
     return state;
@@ -595,15 +594,18 @@ TEST(HumanHandPosesTest, EqualsHandPoseOnTheSkeletonsHandBoneWithTheArmsGrip) {
             state.live.look.laser_on = laser;
             // Mid-switch too, from the melee slot.
             for (int const eighths : {4, 8}) {
-                state.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
+                AgentPresentation presentation;
+                presentation.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_melee);
                 state.live.slots.switched_at =
                     k_now - (slotSwitchDuration(hc.suit, hc.weapons, hc.slot) * eighths / 8);
                 for (double const pitch_deg : {-40.0, 0.0, 35.0}) {
                     WeaponAim const aim =
                         aimAt(state, aimDirFromYawPitch(0.7, pitch_deg * k_deg), 10'000.0);
-                    SkeletonPose const skeleton = posedSkeleton(state, aim, k_now);
-                    HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
-                    HumanHandPoses const hands = humanHandPoses(state, aim, k_now);
+                    SkeletonPose const skeleton =
+                        posedSkeleton(state, aim, k_now, {}, presentation);
+                    HumanArmPoses const arms = humanArmPoses(state, aim, k_now, {}, presentation);
+                    HumanHandPoses const hands =
+                        humanHandPoses(state, aim, k_now, {}, presentation);
                     HandPose const left =
                         handPose(hc.suit, BodySide::k_left,
                                  skeleton.bones[toUnderlying(Bone::k_left_hand)], arms.left.grip);
@@ -668,7 +670,8 @@ TEST(HumanHandPosesTest, AHandOnACarriedImpalerOrBallLauncherStaysUnderItsTrigge
                 continue;
             }
             PlayerState state = holding(suit, weapons, InventorySlot::k_weapon_2);
-            state.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
+            AgentPresentation presentation;
+            presentation.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_melee);
             std::int64_t const duration =
                 toNanos(slotSwitchDuration(suit, weapons, InventorySlot::k_weapon_2));
             for (int const k : {5, 6, 7}) {
@@ -682,7 +685,8 @@ TEST(HumanHandPosesTest, AHandOnACarriedImpalerOrBallLauncherStaysUnderItsTrigge
                     WeaponBoxPose const c = blendWeaponPose(
                         swingKeyframe(state, aim, InventorySlot::k_weapon_2, SwingKey::k_hand_over),
                         gripBox(state, aim, InventorySlot::k_weapon_2), 2.0 * t - 1.0);
-                    HumanArmPose const arm = humanArmPoses(state, aim, k_now).right;
+                    HumanArmPose const arm =
+                        humanArmPoses(state, aim, k_now, {}, presentation).right;
                     ASSERT_EQ(arm.hold, HandHold::k_grip);
                     if (magnitude(palmCenter(suit, arm) -
                                   gripPalmPoint(c, w, suit, BodySide::k_right)) > k_on_target) {
@@ -692,7 +696,8 @@ TEST(HumanHandPosesTest, AHandOnACarriedImpalerOrBallLauncherStaysUnderItsTrigge
                     ++checked;
                     SCOPED_TRACE(::testing::Message() << suit::name(suit) << " " << weapon::name(w)
                                                       << " t " << t << " pitch " << pitch_deg);
-                    expectBelowTheTriggerTopFace(c, w, humanHandPoses(state, aim, k_now).right);
+                    expectBelowTheTriggerTopFace(
+                        c, w, humanHandPoses(state, aim, k_now, {}, presentation).right);
                     double const up =
                         mmOf(dot(triggerGripPoint(c, w) - palmCenter(suit, arm), arm.hand_up));
                     EXPECT_GT(up, -mmOf(MilliMeterF64{mitt.proximal_length - mitt.half_thickness}));
@@ -976,7 +981,6 @@ TEST(HumanHandsSmokeTest, SwitchFireLaserAndReloadThroughStepWorld) {
             agent.live.slots.magazine_rounds[i] = magazineRounds(weapons[i]);
         }
         agent.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-        agent.live.slots.previous = agent.live.slots.current;
         WorldState world;
         world.agents.push_back(agent);
 

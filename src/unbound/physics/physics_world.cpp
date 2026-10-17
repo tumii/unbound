@@ -208,7 +208,6 @@ std::int32_t applyDamage(PlayerState& state, std::int32_t damage, TickPoint now)
     std::int32_t const armor_before = state.live.vitals.armor;
     state.live.vitals.armor = std::max(0, state.live.vitals.armor - overflow);
     state.live.vitals.last_damage = now;
-    if (shield_absorbed > 0) state.live.vitals.last_shield_block = now;
     return shield_absorbed + (armor_before - state.live.vitals.armor);
 }
 
@@ -226,14 +225,6 @@ std::optional<std::uint16_t> damageYawToward(Vec3<double> const& toward_origin_m
                                            toward_origin_mm.y * toward_origin_mm.y);
     if (horizontal_mm < 1.0) return std::nullopt;
     return yawToQuantum(std::atan2(toward_origin_mm.y, toward_origin_mm.x));
-}
-
-void recordDamageDirection(PlayerState& state, Vec3<double> const& toward_origin_mm) {
-    double const horizontal_mm = std::sqrt(toward_origin_mm.x * toward_origin_mm.x +
-                                           toward_origin_mm.y * toward_origin_mm.y);
-    if (horizontal_mm < 1.0) return;
-    state.live.vitals.last_damage_yaw =
-        yawToQuantum(std::atan2(toward_origin_mm.y, toward_origin_mm.x));
 }
 
 namespace {
@@ -271,7 +262,6 @@ void applyCrashDamage(PlayerState& target, PlayerState const& other, MomentumF64
     Vec3<double> const toward_other_mm{toward_other.x.numerical_value_in(mm),
                                        toward_other.y.numerical_value_in(mm),
                                        toward_other.z.numerical_value_in(mm)};
-    recordDamageDirection(target, toward_other_mm);
     DamageEvent event{
         other.spawn.agent_id,      target.spawn.agent_id,     removed,
         target.live.body.position, target.live.body.velocity, DamageSource::k_collision};
@@ -425,7 +415,6 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, std::span<AgentStepOutpu
             std::int32_t const removed = applyArmorDamage(target, damage, now);
             Vec3<double> const toward_attacker_mm{-delta.x.numerical_value_in(mm),
                                                   -delta.y.numerical_value_in(mm), 0.0};
-            if (removed > 0) recordDamageDirection(target, toward_attacker_mm);
             Speed const knockback{spec.hit_impulse / suit::describe(target.spawn.suit_type).mass};
             Vec3<Speed> const target_velocity{target.live.body.velocity};
             target.live.body.velocity =
@@ -1370,19 +1359,16 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // itself (a slot holding k_none can't be switched to); the inventory's contents were already
     // validated against the equipped suit at spawn time (see loadout.hpp's validateLoadout), so
     // step() need not re-check suit fit every tick.
-    // Swap bookkeeping: a genuine slot change records the slot just left
-    // and stamps its tick as the start of the swap animation and of the switch gate
-    //; otherwise both
-    // carry. Applied switches chain: each is gated against the slot the previous one left.
+    // Swap bookkeeping: a genuine slot change stamps its tick as the start of the swap animation
+    // and of the switch gate; otherwise the stamp carries. Applied switches chain: each is gated
+    // against the slot the previous one left.
     std::uint8_t new_current_slot = prev.live.slots.current;
-    std::uint8_t new_previous_slot = prev.live.slots.previous;
     std::optional<TickPoint> new_switched_at = prev.live.slots.switched_at;
     bool slot_switch_performed = false;
     if (authored.applying()) {
         PlayerState switching = prev;
         auto const perform_switch = [&](AgentAction const& action) {
             slot_switch_performed = true;
-            new_previous_slot = switching.live.slots.current;
             switching.live.slots.current = action.slot;
             new_switched_at = action.tick;
         };
@@ -1400,7 +1386,6 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     } else if (input.intents.select_slot.has_value() &&
                slotSwitchGate(prev, *input.intents.select_slot)) {
         new_current_slot = *input.intents.select_slot;
-        new_previous_slot = prev.live.slots.current;
         new_switched_at = now;
         slot_switch_performed = true;
     }
@@ -1841,38 +1826,25 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     out.live.vitals.last_damage =
         prev.live.vitals.last_damage;  // only applyDamage()/applyArmorDamage() ever
                                        // move this forward
-    out.live.vitals.last_shield_block =
-        prev.live.vitals.last_shield_block;  // only applyDamage() ever moves this forward
-    out.live.vitals.last_damage_yaw =
-        prev.live.vitals.last_damage_yaw;  // only recordDamageDirection() ever moves this
     out.spawn.suit_type = prev.spawn.suit_type;
     out.spawn.team_id = prev.spawn.team_id;  // server-owned; the physics never changes it
     out.live.body.grounded = on_ground_out || structure_supported_out ||
                              (skiing_out && ski1.distance <= k_ski_layer + k_ski_layer_ramp);
-    out.live.body.structure_supported = structure_supported_out;
     out.live.body.ski_normal = skiing_out ? toStoredNormal(ski1.normal) : Vec3<double>{};
     out.live.body.ski_lock_drain_millis = new_ski_lock_millis;
     out.live.body.jet_drain_millis = new_jet_drain_millis;
     out.live.body.jetting = jetting;
     out.live.body.skiing = skiing_out;
-    out.live.body.ski_axis =
-        skiing_out && ski_steered ? toStoredNormal(ski_heading) : Vec3<double>{};
     out.live.body.ski_heading = toStoredNormal(ski_heading);
     out.live.body.ski_locked = ski_locked_out;
-    out.live.body.ski_preparing = ski_preparing_out;
-    out.live.body.ski_lock_assisting = lock_assist_applied > 0.0 * mm / s;
-    out.live.body.last_dash_at =
-        dash_triggered ? std::optional<TickPoint>(dashes.back().tick) : prev.live.body.last_dash_at;
     out.live.body.jump_cooldown_remaining = new_jump_cooldown;
     out.spawn.loadout.weapons = prev.spawn.loadout.weapons;
     out.live.slots.current = new_current_slot;
-    out.live.slots.previous = new_previous_slot;
     out.live.slots.switched_at = new_switched_at;
     out.live.slots.cooldown_remaining = new_cooldowns;
     out.live.slots.magazine_rounds = new_magazine_rounds;
     out.live.slots.magazine_reload_remaining = new_magazine_reload_remaining;
     out.live.slots.spin_ns = new_spin;
-    out.live.slots.spin_rising = new_spin_rising;
     out.live.arm.charge_ns = grapple_cut ? fromNanos(0) : arm_tick.charge;
     out.live.arm.cooldown_remaining =
         grapple_cut ? std::max<NanosecondI64>(
@@ -1902,17 +1874,9 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // the other tether fields above (applyGrappleTethers's own third-bend cut clears it the same
     // way, see grapple_step.cpp's detach()); otherwise it carries forward unchanged for
     // applyGrappleTethers (world_step.cpp, after this agent loop) to wrap/unwrap in place.
-    // grapple.miss/grapple.cast_origin are the post-cast presentation the cast site
-    // (world_step.cpp) sets fresh on every cast; between casts this only ever decays
-    // grapple.miss to k_none the tick grapple.remaining_ns reaches 0 (never resurrected by a mere
-    // timer read), mirroring grapple.remaining_ns's own decay just above.
     out.live.grapple.bends =
         grapple_cut ? std::array<Vec3Point<ExactLength>, 2>{} : prev.live.grapple.bends;
     out.live.grapple.bend_count = grapple_cut ? 0 : prev.live.grapple.bend_count;
-    out.live.grapple.cast_origin = prev.live.grapple.cast_origin;
-    out.live.grapple.miss = (grapple_cut || out.live.grapple.remaining_ns == 0 * ns)
-                                ? GrappleMissKind::k_none
-                                : prev.live.grapple.miss;
     out.live.melee.swing_remaining_ns = new_melee_swing;
     out.live.melee.cooldown_remaining = new_melee_cooldown;
     out.live.melee.swing_yaw = new_melee_swing_yaw;
@@ -1946,15 +1910,11 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         out.live.body.prev_position = prev.live.body.position;
         out.live.body.velocity = toExactSpeedVec(Vec3<Speed>{});
         out.live.body.grounded = prev.live.body.grounded;
-        out.live.body.structure_supported = prev.live.body.structure_supported;
         out.live.body.ski_normal = prev.live.body.ski_normal;
         out.live.body.ski_heading = prev.live.body.ski_heading;
         out.live.body.ski_locked = false;
-        out.live.body.ski_preparing = false;
-        out.live.body.ski_lock_assisting = false;
         out.live.body.jetting = false;
         out.live.body.skiing = false;
-        out.live.body.ski_axis = Vec3<double>{};
     }
     NanosecondI64 const hold_floor = held && prev.spawn.hold_until_release
                                          ? NanosecondI64{k_physics_tick_ns * ns}

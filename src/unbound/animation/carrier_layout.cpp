@@ -491,7 +491,6 @@ void addHolds(PitchScene& scene) {
             PlayerState state = scene.state;
             state.spawn.loadout.weapons = weapons;
             state.live.slots.current = static_cast<std::uint8_t>(slot);
-            state.live.slots.previous = state.live.slots.current;
             WeaponBoxPose const held = firingWeaponPose(state, scene.aim, slot);
             HumanArms const arms{.arms = settledHoldArms(state, scene.aim, held, scene.motion),
                                  .holding = std::nullopt};

@@ -25,6 +25,7 @@
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 
 // ArmMeshDraws' draw order, matching and frames against a SuitMeshTable built from armMeshSet with
 // made-up indices (no GPU), the fallback path, and A3: over the static pose set no element falls
@@ -102,7 +103,6 @@ PlayerState agent(suit::SuitType suit, ArmItem item, double pitch_deg) {
         weapon::WeaponType::k_railgun;
     state.live.arm.item = item;
     state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-    state.live.slots.previous = state.live.slots.current;
     state.live.body.position = Vec3Point<ExactLength>{1500 * mm, -700 * mm, 0 * mm};
     state.live.body.prev_position = state.live.body.position;
     state.live.look.view_pitch = pitchToQuantum(pitch_deg * std::numbers::pi / 180.0);
@@ -303,8 +303,8 @@ TEST(ArmMeshDrawsTest, ARestingGrenadeArmDrawsJointsSegmentsHubThenTheGrippersPa
         SCOPED_TRACE(suit::name(suit));
         PlayerState const state = agent(suit, ArmItem::k_grenade, 0.0);
         WeaponAim const aim = aimAt(state, 0.0);
-        ArmMeshDraws const got =
-            armMeshDraws(state, aim, t0(), {}, BodyMotion{}, table, RobotArm::k_utility);
+        ArmMeshDraws const got = armMeshDraws(state, AgentPresentation{}, aim, t0(), {}, {},
+                                              BodyMotion{}, table, RobotArm::k_utility);
         ArmPose const a = armPose(state, aim, t0(), {}, BodyMotion{});
         GripperPose const g = utilityGripperPose(state, aim, t0(), {}, BodyMotion{});
         EXPECT_EQ(got.draws.size(), (2 * std::size_t{a.segment_count}) + 1 + g.count);
@@ -319,10 +319,9 @@ TEST(ArmMeshDrawsTest, ADrawnWeaponArmEndsInTheFiveRailClawParts) {
         SCOPED_TRACE(suit::name(suit));
         PlayerState state = agent(suit, ArmItem::k_weapon, 0.0);
         state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
-        state.live.slots.previous = state.live.slots.current;
         WeaponAim const aim = aimAt(state, 0.0);
-        ArmMeshDraws const got =
-            armMeshDraws(state, aim, t0(), {}, BodyMotion{}, table, RobotArm::k_utility);
+        ArmMeshDraws const got = armMeshDraws(state, AgentPresentation{}, aim, t0(), {}, {},
+                                              BodyMotion{}, table, RobotArm::k_utility);
         GripperPose const g = utilityGripperPose(state, aim, t0(), {}, BodyMotion{});
         ASSERT_EQ(g.count, 5u);
         EXPECT_EQ(got.draws.size(), 2u + 2u + 1u + 5u);
@@ -339,8 +338,8 @@ TEST(ArmMeshDrawsTest, TheLargeArmDrawsWithItsSlotOccupiedAndEmpty) {
     empty.spawn.loadout.weapons[static_cast<std::size_t>(*slot)] = weapon::WeaponType::k_none;
     for (PlayerState const* state : {&occupied, &empty}) {
         WeaponAim const aim = aimAt(*state, 0.0);
-        ArmMeshDraws const got =
-            armMeshDraws(*state, aim, t0(), {}, BodyMotion{}, table, RobotArm::k_large);
+        ArmMeshDraws const got = armMeshDraws(*state, AgentPresentation{}, aim, t0(), {}, {},
+                                              BodyMotion{}, table, RobotArm::k_large);
         EXPECT_FALSE(got.draws.empty());
         EXPECT_TRUE(noFallback(got));
         expectDocumentedDraws(*state, aim, t0(), {}, table, RobotArm::k_large, got,
@@ -352,8 +351,8 @@ TEST(ArmMeshDrawsTest, TheLargeArmOnTheLightAndMediumDrawsNothing) {
     SuitMeshTable const table = armTable();
     for (suit::SuitType const suit : {suit::SuitType::k_light, suit::SuitType::k_medium}) {
         PlayerState const state = agent(suit, ArmItem::k_grenade, 0.0);
-        ArmMeshDraws const got = armMeshDraws(state, aimAt(state, 0.0), t0(), {}, BodyMotion{},
-                                              table, RobotArm::k_large);
+        ArmMeshDraws const got = armMeshDraws(state, AgentPresentation{}, aimAt(state, 0.0), t0(),
+                                              {}, {}, BodyMotion{}, table, RobotArm::k_large);
         EXPECT_TRUE(got.draws.empty());
         EXPECT_TRUE(noFallback(got));
     }
@@ -367,8 +366,8 @@ TEST(ArmMeshDrawsTest, WithNoSegmentMeshesEverySegmentFallsBackWithItsEndsAndRad
         for (ArmItem const item : {ArmItem::k_grenade, ArmItem::k_weapon}) {
             PlayerState const state = agent(suit, item, 0.0);
             WeaponAim const aim = aimAt(state, 0.0);
-            ArmMeshDraws const got =
-                armMeshDraws(state, aim, t0(), {}, BodyMotion{}, table, RobotArm::k_utility);
+            ArmMeshDraws const got = armMeshDraws(state, AgentPresentation{}, aim, t0(), {}, {},
+                                                  BodyMotion{}, table, RobotArm::k_utility);
             ArmPose const a = armPose(state, aim, t0(), {}, BodyMotion{});
             EXPECT_EQ(got.fallback_segments.size(), a.segment_count);
             EXPECT_TRUE(got.fallback_balls.empty());
@@ -390,7 +389,8 @@ TEST(ArmMeshDrawsTest, A3NoPoseOfThePoseSetFallsBack) {
     auto check = [&](PlayerState const& state, WeaponAim const& aim, TickPoint now,
                      std::string const& what) {
         for (RobotArm const arm : {RobotArm::k_utility, RobotArm::k_large}) {
-            ArmMeshDraws const got = armMeshDraws(state, aim, now, {}, BodyMotion{}, table, arm);
+            ArmMeshDraws const got = armMeshDraws(state, AgentPresentation{}, aim, now, {}, {},
+                                                  BodyMotion{}, table, arm);
             EXPECT_TRUE(noFallback(got))
                 << what << (arm == RobotArm::k_large ? " large" : " utility") << ": "
                 << got.fallback_segments.size() << " segments, " << got.fallback_balls.size()
@@ -413,7 +413,6 @@ TEST(ArmMeshDrawsTest, A3NoPoseOfThePoseSetFallsBack) {
         for (std::int32_t const pitch : k_arm_ready_pitches) {
             for (double const tau : {0.0, 0.25, 0.5, 0.75, 1.0}) {
                 PlayerState state = agent(suit, ArmItem::k_weapon, pitch);
-                state.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
                 state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
                 state.live.slots.switched_at = t0();
                 auto const offset = static_cast<std::int64_t>(
@@ -439,7 +438,6 @@ TEST(ArmMeshDrawsTest, A3NoPoseOfThePoseSetFallsBack) {
             for (double const pitch : {-89.0, 0.0, 89.0}) {
                 PlayerState drawn = agent(suit, ArmItem::k_grenade, pitch);
                 drawn.live.slots.current = static_cast<std::uint8_t>(*slot);
-                drawn.live.slots.previous = drawn.live.slots.current;
                 check(drawn, aimAt(drawn, pitch), t0(), name + " large drawn");
                 PlayerState empty = agent(suit, ArmItem::k_grenade, pitch);
                 empty.spawn.loadout.weapons[static_cast<std::size_t>(*slot)] =

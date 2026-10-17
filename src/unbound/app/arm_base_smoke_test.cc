@@ -87,7 +87,6 @@ PlayerState armed(suit::SuitType suit) {
         weapon::WeaponType::k_railgun;
     s.live.arm.item = ArmItem::k_weapon;
     s.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    s.live.slots.previous = s.live.slots.current;
     return s;
 }
 
@@ -245,13 +244,15 @@ void checkFrame(PlayerState const& s, TickPoint now, std::optional<InventorySlot
     guns.emplace_back(
         InventorySlot::k_arm,
         weaponPartPoses(armWeaponBoxPose(s, aim, now, motion), s.spawn.loadout.weapons[arm_slot],
-                        0.0, 1.0 - weaponOpenFraction(s, now, InventorySlot::k_arm), 0.0,
-                        Category::k_arm));
+                        0.0,
+                        1.0 - weaponOpenFraction(s, AgentPresentation{}, now, InventorySlot::k_arm),
+                        0.0, Category::k_arm));
     if (large.has_value() && boxes[static_cast<std::size_t>(*large)].has_value()) {
         auto const i = static_cast<std::size_t>(*large);
-        guns.emplace_back(*large, weaponPartPoses(*boxes[i], s.spawn.loadout.weapons[i], 0.0,
-                                                  1.0 - weaponOpenFraction(s, now, *large), 0.0,
-                                                  Category::k_large));
+        guns.emplace_back(
+            *large, weaponPartPoses(*boxes[i], s.spawn.loadout.weapons[i], 0.0,
+                                    1.0 - weaponOpenFraction(s, AgentPresentation{}, now, *large),
+                                    0.0, Category::k_large));
     }
 
     SkeletonPose const torso = torsoSkeletonPose(s, aim.frame, motion);

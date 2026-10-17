@@ -74,7 +74,6 @@ void equip(PlayerState& p, InventorySlot slot, WeaponType w) {
     p.spawn.loadout.weapons[i] = w;
     p.live.slots.magazine_rounds[i] = magazineRounds(w);
     p.live.slots.current = static_cast<std::uint8_t>(slot);
-    p.live.slots.previous = p.live.slots.current;
 }
 
 std::int16_t pitchOnFloorAhead(PlayerState const& p, double ahead_mm) {

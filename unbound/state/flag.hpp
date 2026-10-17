@@ -27,12 +27,6 @@ struct FlagLive {
     /// `flagProjectileId(index, launches)`. Only `launchFlagProjectile` changes it (+1, wrapping
     /// at 2^32). Rides the wire.
     std::uint32_t launches = 0;
-    /// The tick of this flag's last grab (`resolveFlagTouches` GRAB); `nullopt` until the first.
-    /// Presentation only (the utility arm's pull-in); no sim rule reads it. Rides the wire.
-    std::optional<TickPoint> grabbed_at;
-    /// Where the flag stood or lay (`position`) the tick it was last grabbed; meaningful only
-    /// while `grabbed_at` is set. Presentation only; rides the wire.
-    Vec3Point<ExactLength> grabbed_from;
 };
 
 /// \brief One flag: the element type of `WorldState::flags`, one per `ObjectiveKind::k_flag_stand`

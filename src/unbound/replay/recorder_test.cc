@@ -29,7 +29,13 @@ namespace unbound::replay {
 namespace {
 
 constexpr SnapshotSections k_world_sections =
-    SnapshotSections::k_full | SnapshotSections::k_loadouts;
+    SnapshotSections::k_full | SnapshotSections::k_loadouts | SnapshotSections::k_presentation;
+
+// The world payload the recorder writes for `world` with no presentation passed.
+std::vector<std::byte> recordedWorld(WorldState const& world) {
+    WorldPresentation const none;
+    return serializeWorldState(world, k_world_sections, &none);
+}
 
 NanosecondI64 tickTime(std::int64_t n) { return NanosecondI64{n * k_physics_tick_ns * ns}; }
 
@@ -295,7 +301,7 @@ TEST(RecorderTest, ServerHighChainsRebuildEveryWorldAndEveryGivenInput) {
             if (isWorld(r.kind)) {
                 ++worlds;
                 ASSERT_TRUE(full.has_value()) << n;
-                EXPECT_EQ(*full, serializeWorldState(worldAt(n), k_world_sections)) << n;
+                EXPECT_EQ(*full, recordedWorld(worldAt(n))) << n;
             } else if (isInput(r.kind)) {
                 ++inputs;
                 EXPECT_TRUE(with_input) << "an input record on a tick without an input: " << n;
@@ -391,7 +397,7 @@ void checkClientWorlds(Fidelity fidelity) {
             world_ticks.push_back(n);
             if (r.kind == RecordKind::k_world_key) key_ticks.push_back(n);
             ASSERT_TRUE(full.has_value());
-            EXPECT_EQ(*full, serializeWorldState(worldAt(n), k_world_sections)) << n;
+            EXPECT_EQ(*full, recordedWorld(worldAt(n))) << n;
         }
     }
     std::vector<std::int64_t> expected;

@@ -314,7 +314,6 @@ void putInSlot(PlayerState& p, InventorySlot slot, WeaponType w) {
 
 void select(PlayerState& p, InventorySlot slot) {
     p.live.slots.current = static_cast<std::uint8_t>(slot);
-    p.live.slots.previous = p.live.slots.current;
 }
 
 // A heavy with `w` alone in position 4 (the large carrier for a large weapon), selected and
@@ -324,7 +323,6 @@ PlayerState heavyWith(WeaponType w, InventorySlot slot = k_w4) {
     putInSlot(p, slot, w);
     select(p, slot);
     p.live.slots.spin_ns = weaponSpinup(w);
-    p.live.slots.spin_rising = p.live.slots.spin_ns > 0 * ns;
     return p;
 }
 

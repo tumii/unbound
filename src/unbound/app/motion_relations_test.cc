@@ -217,7 +217,6 @@ PlayerState settled(suit::SuitType suit, InventorySlot current) {
         state.live.slots.magazine_rounds[i] = magazineRounds(state.spawn.loadout.weapons[i]);
     }
     state.live.slots.current = static_cast<std::uint8_t>(current);
-    state.live.slots.previous = state.live.slots.current;
     state.live.look.laser_warmup_ns = k_laser_warmup_ns;
     return state;
 }
@@ -640,9 +639,10 @@ TEST(MotionRelationsTest, TheHeldFlagDiffersOnlyByTheMovedHand) {
         flag.live.holder = holder.spawn.agent_id;
         for (Vec3<double> const& dir : k_aim_dirs) {
             WeaponAim const aim{dir, eyePoint(holder) + dir * k_view_aim_distance_mm};
-            FlagPose const rest = heldFlagPose(holder, flag, dir, k_now);
+            FlagPose const rest = heldFlagPose(holder, flag, FlagPresentation{}, dir, k_now);
             for (BodyMotion const& m : k_motions) {
-                FlagPose const moved = heldFlagPose(holder, flag, dir, k_now, m);
+                FlagPose const moved =
+                    heldFlagPose(holder, flag, FlagPresentation{}, dir, k_now, m);
                 ArmPose const arm =
                     armPose(holder, aim, k_now, std::span<FlagState const>(&flag, 1), m);
                 Vec3<Length> const hand = arm.joint[arm.segment_count];

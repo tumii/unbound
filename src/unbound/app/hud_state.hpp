@@ -12,6 +12,7 @@
 #include "src/unbound/render/view_state.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/debug.hpp"
 #include "unbound/state/flag.hpp"
@@ -68,6 +69,8 @@ struct HudStateInput {
     bool spectating = false;
     /// The agent a spectator follows this frame, or null (free-flying or not spectating).
     PlayerState const* followed = nullptr;
+    /// The published presentation (`SessionView::presentation`), or null for none; non-owning.
+    WorldPresentation const* presentation = nullptr;
     AppMode app_mode = AppMode::k_playing;
     suit::SuitType pending_suit_type = suit::SuitType::k_light;
     double fps = 0.0;
@@ -136,7 +139,9 @@ struct HudStateInput {
 /// \detail The one rule beyond field copies is whose state the per-player panels show:
 ///   `has_player_state = !input.spectating || input.followed != nullptr` and `snapshot =
 ///   input.followed ? *input.followed : input.snapshot` (a bodiless spectator never shows the
-///   ego's stale bars: the followed agent's own state, or nothing while free-flying). Every other
+///   ego's stale bars: the followed agent's own state, or nothing while free-flying);
+///   `snapshot_presentation` is `presentationOf(*input.presentation, snapshot's agent_id)`, a
+///   default `AgentPresentation` when `input.presentation` is null. Every other
 ///   `HudState` field is the same-named `input` field, pointers copied as-is (null stays null).
 ///   `gameplay_hud`, `aim_hud`, `crosshair_hud`, `world_hud`, `slice_view` and
 ///   `viewer_heading_yaw_override` are left at their defaults -- each backend's `drawFrame` fills

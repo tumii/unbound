@@ -32,6 +32,7 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 
 namespace unbound {
 namespace {
@@ -374,21 +375,21 @@ TEST(ReturnsBesideOwnFlankTest, NeverForADirectPairToPairSwitch) {
         std::optional<InventorySlot> const small = slotOn(base, Category::k_small);
         std::optional<InventorySlot> const medium = slotOn(base, Category::k_medium);
         if (!small || !medium) continue;
-        auto const switched = [&](InventorySlot from, InventorySlot to) {
+        auto const returns = [&](InventorySlot from, InventorySlot to, InventorySlot slot) {
             PlayerState s = base;
-            s.live.slots.previous = static_cast<std::uint8_t>(from);
+            AgentPresentation presentation;
+            presentation.previous_slot = static_cast<std::uint8_t>(from);
             s.live.slots.current = static_cast<std::uint8_t>(to);
-            return s;
+            return returnsBesideOwnFlank(s, presentation, slot);
         };
         for (auto const [from, to] : {std::pair{*small, *medium}, std::pair{*medium, *small}}) {
             SCOPED_TRACE(std::string(suit::name(suit)) + " from " +
                          std::to_string(static_cast<int>(from)));
-            PlayerState const s = switched(from, to);
-            EXPECT_FALSE(returnsBesideOwnFlank(s, from));
-            EXPECT_FALSE(returnsBesideOwnFlank(s, to));
-            EXPECT_FALSE(returnsBesideOwnFlank(switched(from, InventorySlot::k_melee), from));
-            EXPECT_FALSE(returnsBesideOwnFlank(switched(InventorySlot::k_melee, to), to));
-            EXPECT_FALSE(returnsBesideOwnFlank(switched(from, from), from));
+            EXPECT_FALSE(returns(from, to, from));
+            EXPECT_FALSE(returns(from, to, to));
+            EXPECT_FALSE(returns(from, InventorySlot::k_melee, from));
+            EXPECT_FALSE(returns(InventorySlot::k_melee, to, to));
+            EXPECT_FALSE(returns(from, from, from));
             ++checked;
         }
     }
@@ -425,7 +426,6 @@ TEST(CurrentSlotNeedsHandTest, EachCarrierClassNeedsItsDocumentedHand) {
             auto const slot = static_cast<InventorySlot>(i);
             PlayerState state = base;
             state.live.slots.current = static_cast<std::uint8_t>(slot);
-            state.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
             Category const c = carrierClass(suit, state.spawn.loadout.weapons, slot);
             seen.push_back(c);
             for (BodySide const side : {BodySide::k_left, BodySide::k_right}) {
@@ -456,27 +456,30 @@ TEST(ReturnsBesideOwnFlankTest, HoldsExactlyWhenTheIncomingSlotNeedsTheLeftHand)
             for (std::size_t c = 0; c < k_inventory_slot_count; ++c) {
                 auto const to = static_cast<InventorySlot>(c);
                 PlayerState state = base;
-                state.live.slots.previous = static_cast<std::uint8_t>(from);
+                AgentPresentation presentation;
+                presentation.previous_slot = static_cast<std::uint8_t>(from);
                 state.live.slots.current = static_cast<std::uint8_t>(to);
                 Category const in = carrierClass(suit, base.spawn.loadout.weapons, to);
                 SCOPED_TRACE(std::string(suit::name(suit)) + " from " + std::to_string(p) + " to " +
                              std::to_string(c) + " class " + std::to_string(static_cast<int>(in)));
                 if (to == from) {
-                    EXPECT_FALSE(returnsBesideOwnFlank(state, from));
+                    EXPECT_FALSE(returnsBesideOwnFlank(state, presentation, from));
                     continue;
                 }
                 bool const expected = documentedNeed(in, BodySide::k_left);
-                EXPECT_EQ(returnsBesideOwnFlank(state, from), expected);
-                EXPECT_FALSE(returnsBesideOwnFlank(state, to));
-                if (in == Category::k_melee) EXPECT_FALSE(returnsBesideOwnFlank(state, from));
+                EXPECT_EQ(returnsBesideOwnFlank(state, presentation, from), expected);
+                EXPECT_FALSE(returnsBesideOwnFlank(state, presentation, to));
+                if (in == Category::k_melee)
+                    EXPECT_FALSE(returnsBesideOwnFlank(state, presentation, from));
                 if ((out == Category::k_small && in == Category::k_medium) ||
                     (out == Category::k_medium && in == Category::k_small)) {
-                    EXPECT_FALSE(returnsBesideOwnFlank(state, from));
+                    EXPECT_FALSE(returnsBesideOwnFlank(state, presentation, from));
                     ++direct_small_medium;
                 }
-                if (in == Category::k_side_arm) EXPECT_FALSE(returnsBesideOwnFlank(state, from));
+                if (in == Category::k_side_arm)
+                    EXPECT_FALSE(returnsBesideOwnFlank(state, presentation, from));
                 if (in == Category::k_large || in == Category::k_arm) {
-                    EXPECT_TRUE(returnsBesideOwnFlank(state, from));
+                    EXPECT_TRUE(returnsBesideOwnFlank(state, presentation, from));
                     ++to_left_hand;
                 }
             }

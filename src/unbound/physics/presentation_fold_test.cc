@@ -113,33 +113,6 @@ PlayerInputState gunnerInput(int t, WorldState const& world) {
     return in;
 }
 
-/// \brief The presentation the old in-state fields of `agent` describe.
-AgentPresentation fromStateFields(PlayerState const& agent) {
-    AgentPresentation p;
-    p.ski_axis = agent.live.body.ski_axis;
-    p.ski_preparing = agent.live.body.ski_preparing;
-    p.ski_lock_assisting = agent.live.body.ski_lock_assisting;
-    p.structure_supported = agent.live.body.structure_supported;
-    p.last_dash_at = agent.live.body.last_dash_at;
-    p.last_shield_block = agent.live.vitals.last_shield_block;
-    p.last_damage_yaw = agent.live.vitals.last_damage_yaw;
-    p.previous_slot = agent.live.slots.previous;
-    p.spin_rising = agent.live.slots.spin_rising;
-    p.grapple_miss = agent.live.grapple.miss;
-    p.grapple_cast_origin = agent.live.grapple.cast_origin;
-    return p;
-}
-
-/// \brief Whether `a` and `b` are equal component by component.
-bool sameVec(Vec3<double> const& a, Vec3<double> const& b) {
-    return a.x == b.x && a.y == b.y && a.z == b.z;
-}
-
-/// \brief Whether `a` and `b` are the same point.
-bool samePoint(Vec3Point<ExactLength> const& a, Vec3Point<ExactLength> const& b) {
-    return a.x == b.x && a.y == b.y && a.z == b.z;
-}
-
 /// \brief Which scenario moments were observed at least once.
 struct Observed {
     bool dashed = false;
@@ -151,13 +124,10 @@ struct Observed {
     bool grapple_missed = false;
 };
 
-TEST(PresentationFoldScenarioTest, FoldedPresentationEqualsTheInStateFieldsEveryTick) {
+TEST(PresentationFoldScenarioTest, FoldedPresentationFollowsTheStepEveryTick) {
     GameMap const map = flatFloor();
     WorldState world = makeWorld();
     WorldPresentation presentation;
-    for (PlayerState const& agent : world.agents) {
-        presentation.agents[agent.spawn.agent_id] = fromStateFields(agent);
-    }
     Observed observed;
     for (int t = 0; t < k_ticks; ++t) {
         WorldInput input;
@@ -170,35 +140,48 @@ TEST(PresentationFoldScenarioTest, FoldedPresentationEqualsTheInStateFieldsEvery
         presentation = foldWorldPresentation(presentation, world, next, events);
         ASSERT_EQ(events.presentation.size(), next.agents.size()) << "tick " << t;
         for (PresentationSample const& sample : events.presentation) {
-            observed.dashed = observed.dashed || sample.dashed;
-            observed.shield_blocked = observed.shield_blocked || sample.shield_blocked;
-            observed.damaged_with_yaw = observed.damaged_with_yaw || sample.damage_yaw.has_value();
-            observed.grapple_missed =
-                observed.grapple_missed || sample.grapple_miss == GrappleMissKind::k_flying_off;
-        }
-        for (PlayerState const& agent : next.agents) {
-            AgentPresentation const expected = fromStateFields(agent);
-            AgentPresentation const folded = presentationOf(presentation, agent.spawn.agent_id);
-            SCOPED_TRACE(testing::Message() << "tick " << t << " agent " << agent.spawn.agent_id);
-            EXPECT_TRUE(sameVec(folded.ski_axis, expected.ski_axis));
-            EXPECT_EQ(folded.ski_preparing, expected.ski_preparing);
-            EXPECT_EQ(folded.ski_lock_assisting, expected.ski_lock_assisting);
-            EXPECT_EQ(folded.structure_supported, expected.structure_supported);
-            EXPECT_EQ(folded.last_dash_at, expected.last_dash_at);
-            EXPECT_EQ(folded.last_shield_block, expected.last_shield_block);
-            EXPECT_EQ(folded.last_damage_yaw, expected.last_damage_yaw);
-            EXPECT_EQ(folded.previous_slot, expected.previous_slot);
-            EXPECT_EQ(folded.spin_rising, expected.spin_rising);
-            EXPECT_EQ(folded.grapple_miss, expected.grapple_miss);
-            if (expected.grapple_miss != GrappleMissKind::k_none) {
-                EXPECT_TRUE(samePoint(folded.grapple_cast_origin, expected.grapple_cast_origin));
+            SCOPED_TRACE(testing::Message() << "tick " << t << " agent " << sample.agent_id);
+            AgentPresentation const folded = presentationOf(presentation, sample.agent_id);
+            EXPECT_EQ(folded.ski_preparing, sample.ski_preparing);
+            EXPECT_EQ(folded.ski_lock_assisting, sample.ski_lock_assisting);
+            EXPECT_EQ(folded.structure_supported, sample.structure_supported);
+            if (sample.dashed) {
+                observed.dashed = true;
+                EXPECT_EQ(folded.last_dash_at, next.tick);
             }
-            if (agent.spawn.agent_id == k_runner) {
-                observed.switched = observed.switched || folded.previous_slot != 0;
-                if (agent.live.slots.spin_ns > 0 * ns) {
-                    observed.spin_rising = observed.spin_rising || folded.spin_rising;
-                    observed.spin_falling = observed.spin_falling || !folded.spin_rising;
-                }
+            if (sample.shield_blocked) {
+                observed.shield_blocked = true;
+                EXPECT_EQ(folded.last_shield_block, next.tick);
+            }
+            if (sample.damage_yaw.has_value()) {
+                observed.damaged_with_yaw = true;
+                EXPECT_EQ(folded.last_damage_yaw, *sample.damage_yaw);
+            }
+            if (sample.grapple_miss != GrappleMissKind::k_none) {
+                observed.grapple_missed = true;
+                EXPECT_EQ(folded.grapple_miss, sample.grapple_miss);
+            }
+        }
+        for (std::size_t a = 0; a < next.agents.size(); ++a) {
+            PlayerState const& agent = next.agents[a];
+            if (agent.spawn.agent_id != k_runner || a >= world.agents.size()) continue;
+            PlayerState const& prior = world.agents[a];
+            AgentPresentation const folded = presentationOf(presentation, k_runner);
+            SCOPED_TRACE(testing::Message() << "tick " << t);
+            if (agent.live.slots.current != prior.live.slots.current) {
+                observed.switched = true;
+                EXPECT_EQ(folded.previous_slot, prior.live.slots.current);
+            }
+            if (agent.live.slots.spin_ns > prior.live.slots.spin_ns) {
+                observed.spin_rising = true;
+                EXPECT_TRUE(folded.spin_rising);
+            } else if (agent.live.slots.spin_ns < prior.live.slots.spin_ns &&
+                       agent.live.slots.current == prior.live.slots.current) {
+                observed.spin_falling = true;
+                EXPECT_FALSE(folded.spin_rising);
+            }
+            if (toNanos(agent.live.grapple.remaining_ns) == 0) {
+                EXPECT_EQ(folded.grapple_miss, GrappleMissKind::k_none);
             }
         }
         world = next;

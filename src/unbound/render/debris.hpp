@@ -16,6 +16,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/explosion.hpp"
 
 // Death debris: a suit that leaves the drawn set falls into its body parts, which keep the body's
@@ -79,6 +80,8 @@ struct DebrisPiece {
 /// \brief A suit as a renderer last drew it: what `spawnDebris` needs.
 struct DebrisSuit {
     PlayerState state;
+    /// `state`'s presentation (the swap pose of the arms the pieces start from).
+    AgentPresentation presentation;
     WeaponAim aim;
     BodyMotion motion;
     RenderColor body_color;
@@ -95,15 +98,16 @@ struct DebrisSuit {
 ///   every field of `suit.motion` finite); every explosion of `explosions` has an explosive
 ///   source weapon (as `explosionRadius`).
 /// \detail `k_body_part_max` pieces: every part of `posedBodyPartPoses(suit.state, suit.aim,
-///   tickFromNanos(pose_ns), suit.motion)` in order (the hands are its `k_hand` parts). For each:
-///   `born_ns = pose_ns`, `resting = false`, `contact_radius_mm` the part's radius (sphere; a
-///   capsule's `radius` at `a`) or its smallest half extent (box, ellipsoid); the frame is the
-///   part's `frame_*` (`frame_origin` in mm); `suit_type = suit.state.suit_type`; `part_index` the
-///   piece's index (the part's index in `suitBody`); `palette = suitMeshPalette(armor_color,
-///   body_color, effect_color)`; `body_palette = mannequinPalette(armor_color, body_color)`.
-///   Velocity (mm/s) = the body's velocity + `k_debris_scatter_speed` along the unit vector from
-///   the body's middle (`body.position + (0, 0, suit::describe(suit_type).height / 2)`) to the
-///   piece's centre (world up when they coincide within 1 mm) + for every `e` of `explosions` with
+///   tickFromNanos(pose_ns), suit.motion, suit.presentation)` in order (the hands are its `k_hand`
+///   parts). For each: `born_ns = pose_ns`, `resting = false`, `contact_radius_mm` the part's
+///   radius (sphere; a capsule's `radius` at `a`) or its smallest half extent (box, ellipsoid); the
+///   frame is the part's `frame_*` (`frame_origin` in mm); `suit_type = suit.state.suit_type`;
+///   `part_index` the piece's index (the part's index in `suitBody`); `palette =
+///   suitMeshPalette(armor_color, body_color, effect_color)`; `body_palette =
+///   mannequinPalette(armor_color, body_color)`. Velocity (mm/s) = the body's velocity +
+///   `k_debris_scatter_speed` along the unit vector from the body's middle (`body.position + (0, 0,
+///   suit::describe(suit_type).height / 2)`) to the piece's centre (world up when they coincide
+///   within 1 mm) + for every `e` of `explosions` with
 ///   `|pose_ns - toNanos(e.spawn_timestamp)| <= k_debris_blast_window_ns` and `d = |centre -
 ///   e.position| < R = explosionRadius(e)`: `k_debris_blast_speed * f` with `f =
 ///   explosionFalloff(e, centre)` (kinematics/explosion.hpp: 1 for `d <= R / 2`, then linear to 0

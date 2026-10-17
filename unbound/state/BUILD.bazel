@@ -14,7 +14,6 @@ cc_library(
     name = "agent",
     hdrs = ["agent.hpp"],
     deps = [
-        ":agent_presentation",
         "//src/unbound/core",
         "//unbound/common:suit",
         "//unbound/common:weapon",

@@ -80,7 +80,6 @@ PlayerState armed(suit::SuitType suit) {
         weapon::WeaponType::k_railgun;
     s.live.arm.item = ArmItem::k_weapon;
     s.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-    s.live.slots.previous = s.live.slots.current;
     return s;
 }
 

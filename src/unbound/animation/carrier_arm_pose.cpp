@@ -28,6 +28,7 @@
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 
 namespace unbound {
 namespace {
@@ -46,10 +47,12 @@ std::optional<std::size_t> carriedSlot(PlayerState const& state, Category carrie
     return std::nullopt;
 }
 
-/// \brief Whether `slot` is the just-left previous slot of a switch still in flight.
-bool isLeavingSlot(PlayerState const& state, std::size_t slot, double progress) {
-    return state.live.slots.previous != state.live.slots.current &&
-           slot == state.live.slots.previous && progress < 1.0;
+/// \brief Whether `slot` is the just-left previous slot (`presentation.previous_slot`) of a switch
+///   still in flight.
+bool isLeavingSlot(PlayerState const& state, AgentPresentation const& presentation,
+                   std::size_t slot, double progress) {
+    return presentation.previous_slot != state.live.slots.current &&
+           slot == presentation.previous_slot && progress < 1.0;
 }
 
 /// \brief The unit part of `v` orthogonal to the unit `axis`; `fallback` when that part is
@@ -188,15 +191,15 @@ CarrierArmPose carrierPairMemberPose(BoneFrame const& chest, Category carrier, B
 }
 
 CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now,
-                                BodyMotion const& motion) {
+                                BodyMotion const& motion, AgentPresentation const& presentation) {
     SkeletonPose const skeleton = torsoSkeletonPose(state, aim.frame, motion);
     BoneFrame const& chest = skeleton.bones[toUnderlying(Bone::k_chest)];
     SuitGeometry const& geometry = suitGeometry(state.spawn.suit_type);
     CarrierArms const& carriers = geometry.carriers;
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const boxes =
-        weaponBoxPoses(state, aim, now, motion);
+        weaponBoxPoses(state, aim, now, motion, presentation);
     double const progress = slotSwitchProgress(state, now);
-    double const stow_progress = slotStowProgress(state, now);
+    double const stow_progress = slotStowProgress(state, presentation, now);
     bool const side_arm_draw =
         carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons,
                      static_cast<InventorySlot>(state.live.slots.current)) == Category::k_side_arm;
@@ -214,11 +217,12 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
             box = boxes[*slot];
             if (*slot == state.live.slots.current) {
                 right_holds = progress <= 0.5;
-            } else if (isLeavingSlot(state, *slot, stow_progress)) {
+            } else if (isLeavingSlot(state, presentation, *slot, stow_progress)) {
                 if (side_arm_draw) {
                     right_holds = true;
                     solve_beyond_reach = true;
-                } else if (returnsBesideOwnFlank(state, static_cast<InventorySlot>(*slot))) {
+                } else if (returnsBesideOwnFlank(state, presentation,
+                                                 static_cast<InventorySlot>(*slot))) {
                     right_holds = stow_progress >= 0.5;
                 } else {
                     left_holds = stow_progress >= 0.5;
@@ -258,9 +262,10 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
         bool const holding = slot.has_value() && boxes[*slot].has_value();
         if (holding) {
             bool const current = *slot == state.live.slots.current;
-            double const draw = current                                      ? progress
-                                : isLeavingSlot(state, *slot, stow_progress) ? 1.0 - stow_progress
-                                                                             : 0.0;
+            double const draw = current ? progress
+                                : isLeavingSlot(state, presentation, *slot, stow_progress)
+                                    ? 1.0 - stow_progress
+                                    : 0.0;
             ArmReadyPose const ready =
                 armReadyPose(state, aim, -1.0, state.spawn.loadout.weapons[*slot], draw, motion);
             joints = {ready.joint[0], ready.joint[1], ready.joint[2],

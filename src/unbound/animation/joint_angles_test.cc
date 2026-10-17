@@ -470,7 +470,6 @@ TEST(LimbJointsFromTest, PosedSkeletonLegsRoundTripAndHeldArmsKeepTheirDirection
         PlayerState state = stateOf(suit);
         state.spawn.loadout.weapons = defaultLoadout(suit).weapons;
         state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-        state.live.slots.previous = state.live.slots.current;
         state.live.look.view_pitch = pitchToQuantum(20.0 * k_deg);
         WeaponAim const aim = weaponAimOf(state);
         SkeletonPose const pose =

@@ -511,11 +511,8 @@ TEST(WeaponRowFillTest, CurrentChaingunHalfSpunReadsItsCooldownFill) {
     state.spawn.loadout.weapons[slot] = weapon::WeaponType::k_chaingun_m;
     state.live.slots.current = slot;
     state.live.slots.spin_ns = weaponSpinup(weapon::WeaponType::k_chaingun_m) / 2;
-    state.live.slots.spin_rising = true;
     state.live.slots.cooldown_remaining[slot] =
         weapon::describe(weapon::WeaponType::k_chaingun_m).cooldown / 4;
-    EXPECT_NEAR(weaponRowFill(state, slot), 0.75f, 1e-6f);
-    state.live.slots.spin_rising = false;
     EXPECT_NEAR(weaponRowFill(state, slot), 0.75f, 1e-6f);
 }
 
@@ -562,7 +559,6 @@ TEST(WeaponRowFillTest, ChaingunMidSpinWithNoCooldownIsOne) {
     state.spawn.loadout.weapons[slot] = weapon::WeaponType::k_chaingun_m;
     state.live.slots.current = slot;
     state.live.slots.spin_ns = weaponSpinup(weapon::WeaponType::k_chaingun_m) / 2;
-    state.live.slots.spin_rising = true;
     EXPECT_FLOAT_EQ(weaponRowFill(state, slot), 1.0f);
 }
 
@@ -576,7 +572,6 @@ PlayerState currentChaingun(NanosecondI64 spin) {
     state.spawn.loadout.weapons[k_readiness_slot] = weapon::WeaponType::k_chaingun_m;
     state.live.slots.current = k_readiness_slot;
     state.live.slots.spin_ns = spin;
-    state.live.slots.spin_rising = true;
     return state;
 }
 
@@ -618,7 +613,6 @@ TEST(WeaponRowReadinessTest, AnOrdinaryDrawMidSwitchHasNoOverlay) {
     state.spawn.suit_type = suit::SuitType::k_medium;
     state.spawn.loadout.weapons[k_readiness_slot] = weapon::WeaponType::k_disc_launcher_s;
     state.live.slots.current = k_readiness_slot;
-    state.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     state.live.slots.switched_at = k_readiness_t0;
     state.live.slots.cooldown_remaining[k_readiness_slot] =
         suit::describe(suit::SuitType::k_medium).slot_switch_duration / 2;
@@ -632,7 +626,6 @@ PlayerState armSlotRailgun(bool current) {
     state.live.arm.item = ArmItem::k_weapon;
     state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
         weapon::WeaponType::k_railgun;
-    state.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     state.live.slots.current = current ? static_cast<std::uint8_t>(InventorySlot::k_arm)
                                        : static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     state.live.slots.switched_at = k_readiness_t0;

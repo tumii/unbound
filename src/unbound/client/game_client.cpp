@@ -6,6 +6,7 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {
@@ -56,8 +57,10 @@ PredictedTick GameClient::predict(PlayerInputState local_input,
     // actually produces.
     local_input.controls.tick = m_world.tick + k_physics_tick_ns * ns;
     WorldStepEvents events;
+    WorldState const before = m_world;
     m_world = stepWorld(m_world, buildInput(AgentInput{local_input}), m_map,
                         /*timing_out=*/nullptr, &events, debug_out);
+    m_presentation = foldWorldPresentation(m_presentation, before, m_world, events);
     PredictedTick predicted;
     predicted.controls = local_input.controls;
     for (AgentActionRecord const& record : events.actions) {
@@ -137,6 +140,7 @@ void GameClient::applyMatchOverride() {
 
 void GameClient::applySnapshot(WorldState const& authoritative, bool full,
                                std::uint64_t actions_received) {
+    WorldState const before = m_world;
     std::vector<ProjectileState> saved_projectiles;
     std::vector<Explosion> saved_explosions;
     if (!full) {
@@ -206,6 +210,7 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
         m_world.projectiles = std::move(saved_projectiles);
         m_world.explosions = std::move(saved_explosions);
     }
+    m_presentation = foldWorldPresentation(m_presentation, before, m_world, WorldStepEvents{});
 }
 
 }  // namespace unbound

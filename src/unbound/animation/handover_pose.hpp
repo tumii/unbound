@@ -19,6 +19,7 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 
 // The switch path of a pair-carried gun: its stow across the back and
 // the keyframes of its swing around the hips into the hands and back, and the box blend every
@@ -168,18 +169,22 @@ namespace detail {
 }
 
 /// \brief Whether the just-left slot `slot` returns beside its own flank: true exactly when `slot`
-///   is `state.live.slots.previous`, differs from `state.live.slots.current`, is pair-carried
+///   is `presentation.previous_slot`, differs from `state.live.slots.current`, is pair-carried
 ///   (`carrierClass` `k_small` or `k_medium`), and the current slot needs the left hand
 ///   (`currentSlotNeedsHand(state, k_left)`: a `k_large` or `k_arm` carrier), whose flank the
 ///   unequip path otherwise hands the gun back on. Then the gun runs its own equip path backwards
 ///   (`unequipSwingPose`) through the hand-over key beside the right hip, held by the right hand,
 ///   which the current slot never needs as well. The same rule for both pair classes.
 ///   Independent of the switch progress. Pure.
-/// \pre `slot`, `state.live.slots.current`, `state.live.slots.previous` < `k_inventory_slot_count`.
-[[nodiscard]] inline bool returnsBesideOwnFlank(PlayerState const& state, InventorySlot slot) {
+/// \pre `slot`, `state.live.slots.current`, `presentation.previous_slot` <
+///   `k_inventory_slot_count`.
+[[nodiscard]] inline bool returnsBesideOwnFlank(PlayerState const& state,
+                                                AgentPresentation const& presentation,
+                                                InventorySlot slot) {
     using Category = weapon::WeaponCategoryType;
     auto const index = static_cast<std::size_t>(slot);
-    if (state.live.slots.previous == state.live.slots.current || index != state.live.slots.previous)
+    if (presentation.previous_slot == state.live.slots.current ||
+        index != presentation.previous_slot)
         return false;
     Category const outgoing =
         carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot);
@@ -273,7 +278,8 @@ namespace detail {
 ///   with `K(key) = swingKeyframe(state, aim, slot, key, motion)`,
 ///   `G' = firingWeaponPose(state, aim, slot)` (world-referenced, unchanged by `motion`) and
 ///   `blend = blendWeaponPose`: with the return key `H = K(k_hand_over)` when
-///   `returnsBesideOwnFlank(state, slot)` (its equip path backwards, beside the right hip) and `H
+///   `returnsBesideOwnFlank(state, presentation, slot)` (its equip path backwards, beside the
+///   right hip) and `H
 ///   = K(k_hand_back)` otherwise (beside the left hip), `blend(G', H, 2t)` for `t <= 1/2` and
 ///   `blend(H, K(k_stow), 2t - 1)` after. So the box is `G'` at `t = 0`, the return key at `t =
 ///   1/2` and the stow at `t = 1`, continuous in `t`. Side-arm draw
@@ -285,16 +291,17 @@ namespace detail {
 ///   for `t <= a`, `blend(K(k_hand_over), K(k_stow), (t - a) / (1 - a))` after; this rule wins
 ///   over the two above. `t` is not clamped by this function (the blends clamp). Pure.
 /// \pre `aim.frame` unit; `slot` is `k_weapon_1..4`, occupied and carried by `k_small` or
-///   `k_medium`; `state.live.slots.current`, `state.live.slots.previous` <
+///   `k_medium`; `state.live.slots.current`, `presentation.previous_slot` <
 ///   `k_inventory_slot_count`; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
 ///   every reach and clearance statement above is for the zero
 ///   motion. Each end of every blend is computed in its own frame and the blend is unchanged.
-[[nodiscard]] inline WeaponBoxPose unequipSwingPose(PlayerState const& state, WeaponAim const& aim,
-                                                    InventorySlot slot, double t,
-                                                    BodyMotion const& motion = {}) {
+[[nodiscard]] inline WeaponBoxPose unequipSwingPose(PlayerState const& state,
+                                                    AgentPresentation const& presentation,
+                                                    WeaponAim const& aim, InventorySlot slot,
+                                                    double t, BodyMotion const& motion = {}) {
     WeaponBoxPose const held_as_if_current = firingWeaponPose(state, aim, slot);
     WeaponBoxPose const stow = swingKeyframe(state, aim, slot, SwingKey::k_stow, motion);
     auto const current = static_cast<InventorySlot>(state.live.slots.current);
@@ -309,8 +316,9 @@ namespace detail {
         if (t <= a) return blendWeaponPose(held_as_if_current, hand_over, t / a);
         return blendWeaponPose(hand_over, stow, (t - a) / (1.0 - a));
     }
-    SwingKey const return_key =
-        returnsBesideOwnFlank(state, slot) ? SwingKey::k_hand_over : SwingKey::k_hand_back;
+    SwingKey const return_key = returnsBesideOwnFlank(state, presentation, slot)
+                                    ? SwingKey::k_hand_over
+                                    : SwingKey::k_hand_back;
     WeaponBoxPose const key = swingKeyframe(state, aim, slot, return_key, motion);
     if (t <= 0.5) return blendWeaponPose(held_as_if_current, key, 2.0 * t);
     return blendWeaponPose(key, stow, 2.0 * t - 1.0);

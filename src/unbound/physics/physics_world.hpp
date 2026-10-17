@@ -135,7 +135,7 @@ struct AgentStep {
 ///   magazine reload is `full - lag` and one that back-dates to 0 completes, refilling the
 ///   magazine), rounds, railgun ammo, pouch items and energy are spent per action, a late commit's
 ///   charge is `one tick + lag` (what the in-time commit's charge would be at `now`), the stamps
-///   (`switched_at`, `last_dash_at`) are the latest performed tick, the melee wedge the latest
+///   (`switched_at`) are the latest performed tick, the melee wedge the latest
 ///   performed swing's, and every dash and jump impulse is applied at `now`, in performed order;
 ///   each dash adds `dashImpulse(suit, up)` along its `dash_dir`: the unit vector of (the
 ///   horizontal walk direction its move_x/move_f give through the heading/slice rule, its
@@ -212,8 +212,8 @@ struct AgentStep {
 ///   elapsed-time input at 0 and stall the shield at whatever value it started at. A body with
 ///   `prev. spawn_hold_remaining_ns > 0` is stepped with `heldInput(input)`: position unchanged,
 ///   velocity zeroed before integration (so an explosion impulse written between ticks never moves
-///   it), jetting/skiing/ski_locked/ski_preparing/ski_lock_assisting false, `ski_axis` zero,
-///   `grounded`/`structure_supported`/`ski_normal`/`ski_heading` held at `prev`'s values, while
+///   it), jetting/skiing/ski_locked false, `grounded`/`ski_normal`/`ski_heading` held at `prev`'s
+///   values (the presentation sample as `AgentStep` says), while
 ///   timers (cooldowns, arm, grenade refill, melee) advance and shield regen runs as usual, the
 ///   slot switch runs as usual, and the hold is decremented by one tick, floored at 0 -- or, while
 ///   `prev.spawn.hold_until_release` is set, floored at one tick (`k_physics_tick_ns`), so such a
@@ -285,8 +285,8 @@ struct AgentStep {
 ///   throws are not delayed by a switch. No switch (e.g. right after spawn) means no delay. Late
 ///   authored `k_fire` actions are admitted without the cooldown check, so they are not
 ///   switch-gated either. Spin-up: with `S = weaponSpinup(w)` of the weapon `w` in the slot current
-///   after this tick's switch, `out.slots.spin_ns`/`spin_rising` follow the rule on
-///   `AgentSlots::spin_ns` (0/false when `S == 0`; from 0 on a tick whose `current` changed, else
+///   after this tick's switch, `out.slots.spin_ns` follows the rule on
+///   `AgentSlots::spin_ns` (0 when `S == 0`; from 0 on a tick whose `current` changed, else
 ///   from `prev.live.slots.spin_ns`; `+tick` capped at `S` while `input.controls.fire_held` and the
 ///   body is not spawn-held, `-tick` floored at 0 otherwise). The fire gate's `spun_up` is
 ///   `out.slots.spin_ns >= S`, so a local fire and an in-time authored `k_fire` of a spin-up weapon
@@ -374,11 +374,11 @@ struct AgentStep {
 ///      `out.body.skiing = effective_skiing && s1.found`; `ski_normal` = `s1.normal` quantized
 ///      (k_attach_normal_scale) while `skiing`, else zero; `ski_locked = lock && no jump this
 ///      tick && s1.found && isSkiLockFace(s1.normal, up) && controls.attach_held`; `ski_heading`
-///      = `h` quantized; `ski_axis` = `h` quantized while `skiing` and a command applied, else
-///      zero; `structure_supported` = a walkable structure top in contact at the end feet
-///      (`classifyFaceSupport`); `grounded` = feet within k_ground_epsilon_mm of the end-of-tick
-///      bearing ground, or `structure_supported`, or `skiing && s1.distance <= k_ski_layer +
-///      k_ski_layer_ramp`.
+///      = `h` quantized; the sample's `ski_axis` = `h` quantized while `skiing` and a command
+///      applied, else zero; the sample's `structure_supported` = a walkable structure top in
+///      contact at the end feet (`classifyFaceSupport`); `grounded` = feet within
+///      k_ground_epsilon_mm of the end-of-tick bearing ground, or that structure contact, or
+///      `skiing && s1.distance <= k_ski_layer + k_ski_layer_ramp`.
 ///   13. Energy: on a tick that is not jetting, the lock assist's added speed `a` drains
 ///      `k_energy_drain_per_second * tick * a / (thrustAccel(suit) * tick)` through the milli
 ///      accumulator `ski_lock_drain_millis` (the tick's cost in milli-energy is that amount times
@@ -386,7 +386,8 @@ struct AgentStep {
 ///      Regen (`energy_regen_per_second * tick`) applies only on a tick that is not jetting, not
 ///      overcharged and on which the lock assist is not wanted (step 9): the unfunded speed the
 ///      assist would add costs 0 milli-energy by that rule.
-///   14. Presentation flags: `ski_preparing` = `ski_held` this tick, `skiing` false at the end of
+///   14. Presentation flags (of the sample, `AgentStep::presentation`): `ski_preparing` =
+///   `ski_held` this tick, `skiing` false at the end of
 ///      it, and `skiSurfaceWithin(map, solids, end feet, capsule, skiUp(state),
 ///      k_ski_prepare_range)` found a surface whose outward normal the end-of-tick velocity points
 ///      against (`dot(velocity, normal) < 0`, strictly); false on every other tick (ski not held,
@@ -532,11 +533,7 @@ double shieldRegenRateHpPerSecond(double seconds_since_gate_opened);
 ///   (floored at 0; armor never regenerates).
 /// \detail Updates `last_damage` to `now` whenever `damage > 0`, which is what gates
 ///   shieldRegenRateHpPerSecond's no-damage window -- a no-op (including no timer reset) for
-///   `damage <= 0`. Also sets `last_shield_block` to `now` whenever the shield portion actually
-///   removed (`shield_absorbed`, before the armor overflow) is > 0 -- a hit that lands entirely on
-///   armor (shield already at 0) leaves it untouched; render::shieldFlashAlpha
-///   (render/shield_flash.hpp) is the sole reader. A no-op returning 0 -- shield, armor,
-///   `last_damage` and `last_shield_block` all untouched -- while
+///   `damage <= 0`. A no-op returning 0 -- shield, armor and `last_damage` all untouched -- while
 ///   `state.live.vitals.spawn_hold_remaining_ns > 0` (the spawn orb is invulnerable); suicide
 ///   bypasses this by writing armor directly (GameServer::killAgent). Shared by
 ///   resolveProjectileCollisions's direct-hit damage and applyExplosionForce's splash damage (both
@@ -550,20 +547,12 @@ std::int32_t applyDamage(PlayerState& state, std::int32_t damage, TickPoint now)
 /// \brief Removes `damage` hitpoints from armor only (melee ignores shield), floored at 0;
 /// updates
 ///   `last_damage` to `now` whenever `damage > 0` (the same no-op-below-zero, always-touch-the-
-///   gate-above-zero rule as `applyDamage`). Never touches `last_shield_block` -- melee bypasses
-///   shield entirely, so it can never be what blocked the hit. A no-op returning 0 -- armor and
+///   gate-above-zero rule as `applyDamage`). Never touches the shield -- melee bypasses it
+///   entirely, so it can never be what blocked the hit. A no-op returning 0 -- armor and
 ///   `last_damage` untouched -- while `state.live.vitals.spawn_hold_remaining_ns > 0`, for the same
 ///   reason as `applyDamage`. Returns the hitpoints actually removed. 0 for a non-positive `damage`
 ///   or an already-empty armor.
 std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint now);
-
-/// \brief Records where the damage that just landed on `state` came from: `last_damage_yaw`
-///   becomes the world yaw (core/angle.hpp convention: 0 = +x, increasing toward +y) of
-///   `toward_origin_mm`'s horizontal (x/y) direction. A vector whose horizontal length is below
-///   1 mm (a blast directly overhead/underfoot, or a self-hit at the feet) leaves
-///   `last_damage_yaw` at its previous value; z is otherwise ignored.
-/// \pre Call only after an `applyDamage`/`applyArmorDamage` on `state` that returned > 0.
-void recordDamageDirection(PlayerState& state, Vec3<double> const& toward_origin_mm);
 
 /// \brief The world yaw quantum (core/angle.hpp convention: 0 = +x, increasing toward +y) of
 ///   `toward_origin_mm`'s horizontal (x/y) direction, or empty when its horizontal length is below
@@ -631,9 +620,9 @@ void recordDamageDirection(PlayerState& state, Vec3<double> const& toward_origin
 ///   along the normal conserved). Each side X hit by the other side O then, only when
 ///   `damageLands(O.agent_id, O.team_id, X, friendly_fire)`, takes `applyArmorDamage(X,
 ///   impactHitpoints(suit::describe(X.suit_type).mass, J), now)` (a before b); when that removed
-///   > 0 hitpoints, X's hurt direction is recorded toward O's capsule centre
-///   (`recordDamageDirection`) and `DamageEvent{O.agent_id, X.agent_id, removed, X.position,
-///   X.velocity (after the exchange), DamageSource::k_collision}` is appended to `*damage_out`. The
+///   > 0 hitpoints, `DamageEvent{O.agent_id, X.agent_id, removed, X.position, X.velocity (after
+///   the exchange), DamageSource::k_collision}` with `source_yaw = damageYawToward(` the vector
+///   from X's capsule centre toward O's`)` is appended to `*damage_out`. The
 ///   physical exchange happens whether or not damage lands (friendly fire off between teammates:
 ///   they bounce, unhurt). Shield is never touched; a spawn-held agent takes nothing
 ///   (`applyArmorDamage`'s rule). A body X demands nothing while `J <= m_X ·
@@ -679,24 +668,23 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 ///   `shockHitpoints(t.vitals.energy, 1.0) + llround(penetratingHitpoints(spec.hit_impulse))`
 ///   (`shock.hpp`'s direct/fraction-1.0 term on top of its own push damage) -- ignores `t`'s shield
 ///   either way, the melee slot's own defining rule; going through `applyArmorDamage` rather than
-///   `applyDamage` also means neither an ordinary melee hit nor a shock-lance hit ever sets
-///   `t.vitals.last_shield_block` (`render::shieldFlashAlpha`, render/shield_flash.hpp), so melee
-///   damage never triggers the world-space shield flash. A `spec.shock` hit also raises
-///   `t.vitals.overcharge_remaining_ns` to at least `k_overcharge_ns` (never lowers it), EVEN WHEN
-///   `damage` computes to 0 (a zero-energy target is still grounded) -- the same rule the shock
-///   grenade payload follows; `t`'s own energy pool is never reduced (the grenade doesn't reduce it
-///   either -- the overcharge IS the denial). Every hit -- shock or not -- also takes a velocity
-///   change of `spec.hit_impulse / suit::describe(t.suit_type).mass` along `f` (3D, so a
-///   downward-pitched swing knocks the target down as well as back; a heavier suit moves less),
-///   and the `DamageEvent`'s velocity field carries that change. Whenever the armor removal is
-///   positive (`removed > 0`), `recordDamageDirection` (this header) is also called on `t` with the
-///   horizontal vector from `t`'s own capsule centre toward `a`'s -- the attacker's position, not
-///   the swing's heading -- so the target's ring/HUD bearing points at whoever is swinging. A
-///   `DamageEvent{a.agent_id, t.agent_id, removed}` is appended to `*damage_out` only when `removed
-///   > 0` (skipped entirely when `damage_out` is null), mirroring `resolveProjectileCollisions`'s
-///   own gate -- an already-dead target gets neither the knockback, the event, nor the
-///   `last_damage` touch, so a second attacker finishing off a target another attacker already
-///   zeroed this tick never steals the kill's attribution. No branch ever appends a `FlagDropKind`
+///   `applyDamage` also means neither an ordinary melee hit nor a shock-lance hit ever reports
+///   `DamageEvent::shield_blocked`, so melee damage never triggers the world-space shield flash. A
+///   `spec.shock` hit also raises `t.vitals.overcharge_remaining_ns` to at least `k_overcharge_ns`
+///   (never lowers it), EVEN WHEN `damage` computes to 0 (a zero-energy target is still grounded)
+///   -- the same rule the shock grenade payload follows; `t`'s own energy pool is never reduced
+///   (the grenade doesn't reduce it either -- the overcharge IS the denial). Every hit -- shock or
+///   not -- also takes a velocity change of `spec.hit_impulse / suit::describe(t.suit_type).mass`
+///   along `f` (3D, so a downward-pitched swing knocks the target down as well as back; a heavier
+///   suit moves less), and the `DamageEvent`'s velocity field carries that change. Whenever the
+///   armor removal is positive (`removed > 0`), a `DamageEvent{a.agent_id, t.agent_id, removed}`
+///   whose `source_yaw` is `damageYawToward(` the horizontal vector from `t` toward `a`'s
+///   position`)` -- the attacker's position, not the swing's heading, so the target's ring/HUD
+///   bearing points at whoever is swinging -- is appended to `*damage_out` only when `removed > 0`
+///   (skipped entirely when `damage_out` is null), mirroring `resolveProjectileCollisions`'s own
+///   gate -- an already-dead target gets neither the knockback, the event, nor the `last_damage`
+///   touch, so a second attacker finishing off a target another attacker already zeroed this tick
+///   never steals the kill's attribution. No branch ever appends a `FlagDropKind`
 ///   -- unlike the two grenades, neither melee weapon ever forces a carried flag out of a target's
 ///   arm. An agent is never tested against itself. Pure over its arguments; deterministic order
 ///   (attackers, then targets, both in vector order).

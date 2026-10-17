@@ -12,6 +12,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/debug.hpp"
 #include "unbound/state/events.hpp"
@@ -125,6 +126,16 @@ class GameClient {
     void setMatchOverride(MatchPhase phase, bool friendly_fire);
 
     WorldState const& state() const { return m_world; }
+
+    /// \brief The presentation of `state()`, for every agent the client steps (the local one and
+    ///   every remote one).
+    /// \detail Each predict() folds its own step (`foldWorldPresentation(previous, the world before
+    ///   the step, state(), the step's events)`, kinematics/presentation_fold.hpp); each
+    ///   applySnapshot() folds the change from the world before it to the corrected world with no
+    ///   samples (the replayed steps report none), so only state-derived values (`previous_slot`,
+    ///   `spin_rising`, the grapple miss's end) follow a correction. Empty at construction.
+    [[nodiscard]] WorldPresentation const& presentation() const { return m_presentation; }
+
     TickPoint tick() const { return m_world.tick; }
     std::uint64_t localAgentId() const { return m_local_agent_id; }
 
@@ -148,6 +159,7 @@ class GameClient {
     GameMap m_map;
     std::uint64_t m_local_agent_id;
     WorldState m_world;
+    WorldPresentation m_presentation;
     // Sticky session constraint (nullopt = never overridden: snapshots rule,
     // i.e. today's always-clamped default). See setConstraintOverride.
     std::optional<MovementConstraint> m_constraint_override;

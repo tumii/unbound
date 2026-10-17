@@ -47,6 +47,7 @@
 #include "unbound/kinematics/agent_queries.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 
 namespace unbound {
 
@@ -496,11 +497,12 @@ void drawRingMesh(ImDrawList* draw_list, ImVec2 center, Color const& rgb, InnerF
 ///   overcharged) spans [border, `render::hurtRingOuterPx`] with alpha
 ///   `render::hurtRingVertexAlpha(hurtRingAlpha(snap.vitals.last_damage, alive, now), weight, t)`,
 ///   `weight` `render::hurtArcWeight` against the bearing `render::hurtArcScreenAngle` derives from
-///   `yawFromQuantum(snap.vitals.last_damage_yaw)` and `*view_yaw_rad`; without a view yaw (the 2D
+///   `yawFromQuantum(presentation.last_damage_yaw)` and `*view_yaw_rad`; without a view yaw (the 2D
 ///   slice view) the weight is 1 and the outer radius `border + width` uniformly. It draws nothing
 ///   while `hurtRingAlpha` is 0.
 /// \todo ISSUE 26-09-20-09 Hurt ring and overcharge ring legibility, colour roles, cleanup
-void drawHurtRing(ImDrawList* draw_list, PlayerState const& snap, TickPoint now, ImVec2 center,
+void drawHurtRing(ImDrawList* draw_list, PlayerState const& snap,
+                  AgentPresentation const& presentation, TickPoint now, ImVec2 center,
                   float viewport_h, std::optional<double> view_yaw_rad) {
     render::RingLayout const layout = render::ringLayout(viewport_h);
     bool const alive = snap.live.vitals.armor > 0;
@@ -517,10 +519,9 @@ void drawHurtRing(ImDrawList* draw_list, PlayerState const& snap, TickPoint now,
     float const ring_alpha = render::hurtRingAlpha(snap.live.vitals.last_damage, alive, now);
     if (ring_alpha <= 0.0f) return;
     double const arc_center_rad =
-        view_yaw_rad.has_value()
-            ? render::hurtArcScreenAngle(yawFromQuantum(snap.live.vitals.last_damage_yaw),
-                                         *view_yaw_rad)
-            : 0.0;
+        view_yaw_rad.has_value() ? render::hurtArcScreenAngle(
+                                       yawFromQuantum(presentation.last_damage_yaw), *view_yaw_rad)
+                                 : 0.0;
     drawRingMesh(
         draw_list, center, render::k_hurt_ring_color, [&](double) { return layout.border_px; },
         [&](double angle) {
@@ -1059,8 +1060,8 @@ void drawCrosshairElement(HudState const& hud_state, render::HudRect const& rect
         ImDrawList* draw_list = ImGui::GetForegroundDrawList();
         std::optional<double> const view_yaw_rad =
             hud_state.slice_view ? std::nullopt : hud_state.compass_yaw_rad;
-        drawHurtRing(draw_list, hud_state.snapshot, hud_state.now, ImVec2(rect.x, rect.y),
-                     viewport_h, view_yaw_rad);
+        drawHurtRing(draw_list, hud_state.snapshot, hud_state.snapshot_presentation, hud_state.now,
+                     ImVec2(rect.x, rect.y), viewport_h, view_yaw_rad);
     }
     for (render::HudElement const& c : hud_state.crosshair->elements) {
         if (!c.enabled || c.group != group) continue;

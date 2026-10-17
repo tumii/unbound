@@ -70,7 +70,6 @@ PlayerState pistolHolder(suit::SuitType suit) {
     state.spawn.loadout.weapons[slot] = WeaponType::k_pistol;
     state.live.slots.magazine_rounds[slot] = magazineRounds(WeaponType::k_pistol);
     state.live.slots.current = static_cast<std::uint8_t>(slot);
-    state.live.slots.previous = state.live.slots.current;
     state.live.look.view_yaw = yawToQuantum(k_yaw);
     state.live.look.view_pitch = pitchToQuantum(k_pitch);
     return state;

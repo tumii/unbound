@@ -1854,13 +1854,10 @@ TEST(GameServerTest, SuicideDiesThroughTheOrdinaryDeathPath) {
 }
 
 // killAgent's own doc says it "drains this agent's armor" directly -- bypassing
-// applyDamage/applyArmorDamage entirely, unlike every real hit.
-// AgentLive::vitals.last_damage_yaw's own field doc names recordDamageDirection (called only
-// right after an applyDamage/applyArmorDamage that actually removed hitpoints) as its one writer,
-// so a suicide must leave both last_damage and last_damage_yaw untouched even though it zeroes the
-// agent's armor outright -- checked before the next tick() prunes the body, per killAgent's own
-// "NEXT tick's stepWorld kills it" doc.
-TEST(GameServerTest, SuicideDrainsArmorWithoutTouchingLastDamageOrItsYaw) {
+// applyDamage/applyArmorDamage entirely, unlike every real hit, so a suicide must leave
+// last_damage untouched even though it zeroes the agent's armor outright -- checked before the
+// next tick() prunes the body, per killAgent's own "NEXT tick's stepWorld kills it" doc.
+TEST(GameServerTest, SuicideDrainsArmorWithoutTouchingLastDamage) {
     GameServer server(makeFlatMap(), Slice{}, 64);
     std::uint64_t const id = server.addAgent(makeAgent(0.0, 0.0));
 
@@ -1873,7 +1870,6 @@ TEST(GameServerTest, SuicideDrainsArmorWithoutTouchingLastDamageOrItsYaw) {
         checked = true;
         EXPECT_LE(agent.live.vitals.armor, 0);
         EXPECT_FALSE(agent.live.vitals.last_damage.has_value());
-        EXPECT_EQ(agent.live.vitals.last_damage_yaw, 0);
     }
     EXPECT_TRUE(checked);
 }
@@ -2373,7 +2369,6 @@ TEST(SetAgentWeaponsTest, ResetsTheSpinToRest) {
     initial.spawn.loadout.weapons = k_valid_light_loadout;
     initial.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     initial.live.slots.spin_ns = weaponSpinup(weapon::WeaponType::k_chaingun_s);
-    initial.live.slots.spin_rising = true;
     std::uint64_t const id = server.addAgent(initial);
 
     EXPECT_TRUE(server.setAgentWeapons(id, k_valid_light_loadout, /*current_slot=*/2));
@@ -2384,7 +2379,6 @@ TEST(SetAgentWeaponsTest, ResetsTheSpinToRest) {
     }
     ASSERT_NE(agent, nullptr);
     EXPECT_EQ(agent->live.slots.spin_ns, 0 * ns);
-    EXPECT_FALSE(agent->live.slots.spin_rising);
 }
 
 TEST(SetAgentWeaponsTest, CurrentSlotNamingAnEmptySlotIsRejectedAndChangesNothing) {

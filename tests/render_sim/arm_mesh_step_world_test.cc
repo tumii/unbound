@@ -26,10 +26,13 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/state/events.hpp"
 
 namespace unbound {
 namespace {
@@ -65,7 +68,6 @@ PlayerState armed(suit::SuitType suit) {
         weapon::WeaponType::k_railgun;
     s.live.arm.item = ArmItem::k_weapon;
     s.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-    s.live.slots.previous = s.live.slots.current;
     return s;
 }
 
@@ -109,13 +111,13 @@ struct Counts {
     std::size_t large_draws = 0;
 };
 
-void checkFrame(PlayerState const& s, TickPoint now, render::SuitMeshTable const& table,
-                Counts& counts, std::string const& what) {
+void checkFrame(PlayerState const& s, AgentPresentation const& presentation, TickPoint now,
+                render::SuitMeshTable const& table, Counts& counts, std::string const& what) {
     ++counts.frames;
     WeaponAim const aim = weaponAimOf(s);
     for (render::RobotArm const arm : {render::RobotArm::k_utility, render::RobotArm::k_large}) {
         render::ArmMeshDraws const got =
-            render::armMeshDraws(s, aim, now, {}, BodyMotion{}, table, arm);
+            render::armMeshDraws(s, presentation, aim, now, {}, {}, BodyMotion{}, table, arm);
         std::string const at = what + (arm == render::RobotArm::k_large ? " large" : " utility");
         EXPECT_TRUE(got.fallback_segments.empty()) << at;
         EXPECT_TRUE(got.fallback_balls.empty()) << at;
@@ -125,9 +127,9 @@ void checkFrame(PlayerState const& s, TickPoint now, render::SuitMeshTable const
     }
 }
 
-void run(WorldState& world, GameMap const& map, render::SuitMeshTable const& table, double from_deg,
-         double to_deg, std::optional<InventorySlot> select, int ticks, Counts& counts,
-         std::string const& what) {
+void run(WorldState& world, WorldPresentation& presentation, GameMap const& map,
+         render::SuitMeshTable const& table, double from_deg, double to_deg,
+         std::optional<InventorySlot> select, int ticks, Counts& counts, std::string const& what) {
     for (int t = 0; t < ticks; ++t) {
         double const pitch = from_deg + ((to_deg - from_deg) * t / std::max(1, ticks - 1));
         PlayerInputState in;
@@ -137,13 +139,17 @@ void run(WorldState& world, GameMap const& map, render::SuitMeshTable const& tab
             in.intents.select_slot = static_cast<std::uint8_t>(*select);
         WorldInput wi;
         wi.agent_inputs.push_back(AgentInput(in));
-        world = stepWorld(world, wi, map, nullptr, nullptr);
+        WorldState const before = world;
+        WorldStepEvents events;
+        world = stepWorld(world, wi, map, nullptr, &events);
+        presentation = foldWorldPresentation(presentation, before, world, events);
         PlayerState const* agent = agentIn(world);
         if (agent == nullptr) {
             ADD_FAILURE() << what << " agent lost";
             return;
         }
-        checkFrame(*agent, world.tick, table, counts, what + " tick " + std::to_string(t));
+        checkFrame(*agent, presentationOf(presentation, agent->spawn.agent_id), world.tick, table,
+                   counts, what + " tick " + std::to_string(t));
         if (::testing::Test::HasFailure()) return;
     }
 }
@@ -158,15 +164,20 @@ TEST(ArmMeshStepWorldTest, EverySuitsArmsDrawOnlyMeshesWhileDrawingLookingAndSto
         WorldState world;
         world.agents.push_back(start);
         Counts counts;
-        run(world, map, table, 0.0, 0.0, std::nullopt, 10, counts, name + " settle");
-        run(world, map, table, 0.0, -89.0, InventorySlot::k_arm, 60, counts, name + " arm draw");
-        run(world, map, table, -89.0, 89.0, std::nullopt, 90, counts, name + " look");
-        run(world, map, table, 89.0, 0.0, InventorySlot::k_melee, 60, counts, name + " arm stow");
+        WorldPresentation presentation;
+        run(world, presentation, map, table, 0.0, 0.0, std::nullopt, 10, counts, name + " settle");
+        run(world, presentation, map, table, 0.0, -89.0, InventorySlot::k_arm, 60, counts,
+            name + " arm draw");
+        run(world, presentation, map, table, -89.0, 89.0, std::nullopt, 90, counts, name + " look");
+        run(world, presentation, map, table, 89.0, 0.0, InventorySlot::k_melee, 60, counts,
+            name + " arm stow");
         std::optional<InventorySlot> const large = largeSlot(start);
         if (large.has_value()) {
-            run(world, map, table, 0.0, -89.0, *large, 60, counts, name + " large draw");
-            run(world, map, table, -89.0, 89.0, std::nullopt, 90, counts, name + " large look");
-            run(world, map, table, 89.0, 0.0, InventorySlot::k_melee, 60, counts,
+            run(world, presentation, map, table, 0.0, -89.0, *large, 60, counts,
+                name + " large draw");
+            run(world, presentation, map, table, -89.0, 89.0, std::nullopt, 90, counts,
+                name + " large look");
+            run(world, presentation, map, table, 89.0, 0.0, InventorySlot::k_melee, 60, counts,
                 name + " large stow");
             EXPECT_GT(counts.large_draws, 0u) << name;
         } else {

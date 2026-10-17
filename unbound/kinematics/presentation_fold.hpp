@@ -24,7 +24,10 @@ namespace unbound {
 ///   before.live.slots.current` when `after.live.slots.current` differs from it, else `prev`'s;
 ///   `spin_rising`: when the current slot changed, `after.live.slots.spin_ns > 0` (a switch
 ///   restarts the spin from 0); otherwise `after.live.slots.spin_ns > before.live.slots.spin_ns`
-///   when the two differ, else `prev`'s. Pure.
+///   when the two differ, else `prev`'s; `last_shield_block` is cleared when
+///   `after.live.vitals.last_damage` is empty (every shield block stamps `last_damage`, so a life
+///   that never took damage blocked nothing: a body respawned in place does not inherit the
+///   previous life's shield flash). Pure.
 /// \pre `before` and `after` are the same agent (equal `spawn.agent_id`); `sample`, when given,
 ///   too (`sample->agent_id`).
 [[nodiscard]] inline AgentPresentation foldPresentation(AgentPresentation const& prev,
@@ -47,6 +50,7 @@ namespace unbound {
         }
     }
     if (after.live.grapple.remaining_ns == 0 * ns) next.grapple_miss = GrappleMissKind::k_none;
+    if (!after.live.vitals.last_damage.has_value()) next.last_shield_block.reset();
     bool const slot_changed = after.live.slots.current != before.live.slots.current;
     if (slot_changed) {
         next.previous_slot = before.live.slots.current;

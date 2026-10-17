@@ -4717,6 +4717,7 @@ int main(int argc, char** argv) {
         scene_input.explosions = explosions;
         scene_input.deployables = deployables;
         scene_input.flags = flags;
+        scene_input.presentation = *view->presentation;
         scene_input.agent_debug = *view->agent_debug;
         scene_input.ended_rounds = *view->ended_rounds;
         scene_input.round_epoch = view->round_epoch;
@@ -4824,6 +4825,7 @@ int main(int argc, char** argv) {
             preview_frame.others = &bots;
             preview_frame.deployables = &deployables;
             preview_frame.flags = &flags;
+            preview_frame.presentation = view->presentation.get();
             preview_frame.held = input.controls;
             preview_frame.show_path = trajectory_preview_on;
             preview_frame.effect_color = player_effect_color;

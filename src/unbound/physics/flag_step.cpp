@@ -261,8 +261,6 @@ void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out) {
                 if (flag.spawn.team_id == agent.spawn.team_id) continue;
                 if (!flagHandleable(flag, agent.spawn.team_id)) continue;
                 if (!flagTouches(flag, agent.live.body.position)) continue;
-                flag.live.grabbed_at = next->tick;
-                flag.live.grabbed_from = flag.live.position;
                 if (events_out != nullptr) {
                     events_out->flag_presentation.push_back(FlagPresentationSample{
                         static_cast<std::uint32_t>(flag_index), flag.live.position});

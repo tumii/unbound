@@ -36,6 +36,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 
 namespace unbound {
 namespace {
@@ -135,17 +136,24 @@ std::optional<std::pair<SlotWeapons, InventorySlot>> placedOn(suit::SuitType sui
 
 // The model state of `suit` (`armLayoutState(suit, 0)`) with `weapons`, `current` and the
 // previous slot `previous`, switched `t` of the current slot's switch ago (settled for t >= 1).
-PlayerState modelState(suit::SuitType suit, SlotWeapons const& weapons, InventorySlot current,
-                       InventorySlot previous, double t) {
+/// \brief A model state and its presentation (the previous slot).
+struct ModelState {
+    PlayerState state;
+    AgentPresentation presentation;
+};
+
+ModelState modelState(suit::SuitType suit, SlotWeapons const& weapons, InventorySlot current,
+                      InventorySlot previous, double t) {
     PlayerState state = armLayoutState(suit, 0.0);
     state.spawn.loadout.weapons = weapons;
     state.live.slots.current = static_cast<std::uint8_t>(current);
-    state.live.slots.previous = static_cast<std::uint8_t>(previous);
+    AgentPresentation presentation;
+    presentation.previous_slot = static_cast<std::uint8_t>(previous);
     std::int64_t const duration = toNanos(slotSwitchDuration(suit, weapons, current));
     std::int64_t const ago =
         t >= 1.0 ? 10 * duration : std::llround(static_cast<double>(duration) * t);
     state.live.slots.switched_at = k_now - ago * ns;
-    return state;
+    return ModelState{state, presentation};
 }
 
 // The two members of `pair` in `poses` (`[0]` left, `[1]` right).
@@ -175,9 +183,9 @@ void expectSamePose(CarrierArmPose const& model, CarrierArmPose const& runtime) 
 
 constexpr double k_deg = 3.14159265358979323846 / 180.0;
 
-CarrierArmPoses runtimePoses(PlayerState const& state, double pitch_deg) {
-    return carrierArmPoses(state, armLayoutAim(state.spawn.suit_type, 0.0), k_now,
-                           BodyMotion{.torso_pitch = pitch_deg * k_deg});
+CarrierArmPoses runtimePoses(ModelState const& model, double pitch_deg) {
+    return carrierArmPoses(model.state, armLayoutAim(model.state.spawn.suit_type, 0.0), k_now,
+                           BodyMotion{.torso_pitch = pitch_deg * k_deg}, model.presentation);
 }
 
 bool isKeyKind(CarrierViolationKind k) {
@@ -257,8 +265,8 @@ TEST(CarrierLayoutPoseTest, RestPosesAreCarrierArmPosesWithTheGunStowedAndAnothe
             for (weapon::WeaponType const w : carrierReachSet(suit, pair)) {
                 auto const placed = placedOn(suit, w, carrierOf(pair));
                 if (!placed) continue;
-                PlayerState const state = modelState(suit, placed->first, InventorySlot::k_melee,
-                                                     InventorySlot::k_melee, 1.0);
+                ModelState const state = modelState(suit, placed->first, InventorySlot::k_melee,
+                                                    InventorySlot::k_melee, 1.0);
                 for (I32 const pitch : k_carrier_torso_pitches) {
                     SCOPED_TRACE(label(suit, pair) + " " + std::string(weapon::name(w)) +
                                  " pitch " + std::to_string(pitch));
@@ -280,7 +288,7 @@ TEST(CarrierLayoutPoseTest, FoldedPosesAreCarrierArmPosesWithThePairEmpty) {
         SlotWeapons empty{};
         empty.fill(weapon::WeaponType::k_none);
         empty[static_cast<std::size_t>(InventorySlot::k_melee)] = weapon::WeaponType::k_melee;
-        PlayerState const state =
+        ModelState const state =
             modelState(suit, empty, InventorySlot::k_melee, InventorySlot::k_melee, 1.0);
         for (CarrierPairId const pair : k_pairs) {
             if (!hasPair(suit, pair)) continue;
@@ -316,12 +324,12 @@ TEST(CarrierLayoutPoseTest, KeyPosesAreCarrierArmPosesAtHalfAnEquipAndAnUnequipF
                 if (!placed) continue;
                 for (SwingKey const key : {SwingKey::k_hand_over, SwingKey::k_hand_back}) {
                     bool const equip = key == SwingKey::k_hand_over;
-                    PlayerState const state = modelState(
+                    ModelState const state = modelState(
                         suit, placed->first, equip ? placed->second : InventorySlot::k_melee,
                         equip ? InventorySlot::k_melee : placed->second, 0.5);
-                    ASSERT_EQ(
-                        equip ? slotSwitchProgress(state, k_now) : slotStowProgress(state, k_now),
-                        0.5);
+                    ASSERT_EQ(equip ? slotSwitchProgress(state.state, k_now)
+                                    : slotStowProgress(state.state, state.presentation, k_now),
+                              0.5);
                     for (I32 const pitch : k_carrier_torso_pitches) {
                         SCOPED_TRACE(label(suit, pair) + " " + std::string(weapon::name(w)) +
                                      (equip ? " hand over" : " hand back") + " pitch " +

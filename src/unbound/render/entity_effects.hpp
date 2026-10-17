@@ -30,6 +30,7 @@
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/debug.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/flag.hpp"
@@ -131,12 +132,12 @@ enum class SuitMeshScope : std::uint8_t { k_whole, k_first_person_arms };
 ///   restricted to the `k_elbow_joint` and `k_forearm` parts (both sides), then the two hands. `s`
 ///   is `state.spawn.suit_type`. No draw uses a `k_hand` base mesh. Pure.
 /// \pre as `posedBodyPartPoses`; `meshes` filled for `state.spawn.suit_type`.
-[[nodiscard]] std::vector<SuitMeshDraw> suitMeshDraws(unbound::PlayerState const& state,
-                                                      unbound::WeaponAim const& aim,
-                                                      unbound::TickPoint now,
-                                                      unbound::BodyMotion const& motion,
-                                                      SuitMeshTable const& meshes,
-                                                      SuitMeshScope scope, bool armor);
+/// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
+///   call that reads it.
+[[nodiscard]] std::vector<SuitMeshDraw> suitMeshDraws(
+    unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
+    unbound::WeaponAim const& aim, unbound::TickPoint now, unbound::BodyMotion const& motion,
+    SuitMeshTable const& meshes, SuitMeshScope scope, bool armor);
 
 /// \brief Which robot arm `armMeshDraws` draws: the utility arm or the large carrier arm.
 enum class RobotArm : std::uint8_t { k_utility, k_large };
@@ -184,11 +185,15 @@ struct ArmMeshDraws {
 ///   0)`. Block frame: the part's `center`, `right`, `up`, `forward`. An unmatched element goes to
 ///   `fallback_segments` (start, end, `r`), `fallback_balls` (centre, radius) or `fallback_boxes`
 ///   (the part) instead, in draw order; `draws` keeps the order of the matched elements.
-[[nodiscard]] ArmMeshDraws armMeshDraws(unbound::PlayerState const& state,
-                                        unbound::WeaponAim const& aim, unbound::TickPoint now,
-                                        std::span<unbound::FlagState const> flags,
-                                        unbound::BodyMotion const& motion,
-                                        SuitMeshTable const& meshes, RobotArm arm);
+/// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
+///   call that reads it.
+/// \detail `flag_presentation` is parallel to `flags` (FrameScene::flag_presentation).
+[[nodiscard]] ArmMeshDraws armMeshDraws(
+    unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
+    unbound::WeaponAim const& aim, unbound::TickPoint now,
+    std::span<unbound::FlagState const> flags,
+    std::span<unbound::FlagPresentation const> flag_presentation, unbound::BodyMotion const& motion,
+    SuitMeshTable const& meshes, RobotArm arm);
 
 /// \brief The hover mine's two drawn disc axes.
 struct HoverMineDiscAxes {
@@ -227,7 +232,7 @@ struct ThrusterDemand {
 /// \detail By case, first match:
 ///   - `state.live.body.jetting`: lit; exhaust `-normalized(debug.thrust_accel)` when its magnitude
 ///     exceeds `k_thruster_min_thrust_mm_per_s2`, else `(0, 0, -1)` (today's rule).
-///   - `state.live.body.ski_lock_assisting` (the steadying jets of a ski lock): lit; exhaust
+///   - `presentation.ski_lock_assisting` (the steadying jets of a ski lock): lit; exhaust
 ///   `(board_up.x, board_up.y, -board_up.z)` -- down and away from the face (the
 ///     board's sole faces the wall, so its up points away from it), so the reaction pushes the
 ///     suit up and onto the face. With a level `board_up` of (0, 0, 1) the exhaust is (0, 0, -1).
@@ -235,7 +240,10 @@ struct ThrusterDemand {
 ///   With `FrameScene::body_motion` off the
 ///   renderer poses the feet unrolled, so the `board_up` it passes is world up and the steadying
 ///   exhaust is straight down. Pure.
+/// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
+///   call that reads it.
 [[nodiscard]] ThrusterDemand thrusterDemand(unbound::PlayerState const& state,
+                                            unbound::AgentPresentation const& presentation,
                                             unbound::PlayerDebugInfo const& debug,
                                             unbound::Vec3<double> const& board_up);
 
@@ -271,7 +279,10 @@ struct ThrusterPodPoses {
 ///   the posed `k_backpack` part's frame (`frame_origin`, `frame_right`, `frame_forward`,
 ///   `frame_up` of `posedBodyPartPoses`), does not depend on `aim` or `motion` (within 1e-6 mm);
 ///   each ankle orb's likewise in its `k_shin` part's frame. Pure.
+/// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
+///   call that reads it.
 [[nodiscard]] ThrusterPodPoses thrusterPodPoses(unbound::PlayerState const& state,
+                                                unbound::AgentPresentation const& presentation,
                                                 unbound::PlayerDebugInfo const& debug,
                                                 unbound::WeaponAim const& aim,
                                                 unbound::BodyMotion const& motion,
@@ -303,11 +314,14 @@ struct ThrusterPodPoses {
 /// \todo ISSUE 26-09-05-00 Tune thruster flame, plume and backfire look
 /// \todo ISSUE 26-09-28-05 Jet flames pass through the suit own limbs and weapons
 /// \todo ISSUE 26-10-01-01 Close plate contract and test gaps
+/// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
+///   call that reads it.
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
-                  unbound::PlayerState const& state, unbound::PlayerDebugInfo const& debug,
-                  unbound::TickPoint now, unbound::WeaponAim const& aim, SDL_FColor body_color,
-                  SDL_FColor armor_color, SDL_FColor effect_color,
-                  unbound::BodyMotion const& motion, SuitModel model, SuitMeshTable const& meshes);
+                  unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
+                  unbound::PlayerDebugInfo const& debug, unbound::TickPoint now,
+                  unbound::WeaponAim const& aim, SDL_FColor body_color, SDL_FColor armor_color,
+                  SDL_FColor effect_color, unbound::BodyMotion const& motion, SuitModel model,
+                  SuitMeshTable const& meshes);
 
 /// \brief The melee swing trail: `render/melee_trail.hpp`'s `buildMeleeTrail`'s slabs as
 ///   translucent boxes at each slab's own alpha, in `effect_color` -- EXCEPT while the melee slot
@@ -346,8 +360,11 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
 ///   nothing. `now` is the published world tick (the chaingun barrel spin reads it). `motion`: the
 ///   drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the agent, zero with the
 ///   graphics setting `body_motion` off), passed to every pose call.
+/// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
+///   call that reads it.
 void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
-                    unbound::PlayerState const& state, unbound::WeaponAim const& aim,
+                    unbound::PlayerState const& state,
+                    unbound::AgentPresentation const& presentation, unbound::WeaponAim const& aim,
                     unbound::TickPoint now,
                     SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType),
                     unbound::BodyMotion const& motion);
@@ -365,8 +382,11 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `now` is the published world tick the swap animation reads.
 ///   `motion`: the drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the
 ///   agent, zero with the graphics setting `body_motion` off), passed to every pose call.
+/// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
+///   call that reads it.
 void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
-                     unbound::PlayerState const& state, unbound::WeaponAim const& aim,
+                     unbound::PlayerState const& state,
+                     unbound::AgentPresentation const& presentation, unbound::WeaponAim const& aim,
                      unbound::TickPoint now,
                      SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType),
                      unbound::BodyMotion const& motion);
@@ -399,9 +419,13 @@ void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
 /// \pre `aim.frame` is a unit vector; for `k_mesh`, `meshes.arm` filled for the suit.
 /// \todo ISSUE 26-09-07-07 Fix arm joint, cap and hand sphere art
 /// \todo ISSUE 26-09-30-11 Steep-aim and heavy first-person art oddities
+/// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
+///   call that reads it.
+/// \detail `flag_presentation` is parallel to `flags` (FrameScene::flag_presentation).
 void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerState const& state,
-            unbound::WeaponAim const& aim, unbound::TickPoint now,
-            std::span<unbound::FlagState const> flags, SDL_FColor body_color,
+            unbound::AgentPresentation const& presentation, unbound::WeaponAim const& aim,
+            unbound::TickPoint now, std::span<unbound::FlagState const> flags,
+            std::span<unbound::FlagPresentation const> flag_presentation, SDL_FColor body_color,
             SDL_FColor effect_color, unbound::BodyMotion const& motion, SuitModel model,
             SuitMeshTable const& meshes, SDL_FColor armor_color);
 
@@ -511,8 +535,11 @@ void addHeldThrowable(unbound::render3d::EntityRenderer& entity_renderer,
 /// \pre `aim.frame` is a unit vector; as `carrierArmPoses`; for `k_mesh`, `meshes.arm` filled
 ///   for the suit.
 /// \todo ISSUE 26-09-30-01 Fix gripper, hand and held-item art
+/// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
+///   call that reads it.
 void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
-                    unbound::PlayerState const& state, unbound::WeaponAim const& aim,
+                    unbound::PlayerState const& state,
+                    unbound::AgentPresentation const& presentation, unbound::WeaponAim const& aim,
                     unbound::TickPoint now, SDL_FColor body_color,
                     unbound::BodyMotion const& motion, SuitModel model, SuitMeshTable const& meshes,
                     SDL_FColor armor_color, SDL_FColor effect_color);
@@ -542,8 +569,11 @@ void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
 ///   fading) -- every other leg (`alpha == 1`: attached, `k_retracting`) keeps calling
 ///   `addOrientedCylinder`.
 /// \pre `aim.frame` is a unit vector; `viewport_px_per_radian > 0`.
+/// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
+///   call that reads it.
 void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
-                    unbound::PlayerState const& state, unbound::WeaponAim const& aim,
+                    unbound::PlayerState const& state,
+                    unbound::AgentPresentation const& presentation, unbound::WeaponAim const& aim,
                     unbound::render3d::Vec3 const& camera_pos_mm, double viewport_px_per_radian);
 
 /// \brief Draws `tube` as one even translucent capsule tube: per consecutive centre pair farther
@@ -602,9 +632,10 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 ///   motion the named agent's body is drawn with; zero when `hold` has no entry for it): when
 ///   `beam.wrist_agent` is empty, `beam` unchanged; when it names the ego (`scene.ego_has_body`
 ///   and `scene.ego.agent_id`), `start_mm = wristLaserPoint(scene.ego, ego_aim, tick,
-///   m(scene.ego.agent_id))` (`ego_aim` the aim the ego's body is drawn with); else when it names
-///   the first `scene.agents` entry with that id, `start_mm = wristLaserPoint(agent.state,
-///   weaponAimOf(agent.state), tick, m(agent.state.agent_id))`; otherwise `beam` unchanged
+///   m(scene.ego.agent_id), scene.ego_presentation)` (`ego_aim` the aim the ego's body is drawn
+///   with); else when it names the first `scene.agents` entry with that id, `start_mm =
+///   wristLaserPoint(agent.state, weaponAimOf(agent.state), tick, m(agent.state.agent_id),
+///   agent.presentation)`; otherwise `beam` unchanged
 ///   (the fallback start). `scene.ego`/`scene.agents` are `buildFrameScene`'s interpolated,
 ///   sub-tick posed states, so the start is the drawn box's front face. `end_mm` and `color` are
 ///   never changed (the end stays the cast from the snapshot state, at most a tick of travel away
@@ -642,11 +673,13 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 /// \pre as `posedBodyPartPoses` (`aim.frame` unit).
 /// \todo ISSUE 26-10-12-01 No test seam for which suit meshes the entity renderer draws
 /// \todo ISSUE 26-09-28-06 Give visor and undersuit colours their own roles
+/// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
+///   call that reads it.
 void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
-                 unbound::PlayerState const& state, unbound::WeaponAim const& aim,
-                 unbound::TickPoint now, SuitModel model, SuitMeshTable const& meshes,
-                 SDL_FColor body_color, SDL_FColor armor_color, SDL_FColor effect_color,
-                 unbound::BodyMotion const& motion, bool mesh_armor);
+                 unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
+                 unbound::WeaponAim const& aim, unbound::TickPoint now, SuitModel model,
+                 SuitMeshTable const& meshes, SDL_FColor body_color, SDL_FColor armor_color,
+                 SDL_FColor effect_color, unbound::BodyMotion const& motion, bool mesh_armor);
 
 /// \brief The first-person arms of `state`, from `posedBodyPartPoses(state, aim, now, motion)`,
 ///   both sides. `k_mesh`: one `addRigidMesh` per entry of `suitMeshDraws(state, aim, now, motion,
@@ -663,11 +696,15 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
 ///   agent, zero with the graphics setting `body_motion` off), passed to every pose call.
 ///   `mesh_armor`: as `addSuitBody`'s.
 /// \pre as `posedBodyPartPoses` (`aim.frame` unit).
+/// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
+///   call that reads it.
 void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
-                        unbound::PlayerState const& state, unbound::WeaponAim const& aim,
-                        unbound::TickPoint now, SuitModel model, SuitMeshTable const& meshes,
-                        SDL_FColor body_color, SDL_FColor armor_color, SDL_FColor effect_color,
-                        unbound::BodyMotion const& motion, bool mesh_armor);
+                        unbound::PlayerState const& state,
+                        unbound::AgentPresentation const& presentation,
+                        unbound::WeaponAim const& aim, unbound::TickPoint now, SuitModel model,
+                        SuitMeshTable const& meshes, SDL_FColor body_color, SDL_FColor armor_color,
+                        SDL_FColor effect_color, unbound::BodyMotion const& motion,
+                        bool mesh_armor);
 
 /// \brief Draws every piece of `pieces` (render/debris.hpp) at pose time `pose_ns` while
 ///   `debrisAlpha(pose_ns - born_ns)` is above 0 (a piece at alpha 0 draws nothing). A piece with

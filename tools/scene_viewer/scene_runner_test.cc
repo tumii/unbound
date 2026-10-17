@@ -28,6 +28,7 @@
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/events.hpp"
@@ -386,14 +387,18 @@ TEST(AppendTraceTest, EmitsExactlyTheDocumentedLinesInOrder) {
     }
 }
 
-// The agent line's last seven fields: the four ski flags as 0/1, then body.ski_axis x, y, z in
-// thousandths, rounded.
+// The agent line's last seven fields: the four ski flags as 0/1 (skiing and ski_locked from the
+// body, ski_lock_assisting and ski_preparing from the agent's presentation sample), then the
+// sample's ski_axis x, y, z in thousandths, rounded.
 TEST(AppendTraceTest, TheSkiColumnsAreTheFlagsAndTheAxisInThousandths) {
-    auto const ski_columns = [](PlayerState const& agent) {
+    auto const ski_columns = [](PlayerState const& agent,
+                                unbound::PresentationSample const& sample) {
         WorldState world;
         world.agents.push_back(agent);
+        WorldStepEvents events;
+        events.presentation.push_back(sample);
         std::string trace;
-        appendTrace(&trace, world, WorldStepEvents{});
+        appendTrace(&trace, world, events);
         std::istringstream stream(trace);
         std::string line;
         while (std::getline(stream, line)) {
@@ -409,15 +414,21 @@ TEST(AppendTraceTest, TheSkiColumnsAreTheFlagsAndTheAxisInThousandths) {
     PlayerState a;
     a.spawn.agent_id = 3;
     a.live.body.skiing = true;
-    a.live.body.ski_lock_assisting = true;
-    a.live.body.ski_axis = Vec3<double>{0.6, -0.8, 0.0016};
-    EXPECT_EQ(ski_columns(a), (std::vector<std::string>{"1", "0", "1", "0", "600", "-800", "2"}));
+    unbound::PresentationSample a_sample;
+    a_sample.agent_id = 3;
+    a_sample.ski_lock_assisting = true;
+    a_sample.ski_axis = Vec3<double>{0.6, -0.8, 0.0016};
+    EXPECT_EQ(ski_columns(a, a_sample),
+              (std::vector<std::string>{"1", "0", "1", "0", "600", "-800", "2"}));
     PlayerState b;
     b.spawn.agent_id = 4;
     b.live.body.ski_locked = true;
-    b.live.body.ski_preparing = true;
-    b.live.body.ski_axis = Vec3<double>{-0.0004, 0.0, -0.9996};
-    EXPECT_EQ(ski_columns(b), (std::vector<std::string>{"0", "1", "0", "1", "0", "0", "-1000"}));
+    unbound::PresentationSample b_sample;
+    b_sample.agent_id = 4;
+    b_sample.ski_preparing = true;
+    b_sample.ski_axis = Vec3<double>{-0.0004, 0.0, -0.9996};
+    EXPECT_EQ(ski_columns(b, b_sample),
+              (std::vector<std::string>{"0", "1", "0", "1", "0", "0", "-1000"}));
 }
 
 // -- firstDivergingTick / firstDivergingSignature ------------------------------------------------

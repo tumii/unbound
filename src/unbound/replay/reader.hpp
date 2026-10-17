@@ -10,6 +10,7 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/world.hpp"
 
 namespace unbound::replay {
@@ -74,6 +75,13 @@ class ReplayReader {
     ///   against its base, or a world that `deserializeWorldState` rejects.
     [[nodiscard]] WorldState worldAt(NanosecondI64 t);
 
+    /// \brief The recorded presentation at `t`, clamped to [start, end]: the presentation the world
+    ///   record `a` of `worldAt`'s rule carries (its `SnapshotSections::k_presentation` section),
+    ///   never interpolated; an empty `WorldPresentation` when that record carries none.
+    /// \pre hasWorld().
+    /// \throws std::runtime_error as `worldAt`.
+    [[nodiscard]] WorldPresentation presentationAt(NanosecondI64 t);
+
     /// \brief For each convergent type (`isConvergentMessage`), the latest k_message of it with
     ///   time <= t (the last in file order among equal times), in ascending MessageType order;
     ///   types never seen by `t` are absent.
@@ -107,10 +115,14 @@ class ReplayReader {
         NanosecondI64 time{};
         std::optional<std::uint64_t> viewer;
     };
+    struct DecodedWorld {
+        WorldState world;
+        WorldPresentation presentation;
+    };
     struct CachedSegment {
         std::size_t segment = 0;
         ChainDecoder chains;
-        std::shared_ptr<std::vector<WorldState>> worlds;
+        std::shared_ptr<std::vector<DecodedWorld>> worlds;
     };
 
     /// \brief Adds `m_replay.records[index]` to the indexes (the constructor's per-record rule).
@@ -118,9 +130,15 @@ class ReplayReader {
     /// \brief The decoded worlds of `segment`, from the cache (first decoding the records an
     ///   `append` added to it since it was cached) or decoded now (evicting the segment touched
     ///   longest ago when two are held).
-    [[nodiscard]] std::shared_ptr<std::vector<WorldState> const> segmentWorlds(std::size_t segment);
+    [[nodiscard]] std::shared_ptr<std::vector<DecodedWorld> const> segmentWorlds(
+        std::size_t segment);
+    /// \brief The world and presentation of `m_worlds[index]`.
+    [[nodiscard]] DecodedWorld decodedOf(std::size_t index);
     /// \brief The world of `m_worlds[index]`.
     [[nodiscard]] WorldState worldOf(std::size_t index);
+    /// \brief The index into `m_worlds` of the last record whose time is <= `t` clamped to
+    ///   [start, end] (`worldAt`'s `a`).
+    [[nodiscard]] std::size_t recordBefore(NanosecondI64 t) const;
 
     DecodedReplay m_replay;
     std::vector<WorldEntry> m_worlds;
