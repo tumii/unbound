@@ -13,7 +13,7 @@
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
-#include "src/unbound/server/spawn_select.hpp"
+#include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -3302,7 +3302,7 @@ TEST(GameHostTest, PlayBoundsNeverStopsAnInFlightProjectile) {
 // at zones[0]'s center and team 2's at zones[2]'s, and every zone has one linked spawn zone per
 // team: 400mm-radius circles at x = -5000 (team 1) / +5000 (team 2) mm, same y as their own zone.
 // spawn_zones ends up ordered [zone0/team1, zone0/team2, zone1/team1, zone1/team2, zone2/team1,
-// zone2/team2]. Matches server/slice_wars_test.cc's and game_server_test.cc's own fixtures (kept
+// zone2/team2]. Matches rules/slice_wars_test.cc's and game_server_test.cc's own fixtures (kept
 // independent per-file, see BUILD).
 GameMap sliceWarsValidMap() {
     GameMap map = flatFloor();

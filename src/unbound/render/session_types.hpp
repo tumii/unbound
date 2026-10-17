@@ -103,7 +103,7 @@ struct MatchViewState {
 ///   drive a free heading, third/first; clamped locks the heading regardless of view) and
 ///   `respawn_delay_s` is the shared countdown every client's respawn scheduling must use,
 ///   replacing GameConfig::respawn_delay_s for a joined client. `spawn_reservation_distance_m`
-///   is the shared minimum a same-team spawn pick must clear (server/spawn_select.hpp) -- a
+///   is the shared minimum a same-team spawn pick must clear (rules/spawn_select.hpp) -- a
 ///   joiner's picker refuses with THIS value, never its own local config. The server announces
 ///   all three together (k_session_info, net/messages.hpp SessionInfoData); local play and a
 ///   listen-host never read this (the app owns its own config values there).
@@ -122,7 +122,7 @@ struct SessionInfo {
 ///   same-side one, its exclusion ring.
 /// \detail The LOCAL player's own row is INCLUDED (main.cpp does not filter it out) -- the map
 ///   screen draws its own exclusion ring too. `team_id` is what a receiving screen compares against
-///   its own picking team (server/spawn_select.hpp's sameSide) to decide whether to draw that ring
+///   its own picking team (rules/spawn_select.hpp's sameSide) to decide whether to draw that ring
 ///   at all.
 struct SpawnMarkerTag {
     std::uint64_t agent_id = 0;

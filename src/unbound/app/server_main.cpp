@@ -12,7 +12,7 @@
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_format.hpp"
-#include "src/unbound/server/slice_wars.hpp"
+#include "src/unbound/rules/slice_wars.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/game/game_mode.hpp"
 
@@ -70,7 +70,7 @@ int main(int argc, char** argv) {
 
     // Same refusal as main.cpp's --host/--serve paths: this binary always
     // hosts, so a slice_wars config on a map missing the mode's four-rule layout
-    // (server/slice_wars.hpp's sliceWarsLayoutError) must be caught here too, not just there.
+    // (rules/slice_wars.hpp's sliceWarsLayoutError) must be caught here too, not just there.
     unbound::ModeRules const mode_rules = unbound::modeRulesFromConfig(config);
     if (mode_rules.kind == unbound::ModeKind::k_slice_wars) {
         if (auto const err = unbound::sliceWarsLayoutError(map)) {

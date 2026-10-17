@@ -608,3 +608,11 @@ world -> game
 config -> game
 render:hud_common -> game
 render:visuals -> game
+
+# //src/unbound/rules: the match rules as pure functions over the match datum, the map and the
+# world. rules never reaches physics, server, net or sync; the server steps and applies them.
+rules -> state
+rules -> game
+rules -> kinematics
+rules -> world
+server -> rules

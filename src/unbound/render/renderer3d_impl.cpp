@@ -990,7 +990,7 @@ class Renderer3d final : public Renderer {
     }
 
     // A thin unfilled circle of `m.exclusion_radius_mm` world radius around `m.origin`, so a
-    // same-side reservation nearby (server/spawn_select.hpp's sameSide) is never a surprise.
+    // same-side reservation nearby (rules/spawn_select.hpp's sameSide) is never a surprise.
     // Assumes `cam` is the fixed orthographic top-down map camera (m_map_camera): the single
     // world-right offset measured below gives the true on-screen radius only because that view
     // has no perspective foreshortening -- a tilted/perspective camera would need the ellipse a

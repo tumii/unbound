@@ -46,7 +46,7 @@ TEST(GameModeTest, SpectatorTeamIsDistinctFromEveryValidTeamId) {
 }
 
 // duel's ladder with a moving front, but score_limit 0 -- a banked round never
-// trips the match-over check on its own; only a capture ends the match (server/slice_wars.hpp).
+// trips the match-over check on its own; only a capture ends the match (rules/slice_wars.hpp).
 TEST(GameModeTest, SliceWarsIsDuelsLadderWithScoreLimitZero) {
     ModeRules const rules = rulesFor(ModeKind::k_slice_wars);
     EXPECT_EQ(rules.team_count, 2);

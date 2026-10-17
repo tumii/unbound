@@ -15,7 +15,7 @@
 
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/world_state.hpp"
-#include "src/unbound/server/overtime.hpp"
+#include "src/unbound/rules/overtime.hpp"
 #include "src/unbound/sync/state_history.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -703,7 +703,7 @@ class GameServer {
     // survivor's round and flagging the match over at score_limit, and resetting
     // pouches (refillPouchesForNewRound) so everyone starts full. In slice
     // wars this also moves the front and resets for the next round (see
-    // server/slice_wars.hpp).
+    // rules/slice_wars.hpp).
     void endRoundIfDecided();
     // The beaten duelists go to the back of the ladder; the winner stays on.
     void rotateQueue(std::uint64_t winner);
@@ -744,7 +744,7 @@ class GameServer {
     bool m_match_over = false;
     std::uint64_t m_match_winner = 0;  // stays on the ladder's front when it rotates
 
-    // Slice wars: the live per-zone owners (server/slice_wars.hpp), one per m_map.zones in map
+    // Slice wars: the live per-zone owners (rules/slice_wars.hpp), one per m_map.zones in map
     // order -- (re)seeded by setModeRules, updated by the round hooks. Empty when m_map has no
     // zones.
     std::vector<std::uint8_t> m_zone_owners;

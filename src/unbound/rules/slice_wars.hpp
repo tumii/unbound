@@ -15,7 +15,7 @@ namespace unbound {
 // Slice wars: duel's ladder with a moving front. Pure functions over map data plus WorldState --
 // nothing here ticks or mutates anything; GameServer (server/game_server.cpp) is the only caller
 // that carries this across ticks, as ordinary between-tick state (m_zone_owners), exactly like
-// spawn placement (server/spawn_select.hpp) never touches stepWorld.
+// spawn placement (rules/spawn_select.hpp) never touches stepWorld.
 //
 // `map.zones` in map order ARE the slices: zones[0] sits at team 1's end, zones[n-1] at team 2's
 // end. The contested slice is the "front" (a zone index); a live zone-owner vector closes every
