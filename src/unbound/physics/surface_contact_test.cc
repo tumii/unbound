@@ -317,7 +317,6 @@ TEST(StepStructureSupportTest, StandsAndWalksOnARoof) {
     PlayerState agent = agentRestingOnBoxTop(map, 1000.0);
     ASSERT_NEAR(asMm(agent.live.body.position.z), 1000.0, 50.0);
     ASSERT_TRUE(agent.live.body.grounded);
-    ASSERT_TRUE(agent.live.body.structure_supported);  // classified as standing on the roof
 
     // Stand still: the roof support cancels gravity, so it neither sinks nor
     // drifts (terrain-tight, no midair float).
@@ -333,12 +332,15 @@ TEST(StepStructureSupportTest, StandsAndWalksOnARoof) {
     // Walk +x: the roof drives walking just like terrain and stays underfoot.
     PlayerInputState walk;
     walk.controls.move_right = true;
+    bool supported = false;
     for (int t = 0; t < 80; ++t) {
-        agent = step(agent, walk, k_step_now, map).state;
+        AgentStep const stepped = step(agent, walk, k_step_now, map);
+        agent = stepped.state;
+        supported = stepped.presentation.structure_supported;
     }
     EXPECT_GT(asMm(agent.live.body.position.x), x_start + 500.0);  // walked across the roof
     EXPECT_NEAR(asMm(agent.live.body.position.z), 1000.0, 60.0);   // still on top, not fallen
-    EXPECT_TRUE(agent.live.body.structure_supported);
+    EXPECT_TRUE(supported);
 }
 
 namespace {
@@ -425,7 +427,7 @@ TEST(JettingWallRideTest, NoAttachmentUsesWorldSpaceVectoringUnchanged) {
     PlayerState const out = out_step.state;
 
     ASSERT_TRUE(out.live.body.jetting);
-    ASSERT_FALSE(out.live.body.structure_supported);
+    ASSERT_FALSE(out_step.presentation.structure_supported);
     // Unchanged world-space formula: normalize((walk.x, walk.y, dir_z)) * thrust
     // = normalize((0, 1, -1)) * thrust.
     double const thrust = thrustAccel(suit::SuitType::k_light).numerical_value_in(mm / (s * s));

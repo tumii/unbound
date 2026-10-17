@@ -326,7 +326,6 @@ PlayerState holding(suit::SuitType suit, SlotWeapons const& weapons, InventorySl
     PlayerState state = standing(suit, k_moved_feet);
     state.spawn.loadout.weapons = weapons;
     state.live.slots.current = static_cast<std::uint8_t>(current);
-    state.live.slots.previous = state.live.slots.current;
     state.live.look.laser_warmup_ns = k_laser_warmup_ns;
     if (current == InventorySlot::k_arm) state.live.arm.item = ArmItem::k_weapon;
     return state;
@@ -357,7 +356,6 @@ std::vector<PosedCase> posedCases() {
             cases.push_back({suit_name + " settled slot " + std::to_string(i), settled});
             if (weapons[i] == weapon::WeaponType::k_none) continue;
             PlayerState switching = settled;
-            switching.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
             switching.live.slots.switched_at =
                 k_now - (slotSwitchDuration(suit, weapons, slot) / 2);
             cases.push_back({suit_name + " mid-switch slot " + std::to_string(i), switching});
@@ -905,7 +903,6 @@ TEST(SkeletonPoseSmokeTest, TheSkeletonFollowsASwitchAndAShotSteppedByStepWorld)
                 magazineRounds(shooter.spawn.loadout.weapons[i]);
         }
         shooter.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-        shooter.live.slots.previous = shooter.live.slots.current;
         ASSERT_NE(
             shooter.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)],
             weapon::WeaponType::k_none);

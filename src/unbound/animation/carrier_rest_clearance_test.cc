@@ -317,7 +317,6 @@ Run runCriterion3() {
                         state.spawn.suit_type = suit;
                         state.spawn.loadout.weapons = weapons;
                         state.live.slots.current = static_cast<std::uint8_t>(current);
-                        state.live.slots.previous = state.live.slots.current;
                         state.live.look.view_pitch =
                             pitchToQuantum(pitch_deg * std::numbers::pi / 180.0);
                         Vec3<double> const view =

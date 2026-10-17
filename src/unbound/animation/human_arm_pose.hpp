@@ -29,6 +29,7 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 
 // The suit's own two human arms, posed to hold what the current carrier holds: the right hand on
 // a held weapon's grip, the left hand steadying it, the left arm stretched along the aim (the
@@ -1175,13 +1176,14 @@ namespace detail {
 ///   target blends as `blend(ready_T, T, t)`. The outgoing gun (a human hand holds it for every
 ///   `t < 1/2`; after that its pair's member takes it where it reaches, see below): every `t` in
 ///   this rule and its sub-rules is `t_out =
-///   slotStowProgress(state, now)` (the put-away over the suit's `slot_switch_duration`, equal to
+///   slotStowProgress(state, presentation, now)` (the put-away over the suit's
+///   `slot_switch_duration`, equal to
 ///   `t` unless the current slot is the side-arm carrier's or the arm slot); the incoming targets
 ///   `T` it blends toward are those of the rules above at the current slot's `t`. When
-///   `slots.previous` differs from `slots.current`, `t_out < 1` and the previous slot is
-///   pair-carried (`k_small` or `k_medium` carrier), with `O(v) = unequipSwingPose(state, aim,
-///   previous, v)`, `g(v, side) = grip(O(v), previous weapon, side)` and the targets `T_right`,
-///   `T_left` and holds of the rules above (the incoming slot's):
+///   `presentation.previous_slot` differs from `slots.current`, `t_out < 1` and the previous slot
+///   is pair-carried (`k_small` or `k_medium` carrier), with `O(v) = unequipSwingPose(state,
+///   presentation, aim, previous, v)`, `g(v, side) = grip(O(v), previous weapon, side)` and the
+///   targets `T_right`, `T_left` and holds of the rules above (the incoming slot's):
 ///   - The gun is handed back at `t = 1/2` at its return key `K` (`unequipSwingPose`: `O(1/2) =
 ///     K`): `k_hand_over` beside the right hip when `returnsBesideOwnFlank` (the incoming slot
 ///     needs the left hand), else `k_hand_back` beside the left hip; the same for a small and a
@@ -1300,6 +1302,9 @@ namespace detail {
 ///   held gun at any whole-degree view pitch, between the model's 5-degree samples too (asserted by
 ///   held_arm_report_test).
 ///   Pure.
+///   `presentation`: the agent's presentation (kinematics/presentation_fold.hpp); only its
+///   `previous_slot` (the outgoing slot of a swap) is read, through the swap rules above. The
+///   default is the presentation of an agent that never switched (`previous_slot` 0).
 /// \todo ISSUE 26-09-30-10 Movable body rig: measure from posed body, tests
 /// \todo ISSUE 26-09-20-11 Melee blade art and hand/latch issues
 /// \todo ISSUE 26-09-28-12 Held weapon box vs chest and forearm; insets
@@ -1309,7 +1314,8 @@ namespace detail {
 /// \todo ISSUE 26-10-06-02 Held arm in the view ray at steep pitches
 /// \todo ISSUE 26-10-12-08 Arm release motion: pair-switch snap and brisk releases
 [[nodiscard]] inline HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim,
-                                                 TickPoint now, BodyMotion const& motion = {}) {
+                                                 TickPoint now, BodyMotion const& motion = {},
+                                                 AgentPresentation const& presentation = {}) {
     using Category = weapon::WeaponCategoryType;
     using detail::HandTarget;
     SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, motion);
@@ -1382,19 +1388,19 @@ namespace detail {
             right = blend(ready_right_hand, right, switch_progress);
         }
     }
-    auto const previous = static_cast<InventorySlot>(state.live.slots.previous);
+    auto const previous = static_cast<InventorySlot>(presentation.previous_slot);
     Category const outgoing = carrierClass(suit, state.spawn.loadout.weapons, previous);
     bool const outgoing_pair = outgoing == Category::k_small || outgoing == Category::k_medium;
-    double const stow_progress = slotStowProgress(state, now);
-    if (state.live.slots.previous != state.live.slots.current && stow_progress < 1.0 &&
+    double const stow_progress = slotStowProgress(state, presentation, now);
+    if (presentation.previous_slot != state.live.slots.current && stow_progress < 1.0 &&
         outgoing_pair && carrier != Category::k_side_arm) {
         weapon::WeaponType const outgoing_weapon =
             state.spawn.loadout.weapons[static_cast<std::size_t>(previous)];
         auto const grip_at = [&](double v, BodySide side) {
-            return grip_on(unequipSwingPose(state, aim, previous, v, motion), outgoing_weapon,
-                           side);
+            return grip_on(unequipSwingPose(state, presentation, aim, previous, v, motion),
+                           outgoing_weapon, side);
         };
-        bool const reverse = returnsBesideOwnFlank(state, previous);
+        bool const reverse = returnsBesideOwnFlank(state, presentation, previous);
         bool const left_holds = !reverse;
         double const right_release = left_holds ? k_outgoing_hand_pass : 0.5;
         Vec3<double> const key_hint = detail::keyElbowHint(chest);
@@ -1518,8 +1524,9 @@ namespace detail {
 /// \todo ISSUE 26-09-30-00 Fix wrist laser and turret beam glow, lag and nits
 /// \todo ISSUE 26-09-30-09 Wrist laser box mount, clearance and nits
 [[nodiscard]] inline WeaponBoxPose wristLaserBox(PlayerState const& state, WeaponAim const& aim,
-                                                 TickPoint now, BodyMotion const& motion = {}) {
-    HumanArmPose const left = humanArmPoses(state, aim, now, motion).left;
+                                                 TickPoint now, BodyMotion const& motion = {},
+                                                 AgentPresentation const& presentation = {}) {
+    HumanArmPose const left = humanArmPoses(state, aim, now, motion, presentation).left;
     HandGeometry const& hand = suitHand(state.spawn.suit_type);
     Vec3<double> const forward = left.hand_forward;
     Vec3<double> const up = left.hand_up;
@@ -1551,8 +1558,9 @@ namespace detail {
 ///   every reach and clearance statement above is for the zero
 ///   motion.
 [[nodiscard]] inline Vec3<Length> wristLaserPoint(PlayerState const& state, WeaponAim const& aim,
-                                                  TickPoint now, BodyMotion const& motion = {}) {
-    WeaponBoxPose const box = wristLaserBox(state, aim, now, motion);
+                                                  TickPoint now, BodyMotion const& motion = {},
+                                                  AgentPresentation const& presentation = {}) {
+    WeaponBoxPose const box = wristLaserBox(state, aim, now, motion, presentation);
     return box.center + box.forward * box.half_extents.z;
 }
 

@@ -305,7 +305,6 @@ TEST(NetSessionTest, AClientsHeldChaingunSpinsUpIdenticallyOnTheServerAndItsRoun
     GameServer server(map, Slice{}, 512);
     PlayerState shooter_spawn = makeAgent(0.0, 5000.0);
     shooter_spawn.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    shooter_spawn.live.slots.previous = shooter_spawn.live.slots.current;
     std::uint64_t const ego = server.addAgent(shooter_spawn);
     server.setAuthored(ego);
     GameClient client(map, ego, server.state(), 512);
@@ -849,7 +848,7 @@ TEST(NetSessionTest, JoinerMeleeSwingFacingTheHostsEgoDamagesItAndCreditsTheJoin
 // The joiner-slot-switch-and-melee-swing scenario's pose/trail half moved to
 // render:weapon_presentation_snapshot_test: it needs
 // render/melee_trail.hpp, which net/ tests should not depend on. That test asserts the same
-// wire-preservation property (slots.current/slots.previous/slots.switched_at/
+// wire-preservation property (slots.current/slots.switched_at/
 // melee.cooldown_remaining) directly against a serializeWorldState/deserializeWorldState round
 // trip, without needing a live client/server/link session for it.
 

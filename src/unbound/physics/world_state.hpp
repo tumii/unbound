@@ -38,8 +38,8 @@ struct WorldStepTiming {
 ///   same tick (the circle itself for a circle play area; hitpoints to 0, no blast, a
 ///   `DeployableDestroyedEvent` with killer 0, never chain-detonated), and prunes despawned
 ///   projectiles / dead agents / faded explosions / destroyed deployables (`hitpoints <= 0`). Every
-///   landing hit on an agent (direct projectile, splash, or melee) also records that agent's
-///   `AgentLive::vitals.last_damage_yaw` toward the hit's own origin -- see
+///   landing hit on an agent (direct projectile, splash, or melee) also reports the direction
+///   toward the hit's own origin in its `DamageEvent::source_yaw` -- see
 ///   `resolveProjectileCollisions`/ `applyExplosionForce`/`resolveMeleeHits`'s own doc comments for
 ///   which origin each uses.
 /// \detail Pure with respect to state: the same (prev, input, map-via-prev.rules.slice) always

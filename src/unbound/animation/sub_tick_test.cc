@@ -87,7 +87,6 @@ TEST(SubTickPoseStateTest, NonTimerFieldsAreCopiedUnchanged) {
     in.live.body.prev_position = Vec3Point<ExactLength>{900 * mm, 1900 * mm, 2900 * mm};
     in.live.vitals.energy = 555;
     in.live.slots.current = 2;
-    in.live.slots.previous = 1;
     in.live.slots.switched_at = tickFromNanos(123 * k_physics_tick_ns);
     in.live.slots.magazine_rounds[1] = 7;
     in.live.arm.items_ready = 2;
@@ -111,7 +110,6 @@ TEST(SubTickPoseStateTest, NonTimerFieldsAreCopiedUnchanged) {
     EXPECT_QUANTITY_EQ(in.live.body.prev_position.x, out.live.body.prev_position.x);
     EXPECT_EQ(out.live.vitals.energy, in.live.vitals.energy);
     EXPECT_EQ(out.live.slots.current, in.live.slots.current);
-    EXPECT_EQ(out.live.slots.previous, in.live.slots.previous);
     EXPECT_EQ(out.live.slots.switched_at, in.live.slots.switched_at);
     EXPECT_EQ(out.live.slots.magazine_rounds, in.live.slots.magazine_rounds);
     EXPECT_EQ(out.live.arm.item, in.live.arm.item);

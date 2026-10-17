@@ -27,8 +27,9 @@ enum class Role : std::uint8_t { k_server = 0, k_client = 1 };
 inline constexpr std::uint8_t k_role_count = 2;
 
 /// \brief One record's kind. Payloads: `k_world_key` the full `serializeWorldState(world,
-///   k_full | k_loadouts)` bytes, `k_world_delta` `encodeByteDelta` of those bytes against the
-///   previous world record's full bytes; `k_input_key` / `k_input_delta` the same for
+///   k_full | k_loadouts | k_presentation, &presentation)` bytes (the world and its folded
+///   presentation, sync/serialization.hpp), `k_world_delta` `encodeByteDelta` of those bytes
+///   against the previous world record's full bytes; `k_input_key` / `k_input_delta` the same for
 ///   `serializeWorldInput`; `k_own_controls` `serializePlayerControls` of one client loop
 ///   iteration; `k_message` one complete wire datagram, verbatim; `k_viewer` a little-endian
 ///   `u64` agent id (the agent whose view the file follows).
@@ -52,7 +53,7 @@ inline constexpr std::uint8_t k_record_kind_count = 7;
 /// \brief "UBRP" read little-endian.
 inline constexpr std::uint32_t k_replay_magic = 0x50524255;
 /// \brief Rejects files of other builds; there is no backward-compat reader (GUIDELINES).
-inline constexpr std::uint8_t k_replay_format_version = 1;
+inline constexpr std::uint8_t k_replay_format_version = 2;
 /// \brief Low fidelity samples the world every this many ticks (20 Hz, the live snapshot cadence).
 inline constexpr std::int64_t k_low_period_ticks = 5;
 /// \brief Every chain writes a key at the first record at or after each multiple of this tick

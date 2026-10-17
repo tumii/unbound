@@ -15,6 +15,7 @@
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 
 // What drives a suit's `BodyMotion`: the target motion an agent's state calls
 // for (head and torso following the look, the lean into the flight, the ski crouch), its smoothing
@@ -31,7 +32,7 @@
 // `upper_arm_length + forearm_length` of the posed right shoulder):
 //   A. Standing (grounded, not skiing), view pitches -89 to +89 degrees: every gun is clear.
 //   B. Skiing, view pitches -45 to +45 degrees: every gun is clear.
-//   A and B hold as well with `body.structure_supported` set and any horizontal
+//   A and B hold as well with `presentation.structure_supported` set and any horizontal
 //   `body.ski_normal`, and so does D for them. A ski lock leans the
 //   body `k_ski_lock_body_lean` away from its face and rolls the feet `k_ski_lock_foot_lean` so
 //   their soles face it. The held gun stays on the shot line, so while
@@ -100,16 +101,15 @@
 // it by 2.7 mm: the walker there has scale 0 and is the standing body, which has that clash
 // already (promise A is not met at -88 by standing either).
 // The attached extension of A, B and D is why the body does not lean onto a face it stands
-// against with `body.structure_supported` (a ski lock is exempt from B and D and leans, above): a
-// whole-degree lean of the body toward the face (root pitch and roll along the face's outward
-// normal) was searched from 20 degrees down with a throwaway probe (8 face directions, pitches at
-// 1-degree steps, every hand-held gun and suit, target motion) and already 1 degree breaks D (the
-// light suit's right hand misses the grip of its side-arm thumper by 1.1 mm skiing at +45 with
-// the face behind; 17 to 20 degrees miss the light pistol by up to 3.4 mm, 14 to 16 put the light
-// pistol up to 27.6 mm into the body standing at -89 with the face ahead), so the largest value
-// that keeps them is 0.
-// A to D hold at 1-degree steps (24 barrel spins, the posed body of this header's
-// constants and animation/body_motion.hpp's `k_waist_abdomen_share`).
+// against with `presentation.structure_supported` (a ski lock is exempt from B and D and leans,
+// above): a whole-degree lean of the body toward the face (root pitch and roll along the face's
+// outward normal) was searched from 20 degrees down with a throwaway probe (8 face directions,
+// pitches at 1-degree steps, every hand-held gun and suit, target motion) and already 1 degree
+// breaks D (the light suit's right hand misses the grip of its side-arm thumper by 1.1 mm skiing at
+// +45 with the face behind; 17 to 20 degrees miss the light pistol by up to 3.4 mm, 14 to 16 put
+// the light pistol up to 27.6 mm into the body standing at -89 with the face ahead), so the largest
+// value that keeps them is 0. A to D hold at 1-degree steps (24 barrel spins, the posed body of
+// this header's constants and animation/body_motion.hpp's `k_waist_abdomen_share`).
 namespace unbound {
 
 /// \brief One degree in radians.
@@ -294,7 +294,7 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///   the look taper.
 /// \detail True exactly when `body.grounded` is set, `body.skiing` is not, and the horizontal
 ///   speed `|(v.x, v.y)|` of `body.velocity` exceeds `k_walk_min_speed`. A suit on a walkable
-///   structure top (`body.structure_supported`: roof, platform, crate, deployable) walks exactly
+///   structure top (roof, platform, crate, deployable; the sim sets `grounded` there) walks exactly
 ///   as on terrain; a suit riding a steeper face is skiing and does
 ///   not. `body.ski_normal` plays no part. Pure.
 [[nodiscard]] inline bool walksOnFoot(PlayerState const& state) {
@@ -353,7 +353,7 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 /// \pre `aim.frame` unit; `state.spawn.suit_type` valid.
 /// \detail With `theta = asin(clamp(aim.frame.z, -1, 1))`, `h =
 ///   detail::headingBasis(aim.frame)`, `v = state.live.body.velocity` (mm/s) and "airborne" meaning
-///   none of `body.grounded`, `body.structure_supported` is set:
+///   neither `body.grounded` nor `presentation.structure_supported` is set:
 ///   - `root_pitch = k_air_lean_max * clamp(dot(v, h.horizontal) / k_air_lean_full_speed, -1, 1)`
 ///     when airborne, else 0 (also when standing on a structure: the body does not lean onto a
 ///     face); `root_roll` the same with `h.right`. Vertical velocity has no effect. This is the
@@ -374,9 +374,11 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///     aim.frame, result)`: the pelvis `up` of `torsoSkeletonPose(state, aim.frame, result)`
 ///     equals `u` within 1e-9, `F.up` equals `b` within 1e-9, and `board_roll` is `b`'s roll in
 ///     the heading basis. Looking along the face gives a pure roll, looking at it a pure pitch.
-///   - Preparing (`body.ski_preparing` and not locked): `root_pitch = root_roll = 0`, also when
+///   - Preparing (`presentation.ski_preparing` and not locked): `root_pitch = root_roll = 0`, also
+///     when
 ///     airborne (no flight lean); `foot_pitch = foot_roll = board_roll = 0`.
-///   - `drop = crouchDrop(state.spawn.suit_type)` when `body.skiing` or `body.ski_preparing`,
+///   - `drop = crouchDrop(state.spawn.suit_type)` when `body.skiing` or
+///     `presentation.ski_preparing`,
 ///     `walkDrop(state.spawn.suit_type) *
 ///     walkLookScale(theta)` when walking (below), else 0.
 ///   - `torso_pitch` and `head_pitch`: `applyLookPose(m, theta)` applied last, `m` the motion of
@@ -407,16 +409,18 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///   - `stride_phase` is always 0.
 ///   `foot_lift` is always 0 (the renderer sets it). A level aim standing still on the ground
 ///   without skis gives the zero motion. Depends on `state` only through `suit_type`,
-///   `body.velocity`, the body flags `grounded`, `structure_supported`, `skiing`, `ski_locked`,
-///   `ski_preparing`, and `body.ski_normal`. Pure.
-[[nodiscard]] inline BodyMotion bodyMotionTarget(PlayerState const& state, WeaponAim const& aim) {
+///   `body.velocity`, the body flags `grounded`, `skiing`, `ski_locked` and `body.ski_normal`, and
+///   on `presentation` (the agent's, kinematics/presentation_fold.hpp) only through
+///   `structure_supported` and `ski_preparing`; the default presentation has both false. Pure.
+[[nodiscard]] inline BodyMotion bodyMotionTarget(PlayerState const& state, WeaponAim const& aim,
+                                                 AgentPresentation const& presentation = {}) {
     double const theta = std::asin(std::clamp(aim.frame.z, -1.0, 1.0));
     detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
     Vec3<double> const velocity{
         static_cast<double>(state.live.body.velocity.x.numerical_value_in(mm / s)),
         static_cast<double>(state.live.body.velocity.y.numerical_value_in(mm / s)),
         static_cast<double>(state.live.body.velocity.z.numerical_value_in(mm / s))};
-    bool const airborne = !state.live.body.grounded && !state.live.body.structure_supported;
+    bool const airborne = !state.live.body.grounded && !presentation.structure_supported;
     auto const lean = [&](Vec3<double> const& axis) {
         if (!airborne) return 0.0;
         return k_air_lean_max *
@@ -441,11 +445,11 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
         motion.foot_roll = std::asin(std::clamp(dot(b, root.right), -1.0, 1.0));
         motion.foot_pitch = std::atan2(dot(b, root.forward), dot(b, root.up));
         motion.board_roll = std::asin(std::clamp(dot(b, heading.right), -1.0, 1.0));
-    } else if (!state.live.body.ski_preparing) {
+    } else if (!presentation.ski_preparing) {
         motion.root_pitch = lean(heading.horizontal);
         motion.root_roll = lean(heading.right);
     }
-    motion.drop = state.live.body.skiing || state.live.body.ski_preparing
+    motion.drop = state.live.body.skiing || presentation.ski_preparing
                       ? crouchDrop(state.spawn.suit_type)
                       : Length{};
     double const speed = std::hypot(velocity.x, velocity.y);
@@ -507,7 +511,8 @@ using BodyMotionHold = std::unordered_map<std::uint64_t, BodyMotionHoldEntry>;
 
 /// \brief Advances `state.spawn.agent_id`'s entry of `hold` to `pose_ns` and returns its motion.
 /// \pre as `bodyMotionTarget`.
-/// \detail With `target = bodyMotionTarget(state, aim)`: when there is no entry, or `pose_ns <
+/// \detail With `target = bodyMotionTarget(state, aim, presentation)`: when there is no entry, or
+///   `pose_ns <
 ///   entry.last_ns`, or `pose_ns - entry.last_ns > k_body_motion_snap_ns`, the entry's motion
 ///   becomes `target`; otherwise `approachBodyMotion(entry.motion, target, pose_ns -
 ///   entry.last_ns)`. Stride phase: on a snap it is 0 (the target's); otherwise, with `A_t =
@@ -522,8 +527,9 @@ using BodyMotionHold = std::unordered_map<std::uint64_t, BodyMotionHoldEntry>;
 ///   `last_ns = pose_ns`, `seen = true`. A second call with the same `pose_ns` leaves the motion
 ///   unchanged. Entries of different agents are independent.
 [[nodiscard]] inline BodyMotion resolveBodyMotion(BodyMotionHold& hold, PlayerState const& state,
-                                                  WeaponAim const& aim, std::int64_t pose_ns) {
-    BodyMotion const target = bodyMotionTarget(state, aim);
+                                                  WeaponAim const& aim, std::int64_t pose_ns,
+                                                  AgentPresentation const& presentation = {}) {
+    BodyMotion const target = bodyMotionTarget(state, aim, presentation);
     auto const [it, inserted] = hold.try_emplace(state.spawn.agent_id);
     BodyMotionHoldEntry& entry = it->second;
     if (inserted || pose_ns < entry.last_ns || pose_ns - entry.last_ns > k_body_motion_snap_ns) {

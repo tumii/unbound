@@ -291,7 +291,7 @@ std::optional<Vec3<double>> documentedUtilityAxis(PlayerState const& state, Weap
     for (FlagState const& f : flags) {
         if (f.live.phase == FlagPhase::k_carried && f.live.holder == state.spawn.agent_id &&
             state.live.arm.item == ArmItem::k_flag) {
-            FlagPose const pole = heldFlagPose(state, f, aim.frame, k_now);
+            FlagPose const pole = heldFlagPose(state, f, FlagPresentation{}, aim.frame, k_now);
             return normalized(pole.pole_top - pole.pole_bottom);
         }
     }
@@ -420,7 +420,6 @@ PlayerState loadoutState(suit::SuitType suit, InventorySlot current) {
     PlayerState state = stateOf(suit);
     state.spawn.loadout.weapons = defaultLoadout(suit).weapons;
     state.live.slots.current = static_cast<std::uint8_t>(current);
-    state.live.slots.previous = state.live.slots.current;
     return state;
 }
 
@@ -501,7 +500,8 @@ TEST(CarrierGripperPosesTest, OneGripperPerArmWithTheTablesGripAndAxis) {
                 SCOPED_TRACE(std::string(suit::name(suit)) + " slot " +
                              std::to_string(static_cast<int>(slot)) + " t " + std::to_string(t));
                 PlayerState state = loadoutState(suit, slot);
-                state.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
+                AgentPresentation presentation;
+                presentation.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_melee);
                 state.live.slots.switched_at =
                     k_now - static_cast<std::int64_t>(static_cast<double>(duration) * t) * ns;
                 expectDocumentedCarrierGrippers(state, aimOf(state, Vec3<double>{1.0, 0.0, 0.0}));
@@ -513,7 +513,6 @@ TEST(CarrierGripperPosesTest, OneGripperPerArmWithTheTablesGripAndAxis) {
         bare.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
             weapon::WeaponType::k_melee;
         bare.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-        bare.live.slots.previous = bare.live.slots.current;
         expectDocumentedCarrierGrippers(bare, aimOf(bare, Vec3<double>{0.0, 1.0, 0.0}));
     }
 }
@@ -730,7 +729,8 @@ TEST(CarrierGripperPosesTest, TheHeavysLargeArmEndsInTheClawsThroughoutTheDraw) 
         for (double const t : {0.25, 0.5, 0.75, 1.0}) {
             PlayerState s = base;
             s.live.slots.current = static_cast<std::uint8_t>(*slot);
-            s.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
+            AgentPresentation s_presentation;
+            s_presentation.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_melee);
             s.live.slots.switched_at =
                 k_now - static_cast<std::int64_t>(static_cast<double>(duration) * t) * ns;
             states.push_back(s);
@@ -764,7 +764,6 @@ TEST(CarrierGripperPosesTest, AMediumGunOnTheLargeCarrierRidesTheClaws) {
         SCOPED_TRACE("current slot " + std::to_string(static_cast<int>(current)));
         PlayerState state = s;
         state.live.slots.current = static_cast<std::uint8_t>(current);
-        state.live.slots.previous = state.live.slots.current;
         WeaponAim const aim = aimOf(state, Vec3<double>{1.0, 0.0, 0.0});
         auto const got = largeGripper(state, aim);
         ASSERT_TRUE(got.has_value());
@@ -800,7 +799,6 @@ WorldState worldOf(suit::SuitType suit) {
         agent.live.slots.magazine_rounds[i] = magazineRounds(agent.spawn.loadout.weapons[i]);
     }
     agent.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-    agent.live.slots.previous = agent.live.slots.current;
     WorldState world;
     world.agents.push_back(agent);
     return world;

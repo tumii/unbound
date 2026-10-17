@@ -14,6 +14,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/kinematics/jet_ground_effect.hpp"
+#include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
 namespace unbound::app {
@@ -407,7 +408,8 @@ void TutorialDirector::afterTick(GameServer const& server, WorldStepEvents const
             if (vz >= 3000.0) m_jumped = true;
         }
         if (ego->live.body.skiing) ++m_ski_ticks;
-        if (m_phase == Phase::k_p_dash && dashFlashActive(*ego, state.tick)) {
+        if (m_phase == Phase::k_p_dash &&
+            dashFlashActive(presentationOf(server.presentation(), 0), state.tick)) {
             m_dashed_this_phase = true;
         }
         if (m_phase == Phase::k_p_grind && ego->live.body.ski_locked) {

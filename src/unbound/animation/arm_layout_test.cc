@@ -309,7 +309,6 @@ Drawn drawnState(suit::SuitType suit, WeaponType w, double side, double pitch, b
     InventorySlot const current =
         settled_draw && w != WeaponType::k_grapple ? slot : InventorySlot::k_melee;
     s.live.slots.current = static_cast<std::uint8_t>(current);
-    s.live.slots.previous = s.live.slots.current;
     s.live.slots.switched_at = std::nullopt;
     return {s, slot};
 }
@@ -419,7 +418,6 @@ std::optional<std::pair<PlayerState, InventorySlot>> carriedBy(suit::SuitType su
         for (std::size_t i = 0; i < n; ++i) {
             if (carrierClass(suit, s.spawn.loadout.weapons, slots[i]) == carrier) {
                 s.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-                s.live.slots.previous = s.live.slots.current;
                 return std::pair{s, slots[i]};
             }
         }

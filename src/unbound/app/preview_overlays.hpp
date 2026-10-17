@@ -9,6 +9,7 @@
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/flag.hpp"
@@ -36,6 +37,10 @@ struct PreviewOverlayInputs {
     /// turrets' marks it sees (markerMarkVisibleTo).
     std::uint64_t viewer_id = 0;
     std::uint8_t viewer_team = 0;
+    /// The published presentation of `world` (`SessionView::presentation`), or null for none;
+    ///   every wrist laser start reads the beam owner's entry (`presentationOf`; a default
+    ///   presentation when null).
+    WorldPresentation const* presentation = nullptr;
 };
 
 /// \brief What the frame previews: tubes in draw order, the ego's wrist laser beam, the lasered
@@ -89,12 +94,12 @@ struct PreviewOverlays {
 ///   start tick, constraint, solids, ticks and sampling.
 ///   Every tube uses effect_color's RGB with alpha k_trajectory_tube_alpha, and its radius and
 ///   centres converted to mm doubles. `beam` is set exactly when L and ego_has_body: from
-///   wristLaserPoint(ego, weaponAimOf(ego), world->tick) to the cast's `end` (mm doubles), in
-///   effect_color's RGB at alpha 1, `wrist_agent = ego.spawn.agent_id` (the renderer moves the
-///   start to the drawn wrist, `render::wristAnchoredBeam`). `lasered_agent` is the cast's agent id
-///   when tube (2) exists, else empty. With L false or no body: no beam, no second tube,
-///   lasered_agent empty. A lasered agent equal to path_subject's id still gets its own tube.
-///   `grapple_aim` is set iff ego_has_body and previewGrappleAim(*world, *map, ego,
+///   wristLaserPoint(ego, weaponAimOf(ego), world->tick, {}, its presentation) to the cast's `end`
+///   (mm doubles), in effect_color's RGB at alpha 1, `wrist_agent = ego.spawn.agent_id` (the
+///   renderer moves the start to the drawn wrist, `render::wristAnchoredBeam`). `lasered_agent` is
+///   the cast's agent id when tube (2) exists, else empty. With L false or no body: no beam, no
+///   second tube, lasered_agent empty. A lasered agent equal to path_subject's id still gets its
+///   own tube. `grapple_aim` is set iff ego_has_body and previewGrappleAim(*world, *map, ego,
 ///   held.aim_target) has a value: origin_mm and range_mm from it (mm doubles), shell_color =
 ///   k_grapple_line_color's RGB at k_grapple_aim_shell_alpha. Its orb, by the cast's outcome:
 ///   k_attached, at hit.anchor with radius grappleAimOrbRadiusMm(|anchor - origin| in mm), in
@@ -107,12 +112,13 @@ struct PreviewOverlays {
 ///   markerBeamColor(d); for every viewer, with or without a body. `agent_beams`: one per agent of
 ///   world->agents with laserShown(agent), in world->agents order, skipping the ego (the agent with
 ///   ego.spawn.agent_id) when ego_has_body (a bodiless viewer skips none), from
-///   wristLaserPoint(agent, weaponAimOf(agent), world->tick) to castMarkerLaser(*world, *map,
-///   agent.spawn.agent_id, eyePoint(agent), aimDirFromViewAngles(agent),
-///   k_marker_laser_range_mm).end (mm doubles), in markerTeamColor(agent.spawn.team_id)'s RGB at
-///   alpha 1, `wrist_agent = agent.spawn.agent_id`; for every viewer, spectators included. Turret
-///   beams leave `wrist_agent` empty. `start_mm` here is the snapshot state's wrist point, the
-///   fallback; the drawn beam starts at the interpolated agent's wrist at the drawn pose time
+///   wristLaserPoint(agent, weaponAimOf(agent), world->tick, {}, its presentation) to
+///   castMarkerLaser(*world, *map, agent.spawn.agent_id, eyePoint(agent),
+///   aimDirFromViewAngles(agent), k_marker_laser_range_mm).end (mm doubles), in
+///   markerTeamColor(agent.spawn.team_id)'s RGB at alpha 1, `wrist_agent = agent.spawn.agent_id`;
+///   for every viewer, spectators included. Turret beams leave `wrist_agent` empty. `start_mm` here
+///   is the snapshot state's wrist point, the fallback; the drawn beam starts at the interpolated
+///   agent's wrist at the drawn pose time
 ///   (`render::wristAnchoredBeam`).
 ///   Marker tubes, appended to `tubes` after (1) and (2): for each deployable with kind
 ///   k_marker_turret and hitpoints > 0 (tracked_agent not required), in order, with marked_agent
@@ -145,6 +151,8 @@ struct PreviewFrame {
     /// See PreviewOverlayInputs::viewer_id / viewer_team.
     std::uint64_t viewer_id = 0;
     std::uint8_t viewer_team = 0;
+    /// See PreviewOverlayInputs::presentation; non-owning, may be null.
+    WorldPresentation const* presentation = nullptr;
 };
 
 /// \brief The world a preview runs in, rebuilt from `frame`: `tick = frame.tick`, `agents` = the
@@ -158,7 +166,7 @@ struct PreviewFrame {
 ///   keys stay unchanged.
 /// \detail `update` answers what `buildPreviewOverlays` would for the inputs {world =
 ///   previewWorld(frame), map, constraint, ego_has_body, ego, held, path_subject = ego,
-///   show_path, effect_color, viewer_id, viewer_team}, but from cached parts. Rebuild
+///   show_path, effect_color, viewer_id, viewer_team, presentation}, but from cached parts. Rebuild
 ///   rules:
 ///   - the own path (tube 1, shown when show_path and ego_has_body) is rebuilt when it is shown
 ///     and there is no cached path, or the tick, the effect colour's RGB or the held movement keys

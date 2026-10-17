@@ -69,7 +69,6 @@ TEST(MuzzleAlignmentSmokeTest, LargeChaingunRoundsAlternateBarrelsAndConvergeOnT
     shooter.spawn.loadout.weapons[slot] = WeaponType::k_chaingun_l;
     shooter.live.slots.magazine_rounds[slot] = magazineRounds(WeaponType::k_chaingun_l);
     shooter.live.slots.current = static_cast<std::uint8_t>(slot);
-    shooter.live.slots.previous = shooter.live.slots.current;
     WorldState world;
     world.agents.push_back(shooter);
 

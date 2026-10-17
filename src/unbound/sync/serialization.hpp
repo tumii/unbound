@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
@@ -26,14 +27,15 @@ namespace unbound {
 ///   so a decoder on the other semantics rejects the buffer instead of misreading it. The field
 ///   order is the one in `putPlayer`/`getPlayer` (and the sibling put/get pairs),
 ///   serialization.cpp.
-inline constexpr std::uint8_t k_snapshot_format_version = 61;
+inline constexpr std::uint8_t k_snapshot_format_version = 62;
 
 /// \brief Section bits: which optional bodies a snapshot carries. Agents are ALWAYS present;
 ///   projectiles, explosions and deployables are toggled by bits. `k_loadouts`: each agent's
 ///   `AgentLoadout` follows its state. Without it, decoded agents carry a value-initialised
 ///   loadout (`AgentLoadout{}`). `k_full` is projectiles | explosions | deployables and does NOT
 ///   include `k_loadouts` (only the Welcome carries loadouts; `k_agent_loadouts` messages carry
-///   later changes).
+///   later changes). `k_presentation` (replay only: the recorder sets it, the network never does):
+///   a `WorldPresentation` follows the flags (see `serializeWorldState`).
 enum class SnapshotSections : std::uint8_t {
     k_agents_only = 0,
     k_projectiles = 0b0001,
@@ -41,6 +43,7 @@ enum class SnapshotSections : std::uint8_t {
     k_deployables = 0b0100,
     k_full = 0b0111,
     k_loadouts = 0b1000,
+    k_presentation = 0b10000,
 };
 
 /// Bitwise union of two section masks.
@@ -65,8 +68,17 @@ enum class SnapshotSections : std::uint8_t {
 /// present) and, when present, the tick, encoded like `spawn_timestamp`.
 // Netcode identity: ids are encoded as-is. The local-ego (0) <-> server-
 // assigned-id remap is a caller concern at this boundary, not baked in here.
+/// With `k_presentation` in `sections`, `*presentation` follows the flags: `u32` agent count, then
+/// per entry in ascending agent id `u64 agent_id`, `ski_axis` (as `ski_normal`), the
+/// `ski_preparing`, `ski_lock_assisting` and `structure_supported` bytes, `last_dash_at` and
+/// `last_shield_block` (presence byte + tick), `u16 last_damage_yaw`, `u8 previous_slot`, the
+/// `spin_rising` byte, `u8 grapple_miss` and `grapple_cast_origin` (i32 per axis); then `u32` flag
+/// count and per flag `grabbed_at` (presence byte + tick) and `grabbed_from` (i64 per axis). No
+/// other section ever carries presentation.
+/// \pre `presentation != nullptr` when `sections` has `k_presentation`.
 std::vector<std::byte> serializeWorldState(WorldState const& state,
-                                           SnapshotSections sections = SnapshotSections::k_full);
+                                           SnapshotSections sections = SnapshotSections::k_full,
+                                           WorldPresentation const* presentation = nullptr);
 std::vector<std::byte> serializeWorldInput(WorldInput const& input);
 
 /// Encodes one agent's input -- the per-connection input message (the
@@ -88,7 +100,9 @@ std::vector<std::byte> serializeMovementConstraint(MovementConstraint const& con
 MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& bytes);
 
 /// Decodes a WorldState. If `sections_out` is non-null, writes the sections
-/// bitmask that was present in the serialized data.
+/// bitmask that was present in the serialized data. If `presentation_out` is non-null, writes the
+/// decoded `WorldPresentation` when the data has `k_presentation`, an empty one otherwise; without
+/// `presentation_out` a carried presentation is decoded (and range-checked) and dropped.
 /// @throws std::runtime_error on a bad magic/version, an implausible element
 /// count, a `AgentSpawn::suit_type` byte >= `toUnderlying(suit::SuitType::k_count)`, a
 /// negative decoded `AgentLive::vitals.spawn_hold_remaining_ns`,
@@ -102,7 +116,8 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// `DeployableLive::burst_remaining` above `Protector::burst_shots_after_target_lost`, a
 /// `AgentLive::grapple.target` at/past `k_grapple_target_kind_count`, a negative
 /// `grapple.rest_length_mm`, a decoded `grapple.bend_count` above `k_grapple_max_bends`, a
-/// `grapple.miss` at/past `k_grapple_miss_kind_count`, a `DeployableSpawn::payload` other than
+/// presentation's `grapple_miss` at/past `k_grapple_miss_kind_count` or `previous_slot` at/past
+/// `k_inventory_slot_count`, a `DeployableSpawn::payload` other than
 /// `k_explosive`, `k_impulse` or `k_shock` (`armThrowPayloads()`), a `AgentSpawn::arm_weapon`
 /// at/past `weapon::WeaponType::k_count`, not `fitsArmSlot`, or whose `armItemForWeapon` differs
 /// from a decoded `arm_item` other than `k_flag`, a `ProjectileSpawn::weapon`
@@ -115,7 +130,8 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// of `bytes` -- the decode path assumes hostile/corrupt input and never trusts a wire-supplied
 /// count, length, or duration.
 WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
-                                 SnapshotSections* sections_out = nullptr);
+                                 SnapshotSections* sections_out = nullptr,
+                                 WorldPresentation* presentation_out = nullptr);
 /// @throws std::runtime_error on a bad magic/version, a truncated buffer, an implausible count, an
 ///   agent input whose decisions tag is neither 0 (intents) nor 1 (action list), a controls
 ///   aim-target presence byte other than 0/1, a present

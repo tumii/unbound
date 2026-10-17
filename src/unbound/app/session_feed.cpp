@@ -296,8 +296,10 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
 
     std::vector<std::vector<std::byte>> const convergent = reader.convergentAt(position);
     WorldState world = m_previous_world.value_or(WorldState{});
+    WorldPresentation presentation;
     try {
         world = reader.worldAt(position);
+        presentation = reader.presentationAt(position);
         applyStreamRules(convergent, &world);
         chainPrevPositions(jumped ? std::nullopt : m_previous_world, &world);
         m_decode_failing = false;
@@ -311,6 +313,7 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
 
     view->setWorld(world, k_unspawned_agent_id, Vec3i{0, 0, 0}, ui::BodilessKind::k_watching,
                    k_spectator_team);
+    view->setPresentation(std::move(presentation));
     StreamViewState stream;
     view->setChat({});
     view->setRoster({});

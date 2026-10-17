@@ -31,6 +31,7 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 
 // The grippers every robotic arm ends in, posed in world space: the utility
 // arm's three-digit hand (or, around the rail of the arm-slot gun or the grapple launcher, the
@@ -260,20 +261,28 @@ struct GripperAxes {
 ///   arm's last segment `C` of its zero-motion segment, e.g. the idle arm with nothing reached
 ///   for) is `C` of its zero-motion pose (hub centre and every box's centre and axes), `C` the
 ///   rigid map that takes the rest chest frame onto the posed one. Pure.
-[[nodiscard]] inline GripperPose utilityGripperPose(PlayerState const& state, WeaponAim const& aim,
-                                                    TickPoint now, std::span<FlagState const> flags,
-                                                    BodyMotion const& motion = {}) {
-    ArmPose const arm = armPose(state, aim, now, flags, motion);
+///   `presentation` and `flag_presentation` are passed to `armPose`, `armWeaponBoxPose` and
+///   `heldFlagPose` as those document (defaults: an agent that never switched, flags never
+///   grabbed).
+[[nodiscard]] inline GripperPose utilityGripperPose(
+    PlayerState const& state, WeaponAim const& aim, TickPoint now, std::span<FlagState const> flags,
+    BodyMotion const& motion = {}, AgentPresentation const& presentation = {},
+    std::span<FlagPresentation const> flag_presentation = {}) {
+    ArmPose const arm = armPose(state, aim, now, flags, motion, presentation, flag_presentation);
     if (state.live.arm.item == ArmItem::k_weapon || state.live.arm.item == ArmItem::k_grapple) {
         return railClawPose(detail::railArmClaw(), arm.joint[2],
-                            armWeaponBoxPose(state, aim, now, motion));
+                            armWeaponBoxPose(state, aim, now, motion, presentation));
     }
     std::size_t const n = arm.segment_count;
     GripperGrip grip = GripperGrip::k_cradle;
     std::optional<Vec3<double>> axis;
     FlagState const* const flag = detail::carriedFlag(state, flags);
     if (flag != nullptr && state.live.arm.item == ArmItem::k_flag) {
-        FlagPose const pole = heldFlagPose(state, *flag, aim.frame, now, motion);
+        auto const flag_index = static_cast<std::size_t>(flag - flags.data());
+        FlagPresentation const held_presentation = flag_index < flag_presentation.size()
+                                                       ? flag_presentation[flag_index]
+                                                       : FlagPresentation{};
+        FlagPose const pole = heldFlagPose(state, *flag, held_presentation, aim.frame, now, motion);
         grip = GripperGrip::k_closed;
         axis = normalized(pole.pole_top - pole.pole_bottom);
     } else if (std::optional<WeaponBoxPose> const placeable =
@@ -324,13 +333,14 @@ struct CarrierGripperPoses {
 ///   folded pair member, or the large arm with its slot empty: every joint `C` of its zero-motion
 ///   point) is `C` of its zero-motion pose (hub centre and
 ///   every box's centre and axes), `C` the rigid map that takes the rest chest frame onto the
-///   posed one. Pure.
-[[nodiscard]] inline CarrierGripperPoses carrierGripperPoses(PlayerState const& state,
-                                                             WeaponAim const& aim, TickPoint now,
-                                                             BodyMotion const& motion = {}) {
-    CarrierArmPoses const arms = carrierArmPoses(state, aim, now, motion);
+///   posed one. Pure. `presentation` is passed to `carrierArmPoses` and `weaponBoxPoses` (default:
+///   an agent that never switched).
+[[nodiscard]] inline CarrierGripperPoses carrierGripperPoses(
+    PlayerState const& state, WeaponAim const& aim, TickPoint now, BodyMotion const& motion = {},
+    AgentPresentation const& presentation = {}) {
+    CarrierArmPoses const arms = carrierArmPoses(state, aim, now, motion, presentation);
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const boxes =
-        weaponBoxPoses(state, aim, now, motion);
+        weaponBoxPoses(state, aim, now, motion, presentation);
     SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, motion);
     BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
     CarrierGripperPoses result;

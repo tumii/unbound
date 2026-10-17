@@ -25,6 +25,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 
 namespace unbound {
@@ -285,6 +286,9 @@ class GameHost {
               std::vector<AgentDebugSample>* debug_out = nullptr);
 
     WorldState const& state() const { return m_server.state(); }
+
+    /// \brief The presentation of `state()` (`GameServer::presentation`).
+    [[nodiscard]] WorldPresentation const& presentation() const { return m_server.presentation(); }
 
     /// The authoritative events from the most recent tick() (fires/explosions for the host's
     ///   local-origin sounds), forwarded from the underlying server.

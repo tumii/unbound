@@ -884,7 +884,6 @@ PlayerState heavyOnItsLargeWeapon(PlayerState agent) {
     agent.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
         weapon::WeaponType::k_disc_launcher_l;
     agent.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
-    agent.live.slots.previous = agent.live.slots.current;
     agent.live.look.laser_warmup_ns = k_laser_warmup_ns;
     EXPECT_EQ(
         carrierClass(agent.spawn.suit_type, agent.spawn.loadout.weapons, InventorySlot::k_weapon_4),

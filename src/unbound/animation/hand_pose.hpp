@@ -16,6 +16,7 @@
 #include "unbound/modelling/suit/hand.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 
 // A suit's human hands in world space: the palm box and the two boxes of each digit group
 // (//unbound/modelling:suit `suitHand`), placed on the hand bone of the posed skeleton and closed
@@ -170,8 +171,9 @@ namespace detail {
 ///   every reach and clearance statement above is for the zero
 ///   motion. The hands follow the arms. Pure.
 [[nodiscard]] inline HumanHandPoses humanHandPoses(PlayerState const& state, WeaponAim const& aim,
-                                                   TickPoint now, BodyMotion const& motion = {}) {
-    HumanArmPoses const arms = humanArmPoses(state, aim, now, motion);
+                                                   TickPoint now, BodyMotion const& motion = {},
+                                                   AgentPresentation const& presentation = {}) {
+    HumanArmPoses const arms = humanArmPoses(state, aim, now, motion, presentation);
     auto const bone = [](HumanArmPose const& arm) {
         return BoneFrame{.origin = arm.wrist,
                          .right = cross(arm.hand_forward, arm.hand_up),

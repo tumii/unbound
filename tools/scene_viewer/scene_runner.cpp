@@ -20,6 +20,7 @@
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/kinematics/wrist_laser.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/flag.hpp"
 #include "unbound/state/rules.hpp"
 
@@ -341,6 +342,10 @@ void appendTrace(std::string* out, WorldState const& world, WorldStepEvents cons
     appendLine(out, line);
 
     for (PlayerState const& agent : world.agents) {
+        PresentationSample sample;
+        for (PresentationSample const& candidate : events.presentation) {
+            if (candidate.agent_id == agent.spawn.agent_id) sample = candidate;
+        }
         std::snprintf(
             line, sizeof(line),
             "agent %llu %d %lld %lld %lld %lld %lld %lld %d %d %d %d %s %d %s %d %d %d "
@@ -358,10 +363,9 @@ void appendTrace(std::string* out, WorldState const& world, WorldStepEvents cons
             std::string(weapon::name(currentWeapon(agent))).c_str(),
             static_cast<int>(agent.live.arm.items_ready),
             std::string(armItemToken(agent.live.arm.item)).c_str(), agent.live.body.skiing ? 1 : 0,
-            agent.live.body.ski_locked ? 1 : 0, agent.live.body.ski_lock_assisting ? 1 : 0,
-            agent.live.body.ski_preparing ? 1 : 0, std::lround(agent.live.body.ski_axis.x * 1000.0),
-            std::lround(agent.live.body.ski_axis.y * 1000.0),
-            std::lround(agent.live.body.ski_axis.z * 1000.0));
+            agent.live.body.ski_locked ? 1 : 0, sample.ski_lock_assisting ? 1 : 0,
+            sample.ski_preparing ? 1 : 0, std::lround(sample.ski_axis.x * 1000.0),
+            std::lround(sample.ski_axis.y * 1000.0), std::lround(sample.ski_axis.z * 1000.0));
         appendLine(out, line);
     }
 

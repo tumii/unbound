@@ -58,7 +58,9 @@
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/kinematics/constraint.hpp"
+#include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/flag.hpp"
 
 // tools/scene_viewer: boots the 3D renderer on a scripted scene (one suit on
@@ -650,6 +652,9 @@ int main(int argc, char** argv) {
 
     // The most recent stepWorld's per-agent force breakdown (thruster flames, debug overlays).
     std::vector<unbound::AgentDebugSample> agent_debug;
+    // The presentation folded from every stepWorld so far (the dash flash, shield flash, swap,
+    // barrel spin, ski and grapple-miss looks), drawn with the world like the game's.
+    unbound::WorldPresentation presentation;
     auto const render_tick = [&](std::int64_t tick, unbound::PlayerInputState const& in,
                                  bool want_screenshot) {
         double const look_yaw = camera_plan.scripted_look
@@ -712,6 +717,7 @@ int main(int argc, char** argv) {
         scene_input.deployables.insert(scene_input.deployables.end(), world.deployables.begin(),
                                        world.deployables.end());
         scene_input.flags = world.flags;
+        scene_input.presentation = presentation;
         scene_input.agent_debug = agent_debug;
         scene_input.flag_stands = scene_flag_stands;
         scene_input.agent_frac = 1.0;
@@ -751,6 +757,7 @@ int main(int argc, char** argv) {
             preview_inputs.viewer_id = scene_input.ego.spawn.agent_id;
             preview_inputs.viewer_team = scene_input.ego.spawn.team_id;
             preview_inputs.effect_color = scene_input.ego_effect_color;
+            preview_inputs.presentation = &presentation;
             if (!world.agents.empty()) {
                 unbound::WorldInput const scene_inputs =
                     unbound::tools::sceneInputsForTick(script, world, tick);
@@ -804,6 +811,7 @@ int main(int argc, char** argv) {
                                       unbound::ui::BodilessKind::k_owed, scripted_local_team);
         session_view_builder.setPing(unbound::NetworkPing{/*available=*/true, k_scripted_ping_ms});
         session_view_builder.setAgentDebug(agent_debug);
+        session_view_builder.setPresentation(presentation);
         if (script.playback_s.has_value()) {
             constexpr std::int64_t k_ns_per_s = 1'000'000'000;
             unbound::PlaybackView playback;
@@ -956,7 +964,10 @@ int main(int argc, char** argv) {
                 : unbound::PlayerInputState{
                       world_input.agent_inputs.front().controls,
                       std::get<unbound::PlayerIntents>(world_input.agent_inputs.front().decisions)};
-        world = unbound::stepWorld(world, world_input, map, nullptr, nullptr, &agent_debug);
+        unbound::WorldStepEvents events;
+        unbound::WorldState const before = world;
+        world = unbound::stepWorld(world, world_input, map, nullptr, &events, &agent_debug);
+        presentation = unbound::foldWorldPresentation(presentation, before, world, events);
         SDL_PumpEvents();
         if (std::binary_search(script.shots_ms.begin(), script.shots_ms.end(), tick * k_tick_ms)) {
             render_tick(tick, ego_input, /*want_screenshot=*/true);

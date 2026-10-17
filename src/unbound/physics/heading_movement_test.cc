@@ -340,7 +340,7 @@ TEST(HeadingMovementTest, ClampedSkiIgnoresHeadingKeys) {
     EXPECT_EQ(toMillimeters(a.live.body.position.z), toMillimeters(b.live.body.position.z));
 }
 
-// -- AgentBody::ski_axis ---------------------------------------------------
+// -- AgentStep::presentation.ski_axis -------------------------------------
 
 double axisLength(Vec3<double> const& a) { return std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z); }
 
@@ -355,14 +355,14 @@ TEST(SkiAxisTest, IsZeroWhenNotSkiing) {
     GameMap const map = makeFlatMap();
     PlayerState start = agentAt(0.0, 0.0, 0.0);
     start.live.body.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
-    start.live.body.ski_axis = Vec3<double>{1.0, 0.0, 0.0};  // stale value must be cleared
     PlayerInputState in;
     in.controls.move_forward = true;  // walking, no ski
-    PlayerState const out = step(start, in, k_step_now, map, freeHeading()).state;
+    AgentStep const stepped = step(start, in, k_step_now, map, freeHeading());
+    PlayerState const out = stepped.state;
     ASSERT_FALSE(out.live.body.skiing);
-    EXPECT_EQ(out.live.body.ski_axis.x, 0.0);
-    EXPECT_EQ(out.live.body.ski_axis.y, 0.0);
-    EXPECT_EQ(out.live.body.ski_axis.z, 0.0);
+    EXPECT_EQ(stepped.presentation.ski_axis.x, 0.0);
+    EXPECT_EQ(stepped.presentation.ski_axis.y, 0.0);
+    EXPECT_EQ(stepped.presentation.ski_axis.z, 0.0);
 }
 
 TEST(SkiAxisTest, IsZeroWhileSkiingOmnidirectionally) {
@@ -372,11 +372,12 @@ TEST(SkiAxisTest, IsZeroWhileSkiingOmnidirectionally) {
     PlayerInputState in;
     in.controls.ski_held = true;  // no direction key
     in.controls.attach_held = true;
-    PlayerState const out = step(start, in, k_step_now, map, freeHeading()).state;
+    AgentStep const stepped = step(start, in, k_step_now, map, freeHeading());
+    PlayerState const out = stepped.state;
     ASSERT_TRUE(out.live.body.skiing);
-    EXPECT_EQ(out.live.body.ski_axis.x, 0.0);
-    EXPECT_EQ(out.live.body.ski_axis.y, 0.0);
-    EXPECT_EQ(out.live.body.ski_axis.z, 0.0);
+    EXPECT_EQ(stepped.presentation.ski_axis.x, 0.0);
+    EXPECT_EQ(stepped.presentation.ski_axis.y, 0.0);
+    EXPECT_EQ(stepped.presentation.ski_axis.z, 0.0);
 }
 
 TEST(SkiAxisTest, DirectionalSkiIsAUnitAxisAlongTheHeldWalkDirection) {
@@ -394,9 +395,10 @@ TEST(SkiAxisTest, DirectionalSkiIsAUnitAxisAlongTheHeldWalkDirection) {
         in.controls.attach_held = true;
         in.controls.move_forward = true;
         in.controls.view_yaw = yawQuanta(turns);
-        PlayerState const out = step(start, in, k_step_now, map, freeHeading()).state;
+        AgentStep const stepped = step(start, in, k_step_now, map, freeHeading());
+        PlayerState const out = stepped.state;
         ASSERT_TRUE(out.live.body.skiing) << turns;
-        Vec3<double> const a = out.live.body.ski_axis;
+        Vec3<double> const a = stepped.presentation.ski_axis;
         EXPECT_NEAR(axisLength(a), 1.0, 1e-3) << turns;
         EXPECT_GT(std::abs(a.x * std::cos(h) + a.y * std::sin(h)), 0.999) << turns;
         expectQuantizedLikeAttachNormal(a);
@@ -412,9 +414,10 @@ TEST(SkiAxisTest, ClampedSkiIsParallelToTheSliceDirection) {
     in.controls.attach_held = true;
     in.controls.move_right = true;
     // Default constraint == clamped to the origin/+x slice.
-    PlayerState const out = step(start, in, k_step_now, map).state;
+    AgentStep const stepped = step(start, in, k_step_now, map);
+    PlayerState const out = stepped.state;
     ASSERT_TRUE(out.live.body.skiing);
-    Vec3<double> const a = out.live.body.ski_axis;
+    Vec3<double> const a = stepped.presentation.ski_axis;
     EXPECT_NEAR(axisLength(a), 1.0, 1e-3);
     EXPECT_GT(std::abs(a.x), 0.999);
     expectQuantizedLikeAttachNormal(a);
@@ -430,16 +433,18 @@ TEST(SkiAxisTest, AHeldDirectionalSkiKeepsAConstantAxisFor100Ticks) {
     in.controls.attach_held = true;
     in.controls.move_forward = true;
     in.controls.view_yaw = yawQuanta(0.0);
-    state = step(state, in, k_step_now, map, freeHeading()).state;
+    AgentStep stepped = step(state, in, k_step_now, map, freeHeading());
+    state = stepped.state;
     ASSERT_TRUE(state.live.body.skiing);
-    Vec3<double> const first = state.live.body.ski_axis;
+    Vec3<double> const first = stepped.presentation.ski_axis;
     ASSERT_GT(axisLength(first), 0.5);
     for (int tick = 1; tick < 100; ++tick) {
-        state = step(state, in, k_step_now, map, freeHeading()).state;
+        stepped = step(state, in, k_step_now, map, freeHeading());
+        state = stepped.state;
         ASSERT_TRUE(state.live.body.skiing) << "tick " << tick;
-        EXPECT_EQ(state.live.body.ski_axis.x, first.x) << "tick " << tick;
-        EXPECT_EQ(state.live.body.ski_axis.y, first.y) << "tick " << tick;
-        EXPECT_EQ(state.live.body.ski_axis.z, first.z) << "tick " << tick;
+        EXPECT_EQ(stepped.presentation.ski_axis.x, first.x) << "tick " << tick;
+        EXPECT_EQ(stepped.presentation.ski_axis.y, first.y) << "tick " << tick;
+        EXPECT_EQ(stepped.presentation.ski_axis.z, first.z) << "tick " << tick;
     }
 }
 

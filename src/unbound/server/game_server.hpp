@@ -26,6 +26,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/events.hpp"
@@ -214,8 +215,8 @@ class GameServer {
 
     /// \brief Replaces a living agent's inventory in place -- `weapons`, `current_slot`, every
     ///   `slot_cooldown_remaining` zeroed, and every `magazine_rounds`/`magazine_reload_remaining`
-    ///   re-stamped from the new weapons (same rule as a fresh spawn), the spin
-    ///   (`slots.spin_ns`/`spin_rising`) reset to 0/false -- leaving
+    ///   re-stamped from the new weapons (same rule as a fresh spawn), the spin (`slots.spin_ns`)
+    ///   reset to 0 -- leaving
     ///   position, velocity, energy, armor and shield untouched. The tutorial's weapon grants.
     /// \pre Between ticks. `validateLoadout(Loadout{that agent's suit_type, weapons})` holds and
     ///   `weapons[current_slot] != weapon::WeaponType::k_none`; a violation returns false and
@@ -543,6 +544,13 @@ class GameServer {
     WorldState const& state() const { return m_world; }
     StateHistory const& history() const { return m_history; }
 
+    /// \brief The presentation of `state()`: every tick() folds the step's samples into it
+    ///   (`foldWorldPresentation(previous, the world before the step, state(), the step's events)`,
+    ///   kinematics/presentation_fold.hpp); `resetWorld` empties it. Changes between ticks
+    ///   (`resetAgent`, `setAgentWeapons`, ...) fold into the next tick as part of its "before"
+    ///   world, never on their own.
+    [[nodiscard]] WorldPresentation const& presentation() const { return m_presentation; }
+
     /// The events emitted by the most recent tick() (fires/explosions for sound, damage/deaths
     ///   already folded into stats above). Authoritative and produced exactly once per tick --
     ///   unlike a predicted client's replayed step, so a caller can consume these directly
@@ -565,6 +573,7 @@ class GameServer {
    private:
     GameMap m_map;
     WorldState m_world;
+    WorldPresentation m_presentation;
     StateHistory m_history;
     // Latest staged input per non-authored agent (setInput) -- what every tick applies until
     // the next one arrives (coasting on the last known input).

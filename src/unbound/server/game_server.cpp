@@ -16,6 +16,7 @@
 #include "unbound/game/arm.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/kinematics/deployable.hpp"
+#include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/deployable.hpp"
 
@@ -74,6 +75,7 @@ void GameServer::resetWorld(GameMap map, WorldState initial) {
     m_map = std::move(map);
     m_world = std::move(initial);
     if (m_world.flags.empty()) m_world.flags = initialFlags(m_map);
+    m_presentation = WorldPresentation{};
     m_history.clear();
     m_history.record(m_world, WorldInput{});
     m_inputs.clear();
@@ -629,7 +631,6 @@ bool GameServer::setAgentWeapons(
         }
         agent.live.slots.magazine_reload_remaining.fill(0 * ns);
         agent.live.slots.spin_ns = 0 * ns;
-        agent.live.slots.spin_rising = false;
         recordLoadoutChange(agent_id, agent.spawn.loadout);
         return true;
     }
@@ -816,7 +817,9 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
     }
     std::size_t const agents_before = m_world.agents.size();
     WorldStepEvents events;
+    WorldState const before = m_world;
     m_world = stepWorld(m_world, input, m_map, timing_out, &events, debug_out);
+    m_presentation = foldWorldPresentation(m_presentation, before, m_world, events);
     m_history.record(m_world, input);
     for (RejectedAction const& rejected : events.rejected_actions) {
         ActionVerdict verdict;

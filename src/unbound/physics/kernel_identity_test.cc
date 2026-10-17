@@ -46,7 +46,7 @@
 namespace unbound {
 namespace {
 
-constexpr std::uint64_t k_kernel_identity_hash = 0x43d0248a44da0a3eULL;
+constexpr std::uint64_t k_kernel_identity_hash = 0x1468dd54e6811782ULL;
 
 constexpr std::uint64_t k_fnv_offset_basis = 0xcbf29ce484222325ULL;
 constexpr std::uint64_t k_fnv_prime = 0x100000001b3ULL;
@@ -238,7 +238,6 @@ WorldState makeInitialWorld(GameMap const& map) {
         p.live.arm.item = armItemForWeapon(p.spawn.arm_weapon);
         p.live.arm.items_ready = armCapacity(setup.suit, p.live.arm.item);
         p.live.slots.current = defaultSpawnSlot(loadout.weapons);
-        p.live.slots.previous = p.live.slots.current;
         w.agents.push_back(p);
     }
     w.flags = initialFlags(map);
@@ -409,12 +408,12 @@ RunResult run() {
                 agent.live.grapple.target != GrappleTargetKind::k_none) {
                 result.grapple_cast = true;
             }
-            if (agent.live.body.last_dash_at.has_value()) result.dashed = true;
             if (toNanos(agent.live.melee.swing_remaining_ns) > 0) result.melee_swung = true;
-            if (agent.live.vitals.last_damage.has_value() ||
-                agent.live.vitals.last_shield_block.has_value()) {
-                result.agent_damaged = true;
-            }
+            if (agent.live.vitals.last_damage.has_value()) result.agent_damaged = true;
+        }
+        for (PresentationSample const& sample : events.presentation) {
+            if (sample.dashed) result.dashed = true;
+            if (sample.shield_blocked) result.agent_damaged = true;
         }
         for (DeployableState const& d : world.deployables) {
             if (d.spawn.kind == DeployableKind::k_protector_turret) result.protector_placed = true;

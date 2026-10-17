@@ -12,6 +12,7 @@
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 
 // A suit's skeleton (//unbound/modelling:suit `suitSkeleton`) in world space with the arms posed by
 // `humanArmPoses` (the frame data and the rest pose are skeleton_frame.hpp). Presentation only; no
@@ -129,8 +130,10 @@ namespace detail {
 ///   Every non-arm bone is `torsoSkeletonPose(state, aim.frame, motion)`'s; the arm rules above are
 ///   unchanged. Pure.
 [[nodiscard]] inline SkeletonPose posedSkeleton(PlayerState const& state, WeaponAim const& aim,
-                                                TickPoint now, BodyMotion const& motion = {}) {
-    return detail::skeletonWithArms(state, aim, humanArmPoses(state, aim, now, motion), motion);
+                                                TickPoint now, BodyMotion const& motion = {},
+                                                AgentPresentation const& presentation = {}) {
+    return detail::skeletonWithArms(state, aim,
+                                    humanArmPoses(state, aim, now, motion, presentation), motion);
 }
 
 }  // namespace unbound

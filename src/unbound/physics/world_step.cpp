@@ -186,7 +186,6 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                     static_cast<double>(lost.x.numerical_value_in(mm / s)),
                     static_cast<double>(lost.y.numerical_value_in(mm / s)),
                     static_cast<double>(lost.z.numerical_value_in(mm / s))};
-                recordDamageDirection(stepped, lost_mm_s);
                 DamageEvent event{stepped.spawn.agent_id,
                                   stepped.spawn.agent_id,
                                   removed,
@@ -359,8 +358,9 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // the k_ground/k_miss outcome split), beside the throw loop above: independent of it
     // (AgentStepOutput::grapple_launched, set by step() on an ArmItem::k_grapple launch, never
     // AgentStepOutput::throw_released), no projectile, no event, no force of its own here -- just
-    // the attachment state and the post-cast presentation (grapple.remaining_ns/grapple.miss/
-    // grapple.cast_origin) both renderers draw from. `origin` is `grappleMuzzlePoint`
+    // the attachment state and the post-cast cord timer (grapple.remaining_ns), plus this
+    // agent's presentation sample (grapple_miss/grapple_cast_origin). `origin` is
+    // `grappleMuzzlePoint`
     // -- the arm-slot launcher's own muzzle, a
     // pure function of `state`/`aim_dir` alone, not the drawn hand (physics/arm_pose.hpp's
     // armPose is presentation only: a stable, sim-side muzzle point keeps a cosmetic arm retune
@@ -372,9 +372,9 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // direction when the aim point is degenerate relative to the origin (within 1mm). A cast
     // never happens while already attached (step()'s cut rule consumes the throw_held press
     // first), so this never overwrites a live tether mid-flight. `k_attached` sets the rest
-    // length and clears any stale miss presentation; `k_ground`/`k_miss` each set their own
-    // retract/flyoff timer, miss kind and cast origin (grappleRopeGeometry
-    // reads the latter for the k_flying_off polyline).
+    // length and a zero timer; `k_ground`/`k_miss` each set their own retract/flyoff timer and
+    // report the miss kind and cast origin in the sample (grappleRopeGeometry reads the latter for
+    // the k_flying_off polyline).
     for (std::size_t i = 0; i < next.agents.size(); ++i) {
         PlayerState& agent = next.agents[i];
         for (AgentAction& grapple_cast : outputs[i].actions) {
@@ -402,15 +402,12 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                     agent.live.grapple.rest_length_mm =
                         static_cast<std::int32_t>(std::llround(rest.numerical_value_in(mm)));
                     agent.live.grapple.remaining_ns = 0 * ns;
-                    agent.live.grapple.miss = GrappleMissKind::k_none;
                     break;
                 }
                 case GrappleCastOutcome::k_ground:
                     agent.live.grapple.rest_length_mm = 0;
                     agent.live.grapple.remaining_ns =
                         extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->retract;
-                    agent.live.grapple.miss = GrappleMissKind::k_retracting;
-                    agent.live.grapple.cast_origin = origin;
                     samples[i].grapple_miss = GrappleMissKind::k_retracting;
                     samples[i].grapple_cast_origin = origin;
                     break;
@@ -418,8 +415,6 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                     agent.live.grapple.rest_length_mm = 0;
                     agent.live.grapple.remaining_ns =
                         weapon::describe(weapon::WeaponType::k_grapple).lifetime;
-                    agent.live.grapple.miss = GrappleMissKind::k_flying_off;
-                    agent.live.grapple.cast_origin = origin;
                     samples[i].grapple_miss = GrappleMissKind::k_flying_off;
                     samples[i].grapple_cast_origin = origin;
                     break;

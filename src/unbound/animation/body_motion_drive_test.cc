@@ -29,6 +29,7 @@
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 
 namespace unbound {
 namespace {
@@ -217,8 +218,9 @@ TEST(BodyMotionTargetTest, EachSupportFlagAloneSuppressesTheLean) {
         for (int flag = 0; flag < 2; ++flag) {
             PlayerState state = flying;
             state.live.body.grounded = flag == 0;
-            state.live.body.structure_supported = flag == 1;
-            BodyMotion const held = bodyMotionTarget(state, aimAt(0.0));
+            AgentPresentation presentation;
+            presentation.structure_supported = flag == 1;
+            BodyMotion const held = bodyMotionTarget(state, aimAt(0.0), presentation);
             EXPECT_EQ(held.root_pitch, 0.0) << suit::name(suit) << " flag " << flag;
             EXPECT_EQ(held.root_roll, 0.0) << suit::name(suit) << " flag " << flag;
         }
@@ -598,11 +600,13 @@ TEST(BodyMotionTargetStrideTest, AirborneSkiingOrAttachedSuppressTheStride) {
         flying.live.body.grounded = false;
         PlayerState skiing = walker;
         skiing.live.body.skiing = true;
-        PlayerState on_structure = flying;
-        on_structure.live.body.structure_supported = true;
-        for (PlayerState const& state : {flying, skiing, on_structure}) {
+        AgentPresentation on_structure;
+        on_structure.structure_supported = true;
+        for (auto const& [state, presentation] :
+             {std::pair{flying, AgentPresentation{}}, std::pair{skiing, AgentPresentation{}},
+              std::pair{flying, on_structure}}) {
             SCOPED_TRACE(suit::name(suit));
-            expectNoStride(bodyMotionTarget(state, aimAt(10.0)));
+            expectNoStride(bodyMotionTarget(state, aimAt(10.0), presentation));
         }
     }
 }
@@ -614,18 +618,19 @@ TEST(BodyMotionTargetStrideTest, AttachedTheBodyDoesNotLeanAndTheNormalChangesNo
     for (suit::SuitType const suit : k_suits) {
         for (int flag = 0; flag < 2; ++flag) {
             PlayerState base = airborne(suit, full / 2.0, -full / 3.0, 500.0);
-            base.live.body.structure_supported = flag == 0;
+            AgentPresentation presentation;
+            presentation.structure_supported = flag == 0;
             base.live.body.grounded = flag == 1;
             base.live.body.skiing = flag == 1;
             for (double const pitch_deg : {-60.0, 0.0, 40.0}) {
-                BodyMotion const reference = bodyMotionTarget(base, aimAt(pitch_deg));
+                BodyMotion const reference = bodyMotionTarget(base, aimAt(pitch_deg), presentation);
                 for (int k = 0; k <= 8; ++k) {
                     PlayerState state = base;
                     state.live.body.ski_normal =
                         k == 8 ? Vec3<double>{0.0, 0.0, 1.0}
                                : Vec3<double>{std::cos(k * 45.0 * k_deg),
                                               std::sin(k * 45.0 * k_deg), 0.0};
-                    BodyMotion const m = bodyMotionTarget(state, aimAt(pitch_deg));
+                    BodyMotion const m = bodyMotionTarget(state, aimAt(pitch_deg), presentation);
                     SCOPED_TRACE(::testing::Message() << suit::name(suit) << " flag " << flag
                                                       << " normal " << k << " pitch " << pitch_deg);
                     EXPECT_EQ(m.root_pitch, 0.0);
@@ -641,10 +646,10 @@ TEST(BodyMotionTargetStrideTest, AttachedTheBodyDoesNotLeanAndTheNormalChangesNo
 // --- walksOnFoot, untaperedHalfStep, the structure top ---
 
 // A grounded walker on a structure top whose `ski_normal` has z component `normal_z` (horizontal
-// part along +y); walking support ignores the ski normal.
+// part along +y); walking support ignores the ski normal (the sim grounds a body on a walkable
+// structure top, so `grounded` alone says it stands).
 PlayerState onStructure(suit::SuitType suit, double normal_z) {
     PlayerState state = walking(suit, legLimitedMmS(suit), 400.0);
-    state.live.body.structure_supported = true;
     state.live.body.ski_normal =
         Vec3<double>{0.0, std::sqrt(std::max(0.0, 1.0 - normal_z * normal_z)), normal_z};
     return state;
@@ -675,7 +680,7 @@ TEST(WalksOnFootTest, VerticalVelocityAloneDoesNotWalk) {
     }
 }
 
-// The attach normal matters only while structure_supported is set.
+// Off a structure the attach normal plays no part.
 TEST(WalksOnFootTest, TheNormalIsIgnoredOffAStructure) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = walking(suit, 3000.0, 0.0);

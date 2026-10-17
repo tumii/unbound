@@ -78,7 +78,6 @@ void putInSlot(PlayerState& p, InventorySlot slot, WeaponType w) {
 // without one).
 void spunUp(PlayerState& p) {
     p.live.slots.spin_ns = weaponSpinup(p.spawn.loadout.weapons[p.live.slots.current]);
-    p.live.slots.spin_rising = p.live.slots.spin_ns > 0 * ns;
 }
 
 void giveArm(PlayerState& p, WeaponType w) {
@@ -277,7 +276,6 @@ TEST(ActionEquivalenceTest, EveryHandWeaponOfEverySuitAppliesExactlyAsDecided) {
             PlayerState author = agentAt(k_author, suit, -3000);
             putInSlot(author, InventorySlot::k_weapon_1, w);
             author.live.slots.current = k_w1;
-            author.live.slots.previous = k_w1;
             Scenario sc{std::string(suit::describe(suit).name) + "/" + std::string(weapon::name(w)),
                         duelWorld(author),
                         {k_melee_slot, k_w1},
@@ -305,7 +303,6 @@ TEST(ActionEquivalenceTest, EveryArmWeaponOfEverySuitAppliesExactlyAsDecided) {
             putInSlot(author, InventorySlot::k_weapon_2, WeaponType::k_chaingun_s);
             giveArm(author, w);
             author.live.slots.current = k_w2;
-            author.live.slots.previous = k_w2;
             std::vector<std::uint8_t> slots{k_w2, k_melee_slot};
             if (author.live.arm.item == ArmItem::k_weapon) {
                 putInSlot(author, InventorySlot::k_arm, w);
@@ -434,6 +431,14 @@ WorldState applyActions(WorldState const& prev, std::vector<AgentAction> actions
     return stepWorld(prev, wi, map, nullptr, events);
 }
 
+// Whether the author's presentation sample in `events` reports a dash this tick.
+bool authorDashed(WorldStepEvents const& events) {
+    for (PresentationSample const& sample : events.presentation) {
+        if (sample.agent_id == k_author) return sample.dashed;
+    }
+    return false;
+}
+
 PlayerState const& author(WorldState const& w) {
     PlayerState const* a = findAgent(w, k_author);
     EXPECT_NE(a, nullptr);
@@ -461,7 +466,6 @@ WorldState loneAuthor(suit::SuitType suit = suit::SuitType::k_medium) {
     putInSlot(a, InventorySlot::k_weapon_1, WeaponType::k_disc_launcher_s);
     putInSlot(a, InventorySlot::k_weapon_2, WeaponType::k_chaingun_s);
     a.live.slots.current = k_w1;
-    a.live.slots.previous = k_w1;
     WorldState w;
     w.agents.push_back(a);
     return w;
@@ -538,8 +542,6 @@ TEST(LateApplyTest, ALateSwitchStampsTheActionTickAndMatchesTheInTimeSlots) {
             PlayerState const& got = author(late);
             PlayerState const& want = author(in_time);
             EXPECT_EQ(got.live.slots.current, want.live.slots.current)
-                << "lag " << lag << " suit " << static_cast<int>(suit);
-            EXPECT_EQ(got.live.slots.previous, want.live.slots.previous)
                 << "lag " << lag << " suit " << static_cast<int>(suit);
             ASSERT_TRUE(got.live.slots.switched_at.has_value());
             EXPECT_EQ(*got.live.slots.switched_at, sw->tick)
@@ -633,7 +635,7 @@ PlayerInputState dashRight() {
     return in;
 }
 
-TEST(LateApplyTest, ALateDashImpulsesAtTheProducedTickAndStampsTheActionTick) {
+TEST(LateApplyTest, ALateDashImpulsesAtTheProducedTickAndReportsTheDash) {
     GameMap const map = flatFloor();
     for (suit::SuitType const suit : allSuits())
         for (int const lag : k_lags) {
@@ -647,8 +649,7 @@ TEST(LateApplyTest, ALateDashImpulsesAtTheProducedTickAndStampsTheActionTick) {
             WorldState const late = applyActions(before, {*dash}, map, &events);
             WorldState const without = applyActions(before, {}, map, nullptr);
             EXPECT_TRUE(events.rejected_actions.empty());
-            ASSERT_TRUE(author(late).live.body.last_dash_at.has_value());
-            EXPECT_EQ(*author(late).live.body.last_dash_at, dash->tick)
+            EXPECT_TRUE(authorDashed(events))
                 << "lag " << lag << " suit " << static_cast<int>(suit);
             EXPECT_GT(author(late).live.body.velocity.x, author(without).live.body.velocity.x)
                 << "lag " << lag << " suit " << static_cast<int>(suit);
@@ -736,8 +737,7 @@ TEST(DashGravityLossTest, ALateUpwardDashGetsTheSameUpwardImpulseAsTheDecidedOne
             WorldState const without = applyActions(before, {}, map, nullptr);
             EXPECT_TRUE(events.rejected_actions.empty())
                 << "lag " << lag << " " << suit::displayName(suit);
-            ASSERT_TRUE(author(late).live.body.last_dash_at.has_value())
-                << "lag " << lag << " " << suit::displayName(suit);
+            ASSERT_TRUE(authorDashed(events)) << "lag " << lag << " " << suit::displayName(suit);
             Speed const gained =
                 author(late).live.body.velocity.z - author(without).live.body.velocity.z;
             EXPECT_QUANTITY_NEAR(dashImpulse(suit, 1.0), gained, dashTolerance(suit))
@@ -783,7 +783,7 @@ TEST(LateApplyTest, ALateDashWhoseEnergyRanOutIsRejectedGateClosed) {
     EXPECT_EQ(events.rejected_actions[0].agent_id, k_author);
     EXPECT_EQ(events.rejected_actions[0].seq, dash->seq);
     EXPECT_EQ(events.rejected_actions[0].reason, ActionRejectReason::k_gate_closed);
-    EXPECT_FALSE(author(late).live.body.last_dash_at.has_value());
+    EXPECT_FALSE(authorDashed(events));
 }
 
 TEST(InTimeApplyTest, AGateClosedActionIsRejectedAndALaterOneOfTheListStillApplies) {
@@ -822,7 +822,7 @@ TEST(InTimeApplyTest, AGateClosedActionIsRejectedAndALaterOneOfTheListStillAppli
     EXPECT_TRUE(dash_applied);
     EXPECT_TRUE(events.fires.empty());
     EXPECT_EQ(findRound(next, again.first_projectile_id), nullptr);
-    EXPECT_TRUE(author(next).live.body.last_dash_at.has_value());
+    EXPECT_TRUE(authorDashed(events));
 }
 
 // --- checkAuthoredActions ---
@@ -1265,7 +1265,6 @@ TEST(SpinGateTest, AnInTimeChaingunFireNeedsTheServerSideSpinUp) {
     GameMap const map = flatFloor();
     WorldState w0 = loneAuthor();
     w0.agents[0].live.slots.current = k_w2;
-    w0.agents[0].live.slots.previous = k_w2;
     WeaponType const w = w0.agents[0].spawn.loadout.weapons[k_w2];
     int const n = static_cast<int>(toNanos(weaponSpinup(w)) / k_physics_tick_ns);
     ASSERT_GT(n, 1);
@@ -1288,7 +1287,6 @@ TEST(SpinGateTest, AnInTimeChaingunFireNeedsTheServerSideSpinUp) {
 
     WorldState unspun = held;
     unspun.agents[0].live.slots.spin_ns = 0 * ns;
-    unspun.agents[0].live.slots.spin_rising = false;
     WorldStepEvents refused;
     (void)applyActions(unspun, {*shot}, map, &refused, /*fire_held=*/true);
     ASSERT_EQ(refused.rejected_actions.size(), 1U);
@@ -1302,7 +1300,6 @@ TEST(SpinGateTest, ALateChaingunFireIsNotRefusedForSpin) {
     TwoShots const shots = twoChaingunShots(map);
     WorldState before = idle(shots.w0, map, 3);
     before.agents[0].live.slots.spin_ns = 0 * ns;
-    before.agents[0].live.slots.spin_rising = false;
     ASSERT_LT(shots.first.tick, nextTick(before.tick)) << "test setup: the fire is late";
     WorldStepEvents events;
     WorldState const next = applyActions(before, {shots.first}, map, &events);
@@ -1515,7 +1512,6 @@ WorldState switchAuthor(suit::SuitType suit) {
 WorldState switchAuthorOnTheAutomatic(suit::SuitType suit) {
     WorldState w = switchAuthor(suit);
     w.agents[0].live.slots.current = k_w2;
-    w.agents[0].live.slots.previous = k_w2;
     return w;
 }
 
@@ -1596,7 +1592,6 @@ WorldState sideArmAndSmallAuthor(suit::SuitType suit, std::uint8_t current) {
     putInSlot(a, InventorySlot::k_weapon_1, WeaponType::k_pistol);
     putInSlot(a, InventorySlot::k_weapon_2, WeaponType::k_impaler_s);
     a.live.slots.current = current;
-    a.live.slots.previous = current;
     WorldState w;
     w.agents.push_back(a);
     return w;
@@ -1870,12 +1865,10 @@ TEST(SwitchGateSmokeTest, AHeavysLargeWeaponFiresNTicksAfterTheSwitchFromTheLeft
 
     PlayerState heavy = defaultLoadoutAgent(k_author, suit::SuitType::k_heavy, 0);
     heavy.live.slots.current = k_melee_slot;
-    heavy.live.slots.previous = k_melee_slot;
     PlayerState light = defaultLoadoutAgent(k_bystander, suit::SuitType::k_light, 0);
     light.live.body.position = pointAt(6000, 0, 0);
     light.live.body.prev_position = light.live.body.position;
     light.live.slots.current = static_cast<std::uint8_t>(*sidearm);
-    light.live.slots.previous = light.live.slots.current;
     WorldState w;
     w.agents = {heavy, light};
 
@@ -1942,7 +1935,6 @@ TEST(CheckAuthoredActionsTest, ABallisticallyLiftedMortarShotAppliesExactlyAsDec
     PlayerState a = agentAt(k_author, suit::SuitType::k_heavy, -6000);
     putInSlot(a, InventorySlot::k_weapon_4, WeaponType::k_mortar);
     a.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
-    a.live.slots.previous = a.live.slots.current;
     a.live.look.laser_warmup_ns = k_laser_warmup_ns;
     WorldState w;
     w.rules.constraint = freeHeading();

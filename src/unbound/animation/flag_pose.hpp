@@ -17,6 +17,7 @@
 #include "unbound/kinematics/flag_standing_pose.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/flag.hpp"
 
 // The geometry both renderers draw a flag from -- pure, header-only, untyped Vec3<double> (mm
@@ -27,18 +28,19 @@ namespace unbound {
 
 /// \brief The flag `holder` carries, hanging from the utility arm's hand. With `aim =
 ///   WeaponAim{aim_dir, eyePoint(holder) + aim_dir * k_view_aim_distance_mm}`, `arm =
-///   armPose(holder, aim, now, {&flag, 1}, motion)`, `h = detail::headingBasis(aim_dir)` and `up =
-///   (0, 0, 1)`: `grip` is `flagPullInGrip(holder, aim, now, flag, motion)` while that is set (the
+///   armPose(holder, aim, now, {&flag, 1}, motion, {}, {&flag_presentation, 1})`, `h =
+///   detail::headingBasis(aim_dir)` and `up = (0, 0, 1)`: `grip` is `flagPullInGrip(holder, aim,
+///   now, flag, flag_presentation, motion)` while that is set (the
 ///   pull-in after a grab), else the hand `arm.joint[arm.segment_count]`; the pole is vertical,
 ///   `pole_top = grip + up * (k_flag_patch_mm + k_flag_grip_below_patch_mm)`, `pole_bottom =
 ///   pole_top - up * k_flag_pole_height_mm`; `tbar_axis = h.right`, during the pull-in
-///   `slerpUnit((1, 0, 0), h.right, s, up)` with `s = clamp((now - grabbed_at) / k_flag_pull_in_ns,
-///   0, 1)`; `patch_center = pole_top - up * k_flag_patch_mm / 2`; `patch_normal = cross(up,
-///   tbar_axis)`. So `flagGripPoint(result) == grip` (1e-9 mm) and the patch hangs above the grip;
-///   at the start of the pull-in the pose is `flagPoseAt(grabbed_from)` (1e-9 mm, the flag where it
-///   stood), and it then travels to the carry pose, which it reaches without a jump; outside the
-///   pull-in the pole follows the arm through the carry and a throw's windup, swing and return.
-///   Pure.
+///   `slerpUnit((1, 0, 0), h.right, s, up)` with `s = clamp((now - flag_presentation.grabbed_at) /
+///   k_flag_pull_in_ns, 0, 1)`; `patch_center = pole_top - up * k_flag_patch_mm / 2`; `patch_normal
+///   = cross(up, tbar_axis)`. So `flagGripPoint(result) == grip` (1e-9 mm) and the patch hangs
+///   above the grip; at the start of the pull-in the pose is
+///   `flagPoseAt(flag_presentation.grabbed_from)` (1e-9 mm, the flag where it stood), and it then
+///   travels to the carry pose, which it reaches without a jump; outside the pull-in the pole
+///   follows the arm through the carry and a throw's windup, swing and return. Pure.
 /// \pre `aim_dir` unit; `flag.live.phase == k_carried && flag.live.holder == holder.spawn.agent_id`
 ///   and `holder.live.arm.item == ArmItem::k_flag` for the carried pose (any other pair still gives
 ///   a finite pose hanging from the holder's current arm); every field of `motion` finite.
@@ -51,15 +53,18 @@ namespace unbound {
 ///   of the pull-in path (`flagPullInGrip` with `motion`).
 /// \todo ISSUE 26-09-15-00 Fix flag banner, patch and wall clipping
 [[nodiscard]] inline FlagPose heldFlagPose(PlayerState const& holder, FlagState const& flag,
+                                           FlagPresentation const& flag_presentation,
                                            Vec3<double> const& aim_dir, TickPoint now,
                                            BodyMotion const& motion = {}) {
     WeaponAim const aim{aim_dir, eyePoint(holder) + aim_dir * k_view_aim_distance_mm};
-    std::optional<Vec3<Length>> const pull_in = flagPullInGrip(holder, aim, now, flag, motion);
+    std::optional<Vec3<Length>> const pull_in =
+        flagPullInGrip(holder, aim, now, flag, flag_presentation, motion);
     Vec3<Length> hand{};
     if (pull_in.has_value()) {
         hand = *pull_in;
     } else {
-        ArmPose const arm = armPose(holder, aim, now, std::span<FlagState const>(&flag, 1), motion);
+        ArmPose const arm = armPose(holder, aim, now, std::span<FlagState const>(&flag, 1), motion,
+                                    {}, std::span<FlagPresentation const>(&flag_presentation, 1));
         hand = arm.joint[arm.segment_count];
     }
     Vec3<double> const grip{hand.x.numerical_value_in(mm), hand.y.numerical_value_in(mm),
@@ -70,9 +75,10 @@ namespace unbound {
     Vec3<double> const pole_bottom = pole_top - up * toMillimetersF64(k_flag_pole_height_mm);
     Vec3<double> tbar_axis = detail::headingBasis(aim_dir).right;
     if (pull_in.has_value()) {
-        double const share = std::clamp(static_cast<double>(toNanos(now - *flag.live.grabbed_at)) /
-                                            static_cast<double>(toNanos(k_flag_pull_in_ns)),
-                                        0.0, 1.0);
+        double const share =
+            std::clamp(static_cast<double>(toNanos(now - *flag_presentation.grabbed_at)) /
+                           static_cast<double>(toNanos(k_flag_pull_in_ns)),
+                       0.0, 1.0);
         tbar_axis = slerpUnit(Vec3<double>{1.0, 0.0, 0.0}, tbar_axis, share, up);
     }
     Vec3<double> const patch_center = pole_top - up * (toMillimetersF64(k_flag_patch_mm) / 2.0);

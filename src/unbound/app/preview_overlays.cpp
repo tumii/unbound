@@ -19,6 +19,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/marker.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/kinematics/wrist_laser.hpp"
 
@@ -62,6 +63,12 @@ std::optional<TrajectoryTube> buildPathPart(PreviewOverlayInputs const& inputs,
                   inputs.effect_color);
 }
 
+/// \brief The presentation of `agent_id` in `inputs.presentation`, a default one when null.
+AgentPresentation presentationIn(PreviewOverlayInputs const& inputs, std::uint64_t agent_id) {
+    return inputs.presentation != nullptr ? presentationOf(*inputs.presentation, agent_id)
+                                          : AgentPresentation{};
+}
+
 /// \brief buildPreviewOverlays' beam, tube (2) and lasered agent.
 LaserPart buildLaserPart(PreviewOverlayInputs const& inputs,
                          std::span<StructurePrimitive const> solids) {
@@ -73,7 +80,8 @@ LaserPart buildLaserPart(PreviewOverlayInputs const& inputs,
         castMarkerLaser(world, *inputs.map, inputs.ego.spawn.agent_id, eyePoint(inputs.ego),
                         aim_dir, k_marker_laser_range_mm);
     part.beam = MarkerBeam{
-        toRenderMm(wristLaserPoint(inputs.ego, weaponAimOf(inputs.ego), world.tick)),
+        toRenderMm(wristLaserPoint(inputs.ego, weaponAimOf(inputs.ego), world.tick, BodyMotion{},
+                                   presentationIn(inputs, inputs.ego.spawn.agent_id))),
         toRenderMm(hit.end),
         RenderColor{inputs.effect_color.r, inputs.effect_color.g, inputs.effect_color.b, 1.0f},
         inputs.ego.spawn.agent_id};
@@ -140,8 +148,10 @@ MarkerPart buildMarkerPart(PreviewOverlayInputs const& inputs,
                             aimDirFromViewAngles(agent), k_marker_laser_range_mm);
         SDL_FColor const color = markerTeamColor(agent.spawn.team_id);
         part.agent_beams.push_back(MarkerBeam{
-            toRenderMm(wristLaserPoint(agent, weaponAimOf(agent), world.tick)), toRenderMm(hit.end),
-            RenderColor{color.r, color.g, color.b, 1.0f}, agent.spawn.agent_id});
+            toRenderMm(wristLaserPoint(agent, weaponAimOf(agent), world.tick, BodyMotion{},
+                                       presentationIn(inputs, agent.spawn.agent_id))),
+            toRenderMm(hit.end), RenderColor{color.r, color.g, color.b, 1.0f},
+            agent.spawn.agent_id});
     }
     for (DeployableState const& turret : world.deployables) {
         if (turret.spawn.kind != DeployableKind::k_marker_turret || turret.live.hitpoints <= 0)
@@ -280,6 +290,7 @@ PreviewOverlays const& PreviewOverlayCache::update(PreviewFrame const& frame) {
         inputs.effect_color = frame.effect_color;
         inputs.viewer_id = frame.viewer_id;
         inputs.viewer_team = frame.viewer_team;
+        inputs.presentation = frame.presentation;
         if (want_grapple_aim) grapple_aim = buildGrappleAimPart(inputs);
         bool const marker_tube_possible =
             marker_stale && std::ranges::any_of(world.deployables, [](DeployableState const& d) {
