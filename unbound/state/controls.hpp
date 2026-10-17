@@ -187,10 +187,15 @@ struct ActionVerdict {
 /// \detail Default-constructs to default controls and empty intents. Converts implicitly from a
 ///   `PlayerInputState` (its controls, its intents).
 struct AgentInput {
+    /// \brief Default controls and empty intents (a deciding input with no keys held).
     AgentInput() = default;
-    // NOLINTNEXTLINE(google-explicit-constructor): a sampled input is a deciding AgentInput.
+    /// \brief `input`'s controls and intents: a deciding input. Implicit, because a sampled input
+    ///   is a deciding AgentInput.
+    // NOLINTNEXTLINE(google-explicit-constructor)
     AgentInput(PlayerInputState const& input)
         : controls(input.controls), decisions(input.intents) {}
+    /// \brief `controls_in` with the authored action list `actions`: the sim applies exactly
+    ///   those actions.
     AgentInput(PlayerControls const& controls_in, std::vector<AgentAction> actions)
         : controls(controls_in), decisions(std::move(actions)) {}
 

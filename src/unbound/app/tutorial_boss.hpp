@@ -84,7 +84,8 @@ inline constexpr std::uint8_t k_boss_sidearm_slot =
 ///   `k_boss_volley_slots.size()`) relaunches on that tick instead of acting. So the launch/fall
 ///   bobbing persists
 ///   regardless of which branch is running -- the grenade's own chassis/payload (sticky, kinetic)
-///   are `PlayerState::grenade`'s concern (the loadout that spawned the boss), not this script's.
+///   are the boss loadout's arm weapon's concern (the loadout that spawned the boss), not this
+///   script's.
 [[nodiscard]] inline PlayerInputState bossInput(PlayerState const& boss,
                                                 std::optional<Vec3Point<ExactLength>> const& target,
                                                 TickPoint now, BossScript* script) {

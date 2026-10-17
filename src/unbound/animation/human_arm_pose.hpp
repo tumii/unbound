@@ -1037,8 +1037,7 @@ namespace detail {
 
 /// \brief Both human arms of `state` for `aim` at `now`, on the body moved by `motion`.
 /// \pre `aim.frame` unit; `state.live.slots.current < k_inventory_slot_count`;
-/// `state.spawn.suit_type` valid;
-///   every field of `motion` finite.
+///   `state.spawn.suit_type` valid; every field of `motion` finite.
 /// \detail Symbols. `R = upper_arm_length + forearm_length` of the suit; `(a, b, c) =
 ///   suitHand(suit).palm_half`, `o = suitHand(suit).wrist_to_palm`; `T = torsoSkeletonPose(state,
 ///   aim.frame, motion)` and `K` its chest bone; the shoulders are `T`'s upper-arm origins (with
