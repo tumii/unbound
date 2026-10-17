@@ -139,6 +139,21 @@ cc_library(
         ":rules",
         "//unbound/common:types",
         "//unbound/common:units",
+    ],
+)
+
+cc_library(
+    name = "stats",
+    hdrs = ["stats.hpp"],
+)
+
+cc_library(
+    name = "match",
+    hdrs = ["match.hpp"],
+    deps = [
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_event",
         "//unbound/game:match_phase",
     ],
 )

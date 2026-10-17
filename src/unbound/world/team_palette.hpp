@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <optional>
 
-#include "src/unbound/world/game_mode.hpp"
+#include "unbound/game/game_mode.hpp"
 
 // The one team palette, SDL-free so the dedicated server and the browser
 // panel can name the same colours the renderers draw without linking SDL.

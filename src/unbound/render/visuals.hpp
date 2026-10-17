@@ -8,8 +8,6 @@
 
 #include "src/unbound/render/ended_round.hpp"
 #include "src/unbound/world/chat.hpp"
-#include "src/unbound/world/game_mode.hpp"
-#include "src/unbound/world/match_event.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/color.hpp"
 #include "unbound/common/types.hpp"
@@ -19,6 +17,8 @@
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/game/game_mode.hpp"
+#include "unbound/game/match_event.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/modelling/weapon/round_size.hpp"
 #include "unbound/state/deployable.hpp"

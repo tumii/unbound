@@ -1,4 +1,4 @@
-#include "src/unbound/server/slice_wars.hpp"
+#include "src/unbound/rules/slice_wars.hpp"
 
 #include <cmath>
 

@@ -2,8 +2,8 @@
 
 #include <gtest/gtest.h>
 
-#include "src/unbound/world/game_mode.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/game_mode.hpp"
 
 namespace unbound::ui {
 namespace {

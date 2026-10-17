@@ -1,0 +1,47 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <vector>
+
+#include "unbound/common/units.hpp"
+#include "unbound/game/game_mode.hpp"
+#include "unbound/game/match_event.hpp"
+#include "unbound/game/match_phase.hpp"
+
+// The match a server runs, as pure data.
+namespace unbound {
+
+/// \brief The match a server runs: mode rules, phase clock, scores, teams, ladder and the live
+///   zone owners. Stepped only by rules/match.hpp; never part of WorldState or a snapshot (the
+///   wire carries its projection, MatchStateData).
+/// \detail Default-constructed it is the match a fresh server starts with: k_roam rules, phase
+///   live, no teams, empty ladder, no zone owners. Time in the current phase is derived, never
+///   stored: `(now - phase_start_tick)` in physics ticks, `now` being the world's tick the match
+///   was last stepped or acted on at; likewise time in the round from `round_start_tick` and time
+///   in sudden death from `overtime_start_tick`.
+struct MatchState {
+    ModeRules rules = rulesFor(ModeKind::k_roam);
+    MatchPhase phase = MatchPhase::k_live;
+    TickPoint phase_start_tick = tickFromNanos(0);  ///< the tick the current phase began
+    TickPoint round_start_tick = tickFromNanos(0);  ///< the tick the current round went live
+    std::uint32_t round_index = 0;
+    std::array<std::int64_t, k_max_teams + 1> team_scores{};  ///< index = team id; 0 = FFA bucket
+    OvertimeKind overtime = OvertimeKind::k_none;
+    bool sudden_death_spent = false;  ///< a sudden death already ran in this live phase
+    TickPoint overtime_start_tick = tickFromNanos(0);  ///< the tick the current sudden death began
+    std::map<std::uint64_t, std::uint8_t> teams;  ///< agent id -> team (k_spectator_team incl.)
+    std::size_t auto_join_parity = 0;             ///< chooseAutoTeam's full-tie cursor
+    std::vector<std::uint64_t> queue;             ///< the ladder, front first (humans only)
+    std::vector<std::uint64_t> eliminated;        ///< out of the current round
+    bool match_over = false;         ///< the current intermission ends the match, not the round
+    std::uint64_t match_winner = 0;  ///< stays at the ladder's front when it rotates
+    std::vector<std::uint8_t> zone_owners;       ///< one per map zone, map order
+    bool slice_wars_active = false;              ///< k_slice_wars on a valid layout
+    std::vector<MatchEventData> pending_events;  ///< announced by the next stepMatch
+    [[nodiscard]] bool operator==(MatchState const&) const = default;
+};
+
+}  // namespace unbound

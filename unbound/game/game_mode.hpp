@@ -137,6 +137,7 @@ struct ModeRules {
     /// (neither sudden death nor the deciding-flag extension), N > 0 minutes of sudden death.
     /// Presets: 5 for k_ctf, 0 for every other mode.
     std::int32_t overtime_min = 0;
+    [[nodiscard]] bool operator==(ModeRules const&) const = default;
 };
 
 /// \brief Named preset per mode.
@@ -144,7 +145,7 @@ struct ModeRules {
 /// round, no clock. duel is 1v1: two duelist teams, round-based, first to
 /// score_limit rounds -- its spectator queue sits on k_spectator_team,
 /// which is never counted in team_count. k_slice_wars is duel's ladder with a
-/// moving front (server/slice_wars.hpp) and score_limit 0. The rest have
+/// moving front (rules/slice_wars.hpp) and score_limit 0. The rest have
 /// no server logic yet.
 [[nodiscard]] constexpr ModeRules rulesFor(ModeKind kind) {
     switch (kind) {
@@ -256,7 +257,7 @@ struct ModeRules {
                 .friendly_fire = false,
             };
         // Duel's ladder with a moving front: rounds move the front
-        // (server/slice_wars.hpp) and only a flag capture ends the match, so
+        // (rules/slice_wars.hpp) and only a flag capture ends the match, so
         // score_limit is 0 -- a banked round never trips the match-over check
         // on its own.
         case ModeKind::k_slice_wars:

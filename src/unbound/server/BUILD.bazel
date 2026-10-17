@@ -9,8 +9,8 @@ cc_library(
     hdrs = ["game_server.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":overtime",
-        ":slice_wars",
+        "//src/unbound/rules:match",
+        "//src/unbound/rules:stats",
         "//src/unbound/net:messages",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
@@ -18,8 +18,8 @@ cc_library(
         "//src/unbound/sync:state_history",
         "//src/unbound/world",
         "//src/unbound/world:chat",
-        "//src/unbound/world:game_mode",
-        "//src/unbound/world:match_event",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_event",
         "//unbound/common:types",
         "//unbound/common:units",
         "//unbound/game:arm",
@@ -34,82 +34,8 @@ cc_library(
         "//unbound/state:controls",
         "//unbound/state:deployable",
         "//unbound/state:events",
-    ],
-)
-
-# CTF overtime rules: pure verdicts over a score table and the carried flags;
-# GameServer carries the resulting OvertimeKind across ticks.
-cc_library(
-    name = "overtime",
-    srcs = ["overtime.cpp"],
-    hdrs = ["overtime.hpp"],
-    visibility = ["//visibility:public"],
-    deps = ["//src/unbound/world:game_mode"],
-)
-
-cc_test(
-    name = "overtime_test",
-    srcs = ["overtime_test.cc"],
-    deps = [
-        ":overtime",
-        "//src/unbound/world:game_mode",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# Team-aware spawn placement over the map's authored spawn zones -- the
-# algorithm half of world/spawn_zone.hpp, server-side and never in the sim.
-# Reservation-based: the caller's own reservation table plus a configured
-# Separation distance is the whole clearance rule -- no
-# physics/weapon-table dependency any more, the spawn hold in
-# AgentVitals::spawn_hold_remaining_ns is what protects a fresh spawn instead.
-cc_library(
-    name = "spawn_select",
-    srcs = ["spawn_select.cpp"],
-    hdrs = ["spawn_select.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        "//src/unbound/world",
-        "//unbound/common:types",
-    ],
-)
-
-# The slice-wars mode's map contract, front/owner arithmetic, capture test and protector
-# placement -- pure functions over map data + WorldState, never ticking anything; GameServer
-# carries the result across ticks as ordinary between-tick state.
-cc_library(
-    name = "slice_wars",
-    srcs = ["slice_wars.cpp"],
-    hdrs = ["slice_wars.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        "//src/unbound/world",
-        "//unbound/common:units",
-        "//unbound/common:weapon",
-        "//unbound/kinematics:deployable",
-        "//unbound/state:deployable",
-        "//unbound/state:world",
-    ],
-)
-
-cc_test(
-    name = "slice_wars_test",
-    srcs = ["slice_wars_test.cc"],
-    data = ["//maps:slice_valley_fpsmap"],
-    deps = [
-        ":slice_wars",
-        "//src/unbound/physics:types",
-        "//src/unbound/testing:map_fixtures",
-        "//src/unbound/world",
-        "//unbound/common:units",
-        "//unbound/game:deployable",
-        "//unbound/game:flag",
-        "//unbound/state:agent",
-        "//unbound/state:deployable",
-        "//unbound/state:world",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
+        "//unbound/state:match",
+        "//unbound/state:stats",
     ],
 )
 
@@ -121,7 +47,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/replay:format",
-        "//src/unbound/world:game_mode",
+        "//unbound/game:game_mode",
         "//unbound/common:suit",
     ],
 )
@@ -160,7 +86,7 @@ cc_library(
         "//src/unbound/replay:format",
         "//src/unbound/world:chat",
         "//src/unbound/world:chat_command",
-        "//src/unbound/world:game_mode",
+        "//unbound/game:game_mode",
         "//unbound/common:suit",
     ],
 )
@@ -174,27 +100,10 @@ cc_test(
         ":server_command",
         "//src/unbound/replay:format",
         "//src/unbound/testing:net_test_util",
-        "//src/unbound/world:game_mode",
+        "//unbound/game:game_mode",
         "//unbound/common:suit",
         "//src/unbound/world:chat",
         "//src/unbound/world:chat_command",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-cc_test(
-    name = "spawn_select_test",
-    srcs = ["spawn_select_test.cc"],
-    deps = [
-        ":spawn_select",
-        "//src/unbound/testing:map_fixtures",
-        # The picker's refusal prompt: this test is where the pick-validity rule
-        # and the wording the player sees are checked against each other.
-        "//src/unbound/ui:join_prompt",
-        "//src/unbound/world",
-        "//src/unbound/world:game_mode",
-        "//unbound/common:types",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -211,7 +120,7 @@ cc_library(
         ":chat_commands",
         ":game_server",
         ":server_command",
-        ":spawn_select",
+        "//src/unbound/rules:spawn_select",
         "//src/unbound/net",
         "//src/unbound/net:game_events",
         "//src/unbound/net:messages",
@@ -222,14 +131,15 @@ cc_library(
         "//src/unbound/sync:serialization",
         "//src/unbound/world",
         "//src/unbound/world:chat",
-        "//src/unbound/world:game_mode",
-        "//src/unbound/world:match_event",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_event",
         "//src/unbound/world:score_rules",
         "//unbound/common:units",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
         "//unbound/state:agent_presentation",
         "//unbound/state:controls",
+        "//unbound/state:match",
     ],
 )
 
@@ -247,8 +157,8 @@ cc_test(
         "//src/unbound/net:reliable_stream",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world:chat",
-        "//src/unbound/world:game_mode",
-        "//src/unbound/world:match_event",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_event",
         "//unbound/common:suit",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
@@ -270,8 +180,8 @@ cc_test(
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world",
         "//src/unbound/world:chat",
-        "//src/unbound/world:game_mode",
-        "//src/unbound/world:match_event",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_event",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",
@@ -319,7 +229,7 @@ cc_test(
     srcs = ["game_host_test.cc"],
     deps = [
         ":game_host",
-        ":spawn_select",
+        "//src/unbound/rules:spawn_select",
         "//src/unbound/client:game_client",
         "//src/unbound/net",
         "//src/unbound/net:game_events",
@@ -331,8 +241,8 @@ cc_test(
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world",
         "//src/unbound/world:chat",
-        "//src/unbound/world:game_mode",
-        "//src/unbound/world:match_event",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_event",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",
@@ -363,7 +273,7 @@ cc_test(
         "//src/unbound/replay:format",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world:chat",
-        "//src/unbound/world:match_event",
+        "//unbound/game:match_event",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:weapon",
@@ -387,7 +297,7 @@ cc_test(
         "//src/unbound/render:speed_unit",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/ui:event_log",
-        "//src/unbound/world:match_event",
+        "//unbound/game:match_event",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:weapon",
@@ -421,6 +331,23 @@ cc_test(
         "//unbound/common:suit",
         "//unbound/state:agent_identity",
         "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Smoke test: a duel run to its score limit through GameServer, the match module's whole loop.
+cc_test(
+    name = "match_smoke_test",
+    srcs = ["match_smoke_test.cc"],
+    deps = [
+        ":game_server",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_event",
+        "//unbound/game:match_phase",
+        "//unbound/state:agent",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

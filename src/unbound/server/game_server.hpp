@@ -15,49 +15,26 @@
 
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/world_state.hpp"
-#include "src/unbound/server/overtime.hpp"
+#include "src/unbound/rules/match.hpp"
+#include "src/unbound/rules/stats.hpp"
 #include "src/unbound/sync/state_history.hpp"
 #include "src/unbound/world/chat.hpp"
-#include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
-#include "src/unbound/world/match_event.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/match_event.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/match.hpp"
+#include "unbound/state/stats.hpp"
 
 namespace unbound {
-
-/// \brief Per-agent session stats, accumulated AUTHORITATIVELY (server-only) from stepWorld's
-///   event stream plus top-speed sampling.
-/// \detail Keyed by the stable agent id, so they persist across death/respawn (resetAgent keeps
-///   the id). NOT part of WorldState / snapshots -- broadcast separately for the client
-///   scoreboard. `captures`/`returns` come from the flag event stream: a `FlagEvent::k_captured`
-///   credits its `agent` with a capture; a `FlagEvent::k_returned` with `agent != 0` credits its
-///   `agent` with a return; a timed return (`agent == 0`) credits nobody. `midairs` counts midair
-///   contacts, credited to source_owner: +1 per DamageEvent of the tick with `midair` and source
-///   k_projectile, and +1 per one with `midair` and source k_explosion for which the tick holds no
-///   `midair` k_projectile DamageEvent with the same source_owner and target_agent (a contact
-///   blast carries the hit alone only when the direct contact dealt nothing).
-struct PlayerStats {
-    std::int64_t kills = 0;
-    std::int64_t deaths = 0;
-    std::int64_t damage_dealt = 0;  // to OTHER agents (self-damage excluded)
-    std::int64_t damage_taken = 0;
-    std::int32_t top_speed_mm_s = 0;
-    std::int64_t captures = 0;
-    std::int64_t returns = 0;
-    std::int64_t midairs = 0;
-};
-
-/// \brief Adds `from` into `into`: kills, deaths, damage_dealt, damage_taken, captures, returns
-///   and midairs add; top_speed_mm_s becomes the larger of the two. Pure.
-void foldStats(PlayerStats& into, PlayerStats const& from);
 
 /// \brief The authoritative, headless game server: owns the canonical WorldState and advances it
 ///   one fixed tick at a time via stepWorld -- the exact same deterministic kernel the client
@@ -141,7 +118,7 @@ class GameServer {
     ///   suicides respawns from zero aged by the time dead, not with the pouch from before the
     ///   grab. `removeAgent` erases the id's record, and `resetWorld` and every round
     ///   boundary erase all of them: a round-based round's end (live -> intermission, so the
-    ///   intermission respawn starts full), `beginRound` (warmup or intermission -> live), a slice
+    ///   intermission respawn starts full), a round start (warmup or intermission -> live), a slice
     ///   wars round-end reset (elimination or capture), and a finished match's intermission ->
     ///   warmup. A continuous match's end (live -> intermission, e.g. CTF) is not a boundary;
     ///   its intermission -> warmup is. So a first spawn, a rejoin after removal, every agent after
@@ -334,23 +311,27 @@ class GameServer {
 
     /// \brief Configures the match rules (mode preset + config overrides).
     /// \detail Resets the phase clock: k_roam pins phase live with no clock; every other mode
-    ///   restarts at warmup. Also (re)seeds m_world.phase/friendly_fire/flag_return_ns (the latter
-    ///   from `rules.flag_return_s`), the announced sim state -- see WorldState::phase. Seeds the
+    ///   restarts at warmup (match().phase). Also (re)seeds the world's friendly_fire and
+    ///   flag_return_ns (the latter from `rules.flag_return_s`), the announced sim state. Seeds the
     ///   live zone owners from `map().zones` (authored owners); for `k_slice_wars` on a map with
     ///   `sliceWarsLayoutError(map()) == std::nullopt` they are
     ///   `sliceWarsZoneOwners(n, sliceWarsInitialFront(n))` instead and the slice-wars round hooks
-    ///   (beginRound's protector, the live capture check, endRoundIfDecided's front move) engage;
+    ///   (the round start's protector, the live capture check, the round end's front move, see
+    ///   rules/match.hpp stepMatch) engage;
     ///   on any other map `k_slice_wars` runs exactly like `k_duel` over the authored owners.
     /// \pre Call between ticks only, same discipline as setConstraint.
     void setModeRules(ModeRules const& rules);
 
-    ModeRules const& modeRules() const { return m_rules; }
+    /// \brief The active mode rules.
+    ModeRules const& modeRules() const { return m_match.rules; }
 
     /// \brief The live per-zone owners (one per `map().zones`, map order): the authored owners for
     ///   every mode but slice wars; there, `k_zone_closed` everywhere but the front. What every
     ///   selectSpawn/spawnPickRefusal call on this server must pass, and what k_match_state
     ///   carries.
-    [[nodiscard]] std::vector<std::uint8_t> const& zoneOwners() const { return m_zone_owners; }
+    [[nodiscard]] std::vector<std::uint8_t> const& zoneOwners() const {
+        return m_match.zone_owners;
+    }
 
     /// \brief The slice-wars front, or std::nullopt outside slice wars (or on an invalid layout).
     [[nodiscard]] std::optional<std::uint8_t> sliceWarsFront() const;
@@ -385,7 +366,7 @@ class GameServer {
     /// \detail present = a body in the world whose team_id == `team_id` (humans
     ///   alive, bots alive) plus every id on the ladder (queue()) with
     ///   teamOf(id) == `team_id` and no body (a dead human awaiting respawn).
-    ///   Disconnected ids are absent even though m_teams still remembers
+    ///   Disconnected ids are absent even though the match's team record still remembers
     ///   them. Spectators are on no numbered team. Pure query.
     [[nodiscard]] std::size_t teamPopulation(std::uint8_t team_id) const;
 
@@ -467,7 +448,7 @@ class GameServer {
     void leaveQueue(std::uint64_t agent_id);
 
     /// The ladder, front first: [0] and [1] are the current duelists.
-    [[nodiscard]] std::deque<std::uint64_t> const& queue() const { return m_queue; }
+    [[nodiscard]] std::vector<std::uint64_t> const& queue() const { return m_match.queue; }
 
     /// Whether `agent_id` is out of the CURRENT round -- true from the tick it died until the
     ///   next round starts. Always false outside a round-based mode.
@@ -478,24 +459,27 @@ class GameServer {
     ///   Round-taxonomy kinds (k_round_start/k_round_end/k_match_end/k_up_next/k_elimination)
     ///   appear only in a round-based mode; k_flag_taken/k_flag_returned/k_flag_captured/
     ///   k_flag_dropped appear in ANY mode whose map has a flag stand, including roam, independent
-    ///   of roundBased() or the scoring kind -- a flag
+    ///   of the mode being round-based or the scoring kind -- a flag
     ///   stand present in tdm still announces (and so does a drop/throw in roam free play), even
     ///   though neither ever scores there. k_flag_dropped's subject is the agent the flag left (a
-    ///   death, a forced drop, or a throw -- world/match_event.hpp's own doc), detail 0/1 dropped/
+    ///   death, a forced drop, or a throw -- game/match_event.hpp's own doc), detail 0/1 dropped/
     ///   thrown. k_overtime appears only in a continuous (non-round-based) mode whose live clock
     ///   ran out into overtime (see overtime()). Every tick, in every mode: one k_kill per
     ///   DeathEvent of the tick (subject = victim, other = killer, winner_team = teamOf(killer),
-    ///   detail as world/match_event.hpp); value = k_kill_value_midair when the DeathEvent's
+    ///   detail as game/match_event.hpp); value = k_kill_value_midair when the DeathEvent's
     ///   `midair` is set, otherwise 0.
     [[nodiscard]] std::vector<MatchEventData> const& matchEvents() const { return m_match_events; }
 
     /// Per-team accumulated score (index = team_id; index 0 is the FFA/no-team bucket every
-    ///   k_roam/team_count==0 mode scores into -- see world/game_mode.hpp). Sized
+    ///   k_roam/team_count==0 mode scores into -- see game/game_mode.hpp). Sized
     ///   k_max_teams + 1 so every valid team id [1, k_max_teams] has its own slot alongside
     ///   bucket 0. Fed from the same event stream stats() consumes.
-    std::array<std::int64_t, k_max_teams + 1> const& teamScores() const { return m_team_scores; }
+    std::array<std::int64_t, k_max_teams + 1> const& teamScores() const {
+        return m_match.team_scores;
+    }
 
-    std::uint32_t roundIndex() const { return m_round_index; }
+    /// \brief The current round index (rounds ended so far in this match).
+    std::uint32_t roundIndex() const { return m_match.round_index; }
 
     /// \brief The overtime the live phase is in; k_none outside the live phase, in round-based
     ///   modes and whenever ModeRules::overtime_min == 0.
@@ -513,7 +497,7 @@ class GameServer {
     ///   ends and on setModeRules/resetWorld; the spent flag clears whenever a live phase starts.
     ///   phaseEndsNs() is the sudden death's own end for a timed sudden death, 0 for an untimed
     ///   one or k_flag_held.
-    [[nodiscard]] OvertimeKind overtime() const { return m_overtime; }
+    [[nodiscard]] OvertimeKind overtime() const { return m_match.overtime; }
 
     /// Absolute world-clock ns the current phase is scheduled to end at, or 0 if that phase has
     ///   no clock running (e.g. roam, or a live phase with neither a score nor a time limit
@@ -542,6 +526,15 @@ class GameServer {
     }
 
     WorldState const& state() const { return m_world; }
+
+    /// \brief The match this server runs (rules/match.hpp steps it once per tick() and on every
+    ///   match method between ticks).
+    [[nodiscard]] MatchState const& match() const { return m_match; }
+
+    /// \brief The k_match_state payload: mode and team count from modeRules(), the match phase,
+    ///   phaseEndsNs(), teamScores(), roundIndex(), queue(), zoneOwners() and overtime();
+    ///   mode_changes 0 (the host sets it).
+    [[nodiscard]] MatchStateData matchStateData() const;
     StateHistory const& history() const { return m_history; }
 
     /// \brief The presentation of `state()`: every tick() folds the step's samples into it
@@ -560,12 +553,13 @@ class GameServer {
     /// Accumulated per-agent stats (agent_id -> stats), keyed the same way regardless of uid: a
     ///   reconnect's uid-continuity (see setAgentUid) works by folding the departed row's totals
     ///   into the NEW agent_id's entry here (and erasing the old one), never by changing this
-    ///   map's key. A row is created by the first tick() or event that
+    ///   map's key. Every tick() folds its step into it with foldStepStats (rules/stats.hpp). A
+    ///   row is created by the first tick() or event that
     ///   names an agent id, and is kept even after an agent leaves (until a
     ///   fold erases its row), so departed players keep their final numbers on a scoreboard (see
     ///   ISSUE 26-09-21-13).
     /// \todo ISSUE 26-09-23-02 Server/session doc and test nits
-    std::unordered_map<std::uint64_t, PlayerStats> const& stats() const { return m_stats; }
+    StatsTable const& stats() const { return m_stats; }
 
     /// Serialized authoritative snapshot of the current state -- the snapshot channel's payload.
     std::vector<std::byte> snapshot() const;
@@ -610,13 +604,13 @@ class GameServer {
     std::vector<AgentLoadoutEntryData> m_loadout_changes;
     // Queues `loadout` as `agent_id`'s latest change for the next loadoutChanges() list.
     void recordLoadoutChange(std::uint64_t agent_id, AgentLoadout const& loadout);
-    std::unordered_map<std::uint64_t, PlayerStats> m_stats;
+    StatsTable m_stats;
     // agent_id -> scoreboard display name: seeded by addAgent (botDisplayName of the added
     // suit) and overridden by setAgentName. Survives removeAgent (see nameOf); resetWorld drops
     // a departed id's entry, keeps a present id's.
     std::unordered_map<std::uint64_t, std::string> m_names;
-    // Ids removeAgent has taken the body of, whose m_stats/m_names/m_teams row is kept waiting
-    // for a possible reconnect (see setAgentUid) -- see isPresent.
+    // Ids removeAgent has taken the body of, whose m_stats/m_names row and team record is kept
+    // waiting for a possible reconnect (see setAgentUid) -- see isPresent.
     std::unordered_set<std::uint64_t> m_departed;
     // agent_id -> uid, for every agent whose row is still live (not yet folded away) and a
     // nonzero uid was ever set on (see setAgentUid) -- read back on removeAgent to find another
@@ -634,13 +628,25 @@ class GameServer {
     WorldStepEvents m_last_events;  // events from the most recent tick() (see events())
     std::uint64_t m_next_agent_id = 1;
 
-    // Match state: the phase clock, driven by tick count only (see
-    // advanceMatchPhase in game_server.cpp) -- no wall-clock, no RNG.
-    void advanceMatchPhase(WorldStepEvents const& events);
-    // Team per stable agent id -- the server's own record, so an agent keeps
-    // its team across death/respawn (the body carrying it is pruned on death).
-    // Stamped onto every agent this server adds or resets.
-    std::unordered_map<std::uint64_t, std::uint8_t> m_teams;
+    /// \brief The match this server runs, stepped by stepMatch after every world step and changed
+    ///   between steps by applyMatchAction (rules/match.hpp).
+    MatchState m_match;
+    /// \brief The match announcements of the most recent tick() (see matchEvents()).
+    std::vector<MatchEventData> m_match_events;
+    /// \brief The rules' context over this server's map and world as they are now.
+    [[nodiscard]] MatchContext matchContext() const { return MatchContext{m_map, m_world}; }
+    /// \brief Applies `action` with applyMatchAction: adopts its next match and applies its edits
+    ///   (applyEdits); a refused action changes nothing. Returns the step for its answer fields
+    ///   (`accepted`, `team_id`); its `next` is moved out.
+    MatchStep actOnMatch(MatchAction const& action);
+    /// \brief Applies the rules' world edits in order: RemoveBody -> removeBody, SetBodyTeam -> the
+    ///   body's `spawn.team_id`, RefillPouches -> refillPouchesForNewRound, ResetFlags ->
+    ///   `initialFlags(m_map)`, ClearDeployables -> no deployables, AddDeployable ->
+    ///   addDeployable, SetMatchSessionRules -> `m_world.rules.friendly_fire`/`flag_return_ns`.
+    void applyEdits(std::vector<WorldEdit> const& edits);
+    /// \brief Records every agent of `m_world` with its own body team (RecordTeam), the way the
+    ///   constructor and resetWorld take a pre-composed world's teams.
+    void recordWorldTeams();
     /// \brief An agent's pouch on its last live tick and that tick, see carriedPouchFor.
     struct PouchRecord {
         ArmPouch pouch;
@@ -655,64 +661,9 @@ class GameServer {
     ///   projectiles keep its stable id as their owner, so none is invalidated; with no body
     ///   behind that id they hit everyone, with no self-grace.
     void removeBody(std::uint64_t agent_id);
-    // Round-robin cursor for chooseAutoTeam's alternating tie-break: the index
-    // (mod the tied set's size) picked on the next full tie, advanced after
-    // every full tie.
-    std::size_t m_auto_join_parity = 0;
     // Recent chat, oldest first (see postChat) -- server-side metadata beside
     // the stats, never sim state.
     std::deque<ChatLine> m_chat;
-    ModeRules m_rules = rulesFor(ModeKind::k_roam);
-    std::int64_t m_phase_ticks = 0;  // ticks elapsed in the CURRENT phase
-    std::array<std::int64_t, k_max_teams + 1> m_team_scores{};
-    std::uint32_t m_round_index = 0;
-    OvertimeKind m_overtime = OvertimeKind::k_none;
-    bool m_sudden_death_spent = false;
-    /// m_phase_ticks when the current sudden death began.
-    std::int64_t m_overtime_started_ticks = 0;
-
-    // --- Round/queue algorithm over the data above (round-based modes only) ---
-    [[nodiscard]] bool roundBased() const { return m_rules.life == LifeKind::k_round_based; }
-    [[nodiscard]] bool isQueued(std::uint64_t agent_id) const;
-    [[nodiscard]] bool hasBody(std::uint64_t agent_id) const;
-    // The front of the queue that holds the duelist slots, front first.
-    [[nodiscard]] std::vector<std::uint64_t> duelists() const;
-    // Assigns the front entrants to teams 1..team_count and everyone behind
-    // them to spectators. Runs in warmup and in the wait between rounds, so a promotion never
-    // lands mid-round.
-    void promoteFromQueue();
-    // Every duelist slot filled by an entrant that actually has a body.
-    [[nodiscard]] bool duelistsPresent() const;
-    /// \brief Starts a round: phase live, overtime cleared, no one eliminated, every pouch record
-    ///   erased and every live pouch refilled (refillPouchesForNewRound); in round-based modes also
-    ///   the k_round_start event and the slice wars front protector.
-    void beginRound();
-    /// \brief Every carried flag as a CarriedFlag (flag team, teamOf(holder)).
-    [[nodiscard]] std::vector<CarriedFlag> carriedFlags() const;
-    /// \brief overtimeVerdict over the current scores, team count, overtime_min and carried flags.
-    [[nodiscard]] OvertimeKind currentOvertimeVerdict(bool sudden_death_spent) const;
-    /// \brief Enters overtime `kind` (non-none): stamps a sudden death's start and pushes the
-    ///   k_overtime event.
-    void enterOvertime(OvertimeKind kind);
-    /// \brief Enters `verdict` as overtime, or ends the match when it is k_none.
-    void applyOvertimeVerdict(OvertimeKind verdict);
-    /// \brief Ends a continuous match: live -> intermission, next round index, overtime cleared.
-    void endContinuousMatch();
-    // Ends a live round the moment at most one duelist is left in it (the
-    // first kill of a 1v1) or the round's time limit elapses, banking the
-    // survivor's round and flagging the match over at score_limit, and resetting
-    // pouches (refillPouchesForNewRound) so everyone starts full. In slice
-    // wars this also moves the front and resets for the next round (see
-    // server/slice_wars.hpp).
-    void endRoundIfDecided();
-    // The beaten duelists go to the back of the ladder; the winner stays on.
-    void rotateQueue(std::uint64_t winner);
-
-    // Slice wars only (m_slice_wars_active): both duelists' bodies removed,
-    // flags home, deployables cleared, m_zone_owners reset to `front`, pouches
-    // reset (refillPouchesForNewRound) -- run
-    // after every round end, win-by-capture or win-by-elimination alike.
-    void sliceWarsRoundEndReset(std::uint8_t front);
     /// \brief Round/match boundary pouch reset: erases every pouch record (see carriedPouchFor)
     ///   and sets every live agent's (`vitals.armor > 0`) arm pouch full --
     ///   `items_ready = armCapacity(suit, item)` minus `livePlacedCountForArm` (floored at 0, the
@@ -723,35 +674,6 @@ class GameServer {
     ///   `livePlacedCountForArm(deployables, agent_id, item, weapon)`, floored at 0.
     [[nodiscard]] std::uint8_t freeArmSlots(std::uint64_t agent_id, suit::SuitType suit,
                                             ArmItem item, weapon::WeaponType weapon) const;
-    // Slice wars only: `holder` just carried the enemy flag home. Banks the
-    // round for its team, emits k_round_end then k_match_end, ends the match,
-    // and runs sliceWarsRoundEndReset at the CURRENT front (a capture does
-    // not move it).
-    void sliceWarsHandleCapture(std::uint64_t holder);
-
-    // Ladder order, front first (see joinQueue). Humans only.
-    std::deque<std::uint64_t> m_queue;
-    // Entrants out of the current round, cleared at every round start.
-    std::vector<std::uint64_t> m_eliminated;
-    std::vector<MatchEventData> m_match_events;  // produced by the last tick()
-    // k_team_joined events from an assignTeam/assignSpectator/assignAutoTeam call made BETWEEN
-    // ticks -- advanceMatchPhase (called from tick()) drains this into m_match_events right
-    // after clearing it, so a team pick makes its announcement on the very next tick().
-    std::vector<MatchEventData> m_pending_match_events;
-    // Set when a duelist reaches score_limit: the intermission that follows is
-    // the MATCH's, so it rotates the ladder and returns to warmup instead of
-    // starting another round.
-    bool m_match_over = false;
-    std::uint64_t m_match_winner = 0;  // stays on the ladder's front when it rotates
-
-    // Slice wars: the live per-zone owners (server/slice_wars.hpp), one per m_map.zones in map
-    // order -- (re)seeded by setModeRules, updated by the round hooks. Empty when m_map has no
-    // zones.
-    std::vector<std::uint8_t> m_zone_owners;
-    // Whether the slice-wars round hooks are engaged: m_rules.kind == k_slice_wars AND m_map
-    // passes sliceWarsLayoutError -- cached at setModeRules so the hot path never re-validates the
-    // map every tick.
-    bool m_slice_wars_active = false;
 };
 
 }  // namespace unbound

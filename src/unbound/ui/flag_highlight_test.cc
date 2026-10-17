@@ -4,8 +4,8 @@
 
 #include <vector>
 
-#include "src/unbound/world/game_mode.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/state/flag.hpp"
 
 // flagHighlights' own Doxygen: the three rules (capture an off-stand enemy flag, return an

@@ -5,8 +5,8 @@
 #include <optional>
 #include <string>
 
-#include "src/unbound/world/game_mode.hpp"
-#include "src/unbound/world/match_event.hpp"
+#include "unbound/game/game_mode.hpp"
+#include "unbound/game/match_event.hpp"
 
 // flagAnnouncementFor's own Doxygen: the viewer-independent feed-line text and the tone for each
 // of the three flag event kinds, split by whose flag it is (own/enemy/neutral), the agent-0

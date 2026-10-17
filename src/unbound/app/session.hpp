@@ -15,8 +15,8 @@
 #include "src/unbound/render/session_types.hpp"  // PlayerScore/ChatLineTag/... (SDL-free)
 #include "src/unbound/render/view_state.hpp"     // PhysicsTickTiming (SDL-free view contract)
 #include "src/unbound/replay/recording_session.hpp"
+#include "src/unbound/rules/spawn_select.hpp"  // SpawnPoint (spawnBots' initial_occupied)
 #include "src/unbound/server/bot_roster.hpp"
-#include "src/unbound/server/spawn_select.hpp"  // SpawnPoint (spawnBots' initial_occupied)
 #include "src/unbound/shell/playback_command.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/shell/time_scale.hpp"
@@ -24,12 +24,12 @@
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/world/chat.hpp"
-#include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
-#include "src/unbound/world/match_event.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/game/game_mode.hpp"
+#include "unbound/game/match_event.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
@@ -201,7 +201,7 @@ inline constexpr double k_bot_spawn_separation_mm = 2000.0;
 ///   (including 0, "teamless").
 /// \detail Each bot's placement is chosen the same way a human's is: a random offset along `slice`
 ///   (kept near the action for a map with no zone this team may use) fed to
-///   server/spawn_select.hpp's `selectSpawn`, which pulls it inside the team's spawn zone
+///   rules/spawn_select.hpp's `selectSpawn`, which pulls it inside the team's spawn zone
 ///   (world/map_data.hpp's `SpawnZone`) when the map declares one. `constraint` is forwarded to
 ///   `selectSpawn` as its clamp plane (`constraint.slice()` when `constraint.clamped()`, else
 ///   free heading) -- it need not equal `slice` (a caller mid-rebuild may pass the OLD constraint

@@ -2,7 +2,7 @@
 
 #include <gtest/gtest.h>
 
-#include "src/unbound/world/game_mode.hpp"
+#include "unbound/game/game_mode.hpp"
 
 namespace unbound::ui {
 namespace {

@@ -57,7 +57,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/audio:sound_types",
-        "//src/unbound/world:game_mode",
+        "//unbound/game:game_mode",
         "//unbound/common:units",
         "//unbound/state:agent",
     ],
@@ -69,7 +69,7 @@ cc_test(
     deps = [
         ":spectate",
         "//src/unbound/audio:sound_types",
-        "//src/unbound/world:game_mode",
+        "//unbound/game:game_mode",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -82,7 +82,7 @@ cc_library(
     hdrs = ["duel_spawn.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/world:game_mode",
+        "//unbound/game:game_mode",
         "//unbound/game:match_phase",
     ],
 )
@@ -92,7 +92,7 @@ cc_test(
     srcs = ["duel_spawn_test.cc"],
     deps = [
         ":duel_spawn",
-        "//src/unbound/world:game_mode",
+        "//unbound/game:game_mode",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -115,7 +115,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":bodiless_kind",
-        "//src/unbound/world:game_mode",
+        "//unbound/game:game_mode",
         "//unbound/common:suit",
     ],
 )
@@ -215,7 +215,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/render:api",
-        "//src/unbound/world:game_mode",
+        "//unbound/game:game_mode",
     ],
 )
 
@@ -254,7 +254,7 @@ cc_test(
     deps = [
         ":bodiless_kind",
         ":join_flow",
-        "//src/unbound/world:game_mode",
+        "//unbound/game:game_mode",
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -262,7 +262,7 @@ cc_test(
 )
 
 # Pure text for the `announce` HUD element's flag feed lines --
-# world/match_event.hpp's three flag kinds resolved into a per-viewer string
+# game/match_event.hpp's three flag kinds resolved into a per-viewer string
 # and tone (render/view_state.hpp's AnnouncementTone; render:hud may not
 # depend on ui, so the tone enum lives on the render side).
 cc_library(
@@ -272,8 +272,8 @@ cc_library(
     deps = [
         ":event_log",
         "//src/unbound/render:api",
-        "//src/unbound/world:game_mode",
-        "//src/unbound/world:match_event",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_event",
     ],
 )
 
@@ -286,8 +286,8 @@ cc_library(
     deps = [
         "//src/unbound/render:api",
         "//src/unbound/render:speed_unit",
-        "//src/unbound/world:game_mode",
-        "//src/unbound/world:match_event",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_event",
         "//unbound/common:enum",
         "//unbound/common:weapon",
     ],
@@ -300,8 +300,8 @@ cc_test(
         "//unbound/common:weapon",
         ":event_log",
         "//src/unbound/render:speed_unit",
-        "//src/unbound/world:game_mode",
-        "//src/unbound/world:match_event",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_event",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -347,8 +347,8 @@ cc_test(
         "//src/unbound/render:api",
         "//src/unbound/render:speed_unit",
         "//src/unbound/world:chat",
-        "//src/unbound/world:game_mode",
-        "//src/unbound/world:match_event",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_event",
         "//src/unbound/world:team_palette",
         "//unbound/common:projectile_palette",
         "//unbound/common:suit",
@@ -367,8 +367,8 @@ cc_test(
     srcs = ["flag_announcement_test.cc"],
     deps = [
         ":flag_announcement",
-        "//src/unbound/world:game_mode",
-        "//src/unbound/world:match_event",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_event",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -381,7 +381,7 @@ cc_library(
     hdrs = ["flag_highlight.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/world:game_mode",
+        "//unbound/game:game_mode",
         "//unbound/game:flag",
         "//unbound/kinematics:flag",
         "//unbound/state:flag",
@@ -393,7 +393,7 @@ cc_test(
     srcs = ["flag_highlight_test.cc"],
     deps = [
         ":flag_highlight",
-        "//src/unbound/world:game_mode",
+        "//unbound/game:game_mode",
         "//unbound/game:flag",
         "//unbound/state:flag",
         "@googletest//:gtest",
@@ -426,7 +426,7 @@ cc_test(
     deps = [
         ":spectator_camera",
         "//src/unbound/render:camera3d",
-        "//src/unbound/world:game_mode",
+        "//unbound/game:game_mode",
         "//unbound/common:angle",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -443,7 +443,7 @@ cc_library(
     deps = [
         "//src/unbound/render:api",
         "//src/unbound/render:spectator_row",
-        "//src/unbound/world:game_mode",
+        "//unbound/game:game_mode",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/game:bot_name",
@@ -462,7 +462,7 @@ cc_test(
         ":spectator_rows",
         "//src/unbound/render:api",
         "//src/unbound/render:spectator_hud_geometry",
-        "//src/unbound/world:game_mode",
+        "//unbound/game:game_mode",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:weapon",

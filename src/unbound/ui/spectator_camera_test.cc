@@ -6,8 +6,8 @@
 #include <numbers>
 
 #include "src/unbound/render/camera3d.hpp"
-#include "src/unbound/world/game_mode.hpp"
 #include "unbound/common/angle.hpp"
+#include "unbound/game/game_mode.hpp"
 
 namespace unbound::ui {
 namespace {

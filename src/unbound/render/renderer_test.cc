@@ -7,8 +7,8 @@
 
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
-#include "src/unbound/world/game_mode.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/game/game_mode.hpp"
 
 namespace unbound {
 
