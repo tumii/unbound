@@ -2,7 +2,7 @@
 
 #include <gtest/gtest.h>
 
-#include "src/unbound/world/game_mode.hpp"
+#include "unbound/game/game_mode.hpp"
 
 // score_rules.hpp's own Doxygen: the two weight sets scoreWeightsFor hands out (k_captures's ctf
 // shape vs. every other ScoringKind's tdm shape) and scoreFor's integer formula over them.

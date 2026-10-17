@@ -583,7 +583,7 @@ TEST(MessagesTest, MatchStateRoundTrips) {
 }
 
 // GameServer::zoneOwners() -- one byte per map zone, each in [0, k_max_teams] or
-// world/game_mode.hpp's k_zone_closed (255) -- rides the same broadcast as the queue above.
+// game/game_mode.hpp's k_zone_closed (255) -- rides the same broadcast as the queue above.
 TEST(MessagesTest, MatchStateZoneOwnersRoundTripsIncludingEmpty) {
     MatchStateData state;
     state.zone_owners = {255, 0, 2};

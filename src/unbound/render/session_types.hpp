@@ -6,10 +6,10 @@
 #include <vector>
 
 #include "src/unbound/world/chat.hpp"
-#include "src/unbound/world/game_mode.hpp"
-#include "src/unbound/world/match_event.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
+#include "unbound/game/game_mode.hpp"
+#include "unbound/game/match_event.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/state/agent_identity.hpp"
 

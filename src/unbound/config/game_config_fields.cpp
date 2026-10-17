@@ -11,7 +11,7 @@
 #include <vector>
 
 #include "src/unbound/config/window_mode.hpp"
-#include "src/unbound/world/game_mode.hpp"
+#include "unbound/game/game_mode.hpp"
 
 namespace unbound {
 

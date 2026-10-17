@@ -601,3 +601,10 @@ render:hud -> structure
 render:structure_mesh -> structure
 tools/scene_viewer -> structure
 world -> structure
+
+# The mode taxonomy (//unbound/game:game_mode) and the match-announcement taxonomy
+# (//unbound/game:match_event) live in //unbound/game; these modules name them from there.
+world -> game
+config -> game
+render:hud_common -> game
+render:visuals -> game

@@ -4,8 +4,8 @@
 #include <optional>
 
 #include "src/unbound/app/death_cause.hpp"
-#include "src/unbound/world/match_event.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/game/match_event.hpp"
 
 // The session threads' rules for the local player's deaths --
 // counting them with their cause, remembering a pending suicide request, and the kill-cam a death

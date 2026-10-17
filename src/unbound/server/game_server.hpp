@@ -18,12 +18,12 @@
 #include "src/unbound/server/overtime.hpp"
 #include "src/unbound/sync/state_history.hpp"
 #include "src/unbound/world/chat.hpp"
-#include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
-#include "src/unbound/world/match_event.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/match_event.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
@@ -481,16 +481,16 @@ class GameServer {
     ///   of roundBased() or the scoring kind -- a flag
     ///   stand present in tdm still announces (and so does a drop/throw in roam free play), even
     ///   though neither ever scores there. k_flag_dropped's subject is the agent the flag left (a
-    ///   death, a forced drop, or a throw -- world/match_event.hpp's own doc), detail 0/1 dropped/
+    ///   death, a forced drop, or a throw -- game/match_event.hpp's own doc), detail 0/1 dropped/
     ///   thrown. k_overtime appears only in a continuous (non-round-based) mode whose live clock
     ///   ran out into overtime (see overtime()). Every tick, in every mode: one k_kill per
     ///   DeathEvent of the tick (subject = victim, other = killer, winner_team = teamOf(killer),
-    ///   detail as world/match_event.hpp); value = k_kill_value_midair when the DeathEvent's
+    ///   detail as game/match_event.hpp); value = k_kill_value_midair when the DeathEvent's
     ///   `midair` is set, otherwise 0.
     [[nodiscard]] std::vector<MatchEventData> const& matchEvents() const { return m_match_events; }
 
     /// Per-team accumulated score (index = team_id; index 0 is the FFA/no-team bucket every
-    ///   k_roam/team_count==0 mode scores into -- see world/game_mode.hpp). Sized
+    ///   k_roam/team_count==0 mode scores into -- see game/game_mode.hpp). Sized
     ///   k_max_teams + 1 so every valid team id [1, k_max_teams] has its own slot alongside
     ///   bucket 0. Fed from the same event stream stats() consumes.
     std::array<std::int64_t, k_max_teams + 1> const& teamScores() const { return m_team_scores; }
