@@ -452,3 +452,112 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Shared third/first-person mouselook pitch clamp: a data/algorithm leaf on render:api only, so
+# the cameras module and its tests need no concrete renderer internals such as view_cameras.
+cc_library(
+    name = "mouselook_pitch",
+    hdrs = ["mouselook_pitch.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/render:api",
+    ],
+)
+
+cc_test(
+    name = "mouselook_pitch_test",
+    srcs = ["mouselook_pitch_test.cc"],
+    deps = [
+        ":mouselook_pitch",
+        "//src/unbound/render:api",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The mouselook view cycle: first person and the three third-person ports.
+cc_library(
+    name = "view_cycle",
+    hdrs = ["view_cycle.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "view_cycle_test",
+    srcs = ["view_cycle_test.cc"],
+    deps = [
+        ":view_cycle",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The server's view policy: header-only pure predicates for the cameras module and server_main.
+cc_library(
+    name = "view_policy",
+    hdrs = ["view_policy.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "view_policy_test",
+    srcs = ["view_policy_test.cc"],
+    deps = [
+        ":view_policy",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Every camera of the shell: view mode and mouselook look, the spectator cameras, the F5 free fly,
+# the F3 overlay flag and the sound listener.
+cc_library(
+    name = "cameras",
+    srcs = ["cameras.cpp"],
+    hdrs = ["cameras.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":frame_inputs",
+        ":mouselook_pitch",
+        ":requests",
+        ":routing",
+        ":view_cycle",
+        ":view_policy",
+        "//src/unbound/audio:sound_types",
+        "//src/unbound/config",
+        "//src/unbound/input:bindings",
+        "//src/unbound/render:api",
+        "//src/unbound/ui:follow_announcement",
+        "//src/unbound/ui:join_flow",
+        "//src/unbound/ui:spectate",
+        "//src/unbound/ui:spectator_camera",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/state:rules",
+    ],
+)
+
+cc_test(
+    name = "cameras_test",
+    srcs = ["cameras_test.cc"],
+    deps = [
+        ":cameras",
+        ":frame_inputs",
+        ":requests",
+        ":routing",
+        ":session_datums",
+        "//src/unbound/audio:sound_types",
+        "//src/unbound/config",
+        "//src/unbound/input:bindings",
+        "//src/unbound/render:api",
+        "//src/unbound/ui:bodiless_kind",
+        "//src/unbound/ui:spectator_camera",
+        "//unbound/common:types",
+        "//unbound/common:vec3",
+        "//unbound/state:agent",
+        "//unbound/state:rules",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

@@ -1,0 +1,535 @@
+#include "src/unbound/shell/cameras.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <vector>
+
+#include "src/unbound/audio/sound_types.hpp"
+#include "src/unbound/config/game_config.hpp"
+#include "src/unbound/input/bindings.hpp"
+#include "src/unbound/render/camera_pose.hpp"
+#include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/view_state.hpp"
+#include "src/unbound/shell/frame_inputs.hpp"
+#include "src/unbound/shell/requests.hpp"
+#include "src/unbound/shell/routing.hpp"
+#include "src/unbound/shell/session_datums.hpp"
+#include "src/unbound/ui/bodiless_kind.hpp"
+#include "src/unbound/ui/spectator_camera.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/common/vec3.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/rules.hpp"
+
+namespace unbound::shell {
+namespace {
+
+constexpr std::int64_t k_frame_ns = 16'000'000;
+
+PlayerState makeAgent(std::uint64_t id) {
+    PlayerState agent;
+    agent.spawn.agent_id = id;
+    agent.spawn.team_id = 1;
+    agent.live.vitals.armor = 500;
+    return agent;
+}
+
+class CamerasTest : public ::testing::Test {
+   protected:
+    CamerasTest() {
+        m_session.local_play = true;
+        m_in.config = &m_config;
+        m_in.bindings = &m_bindings;
+        m_in.input_bindings = &m_input_bindings;
+        m_in.session = &m_session;
+        m_in.backend_3d = true;
+        m_in.supports_mouselook = true;
+        m_context.supports_mouselook = true;
+        m_context.can_hot_swap = true;
+        setView(true);
+        m_state = makeCameraState(m_session, m_config, Vec3d{});
+    }
+
+    void setView(bool has_body, ui::BodilessKind kind = ui::BodilessKind::k_owed,
+                 std::vector<PlayerState> others = {}) {
+        auto view = std::make_shared<SessionView>();
+        view->local.has_body = has_body;
+        view->local.bodiless_kind = kind;
+        view->local.state = makeAgent(42);
+        view->others = std::make_shared<std::vector<PlayerState> const>(std::move(others));
+        m_in.view = view;
+    }
+
+    CameraCommandOutput run(std::vector<ShellCommand> const& commands) {
+        return applyCameraCommands(m_state, m_in, commands, m_context, m_ids, m_requests);
+    }
+
+    WatchOutput watch(CameraRequest const& request = {}, WatchContext context = {}) {
+        context.supports_mouselook = true;
+        WatchOutput const out = updateWatching(m_state, m_in, request, context);
+        m_in.now_ns += k_frame_ns;
+        return out;
+    }
+
+    // Puts the cameras into a watching spectator with agents 5 and 9 on the field.
+    void startWatching() {
+        setView(false, ui::BodilessKind::k_watching, {makeAgent(5), makeAgent(9)});
+        WatchContext context;
+        context.funnel_watching = true;
+        (void)watch({}, context);
+        ASSERT_TRUE(m_state.spectating);
+    }
+
+    GameConfig m_config;
+    ShellBindings m_bindings;
+    InputBindings m_input_bindings;
+    ShellSession m_session;
+    FrameInputs m_in;
+    CameraContext m_context;
+    RequestState m_ids;
+    ShellRequests m_requests;
+    CameraState m_state;
+};
+
+// --- initial state ---
+
+TEST_F(CamerasTest, InitialStateIsSideViewWithNothingToggled) {
+    EXPECT_EQ(m_state.view_mode, ViewMode::k_side);
+    EXPECT_FALSE(m_state.spectating);
+    EXPECT_FALSE(m_state.fly_active);
+    EXPECT_FALSE(m_state.debug_overlay_visible);
+    EXPECT_FALSE(m_state.pending_backend_swap);
+    EXPECT_EQ(activeViewMode(m_state), ViewMode::k_side);
+}
+
+TEST_F(CamerasTest, InitialMouselookViewFollowsConfigViewMode) {
+    m_config.view_mode = "first";
+    EXPECT_EQ(makeCameraState(m_session, m_config, Vec3d{}).last_mouselook_view, 0);
+
+    m_config.view_mode = "third";
+    m_config.third_1_enabled = false;
+    CameraState const third = makeCameraState(m_session, m_config, Vec3d{});
+    EXPECT_EQ(third.last_mouselook_view, 2);
+    EXPECT_EQ(third.spectate_port, 2);
+}
+
+// --- view cycling and the policy gates ---
+
+TEST_F(CamerasTest, ToggleViewFromSideEntersTheRememberedView) {
+    m_state.last_mouselook_view = 0;
+    (void)run({ToggleView{}});
+    EXPECT_EQ(m_state.view_mode, ViewMode::k_first);
+    EXPECT_EQ(m_state.mouselook_view, 0);
+}
+
+TEST_F(CamerasTest, ToggleViewCyclesFirstThroughEnabledPortsBackToFirst) {
+    m_config.third_2_enabled = false;
+    (void)run({SelectView{0}});
+    ASSERT_EQ(m_state.mouselook_view, 0);
+
+    (void)run({ToggleView{}});
+    EXPECT_EQ(m_state.mouselook_view, 1);
+    EXPECT_EQ(m_state.view_mode, ViewMode::k_third);
+    (void)run({ToggleView{}});
+    EXPECT_EQ(m_state.mouselook_view, 3);
+    (void)run({ToggleView{}});
+    EXPECT_EQ(m_state.mouselook_view, 0);
+    EXPECT_EQ(m_state.view_mode, ViewMode::k_first);
+}
+
+TEST_F(CamerasTest, LastViewAskedForInAStepWins) {
+    (void)run({SelectView{2}, SelectView{0}});
+    EXPECT_EQ(m_state.mouselook_view, 0);
+    EXPECT_EQ(m_state.view_mode, ViewMode::k_first);
+}
+
+TEST_F(CamerasTest, SwitchingMouselookViewsKeepsTheHeading) {
+    (void)run({SelectView{0}});
+    m_state.look_heading_yaw = 1.25;
+    (void)run({SelectView{1}});
+    EXPECT_EQ(m_state.view_mode, ViewMode::k_third);
+    EXPECT_DOUBLE_EQ(m_state.look_heading_yaw, 1.25);
+}
+
+TEST_F(CamerasTest, ClampedSessionRefusesToEnterMouselook) {
+    m_session.local_play = false;  // a client whose announced session is clamped
+    m_state.client_session_unclamped = false;
+    ASSERT_FALSE(sessionFreeHeading(m_state, m_session));
+    (void)run({ToggleView{}});
+    EXPECT_EQ(m_state.view_mode, ViewMode::k_side);
+}
+
+TEST_F(CamerasTest, ToggleViewOnTheTwoDBackendRequestsTheSwap) {
+    m_context.supports_mouselook = false;
+    m_in.supports_mouselook = false;
+    m_in.backend_3d = false;
+    (void)run({ToggleView{}});
+    EXPECT_TRUE(m_state.pending_backend_swap);
+}
+
+TEST_F(CamerasTest, ToggleViewWithNoThreeDBackendStaysInSide) {
+    m_context.supports_mouselook = false;
+    m_context.can_hot_swap = false;
+    m_in.supports_mouselook = false;
+    m_in.backend_3d = false;
+    (void)run({ToggleView{}});
+    EXPECT_EQ(m_state.view_mode, ViewMode::k_side);
+    EXPECT_FALSE(m_state.pending_backend_swap);
+}
+
+TEST_F(CamerasTest, SideViewLeavesMouselookThenRequestsTheSwap) {
+    (void)run({SelectView{0}});
+    ASSERT_NE(m_state.view_mode, ViewMode::k_side);
+    (void)run({SideView{}});
+    EXPECT_EQ(m_state.view_mode, ViewMode::k_side);
+    EXPECT_FALSE(m_state.pending_backend_swap);
+    (void)run({SideView{}});
+    EXPECT_TRUE(m_state.pending_backend_swap);
+}
+
+TEST_F(CamerasTest, ToggleFlyAndDebugOverlayFlipTheirFlags) {
+    (void)run({ToggleFly{}, ToggleDebugOverlay{}});
+    EXPECT_TRUE(m_state.fly_active);
+    EXPECT_TRUE(m_state.debug_overlay_visible);
+    (void)run({ToggleFly{}, ToggleDebugOverlay{}});
+    EXPECT_FALSE(m_state.fly_active);
+    EXPECT_FALSE(m_state.debug_overlay_visible);
+}
+
+TEST_F(CamerasTest, FlyingCameraTakesAWheelNotch) {
+    (void)run({ToggleFly{}});
+    CameraCommandOutput const out = run({Wheel{1.0F}});
+    EXPECT_TRUE(out.wheel_notches_taken.up);
+    EXPECT_FALSE(out.wheel_notches.up);
+    EXPECT_GT(m_state.fly_wheel_notches, 0.0);
+}
+
+// --- mouselook enter/leave and the free heading ---
+
+TEST_F(CamerasTest, SessionFreeHeadingPerSessionKind) {
+    EXPECT_TRUE(sessionFreeHeading(m_state, m_session));
+
+    ShellSession host;
+    host.listen_host = true;
+    host.host_session_unclamped = true;
+    EXPECT_TRUE(sessionFreeHeading(m_state, host));
+    host.host_session_unclamped = false;
+    EXPECT_FALSE(sessionFreeHeading(m_state, host));
+
+    ShellSession client;
+    m_state.client_session_unclamped = true;
+    EXPECT_TRUE(sessionFreeHeading(m_state, client));
+    m_state.client_session_unclamped = false;
+    EXPECT_FALSE(sessionFreeHeading(m_state, client));
+}
+
+TEST_F(CamerasTest, EnterMouselookSeedsHeadingAndIssuesFreeHeadingInLocalPlay) {
+    m_state.look_view_pitch = 0.4;
+    m_context.active_slice = Slice{Vec3d{}, Vec3d{0.0, 1.0, 0.0}};
+    CameraEffects const effects =
+        enterMouselook(m_state, 1, m_context, m_session, m_ids, m_requests);
+    EXPECT_FALSE(effects.slice.has_value());
+    EXPECT_EQ(m_state.view_mode, ViewMode::k_third);
+    EXPECT_EQ(m_state.last_mouselook_view, 1);
+    EXPECT_DOUBLE_EQ(m_state.look_view_pitch, 0.0);
+    ASSERT_TRUE(m_requests.constraint.has_value());
+    EXPECT_FALSE(m_requests.constraint->constraint.plane.has_value());
+
+    // reseedLook toward the same direction gives the same heading.
+    double const seeded = m_state.look_heading_yaw;
+    m_state.look_heading_yaw += 1.0;
+    reseedLook(m_state, Vec3d{0.0, 1.0, 0.0});
+    EXPECT_NEAR(m_state.look_heading_yaw, seeded, 1e-9);
+}
+
+TEST_F(CamerasTest, EnterMouselookOnAClientIssuesNoConstraint) {
+    ShellSession client;
+    m_state.client_session_unclamped = true;
+    (void)enterMouselook(m_state, 0, m_context, client, m_ids, m_requests);
+    EXPECT_EQ(m_state.view_mode, ViewMode::k_first);
+    EXPECT_FALSE(m_requests.constraint.has_value());
+}
+
+TEST_F(CamerasTest, ReseedLookInSideChangesNothing) {
+    m_state.look_heading_yaw = 0.7;
+    m_state.look_view_pitch = 0.2;
+    reseedLook(m_state, Vec3d{0.0, -1.0, 0.0});
+    EXPECT_DOUBLE_EQ(m_state.look_heading_yaw, 0.7);
+    EXPECT_DOUBLE_EQ(m_state.look_view_pitch, 0.2);
+}
+
+TEST_F(CamerasTest, LeaveMouselookInPlayReclampsThroughTheEgo) {
+    (void)enterMouselook(m_state, 0, m_context, m_session, m_ids, m_requests);
+    m_state.last_ego_pos_mm = Vec3d{1000.0, 2000.0, 300.0};
+    m_requests = {};
+    CameraEffects const effects = leaveMouselook(m_state, m_context, m_session, m_ids, m_requests);
+    EXPECT_EQ(m_state.view_mode, ViewMode::k_side);
+    ASSERT_TRUE(effects.slice.has_value());
+    // The ego lies in the new vertical plane: its offset from the origin has no component
+    // across the slice direction in the horizontal plane.
+    Vec3d const d = effects.slice->direction;
+    Vec3d const off = m_state.last_ego_pos_mm - effects.slice->origin;
+    EXPECT_NEAR(off.x * d.y - off.y * d.x, 0.0, 1e-6);
+    ASSERT_TRUE(m_requests.constraint.has_value());
+    ASSERT_TRUE(m_requests.constraint->constraint.plane.has_value());
+}
+
+TEST_F(CamerasTest, LeaveMouselookAwaitingRespawnKeepsTheSlice) {
+    (void)enterMouselook(m_state, 0, m_context, m_session, m_ids, m_requests);
+    m_context.awaiting_respawn = true;
+    CameraEffects const effects = leaveMouselook(m_state, m_context, m_session, m_ids, m_requests);
+    EXPECT_EQ(m_state.view_mode, ViewMode::k_side);
+    EXPECT_FALSE(effects.slice.has_value());
+}
+
+// --- backend swap and the view policy ---
+
+TEST_F(CamerasTest, SuccessfulSwapToTwoDEndsFlyAndMouselook) {
+    (void)run({SelectView{0}, ToggleFly{}});
+    (void)applyBackendSwap(m_state, BackendSwap{true, false}, true, m_context, m_session, m_ids,
+                           m_requests);
+    EXPECT_EQ(m_state.view_mode, ViewMode::k_side);
+    EXPECT_FALSE(m_state.fly_active);
+}
+
+TEST_F(CamerasTest, SuccessfulSwapToThreeDChangesNothing) {
+    (void)run({SelectView{0}, ToggleFly{}});
+    (void)applyBackendSwap(m_state, BackendSwap{true, true}, true, m_context, m_session, m_ids,
+                           m_requests);
+    EXPECT_EQ(m_state.view_mode, ViewMode::k_first);
+    EXPECT_TRUE(m_state.fly_active);
+    EXPECT_FALSE(m_state.mouselook_swap_failed);
+}
+
+TEST_F(CamerasTest, FailedSwapToThreeDMarksTheFailureAndLeavesMouselook) {
+    (void)run({SelectView{0}, ToggleFly{}});
+    (void)applyBackendSwap(m_state, BackendSwap{false, true}, true, m_context, m_session, m_ids,
+                           m_requests);
+    EXPECT_EQ(m_state.view_mode, ViewMode::k_side);
+    EXPECT_FALSE(m_state.fly_active);
+    EXPECT_TRUE(m_state.mouselook_swap_failed);
+}
+
+TEST_F(CamerasTest, BeginFrameTracksTheAnnouncedSession) {
+    SessionView view;
+    view.session.unclamped = true;
+    (void)beginCameraFrame(m_state, view, m_session, m_context, m_ids, m_requests);
+    EXPECT_TRUE(m_state.client_session_unclamped);
+    view.session.unclamped = false;
+    (void)beginCameraFrame(m_state, view, m_session, m_context, m_ids, m_requests);
+    EXPECT_FALSE(m_state.client_session_unclamped);
+}
+
+// --- watching, kill-cam and follow ---
+
+TEST_F(CamerasTest, WatchingEdgeStartsTheSpectatorCamerasOnce) {
+    setView(false, ui::BodilessKind::k_watching, {makeAgent(5)});
+    WatchContext context;
+    context.funnel_watching = true;
+    EXPECT_TRUE(watch({}, context).watch_started);
+    EXPECT_TRUE(m_state.spectating);
+    EXPECT_TRUE(m_state.watching_cameras);
+    EXPECT_FALSE(watch({}, context).watch_started);
+}
+
+TEST_F(CamerasTest, KillCamEnterFollowsTheKillerAndLeaveRestoresTheCameraExactly) {
+    startWatching();
+    m_state.spectator_camera.topView();
+    ui::SpectatorCamera const before = m_state.spectator_camera;
+
+    WatchContext on;
+    on.killcam_on = true;
+    on.funnel_watching = true;
+    (void)watch(CameraRequest{CameraRequest::Kind::k_enter_killcam, 9}, on);
+    EXPECT_EQ(m_state.spectator_camera.target(), std::optional<std::uint64_t>{9});
+    EXPECT_EQ(m_state.spectator_camera.followView(), ui::FollowView::k_first);
+
+    WatchContext off;
+    off.funnel_watching = true;
+    (void)watch(CameraRequest{CameraRequest::Kind::k_leave_killcam, 0}, off);
+    EXPECT_EQ(m_state.spectator_camera.mode(), before.mode());
+    EXPECT_EQ(m_state.spectator_camera.target(), before.target());
+    EXPECT_EQ(m_state.spectator_camera.followView(), before.followView());
+    EXPECT_DOUBLE_EQ(m_state.spectator_camera.pose().position_mm.x, before.pose().position_mm.x);
+    EXPECT_DOUBLE_EQ(m_state.spectator_camera.pose().position_mm.y, before.pose().position_mm.y);
+    EXPECT_DOUBLE_EQ(m_state.spectator_camera.pose().position_mm.z, before.pose().position_mm.z);
+    EXPECT_DOUBLE_EQ(m_state.spectator_camera.pose().yaw_rad, before.pose().yaw_rad);
+    EXPECT_FALSE(m_state.spectate.following);
+}
+
+TEST_F(CamerasTest, SpectatorKeysApplyInPressedOrderAndTheQueueClears) {
+    startWatching();
+    WatchContext context;
+    context.funnel_watching = true;
+
+    (void)run({SpectatorKey{{SpectatorCommandKind::k_next}},
+               SpectatorKey{{SpectatorCommandKind::k_top}}});
+    (void)watch({}, context);
+    EXPECT_EQ(m_state.spectator_camera.mode(), ui::SpectatorMode::k_top);
+    EXPECT_TRUE(m_state.pending_spectator_commands.empty());
+
+    (void)run({SpectatorKey{{SpectatorCommandKind::k_top}},
+               SpectatorKey{{SpectatorCommandKind::k_next}}});
+    (void)watch({}, context);
+    EXPECT_EQ(m_state.spectator_camera.mode(), ui::SpectatorMode::k_follow);
+    EXPECT_TRUE(m_state.spectator_camera.target().has_value());
+}
+
+TEST_F(CamerasTest, FollowFromHudFliesToTheAgentInFirstPersonFromFree) {
+    followFromHud(m_state, 9);
+    EXPECT_EQ(m_state.spectator_camera.target(), std::optional<std::uint64_t>{9});
+    EXPECT_EQ(m_state.spectator_camera.followView(), ui::FollowView::k_first);
+}
+
+TEST_F(CamerasTest, FollowFromHudKeepsTheFollowView) {
+    startWatching();
+    m_state.spectator_camera.followInstant(5, ui::FollowView::k_third);
+    SpectatorStepContext context;
+    context.supports_mouselook = true;
+    context.destination = CameraPose{};
+    (void)stepSpectatorCamera(m_state, m_in, context);
+    followFromHud(m_state, 9);
+    EXPECT_EQ(m_state.spectator_camera.target(), std::optional<std::uint64_t>{9});
+    EXPECT_EQ(m_state.spectator_camera.followView(), ui::FollowView::k_third);
+}
+
+TEST_F(CamerasTest, DeathZoomFliesFreeWithNoFollow) {
+    m_state.spectator_camera.followInstant(5, ui::FollowView::k_first);
+    startDeathZoomCamera(m_state);
+    EXPECT_EQ(m_state.spectator_camera.mode(), ui::SpectatorMode::k_free_fly);
+    EXPECT_FALSE(m_state.spectator_camera.target().has_value());
+}
+
+// --- relative mouse motion and the look ---
+
+TEST_F(CamerasTest, MouselookConsumesMotionAndTurnsTheView) {
+    (void)run({SelectView{0}});
+    LookContext look;
+    look.supports_mouselook = true;
+    look.relative_mouse = true;
+    look.mouse_dx = 10.0F;
+    look.mouse_dy = -5.0F;
+    look.radians_per_pixel = 0.002;
+    double const yaw = m_state.look_heading_yaw;
+    double const pitch = m_state.look_view_pitch;
+    MouseDelta const left = updateCameraLook(m_state, m_in, look);
+    EXPECT_EQ(left.dx, 0.0F);
+    EXPECT_EQ(left.dy, 0.0F);
+    EXPECT_NE(m_state.look_heading_yaw, yaw);
+    EXPECT_NE(m_state.look_view_pitch, pitch);
+}
+
+TEST_F(CamerasTest, OpposedMotionTurnsTheHeadingOppositeWays) {
+    (void)run({SelectView{0}});
+    LookContext look;
+    look.supports_mouselook = true;
+    look.relative_mouse = true;
+    look.radians_per_pixel = 0.002;
+    double const start = m_state.look_heading_yaw;
+    look.mouse_dx = 10.0F;
+    (void)updateCameraLook(m_state, m_in, look);
+    double const right = m_state.look_heading_yaw - start;
+    m_state.look_heading_yaw = start;
+    look.mouse_dx = -10.0F;
+    (void)updateCameraLook(m_state, m_in, look);
+    double const left = m_state.look_heading_yaw - start;
+    EXPECT_LT(right * left, 0.0);
+}
+
+TEST_F(CamerasTest, OpenSettingsLeaveTheMotionAndTheHeading) {
+    (void)run({SelectView{0}});
+    LookContext look;
+    look.supports_mouselook = true;
+    look.relative_mouse = true;
+    look.panels.settings_open = true;
+    look.mouse_dx = 10.0F;
+    look.radians_per_pixel = 0.002;
+    double const yaw = m_state.look_heading_yaw;
+    MouseDelta const left = updateCameraLook(m_state, m_in, look);
+    EXPECT_EQ(left.dx, 10.0F);
+    EXPECT_DOUBLE_EQ(m_state.look_heading_yaw, yaw);
+}
+
+TEST_F(CamerasTest, SideViewLeavesTheMotionForTheSpectator) {
+    LookContext look;
+    look.supports_mouselook = true;
+    look.relative_mouse = true;
+    look.mouse_dx = 4.0F;
+    look.mouse_dy = 3.0F;
+    MouseDelta const left = updateCameraLook(m_state, m_in, look);
+    EXPECT_EQ(left.dx, 4.0F);
+    EXPECT_EQ(left.dy, 3.0F);
+}
+
+TEST_F(CamerasTest, FreeFlyConsumesMotionAndClearsItsNotches) {
+    (void)run({ToggleFly{}});
+    (void)run({Wheel{1.0F}});
+    LookContext look;
+    look.supports_mouselook = true;
+    look.relative_mouse = true;
+    look.mouse_dx = 6.0F;
+    look.radians_per_pixel = 0.002;
+    MouseDelta const left = updateCameraLook(m_state, m_in, look);
+    EXPECT_EQ(left.dx, 0.0F);
+    EXPECT_EQ(m_state.fly_wheel_notches, 0.0);
+}
+
+// --- spectator stepping ---
+
+TEST_F(CamerasTest, StepWithoutSpectatingReturnsNothingAndClearsNotches) {
+    m_state.spectator_wheel_notches = 2.0;
+    SpectatorStepContext context;
+    context.supports_mouselook = true;
+    EXPECT_FALSE(stepSpectatorCamera(m_state, m_in, context).has_value());
+    EXPECT_FALSE(m_state.spectate.following);
+    EXPECT_EQ(m_state.spectator_wheel_notches, 0.0);
+}
+
+TEST_F(CamerasTest, StepWhileFollowingReturnsAFollowFrameAndAnnounces) {
+    startWatching();
+    m_state.spectator_camera.followInstant(5, ui::FollowView::k_first);
+    SpectatorStepContext context;
+    context.supports_mouselook = true;
+    context.destination = CameraPose{};
+    std::optional<ui::SpectatorFrame> const frame = stepSpectatorCamera(m_state, m_in, context);
+    ASSERT_TRUE(frame.has_value());
+    EXPECT_TRUE(m_state.spectate.following);
+    EXPECT_EQ(m_state.last_followed_id, std::optional<std::uint64_t>{5});
+    EXPECT_TRUE(m_state.follow_announcement.has_value());
+    EXPECT_EQ(activeViewMode(m_state), ViewMode::k_first);
+
+    m_state.spectator_camera.freeFly();
+    (void)stepSpectatorCamera(m_state, m_in, context);
+    EXPECT_FALSE(m_state.follow_announcement.has_value());
+}
+
+// --- listener ---
+
+TEST_F(CamerasTest, ListenerIsTheEgoWhenPlaying) {
+    ListenerPose const pose = updateListener(m_state, m_in, Slice{}, SoundVec3{});
+    EXPECT_EQ(pose.agent_id, std::optional<std::uint64_t>{42});
+}
+
+TEST_F(CamerasTest, ListenerIsTheFollowedAgentWhenSpectating) {
+    startWatching();
+    m_state.spectator_camera.followInstant(9, ui::FollowView::k_first);
+    SpectatorStepContext context;
+    context.supports_mouselook = true;
+    context.destination = CameraPose{};
+    (void)stepSpectatorCamera(m_state, m_in, context);
+    ListenerPose const pose = updateListener(m_state, m_in, Slice{}, SoundVec3{});
+    EXPECT_EQ(pose.agent_id, std::optional<std::uint64_t>{9});
+}
+
+TEST_F(CamerasTest, ListenerIsTheCameraWhenSpectatingFree) {
+    startWatching();
+    m_state.spectator_camera.freeFly();
+    ListenerPose const pose = updateListener(m_state, m_in, Slice{}, SoundVec3{});
+    EXPECT_FALSE(pose.agent_id.has_value());
+}
+
+}  // namespace
+}  // namespace unbound::shell
