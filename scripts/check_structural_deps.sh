@@ -192,5 +192,24 @@ if [ -n "$out" ]; then
     fail "deps(//unbound/...) contains no //src/... label" "$out"
 fi
 
+# 14. //src/unbound/shell holds the app shell's frame logic, SDL- and ImGui-free and off the session
+# stack: no target under it, tests included, depends on SDL3 or ImGui (//third_party/sdl3,
+# @sdl3_src, @sdl3_windows, @imgui) or on anything in //src/unbound/{app,physics,server,client,net,
+# sync,platform}, and of //src/unbound/replay only :status and :format. Fails (never passes
+# vacuously) when the query errors or //src/unbound/shell/... matches no target.
+if ! targets=$(bazel query '//src/unbound/shell/...' 2>&1); then
+    fail "bazel query //src/unbound/shell/... succeeds" "$targets"
+fi
+if [ -z "$(printf '%s\n' "$targets" | grep '^//src/unbound/shell' || true)" ]; then
+    fail "//src/unbound/shell/... matches at least one target" "$targets"
+fi
+if ! shell_deps=$(bazel query 'deps(//src/unbound/shell/...)' 2>/dev/null); then
+    fail "bazel query 'deps(//src/unbound/shell/...)' succeeds" "$shell_deps"
+fi
+out=$(printf '%s\n' "$shell_deps" | grep -E '^(//third_party/sdl3|//third_party/imgui|@+[^/]*(sdl3|imgui)[^/]*//)|^//src/unbound/(app|physics|server|client|net|sync|platform)[:/]|^//src/unbound/replay[:/]' | grep -vE '^//src/unbound/replay:(status|format|status\.hpp|replay_format\.(hpp|cpp))$' || true)
+if [ -n "$out" ]; then
+    fail "deps(//src/unbound/shell/...) has no SDL3, ImGui, app, physics, server, client, net, sync or platform label, and of replay only :status and :format" "$out"
+fi
+
 echo "check_structural_deps.sh: all structural assertions pass"
 exit 0
