@@ -198,7 +198,7 @@ struct LimbFrames {
 [[nodiscard]] inline SkeletonPose restSkeletonPose(PlayerState const& state,
                                                    Vec3<double> const& aim_dir) {
     detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
-    Skeleton const& skeleton = suitSkeleton(state.suit_type);
+    Skeleton const& skeleton = suitSkeleton(state.spawn.suit_type);
     SkeletonPose pose;
     for (std::size_t i = 0; i < k_bone_count; ++i) {
         pose.bones[i] = BoneFrame{.origin = detail::bodyPoint(state, heading, skeleton.joint[i]),

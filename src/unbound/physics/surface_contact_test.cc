@@ -53,13 +53,13 @@ StructurePrimitive box(double cx, double cy, double cz, double hx, double hy, do
 
 PlayerState lightAgentAt(double x_mm, double vx_mm_s) {
     PlayerState state;
-    state.suit_type = suit::SuitType::k_light;
-    state.body.position =
+    state.spawn.suit_type = suit::SuitType::k_light;
+    state.live.body.position =
         Vec3Point<ExactLength>{static_cast<std::int64_t>(std::llround(x_mm)) * mm, 0 * mm, 0 * mm};
-    state.body.prev_position = state.body.position;
-    state.body.velocity = Vec3<ExactSpeed>{
+    state.live.body.prev_position = state.live.body.position;
+    state.live.body.velocity = Vec3<ExactSpeed>{
         static_cast<std::int64_t>(std::llround(vx_mm_s)) * (mm / s), 0 * (mm / s), 0 * (mm / s)};
-    state.vitals.energy = 0;  // no jets/energy, keep it a pure ground-walker
+    state.live.vitals.energy = 0;  // no jets/energy, keep it a pure ground-walker
     return state;
 }
 
@@ -140,15 +140,15 @@ TEST(StepStructureTest, WalkingIntoABoxStopsAtItsFace) {
     map.structures.push_back(box(5000, 0, 1000, 1000, 1000, 1000));
 
     PlayerState agent = lightAgentAt(0.0, 0.0);
-    agent.vitals.energy = 1000;
+    agent.live.vitals.energy = 1000;
     PlayerInputState input;
     input.controls.move_right = true;  // clamped default slice is +x
     for (int t = 0; t < 300; ++t) {
         agent = step(agent, input, k_step_now, map).state;
     }
     // Never penetrated the near face (a 300mm capsule stops ~300mm short).
-    EXPECT_LT(asMm(agent.body.position.x), 4000.0);
-    EXPECT_GT(asMm(agent.body.position.x), 3000.0);  // did move up against it
+    EXPECT_LT(asMm(agent.live.body.position.x), 4000.0);
+    EXPECT_GT(asMm(agent.live.body.position.x), 3000.0);  // did move up against it
 }
 
 // The trailing-`solids` overload of step() resolves push-out/support against
@@ -161,14 +161,14 @@ TEST(StepSolidsOverloadTest, BlocksOnASolidThatIsNotInMapStructures) {
         box(5000, 0, 1000, 1000, 1000, 1000)};  // near (-x) face at x=4000
 
     PlayerState agent = lightAgentAt(0.0, 0.0);
-    agent.vitals.energy = 1000;
+    agent.live.vitals.energy = 1000;
     PlayerInputState input;
     input.controls.move_right = true;
     for (int t = 0; t < 300; ++t) {
         agent = step(agent, input, k_step_now, map, MovementConstraint{}, solids).state;
     }
-    EXPECT_LT(asMm(agent.body.position.x), 4000.0);
-    EXPECT_GT(asMm(agent.body.position.x), 3000.0);
+    EXPECT_LT(asMm(agent.live.body.position.x), 4000.0);
+    EXPECT_GT(asMm(agent.live.body.position.x), 3000.0);
 }
 
 // \detail: "The five-argument form forwards to this one with
@@ -180,15 +180,17 @@ TEST(StepSolidsOverloadTest, FiveArgFormMatchesSixArgFormForwardingMapStructures
     map.structures.push_back(box(5000, 0, 1000, 1000, 1000, 1000));
 
     PlayerState five_arg = lightAgentAt(0.0, 0.0);
-    five_arg.vitals.energy = 1000;
+    five_arg.live.vitals.energy = 1000;
     PlayerState six_arg = five_arg;
     PlayerInputState input;
     input.controls.move_right = true;
     for (int t = 0; t < 200; ++t) {
         five_arg = step(five_arg, input, k_step_now, map).state;
         six_arg = step(six_arg, input, k_step_now, map, MovementConstraint{}, map.structures).state;
-        ASSERT_EQ(asMm(five_arg.body.position.x), asMm(six_arg.body.position.x)) << "tick " << t;
-        ASSERT_EQ(asMm(five_arg.body.position.z), asMm(six_arg.body.position.z)) << "tick " << t;
+        ASSERT_EQ(asMm(five_arg.live.body.position.x), asMm(six_arg.live.body.position.x))
+            << "tick " << t;
+        ASSERT_EQ(asMm(five_arg.live.body.position.z), asMm(six_arg.live.body.position.z))
+            << "tick " << t;
     }
 }
 
@@ -201,7 +203,7 @@ TEST(StepStructureTest, SkiSpeedDoesNotTunnelAThinWall) {
 
     PlayerState agent = lightAgentAt(4000.0, 200000.0);
     agent = step(agent, PlayerInputState{}, k_step_now, map).state;
-    EXPECT_LT(asMm(agent.body.position.x), 4800.0);  // stopped on the near side, not through
+    EXPECT_LT(asMm(agent.live.body.position.x), 4800.0);  // stopped on the near side, not through
 }
 
 namespace {
@@ -210,8 +212,8 @@ namespace {
 // to a resting contact (the state where the swept query reports hit_t == 0).
 PlayerState agentRestingOnBoxTop(GameMap const& map, double box_top_z) {
     PlayerState agent = lightAgentAt(0.0, 0.0);
-    agent.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
-    agent.body.position.z =
+    agent.live.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
+    agent.live.body.position.z =
         static_cast<std::int64_t>(std::llround(box_top_z + 100.0)) * mm;  // a hair above the top
     PlayerInputState input;
     for (int t = 0; t < 120; ++t) {
@@ -226,17 +228,17 @@ TEST(StepStructureRestingTest, JetsFreeAnAgentRestingOnABoxTop) {
     GameMap map = flatMap();
     map.structures.push_back(box(0, 0, 500, 1000, 1000, 500));  // top at z=1000
     PlayerState agent = agentRestingOnBoxTop(map, 1000.0);
-    ASSERT_NEAR(asMm(agent.body.position.z), 1000.0, 50.0);  // actually resting on the top
+    ASSERT_NEAR(asMm(agent.live.body.position.z), 1000.0, 50.0);  // actually resting on the top
 
-    double const z_at_rest = asMm(agent.body.position.z);
+    double const z_at_rest = asMm(agent.live.body.position.z);
     PlayerInputState input;
     input.controls.jet_held = true;
     input.controls.thrust_z = 1;  // "up": jets vertically
     for (int t = 0; t < 25; ++t) {
         agent = step(agent, input, k_step_now, map).state;
     }
-    EXPECT_GT(asMm(agent.body.position.z), z_at_rest + 150.0);  // rose off the top
-    EXPECT_GT(static_cast<double>(agent.body.velocity.z.numerical_value_in(mm / s)),
+    EXPECT_GT(asMm(agent.live.body.position.z), z_at_rest + 150.0);  // rose off the top
+    EXPECT_GT(static_cast<double>(agent.live.body.velocity.z.numerical_value_in(mm / s)),
               0.0);  // still +z
 }
 
@@ -244,18 +246,18 @@ TEST(StepStructureRestingTest, LateralVelocityCarriesAnAgentOffABoxTop) {
     GameMap map = flatMap();
     map.structures.push_back(box(0, 0, 500, 1000, 1000, 500));  // top at z=1000, +x edge at 1000
     PlayerState agent = agentRestingOnBoxTop(map, 1000.0);
-    ASSERT_NEAR(asMm(agent.body.position.z), 1000.0, 50.0);
+    ASSERT_NEAR(asMm(agent.live.body.position.z), 1000.0, 50.0);
 
     // An explosion-like lateral kick along the slice: the resting box-top
     // contact must not freeze it -- it slides across and off the +x edge. The
     // box top is now walkable support (Phase 2), so real ground friction opposes
     // the slide; the kick clears the 1m roof anyway.
-    agent.body.velocity.x = std::int64_t{20000} * (mm / s);
+    agent.live.body.velocity.x = std::int64_t{20000} * (mm / s);
     PlayerInputState input;
     for (int t = 0; t < 60; ++t) {
         agent = step(agent, input, k_step_now, map).state;
     }
-    EXPECT_GT(asMm(agent.body.position.x), 1000.0);  // left the box footprint entirely
+    EXPECT_GT(asMm(agent.live.body.position.x), 1000.0);  // left the box footprint entirely
 }
 
 TEST(StepStructureRestingTest, AgentJetsUpAWallItIsRestingAgainst) {
@@ -265,15 +267,15 @@ TEST(StepStructureRestingTest, AgentJetsUpAWallItIsRestingAgainst) {
     // Walk into the wall until it rests against the face (grounded, overlapping
     // at tick start), then jet up while still pressing into it.
     PlayerState agent = lightAgentAt(0.0, 0.0);
-    agent.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
+    agent.live.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
     PlayerInputState walk;
     walk.controls.move_right = true;
     for (int t = 0; t < 200; ++t) {
         agent = step(agent, walk, k_step_now, map).state;
     }
-    ASSERT_LT(asMm(agent.body.position.x), 4000.0);  // stopped at the face
-    ASSERT_GT(asMm(agent.body.position.x), 3000.0);
-    double const z_at_rest = asMm(agent.body.position.z);
+    ASSERT_LT(asMm(agent.live.body.position.x), 4000.0);  // stopped at the face
+    ASSERT_GT(asMm(agent.live.body.position.x), 3000.0);
+    double const z_at_rest = asMm(agent.live.body.position.z);
 
     PlayerInputState jet;
     jet.controls.move_right = true;  // keep pressing into the wall
@@ -282,9 +284,9 @@ TEST(StepStructureRestingTest, AgentJetsUpAWallItIsRestingAgainst) {
     for (int t = 0; t < 45; ++t) {
         agent = step(agent, jet, k_step_now, map).state;
     }
-    EXPECT_GT(asMm(agent.body.position.z), z_at_rest + 150.0);  // slid up the wall face
-    EXPECT_LT(asMm(agent.body.position.x), 4000.0);             // never tunnelled through it
-    EXPECT_GT(static_cast<double>(agent.body.velocity.z.numerical_value_in(mm / s)), 0.0);
+    EXPECT_GT(asMm(agent.live.body.position.z), z_at_rest + 150.0);  // slid up the wall face
+    EXPECT_LT(asMm(agent.live.body.position.x), 4000.0);             // never tunnelled through it
+    EXPECT_GT(static_cast<double>(agent.live.body.velocity.z.numerical_value_in(mm / s)), 0.0);
 }
 
 // --- Walking-support classification + its feed into step() ---
@@ -311,20 +313,20 @@ TEST(StepStructureSupportTest, StandsAndWalksOnARoof) {
     GameMap map = flatMap();
     map.structures.push_back(box(0, 0, 500, 20000, 20000, 500));  // wide roof, top at z=1000
     PlayerState agent = agentRestingOnBoxTop(map, 1000.0);
-    ASSERT_NEAR(asMm(agent.body.position.z), 1000.0, 50.0);
-    ASSERT_TRUE(agent.body.grounded);
-    ASSERT_TRUE(agent.body.structure_supported);  // classified as standing on the roof
+    ASSERT_NEAR(asMm(agent.live.body.position.z), 1000.0, 50.0);
+    ASSERT_TRUE(agent.live.body.grounded);
+    ASSERT_TRUE(agent.live.body.structure_supported);  // classified as standing on the roof
 
     // Stand still: the roof support cancels gravity, so it neither sinks nor
     // drifts (terrain-tight, no midair float).
-    double const z_stand = asMm(agent.body.position.z);
-    double const x_start = asMm(agent.body.position.x);
+    double const z_stand = asMm(agent.live.body.position.z);
+    double const x_start = asMm(agent.live.body.position.x);
     PlayerInputState idle;
     for (int t = 0; t < 60; ++t) {
         agent = step(agent, idle, k_step_now, map).state;
     }
-    EXPECT_NEAR(asMm(agent.body.position.z), z_stand, 30.0);
-    EXPECT_TRUE(agent.body.grounded);
+    EXPECT_NEAR(asMm(agent.live.body.position.z), z_stand, 30.0);
+    EXPECT_TRUE(agent.live.body.grounded);
 
     // Walk +x: the roof drives walking just like terrain and stays underfoot.
     PlayerInputState walk;
@@ -332,9 +334,9 @@ TEST(StepStructureSupportTest, StandsAndWalksOnARoof) {
     for (int t = 0; t < 80; ++t) {
         agent = step(agent, walk, k_step_now, map).state;
     }
-    EXPECT_GT(asMm(agent.body.position.x), x_start + 500.0);  // walked across the roof
-    EXPECT_NEAR(asMm(agent.body.position.z), 1000.0, 60.0);   // still on top, not fallen
-    EXPECT_TRUE(agent.body.structure_supported);
+    EXPECT_GT(asMm(agent.live.body.position.x), x_start + 500.0);  // walked across the roof
+    EXPECT_NEAR(asMm(agent.live.body.position.z), 1000.0, 60.0);   // still on top, not fallen
+    EXPECT_TRUE(agent.live.body.structure_supported);
 }
 
 namespace {
@@ -407,8 +409,8 @@ constexpr std::uint16_t k_yaw_plus_y = 16384;  // quarter turn: heading +y
 TEST(JettingWallRideTest, NoAttachmentUsesWorldSpaceVectoringUnchanged) {
     GameMap const map = flatMap();  // no structures => never attached
     PlayerState a = lightAgentAt(0.0, 0.0);
-    a.body.position.z = 5000 * mm;  // airborne
-    a.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
+    a.live.body.position.z = 5000 * mm;  // airborne
+    a.live.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
 
     PlayerInputState in;
     in.controls.jet_held = true;
@@ -420,8 +422,8 @@ TEST(JettingWallRideTest, NoAttachmentUsesWorldSpaceVectoringUnchanged) {
     AgentStep const out_step = step(a, in, k_step_now, map, freeHeading());
     PlayerState const out = out_step.state;
 
-    ASSERT_TRUE(out.body.jetting);
-    ASSERT_FALSE(out.body.structure_supported);
+    ASSERT_TRUE(out.live.body.jetting);
+    ASSERT_FALSE(out.live.body.structure_supported);
     // Unchanged world-space formula: normalize((walk.x, walk.y, dir_z)) * thrust
     // = normalize((0, 1, -1)) * thrust.
     double const thrust = thrustAccel(suit::SuitType::k_light).numerical_value_in(mm / (s * s));

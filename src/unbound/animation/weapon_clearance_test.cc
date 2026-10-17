@@ -299,12 +299,12 @@ std::vector<Held> contractCases(suit::SuitType suit) {
 
 PlayerState holding(suit::SuitType suit, Held const& held, double yaw_rad, double pitch_rad) {
     PlayerState state;
-    state.suit_type = suit;
-    state.loadout.weapons = held.weapons;
-    state.slots.current = static_cast<std::uint8_t>(held.slot);
-    if (held.slot == InventorySlot::k_arm) state.arm.item = ArmItem::k_weapon;
-    state.look.view_yaw = yawToQuantum(yaw_rad);
-    state.look.view_pitch = pitchToQuantum(pitch_rad);
+    state.spawn.suit_type = suit;
+    state.spawn.loadout.weapons = held.weapons;
+    state.live.slots.current = static_cast<std::uint8_t>(held.slot);
+    if (held.slot == InventorySlot::k_arm) state.live.arm.item = ArmItem::k_weapon;
+    state.live.look.view_yaw = yawToQuantum(yaw_rad);
+    state.live.look.view_pitch = pitchToQuantum(pitch_rad);
     return state;
 }
 
@@ -363,9 +363,9 @@ TEST(ArmWeaponBoxPoseClearanceTest, GrappleLauncherDoesNotEnterItsOwnBodyAtLevel
         for (double const yaw_deg : {0.0, 125.0}) {
             double const yaw = yaw_deg * std::numbers::pi / 180.0;
             PlayerState state;
-            state.suit_type = suit;
-            state.arm.item = ArmItem::k_grapple;
-            state.look.view_yaw = yawToQuantum(yaw);
+            state.spawn.suit_type = suit;
+            state.live.arm.item = ArmItem::k_grapple;
+            state.live.look.view_yaw = yawToQuantum(yaw);
             Vec3<double> const view = aimDirFromYawPitch(yaw, 0.0);
             WeaponAim const aim = weaponAim(state, eyePoint(state) + view * (10'000.0 * mm), view);
             WeaponBoxPose const pose = armWeaponBoxPose(state, aim, k_now);
@@ -387,11 +387,11 @@ TEST(ArmWeaponBoxPoseClearanceTest, GrappleLauncherSwingClashesAreMeasured) {
         for (double const pitch_deg : {-45.0, 0.0, 45.0}) {
             for (int k = 0; k <= 20; ++k) {
                 PlayerState state;
-                state.suit_type = suit;
-                state.arm.item = ArmItem::k_grapple;
-                state.arm.charge_ns = armSpinupNs(ArmItem::k_grapple) * k / 20;
+                state.spawn.suit_type = suit;
+                state.live.arm.item = ArmItem::k_grapple;
+                state.live.arm.charge_ns = armSpinupNs(ArmItem::k_grapple) * k / 20;
                 double const pitch = pitch_deg * std::numbers::pi / 180.0;
-                state.look.view_pitch = pitchToQuantum(pitch);
+                state.live.look.view_pitch = pitchToQuantum(pitch);
                 Vec3<double> const view = aimDirFromYawPitch(0.0, pitch);
                 WeaponAim const aim =
                     weaponAim(state, eyePoint(state) + view * (10'000.0 * mm), view);
@@ -494,8 +494,8 @@ std::vector<std::pair<std::string, WeaponBoxPose>> stowSolids(suit::SuitType sui
             Held const h = heldBy(suit, type, carrier);
             if (carrierClass(suit, h.weapons, h.slot) != carrier) continue;
             PlayerState state = holding(suit, h, 0.0, 0.0);
-            state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-            state.slots.previous = state.slots.current;
+            state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+            state.live.slots.previous = state.live.slots.current;
             Vec3<double> const view = aimDirFromYawPitch(0.0, 0.0);
             WeaponAim const aim = weaponAim(state, eyePoint(state) + view * (10'000.0 * mm), view);
             std::string const name = std::string(weapon::name(type)) + " on the " +
@@ -519,7 +519,7 @@ std::vector<std::pair<std::string, WeaponBoxPose>> stowSolids(suit::SuitType sui
 TEST(TiltBackClearanceTest, TheIdleArmGrownByItsRadiusPlusTenMmEntersNoStowGrownByTenMm) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state;
-        state.suit_type = suit;
+        state.spawn.suit_type = suit;
         Vec3<double> const view = aimDirFromYawPitch(0.0, 0.0);
         ArmPose const arm =
             armPose(state, WeaponAim{view, eyePoint(state) + view * (10'000.0 * mm)}, k_now, {});
@@ -551,7 +551,7 @@ TEST(TiltBackClearanceTest, TheIdleArmGrownByItsRadiusPlusTenMmEntersNoStowGrown
 // The idle utility arm at level aim, yaw 0 (`armPose` with no action).
 ArmPose idleArm(suit::SuitType suit) {
     PlayerState state;
-    state.suit_type = suit;
+    state.spawn.suit_type = suit;
     Vec3<double> const view = aimDirFromYawPitch(0.0, 0.0);
     return armPose(state, WeaponAim{view, eyePoint(state) + view * (10'000.0 * mm)}, k_now, {});
 }
@@ -560,7 +560,7 @@ ArmPose idleArm(suit::SuitType suit) {
 // largest semi-axis (mm), `bodyLandmarks(p).head_reach`.
 std::pair<P3, double> headOf(suit::SuitType suit) {
     PlayerState state;
-    state.suit_type = suit;
+    state.spawn.suit_type = suit;
     BodyPartPoses const body = bodyPartPoses(state, aimDirFromYawPitch(0.0, 0.0));
     for (std::size_t i = 0; i < body.count; ++i) {
         if (body.parts[i].kind == BodyPartKind::k_head) {
@@ -705,13 +705,13 @@ PlayerState posed(suit::SuitType suit, Held const& h, double yaw_deg, double pit
                   Stance stance, double ahead = 0.0, double right = 0.0) {
     double const yaw = yaw_deg * std::numbers::pi / 180.0;
     PlayerState state = holding(suit, h, yaw, pitch_deg * std::numbers::pi / 180.0);
-    state.slots.previous = state.slots.current;
-    state.body.grounded = stance != Stance::k_airborne;
-    state.body.skiing = stance == Stance::k_skiing;
+    state.live.slots.previous = state.live.slots.current;
+    state.live.body.grounded = stance != Stance::k_airborne;
+    state.live.body.skiing = stance == Stance::k_skiing;
     detail::HeadingBasis const heading = detail::headingBasis(aimDirFromYawPitch(yaw, 0.0));
     Vec3<double> const v = (heading.horizontal * ahead + heading.right * right) *
                            k_air_lean_full_speed.numerical_value_in(mm / s);
-    state.body.velocity =
+    state.live.body.velocity =
         Vec3<ExactSpeed>{static_cast<std::int32_t>(std::lround(v.x)) * mm / s,
                          static_cast<std::int32_t>(std::lround(v.y)) * mm / s, 0 * mm / s};
     return state;
@@ -736,7 +736,7 @@ std::optional<std::pair<double, std::string>> motionClash(PlayerState const& sta
 // of the body posed by `motion` (negative when within reach).
 double reachShortfallMm(PlayerState const& state, WeaponAim const& aim, Held const& h,
                         BodyMotion const& motion) {
-    suit::SuitType const suit = state.suit_type;
+    suit::SuitType const suit = state.spawn.suit_type;
     BodyProportions const& p = suitGeometry(suit).body_proportions;
     Length const reach = MilliMeterF64{p.upper_arm_length + p.forearm_length};
     Vec3<Length> const shoulder = torsoSkeletonPose(state, aim.frame, motion)
@@ -775,7 +775,7 @@ std::size_t suitIndex(suit::SuitType suit) { return static_cast<std::size_t>(sui
 // its reach shortfall.
 void measure(Tally& tally, PlayerState const& state, WeaponAim const& aim, Held const& h,
              BodyMotion const& motion, std::string const& where) {
-    Measured& m = tally[suitIndex(state.suit_type)];
+    Measured& m = tally[suitIndex(state.spawn.suit_type)];
     std::optional<std::pair<double, std::string>> const clash = motionClash(state, aim, h, motion);
     if (clash.has_value() && clash->first > m.clash_mm) {
         m.clash_mm = clash->first;
@@ -877,8 +877,8 @@ void measureAttachedPromises(Tally& tally, Stance stance, int pitch_limit_deg) {
                 for (int const pitch_deg : pitchesDeg(pitch_limit_deg)) {
                     for (std::size_t n = 0; n < normals.size(); ++n) {
                         PlayerState state = posed(suit, h, yaw_deg, pitch_deg, stance);
-                        state.body.structure_supported = true;
-                        state.body.ski_normal = normals[n];
+                        state.live.body.structure_supported = true;
+                        state.live.body.ski_normal = normals[n];
                         WeaponAim const aim = viewAim(state, yaw_deg, pitch_deg);
                         std::ostringstream where;
                         where << weapon::name(h.weapon) << " carrier "

@@ -26,12 +26,12 @@ WorldState makeWorld() {
     WorldState w;
     w.tick = tickFromNanos(70'000'000);
     PlayerState ego;
-    ego.agent_id = 0;
-    ego.body.position = Vec3Point<ExactLength>{1000 * mm, 0 * mm, 5000 * mm};
-    ego.vitals.armor = 100;
+    ego.spawn.agent_id = 0;
+    ego.live.body.position = Vec3Point<ExactLength>{1000 * mm, 0 * mm, 5000 * mm};
+    ego.live.vitals.armor = 100;
     PlayerState bot;
-    bot.agent_id = 3;
-    bot.body.position = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
+    bot.spawn.agent_id = 3;
+    bot.live.body.position = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
     w.agents = {ego, bot};
     return w;
 }
@@ -51,10 +51,10 @@ TEST(MessagesTest, WelcomeCarriesAgentIdAndWorld) {
     WorldState const got = decodeWelcomeWorld(dg);
     EXPECT_EQ(toNanos(got.tick), toNanos(world.tick));
     ASSERT_EQ(got.agents.size(), world.agents.size());
-    EXPECT_EQ(got.agents[0].agent_id, 0U);
-    EXPECT_EQ(got.agents[1].agent_id, 3U);
-    EXPECT_EQ(toMillimeters(got.agents[1].body.position.x),
-              toMillimeters(world.agents[1].body.position.x));
+    EXPECT_EQ(got.agents[0].spawn.agent_id, 0U);
+    EXPECT_EQ(got.agents[1].spawn.agent_id, 3U);
+    EXPECT_EQ(toMillimeters(got.agents[1].live.body.position.x),
+              toMillimeters(world.agents[1].live.body.position.x));
 }
 
 TEST(MessagesTest, InputRoundTrips) {

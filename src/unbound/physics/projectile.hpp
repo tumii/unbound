@@ -88,8 +88,8 @@ inline constexpr NanosecondI64 k_out_of_map_fade = std::int64_t{1'000'000'000} *
 ///   `1 - (now - *p.left_map_at) / k_out_of_map_fade` clamped to [0, 1]. Pure.
 /// \detail An earlier `now` than `*p.left_map_at` yields 1 through the clamp.
 [[nodiscard]] inline double outOfMapFade(ProjectileState const& p, TickPoint now) {
-    if (!p.left_map_at.has_value()) return 1.0;
-    double const elapsed = static_cast<double>((now - *p.left_map_at).numerical_value_in(ns));
+    if (!p.live.left_map_at.has_value()) return 1.0;
+    double const elapsed = static_cast<double>((now - *p.live.left_map_at).numerical_value_in(ns));
     double const fade = static_cast<double>(k_out_of_map_fade.numerical_value_in(ns));
     return std::clamp(1.0 - elapsed / fade, 0.0, 1.0);
 }
@@ -104,22 +104,22 @@ inline constexpr std::int64_t k_max_wire_attach_offset_mm = std::int64_t{1} << 3
 /// \pre `p.weapon != weapon::WeaponType::k_none` (every spawn path sets it; the default is
 ///   `k_ball_launcher`). Violated: asserts in debug, returns `k_none` in release.
 [[nodiscard]] constexpr weapon::ProjectileType projectileBody(ProjectileState const& p) {
-    assert(p.weapon != weapon::WeaponType::k_none);
-    return weapon::projectile(p.weapon);
+    assert(p.spawn.weapon != weapon::WeaponType::k_none);
+    return weapon::projectile(p.spawn.weapon);
 }
 
 /// \brief How `p` reacts to contact: `weapon::behavior(p.weapon)`.
 /// \pre as `projectileBody` (violated: asserts in debug, returns `k_none` in release).
 [[nodiscard]] constexpr weapon::ImpactBehavior projectileBehavior(ProjectileState const& p) {
-    assert(p.weapon != weapon::WeaponType::k_none);
-    return weapon::behavior(p.weapon);
+    assert(p.spawn.weapon != weapon::WeaponType::k_none);
+    return weapon::behavior(p.spawn.weapon);
 }
 
 /// \brief What `p`'s hit does: `weapon::payload(p.weapon)`.
 /// \pre as `projectileBody` (violated: asserts in debug, returns `k_none` in release).
 [[nodiscard]] constexpr weapon::PayloadType projectilePayload(ProjectileState const& p) {
-    assert(p.weapon != weapon::WeaponType::k_none);
-    return weapon::payload(p.weapon);
+    assert(p.spawn.weapon != weapon::WeaponType::k_none);
+    return weapon::payload(p.spawn.weapon);
 }
 
 /// \brief A thrown/fired test ball.

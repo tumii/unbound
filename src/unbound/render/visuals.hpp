@@ -503,11 +503,11 @@ inline constexpr std::int64_t k_mine_alert_blink_period_ns = 250'000'000;
 /// \pre `d.kind == k_mine`.
 [[nodiscard]] constexpr SDL_FColor mineDisplayColor(DeployableState const& d,
                                                     std::int64_t sim_now_ns) {
-    SDL_FColor const rest = mineCoreColor(d.payload);
-    if (!d.mine_armed) return rest;
-    std::int64_t const since_armed_ns = sim_now_ns - toNanos(d.mine_armed_at);
+    SDL_FColor const rest = mineCoreColor(d.spawn.payload);
+    if (!d.live.mine_armed) return rest;
+    std::int64_t const since_armed_ns = sim_now_ns - toNanos(d.live.mine_armed_at);
     if (since_armed_ns < k_mine_arm_flash_ns) return k_mine_alert_color;
-    if (d.mine_alert &&
+    if (d.live.mine_alert &&
         (since_armed_ns % k_mine_alert_blink_period_ns) < (k_mine_alert_blink_period_ns / 2)) {
         return k_mine_alert_color;
     }

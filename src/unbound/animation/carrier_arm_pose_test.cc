@@ -84,13 +84,13 @@ BoneFrame restChest(PlayerState const& state, Vec3<double> const& aim_dir) {
 PlayerState stateWith(suit::SuitType suit, SlotWeapons const& weapons, InventorySlot current,
                       double yaw_deg, double pitch_deg) {
     PlayerState state;
-    state.suit_type = suit;
-    state.loadout.weapons = weapons;
-    state.slots.current = static_cast<std::uint8_t>(current);
-    state.slots.previous = state.slots.current;
-    state.body.position = Vec3Point<ExactLength>{1300 * mm, -450 * mm, 200 * mm};
-    state.look.view_yaw = yawToQuantum(yaw_deg * std::numbers::pi / 180.0);
-    state.look.view_pitch = pitchToQuantum(pitch_deg * std::numbers::pi / 180.0);
+    state.spawn.suit_type = suit;
+    state.spawn.loadout.weapons = weapons;
+    state.live.slots.current = static_cast<std::uint8_t>(current);
+    state.live.slots.previous = state.live.slots.current;
+    state.live.body.position = Vec3Point<ExactLength>{1300 * mm, -450 * mm, 200 * mm};
+    state.live.look.view_yaw = yawToQuantum(yaw_deg * std::numbers::pi / 180.0);
+    state.live.look.view_pitch = pitchToQuantum(pitch_deg * std::numbers::pi / 180.0);
     return state;
 }
 
@@ -151,7 +151,8 @@ std::optional<std::pair<WeaponBoxPose, InventorySlot>> carriedBoxOf(PlayerState 
                                                                     CarrierArmPose const& arm) {
     auto const boxes = weaponBoxPoses(state, aim, k_now);
     for (InventorySlot const slot : k_positions) {
-        if (carrierClass(state.suit_type, state.loadout.weapons, slot) != arm.carrier) continue;
+        if (carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot) != arm.carrier)
+            continue;
         std::optional<WeaponBoxPose> const& box = boxes[static_cast<std::size_t>(slot)];
         if (!box.has_value()) continue;
         return std::pair{*box, slot};
@@ -169,12 +170,13 @@ bool pairHolds(PlayerState const& state, InventorySlot slot, CarrierArmPose cons
     double const t_out = slotStowProgress(state, k_now);
     auto const s = static_cast<std::uint8_t>(slot);
     bool const right = arm.side == BodySide::k_right;
-    if (s == state.slots.current) return right && t <= 0.5;
-    bool const leaving =
-        state.slots.previous != state.slots.current && s == state.slots.previous && t_out < 1.0;
+    if (s == state.live.slots.current) return right && t <= 0.5;
+    bool const leaving = state.live.slots.previous != state.live.slots.current &&
+                         s == state.live.slots.previous && t_out < 1.0;
     if (!leaving) return true;
-    if (carrierClass(state.suit_type, state.loadout.weapons,
-                     static_cast<InventorySlot>(state.slots.current)) == Category::k_side_arm) {
+    if (carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons,
+                     static_cast<InventorySlot>(state.live.slots.current)) ==
+        Category::k_side_arm) {
         return right;
     }
     bool const holder = returnsBesideOwnFlank(state, slot) ? right : !right;
@@ -184,7 +186,7 @@ bool pairHolds(PlayerState const& state, InventorySlot slot, CarrierArmPose cons
 // A pair member's waypoint, the end of its first link (header \detail).
 Vec3<Length> waypointOf(PlayerState const& state, WeaponAim const& aim, CarrierArmPose const& arm) {
     detail::HeadingBasis const h = detail::headingBasis(aim.frame);
-    CarrierArmGeometry const& g = carrierGeometry(state.suit_type, arm.carrier);
+    CarrierArmGeometry const& g = carrierGeometry(state.spawn.suit_type, arm.carrier);
     double const c = arm.side == BodySide::k_right ? 1.0 : -1.0;
     double const r = static_cast<double>(g.segment_radius.numerical_value_in(mm));
     double const l_mm = static_cast<double>(g.segment_length.numerical_value_in(mm));
@@ -198,10 +200,10 @@ Vec3<Length> waypointOf(PlayerState const& state, WeaponAim const& aim, CarrierA
 // for an even one, `(n - 1) * link_thickness` outward.
 Vec3<Length> foldedEffector(PlayerState const& state, WeaponAim const& aim,
                             CarrierArmPose const& arm) {
-    CarrierArmGeometry const& g = carrierGeometry(state.suit_type, arm.carrier);
+    CarrierArmGeometry const& g = carrierGeometry(state.spawn.suit_type, arm.carrier);
     detail::HeadingBasis const h = detail::headingBasis(aim.frame);
     double const c = arm.side == BodySide::k_right ? 1.0 : -1.0;
-    double const up = carrierPairFoldsUp(state.suit_type, g.root.up) ? 1.0 : -1.0;
+    double const up = carrierPairFoldsUp(state.spawn.suit_type, g.root.up) ? 1.0 : -1.0;
     double const free = static_cast<double>(g.segment_count - 1);
     double const l_mm = static_cast<double>(g.segment_length.numerical_value_in(mm));
     double const rise_mm = (g.segment_count - 1) % 2 == 1 ? up * l_mm : 0.0;
@@ -218,23 +220,23 @@ WeaponPart largeRail(weapon::WeaponType w) { return *weaponRail(w, Category::k_l
 double largeDraw(PlayerState const& state, InventorySlot slot) {
     auto const s = static_cast<std::uint8_t>(slot);
     double const stow = slotStowProgress(state, k_now);
-    if (s == state.slots.current) return slotSwitchProgress(state, k_now);
-    bool const leaving =
-        state.slots.previous != state.slots.current && s == state.slots.previous && stow < 1.0;
+    if (s == state.live.slots.current) return slotSwitchProgress(state, k_now);
+    bool const leaving = state.live.slots.previous != state.live.slots.current &&
+                         s == state.live.slots.previous && stow < 1.0;
     return leaving ? 1.0 - stow : 0.0;
 }
 
 // The large arm's hang slide for `w` (railHangSlide of its folded extents and the row's drop).
 Length largeHangSlide(PlayerState const& state, weapon::WeaponType w) {
     return railHangSlide(largeRail(w), weaponFrameVec(weaponFoldedHalfExtents(w)),
-                         suitGeometry(state.suit_type).arm.hang.rear_drop);
+                         suitGeometry(state.spawn.suit_type).arm.hang.rear_drop);
 }
 
 // The large arm's drawn slide on `held` (railReachSlide from the side -1 root with the comfortable
 // reach).
 Length largeDrawnSlide(PlayerState const& state, WeaponAim const& aim, WeaponBoxPose const& held,
                        WeaponPart const& rail) {
-    std::array<Length, 2> const l = detail::weaponArmSegmentLengths(state.suit_type);
+    std::array<Length, 2> const l = detail::weaponArmSegmentLengths(state.spawn.suit_type);
     return railReachSlide(weaponArmRoot(state, aim.frame, -1.0),
                           (l[0] + l[1]) * (1.0 - k_rail_arm_soft_reach_band), held, rail);
 }
@@ -242,7 +244,7 @@ Length largeDrawnSlide(PlayerState const& state, WeaponAim const& aim, WeaponBox
 // The large arm's slide for `slot` (header \detail, armReadySolve): the hang slide moved toward
 // the drawn slide by the eased draw weight.
 Length largePreferred(PlayerState const& state, WeaponAim const& aim, InventorySlot slot) {
-    weapon::WeaponType const w = state.loadout.weapons[static_cast<std::size_t>(slot)];
+    weapon::WeaponType const w = state.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
     WeaponPart const rail = largeRail(w);
     Length const hang = largeHangSlide(state, w);
     double const draw = largeDraw(state, slot);
@@ -255,7 +257,8 @@ Length largePreferred(PlayerState const& state, WeaponAim const& aim, InventoryS
 // slide (reached whenever it lies within the arm's reach, `railArmPose`).
 Vec3<Length> largeTarget(PlayerState const& state, WeaponAim const& aim, WeaponBoxPose const& box,
                          InventorySlot slot) {
-    return railClawAnchor(box, largeRail(state.loadout.weapons[static_cast<std::size_t>(slot)]),
+    return railClawAnchor(box,
+                          largeRail(state.spawn.loadout.weapons[static_cast<std::size_t>(slot)]),
                           largePreferred(state, aim, slot));
 }
 
@@ -268,10 +271,10 @@ Vec3<Length> documentedTarget(PlayerState const& state, WeaponAim const& aim,
     if (arm.carrier == Category::k_large) {
         if (holds != nullptr) *holds = carried.has_value();
         if (carried.has_value()) return largeTarget(state, aim, carried->first, carried->second);
-        std::array<Vec3<Length>, 4> const idle =
-            armForward(weaponArmRoot(state, aim.frame, -1.0), restChest(state, aim.frame),
-                       armKeyframeDirections(ArmKeyframe::k_weapon_idle, state.suit_type, -1.0),
-                       detail::weaponArmSegmentLengths(state.suit_type), 2);
+        std::array<Vec3<Length>, 4> const idle = armForward(
+            weaponArmRoot(state, aim.frame, -1.0), restChest(state, aim.frame),
+            armKeyframeDirections(ArmKeyframe::k_weapon_idle, state.spawn.suit_type, -1.0),
+            detail::weaponArmSegmentLengths(state.spawn.suit_type), 2);
         return idle[2];
     }
     if (carried.has_value() && pairHolds(state, carried->second, arm)) {
@@ -287,7 +290,7 @@ Vec3<Length> documentedTarget(PlayerState const& state, WeaponAim const& aim,
 // within its two segments of the root.
 bool withinReach(PlayerState const& state, WeaponAim const& aim, CarrierArmPose const& arm,
                  Vec3<Length> const& target) {
-    CarrierArmGeometry const& g = carrierGeometry(state.suit_type, arm.carrier);
+    CarrierArmGeometry const& g = carrierGeometry(state.spawn.suit_type, arm.carrier);
     Length const l = MilliMeterF64{g.segment_length};
     if (arm.carrier == Category::k_large) return magnitude(target - arm.joint[0]) <= 2.0 * l;
     return magnitude(target - waypointOf(state, aim, arm)) <=
@@ -298,7 +301,7 @@ bool withinReach(PlayerState const& state, WeaponAim const& aim, CarrierArmPose 
 // links plus their pins (so the pin-shifted target is beyond the free links' length).
 bool surelyBeyondReach(PlayerState const& state, WeaponAim const& aim, CarrierArmPose const& arm,
                        Vec3<Length> const& target) {
-    CarrierArmGeometry const& g = carrierGeometry(state.suit_type, arm.carrier);
+    CarrierArmGeometry const& g = carrierGeometry(state.spawn.suit_type, arm.carrier);
     double const free = static_cast<double>(g.segment_count - 1);
     return magnitude(target - waypointOf(state, aim, arm)) >
            MilliMeterF64{g.segment_length + g.link_thickness} * free;
@@ -308,7 +311,7 @@ bool surelyBeyondReach(PlayerState const& state, WeaponAim const& aim, CarrierAr
 // waypoint (the pin-shifted target is then nearer still).
 bool surelyWithinReach(PlayerState const& state, WeaponAim const& aim, CarrierArmPose const& arm,
                        Vec3<Length> const& target) {
-    CarrierArmGeometry const& g = carrierGeometry(state.suit_type, arm.carrier);
+    CarrierArmGeometry const& g = carrierGeometry(state.spawn.suit_type, arm.carrier);
     return magnitude(target - waypointOf(state, aim, arm)) <=
            MilliMeterF64{g.segment_length} * static_cast<double>(g.segment_count - 1);
 }
@@ -322,19 +325,19 @@ Length effectorTolerance(Category carrier) {
 // is on its target when that target lies within the documented reach class.
 void expectDocumentedArms(PlayerState const& state, WeaponAim const& aim,
                           CarrierArmPoses const& poses) {
-    std::vector<Expected> const expected = expectedArms(state.suit_type);
+    std::vector<Expected> const expected = expectedArms(state.spawn.suit_type);
     ASSERT_EQ(poses.count, expected.size());
     detail::HeadingBasis const h = detail::headingBasis(aim.frame);
     for (std::size_t i = 0; i < poses.count; ++i) {
         CarrierArmPose const& arm = poses.arms[i];
-        CarrierArmGeometry const& g = carrierGeometry(state.suit_type, expected[i].carrier);
+        CarrierArmGeometry const& g = carrierGeometry(state.spawn.suit_type, expected[i].carrier);
         SCOPED_TRACE("arm " + std::to_string(i));
         EXPECT_EQ(arm.carrier, expected[i].carrier);
         EXPECT_EQ(arm.side, expected[i].side);
         EXPECT_EQ(arm.segment_count, g.segment_count);
         EXPECT_QUANTITY_NEAR(arm.segment_radius, MilliMeterF64{g.segment_radius}, 1e-9 * mm);
         Vec3<Length> const root =
-            detail::bodyPoint(state, h, rootOffset(state.suit_type, arm.carrier, arm.side));
+            detail::bodyPoint(state, h, rootOffset(state.spawn.suit_type, arm.carrier, arm.side));
         EXPECT_LT(lengthMm(magnitude(arm.joint[0] - root)), 1e-6);
         double const l = static_cast<double>(g.segment_length.numerical_value_in(mm));
         for (std::size_t j = 1; j <= arm.segment_count; ++j) {
@@ -400,8 +403,9 @@ TEST(CarrierArmPosesTest, EffectorsSitOnTheDrawnBoxAtRestAndMidSwitchAndPairsHan
                     PlayerState state = stateWith(
                         suit, weapons, phase == 0 ? InventorySlot::k_melee : slot, 20.0, pitch);
                     if (phase == 1) {
-                        state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
-                        state.slots.switched_at =
+                        state.live.slots.previous =
+                            static_cast<std::uint8_t>(InventorySlot::k_melee);
+                        state.live.slots.switched_at =
                             k_now - toNanos(suit::describe(suit).slot_switch_duration) / 2 * ns;
                         double const t = slotSwitchProgress(state, k_now);
                         ASSERT_GT(t, 0.0);
@@ -521,9 +525,9 @@ TEST(CarrierArmHoldingTest, MidSwitchHoldingFollowsTheDocumentedWindowsAndTheLar
                                  (equip ? " equip" : " unequip") + " t " + std::to_string(t));
                     PlayerState state =
                         stateWith(suit, weapons, equip ? slot : InventorySlot::k_melee, 0.0, 0.0);
-                    state.slots.previous =
+                    state.live.slots.previous =
                         static_cast<std::uint8_t>(equip ? InventorySlot::k_melee : slot);
-                    state.slots.switched_at =
+                    state.live.slots.switched_at =
                         k_now -
                         static_cast<std::int64_t>(std::llround(static_cast<double>(duration) * t)) *
                             ns;
@@ -552,8 +556,8 @@ TEST(CarrierArmPosesTest, TwoCallsGiveIdenticalBits) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state =
             stateWith(suit, defaultLoadout(suit).weapons, InventorySlot::k_weapon_2, 33.0, -12.0);
-        state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-        state.slots.switched_at = k_now - 40'000'000 * ns;
+        state.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+        state.live.slots.switched_at = k_now - 40'000'000 * ns;
         WeaponAim const aim = aimOf(state, 33.0, -12.0);
         CarrierArmPoses const a = carrierArmPoses(state, aim, k_now);
         CarrierArmPoses const b = carrierArmPoses(state, aim, k_now);
@@ -649,11 +653,12 @@ TEST(CarrierArmHandOverTest, MembersHoldAndFoldOnEachSideOfTheWindowBoundaries) 
                   Sample{false, 1.0 - eps, true, false}}) {
                 PlayerState state = stateWith(
                     suit, weapons, sample.equip ? slot : InventorySlot::k_melee, 0.0, 0.0);
-                state.slots.previous =
+                state.live.slots.previous =
                     static_cast<std::uint8_t>(sample.equip ? InventorySlot::k_melee : slot);
-                state.slots.switched_at = k_now - static_cast<std::int64_t>(std::llround(
-                                                      static_cast<double>(duration) * sample.t)) *
-                                                      ns;
+                state.live.slots.switched_at =
+                    k_now - static_cast<std::int64_t>(
+                                std::llround(static_cast<double>(duration) * sample.t)) *
+                                ns;
                 ASSERT_NEAR(slotSwitchProgress(state, k_now), sample.t, 1e-9);
                 WeaponAim const aim = aimOf(state, 0.0, 0.0);
                 CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);
@@ -693,26 +698,26 @@ constexpr std::uint64_t k_agent = 5;
 
 PlayerState const* agentIn(WorldState const& world) {
     for (PlayerState const& a : world.agents) {
-        if (a.agent_id == k_agent) return &a;
+        if (a.spawn.agent_id == k_agent) return &a;
     }
     return nullptr;
 }
 
 WorldState mediumWorld() {
     PlayerState agent;
-    agent.agent_id = k_agent;
-    agent.suit_type = suit::SuitType::k_medium;
-    agent.vitals.energy = suit::describe(agent.suit_type).energy;
-    agent.vitals.armor = suit::describe(agent.suit_type).armor;
-    agent.body.grounded = true;
-    agent.arm.item = ArmItem::k_grenade;
-    agent.arm.items_ready = armCapacity(agent.suit_type, ArmItem::k_grenade);
-    agent.loadout.weapons = defaultLoadout(suit::SuitType::k_medium).weapons;
+    agent.spawn.agent_id = k_agent;
+    agent.spawn.suit_type = suit::SuitType::k_medium;
+    agent.live.vitals.energy = suit::describe(agent.spawn.suit_type).energy;
+    agent.live.vitals.armor = suit::describe(agent.spawn.suit_type).armor;
+    agent.live.body.grounded = true;
+    agent.live.arm.item = ArmItem::k_grenade;
+    agent.live.arm.items_ready = armCapacity(agent.spawn.suit_type, ArmItem::k_grenade);
+    agent.spawn.loadout.weapons = defaultLoadout(suit::SuitType::k_medium).weapons;
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        agent.slots.magazine_rounds[i] = magazineRounds(agent.loadout.weapons[i]);
+        agent.live.slots.magazine_rounds[i] = magazineRounds(agent.spawn.loadout.weapons[i]);
     }
-    agent.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-    agent.slots.previous = agent.slots.current;
+    agent.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    agent.live.slots.previous = agent.live.slots.current;
     WorldState world;
     world.agents.push_back(agent);
     return world;
@@ -721,10 +726,12 @@ WorldState mediumWorld() {
 TEST(CarrierArmsSmokeTest, AMediumThrowsFromThrowOriginAndItsMediumPairHandsTheDiscLauncherOver) {
     GameMap const map = flatFloor();
     WorldState world = mediumWorld();
-    ASSERT_EQ(world.agents[0].loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)],
-              weapon::WeaponType::k_chaingun_s);
-    ASSERT_EQ(world.agents[0].loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)],
-              weapon::WeaponType::k_disc_launcher_m);
+    ASSERT_EQ(
+        world.agents[0].spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)],
+        weapon::WeaponType::k_chaingun_s);
+    ASSERT_EQ(
+        world.agents[0].spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)],
+        weapon::WeaponType::k_disc_launcher_m);
 
     // Throw a grenade at level aim: hold the arm key past the spin-up, then release.
     std::int64_t const spinup_ticks =
@@ -772,7 +779,7 @@ TEST(CarrierArmsSmokeTest, AMediumThrowsFromThrowOriginAndItsMediumPairHandsTheD
     }
     PlayerState const* agent = agentIn(world);
     ASSERT_NE(agent, nullptr);
-    ASSERT_EQ(agent->slots.current, position_3);
+    ASSERT_EQ(agent->live.slots.current, position_3);
     ASSERT_EQ(slotSwitchProgress(*agent, world.tick), 1.0);
 
     WeaponAim const aim = weaponAimOf(*agent);
@@ -828,7 +835,7 @@ TEST(UtilityArmRigSmokeTest, AMediumThrowsFromItsHandAndCatchesTheChaingunAtTheH
     GameMap const map = flatFloor();
     WorldState world = mediumWorld();
     auto const small_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    ASSERT_EQ(carrierClass(suit::SuitType::k_medium, world.agents[0].loadout.weapons,
+    ASSERT_EQ(carrierClass(suit::SuitType::k_medium, world.agents[0].spawn.loadout.weapons,
                            InventorySlot::k_weapon_2),
               Category::k_small);
 
@@ -851,11 +858,13 @@ TEST(UtilityArmRigSmokeTest, AMediumThrowsFromItsHandAndCatchesTheChaingunAtTheH
         WeaponAim const aim = weaponAimOf(*author);
         ArmPose const arm = armPose(*author, aim, world.tick, world.flags);
         if (armMotion(*author).phase == ArmPhase::k_windup) {
-            std::array<Length, 3> const lengths = detail::armSegmentLengths(author->suit_type);
+            std::array<Length, 3> const lengths =
+                detail::armSegmentLengths(author->spawn.suit_type);
             Vec3<Length> const root = arm.joint[0];
             auto const fk_joints = [&](ArmKeyframe k) {
                 return armForward(root, restChest(*author, aim.frame),
-                                  armKeyframeDirections(k, author->suit_type, 1.0), lengths, 3);
+                                  armKeyframeDirections(k, author->spawn.suit_type, 1.0), lengths,
+                                  3);
             };
             auto const fk = [&](ArmKeyframe k) { return fk_joints(k)[3]; };
             double const to_ready =
@@ -908,11 +917,11 @@ TEST(UtilityArmRigSmokeTest, AMediumThrowsFromItsHandAndCatchesTheChaingunAtTheH
     world = stepWorld(world, select, map, nullptr, nullptr);
     PlayerState const* agent = agentIn(world);
     ASSERT_NE(agent, nullptr);
-    ASSERT_EQ(agent->slots.current, small_slot);
-    ASSERT_TRUE(agent->slots.switched_at.has_value());
+    ASSERT_EQ(agent->live.slots.current, small_slot);
+    ASSERT_TRUE(agent->live.slots.switched_at.has_value());
     // A renderer's frame at exactly half the switch.
-    TickPoint const half =
-        *agent->slots.switched_at + suit::describe(agent->suit_type).slot_switch_duration / 2;
+    TickPoint const half = *agent->live.slots.switched_at +
+                           suit::describe(agent->spawn.suit_type).slot_switch_duration / 2;
     ASSERT_NEAR(slotSwitchProgress(*agent, half), 0.5, 1e-12);
     WeaponAim const aim = weaponAimOf(*agent);
     std::optional<WeaponBoxPose> const chaingun =
@@ -924,10 +933,10 @@ TEST(UtilityArmRigSmokeTest, AMediumThrowsFromItsHandAndCatchesTheChaingunAtTheH
     EXPECT_NEAR(dot(chaingun->forward, h.forward), 1.0, 1e-9);
     EXPECT_NEAR(dot(chaingun->up, h.up), 1.0, 1e-9);
     Vec3<Length> const grip = gripPalmPoint(
-        h, agent->loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)],
-        agent->suit_type, BodySide::k_right);
+        h, agent->spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)],
+        agent->spawn.suit_type, BodySide::k_right);
     HumanArmPoses const arms = humanArmPoses(*agent, aim, half);
-    EXPECT_LT(lengthMm(magnitude(palmCenter(agent->suit_type, arms.right) - grip)), 1e-6)
+    EXPECT_LT(lengthMm(magnitude(palmCenter(agent->spawn.suit_type, arms.right) - grip)), 1e-6)
         << "the right palm is on the hand-over grip";
 }
 
@@ -960,8 +969,8 @@ TEST(CarrierArmHandOverTest, PairsFoldWhenSettledAndHoldMidSwitchBothWays) {
             }};
             for (Phase const& phase : phases) {
                 PlayerState state = stateWith(suit, weapons, phase.current, 10.0, 0.0);
-                state.slots.previous = static_cast<std::uint8_t>(phase.previous);
-                state.slots.switched_at = k_now - phase.elapsed_ns * ns;
+                state.live.slots.previous = static_cast<std::uint8_t>(phase.previous);
+                state.live.slots.switched_at = k_now - phase.elapsed_ns * ns;
                 WeaponAim const aim = aimOf(state, 10.0, 0.0);
                 CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);
                 auto const boxes = weaponBoxPoses(state, aim, k_now);
@@ -1095,8 +1104,8 @@ TEST(CarrierLargeArmTest, MidDrawTheLargeArmIsTheReadyPoseOnTheRail) {
             NanosecondI64 const duration = slotSwitchDuration(suit, weapons, slot);
             for (double const tau : {0.25, 0.5, 0.75}) {
                 PlayerState state = stateWith(suit, weapons, slot, 0.0, 0.0);
-                state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
-                state.slots.switched_at =
+                state.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
+                state.live.slots.switched_at =
                     k_now -
                     static_cast<std::int64_t>(static_cast<double>(toNanos(duration)) * tau) * ns;
                 WeaponAim const aim = aimOf(state, 0.0, 0.0);
@@ -1149,8 +1158,8 @@ TEST(CarrierArmHandOverTest, ADirectPairSwitchHandsTheGunBackToItsLeftMember) {
             Category const c = carrierClass(suit, weapons, from);
             for (double const t : {0.5, 0.75}) {
                 PlayerState state = stateWith(suit, weapons, to, 0.0, 0.0);
-                state.slots.previous = static_cast<std::uint8_t>(from);
-                state.slots.switched_at =
+                state.live.slots.previous = static_cast<std::uint8_t>(from);
+                state.live.slots.switched_at =
                     k_now -
                     static_cast<std::int64_t>(std::llround(static_cast<double>(duration) * t)) * ns;
                 ASSERT_FALSE(returnsBesideOwnFlank(state, from));
@@ -1227,11 +1236,12 @@ TEST(CarrierArmHandOverTest, EveryFrameOfAnUnequipTheOutgoingGunHasAHolder) {
                     ts.push_back(0.5 - 1e-3);
                     for (double const t : ts) {
                         PlayerState state = stateWith(suit, weapons, to, 0.0, pitch);
-                        if (to == InventorySlot::k_arm) state.arm.item = ArmItem::k_weapon;
-                        state.slots.previous = static_cast<std::uint8_t>(from);
-                        state.slots.switched_at = k_now - static_cast<std::int64_t>(std::llround(
-                                                              static_cast<double>(duration) * t)) *
-                                                              ns;
+                        if (to == InventorySlot::k_arm) state.live.arm.item = ArmItem::k_weapon;
+                        state.live.slots.previous = static_cast<std::uint8_t>(from);
+                        state.live.slots.switched_at =
+                            k_now - static_cast<std::int64_t>(
+                                        std::llround(static_cast<double>(duration) * t)) *
+                                        ns;
                         WeaponAim const aim = aimOf(state, 0.0, pitch);
                         std::optional<WeaponBoxPose> const box =
                             weaponBoxPoses(state, aim, k_now)[static_cast<std::size_t>(from)];
@@ -1306,10 +1316,10 @@ TEST(CarrierArmHandOverTest, ASideArmDrawLetsGoOfTheOutgoingGunAtOnceAndItsPairT
             weapon::WeaponType const w = weapons[static_cast<std::size_t>(from)];
             for (double const t_out : {0.0, 0.1, 0.25, 0.5, 0.75, 1.0}) {
                 PlayerState state = stateWith(suit, weapons, *side_arm, 0.0, 0.0);
-                state.slots.previous = static_cast<std::uint8_t>(from);
+                state.live.slots.previous = static_cast<std::uint8_t>(from);
                 NanosecondI64 const elapsed =
                     std::llround(static_cast<double>(toNanos(stow)) * t_out) * ns;
-                state.slots.switched_at = k_now - elapsed;
+                state.live.slots.switched_at = k_now - elapsed;
                 SCOPED_TRACE(std::string(suit::name(suit)) + " from " +
                              std::to_string(static_cast<int>(from)) + " t_out " +
                              std::to_string(t_out));
@@ -1468,8 +1478,8 @@ TEST(CarrierLargeArmTest, TheDrawnLargeArmDoesNotSnapAcrossPitchAndItsDrawIsMeas
             std::optional<CarrierArmPose> previous;
             for (int k = 0; k <= 100; ++k) {
                 PlayerState state = stateWith(suit, weapons, slot, 0.0, pitch);
-                state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
-                state.slots.switched_at = k_now - (duration * k / 100) * ns;
+                state.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
+                state.live.slots.switched_at = k_now - (duration * k / 100) * ns;
                 CarrierArmPose const arm = largeArmOf(state, aimOf(state, 0.0, pitch));
                 ASSERT_EQ(arm.carrier, Category::k_large);
                 if (previous.has_value()) {
@@ -1520,17 +1530,17 @@ Loadout fullestLoadout(suit::SuitType suit) {
 
 WorldState switchWorld(Loadout const& loadout) {
     PlayerState agent;
-    agent.agent_id = k_agent;
-    agent.suit_type = loadout.suit;
-    agent.vitals.energy = suit::describe(agent.suit_type).energy;
-    agent.vitals.armor = suit::describe(agent.suit_type).armor;
-    agent.body.grounded = true;
-    agent.loadout.weapons = loadout.weapons;
+    agent.spawn.agent_id = k_agent;
+    agent.spawn.suit_type = loadout.suit;
+    agent.live.vitals.energy = suit::describe(agent.spawn.suit_type).energy;
+    agent.live.vitals.armor = suit::describe(agent.spawn.suit_type).armor;
+    agent.live.body.grounded = true;
+    agent.spawn.loadout.weapons = loadout.weapons;
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        agent.slots.magazine_rounds[i] = magazineRounds(agent.loadout.weapons[i]);
+        agent.live.slots.magazine_rounds[i] = magazineRounds(agent.spawn.loadout.weapons[i]);
     }
-    agent.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-    agent.slots.previous = agent.slots.current;
+    agent.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    agent.live.slots.previous = agent.live.slots.current;
     WorldState world;
     world.agents.push_back(agent);
     return world;
@@ -1571,9 +1581,10 @@ void expectExactPairLinks(CarrierArmPoses const& poses, suit::SuitType suit) {
 // it holds (reached). Returns whether it held.
 bool holderOnTargetAtHalf(PlayerState const& state, InventorySlot slot, bool equip) {
     std::int64_t const duration =
-        equip ? toNanos(slotSwitchDuration(state.suit_type, state.loadout.weapons, slot))
-              : toNanos(suit::describe(state.suit_type).slot_switch_duration);
-    TickPoint const half = *state.slots.switched_at + (duration / 2) * ns;
+        equip
+            ? toNanos(slotSwitchDuration(state.spawn.suit_type, state.spawn.loadout.weapons, slot))
+            : toNanos(suit::describe(state.spawn.suit_type).slot_switch_duration);
+    TickPoint const half = *state.live.slots.switched_at + (duration / 2) * ns;
     EXPECT_EQ(equip ? slotSwitchProgress(state, half) : slotStowProgress(state, half), 0.5);
     WeaponAim const aim = weaponAimOf(state);
     CarrierArmPoses const poses = carrierArmPoses(state, aim, half);
@@ -1581,10 +1592,10 @@ bool holderOnTargetAtHalf(PlayerState const& state, InventorySlot slot, bool equ
     std::optional<WeaponBoxPose> const& box = boxes[static_cast<std::size_t>(slot)];
     EXPECT_TRUE(box.has_value());
     if (!box.has_value()) return false;
-    Category const c = carrierClass(state.suit_type, state.loadout.weapons, slot);
+    Category const c = carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot);
     bool const side_arm_draw =
-        carrierClass(state.suit_type, state.loadout.weapons,
-                     static_cast<InventorySlot>(state.slots.current)) == Category::k_side_arm;
+        carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons,
+                     static_cast<InventorySlot>(state.live.slots.current)) == Category::k_side_arm;
     BodySide const holder = equip || side_arm_draw || returnsBesideOwnFlank(state, slot)
                                 ? BodySide::k_right
                                 : BodySide::k_left;
@@ -1643,22 +1654,24 @@ TEST(CarrierArmsSmokeTest, EverySwitchOfTheFullestLoadoutKeepsExactLinksAndTheHo
                             ASSERT_NE(agent, nullptr);
                             expectExactPairLinks(
                                 carrierArmPoses(*agent, weaponAimOf(*agent), world.tick), suit);
-                            if (checked_half || agent->slots.current == agent->slots.previous ||
-                                !agent->slots.switched_at.has_value()) {
+                            if (checked_half ||
+                                agent->live.slots.current == agent->live.slots.previous ||
+                                !agent->live.slots.switched_at.has_value()) {
                                 continue;
                             }
                             checked_half = true;
                             for (bool const equip : {true, false}) {
                                 auto const slot = static_cast<InventorySlot>(
-                                    equip ? agent->slots.current : agent->slots.previous);
-                                Category const c = carrierClass(suit, agent->loadout.weapons, slot);
+                                    equip ? agent->live.slots.current : agent->live.slots.previous);
+                                Category const c =
+                                    carrierClass(suit, agent->spawn.loadout.weapons, slot);
                                 if (c != Category::k_small && c != Category::k_medium) continue;
                                 (holderOnTargetAtHalf(*agent, slot, equip) ? held : missed) += 1;
                             }
                         }
                         PlayerState const* agent = agentIn(world);
                         ASSERT_NE(agent, nullptr);
-                        ASSERT_EQ(agent->slots.current, target);
+                        ASSERT_EQ(agent->live.slots.current, target);
                     }
                 }
             }

@@ -379,11 +379,11 @@ TEST(GameHostRecordFeedTest, ChangeMapFeedsTheConvergentGroupForTheNewMap) {
 TEST(GameHostRecordFeedTest, BouncesFollowTheTicksOtherEventsInTheFeedAndNeverReachAJoiner) {
     WorldState initial = egoWorld();
     ProjectileState grenade;
-    grenade.owner = k_ego_agent_id;
-    grenade.weapon = referenceWeapon(weapon::ProjectileType::k_grenade);
-    grenade.position = Vec3Point<ExactLength>{10000 * mm, 0 * mm, 300 * mm};
-    grenade.prev_position = grenade.position;
-    grenade.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -20'000 * mm / s};
+    grenade.spawn.owner = k_ego_agent_id;
+    grenade.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_grenade);
+    grenade.live.position = Vec3Point<ExactLength>{10000 * mm, 0 * mm, 300 * mm};
+    grenade.live.prev_position = grenade.live.position;
+    grenade.live.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -20'000 * mm / s};
     initial.projectiles = {grenade};
     Rig rig(std::move(initial));
     rig.host.setRecordFeed(true);
@@ -457,7 +457,7 @@ std::optional<AgentInput> egoAppliedInput(GameHost const& host) {
     WorldInput const* applied = host.lastAppliedInput();
     if (applied == nullptr) return std::nullopt;
     for (std::size_t i = 0; i < host.state().agents.size(); ++i) {
-        if (host.state().agents[i].agent_id != k_ego_agent_id) continue;
+        if (host.state().agents[i].spawn.agent_id != k_ego_agent_id) continue;
         if (i >= applied->agent_inputs.size()) return AgentInput{};
         return applied->agent_inputs[i];
     }

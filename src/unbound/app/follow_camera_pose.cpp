@@ -15,17 +15,17 @@ CameraPose followCameraPose(PlayerState const& agent, ui::FollowView view,
                             ui::FollowLook const& look, ThirdPersonRig const& rig,
                             double distance_scale, GameMap const& map, double agent_frac) {
     Vec3Point<ExactLength> const feet =
-        lerpPoint(agent.body.prev_position, agent.body.position, agent_frac);
+        lerpPoint(agent.live.body.prev_position, agent.live.body.position, agent_frac);
     render3d::Vec3 const anchor{static_cast<double>(toMillimeters(feet.x)),
                                 static_cast<double>(toMillimeters(feet.y)),
                                 static_cast<double>(toMillimeters(feet.z))};
     render3d::Camera3D camera;
     if (view == ui::FollowView::k_first) {
-        render::updateFirstPersonCamera(&camera, anchor, agent.suit_type, look.yaw_rad,
+        render::updateFirstPersonCamera(&camera, anchor, agent.spawn.suit_type, look.yaw_rad,
                                         look.pitch_rad);
     } else {
-        double const height_mm =
-            toMillimetersF64(suit::describe(agent.suit_type).height) + rig.height_above_head_mm;
+        double const height_mm = toMillimetersF64(suit::describe(agent.spawn.suit_type).height) +
+                                 rig.height_above_head_mm;
         render::updateThirdPersonCamera(&camera, anchor, look.yaw_rad, look.pitch_rad, 0.0,
                                         rig.distance_mm * distance_scale, height_mm, rig.side_mm,
                                         map);

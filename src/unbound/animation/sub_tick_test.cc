@@ -23,20 +23,20 @@ constexpr NanosecondI64 k_tick = k_physics_tick_ns * ns;
 // Every one of the five timers running at the same value.
 PlayerState withTimers(NanosecondI64 value) {
     PlayerState state;
-    state.arm.charge_ns = value;
-    state.arm.cooldown_remaining = value;
-    state.melee.cooldown_remaining = value;
-    for (NanosecondI64& t : state.slots.cooldown_remaining) t = value;
-    for (NanosecondI64& t : state.slots.magazine_reload_remaining) t = value;
+    state.live.arm.charge_ns = value;
+    state.live.arm.cooldown_remaining = value;
+    state.live.melee.cooldown_remaining = value;
+    for (NanosecondI64& t : state.live.slots.cooldown_remaining) t = value;
+    for (NanosecondI64& t : state.live.slots.magazine_reload_remaining) t = value;
     return state;
 }
 
 void expectShrinkingTimers(PlayerState const& out, NanosecondI64 expected) {
-    EXPECT_QUANTITY_EQ(expected, out.arm.cooldown_remaining);
-    EXPECT_QUANTITY_EQ(expected, out.melee.cooldown_remaining);
-    for (std::size_t i = 0; i < out.slots.cooldown_remaining.size(); ++i) {
-        EXPECT_QUANTITY_EQ(expected, out.slots.cooldown_remaining[i]) << i;
-        EXPECT_QUANTITY_EQ(expected, out.slots.magazine_reload_remaining[i]) << i;
+    EXPECT_QUANTITY_EQ(expected, out.live.arm.cooldown_remaining);
+    EXPECT_QUANTITY_EQ(expected, out.live.melee.cooldown_remaining);
+    for (std::size_t i = 0; i < out.live.slots.cooldown_remaining.size(); ++i) {
+        EXPECT_QUANTITY_EQ(expected, out.live.slots.cooldown_remaining[i]) << i;
+        EXPECT_QUANTITY_EQ(expected, out.live.slots.magazine_reload_remaining[i]) << i;
     }
 }
 
@@ -54,75 +54,75 @@ TEST(SubTickPoseStateTest, RunningTimersFloorAtZeroWhenAheadIsLarger) {
 TEST(SubTickPoseStateTest, ZeroTimersStayZero) {
     PlayerState const out = subTickPoseState(withTimers(0 * ns), k_tick / 2);
     expectShrinkingTimers(out, 0 * ns);
-    EXPECT_QUANTITY_EQ(0 * ns, out.arm.charge_ns);
+    EXPECT_QUANTITY_EQ(0 * ns, out.live.arm.charge_ns);
 }
 
 TEST(SubTickPoseStateTest, APositiveChargeGrowsByAhead) {
     NanosecondI64 const ahead = k_tick / 3;
     PlayerState const out = subTickPoseState(withTimers(2 * k_tick), ahead);
-    EXPECT_QUANTITY_EQ(2 * k_tick + ahead, out.arm.charge_ns);
+    EXPECT_QUANTITY_EQ(2 * k_tick + ahead, out.live.arm.charge_ns);
 }
 
 TEST(SubTickPoseStateTest, AFullTickAheadAdvancesEveryTimerByATick) {
     PlayerState const out = subTickPoseState(withTimers(5 * k_tick), k_tick);
     expectShrinkingTimers(out, 4 * k_tick);
-    EXPECT_QUANTITY_EQ(6 * k_tick, out.arm.charge_ns);
+    EXPECT_QUANTITY_EQ(6 * k_tick, out.live.arm.charge_ns);
 }
 
 TEST(SubTickPoseStateTest, ZeroAheadReturnsTheStateUnchanged) {
     PlayerState const in = withTimers(k_tick / 3);
     PlayerState const out = subTickPoseState(in, 0 * ns);
-    EXPECT_QUANTITY_EQ(in.arm.charge_ns, out.arm.charge_ns);
+    EXPECT_QUANTITY_EQ(in.live.arm.charge_ns, out.live.arm.charge_ns);
     expectShrinkingTimers(out, k_tick / 3);
 }
 
 // Every field other than the five timers is copied unchanged.
 TEST(SubTickPoseStateTest, NonTimerFieldsAreCopiedUnchanged) {
     PlayerState in = withTimers(2 * k_tick);
-    in.agent_id = 42;
-    in.team_id = 2;
-    in.suit_type = suit::SuitType::k_heavy;
-    in.projectiles_spawned = 17;
-    in.body.position = Vec3Point<ExactLength>{1000 * mm, 2000 * mm, 3000 * mm};
-    in.body.prev_position = Vec3Point<ExactLength>{900 * mm, 1900 * mm, 2900 * mm};
-    in.vitals.energy = 555;
-    in.slots.current = 2;
-    in.slots.previous = 1;
-    in.slots.switched_at = tickFromNanos(123 * k_physics_tick_ns);
-    in.slots.magazine_rounds[1] = 7;
-    in.arm.items_ready = 2;
-    in.arm.refill_remaining_ns = 3 * k_tick;
-    in.grapple.remaining_ns = 4 * k_tick;
-    in.grapple.rest_length_mm = 1234;
-    in.melee.swing_remaining_ns = 2 * k_tick;
-    in.melee.swing_yaw = 999;
-    in.melee.swing_pitch = -77;
+    in.spawn.agent_id = 42;
+    in.spawn.team_id = 2;
+    in.spawn.suit_type = suit::SuitType::k_heavy;
+    in.live.projectiles_spawned = 17;
+    in.live.body.position = Vec3Point<ExactLength>{1000 * mm, 2000 * mm, 3000 * mm};
+    in.live.body.prev_position = Vec3Point<ExactLength>{900 * mm, 1900 * mm, 2900 * mm};
+    in.live.vitals.energy = 555;
+    in.live.slots.current = 2;
+    in.live.slots.previous = 1;
+    in.live.slots.switched_at = tickFromNanos(123 * k_physics_tick_ns);
+    in.live.slots.magazine_rounds[1] = 7;
+    in.live.arm.items_ready = 2;
+    in.live.arm.refill_remaining_ns = 3 * k_tick;
+    in.live.grapple.remaining_ns = 4 * k_tick;
+    in.live.grapple.rest_length_mm = 1234;
+    in.live.melee.swing_remaining_ns = 2 * k_tick;
+    in.live.melee.swing_yaw = 999;
+    in.live.melee.swing_pitch = -77;
 
     PlayerState const out = subTickPoseState(in, k_tick / 2);
 
-    EXPECT_EQ(out.agent_id, in.agent_id);
-    EXPECT_EQ(out.team_id, in.team_id);
-    EXPECT_EQ(out.suit_type, in.suit_type);
-    EXPECT_EQ(out.projectiles_spawned, in.projectiles_spawned);
-    EXPECT_EQ(out.loadout.weapons, in.loadout.weapons);
-    EXPECT_QUANTITY_EQ(in.body.position.x, out.body.position.x);
-    EXPECT_QUANTITY_EQ(in.body.position.y, out.body.position.y);
-    EXPECT_QUANTITY_EQ(in.body.position.z, out.body.position.z);
-    EXPECT_QUANTITY_EQ(in.body.prev_position.x, out.body.prev_position.x);
-    EXPECT_EQ(out.vitals.energy, in.vitals.energy);
-    EXPECT_EQ(out.slots.current, in.slots.current);
-    EXPECT_EQ(out.slots.previous, in.slots.previous);
-    EXPECT_EQ(out.slots.switched_at, in.slots.switched_at);
-    EXPECT_EQ(out.slots.magazine_rounds, in.slots.magazine_rounds);
-    EXPECT_EQ(out.arm.item, in.arm.item);
-    EXPECT_EQ(out.arm.weapon, in.arm.weapon);
-    EXPECT_EQ(out.arm.items_ready, in.arm.items_ready);
-    EXPECT_QUANTITY_EQ(in.arm.refill_remaining_ns, out.arm.refill_remaining_ns);
-    EXPECT_QUANTITY_EQ(in.grapple.remaining_ns, out.grapple.remaining_ns);
-    EXPECT_EQ(out.grapple.rest_length_mm, in.grapple.rest_length_mm);
-    EXPECT_QUANTITY_EQ(in.melee.swing_remaining_ns, out.melee.swing_remaining_ns);
-    EXPECT_EQ(out.melee.swing_yaw, in.melee.swing_yaw);
-    EXPECT_EQ(out.melee.swing_pitch, in.melee.swing_pitch);
+    EXPECT_EQ(out.spawn.agent_id, in.spawn.agent_id);
+    EXPECT_EQ(out.spawn.team_id, in.spawn.team_id);
+    EXPECT_EQ(out.spawn.suit_type, in.spawn.suit_type);
+    EXPECT_EQ(out.live.projectiles_spawned, in.live.projectiles_spawned);
+    EXPECT_EQ(out.spawn.loadout.weapons, in.spawn.loadout.weapons);
+    EXPECT_QUANTITY_EQ(in.live.body.position.x, out.live.body.position.x);
+    EXPECT_QUANTITY_EQ(in.live.body.position.y, out.live.body.position.y);
+    EXPECT_QUANTITY_EQ(in.live.body.position.z, out.live.body.position.z);
+    EXPECT_QUANTITY_EQ(in.live.body.prev_position.x, out.live.body.prev_position.x);
+    EXPECT_EQ(out.live.vitals.energy, in.live.vitals.energy);
+    EXPECT_EQ(out.live.slots.current, in.live.slots.current);
+    EXPECT_EQ(out.live.slots.previous, in.live.slots.previous);
+    EXPECT_EQ(out.live.slots.switched_at, in.live.slots.switched_at);
+    EXPECT_EQ(out.live.slots.magazine_rounds, in.live.slots.magazine_rounds);
+    EXPECT_EQ(out.live.arm.item, in.live.arm.item);
+    EXPECT_EQ(out.spawn.arm_weapon, in.spawn.arm_weapon);
+    EXPECT_EQ(out.live.arm.items_ready, in.live.arm.items_ready);
+    EXPECT_QUANTITY_EQ(in.live.arm.refill_remaining_ns, out.live.arm.refill_remaining_ns);
+    EXPECT_QUANTITY_EQ(in.live.grapple.remaining_ns, out.live.grapple.remaining_ns);
+    EXPECT_EQ(out.live.grapple.rest_length_mm, in.live.grapple.rest_length_mm);
+    EXPECT_QUANTITY_EQ(in.live.melee.swing_remaining_ns, out.live.melee.swing_remaining_ns);
+    EXPECT_EQ(out.live.melee.swing_yaw, in.live.melee.swing_yaw);
+    EXPECT_EQ(out.live.melee.swing_pitch, in.live.melee.swing_pitch);
 }
 
 // The drawn swap at `now + ahead` lies between the swap at the two ticks around it and is
@@ -130,8 +130,8 @@ TEST(SubTickPoseStateTest, NonTimerFieldsAreCopiedUnchanged) {
 TEST(SubTickPoseStateTest, SlotSwitchProgressBetweenTicksIsMonotoneInAhead) {
     TickPoint const now = tickFromNanos(1000 * k_physics_tick_ns);
     PlayerState state = withTimers(10 * k_tick);
-    state.suit_type = suit::SuitType::k_light;
-    state.slots.switched_at = now - k_tick;
+    state.spawn.suit_type = suit::SuitType::k_light;
+    state.live.slots.switched_at = now - k_tick;
     ASSERT_LT(slotSwitchProgress(state, now + k_tick), 1.0) << "switch must still be running";
 
     double const at_now = slotSwitchProgress(state, now);
@@ -151,13 +151,13 @@ TEST(SubTickPoseStateTest, SlotSwitchProgressBetweenTicksIsMonotoneInAhead) {
 // (meleeSwingProgress reads only the melee cooldown this function shrinks), monotone in `ahead`.
 TEST(SubTickPoseStateTest, MeleeSwingProgressBetweenTicksIsMonotoneInAhead) {
     PlayerState state;
-    NanosecondI64 const cooldown =
-        meleeCooldown(state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)]);
+    NanosecondI64 const cooldown = meleeCooldown(
+        state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)]);
     ASSERT_GT(cooldown, 2 * k_tick);
-    state.melee.cooldown_remaining = cooldown - k_tick;
+    state.live.melee.cooldown_remaining = cooldown - k_tick;
     std::optional<double> const at_now = meleeSwingProgress(state);
     PlayerState next = state;
-    next.melee.cooldown_remaining -= k_tick;
+    next.live.melee.cooldown_remaining -= k_tick;
     std::optional<double> const at_next = meleeSwingProgress(next);
     ASSERT_TRUE(at_now.has_value());
     ASSERT_TRUE(at_next.has_value());
@@ -196,10 +196,10 @@ void expectArmMotionBetweenTicks(PlayerState const& state, PlayerState const& ne
 TEST(SubTickPoseStateTest, ArmWindupProgressBetweenTicksIsMonotoneInAhead) {
     ASSERT_GT(k_arm_spinup_ns, 4 * k_tick);
     PlayerState state;
-    state.arm.item = ArmItem::k_grenade;
-    state.arm.charge_ns = k_arm_spinup_ns / 2;
+    state.live.arm.item = ArmItem::k_grenade;
+    state.live.arm.charge_ns = k_arm_spinup_ns / 2;
     PlayerState next = state;
-    next.arm.charge_ns += k_tick;
+    next.live.arm.charge_ns += k_tick;
     ASSERT_EQ(armMotion(state).phase, ArmPhase::k_windup);
     expectArmMotionBetweenTicks(state, next);
 }
@@ -208,10 +208,11 @@ TEST(SubTickPoseStateTest, ArmWindupProgressBetweenTicksIsMonotoneInAhead) {
 TEST(SubTickPoseStateTest, ArmThrowProgressBetweenTicksIsMonotoneInAhead) {
     ASSERT_GT(k_arm_throw_swing_ns, 4 * k_tick);
     PlayerState state;
-    state.arm.item = ArmItem::k_grenade;
-    state.arm.cooldown_remaining = armFireCooldownNs(ArmItem::k_grenade) - k_arm_throw_swing_ns / 4;
+    state.live.arm.item = ArmItem::k_grenade;
+    state.live.arm.cooldown_remaining =
+        armFireCooldownNs(ArmItem::k_grenade) - k_arm_throw_swing_ns / 4;
     PlayerState next = state;
-    next.arm.cooldown_remaining -= k_tick;
+    next.live.arm.cooldown_remaining -= k_tick;
     ASSERT_EQ(armMotion(state).phase, ArmPhase::k_throw);
     expectArmMotionBetweenTicks(state, next);
 }

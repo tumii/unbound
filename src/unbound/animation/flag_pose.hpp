@@ -70,7 +70,7 @@ namespace unbound {
     Vec3<double> const pole_bottom = pole_top - up * toMillimetersF64(k_flag_pole_height_mm);
     Vec3<double> tbar_axis = detail::headingBasis(aim_dir).right;
     if (pull_in.has_value()) {
-        double const share = std::clamp(static_cast<double>(toNanos(now - *flag.grabbed_at)) /
+        double const share = std::clamp(static_cast<double>(toNanos(now - *flag.live.grabbed_at)) /
                                             static_cast<double>(toNanos(k_flag_pull_in_ns)),
                                         0.0, 1.0);
         tbar_axis = slerpUnit(Vec3<double>{1.0, 0.0, 0.0}, tbar_axis, share, up);

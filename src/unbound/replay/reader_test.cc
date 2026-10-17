@@ -60,9 +60,9 @@ WorldState worldN(std::int64_t n) {
     w.agents = {makeAgent(static_cast<double>(n) * 1000.0, 2000.0, 1),
                 makeAgent(-500.0, static_cast<double>(n) * 400.0, 2)};
     ProjectileState p;
-    p.id = 77;
-    p.position = Vec3Point<ExactLength>{n * 200 * mm, 0 * mm, 1000 * mm};
-    p.prev_position = p.position;
+    p.spawn.id = 77;
+    p.live.position = Vec3Point<ExactLength>{n * 200 * mm, 0 * mm, 1000 * mm};
+    p.live.prev_position = p.live.position;
     w.projectiles = {p};
     return w;
 }

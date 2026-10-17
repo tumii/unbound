@@ -55,16 +55,16 @@ double restitutionOf(ProjectileState const& p) {
     return weapon::describe(projectileBody(p)).restitution;
 }
 double vx(ProjectileState const& p) {
-    return static_cast<double>(p.velocity.x.numerical_value_in(mm / s));
+    return static_cast<double>(p.live.velocity.x.numerical_value_in(mm / s));
 }
-std::int64_t xMm(ProjectileState const& p) { return toMillimeters(p.position.x); }
+std::int64_t xMm(ProjectileState const& p) { return toMillimeters(p.live.position.x); }
 
 ProjectileState round(WeaponType w, std::uint64_t owner) {
     ProjectileState p;
-    p.weapon = w;
-    p.owner = owner;
-    p.id = owner;
-    p.spawn_timestamp = at(0);
+    p.spawn.weapon = w;
+    p.spawn.owner = owner;
+    p.spawn.id = owner;
+    p.spawn.spawn_timestamp = at(0);
     return p;
 }
 
@@ -75,12 +75,12 @@ void expectSamePosition(Vec3Point<ExactLength> const& a, Vec3Point<ExactLength> 
 }
 
 void expectUnchanged(ProjectileState const& before, ProjectileState const& after) {
-    expectSamePosition(before.position, after.position);
-    EXPECT_QUANTITY_EQ(before.velocity.x, after.velocity.x);
-    EXPECT_QUANTITY_EQ(before.velocity.y, after.velocity.y);
-    EXPECT_QUANTITY_EQ(before.velocity.z, after.velocity.z);
-    EXPECT_EQ(before.should_despawn, after.should_despawn);
-    EXPECT_EQ(before.motion, after.motion);
+    expectSamePosition(before.live.position, after.live.position);
+    EXPECT_QUANTITY_EQ(before.live.velocity.x, after.live.velocity.x);
+    EXPECT_QUANTITY_EQ(before.live.velocity.y, after.live.velocity.y);
+    EXPECT_QUANTITY_EQ(before.live.velocity.z, after.live.velocity.z);
+    EXPECT_EQ(before.live.should_despawn, after.live.should_despawn);
+    EXPECT_EQ(before.live.motion, after.live.motion);
 }
 
 // Round 0 flies +x, round 1 flies -x along the same line, both high above everything. With R the
@@ -91,13 +91,13 @@ std::vector<ProjectileState> headOn(WeaponType a, WeaponType b) {
     auto const mm_of = [](double v) { return static_cast<Millimeters>(std::lround(v)) * mm; };
     auto const speed = static_cast<std::int64_t>(std::lround(5.0 * r * 1e9 / k_tick));
     ProjectileState pa = round(a, 1);
-    pa.prev_position = Vec3Point<ExactLength>{mm_of(-3.0 * r), 0 * mm, k_height_mm * mm};
-    pa.position = Vec3Point<ExactLength>{mm_of(2.0 * r), 0 * mm, k_height_mm * mm};
-    pa.velocity = Vec3<ExactSpeed>{speed * mm / s, 0 * mm / s, 0 * mm / s};
+    pa.live.prev_position = Vec3Point<ExactLength>{mm_of(-3.0 * r), 0 * mm, k_height_mm * mm};
+    pa.live.position = Vec3Point<ExactLength>{mm_of(2.0 * r), 0 * mm, k_height_mm * mm};
+    pa.live.velocity = Vec3<ExactSpeed>{speed * mm / s, 0 * mm / s, 0 * mm / s};
     ProjectileState pb = round(b, 2);
-    pb.prev_position = Vec3Point<ExactLength>{mm_of(3.0 * r), 0 * mm, k_height_mm * mm};
-    pb.position = Vec3Point<ExactLength>{mm_of(-2.0 * r), 0 * mm, k_height_mm * mm};
-    pb.velocity = Vec3<ExactSpeed>{-speed * mm / s, 0 * mm / s, 0 * mm / s};
+    pb.live.prev_position = Vec3Point<ExactLength>{mm_of(3.0 * r), 0 * mm, k_height_mm * mm};
+    pb.live.position = Vec3Point<ExactLength>{mm_of(-2.0 * r), 0 * mm, k_height_mm * mm};
+    pb.live.velocity = Vec3<ExactSpeed>{-speed * mm / s, 0 * mm / s, 0 * mm / s};
     return {pa, pb};
 }
 
@@ -108,18 +108,18 @@ void resolve(std::vector<ProjectileState>* rounds, TickPoint now = at(0)) {
 
 // A triggering round ends at its hit_t position: strictly inside its own segment.
 void expectEndedMidSegment(ProjectileState const& before, ProjectileState const& after) {
-    EXPECT_TRUE(after.should_despawn);
-    std::int64_t const lo = std::min(toMillimeters(before.prev_position.x), xMm(before));
-    std::int64_t const hi = std::max(toMillimeters(before.prev_position.x), xMm(before));
+    EXPECT_TRUE(after.live.should_despawn);
+    std::int64_t const lo = std::min(toMillimeters(before.live.prev_position.x), xMm(before));
+    std::int64_t const hi = std::max(toMillimeters(before.live.prev_position.x), xMm(before));
     EXPECT_GT(xMm(after), lo);
     EXPECT_LT(xMm(after), hi);
 }
 
 // A continuing round is never moved back along its path.
 void expectContinuedInPlace(ProjectileState const& before, ProjectileState const& after) {
-    EXPECT_FALSE(after.should_despawn);
-    EXPECT_EQ(after.motion, ProjectileMotion::k_free);
-    expectSamePosition(before.position, after.position);
+    EXPECT_FALSE(after.live.should_despawn);
+    EXPECT_EQ(after.live.motion, ProjectileMotion::k_free);
+    expectSamePosition(before.live.position, after.live.position);
 }
 
 // v' of the continuing round in a perfectly inelastic pair along x.
@@ -208,7 +208,7 @@ TEST(ProjectilePairTest, ImpactRoundEndsAndPushesABouncyRoundInelastically) {
     expectContinuedInPlace(before[1], rounds[1]);
     EXPECT_GT(vx(rounds[1]), vx(before[1])) << "pushed along the impactor's direction (+x)";
     EXPECT_NEAR(vx(rounds[1]), inelasticVx(before[0], before[1]), 2.0);
-    EXPECT_QUANTITY_EQ(before[0].velocity.x, rounds[0].velocity.x)
+    EXPECT_QUANTITY_EQ(before[0].live.velocity.x, rounds[0].live.velocity.x)
         << "only the continuing round's velocity is written";
 }
 
@@ -222,8 +222,8 @@ TEST(ProjectilePairTest, TwoBouncyRoundsExchangeVelocityAtTheLesserRestitution) 
 
     // They met mid-tick (hit_t > 0): each rebounds from its contact point, so each ends on its own
     // side, behind its entry position and never past the other.
-    EXPECT_FALSE(rounds[0].should_despawn);
-    EXPECT_FALSE(rounds[1].should_despawn);
+    EXPECT_FALSE(rounds[0].live.should_despawn);
+    EXPECT_FALSE(rounds[1].live.should_despawn);
     EXPECT_LT(xMm(rounds[0]), xMm(rounds[1])) << "never past each other";
     EXPECT_LT(xMm(rounds[0]), xMm(before[0]));
     EXPECT_GT(xMm(rounds[1]), xMm(before[1]));
@@ -241,7 +241,7 @@ TEST(ProjectilePairTest, BouncyRoundPastItsWindowEndsAgainstOneInsideItsWindow) 
     std::int64_t const window = nanos(extension<weapon::Fuse>(grenade)->bounce_window);
     TickPoint const now = at(window);
     std::vector<ProjectileState> before = headOn(grenade, grenade);
-    before[1].spawn_timestamp = now;  // fresh: inside its window
+    before[1].spawn.spawn_timestamp = now;  // fresh: inside its window
     ASSERT_TRUE(triggersOnProjectileContact(before[0], now));
     ASSERT_FALSE(triggersOnProjectileContact(before[1], now));
     std::vector<ProjectileState> rounds = before;
@@ -261,7 +261,7 @@ TEST(ProjectilePairTest, StickyBoltEndsOnAMortarShellWithoutStickingAndTheShellF
     resolve(&rounds);
 
     expectEndedMidSegment(before[0], rounds[0]);
-    EXPECT_NE(rounds[0].motion, ProjectileMotion::k_stuck);
+    EXPECT_NE(rounds[0].live.motion, ProjectileMotion::k_stuck);
     expectContinuedInPlace(before[1], rounds[1]);
     EXPECT_GT(vx(rounds[1]), vx(before[1]));
 }
@@ -287,7 +287,7 @@ TEST(ProjectilePairTest, BulletEndsOnANonExplosiveLargeThatFliesOnPushed) {
     std::vector<ProjectileState> rounds = before;
     resolve(&rounds);
 
-    EXPECT_TRUE(rounds[0].should_despawn);
+    EXPECT_TRUE(rounds[0].live.should_despawn);
     expectContinuedInPlace(before[1], rounds[1]);
     EXPECT_GT(vx(rounds[1]), vx(before[1])) << "pushed along the bullet's direction";
     EXPECT_LT(vx(rounds[1]) - vx(before[1]), (vx(before[0]) - vx(before[1])) / 2.0)
@@ -320,13 +320,13 @@ TEST(ProjectilePairTest, ANonFreeOrCountingDownRoundMakesThePairANoOp) {
         void (*apply)(ProjectileState*);
     };
     Case const cases[] = {
-        {"stuck", [](ProjectileState* p) { p->motion = ProjectileMotion::k_stuck; }},
+        {"stuck", [](ProjectileState* p) { p->live.motion = ProjectileMotion::k_stuck; }},
         {"attached",
          [](ProjectileState* p) {
-             p->motion = ProjectileMotion::k_attached;
-             p->attached_agent = 77;
+             p->live.motion = ProjectileMotion::k_attached;
+             p->live.attached_agent = 77;
          }},
-        {"loose", [](ProjectileState* p) { p->armed_remaining_ns = 500'000'000 * ns; }},
+        {"loose", [](ProjectileState* p) { p->live.armed_remaining_ns = 500'000'000 * ns; }},
     };
     for (Case const& c : cases) {
         for (int which = 0; which < 2; ++which) {
@@ -346,18 +346,18 @@ TEST(ProjectilePairTest, ANonFreeOrCountingDownRoundMakesThePairANoOp) {
 
 TEST(ProjectilePairTest, CoincidentBallsSplitWithTheLowerIndexUp) {
     ProjectileState a = round(WeaponType::k_ball_launcher, 1);
-    a.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, k_height_mm * mm};
-    a.prev_position = a.position;
-    a.velocity = Vec3<ExactSpeed>{1000 * mm / s, 0 * mm / s, 0 * mm / s};
+    a.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, k_height_mm * mm};
+    a.live.prev_position = a.live.position;
+    a.live.velocity = Vec3<ExactSpeed>{1000 * mm / s, 0 * mm / s, 0 * mm / s};
     ProjectileState b = a;
-    b.owner = 2;
-    b.id = 2;
+    b.spawn.owner = 2;
+    b.spawn.id = 2;
     std::vector<ProjectileState> rounds = {a, b};
     resolve(&rounds);
 
-    EXPECT_FALSE(rounds[0].should_despawn);
-    EXPECT_FALSE(rounds[1].should_despawn);
-    EXPECT_GT(rounds[0].position.z, rounds[1].position.z);
+    EXPECT_FALSE(rounds[0].live.should_despawn);
+    EXPECT_FALSE(rounds[1].live.should_despawn);
+    EXPECT_GT(rounds[0].live.position.z, rounds[1].live.position.z);
 }
 
 TEST(ProjectilePairTest, OverlappingBallsArePushedApartBothMoving) {
@@ -365,18 +365,18 @@ TEST(ProjectilePairTest, OverlappingBallsArePushedApartBothMoving) {
     double const r = 2.0 * radiusMm(ball);
     auto const half_gap = static_cast<Millimeters>(std::lround(r / 4.0));
     ProjectileState a = round(ball, 1);
-    a.position = Vec3Point<ExactLength>{-half_gap * mm, 0 * mm, k_height_mm * mm};
-    a.prev_position = a.position;
+    a.live.position = Vec3Point<ExactLength>{-half_gap * mm, 0 * mm, k_height_mm * mm};
+    a.live.prev_position = a.live.position;
     ProjectileState b = round(ball, 2);
-    b.position = Vec3Point<ExactLength>{half_gap * mm, 0 * mm, k_height_mm * mm};
-    b.prev_position = b.position;
+    b.live.position = Vec3Point<ExactLength>{half_gap * mm, 0 * mm, k_height_mm * mm};
+    b.live.prev_position = b.live.position;
     std::vector<ProjectileState> const before = {a, b};
     std::vector<ProjectileState> rounds = before;
     resolve(&rounds);
 
     double const dx = static_cast<double>(xMm(rounds[1]) - xMm(rounds[0]));
     double const dz =
-        static_cast<double>(toMillimeters(rounds[1].position.z - rounds[0].position.z));
+        static_cast<double>(toMillimeters(rounds[1].live.position.z - rounds[0].live.position.z));
     EXPECT_GE(std::hypot(dx, dz), r - 2.0) << "no longer overlapping";
     EXPECT_LT(xMm(rounds[0]), xMm(before[0])) << "each moves away from the other";
     EXPECT_GT(xMm(rounds[1]), xMm(before[1]));
@@ -391,14 +391,16 @@ TEST(ProjectilePairTest, MidTickBouncyPairEndsAtItsHitPoints) {
     resolve(&rounds);
 
     auto const fraction = [](ProjectileState const& in, ProjectileState const& out) {
-        double const start = static_cast<double>(toMillimeters(in.prev_position.x));
+        double const start = static_cast<double>(toMillimeters(in.live.prev_position.x));
         double const end = static_cast<double>(xMm(in));
         return (static_cast<double>(xMm(out)) - start) / (end - start);
     };
     for (int i = 0; i < 2; ++i) {
         auto const k = static_cast<std::size_t>(i);
-        EXPECT_QUANTITY_EQ(before[k].position.y, rounds[k].position.y) << "on its own segment";
-        EXPECT_QUANTITY_EQ(before[k].position.z, rounds[k].position.z) << "on its own segment";
+        EXPECT_QUANTITY_EQ(before[k].live.position.y, rounds[k].live.position.y)
+            << "on its own segment";
+        EXPECT_QUANTITY_EQ(before[k].live.position.z, rounds[k].live.position.z)
+            << "on its own segment";
         double const t = fraction(before[k], rounds[k]);
         EXPECT_GT(t, 0.0) << i;
         EXPECT_LT(t, 1.0) << i;
@@ -417,13 +419,13 @@ TEST(ProjectilePairTest, FastBouncyPairReboundsInsteadOfPassingThrough) {
     std::int64_t const step_mm = 25'000 * k_tick / 1'000'000'000;
     ASSERT_GT(2 * step_mm, 200) << "test setup: the pair must cross within one tick";
     ProjectileState a = round(grenade, 1);
-    a.prev_position = Vec3Point<ExactLength>{-100 * mm, 0 * mm, k_height_mm * mm};
-    a.position = a.prev_position + Vec3<ExactLength>{step_mm * mm, 0 * mm, 0 * mm};
-    a.velocity = Vec3<ExactSpeed>{25'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    a.live.prev_position = Vec3Point<ExactLength>{-100 * mm, 0 * mm, k_height_mm * mm};
+    a.live.position = a.live.prev_position + Vec3<ExactLength>{step_mm * mm, 0 * mm, 0 * mm};
+    a.live.velocity = Vec3<ExactSpeed>{25'000 * mm / s, 0 * mm / s, 0 * mm / s};
     ProjectileState b = round(grenade, 2);
-    b.prev_position = Vec3Point<ExactLength>{100 * mm, 0 * mm, k_height_mm * mm};
-    b.position = b.prev_position + Vec3<ExactLength>{-step_mm * mm, 0 * mm, 0 * mm};
-    b.velocity = Vec3<ExactSpeed>{-25'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    b.live.prev_position = Vec3Point<ExactLength>{100 * mm, 0 * mm, k_height_mm * mm};
+    b.live.position = b.live.prev_position + Vec3<ExactLength>{-step_mm * mm, 0 * mm, 0 * mm};
+    b.live.velocity = Vec3<ExactSpeed>{-25'000 * mm / s, 0 * mm / s, 0 * mm / s};
     std::vector<ProjectileState> rounds = {a, b};
     resolve(&rounds);
 
@@ -443,16 +445,17 @@ TEST(ProjectilePairTest, SideBySideOverlappingBallsKeepTheirXWhenPushedApart) {
     std::vector<ProjectileState> before;
     for (int i = 0; i < 2; ++i) {
         ProjectileState p = round(ball, static_cast<std::uint64_t>(i + 1));
-        p.position = Vec3Point<ExactLength>{0 * mm, (i == 0 ? -half : half) * mm, k_height_mm * mm};
-        p.prev_position = p.position + Vec3<ExactLength>{-step_mm * mm, 0 * mm, 0 * mm};
-        p.velocity = Vec3<ExactSpeed>{3000 * mm / s, 0 * mm / s, 0 * mm / s};
+        p.live.position =
+            Vec3Point<ExactLength>{0 * mm, (i == 0 ? -half : half) * mm, k_height_mm * mm};
+        p.live.prev_position = p.live.position + Vec3<ExactLength>{-step_mm * mm, 0 * mm, 0 * mm};
+        p.live.velocity = Vec3<ExactSpeed>{3000 * mm / s, 0 * mm / s, 0 * mm / s};
         before.push_back(p);
     }
     std::vector<ProjectileState> rounds = before;
     resolve(&rounds);
-    EXPECT_QUANTITY_EQ(before[0].position.x, rounds[0].position.x);
-    EXPECT_QUANTITY_EQ(before[1].position.x, rounds[1].position.x);
-    EXPECT_LT(rounds[0].position.y, rounds[1].position.y);
+    EXPECT_QUANTITY_EQ(before[0].live.position.x, rounds[0].live.position.x);
+    EXPECT_QUANTITY_EQ(before[1].live.position.x, rounds[1].live.position.x);
+    EXPECT_LT(rounds[0].live.position.y, rounds[1].live.position.y);
 }
 
 // --- stepWorld ---
@@ -470,7 +473,7 @@ GameMap openMap() {
 
 ProjectileState const* byId(WorldState const& w, std::uint64_t id) {
     for (ProjectileState const& p : w.projectiles) {
-        if (p.id == id) return &p;
+        if (p.spawn.id == id) return &p;
     }
     return nullptr;
 }
@@ -488,13 +491,14 @@ int expectAdvancesWhileAirborne(WorldState* world, GameMap const& map, std::uint
     int checked = 0;
     for (int t = 0; t < ticks; ++t) {
         ProjectileState const* before = byId(*world, id);
-        if (before == nullptr || before->motion != ProjectileMotion::k_free) break;
-        Vec3Point<ExactLength> const prev = before->position;
+        if (before == nullptr || before->live.motion != ProjectileMotion::k_free) break;
+        Vec3Point<ExactLength> const prev = before->live.position;
         *world = stepWorld(*world, WorldInput{}, map);
         ProjectileState const* after = byId(*world, id);
-        if (after == nullptr || after->motion != ProjectileMotion::k_free) break;
-        if (static_cast<double>(toMillimeters(after->position.z)) <= ground_clearance) break;
-        EXPECT_FALSE(samePoint(prev, after->position)) << "round " << id << " hangs at tick " << t;
+        if (after == nullptr || after->live.motion != ProjectileMotion::k_free) break;
+        if (static_cast<double>(toMillimeters(after->live.position.z)) <= ground_clearance) break;
+        EXPECT_FALSE(samePoint(prev, after->live.position))
+            << "round " << id << " hangs at tick " << t;
         ++checked;
     }
     return checked;
@@ -506,12 +510,12 @@ TEST(ProjectilePairSmokeTest, CoincidentBallsBothKeepFlyingUnderStepWorld) {
     GameMap const map = openMap();
     WorldState world;
     ProjectileState a = round(WeaponType::k_ball_launcher, 1);
-    a.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 3000 * mm};
-    a.prev_position = a.position;
-    a.velocity = Vec3<ExactSpeed>{2000 * mm / s, 0 * mm / s, 4000 * mm / s};
+    a.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 3000 * mm};
+    a.live.prev_position = a.live.position;
+    a.live.velocity = Vec3<ExactSpeed>{2000 * mm / s, 0 * mm / s, 4000 * mm / s};
     ProjectileState b = a;
-    b.id = 2;
-    b.owner = 2;
+    b.spawn.id = 2;
+    b.spawn.owner = 2;
     world.projectiles = {a, b};
     WorldState copy = world;
     EXPECT_GT(expectAdvancesWhileAirborne(&world, map, 1, 120), 10);
@@ -524,8 +528,8 @@ TEST(ProjectilePairSmokeTest, BallUnderProtectorFireKeepsFlying) {
     GameMap const map = openMap();
     WorldState world;
     PlayerState placer;
-    placer.agent_id = 4;
-    placer.team_id = 1;
+    placer.spawn.agent_id = 4;
+    placer.spawn.team_id = 1;
     std::uint64_t id = 1;
     for (auto [x, y] :
          {std::pair{2500, 0}, std::pair{-2500, 0}, std::pair{0, 2500}, std::pair{0, -2500}}) {
@@ -534,11 +538,11 @@ TEST(ProjectilePairSmokeTest, BallUnderProtectorFireKeepsFlying) {
                              Vec3Point<ExactLength>{x * mm, y * mm, 500 * mm}, id++));
     }
     ProjectileState ball = round(WeaponType::k_ball_launcher, 50);
-    ball.owner_team = 2;
-    ball.id = 500;
-    ball.position = Vec3Point<ExactLength>{-1500 * mm, 500 * mm, 3000 * mm};
-    ball.prev_position = ball.position;
-    ball.velocity = Vec3<ExactSpeed>{1500 * mm / s, 0 * mm / s, 6000 * mm / s};
+    ball.spawn.owner_team = 2;
+    ball.spawn.id = 500;
+    ball.live.position = Vec3Point<ExactLength>{-1500 * mm, 500 * mm, 3000 * mm};
+    ball.live.prev_position = ball.live.position;
+    ball.live.velocity = Vec3<ExactSpeed>{1500 * mm / s, 0 * mm / s, 6000 * mm / s};
     world.projectiles = {ball};
 
     // Reference: the same ball without the turrets. A bullet must actually meet the ball.
@@ -552,14 +556,14 @@ TEST(ProjectilePairSmokeTest, BallUnderProtectorFireKeepsFlying) {
         ProjectileState const* q = byId(quiet, 500);
         ProjectileState const* l = byId(loud, 500);
         if (q == nullptr || l == nullptr) break;
-        diverged = !samePoint(q->position, l->position);
+        diverged = !samePoint(q->live.position, l->live.position);
     }
     EXPECT_TRUE(diverged) << "test setup: protector fire must hit the ball";
 
     int const checked = expectAdvancesWhileAirborne(&world, map, 500, 300);
     EXPECT_GT(checked, 20) << "test setup: the ball must fly a while under fire";
     bool fired = false;
-    for (DeployableState const& d : world.deployables) fired |= d.rounds_fired > 0;
+    for (DeployableState const& d : world.deployables) fired |= d.live.rounds_fired > 0;
     EXPECT_TRUE(fired) << "test setup: the turrets must fire";
 }
 
@@ -568,22 +572,22 @@ TEST(ProjectilePairSmokeTest, DiscExplodesOnAFlyingFlagThatStaysFree) {
     WorldState world;
     world.flag_return_ns = 30'000'000'000 * ns;
     FlagState flag;
-    flag.team_id = 1;
-    flag.phase = FlagPhase::k_home;
+    flag.spawn.team_id = 1;
+    flag.live.phase = FlagPhase::k_home;
     world.flags = {flag};
     Vec3Point<ExactLength> const pole_base{0 * mm, 0 * mm, 6000 * mm};
     launchFlagProjectile(&world, 0, pole_base, Vec3<ExactSpeed>{}, 9);
     ASSERT_EQ(world.projectiles.size(), 1u);
-    std::uint64_t const flag_id = world.projectiles[0].id;
-    Vec3Point<ExactLength> const flag_centre = world.projectiles[0].position;
+    std::uint64_t const flag_id = world.projectiles[0].spawn.id;
+    Vec3Point<ExactLength> const flag_centre = world.projectiles[0].live.position;
 
     WeaponType const disc = WeaponType::k_disc_launcher_s;
     ProjectileState d = round(disc, 3);
-    d.id = 700;
-    d.spawn_timestamp = world.tick;
-    d.position = flag_centre + Vec3<ExactLength>{-2000 * mm, 0 * mm, 0 * mm};
-    d.prev_position = d.position;
-    d.velocity = Vec3<ExactSpeed>{40'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    d.spawn.id = 700;
+    d.spawn.spawn_timestamp = world.tick;
+    d.live.position = flag_centre + Vec3<ExactLength>{-2000 * mm, 0 * mm, 0 * mm};
+    d.live.prev_position = d.live.position;
+    d.live.velocity = Vec3<ExactSpeed>{40'000 * mm / s, 0 * mm / s, 0 * mm / s};
     world.projectiles.push_back(d);
 
     bool exploded = false;
@@ -596,8 +600,9 @@ TEST(ProjectilePairSmokeTest, DiscExplodesOnAFlyingFlagThatStaysFree) {
             EXPECT_EQ(e.weapon, disc);
             ProjectileState const* f = byId(world, flag_id);
             ASSERT_NE(f, nullptr) << "the flag round is still present";
-            EXPECT_EQ(f->motion, ProjectileMotion::k_free);
-            EXPECT_GT(toMillimeters(f->position.z), 1000) << "explosion was mid-air, not at ground";
+            EXPECT_EQ(f->live.motion, ProjectileMotion::k_free);
+            EXPECT_GT(toMillimeters(f->live.position.z), 1000)
+                << "explosion was mid-air, not at ground";
         }
     }
     EXPECT_TRUE(exploded);
@@ -615,10 +620,11 @@ void expectHeadOnPairNeverCrosses(WeaponType w) {
     WorldState world;
     for (int i = 0; i < 2; ++i) {
         ProjectileState p = round(w, static_cast<std::uint64_t>(i + 1));
-        p.spawn_timestamp = world.tick;
-        p.position = Vec3Point<ExactLength>{(i == 0 ? -500 : 500) * mm, 0 * mm, 5000 * mm};
-        p.prev_position = p.position;
-        p.velocity = Vec3<ExactSpeed>{(i == 0 ? speed : -speed) * mm / s, 0 * mm / s, 0 * mm / s};
+        p.spawn.spawn_timestamp = world.tick;
+        p.live.position = Vec3Point<ExactLength>{(i == 0 ? -500 : 500) * mm, 0 * mm, 5000 * mm};
+        p.live.prev_position = p.live.position;
+        p.live.velocity =
+            Vec3<ExactSpeed>{(i == 0 ? speed : -speed) * mm / s, 0 * mm / s, 0 * mm / s};
         world.projectiles.push_back(p);
     }
     bool rebounded = false;
@@ -653,9 +659,9 @@ TEST(ProjectilePairSmokeTest, SideBySideOverlappingBallsAdvanceEveryTick) {
     WorldState world;
     for (int i = 0; i < 2; ++i) {
         ProjectileState p = round(ball, static_cast<std::uint64_t>(i + 1));
-        p.position = Vec3Point<ExactLength>{0 * mm, (i == 0 ? -half : half) * mm, 4000 * mm};
-        p.prev_position = p.position;
-        p.velocity = Vec3<ExactSpeed>{3000 * mm / s, 0 * mm / s, 0 * mm / s};
+        p.live.position = Vec3Point<ExactLength>{0 * mm, (i == 0 ? -half : half) * mm, 4000 * mm};
+        p.live.prev_position = p.live.position;
+        p.live.velocity = Vec3<ExactSpeed>{3000 * mm / s, 0 * mm / s, 0 * mm / s};
         world.projectiles.push_back(p);
     }
     double const clearance = radiusMm(ball) + 5.0;
@@ -668,9 +674,11 @@ TEST(ProjectilePairSmokeTest, SideBySideOverlappingBallsAdvanceEveryTick) {
         ProjectileState const* b = byId(world, 2);
         ASSERT_NE(a, nullptr);
         ASSERT_NE(b, nullptr);
-        if (a->motion != ProjectileMotion::k_free || b->motion != ProjectileMotion::k_free) break;
-        if (static_cast<double>(toMillimeters(a->position.z)) <= clearance ||
-            static_cast<double>(toMillimeters(b->position.z)) <= clearance) {
+        if (a->live.motion != ProjectileMotion::k_free ||
+            b->live.motion != ProjectileMotion::k_free)
+            break;
+        if (static_cast<double>(toMillimeters(a->live.position.z)) <= clearance ||
+            static_cast<double>(toMillimeters(b->live.position.z)) <= clearance) {
             break;
         }
         EXPECT_GT(xMm(*a), x1) << "tick " << t;
@@ -699,13 +707,13 @@ void expectMortarOnRestingRoundNeverFreezesAndRecovers(WeaponType const resting_
 
     WorldState world;
     ProjectileState resting = round(ball, 1);
-    resting.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, r * mm};
-    resting.prev_position = resting.position;
+    resting.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, r * mm};
+    resting.live.prev_position = resting.live.position;
     ProjectileState shell = round(mortar, 2);
-    shell.spawn_timestamp = world.tick;
-    shell.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, (r + 3000) * mm};
-    shell.prev_position = shell.position;
-    shell.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -speed * mm / s};
+    shell.spawn.spawn_timestamp = world.tick;
+    shell.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, (r + 3000) * mm};
+    shell.live.prev_position = shell.live.position;
+    shell.live.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -speed * mm / s};
     world.projectiles = {resting, shell};
     ASSERT_FALSE(triggersOnProjectileContact(shell, world.tick));
     ASSERT_FALSE(triggersOnProjectileContact(resting, world.tick));
@@ -719,18 +727,18 @@ void expectMortarOnRestingRoundNeverFreezesAndRecovers(WeaponType const resting_
     for (int t = 0; t < k_ticks; ++t) {
         ProjectileState const* before = byId(world, 1);
         if (before == nullptr) break;
-        Vec3Point<ExactLength> const prev = before->position;
+        Vec3Point<ExactLength> const prev = before->live.position;
         world = stepWorld(world, WorldInput{}, map);
         ProjectileState const* b = byId(world, 1);
         if (b == nullptr) break;
         last_tick = t;
-        std::int64_t const z = toMillimeters(b->position.z);
+        std::int64_t const z = toMillimeters(b->live.position.z);
         trace += " t" + std::to_string(t) + ":z=" + std::to_string(z);
         if (z < r - 2) last_below = t;
-        moved |= !samePoint(prev, b->position);
-        bool const airborne =
-            toMillimeters(prev.z) > r + 5 && z > r + 5 && b->motion == ProjectileMotion::k_free;
-        if (airborne) EXPECT_FALSE(samePoint(prev, b->position)) << "hangs at tick " << t;
+        moved |= !samePoint(prev, b->live.position);
+        bool const airborne = toMillimeters(prev.z) > r + 5 && z > r + 5 &&
+                              b->live.motion == ProjectileMotion::k_free;
+        if (airborne) EXPECT_FALSE(samePoint(prev, b->live.position)) << "hangs at tick " << t;
     }
     SCOPED_TRACE(trace);
     EXPECT_TRUE(moved) << "test setup: the shell must hit the resting round";

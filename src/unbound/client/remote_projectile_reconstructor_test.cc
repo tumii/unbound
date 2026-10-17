@@ -66,14 +66,14 @@ TEST(RemoteProjectileReconstructor, TrajectoryParityWithStepProjectile) {
 
     // Reference: step a ProjectileState independently.
     ProjectileState ref;
-    ref.id = fire.projectile_id;
-    ref.owner = fire.owner;
-    ref.weapon = referenceWeapon(weapon::projectile(fire.weapon));
-    ref.position = fire.position;
-    ref.prev_position = fire.position;
-    ref.velocity = fire.velocity;
-    ref.spawn_timestamp = fire.tick;
-    ref.should_despawn = false;
+    ref.spawn.id = fire.projectile_id;
+    ref.spawn.owner = fire.owner;
+    ref.spawn.weapon = referenceWeapon(weapon::projectile(fire.weapon));
+    ref.live.position = fire.position;
+    ref.live.prev_position = fire.position;
+    ref.live.velocity = fire.velocity;
+    ref.spawn.spawn_timestamp = fire.tick;
+    ref.live.should_despawn = false;
 
     // i == 0 is the round's own SPAWN-TICK step (physics/world_step.cpp's own sequencing, now
     // matched by RemoteProjectileReconstructor::ingest -- see its own doc), so this takes
@@ -93,15 +93,15 @@ TEST(RemoteProjectileReconstructor, TrajectoryParityWithStepProjectile) {
     ASSERT_EQ(reconstructor.projectiles().size(), 1u);
     ProjectileState const& recon = reconstructor.projectiles()[0];
 
-    EXPECT_EQ(toMillimeters(recon.position.x), toMillimeters(ref.position.x));
-    EXPECT_EQ(toMillimeters(recon.position.y), toMillimeters(ref.position.y));
-    EXPECT_EQ(toMillimeters(recon.position.z), toMillimeters(ref.position.z));
-    EXPECT_EQ(recon.velocity.x.numerical_value_in(mm / s),
-              ref.velocity.x.numerical_value_in(mm / s));
-    EXPECT_EQ(recon.velocity.y.numerical_value_in(mm / s),
-              ref.velocity.y.numerical_value_in(mm / s));
-    EXPECT_EQ(recon.velocity.z.numerical_value_in(mm / s),
-              ref.velocity.z.numerical_value_in(mm / s));
+    EXPECT_EQ(toMillimeters(recon.live.position.x), toMillimeters(ref.live.position.x));
+    EXPECT_EQ(toMillimeters(recon.live.position.y), toMillimeters(ref.live.position.y));
+    EXPECT_EQ(toMillimeters(recon.live.position.z), toMillimeters(ref.live.position.z));
+    EXPECT_EQ(recon.live.velocity.x.numerical_value_in(mm / s),
+              ref.live.velocity.x.numerical_value_in(mm / s));
+    EXPECT_EQ(recon.live.velocity.y.numerical_value_in(mm / s),
+              ref.live.velocity.y.numerical_value_in(mm / s));
+    EXPECT_EQ(recon.live.velocity.z.numerical_value_in(mm / s),
+              ref.live.velocity.z.numerical_value_in(mm / s));
 }
 
 // Catch-up: a fire ingested "late" fast-forwards to the correct now-position.
@@ -116,13 +116,13 @@ TEST(RemoteProjectileReconstructor, CatchUpLateFireEvent) {
 
     // Reference.
     ProjectileState ref;
-    ref.id = fire.projectile_id;
-    ref.owner = fire.owner;
-    ref.weapon = referenceWeapon(weapon::projectile(fire.weapon));
-    ref.position = fire.position;
-    ref.prev_position = fire.position;
-    ref.velocity = fire.velocity;
-    ref.spawn_timestamp = fire.tick;
+    ref.spawn.id = fire.projectile_id;
+    ref.spawn.owner = fire.owner;
+    ref.spawn.weapon = referenceWeapon(weapon::projectile(fire.weapon));
+    ref.live.position = fire.position;
+    ref.live.prev_position = fire.position;
+    ref.live.velocity = fire.velocity;
+    ref.spawn.spawn_timestamp = fire.tick;
     // i == 0 is the round's own SPAWN-TICK step (see TrajectoryParityWithStepProjectile's own
     // comment above) -- k_late_ticks + 1 total steps, same as the reconstructor below.
     for (int i = 0; i <= k_late_ticks; ++i) {
@@ -136,10 +136,10 @@ TEST(RemoteProjectileReconstructor, CatchUpLateFireEvent) {
     reconstructor.step(now, map, constraint, {}, {});
 
     ASSERT_EQ(reconstructor.projectiles().size(), 1u);
-    EXPECT_EQ(toMillimeters(reconstructor.projectiles()[0].position.x),
-              toMillimeters(ref.position.x));
-    EXPECT_EQ(toMillimeters(reconstructor.projectiles()[0].position.z),
-              toMillimeters(ref.position.z));
+    EXPECT_EQ(toMillimeters(reconstructor.projectiles()[0].live.position.x),
+              toMillimeters(ref.live.position.x));
+    EXPECT_EQ(toMillimeters(reconstructor.projectiles()[0].live.position.z),
+              toMillimeters(ref.live.position.z));
 }
 
 // k_despawn event removes a tracked projectile.
@@ -280,11 +280,11 @@ TEST(RemoteProjectileReconstructor, KnownDeployableInThePathStopsAReconstructedR
     fire.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
 
     DeployableState blocker;
-    blocker.id = 1;
-    blocker.center = Vec3Point<ExactLength>{2'000 * mm, 0 * mm, 2'000 * mm};
-    blocker.half_extents = Vec3<ExactLength>{500 * mm, 500 * mm, 500 * mm};
-    blocker.hitpoints = 100;
-    blocker.hitpoints_max = 100;
+    blocker.spawn.id = 1;
+    blocker.spawn.center = Vec3Point<ExactLength>{2'000 * mm, 0 * mm, 2'000 * mm};
+    blocker.spawn.half_extents = Vec3<ExactLength>{500 * mm, 500 * mm, 500 * mm};
+    blocker.live.hitpoints = 100;
+    blocker.spawn.hitpoints_max = 100;
     std::vector<DeployableState> const deployables = {blocker};
 
     RemoteProjectileReconstructor reconstructor(k_local_id);
@@ -364,8 +364,8 @@ TEST(RemoteProjectileReconstructor, RailSlugLateFireIsPresentOnceThenGoneAfterTh
     reconstructor.step(tickFromNanos(toNanos(fire_tick) + 15 * k_physics_tick_ns), map, constraint,
                        {}, {});
     ASSERT_EQ(reconstructor.projectiles().size(), 1u);
-    EXPECT_EQ(reconstructor.projectiles()[0].id, fire.projectile_id);
-    EXPECT_NE(toMillimeters(reconstructor.projectiles()[0].position.x),
+    EXPECT_EQ(reconstructor.projectiles()[0].spawn.id, fire.projectile_id);
+    EXPECT_NE(toMillimeters(reconstructor.projectiles()[0].live.position.x),
               toMillimeters(fire.position.x))
         << "it must have flown before freezing, not sat at its own fire position";
 
@@ -413,12 +413,12 @@ TEST(RemoteProjectileReconstructor, RailSlugOnTimeFireFliesThenLingersFrozenThen
     reconstructor.step(tickFromNanos(toNanos(fire_tick) + 3 * k_physics_tick_ns), map, constraint,
                        {}, {});
     ASSERT_EQ(reconstructor.projectiles().size(), 1u);
-    std::int64_t const early_x = toMillimeters(reconstructor.projectiles()[0].position.x);
+    std::int64_t const early_x = toMillimeters(reconstructor.projectiles()[0].live.position.x);
 
     reconstructor.step(tickFromNanos(toNanos(fire_tick) + 6 * k_physics_tick_ns), map, constraint,
                        {}, {});
     ASSERT_EQ(reconstructor.projectiles().size(), 1u);
-    EXPECT_NE(toMillimeters(reconstructor.projectiles()[0].position.x), early_x)
+    EXPECT_NE(toMillimeters(reconstructor.projectiles()[0].live.position.x), early_x)
         << "still flying -- its position must keep advancing";
 
     // Past its own natural end, well inside the linger: present, frozen, and should_despawn reads
@@ -426,13 +426,13 @@ TEST(RemoteProjectileReconstructor, RailSlugOnTimeFireFliesThenLingersFrozenThen
     reconstructor.step(tickFromNanos(toNanos(fire_tick) + 15 * k_physics_tick_ns), map, constraint,
                        {}, {});
     ASSERT_EQ(reconstructor.projectiles().size(), 1u);
-    EXPECT_FALSE(reconstructor.projectiles()[0].should_despawn);
-    std::int64_t const frozen_x = toMillimeters(reconstructor.projectiles()[0].position.x);
+    EXPECT_FALSE(reconstructor.projectiles()[0].live.should_despawn);
+    std::int64_t const frozen_x = toMillimeters(reconstructor.projectiles()[0].live.position.x);
 
     reconstructor.step(tickFromNanos(toNanos(fire_tick) + 19 * k_physics_tick_ns), map, constraint,
                        {}, {});
     ASSERT_EQ(reconstructor.projectiles().size(), 1u);
-    EXPECT_EQ(toMillimeters(reconstructor.projectiles()[0].position.x), frozen_x)
+    EXPECT_EQ(toMillimeters(reconstructor.projectiles()[0].live.position.x), frozen_x)
         << "frozen -- must not keep advancing once its own flight has ended";
 
     // Comfortably past the linger from its natural end.
@@ -504,20 +504,20 @@ TEST(RemoteProjectileReconstructor, RailSlugRemovedExactlyAtTheLingerBoundary) {
         makeFireEvent(fire_tick, k_remote_id, 306, weapon::ProjectileType::k_rail_slug);
 
     ProjectileState ref;
-    ref.id = fire.projectile_id;
-    ref.owner = fire.owner;
-    ref.weapon = referenceWeapon(weapon::projectile(fire.weapon));
-    ref.position = fire.position;
-    ref.prev_position = fire.position;
-    ref.velocity = fire.velocity;
-    ref.spawn_timestamp = fire.tick;
+    ref.spawn.id = fire.projectile_id;
+    ref.spawn.owner = fire.owner;
+    ref.spawn.weapon = referenceWeapon(weapon::projectile(fire.weapon));
+    ref.live.position = fire.position;
+    ref.live.prev_position = fire.position;
+    ref.live.velocity = fire.velocity;
+    ref.spawn.spawn_timestamp = fire.tick;
 
     TickPoint finished_at = fire_tick;
     bool found_end = false;
     for (int i = 1; i <= 30; ++i) {
         TickPoint const next = tickFromNanos(toNanos(fire_tick) + i * k_physics_tick_ns);
         ref = stepProjectile(ref, map, next, constraint);
-        if (ref.should_despawn || isProjectileExpired(ref, next)) {
+        if (ref.live.should_despawn || isProjectileExpired(ref, next)) {
             finished_at = next;
             found_end = true;
             break;
@@ -570,11 +570,11 @@ TEST(RemoteProjectileReconstructor,
 
         ASSERT_EQ(reconstructor.projectiles().size(), 1u) << "n " << n;
         ProjectileState const& round = reconstructor.projectiles()[0];
-        Vec3<Length> const prev{round.prev_position.x, round.prev_position.y,
-                                round.prev_position.z};
-        std::int64_t const age_ns = toNanos(now) - toNanos(round.spawn_timestamp);
+        Vec3<Length> const prev{round.live.prev_position.x, round.live.prev_position.y,
+                                round.live.prev_position.z};
+        std::int64_t const age_ns = toNanos(now) - toNanos(round.spawn.spawn_timestamp);
 
-        Vec3<Length> const recovered = beamMuzzleFromFlight(prev, round.velocity, age_ns);
+        Vec3<Length> const recovered = beamMuzzleFromFlight(prev, round.live.velocity, age_ns);
 
         EXPECT_QUANTITY_NEAR(muzzle.x, recovered.x, tolerance) << "n " << n;
         EXPECT_QUANTITY_NEAR(muzzle.y, recovered.y, tolerance) << "n " << n;
@@ -598,11 +598,11 @@ NetGameEvent makeAttachEvent(TickPoint tick, std::uint64_t projectile_id, std::u
 
 PlayerState agentAt(std::uint64_t id, Vec3Point<ExactLength> position) {
     PlayerState a;
-    a.agent_id = id;
-    a.vitals.armor = 100;
-    a.body.position = position;
-    a.body.prev_position = position;
-    a.body.velocity = Vec3<ExactSpeed>{3000 * mm / s, 0 * mm / s, 0 * mm / s};
+    a.spawn.agent_id = id;
+    a.live.vitals.armor = 100;
+    a.live.body.position = position;
+    a.live.body.prev_position = position;
+    a.live.body.velocity = Vec3<ExactSpeed>{3000 * mm / s, 0 * mm / s, 0 * mm / s};
     return a;
 }
 
@@ -632,22 +632,22 @@ TEST(RemoteProjectileReconstructor, AttachEventMakesAStickyRoundFollowTheSupplie
                        {agentAt(k_agent, first), others[0]});
     ASSERT_EQ(reconstructor.projectiles().size(), 1u);
     ProjectileState const& on_first = reconstructor.projectiles()[0];
-    EXPECT_EQ(on_first.motion, ProjectileMotion::k_attached);
-    EXPECT_EQ(on_first.attached_agent, k_agent);
+    EXPECT_EQ(on_first.live.motion, ProjectileMotion::k_attached);
+    EXPECT_EQ(on_first.live.attached_agent, k_agent);
     Vec3Point<ExactLength> const expect_first = first + offset;
-    EXPECT_QUANTITY_EQ(expect_first.x, on_first.position.x);
-    EXPECT_QUANTITY_EQ(expect_first.z, on_first.position.z);
+    EXPECT_QUANTITY_EQ(expect_first.x, on_first.live.position.x);
+    EXPECT_QUANTITY_EQ(expect_first.z, on_first.live.position.z);
 
     reconstructor.step(tickFromNanos(toNanos(attach_tick) + 2 * k_physics_tick_ns), map, constraint,
                        {}, {agentAt(k_agent, second)});
     ASSERT_EQ(reconstructor.projectiles().size(), 1u);
     ProjectileState const& on_second = reconstructor.projectiles()[0];
-    EXPECT_EQ(on_second.motion, ProjectileMotion::k_attached);
+    EXPECT_EQ(on_second.live.motion, ProjectileMotion::k_attached);
     Vec3Point<ExactLength> const expect_second = second + offset;
-    EXPECT_QUANTITY_EQ(expect_second.x, on_second.position.x);
-    EXPECT_QUANTITY_EQ(expect_second.y, on_second.position.y);
-    EXPECT_QUANTITY_EQ(expect_second.z, on_second.position.z);
-    EXPECT_QUANTITY_EQ(3000 * mm / s, on_second.velocity.x);
+    EXPECT_QUANTITY_EQ(expect_second.x, on_second.live.position.x);
+    EXPECT_QUANTITY_EQ(expect_second.y, on_second.live.position.y);
+    EXPECT_QUANTITY_EQ(expect_second.z, on_second.live.position.z);
+    EXPECT_QUANTITY_EQ(3000 * mm / s, on_second.live.velocity.x);
 }
 
 TEST(RemoteProjectileReconstructor, FireAndAttachInOneBatchCarryTheRoundOntoTheAgentAtOnce) {
@@ -665,11 +665,11 @@ TEST(RemoteProjectileReconstructor, FireAndAttachInOneBatchCarryTheRoundOntoTheA
 
     ASSERT_EQ(reconstructor.projectiles().size(), 1u);
     ProjectileState const& p = reconstructor.projectiles()[0];
-    EXPECT_EQ(p.motion, ProjectileMotion::k_attached);
+    EXPECT_EQ(p.live.motion, ProjectileMotion::k_attached);
     Vec3Point<ExactLength> const expected = where + offset;
-    EXPECT_QUANTITY_EQ(expected.x, p.position.x);
-    EXPECT_QUANTITY_EQ(expected.y, p.position.y);
-    EXPECT_QUANTITY_EQ(expected.z, p.position.z);
+    EXPECT_QUANTITY_EQ(expected.x, p.live.position.x);
+    EXPECT_QUANTITY_EQ(expected.y, p.live.position.y);
+    EXPECT_QUANTITY_EQ(expected.z, p.live.position.z);
 }
 
 TEST(RemoteProjectileReconstructor, LateAttachSeedsTheFullFuseWithoutRewinding) {
@@ -692,10 +692,10 @@ TEST(RemoteProjectileReconstructor, LateAttachSeedsTheFullFuseWithoutRewinding) 
                        {agentAt(5, Vec3Point<ExactLength>{20'000 * mm, 0 * mm, 0 * mm})});
     ASSERT_EQ(reconstructor.projectiles().size(), 1u);
     ProjectileState const& p = reconstructor.projectiles()[0];
-    EXPECT_EQ(p.motion, ProjectileMotion::k_attached);
+    EXPECT_EQ(p.live.motion, ProjectileMotion::k_attached);
     // Seeded with the whole fuse at ingest, then one catch-up tick counted down -- not the eight
     // ticks between the event's own tick and the round's stepped-to tick.
-    EXPECT_QUANTITY_EQ(fuse - k_physics_tick_ns * ns, p.armed_remaining_ns);
+    EXPECT_QUANTITY_EQ(fuse - k_physics_tick_ns * ns, p.live.armed_remaining_ns);
 }
 
 TEST(RemoteProjectileReconstructor, AttachEventForANonStickyRoundIsIgnored) {
@@ -714,7 +714,7 @@ TEST(RemoteProjectileReconstructor, AttachEventForANonStickyRoundIsIgnored) {
     reconstructor.step(tickFromNanos(toNanos(fire_tick) + k_physics_tick_ns), map, constraint, {},
                        {agentAt(5, Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm})});
     ASSERT_EQ(reconstructor.projectiles().size(), 1u);
-    EXPECT_EQ(reconstructor.projectiles()[0].motion, ProjectileMotion::k_free);
+    EXPECT_EQ(reconstructor.projectiles()[0].live.motion, ProjectileMotion::k_free);
 }
 
 // ---- bounces() ------------------------------------------
@@ -741,13 +741,13 @@ std::vector<BounceEvent> serverBounces(NetGameEvent const& fire, GameMap const& 
     WorldState world;
     world.tick = ticksAfter(fire.tick, -1);
     ProjectileState p;
-    p.id = fire.projectile_id;
-    p.owner = fire.owner;
-    p.weapon = fire.weapon;
-    p.position = fire.position;
-    p.prev_position = fire.position;
-    p.velocity = fire.velocity;
-    p.spawn_timestamp = fire.tick;
+    p.spawn.id = fire.projectile_id;
+    p.spawn.owner = fire.owner;
+    p.spawn.weapon = fire.weapon;
+    p.live.position = fire.position;
+    p.live.prev_position = fire.position;
+    p.live.velocity = fire.velocity;
+    p.spawn.spawn_timestamp = fire.tick;
     world.projectiles.push_back(p);
     std::vector<BounceEvent> out;
     for (int i = 0; i < ticks && !world.projectiles.empty(); ++i) {
@@ -831,7 +831,8 @@ TEST(RemoteProjectileReconstructorBounces, IngestingABounceEventChangesNothing) 
     }
     ASSERT_EQ(reconstructor.projectiles().size(), before.size());
     for (std::size_t i = 0; i < before.size(); ++i) {
-        EXPECT_QUANTITY_EQ(reconstructor.projectiles()[i].position.z, before[i].position.z);
+        EXPECT_QUANTITY_EQ(reconstructor.projectiles()[i].live.position.z,
+                           before[i].live.position.z);
     }
 
     RemoteProjectileReconstructor fresh(k_local_id);

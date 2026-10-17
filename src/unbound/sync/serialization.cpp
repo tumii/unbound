@@ -625,7 +625,7 @@ AgentBody getBody(Reader& r) {
     return body;
 }
 
-void putVitals(Bytes& b, AgentVitals const& vitals) {
+void putVitals(Bytes& b, AgentVitals const& vitals, bool hold_until_release) {
     putI32(b, vitals.energy);
     putI32(b, vitals.armor);
     putI32(b, vitals.shield);
@@ -634,9 +634,9 @@ void putVitals(Bytes& b, AgentVitals const& vitals) {
     putOptTick(b, vitals.last_shield_block);
     putNanos(b, vitals.spawn_hold_remaining_ns);
     putNanos(b, vitals.overcharge_remaining_ns);
-    putBool(b, vitals.hold_until_release);
+    putBool(b, hold_until_release);
 }
-AgentVitals getVitals(Reader& r) {
+AgentVitals getVitals(Reader& r, bool* hold_until_release) {
     AgentVitals vitals;
     vitals.energy = r.i32();
     vitals.armor = r.i32();
@@ -650,7 +650,7 @@ AgentVitals getVitals(Reader& r) {
     if (hold_until_release_raw > 1) {
         throw std::runtime_error("deserialize: bad hold_until_release");
     }
-    vitals.hold_until_release = hold_until_release_raw != 0;
+    *hold_until_release = hold_until_release_raw != 0;
     return vitals;
 }
 
@@ -679,20 +679,20 @@ AgentSlots getSlots(Reader& r) {
     return slots;
 }
 
-void putArm(Bytes& b, AgentArm const& arm) {
+void putArm(Bytes& b, AgentArm const& arm, weapon::WeaponType arm_weapon) {
     putNanos(b, arm.charge_ns);
     putNanos(b, arm.cooldown_remaining);
     putU8(b, static_cast<std::uint8_t>(arm.item));
-    putU8(b, static_cast<std::uint8_t>(arm.weapon));
+    putU8(b, static_cast<std::uint8_t>(arm_weapon));
     putU8(b, arm.items_ready);
     putNanos(b, arm.refill_remaining_ns);
 }
-AgentArm getArm(Reader& r) {
+AgentArm getArm(Reader& r, weapon::WeaponType* arm_weapon) {
     AgentArm arm;
     arm.charge_ns = getNanos(r);
     arm.cooldown_remaining = getNanos(r);
     arm.item = checkedArmItem(r);
-    arm.weapon = checkedArmWeapon(r, arm.item);
+    *arm_weapon = checkedArmWeapon(r, arm.item);
     arm.items_ready = r.u8();
     arm.refill_remaining_ns = getNanos(r);
     return arm;
@@ -759,78 +759,78 @@ AgentLook getLook(Reader& r) {
 
 /// \brief Writes `p`; its loadout only when `with_loadout` (SnapshotSections::k_loadouts).
 void putPlayer(Bytes& b, PlayerState const& p, bool with_loadout) {
-    putU64(b, p.agent_id);
-    putU64(b, p.projectiles_spawned);
-    putU8(b, static_cast<std::uint8_t>(p.suit_type));
-    putU8(b, p.team_id);
-    if (with_loadout) putLoadout(b, p.loadout);
-    putBody(b, p.body);
-    putVitals(b, p.vitals);
-    putSlots(b, p.slots);
-    putArm(b, p.arm);
-    putGrapple(b, p.grapple);
-    putMelee(b, p.melee);
-    putLook(b, p.look);
+    putU64(b, p.spawn.agent_id);
+    putU64(b, p.live.projectiles_spawned);
+    putU8(b, static_cast<std::uint8_t>(p.spawn.suit_type));
+    putU8(b, p.spawn.team_id);
+    if (with_loadout) putLoadout(b, p.spawn.loadout);
+    putBody(b, p.live.body);
+    putVitals(b, p.live.vitals, p.spawn.hold_until_release);
+    putSlots(b, p.live.slots);
+    putArm(b, p.live.arm, p.spawn.arm_weapon);
+    putGrapple(b, p.live.grapple);
+    putMelee(b, p.live.melee);
+    putLook(b, p.live.look);
 }
 /// \brief Reads an agent; its loadout only when `with_loadout`, else `AgentLoadout{}`.
 PlayerState getPlayer(Reader& r, bool with_loadout) {
     PlayerState p;
-    p.agent_id = r.u64();
-    p.projectiles_spawned = r.u64();
-    p.suit_type = checkedSuit(r);
-    p.team_id = checkedTeam(r);
-    if (with_loadout) p.loadout = getLoadout(r);
-    p.body = getBody(r);
-    p.vitals = getVitals(r);
-    p.slots = getSlots(r);
-    p.arm = getArm(r);
-    p.grapple = getGrapple(r);
-    p.melee = getMelee(r);
-    p.look = getLook(r);
+    p.spawn.agent_id = r.u64();
+    p.live.projectiles_spawned = r.u64();
+    p.spawn.suit_type = checkedSuit(r);
+    p.spawn.team_id = checkedTeam(r);
+    if (with_loadout) p.spawn.loadout = getLoadout(r);
+    p.live.body = getBody(r);
+    p.live.vitals = getVitals(r, &p.spawn.hold_until_release);
+    p.live.slots = getSlots(r);
+    p.live.arm = getArm(r, &p.spawn.arm_weapon);
+    p.live.grapple = getGrapple(r);
+    p.live.melee = getMelee(r);
+    p.live.look = getLook(r);
     return p;
 }
 
 void putProjectile(Bytes& b, ProjectileState const& p) {
-    putU64(b, p.id);
-    putU64(b, p.owner);
-    putU8(b, p.owner_team);
-    putTick(b, p.spawn_timestamp);
-    putPoint(b, p.position);
-    putPoint(b, p.prev_position);
-    putVel(b, p.velocity);
-    putBool(b, p.should_despawn);
-    putU8(b, static_cast<std::uint8_t>(p.weapon));
-    putU8(b, static_cast<std::uint8_t>(p.motion));
-    putNanos(b, p.armed_remaining_ns);
-    putU64(b, p.attached_agent);
-    putLen(b, p.attach_offset.x);
-    putLen(b, p.attach_offset.y);
-    putLen(b, p.attach_offset.z);
-    putOptTick(b, p.left_map_at);
+    putU64(b, p.spawn.id);
+    putU64(b, p.spawn.owner);
+    putU8(b, p.spawn.owner_team);
+    putTick(b, p.spawn.spawn_timestamp);
+    putPoint(b, p.live.position);
+    putPoint(b, p.live.prev_position);
+    putVel(b, p.live.velocity);
+    putBool(b, p.live.should_despawn);
+    putU8(b, static_cast<std::uint8_t>(p.spawn.weapon));
+    putU8(b, static_cast<std::uint8_t>(p.live.motion));
+    putNanos(b, p.live.armed_remaining_ns);
+    putU64(b, p.live.attached_agent);
+    putLen(b, p.live.attach_offset.x);
+    putLen(b, p.live.attach_offset.y);
+    putLen(b, p.live.attach_offset.z);
+    putOptTick(b, p.live.left_map_at);
 }
 ProjectileState getProjectile(Reader& r) {
     ProjectileState p;
-    p.id = r.u64();
-    p.owner = r.u64();
-    p.owner_team = checkedTeam(r);
-    p.spawn_timestamp = getTick(r);
-    p.position = getPoint(r);
-    p.prev_position = getPoint(r);
-    p.velocity = getVel(r);
-    p.should_despawn = r.boolean();
-    p.weapon = checkedProjectileWeapon(r);
-    bool const flag_projectile_id =
-        (p.id & k_flag_projectile_id_flag) != 0 && (p.id & k_deployable_projectile_id_flag) == 0;
-    if (p.weapon == weapon::WeaponType::k_flag_throw && !flag_projectile_id) {
+    p.spawn.id = r.u64();
+    p.spawn.owner = r.u64();
+    p.spawn.owner_team = checkedTeam(r);
+    p.spawn.spawn_timestamp = getTick(r);
+    p.live.position = getPoint(r);
+    p.live.prev_position = getPoint(r);
+    p.live.velocity = getVel(r);
+    p.live.should_despawn = r.boolean();
+    p.spawn.weapon = checkedProjectileWeapon(r);
+    bool const flag_projectile_id = (p.spawn.id & k_flag_projectile_id_flag) != 0 &&
+                                    (p.spawn.id & k_deployable_projectile_id_flag) == 0;
+    if (p.spawn.weapon == weapon::WeaponType::k_flag_throw && !flag_projectile_id) {
         throw std::runtime_error("deserialize: flag projectile without a flag projectile id");
     }
-    p.motion = checkedProjectileMotion(r);
-    p.armed_remaining_ns = getNanos(r);
-    p.attached_agent = r.u64();
-    p.attach_offset.x = checkedAttachOffset(r);
-    p.attach_offset.y = checkedAttachOffset(r);
-    p.attach_offset.z = checkedAttachOffset(r);
-    p.left_map_at = getOptTick(r);
+    p.live.motion = checkedProjectileMotion(r);
+    p.live.armed_remaining_ns = getNanos(r);
+    p.live.attached_agent = r.u64();
+    p.live.attach_offset.x = checkedAttachOffset(r);
+    p.live.attach_offset.y = checkedAttachOffset(r);
+    p.live.attach_offset.z = checkedAttachOffset(r);
+    p.live.left_map_at = getOptTick(r);
     return p;
 }
 
@@ -847,144 +847,147 @@ Vec3<ExactLength> getHalfExtents(Reader& r) {
 }
 
 void putDeployable(Bytes& b, DeployableState const& d) {
-    putU64(b, d.id);
-    putU64(b, d.owner);
-    putU8(b, d.team_id);
-    putPoint(b, d.center);
-    putHalfExtents(b, d.half_extents);
-    putU16(b, d.yaw);
-    putI32(b, d.hitpoints);
-    putI32(b, d.hitpoints_max);
-    putI32(b, d.shield);
-    putI32(b, d.shield_max);
-    putOptTick(b, d.last_damage);
-    putU8(b, static_cast<std::uint8_t>(d.kind));
-    putU8(b, static_cast<std::uint8_t>(d.payload));
-    putBool(b, d.mine_armed);
-    putI32(b, d.mine_nearest_mm);
-    putI64(b, toNanos(d.mine_arm_remaining_ns));
-    putTick(b, d.mine_armed_at);
-    putBool(b, d.mine_alert);
-    putBool(b, d.mine_hovers);
-    putU16(b, d.aim_yaw);
-    putI16(b, d.aim_pitch);
-    putI32(b, d.aim_yaw_rate);
-    putI64(b, toNanos(d.fire_cooldown_remaining_ns));
-    putU32(b, d.rounds_fired);
-    putU8(b, d.burst_remaining);
-    putBool(b, d.marked_agent.has_value());
-    if (d.marked_agent.has_value()) putU64(b, *d.marked_agent);
-    putBool(b, d.tracked_agent.has_value());
-    if (d.tracked_agent.has_value()) putU64(b, *d.tracked_agent);
+    putU64(b, d.spawn.id);
+    putU64(b, d.spawn.owner);
+    putU8(b, d.spawn.team_id);
+    putPoint(b, d.spawn.center);
+    putHalfExtents(b, d.spawn.half_extents);
+    putU16(b, d.spawn.yaw);
+    putI32(b, d.live.hitpoints);
+    putI32(b, d.spawn.hitpoints_max);
+    putI32(b, d.live.shield);
+    putI32(b, d.spawn.shield_max);
+    putOptTick(b, d.live.last_damage);
+    putU8(b, static_cast<std::uint8_t>(d.spawn.kind));
+    putU8(b, static_cast<std::uint8_t>(d.spawn.payload));
+    putBool(b, d.live.mine_armed);
+    putI32(b, d.live.mine_nearest_mm);
+    putI64(b, toNanos(d.live.mine_arm_remaining_ns));
+    putTick(b, d.live.mine_armed_at);
+    putBool(b, d.live.mine_alert);
+    putBool(b, d.spawn.mine_hovers);
+    putU16(b, d.live.aim_yaw);
+    putI16(b, d.live.aim_pitch);
+    putI32(b, d.live.aim_yaw_rate);
+    putI64(b, toNanos(d.live.fire_cooldown_remaining_ns));
+    putU32(b, d.live.rounds_fired);
+    putU8(b, d.live.burst_remaining);
+    putBool(b, d.live.marked_agent.has_value());
+    if (d.live.marked_agent.has_value()) putU64(b, *d.live.marked_agent);
+    putBool(b, d.live.tracked_agent.has_value());
+    if (d.live.tracked_agent.has_value()) putU64(b, *d.live.tracked_agent);
 }
 DeployableState getDeployable(Reader& r) {
     DeployableState d;
-    d.id = r.u64();
-    d.owner = r.u64();
-    d.team_id = checkedTeam(r);
-    d.center = getPoint(r);
-    d.half_extents = getHalfExtents(r);
-    if (d.half_extents.x <= 0 * mm || d.half_extents.y <= 0 * mm || d.half_extents.z <= 0 * mm) {
+    d.spawn.id = r.u64();
+    d.spawn.owner = r.u64();
+    d.spawn.team_id = checkedTeam(r);
+    d.spawn.center = getPoint(r);
+    d.spawn.half_extents = getHalfExtents(r);
+    if (d.spawn.half_extents.x <= 0 * mm || d.spawn.half_extents.y <= 0 * mm ||
+        d.spawn.half_extents.z <= 0 * mm) {
         throw std::runtime_error("deserialize: bad deployable half_extents");
     }
-    d.yaw = r.u16();
-    d.hitpoints = r.i32();
-    d.hitpoints_max = r.i32();
-    if (d.hitpoints_max < 1) throw std::runtime_error("deserialize: bad deployable hitpoints_max");
-    if (d.hitpoints > d.hitpoints_max)
+    d.spawn.yaw = r.u16();
+    d.live.hitpoints = r.i32();
+    d.spawn.hitpoints_max = r.i32();
+    if (d.spawn.hitpoints_max < 1)
+        throw std::runtime_error("deserialize: bad deployable hitpoints_max");
+    if (d.live.hitpoints > d.spawn.hitpoints_max)
         throw std::runtime_error("deserialize: bad deployable hitpoints");
-    d.shield = r.i32();
-    d.shield_max = r.i32();
-    if (d.shield_max < 0) throw std::runtime_error("deserialize: bad deployable shield_max");
-    if (d.shield < 0 || d.shield > d.shield_max) {
+    d.live.shield = r.i32();
+    d.spawn.shield_max = r.i32();
+    if (d.spawn.shield_max < 0) throw std::runtime_error("deserialize: bad deployable shield_max");
+    if (d.live.shield < 0 || d.live.shield > d.spawn.shield_max) {
         throw std::runtime_error("deserialize: bad deployable shield");
     }
-    d.last_damage = getOptTick(r);
-    d.kind = checkedDeployableKind(r);
-    d.payload = checkedMinePayload(r);
+    d.live.last_damage = getOptTick(r);
+    d.spawn.kind = checkedDeployableKind(r);
+    d.spawn.payload = checkedMinePayload(r);
     std::uint8_t const mine_armed_raw = r.u8();
     if (mine_armed_raw > 1) throw std::runtime_error("deserialize: bad deployable mine_armed");
-    d.mine_armed = mine_armed_raw != 0;
-    d.mine_nearest_mm = r.i32();
-    if (d.mine_nearest_mm < 0) {
+    d.live.mine_armed = mine_armed_raw != 0;
+    d.live.mine_nearest_mm = r.i32();
+    if (d.live.mine_nearest_mm < 0) {
         throw std::runtime_error("deserialize: bad deployable mine_nearest_mm");
     }
     std::int64_t const mine_arm_remaining_raw = r.i64();
     if (mine_arm_remaining_raw < 0) {
         throw std::runtime_error("deserialize: bad deployable mine_arm_remaining_ns");
     }
-    d.mine_arm_remaining_ns = fromNanos(mine_arm_remaining_raw);
-    d.mine_armed_at = getTick(r);
+    d.live.mine_arm_remaining_ns = fromNanos(mine_arm_remaining_raw);
+    d.live.mine_armed_at = getTick(r);
     std::uint8_t const mine_alert_raw = r.u8();
     if (mine_alert_raw > 1) throw std::runtime_error("deserialize: bad deployable mine_alert");
-    d.mine_alert = mine_alert_raw != 0;
+    d.live.mine_alert = mine_alert_raw != 0;
     std::uint8_t const mine_hovers_raw = r.u8();
     if (mine_hovers_raw > 1) throw std::runtime_error("deserialize: bad deployable mine_hovers");
-    d.mine_hovers = mine_hovers_raw != 0;
-    d.aim_yaw = r.u16();
-    d.aim_pitch = r.i16();
-    if (d.aim_pitch < -k_pitch_quarter_turn_units || d.aim_pitch > k_pitch_quarter_turn_units) {
+    d.spawn.mine_hovers = mine_hovers_raw != 0;
+    d.live.aim_yaw = r.u16();
+    d.live.aim_pitch = r.i16();
+    if (d.live.aim_pitch < -k_pitch_quarter_turn_units ||
+        d.live.aim_pitch > k_pitch_quarter_turn_units) {
         throw std::runtime_error("deserialize: bad deployable aim_pitch");
     }
-    d.aim_yaw_rate = r.i32();
+    d.live.aim_yaw_rate = r.i32();
     // A generous (2x) margin over the turret's own documented turn-rate limit -- the wire value
     // is a deterministic sim output, never hand-authored, so this is a corruption guard, not a
     // tight bound.
     double const turn_rate_max_rad_per_s =
-        d.kind == DeployableKind::k_marker_turret
+        d.spawn.kind == DeployableKind::k_marker_turret
             ? extension<weapon::Marker>(weapon::WeaponType::k_marker)->turn_rate_max_rad_per_s
             : extension<weapon::Protector>(weapon::WeaponType::k_protector)
                   ->turn_rate_max_rad_per_s;
     double const max_aim_yaw_rate_units =
         2.0 * angleUnitsPerSecondFromRadians(turn_rate_max_rad_per_s);
-    if (static_cast<double>(std::abs(d.aim_yaw_rate)) > max_aim_yaw_rate_units) {
+    if (static_cast<double>(std::abs(d.live.aim_yaw_rate)) > max_aim_yaw_rate_units) {
         throw std::runtime_error("deserialize: bad deployable aim_yaw_rate");
     }
     std::int64_t const cooldown_raw = r.i64();
     if (cooldown_raw < 0) throw std::runtime_error("deserialize: bad deployable fire_cooldown");
-    d.fire_cooldown_remaining_ns = fromNanos(cooldown_raw);
-    d.rounds_fired = r.u32();
-    d.burst_remaining = r.u8();
-    if (d.burst_remaining > extension<weapon::Protector>(weapon::WeaponType::k_protector)
-                                ->burst_shots_after_target_lost) {
+    d.live.fire_cooldown_remaining_ns = fromNanos(cooldown_raw);
+    d.live.rounds_fired = r.u32();
+    d.live.burst_remaining = r.u8();
+    if (d.live.burst_remaining > extension<weapon::Protector>(weapon::WeaponType::k_protector)
+                                     ->burst_shots_after_target_lost) {
         throw std::runtime_error("deserialize: bad deployable burst_remaining");
     }
     std::uint8_t const marked_raw = r.u8();
     if (marked_raw > 1) throw std::runtime_error("deserialize: bad deployable marked_agent");
-    if (marked_raw == 1) d.marked_agent = r.u64();
+    if (marked_raw == 1) d.live.marked_agent = r.u64();
     std::uint8_t const tracked_raw = r.u8();
     if (tracked_raw > 1) throw std::runtime_error("deserialize: bad deployable tracked_agent");
-    if (tracked_raw == 1) d.tracked_agent = r.u64();
+    if (tracked_raw == 1) d.live.tracked_agent = r.u64();
     return d;
 }
 
 void putFlag(Bytes& b, FlagState const& f) {
-    putU8(b, f.team_id);
-    putU8(b, static_cast<std::uint8_t>(f.phase));
-    putPoint(b, f.stand);
-    putPoint(b, f.position);
-    putVel(b, f.velocity);
-    putU64(b, f.holder);
-    putNanos(b, f.return_remaining_ns);
-    putU32(b, f.launches);
-    putU8(b, f.grabbed_at.has_value() ? 1 : 0);
-    if (f.grabbed_at.has_value()) putTick(b, *f.grabbed_at);
-    putPoint(b, f.grabbed_from);
+    putU8(b, f.spawn.team_id);
+    putU8(b, static_cast<std::uint8_t>(f.live.phase));
+    putPoint(b, f.spawn.stand);
+    putPoint(b, f.live.position);
+    putVel(b, f.live.velocity);
+    putU64(b, f.live.holder);
+    putNanos(b, f.live.return_remaining_ns);
+    putU32(b, f.live.launches);
+    putU8(b, f.live.grabbed_at.has_value() ? 1 : 0);
+    if (f.live.grabbed_at.has_value()) putTick(b, *f.live.grabbed_at);
+    putPoint(b, f.live.grabbed_from);
 }
 FlagState getFlag(Reader& r) {
     FlagState f;
-    f.team_id = checkedFlagTeam(r);
-    f.phase = checkedFlagPhase(r);
-    f.stand = getPoint(r);
-    f.position = getPoint(r);
-    f.velocity = getVel(r);
-    f.holder = r.u64();
-    f.return_remaining_ns = checkedNonNegativeNanos(r);
-    f.launches = r.u32();
+    f.spawn.team_id = checkedFlagTeam(r);
+    f.live.phase = checkedFlagPhase(r);
+    f.spawn.stand = getPoint(r);
+    f.live.position = getPoint(r);
+    f.live.velocity = getVel(r);
+    f.live.holder = r.u64();
+    f.live.return_remaining_ns = checkedNonNegativeNanos(r);
+    f.live.launches = r.u32();
     std::uint8_t const grabbed_raw = r.u8();
     if (grabbed_raw > 1) throw std::runtime_error("deserialize: bad flag grabbed_at presence");
-    if (grabbed_raw == 1) f.grabbed_at = getTick(r);
-    f.grabbed_from = getPoint(r);
+    if (grabbed_raw == 1) f.live.grabbed_at = getTick(r);
+    f.live.grabbed_from = getPoint(r);
     return f;
 }
 

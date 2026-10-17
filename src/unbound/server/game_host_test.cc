@@ -177,8 +177,8 @@ TEST(GameHostTest, SingleTickFireClickInABatchProducesAShot) {
         map, initial, &link.server(),
         [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
-            p.suit_type = loadout.suit;
-            p.loadout.weapons = loadout.weapons;
+            p.spawn.suit_type = loadout.suit;
+            p.spawn.loadout.weapons = loadout.weapons;
             return p;
         },
         256, 5);
@@ -204,7 +204,7 @@ TEST(GameHostTest, SingleTickFireClickInABatchProducesAShot) {
     // actions as its own k_actions message.
     suit::SuitType joiner_suit = suit::SuitType::k_light;
     for (PlayerState const& agent : host.state().agents) {
-        if (agent.agent_id == my_id) joiner_suit = agent.suit_type;
+        if (agent.spawn.agent_id == my_id) joiner_suit = agent.spawn.suit_type;
     }
     int const click =
         static_cast<int>(toNanos(suit::describe(joiner_suit).slot_switch_duration) / 10'000'000);
@@ -227,7 +227,7 @@ TEST(GameHostTest, SingleTickFireClickInABatchProducesAShot) {
         host.tick();
         int owned = 0;
         for (ProjectileState const& p : host.state().projectiles)
-            if (p.owner == my_id) ++owned;
+            if (p.spawn.owner == my_id) ++owned;
         max_owned_projectiles = std::max(max_owned_projectiles, owned);
     }
     EXPECT_GE(max_owned_projectiles, 1) << "the single-tick fire click never produced a shot";
@@ -427,7 +427,7 @@ TEST(GameHostTest, BroadcastsSpawnMarkersWithHostAndJoiner) {
     // pick would be relocated away from the host's.
     host.setSpawnReservationDistance(0.0);
     PlayerState host_spawn = makeAgent(111.0, 5000.0, k_ego_agent_id, suit::SuitType::k_heavy);
-    host_spawn.body.position.y = exactLengthFromMm(222);
+    host_spawn.live.body.position.y = exactLengthFromMm(222);
     host.respawnLocal(host_spawn, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false);
 
     std::uint64_t const my_id = handshake(host, link);
@@ -913,11 +913,11 @@ TEST(GameHostTest, ReserveOnlySpawnRequestUpdatesTheMarkerButNotTheBody) {
     EXPECT_EQ(host.state().agents.size(), 2u) << "reserve_only must never spawn/despawn anyone";
     PlayerState const* still_there = nullptr;
     for (PlayerState const& a : host.state().agents) {
-        if (a.agent_id == my_id) still_there = &a;
+        if (a.spawn.agent_id == my_id) still_there = &a;
     }
     ASSERT_NE(still_there, nullptr);
-    EXPECT_EQ(toMillimeters(still_there->body.position.x),
-              toMillimeters(body_before.body.position.x))
+    EXPECT_EQ(toMillimeters(still_there->live.body.position.x),
+              toMillimeters(body_before.live.body.position.x))
         << "reserve_only must never move the body";
 
     bool marker_updated = false;
@@ -996,9 +996,9 @@ TEST(GameHostTest, SpawnPromotedStampsTheHoldTheFactoryGives) {
         map, initial, &link.server(),
         [k_hold](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
-            p.suit_type = loadout.suit;
-            p.loadout.weapons = loadout.weapons;
-            p.vitals.spawn_hold_remaining_ns = k_hold;
+            p.spawn.suit_type = loadout.suit;
+            p.spawn.loadout.weapons = loadout.weapons;
+            p.live.vitals.spawn_hold_remaining_ns = k_hold;
             return p;
         },
         256, 5);
@@ -1009,10 +1009,10 @@ TEST(GameHostTest, SpawnPromotedStampsTheHoldTheFactoryGives) {
 
     PlayerState const* promoted = nullptr;
     for (PlayerState const& a : host.state().agents) {
-        if (a.agent_id == joiner_id) promoted = &a;
+        if (a.spawn.agent_id == joiner_id) promoted = &a;
     }
     ASSERT_NE(promoted, nullptr) << "the promoted duelist must get a body from its own host";
-    EXPECT_GT(toNanos(promoted->vitals.spawn_hold_remaining_ns), 0)
+    EXPECT_GT(toNanos(promoted->live.vitals.spawn_hold_remaining_ns), 0)
         << "spawnPromoted must rebuild the body through the same spawn factory, hold included";
 }
 
@@ -1035,9 +1035,9 @@ TEST(GameHostTest, SpawnFunnelSmokeHeldBodyIgnoresGunfireThenTakesItOnceLive) {
         map, initial, &link.server(),
         [k_hold](Loadout const& loadout, double x, double /*y*/) {
             PlayerState p = makeAgent(x, 5000.0, 0);  // same height as the host ego -- a level shot
-            p.suit_type = loadout.suit;
-            p.loadout.weapons = loadout.weapons;
-            p.vitals.spawn_hold_remaining_ns = k_hold;
+            p.spawn.suit_type = loadout.suit;
+            p.spawn.loadout.weapons = loadout.weapons;
+            p.live.vitals.spawn_hold_remaining_ns = k_hold;
             return p;
         },
         256, 5);
@@ -1077,24 +1077,24 @@ TEST(GameHostTest, SpawnFunnelSmokeHeldBodyIgnoresGunfireThenTakesItOnceLive) {
 
     auto const find_agent = [&](std::uint64_t id) -> PlayerState const* {
         for (PlayerState const& a : host.state().agents) {
-            if (a.agent_id == id) return &a;
+            if (a.spawn.agent_id == id) return &a;
         }
         return nullptr;
     };
     PlayerState const* const spawned = find_agent(my_id);
     ASSERT_NE(spawned, nullptr) << "no body within the next tick of the spawn request";
-    EXPECT_GT(toNanos(spawned->vitals.spawn_hold_remaining_ns), 0);
-    EXPECT_EQ(toMillimeters(spawned->body.position.x), 800)
+    EXPECT_GT(toNanos(spawned->live.vitals.spawn_hold_remaining_ns), 0);
+    EXPECT_EQ(toMillimeters(spawned->live.body.position.x), 800)
         << "the body must land at the requested column";
-    std::int32_t const armor_at_spawn = spawned->vitals.armor;
-    std::int32_t const shield_at_spawn = spawned->vitals.shield;
-    Vec3Point<ExactLength> const position_at_spawn = spawned->body.position;
+    std::int32_t const armor_at_spawn = spawned->live.vitals.armor;
+    std::int32_t const shield_at_spawn = spawned->live.vitals.shield;
+    Vec3Point<ExactLength> const position_at_spawn = spawned->live.body.position;
 
     PlayerInputState fire;
     fire.intents.select_slot =
         static_cast<std::uint8_t>(InventorySlot::k_weapon_2);  // the ego's chaingun
     fire.controls.fire_held = true;
-    fire.controls.aim_target = spawned->body.position;
+    fire.controls.aim_target = spawned->live.body.position;
 
     // Fire continuously while the target is still held: nothing changes.
     for (int t = 0; t < 20; ++t) {
@@ -1105,15 +1105,15 @@ TEST(GameHostTest, SpawnFunnelSmokeHeldBodyIgnoresGunfireThenTakesItOnceLive) {
     }
     PlayerState const* const still_held = find_agent(my_id);
     ASSERT_NE(still_held, nullptr);
-    ASSERT_GT(toNanos(still_held->vitals.spawn_hold_remaining_ns), 0)
+    ASSERT_GT(toNanos(still_held->live.vitals.spawn_hold_remaining_ns), 0)
         << "test setup: the hold must still be running for this half of the check to mean anything";
-    EXPECT_EQ(still_held->vitals.armor, armor_at_spawn);
-    EXPECT_EQ(still_held->vitals.shield, shield_at_spawn);
-    EXPECT_EQ(toMillimeters(still_held->body.position.x), toMillimeters(position_at_spawn.x));
+    EXPECT_EQ(still_held->live.vitals.armor, armor_at_spawn);
+    EXPECT_EQ(still_held->live.vitals.shield, shield_at_spawn);
+    EXPECT_EQ(toMillimeters(still_held->live.body.position.x), toMillimeters(position_at_spawn.x));
 
     // Keep ticking (and firing) until the hold has run out.
     for (int t = 0; t < 100 && find_agent(my_id) != nullptr &&
-                    toNanos(find_agent(my_id)->vitals.spawn_hold_remaining_ns) > 0;
+                    toNanos(find_agent(my_id)->live.vitals.spawn_hold_remaining_ns) > 0;
          ++t) {
         host.setLocalInput(fire);
         link.advance();
@@ -1122,7 +1122,7 @@ TEST(GameHostTest, SpawnFunnelSmokeHeldBodyIgnoresGunfireThenTakesItOnceLive) {
     }
     PlayerState const* const released = find_agent(my_id);
     ASSERT_NE(released, nullptr);
-    ASSERT_EQ(toNanos(released->vitals.spawn_hold_remaining_ns), 0)
+    ASSERT_EQ(toNanos(released->live.vitals.spawn_hold_remaining_ns), 0)
         << "test setup: the hold never reached zero";
 
     // The exact same gunfire now connects.
@@ -1134,7 +1134,8 @@ TEST(GameHostTest, SpawnFunnelSmokeHeldBodyIgnoresGunfireThenTakesItOnceLive) {
     }
     PlayerState const* const damaged = find_agent(my_id);
     ASSERT_NE(damaged, nullptr);
-    EXPECT_LT(damaged->vitals.armor + damaged->vitals.shield, armor_at_spawn + shield_at_spawn)
+    EXPECT_LT(damaged->live.vitals.armor + damaged->live.vitals.shield,
+              armor_at_spawn + shield_at_spawn)
         << "the same gunfire must connect once the hold has ended";
 
     bool marker_seen = false;
@@ -1156,14 +1157,14 @@ TEST(GameHostTest, ConfirmsAJoinerHitToThePeer) {
     GameMap const map = makeFlatMap();
     WorldState initial;
     PlayerState ego = makeAgent(0.0, 0.0, k_ego_agent_id);
-    ego.vitals.shield = 0;
-    ego.vitals.armor = 100;  // survives the hit, so it stays on the field to be hit
+    ego.live.vitals.shield = 0;
+    ego.live.vitals.armor = 100;  // survives the hit, so it stays on the field to be hit
     initial.agents = {ego};
     ProjectileState round;  // owned by the first server-assigned id (the joiner)
-    round.owner = 1;
-    round.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
-    round.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
-    round.prev_position = round.position;
+    round.spawn.owner = 1;
+    round.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
+    round.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    round.live.prev_position = round.live.position;
     initial.projectiles = {round};
 
     LoopbackLink link;
@@ -1211,11 +1212,11 @@ TEST(GameHostTest, ConfirmsAJoinerHitToThePeer) {
 std::vector<HitConfirmData> joinerConfirms(PlayerState target, ProjectileState round) {
     WorldState initial;
     initial.constraint = freeHeading();
-    target.agent_id = k_ego_agent_id;
-    target.vitals.shield = 0;
-    target.vitals.armor = 100'000;
+    target.spawn.agent_id = k_ego_agent_id;
+    target.live.vitals.shield = 0;
+    target.live.vitals.armor = 100'000;
     initial.agents = {target};
-    round.owner = 1;
+    round.spawn.owner = 1;
     initial.projectiles = {round};
 
     LoopbackLink link;
@@ -1252,24 +1253,26 @@ std::vector<HitConfirmData> joinerConfirms(PlayerState target, ProjectileState r
 
 PlayerState egoAt(double z_mm, bool grounded) {
     PlayerState p = makeAgent(0.0, 0.0, k_ego_agent_id);
-    p.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, exactLengthFromMm(std::llround(z_mm))};
-    p.body.prev_position = p.body.position;
-    p.body.grounded = grounded;
+    p.live.body.position =
+        Vec3Point<ExactLength>{0 * mm, 0 * mm, exactLengthFromMm(std::llround(z_mm))};
+    p.live.body.prev_position = p.live.body.position;
+    p.live.body.grounded = grounded;
     return p;
 }
 
 ProjectileState roundToward(PlayerState const& target, weapon::WeaponType w) {
-    double const chest = toMillimetersF64(target.body.position.z) +
-                         toMillimetersF64(suit::describe(target.suit_type).height) / 2.0;
+    double const chest = toMillimetersF64(target.live.body.position.z) +
+                         toMillimetersF64(suit::describe(target.spawn.suit_type).height) / 2.0;
     ProjectileState p;
-    p.id = 77;
-    p.weapon = w;
-    p.spawn_timestamp = tickFromNanos(0);
-    p.position = Vec3Point<ExactLength>{-800 * mm, 0 * mm, exactLengthFromMm(std::llround(chest))};
-    p.prev_position = p.position;
+    p.spawn.id = 77;
+    p.spawn.weapon = w;
+    p.spawn.spawn_timestamp = tickFromNanos(0);
+    p.live.position =
+        Vec3Point<ExactLength>{-800 * mm, 0 * mm, exactLengthFromMm(std::llround(chest))};
+    p.live.prev_position = p.live.position;
     auto const speed = static_cast<std::int64_t>(
         std::llround(weapon::describe(w).launch_speed.numerical_value_in(mm / s)));
-    p.velocity = Vec3<ExactSpeed>{speed * mm / s, 0 * mm / s, 0 * mm / s};
+    p.live.velocity = Vec3<ExactSpeed>{speed * mm / s, 0 * mm / s, 0 * mm / s};
     return p;
 }
 
@@ -1293,11 +1296,11 @@ TEST(GameHostTest, JoinersGroundSplashOnAnAirborneTargetIsConfirmedPlain) {
     PlayerState const target = egoAt(800.0, false);
     weapon::WeaponType const w = weapon::WeaponType::k_disc_launcher_m;
     ProjectileState round = roundToward(target, w);
-    double const beside = toMillimetersF64(suit::describe(target.suit_type).radius) + 600.0;
-    round.position =
+    double const beside = toMillimetersF64(suit::describe(target.spawn.suit_type).radius) + 600.0;
+    round.live.position =
         Vec3Point<ExactLength>{exactLengthFromMm(std::llround(beside)), 0 * mm, 300 * mm};
-    round.prev_position = round.position;
-    round.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -round.velocity.x};
+    round.live.prev_position = round.live.position;
+    round.live.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -round.live.velocity.x};
     std::vector<HitConfirmData> const confirms = joinerConfirms(target, round);
     ASSERT_EQ(confirms.size(), 1U);
     EXPECT_EQ(confirms[0], (HitConfirmData{k_ego_agent_id, false}));
@@ -1321,10 +1324,10 @@ DamageRoutingSeen runDamageRouting(std::int32_t a_armor) {
     initial.agents = {makeAgent(-50000.0, 5000.0, k_ego_agent_id)};
     auto const round_on = [](std::uint64_t owner, std::int64_t x_mm) {
         ProjectileState round;
-        round.owner = owner;
-        round.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
-        round.position = Vec3Point<ExactLength>{x_mm * mm, 0 * mm, 100 * mm};
-        round.prev_position = round.position;
+        round.spawn.owner = owner;
+        round.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
+        round.live.position = Vec3Point<ExactLength>{x_mm * mm, 0 * mm, 100 * mm};
+        round.live.prev_position = round.live.position;
         return round;
     };
     initial.projectiles = {round_on(2, 0), round_on(k_ego_agent_id, 20000)};
@@ -1336,11 +1339,11 @@ DamageRoutingSeen runDamageRouting(std::int32_t a_armor) {
         [a_armor](Loadout const&, double x, double y) {
             PlayerState body = makeAgent(x, y, 0);
             if (x < 10000.0) {
-                body.vitals.shield = 0;
-                body.vitals.armor = a_armor;
+                body.live.vitals.shield = 0;
+                body.live.vitals.armor = a_armor;
             } else {
-                body.vitals.shield = 0;
-                body.vitals.armor = 100;
+                body.live.vitals.shield = 0;
+                body.live.vitals.armor = 100;
             }
             return body;
         },
@@ -1360,14 +1363,14 @@ DamageRoutingSeen runDamageRouting(std::int32_t a_armor) {
     join(b_link, 20000);
     auto const body_of = [&](std::uint64_t id) -> PlayerState const* {
         for (PlayerState const& p : host.state().agents) {
-            if (p.agent_id == id) return &p;
+            if (p.spawn.agent_id == id) return &p;
         }
         return nullptr;
     };
     PlayerState const* a_body = body_of(1);
     PlayerState const* b_body = body_of(2);
-    EXPECT_TRUE(a_body != nullptr && toMillimeters(a_body->body.position.x) < 10000.0);
-    EXPECT_TRUE(b_body != nullptr && toMillimeters(b_body->body.position.x) > 10000.0);
+    EXPECT_TRUE(a_body != nullptr && toMillimeters(a_body->live.body.position.x) < 10000.0);
+    EXPECT_TRUE(b_body != nullptr && toMillimeters(b_body->live.body.position.x) > 10000.0);
 
     struct Joiner {
         Channel* channel;
@@ -1407,7 +1410,7 @@ DamageRoutingSeen runDamageRouting(std::int32_t a_armor) {
                 hitConfirmFor(host.events(), j.id);
             PlayerState const* body = body_of(j.id);
             std::int32_t const pool =
-                body == nullptr ? 0 : body->vitals.shield + body->vitals.armor;
+                body == nullptr ? 0 : body->live.vitals.shield + body->live.vitals.armor;
             std::optional<DamageTakenData> const expected_taken =
                 damageTakenBy(host.events(), j.id, pool);
 
@@ -1505,7 +1508,7 @@ TEST(GameHostTest, AppliesAJoinersTeamRequestAndRejectsAnOutOfRangeTeam) {
     // The joiner's team as its BODY carries it, or nullopt when it has none.
     auto const joiner_body = [&]() -> std::optional<std::uint8_t> {
         for (PlayerState const& a : host.state().agents) {
-            if (a.agent_id == my_id) return a.team_id;
+            if (a.spawn.agent_id == my_id) return a.spawn.team_id;
         }
         return std::nullopt;
     };
@@ -1582,8 +1585,8 @@ TEST(GameHostTest, HoldsATeamPickMadeBeforeTheJoinersFirstSpawn) {
     for (int t = 0; t < 20; ++t) pump();
     ASSERT_EQ(host.state().agents.size(), 2u);
     PlayerState const& joiner = host.state().agents.back();
-    EXPECT_NE(joiner.agent_id, k_ego_agent_id);
-    EXPECT_EQ(joiner.team_id, 2) << "the held pick reached the first body";
+    EXPECT_NE(joiner.spawn.agent_id, k_ego_agent_id);
+    EXPECT_EQ(joiner.spawn.team_id, 2) << "the held pick reached the first body";
 }
 
 // --- Loadout validation -------
@@ -1622,8 +1625,8 @@ std::uint64_t handshakeWithLoadout(GameHost& host, LoopbackLink& link, Loadout c
 GameHost::SpawnFactory loadoutCopyingSpawnFactory() {
     return [](Loadout const& loadout, double x, double y) {
         PlayerState p = makeAgent(x, y, 0);
-        p.suit_type = loadout.suit;
-        p.loadout.weapons = loadout.weapons;
+        p.spawn.suit_type = loadout.suit;
+        p.spawn.loadout.weapons = loadout.weapons;
         return p;
     };
 }
@@ -1656,9 +1659,9 @@ TEST(GameHostTest, InvalidLoadoutSpawnsSanitizedInstead) {
 
     bool checked = false;
     for (PlayerState const& a : host.state().agents) {
-        if (a.agent_id != my_id) continue;
-        EXPECT_EQ(a.suit_type, suit::SuitType::k_light);
-        EXPECT_EQ(a.loadout.weapons, expected.weapons)
+        if (a.spawn.agent_id != my_id) continue;
+        EXPECT_EQ(a.spawn.suit_type, suit::SuitType::k_light);
+        EXPECT_EQ(a.spawn.loadout.weapons, expected.weapons)
             << "shotgun/chaingun_s (both legal) should survive; only the mortar-in-a-slot-light-"
                "lacks should be cleared";
         checked = true;
@@ -1685,9 +1688,9 @@ TEST(GameHostTest, ValidCustomLoadoutSpawnsExactlyWhatWasRequested) {
 
     bool checked = false;
     for (PlayerState const& a : host.state().agents) {
-        if (a.agent_id != my_id) continue;
-        EXPECT_EQ(a.suit_type, suit::SuitType::k_medium);
-        EXPECT_EQ(a.loadout.weapons, custom.weapons);
+        if (a.spawn.agent_id != my_id) continue;
+        EXPECT_EQ(a.spawn.suit_type, suit::SuitType::k_medium);
+        EXPECT_EQ(a.spawn.loadout.weapons, custom.weapons);
         checked = true;
     }
     EXPECT_TRUE(checked) << "the joiner never got a body to check";
@@ -1722,7 +1725,8 @@ TEST(GameHostTest, AutoJoinResolvesImmediatelyForAnIdLessJoinerAndAnswersOnce) {
     EXPECT_EQ(assigned.front(), 2);
     ASSERT_TRUE(hasAgent(host.state(), my_id));
     for (PlayerState const& a : host.state().agents) {
-        if (a.agent_id == my_id) EXPECT_EQ(a.team_id, 2) << "the first spawn landed on team 2";
+        if (a.spawn.agent_id == my_id)
+            EXPECT_EQ(a.spawn.team_id, 2) << "the first spawn landed on team 2";
     }
 }
 
@@ -1792,8 +1796,8 @@ TEST(GameHostTest, TwoIdLessAutoRequestsReserveDistinctTeamsBackToBack) {
     int population_1 = 0;
     int population_2 = 0;
     for (PlayerState const& a : host.state().agents) {
-        if (a.team_id == 1) ++population_1;
-        if (a.team_id == 2) ++population_2;
+        if (a.spawn.team_id == 1) ++population_1;
+        if (a.spawn.team_id == 2) ++population_2;
     }
     EXPECT_EQ(population_1, 1);
     EXPECT_EQ(population_2, 1);
@@ -1836,7 +1840,7 @@ TEST(GameHostTest, AJoinerWithAnIdSendingAutoTeamIsAssignedPerTheRuleAndAnswered
     ASSERT_EQ(assigned.size(), 1u);
     EXPECT_EQ(assigned.front(), 2) << "team 1 already has two, team 2 has none";
     for (PlayerState const& a : host.state().agents) {
-        if (a.agent_id == my_id) EXPECT_EQ(a.team_id, 2);
+        if (a.spawn.agent_id == my_id) EXPECT_EQ(a.spawn.team_id, 2);
     }
 }
 
@@ -1875,24 +1879,24 @@ TEST(GameHostTest, TeamModeSuppressesFriendlyFireScoresPerTeamAndBroadcastsIt) {
     WorldState initial;
     PlayerState ego = makeAgent(-5000.0, 0.0, k_ego_agent_id);
     PlayerState ally = makeAgent(0.0, 0.0, 50);  // ego's own team -- the friendly-fire target
-    ally.vitals.armor = 1;
-    ally.vitals.shield = 0;
-    ally.team_id = 1;  // picked up by GameServer's ctor scan into its team map
+    ally.live.vitals.armor = 1;
+    ally.live.vitals.shield = 0;
+    ally.spawn.team_id = 1;  // picked up by GameServer's ctor scan into its team map
     PlayerState foe = makeAgent(5000.0, 0.0, 60);  // the opposing team -- the lethal target
-    foe.vitals.armor = 1;
-    foe.vitals.shield = 0;
-    foe.team_id = 2;
+    foe.live.vitals.armor = 1;
+    foe.live.vitals.shield = 0;
+    foe.spawn.team_id = 2;
     initial.agents = {ego, ally, foe};
     ProjectileState round_on_ally;
-    round_on_ally.owner = k_ego_agent_id;
-    round_on_ally.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
-    round_on_ally.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
-    round_on_ally.prev_position = round_on_ally.position;
+    round_on_ally.spawn.owner = k_ego_agent_id;
+    round_on_ally.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
+    round_on_ally.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    round_on_ally.live.prev_position = round_on_ally.live.position;
     ProjectileState round_on_foe;
-    round_on_foe.owner = k_ego_agent_id;
-    round_on_foe.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
-    round_on_foe.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 100 * mm};
-    round_on_foe.prev_position = round_on_foe.position;
+    round_on_foe.spawn.owner = k_ego_agent_id;
+    round_on_foe.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
+    round_on_foe.live.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 100 * mm};
+    round_on_foe.live.prev_position = round_on_foe.live.position;
     initial.projectiles = {round_on_ally, round_on_foe};
 
     LoopbackLink link;
@@ -2010,8 +2014,8 @@ TEST(GameHostTest, GameHostEmitsReliableEventsUnderLoss) {
         map, initial, &link.server(),
         [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
-            p.suit_type = loadout.suit;
-            p.loadout.weapons = loadout.weapons;
+            p.spawn.suit_type = loadout.suit;
+            p.spawn.loadout.weapons = loadout.weapons;
             return p;
         },
         256, 5);
@@ -2757,7 +2761,7 @@ TEST(GameHostTest, RegistersEveryJoinerOnTheDuelLadder) {
     // with promotion.
     PlayerState const ego_before_promotion =
         *std::find_if(host.state().agents.begin(), host.state().agents.end(),
-                      [](PlayerState const& a) { return a.agent_id == k_ego_agent_id; });
+                      [](PlayerState const& a) { return a.spawn.agent_id == k_ego_agent_id; });
     host.tick();
     bool ego_promoted_this_tick = false;
     for (MatchEventData const& event : host.matchEvents()) {
@@ -2771,20 +2775,20 @@ TEST(GameHostTest, RegistersEveryJoinerOnTheDuelLadder) {
            "for this check to mean anything";
     PlayerState const* ego_after_promotion = nullptr;
     for (PlayerState const& a : host.state().agents) {
-        if (a.agent_id == k_ego_agent_id) ego_after_promotion = &a;
+        if (a.spawn.agent_id == k_ego_agent_id) ego_after_promotion = &a;
     }
     ASSERT_NE(ego_after_promotion, nullptr)
         << "the ego's own promotion destroyed its standing body";
-    EXPECT_EQ(toMillimeters(ego_after_promotion->body.position.x),
-              toMillimeters(ego_before_promotion.body.position.x))
+    EXPECT_EQ(toMillimeters(ego_after_promotion->live.body.position.x),
+              toMillimeters(ego_before_promotion.live.body.position.x))
         << "the ego's promotion moved its body";
     // One tick of ordinary physics is a few mm at most; a teleport to
     // spawnPromoted's fallback (0, 0) point would be a ~5m jump, comfortably
     // outside this.
-    EXPECT_NEAR(toMillimeters(ego_after_promotion->body.position.z),
-                toMillimeters(ego_before_promotion.body.position.z), 50)
+    EXPECT_NEAR(toMillimeters(ego_after_promotion->live.body.position.z),
+                toMillimeters(ego_before_promotion.live.body.position.z), 50)
         << "the ego's promotion moved its body";
-    EXPECT_EQ(ego_after_promotion->suit_type, ego_before_promotion.suit_type)
+    EXPECT_EQ(ego_after_promotion->spawn.suit_type, ego_before_promotion.spawn.suit_type)
         << "the ego's promotion re-suited its body";
 
     std::vector<TestClient> clients;
@@ -2927,16 +2931,16 @@ TEST(GameHostTest, DuelLoserRespawnsOnceAndTheRoundDoesNotLoop) {
 
     auto const find_agent = [&](std::uint64_t id) -> PlayerState const* {
         for (PlayerState const& a : host.state().agents) {
-            if (a.agent_id == id) return &a;
+            if (a.spawn.agent_id == id) return &a;
         }
         return nullptr;
     };
     PlayerState const* const survivor_before = find_agent(id_a);
     ASSERT_NE(survivor_before, nullptr);
     double const survivor_x_mm =
-        static_cast<double>(toMillimeters(survivor_before->body.position.x));
+        static_cast<double>(toMillimeters(survivor_before->live.body.position.x));
     double const survivor_y_mm =
-        static_cast<double>(toMillimeters(survivor_before->body.position.y));
+        static_cast<double>(toMillimeters(survivor_before->live.body.position.y));
 
     // B dies. The mechanism is irrelevant to the round machinery being tested
     // here -- suicide is the cleanest deterministic trigger the wire protocol
@@ -3026,7 +3030,7 @@ TEST(GameHostTest, AJoinersSuicideKillsOnlyItsOwnBodyAndCountsADeath) {
     ASSERT_NE(my_id, k_unspawned_agent_id);
     auto const has_body = [&](std::uint64_t id) {
         return std::any_of(host.state().agents.begin(), host.state().agents.end(),
-                           [&](PlayerState const& a) { return a.agent_id == id; });
+                           [&](PlayerState const& a) { return a.spawn.agent_id == id; });
     };
     ASSERT_TRUE(has_body(my_id));
 
@@ -3068,8 +3072,8 @@ TEST(GameHostTest, JoinerThrowDeliversAGrenadeFireEventAndSpawnsItInTheWorld) {
         map, initial, &link.server(),
         [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
-            p.suit_type = loadout.suit;
-            p.loadout.weapons = loadout.weapons;
+            p.spawn.suit_type = loadout.suit;
+            p.spawn.loadout.weapons = loadout.weapons;
             return p;
         },
         256, 5);
@@ -3114,7 +3118,7 @@ TEST(GameHostTest, JoinerThrowDeliversAGrenadeFireEventAndSpawnsItInTheWorld) {
         host.tick();
 
         for (ProjectileState const& p : host.state().projectiles) {
-            if (p.owner == my_id && projectileBody(p) == weapon::ProjectileType::k_grenade)
+            if (p.spawn.owner == my_id && projectileBody(p) == weapon::ProjectileType::k_grenade)
                 grenade_in_world = true;
         }
     }
@@ -3143,7 +3147,7 @@ TEST(GameHostTest, HostSuicideKillsItsEgoThroughTheSameServerPath) {
 
     auto const has_body = [&](std::uint64_t id) {
         return std::any_of(host.state().agents.begin(), host.state().agents.end(),
-                           [&](PlayerState const& a) { return a.agent_id == id; });
+                           [&](PlayerState const& a) { return a.spawn.agent_id == id; });
     };
     EXPECT_FALSE(has_body(k_ego_agent_id));
     EXPECT_TRUE(has_body(my_id));
@@ -3166,8 +3170,8 @@ TEST(GameHostTest, PlayBoundsConfinesTheJoinerThroughTheWholeHostPath) {
         map, initial, &link.server(),
         [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
-            p.suit_type = loadout.suit;
-            p.loadout.weapons = loadout.weapons;
+            p.spawn.suit_type = loadout.suit;
+            p.spawn.loadout.weapons = loadout.weapons;
             return p;
         },
         256, 5);
@@ -3187,8 +3191,8 @@ TEST(GameHostTest, PlayBoundsConfinesTheJoinerThroughTheWholeHostPath) {
         host.tick();
 
         for (PlayerState const& agent : host.state().agents) {
-            if (agent.agent_id != my_id) continue;
-            last_x_mm = static_cast<double>(toMillimeters(agent.body.position.x));
+            if (agent.spawn.agent_id != my_id) continue;
+            last_x_mm = static_cast<double>(toMillimeters(agent.live.body.position.x));
             EXPECT_LE(last_x_mm, 20000.0 + 1e-6) << "tick " << t;
         }
     }
@@ -3205,11 +3209,11 @@ TEST(GameHostTest, PlayBoundsNeverStopsAnInFlightProjectile) {
     WorldState initial;
     initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
     ProjectileState round;
-    round.owner = k_ego_agent_id;
-    round.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
-    round.position = Vec3Point<ExactLength>{19000 * mm, 0 * mm, 5000 * mm};
-    round.prev_position = round.position;
-    round.velocity =
+    round.spawn.owner = k_ego_agent_id;
+    round.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
+    round.live.position = Vec3Point<ExactLength>{19000 * mm, 0 * mm, 5000 * mm};
+    round.live.prev_position = round.live.position;
+    round.live.velocity =
         Vec3<ExactSpeed>{800'000 * mm / s, 0 * mm / s, 0 * mm / s};  // crosses in <1 tick
     initial.projectiles = {round};
 
@@ -3222,7 +3226,7 @@ TEST(GameHostTest, PlayBoundsNeverStopsAnInFlightProjectile) {
     for (int t = 0; t < 5 && !crossed_the_inset_bound; ++t) {
         host.tick();
         for (ProjectileState const& p : host.state().projectiles) {
-            if (p.owner == k_ego_agent_id && toMillimeters(p.position.x) > 20000.0) {
+            if (p.spawn.owner == k_ego_agent_id && toMillimeters(p.live.position.x) > 20000.0) {
                 crossed_the_inset_bound = true;
             }
         }
@@ -3302,10 +3306,10 @@ TEST(GameHostTest,
         map, initial, &link.server(),
         [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, 0.0, 0);
-            p.body.position.y = exactLengthFromMm(std::llround(y));
-            p.body.prev_position = p.body.position;
-            p.suit_type = loadout.suit;
-            p.loadout.weapons = loadout.weapons;
+            p.live.body.position.y = exactLengthFromMm(std::llround(y));
+            p.live.body.prev_position = p.live.body.position;
+            p.spawn.suit_type = loadout.suit;
+            p.spawn.loadout.weapons = loadout.weapons;
             return p;
         },
         256, 5);
@@ -3324,7 +3328,7 @@ TEST(GameHostTest,
 
     auto const position_of = [&](std::uint64_t id) -> std::optional<Vec3Point<ExactLength>> {
         for (PlayerState const& a : host.state().agents) {
-            if (a.agent_id == id) return a.body.position;
+            if (a.spawn.agent_id == id) return a.live.body.position;
         }
         return std::nullopt;
     };
@@ -3462,7 +3466,7 @@ GameHost makeHoldingHost(GameMap const& map, WorldState initial, LoopbackLink& l
         map, std::move(initial), &link.server(),
         [](Loadout const&, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
-            p.vitals.spawn_hold_remaining_ns = k_factory_hold_ns * ns;
+            p.live.vitals.spawn_hold_remaining_ns = k_factory_hold_ns * ns;
             return p;
         },
         256, 5);
@@ -3470,7 +3474,7 @@ GameHost makeHoldingHost(GameMap const& map, WorldState initial, LoopbackLink& l
 
 PlayerState const* agentIn(WorldState const& world, std::uint64_t id) {
     for (PlayerState const& a : world.agents) {
-        if (a.agent_id == id) return &a;
+        if (a.spawn.agent_id == id) return &a;
     }
     return nullptr;
 }
@@ -3526,8 +3530,8 @@ SpawnRequestData holdingRequest(std::int64_t x_mm) {
 void expectHeldUntilRelease(WorldState const& world, std::uint64_t id) {
     PlayerState const* a = agentIn(world, id);
     ASSERT_NE(a, nullptr) << id;
-    EXPECT_TRUE(a->vitals.hold_until_release) << id;
-    EXPECT_GT(a->vitals.spawn_hold_remaining_ns, 0 * ns) << id;
+    EXPECT_TRUE(a->spawn.hold_until_release) << id;
+    EXPECT_GT(a->live.vitals.spawn_hold_remaining_ns, 0 * ns) << id;
 }
 
 TEST(GameHostSpawnHoldTest, AFirstSpawnNeverHoldsUntilRelease) {
@@ -3541,8 +3545,8 @@ TEST(GameHostSpawnHoldTest, AFirstSpawnNeverHoldsUntilRelease) {
     runTicks(host, link, 20);
     PlayerState const* a = agentIn(host.state(), id);
     ASSERT_NE(a, nullptr);
-    EXPECT_FALSE(a->vitals.hold_until_release);
-    EXPECT_EQ(a->vitals.spawn_hold_remaining_ns, 0 * ns);
+    EXPECT_FALSE(a->spawn.hold_until_release);
+    EXPECT_EQ(a->live.vitals.spawn_hold_remaining_ns, 0 * ns);
 }
 
 TEST(GameHostSpawnHoldTest, AJoinersReSpawnStampsTheFlagFromTheRequest) {
@@ -3566,8 +3570,8 @@ TEST(GameHostSpawnHoldTest, AJoinersReSpawnStampsTheFlagFromTheRequest) {
     runTicks(host, link, 30);
     PlayerState const* a = agentIn(host.state(), id);
     ASSERT_NE(a, nullptr);
-    EXPECT_FALSE(a->vitals.hold_until_release);
-    EXPECT_EQ(a->vitals.spawn_hold_remaining_ns, 0 * ns);
+    EXPECT_FALSE(a->spawn.hold_until_release);
+    EXPECT_EQ(a->live.vitals.spawn_hold_remaining_ns, 0 * ns);
 }
 
 TEST(GameHostSpawnHoldTest, AJoinersReleaseFreesItsOwnBodyOnly) {
@@ -3593,8 +3597,8 @@ TEST(GameHostSpawnHoldTest, AJoinersReleaseFreesItsOwnBodyOnly) {
     runTicks(host, link, 10);
     PlayerState const* a = agentIn(host.state(), id_a);
     ASSERT_NE(a, nullptr);
-    EXPECT_FALSE(a->vitals.hold_until_release);
-    EXPECT_EQ(a->vitals.spawn_hold_remaining_ns, 0 * ns) << "the sender is live";
+    EXPECT_FALSE(a->spawn.hold_until_release);
+    EXPECT_EQ(a->live.vitals.spawn_hold_remaining_ns, 0 * ns) << "the sender is live";
     expectHeldUntilRelease(host.state(), id_b);
 }
 
@@ -3612,8 +3616,8 @@ TEST(GameHostSpawnHoldTest, AReleaseFromAPeerWithoutAnAgentDoesNothing) {
     ASSERT_NE(id_a, k_unspawned_agent_id);
     link.client().send(encodeSpawnRequest(holdingRequest(-3000)));
     PlayerState ego = makeAgent(3000.0, 5000.0, k_ego_agent_id);
-    ego.vitals.spawn_hold_remaining_ns = k_factory_hold_ns * ns;
-    ego.vitals.hold_until_release = true;
+    ego.live.vitals.spawn_hold_remaining_ns = k_factory_hold_ns * ns;
+    ego.spawn.hold_until_release = true;
     host.respawnLocal(ego, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false);
     runTicks(host, link, 30);
     expectHeldUntilRelease(host.state(), id_a);
@@ -3638,8 +3642,8 @@ TEST(GameHostSpawnHoldTest, TheHostsOwnReleaseFreesTheEgoOnce) {
     EXPECT_FALSE(host.releaseLocalSpawnHold()) << "a live ego is not held until release";
 
     PlayerState ego = makeAgent(1000.0, 5000.0, k_ego_agent_id);
-    ego.vitals.spawn_hold_remaining_ns = k_factory_hold_ns * ns;
-    ego.vitals.hold_until_release = true;
+    ego.live.vitals.spawn_hold_remaining_ns = k_factory_hold_ns * ns;
+    ego.spawn.hold_until_release = true;
     host.respawnLocal(ego, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false);
     runTicks(host, link, 30);
     expectHeldUntilRelease(host.state(), k_ego_agent_id);
@@ -3649,7 +3653,7 @@ TEST(GameHostSpawnHoldTest, TheHostsOwnReleaseFreesTheEgoOnce) {
     runTicks(host, link, 2);
     PlayerState const* a = agentIn(host.state(), k_ego_agent_id);
     ASSERT_NE(a, nullptr);
-    EXPECT_EQ(a->vitals.spawn_hold_remaining_ns, 0 * ns);
+    EXPECT_EQ(a->live.vitals.spawn_hold_remaining_ns, 0 * ns);
 }
 
 }  // namespace

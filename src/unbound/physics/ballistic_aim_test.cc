@@ -292,30 +292,30 @@ TEST(BallisticLaunchDirectionTest, EqualInputsGiveEqualOutputs) {
 // warm (held, or its large weapon drawn, longer than the warm-up).
 PlayerState suitAt(std::uint64_t id, suit::SuitType suit, Vec3Point<ExactLength> feet) {
     PlayerState p;
-    p.agent_id = id;
-    p.suit_type = suit;
-    p.vitals.energy = suit::describe(suit).energy;
-    p.vitals.armor = suit::describe(suit).armor;
-    p.body.position = feet;
-    p.body.prev_position = feet;
-    p.body.grounded = true;
-    p.look.laser_warmup_ns = k_laser_warmup_ns;
+    p.spawn.agent_id = id;
+    p.spawn.suit_type = suit;
+    p.live.vitals.energy = suit::describe(suit).energy;
+    p.live.vitals.armor = suit::describe(suit).armor;
+    p.live.body.position = feet;
+    p.live.body.prev_position = feet;
+    p.live.body.grounded = true;
+    p.live.look.laser_warmup_ns = k_laser_warmup_ns;
     for (InventorySlot const s : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
                                   InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
-        p.loadout.weapons[static_cast<std::size_t>(s)] = WeaponType::k_none;
+        p.spawn.loadout.weapons[static_cast<std::size_t>(s)] = WeaponType::k_none;
     }
     return p;
 }
 
 void putInSlot(PlayerState& p, InventorySlot slot, WeaponType w) {
     auto const i = static_cast<std::size_t>(slot);
-    p.loadout.weapons[i] = w;
-    p.slots.magazine_rounds[i] = magazineRounds(w);
+    p.spawn.loadout.weapons[i] = w;
+    p.live.slots.magazine_rounds[i] = magazineRounds(w);
 }
 
 void select(PlayerState& p, InventorySlot slot) {
-    p.slots.current = static_cast<std::uint8_t>(slot);
-    p.slots.previous = p.slots.current;
+    p.live.slots.current = static_cast<std::uint8_t>(slot);
+    p.live.slots.previous = p.live.slots.current;
 }
 
 // A heavy with `w` alone in position 4 (the large carrier for a large weapon), selected and
@@ -324,8 +324,8 @@ PlayerState heavyWith(WeaponType w, InventorySlot slot = k_w4) {
     PlayerState p = suitAt(k_shooter, suit::SuitType::k_heavy, Vec3Point<ExactLength>{});
     putInSlot(p, slot, w);
     select(p, slot);
-    p.slots.spin_ns = weaponSpinup(w);
-    p.slots.spin_rising = p.slots.spin_ns > 0 * ns;
+    p.live.slots.spin_ns = weaponSpinup(w);
+    p.live.slots.spin_rising = p.live.slots.spin_ns > 0 * ns;
     return p;
 }
 
@@ -348,7 +348,7 @@ std::vector<WeaponType> const k_large_gravity{
 TEST(BallisticAimAppliesTest, EveryGravityWeaponOnTheHeavysLargeCarrierApplies) {
     for (WeaponType const w : k_large_gravity) {
         PlayerState const p = heavyWith(w);
-        ASSERT_EQ(carrierClass(p.suit_type, p.loadout.weapons, k_w4),
+        ASSERT_EQ(carrierClass(p.spawn.suit_type, p.spawn.loadout.weapons, k_w4),
                   weapon::WeaponCategoryType::k_large)
             << weapon::name(w);
         EXPECT_TRUE(ballisticAimApplies(p, slotOf(k_w4), freeHeading())) << weapon::name(w);
@@ -358,7 +358,7 @@ TEST(BallisticAimAppliesTest, EveryGravityWeaponOnTheHeavysLargeCarrierApplies) 
 TEST(BallisticAimAppliesTest, DiscAndShurikenLargeDoNotApply) {
     for (WeaponType const w : {WeaponType::k_disc_launcher_l, WeaponType::k_shuriken_launcher_l}) {
         PlayerState const p = heavyWith(w);
-        ASSERT_EQ(carrierClass(p.suit_type, p.loadout.weapons, k_w4),
+        ASSERT_EQ(carrierClass(p.spawn.suit_type, p.spawn.loadout.weapons, k_w4),
                   weapon::WeaponCategoryType::k_large);
         EXPECT_FALSE(ballisticAimApplies(p, slotOf(k_w4), freeHeading())) << weapon::name(w);
     }
@@ -396,7 +396,7 @@ TEST(BallisticAimAppliesTest, AdmittedLoadoutsOfLightAndMediumSuitsNeverApply) {
                                           InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
                 PlayerState q = suitAt(k_shooter, suit, Vec3Point<ExactLength>{});
                 putInSlot(q, s, w);
-                if (!capacityHolds(q.suit_type, q.loadout.weapons)) continue;
+                if (!capacityHolds(q.spawn.suit_type, q.spawn.loadout.weapons)) continue;
                 ++admitted;
                 EXPECT_FALSE(ballisticAimApplies(q, slotOf(s), freeHeading()))
                     << weapon::name(w) << " slot " << static_cast<int>(s);
@@ -410,7 +410,7 @@ TEST(BallisticAimAppliesTest, AnOverCapacityLargeGravityWeaponOnALightOrMediumSu
     for (suit::SuitType const suit : {suit::SuitType::k_light, suit::SuitType::k_medium}) {
         PlayerState p = suitAt(k_shooter, suit, Vec3Point<ExactLength>{});
         putInSlot(p, k_w4, WeaponType::k_mortar);
-        ASSERT_FALSE(capacityHolds(p.suit_type, p.loadout.weapons));
+        ASSERT_FALSE(capacityHolds(p.spawn.suit_type, p.spawn.loadout.weapons));
         EXPECT_TRUE(ballisticAimApplies(p, slotOf(k_w4), freeHeading()));
         EXPECT_FALSE(ballisticAimApplies(p, slotOf(k_w4), clampedTo(Slice{})));
     }
@@ -421,9 +421,9 @@ TEST(BallisticAimAppliesTest, AGravityWeaponOnAHeavysSmallOrSideArmCarrierDoesNo
     for (WeaponType const w : gravityHandWeapons()) {
         PlayerState p = heavyWith(WeaponType::k_mortar);
         putInSlot(p, InventorySlot::k_weapon_1, w);
-        if (!capacityHolds(p.suit_type, p.loadout.weapons)) continue;
+        if (!capacityHolds(p.spawn.suit_type, p.spawn.loadout.weapons)) continue;
         weapon::WeaponCategoryType const c =
-            carrierClass(p.suit_type, p.loadout.weapons, InventorySlot::k_weapon_1);
+            carrierClass(p.spawn.suit_type, p.spawn.loadout.weapons, InventorySlot::k_weapon_1);
         if (c != weapon::WeaponCategoryType::k_small && c != weapon::WeaponCategoryType::k_side_arm)
             continue;
         ++seen;
@@ -437,12 +437,12 @@ TEST(BallisticAimAppliesTest, AGravityWeaponOnAHeavysSmallOrSideArmCarrierDoesNo
 TEST(BallisticAimAppliesTest, AMediumWeaponAppliesOnTheLargeCarrierButNotOnTheMedium) {
     for (WeaponType const w : {WeaponType::k_grenade_launcher_m, WeaponType::k_impaler_m}) {
         PlayerState on_medium = heavyWith(w, k_w3);
-        ASSERT_EQ(carrierClass(on_medium.suit_type, on_medium.loadout.weapons, k_w3),
+        ASSERT_EQ(carrierClass(on_medium.spawn.suit_type, on_medium.spawn.loadout.weapons, k_w3),
                   weapon::WeaponCategoryType::k_medium);
         EXPECT_FALSE(ballisticAimApplies(on_medium, slotOf(k_w3), freeHeading()))
             << weapon::name(w);
         PlayerState const on_large = heavyWithMediumOnLarge(w);
-        ASSERT_EQ(carrierClass(on_large.suit_type, on_large.loadout.weapons, k_w4),
+        ASSERT_EQ(carrierClass(on_large.spawn.suit_type, on_large.spawn.loadout.weapons, k_w4),
                   weapon::WeaponCategoryType::k_large);
         EXPECT_TRUE(ballisticAimApplies(on_large, slotOf(k_w4), freeHeading())) << weapon::name(w);
     }
@@ -450,7 +450,7 @@ TEST(BallisticAimAppliesTest, AMediumWeaponAppliesOnTheLargeCarrierButNotOnTheMe
 
 TEST(BallisticAimAppliesTest, MeleeArmAndEmptySlotsNeverApply) {
     PlayerState p = heavyWith(WeaponType::k_mortar);
-    p.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+    p.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
         WeaponType::k_grenade_impact_explosive;
     EXPECT_FALSE(ballisticAimApplies(p, slotOf(InventorySlot::k_melee), freeHeading()));
     EXPECT_FALSE(ballisticAimApplies(p, slotOf(InventorySlot::k_arm), freeHeading()));
@@ -477,11 +477,13 @@ std::int16_t pitchOnFloorAhead(PlayerState const& p, double ahead_mm) {
     return pitchToQuantum(-std::atan2(eye_z, ahead_mm));
 }
 
-std::uint64_t firstId(PlayerState const& p) { return (p.agent_id << 32U) | p.projectiles_spawned; }
+std::uint64_t firstId(PlayerState const& p) {
+    return (p.spawn.agent_id << 32U) | p.live.projectiles_spawned;
+}
 
 LaserRayHit laserOf(std::vector<PlayerState> const& agents, GameMap const& map,
                     PlayerState const& author) {
-    return castLaserRay(agents, map, author.agent_id, eyePoint(author),
+    return castLaserRay(agents, map, author.spawn.agent_id, eyePoint(author),
                         aimDirFromViewAngles(author), k_marker_laser_range_mm,
                         k_marker_laser_solid_step_mm);
 }
@@ -500,7 +502,7 @@ Vec3Point<ExactLength> const k_plain_aim{35'000 * mm, 0 * mm, 0 * mm};
 TEST(BallisticAimTargetTest, ALaserOnTheSkyReturnsTheAimPointExactly) {
     GameMap const map = wideFlatFloor();
     PlayerState p = heavyWith(WeaponType::k_mortar);
-    p.look.view_pitch = pitchToQuantum(20.0 * k_deg);
+    p.live.look.view_pitch = pitchToQuantum(20.0 * k_deg);
     std::vector<PlayerState> const agents{p};
     ASSERT_FALSE(laserOf(agents, map, p).solid);
     Vec3Point<ExactLength> const r =
@@ -513,7 +515,7 @@ TEST(BallisticAimTargetTest, AShotTheRuleDoesNotCoverReturnsTheAimPointExactly) 
     for (bool const clamped : {true, false}) {
         PlayerState p =
             clamped ? heavyWith(WeaponType::k_mortar) : heavyWith(WeaponType::k_disc_launcher_l);
-        p.look.view_pitch = pitchOnFloorAhead(p, 30'000.0);
+        p.live.look.view_pitch = pitchOnFloorAhead(p, 30'000.0);
         std::vector<PlayerState> const agents{p};
         ASSERT_TRUE(laserOf(agents, map, p).solid);
         MovementConstraint const c = clamped ? clampedTo(Slice{}) : freeHeading();
@@ -526,7 +528,7 @@ TEST(BallisticAimTargetTest, AShotTheRuleDoesNotCoverReturnsTheAimPointExactly) 
 TEST(BallisticAimTargetTest, ALaserOnTheFloorLiftsTheMortarsAimAboveTheMarksLineOfSight) {
     GameMap const map = wideFlatFloor();
     PlayerState p = heavyWith(WeaponType::k_mortar);
-    p.look.view_pitch = pitchOnFloorAhead(p, 30'000.0);
+    p.live.look.view_pitch = pitchOnFloorAhead(p, 30'000.0);
     std::vector<PlayerState> const agents{p};
     LaserRayHit const hit = laserOf(agents, map, p);
     ASSERT_TRUE(hit.solid);
@@ -541,8 +543,8 @@ TEST(BallisticAimTargetTest, TheResultLiesNearTheMarksBearingFromTheShotsRealMuz
     GameMap const map = wideFlatFloor();
     for (WeaponType const w : k_large_gravity) {
         PlayerState p = heavyWith(w);
-        p.look.view_yaw = yawToQuantum(30.0 * k_deg);
-        p.look.view_pitch = pitchOnFloorAhead(p, 25'000.0);
+        p.live.look.view_yaw = yawToQuantum(30.0 * k_deg);
+        p.live.look.view_pitch = pitchOnFloorAhead(p, 25'000.0);
         std::vector<PlayerState> const agents{p};
         LaserRayHit const hit = laserOf(agents, map, p);
         ASSERT_TRUE(hit.solid);
@@ -607,12 +609,12 @@ GameMap kilometreFlatFloor() {
 TEST(BallisticMarkTest, AFloorMarkSevenHundredMetresOutIsWithinTheLaserRangeAndIsTheMark) {
     GameMap const map = kilometreFlatFloor();
     PlayerState p = heavyWith(WeaponType::k_chaingun_l);
-    p.look.view_pitch = pitchOnFloorAhead(p, 700'000.0);
+    p.live.look.view_pitch = pitchOnFloorAhead(p, 700'000.0);
     std::vector<PlayerState> const agents{p};
     LaserRayHit const hit = laserOf(agents, map, p);
     ASSERT_TRUE(hit.solid);
     // Beyond a few-hundred-metre range, within k_marker_laser_range_mm.
-    double const ahead_mm = horizontalMm(hit.end - asLength(p.body.position));
+    double const ahead_mm = horizontalMm(hit.end - asLength(p.live.body.position));
     EXPECT_GT(ahead_mm, 600'000.0);
     EXPECT_LT(ahead_mm, k_marker_laser_range_mm);
     std::optional<Vec3Point<ExactLength>> const mark =
@@ -657,7 +659,7 @@ std::optional<Shot> fireOnce(WorldState const& w, GameMap const& map, PlayerInpu
     for (AgentActionRecord const& r : events.actions) {
         if (r.agent_id == k_shooter && r.action.kind == ActionKind::k_fire) {
             for (PlayerState const& a : next.agents) {
-                if (a.agent_id == k_shooter) return Shot{r.action, a, next};
+                if (a.spawn.agent_id == k_shooter) return Shot{r.action, a, next};
             }
         }
     }
@@ -682,17 +684,17 @@ std::optional<Vec3<Length>> firstFloorContact(WorldState w, GameMap const& map, 
             if (d.projectile_id == id) return asLength(d.position);
         }
         for (ProjectileState const& p : w.projectiles) {
-            if (p.id != id) continue;
-            double const z = p.position.z.numerical_value_in(mm);
+            if (p.spawn.id != id) continue;
+            double const z = p.live.position.z.numerical_value_in(mm);
             double const vz =
-                std::abs(static_cast<double>(p.velocity.z.numerical_value_in(mm / s)));
+                std::abs(static_cast<double>(p.live.velocity.z.numerical_value_in(mm / s)));
             if (z - radius > vz * tick_s) continue;
             double const dt = vz > 0.0 ? std::max(0.0, z - radius) / vz : 0.0;
-            Vec3<Length> contact = asLength(p.position);
-            contact.x =
-                contact.x + static_cast<double>(p.velocity.x.numerical_value_in(mm / s)) * dt * mm;
-            contact.y =
-                contact.y + static_cast<double>(p.velocity.y.numerical_value_in(mm / s)) * dt * mm;
+            Vec3<Length> contact = asLength(p.live.position);
+            contact.x = contact.x +
+                        static_cast<double>(p.live.velocity.x.numerical_value_in(mm / s)) * dt * mm;
+            contact.y = contact.y +
+                        static_cast<double>(p.live.velocity.y.numerical_value_in(mm / s)) * dt * mm;
             return contact;
         }
     }
@@ -729,7 +731,7 @@ void expectLandsOnTheMark(PlayerState const& shooter, WeaponType w, double ahead
     std::optional<Landing> const with = landOnFloor(shooter, false, ahead_mm, map, w);
     ASSERT_TRUE(with.has_value()) << weapon::name(w) << ": no shot or no floor contact";
     Vec3<Length> const origin = asLength(with->shot.action.basis.origin);
-    Vec3<ExactSpeed> const sv = with->shot.author.body.velocity;
+    Vec3<ExactSpeed> const sv = with->shot.author.live.body.velocity;
     Vec3<Speed> const shooter_v{Speed{sv.x}, Speed{sv.y}, Speed{sv.z}};
     Speed const launch = weapon::describe(w).launch_speed;
     ProjectileType const body = weapon::projectile(w);
@@ -805,7 +807,7 @@ TEST(BallisticAimAppliesTest, TheDumbFireLatchSwitchesItOff) {
     for (WeaponType const w : k_large_gravity) {
         PlayerState p = heavyWith(w);
         ASSERT_TRUE(ballisticAimApplies(p, slotOf(k_w4), freeHeading())) << weapon::name(w);
-        p.look.large_laser_off = true;
+        p.live.look.large_laser_off = true;
         EXPECT_FALSE(ballisticAimApplies(p, slotOf(k_w4), freeHeading())) << weapon::name(w);
     }
 }
@@ -815,9 +817,9 @@ TEST(BallisticAimAppliesTest, AnUnwarmedLaserSwitchesItOff) {
     for (WeaponType const w : k_large_gravity) {
         PlayerState p = heavyWith(w);
         ASSERT_TRUE(ballisticAimApplies(p, slotOf(k_w4), freeHeading())) << weapon::name(w);
-        p.look.laser_warmup_ns = k_laser_warmup_ns - k_physics_tick_ns * ns;
+        p.live.look.laser_warmup_ns = k_laser_warmup_ns - k_physics_tick_ns * ns;
         EXPECT_FALSE(ballisticAimApplies(p, slotOf(k_w4), freeHeading())) << weapon::name(w);
-        p.look.laser_warmup_ns = 0 * ns;
+        p.live.look.laser_warmup_ns = 0 * ns;
         EXPECT_FALSE(ballisticAimApplies(p, slotOf(k_w4), freeHeading())) << weapon::name(w);
     }
 }
@@ -825,8 +827,8 @@ TEST(BallisticAimAppliesTest, AnUnwarmedLaserSwitchesItOff) {
 TEST(NextLargeLaserOffTest, APressOnTheLargeCarrierFlipsTheLatch) {
     for (bool const off : {false, true}) {
         PlayerState p = heavyWith(WeaponType::k_mortar);
-        p.look.laser_on = false;
-        p.look.large_laser_off = off;
+        p.live.look.laser_on = false;
+        p.live.look.large_laser_off = off;
         EXPECT_EQ(nextLargeLaserOff(p, slotOf(k_w4), true), !off);
     }
 }
@@ -834,12 +836,12 @@ TEST(NextLargeLaserOffTest, APressOnTheLargeCarrierFlipsTheLatch) {
 TEST(NextLargeLaserOffTest, NoPressHeldKeyOrReleaseKeepsTheLatch) {
     for (bool const off : {false, true}) {
         PlayerState p = heavyWith(WeaponType::k_mortar);
-        p.look.large_laser_off = off;
+        p.live.look.large_laser_off = off;
         for (bool const was_on : {false, true}) {
-            p.look.laser_on = was_on;
+            p.live.look.laser_on = was_on;
             EXPECT_EQ(nextLargeLaserOff(p, slotOf(k_w4), false), off) << was_on;
         }
-        p.look.laser_on = true;
+        p.live.look.laser_on = true;
         EXPECT_EQ(nextLargeLaserOff(p, slotOf(k_w4), true), off);
     }
 }
@@ -847,11 +849,11 @@ TEST(NextLargeLaserOffTest, NoPressHeldKeyOrReleaseKeepsTheLatch) {
 TEST(NextLargeLaserOffTest, APressOnAnyOtherSlotKeepsTheLatch) {
     PlayerState p = heavyWith(WeaponType::k_mortar);
     putInSlot(p, k_w3, WeaponType::k_chaingun_m);
-    ASSERT_NE(carrierClass(p.suit_type, p.loadout.weapons, k_w3),
+    ASSERT_NE(carrierClass(p.spawn.suit_type, p.spawn.loadout.weapons, k_w3),
               weapon::WeaponCategoryType::k_large);
     for (bool const off : {false, true}) {
-        p.look.large_laser_off = off;
-        p.look.laser_on = false;
+        p.live.look.large_laser_off = off;
+        p.live.look.laser_on = false;
         for (InventorySlot const s : {k_w3, InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
                                       InventorySlot::k_arm, InventorySlot::k_melee}) {
             EXPECT_EQ(nextLargeLaserOff(p, slotOf(s), true), off) << static_cast<int>(s);
@@ -869,7 +871,7 @@ TEST(NextLargeLaserOffTest, TheCurrentSlotAfterTheSwitchDecidesNotThePrevious) {
 }
 
 TEST(NextLargeLaserOffTest, AFreshStateStartsWithTheLatchClear) {
-    EXPECT_FALSE(PlayerState{}.look.large_laser_off);
+    EXPECT_FALSE(PlayerState{}.live.look.large_laser_off);
     EXPECT_FALSE(AgentLook{}.large_laser_off);
 }
 
@@ -884,8 +886,8 @@ TEST(BallisticLaunchTest, NulloptExactlyWhereTheAimTargetIsUnchanged) {
     for (Case const& c : {Case{"sky", pitchToQuantum(20.0 * k_deg), false},
                           Case{"latched", pitchOnFloorAhead(base, 30'000.0), true}}) {
         PlayerState p = base;
-        p.look.view_pitch = c.pitch;
-        p.look.large_laser_off = c.off;
+        p.live.look.view_pitch = c.pitch;
+        p.live.look.large_laser_off = c.off;
         std::vector<PlayerState> const agents{p};
         EXPECT_FALSE(
             ballisticLaunch(agents, map, freeHeading(), p, slotOf(k_w4), firstId(p)).has_value())
@@ -901,7 +903,7 @@ TEST(BallisticLaunchTest, OnTheFloorItIsTheAimTargetAndTiltsAboveTheMarksLineOfS
     GameMap const map = wideFlatFloor();
     for (WeaponType const w : k_large_gravity) {
         PlayerState p = heavyWith(w);
-        p.look.view_pitch = pitchOnFloorAhead(p, 30'000.0);
+        p.live.look.view_pitch = pitchOnFloorAhead(p, 30'000.0);
         std::vector<PlayerState> const agents{p};
         std::optional<BallisticLaunch> const launch =
             ballisticLaunch(agents, map, freeHeading(), p, slotOf(k_w4), firstId(p));
@@ -929,7 +931,7 @@ TEST(BallisticLaunchTest, AFartherMarkNeedsAHigherLaunch) {
     double prev = -std::numbers::pi;
     for (double const ahead : {15'000.0, 30'000.0, 50'000.0}) {
         PlayerState p = heavyWith(WeaponType::k_mortar);
-        p.look.view_pitch = pitchOnFloorAhead(p, ahead);
+        p.live.look.view_pitch = pitchOnFloorAhead(p, ahead);
         std::vector<PlayerState> const agents{p};
         std::optional<BallisticLaunch> const launch =
             ballisticLaunch(agents, map, freeHeading(), p, slotOf(k_w4), firstId(p));
@@ -956,7 +958,7 @@ PlayerInputState idleAt(WorldState const& w, std::int16_t pitch, bool laser) {
 
 PlayerState shooterIn(WorldState const& w) {
     for (PlayerState const& a : w.agents) {
-        if (a.agent_id == k_shooter) return a;
+        if (a.spawn.agent_id == k_shooter) return a;
     }
     ADD_FAILURE() << "no shooter";
     return PlayerState{};
@@ -971,16 +973,16 @@ TEST(BallisticAimWorldTest, ALaserTapOnTheLargeCarrierMakesTheNextShotFireAlongT
     Vec3Point<ExactLength> const plain{30'000 * mm, 0 * mm, 0 * mm};
     WorldState w = sceneFor(shooter, false);
     w = stepOnce(w, map, idleAt(w, pitch, true));
-    ASSERT_TRUE(shooterIn(w).look.large_laser_off);
+    ASSERT_TRUE(shooterIn(w).live.look.large_laser_off);
     w = stepOnce(w, map, idleAt(w, pitch, false));
-    ASSERT_TRUE(shooterIn(w).look.large_laser_off);
+    ASSERT_TRUE(shooterIn(w).live.look.large_laser_off);
     std::optional<Shot> const dumb = fireOnce(w, map, fireAt(w, pitch, plain));
     ASSERT_TRUE(dumb.has_value());
     EXPECT_TRUE(samePoint(dumb->action.basis.aim_target, plain));
 
     WorldState w2 = dumb->world;
     w2 = stepOnce(w2, map, idleAt(w2, pitch, true));
-    ASSERT_FALSE(shooterIn(w2).look.large_laser_off);
+    ASSERT_FALSE(shooterIn(w2).live.look.large_laser_off);
     w2 = stepOnce(w2, map, idleAt(w2, pitch, false));
     // Wait out the refire interval before the aimed shot.
     std::optional<Shot> aimed;
@@ -996,15 +998,15 @@ TEST(BallisticAimWorldTest, TheLatchSurvivesSlotSwitchesAndPressesOnOtherSlots) 
     GameMap const map = wideFlatFloor();
     PlayerState shooter = heavyWith(WeaponType::k_mortar);
     putInSlot(shooter, k_w3, WeaponType::k_chaingun_m);
-    shooter.look.large_laser_off = true;
+    shooter.live.look.large_laser_off = true;
     WorldState w = sceneFor(shooter, false);
     PlayerInputState in = idleAt(w, 0, false);
     in.intents.select_slot = slotOf(k_w3);
     w = stepOnce(w, map, in);
-    ASSERT_EQ(shooterIn(w).slots.current, slotOf(k_w3));
-    EXPECT_TRUE(shooterIn(w).look.large_laser_off);
+    ASSERT_EQ(shooterIn(w).live.slots.current, slotOf(k_w3));
+    EXPECT_TRUE(shooterIn(w).live.look.large_laser_off);
     for (int t = 0; t < 20; ++t) w = stepOnce(w, map, idleAt(w, 0, t % 2 == 0));
-    EXPECT_TRUE(shooterIn(w).look.large_laser_off);
+    EXPECT_TRUE(shooterIn(w).live.look.large_laser_off);
 }
 
 // --- ballisticMark, BallisticLaunch::mark / muzzle ---
@@ -1013,7 +1015,7 @@ TEST(BallisticMarkTest, OnTheFloorItIsTheLiftedRayEndInWholeMm) {
     GameMap const map = wideFlatFloor();
     for (WeaponType const w : k_large_gravity) {
         PlayerState p = heavyWith(w);
-        p.look.view_pitch = pitchOnFloorAhead(p, 30'000.0);
+        p.live.look.view_pitch = pitchOnFloorAhead(p, 30'000.0);
         std::vector<PlayerState> const agents{p};
         std::optional<Vec3Point<ExactLength>> const q =
             ballisticMark(agents, map, freeHeading(), p, slotOf(k_w4));
@@ -1035,12 +1037,12 @@ TEST(BallisticMarkTest, NulloptWhenTheAimDoesNotApplyOrTheLaserHitsNothing) {
     GameMap const map = wideFlatFloor();
     PlayerState const base = heavyWith(WeaponType::k_mortar);
     PlayerState sky = base;
-    sky.look.view_pitch = pitchToQuantum(20.0 * k_deg);
+    sky.live.look.view_pitch = pitchToQuantum(20.0 * k_deg);
     PlayerState latched = base;
-    latched.look.view_pitch = pitchOnFloorAhead(base, 30'000.0);
-    latched.look.large_laser_off = true;
+    latched.live.look.view_pitch = pitchOnFloorAhead(base, 30'000.0);
+    latched.live.look.large_laser_off = true;
     PlayerState floor = base;
-    floor.look.view_pitch = pitchOnFloorAhead(base, 30'000.0);
+    floor.live.look.view_pitch = pitchOnFloorAhead(base, 30'000.0);
     EXPECT_FALSE(ballisticMark(std::vector<PlayerState>{sky}, map, freeHeading(), sky, slotOf(k_w4))
                      .has_value());
     EXPECT_FALSE(
@@ -1056,7 +1058,7 @@ TEST(BallisticMarkTest, HasAValueExactlyWhereTheLaunchDoesAndIsItsMark) {
     PlayerState const base = heavyWith(WeaponType::k_mortar);
     for (double const pitch_ahead : {10'000.0, 30'000.0, -1.0}) {
         PlayerState p = base;
-        p.look.view_pitch =
+        p.live.look.view_pitch =
             pitch_ahead > 0.0 ? pitchOnFloorAhead(base, pitch_ahead) : pitchToQuantum(20.0 * k_deg);
         std::vector<PlayerState> const agents{p};
         std::optional<Vec3Point<ExactLength>> const q =
@@ -1073,7 +1075,7 @@ TEST(BallisticMarkTest, HasAValueExactlyWhereTheLaunchDoesAndIsItsMark) {
 TEST(BallisticLaunchTest, TheMuzzleIsNearTheRealFiringPointTowardTheAimPoint) {
     GameMap const map = wideFlatFloor();
     PlayerState p = heavyWith(WeaponType::k_mortar);
-    p.look.view_pitch = pitchOnFloorAhead(p, 30'000.0);
+    p.live.look.view_pitch = pitchOnFloorAhead(p, 30'000.0);
     std::vector<PlayerState> const agents{p};
     std::optional<BallisticLaunch> const launch =
         ballisticLaunch(agents, map, freeHeading(), p, slotOf(k_w4), firstId(p));

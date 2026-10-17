@@ -52,20 +52,22 @@ class MineSoundEdges {
         std::unordered_map<std::uint64_t, Seen> next_seen;
         next_seen.reserve(deployables.size());
         for (DeployableState const& d : deployables) {
-            if (d.kind != DeployableKind::k_mine) continue;
-            auto const it = m_seen.find(d.id);
+            if (d.spawn.kind != DeployableKind::k_mine) continue;
+            auto const it = m_seen.find(d.spawn.id);
             bool const first_sight = it == m_seen.end();
             bool const was_armed = first_sight ? false : it->second.armed;
             bool const was_alert = first_sight ? false : it->second.alert;
 
-            bool const armed_rose = first_sight ? (d.mine_armed && d.mine_armed_at == now)
-                                                : (d.mine_armed && !was_armed);
-            bool const alert_rose = d.mine_alert && !was_alert;
+            bool const armed_rose = first_sight ? (d.live.mine_armed && d.live.mine_armed_at == now)
+                                                : (d.live.mine_armed && !was_armed);
+            bool const alert_rose = d.live.mine_alert && !was_alert;
 
-            if (armed_rose) cues.push_back(MineSoundCueOut{d.id, d.center, MineSoundCue::k_armed});
-            if (alert_rose) cues.push_back(MineSoundCueOut{d.id, d.center, MineSoundCue::k_alert});
+            if (armed_rose)
+                cues.push_back(MineSoundCueOut{d.spawn.id, d.spawn.center, MineSoundCue::k_armed});
+            if (alert_rose)
+                cues.push_back(MineSoundCueOut{d.spawn.id, d.spawn.center, MineSoundCue::k_alert});
 
-            next_seen[d.id] = Seen{d.mine_armed, d.mine_alert};
+            next_seen[d.spawn.id] = Seen{d.live.mine_armed, d.live.mine_alert};
         }
         m_seen = std::move(next_seen);
         return cues;

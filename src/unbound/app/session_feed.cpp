@@ -48,21 +48,21 @@ void chainPrevPositions(std::optional<WorldState> const& previous, WorldState* w
     std::unordered_map<std::uint64_t, Vec3Point<ExactLength>> projectile_positions;
     if (previous) {
         for (PlayerState const& agent : previous->agents) {
-            agent_positions.emplace(agent.agent_id, agent.body.position);
+            agent_positions.emplace(agent.spawn.agent_id, agent.live.body.position);
         }
         for (ProjectileState const& projectile : previous->projectiles) {
-            projectile_positions.emplace(projectile.id, projectile.position);
+            projectile_positions.emplace(projectile.spawn.id, projectile.live.position);
         }
     }
     for (PlayerState& agent : world->agents) {
-        auto const found = agent_positions.find(agent.agent_id);
-        agent.body.prev_position =
-            found == agent_positions.end() ? agent.body.position : found->second;
+        auto const found = agent_positions.find(agent.spawn.agent_id);
+        agent.live.body.prev_position =
+            found == agent_positions.end() ? agent.live.body.position : found->second;
     }
     for (ProjectileState& projectile : world->projectiles) {
-        auto const found = projectile_positions.find(projectile.id);
-        projectile.prev_position =
-            found == projectile_positions.end() ? projectile.position : found->second;
+        auto const found = projectile_positions.find(projectile.spawn.id);
+        projectile.live.prev_position =
+            found == projectile_positions.end() ? projectile.live.position : found->second;
     }
 }
 

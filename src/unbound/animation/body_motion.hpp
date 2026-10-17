@@ -228,13 +228,15 @@ namespace detail {
                                                     Vec3<double> const& aim_dir,
                                                     BodyMotion const& motion) {
     SkeletonPose const rest = restSkeletonPose(state, aim_dir);
-    Skeleton const& skeleton = suitSkeleton(state.suit_type);
-    MilliMeterI32 const shoulder_up = suitGeometry(state.suit_type).body_proportions.shoulder_up;
+    Skeleton const& skeleton = suitSkeleton(state.spawn.suit_type);
+    MilliMeterI32 const shoulder_up =
+        suitGeometry(state.spawn.suit_type).body_proportions.shoulder_up;
     bool const root_moves = motion.root_pitch != 0.0 || motion.root_roll != 0.0;
     bool const chest_moves = root_moves || motion.torso_pitch != 0.0;
     std::size_t const chest_index = toUnderlying(Bone::k_chest);
 
-    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
+    Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
+                            state.live.body.position.z};
     BoneFrame root = detail::rolledFrame(
         detail::pitchedFrame(rest.bones[toUnderlying(Bone::k_pelvis)], motion.root_pitch),
         motion.root_roll);
@@ -260,7 +262,7 @@ namespace detail {
     BoneFrame chest = detail::pitchedFrame(root, motion.torso_pitch);
     chest.origin = root_moves ? under_root(chest_index).origin : rest.bones[chest_index].origin;
     if (motion.torso_pitch != 0.0) {
-        BodyProportions const& proportions = suitGeometry(state.suit_type).body_proportions;
+        BodyProportions const& proportions = suitGeometry(state.spawn.suit_type).body_proportions;
         double const side = motion.torso_pitch > 0.0 ? 1.0 : -1.0;
         Length const abdomen_away = MilliMeterF64{proportions.abdomen.half_forward} * side;
         Length const chest_away = MilliMeterF64{proportions.chest.half_forward} * side;
@@ -390,8 +392,9 @@ namespace detail {
                              motion.root_pitch),
         motion.root_roll);
     Length const shoulder_up =
-        MilliMeterF64{suitGeometry(state.suit_type).body_proportions.shoulder_up};
-    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
+        MilliMeterF64{suitGeometry(state.spawn.suit_type).body_proportions.shoulder_up};
+    Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
+                            state.live.body.position.z};
     Vec3<Length> const shoulder = feet + Vec3<Length>{0.0 * mm, 0.0 * mm, shoulder_up};
     sole.origin = shoulder - root.up * shoulder_up;
     return sole;

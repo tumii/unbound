@@ -470,8 +470,8 @@ TEST(LoadoutConfigNetSmokeTest, JoinerConfigSelectingLoadoutThreeSpawnsHeavyWith
     GameMap const map = makeFlatMap();
     GameServer server(map, Slice{}, 512);
     PlayerState spawn_state = makeAgent(0.0, 5000.0);
-    spawn_state.suit_type = loadout.suit;
-    spawn_state.loadout.weapons = loadout.weapons;
+    spawn_state.spawn.suit_type = loadout.suit;
+    spawn_state.spawn.loadout.weapons = loadout.weapons;
     std::uint64_t const joiner = server.addAgent(spawn_state);
     GameClient client(map, joiner, server.state(), 512);
     LoopbackLink link;  // lossless, zero latency -- the config->spawn path is the point
@@ -499,10 +499,10 @@ TEST(LoadoutConfigNetSmokeTest, JoinerConfigSelectingLoadoutThreeSpawnsHeavyWith
 
     bool found = false;
     for (PlayerState const& a : server.state().agents) {
-        if (a.agent_id != joiner) continue;
+        if (a.spawn.agent_id != joiner) continue;
         found = true;
-        EXPECT_EQ(a.suit_type, suit::SuitType::k_heavy);
-        EXPECT_EQ(a.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
+        EXPECT_EQ(a.spawn.suit_type, suit::SuitType::k_heavy);
+        EXPECT_EQ(a.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
                   weapon::WeaponType::k_mortar);
     }
     EXPECT_TRUE(found) << "the joiner's agent never showed up in the host's world";
@@ -519,19 +519,19 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
     GameServer server(map, Slice{}, 512);
 
     PlayerState railgunner = makeAgent(0.0, 5000.0);
-    railgunner.suit_type = suit::SuitType::k_light;
-    railgunner.arm.item = ArmItem::k_weapon;
-    railgunner.arm.weapon = weapon::WeaponType::k_railgun;
-    railgunner.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+    railgunner.spawn.suit_type = suit::SuitType::k_light;
+    railgunner.live.arm.item = ArmItem::k_weapon;
+    railgunner.spawn.arm_weapon = weapon::WeaponType::k_railgun;
+    railgunner.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
         weapon::WeaponType::k_railgun;
-    railgunner.arm.items_ready = armCapacity(suit::SuitType::k_light, ArmItem::k_weapon);
+    railgunner.live.arm.items_ready = armCapacity(suit::SuitType::k_light, ArmItem::k_weapon);
     std::uint64_t const joiner_railgun = server.addAgent(railgunner);
 
     PlayerState grappler = makeAgent(-3000.0, 5000.0);
-    grappler.suit_type = suit::SuitType::k_light;
-    grappler.arm.item = ArmItem::k_grapple;
-    grappler.arm.weapon = weapon::WeaponType::k_grapple;
-    grappler.arm.items_ready = armCapacity(suit::SuitType::k_light, ArmItem::k_grapple);
+    grappler.spawn.suit_type = suit::SuitType::k_light;
+    grappler.live.arm.item = ArmItem::k_grapple;
+    grappler.spawn.arm_weapon = weapon::WeaponType::k_grapple;
+    grappler.live.arm.items_ready = armCapacity(suit::SuitType::k_light, ArmItem::k_grapple);
     std::uint64_t const joiner_grapple = server.addAgent(grappler);
 
     GameClient railgun_client(map, joiner_railgun, server.state(), 512);
@@ -609,8 +609,8 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
         }
         if (t == release_tick) {
             for (PlayerState const& a : server.state().agents) {
-                if (a.agent_id != joiner_grapple) continue;
-                EXPECT_EQ(a.grapple.remaining_ns,
+                if (a.spawn.agent_id != joiner_grapple) continue;
+                EXPECT_EQ(a.live.grapple.remaining_ns,
                           weapon::describe(weapon::WeaponType::k_grapple).lifetime)
                     << "the host's own world must carry the cast on the exact release tick";
                 release_tick_ran = true;

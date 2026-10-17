@@ -18,7 +18,7 @@ namespace {
 }
 
 [[nodiscard]] Vec3<double> velocityMmPerSecond(PlayerState const& agent) {
-    Vec3<Speed> const v{agent.body.velocity};
+    Vec3<Speed> const v{agent.live.body.velocity};
     return {v.x.numerical_value_in(mm / s), v.y.numerical_value_in(mm / s),
             v.z.numerical_value_in(mm / s)};
 }
@@ -30,12 +30,12 @@ namespace {
 }
 
 [[nodiscard]] std::uint64_t nextProjectileId(PlayerState const& agent) {
-    return (agent.agent_id << 32) | agent.projectiles_spawned;
+    return (agent.spawn.agent_id << 32) | agent.live.projectiles_spawned;
 }
 
 [[nodiscard]] BallisticTilt tiltOf(PlayerState const& agent, BallisticLaunch const& launch) {
-    return BallisticTilt{agent.agent_id, toMmDoubles(launch.aim_point), launch.elevation_rad,
-                         toMmDoubles(agent.body.position)};
+    return BallisticTilt{agent.spawn.agent_id, toMmDoubles(launch.aim_point), launch.elevation_rad,
+                         toMmDoubles(agent.live.body.position)};
 }
 
 }  // namespace
@@ -44,7 +44,7 @@ std::optional<BallisticLaunch> drawnBallisticLaunch(std::span<PlayerState const>
                                                     GameMap const& map,
                                                     MovementConstraint const& constraint,
                                                     PlayerState const& agent) {
-    return ballisticLaunch(agents, map, constraint, agent, agent.slots.current,
+    return ballisticLaunch(agents, map, constraint, agent, agent.live.slots.current,
                            nextProjectileId(agent));
 }
 
@@ -74,12 +74,12 @@ std::vector<BallisticTilt> const& BallisticTiltCache::update(TickPoint tick,
     std::vector<BallisticTilt> tilts;
     for (PlayerState const& agent : agents) {
         std::optional<Vec3Point<ExactLength>> const mark =
-            ballisticMark(agents, map, constraint, agent, agent.slots.current);
+            ballisticMark(agents, map, constraint, agent, agent.live.slots.current);
         if (!mark.has_value()) continue;
-        weapon::WeaponType const weapon = agent.loadout.weapons[agent.slots.current];
+        weapon::WeaponType const weapon = agent.spawn.loadout.weapons[agent.live.slots.current];
         Vec3<double> const velocity = velocityMmPerSecond(agent);
         auto const previous = std::ranges::find_if(
-            m_solves, [&](Solve const& solve) { return solve.agent_id == agent.agent_id; });
+            m_solves, [&](Solve const& solve) { return solve.agent_id == agent.spawn.agent_id; });
         bool reuse = false;
         if (previous != m_solves.end() && previous->weapon == weapon &&
             distanceMm(*mark, previous->launch.mark) < k_tilt_reuse_mark_mm) {
@@ -93,8 +93,8 @@ std::vector<BallisticTilt> const& BallisticTiltCache::update(TickPoint tick,
             reuse ? std::optional{previous->launch}
                   : drawnBallisticLaunch(agents, map, constraint, agent);
         if (!launch.has_value()) continue;
-        solves.push_back(
-            Solve{agent.agent_id, weapon, reuse ? previous->velocity_mm_per_s : velocity, *launch});
+        solves.push_back(Solve{agent.spawn.agent_id, weapon,
+                               reuse ? previous->velocity_mm_per_s : velocity, *launch});
         tilts.push_back(tiltOf(agent, *launch));
     }
     m_solves = std::move(solves);
@@ -111,10 +111,10 @@ void BallisticTiltCache::reset() {
 
 std::optional<std::uint64_t> crosshairOwner(FrameScene const& scene) {
     if (scene.follow_active) {
-        return scene.follow_first_person ? std::optional{scene.follow_state.agent_id}
+        return scene.follow_first_person ? std::optional{scene.follow_state.spawn.agent_id}
                                          : std::nullopt;
     }
-    return scene.ego_has_body ? std::optional{scene.ego.agent_id} : std::nullopt;
+    return scene.ego_has_body ? std::optional{scene.ego.spawn.agent_id} : std::nullopt;
 }
 
 std::optional<double> crosshairLaunchElevation(std::span<BallisticTilt const> tilts,

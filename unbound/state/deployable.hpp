@@ -11,36 +11,18 @@
 // One placed deployable as pure data.
 namespace unbound {
 
-/// \brief One placed, static, destructible object: the element type of WorldState::deployables --
-///   today's plain box (`k_box`), a mine (`k_mine`), the protector turret (`k_protector_turret`)
-///   or the marker turret (`k_marker_turret`).
-/// \detail Fixed-point like PlayerState: `center` is an exact-mm affine point, `half_extents`
-///   exact mm (> 0 on every axis), `yaw` a quantized turn (core/angle.hpp, 65536 units per
-///   circle) about world +z. `hitpoints` never regenerates; `shield` regenerates toward
-///   `shield_max` on the agents' own gate/rate (physics/deployable_step.hpp). `shield_max == 0`
-///   means "no shield at all" -- `shield` stays 0 and never regenerates. `team_id` follows
-///   world/game_mode.hpp (0 = no team) for `k_protector_turret`, `k_marker_turret` and `k_box`,
-///   taking the placer's
-///   team; a `k_mine` is always team 0 regardless of the placer's own team (a mine is team-less, so
-///   `physics_world.hpp`'s `damageLands` lets any team's shot damage it and any agent's contact
-///   arm/detonate it, see `stepMine`). `owner` is the agent that placed it, 0 for a world-owned
-///   one. `id` is server-minted (GameServer::addDeployable) or minted from
-///   `WorldState::next_deployable_id` by `stepWorld`, stable, never 0 inside a world. The fields
-///   below `last_damage` are meaningful only for the kind named in their own comment; every other
-///   kind leaves them at their default.
-/// \todo ISSUE 26-09-26-03 State grapple/turret invariants and tidy constants
-struct DeployableState {
+/// \brief What a deployable is from its placement on: identity, owner, team, solid, maxima, kind
+/// and
+///   payload; never changed by a step.
+struct DeployableSpawn {
     std::uint64_t id = 0;
     std::uint64_t owner = 0;
     std::uint8_t team_id = 0;
     Vec3Point<ExactLength> center;
     Vec3<ExactLength> half_extents;
     std::uint16_t yaw = 0;
-    std::int32_t hitpoints = 1;
     std::int32_t hitpoints_max = 1;
-    std::int32_t shield = 0;
     std::int32_t shield_max = 0;
-    std::optional<TickPoint> last_damage;
     DeployableKind kind = DeployableKind::k_box;
     /// The mine's blast payload -- k_mine only, copied from the placer's/thrower's own arm weapon
     /// at creation; one of `armThrowPayloads()` (explosive, impulse, shock), the only values the
@@ -50,6 +32,22 @@ struct DeployableState {
     /// that set reads the explosive hover mine's row.
     /// \todo ISSUE 26-09-19-14 Single source of truth for projectile and payload numbers
     weapon::PayloadType payload = weapon::PayloadType::k_explosive;
+    /// Whether this mine settled from a flying, hovering chassis (`ContactRule::hovers`,
+    /// physics/projectile.hpp) rather than being placed directly as a ground mine -- k_mine only,
+    /// false for every other kind. A pure render hint: `stepMine` and every other sim rule ignore
+    /// it. `mineFromProjectile` sets it from the settling projectile's own
+    /// `contactRule(...).hovers`; `placedDeployable` always leaves it at its default `false`.
+    /// Selects, in both renderers, the two-spinning-disc figure (`render/hover_mine_pose.hpp`'s
+    /// `hoverMinePose`) instead of the single flat disc a ground mine keeps.
+    bool mine_hovers = false;
+};
+
+/// \brief What the step advances for a deployable every tick: hitpoints, shield and the per-kind
+///   mine and turret state.
+struct DeployableLive {
+    std::int32_t hitpoints = 1;
+    std::int32_t shield = 0;
+    std::optional<TickPoint> last_damage;
     /// Whether the mine is currently armed (its `mine_arm_remaining_ns` timer has reached 0) --
     /// k_mine only; see `stepMine`.
     bool mine_armed = false;
@@ -68,14 +66,6 @@ struct DeployableState {
     /// Whether an agent (ANY agent) is currently inside the mine's capture radius -- k_mine only,
     /// meaningful only while `mine_armed`; see `stepMine`.
     bool mine_alert = false;
-    /// Whether this mine settled from a flying, hovering chassis (`ContactRule::hovers`,
-    /// physics/projectile.hpp) rather than being placed directly as a ground mine -- k_mine only,
-    /// false for every other kind. A pure render hint: `stepMine` and every other sim rule ignore
-    /// it. `mineFromProjectile` sets it from the settling projectile's own
-    /// `contactRule(...).hovers`; `placedDeployable` always leaves it at its default `false`.
-    /// Selects, in both renderers, the two-spinning-disc figure (`render/hover_mine_pose.hpp`'s
-    /// `hoverMinePose`) instead of the single flat disc a ground mine keeps.
-    bool mine_hovers = false;
     /// The turret's barrel yaw, quantized (core/angle.hpp) -- k_protector_turret and
     /// k_marker_turret.
     std::uint16_t aim_yaw = 0;
@@ -106,6 +96,29 @@ struct DeployableState {
     /// when no hostile agent is a candidate -- k_marker_turret only (empty for every other kind);
     /// drives whether the marker's beam is drawn.
     std::optional<std::uint64_t> tracked_agent;
+};
+
+/// \brief One placed, static, destructible object: the element type of WorldState::deployables --
+///   today's plain box (`k_box`), a mine (`k_mine`), the protector turret (`k_protector_turret`)
+///   or the marker turret (`k_marker_turret`).
+/// \detail Fixed-point like PlayerState: `center` is an exact-mm affine point, `half_extents`
+///   exact mm (> 0 on every axis), `yaw` a quantized turn (core/angle.hpp, 65536 units per
+///   circle) about world +z. `hitpoints` never regenerates; `shield` regenerates toward
+///   `shield_max` on the agents' own gate/rate (physics/deployable_step.hpp). `shield_max == 0`
+///   means "no shield at all" -- `shield` stays 0 and never regenerates. `team_id` follows
+///   world/game_mode.hpp (0 = no team) for `k_protector_turret`, `k_marker_turret` and `k_box`,
+///   taking the placer's
+///   team; a `k_mine` is always team 0 regardless of the placer's own team (a mine is team-less, so
+///   `physics_world.hpp`'s `damageLands` lets any team's shot damage it and any agent's contact
+///   arm/detonate it, see `stepMine`). `owner` is the agent that placed it, 0 for a world-owned
+///   one. `id` is server-minted (GameServer::addDeployable) or minted from
+///   `WorldState::next_deployable_id` by `stepWorld`, stable, never 0 inside a world. The fields
+///   below `last_damage` are meaningful only for the kind named in their own comment; every other
+///   kind leaves them at their default.
+/// \todo ISSUE 26-09-26-03 State grapple/turret invariants and tidy constants
+struct DeployableState {
+    DeployableSpawn spawn;
+    DeployableLive live;
 };
 
 }  // namespace unbound

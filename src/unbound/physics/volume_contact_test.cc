@@ -52,23 +52,30 @@ FootprintDisc discAt(double x_mm, double y_mm, double radius_mm = 0.0) {
 
 PlayerState makeAgent(double x_mm, double y_mm, double z_mm) {
     PlayerState s;
-    s.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
-                                             exactLengthFromMm(std::llround(y_mm)),
-                                             exactLengthFromMm(std::llround(z_mm))};
-    s.body.prev_position = s.body.position;
-    s.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
+    s.live.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
+                                                  exactLengthFromMm(std::llround(y_mm)),
+                                                  exactLengthFromMm(std::llround(z_mm))};
+    s.live.body.prev_position = s.live.body.position;
+    s.live.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
     return s;
 }
 
 void setVelocity(PlayerState& agent, double vx, double vy, double vz) {
-    agent.body.velocity = Vec3<ExactSpeed>{static_cast<std::int64_t>(std::llround(vx)) * (mm / s),
-                                           static_cast<std::int64_t>(std::llround(vy)) * (mm / s),
-                                           static_cast<std::int64_t>(std::llround(vz)) * (mm / s)};
+    agent.live.body.velocity =
+        Vec3<ExactSpeed>{static_cast<std::int64_t>(std::llround(vx)) * (mm / s),
+                         static_cast<std::int64_t>(std::llround(vy)) * (mm / s),
+                         static_cast<std::int64_t>(std::llround(vz)) * (mm / s)};
 }
 
-double xMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.body.position.x)); }
-double yMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.body.position.y)); }
-double zMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.body.position.z)); }
+double xMm(PlayerState const& s) {
+    return static_cast<double>(toMillimeters(s.live.body.position.x));
+}
+double yMm(PlayerState const& s) {
+    return static_cast<double>(toMillimeters(s.live.body.position.y));
+}
+double zMm(PlayerState const& s) {
+    return static_cast<double>(toMillimeters(s.live.body.position.z));
+}
 
 PlayerState stepAgent(PlayerState const& s, PlayerInputState const& input, GameMap const& map) {
     return step(s, input, k_step_now, map, freeHeading()).state;
@@ -77,15 +84,16 @@ PlayerState stepAgent(PlayerState const& s, PlayerInputState const& input, GameM
 ProjectileState makeProjectile(weapon::ProjectileType kind, double x_mm, double y_mm, double z_mm,
                                double vz_mm_per_s) {
     ProjectileState p;
-    p.id = 1;
-    p.owner = 99;
-    p.weapon = referenceWeapon(kind);
-    p.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
-                                        exactLengthFromMm(std::llround(y_mm)),
-                                        exactLengthFromMm(std::llround(z_mm))};
-    p.prev_position = p.position;
-    p.velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s),
-                                  static_cast<std::int64_t>(std::llround(vz_mm_per_s)) * (mm / s)};
+    p.spawn.id = 1;
+    p.spawn.owner = 99;
+    p.spawn.weapon = referenceWeapon(kind);
+    p.live.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
+                                             exactLengthFromMm(std::llround(y_mm)),
+                                             exactLengthFromMm(std::llround(z_mm))};
+    p.live.prev_position = p.live.position;
+    p.live.velocity =
+        Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s),
+                         static_cast<std::int64_t>(std::llround(vz_mm_per_s)) * (mm / s)};
     return p;
 }
 
@@ -245,7 +253,7 @@ TEST(VolumeContactStep, ABodyEmbeddedInASlabIsPushedOutOntoItsTop) {
         makeAgent(k_solid_x_mm, k_solid_y_mm, 0.5 * (k_slab_ceiling_mm + k_slab_top_mm));
     for (int t = 0; t < 120; ++t) state = stepAgent(state, PlayerInputState{}, map);
     EXPECT_NEAR(zMm(state), k_slab_top_mm, 2.0);
-    EXPECT_TRUE(state.body.grounded);
+    EXPECT_TRUE(state.live.body.grounded);
 }
 
 TEST(VolumeContactStep, ABodyBarelyInsideASlabsUndersideDropsOutBeneathIt) {
@@ -253,7 +261,7 @@ TEST(VolumeContactStep, ABodyBarelyInsideASlabsUndersideDropsOutBeneathIt) {
     PlayerState state = makeAgent(k_solid_x_mm, k_solid_y_mm, k_slab_ceiling_mm + 1.0);
     for (int t = 0; t < 120; ++t) state = stepAgent(state, PlayerInputState{}, map);
     EXPECT_NEAR(zMm(state), k_slab_floor_mm, 2.0);
-    EXPECT_TRUE(state.body.grounded);
+    EXPECT_TRUE(state.live.body.grounded);
 }
 
 // Under everything in the column, the face above resolves the body back out --
@@ -293,7 +301,7 @@ TEST(VolumeContactStep, BodyRestsOnTheSlabTopInsteadOfFallingToTheFloor) {
     PlayerState state = makeAgent(k_solid_x_mm, k_solid_y_mm, k_slab_top_mm + 1500.0);
     for (int t = 0; t < 300; ++t) state = stepAgent(state, PlayerInputState{}, map);
     EXPECT_NEAR(zMm(state), k_slab_top_mm, 2.0);
-    EXPECT_TRUE(state.body.grounded);
+    EXPECT_TRUE(state.live.body.grounded);
 }
 
 TEST(VolumeContactStep, BodyOverTheShaftFallsThroughToTheFloor) {
@@ -306,7 +314,7 @@ TEST(VolumeContactStep, BodyOverTheShaftFallsThroughToTheFloor) {
     }
     EXPECT_TRUE(passed_the_slab);
     EXPECT_NEAR(zMm(state), k_slab_floor_mm, 2.0);
-    EXPECT_TRUE(state.body.grounded);
+    EXPECT_TRUE(state.live.body.grounded);
 }
 
 TEST(VolumeContactStep, JettingBodyBonksItsHeadOnTheSlabUnderside) {
@@ -357,7 +365,7 @@ TEST(VolumeContactBoundary, LateralMotionOutOfTheShaftIsBlockedAtEverySpeed) {
         hover.controls.jet_held = true;
         double furthest_mm = 0.0;
         for (int t = 0; t < 40; ++t) {
-            state.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
+            state.live.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
             state = stepAgent(state, hover, map);
             furthest_mm = std::max(furthest_mm, std::hypot(xMm(state), yMm(state)));
         }
@@ -378,7 +386,7 @@ TEST(VolumeContactBoundary, TheRoundShaftHoldsOnEveryHeading) {
         hover.controls.jet_held = true;
         double furthest_mm = 0.0;
         for (int t = 0; t < 40; ++t) {
-            state.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
+            state.live.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
             state = stepAgent(state, hover, map);
             furthest_mm = std::max(furthest_mm, std::hypot(xMm(state), yMm(state)));
         }
@@ -392,12 +400,13 @@ TEST(VolumeContactBoundary, RoundStopsAgainstAShaftWall) {
     GameMap const map = flatSlabWithShaft();
     ProjectileState state = makeProjectile(weapon::ProjectileType::k_ball, -2000.0, 0.0,
                                            k_slab_ceiling_mm + 500.0, 0.0);
-    state.velocity = Vec3<ExactSpeed>{300'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    state.live.velocity = Vec3<ExactSpeed>{300'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
     double const radius_mm = TestBall::collisionVolume().radiusMm().numerical_value_in(mm);
     double furthest_mm = -2000.0;
     for (int t = 0; t < 30; ++t) {
         state = stepProjectile(state, map, tickFromNanos(0));
-        furthest_mm = std::max(furthest_mm, static_cast<double>(toMillimeters(state.position.x)));
+        furthest_mm =
+            std::max(furthest_mm, static_cast<double>(toMillimeters(state.live.position.x)));
     }
     EXPECT_LE(furthest_mm, k_slab_shaft_radius_mm - radius_mm + 1.0);
 }
@@ -411,9 +420,9 @@ TEST(VolumeContactBoundary, GroundUnderfootOutranksABoundaryBesideIt) {
     ski.controls.ski_held = true;
     ski.controls.attach_held = true;
     state = stepAgent(state, ski, map);
-    EXPECT_FALSE(state.body.ski_locked);
-    EXPECT_GT(state.body.ski_normal.z, 0.5);
-    EXPECT_TRUE(state.body.grounded);
+    EXPECT_FALSE(state.live.body.ski_locked);
+    EXPECT_GT(state.live.body.ski_normal.z, 0.5);
+    EXPECT_TRUE(state.live.body.grounded);
 }
 
 // Walking never stands on a boundary, however close: a region boundary is
@@ -559,13 +568,13 @@ double projectileRadiusMm(weapon::ProjectileType kind) {
 double flyIntoTheWedge(GameMap const& map, ProjectileState state, char const* what) {
     double const radius_mm = projectileRadiusMm(projectileBody(state));
     double const limit_mm = convergingPinchXMm(2.0 * radius_mm);
-    double furthest_mm = static_cast<double>(toMillimeters(state.position.x));
-    for (int t = 0; t < 200 && !state.should_despawn; ++t) {
+    double furthest_mm = static_cast<double>(toMillimeters(state.live.position.x));
+    for (int t = 0; t < 200 && !state.live.should_despawn; ++t) {
         state = stepProjectile(state, map, tickFromNanos(0));
-        if (state.left_map_at.has_value()) break;
-        double const x_mm = static_cast<double>(toMillimeters(state.position.x));
-        double const y_mm = static_cast<double>(toMillimeters(state.position.y));
-        double const z_mm = static_cast<double>(toMillimeters(state.position.z));
+        if (state.live.left_map_at.has_value()) break;
+        double const x_mm = static_cast<double>(toMillimeters(state.live.position.x));
+        double const y_mm = static_cast<double>(toMillimeters(state.live.position.y));
+        double const z_mm = static_cast<double>(toMillimeters(state.live.position.z));
         furthest_mm = std::max(furthest_mm, x_mm);
         EXPECT_FALSE(insideSolid(map, x_mm * mm, y_mm * mm, z_mm * mm, k_ground_epsilon_mm * mm))
             << what << ": buried at tick " << t << " (" << x_mm << ", " << y_mm << ", " << z_mm
@@ -592,9 +601,9 @@ TEST(VolumeContactProperty, EveryProjectileKindIsEnclosedByAConvergingCavern) {
                     double const angle = angle_deg * M_PI / 180.0;
                     ProjectileState state =
                         makeProjectile(kind, -7000.0, 0.0, radius_mm + 800.0, climb * speed);
-                    state.velocity.x =
+                    state.live.velocity.x =
                         static_cast<std::int64_t>(std::llround(std::cos(angle) * speed)) * (mm / s);
-                    state.velocity.y =
+                    state.live.velocity.y =
                         static_cast<std::int64_t>(std::llround(std::sin(angle) * speed)) * (mm / s);
                     std::string const what = "kind " + std::to_string(static_cast<int>(kind)) +
                                              " speed " + std::to_string(speed) + " angle " +
@@ -625,7 +634,8 @@ TEST(VolumeContactProperty, ARoundIsPinchedByItsOwnExtentNotTheCapsules) {
         double const radius_mm = projectileRadiusMm(kind);
         double const limit_mm = convergingPinchXMm(2.0 * radius_mm);
         ProjectileState state = makeProjectile(kind, -7000.0, 0.0, radius_mm, 0.0);
-        state.velocity.x = static_cast<std::int64_t>(std::llround(k_speed_mm_per_s)) * (mm / s);
+        state.live.velocity.x =
+            static_cast<std::int64_t>(std::llround(k_speed_mm_per_s)) * (mm / s);
         double const reach_mm = flyIntoTheWedge(map, state, "sized reach");
         EXPECT_GT(reach_mm, limit_mm - tick_mm - 2.0)
             << "radius " << radius_mm << " stopped short of its own pinch column " << limit_mm;
@@ -649,9 +659,11 @@ TEST(VolumeContactProperty, DividerResolvesMirrorIdenticallyFromEitherSide) {
         for (int t = 0; t < 60; ++t) {
             north = stepAgent(north, PlayerInputState{}, map);
             south = stepAgent(south, PlayerInputState{}, map);
-            ASSERT_EQ(toMillimeters(north.body.position.y), -toMillimeters(south.body.position.y))
+            ASSERT_EQ(toMillimeters(north.live.body.position.y),
+                      -toMillimeters(south.live.body.position.y))
                 << "asymmetric at " << speed << " mm/s, tick " << t;
-            ASSERT_EQ(toMillimeters(north.body.position.z), toMillimeters(south.body.position.z));
+            ASSERT_EQ(toMillimeters(north.live.body.position.z),
+                      toMillimeters(south.live.body.position.z));
             // And neither crosses into the divider's own solid.
             ASSERT_GE(std::abs(yMm(north)), k_divider_half_width_mm + lightRadiusMm() - 1.0)
                 << "entered the divider at " << speed << " mm/s, tick " << t;
@@ -685,7 +697,7 @@ TEST(VolumeContactProperty, ASolidRegionTopBearsABodyLandingAnywhereOnIt) {
         for (int t = 0; t < 120; ++t) state = stepAgent(state, PlayerInputState{}, map);
         EXPECT_NEAR(zMm(state), k_divider_top_mm, 1.0) << "fell off at y " << y_mm;
         EXPECT_NEAR(yMm(state), y_mm, 1.0) << "shoved sideways off the top at y " << y_mm;
-        EXPECT_TRUE(state.body.grounded) << "not standing at y " << y_mm;
+        EXPECT_TRUE(state.live.body.grounded) << "not standing at y " << y_mm;
     }
 }
 
@@ -709,7 +721,7 @@ bool feetInsideSolid(GameMap const& map, double x_mm, double y_mm, double z_mm) 
 // resolution, it is a fall -- the failure mode a thin fixture slab cannot
 // express and a mountain-thick one can.
 double maxVerticalStepMm(PlayerState const& before) {
-    Vec3<Speed> const v{before.body.velocity};
+    Vec3<Speed> const v{before.live.body.velocity};
     double const dt = k_physics_tick.numerical_value_in(s);
     return magnitude(v).numerical_value_in(mm / s) * dt + lightHeight().numerical_value_in(mm) +
            100.0;
@@ -756,7 +768,7 @@ TEST(VolumeContactProperty, HighSpeedFlightsNeverEndInsideSolid) {
             input.controls.ski_held = next() > 0.5;
             input.controls.attach_held = next() > 0.5;
             for (int t = 0; t < 40; ++t) {
-                state.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
+                state.live.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
                 PlayerState const before = state;
                 state = stepAgent(state, input, fixture.map);
                 ASSERT_FALSE(feetInsideSolid(fixture.map, xMm(state), yMm(state), zMm(state)))
@@ -834,7 +846,8 @@ TEST(VolumeContactProperty, LeavingAVoidRegionLaterallyNeverTunnelsOrTeleports) 
                         PlayerInputState hover;
                         hover.controls.jet_held = true;
                         for (int t = 0; t < 60; ++t) {
-                            state.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
+                            state.live.vitals.energy =
+                                suit::describe(suit::SuitType::k_light).energy;
                             PlayerState const before = state;
                             state = stepAgent(state, hover, fixture.map);
                             ASSERT_FALSE(
@@ -879,7 +892,7 @@ TEST(VolumeContactProperty, SkiingTheSurfaceAboveACavernNeverTouchesTheVoid) {
         double const surface_mm = layerSurfaceAt(map, 2, xMm(state) * mm, yMm(state) * mm)
                                       .height_mm.numerical_value_in(mm);
         ASSERT_GE(zMm(state), surface_mm - 2.0) << "sank through the top surface at tick " << t;
-        ASSERT_FALSE(state.body.ski_locked) << "locked onto the cavern below at tick " << t;
+        ASSERT_FALSE(state.live.body.ski_locked) << "locked onto the cavern below at tick " << t;
         ASSERT_LE(zMm(state) - surface_mm, (k_ski_layer + k_ski_layer_ramp).numerical_value_in(mm))
             << "left the top surface at tick " << t;
     }

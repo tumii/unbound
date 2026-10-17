@@ -23,15 +23,16 @@ float clampedFraction(std::int32_t value, std::int32_t max_value) {
 
 /// \brief The magnitude of the agent's 3D body velocity in mm/s.
 double speedMagnitudeMmS(PlayerState const& agent) {
-    double const vx = static_cast<double>(agent.body.velocity.x.numerical_value_in(mm / s));
-    double const vy = static_cast<double>(agent.body.velocity.y.numerical_value_in(mm / s));
-    double const vz = static_cast<double>(agent.body.velocity.z.numerical_value_in(mm / s));
+    double const vx = static_cast<double>(agent.live.body.velocity.x.numerical_value_in(mm / s));
+    double const vy = static_cast<double>(agent.live.body.velocity.y.numerical_value_in(mm / s));
+    double const vz = static_cast<double>(agent.live.body.velocity.z.numerical_value_in(mm / s));
     return std::sqrt(vx * vx + vy * vy + vz * vz);
 }
 
 /// \brief The agent with `id` in `agents`, or null.
 PlayerState const* findAgent(std::vector<PlayerState> const& agents, std::uint64_t id) {
-    auto const it = std::ranges::find(agents, id, &PlayerState::agent_id);
+    auto const it = std::ranges::find(
+        agents, id, [](PlayerState const& agent) { return agent.spawn.agent_id; });
     return it == agents.end() ? nullptr : &*it;
 }
 
@@ -49,21 +50,21 @@ SpectatorRow makeRow(std::uint64_t id, PlayerState const* agent, PlayerScore con
                      std::vector<SpectatorRow> const& previous) {
     SpectatorRow row;
     row.agent_id = id;
-    row.team = score != nullptr ? score->team_id : agent->team_id;
+    row.team = score != nullptr ? score->team_id : agent->spawn.team_id;
     if (agent != nullptr) {
-        row.suit = agent->suit_type;
+        row.suit = agent->spawn.suit_type;
         suit::SuitDescription const& suit_desc = suit::describe(row.suit);
-        row.health = clampedFraction(agent->vitals.armor, suit_desc.armor);
-        row.shield = clampedFraction(agent->vitals.shield, k_shield_max_hitpoints);
-        row.energy = clampedFraction(agent->vitals.energy, suit_desc.energy);
+        row.health = clampedFraction(agent->live.vitals.armor, suit_desc.armor);
+        row.shield = clampedFraction(agent->live.vitals.shield, k_shield_max_hitpoints);
+        row.energy = clampedFraction(agent->live.vitals.energy, suit_desc.energy);
         row.weapon = currentWeapon(*agent);
         row.speed_mm_s = speedMagnitudeMmS(*agent);
         auto const carried = std::ranges::find_if(flags, [id](FlagState const& flag) {
-            return flag.phase == FlagPhase::k_carried && flag.holder == id;
+            return flag.live.phase == FlagPhase::k_carried && flag.live.holder == id;
         });
         if (carried != flags.end()) {
             row.status = SpectatorStatus::k_flag;
-            row.flag_team = carried->team_id;
+            row.flag_team = carried->spawn.team_id;
         }
     } else {
         auto const known = std::ranges::find(previous, id, &SpectatorRow::agent_id);
@@ -102,12 +103,13 @@ std::vector<SpectatorRow> buildSpectatorRows(std::vector<PlayerState> const& age
                                flags, followed, previous));
     }
     for (PlayerState const& agent : agents) {
-        if (findStats(stats, agent.agent_id) != nullptr) continue;
+        if (findStats(stats, agent.spawn.agent_id) != nullptr) continue;
         if (std::ranges::any_of(
-                rows, [&](SpectatorRow const& r) { return r.agent_id == agent.agent_id; })) {
+                rows, [&](SpectatorRow const& r) { return r.agent_id == agent.spawn.agent_id; })) {
             continue;
         }
-        rows.push_back(makeRow(agent.agent_id, &agent, nullptr, roster, flags, followed, previous));
+        rows.push_back(
+            makeRow(agent.spawn.agent_id, &agent, nullptr, roster, flags, followed, previous));
     }
     std::erase_if(rows, [](SpectatorRow const& r) { return r.team == k_spectator_team; });
     std::ranges::sort(rows, [](SpectatorRow const& a, SpectatorRow const& b) {

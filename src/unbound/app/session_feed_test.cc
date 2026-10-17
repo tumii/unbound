@@ -1013,9 +1013,9 @@ TEST(SessionViewBuilderResetRoundsAboveTest, ALowerOrEqualEpochBumpsTheOwnByOne)
 
 TEST(SessionViewBuilderResetRoundsAboveTest, ClearsTheEndedRoundsLikeResetRounds) {
     ProjectileState p;
-    p.id = 11;
-    p.prev_position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    p.position = Vec3Point<ExactLength>{100 * mm, 0 * mm, 0 * mm};
+    p.spawn.id = 11;
+    p.live.prev_position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    p.live.position = Vec3Point<ExactLength>{100 * mm, 0 * mm, 0 * mm};
     WorldState with_round;
     with_round.projectiles = {p};
     WorldState without_round;

@@ -30,9 +30,9 @@ LaunchBasis viewBasis(PlayerState const& author, Vec3<Length> const& origin,
     LaunchBasis basis;
     basis.origin = toExactLengthPoint(origin);
     basis.aim_target = aim_target;
-    basis.shooter_velocity = author.body.velocity;
-    basis.yaw = author.look.view_yaw;
-    basis.pitch = author.look.view_pitch;
+    basis.shooter_velocity = author.live.body.velocity;
+    basis.yaw = author.live.look.view_yaw;
+    basis.pitch = author.live.look.view_pitch;
     return basis;
 }
 
@@ -57,21 +57,21 @@ bool spawns(ActionKind kind) {
 std::optional<ActionRejectReason> judgeBasis(PlayerState const& author, AgentAction const& action,
                                              GameMap const& map) {
     PlayerState viewer = author;
-    viewer.look.view_yaw = action.basis.yaw;
-    viewer.look.view_pitch = action.basis.pitch;
+    viewer.live.look.view_yaw = action.basis.yaw;
+    viewer.live.look.view_pitch = action.basis.pitch;
     Vec3Point<ExactLength> const aim = action.basis.aim_target;
     LaunchBasis server;
     if (action.kind == ActionKind::k_fire) {
         server = fireLaunchBasis(viewer, aim, action.first_projectile_id);
     } else if (action.kind == ActionKind::k_grapple_cast) {
         server = grappleLaunchBasis(viewer, aim);
-    } else if (author.arm.item == ArmItem::k_flag) {
+    } else if (author.live.arm.item == ArmItem::k_flag) {
         server = flagThrowLaunchBasis(viewer, aim);
-    } else if (armPlaces(author.arm.item, author.arm.weapon)) {
+    } else if (armPlaces(author.live.arm.item, author.spawn.arm_weapon)) {
         DeployableKind const kind =
-            author.arm.item == ArmItem::k_protector_turret ? DeployableKind::k_protector_turret
-            : author.arm.item == ArmItem::k_marker_turret  ? DeployableKind::k_marker_turret
-                                                           : DeployableKind::k_mine;
+            author.live.arm.item == ArmItem::k_protector_turret ? DeployableKind::k_protector_turret
+            : author.live.arm.item == ArmItem::k_marker_turret  ? DeployableKind::k_marker_turret
+                                                                : DeployableKind::k_mine;
         server = placementLaunchBasis(viewer, aim, action.basis.yaw, map, kind);
     } else {
         server = throwLaunchBasis(viewer, aim);
@@ -84,7 +84,7 @@ std::optional<ActionRejectReason> judgeBasis(PlayerState const& author, AgentAct
         return ActionRejectReason::k_implausible_origin;
     }
     Vec3<ExactSpeed> const& claimed = action.basis.shooter_velocity;
-    Vec3<ExactSpeed> const& actual = author.body.velocity;
+    Vec3<ExactSpeed> const& actual = author.live.body.velocity;
     double const velocity_offset_mm_s =
         differenceNorm(claimed.x.numerical_value_in(mm / s), claimed.y.numerical_value_in(mm / s),
                        claimed.z.numerical_value_in(mm / s), actual.x.numerical_value_in(mm / s),
@@ -107,10 +107,10 @@ bool ownsFreshIds(AgentAction const& action, std::uint64_t agent_id, std::uint64
 
 std::size_t roundsSpawnedBy(PlayerState const& author, AgentAction const& action) {
     if (action.kind == ActionKind::k_fire) {
-        return weapon::describe(author.loadout.weapons[action.slot]).firing.pellets;
+        return weapon::describe(author.spawn.loadout.weapons[action.slot]).firing.pellets;
     }
-    if (action.kind == ActionKind::k_arm_throw && author.arm.item != ArmItem::k_flag &&
-        !armPlaces(author.arm.item, author.arm.weapon)) {
+    if (action.kind == ActionKind::k_arm_throw && author.live.arm.item != ArmItem::k_flag &&
+        !armPlaces(author.live.arm.item, author.spawn.arm_weapon)) {
         return 1;
     }
     return 0;
@@ -134,18 +134,18 @@ AgentStep stepAuthored(PlayerState const& prev, PlayerControls const& controls,
         for (AgentAction const& action : result.output.actions) {
             if (spawns(action.kind) && action.tick == now) spawning.push_back(&action);
         }
-        std::uint64_t running = prev.projectiles_spawned;
+        std::uint64_t running = prev.live.projectiles_spawned;
         std::optional<RejectedAction> refused;
         for (AgentAction const* action : spawning) {
             std::optional<ActionRejectReason> reason;
             if (action->tick == now) reason = judgeBasis(result.state, *action, map);
             std::size_t const rounds = roundsSpawnedBy(result.state, *action);
             if (!reason.has_value() && rounds > 0 &&
-                !ownsFreshIds(*action, prev.agent_id, running)) {
+                !ownsFreshIds(*action, prev.spawn.agent_id, running)) {
                 reason = ActionRejectReason::k_bad_projectile_id;
             }
             if (reason.has_value()) {
-                refused = RejectedAction{prev.agent_id, action->seq, *reason};
+                refused = RejectedAction{prev.spawn.agent_id, action->seq, *reason};
                 break;
             }
             if (rounds > 0) running = (action->first_projectile_id & 0xFFFF'FFFFULL) + rounds;
@@ -179,7 +179,8 @@ std::vector<std::optional<ActionRejectReason>> checkAuthoredActions(
 
 bool dashGate(PlayerState const& prev, std::array<std::int8_t, 3> const& thrust) {
     bool const direction = thrust[0] != 0 || thrust[1] != 0 || thrust[2] != 0;
-    return direction && prev.vitals.energy >= suit::describe(prev.suit_type).dash_energy_cost;
+    return direction &&
+           prev.live.vitals.energy >= suit::describe(prev.spawn.suit_type).dash_energy_cost;
 }
 
 bool jumpGate(bool grounded_not_jetting, NanosecondI64 decayed_jump_cooldown) {
@@ -187,15 +188,15 @@ bool jumpGate(bool grounded_not_jetting, NanosecondI64 decayed_jump_cooldown) {
 }
 
 bool slotSwitchGate(PlayerState const& prev, std::uint8_t slot) {
-    return slot < k_inventory_slot_count && slot != prev.slots.current &&
-           prev.loadout.weapons[slot] != weapon::WeaponType::k_none;
+    return slot < k_inventory_slot_count && slot != prev.live.slots.current &&
+           prev.spawn.loadout.weapons[slot] != weapon::WeaponType::k_none;
 }
 
 bool meleeGate(PlayerState const& prev, NanosecondI64 decayed_melee_cooldown) {
     weapon::WeaponType const melee_weapon =
-        prev.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+        prev.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
     return decayed_melee_cooldown <= 0 * ns &&
-           prev.vitals.energy >= meleeOf(melee_weapon).energy_cost;
+           prev.live.vitals.energy >= meleeOf(melee_weapon).energy_cost;
 }
 
 bool fireGate(FireGateInputs const& inputs) {
@@ -205,13 +206,15 @@ bool fireGate(FireGateInputs const& inputs) {
 }
 
 bool grappleCutGate(PlayerState const& prev) {
-    return prev.arm.item == ArmItem::k_grapple && prev.grapple.target != GrappleTargetKind::k_none;
+    return prev.live.arm.item == ArmItem::k_grapple &&
+           prev.live.grapple.target != GrappleTargetKind::k_none;
 }
 
 bool armThrowGate(PlayerState const& prev, NanosecondI64 next_cooldown) {
-    NanosecondI64 const threshold = armFireCooldownNs(prev.arm.item) - k_arm_throw_swing_ns;
-    return prev.arm.item != ArmItem::k_grapple && prev.arm.cooldown_remaining > threshold &&
-           next_cooldown <= threshold && next_cooldown > 0 * ns && !isOvercharged(prev);
+    NanosecondI64 const threshold = armFireCooldownNs(prev.live.arm.item) - k_arm_throw_swing_ns;
+    return prev.live.arm.item != ArmItem::k_grapple &&
+           prev.live.arm.cooldown_remaining > threshold && next_cooldown <= threshold &&
+           next_cooldown > 0 * ns && !isOvercharged(prev);
 }
 
 LaunchBasis flagThrowLaunchBasis(PlayerState const& author, Vec3Point<ExactLength> aim_target) {
@@ -229,9 +232,9 @@ LaunchBasis placementLaunchBasis(PlayerState const& author, Vec3Point<ExactLengt
     LaunchBasis basis;
     basis.origin = deployPlacement(author, aim_target, view_yaw, map, kind);
     basis.aim_target = aim_target;
-    basis.shooter_velocity = author.body.velocity;
+    basis.shooter_velocity = author.live.body.velocity;
     basis.yaw = view_yaw;
-    basis.pitch = author.look.view_pitch;
+    basis.pitch = author.live.look.view_pitch;
     return basis;
 }
 

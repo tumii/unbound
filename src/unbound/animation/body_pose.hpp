@@ -107,10 +107,12 @@ namespace detail {
 [[nodiscard]] inline BodyPartPoses bodyPartPosesOn(PlayerState const& state,
                                                    SkeletonPose const& pose,
                                                    BodyLayer layer = BodyLayer::k_drawn) {
-    std::span<BodyPart const> const body =
-        layer == BodyLayer::k_core ? suitCoreBody(state.suit_type) : suitBody(state.suit_type);
-    Skeleton const& skeleton = suitSkeleton(state.suit_type);
-    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
+    std::span<BodyPart const> const body = layer == BodyLayer::k_core
+                                               ? suitCoreBody(state.spawn.suit_type)
+                                               : suitBody(state.spawn.suit_type);
+    Skeleton const& skeleton = suitSkeleton(state.spawn.suit_type);
+    Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
+                            state.live.body.position.z};
     BodyPartPoses poses;
     for (BodyPart const& part : body) {
         BodyPartBones const bones = bodyPartBones(part.kind, part.side);
@@ -159,11 +161,12 @@ namespace detail {
 [[nodiscard]] inline double posedBodyPartOutsideMm(PlayerState const& state, BodyLayer layer,
                                                    BodyPartPose const& part,
                                                    Vec3<Length> const& p) {
-    std::span<BodyPart const> const body =
-        layer == BodyLayer::k_core ? suitCoreBody(state.suit_type) : suitBody(state.suit_type);
+    std::span<BodyPart const> const body = layer == BodyLayer::k_core
+                                               ? suitCoreBody(state.spawn.suit_type)
+                                               : suitBody(state.spawn.suit_type);
     BodyPart const& rest = body[part.index];
-    FrameOffsetMm const joint =
-        suitSkeleton(state.suit_type).joint[toUnderlying(bodyPartBones(rest.kind, rest.side).bone)];
+    FrameOffsetMm const joint = suitSkeleton(state.spawn.suit_type)
+                                    .joint[toUnderlying(bodyPartBones(rest.kind, rest.side).bone)];
     Vec3<double> const rel{(p.x - part.frame_origin.x).numerical_value_in(mm),
                            (p.y - part.frame_origin.y).numerical_value_in(mm),
                            (p.z - part.frame_origin.z).numerical_value_in(mm)};
@@ -248,10 +251,11 @@ struct EyeOrbPoses {
 /// \pre `state.suit_type` valid.
 [[nodiscard]] inline EyeOrbPoses eyeOrbPosesOn(PlayerState const& state, SkeletonPose const& pose,
                                                EyeSeat seat = EyeSeat::k_drawn) {
-    std::span<EyeOrb const> const orbs =
-        seat == EyeSeat::k_mesh ? suitHelmetOptics(state.suit_type) : suitEyeOrbs(state.suit_type);
+    std::span<EyeOrb const> const orbs = seat == EyeSeat::k_mesh
+                                             ? suitHelmetOptics(state.spawn.suit_type)
+                                             : suitEyeOrbs(state.spawn.suit_type);
     std::size_t const head = toUnderlying(Bone::k_head);
-    FrameOffsetMm const joint = suitSkeleton(state.suit_type).joint[head];
+    FrameOffsetMm const joint = suitSkeleton(state.spawn.suit_type).joint[head];
     EyeOrbPoses placed;
     for (std::size_t i = 0; i < placed.orbs.size() && i < orbs.size(); ++i) {
         placed.orbs[i] = EyeOrbPose{

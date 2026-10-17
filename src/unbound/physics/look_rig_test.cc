@@ -365,7 +365,7 @@ TEST(LookSteepStandoffTest, AtAVerticalDownAimTheFiringPointClearsTheBentHeadAnd
         BodyProportions const& p = suitGeometry(suit).body_proportions;
         BodyLandmarks const land = bodyLandmarks(p);
         PlayerState state;
-        state.suit_type = suit;
+        state.spawn.suit_type = suit;
         double const chest = mmOf(
             lookPointOffset(
                 suit, bent, LookCarrier::k_chest,

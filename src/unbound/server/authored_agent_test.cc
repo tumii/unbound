@@ -38,7 +38,7 @@ int ticksBetween(TickPoint from, TickPoint to) {
 
 PlayerState const* findAgent(WorldState const& w, std::uint64_t id) {
     for (PlayerState const& a : w.agents) {
-        if (a.agent_id == id) return &a;
+        if (a.spawn.agent_id == id) return &a;
     }
     return nullptr;
 }
@@ -56,7 +56,7 @@ class Author {
         WorldInput wi;
         wi.agent_inputs.resize(m_predicted.agents.size());
         for (std::size_t i = 0; i < m_predicted.agents.size(); ++i) {
-            if (m_predicted.agents[i].agent_id == m_id) wi.agent_inputs[i] = AgentInput(in);
+            if (m_predicted.agents[i].spawn.agent_id == m_id) wi.agent_inputs[i] = AgentInput(in);
         }
         WorldStepEvents events;
         m_predicted = stepWorld(m_predicted, wi, m_server.map(), nullptr, &events);
@@ -82,10 +82,10 @@ class Author {
 
 PlayerState standingAgent(double x_mm) {
     PlayerState p = makeAgent(x_mm, 0.0);
-    p.body.grounded = true;
-    p.loadout.weapons[k_w2] = WeaponType::k_disc_launcher_s;
-    p.slots.current = k_w2;
-    p.slots.previous = k_w2;
+    p.live.body.grounded = true;
+    p.spawn.loadout.weapons[k_w2] = WeaponType::k_disc_launcher_s;
+    p.live.slots.current = k_w2;
+    p.live.slots.previous = k_w2;
     return p;
 }
 
@@ -99,7 +99,7 @@ PlayerInputState fireInput() {
 
 bool hasRound(WorldState const& w, std::uint64_t id) {
     for (ProjectileState const& p : w.projectiles) {
-        if (p.id == id) return true;
+        if (p.spawn.id == id) return true;
     }
     return false;
 }
@@ -234,8 +234,8 @@ TEST(AuthoredActionsTest, ALateActionWhoseGateWasClosedAtItsTickIsRejectedEvenIf
     Rig rig;
     rig.server.resetAgent(rig.shooter, [&] {
         PlayerState p = standingAgent(-2000.0);
-        p.agent_id = rig.shooter;
-        p.loadout.weapons[k_w2] = *w;
+        p.spawn.agent_id = rig.shooter;
+        p.spawn.loadout.weapons[k_w2] = *w;
         return p;
     }());
     Author author(rig.server, rig.shooter);
@@ -258,7 +258,7 @@ TEST(AuthoredActionsTest, ALateActionWhoseGateWasClosedAtItsTickIsRejectedEvenIf
     ASSERT_LT(ticksBetween(second.tick, rig.server.state().tick), k_action_late_window_ticks);
     PlayerState const* now = findAgent(rig.server.state(), rig.shooter);
     ASSERT_NE(now, nullptr);
-    ASSERT_LE(now->slots.cooldown_remaining[k_w2], 0 * ns) << "the gate is open now";
+    ASSERT_LE(now->live.slots.cooldown_remaining[k_w2], 0 * ns) << "the gate is open now";
 
     std::int64_t const rejected_before = rig.server.actionsRejected();
     rig.server.queueActions(rig.shooter, {second});
@@ -293,8 +293,8 @@ TEST(AuthoredActionsTest, ALateJumpOpenAtItsTickIsAppliedAfterTheAuthorLeftTheGr
     PlayerState const* airborne = findAgent(rig.server.state(), rig.shooter);
     ASSERT_NE(airborne, nullptr);
     ASSERT_EQ(rig.server.lateControlsDropped(), 0);
-    ASSERT_FALSE(airborne->body.grounded) << "test setup: the author has left the ground";
-    ASSERT_EQ(airborne->body.jump_cooldown_remaining, 0 * ns);
+    ASSERT_FALSE(airborne->live.body.grounded) << "test setup: the author has left the ground";
+    ASSERT_EQ(airborne->live.body.jump_cooldown_remaining, 0 * ns);
 
     rig.server.queueActions(rig.shooter, {*hop});
     std::vector<std::pair<std::uint64_t, ActionVerdict>> const verdicts =
@@ -304,7 +304,7 @@ TEST(AuthoredActionsTest, ALateJumpOpenAtItsTickIsAppliedAfterTheAuthorLeftTheGr
     rig.server.tick();
     PlayerState const* after = findAgent(rig.server.state(), rig.shooter);
     ASSERT_NE(after, nullptr);
-    EXPECT_GT(after->body.jump_cooldown_remaining, 0 * ns) << "the jump was performed";
+    EXPECT_GT(after->live.body.jump_cooldown_remaining, 0 * ns) << "the jump was performed";
 }
 
 TEST(AuthoredActionsTest, AnAuthorWithoutABodyGetsNoBodyVerdicts) {
@@ -389,7 +389,7 @@ TEST(AuthoredActionsTest, AGrantedSlotHoldsAcrossTheAuthorsNextControls) {
         rig.server.tick();
         PlayerState const* a = findAgent(rig.server.state(), rig.shooter);
         ASSERT_NE(a, nullptr);
-        EXPECT_EQ(a->slots.current, 1) << "tick " << t;
+        EXPECT_EQ(a->live.slots.current, 1) << "tick " << t;
     }
 }
 
@@ -414,7 +414,7 @@ TEST(LoadoutChangesTest, AnAddedAgentIsListedOnceOnTheNextTickThenNoMore) {
     std::uint64_t const id = server.addAgent(p);
     server.tick();
     EXPECT_EQ(rowsFor(server, id), 1U);
-    EXPECT_EQ(loadoutOf(server, id).weapons, p.loadout.weapons);
+    EXPECT_EQ(loadoutOf(server, id).weapons, p.spawn.loadout.weapons);
     server.tick();
     EXPECT_TRUE(server.loadoutChanges().empty());
 }
@@ -426,12 +426,12 @@ TEST(LoadoutChangesTest, AResetListsTheNewLoadout) {
     server.tick();
     ASSERT_TRUE(server.loadoutChanges().empty());
     PlayerState respawn = standingAgent(0.0);
-    respawn.agent_id = id;
-    respawn.loadout.weapons[k_w2] = WeaponType::k_shotgun;
+    respawn.spawn.agent_id = id;
+    respawn.spawn.loadout.weapons[k_w2] = WeaponType::k_shotgun;
     server.resetAgent(id, respawn);
     server.tick();
     EXPECT_EQ(rowsFor(server, id), 1U);
-    EXPECT_EQ(loadoutOf(server, id).weapons, respawn.loadout.weapons);
+    EXPECT_EQ(loadoutOf(server, id).weapons, respawn.spawn.loadout.weapons);
 }
 
 TEST(LoadoutChangesTest, TwoGrantsBeforeOneTickListOneRowWithTheLatest) {
@@ -464,18 +464,18 @@ TEST(AuthoredControlsTest, LaserOnFollowsTheControlsAndCoastsAcrossAMissingTick)
     rig.server.queueControls(rig.shooter, on);
     rig.server.tick();
     ASSERT_NE(findAgent(rig.server.state(), rig.shooter), nullptr);
-    EXPECT_TRUE(findAgent(rig.server.state(), rig.shooter)->look.laser_on);
-    EXPECT_FALSE(findAgent(rig.server.state(), rig.other)->look.laser_on);
+    EXPECT_TRUE(findAgent(rig.server.state(), rig.shooter)->live.look.laser_on);
+    EXPECT_FALSE(findAgent(rig.server.state(), rig.other)->live.look.laser_on);
 
     // Nothing queued for this tick: the last applied controls coast.
     rig.server.tick();
-    EXPECT_TRUE(findAgent(rig.server.state(), rig.shooter)->look.laser_on);
+    EXPECT_TRUE(findAgent(rig.server.state(), rig.shooter)->live.look.laser_on);
 
     PlayerControls off;
     off.tick = nextTick(rig.server.state().tick);
     rig.server.queueControls(rig.shooter, off);
     rig.server.tick();
-    EXPECT_FALSE(findAgent(rig.server.state(), rig.shooter)->look.laser_on);
+    EXPECT_FALSE(findAgent(rig.server.state(), rig.shooter)->live.look.laser_on);
 }
 
 }  // namespace

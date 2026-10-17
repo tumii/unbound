@@ -17,11 +17,11 @@ std::vector<MeleeTrailSlab> buildMeleeTrail(unbound::PlayerState const& state) {
     if (!progress.has_value()) return {};
 
     unbound::weapon::WeaponType const melee_weapon =
-        state.loadout.weapons[static_cast<std::size_t>(unbound::InventorySlot::k_melee)];
+        state.spawn.loadout.weapons[static_cast<std::size_t>(unbound::InventorySlot::k_melee)];
     unbound::weapon::Melee const& spec = unbound::meleeOf(melee_weapon);
     double const swing_ns = static_cast<double>(unbound::toNanos(spec.swing));
-    double const elapsed_ns = static_cast<double>(
-        unbound::toNanos(unbound::meleeCooldown(melee_weapon) - state.melee.cooldown_remaining));
+    double const elapsed_ns = static_cast<double>(unbound::toNanos(
+        unbound::meleeCooldown(melee_weapon) - state.live.melee.cooldown_remaining));
     double const fading_ns = std::max(0.0, elapsed_ns - swing_ns);
 
     std::vector<MeleeTrailSlab> slabs;

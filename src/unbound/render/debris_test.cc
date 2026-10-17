@@ -101,13 +101,13 @@ DebrisSuit suitAt(std::uint64_t agent_id, std::int64_t x_mm, std::int64_t y_mm,
                   Vec3<std::int32_t> velocity_mm_s = {0, 0, 0},
                   suit::SuitType type = suit::SuitType::k_medium) {
     PlayerState state;
-    state.agent_id = agent_id;
-    state.suit_type = type;
-    state.body.position = Vec3Point<ExactLength>{x_mm * mm, y_mm * mm, 0 * mm};
-    state.body.prev_position = state.body.position;
-    state.body.grounded = velocity_mm_s.z == 0;
-    state.body.velocity = Vec3<ExactSpeed>{velocity_mm_s.x * mm / s, velocity_mm_s.y * mm / s,
-                                           velocity_mm_s.z * mm / s};
+    state.spawn.agent_id = agent_id;
+    state.spawn.suit_type = type;
+    state.live.body.position = Vec3Point<ExactLength>{x_mm * mm, y_mm * mm, 0 * mm};
+    state.live.body.prev_position = state.live.body.position;
+    state.live.body.grounded = velocity_mm_s.z == 0;
+    state.live.body.velocity = Vec3<ExactSpeed>{velocity_mm_s.x * mm / s, velocity_mm_s.y * mm / s,
+                                                velocity_mm_s.z * mm / s};
     Vec3<double> const frame{1.0, 0.0, 0.0};
     WeaponAim const aim{
         .frame = frame,
@@ -122,14 +122,15 @@ DebrisSuit suitAt(std::uint64_t agent_id, std::int64_t x_mm, std::int64_t y_mm,
 
 Vec3<double> bodyMiddle(DebrisSuit const& suit) {
     PlayerState const& st = suit.state;
-    double const h = MilliMeterF64{suit::describe(st.suit_type).height}.numerical_value_in(mm);
-    return {static_cast<double>(toMillimeters(st.body.position.x)),
-            static_cast<double>(toMillimeters(st.body.position.y)),
-            static_cast<double>(toMillimeters(st.body.position.z)) + h / 2.0};
+    double const h =
+        MilliMeterF64{suit::describe(st.spawn.suit_type).height}.numerical_value_in(mm);
+    return {static_cast<double>(toMillimeters(st.live.body.position.x)),
+            static_cast<double>(toMillimeters(st.live.body.position.y)),
+            static_cast<double>(toMillimeters(st.live.body.position.z)) + h / 2.0};
 }
 
 Vec3<double> bodyVelocity(DebrisSuit const& suit) {
-    auto const& v = suit.state.body.velocity;
+    auto const& v = suit.state.live.body.velocity;
     return {static_cast<double>(v.x.numerical_value_in(mm / s)),
             static_cast<double>(v.y.numerical_value_in(mm / s)),
             static_cast<double>(v.z.numerical_value_in(mm / s))};
@@ -1112,7 +1113,7 @@ TEST_F(UpdateDebrisFieldTest, ASuitPresentInBothFramesSpawnsNothingEvenAfterALar
     update({m_a, m_b});
     m_now += k_frame_ns;
     DebrisSuit moved = m_a;
-    moved.state.body.position.x += 50'000 * mm;
+    moved.state.live.body.position.x += 50'000 * mm;
     update({moved, m_b});
     EXPECT_TRUE(m_field.pieces.empty());
 }

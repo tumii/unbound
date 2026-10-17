@@ -148,32 +148,32 @@ constexpr double k_deg = k_pi / 180.0;
 
 PlayerState skierAt(suit::SuitType suit, Vec3<double> feet_mm, Vec3<double> v_m_s) {
     PlayerState p;
-    p.agent_id = 3;
-    p.suit_type = suit;
-    p.vitals.armor = suit::describe(suit).armor;
-    p.vitals.energy = suit::describe(suit).energy;
-    p.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(feet_mm.x)),
-                                             exactLengthFromMm(std::llround(feet_mm.y)),
-                                             exactLengthFromMm(std::llround(feet_mm.z))};
-    p.body.prev_position = p.body.position;
+    p.spawn.agent_id = 3;
+    p.spawn.suit_type = suit;
+    p.live.vitals.armor = suit::describe(suit).armor;
+    p.live.vitals.energy = suit::describe(suit).energy;
+    p.live.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(feet_mm.x)),
+                                                  exactLengthFromMm(std::llround(feet_mm.y)),
+                                                  exactLengthFromMm(std::llround(feet_mm.z))};
+    p.live.body.prev_position = p.live.body.position;
     auto mms = [](double v) { return std::llround(v * 1000.0) * mm / s; };
-    p.body.velocity = Vec3<ExactSpeed>{mms(v_m_s.x), mms(v_m_s.y), mms(v_m_s.z)};
-    p.body.skiing = true;
-    p.body.grounded = true;
-    p.body.ski_normal = Vec3<double>{0.0, 0.0, 1.0};
-    p.body.ski_heading = Vec3<double>{0.0, 1.0, 0.0};
+    p.live.body.velocity = Vec3<ExactSpeed>{mms(v_m_s.x), mms(v_m_s.y), mms(v_m_s.z)};
+    p.live.body.skiing = true;
+    p.live.body.grounded = true;
+    p.live.body.ski_normal = Vec3<double>{0.0, 0.0, 1.0};
+    p.live.body.ski_heading = Vec3<double>{0.0, 1.0, 0.0};
     return p;
 }
 
 Vec3<double> feetMm(PlayerState const& p) {
-    return {static_cast<double>(p.body.position.x.numerical_value_in(mm)),
-            static_cast<double>(p.body.position.y.numerical_value_in(mm)),
-            static_cast<double>(p.body.position.z.numerical_value_in(mm))};
+    return {static_cast<double>(p.live.body.position.x.numerical_value_in(mm)),
+            static_cast<double>(p.live.body.position.y.numerical_value_in(mm)),
+            static_cast<double>(p.live.body.position.z.numerical_value_in(mm))};
 }
 Vec3<double> velocityMms(PlayerState const& p) {
-    return {static_cast<double>(p.body.velocity.x.numerical_value_in(mm / s)),
-            static_cast<double>(p.body.velocity.y.numerical_value_in(mm / s)),
-            static_cast<double>(p.body.velocity.z.numerical_value_in(mm / s))};
+    return {static_cast<double>(p.live.body.velocity.x.numerical_value_in(mm / s)),
+            static_cast<double>(p.live.body.velocity.y.numerical_value_in(mm / s)),
+            static_cast<double>(p.live.body.velocity.z.numerical_value_in(mm / s))};
 }
 
 }  // namespace
@@ -305,7 +305,7 @@ TEST(PipeSkate, ASkiHeldSuitRidesIntoBothBowlsEitherWay) {
             double const r = capsule.radius_mm.numerical_value_in(mm);
             double const layer = Length{k_ski_layer}.numerical_value_in(mm);
             PlayerState s = skierAt(suit, {0.0, 0.0, layer}, {0.0, dir * 10.0, 0.0});
-            s.body.ski_heading = Vec3<double>{0.0, dir, 0.0};
+            s.live.body.ski_heading = Vec3<double>{0.0, dir, 0.0};
             PlayerInputState in;
             in.controls.ski_held = true;
             in.controls.view_yaw = dir < 0 ? 49152 : 16384;

@@ -267,9 +267,9 @@ namespace detail {
 /// \pre `side` +1, or -1 on a suit with a large carrier; `torso` a pose of `state`'s suit.
 [[nodiscard]] inline Vec3<Length> weaponArmRootOn(PlayerState const& state,
                                                   SkeletonPose const& torso, double side) {
-    SuitGeometry const& geometry = suitGeometry(state.suit_type);
+    SuitGeometry const& geometry = suitGeometry(state.spawn.suit_type);
     FrameOffsetMm const root = side > 0.0 ? geometry.arm.root : geometry.carriers.large_arm.root;
-    return restPointOn(state.suit_type, torso, Bone::k_chest, root);
+    return restPointOn(state.spawn.suit_type, torso, Bone::k_chest, root);
 }
 
 }  // namespace detail
@@ -397,10 +397,10 @@ namespace detail {
                                                      BodyMotion const& motion = {}) {
     SkeletonPose const torso = torsoSkeletonPose(state, aim_frame, motion);
     BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
-    std::array<Length, 2> const lengths = detail::weaponArmSegmentLengths(state.suit_type);
+    std::array<Length, 2> const lengths = detail::weaponArmSegmentLengths(state.spawn.suit_type);
     std::array<Vec3<Length>, 4> const joints = armForward(
         detail::weaponArmRootOn(state, torso, side), chest,
-        armKeyframeDirections(ArmKeyframe::k_weapon_idle, state.suit_type, side), lengths, 2);
+        armKeyframeDirections(ArmKeyframe::k_weapon_idle, state.spawn.suit_type, side), lengths, 2);
     Vec3<Length> const half =
         weaponFrameVec(type == weapon::WeaponType::k_grapple ? k_grapple_launcher_half_extents
                                                              : weaponFoldedHalfExtents(type));
@@ -408,7 +408,7 @@ namespace detail {
         type, side > 0.0 ? weapon::WeaponCategoryType::k_arm : weapon::WeaponCategoryType::k_large);
     return hangingWeaponBox(
         joints[2], chest, half, rail,
-        railHangSlide(rail, half, suitGeometry(state.suit_type).arm.hang.rear_drop));
+        railHangSlide(rail, half, suitGeometry(state.spawn.suit_type).arm.hang.rear_drop));
 }
 
 }  // namespace unbound

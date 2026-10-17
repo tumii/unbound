@@ -40,19 +40,19 @@ constexpr std::array<suit::SuitType, 3> k_suits = {
 // A live body (full energy and armor pools, both value-initialised to 0) at (x, y, z) mm, at rest.
 PlayerState makeAgent(suit::SuitType suit, std::int64_t x, std::int64_t y, std::int64_t z) {
     PlayerState state;
-    state.agent_id = 3;
-    state.suit_type = suit;
-    state.vitals.energy = suit::describe(suit).energy;
-    state.vitals.armor = suit::describe(suit).armor;
-    state.body.position = Vec3Point<ExactLength>{x * mm, y * mm, z * mm};
-    state.body.prev_position = state.body.position;
+    state.spawn.agent_id = 3;
+    state.spawn.suit_type = suit;
+    state.live.vitals.energy = suit::describe(suit).energy;
+    state.live.vitals.armor = suit::describe(suit).armor;
+    state.live.body.position = Vec3Point<ExactLength>{x * mm, y * mm, z * mm};
+    state.live.body.prev_position = state.live.body.position;
     return state;
 }
 
 Vec3<Length> capsuleCentre(PlayerState const& state) {
-    return toLength(state.body.position) +
+    return toLength(state.live.body.position) +
            Vec3<Length>{0.0 * mm, 0.0 * mm,
-                        MilliMeterF64{suit::describe(state.suit_type).height} / 2.0};
+                        MilliMeterF64{suit::describe(state.spawn.suit_type).height} / 2.0};
 }
 
 // The contract's own recipe: step() in a loop with `held` retimed per tick, sampled at
@@ -158,7 +158,7 @@ TEST(PredictTrajectoryTest, SkiHeldOnASlopeMatchesSteppingByHand) {
 TEST(PredictTrajectoryTest, ClampedConstraintKeepsEveryCentreOnTheSliceLine) {
     GameMap const map = flatFloor();
     PlayerState start = makeAgent(suit::SuitType::k_light, 0, 0, 2000);
-    start.body.velocity = Vec3<ExactSpeed>{3000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    start.live.body.velocity = Vec3<ExactSpeed>{3000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
     PlayerControls held;
     held.move_right = true;
     held.jet_held = true;
@@ -242,18 +242,18 @@ TEST(PredictTrajectoryTest, LeavesTheStartStateUnchanged) {
     held.jet_held = true;
     (void)predictTrajectory(start, held, k_start_tick, map, freeHeading(), {}, 60, 5);
     expectCentresEqual({capsuleCentre(copy)}, {capsuleCentre(start)});
-    EXPECT_QUANTITY_EQ(copy.body.velocity.x, start.body.velocity.x);
-    EXPECT_QUANTITY_EQ(copy.body.velocity.y, start.body.velocity.y);
-    EXPECT_QUANTITY_EQ(copy.body.velocity.z, start.body.velocity.z);
-    EXPECT_EQ(start.vitals.energy, copy.vitals.energy);
-    EXPECT_EQ(start.body.jetting, copy.body.jetting);
+    EXPECT_QUANTITY_EQ(copy.live.body.velocity.x, start.live.body.velocity.x);
+    EXPECT_QUANTITY_EQ(copy.live.body.velocity.y, start.live.body.velocity.y);
+    EXPECT_QUANTITY_EQ(copy.live.body.velocity.z, start.live.body.velocity.z);
+    EXPECT_EQ(start.live.vitals.energy, copy.live.vitals.energy);
+    EXPECT_EQ(start.live.body.jetting, copy.live.body.jetting);
 }
 
 TEST(PredictTrajectoryTest, ASpawnHeldStartDoesNotMoveOnItsFirstSample) {
     GameMap const map = flatFloor();
     PlayerState start = makeAgent(suit::SuitType::k_light, 0, 0, 3000);
-    start.body.velocity = Vec3<ExactSpeed>{2000 * (mm / s), 0 * (mm / s), -1000 * (mm / s)};
-    start.vitals.spawn_hold_remaining_ns = std::int64_t{500'000'000} * ns;
+    start.live.body.velocity = Vec3<ExactSpeed>{2000 * (mm / s), 0 * (mm / s), -1000 * (mm / s)};
+    start.live.vitals.spawn_hold_remaining_ns = std::int64_t{500'000'000} * ns;
     PlayerControls held;
     held.jet_held = true;
     TrajectoryPreview const preview =
@@ -266,7 +266,7 @@ TEST(PredictTrajectoryTest, ASpawnHeldStartDoesNotMoveOnItsFirstSample) {
 
 TEST(InferHeldControlsTest, JettingMapsToJetHeldAlone) {
     PlayerState state;
-    state.body.jetting = true;
+    state.live.body.jetting = true;
     PlayerControls const c = inferHeldControls(state, freeHeading());
     EXPECT_TRUE(c.jet_held);
     EXPECT_FALSE(c.ski_held);
@@ -275,7 +275,7 @@ TEST(InferHeldControlsTest, JettingMapsToJetHeldAlone) {
 
 TEST(InferHeldControlsTest, SkiingMapsToSkiHeldAlone) {
     PlayerState state;
-    state.body.skiing = true;
+    state.live.body.skiing = true;
     PlayerControls const c = inferHeldControls(state, freeHeading());
     EXPECT_FALSE(c.jet_held);
     EXPECT_TRUE(c.ski_held);
@@ -284,14 +284,14 @@ TEST(InferHeldControlsTest, SkiingMapsToSkiHeldAlone) {
 
 TEST(InferHeldControlsTest, SkiLockMapsToAttachHeldAndWalkingSupportDoesNot) {
     PlayerState locked;
-    locked.body.ski_locked = true;
+    locked.live.body.ski_locked = true;
     PlayerControls const c = inferHeldControls(locked, freeHeading());
     EXPECT_TRUE(c.attach_held);
     EXPECT_FALSE(c.jet_held);
     EXPECT_FALSE(c.ski_held);
 
     PlayerState standing;
-    standing.body.structure_supported = true;
+    standing.live.body.structure_supported = true;
     EXPECT_FALSE(inferHeldControls(standing, freeHeading()).attach_held);
 }
 
@@ -304,8 +304,8 @@ TEST(InferHeldControlsTest, NoFlagsMeansNothingHeld) {
 
 TEST(InferHeldControlsTest, MoveKeysAreFalseAndThrustZeroForAnAirborneAgentWhateverTheVelocity) {
     PlayerState state;
-    state.body.jetting = true;
-    state.body.velocity = Vec3<ExactSpeed>{9000 * (mm / s), -4000 * (mm / s), 6000 * (mm / s)};
+    state.live.body.jetting = true;
+    state.live.body.velocity = Vec3<ExactSpeed>{9000 * (mm / s), -4000 * (mm / s), 6000 * (mm / s)};
     PlayerControls const c = inferHeldControls(state, freeHeading());
     EXPECT_FALSE(c.move_left);
     EXPECT_FALSE(c.move_right);
@@ -318,11 +318,11 @@ TEST(InferHeldControlsTest, MoveKeysAreFalseAndThrustZeroForAnAirborneAgentWhate
 
 TEST(InferHeldControlsTest, ViewIsTheStatesLook) {
     PlayerState state;
-    state.look.view_yaw = 12345;
-    state.look.view_pitch = -2345;
+    state.live.look.view_yaw = 12345;
+    state.live.look.view_pitch = -2345;
     PlayerControls const c = inferHeldControls(state, freeHeading());
-    EXPECT_EQ(c.view_yaw, state.look.view_yaw);
-    EXPECT_EQ(c.view_pitch, state.look.view_pitch);
+    EXPECT_EQ(c.view_yaw, state.live.look.view_yaw);
+    EXPECT_EQ(c.view_pitch, state.live.look.view_pitch);
 }
 
 // --- inferHeldControls: grounded runners ---
@@ -349,8 +349,8 @@ void expectNoMoveKeys(PlayerControls const& c, char const* what) {
 PlayerState groundedMovingAt(double speed, double angle,
                              suit::SuitType suit = suit::SuitType::k_light) {
     PlayerState state = makeAgent(suit, 0, 0, 0);
-    state.body.grounded = true;
-    state.body.velocity =
+    state.live.body.grounded = true;
+    state.live.body.velocity =
         Vec3<ExactSpeed>{std::llround(speed * std::cos(angle)) * (mm / s),
                          std::llround(speed * std::sin(angle)) * (mm / s), 0 * (mm / s)};
     return state;
@@ -391,7 +391,7 @@ TEST(InferHeldControlsTest, FreeHeadingKeysFollowTheViewYawNotTheWorldAxes) {
         double const h = yawFromQuantum(yaw);
         for (SectorCase const& sc : k_sectors) {
             PlayerState state = groundedMovingAt(k_fast, h + sc.degrees * k_deg);
-            state.look.view_yaw = yaw;
+            state.live.look.view_yaw = yaw;
             expectKeys(sc.keys, inferHeldControls(state, freeHeading()),
                        (std::to_string(yaw) + "/" + std::to_string(sc.degrees)).c_str());
         }
@@ -418,7 +418,7 @@ TEST(InferHeldControlsTest, AGroundedAgentBelowTheThresholdGetsNoMoveKeys) {
         expectNoMoveKeys(inferHeldControls(slow, freeHeading()), "free");
         expectNoMoveKeys(inferHeldControls(slow, clampedTo(Slice{})), "clamped");
         PlayerState standing = makeAgent(suit, 0, 0, 0);
-        standing.body.grounded = true;
+        standing.live.body.grounded = true;
         expectNoMoveKeys(inferHeldControls(standing, freeHeading()), "standing");
     }
 }
@@ -434,13 +434,13 @@ TEST(InferHeldControlsTest, ExactlyTheThresholdCountsAsRunning) {
 TEST(InferHeldControlsTest, SpeedIsHorizontalOnly) {
     // Fast vertically, slow horizontally: not a runner.
     PlayerState state = groundedMovingAt(k_infer_run_min_speed_mm_s / 2.0, 0.0);
-    state.body.velocity.z = std::llround(10.0 * k_infer_run_min_speed_mm_s) * (mm / s);
+    state.live.body.velocity.z = std::llround(10.0 * k_infer_run_min_speed_mm_s) * (mm / s);
     expectNoMoveKeys(inferHeldControls(state, freeHeading()), "vertical");
 }
 
 TEST(InferHeldControlsTest, AGroundedSkierGetsSkiHeldAndNoMoveKeys) {
     PlayerState state = groundedMovingAt(k_fast, 0.0);
-    state.body.skiing = true;
+    state.live.body.skiing = true;
     for (MovementConstraint const& mc : {freeHeading(), clampedTo(Slice{})}) {
         PlayerControls const c = inferHeldControls(state, mc);
         EXPECT_TRUE(c.ski_held);
@@ -450,7 +450,7 @@ TEST(InferHeldControlsTest, AGroundedSkierGetsSkiHeldAndNoMoveKeys) {
 
 TEST(InferHeldControlsTest, AnAirborneFastAgentGetsNoMoveKeysInEitherMode) {
     PlayerState state = groundedMovingAt(k_fast, 0.3);
-    state.body.grounded = false;
+    state.live.body.grounded = false;
     expectNoMoveKeys(inferHeldControls(state, freeHeading()), "free");
     expectNoMoveKeys(inferHeldControls(state, clampedTo(Slice{})), "clamped");
 }
@@ -477,29 +477,29 @@ TEST(InferHeldControlsTest, AClampedRunnerAlongTheSliceHoldsRightAndAgainstItLef
 TEST(InferHeldControlsTest, AClampedRunnerIgnoresTheViewYaw) {
     PlayerState state = groundedMovingAt(k_fast, 0.0);
     // Facing -x.
-    state.look.view_yaw = 32768;
+    state.live.look.view_yaw = 32768;
     expectKeys({false, false, false, true}, inferHeldControls(state, clampedTo(Slice{})),
                "yaw ignored");
 }
 
 TEST(InferHeldControlsTest, AClampedRunnerStraightAcrossTheSliceGetsNoKeys) {
     PlayerState const state = groundedMovingAt(k_fast, 90.0 * k_deg);
-    ASSERT_EQ(state.body.velocity.x, 0 * (mm / s));
+    ASSERT_EQ(state.live.body.velocity.x, 0 * (mm / s));
     expectNoMoveKeys(inferHeldControls(state, clampedTo(Slice{})), "across");
 }
 
 TEST(InferHeldControlsTest, ARunnersOtherFieldsAreAsDocumented) {
     PlayerState state = groundedMovingAt(k_fast, 0.0);
-    state.body.ski_locked = true;
-    state.look.view_yaw = 1234;
-    state.look.view_pitch = -567;
+    state.live.body.ski_locked = true;
+    state.live.look.view_yaw = 1234;
+    state.live.look.view_pitch = -567;
     for (MovementConstraint const& mc : {freeHeading(), clampedTo(Slice{})}) {
         PlayerControls const c = inferHeldControls(state, mc);
         EXPECT_FALSE(c.jet_held);
         EXPECT_FALSE(c.ski_held);
         EXPECT_TRUE(c.attach_held);
-        EXPECT_EQ(c.view_yaw, state.look.view_yaw);
-        EXPECT_EQ(c.view_pitch, state.look.view_pitch);
+        EXPECT_EQ(c.view_yaw, state.live.look.view_yaw);
+        EXPECT_EQ(c.view_pitch, state.live.look.view_pitch);
         EXPECT_EQ(c.thrust_z, 0);
         EXPECT_FALSE(c.aim_target.has_value());
         EXPECT_FALSE(c.laser_held);

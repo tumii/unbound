@@ -110,7 +110,7 @@ constexpr std::int64_t k_tick_budget_warn_interval_ns = 1'000'000'000;  // 1s
 // correction moved the predicted ego.
 std::optional<Vec3i> localAgentPositionMm(WorldState const& world, std::uint64_t id) {
     for (PlayerState const& agent : world.agents) {
-        if (agent.agent_id == id) return toRenderVec3i(agent.body.position);
+        if (agent.spawn.agent_id == id) return toRenderVec3i(agent.live.body.position);
     }
     return std::nullopt;
 }
@@ -192,9 +192,9 @@ std::vector<CommandPlayer> localCommandPlayers(GameServer const& server) {
     std::vector<CommandPlayer> players{CommandPlayer{k_ego_agent_id, server.nameOf(k_ego_agent_id),
                                                      server.teamOf(k_ego_agent_id), false, true}};
     for (PlayerState const& agent : server.state().agents) {
-        if (agent.agent_id == k_ego_agent_id) continue;
-        players.push_back(CommandPlayer{agent.agent_id, server.nameOf(agent.agent_id),
-                                        server.teamOf(agent.agent_id), true, false});
+        if (agent.spawn.agent_id == k_ego_agent_id) continue;
+        players.push_back(CommandPlayer{agent.spawn.agent_id, server.nameOf(agent.spawn.agent_id),
+                                        server.teamOf(agent.spawn.agent_id), true, false});
     }
     return players;
 }
@@ -296,7 +296,7 @@ bool killerInBuffer(replay::ReplayReader& reader, std::uint64_t killer_id, Nanos
         try {
             WorldState const world = reader.worldAt(t);
             if (std::ranges::any_of(world.agents, [&](PlayerState const& agent) {
-                    return agent.agent_id == killer_id;
+                    return agent.spawn.agent_id == killer_id;
                 })) {
                 return true;
             }
@@ -516,8 +516,8 @@ std::vector<PlayerState> spawnBots(GameMap const& map, Slice const& slice,
                                              occupied, k_bot_spawn_separation_mm, clamp_plane);
         PlayerState bot =
             makeSpawnState(map, point.x_mm, point.y_mm, defaultLoadout(entry.suit), spawn_hold);
-        bot.agent_id = entry.agent_id;
-        bot.team_id = entry.team;
+        bot.spawn.agent_id = entry.agent_id;
+        bot.spawn.team_id = entry.team;
         occupied.push_back(SpawnPoint{point.x_mm, point.y_mm, entry.team});
         bots.push_back(bot);
     }
@@ -531,9 +531,9 @@ WorldState makeWorld(PlayerState const& ego, Slice const& slice,
     WorldState world;
     world.slice = slice;
     world.agents.push_back(ego);
-    std::array<SpawnPoint, 1> const ego_occupied = {
-        SpawnPoint{static_cast<double>(toMillimeters(ego.body.position.x)),
-                   static_cast<double>(toMillimeters(ego.body.position.y)), ego.team_id}};
+    std::array<SpawnPoint, 1> const ego_occupied = {SpawnPoint{
+        static_cast<double>(toMillimeters(ego.live.body.position.x)),
+        static_cast<double>(toMillimeters(ego.live.body.position.y)), ego.spawn.team_id}};
     for (PlayerState const& bot :
          spawnBots(map, slice, constraint, bot_rng, roster, spawn_hold, ego_occupied)) {
         world.agents.push_back(bot);
@@ -586,9 +586,9 @@ WorldState botsOnlyWorld(GameMap const& map, MovementConstraint const& constrain
 std::vector<SpawnPoint> occupiedBy(WorldState const& world) {
     std::vector<SpawnPoint> occupied;
     for (PlayerState const& agent : world.agents) {
-        occupied.push_back(SpawnPoint{static_cast<double>(toMillimeters(agent.body.position.x)),
-                                      static_cast<double>(toMillimeters(agent.body.position.y)),
-                                      agent.team_id});
+        occupied.push_back(SpawnPoint{
+            static_cast<double>(toMillimeters(agent.live.body.position.x)),
+            static_cast<double>(toMillimeters(agent.live.body.position.y)), agent.spawn.team_id});
     }
     return occupied;
 }
@@ -916,38 +916,38 @@ PlayerState makeSpawnStateOnSurface(double spawn_x, double spawn_y, double surfa
                                     Loadout const& loadout, NanosecondI64 spawn_hold) {
     assert(spawn_hold >= 0 * ns);
     PlayerState state;
-    state.body.position = Vec3Point<ExactLength>{
+    state.live.body.position = Vec3Point<ExactLength>{
         exactLengthFromMm(std::llround(spawn_x)), exactLengthFromMm(std::llround(spawn_y)),
         exactLengthFromMm(std::llround(surface_z + k_spawn_height_above_ground_mm))};
-    state.suit_type = loadout.suit;
-    state.vitals.energy = suit::describe(loadout.suit).energy;
-    state.vitals.armor = suit::describe(loadout.suit).armor;
+    state.spawn.suit_type = loadout.suit;
+    state.live.vitals.energy = suit::describe(loadout.suit).energy;
+    state.live.vitals.armor = suit::describe(loadout.suit).armor;
     // The arm slot's weapon becomes the arm's weapon and item; the slot itself stays occupied only
     // while the arm fires that weapon (ArmItem::k_weapon).
-    state.arm.weapon = armWeapon(loadout);
-    state.arm.item = armItemForWeapon(state.arm.weapon);
-    state.loadout.weapons = loadout.weapons;
-    if (state.arm.item != ArmItem::k_weapon) {
-        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+    state.spawn.arm_weapon = armWeapon(loadout);
+    state.live.arm.item = armItemForWeapon(state.spawn.arm_weapon);
+    state.spawn.loadout.weapons = loadout.weapons;
+    if (state.live.arm.item != ArmItem::k_weapon) {
+        state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
             weapon::WeaponType::k_none;
     }
-    state.slots.current = defaultSpawnSlot(state.loadout.weapons);
-    state.slots.cooldown_remaining.fill(0 * ns);
+    state.live.slots.current = defaultSpawnSlot(state.spawn.loadout.weapons);
+    state.live.slots.cooldown_remaining.fill(0 * ns);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        state.slots.magazine_rounds[i] = magazineRounds(state.loadout.weapons[i]);
+        state.live.slots.magazine_rounds[i] = magazineRounds(state.spawn.loadout.weapons[i]);
     }
-    state.slots.magazine_reload_remaining.fill(0 * ns);
-    state.arm.items_ready = armCapacity(loadout.suit, state.arm.item);
-    state.arm.refill_remaining_ns = 0 * ns;
-    state.vitals.spawn_hold_remaining_ns = spawn_hold;
+    state.live.slots.magazine_reload_remaining.fill(0 * ns);
+    state.live.arm.items_ready = armCapacity(loadout.suit, state.live.arm.item);
+    state.live.arm.refill_remaining_ns = 0 * ns;
+    state.live.vitals.spawn_hold_remaining_ns = spawn_hold;
     return state;
 }
 
 SpawnRequestData spawnRequestFor(RespawnRequest const& respawn, bool clamped) {
     SpawnRequestData request;
     request.loadout = respawn.loadout;
-    request.x_mm = toMillimeters(respawn.initial_state.body.position.x);
-    request.y_mm = clamped ? 0 : toMillimeters(respawn.initial_state.body.position.y);
+    request.x_mm = toMillimeters(respawn.initial_state.live.body.position.x);
+    request.y_mm = clamped ? 0 : toMillimeters(respawn.initial_state.live.body.position.y);
     request.dir_x_milli = static_cast<std::int32_t>(std::lround(respawn.direction.x * 1000.0));
     request.dir_y_milli = static_cast<std::int32_t>(std::lround(respawn.direction.y * 1000.0));
     request.reserve_only = respawn.reserve_only;
@@ -971,7 +971,7 @@ NanosecondI64 spawnHoldFromDelay(double respawn_delay_s) {
 
 bool worldHasAgent(WorldState const& world, std::uint64_t agent_id) {
     return std::any_of(world.agents.begin(), world.agents.end(),
-                       [&](PlayerState const& a) { return a.agent_id == agent_id; });
+                       [&](PlayerState const& a) { return a.spawn.agent_id == agent_id; });
 }
 
 // The k_match_state payload for an in-process server -- the local path's
@@ -1023,13 +1023,13 @@ class SoundDiffer {
               SoundQueue* queue) {
         for (ProjectileState const& p : projectiles) {
             if (projectileBody(p) == weapon::ProjectileType::k_flag) continue;
-            if (m_seen_projectiles.insert(p.id).second) {
+            if (m_seen_projectiles.insert(p.spawn.id).second) {
                 queue->push(SoundEvent{.kind = SoundKind::k_fire,
                                        .origin = origin,
-                                       .weapon = p.weapon,
-                                       .source_id = p.owner,
-                                       .source_position = toSoundVec3(p.position),
-                                       .source_velocity = ownerVelocity(agents, p.owner),
+                                       .weapon = p.spawn.weapon,
+                                       .source_id = p.spawn.owner,
+                                       .source_position = toSoundVec3(p.live.position),
+                                       .source_velocity = ownerVelocity(agents, p.spawn.owner),
                                        .play_at_ns = play_at_ns,
                                        .tape_epoch_ns = epoch_ns});
             }
@@ -1063,7 +1063,7 @@ WorldInput heldInputForEgo(std::span<PlayerState const> agents, std::uint64_t eg
     WorldInput input;
     input.agent_inputs.reserve(agents.size());
     for (PlayerState const& agent : agents) {
-        if (agent.agent_id == ego_agent_id) {
+        if (agent.spawn.agent_id == ego_agent_id) {
             input.agent_inputs.push_back(ego_input);
             continue;
         }
@@ -1146,7 +1146,8 @@ void pushAuthoritativeFeedback(WorldStepEvents const& events, WorldState const& 
     }
     std::int32_t pool_after = 0;
     for (PlayerState const& agent : world.agents) {
-        if (agent.agent_id == k_ego_agent_id) pool_after = agent.vitals.shield + agent.vitals.armor;
+        if (agent.spawn.agent_id == k_ego_agent_id)
+            pool_after = agent.live.vitals.shield + agent.live.vitals.armor;
     }
     if (std::optional<DamageTakenData> const taken =
             damageTakenBy(events, k_ego_agent_id, pool_after)) {
@@ -1203,7 +1204,7 @@ void produceAuthoritativeSounds(WorldState const& world, WorldStepEvents const& 
     // never-detonating) projectile's marker eventually clears.
     if (!scheduled_explosions->empty()) {
         std::unordered_set<std::uint64_t> aloft;
-        for (ProjectileState const& p : world.projectiles) aloft.insert(p.id);
+        for (ProjectileState const& p : world.projectiles) aloft.insert(p.spawn.id);
         std::erase_if(*scheduled_explosions,
                       [&](std::uint64_t id) { return aloft.count(id) == 0; });
     }
@@ -1580,15 +1581,16 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             // stamped on the ego BEFORE the server reads the world, so the
             // rebuild is never mistaken for a team switch (which destroys the
             // body it just built).
-            std::optional<ArmPouch> const carried_pouch = server.carriedPouchFor(
-                k_ego_agent_id, respawn.initial_state.suit_type, respawn.initial_state.arm.item);
+            std::optional<ArmPouch> const carried_pouch =
+                server.carriedPouchFor(k_ego_agent_id, respawn.initial_state.spawn.suit_type,
+                                       respawn.initial_state.live.arm.item);
             for (PlayerState& agent : world.agents) {
-                if (agent.agent_id != k_ego_agent_id) continue;
-                agent.team_id = session_team;
-                agent.vitals.hold_until_release = respawn.hold_until_release;
+                if (agent.spawn.agent_id != k_ego_agent_id) continue;
+                agent.spawn.team_id = session_team;
+                agent.spawn.hold_until_release = respawn.hold_until_release;
                 if (carried_pouch) {
-                    agent.arm.items_ready = carried_pouch->items_ready;
-                    agent.arm.refill_remaining_ns = carried_pouch->refill_remaining;
+                    agent.live.arm.items_ready = carried_pouch->items_ready;
+                    agent.live.arm.refill_remaining_ns = carried_pouch->refill_remaining;
                 }
             }
             server = GameServer(*active_map, std::move(world), k_history_capacity);
@@ -2082,7 +2084,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             // respawnLocal itself records the reservation and, unless
             // reserve_only, resets the body.
             PlayerState spawn = respawn.initial_state;
-            spawn.vitals.hold_until_release = respawn.hold_until_release;
+            spawn.spawn.hold_until_release = respawn.hold_until_release;
             // ISSUE 26-09-30-36 Kill-cam thread paths untested
             host.respawnLocal(std::move(spawn), respawn.direction, respawn.reserve_only);
         }
@@ -3178,7 +3180,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     observed.tick = predicted_world.tick;
                     observed.projectiles = remote_reconstructor.projectiles();
                     for (ProjectileState const& p : predicted_world.projectiles) {
-                        if (p.owner == local_id) observed.projectiles.push_back(p);
+                        if (p.spawn.owner == local_id) observed.projectiles.push_back(p);
                     }
                     session_view.observeRounds(observed);
                 }
@@ -3221,7 +3223,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         WorldState render_world = client->state();
         std::vector<ProjectileState> own_shots;
         for (ProjectileState const& p : render_world.projectiles) {
-            if (p.owner == local_id) own_shots.push_back(p);
+            if (p.spawn.owner == local_id) own_shots.push_back(p);
         }
         // Own shots fire instantly (predicted): a local-origin sound the tick
         // they spawn, before the server ever confirms them.

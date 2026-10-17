@@ -208,7 +208,7 @@ inline constexpr double k_steady_release_pitch_band = 5.0;
 /// \brief `state`'s view pitch in degrees (`pitchFromQuantum(state.look.view_pitch)`), the pitch
 ///   the steady interval is read at. Pure.
 [[nodiscard]] inline double steadyViewPitchDeg(PlayerState const& state) {
-    return pitchFromQuantum(state.look.view_pitch) * (180.0 / std::numbers::pi);
+    return pitchFromQuantum(state.live.look.view_pitch) * (180.0 / std::numbers::pi);
 }
 
 /// \brief How far the core forearm's wrist end stays below the held grip box's bottom face while
@@ -359,10 +359,10 @@ struct HandTarget {
 [[nodiscard]] inline HumanArmPose solvedArmPose(PlayerState const& state, HumanArmPose const& ready,
                                                 HandTarget const& target, Vec3<double> const& hint,
                                                 HandHold hold, Vec3<double> const& side) {
-    BodyProportions const& p = suitGeometry(state.suit_type).body_proportions;
+    BodyProportions const& p = suitGeometry(state.spawn.suit_type).body_proportions;
     Length const upper = MilliMeterF64{p.upper_arm_length};
     Length const lower = MilliMeterF64{p.forearm_length};
-    Length const to_palm = wristToPalm(state.suit_type);
+    Length const to_palm = wristToPalm(state.spawn.suit_type);
     Vec3<double> const forward =
         innerReachForward(ready.shoulder, target.palm, target.forward, to_palm,
                           upper > lower ? upper - lower : lower - upper);
@@ -591,12 +591,12 @@ namespace detail {
 /// \pre `progress` in [0, 1]; the melee slot's occupant is a melee weapon.
 [[nodiscard]] inline Vec3<double> meleeHandDirection(PlayerState const& state, double progress) {
     weapon::WeaponType const melee_weapon =
-        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+        state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
     weapon::Melee const& spec = meleeOf(melee_weapon);
     double const half_angle = std::acos(std::clamp(spec.half_angle_cos, -1.0, 1.0));
     double const sweep = half_angle - 2.0 * half_angle * progress;
-    return meleeSwingDirection(yawFromQuantum(state.melee.swing_yaw),
-                               pitchFromQuantum(state.melee.swing_pitch), sweep);
+    return meleeSwingDirection(yawFromQuantum(state.live.melee.swing_yaw),
+                               pitchFromQuantum(state.live.melee.swing_pitch), sweep);
 }
 
 }  // namespace detail
@@ -623,8 +623,8 @@ namespace detail {
 ///   is for the zero motion.
 [[nodiscard]] inline Vec3<Length> meleeHandPoint(PlayerState const& state, double progress,
                                                  BodyMotion const& motion = {}) {
-    BodyProportions const& p = suitGeometry(state.suit_type).body_proportions;
-    double const swing_yaw = yawFromQuantum(state.melee.swing_yaw);
+    BodyProportions const& p = suitGeometry(state.spawn.suit_type).body_proportions;
+    double const swing_yaw = yawFromQuantum(state.live.melee.swing_yaw);
     SkeletonPose const torso = torsoSkeletonPose(state, aimDirFromYawPitch(swing_yaw, 0.0), motion);
     BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
     HumanArmPose const ready = detail::readyArmPose(torso, BodySide::k_left);
@@ -834,14 +834,15 @@ namespace detail {
                                                     std::int16_t grip_top_deg) {
     using Category = weapon::WeaponCategoryType;
     BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
-    suit::SuitType const suit = state.suit_type;
+    suit::SuitType const suit = state.spawn.suit_type;
     BodyProportions const& p = suitGeometry(suit).body_proportions;
     Length const reach = MilliMeterF64{p.upper_arm_length + p.forearm_length};
     HumanArmPose const ready_left = readyArmPose(torso, BodySide::k_left);
     HumanArmPose const ready_right = readyArmPose(torso, BodySide::k_right);
-    auto const current = static_cast<InventorySlot>(state.slots.current);
-    weapon::WeaponType const held_weapon = state.loadout.weapons[static_cast<std::size_t>(current)];
-    Category const carrier = carrierClass(suit, state.loadout.weapons, current);
+    auto const current = static_cast<InventorySlot>(state.live.slots.current);
+    weapon::WeaponType const held_weapon =
+        state.spawn.loadout.weapons[static_cast<std::size_t>(current)];
+    Category const carrier = carrierClass(suit, state.spawn.loadout.weapons, current);
     HoldTargets targets{.left = readyHand(suit, ready_left), .right = readyHand(suit, ready_right)};
     switch (carrier) {
         case Category::k_side_arm:
@@ -1013,8 +1014,9 @@ namespace detail {
                                                    BodyMotion const& motion = {}) {
     return settledHoldArms(
         state, aim, held, steady_pitch,
-        gripPitchTop(state.suit_type,
-                     state.loadout.weapons[static_cast<std::size_t>(state.slots.current)]),
+        gripPitchTop(
+            state.spawn.suit_type,
+            state.spawn.loadout.weapons[static_cast<std::size_t>(state.live.slots.current)]),
         motion);
 }
 
@@ -1027,8 +1029,9 @@ namespace detail {
                                                    BodyMotion const& motion = {}) {
     return settledHoldArms(
         state, aim, held,
-        steadyPitchInterval(state.suit_type,
-                            state.loadout.weapons[static_cast<std::size_t>(state.slots.current)]),
+        steadyPitchInterval(
+            state.spawn.suit_type,
+            state.spawn.loadout.weapons[static_cast<std::size_t>(state.live.slots.current)]),
         motion);
 }
 
@@ -1311,7 +1314,7 @@ namespace detail {
     using detail::HandTarget;
     SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, motion);
     BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
-    suit::SuitType const suit = state.suit_type;
+    suit::SuitType const suit = state.spawn.suit_type;
     BodyProportions const& p = suitGeometry(suit).body_proportions;
     HandGeometry const& hand = suitHand(suit);
     Length const reach = MilliMeterF64{p.upper_arm_length + p.forearm_length};
@@ -1320,9 +1323,10 @@ namespace detail {
     HumanArmPose const ready_right = detail::readyArmPose(torso, BodySide::k_right);
     HandTarget const ready_left_hand = detail::readyHand(suit, ready_left);
     HandTarget const ready_right_hand = detail::readyHand(suit, ready_right);
-    auto const current = static_cast<InventorySlot>(state.slots.current);
-    weapon::WeaponType const held_weapon = state.loadout.weapons[static_cast<std::size_t>(current)];
-    Category const carrier = carrierClass(suit, state.loadout.weapons, current);
+    auto const current = static_cast<InventorySlot>(state.live.slots.current);
+    weapon::WeaponType const held_weapon =
+        state.spawn.loadout.weapons[static_cast<std::size_t>(current)];
+    Category const carrier = carrierClass(suit, state.spawn.loadout.weapons, current);
     auto const blend = [&](HandTarget const& from, HandTarget const& to, double s) {
         return detail::blendedHand(from, to, s, chest.right);
     };
@@ -1378,14 +1382,14 @@ namespace detail {
             right = blend(ready_right_hand, right, switch_progress);
         }
     }
-    auto const previous = static_cast<InventorySlot>(state.slots.previous);
-    Category const outgoing = carrierClass(suit, state.loadout.weapons, previous);
+    auto const previous = static_cast<InventorySlot>(state.live.slots.previous);
+    Category const outgoing = carrierClass(suit, state.spawn.loadout.weapons, previous);
     bool const outgoing_pair = outgoing == Category::k_small || outgoing == Category::k_medium;
     double const stow_progress = slotStowProgress(state, now);
-    if (state.slots.previous != state.slots.current && stow_progress < 1.0 && outgoing_pair &&
-        carrier != Category::k_side_arm) {
+    if (state.live.slots.previous != state.live.slots.current && stow_progress < 1.0 &&
+        outgoing_pair && carrier != Category::k_side_arm) {
         weapon::WeaponType const outgoing_weapon =
-            state.loadout.weapons[static_cast<std::size_t>(previous)];
+            state.spawn.loadout.weapons[static_cast<std::size_t>(previous)];
         auto const grip_at = [&](double v, BodySide side) {
             return grip_on(unequipSwingPose(state, aim, previous, v, motion), outgoing_weapon,
                            side);
@@ -1516,15 +1520,15 @@ namespace detail {
 [[nodiscard]] inline WeaponBoxPose wristLaserBox(PlayerState const& state, WeaponAim const& aim,
                                                  TickPoint now, BodyMotion const& motion = {}) {
     HumanArmPose const left = humanArmPoses(state, aim, now, motion).left;
-    HandGeometry const& hand = suitHand(state.suit_type);
+    HandGeometry const& hand = suitHand(state.spawn.suit_type);
     Vec3<double> const forward = left.hand_forward;
     Vec3<double> const up = left.hand_up;
-    BodyProportions const& proportions = suitGeometry(state.suit_type).body_proportions;
+    BodyProportions const& proportions = suitGeometry(state.spawn.suit_type).body_proportions;
     Length const r = MilliMeterF64{proportions.forearm_radius.start + proportions.inflation};
     Length const palm_top = MilliMeterF64{hand.palm_half.up};
     Length const front = MilliMeterF64{hand.palm_half.forward +
                                        hand.digits[toUnderlying(Digit::k_index)].half_thickness};
-    return WeaponBoxPose{.center = palmCenter(state.suit_type, left) +
+    return WeaponBoxPose{.center = palmCenter(state.spawn.suit_type, left) +
                                    up * (palm_top + r * (1.0 / 5.0)) + forward * (front - r * 0.5),
                          .forward = forward,
                          .right = cross(forward, up),

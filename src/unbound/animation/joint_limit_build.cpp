@@ -175,7 +175,7 @@ Vec3<double> mmVec(Vec3<Length> const& v) {
 ///   canonical state (feet at the origin, heading `(1, 0, 0)`).
 SkeletonPose trunkPose(suit::SuitType suit, double torso_deg, double head_deg) {
     PlayerState state;
-    state.suit_type = suit;
+    state.spawn.suit_type = suit;
     BodyMotion motion;
     motion.torso_pitch = torso_deg * k_rad_per_deg;
     motion.head_pitch = head_deg * k_rad_per_deg;

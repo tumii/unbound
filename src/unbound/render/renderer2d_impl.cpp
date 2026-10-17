@@ -138,13 +138,13 @@ class Renderer2d final : public Renderer {
         bool const playing = sceneShowsWorldState(s);
         // Identity color from the roster, pulled toward the team hue when the
         // agent is on one (render/visuals.hpp owns the palette and the blend).
-        SDL_FColor const player_color = teamTinted(toFColor(s.ego_body_color), s.ego.team_id);
+        SDL_FColor const player_color = teamTinted(toFColor(s.ego_body_color), s.ego.spawn.team_id);
         SDL_FColor const player_effect_color = toFColor(s.ego_effect_color);
 
         // Camera + trail bookkeeping (presentation-only, tick-gated).
-        double const slice_coord =
-            sliceCoordinate(s.slice, mmD(snapshot.body.position.x), mmD(snapshot.body.position.y));
-        followCamera(&m_camera, slice_coord, mmD(snapshot.body.position.z), *m_map, s.slice,
+        double const slice_coord = sliceCoordinate(s.slice, mmD(snapshot.live.body.position.x),
+                                                   mmD(snapshot.live.body.position.y));
+        followCamera(&m_camera, slice_coord, mmD(snapshot.live.body.position.z), *m_map, s.slice,
                      m_width, m_height);
         updateTrails(s);
 
@@ -187,7 +187,7 @@ class Renderer2d final : public Renderer {
         render::drawMatchHud(s.match, m_width, m_height);
         if (playing && s.ego_has_body && s.debug_overlay)
             drawDebugVectors(m_camera, s.slice, snapshot,
-                             agentDebugOf(s.agent_debug, snapshot.agent_id));
+                             agentDebugOf(s.agent_debug, snapshot.spawn.agent_id));
         if (!playing) drawSpawnMarkers(s);
         ImGui::Render();
 
@@ -197,8 +197,8 @@ class Renderer2d final : public Renderer {
         if (playing) {
             drawGround(m_renderer, m_camera, *m_map, s.slice, m_width, m_height);
             drawPlayBounds2D(m_renderer, m_camera, *m_map, s.slice, m_width, m_height,
-                             s.ego_has_body, mmD(snapshot.body.position.x),
-                             mmD(snapshot.body.position.y));
+                             s.ego_has_body, mmD(snapshot.live.body.position.x),
+                             mmD(snapshot.live.body.position.y));
             drawStructureSlices(m_renderer, m_camera, m_map->structures, s.slice,
                                 k_structure_slice_fill, k_structure_slice_outline);
             drawDeployableSlices(m_renderer, m_camera, s.deployables, s.slice,
@@ -207,8 +207,8 @@ class Renderer2d final : public Renderer {
                            s.ego, ego_aim, s.agents, tickFromNanos(s.pose_ns));
             drawCourseMarkerSlices(m_renderer, m_camera, s.course_markers, s.slice);
             if (s.ego_has_body) {
-                drawTrail(m_renderer, m_camera, s.slice, m_trail, s.snapshot_ns, snapshot.suit_type,
-                          player_effect_color);
+                drawTrail(m_renderer, m_camera, s.slice, m_trail, s.snapshot_ns,
+                          snapshot.spawn.suit_type, player_effect_color);
             }
             // Other agents under the ego so the player's capsule stays on top. No local mouse to
             // read for them, so their held weapon aims at their own replicated aim point
@@ -218,7 +218,7 @@ class Renderer2d final : public Renderer {
                 drawPlayer(m_renderer, m_camera, s.slice, *m_map, agent.state,
                            weaponAimOf(agent.state), tickFromNanos(s.pose_ns), s.flags,
                            m_ski_dish_hold,
-                           teamTinted(toFColor(agent.body_color), agent.state.team_id),
+                           teamTinted(toFColor(agent.body_color), agent.state.spawn.team_id),
                            agent.name.c_str(), toFColor(agent.effect_color));
             }
             // A spectator (or a dead/unspawned ego) has no capsule to draw. The ego's held weapon
@@ -278,7 +278,7 @@ class Renderer2d final : public Renderer {
 
     void updateTrails(FrameScene const& s) {
         if (s.ego_has_body && s.snapshot_ns != m_last_trail_tick_ns) {
-            m_trail.push_back(TrailEntry{s.snapshot_ns, toTrailVec3i(s.ego.body.position)});
+            m_trail.push_back(TrailEntry{s.snapshot_ns, toTrailVec3i(s.ego.live.body.position)});
             m_last_trail_tick_ns = s.snapshot_ns;
         }
         while (!m_trail.empty() &&
@@ -292,10 +292,10 @@ class Renderer2d final : public Renderer {
         if (s.snapshot_ns != m_last_projectile_trail_tick_ns) {
             for (ProjectileState const& p : s.projectiles) {
                 if (projectileBody(p) == weapon::ProjectileType::k_flag) continue;
-                auto& trail = m_projectile_trails[p.id];
+                auto& trail = m_projectile_trails[p.spawn.id];
                 if (trail.empty()) seedTrail(p, s.snapshot_ns);
                 trail.push_back(
-                    TrailEntry{s.snapshot_ns, toTrailVec3i(p.position), p.weapon,
+                    TrailEntry{s.snapshot_ns, toTrailVec3i(p.live.position), p.spawn.weapon,
                                static_cast<float>(outOfMapFade(p, tickFromNanos(s.snapshot_ns)))});
             }
             for (EndedRound const& r : s.ended_rounds) {
@@ -329,18 +329,18 @@ class Renderer2d final : public Renderer {
     ///   first rendered tick, up to this kind's own trailWindowNsForProjectile, so the streak's
     ///   fade-in still reads as continuous instead of snapping in from `prev_position`.
     void seedTrail(ProjectileState const& p, std::int64_t now_ns) {
-        std::int64_t const age_ns = now_ns - toNanos(p.spawn_timestamp);
+        std::int64_t const age_ns = now_ns - toNanos(p.spawn.spawn_timestamp);
         std::int64_t const window_ns = trailWindowNsForProjectile(projectileBody(p));
         int const seed_ticks =
             std::clamp(static_cast<int>(std::min(age_ns, window_ns) / k_physics_tick_ns), 0, 50);
 
-        Vec3i const prev = toTrailVec3i(p.prev_position);
-        double const vx = static_cast<double>(p.velocity.x.numerical_value_in(mm / s));
-        double const vy = static_cast<double>(p.velocity.y.numerical_value_in(mm / s));
-        double const vz = static_cast<double>(p.velocity.z.numerical_value_in(mm / s));
+        Vec3i const prev = toTrailVec3i(p.live.prev_position);
+        double const vx = static_cast<double>(p.live.velocity.x.numerical_value_in(mm / s));
+        double const vy = static_cast<double>(p.live.velocity.y.numerical_value_in(mm / s));
+        double const vz = static_cast<double>(p.live.velocity.z.numerical_value_in(mm / s));
         double const tick_s = static_cast<double>(k_physics_tick_ns) / 1e9;
 
-        auto& trail = m_projectile_trails[p.id];
+        auto& trail = m_projectile_trails[p.spawn.id];
         for (int i = seed_ticks; i >= 1; --i) {
             double const back_s = static_cast<double>(i) * tick_s;
             trail.push_back(
@@ -348,9 +348,9 @@ class Renderer2d final : public Renderer {
                            Vec3i{prev.x - static_cast<Millimeters>(std::llround(vx * back_s)),
                                  prev.y - static_cast<Millimeters>(std::llround(vy * back_s)),
                                  prev.z - static_cast<Millimeters>(std::llround(vz * back_s))},
-                           p.weapon});
+                           p.spawn.weapon});
         }
-        trail.push_back(TrailEntry{now_ns - k_physics_tick_ns, prev, p.weapon});
+        trail.push_back(TrailEntry{now_ns - k_physics_tick_ns, prev, p.spawn.weapon});
     }
 
     // ISSUE 26-08-04-04 Complete spawn-screen overview, markers and re-pick flow

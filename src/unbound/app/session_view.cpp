@@ -45,7 +45,7 @@ void SessionViewBuilder::setWorld(WorldState const& world, std::uint64_t local_a
     std::vector<PlayerState> others;
     others.reserve(world.agents.size());
     for (PlayerState const& agent : world.agents) {
-        if (!local.has_body && agent.agent_id == local_agent_id) {
+        if (!local.has_body && agent.spawn.agent_id == local_agent_id) {
             local.state = agent;
             local.has_body = true;
         } else {
@@ -53,21 +53,21 @@ void SessionViewBuilder::setWorld(WorldState const& world, std::uint64_t local_a
         }
     }
     if (local.has_body) {
-        local.state.body.position =
-            Vec3Point<ExactLength>{local.state.body.position.x + exactLengthFromMm(offset_mm.x),
-                                   local.state.body.position.y + exactLengthFromMm(offset_mm.y),
-                                   local.state.body.position.z + exactLengthFromMm(offset_mm.z)};
+        local.state.live.body.position = Vec3Point<ExactLength>{
+            local.state.live.body.position.x + exactLengthFromMm(offset_mm.x),
+            local.state.live.body.position.y + exactLengthFromMm(offset_mm.y),
+            local.state.live.body.position.z + exactLengthFromMm(offset_mm.z)};
     }
     // No local body (unspawned/dead client, or a spectator): has_body=false drives the app's
     // bird's-eye respawn picker explicitly. The armor zeroing stays purely for DISPLAY parity --
     // the HUD bars should read empty, not default-full, on the picker screen; no logic keys off
     // it.
-    if (!local.has_body) local.state.vitals.armor = 0;
+    if (!local.has_body) local.state.live.vitals.armor = 0;
     if (local.has_body) {
-        NanosecondI64 const hold = local.state.vitals.spawn_hold_remaining_ns;
+        NanosecondI64 const hold = local.state.live.vitals.spawn_hold_remaining_ns;
         local.spawn_hold_left = hold;
-        local.spawn_release_ready = local.state.vitals.hold_until_release && hold > 0 * ns &&
-                                    hold <= k_physics_tick_ns * ns;
+        local.spawn_release_ready =
+            local.state.spawn.hold_until_release && hold > 0 * ns && hold <= k_physics_tick_ns * ns;
     }
 
     m_view.world_tick = world.tick;

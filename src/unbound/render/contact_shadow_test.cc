@@ -32,8 +32,8 @@ double suitRadiusMm(suit::SuitType t) {
 
 PlayerState at(suit::SuitType t, std::int64_t x_mm, std::int64_t y_mm, std::int64_t z_mm) {
     PlayerState s;
-    s.suit_type = t;
-    s.body.position = Vec3Point<ExactLength>{x_mm * mm, y_mm * mm, z_mm * mm};
+    s.spawn.suit_type = t;
+    s.live.body.position = Vec3Point<ExactLength>{x_mm * mm, y_mm * mm, z_mm * mm};
     return s;
 }
 
@@ -129,11 +129,11 @@ TEST(ContactShadowTest, OnlyPositionAndSuitMatter) {
     GameMap const map = flatFloor();
     PlayerState const plain = at(suit::SuitType::k_heavy, 300, 400, 2000);
     PlayerState busy = plain;
-    busy.body.grounded = true;
-    busy.body.skiing = true;
-    busy.body.ski_axis = Vec3<double>{1.0, 0.0, 0.0};
-    busy.vitals.energy = suit::describe(suit::SuitType::k_heavy).energy;
-    busy.vitals.armor = suit::describe(suit::SuitType::k_heavy).armor;
+    busy.live.body.grounded = true;
+    busy.live.body.skiing = true;
+    busy.live.body.ski_axis = Vec3<double>{1.0, 0.0, 0.0};
+    busy.live.vitals.energy = suit::describe(suit::SuitType::k_heavy).energy;
+    busy.live.vitals.armor = suit::describe(suit::SuitType::k_heavy).armor;
     std::optional<ContactShadow> const a = contactShadow(plain, map);
     std::optional<ContactShadow> const b = contactShadow(busy, map);
     ASSERT_TRUE(a.has_value());

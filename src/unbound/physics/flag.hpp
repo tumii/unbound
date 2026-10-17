@@ -28,9 +28,10 @@ namespace unbound {
 ///   own team. False for `k_carried` and `k_flying`. The GRAB-or-RETURN target rule of
 ///   `resolveFlagTouches`. Pure.
 [[nodiscard]] constexpr bool flagHandleable(FlagState const& flag, std::uint8_t agent_team) {
-    bool const free = flag.phase == FlagPhase::k_home || flag.phase == FlagPhase::k_dropped;
-    if (flag.team_id != agent_team) return free;
-    return flag.phase == FlagPhase::k_dropped;
+    bool const free =
+        flag.live.phase == FlagPhase::k_home || flag.live.phase == FlagPhase::k_dropped;
+    if (flag.spawn.team_id != agent_team) return free;
+    return flag.live.phase == FlagPhase::k_dropped;
 }
 
 /// \brief The velocity correction a carried flag adds to its carrier over one tick: the pair
@@ -69,13 +70,13 @@ namespace unbound {
     for (MapObjective const& objective : map.objectives) {
         if (objective.kind != ObjectiveKind::k_flag_stand) continue;
         FlagState flag;
-        flag.team_id = objective.team_id;
+        flag.spawn.team_id = objective.team_id;
         Vec3Point<ExactLength> const point{
             exactLengthFromMm(static_cast<std::int64_t>(std::llround(objective.x_mm))),
             exactLengthFromMm(static_cast<std::int64_t>(std::llround(objective.y_mm))),
             exactLengthFromMm(static_cast<std::int64_t>(std::llround(objective.z_mm)))};
-        flag.stand = point;
-        flag.position = point;
+        flag.spawn.stand = point;
+        flag.live.position = point;
         flags.push_back(flag);
     }
     return flags;
@@ -86,7 +87,7 @@ namespace unbound {
 ///   distance is `<= k_flag_grab_half_height_mm`. Both bounds inclusive. Pure; ignores phase.
 [[nodiscard]] inline bool flagTouches(FlagState const& flag,
                                       Vec3Point<ExactLength> const& agent_position) {
-    Vec3<Length> const flag_pos{flag.position.x, flag.position.y, flag.position.z};
+    Vec3<Length> const flag_pos{flag.live.position.x, flag.live.position.y, flag.live.position.z};
     Vec3<Length> const agent_pos{agent_position.x, agent_position.y, agent_position.z};
     Length const dx = agent_pos.x - flag_pos.x;
     Length const dy = agent_pos.y - flag_pos.y;
@@ -100,7 +101,8 @@ namespace unbound {
 [[nodiscard]] inline std::optional<std::size_t> flagIndexHeldBy(std::vector<FlagState> const& flags,
                                                                 std::uint64_t agent_id) {
     for (std::size_t i = 0; i < flags.size(); ++i) {
-        if (flags[i].phase == FlagPhase::k_carried && flags[i].holder == agent_id) return i;
+        if (flags[i].live.phase == FlagPhase::k_carried && flags[i].live.holder == agent_id)
+            return i;
     }
     return std::nullopt;
 }

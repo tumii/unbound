@@ -100,14 +100,14 @@ SlotWeapons emptyWeapons() {
 
 PlayerState holding(suit::SuitType suit, SlotWeapons const& weapons, InventorySlot current) {
     PlayerState state;
-    state.suit_type = suit;
-    state.body.position = Vec3Point<ExactLength>{1200 * mm, -700 * mm, 300 * mm};
-    state.body.prev_position = state.body.position;
-    state.loadout.weapons = weapons;
-    state.slots.current = static_cast<std::uint8_t>(current);
-    state.slots.previous = state.slots.current;
-    state.look.laser_warmup_ns = k_laser_warmup_ns;
-    if (current == InventorySlot::k_arm) state.arm.item = ArmItem::k_weapon;
+    state.spawn.suit_type = suit;
+    state.live.body.position = Vec3Point<ExactLength>{1200 * mm, -700 * mm, 300 * mm};
+    state.live.body.prev_position = state.live.body.position;
+    state.spawn.loadout.weapons = weapons;
+    state.live.slots.current = static_cast<std::uint8_t>(current);
+    state.live.slots.previous = state.live.slots.current;
+    state.live.look.laser_warmup_ns = k_laser_warmup_ns;
+    if (current == InventorySlot::k_arm) state.live.arm.item = ArmItem::k_weapon;
     return state;
 }
 
@@ -320,17 +320,19 @@ TEST(LeftSteadyPointTest, TheFrontEndAtExactlyTheReachIsThatEnd) {
 
 PlayerState swinging(suit::SuitType suit, double yaw_rad, double pitch_rad) {
     PlayerState state = holding(suit, defaultLoadout(suit).weapons, InventorySlot::k_melee);
-    state.melee.swing_yaw = yawToQuantum(yaw_rad);
-    state.melee.swing_pitch = pitchToQuantum(pitch_rad);
+    state.live.melee.swing_yaw = yawToQuantum(yaw_rad);
+    state.live.melee.swing_pitch = pitchToQuantum(pitch_rad);
     return state;
 }
 
 // The left shoulder of the swing's own frame as meleeHandPoint's \detail states it.
 Vec3<Length> swingLeftShoulder(PlayerState const& state) {
-    BodyProportions const& p = suitGeometry(state.suit_type).body_proportions;
+    BodyProportions const& p = suitGeometry(state.spawn.suit_type).body_proportions;
     Vec3<double> const right =
-        detail::headingBasis(aimDirFromYawPitch(yawFromQuantum(state.melee.swing_yaw), 0.0)).right;
-    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
+        detail::headingBasis(aimDirFromYawPitch(yawFromQuantum(state.live.melee.swing_yaw), 0.0))
+            .right;
+    Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
+                            state.live.body.position.z};
     return feet - right * MilliMeterF64{p.shoulder_half_width} +
            Vec3<Length>{0.0 * mm, 0.0 * mm, MilliMeterF64{p.shoulder_up}};
 }
@@ -338,16 +340,17 @@ Vec3<Length> swingLeftShoulder(PlayerState const& state) {
 // The swing direction at `progress` of `state`'s latched melee swing.
 Vec3<double> meleeSwingDirAt(PlayerState const& state, double progress) {
     weapon::Melee const& spec =
-        meleeOf(state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)]);
+        meleeOf(state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)]);
     double const h = std::acos(std::clamp(spec.half_angle_cos, -1.0, 1.0));
-    return meleeSwingDirection(yawFromQuantum(state.melee.swing_yaw),
-                               pitchFromQuantum(state.melee.swing_pitch), h - (2.0 * h * progress));
+    return meleeSwingDirection(yawFromQuantum(state.live.melee.swing_yaw),
+                               pitchFromQuantum(state.live.melee.swing_pitch),
+                               h - (2.0 * h * progress));
 }
 
 Vec3<Length> meleeHandTarget(PlayerState const& state, double progress) {
     Vec3<Length> const pivot =
         eyePoint(state) - Vec3<Length>{0.0 * mm, 0.0 * mm, k_melee_pivot_below_eye_mm};
-    return pivot + meleeSwingDirAt(state, progress) * forearm(state.suit_type);
+    return pivot + meleeSwingDirAt(state, progress) * forearm(state.spawn.suit_type);
 }
 
 TEST(MeleeHandPointTest, StaysWithinTheArmsReachOfTheSwingFramesLeftShoulder) {
@@ -425,7 +428,7 @@ std::vector<HoldCase> holdCases() {
 WeaponBoxPose gripBox(PlayerState const& state, WeaponAim const& aim, InventorySlot slot) {
     WeaponBoxPose box = firingWeaponPose(state, aim, slot);
     box.half_extents = weaponFrameVec(
-        weaponGripHalfExtents(state.loadout.weapons[static_cast<std::size_t>(slot)]));
+        weaponGripHalfExtents(state.spawn.loadout.weapons[static_cast<std::size_t>(slot)]));
     return box;
 }
 
@@ -462,12 +465,12 @@ Length steadyInward(suit::SuitType suit) {
 // edge is out of reach. (`behind` is `2/3 z - m`.)
 std::optional<Hand> steadyHand(PlayerState const& state, WeaponAim const& aim, InventorySlot slot,
                                Vec3<Length> const& shoulder) {
-    suit::SuitType const suit = state.suit_type;
+    suit::SuitType const suit = state.spawn.suit_type;
     WeaponBoxPose const b = gripBox(state, aim, slot);
     WeaponBoxPose shifted = b;
     Length const behind =
         b.half_extents.z * (2.0 / 3.0) -
-        steadyAhead(suit, b, state.loadout.weapons[static_cast<std::size_t>(slot)]);
+        steadyAhead(suit, b, state.spawn.loadout.weapons[static_cast<std::size_t>(slot)]);
     shifted.center = b.center - b.up * detail::steadyWristDepth(suit) -
                      b.forward * (toPalm(suit) + behind) + b.right * steadyInward(suit);
     std::optional<Vec3<Length>> const wrist =
@@ -485,12 +488,13 @@ std::optional<Hand> steadyHand(PlayerState const& state, WeaponAim const& aim, I
 // the smaller of the reach weight and the pitch weight of the suit's steady interval.
 double heldSteadyWeight(PlayerState const& state, WeaponAim const& aim, InventorySlot slot,
                         Vec3<Length> const& shoulder) {
-    weapon::WeaponType const w = state.loadout.weapons[static_cast<std::size_t>(slot)];
+    weapon::WeaponType const w = state.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
     return std::min(
-        steadyWeight(steadyMargin(state.suit_type, firingWeaponPose(state, aim, slot), w,
-                                  carrierClass(state.suit_type, state.loadout.weapons, slot),
-                                  shoulder)),
-        steadyPitchWeight(steadyPitchInterval(state.suit_type, w), steadyViewPitchDeg(state)));
+        steadyWeight(steadyMargin(
+            state.spawn.suit_type, firingWeaponPose(state, aim, slot), w,
+            carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot), shoulder)),
+        steadyPitchWeight(steadyPitchInterval(state.spawn.suit_type, w),
+                          steadyViewPitchDeg(state)));
 }
 
 // The laser target of humanArmPoses' \detail for the left shoulder `shoulder`.
@@ -501,23 +505,23 @@ Hand laserHand(suit::SuitType suit, Vec3<Length> const& shoulder, WeaponAim cons
 
 // The hold table of humanArmPoses' \detail after the switch completed and with no swing.
 void expectHoldTable(PlayerState const& state, WeaponAim const& aim, HumanArmPoses const& arms) {
-    suit::SuitType const suit = state.suit_type;
-    auto const slot = static_cast<InventorySlot>(state.slots.current);
+    suit::SuitType const suit = state.spawn.suit_type;
+    auto const slot = static_cast<InventorySlot>(state.live.slots.current);
     BodyPartPoses const body = bodyPartPoses(state, aim.frame);
     expectVecNear(partOf(body, BodyPartKind::k_shoulder_joint, BodySide::k_left).a,
                   arms.left.shoulder, k_tol);
     expectVecNear(partOf(body, BodyPartKind::k_shoulder_joint, BodySide::k_right).a,
                   arms.right.shoulder, k_tol);
-    Category const c = carrierClass(suit, state.loadout.weapons, slot);
+    Category const c = carrierClass(suit, state.spawn.loadout.weapons, slot);
     switch (c) {
         case Category::k_side_arm:
         case Category::k_small:
         case Category::k_medium: {
             EXPECT_EQ(arms.right.hold, HandHold::k_grip);
-            expectReachingFor(
-                suit, arms.right,
-                gripHand(suit, firingWeaponPose(state, aim, slot),
-                         state.loadout.weapons[static_cast<std::size_t>(slot)], BodySide::k_right));
+            expectReachingFor(suit, arms.right,
+                              gripHand(suit, firingWeaponPose(state, aim, slot),
+                                       state.spawn.loadout.weapons[static_cast<std::size_t>(slot)],
+                                       BodySide::k_right));
             if (c == Category::k_side_arm) {
                 expectReadyArm(arms.left, body, BodySide::k_left);
                 break;
@@ -590,10 +594,10 @@ TEST(HumanArmPosesTest, AMeleeSwingPutsTheLeftHandOnTheSwingUntilItsProgressReac
             if (!suitHasSlot(suit, slot) || weapons[i] == weapon::WeaponType::k_none) continue;
             double const yaw = 50.0 * k_deg;
             PlayerState state = holding(suit, weapons, slot);
-            state.melee.swing_yaw = yawToQuantum(yaw);
-            state.melee.swing_pitch = pitchToQuantum(10.0 * k_deg);
+            state.live.melee.swing_yaw = yawToQuantum(yaw);
+            state.live.melee.swing_pitch = pitchToQuantum(10.0 * k_deg);
             weapon::WeaponType const blade = weapons[0];
-            state.melee.cooldown_remaining = meleeCooldown(blade) - (meleeOf(blade).swing / 2);
+            state.live.melee.cooldown_remaining = meleeCooldown(blade) - (meleeOf(blade).swing / 2);
             std::optional<double> const q = meleeSwingProgress(state);
             ASSERT_TRUE(q.has_value());
             ASSERT_LT(*q, 1.0);
@@ -606,7 +610,7 @@ TEST(HumanArmPosesTest, AMeleeSwingPutsTheLeftHandOnTheSwingUntilItsProgressReac
                 fistFromWrist(suit, meleeHandPoint(state, *q), meleeSwingDirAt(state, *q)));
 
             // Faded (progress 1): the table again.
-            state.melee.cooldown_remaining = 1 * ns;
+            state.live.melee.cooldown_remaining = 1 * ns;
             ASSERT_TRUE(meleeSwingProgress(state).has_value());
             ASSERT_EQ(*meleeSwingProgress(state), 1.0);
             expectHoldTable(state, aim, humanArmPoses(state, aim, k_now));
@@ -638,8 +642,8 @@ TEST(SlotSwitchProgressTest, ReachesOneExactlyOnTheFirstTickAtOrAfterTheDestinat
                  {InventorySlot::k_melee, InventorySlot::k_weapon_1, InventorySlot::k_weapon_2}) {
                 if (from == to) continue;
                 PlayerState state = holding(suit, weapons, to);
-                state.slots.previous = static_cast<std::uint8_t>(from);
-                state.slots.switched_at = stamp;
+                state.live.slots.previous = static_cast<std::uint8_t>(from);
+                state.live.slots.switched_at = stamp;
                 double last = -1.0;
                 for (std::int64_t k = 0; k <= n; ++k) {
                     double const p = slotSwitchProgress(state, stamp + k * k_physics_tick_ns * ns);
@@ -660,7 +664,7 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
     for (HoldCase const& hc : holdCases()) {
         PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
         NanosecondI64 const duration = slotSwitchDuration(hc.suit, hc.weapons, hc.slot);
-        state.slots.switched_at = k_now - (duration / 2);
+        state.live.slots.switched_at = k_now - (duration / 2);
         ASSERT_NEAR(slotSwitchProgress(state, k_now), 0.5, 1e-12);
         WeaponAim const aim = aimAlong(state, aimDirFromYawPitch(0.4, 15.0 * k_deg));
         SCOPED_TRACE(::testing::Message()
@@ -669,7 +673,7 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
         HumanArmPoses const settled = humanArmPoses(state, aim, k_now + duration);
         BodyPartPoses const body = bodyPartPoses(state, aim.frame);
         weapon::WeaponCategoryType const carrier =
-            carrierClass(state.suit_type, state.loadout.weapons, hc.slot);
+            carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, hc.slot);
         for (auto const& [arm, done, side] :
              {std::tuple{arms.left, settled.left, BodySide::k_left},
               std::tuple{arms.right, settled.right, BodySide::k_right}}) {
@@ -726,7 +730,7 @@ TEST(HumanArmPosesTest, APairCarriedGunIsCaughtByTheRightHandPerTheCatchSchedule
         std::int64_t const duration = toNanos(slotSwitchDuration(hc.suit, hc.weapons, hc.slot));
         for (double const t : {0.25, 0.5, 0.625, 0.75, 0.875}) {
             PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
-            state.slots.switched_at =
+            state.live.slots.switched_at =
                 k_now -
                 static_cast<std::int64_t>(std::llround(static_cast<double>(duration) * t)) * ns;
             ASSERT_NEAR(slotSwitchProgress(state, k_now), t, 1e-9);
@@ -876,9 +880,9 @@ TEST(HumanArmReachTest,
                 HoldCase const hc = heldBy(suit, w, carrier);
                 ASSERT_EQ(carrierClass(suit, hc.weapons, hc.slot), carrier);
                 PlayerState state = holding(suit, hc.weapons, hc.slot);
-                state.body.grounded = true;
+                state.live.body.grounded = true;
                 for (double const yaw_deg : {0.0, 90.0, 200.0, 315.0}) {
-                    state.look.view_yaw = yawToQuantum(yaw_deg * k_deg);
+                    state.live.look.view_yaw = yawToQuantum(yaw_deg * k_deg);
                     for (int pitch_deg = -89; pitch_deg <= 89; ++pitch_deg) {
                         Vec3<double> const view =
                             aimDirFromYawPitch(yaw_deg * k_deg, pitch_deg * k_deg);
@@ -937,9 +941,9 @@ TEST(HumanArmReachTest, OnTheUprightBodyTheRightShoulderReachesEveryGrip) {
                 HoldCase const hc = heldBy(suit, w, carrier);
                 ASSERT_EQ(carrierClass(suit, hc.weapons, hc.slot), carrier);
                 PlayerState state = holding(suit, hc.weapons, hc.slot);
-                state.body.grounded = true;
+                state.live.body.grounded = true;
                 for (double const yaw_deg : {0.0, 90.0, 200.0, 315.0}) {
-                    state.look.view_yaw = yawToQuantum(yaw_deg * k_deg);
+                    state.live.look.view_yaw = yawToQuantum(yaw_deg * k_deg);
                     for (int pitch_deg = -89; pitch_deg <= 89; ++pitch_deg) {
                         WeaponAim const aim =
                             aimAlong(state, aimDirFromYawPitch(yaw_deg * k_deg, pitch_deg * k_deg));
@@ -1061,20 +1065,20 @@ constexpr std::uint64_t k_shooter = 9;
 TEST(HeldWeaponPosesSmokeTest, AHeavysMediumOnTheLargeCarrierFiresFromTheLeftShoulderWithTheLaser) {
     GameMap const map = flatFloor();
     PlayerState shooter;
-    shooter.agent_id = k_shooter;
-    shooter.suit_type = suit::SuitType::k_heavy;
-    shooter.vitals.energy = suit::describe(shooter.suit_type).energy;
-    shooter.vitals.armor = suit::describe(shooter.suit_type).armor;
-    shooter.body.grounded = true;
-    shooter.loadout.weapons = {
+    shooter.spawn.agent_id = k_shooter;
+    shooter.spawn.suit_type = suit::SuitType::k_heavy;
+    shooter.live.vitals.energy = suit::describe(shooter.spawn.suit_type).energy;
+    shooter.live.vitals.armor = suit::describe(shooter.spawn.suit_type).armor;
+    shooter.live.body.grounded = true;
+    shooter.spawn.loadout.weapons = {
         weapon::WeaponType::k_melee,           weapon::WeaponType::k_shotgun,
         weapon::WeaponType::k_chaingun_s,      weapon::WeaponType::k_chaingun_m,
         weapon::WeaponType::k_disc_launcher_m, weapon::WeaponType::k_none};
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        shooter.slots.magazine_rounds[i] = magazineRounds(shooter.loadout.weapons[i]);
+        shooter.live.slots.magazine_rounds[i] = magazineRounds(shooter.spawn.loadout.weapons[i]);
     }
-    shooter.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-    shooter.slots.previous = shooter.slots.current;
+    shooter.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    shooter.live.slots.previous = shooter.live.slots.current;
     WorldState world;
     world.agents.push_back(shooter);
 
@@ -1096,16 +1100,16 @@ TEST(HeldWeaponPosesSmokeTest, AHeavysMediumOnTheLargeCarrierFiresFromTheLeftSho
         world = next;
         PlayerState const* author = nullptr;
         for (PlayerState const& a : world.agents) {
-            if (a.agent_id == k_shooter) author = &a;
+            if (a.spawn.agent_id == k_shooter) author = &a;
         }
         ASSERT_NE(author, nullptr);
         for (AgentActionRecord const& r : events.actions) {
             if (r.agent_id != k_shooter || r.action.kind != ActionKind::k_fire) continue;
             fired = true;
             EXPECT_EQ(r.action.slot, position_4);
-            ASSERT_EQ(author->slots.current, position_4);
-            EXPECT_EQ(firingMountForSlot(author->suit_type, InventorySlot::k_weapon_4,
-                                         author->loadout.weapons),
+            ASSERT_EQ(author->live.slots.current, position_4);
+            EXPECT_EQ(firingMountForSlot(author->spawn.suit_type, InventorySlot::k_weapon_4,
+                                         author->spawn.loadout.weapons),
                       FiringMount::k_left_shoulder);
             FireEvent const* fire = nullptr;
             for (FireEvent const& f : events.fires) {
@@ -1134,20 +1138,20 @@ TEST(HeldWeaponPosesSmokeTest, AHeavysMediumOnTheLargeCarrierFiresFromTheLeftSho
 TEST(HeldWeaponPosesSmokeTest, ALightsSmallGunFiresFromTheMuzzleWithTheRightHandOnTheGrip) {
     GameMap const map = flatFloor();
     PlayerState shooter;
-    shooter.agent_id = k_shooter;
-    shooter.suit_type = suit::SuitType::k_light;
-    shooter.vitals.energy = suit::describe(shooter.suit_type).energy;
-    shooter.vitals.armor = suit::describe(shooter.suit_type).armor;
-    shooter.body.grounded = true;
-    shooter.loadout.weapons = emptyWeapons();
+    shooter.spawn.agent_id = k_shooter;
+    shooter.spawn.suit_type = suit::SuitType::k_light;
+    shooter.live.vitals.energy = suit::describe(shooter.spawn.suit_type).energy;
+    shooter.live.vitals.armor = suit::describe(shooter.spawn.suit_type).armor;
+    shooter.live.body.grounded = true;
+    shooter.spawn.loadout.weapons = emptyWeapons();
     auto const small = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    shooter.loadout.weapons[small] = weapon::WeaponType::k_chaingun_s;
+    shooter.spawn.loadout.weapons[small] = weapon::WeaponType::k_chaingun_s;
     ASSERT_EQ(weapon::category(weapon::WeaponType::k_chaingun_s), Category::k_small);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        shooter.slots.magazine_rounds[i] = magazineRounds(shooter.loadout.weapons[i]);
+        shooter.live.slots.magazine_rounds[i] = magazineRounds(shooter.spawn.loadout.weapons[i]);
     }
-    shooter.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-    shooter.slots.previous = shooter.slots.current;
+    shooter.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    shooter.live.slots.previous = shooter.live.slots.current;
     WorldState world;
     world.agents.push_back(shooter);
 
@@ -1167,16 +1171,16 @@ TEST(HeldWeaponPosesSmokeTest, ALightsSmallGunFiresFromTheMuzzleWithTheRightHand
         world = next;
         PlayerState const* author = nullptr;
         for (PlayerState const& a : world.agents) {
-            if (a.agent_id == k_shooter) author = &a;
+            if (a.spawn.agent_id == k_shooter) author = &a;
         }
         ASSERT_NE(author, nullptr);
         for (AgentActionRecord const& r : events.actions) {
             if (r.agent_id != k_shooter || r.action.kind != ActionKind::k_fire) continue;
             fired = true;
             EXPECT_EQ(r.action.slot, small);
-            ASSERT_EQ(author->slots.current, small);
-            EXPECT_EQ(firingMountForSlot(author->suit_type, InventorySlot::k_weapon_2,
-                                         author->loadout.weapons),
+            ASSERT_EQ(author->live.slots.current, small);
+            EXPECT_EQ(firingMountForSlot(author->spawn.suit_type, InventorySlot::k_weapon_2,
+                                         author->spawn.loadout.weapons),
                       FiringMount::k_hand);
             FireEvent const* fire = nullptr;
             for (FireEvent const& f : events.fires) {
@@ -1193,12 +1197,12 @@ TEST(HeldWeaponPosesSmokeTest, ALightsSmallGunFiresFromTheMuzzleWithTheRightHand
             EXPECT_NEAR(slotSwitchProgress(*author, world.tick), 1.0, 1e-12);
             HumanArmPoses const arms = humanArmPoses(*author, aim, world.tick);
             EXPECT_EQ(arms.right.hold, HandHold::k_grip);
-            Hand const grip = gripHand(author->suit_type,
+            Hand const grip = gripHand(author->spawn.suit_type,
                                        firingWeaponPose(*author, aim, InventorySlot::k_weapon_2),
                                        weapon::WeaponType::k_chaingun_s, BodySide::k_right);
-            ASSERT_TRUE(reachable(author->suit_type, arms.right.shoulder,
-                                  grip.palm - grip.forward * toPalm(author->suit_type)));
-            expectReachingFor(author->suit_type, arms.right, grip);
+            ASSERT_TRUE(reachable(author->spawn.suit_type, arms.right.shoulder,
+                                  grip.palm - grip.forward * toPalm(author->spawn.suit_type)));
+            expectReachingFor(author->spawn.suit_type, arms.right, grip);
         }
     }
     EXPECT_TRUE(fired);
@@ -1263,25 +1267,25 @@ TEST(HumanArmPosesTest, TheRightHandGripsTheImpalersSpine) {
 TEST(FoldingWeaponsSmokeTest, AnImpalerOpensOnTheSwitchAndFoldsThroughTheReload) {
     GameMap const map = flatFloor();
     PlayerState shooter;
-    shooter.agent_id = k_shooter;
-    shooter.suit_type = suit::SuitType::k_light;
-    shooter.vitals.energy = suit::describe(shooter.suit_type).energy;
-    shooter.vitals.armor = suit::describe(shooter.suit_type).armor;
-    shooter.body.grounded = true;
-    shooter.loadout.weapons = emptyWeapons();
+    shooter.spawn.agent_id = k_shooter;
+    shooter.spawn.suit_type = suit::SuitType::k_light;
+    shooter.live.vitals.energy = suit::describe(shooter.spawn.suit_type).energy;
+    shooter.live.vitals.armor = suit::describe(shooter.spawn.suit_type).armor;
+    shooter.live.body.grounded = true;
+    shooter.spawn.loadout.weapons = emptyWeapons();
     auto const small = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    shooter.loadout.weapons[small] = weapon::WeaponType::k_impaler_s;
+    shooter.spawn.loadout.weapons[small] = weapon::WeaponType::k_impaler_s;
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        shooter.slots.magazine_rounds[i] = magazineRounds(shooter.loadout.weapons[i]);
+        shooter.live.slots.magazine_rounds[i] = magazineRounds(shooter.spawn.loadout.weapons[i]);
     }
-    shooter.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-    shooter.slots.previous = shooter.slots.current;
+    shooter.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    shooter.live.slots.previous = shooter.live.slots.current;
     WorldState world;
     world.agents.push_back(shooter);
 
     auto const self = [&]() -> PlayerState const& {
         for (PlayerState const& a : world.agents) {
-            if (a.agent_id == k_shooter) return a;
+            if (a.spawn.agent_id == k_shooter) return a;
         }
         ADD_FAILURE() << "shooter gone";
         return world.agents.front();
@@ -1316,13 +1320,13 @@ TEST(FoldingWeaponsSmokeTest, AnImpalerOpensOnTheSwitchAndFoldsThroughTheReload)
         EXPECT_GE(open, 0.0);
         EXPECT_LE(open, 1.0);
         if (!opened) {
-            if (me.slots.current == small && slotSwitchProgress(me, world.tick) >= 1.0) {
+            if (me.live.slots.current == small && slotSwitchProgress(me, world.tick) >= 1.0) {
                 EXPECT_EQ(open, 1.0);
                 opened = true;
             }
             continue;
         }
-        bool const reloading = me.slots.magazine_reload_remaining[small] > 0 * ns;
+        bool const reloading = me.live.slots.magazine_reload_remaining[small] > 0 * ns;
         if (reloading) {
             reloading_seen = true;
             lowest_during_reload = std::min(lowest_during_reload, open);
@@ -1428,8 +1432,8 @@ TEST(LaserShownTest, LargeCarrierShowsUnlessLatchedOffOtherCarriersFollowLaserOn
         for (bool const on : {false, true}) {
             for (bool const off : {false, true}) {
                 PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
-                state.look.laser_on = on;
-                state.look.large_laser_off = off;
+                state.live.look.laser_on = on;
+                state.live.look.large_laser_off = off;
                 bool const large = c == Category::k_large;
                 EXPECT_EQ(largeCarrierCurrent(state), large);
                 EXPECT_EQ(laserShown(state), large ? !off : on)
@@ -1451,7 +1455,7 @@ TEST(HumanArmPosesTest, LaserOnPointsTheLeftArmForEveryCarrierAndLeavesTheRightA
     for (HoldCase const& hc : laserCases()) {
         PlayerState const plain = holding(hc.suit, hc.weapons, hc.slot);
         PlayerState lasering = plain;
-        lasering.look.laser_on = true;
+        lasering.live.look.laser_on = true;
         for (double const yaw_deg : {0.0, 125.0}) {
             for (double const pitch_deg : {-45.0, -20.0, 0.0, 20.0, 45.0}) {
                 Vec3<double> const view = aimDirFromYawPitch(yaw_deg * k_deg, pitch_deg * k_deg);
@@ -1483,14 +1487,14 @@ TEST(HumanArmPosesTest, TheLaserArmBlendsFromTheReadyWristThroughASwitch) {
     for (HoldCase const& hc : laserCases()) {
         Category const c = carrierClass(hc.suit, hc.weapons, hc.slot);
         PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
-        state.look.laser_on = true;
+        state.live.look.laser_on = true;
         NanosecondI64 const duration = slotSwitchDuration(hc.suit, hc.weapons, hc.slot);
         WeaponAim const aim = aimAlong(state, aimDirFromYawPitch(0.4, 15.0 * k_deg));
         BodyPartPoses const body = bodyPartPoses(state, aim.frame);
         SCOPED_TRACE(::testing::Message()
                      << suit::name(hc.suit) << " slot " << static_cast<int>(hc.slot));
         if (c == Category::k_medium) {
-            state.slots.switched_at = k_now - (duration * 7 / 8);
+            state.live.slots.switched_at = k_now - (duration * 7 / 8);
             ASSERT_GT(slotSwitchProgress(state, k_now), 0.75);
             ASSERT_LT(slotSwitchProgress(state, k_now), 1.0);
             EXPECT_EQ(humanArmPoses(state, aim, k_now).left.hold, HandHold::k_laser);
@@ -1499,14 +1503,14 @@ TEST(HumanArmPosesTest, TheLaserArmBlendsFromTheReadyWristThroughASwitch) {
         }
         Hand const ready = readyHand(hc.suit, body, BodySide::k_left);
         if (c == Category::k_small) {
-            state.slots.switched_at = k_now - (duration / 4);
+            state.live.slots.switched_at = k_now - (duration / 4);
             ASSERT_LT(slotSwitchProgress(state, k_now), 0.5);
             HumanArmPoses const early = humanArmPoses(state, aim, k_now);
             EXPECT_EQ(early.left.hold, HandHold::k_laser);
             Hand resting = ready;
             resting.grip = HandGrip::k_relaxed;
             expectReachingFor(hc.suit, early.left, resting);
-            state.slots.switched_at = k_now - (duration * 3 / 4);
+            state.live.slots.switched_at = k_now - (duration * 3 / 4);
             ASSERT_NEAR(slotSwitchProgress(state, k_now), 0.75, 1e-9);
             HumanArmPoses const late = humanArmPoses(state, aim, k_now);
             EXPECT_EQ(late.left.hold, HandHold::k_laser);
@@ -1515,7 +1519,7 @@ TEST(HumanArmPosesTest, TheLaserArmBlendsFromTheReadyWristThroughASwitch) {
             ++small;
             continue;
         }
-        state.slots.switched_at = k_now - (duration / 2);
+        state.live.slots.switched_at = k_now - (duration / 2);
         ASSERT_NEAR(slotSwitchProgress(state, k_now), 0.5, 1e-12);
         HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
         EXPECT_EQ(arms.left.hold, HandHold::k_laser);
@@ -1536,7 +1540,7 @@ TEST(WristLaserBoxTest, SitsOnTheBackOfTheLeftHandWithTheBeamOnItsFrontFace) {
     for (HoldCase const& hc : laserCases()) {
         for (bool const on : {false, true}) {
             PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
-            state.look.laser_on = on;
+            state.live.look.laser_on = on;
             HandGeometry const& hand = suitHand(hc.suit);
             Length const palm_top = MilliMeterF64{hand.palm_half.up};
             Length const front =
@@ -1649,11 +1653,11 @@ TEST(WristLaserBoxTest, TurningTheHeadingTurnsTheBoxAboutTheBody) {
     };
     for (HoldCase const& hc : laserCases()) {
         PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
-        state.look.laser_on = true;
+        state.live.look.laser_on = true;
         std::optional<double> const swing = meleeSwingProgress(state);
         ASSERT_FALSE(swing.has_value() && *swing < 1.0) << "a swing in flight is excluded";
-        Vec3<Length> const feet{state.body.position.x, state.body.position.y,
-                                state.body.position.z};
+        Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
+                                state.live.body.position.z};
         auto rotate_point = [&](Vec3<Length> const& p, double a) {
             Vec3<Length> const d = p - feet;
             return feet + Vec3<Length>{(d.x * std::cos(a)) - (d.y * std::sin(a)),
@@ -1688,10 +1692,10 @@ TEST(WristLaserBoxTest, MovingTheBodyTranslatesTheBox) {
     Vec3<Length> const offset{500.0 * mm, -300.0 * mm, 800.0 * mm};
     for (HoldCase const& hc : laserCases()) {
         PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
-        state.look.laser_on = true;
+        state.live.look.laser_on = true;
         PlayerState moved = state;
-        moved.body.position = Vec3Point<ExactLength>{1700 * mm, -1000 * mm, 1100 * mm};
-        moved.body.prev_position = moved.body.position;
+        moved.live.body.position = Vec3Point<ExactLength>{1700 * mm, -1000 * mm, 1100 * mm};
+        moved.live.body.prev_position = moved.live.body.position;
         Vec3<double> const view = aimDirFromYawPitch(30.0 * k_deg, -10.0 * k_deg);
         WeaponAim const a0 = aimAlong(state, view);
         WeaponAim const a1 = aimAlong(moved, view);
@@ -1715,9 +1719,9 @@ TEST(HumanArmPosesTest, AtSwitchProgressZeroEveryArmIsTheReadyArm) {
         if (hc.slot == InventorySlot::k_melee) continue;
         for (bool const on : {false, true}) {
             PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
-            state.look.laser_on = on;
-            state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
-            state.slots.switched_at = k_now;
+            state.live.look.laser_on = on;
+            state.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
+            state.live.slots.switched_at = k_now;
             ASSERT_EQ(slotSwitchProgress(state, k_now), 0.0);
             for (double const pitch_deg : {-30.0, 0.0, 30.0}) {
                 WeaponAim const aim = aimAlong(state, aimDirFromYawPitch(0.9, pitch_deg * k_deg));
@@ -1773,7 +1777,7 @@ TEST(HumanArmInnerReachTest, ASettledHoldTurnsAtMostThePromisedAngle) {
     for (HoldCase const& hc : laserCases()) {
         for (bool const on : {false, true}) {
             PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
-            state.look.laser_on = on;
+            state.live.look.laser_on = on;
             for (double const yaw_deg : {0.0, 125.0}) {
                 for (int pitch_deg = -45; pitch_deg <= 45; pitch_deg += 5) {
                     WeaponAim const aim =
@@ -1818,11 +1822,11 @@ TEST(HumanArmInnerReachTest, AMeleeSwingTurnsAtMostThePromisedAngle) {
                 PlayerState state =
                     holding(suit, defaultLoadout(suit).weapons, InventorySlot::k_weapon_1);
                 double const yaw = -40.0 * k_deg;
-                state.melee.swing_yaw = yawToQuantum(yaw);
-                state.melee.swing_pitch = pitchToQuantum(pitch_deg * k_deg);
+                state.live.melee.swing_yaw = yawToQuantum(yaw);
+                state.live.melee.swing_pitch = pitchToQuantum(pitch_deg * k_deg);
                 weapon::WeaponType const blade =
-                    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
-                state.melee.cooldown_remaining =
+                    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+                state.live.melee.cooldown_remaining =
                     meleeCooldown(blade) - (meleeOf(blade).swing * tenth / 10);
                 std::optional<double> const q = meleeSwingProgress(state);
                 if (!q.has_value() || *q >= 1.0) continue;
@@ -1868,12 +1872,12 @@ TEST(HumanArmInnerReachTest, AHandHoldingTheOutgoingGunTurnsAtMostThePromisedAng
                     auto const current = static_cast<InventorySlot>(to);
                     if (to == from || !suitHasSlot(suit, current)) continue;
                     PlayerState state = holding(suit, weapons, current);
-                    state.slots.previous = static_cast<std::uint8_t>(from);
+                    state.live.slots.previous = static_cast<std::uint8_t>(from);
                     std::int64_t const duration =
                         toNanos(slotSwitchDuration(suit, weapons, current));
                     for (int pitch_deg = -45; pitch_deg <= 45; pitch_deg += 5) {
                         for (int k = 1; k < 48; ++k) {
-                            state.slots.switched_at = k_now - (duration * k / 96) * ns;
+                            state.live.slots.switched_at = k_now - (duration * k / 96) * ns;
                             double const t = slotSwitchProgress(state, k_now);
                             if (t <= 0.0 || t >= 0.5) continue;
                             WeaponAim const aim =
@@ -1916,11 +1920,11 @@ TEST(HumanArmInnerReachTest, NoWristFallsInsideTheInnerReachDuringASwitch) {
         for (std::size_t from = 0; from < k_inventory_slot_count; ++from) {
             if (!suitHasSlot(suit, static_cast<InventorySlot>(from))) continue;
             PlayerState state = holding(suit, hc.weapons, hc.slot);
-            state.slots.previous = static_cast<std::uint8_t>(from);
+            state.live.slots.previous = static_cast<std::uint8_t>(from);
             std::int64_t const duration = toNanos(slotSwitchDuration(suit, hc.weapons, hc.slot));
             for (int pitch_deg = -45; pitch_deg <= 45; pitch_deg += 15) {
                 for (int k = 0; k <= 24; ++k) {
-                    state.slots.switched_at = k_now - (duration * k / 24) * ns;
+                    state.live.slots.switched_at = k_now - (duration * k / 24) * ns;
                     WeaponAim const aim =
                         aimAlong(state, aimDirFromYawPitch(0.3, pitch_deg * k_deg));
                     HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
@@ -1949,16 +1953,16 @@ TEST(BodyMotionSmokeTest, JetFlyLandAndSkiDriveTheHeldMotion) {
     for (suit::SuitType const suit : k_suits) {
         SCOPED_TRACE(suit::name(suit));
         PlayerState agent;
-        agent.agent_id = k_shooter;
-        agent.suit_type = suit;
-        agent.vitals.energy = suit::describe(suit).energy;
-        agent.vitals.armor = suit::describe(suit).armor;
-        agent.body.grounded = true;
-        agent.body.position = Vec3Point<ExactLength>{-5000 * mm, 0 * mm, 0 * mm};
-        agent.body.prev_position = agent.body.position;
-        agent.loadout.weapons = defaultLoadout(suit).weapons;
-        agent.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-        agent.slots.previous = agent.slots.current;
+        agent.spawn.agent_id = k_shooter;
+        agent.spawn.suit_type = suit;
+        agent.live.vitals.energy = suit::describe(suit).energy;
+        agent.live.vitals.armor = suit::describe(suit).armor;
+        agent.live.body.grounded = true;
+        agent.live.body.position = Vec3Point<ExactLength>{-5000 * mm, 0 * mm, 0 * mm};
+        agent.live.body.prev_position = agent.live.body.position;
+        agent.spawn.loadout.weapons = defaultLoadout(suit).weapons;
+        agent.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+        agent.live.slots.previous = agent.live.slots.current;
         WorldState world;
         world.agents.push_back(agent);
 
@@ -1990,7 +1994,7 @@ TEST(BodyMotionSmokeTest, JetFlyLandAndSkiDriveTheHeldMotion) {
             BodyMotion const m = resolveBodyMotion(hold, a, aim, toNanos(world.tick));
             pruneBodyMotionHold(hold);
 
-            std::size_t const held = a.slots.current;
+            std::size_t const held = a.live.slots.current;
             std::optional<WeaponBoxPose> const moved_box =
                 weaponBoxPoses(a, aim, world.tick, m)[held];
             std::optional<WeaponBoxPose> const upright_box =
@@ -2010,12 +2014,12 @@ TEST(BodyMotionSmokeTest, JetFlyLandAndSkiDriveTheHeldMotion) {
                 EXPECT_NEAR(magnitude(f.up), 1.0, 1e-9);
             }
 
-            bool const airborne = !a.body.grounded && !a.body.structure_supported;
-            double const ahead =
-                dot(Vec3<double>{static_cast<double>(a.body.velocity.x.numerical_value_in(mm / s)),
-                                 static_cast<double>(a.body.velocity.y.numerical_value_in(mm / s)),
-                                 0.0},
-                    detail::headingBasis(aim.frame).horizontal);
+            bool const airborne = !a.live.body.grounded && !a.live.body.structure_supported;
+            double const ahead = dot(
+                Vec3<double>{static_cast<double>(a.live.body.velocity.x.numerical_value_in(mm / s)),
+                             static_cast<double>(a.live.body.velocity.y.numerical_value_in(mm / s)),
+                             0.0},
+                detail::headingBasis(aim.frame).horizontal);
             if (airborne && ahead > 0.0) {
                 ++airborne_ticks;
                 largest_lean_target = std::max(largest_lean_target, target.root_pitch);
@@ -2027,7 +2031,7 @@ TEST(BodyMotionSmokeTest, JetFlyLandAndSkiDriveTheHeldMotion) {
                 ++landed_ticks;
                 EXPECT_GE(m.root_pitch, 0.0) << "tick " << t;
                 EXPECT_LE(m.root_pitch, previous_pitch) << "tick " << t;
-                if (a.body.skiing) {
+                if (a.live.body.skiing) {
                     ++ski_ticks;
                     EXPECT_GE(m.drop, previous_drop) << "tick " << t;
                     EXPECT_LE(m.drop, crouchDrop(suit)) << "tick " << t;
@@ -2056,16 +2060,16 @@ TEST(StrideSmokeTest, WalkStopAndWalkBackDriveThePhaseAndTheFeet) {
     for (suit::SuitType const suit : k_suits) {
         SCOPED_TRACE(suit::name(suit));
         PlayerState agent;
-        agent.agent_id = k_shooter;
-        agent.suit_type = suit;
-        agent.vitals.energy = suit::describe(suit).energy;
-        agent.vitals.armor = suit::describe(suit).armor;
-        agent.body.grounded = true;
-        agent.body.position = Vec3Point<ExactLength>{-5000 * mm, 0 * mm, 0 * mm};
-        agent.body.prev_position = agent.body.position;
-        agent.loadout.weapons = defaultLoadout(suit).weapons;
-        agent.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-        agent.slots.previous = agent.slots.current;
+        agent.spawn.agent_id = k_shooter;
+        agent.spawn.suit_type = suit;
+        agent.live.vitals.energy = suit::describe(suit).energy;
+        agent.live.vitals.armor = suit::describe(suit).armor;
+        agent.live.body.grounded = true;
+        agent.live.body.position = Vec3Point<ExactLength>{-5000 * mm, 0 * mm, 0 * mm};
+        agent.live.body.prev_position = agent.live.body.position;
+        agent.spawn.loadout.weapons = defaultLoadout(suit).weapons;
+        agent.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+        agent.live.slots.previous = agent.live.slots.current;
         WorldState world;
         world.agents.push_back(agent);
 
@@ -2128,7 +2132,7 @@ TEST(StrideSmokeTest, WalkStopAndWalkBackDriveThePhaseAndTheFeet) {
             }
             previous_phase = m.stride_phase;
 
-            std::size_t const held = a.slots.current;
+            std::size_t const held = a.live.slots.current;
             std::optional<WeaponBoxPose> const moved_box =
                 weaponBoxPoses(a, aim, world.tick, m)[held];
             std::optional<WeaponBoxPose> const upright_box =
@@ -2246,9 +2250,9 @@ TEST(SteadyWeightTest, StrictlyIncreasingInsideTheBandWithZeroSlopeAtItsEnds) {
 TEST(SteadyViewPitchDegTest, IsTheStatesViewPitchInDegrees) {
     PlayerState state;
     for (double const deg : {-85.0, -30.0, 0.0, 12.5, 60.0, 85.0}) {
-        state.look.view_pitch = pitchToQuantum(deg * k_deg);
+        state.live.look.view_pitch = pitchToQuantum(deg * k_deg);
         EXPECT_DOUBLE_EQ(steadyViewPitchDeg(state),
-                         pitchFromQuantum(state.look.view_pitch) * (180.0 / std::numbers::pi));
+                         pitchFromQuantum(state.live.look.view_pitch) * (180.0 / std::numbers::pi));
         EXPECT_NEAR(steadyViewPitchDeg(state), deg, 0.1);
     }
 }
@@ -2428,7 +2432,7 @@ void expectArmEq(HumanArmPose const& a, HumanArmPose const& b) {
 
 PlayerState atPitch(HoldCase const& hc, double pitch_deg) {
     PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
-    state.look.view_pitch = pitchToQuantum(pitch_deg * k_deg);
+    state.live.look.view_pitch = pitchToQuantum(pitch_deg * k_deg);
     return state;
 }
 
@@ -2444,7 +2448,7 @@ TEST(SettledHoldArmsTest, OnTheFiringPoseIsHumanArmPosesAndPosedSkeletonBitForBi
         for (double const pitch : {-89.0, 0.0, 89.0}) {
             for (bool const laser : {false, true}) {
                 PlayerState state = atPitch(hc, pitch);
-                state.look.laser_on = laser;
+                state.live.look.laser_on = laser;
                 WeaponAim const aim = viewAimAt(state, pitch);
                 for (BodyMotion const& motion : {BodyMotion{}, bodyMotionTarget(state, aim)}) {
                     SCOPED_TRACE(::testing::Message()
@@ -2511,7 +2515,7 @@ TEST(SettledHoldArmsTest, IgnoresTheHeldBoxWithoutAHandHeldCarrier) {
         for (double const pitch : {-60.0, 0.0, 60.0}) {
             for (bool const laser : {false, true}) {
                 PlayerState state = atPitch(hc, pitch);
-                state.look.laser_on = laser;
+                state.live.look.laser_on = laser;
                 WeaponAim const aim = viewAimAt(state, pitch);
                 BodyMotion const motion = bodyMotionTarget(state, aim);
                 HumanArmPoses const with_a = settledHoldArms(state, aim, a, motion);
@@ -2655,7 +2659,7 @@ TEST(HumanArmPosesTest, ThroughAPairSwitchTheRightHandGripsAtEveryPitch) {
             HumanArmPoses const settled = humanArmPoses(state, aim, k_now);
             if (settled.right.hold != HandHold::k_grip) ++eased_settled;
             for (double const t : {0.25, 0.5, 0.75, 0.95}) {
-                state.slots.switched_at =
+                state.live.slots.switched_at =
                     k_now -
                     static_cast<std::int64_t>(std::llround(static_cast<double>(duration) * t)) * ns;
                 ASSERT_NEAR(slotSwitchProgress(state, k_now), t, 1e-9);
@@ -2766,9 +2770,9 @@ TEST(HumanArmKeyHintTest, AtBothKeysTheHoldingArmIsSolvedWithTheKeyHint) {
             weapon::WeaponType const w = weapons[static_cast<std::size_t>(slot)];
             for (bool const equip : {true, false}) {
                 PlayerState state = holding(suit, weapons, equip ? slot : InventorySlot::k_melee);
-                state.slots.previous =
+                state.live.slots.previous =
                     static_cast<std::uint8_t>(equip ? InventorySlot::k_melee : slot);
-                state.slots.switched_at = k_now - (duration / 2) * ns;
+                state.live.slots.switched_at = k_now - (duration / 2) * ns;
                 ASSERT_EQ(equip ? slotSwitchProgress(state, k_now) : slotStowProgress(state, k_now),
                           0.5);
                 if (!equip) ASSERT_FALSE(returnsBesideOwnFlank(state, slot));

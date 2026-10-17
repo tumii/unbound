@@ -54,23 +54,30 @@ double layerHeightMm(GameMap const& map, std::size_t layer, double x_mm, double 
 
 PlayerState makeAgent(double x_mm, double y_mm, double z_mm) {
     PlayerState state;
-    state.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
-                                                 exactLengthFromMm(std::llround(y_mm)),
-                                                 exactLengthFromMm(std::llround(z_mm))};
-    state.body.prev_position = state.body.position;
-    state.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
+    state.live.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
+                                                      exactLengthFromMm(std::llround(y_mm)),
+                                                      exactLengthFromMm(std::llround(z_mm))};
+    state.live.body.prev_position = state.live.body.position;
+    state.live.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
     return state;
 }
 
 void setVelocity(PlayerState& agent, double vx, double vy, double vz) {
-    agent.body.velocity = Vec3<ExactSpeed>{static_cast<std::int64_t>(std::llround(vx)) * (mm / s),
-                                           static_cast<std::int64_t>(std::llround(vy)) * (mm / s),
-                                           static_cast<std::int64_t>(std::llround(vz)) * (mm / s)};
+    agent.live.body.velocity =
+        Vec3<ExactSpeed>{static_cast<std::int64_t>(std::llround(vx)) * (mm / s),
+                         static_cast<std::int64_t>(std::llround(vy)) * (mm / s),
+                         static_cast<std::int64_t>(std::llround(vz)) * (mm / s)};
 }
 
-double xMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.body.position.x)); }
-double yMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.body.position.y)); }
-double zMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.body.position.z)); }
+double xMm(PlayerState const& s) {
+    return static_cast<double>(toMillimeters(s.live.body.position.x));
+}
+double yMm(PlayerState const& s) {
+    return static_cast<double>(toMillimeters(s.live.body.position.y));
+}
+double zMm(PlayerState const& s) {
+    return static_cast<double>(toMillimeters(s.live.body.position.z));
+}
 
 PlayerState stepAgent(PlayerState const& s, PlayerInputState const& input, GameMap const& map) {
     return step(s, input, k_step_now, map, freeHeading()).state;
@@ -79,7 +86,7 @@ PlayerState stepAgent(PlayerState const& s, PlayerInputState const& input, GameM
 // The furthest a tick may legitimately move a body vertically: the motion it
 // carries, plus one body height of depenetration.
 double maxVerticalStepMm(PlayerState const& before) {
-    Vec3<Speed> const v{before.body.velocity};
+    Vec3<Speed> const v{before.live.body.velocity};
     return magnitude(v).numerical_value_in(mm / s) * k_physics_tick.numerical_value_in(s) +
            suitCapsule(suit::SuitType::k_light).heightMm().numerical_value_in(mm) + 100.0;
 }
@@ -111,7 +118,7 @@ TEST(CavePlaytest, LeavingAShaftOverTheMountainNeverDropsTheBody) {
                     PlayerInputState hover;
                     hover.controls.jet_held = true;
                     for (int t = 0; t < 120; ++t) {
-                        state.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
+                        state.live.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
                         PlayerState const before = state;
                         state = stepAgent(state, hover, map);
                         ASSERT_LE(std::abs(zMm(state) - zMm(before)), maxVerticalStepMm(before))
@@ -139,7 +146,8 @@ TEST(CavePlaytest, TheMountainTopBearsABodyLandedOnIt) {
             double const top_mm = layerHeightMm(map, k_mountain_top_layer, x_mm, y_mm);
             PlayerState state = makeAgent(x_mm, y_mm, top_mm + 3000.0);
             for (int t = 0; t < 300; ++t) state = stepAgent(state, PlayerInputState{}, map);
-            EXPECT_TRUE(state.body.grounded) << "not standing at (" << x_mm << ", " << y_mm << ")";
+            EXPECT_TRUE(state.live.body.grounded)
+                << "not standing at (" << x_mm << ", " << y_mm << ")";
             EXPECT_NEAR(zMm(state),
                         layerHeightMm(map, k_mountain_top_layer, xMm(state), yMm(state)), 2.0)
                 << "sank away from the mountain top at (" << x_mm << ", " << y_mm << ")";
@@ -159,7 +167,8 @@ TEST(CavePlaytest, TheHalfHeightDividerTopIsWalkableAcrossItsWidth) {
             double const top_mm = layerHeightMm(map, k_floor_layer, x_mm, y_mm) + k_divider_rise_mm;
             PlayerState state = makeAgent(x_mm, y_mm, top_mm + 200.0);
             for (int t = 0; t < 120; ++t) state = stepAgent(state, PlayerInputState{}, map);
-            EXPECT_TRUE(state.body.grounded) << "not standing at (" << x_mm << ", " << y_mm << ")";
+            EXPECT_TRUE(state.live.body.grounded)
+                << "not standing at (" << x_mm << ", " << y_mm << ")";
             EXPECT_NEAR(zMm(state), top_mm, 2.0)
                 << "fell off the divider at (" << x_mm << ", " << y_mm << ")";
             EXPECT_NEAR(xMm(state), x_mm, 1.0)
@@ -197,7 +206,7 @@ TEST(CavePlaytest, ARoundFiredAtTheConvergingRimNeverLeavesTheCavern) {
             for (double const speed : {20'000.0, 120'000.0, 400'000.0, 833'000.0}) {
                 for (double const climb : {-0.3, 0.0, 0.3}) {
                     ProjectileState p;
-                    p.weapon = referenceWeapon(kind);
+                    p.spawn.weapon = referenceWeapon(kind);
                     // Just off the cavern floor, well inside the open dome.
                     // Outside the central exit shaft, well inside the rim.
                     double const start_x_mm = std::cos(angle) * 70'000.0;
@@ -205,20 +214,20 @@ TEST(CavePlaytest, ARoundFiredAtTheConvergingRimNeverLeavesTheCavern) {
                     double const start_z_mm =
                         layerHeightMm(map, k_floor_layer, start_x_mm, start_y_mm) + radius_mm +
                         1500.0;
-                    p.position =
+                    p.live.position =
                         Vec3Point<ExactLength>{exactLengthFromMm(std::llround(start_x_mm)),
                                                exactLengthFromMm(std::llround(start_y_mm)),
                                                exactLengthFromMm(std::llround(start_z_mm))};
-                    p.prev_position = p.position;
-                    p.velocity = Vec3<ExactSpeed>{
+                    p.live.prev_position = p.live.position;
+                    p.live.velocity = Vec3<ExactSpeed>{
                         static_cast<std::int64_t>(std::llround(std::cos(angle) * speed)) * (mm / s),
                         static_cast<std::int64_t>(std::llround(std::sin(angle) * speed)) * (mm / s),
                         static_cast<std::int64_t>(std::llround(climb * speed)) * (mm / s)};
-                    for (int t = 0; t < 300 && !p.should_despawn; ++t) {
+                    for (int t = 0; t < 300 && !p.live.should_despawn; ++t) {
                         p = stepProjectile(p, map, tickFromNanos(0), freeHeading());
-                        double const x_mm = static_cast<double>(toMillimeters(p.position.x));
-                        double const y_mm = static_cast<double>(toMillimeters(p.position.y));
-                        double const z_mm = static_cast<double>(toMillimeters(p.position.z));
+                        double const x_mm = static_cast<double>(toMillimeters(p.live.position.x));
+                        double const y_mm = static_cast<double>(toMillimeters(p.live.position.y));
+                        double const z_mm = static_cast<double>(toMillimeters(p.live.position.z));
                         // Reaching an exit shaft is a legitimate way out of the
                         // cavern; this flight is about the rim, so it ends there.
                         if (overAnyShaft(x_mm, y_mm)) break;

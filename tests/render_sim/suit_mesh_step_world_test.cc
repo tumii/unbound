@@ -161,10 +161,10 @@ TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWh
         WorldState world;
         world.constraint = freeHeading();
         PlayerState agent;
-        agent.suit_type = suit;
-        agent.vitals.energy = suit::describe(suit).energy;
-        agent.vitals.armor = suit::describe(suit).armor;
-        agent.body.grounded = true;
+        agent.spawn.suit_type = suit;
+        agent.live.vitals.energy = suit::describe(suit).energy;
+        agent.live.vitals.armor = suit::describe(suit).armor;
+        agent.live.body.grounded = true;
         world.agents.push_back(agent);
 
         int checked = 0;
@@ -184,8 +184,8 @@ TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWh
             PlayerState const& state = world.agents.front();
 
             Vec3<double> const aim_dir = aimDirFromViewAngles(state);
-            Vec3<Length> const feet{state.body.position.x, state.body.position.y,
-                                    state.body.position.z};
+            Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
+                                    state.live.body.position.z};
             WeaponAim const aim{
                 .frame = aim_dir,
                 .target = feet + Vec3<Length>{aim_dir.x * 10'000.0 * mm, aim_dir.y * 10'000.0 * mm,
@@ -267,10 +267,10 @@ TEST(BodyProportionsStepWorldTest, TheTelescopedAbdomenIsDrawnInBothModesWhileSt
         WorldState world;
         world.constraint = freeHeading();
         PlayerState agent;
-        agent.suit_type = suit;
-        agent.vitals.energy = suit::describe(suit).energy;
-        agent.vitals.armor = suit::describe(suit).armor;
-        agent.body.grounded = true;
+        agent.spawn.suit_type = suit;
+        agent.live.vitals.energy = suit::describe(suit).energy;
+        agent.live.vitals.armor = suit::describe(suit).armor;
+        agent.live.body.grounded = true;
         world.agents.push_back(agent);
         for (int tick = 0; tick < ticks; ++tick) {
             WorldInput input;
@@ -280,8 +280,8 @@ TEST(BodyProportionsStepWorldTest, TheTelescopedAbdomenIsDrawnInBothModesWhileSt
         ASSERT_EQ(world.agents.size(), 1u);
         PlayerState const& state = world.agents.front();
         Vec3<double> const aim_dir = aimDirFromViewAngles(state);
-        Vec3<Length> const feet{state.body.position.x, state.body.position.y,
-                                state.body.position.z};
+        Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
+                                state.live.body.position.z};
         WeaponAim const aim{
             .frame = aim_dir,
             .target = feet + Vec3<Length>{aim_dir.x * 10'000.0 * mm, aim_dir.y * 10'000.0 * mm,

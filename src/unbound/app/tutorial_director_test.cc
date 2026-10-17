@@ -32,9 +32,9 @@ namespace {
 // -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
 PlayerState freshAgent() {
     PlayerState state;
-    state.vitals.energy = suit::describe(state.suit_type).energy;
-    state.vitals.armor = suit::describe(state.suit_type).armor;
-    state.arm.items_ready = suit::describe(state.suit_type).grenades;
+    state.live.vitals.energy = suit::describe(state.spawn.suit_type).energy;
+    state.live.vitals.armor = suit::describe(state.spawn.suit_type).armor;
+    state.live.arm.items_ready = suit::describe(state.spawn.suit_type).grenades;
     return state;
 }
 
@@ -48,8 +48,12 @@ tutorial::CourseMap const& tutorialCourse() {
     return k_course;
 }
 
-double xMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.body.position.x)); }
-double yMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.body.position.y)); }
+double xMm(PlayerState const& s) {
+    return static_cast<double>(toMillimeters(s.live.body.position.x));
+}
+double yMm(PlayerState const& s) {
+    return static_cast<double>(toMillimeters(s.live.body.position.y));
+}
 
 MapZone const& targetZone(tutorial::Phase phase) {
     return tutorialMap().zones[*tutorialCourse().target_zone[static_cast<std::size_t>(phase)]];
@@ -63,15 +67,15 @@ bool insideFootprint(PlanShape const& footprint, PlayerState const& s) {
 
 PlayerState egoBodyAt(double x_mm, double y_mm, double z_mm, tutorial::Phase phase) {
     PlayerState s = freshAgent();
-    s.agent_id = k_ego_agent_id;
-    s.suit_type = suit::SuitType::k_light;
-    s.team_id = 0;
-    s.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
-                                             exactLengthFromMm(std::llround(y_mm)),
-                                             exactLengthFromMm(std::llround(z_mm))};
-    s.body.prev_position = s.body.position;
-    s.loadout.weapons = tutorial::weaponsForPhase(phase);
-    s.slots.current = tutorial::spawnSlotForPhase(phase);
+    s.spawn.agent_id = k_ego_agent_id;
+    s.spawn.suit_type = suit::SuitType::k_light;
+    s.spawn.team_id = 0;
+    s.live.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
+                                                  exactLengthFromMm(std::llround(y_mm)),
+                                                  exactLengthFromMm(std::llround(z_mm))};
+    s.live.body.prev_position = s.live.body.position;
+    s.spawn.loadout.weapons = tutorial::weaponsForPhase(phase);
+    s.live.slots.current = tutorial::spawnSlotForPhase(phase);
     return s;
 }
 
@@ -91,7 +95,7 @@ PlayerState groundedEgoAt(double x_mm, double y_mm, tutorial::Phase phase) {
     double const surface_mm =
         spawnSurfaceHeight(tutorialMap(), x_mm * mm, y_mm * mm).numerical_value_in(mm);
     PlayerState s = egoBodyAt(x_mm, y_mm, surface_mm, phase);
-    s.body.grounded = true;
+    s.live.body.grounded = true;
     return s;
 }
 
@@ -147,14 +151,14 @@ struct Harness {
 
     [[nodiscard]] std::optional<PlayerState> ego() const {
         for (PlayerState const& a : server.state().agents) {
-            if (a.agent_id == k_ego_agent_id) return a;
+            if (a.spawn.agent_id == k_ego_agent_id) return a;
         }
         return std::nullopt;
     }
 
     [[nodiscard]] std::optional<PlayerState> boss() const {
         for (PlayerState const& a : server.state().agents) {
-            if (a.agent_id == tutorial::k_boss_agent_id) return a;
+            if (a.spawn.agent_id == tutorial::k_boss_agent_id) return a;
         }
         return std::nullopt;
     }
@@ -176,11 +180,11 @@ void completeActivePhase(Harness& h) {
             h.tick();
             return;
         }
-        if (phase == Phase::k_p_dash) body.body.last_dash_at = h.server.state().tick;
-        if (phase == Phase::k_p_grind) body.body.ski_locked = true;
+        if (phase == Phase::k_p_dash) body.live.body.last_dash_at = h.server.state().tick;
+        if (phase == Phase::k_p_grind) body.live.body.ski_locked = true;
         if (phase == Phase::k_p_speed) {
             auto const gate_mm_s = std::llround(tutorial::k_speed_gate_min_mm_s);
-            body.body.velocity = Vec3<ExactSpeed>{gate_mm_s * mm / s, 0 * mm / s, 0 * mm / s};
+            body.live.body.velocity = Vec3<ExactSpeed>{gate_mm_s * mm / s, 0 * mm / s, 0 * mm / s};
         }
         h.server.resetAgent(k_ego_agent_id, body);
         h.tickWithoutPhysics();
@@ -322,7 +326,7 @@ TEST(TutorialDirectorTest, FirstBeforeTickAssignsTheTutorToSpectatorWithNoBody) 
     h.tick();
     EXPECT_EQ(h.server.teamOf(tutorial::k_tutor_agent_id), k_spectator_team);
     for (PlayerState const& a : h.server.state().agents) {
-        EXPECT_NE(a.agent_id, tutorial::k_tutor_agent_id);
+        EXPECT_NE(a.spawn.agent_id, tutorial::k_tutor_agent_id);
     }
 }
 
@@ -332,7 +336,7 @@ TEST(TutorialDirectorTest, FirstBeforeTickSpawnsTheEgoInTheStartSpawnZoneOnTeamZ
     std::optional<PlayerState> const ego = h.ego();
     ASSERT_TRUE(ego.has_value());
     EXPECT_TRUE(insideFootprint(spawnZone(tutorialCourse().start_spawn).footprint, *ego));
-    EXPECT_EQ(ego->team_id, 0);
+    EXPECT_EQ(ego->spawn.team_id, 0);
     EXPECT_EQ(h.director.phase(), tutorial::Phase::k_name);
 }
 
@@ -346,7 +350,7 @@ TEST(TutorialDirectorTest, FirstBeforeTickAddsEveryBlockerGroupWithItsBlockerSet
         for (std::uint64_t const id : ids) {
             bool const present =
                 std::ranges::any_of(h.server.state().deployables,
-                                    [id](DeployableState const& d) { return d.id == id; });
+                                    [id](DeployableState const& d) { return d.spawn.id == id; });
             EXPECT_TRUE(present) << "id " << id;
             all_ids.push_back(id);
         }
@@ -430,7 +434,7 @@ TEST(TutorialDirectorTest, DeathRespawnsInTheStartSpawnZoneAfterTheConfiguredDel
     };
     auto const ego = [&]() -> std::optional<PlayerState> {
         for (PlayerState const& a : server.state().agents) {
-            if (a.agent_id == k_ego_agent_id) return a;
+            if (a.spawn.agent_id == k_ego_agent_id) return a;
         }
         return std::nullopt;
     };
@@ -583,7 +587,7 @@ TEST(TutorialDirectorTest, ShieldedCompletesWhenItsGroupWasAlreadyCleared) {
     h.tick();  // entry effects apply in the next beforeTick
     std::optional<PlayerState> const ego = h.ego();
     ASSERT_TRUE(ego.has_value());
-    EXPECT_EQ(ego->loadout.weapons[2], weapon::WeaponType::k_disc_launcher_s)
+    EXPECT_EQ(ego->spawn.loadout.weapons[2], weapon::WeaponType::k_disc_launcher_s)
         << "k_disc's grant still follows";
 }
 
@@ -652,7 +656,7 @@ TEST(TutorialDirectorTest, ThePistolArrivesAtKFire) {
     h.tick();
     std::optional<PlayerState> const ego = h.ego();
     ASSERT_TRUE(ego.has_value());
-    EXPECT_EQ(ego->loadout.weapons[1], weapon::WeaponType::k_pistol);
+    EXPECT_EQ(ego->spawn.loadout.weapons[1], weapon::WeaponType::k_pistol);
 }
 
 TEST(TutorialDirectorTest, TheDiscLauncherIsInSlotTwoAndCurrentOnKDiscEntry) {
@@ -661,8 +665,8 @@ TEST(TutorialDirectorTest, TheDiscLauncherIsInSlotTwoAndCurrentOnKDiscEntry) {
     h.tick();
     std::optional<PlayerState> const ego = h.ego();
     ASSERT_TRUE(ego.has_value());
-    EXPECT_EQ(ego->loadout.weapons[2], weapon::WeaponType::k_disc_launcher_s);
-    EXPECT_EQ(ego->slots.current, 2);
+    EXPECT_EQ(ego->spawn.loadout.weapons[2], weapon::WeaponType::k_disc_launcher_s);
+    EXPECT_EQ(ego->live.slots.current, 2);
 }
 
 TEST(TutorialDirectorTest, PopupIsSetExactlyDuringDiscAndGrenadesWithTheRightKind) {

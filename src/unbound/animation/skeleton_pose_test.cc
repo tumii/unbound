@@ -130,14 +130,15 @@ void expectOrthonormal(BoneFrame const& frame) {
 }
 
 Vec3<Length> feetOf(PlayerState const& state) {
-    return Vec3<Length>{state.body.position.x, state.body.position.y, state.body.position.z};
+    return Vec3<Length>{state.live.body.position.x, state.live.body.position.y,
+                        state.live.body.position.z};
 }
 
 PlayerState standing(suit::SuitType suit, Vec3Point<ExactLength> const& feet) {
     PlayerState state;
-    state.suit_type = suit;
-    state.body.position = feet;
-    state.body.prev_position = state.body.position;
+    state.spawn.suit_type = suit;
+    state.live.body.position = feet;
+    state.live.body.prev_position = state.live.body.position;
     return state;
 }
 
@@ -323,11 +324,11 @@ TEST(RestSkeletonPoseTest, TurningTheHeadingRotatesOriginsAndAxesAboutTheVertica
 
 PlayerState holding(suit::SuitType suit, SlotWeapons const& weapons, InventorySlot current) {
     PlayerState state = standing(suit, k_moved_feet);
-    state.loadout.weapons = weapons;
-    state.slots.current = static_cast<std::uint8_t>(current);
-    state.slots.previous = state.slots.current;
-    state.look.laser_warmup_ns = k_laser_warmup_ns;
-    if (current == InventorySlot::k_arm) state.arm.item = ArmItem::k_weapon;
+    state.spawn.loadout.weapons = weapons;
+    state.live.slots.current = static_cast<std::uint8_t>(current);
+    state.live.slots.previous = state.live.slots.current;
+    state.live.look.laser_warmup_ns = k_laser_warmup_ns;
+    if (current == InventorySlot::k_arm) state.live.arm.item = ArmItem::k_weapon;
     return state;
 }
 
@@ -356,22 +357,23 @@ std::vector<PosedCase> posedCases() {
             cases.push_back({suit_name + " settled slot " + std::to_string(i), settled});
             if (weapons[i] == weapon::WeaponType::k_none) continue;
             PlayerState switching = settled;
-            switching.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
-            switching.slots.switched_at = k_now - (slotSwitchDuration(suit, weapons, slot) / 2);
+            switching.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
+            switching.live.slots.switched_at =
+                k_now - (slotSwitchDuration(suit, weapons, slot) / 2);
             cases.push_back({suit_name + " mid-switch slot " + std::to_string(i), switching});
         }
         PlayerState swinging = holding(suit, weapons, InventorySlot::k_weapon_1);
-        swinging.melee.swing_yaw = yawToQuantum(50.0 * k_deg);
-        swinging.melee.swing_pitch = pitchToQuantum(10.0 * k_deg);
+        swinging.live.melee.swing_yaw = yawToQuantum(50.0 * k_deg);
+        swinging.live.melee.swing_pitch = pitchToQuantum(10.0 * k_deg);
         weapon::WeaponType const blade = weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
-        swinging.melee.cooldown_remaining = meleeCooldown(blade) - (meleeOf(blade).swing / 2);
+        swinging.live.melee.cooldown_remaining = meleeCooldown(blade) - (meleeOf(blade).swing / 2);
         cases.push_back({suit_name + " melee mid-swing", swinging});
 
         SlotWeapons with_pistol = weapons;
         auto const first = static_cast<std::size_t>(InventorySlot::k_weapon_1);
         with_pistol[first] = weapon::WeaponType::k_pistol;
         PlayerState reloading = holding(suit, with_pistol, InventorySlot::k_weapon_1);
-        reloading.slots.magazine_reload_remaining[first] =
+        reloading.live.slots.magazine_reload_remaining[first] =
             magazineReload(weapon::WeaponType::k_pistol) / 2;
         cases.push_back({suit_name + " pistol reload", reloading});
     }
@@ -518,9 +520,9 @@ std::vector<PosedCase> meleeSweepCases() {
             for (double const pitch_deg : {-30.0, 0.0, 30.0}) {
                 for (int const part : {1, 2, 3}) {
                     PlayerState s = holding(suit, weapons, InventorySlot::k_weapon_1);
-                    s.melee.swing_yaw = yawToQuantum(yaw_deg * k_deg);
-                    s.melee.swing_pitch = pitchToQuantum(pitch_deg * k_deg);
-                    s.melee.cooldown_remaining =
+                    s.live.melee.swing_yaw = yawToQuantum(yaw_deg * k_deg);
+                    s.live.melee.swing_pitch = pitchToQuantum(pitch_deg * k_deg);
+                    s.live.melee.cooldown_remaining =
                         meleeCooldown(blade) - (meleeOf(blade).swing * part / 4);
                     cases.push_back({std::string{suit::name(suit)} + " melee yaw " +
                                          std::to_string(yaw_deg) + " pitch " +
@@ -632,8 +634,8 @@ TEST(PosedSkeletonTest, MovingTheFeetTranslatesEveryOriginAndNoAxisTurns) {
         SlotWeapons const weapons = defaultLoadout(suit).weapons;
         PlayerState moved = holding(suit, weapons, InventorySlot::k_weapon_1);
         PlayerState at_origin = moved;
-        at_origin.body.position = k_origin_feet;
-        at_origin.body.prev_position = at_origin.body.position;
+        at_origin.live.body.position = k_origin_feet;
+        at_origin.live.body.prev_position = at_origin.live.body.position;
         Vec3<Length> const shift = feetOf(moved) - feetOf(at_origin);
         Vec3<double> const view = aimDirFromYawPitch(70.0 * k_deg, 15.0 * k_deg);
         SkeletonPose const a = posedSkeleton(at_origin, aimAlong(at_origin, view), k_now);
@@ -660,11 +662,11 @@ TEST(PosedSkeletonTest, TurningAimViewAndSwingYawTogetherRotatesTheSkeletonAbout
     for (PosedCase const& pc : posedCases()) {
         SCOPED_TRACE(pc.name);
         PlayerState base = pc.state;
-        base.look.view_yaw = base_yaw;
-        base.melee.swing_yaw = base_yaw;
+        base.live.look.view_yaw = base_yaw;
+        base.live.melee.swing_yaw = base_yaw;
         PlayerState turned = pc.state;
-        turned.look.view_yaw = turned_yaw;
-        turned.melee.swing_yaw = turned_yaw;
+        turned.live.look.view_yaw = turned_yaw;
+        turned.live.melee.swing_yaw = turned_yaw;
         Vec3<Length> const feet = feetOf(base);
         auto const rotated_dir = [&](Vec3<double> const& v) {
             return Vec3<double>{v.x * c - v.y * s, v.x * s + v.y * c, v.z};
@@ -792,7 +794,7 @@ TEST(BodyPartPosesOnTest, ASegmentEndsOnItsEndBonesJoint) {
     forEveryPosedCase([](PlayerState const& state, WeaponAim const& aim) {
         SkeletonPose const pose = posedSkeleton(state, aim, k_now);
         BodyPartPoses const poses = bodyPartPosesOn(state, pose);
-        std::span<BodyPart const> const body = suitBody(state.suit_type);
+        std::span<BodyPart const> const body = suitBody(state.spawn.suit_type);
         ASSERT_EQ(poses.count, body.size());
         for (std::size_t i = 0; i < poses.count; ++i) {
             if (!isSegment(body[i].shape)) continue;
@@ -892,19 +894,21 @@ TEST(SkeletonPoseSmokeTest, TheSkeletonFollowsASwitchAndAShotSteppedByStepWorld)
     for (suit::SuitType const suit : k_suits) {
         SCOPED_TRACE(::testing::Message() << suit::name(suit));
         PlayerState shooter;
-        shooter.agent_id = k_shooter;
-        shooter.suit_type = suit;
-        shooter.vitals.energy = suit::describe(suit).energy;
-        shooter.vitals.armor = suit::describe(suit).armor;
-        shooter.body.grounded = true;
-        shooter.loadout.weapons = defaultLoadout(suit).weapons;
+        shooter.spawn.agent_id = k_shooter;
+        shooter.spawn.suit_type = suit;
+        shooter.live.vitals.energy = suit::describe(suit).energy;
+        shooter.live.vitals.armor = suit::describe(suit).armor;
+        shooter.live.body.grounded = true;
+        shooter.spawn.loadout.weapons = defaultLoadout(suit).weapons;
         for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-            shooter.slots.magazine_rounds[i] = magazineRounds(shooter.loadout.weapons[i]);
+            shooter.live.slots.magazine_rounds[i] =
+                magazineRounds(shooter.spawn.loadout.weapons[i]);
         }
-        shooter.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-        shooter.slots.previous = shooter.slots.current;
-        ASSERT_NE(shooter.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)],
-                  weapon::WeaponType::k_none);
+        shooter.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+        shooter.live.slots.previous = shooter.live.slots.current;
+        ASSERT_NE(
+            shooter.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)],
+            weapon::WeaponType::k_none);
         WorldState world;
         world.agents.push_back(shooter);
 
@@ -928,13 +932,14 @@ TEST(SkeletonPoseSmokeTest, TheSkeletonFollowsASwitchAndAShotSteppedByStepWorld)
             in.intents.select_slot.reset();
             PlayerState const* author = nullptr;
             for (PlayerState const& a : world.agents) {
-                if (a.agent_id == k_shooter) author = &a;
+                if (a.spawn.agent_id == k_shooter) author = &a;
             }
             ASSERT_NE(author, nullptr);
             for (AgentActionRecord const& r : events.actions) {
                 if (r.agent_id == k_shooter && r.action.kind == ActionKind::k_fire) fired = true;
             }
-            if (author->slots.current == gun && slotSwitchProgress(*author, world.tick) < 1.0) {
+            if (author->live.slots.current == gun &&
+                slotSwitchProgress(*author, world.tick) < 1.0) {
                 switching_seen = true;
             }
 
@@ -974,7 +979,7 @@ TEST(SkeletonPoseSmokeTest, TheSkeletonFollowsASwitchAndAShotSteppedByStepWorld)
                         expectVecEq(arm.wrist, p.b);
                         break;
                     case BodyPartKind::k_hand:
-                        expectVecNear(palmCenter(author->suit_type, arm), p.a, 1e-6 * mm);
+                        expectVecNear(palmCenter(author->spawn.suit_type, arm), p.a, 1e-6 * mm);
                         break;
                     default:
                         break;
@@ -1005,10 +1010,10 @@ TEST(LimbHingeSmokeTest, AWalkersLegsShareTheirKneeHingeAtEveryTickSteppedByStep
     for (suit::SuitType const suit : k_suits) {
         SCOPED_TRACE(::testing::Message() << suit::name(suit));
         PlayerState walker = standing(suit, k_origin_feet);
-        walker.agent_id = k_walker;
-        walker.vitals.energy = suit::describe(suit).energy;
-        walker.vitals.armor = suit::describe(suit).armor;
-        walker.body.grounded = true;
+        walker.spawn.agent_id = k_walker;
+        walker.live.vitals.energy = suit::describe(suit).energy;
+        walker.live.vitals.armor = suit::describe(suit).armor;
+        walker.live.body.grounded = true;
         WorldState world;
         world.agents.push_back(walker);
         PlayerInputState in;
@@ -1026,7 +1031,7 @@ TEST(LimbHingeSmokeTest, AWalkersLegsShareTheirKneeHingeAtEveryTickSteppedByStep
             world = stepWorld(world, wi, map, nullptr, &events);
             PlayerState const* author = nullptr;
             for (PlayerState const& a : world.agents) {
-                if (a.agent_id == k_walker) author = &a;
+                if (a.spawn.agent_id == k_walker) author = &a;
             }
             ASSERT_NE(author, nullptr);
             if (walksOnFoot(*author)) ++walking_ticks;

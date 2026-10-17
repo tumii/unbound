@@ -57,42 +57,43 @@ ExactSpeed discSpeed() {
 PlayerState agentAt(std::uint64_t id, suit::SuitType suit, double x_mm, double y_mm, double z_mm,
                     bool grounded, std::int32_t armor) {
     PlayerState p;
-    p.agent_id = id;
-    p.suit_type = suit;
-    p.vitals.energy = suit::describe(suit).energy;
-    p.vitals.shield = 0;
-    p.vitals.armor = armor;
-    p.body.position = pointAt(x_mm, y_mm, z_mm);
-    p.body.prev_position = p.body.position;
-    p.body.grounded = grounded;
+    p.spawn.agent_id = id;
+    p.spawn.suit_type = suit;
+    p.live.vitals.energy = suit::describe(suit).energy;
+    p.live.vitals.shield = 0;
+    p.live.vitals.armor = armor;
+    p.live.body.position = pointAt(x_mm, y_mm, z_mm);
+    p.live.body.prev_position = p.live.body.position;
+    p.live.body.grounded = grounded;
     return p;
 }
 
 double chestMm(PlayerState const& p) {
-    return toMillimetersF64(p.body.position.z) +
-           toMillimetersF64(suit::describe(p.suit_type).height) / 2.0;
+    return toMillimetersF64(p.live.body.position.z) +
+           toMillimetersF64(suit::describe(p.spawn.suit_type).height) / 2.0;
 }
 
 ProjectileState disc(std::uint64_t owner, std::uint64_t id, Vec3Point<ExactLength> at,
                      Vec3<ExactSpeed> v) {
     ProjectileState p;
-    p.id = id;
-    p.owner = owner;
-    p.weapon = k_disc;
-    p.spawn_timestamp = tickFromNanos(0) - 20 * k_physics_tick_ns * ns;
-    p.position = at;
-    p.prev_position = at;
-    p.velocity = v;
+    p.spawn.id = id;
+    p.spawn.owner = owner;
+    p.spawn.weapon = k_disc;
+    p.spawn.spawn_timestamp = tickFromNanos(0) - 20 * k_physics_tick_ns * ns;
+    p.live.position = at;
+    p.live.prev_position = at;
+    p.live.velocity = v;
     return p;
 }
 
 // A disc a short way in front of `target`'s chest, flying +x into it.
 ProjectileState discAt(PlayerState const& target, std::uint64_t owner, std::uint64_t id,
                        double y_offset_mm = 0.0) {
-    return disc(owner, id,
-                pointAt(toMillimetersF64(target.body.position.x) - 800.0,
-                        toMillimetersF64(target.body.position.y) + y_offset_mm, chestMm(target)),
-                Vec3<ExactSpeed>{discSpeed(), 0 * mm / s, 0 * mm / s});
+    return disc(
+        owner, id,
+        pointAt(toMillimetersF64(target.live.body.position.x) - 800.0,
+                toMillimetersF64(target.live.body.position.y) + y_offset_mm, chestMm(target)),
+        Vec3<ExactSpeed>{discSpeed(), 0 * mm / s, 0 * mm / s});
 }
 
 struct Seen {
@@ -196,7 +197,7 @@ TEST(MidairSmokeTest, DirectDiscOnAStandingTargetIsAPlainKill) {
 
 TEST(MidairSmokeTest, GroundSplashUnderAnAirborneTargetIsAPlainKill) {
     PlayerState const b = agentAt(k_b, suit::SuitType::k_light, 0.0, 0.0, 800.0, false, 1);
-    double const beside = toMillimetersF64(suit::describe(b.suit_type).radius) + 600.0;
+    double const beside = toMillimetersF64(suit::describe(b.spawn.suit_type).radius) + 600.0;
     WorldState w;
     w.agents = {shooterA(), b};
     w.projectiles = {disc(k_a, 11, pointAt(beside, 0.0, 300.0),
@@ -241,7 +242,7 @@ TEST(GameServerMidairTest, TwoShootersEachLandingAMidairOnOneTargetInOneTickEach
 
 TEST(GameServerMidairTest, SelfKillCarriesValueZero) {
     PlayerState const a = agentAt(k_a, suit::SuitType::k_medium, 0.0, 0.0, 0.0, true, 1);
-    double const beside = toMillimetersF64(suit::describe(a.suit_type).radius) + 400.0;
+    double const beside = toMillimetersF64(suit::describe(a.spawn.suit_type).radius) + 400.0;
     WorldState w;
     w.constraint = freeHeading();
     w.agents = {a, agentAt(k_b, suit::SuitType::k_light, 7000.0, 0.0, 0.0, true, 1'000)};

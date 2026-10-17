@@ -266,8 +266,8 @@ void StressClient::processDatagrams() {
                         m_last_welcome_tick_ns = toNanos(world.tick);
                         m_agent_id = id;
                         for (PlayerState const& a : world.agents) {
-                            if (a.agent_id == id) {
-                                m_weapon = a.loadout.weapons[static_cast<std::size_t>(
+                            if (a.spawn.agent_id == id) {
+                                m_weapon = a.spawn.loadout.weapons[static_cast<std::size_t>(
                                     InventorySlot::k_weapon_2)];
                             }
                         }
@@ -318,8 +318,8 @@ void StressClient::processDatagrams() {
                     if (m_state == State::k_playing && m_agent_id != k_unspawned_agent_id) {
                         bool found = false;
                         for (PlayerState const& a : world.agents) {
-                            if (a.agent_id == m_agent_id) {
-                                m_energy = a.vitals.energy;
+                            if (a.spawn.agent_id == m_agent_id) {
+                                m_energy = a.live.vitals.energy;
                                 found = true;
                                 break;
                             }

@@ -31,13 +31,13 @@ WorldState worldWithFallingRound(WeaponType w, std::int64_t z_mm = 1500,
     WorldState world;
     world.tick = tickFromNanos(0);
     ProjectileState p;
-    p.weapon = w;
-    p.id = k_round_id;
-    p.owner = k_owner;
-    p.spawn_timestamp = world.tick;
-    p.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, z_mm * mm};
-    p.prev_position = p.position;
-    p.velocity = Vec3<ExactSpeed>{1500 * mm / s, 0 * mm / s, vz_mm_s * mm / s};
+    p.spawn.weapon = w;
+    p.spawn.id = k_round_id;
+    p.spawn.owner = k_owner;
+    p.spawn.spawn_timestamp = world.tick;
+    p.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, z_mm * mm};
+    p.live.prev_position = p.live.position;
+    p.live.velocity = Vec3<ExactSpeed>{1500 * mm / s, 0 * mm / s, vz_mm_s * mm / s};
     world.projectiles.push_back(p);
     return world;
 }
@@ -72,7 +72,7 @@ TEST(BounceEventTest, BouncyGrenadeReportsItsFirstImpactWithAnUpwardVelocity) {
     ASSERT_LT(first, ticks.size()) << "no bounce reported";
     for (std::size_t i = 0; i < first; ++i) {
         ASSERT_EQ(ticks[i].world.projectiles.size(), 1U);
-        EXPECT_LT(ticks[i].world.projectiles[0].velocity.z, 0 * mm / s) << i;
+        EXPECT_LT(ticks[i].world.projectiles[0].live.velocity.z, 0 * mm / s) << i;
     }
     ASSERT_EQ(ticks[first].events.bounces.size(), 1U);
     BounceEvent const& b = ticks[first].events.bounces[0];
@@ -83,9 +83,9 @@ TEST(BounceEventTest, BouncyGrenadeReportsItsFirstImpactWithAnUpwardVelocity) {
     EXPECT_EQ(b.projectile_id, k_round_id);
     EXPECT_EQ(b.weapon, WeaponType::k_grenade_bouncy_explosive);
     EXPECT_GT(b.velocity.z, 0 * mm / s);
-    EXPECT_QUANTITY_EQ(b.position.x, round.position.x);
-    EXPECT_QUANTITY_EQ(b.position.z, round.position.z);
-    EXPECT_QUANTITY_EQ(b.velocity.z, round.velocity.z);
+    EXPECT_QUANTITY_EQ(b.position.x, round.live.position.x);
+    EXPECT_QUANTITY_EQ(b.position.z, round.live.position.z);
+    EXPECT_QUANTITY_EQ(b.velocity.z, round.live.velocity.z);
 }
 
 TEST(BounceEventTest, ARestingGrenadeReportsNone) {
@@ -106,14 +106,15 @@ TEST(BounceEventTest, ARestingGrenadeReportsNone) {
     }
     std::size_t last_held = last_bounce;
     for (std::size_t i = last_bounce; i < ticks.size(); ++i) {
-        if (!ticks[i].world.projectiles.empty() && !ticks[i].world.projectiles[0].should_despawn) {
+        if (!ticks[i].world.projectiles.empty() &&
+            !ticks[i].world.projectiles[0].live.should_despawn) {
             last_held = i;
         }
     }
     ASSERT_GT(last_held, last_bounce + 50) << "the round never came to rest";
     ProjectileState const& rest = ticks[last_held].world.projectiles.at(0);
-    EXPECT_LT(rest.velocity.z, k_bounce_event_min_speed_mm_s * mm / s);
-    EXPECT_GT(rest.velocity.z, -k_bounce_event_min_speed_mm_s * mm / s);
+    EXPECT_LT(rest.live.velocity.z, k_bounce_event_min_speed_mm_s * mm / s);
+    EXPECT_GT(rest.live.velocity.z, -k_bounce_event_min_speed_mm_s * mm / s);
 }
 
 TEST(BounceEventTest, AnImpactRoundReportsNone) {
@@ -133,9 +134,12 @@ TEST(BounceEventTest, CollectingEventsDoesNotChangeTheWorld) {
         without = stepWorld(without, WorldInput{}, map);
         ASSERT_EQ(with.projectiles.size(), without.projectiles.size()) << i;
         for (std::size_t p = 0; p < with.projectiles.size(); ++p) {
-            EXPECT_QUANTITY_EQ(with.projectiles[p].position.x, without.projectiles[p].position.x);
-            EXPECT_QUANTITY_EQ(with.projectiles[p].position.z, without.projectiles[p].position.z);
-            EXPECT_QUANTITY_EQ(with.projectiles[p].velocity.z, without.projectiles[p].velocity.z);
+            EXPECT_QUANTITY_EQ(with.projectiles[p].live.position.x,
+                               without.projectiles[p].live.position.x);
+            EXPECT_QUANTITY_EQ(with.projectiles[p].live.position.z,
+                               without.projectiles[p].live.position.z);
+            EXPECT_QUANTITY_EQ(with.projectiles[p].live.velocity.z,
+                               without.projectiles[p].live.velocity.z);
         }
         EXPECT_EQ(with.tick, without.tick);
     }

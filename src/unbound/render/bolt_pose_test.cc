@@ -18,9 +18,9 @@ unbound::ProjectileState makeBolt(
     unbound::Vec3<unbound::ExactSpeed> velocity,
     unbound::weapon::ProjectileType kind = unbound::weapon::ProjectileType::k_bolt) {
     unbound::ProjectileState p;
-    p.weapon = referenceWeapon(kind);
-    p.position = unbound::Vec3Point<unbound::ExactLength>{1234 * mm, -567 * mm, 8901 * mm};
-    p.velocity = velocity;
+    p.spawn.weapon = referenceWeapon(kind);
+    p.live.position = unbound::Vec3Point<unbound::ExactLength>{1234 * mm, -567 * mm, 8901 * mm};
+    p.live.velocity = velocity;
     return p;
 }
 
@@ -48,9 +48,12 @@ TEST(BoltPoseTest, CentreIsTheProjectilesPosition) {
     unbound::ProjectileState const p =
         makeBolt(unbound::Vec3<unbound::ExactSpeed>{1000 * (mm / s), 0 * (mm / s), 0 * (mm / s)});
     BoltPose const pose = boltPose(p);
-    EXPECT_DOUBLE_EQ(pose.center_mm.x, static_cast<double>(unbound::toMillimeters(p.position.x)));
-    EXPECT_DOUBLE_EQ(pose.center_mm.y, static_cast<double>(unbound::toMillimeters(p.position.y)));
-    EXPECT_DOUBLE_EQ(pose.center_mm.z, static_cast<double>(unbound::toMillimeters(p.position.z)));
+    EXPECT_DOUBLE_EQ(pose.center_mm.x,
+                     static_cast<double>(unbound::toMillimeters(p.live.position.x)));
+    EXPECT_DOUBLE_EQ(pose.center_mm.y,
+                     static_cast<double>(unbound::toMillimeters(p.live.position.y)));
+    EXPECT_DOUBLE_EQ(pose.center_mm.z,
+                     static_cast<double>(unbound::toMillimeters(p.live.position.z)));
 }
 
 // The documented drawn size -- part of boltPose's own contract, not a tuning value.
