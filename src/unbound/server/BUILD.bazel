@@ -53,7 +53,7 @@ cc_test(
 # Reservation-based: the caller's own reservation table plus a configured
 # Separation distance is the whole clearance rule -- no
 # physics/weapon-table dependency any more, the spawn hold in
-# PlayerState::spawn_hold_remaining_ns is what protects a fresh spawn instead.
+# AgentVitals::spawn_hold_remaining_ns is what protects a fresh spawn instead.
 cc_library(
     name = "spawn_select",
     srcs = ["spawn_select.cpp"],

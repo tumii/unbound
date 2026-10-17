@@ -206,8 +206,7 @@ inline constexpr double k_steady_release_pitch_band = 5.0;
 }
 
 /// \brief `state`'s view pitch in degrees (`pitchFromQuantum(state.live.look.view_pitch)`), the
-/// pitch
-///   the steady interval is read at. Pure.
+///   pitch the steady interval is read at. Pure.
 [[nodiscard]] inline double steadyViewPitchDeg(PlayerState const& state) {
     return pitchFromQuantum(state.live.look.view_pitch) * (180.0 / std::numbers::pi);
 }
@@ -1007,8 +1006,7 @@ namespace detail {
 }
 
 /// \brief `settledHoldArms(state, aim, held, steady_pitch, gripPitchTop(state.spawn.suit_type,
-/// weapon),
-///   motion)` with `weapon` the current slot's: the suit's own grip top. Pure.
+///   weapon), motion)` with `weapon` the current slot's: the suit's own grip top. Pure.
 /// \pre as the overload above.
 [[nodiscard]] inline HumanArmPoses settledHoldArms(PlayerState const& state, WeaponAim const& aim,
                                                    WeaponBoxPose const& held,

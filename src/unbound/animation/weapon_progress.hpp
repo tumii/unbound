@@ -18,14 +18,13 @@
 namespace unbound {
 
 /// \brief Fraction of the CURRENT slot's draw elapsed at `now`: 1 when
-/// `state.live.slots.switched_at`
-///   is empty; otherwise `clamp((now - switched_at) / d, 0, 1)` with `d = slotSwitchDuration(
-///   state.spawn.suit_type, state.spawn.loadout.weapons, state.live.slots.current)`
-///   (game/loadout.hpp): the side-arm carrier's fraction of the suit's `slot_switch_duration`,
-///   rounded up to a whole switch granule, when the slot switched TO is carried by the side-arm
-///   carrier; `k_robot_arm_draw_duration` for the occupied arm slot and the large carrier's slot;
-///   the suit's `slot_switch_duration` otherwise. Monotonically non-decreasing in `now`; 0 at `now
-///   == switched_at`.
+///   `state.live.slots.switched_at` is empty; otherwise `clamp((now - switched_at) / d, 0, 1)` with
+///   `d = slotSwitchDuration( state.spawn.suit_type, state.spawn.loadout.weapons,
+///   state.live.slots.current)` (game/loadout.hpp): the side-arm carrier's fraction of the suit's
+///   `slot_switch_duration`, rounded up to a whole switch granule, when the slot switched TO is
+///   carried by the side-arm carrier; `k_robot_arm_draw_duration` for the occupied arm slot and the
+///   large carrier's slot; the suit's `slot_switch_duration` otherwise. Monotonically
+///   non-decreasing in `now`; 0 at `now == switched_at`.
 /// \detail It reaches 1 at the first tick at or after `switched_at + d`, when the switch part of
 ///   the gate (physics `step`, `AgentSlots::cooldown_remaining`) lifts, so the weapon arrives at
 ///   its firing position as the switch gate admits a fire of the new slot. A larger pending fire
@@ -106,8 +105,7 @@ struct ReloadMotion {
 ///   (any other weapon, no timer running, a switch in progress, an empty slot). Keyed on the
 ///   weapon type, not the carrier; only the current slot ever animates. Pure.
 /// \pre `state.live.slots.current < k_inventory_slot_count`; `now >= *state.live.slots.switched_at`
-/// when
-///   set.
+///   when set.
 [[nodiscard]] inline std::optional<ReloadMotion> reloadMotion(PlayerState const& state,
                                                               TickPoint now) {
     if (slotSwitchProgress(state, now) < 1.0) return std::nullopt;

@@ -12,7 +12,7 @@ namespace unbound {
 enum class HitDelivery : std::uint8_t {
     k_direct,             ///< the round's own contact with the target (resolveProjectileCollisions)
     k_own_contact_blast,  ///< the blast of a round whose contact with this same target ended it
-                          ///< this tick (ProjectileState::struck_agent), dealt to that target
+                          ///< this tick (ProjectileScratch::struck_agent), dealt to that target
     k_other,              ///< any other blast (surface, terrain, structure, deployable, fuse,
                           ///< lifetime, proximity, round-round, mine, a sticky timer, a bystander
                           ///< of a contact blast), melee, environment, collision

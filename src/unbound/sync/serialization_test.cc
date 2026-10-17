@@ -1079,7 +1079,7 @@ TEST(SerializationTest, ProjectileGrenadeFieldsRoundTrip) {
     EXPECT_EQ(toNanos(restored.projectiles[0].live.armed_remaining_ns), 1'500'000'000);
 }
 
-// ProjectileState::left_map_at rides the wire, empty and set alike.
+// ProjectileLive::left_map_at rides the wire, empty and set alike.
 TEST(SerializationTest, ProjectileLeftMapAtRoundTripsWithAndWithoutAValue) {
     WorldState world = makeVariedWorld();
     ASSERT_GE(world.projectiles.size(), 2u);
@@ -1120,7 +1120,7 @@ TEST(SerializationTest, ProjectileWeaponByteAcceptsArmThrowAndRejectsOnePastIt) 
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
-// PLAN/fix (a dead firer's splash ignores friendly fire): ProjectileState::owner_team
+// PLAN/fix (a dead firer's splash ignores friendly fire): ProjectileSpawn::owner_team
 // rides the wire under the same value space as AgentSpawn::team_id (its own field comment: "The
 // firer's AgentSpawn::team_id") -- a numbered team and the spectator sentinel alike round-trip.
 TEST(SerializationTest, ProjectileOwnerTeamRoundTrips) {
@@ -1207,7 +1207,7 @@ TEST(SerializationTest, ExplosionSourceWeaponRoundTrips) {
 }
 
 // Wire 29 -- weapon::PayloadType::k_shock round-trips on every
-// carrier (AgentSpawn::arm_weapon, ProjectileState::weapon, DeployableState::payload), plus
+// carrier (AgentSpawn::arm_weapon, ProjectileSpawn::weapon, DeployableSpawn::payload), plus
 // AgentLive::vitals.overcharge_remaining_ns.
 
 TEST(SerializationTest, PlayerShockArmWeaponRoundTrips) {
@@ -1452,7 +1452,7 @@ TEST(SerializationTest, ANonPositiveHalfExtentThrows) {
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
-// DeployableState::payload: the three grenade payloads are the only values the decoder accepts.
+// DeployableSpawn::payload: the three grenade payloads are the only values the decoder accepts.
 TEST(SerializationTest, DeployablePayloadAcceptsTheGrenadePayloadsAndRejectsAnyOther) {
     WorldState world = makeVariedWorld();
     DeployableState d = makeDeployableAlpha();
@@ -1585,8 +1585,8 @@ TEST(SerializationTest, ViewPitchAtTheQuarterTurnBoundsSurvives) {
 
 // ---------------------------------------------------------------------------
 // DeployableKind and the mine/protector per-kind fields,
-// WorldState::next_deployable_id, DeployableState::aim_yaw_rate (the protector's turn-rate-limited
-// yaw's own carried rate), DeployableState::burst_remaining (the protector's
+// WorldState::next_deployable_id, DeployableLive::aim_yaw_rate (the protector's turn-rate-limited
+// yaw's own carried rate), DeployableLive::burst_remaining (the protector's
 // rounds-owed-at-the-last-hittable-point counter), the sixth (arm) inventory slot,
 // AgentLive::grapple.anchor/grapple.remaining_ns, and WorldState::flags/flag_return_ns.
 // ---------------------------------------------------------------------------
@@ -2169,7 +2169,7 @@ TEST(SerializationTest, FlagPhaseAcceptsDroppedAndRejectsKFlagPhaseCount) {
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
-// FlagState::team_id's own doc: "the owning team ... never 0" -- decode must reject a forged 0,
+// FlagSpawn::team_id's own doc: "the owning team ... never 0" -- decode must reject a forged 0,
 // unlike a player's team_id (where 0 legitimately means "no team").
 TEST(SerializationTest, FlagTeamZeroThrows) {
     WorldState world = makeVariedWorld();
@@ -2303,10 +2303,8 @@ TEST(SerializationTest, AFlagThrowProjectileWithANonFlagIdThrows) {
 }
 
 // ---------------------------------------------------------------------------
-// AgentLive::grapple.target/grapple.target_id/
-// grapple.rest_length_mm -- landing right after
-// grapple.remaining_ns.
-// ---------------------------------------------------------------------------
+// AgentLive::grapple.target/grapple.target_id/ grapple.rest_length_mm -- landing right after
+// grapple.remaining_ns. ---------------------------------------------------------------------------
 
 TEST(SerializationTest, GrappleTetherFieldsRoundTripForAnAgentTarget) {
     WorldState world = makeVariedWorld();
@@ -2360,8 +2358,8 @@ TEST(SerializationTest, NegativeGrappleRestLengthThrows) {
 }
 
 // ---------------------------------------------------------------------------
-// AgentLive::grapple.bend_count/grapple.bends/grapple.miss/
-// grapple.cast_origin -- landing right after grapple.rest_length_mm.
+// AgentLive::grapple.bend_count/grapple.bends/grapple.miss/ grapple.cast_origin -- landing right
+// after grapple.rest_length_mm.
 // ---------------------------------------------------------------------------
 
 TEST(SerializationTest, GrappleBendFieldsRoundTrip) {

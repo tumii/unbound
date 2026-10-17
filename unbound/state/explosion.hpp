@@ -14,12 +14,12 @@ namespace unbound {
 /// \todo ISSUE 26-09-20-19 Weapon tests coupled to tuning and kinetic rule
 struct Explosion {
     Vec3Point<ExactLength> position;
-    // The weapon whose `weapon::Explosion` this is: the weapon that fired the exploding round
-    // (ProjectileState::weapon), or for a mine the hover mine of its payload. Always a weapon with
-    // a weapon::Explosion extension.
+    /// The weapon whose `weapon::Explosion` this is: the weapon that fired the exploding round
+    /// (ProjectileSpawn::weapon), or for a mine the hover mine of its payload. Always a weapon with
+    /// a weapon::Explosion extension.
     weapon::WeaponType source_weapon = weapon::WeaponType::k_none;
-    TickPoint spawn_timestamp = tickFromNanos(0);  // for the *visual* fade only -- the force
-                                                   // below is applied once, never re-applied
+    /// For the visual fade only: the blast force is applied once, never re-applied.
+    TickPoint spawn_timestamp = tickFromNanos(0);
 };
 
 }  // namespace unbound

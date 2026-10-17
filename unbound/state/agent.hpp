@@ -39,8 +39,7 @@ enum class GrappleMissKind : std::uint8_t { k_none, k_flying_off, k_retracting }
 ///   at/past this.
 inline constexpr std::size_t k_grapple_miss_kind_count = 3;
 
-/// \brief Maximum number of solids a live tether may bend around before the cord is cut
-///. See
+/// \brief Maximum number of solids a live tether may bend around before the cord is cut. See
 ///   `physics/grapple_step.hpp`'s `updateGrappleBends`.
 inline constexpr std::uint8_t k_grapple_max_bends = 2;
 
@@ -80,7 +79,7 @@ struct AgentBody {
     Vec3Point<ExactLength> position;
     /// The feet before this tick -- the other end of this tick's swept path, set by step() to the
     /// pre-step position. resolveProjectileCollisions sweeps this agent's capsule against fast
-    /// projectiles with it (same role as ProjectileState::prev_position).
+    /// projectiles with it (same role as ProjectileLive::prev_position).
     Vec3Point<ExactLength> prev_position;
     /// mm/s (typed authoritative state).
     /// \todo ISSUE 26-10-11-06 step(): how the authoritative velocity is quantised is unstated

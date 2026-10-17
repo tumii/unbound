@@ -83,7 +83,7 @@ namespace unbound {
 }
 
 /// \brief Whether an agent whose capsule centre is at `agent_position` touches `flag`: the
-///   horizontal distance from `flag.position` is `<= k_flag_grab_radius_mm` AND the vertical
+///   horizontal distance from `flag.live.position` is `<= k_flag_grab_radius_mm` AND the vertical
 ///   distance is `<= k_flag_grab_half_height_mm`. Both bounds inclusive. Pure; ignores phase.
 [[nodiscard]] inline bool flagTouches(FlagState const& flag,
                                       Vec3Point<ExactLength> const& agent_position) {

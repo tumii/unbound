@@ -12,8 +12,7 @@
 namespace unbound {
 
 /// \brief What a deployable is from its placement on: identity, owner, team, solid, maxima, kind
-/// and
-///   payload; never changed by a step.
+///   and payload; never changed by a step.
 struct DeployableSpawn {
     std::uint64_t id = 0;
     std::uint64_t owner = 0;

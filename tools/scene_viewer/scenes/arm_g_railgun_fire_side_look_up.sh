@@ -9,7 +9,7 @@
 # would drift off the round's own straight line, and for the near-hitscan rail slug (resolved within
 # its own spawn tick, so the endpoint is often still close to the muzzle) that drift's angle reads
 # as grossly exaggerated even though its magnitude is only centimeters. The render therefore trusts
-# ProjectileState::prev_position directly (exactly the muzzle for a freshly-fired LOCAL round, zero
+# ProjectileLive::prev_position directly (exactly the muzzle for a freshly-fired LOCAL round, zero
 # reconstruction) whenever the round's own age this tick is under one physics tick, matching every
 # other projectile kind's own seedTrail; see physics/projectile_test.cc's
 # RailgunMuzzleAndLaunchDirectionMatchTheDocumentedFormulaForLevelAndFortyDegreeAims for the

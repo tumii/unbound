@@ -55,16 +55,17 @@ struct PreviewOverlays {
 };
 
 /// \brief Whether the path of the agent `turret` marks is shown to a viewer: with
-///   `turret.team_id != 0`, iff `viewer_team == turret.team_id`; with team 0 (a teamless mode),
-///   iff `viewer_id == turret.owner`. A spectator (`k_spectator_team`) never matches a numbered
-///   team. Pure.
+///   `turret.spawn.team_id != 0`, iff `viewer_team == turret.spawn.team_id`; with team 0 (a
+///   teamless mode), iff `viewer_id == turret.spawn.owner`. A spectator (`k_spectator_team`) never
+///   matches a numbered team. Pure.
 [[nodiscard]] bool markerMarkVisibleTo(DeployableState const& turret, std::uint8_t viewer_team,
                                        std::uint64_t viewer_id);
 
-/// \brief The marker turret's beam colour: `markerTeamColor(turret.team_id)` (render/visuals.hpp,
-///   the one rule the 3D emitter sphere uses too): `teamColor(turret.team_id)` for a team with a
-///   hue, else the neutral `k_bot_effect_color` (a teamless mode's team 0, which has no hue, so
-///   every viewer sees the same neutral grey-blue beam); alpha 1. Pure.
+/// \brief The marker turret's beam colour: `markerTeamColor(turret.spawn.team_id)`
+///   (render/visuals.hpp, the one rule the 3D emitter sphere uses too):
+///   `teamColor(turret.spawn.team_id)` for a team with a hue, else the neutral `k_bot_effect_color`
+///   (a teamless mode's team 0, which has no hue, so every viewer sees the same neutral grey-blue
+///   beam); alpha 1. Pure.
 [[nodiscard]] RenderColor markerBeamColor(DeployableState const& turret);
 
 /// \brief Whether any agent of `world.agents` shows its wrist laser (`laserShown`,

@@ -865,9 +865,9 @@ class Renderer3d final : public Renderer {
 
     /// \brief First sight of a beam-kind round (`p`, still live this tick): caches its own muzzle,
     ///   then (every tick, first sight or not) rebuilds `start`/`end` purely in world mm via
-    ///   `render/visuals.hpp`'s `beamSegment(muzzle, p.position, p.velocity)`.
-    /// \detail `render/visuals.hpp`'s `beamMuzzleFromFlight(p.prev_position, p.velocity, age_ns)`
-    ///   recovers the muzzle purely from the round's own recorded flight -- exact for a
+    ///   `render/visuals.hpp`'s `beamSegment(muzzle, p.live.position, p.live.velocity)`.
+    /// \detail `render/visuals.hpp`'s `beamMuzzleFromFlight(p.live.prev_position, p.live.velocity,
+    ///   age_ns)` recovers the muzzle purely from the round's own recorded flight -- exact for a
     ///   freshly-fired LOCAL round (age 0: `prev_position` IS the muzzle) and, unlike a firer-pose
     ///   reconstruction (`beamMuzzlePoint`), independent of whether the firer is still on the field
     ///   or has moved since firing. `p` here may equally be a LOCAL round (from
@@ -877,15 +877,15 @@ class Renderer3d final : public Renderer {
     ///   `beamMuzzleFromFlight`'s own `\pre` names, the remote case by construction of
     ///   `RemoteProjectileReconstructor::ingest` (see that class's own doc for how), so this call
     ///   needs no kind of remote-vs-local branch here. `beamSegment` itself, not this cache,
-    ///   guarantees the DRAWN direction is always exactly `normalize(p.velocity)` -- rebuilding
-    ///   `end` from `muzzle + direction * distance` every tick instead of drawing straight to
-    ///   `p.position` means a round whose own collision resolution left its recorded position off
-    ///   the true fired line (e.g. a map-edge wall clamp that clips one axis and leaves the other
-    ///   two at their full travel, which a "nigh-hitscan" round could overshoot far enough to bend
-    ///   the segment noticeably) never shows up as a drawn pitch/drift error, only ever as a
-    ///   (correct) length one. Every later tick this same round is still live (a miss flying its
-    ///   own full lifetime) only grows `end` further along that same fixed direction; the muzzle,
-    ///   once set, never moves again.
+    ///   guarantees the DRAWN direction is always exactly `normalize(p.live.velocity)` --
+    ///   rebuilding `end` from `muzzle + direction * distance` every tick instead of drawing
+    ///   straight to `p.live.position` means a round whose own collision resolution left its
+    ///   recorded position off the true fired line (e.g. a map-edge wall clamp that clips one axis
+    ///   and leaves the other two at their full travel, which a "nigh-hitscan" round could
+    ///   overshoot far enough to bend the segment noticeably) never shows up as a drawn pitch/drift
+    ///   error, only ever as a (correct) length one. Every later tick this same round is still live
+    ///   (a miss flying its own full lifetime) only grows `end` further along that same fixed
+    ///   direction; the muzzle, once set, never moves again.
     void updateBeamTrail(FrameScene const& s, ProjectileState const& p) {
         auto [it, inserted] = m_beam_trails.try_emplace(p.spawn.id);
         BeamCache& cache = it->second;
@@ -925,8 +925,8 @@ class Renderer3d final : public Renderer {
 
     /// \brief Seeds a just-first-seen projectile's (empty) trail so its streak always starts at
     ///   the true muzzle rather than only from the tick a viewer first draws it.
-    /// \detail `p.prev_position` is the round's own pre-step position for whichever tick this is
-    ///   the first one rendered on -- exactly the muzzle for a freshly-fired LOCAL round
+    /// \detail `p.live.prev_position` is the round's own pre-step position for whichever tick this
+    ///   is the first one rendered on -- exactly the muzzle for a freshly-fired LOCAL round
     ///   (spawnFiredProjectile/spawnThrownProjectile place a round AT the muzzle, then step()
     ///   advances it the same tick; the protector turret's own rounds work the same way), and the
     ///   best available anchor for a round that already arrived mid-flight (a remote shooter's fire

@@ -85,7 +85,7 @@ namespace unbound {
 ///   `placedDeployable`'s `k_mine` case), yaw 0, mine numbers as placedDeployable (no lifetime,
 ///   see its own doc; `mine_arm_remaining_ns`/`mine_armed` seeded the same inert-for-
 ///   `k_mine_arm_delay_ns` way), payload = `projectilePayload(projectile)`, `mine_hovers =
-///   contactRule(projectile, projectile.spawn_timestamp).hovers`
+///   contactRule(projectile, projectile.spawn.spawn_timestamp).hovers`
 ///   -- always `true` under this function's own `\pre` (only a hovering round ever settles into
 ///   a deployable), derived rather than hardcoded so a future hovering behavior inherits the
 ///   two-disc render without a second call site to update.
@@ -108,16 +108,16 @@ namespace unbound {
 
 /// \brief One mine tick: `next` with the arming timer/alert advanced, `detonate` when it must
 ///   explode this tick.
-/// \pre `mine.kind == k_mine`; `dt > 0`.
+/// \pre `mine.spawn.kind == k_mine`; `dt > 0`.
 /// \detail No friend-or-foe: every agent with `armor > 0` and `spawn_hold_remaining_ns == 0`
 ///   counts -- the placer, their teammates and every enemy alike. `ds` = the smallest
-///   `mineSurfaceDistanceMm(mine.center, agent)` over the qualifying agents, int mm, ties toward
-///   the lower agent index (or none with no such agent at all). Only this single nearest agent is
-///   tracked: while agent A stays nearest and does not retreat, another agent B passing farther
-///   out than A neither alerts nor detonates the mine, even if B approaches and leaves again
-///   (a nearer stationary agent does mask a farther agent's fly-by; there is no per-agent
-///   state). Rules in order:
-///   1) Unarmed (`!mine.mine_armed`): `next.mine_arm_remaining_ns = max(0, mine.
+///   `mineSurfaceDistanceMm(mine.spawn.center, agent)` over the qualifying agents, int mm, ties
+///   toward the lower agent index (or none with no such agent at all). Only this single nearest
+///   agent is tracked: while agent A stays nearest and does not retreat, another agent B passing
+///   farther out than A neither alerts nor detonates the mine, even if B approaches and leaves
+///   again (a nearer stationary agent does mask a farther agent's fly-by; there is no per-agent
+///   state). Rules in order: 1) Unarmed (`!mine.live.mine_armed`): `next.mine_arm_remaining_ns =
+///   max(0, mine.
 ///      mine_arm_remaining_ns - dt)`; `next.mine_alert = false`, `next.mine_nearest_mm = 0`; once
 ///      the countdown reaches 0 this tick, `next.mine_armed = true` and `next.mine_armed_at =
 ///      now`. Never detonates (an unarmed mine is inert even on contact -- a mine explodes on
@@ -133,8 +133,8 @@ namespace unbound {
 ///      agent's own capsule-axis distance against `suit::describe(agent).radius +
 ///      k_mine_radius_mm`, since `mineSurfaceDistanceMm` only subtracts that same radius before
 ///      clamping at 0.
-///   4) Armed, `mine.mine_alert && ds > mine.mine_nearest_mm`: detonates (the tracked agent's
-///      surface distance rose -- "retreat after alert"; `mine_nearest_mm` is 0 whenever
+///   4) Armed, `mine.live.mine_alert && ds > mine.live.mine_nearest_mm`: detonates (the tracked
+///      agent's surface distance rose -- "retreat after alert"; `mine_nearest_mm` is 0 whenever
 ///      `!mine_alert`, so this never fires the tick alert first turns on).
 ///   5) Armed, otherwise: `next.mine_alert = ds <= capture radius` (`grenade blast radius *
 ///      k_mine_arm_fraction_percent / 100`), `next.mine_nearest_mm = next.mine_alert ? ds : 0`.
@@ -204,7 +204,7 @@ namespace detail {
 ///   -- its own `aim_yaw`/`aim_pitch` at the moment the target was lost -- for `burst_remaining`
 ///   more rounds, so it never stops covering a spot a live target could have just vacated; any tick
 ///   a live target IS found, tracking resumes immediately and `burst_remaining` is topped back up.
-/// \pre `turret.kind == k_protector_turret`; `dt > 0`.
+/// \pre `turret.spawn.kind == k_protector_turret`; `dt > 0`.
 /// \detail Candidates: `!isSmall(kind) && !should_despawn && motion == k_free &&
 ///   hostileToDeployable` and a behavior other than `k_landing` (a flying flag is never a
 ///   target); ties by lowest index. WITH a live target: the yaw turn is a
@@ -218,15 +218,16 @@ namespace detail {
 ///   Reaching the cooldown with the yaw still outside `Protector::fire_cone_rad` withholds the shot
 ///   WITHOUT spending the cooldown (it stays clamped at 0, so the very next tick the aim is within
 ///   the cone fires immediately) -- this is what lets a fast-moving or reversing target cost the
-///   turret a shot it would otherwise have made. WITHOUT a live target: if `turret.burst_remaining
-///   > 0`, the aim (yaw, pitch AND `aim_yaw_rate`) is left exactly as it was (no target to turn
-///   toward) and, once the cooldown is spent, a round fires straight along that frozen aim,
-///   decrementing `next.burst_remaining` by one; if `turret.burst_remaining == 0`, the aim and
-///   `burst_remaining` are both left exactly as they were and no round fires. The round: kind = the
-///   `Protector::gun` row's projectile, weapon = `Protector::gun`, owner = turret.owner, owner_team
-///   = turret.team_id, id = deployableProjectileId(turret.id, rounds_fired), velocity = dir *
-///   muzzle speed (int mm/s), spawn_timestamp = now; `rounds_fired` increments and the cooldown
-///   restarts at `weapon::describe(Protector::gun).cooldown`. Pure.
+///   turret a shot it would otherwise have made. WITHOUT a live target: if
+///   `turret.live.burst_remaining > 0`, the aim (yaw, pitch AND `aim_yaw_rate`) is left exactly as
+///   it was (no target to turn toward) and, once the cooldown is spent, a round fires straight
+///   along that frozen aim, decrementing `next.burst_remaining` by one; if
+///   `turret.live.burst_remaining == 0`, the aim and `burst_remaining` are both left exactly as
+///   they were and no round fires. The round: kind = the `Protector::gun` row's projectile, weapon
+///   = `Protector::gun`, owner = turret.spawn.owner, owner_team = turret.spawn.team_id, id =
+///   deployableProjectileId(turret.spawn.id, rounds_fired), velocity = dir * muzzle speed (int
+///   mm/s), spawn_timestamp = now; `rounds_fired` increments and the cooldown restarts at
+///   `weapon::describe(Protector::gun).cooldown`. Pure.
 struct ProtectorTick {
     DeployableState next;
     std::optional<ProjectileState> round;
@@ -247,12 +248,12 @@ struct YawStep {
 /// \brief Whether a new deployable of `kind` centred at `center` would overlap a live one.
 /// \pre `kind != k_box`.
 /// \detail With `h = deployableHalfExtents(kind)`: true iff some `d` in `deployables` with
-///   `d.hitpoints > 0` -- skipping a `k_protector_turret` owned by `*replaced_owner` when it is
-///   set (any other kind of that owner, and any other owner's protector, still counts) -- has a
-///   horizontal centre distance `< hypot(h.x, h.y) + hypot(d.half_extents.x, d.half_extents.y)`
-///   AND `|center.z - d.center.z| < h.z + d.half_extents.z` (bounding circles in plan, yaw-free;
-///   strict, so touching at either sum does not block). Every kind blocks and is blocked, any
-///   owner, any team; an empty list never blocks. Pure.
+///   `d.live.hitpoints > 0` -- skipping a `k_protector_turret` owned by `*replaced_owner` when it
+///   is set (any other kind of that owner, and any other owner's protector, still counts) -- has a
+///   horizontal centre distance `< hypot(h.x, h.y) + hypot(d.spawn.half_extents.x,
+///   d.spawn.half_extents.y)` AND `|center.z - d.spawn.center.z| < h.z + d.spawn.half_extents.z`
+///   (bounding circles in plan, yaw-free; strict, so touching at either sum does not block). Every
+///   kind blocks and is blocked, any owner, any team; an empty list never blocks. Pure.
 [[nodiscard]] bool placementBlocked(DeployableKind kind, Vec3Point<ExactLength> center,
                                     std::vector<DeployableState> const& deployables,
                                     std::optional<std::uint64_t> replaced_owner);
@@ -286,7 +287,7 @@ struct YawStep {
                                      double accel_max, NanosecondI64 dt);
 
 /// \brief One marker tick: target choice, turn, and the mark.
-/// \pre `turret.kind == k_marker_turret`; `turret.hitpoints > 0`; `dt > 0`.
+/// \pre `turret.spawn.kind == k_marker_turret`; `turret.live.hitpoints > 0`; `dt > 0`.
 /// \detail `emitter = markerEmitterPoint(turret)`; every ray below is `castLaserRay(agents, map,
 ///   nullopt, emitter, dir, Marker::range, k_marker_laser_solid_step_mm)`
 ///   (physics/laser_ray.hpp; agents' capsules and map solids, deployables are not solid).
@@ -296,10 +297,10 @@ struct YawStep {
 ///      ray along `unit(centre - emitter)` ends on that agent (`agent_id` equals its id).
 ///   2. Target: the candidate with the smallest emitter-to-centre distance (ties: the lower
 ///      `agent_id`). `next.tracked_agent` = the target's `agent_id`, or empty without a target.
-///   3. Turn: `turnYawLimited(turret.aim_yaw, turret.aim_yaw_rate, target bearing, Marker::
-///      turn_rate_max_rad_per_s, Marker::turn_accel_max_rad_per_s2, dt)`, the target bearing
-///      being `yawToQuantum(atan2(dy, dx))` of `centre - emitter`, or nullopt (the rate decays)
-///      without a target. `aim_pitch` snaps to `pitchToQuantum(asin(dz / distance))` of the
+///   3. Turn: `turnYawLimited(turret.live.aim_yaw, turret.live.aim_yaw_rate, target bearing,
+///      Marker:: turn_rate_max_rad_per_s, Marker::turn_accel_max_rad_per_s2, dt)`, the target
+///      bearing being `yawToQuantum(atan2(dy, dx))` of `centre - emitter`, or nullopt (the rate
+///      decays) without a target. `aim_pitch` snaps to `pitchToQuantum(asin(dz / distance))` of the
 ///      target (so within `+/- k_pitch_quarter_turn_units`), unchanged without a target.
 ///   4. Mark: the ray along `markerAimDirection(next)` (the turned barrel); `next.marked_agent` is
 ///      its `agent_id` when that agent is in `agents`, has `vitals.armor > 0` and

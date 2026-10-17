@@ -3511,7 +3511,7 @@ TEST(StepWorldPelletsTest, DiscLauncherLFireRequestSpawnsOneProjectileAtItsOwnDa
 }
 
 // Smoke test, through the same stepWorld() entry point the app uses: a fired projectile carries
-// its firer's own team (ProjectileState::owner_team's own comment) -- stamped once at spawn, not
+// its firer's own team (ProjectileSpawn::owner_team's own comment) -- stamped once at spawn, not
 // left at the struct's default-team 0, so a later explosion (applyExplosionForce) can resolve
 // friendly fire off the projectile itself even once the firer is gone.
 TEST(StepWorldPelletsTest, FiredProjectileCarriesTheFirersTeam) {
@@ -7132,9 +7132,8 @@ TEST(StepMeleeTest, MeleeAloneWithThrowHeldFalseNeverCommitsAChargeOrThrowsForAF
 }
 
 // ---------------------------------------------------------------------------
-// AgentLive::arm.items_ready/arm.refill_remaining_ns
-// -- a launch decrements the pouch; refill is k_grenade_reload_ns per grenade,
-// sequential (one at a time, not all in parallel).
+// AgentLive::arm.items_ready/arm.refill_remaining_ns -- a launch decrements the pouch; refill is
+// k_grenade_reload_ns per grenade, sequential (one at a time, not all in parallel).
 // ---------------------------------------------------------------------------
 
 TEST(StepArmIntegrationTest,
@@ -7608,8 +7607,8 @@ TEST(StepWorldDeployablesTest, MineDrivenToZeroHitpointsExplodesDamagesNearbyAge
     world.deployables = {mine};
     world.projectiles = {makeChainguRoundInto(mine, /*owner=*/42)};
 
-    // Off the round's own flight line (which runs along y = mine.center.y), so any damage it takes
-    // can only be the mine's splash, never a direct hit from the round itself.
+    // Off the round's own flight line (which runs along y = mine.spawn.center.y), so any damage it
+    // takes can only be the mine's splash, never a direct hit from the round itself.
     PlayerState nearby = freshAgent();
     nearby.spawn.agent_id = 1;
     nearby.live.body.position = Vec3Point<ExactLength>{3000 * mm, 2000 * mm, 0 * mm};
@@ -7632,7 +7631,7 @@ TEST(StepWorldDeployablesTest, MineDrivenToZeroHitpointsExplodesDamagesNearbyAge
 }
 
 // "A teammate's ... shot ... destroys a mine" -- a mine
-// has no team of its own (DeployableState::team_id is always 0 for k_mine, regardless of its
+// has no team of its own (DeployableSpawn::team_id is always 0 for k_mine, regardless of its
 // placer's own team), so a direct hit from a fellow team member destroys it exactly like an
 // enemy's, even with friendly fire off.
 TEST(StepWorldDeployablesTest, TeammatesChaingunRoundDestroysATeammatesMineWithFriendlyFireOff) {
@@ -7858,7 +7857,7 @@ TEST(StepWorldDeployablesTest, TwoMinesOneMeterApartChainReactInTheSameTick) {
     EXPECT_EQ(events.explosions.size(), 2u);
 }
 
-// A mine's own blast payload (DeployableState::payload) switches its
+// A mine's own blast payload (DeployableSpawn::payload) switches its
 // damage rule exactly like a thrown grenade's -- a k_shock mine's blast overcharges whoever it
 // reaches, which an explosive/kinetic blast never does, distinguishing the two rules end to end
 // through stepWorld.

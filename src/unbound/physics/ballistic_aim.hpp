@@ -82,8 +82,7 @@ struct BallisticFlight {
 
 /// \brief Whether a shot of `author` from `slot` gets the ballistic aim: the large laser is not
 ///   switched off (`!author.live.look.large_laser_off`, the dumb-fire latch), the wrist laser is
-///   warm
-///   (`author.live.look.laser_warmup_ns >= k_laser_warmup_ns`, physics/wrist_laser.hpp), the
+///   warm (`author.live.look.laser_warmup_ns >= k_laser_warmup_ns`, physics/wrist_laser.hpp), the
 ///   session is free heading (`!constraint.clamped()`), `slot` is one of `k_weapon_1..4`,
 ///   `carrierClass( author.spawn.suit_type, author.spawn.loadout.weapons, slot)` is `k_large`, and
 ///   the slot's weapon launches a projectile (`launch_speed > 0`) whose body is

@@ -167,7 +167,7 @@ weapon::PayloadType checkedMinePayload(Reader& r) {
     }
     return payload;
 }
-/// \brief Reads a `ProjectileState::weapon`: `checkedWeapon`, and a weapon whose body is not
+/// \brief Reads a `ProjectileSpawn::weapon`: `checkedWeapon`, and a weapon whose body is not
 ///   `k_none`, else throws `std::runtime_error`.
 /// \detail A projectile's body, behavior and payload are read off its weapon (`projectileBody` et
 ///   al., which assert on a body-less weapon).
@@ -189,7 +189,7 @@ weapon::WeaponType checkedArmWeapon(Reader& r, ArmItem arm_item) {
     }
     return w;
 }
-/// \brief Reads one `ProjectileState::attach_offset` component (an `i64` in mm) whose magnitude
+/// \brief Reads one `ProjectileLive::attach_offset` component (an `i64` in mm) whose magnitude
 ///   is at most `k_max_wire_attach_offset_mm`, else throws `std::runtime_error`.
 ExactLength checkedAttachOffset(Reader& r) {
     std::int64_t const raw = r.i64();
@@ -217,7 +217,7 @@ FlagPhase checkedFlagPhase(Reader& r) {
     if (raw >= k_flag_phase_count) throw std::runtime_error("deserialize: bad FlagPhase");
     return static_cast<FlagPhase>(raw);
 }
-// FlagState::team_id is the owning stand's team -- unlike AgentSpawn::team_id/DeployableState::
+// FlagSpawn::team_id is the owning stand's team -- unlike AgentSpawn::team_id/DeployableState::
 // team_id, 0 (no team) is never valid for a flag.
 std::uint8_t checkedFlagTeam(Reader& r) {
     std::uint8_t const team = checkedTeam(r);

@@ -588,7 +588,7 @@ DeployableState makeArmedMine(double x_mm) {
 
 // Feet on the mine's own z-level plane isn't required (stepMine's mine sits at z=900mm, a light
 // suit's own capsule center) -- every stepMine test below uses a light-suit agent unless it says
-// otherwise, so `mineSurfaceDistanceMm(mine.center, makeAgentAt(x))` collapses to
+// otherwise, so `mineSurfaceDistanceMm(mine.spawn.center, makeAgentAt(x))` collapses to
 // `x - suit::describe(k_light).radius`, matching the horizontal-only geometry
 // `MineSurfaceDistanceMmTest` already pins.
 PlayerState makeAgentAt(double x_mm) {
@@ -910,7 +910,7 @@ TEST(StepMineTest, ArmedNeverDetonatesWhileAnAgentKeepsClosingAndSetsAlertOnceIn
         << "well inside the capture radius by the end of the approach";
 }
 
-// DeployableState::mine_hovers's own \detail (physics/deployable.hpp): "A pure render hint:
+// DeployableSpawn::mine_hovers's own \detail (physics/deployable.hpp): "A pure render hint:
 // stepMine and every other sim rule ignore it." Two otherwise- identical armed mines, one a settled
 // hover mine and one a placed ground mine, in contact with the same agent must arm/alert/detonate
 // identically.
@@ -1461,7 +1461,7 @@ TEST(StepProtectorTurnRateTest, AimIsNotInstantYetEventuallyReachesAColdTarget) 
     EXPECT_GT(ticks_to_fire, 1) << "the turn rate reached the target in a single tick, not a ramp";
 }
 
-// deployable.hpp's own DeployableState::aim_yaw_rate doc: "magnitude never exceeds
+// deployable.hpp's own DeployableLive::aim_yaw_rate doc: "magnitude never exceeds
 // angleUnitsPerSecondFromRadians(Protector::turn_rate_max_rad_per_s)". Driven hard by a target
 // requiring close to a full reversal, so the trapezoidal profile spends most of the run cruising at
 // (or ramping toward) the cap.

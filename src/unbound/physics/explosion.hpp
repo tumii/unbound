@@ -90,22 +90,22 @@ namespace unbound {
 ///   damage). With f_nearest the falloff at that point, the deployable takes
 ///   `llround(f_nearest·(bluntHitpoints(peak_impulse) + explosive_damage))` through
 ///   `applyDeployableDamage` for every payload, shock included, and is never pushed.
-///   `damageLands(source_team, deployable.team_id, friendly_fire)` decides. A deployable already at
-///   `hitpoints <= 0` is skipped entirely (no damage, no DeployableDamageEvent).
-/// \detail `source_team` is the exploding projectile's own `ProjectileState::owner_team`, stamped
+///   `damageLands(source_team, deployable.spawn.team_id, friendly_fire)` decides. A deployable
+///   already at `hitpoints <= 0` is skipped entirely (no damage, no DeployableDamageEvent).
+/// \detail `source_team` is the exploding projectile's own `ProjectileSpawn::owner_team`, stamped
 ///   once at spawn -- NOT looked up from `source_owner` against `agents` here, since that live
 ///   lookup fell back to team 0 (FFA, always lands) once the firer had been pruned from `agents`,
 ///   letting a dead firer's splash damage its own teammates. The caller passes it straight
 ///   through; `agents` is consulted only for each target's own `team_id`.
 /// \detail A detonating mine's own blast (`stepWorld`'s mine-chain pass, physics_world.hpp) is a
-///   second, non-projectile caller of this same function: it passes `source_owner = mine.owner`
-///   (the placer/thrower -- so the kill is credited to them the same way `source_agent ==
-///   target.agent_id` already exempts a self-hit) and `source_team = mine.team_id`, which
-///   `placedDeployable`/`mineFromProjectile` always stamp `0`. Since
+///   second, non-projectile caller of this same function: it passes `source_owner =
+///   mine.spawn.owner` (the placer/thrower -- so the kill is credited to them the same way
+///   `source_agent == target.agent_id` already exempts a self-hit) and `source_team =
+///   mine.spawn.team_id`, which `placedDeployable`/`mineFromProjectile` always stamp `0`. Since
 ///   `damageLands` treats `source_team == 0` as "always lands", a mine's blast reaches every agent
 ///   it touches, teammate or not, regardless of `friendly_fire` -- unlike a fired grenade's own
 ///   splash, which still respects the session's friendly-fire rule via its non-zero
-///   `ProjectileState::owner_team`.
+///   `ProjectileSpawn::owner_team`.
 void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse,
                          double explosive_damage, std::uint64_t source_owner,
                          std::uint8_t source_team, std::vector<PlayerState>* agents,

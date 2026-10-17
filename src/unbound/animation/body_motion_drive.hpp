@@ -181,8 +181,7 @@ inline constexpr double k_ski_lock_foot_lean = k_ski_lock_board_lean;
 ///   locked.
 /// \pre `0 <= lean < pi / 2`.
 /// \detail With `n = state.live.body.ski_normal` and `n_h = (n.x, n.y, 0)`: when `body.ski_locked`
-/// and
-///   `|n_h| > 1e-6`, returns `cos(lean) * (0, 0, 1) + sin(lean) * o` with `o = n_h / |n_h|`
+///   and `|n_h| > 1e-6`, returns `cos(lean) * (0, 0, 1) + sin(lean) * o` with `o = n_h / |n_h|`
 ///   (unit; its horizontal part points out of the face, away from the wall; angle to world up
 ///   exactly `lean`; `lean = 0` gives (0, 0, 1)). Otherwise (not locked, or a locked state whose
 ///   normal has no horizontal part -- the sim never produces that, a lock face is steeper than 60

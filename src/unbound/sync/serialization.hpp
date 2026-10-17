@@ -59,7 +59,7 @@ enum class SnapshotSections : std::uint8_t {
 /// Little-endian, fixed-width encoding of the authoritative sim state.
 /// WorldState is the snapshot channel, WorldInput the input channel. Field
 /// order/width is fixed, so a given value always encodes to the same bytes.
-/// Each projectile ends with `ProjectileState::left_map_at`: a `u8` presence byte (0 empty, else
+/// Each projectile ends with `ProjectileLive::left_map_at`: a `u8` presence byte (0 empty, else
 /// present) and, when present, the tick, encoded like `spawn_timestamp`.
 // Netcode identity: ids are encoded as-is. The local-ego (0) <-> server-
 // assigned-id remap is a caller concern at this boundary, not baked in here.
@@ -92,20 +92,20 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// negative decoded `AgentLive::vitals.spawn_hold_remaining_ns`,
 /// `overcharge_remaining_ns` or `jump_cooldown_remaining`, an
 /// out-of-range team byte (the `checkedTeam` check shared by
-/// `AgentSpawn::team_id`, `DeployableState::team_id` and
-/// `ProjectileState::owner_team`), a `AgentLive::look.aim_target` presence byte other than 0/1,
+/// `AgentSpawn::team_id`, `DeployableSpawn::team_id` and
+/// `ProjectileSpawn::owner_team`), a `AgentLive::look.aim_target` presence byte other than 0/1,
 /// a decoded `AgentLive::look.view_pitch` or
 /// `AgentLive::melee.swing_pitch` outside `[-k_pitch_quarter_turn_units,
 /// +k_pitch_quarter_turn_units]` (both share `checkedViewPitch`'s range check), a decoded
-/// `DeployableState::burst_remaining` above `Protector::burst_shots_after_target_lost`, a
+/// `DeployableLive::burst_remaining` above `Protector::burst_shots_after_target_lost`, a
 /// `AgentLive::grapple.target` at/past `k_grapple_target_kind_count`, a negative
 /// `grapple.rest_length_mm`, a decoded `grapple.bend_count` above `k_grapple_max_bends`, a
-/// `grapple.miss` at/past `k_grapple_miss_kind_count`, a `DeployableState::payload` other than
+/// `grapple.miss` at/past `k_grapple_miss_kind_count`, a `DeployableSpawn::payload` other than
 /// `k_explosive`, `k_impulse` or `k_shock` (`armThrowPayloads()`), a `AgentSpawn::arm_weapon`
 /// at/past `weapon::WeaponType::k_count`, not `fitsArmSlot`, or whose `armItemForWeapon` differs
-/// from a decoded `arm_item` other than `k_flag`, a `ProjectileState::weapon`
+/// from a decoded `arm_item` other than `k_flag`, a `ProjectileSpawn::weapon`
 /// at/past `weapon::WeaponType::k_count` or whose body is `k_none` (a weapon that fires no
-/// projectile: `k_none`, melee, the protector), a `ProjectileState::attach_offset` component
+/// projectile: `k_none`, melee, the protector), a `ProjectileLive::attach_offset` component
 /// whose magnitude exceeds `k_max_wire_attach_offset_mm`, a `ProjectileState` with `weapon ==
 /// k_flag_throw` whose `id` does not have bit 62 set and bit 63 clear (not a `flagProjectileId`,
 /// physics/flag.hpp), an `Explosion::source_weapon`

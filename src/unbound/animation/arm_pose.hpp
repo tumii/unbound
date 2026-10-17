@@ -60,14 +60,13 @@ struct ArmMotion {
 /// \brief The arm's phase from `state` alone: `arm.charge_ns > 0` -> `k_windup` with
 ///   `clamp(charge / k_arm_spinup_ns, 0, 1)` (charge wins if a cooldown is also positive); else
 ///   `arm.cooldown_remaining > 0` -> with `reload = armFireCooldownNs(state.live.arm.item)`
-///   (weapon.hpp
-///   -- `weapon::describe(an arm throwable).cooldown` for a grenade/protector, the grapple's
-///   own 1.5s cycle for `k_grapple`) and `elapsed = reload -
-///   arm.cooldown_remaining`: `k_throw` (`elapsed / k_arm_throw_swing_ns`) while `elapsed <
-///   swing`, `k_return` (`(elapsed - swing) / k_arm_throw_return_ns`) while `elapsed < swing +
-///   return`, else `k_idle`; else `k_idle`. For `state.live.arm.item == ArmItem::k_weapon` the arm
-///   is never charging/cooling (the arm weapon fires through the ordinary hand-weapon path, never
-///   `stepArm`), so this always reads `k_idle`. Pure.
+///   (weapon.hpp -- `weapon::describe(an arm throwable).cooldown` for a grenade/protector, the
+///   grapple's own 1.5s cycle for `k_grapple`) and `elapsed = reload - arm.cooldown_remaining`:
+///   `k_throw` (`elapsed / k_arm_throw_swing_ns`) while `elapsed < swing`, `k_return` (`(elapsed -
+///   swing) / k_arm_throw_return_ns`) while `elapsed < swing + return`, else `k_idle`; else
+///   `k_idle`. For `state.live.arm.item == ArmItem::k_weapon` the arm is never charging/cooling
+///   (the arm weapon fires through the ordinary hand-weapon path, never `stepArm`), so this always
+///   reads `k_idle`. Pure.
 /// \todo ISSUE 26-09-20-01 Throw-swing animation plays while overcharge suppresses the throw
 /// \todo ISSUE 26-09-20-12 Throw swing animation plays or pops incorrectly
 [[nodiscard]] inline ArmMotion armMotion(PlayerState const& state) {
@@ -180,7 +179,7 @@ struct FlagReach {
 };
 
 /// \brief The flag `state`'s arm reaches for, as documented on `armPose`: over `flags` with
-///   `flagHandleable(f, state.spawn.team_id)`, `|f.position.z - state.live.body.position.z| <=
+///   `flagHandleable(f, state.spawn.team_id)`, `|f.live.position.z - state.live.body.position.z| <=
 ///   k_flag_grab_half_height_mm` and horizontal distance `d` from `state.live.body.position` below
 ///   `k_flag_grab_radius_mm + k_flag_reach_lead_mm`, the smallest `d` (lower index on ties), with
 ///   `weight = clamp((k_flag_grab_radius_mm + k_flag_reach_lead_mm - d) / k_flag_reach_lead_mm, 0,
@@ -249,11 +248,11 @@ struct FlagReach {
 }  // namespace detail
 
 /// \brief Where the arm holds `flag` while pulling it in after a grab, or `nullopt` when it is not
-///   pulling it in. Engaged iff `flag.phase == k_carried`, `flag.holder == state.spawn.agent_id`,
-///   `state.live.arm.item == k_flag`, `armMotion(state).phase == k_idle`, `flag.grabbed_at` is set
-///   and `now - grabbed_at < k_flag_pull_in_ns` (a `now` before `grabbed_at` counts as the start,
-///   so a frame drawn just before the grab tick shows the flag where it stood). With `s =
-///   clamp((now - grabbed_at) / k_flag_pull_in_ns, 0, 1)`, `G0 =
+///   pulling it in. Engaged iff `flag.live.phase == k_carried`, `flag.live.holder ==
+///   state.spawn.agent_id`, `state.live.arm.item == k_flag`, `armMotion(state).phase == k_idle`,
+///   `flag.live.grabbed_at` is set and `now - grabbed_at < k_flag_pull_in_ns` (a `now` before
+///   `grabbed_at` counts as the start, so a frame drawn just before the grab tick shows the flag
+///   where it stood). With `s = clamp((now - grabbed_at) / k_flag_pull_in_ns, 0, 1)`, `G0 =
 ///   flagGripPoint(flagPoseAt(grabbed_from))` (the grip of the flag standing or lying where it was
 ///   grabbed) and `G1` the hand of the `k_flag_carry` keyframe on the body moved by `motion`
 ///   (`armForward` from the arm root `restPointOn(suit, T, k_chest, arm.root)` on the chest of `T =
@@ -430,8 +429,7 @@ struct FlagReach {
 /// \brief The utility arm of `state` for `aim` at `now`; `flags` is the world's flags (the reach
 ///   and the pull-in read it; may be empty).
 /// \pre `aim.frame` unit; `state.spawn.suit_type` valid; for `k_weapon` the arm slot occupied;
-/// every
-///   field of `motion` finite.
+///   every field of `motion` finite.
 /// \detail With `h = detail::headingBasis(aim.frame)`, `Q` the chest bone of
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (the heading's axes with the zero motion), the
 ///   root `R = restPointOn(suit, torsoSkeletonPose(state, aim.frame, motion), k_chest,
@@ -469,7 +467,7 @@ struct FlagReach {
 ///     hand and the reach pose is `FK(k_flag_carry)` within 1e-6 mm with the zero motion);
 ///     otherwise exactly `FK(k_flag_carry)`.
 ///   - `k_idle`, `armCanHandleFlag(item)` with reach weight `w > 0` (below): `blend(FK(k_idle),
-///     reach(G, up), w)` with `G = flagGripPoint(flagPoseAt(f.position))` of the reached
+///     reach(G, up), w)` with `G = flagGripPoint(flagPoseAt(f.live.position))` of the reached
 ///     flag `f` (exactly the reach pose at `w == 1`). Every other idle case: exactly `FK(k_idle)`.
 ///   - `k_windup`: `start` = `FK(k_flag_carry)` for `k_flag`, `FK(k_idle)` otherwise; throwing
 ///     -> `blend(start, FK(k_fling_ready), p)`; placing -> `via(start, FK(k_hold_in_view), p)`.
@@ -506,7 +504,7 @@ struct FlagReach {
 ///   right shoulder between a front pose and the idle, because the direct per-segment slerp sweeps
 ///   segment 3 through the head (engineering).
 ///   Reach weight (the `k_idle` phase of an `armCanHandleFlag` item only): over `flags` with
-///   `flagHandleable(f, state.spawn.team_id)`, `|f.position.z - state.live.body.position.z| <=
+///   `flagHandleable(f, state.spawn.team_id)`, `|f.live.position.z - state.live.body.position.z| <=
 ///   k_flag_grab_half_height_mm` and horizontal distance `d` from `state.live.body.position` (the
 ///   point `flagTouches` measures from) below `k_flag_grab_radius_mm + k_flag_reach_lead_mm`, the
 ///   smallest `d` (lower index on ties); `w = clamp((k_flag_grab_radius_mm + k_flag_reach_lead_mm
@@ -664,8 +662,7 @@ struct FlagReach {
 
 /// \brief The deployable held into view from the hand while it is charged for placing: engaged iff
 ///   `armPlaces(state.live.arm.item, state.spawn.arm_weapon)` and `armMotion(state).phase ==
-///   k_windup`
-///   (`nullopt` otherwise). With `(x, y, z) = deployableHalfExtents(armPlacedKind(
+///   k_windup` (`nullopt` otherwise). With `(x, y, z) = deployableHalfExtents(armPlacedKind(
 ///   state.live.arm.item))` (the deployable's own half extents, `z` vertical), `h =
 ///   detail::headingBasis(aim.frame)`, `hand = armPose(state, aim, now, {}, motion).joint[3]` and
 ///   `e` the elevation of `hand - eyePoint(state)` in the heading's vertical plane (`atan2` of its
@@ -676,8 +673,8 @@ struct FlagReach {
 ///   by the centre of its top-rear edge and its top face lies in the plane through the eye and the
 ///   hand's sight line. Once the hand is in front of the eye (late in the windup, and at full
 ///   windup) the box lies ahead of and below the hand and the first-person eye sees it edge-on
-///   along its top, hanging below the hand; early in the windup, while the hand is still behind
-///   or above the eye, `e` exceeds 90 degrees and the box extends from the hand away from the eye
+///   along its top, hanging below the hand; early in the windup, while the hand is still behind or
+///   above the eye, `e` exceeds 90 degrees and the box extends from the hand away from the eye
 ///   (backward and up), out of the first-person view. Pure.
 /// \detail View frame (checked at level aim and full
 ///   windup): the hand projects inside the 90 x 16:9 first-person frame on the light and heavy

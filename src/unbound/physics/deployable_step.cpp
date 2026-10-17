@@ -60,7 +60,7 @@ double wrappedAngleDelta(double from_rad, double to_rad) {
 ///   direction `dir`.
 /// \detail Shared by `stepProtector`'s live-target branch and its burst-fire-at-the-last-
 ///   hittable-point branch, which build the identical round from two different `dir`/
-///   `turret.rounds_fired` sources; `spec` is the `weapon::Protector::gun` catalogue row the
+///   `turret.live.rounds_fired` sources; `spec` is the `weapon::Protector::gun` catalogue row the
 ///   round's own launch speed/damage read from. Pure.
 ProjectileState protectorRound(DeployableState const& turret, Vec3<double> const& center,
                                Vec3<double> const& dir, weapon::WeaponDescription const& spec,
