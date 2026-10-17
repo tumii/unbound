@@ -716,5 +716,36 @@ TEST(GameClientPresentationTest, ANewAgentDerivesNothingFromItsFirstSnapshot) {
     EXPECT_EQ(p.grapple_miss, GrappleMissKind::k_none);
 }
 
+TEST(GameClientPresentationTest, APredictedHitKeepsItsStepsYawOverTheVelocityLoss) {
+    WorldState initial = twoAgents();
+    for (ProjectileState const& p : roundsAt(initial.agents[1], 0, 100)) {
+        initial.projectiles.push_back(p);
+    }
+    GameClient client(makeFlatMap(), 0, initial, 512);
+    WorldState baseline = nextSnapshotBase(client);
+    ASSERT_FALSE(agentIn(baseline, k_remote).live.vitals.last_damage)
+        << "test setup: the hit comes after the baseline";
+    client.applySnapshot(baseline);
+    std::optional<std::uint16_t> predicted;
+    WorldState snap;
+    for (int t = 0; t < 20 && !predicted; ++t) {
+        snap = nextSnapshotBase(client);
+        if (agentIn(snap, k_remote).live.vitals.last_damage.has_value()) {
+            predicted = shown(client, k_remote).last_damage_yaw;
+        }
+    }
+    ASSERT_TRUE(predicted.has_value()) << "test setup: a predicted step hits the remote";
+    // The snapshot confirms that hit, with a velocity loss pointing +y -- not where the rounds
+    // came from (-x).
+    PlayerState& remote = agentIn(snap, k_remote);
+    remote.live.body.velocity = agentIn(baseline, k_remote).live.body.velocity;
+    remote.live.body.velocity.y -= 4000 * mm / s;
+    std::optional<std::uint16_t> const estimate = damageYawToward(Vec3<double>{0.0, 4000.0, 0.0});
+    ASSERT_TRUE(estimate.has_value());
+    ASSERT_NE(*estimate, *predicted) << "test setup: the two yaws differ";
+    client.applySnapshot(snap);
+    EXPECT_EQ(shown(client, k_remote).last_damage_yaw, *predicted);
+}
+
 }  // namespace
 }  // namespace unbound
