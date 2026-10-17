@@ -1,6 +1,6 @@
 # 2026-10-17 dependency cleanup series
 
-Next: D14, O3
+Next: D15, O3
 
 Scope: PLAN-state-datums (phases 1-4, one coder run and merge per phase), then PLAN-unbound-self-contained, then PLAN-shell-orchestrator and PLAN-rules-module in parallel.
 
@@ -19,6 +19,7 @@ Scope: PLAN-state-datums (phases 1-4, one coder run and merge per phase), then P
 - D11: on the developer's instruction (host needed for other work) every agent and the orchestrator's own gate runs cap bazel at half the host: `--jobs=8 --local_resources=cpu=8 --local_resources=memory=15000 --local_test_jobs=8` (16 cores, 30 GB), passed through `tools/run_tests.sh`'s arguments; `.bazelrc` unchanged.
 - D12: shell phase 4 keeps the trajectory-preview and ballistic-tilt caches in app (their helpers depend on `physics:sim`, which assertion 14 keeps out of shell); they move once that physics edge is gone or with the scene phase.
 - D13: the developer decided issues 26-10-17-09 (held toggle keys ignore repeats) and 26-10-17-10 (UI takes precedence over spawn-map clicks); both run as a small routing loop beside shell phase 6, outside any plan.
+- D14: the developer allowed, for now, that the shell's death and funnel modules write each other's state (issue 26-10-17-16 (b)) instead of the plan's single-writer design; phase 9 documents it in both headers and drops the item.
 
 ## Open points (for the developer)
 
