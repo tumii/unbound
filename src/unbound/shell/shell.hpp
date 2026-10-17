@@ -162,7 +162,9 @@ struct ShellOutputs {
 ///      cameras.pending_backend_swap and runs applyBackendSwap; in.map_changed makes the next
 ///      spawn a first spawn again (had_real_spawn and the kill-cam grace cleared);
 ///      followSessionMap; beginCameraFrame.
-///   2. Routing: beginRouteFrame, then last frame's panel actions (applyFunnelPanelActions), then
+///   2. Routing: beginRouteFrame, then last frame's panel actions (applyFunnelPanelActions; a
+///      chat send issues its ChatRequest in the field's scope when not empty and closes the
+///      field), then
 ///      every event handler by handler (routeEventStep). Between two steps the RouteContext is
 ///      rebuilt from the live state, so a later handler sees what an earlier one changed (never the
 ///      frozen routeEvents form). Each step's commands go, in order, to the death module

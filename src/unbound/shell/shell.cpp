@@ -422,6 +422,13 @@ class Frame {
         applyFunnelPanelActions(m_s.funnel, m_s.screen, m_s.death, m_frame_in, funnelContext(),
                                 m_s.request_ids, m_out.requests);
         applyFunnelEffects();
+        if (m_in.panel_actions.chat_send.has_value()) {
+            if (!m_in.panel_actions.chat_send->empty()) {
+                issue(m_s.request_ids, m_out.requests,
+                      ChatRequest{0, m_s.routing.chat_scope, *m_in.panel_actions.chat_send});
+            }
+            m_s.routing.chat_input_open = false;
+        }
         m_out.routes.reserve(m_in.events.size());
         for (ShellEvent const& event : m_in.events) {
             EventRoute& route = m_out.routes.emplace_back();
