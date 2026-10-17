@@ -81,6 +81,7 @@ struct MatchEventData {
     std::uint8_t winner_team = 0;
     std::uint8_t detail = 0;
     std::int32_t value = 0;
+    [[nodiscard]] bool operator==(MatchEventData const&) const = default;
 };
 
 }  // namespace unbound

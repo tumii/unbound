@@ -1,0 +1,243 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <variant>
+#include <vector>
+
+#include "src/unbound/world/map_data.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/game/game_mode.hpp"
+#include "unbound/game/match_event.hpp"
+#include "unbound/state/deployable.hpp"
+#include "unbound/state/events.hpp"
+#include "unbound/state/match.hpp"
+#include "unbound/state/world.hpp"
+
+namespace unbound {
+
+/// \brief World edit: take the agent's body out of the world, with its buffered inputs and queued
+///   actions (GameServer's removeBody). No body is a no-op.
+struct RemoveBody {
+    std::uint64_t agent_id = 0;
+    [[nodiscard]] bool operator==(RemoveBody const&) const = default;
+};
+/// \brief World edit: set the body's `spawn.team_id` (no body is a no-op).
+struct SetBodyTeam {
+    std::uint64_t agent_id = 0;
+    std::uint8_t team_id = 0;
+    [[nodiscard]] bool operator==(SetBodyTeam const&) const = default;
+};
+/// \brief World edit: erase every pouch record and refill every live non-flag arm pouch (the
+///   round or match boundary pouch reset, see GameServer::carriedPouchFor).
+struct RefillPouches {
+    [[nodiscard]] bool operator==(RefillPouches const&) const = default;
+};
+/// \brief World edit: flags back to the map's own stands (initialFlags).
+struct ResetFlags {
+    [[nodiscard]] bool operator==(ResetFlags const&) const = default;
+};
+/// \brief World edit: every deployable removed, without events.
+struct ClearDeployables {
+    [[nodiscard]] bool operator==(ClearDeployables const&) const = default;
+};
+/// \brief World edit: add `state` to the world under GameServer::addDeployable's contract.
+struct AddDeployable {
+    DeployableState state;
+    [[nodiscard]] bool operator==(AddDeployable const&) const = default;
+};
+/// \brief World edit: the session rules the sim reads from the match (`SessionRules`'s
+///   friendly_fire and flag_return_ns).
+struct SetMatchSessionRules {
+    bool friendly_fire = false;
+    NanosecondI64 flag_return_ns{};
+    [[nodiscard]] bool operator==(SetMatchSessionRules const&) const = default;
+};
+/// \brief A change to the world the match asks for; the server applies a list of them in order.
+using WorldEdit = std::variant<RemoveBody, SetBodyTeam, RefillPouches, ResetFlags, ClearDeployables,
+                               AddDeployable, SetMatchSessionRules>;
+
+/// \brief Match action: replace the mode rules (mode preset plus config overrides).
+struct SetModeRules {
+    ModeRules rules;
+};
+/// \brief Match action: put `agent_id` on team `team_id`, validated against the mode.
+struct AssignTeam {
+    std::uint64_t agent_id = 0;
+    std::uint8_t team_id = 0;
+};
+/// \brief Match action: move `agent_id` to the spectator sentinel.
+struct AssignSpectator {
+    std::uint64_t agent_id = 0;
+};
+/// \brief Match action: ChooseAutoTeam with no reservations, then AssignTeam with its answer.
+struct AssignAutoTeam {
+    std::uint64_t agent_id = 0;
+};
+/// \brief Match action: choose the team an auto-join lands on, without assigning it.
+/// \pre every entry of `reserved` is in [1, team_count] (teams promised to joiners without an
+///   id yet).
+struct ChooseAutoTeam {
+    std::vector<std::uint8_t> reserved;
+};
+/// \brief Match action: register `agent_id` as a human entrant at the ladder's back.
+struct JoinQueue {
+    std::uint64_t agent_id = 0;
+};
+/// \brief Match action: drop `agent_id` from the ladder and the eliminations.
+struct LeaveQueue {
+    std::uint64_t agent_id = 0;
+};
+/// \brief Match action: record `agent_id`'s team as the roster has it; team 0 erases the record.
+struct RecordTeam {
+    std::uint64_t agent_id = 0;
+    std::uint8_t team_id = 0;
+};
+/// \brief Match action: drop `agent_id`'s team record.
+struct ForgetAgent {
+    std::uint64_t agent_id = 0;
+};
+/// \brief A between-tick change to the match.
+using MatchAction = std::variant<SetModeRules, AssignTeam, AssignSpectator, AssignAutoTeam,
+                                 ChooseAutoTeam, JoinQueue, LeaveQueue, RecordTeam, ForgetAgent>;
+
+/// \brief What the match reads besides its own state: the map and the world as it is now (after
+///   the step, for stepMatch; between steps, for applyMatchAction).
+struct MatchContext {
+    GameMap const& map;
+    WorldState const& world;
+};
+
+/// \brief The result of stepMatch or applyMatchAction.
+struct MatchStep {
+    MatchState next;
+    std::vector<WorldEdit> edits;        ///< in application order
+    std::vector<MatchEventData> events;  ///< this step's announcements; always empty from
+                                         ///< applyMatchAction (its go to next.pending_events)
+    bool accepted = true;                ///< AssignTeam: false = refused, nothing changed
+    std::uint8_t team_id = 0;            ///< AssignAutoTeam/ChooseAutoTeam: the team chosen
+    [[nodiscard]] bool operator==(MatchStep const&) const = default;
+};
+
+/// \brief Advances the match by the step that produced `ctx.world` (now = ctx.world.tick).
+/// \pre Called once per world step, right after it, with that step's `events`; `prev` was
+///   produced by the previous stepMatch or a later applyMatchAction.
+/// \detail Never mutates the world: every change it needs is a WorldEdit in `edits`, in the order
+///   the server must apply them. Every read of "has a body", "no agents" and a body's team goes
+///   through the call's working roster: the ids and `spawn.team_id`s of `ctx.world.agents`, minus
+///   every id this call already emitted a RemoveBody for, with every SetBodyTeam this call emitted
+///   applied. Every other world read (flags, velocities) reads `ctx.world` as given. In order:
+///   1. `events` starts with `prev.pending_events`; `next.pending_events` is cleared.
+///   2. One k_kill per DeathEvent, in event order: subject victim, other killer, winner_team =
+///      teamOf(killer), detail k_kill_detail_environment for a self-kill (killer == victim), else
+///      by cause: k_melee -> k_kill_detail_melee, k_environment -> k_kill_detail_environment,
+///      k_collision -> k_kill_detail_collision, k_projectile/k_explosion -> the weapon byte;
+///      value k_kill_value_midair when `midair`, else 0.
+///   3. Per FlagEvent: k_grabbed -> k_flag_taken (value = the grabber's speed, llround of
+///      |velocity| in mm/s, from ctx.world; 0 if it has no body), k_returned -> k_flag_returned,
+///      k_captured -> k_flag_captured, k_dropped/k_thrown with agent != 0 -> k_flag_dropped
+///      (detail 1 thrown, 0 dropped); a drop or throw with agent 0 announces nothing. Subject the
+///      agent, winner_team the flag's team. Steps 2 and 3 run in every mode, with the round index
+///      of `prev`.
+///   4. k_roam: phase live, phase_start_tick = now, return (nothing scores, no clock).
+///   5. Scoring: ScoringKind::k_kills banks every non-self kill into teamOf(killer) (team 0 for
+///      a teamless mode); k_captures banks every k_captured into the event's agent_team; no other
+///      scoring kind banks anything.
+///   6. Round-based and live (prev.phase): every victim on the ladder not yet eliminated is
+///      eliminated, with a k_elimination event (subject victim, other killer).
+///   7. The phase clock, phase_ticks = (now - phase_start_tick) in physics ticks, seconds of
+///      ModeRules converted at 1e9 / k_physics_tick_ns ticks per second:
+///      - warmup: round-based modes promote the ladder (the front team_count entrants take
+///        teams 1..n in ladder order, everyone behind spectates; each change is an AssignTeam or
+///        AssignSpectator whose k_team_joined goes to next.pending_events, a promotion to a
+///        numbered team also announces k_up_next now). Goes live (see "round start") when
+///        phase_ticks >= warmup_s and the roster is non-empty and, round-based, every duelist
+///        slot (the ladder's first team_count entries; fewer entries than team_count fails) has
+///        a body.
+///      - live, round-based: on a valid slice-wars layout a capture (sliceWarsCapturer) gives
+///        the capturer's team a point, round index + 1, k_round_end then k_match_end (subject the
+///        capturer), match over with that winner, intermission, eliminations cleared, then the
+///        slice-wars reset at the current front. Else the round ends when at most one duelist is
+///        not eliminated or time_limit_s > 0 has elapsed: one survivor scores for its team, none
+///        or several is a draw (winner 0, no score); round index + 1; k_round_end; match over
+///        (k_match_end, match_winner) when the winner's team reaches score_limit > 0;
+///        intermission; eliminations cleared; RefillPouches; on slice wars the reset at the front
+///        moved by sliceWarsFrontAfterRound. No duelist slots: nothing happens.
+///      - live, continuous: a team score >= score_limit (scoring not k_none, score_limit > 0)
+///        ends the match. Else without overtime the elapsed time_limit_s > 0 asks overtimeVerdict
+///        (sudden_death_spent false); sudden death ends the match on the first untied score, and
+///        with overtime_min > 0 after overtime_min minutes marks the sudden death spent and asks
+///        overtimeVerdict again; flag held re-asks overtimeVerdict (with the spent flag) once no
+///        deciding flag is carried. A k_none verdict ends the match; any other enters it
+///        (sudden death stamps overtime_start_tick = now) with a k_overtime event (detail = the
+///        kind). Ending the match: intermission, round index + 1, overtime none.
+///      - intermission, after intermission_s: round-based and not over -> promote; with at least
+///        team_count entrants the next round starts once every duelist has a body (else it
+///        waits); with fewer the match is abandoned (match_winner 0). Otherwise: warmup, scores
+///        zeroed; round-based also rotates the ladder (the beaten duelists to the back in order,
+///        the winner stays), clears match over/winner and round index; slice wars resets the
+///        owners to the initial front with ResetFlags and ClearDeployables; then RefillPouches.
+///      Round start: phase live, phase_start_tick = round_start_tick = now, overtime cleared
+///      (incl. spent flag), eliminations cleared, RefillPouches; round-based also announces
+///      k_round_start (subject/other = the first two duelists or 0); on slice wars with a
+///      defending team at the front an AddDeployable of sliceWarsProtector.
+///      Every phase change stamps phase_start_tick = now.
+///   Slice-wars reset at front f: RemoveBody for each duelist, ResetFlags, ClearDeployables,
+///   owners = sliceWarsZoneOwners(zones, f), RefillPouches, in that order.
+///   Deterministic: equal inputs give equal MatchSteps.
+[[nodiscard]] MatchStep stepMatch(MatchState const& prev, WorldStepEvents const& events,
+                                  MatchContext const& ctx);
+
+/// \brief Applies one between-tick change (now = ctx.world.tick).
+/// \pre Between steps.
+/// \detail Never mutates the world; reads bodies through the same working roster as stepMatch.
+///   `events` is always empty, `accepted` true and `team_id` 0 unless stated. Per action:
+///   - SetModeRules: rules replaced; phase live for k_roam, else warmup; phase_start_tick =
+///     round_start_tick = now; round index, scores, eliminations, pending events, overtime (incl.
+///     the spent flag and overtime_start_tick), match over/winner cleared; zone owners = the
+///     map's authored owners (`zones[i].owner_team`), or sliceWarsZoneOwners at
+///     sliceWarsInitialFront when k_slice_wars and sliceWarsLayoutError is nullopt (then
+///     slice_wars_active, else false); one SetMatchSessionRules edit (friendly_fire, flag_return_s
+///     in ns). Teams, ladder and parity are kept.
+///   - AssignTeam: refused (accepted false, next == prev, no edits) when team_id > team_count,
+///     or team_id == 0 while team_count > 0. Else the team is recorded and a k_team_joined
+///     (subject the agent, winner_team the team, the current round index) is appended to
+///     pending_events; a CHANGE of an existing record emits RemoveBody, a first record emits
+///     SetBodyTeam, re-assigning the same team emits neither.
+///   - AssignSpectator: always; team k_spectator_team, pending k_team_joined, RemoveBody.
+///   - ChooseAutoTeam: team_id 0 when team_count == 0 (parity untouched); else over teams
+///     1..team_count the fewest (teamPopulation + occurrences in reserved), tie -> lowest score,
+///     tie -> the tied team at index parity % tied (ascending ids), parity += 1 (only on that
+///     last tie-break).
+///   - AssignAutoTeam: ChooseAutoTeam({}) then AssignTeam with its answer; team_id = the team.
+///   - JoinQueue: appended to the ladder unless already on it (then nothing changes); in a
+///     round-based mode a fresh entrant is also AssignSpectator'd.
+///   - LeaveQueue: removed from the ladder and the eliminations; the team record stays.
+///   - RecordTeam: team recorded (team 0 erases the record); no event, no edit.
+///   - ForgetAgent: the team record erased; no event, no edit.
+[[nodiscard]] MatchStep applyMatchAction(MatchState const& prev, MatchAction const& action,
+                                         MatchContext const& ctx);
+
+/// \brief The team of `agent_id` (0 when none is recorded).
+[[nodiscard]] std::uint8_t teamOf(MatchState const& match, std::uint64_t agent_id);
+/// \brief Whether `agent_id` is out of the current round.
+[[nodiscard]] bool isEliminated(MatchState const& match, std::uint64_t agent_id);
+/// \brief Whether the mode is round-based (LifeKind::k_round_based).
+[[nodiscard]] bool roundBased(MatchState const& match);
+/// \brief The slice-wars front (sliceWarsFrontOf the zone owners), nullopt unless
+///   slice_wars_active.
+[[nodiscard]] std::optional<std::uint8_t> sliceWarsFront(MatchState const& match);
+/// \brief Bodies in `world` with `spawn.team_id == team_id` plus ladder entrants recorded on
+///   `team_id` without a body in `world`.
+[[nodiscard]] std::size_t teamPopulation(MatchState const& match, WorldState const& world,
+                                         std::uint8_t team_id);
+/// \brief Absolute ns the current phase ends at, 0 when no clock runs.
+/// \detail With phase_ticks = (now - phase_start_tick) in physics ticks: warmup -> warmup_s,
+///   live -> time_limit_s, intermission -> intermission_s; a 0 duration gives 0, else
+///   now + max(0, duration - phase_ticks) ticks, in ns. Live overtime: flag held gives 0; sudden
+///   death gives 0 when overtime_min <= 0, else now + max(0, overtime_min minutes - (now -
+///   overtime_start_tick)) ticks, never before now.
+[[nodiscard]] std::int64_t phaseEndsNs(MatchState const& match, TickPoint now);
+
+}  // namespace unbound
