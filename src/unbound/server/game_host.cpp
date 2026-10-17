@@ -10,8 +10,8 @@
 #include <vector>
 
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/server/chat_commands.hpp"
-#include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/world/score_rules.hpp"
@@ -216,22 +216,13 @@ std::vector<ScoreEntryData> GameHost::scores() const {
 }
 
 MatchStateData GameHost::matchState() const {
-    MatchStateData data;
-    data.mode = m_server.modeRules().kind;
-    data.phase = m_server.state().phase;
-    data.phase_ends_ns = m_server.phaseEndsNs();
-    data.team_scores = m_server.teamScores();
-    data.round_index = m_server.roundIndex();
-    data.team_count = m_server.modeRules().team_count;
-    data.queue.assign(m_server.queue().begin(), m_server.queue().end());
-    data.zone_owners = m_server.zoneOwners();
+    MatchStateData data = m_server.matchStateData();
     data.mode_changes = m_mode_changes;
-    data.overtime = m_server.overtime();
     return data;
 }
 
 SimRulesData GameHost::simRules() const {
-    return SimRulesData{m_server.state().phase, m_server.state().rules.friendly_fire};
+    return SimRulesData{m_server.match().phase, m_server.state().rules.friendly_fire};
 }
 
 void GameHost::deliverChat(ChatLine const& line) {
@@ -1107,12 +1098,12 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         // datagram heals itself.
         broadcastAndFeed(encodeMatchState(matchState()));
         broadcastAndFeed(encodeSimRules(simRules()));
-        m_last_broadcast_phase = m_server.state().phase;
-    } else if (m_server.state().phase != m_last_broadcast_phase) {
+        m_last_broadcast_phase = m_server.match().phase;
+    } else if (m_server.match().phase != m_last_broadcast_phase) {
         // A phase flip between cadence broadcasts must go out immediately --
         // a late k_sim_rules is a mispredicted tick on every client.
         broadcastAndFeed(encodeSimRules(simRules()));
-        m_last_broadcast_phase = m_server.state().phase;
+        m_last_broadcast_phase = m_server.match().phase;
     }
     // Reliable sub-streams: first sends, timeout resends, and the ack owed to
     // each joiner. Empty on a healthy link once everything queued is acked.

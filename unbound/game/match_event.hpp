@@ -32,7 +32,7 @@ enum class MatchEventKind : std::uint8_t {
 ///   this sentinel never collide.
 inline constexpr std::uint8_t k_kill_detail_melee = 250;
 /// \brief `MatchEventData::detail` for a k_kill whose damage cause was environmental (including
-///   every self-kill, regardless of its actual cause -- see GameServer::advanceMatchPhase).
+///   every self-kill, regardless of its actual cause -- see rules/match.hpp stepMatch).
 inline constexpr std::uint8_t k_kill_detail_environment = 251;
 /// \brief `MatchEventData::detail` for a k_kill whose fatal damage was a crash with another agent
 ///   (`DamageSource::k_collision`); a self-kill still reads k_kill_detail_environment.
@@ -81,6 +81,7 @@ struct MatchEventData {
     std::uint8_t winner_team = 0;
     std::uint8_t detail = 0;
     std::int32_t value = 0;
+    [[nodiscard]] bool operator==(MatchEventData const&) const = default;
 };
 
 }  // namespace unbound

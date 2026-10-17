@@ -13,7 +13,6 @@
 #include <utility>
 #include <variant>
 
-#include "src/unbound/world/game_mode.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/marker.hpp"
@@ -22,6 +21,7 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon.hpp"

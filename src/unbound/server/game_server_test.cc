@@ -16,7 +16,6 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
-#include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/types.hpp"
@@ -25,6 +24,7 @@
 #include "unbound/game/arm.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/kinematics/deployable.hpp"
 #include "unbound/kinematics/flag.hpp"
@@ -918,7 +918,7 @@ TEST(GameServerTest, RoamIsUnchangedByTheMatchClock) {
     EXPECT_EQ(server.modeRules().kind, ModeKind::k_roam);
     for (int t = 0; t < 30; ++t) {
         server.tick();
-        EXPECT_EQ(server.state().phase, MatchPhase::k_live);
+        EXPECT_EQ(server.match().phase, MatchPhase::k_live);
     }
     for (std::int64_t score : server.teamScores()) EXPECT_EQ(score, 0);
     EXPECT_EQ(server.roundIndex(), 0u);
@@ -954,12 +954,12 @@ TEST(GameServerTest, PhaseTransitionsOnScoreLimit) {
     rules.warmup_s = 0;
     rules.intermission_s = 5;
     server.setModeRules(rules);
-    EXPECT_EQ(server.state().phase, MatchPhase::k_warmup);
+    EXPECT_EQ(server.match().phase, MatchPhase::k_warmup);
 
     bool reached_intermission = false;
     for (int t = 0; t < 30 && !reached_intermission; ++t) {
         server.tick();
-        reached_intermission = server.state().phase == MatchPhase::k_intermission;
+        reached_intermission = server.match().phase == MatchPhase::k_intermission;
     }
     EXPECT_TRUE(reached_intermission);
     EXPECT_GE(server.teamScores()[0], 1);
@@ -983,7 +983,7 @@ TEST(GameServerTest, PhaseTransitionsOnTimeLimit) {
     bool reached_intermission = false;
     for (int t = 0; t < 200 && !reached_intermission; ++t) {
         server.tick();
-        reached_intermission = server.state().phase == MatchPhase::k_intermission;
+        reached_intermission = server.match().phase == MatchPhase::k_intermission;
     }
     EXPECT_TRUE(reached_intermission);
     EXPECT_EQ(server.roundIndex(), 1u);
@@ -1002,12 +1002,12 @@ TEST(GameServerTest, PhaseTransitionsOnPlayerCount) {
     server.setModeRules(rules);
 
     for (int t = 0; t < 10; ++t) server.tick();
-    EXPECT_EQ(server.state().phase, MatchPhase::k_warmup)
+    EXPECT_EQ(server.match().phase, MatchPhase::k_warmup)
         << "must not go live with no players present";
 
     server.addAgent(makeAgent(0.0, 5000.0));
     server.tick();
-    EXPECT_EQ(server.state().phase, MatchPhase::k_live);
+    EXPECT_EQ(server.match().phase, MatchPhase::k_live);
 }
 
 // --- Team assignment ----------------------------------------------------
@@ -1231,7 +1231,7 @@ TEST(GameServerTest, SpectatingRemovesTheBodyAndLeavingItRestoresOne) {
 
 // teamPopulation is the raw ingredient chooseAutoTeam ranks teams by: bodies
 // present, a dead-but-queued human still counted, a disconnected id (whose
-// stale m_teams entry never gets erased) not counted, and a spectator on
+// stale team record never gets erased) not counted, and a spectator on
 // neither team.
 TEST(GameServerTest, TeamPopulationCountsPresentBodiesAndQueuedHumansOnly) {
     GameServer server(makeFlatMap(), Slice{}, 64);
@@ -1258,7 +1258,7 @@ TEST(GameServerTest, TeamPopulationCountsPresentBodiesAndQueuedHumansOnly) {
     EXPECT_EQ(server.teamPopulation(1), 2u) << "dead but still on the ladder";
 
     // Disconnected (dropped from the ladder AND removed): absent, even though
-    // m_teams still remembers its team.
+    // the match still remembers its team.
     server.leaveQueue(a);
     server.removeAgent(a);
     EXPECT_EQ(server.teamPopulation(1), 1u);
@@ -1546,7 +1546,7 @@ bool tickUntilKilled(GameServer& server, std::uint64_t shooter, std::uint64_t vi
 bool tickUntilPhase(GameServer& server, MatchPhase want, int max_ticks) {
     for (int t = 0; t < max_ticks; ++t) {
         server.tick();
-        if (server.state().phase == want) return true;
+        if (server.match().phase == want) return true;
     }
     return false;
 }
@@ -1573,7 +1573,7 @@ TEST(GameServerTest, DuelQueuePromotesTwoAndRotatesTheLoserOut) {
     EXPECT_EQ(server.teamOf(a), 1);
     EXPECT_EQ(server.teamOf(b), 2);
     EXPECT_EQ(server.teamOf(c), k_spectator_team);
-    EXPECT_EQ(server.state().phase, MatchPhase::k_warmup) << "no duelist has spawned yet";
+    EXPECT_EQ(server.match().phase, MatchPhase::k_warmup) << "no duelist has spawned yet";
 
     // Both duelists spawn -> the round goes live.
     server.resetAgent(a, makeDuelist(0.0));
@@ -1583,7 +1583,7 @@ TEST(GameServerTest, DuelQueuePromotesTwoAndRotatesTheLoserOut) {
 
     // The first kill decides the round -- and, at score_limit 1, the match.
     ASSERT_TRUE(tickUntilKilled(server, a, b, 400));
-    EXPECT_EQ(server.state().phase, MatchPhase::k_intermission);
+    EXPECT_EQ(server.match().phase, MatchPhase::k_intermission);
     EXPECT_EQ(server.teamScores()[1], 1) << "rounds won, not kills";
     EXPECT_EQ(server.roundIndex(), 1u);
 
@@ -1615,7 +1615,7 @@ TEST(GameServerTest, AnIntermissionPromotesTheQueueHeadWhenADuelistLeaves) {
     server.resetAgent(b, makeDuelist(3000.0));
     ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 8));
     ASSERT_TRUE(tickUntilKilled(server, a, b, 400));
-    ASSERT_EQ(server.state().phase, MatchPhase::k_intermission);
+    ASSERT_EQ(server.match().phase, MatchPhase::k_intermission);
     ASSERT_EQ(server.teamOf(c), k_spectator_team);
 
     server.leaveQueue(b);
@@ -1641,7 +1641,7 @@ TEST(GameServerTest, AnIntermissionWithTooFewEntrantsReturnsToWarmup) {
     server.resetAgent(b, makeDuelist(3000.0));
     ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 8));
     ASSERT_TRUE(tickUntilKilled(server, a, b, 400));
-    ASSERT_EQ(server.state().phase, MatchPhase::k_intermission);
+    ASSERT_EQ(server.match().phase, MatchPhase::k_intermission);
 
     server.leaveQueue(b);
     server.removeAgent(b);
@@ -1706,7 +1706,7 @@ TEST(GameServerTest, EliminatedPlayerCannotRespawnUntilTheRoundEnds) {
 
     ASSERT_TRUE(tickUntilKilled(server, a, b, 90));
     EXPECT_TRUE(server.isEliminated(b));
-    EXPECT_EQ(server.state().phase, MatchPhase::k_live) << "two are still in it";
+    EXPECT_EQ(server.match().phase, MatchPhase::k_live) << "two are still in it";
 
     server.resetAgent(b, makeDuelist(3000.0));
     EXPECT_FALSE(hasAgent(server.state(), b)) << "eliminated: no respawn inside the round";
@@ -1750,7 +1750,7 @@ TEST(GameServerTest, MatchEventsAnnounceThePromotionRoundAndElimination) {
         server.tick();
         drain();
     }
-    ASSERT_EQ(server.state().phase, MatchPhase::k_live);
+    ASSERT_EQ(server.match().phase, MatchPhase::k_live);
     PlayerInputState in;
     in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     in.controls.fire_held = true;
@@ -1759,13 +1759,13 @@ TEST(GameServerTest, MatchEventsAnnounceThePromotionRoundAndElimination) {
     // spawnFiredProjectile's own doc comment) stays a shallow, near-level shot instead of
     // pitching down through the ground within the chaingun's single (~8m) physics-tick step.
     in.controls.aim_target = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1500 * mm};
-    for (int t = 0; t < 400 && server.state().phase == MatchPhase::k_live; ++t) {
+    for (int t = 0; t < 400 && server.match().phase == MatchPhase::k_live; ++t) {
         in.controls.tick = server.state().tick;
         server.setInput(a, in);
         server.tick();
         drain();
     }
-    ASSERT_EQ(server.state().phase, MatchPhase::k_intermission);
+    ASSERT_EQ(server.match().phase, MatchPhase::k_intermission);
 
     ASSERT_NE(first(MatchEventKind::k_up_next), nullptr);
     EXPECT_EQ(first(MatchEventKind::k_up_next)->subject_agent, a);
@@ -1825,7 +1825,7 @@ TEST(GameServerTest, QueueIsInertForModesThatAreNotRoundBased) {
             EXPECT_EQ(server.state().agents.size(), 3u);
         }
         // roam stays pinned live; tdm still runs its own warmup -> live clock.
-        EXPECT_EQ(server.state().phase, MatchPhase::k_live);
+        EXPECT_EQ(server.match().phase, MatchPhase::k_live);
         // A dead player is respawnable at once -- continuous life, unchanged.
         server.resetAgent(a, makeAgent(500.0, 1000.0));
         EXPECT_TRUE(hasAgent(server.state(), a));
@@ -1917,7 +1917,7 @@ TEST(GameServerTest, SuicideEliminatesTheDuelistFromTheRound) {
         if (e.kind == MatchEventKind::k_elimination && e.subject_agent == b) eliminated_b = true;
     }
     EXPECT_TRUE(eliminated_b) << "a suicide is an elimination like any other death";
-    EXPECT_NE(server.state().phase, MatchPhase::k_live) << "the round ended on it";
+    EXPECT_NE(server.match().phase, MatchPhase::k_live) << "the round ended on it";
     EXPECT_EQ(server.stats().at(a).kills, 0) << "nobody is credited with a suicide";
 }
 
@@ -2689,7 +2689,7 @@ TEST(GameServerTest, ResetWorldClearsStatsAndScoresButKeepsRosterAndChatAndResee
     ASSERT_EQ(server.state().flags.size(), 1u) << "seeded from the NEW map's single stand";
     EXPECT_EQ(server.state().flags[0].spawn.team_id, 1);
     EXPECT_EQ(server.state().flags[0].live.phase, FlagPhase::k_home);
-    EXPECT_EQ(server.state().phase, MatchPhase::k_warmup)
+    EXPECT_EQ(server.match().phase, MatchPhase::k_warmup)
         << "setModeRules restarts a non-roam mode at warmup";
 }
 
@@ -3008,7 +3008,7 @@ TEST(GameServerTest, ThrowingTheFlagFiresAFlagDroppedMatchEventWithDetailOne) {
 // A shock-payload grenade's direct hit on a live carrier forces the flag
 // loose (physics/flag_step.hpp's applyForcedFlagDrops) even though the hit is zero-energy
 // (projectile and carrier both at rest) and so never kills the carrier --
-// world/match_event.hpp's own doc names this as one of the three causes a k_flag_dropped event
+// game/match_event.hpp's own doc names this as one of the three causes a k_flag_dropped event
 // fires for ("death, forced drop or throw"). physics/flag_step_test.cc already covers
 // applyForcedFlagDrops itself from hand-built events; this drives it end to end through a real
 // hit so a FORCED drop (as opposed to the death drop and the throw already covered above) is
@@ -3075,7 +3075,7 @@ TEST(GameServerTest, ShockForcedFlagDropFiresAFlagDroppedMatchEventWhileTheCarri
         << "test setup: the physics layer (WorldStepEvents::flags, physics/flag_step.hpp's "
            "applyForcedFlagDrops) must fire exactly one FlagEventKind::k_dropped for this hit";
 
-    // world/match_event.hpp's own MatchEventData doc: k_flag_dropped's subject is "the agent the
+    // game/match_event.hpp's own MatchEventData doc: k_flag_dropped's subject is "the agent the
     // flag left (death, forced drop OR THROW)" -- the physics-level FlagEventKind::k_dropped
     // above is confirmed to fire; GameServer must surface the SAME event as a k_flag_dropped
     // match event exactly like it already does for a death drop (CarrierDeathDropsTheFlag...
@@ -3088,7 +3088,7 @@ TEST(GameServerTest, ShockForcedFlagDropFiresAFlagDroppedMatchEventWhileTheCarri
     EXPECT_EQ(dropped_events[0].detail, 0);
 }
 
-// -- The round hooks (server/slice_wars.hpp) ---------------
+// -- The round hooks (rules/slice_wars.hpp) ---------------
 // A minimal 3-slice slice-wars-legal map, built on flatFloor() (9x9 cells, 2000mm apart, so x/y
 // each span [-8000, 8000] mm): zones[0]/[1]/[2] are 2500mm-radius circles centered at
 // y = -6000/0/6000 mm (x = 0) -- team 1's end, the front, team 2's end -- team 1's flag stand sits
@@ -3096,7 +3096,7 @@ TEST(GameServerTest, ShockForcedFlagDropFiresAFlagDroppedMatchEventWhileTheCarri
 // team: 400mm-radius circles at x = -5000 (team 1) / +5000 (team 2) mm, same y as their own zone
 // -- well clear of k_flag_grab_radius_mm (1500mm) from either stand, so an ordinary respawn at an
 // end slice never auto-grabs a flag, and clear of the protector turret's own footprint (3000mm
-// from the stand toward that same spawn point). Matches server/slice_wars_test.cc's own fixture
+// from the stand toward that same spawn point). Matches rules/slice_wars_test.cc's own fixture
 // (kept independent per-file, see BUILD).
 
 GameMap sliceWarsValidMap() {
@@ -3255,7 +3255,7 @@ TEST(GameServerTest, SliceWarsRoundHooksMoveTheFrontAndRebuildTheProtectorEachRo
     EXPECT_TRUE(server.stats().contains(b));
     for (FlagState const& f : server.state().flags) EXPECT_EQ(f.live.phase, FlagPhase::k_home);
     EXPECT_TRUE(server.state().deployables.empty());
-    EXPECT_EQ(server.state().phase, MatchPhase::k_intermission);
+    EXPECT_EQ(server.match().phase, MatchPhase::k_intermission);
     bool round_end_seen = false;
     for (MatchEventData const& e : server.matchEvents()) {
         if (e.kind == MatchEventKind::k_round_end) round_end_seen = true;
@@ -3599,7 +3599,7 @@ TickResult tickUntilOvertimeChangesOrMatchEnds(GameServer& server, int max_ticks
         for (MatchEventData const& e : server.matchEvents()) {
             if (e.kind == MatchEventKind::k_overtime) r.overtime_events.push_back(e);
         }
-        if (server.overtime() != start || server.state().phase != MatchPhase::k_live) {
+        if (server.overtime() != start || server.match().phase != MatchPhase::k_live) {
             r.changed = true;
             return r;
         }
@@ -3624,7 +3624,7 @@ TEST(GameServerOvertimeTest, ATiedExpiryEntersTimedSuddenDeathWithOneEventAndIts
 
     TickResult const r = tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks);
     ASSERT_TRUE(r.changed);
-    EXPECT_EQ(server.state().phase, MatchPhase::k_live);
+    EXPECT_EQ(server.match().phase, MatchPhase::k_live);
     EXPECT_EQ(server.overtime(), OvertimeKind::k_sudden_death);
     ASSERT_EQ(r.overtime_events.size(), 1u);
     EXPECT_EQ(r.overtime_events[0].detail, static_cast<std::uint8_t>(OvertimeKind::k_sudden_death));
@@ -3649,9 +3649,9 @@ TEST(GameServerOvertimeTest, ACaptureInSuddenDeathEndsTheMatchOnThatTickAndCount
     ASSERT_EQ(server.overtime(), OvertimeKind::k_sudden_death);
 
     grabEnemyFlag(server, m.blue);
-    EXPECT_EQ(server.state().phase, MatchPhase::k_live) << "a grab alone decides nothing";
+    EXPECT_EQ(server.match().phase, MatchPhase::k_live) << "a grab alone decides nothing";
     captureHeldFlag(server, m.blue);
-    EXPECT_EQ(server.state().phase, MatchPhase::k_intermission);
+    EXPECT_EQ(server.match().phase, MatchPhase::k_intermission);
     EXPECT_EQ(server.teamScores()[2], server.teamScores()[1] + 1);
     EXPECT_EQ(server.overtime(), OvertimeKind::k_none) << "overtime ends with the match";
 }
@@ -3667,7 +3667,7 @@ TEST(GameServerOvertimeTest, ATimedSuddenDeathThatRunsOutTiedWithNoFlagCarriedEn
 
     TickResult const r = tickUntilOvertimeChangesOrMatchEnds(server, k_one_minute_budget_ticks);
     ASSERT_TRUE(r.changed);
-    EXPECT_EQ(server.state().phase, MatchPhase::k_intermission);
+    EXPECT_EQ(server.match().phase, MatchPhase::k_intermission);
     EXPECT_GE(nowNs(server), ends_ns - k_tick_ns) << "not before the sudden death's own clock";
     EXPECT_EQ(server.teamScores()[1], 1);
     EXPECT_EQ(server.teamScores()[2], 1);
@@ -3684,11 +3684,11 @@ TEST(GameServerOvertimeTest, UnlimitedSuddenDeathHasNoClockAndEndsOnlyOnACapture
 
     EXPECT_FALSE(tickUntilOvertimeChangesOrMatchEnds(server, k_one_minute_budget_ticks).changed)
         << "past any timed length, still in sudden death";
-    EXPECT_EQ(server.state().phase, MatchPhase::k_live);
+    EXPECT_EQ(server.match().phase, MatchPhase::k_live);
     EXPECT_EQ(server.phaseEndsNs(), 0);
 
     scoreOnce(server, m.red);
-    EXPECT_EQ(server.state().phase, MatchPhase::k_intermission);
+    EXPECT_EQ(server.match().phase, MatchPhase::k_intermission);
     EXPECT_EQ(server.teamScores()[1], server.teamScores()[2] + 1);
 }
 
@@ -3697,7 +3697,7 @@ TEST(GameServerOvertimeTest, ZeroOvertimeEndsAtTheTimeLimitOnATie) {
     GameServer& server = *m.server;
     TickResult const r = tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks);
     ASSERT_TRUE(r.changed);
-    EXPECT_EQ(server.state().phase, MatchPhase::k_intermission);
+    EXPECT_EQ(server.match().phase, MatchPhase::k_intermission);
     EXPECT_EQ(server.overtime(), OvertimeKind::k_none);
     EXPECT_TRUE(r.overtime_events.empty());
 }
@@ -3709,7 +3709,7 @@ TEST(GameServerOvertimeTest, ZeroOvertimeEndsAtTheTimeLimitWithADecidingFlagCarr
     grabEnemyFlag(server, m.red);
     TickResult const r = tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks);
     ASSERT_TRUE(r.changed);
-    EXPECT_EQ(server.state().phase, MatchPhase::k_intermission);
+    EXPECT_EQ(server.match().phase, MatchPhase::k_intermission);
     EXPECT_EQ(server.overtime(), OvertimeKind::k_none);
     EXPECT_TRUE(r.overtime_events.empty());
 }
@@ -3737,7 +3737,7 @@ CtfOvertimeMatch startFlagHeldExtension() {
 TEST(GameServerOvertimeTest, AnExpiryWhileTheTrailerCarriesADecidingFlagExtendsWithoutAClock) {
     CtfOvertimeMatch m = startFlagHeldExtension();
     GameServer& server = *m.server;
-    EXPECT_EQ(server.state().phase, MatchPhase::k_live);
+    EXPECT_EQ(server.match().phase, MatchPhase::k_live);
     EXPECT_EQ(server.phaseEndsNs(), 0);
     EXPECT_FALSE(tickUntilOvertimeChangesOrMatchEnds(server, 200).changed)
         << "the extension holds while the flag is carried";
@@ -3748,7 +3748,7 @@ TEST(GameServerOvertimeTest, ATyingCaptureInTheExtensionStartsTimedSuddenDeath) 
     GameServer& server = *m.server;
     captureHeldFlag(server, m.red);
     EXPECT_EQ(server.teamScores()[1], server.teamScores()[2]);
-    EXPECT_EQ(server.state().phase, MatchPhase::k_live);
+    EXPECT_EQ(server.match().phase, MatchPhase::k_live);
     EXPECT_EQ(server.overtime(), OvertimeKind::k_sudden_death);
     std::vector<MatchEventData> overtime_events;
     for (MatchEventData const& e : server.matchEvents()) {
@@ -3764,7 +3764,7 @@ TEST(GameServerOvertimeTest, TheDecidingCarrierDroppingTheFlagEndsTheMatch) {
     CtfOvertimeMatch m = startFlagHeldExtension();
     GameServer& server = *m.server;
     killCarrier(server, m.red);
-    EXPECT_EQ(server.state().phase, MatchPhase::k_intermission);
+    EXPECT_EQ(server.match().phase, MatchPhase::k_intermission);
     EXPECT_EQ(server.teamScores()[1], 1);
     EXPECT_EQ(server.teamScores()[2], 2);
     EXPECT_EQ(server.overtime(), OvertimeKind::k_none);
@@ -3779,7 +3779,7 @@ TEST(GameServerOvertimeTest, TheLeaderCarryingAtExpiryEndsTheMatch) {
     grabEnemyFlag(server, m.red);
     TickResult const r = tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks);
     ASSERT_TRUE(r.changed);
-    EXPECT_EQ(server.state().phase, MatchPhase::k_intermission);
+    EXPECT_EQ(server.match().phase, MatchPhase::k_intermission);
     EXPECT_TRUE(r.overtime_events.empty());
 }
 
@@ -3791,7 +3791,7 @@ TEST(GameServerOvertimeTest, ATeamTwoBehindCarryingAtExpiryEndsTheMatch) {
     grabEnemyFlag(server, m.red);
     TickResult const r = tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks);
     ASSERT_TRUE(r.changed);
-    EXPECT_EQ(server.state().phase, MatchPhase::k_intermission);
+    EXPECT_EQ(server.match().phase, MatchPhase::k_intermission);
     EXPECT_TRUE(r.overtime_events.empty());
 }
 
@@ -3804,7 +3804,7 @@ CtfOvertimeMatch startExtensionAfterSpentSuddenDeath() {
     grabEnemyFlag(server, m.red);
     TickResult const r = tickUntilOvertimeChangesOrMatchEnds(server, k_one_minute_budget_ticks);
     EXPECT_TRUE(r.changed);
-    EXPECT_EQ(server.state().phase, MatchPhase::k_live);
+    EXPECT_EQ(server.match().phase, MatchPhase::k_live);
     EXPECT_EQ(server.overtime(), OvertimeKind::k_flag_held);
     EXPECT_EQ(r.overtime_events.size(), 1u);
     EXPECT_EQ(server.phaseEndsNs(), 0);
@@ -3815,7 +3815,7 @@ TEST(GameServerOvertimeTest, ASuddenDeathRunningOutWithAFlagCarriedExtendsAndACa
     CtfOvertimeMatch m = startExtensionAfterSpentSuddenDeath();
     GameServer& server = *m.server;
     captureHeldFlag(server, m.red);
-    EXPECT_EQ(server.state().phase, MatchPhase::k_intermission);
+    EXPECT_EQ(server.match().phase, MatchPhase::k_intermission);
     EXPECT_EQ(server.teamScores()[1], server.teamScores()[2] + 1);
 }
 
@@ -3823,7 +3823,7 @@ TEST(GameServerOvertimeTest, ADropAfterASpentSuddenDeathEndsTheMatchWithoutANewS
     CtfOvertimeMatch m = startExtensionAfterSpentSuddenDeath();
     GameServer& server = *m.server;
     killCarrier(server, m.red);
-    EXPECT_EQ(server.state().phase, MatchPhase::k_intermission);
+    EXPECT_EQ(server.match().phase, MatchPhase::k_intermission);
     EXPECT_EQ(server.overtime(), OvertimeKind::k_none);
     EXPECT_EQ(server.teamScores()[1], server.teamScores()[2]) << "a draw";
     for (MatchEventData const& e : server.matchEvents()) {
@@ -3901,7 +3901,7 @@ TEST(GameServerOvertimeTest, SmokeATiedCtfMatchIsDecidedByTheFirstSuddenDeathCap
     std::uint32_t const round = server.roundIndex();
 
     scoreOnce(server, m.blue);
-    EXPECT_EQ(server.state().phase, MatchPhase::k_intermission);
+    EXPECT_EQ(server.match().phase, MatchPhase::k_intermission);
     EXPECT_EQ(server.teamScores()[2], server.teamScores()[1] + 1);
     EXPECT_EQ(server.roundIndex(), round + 1);
     EXPECT_EQ(server.overtime(), OvertimeKind::k_none);
@@ -4228,7 +4228,7 @@ TEST(GameServerPouchTest, ADuelRoundEndRefillsTheSurvivorAndTheLosersRespawnStar
     server.resetAgent(b, emptyPouchDuelist(3000.0));
     ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 8));
     ASSERT_TRUE(tickUntilKilled(server, a, b, 400));
-    ASSERT_EQ(server.state().phase, MatchPhase::k_intermission);
+    ASSERT_EQ(server.match().phase, MatchPhase::k_intermission);
     ASSERT_NE(liveAgent(server, a), nullptr) << "test setup: the duel winner keeps its body";
 
     expectFullPouch(server, a);
@@ -4255,7 +4255,7 @@ TEST(GameServerPouchTest, ALiveFlagCarrierKeepsItsFlagPouchAcrossARoundEnd) {
     ArmPouch const flag_pouch{carrier->live.arm.items_ready, carrier->live.arm.refill_remaining_ns};
 
     ASSERT_TRUE(tickUntilKilled(server, a, b, 400));
-    ASSERT_EQ(server.state().phase, MatchPhase::k_intermission);
+    ASSERT_EQ(server.match().phase, MatchPhase::k_intermission);
     carrier = liveAgent(server, a);
     ASSERT_NE(carrier, nullptr);
     ASSERT_EQ(carrier->live.arm.item, ArmItem::k_flag)
@@ -4371,7 +4371,7 @@ TEST(GameServerPouchTest, BeginRoundRefillsALiveAgentThatWarmedUpSpent) {
         << "test setup: warmup alone must not refill the pouch";
     CtfPouchMatch m = ctfPouchMatchInWarmup(1, 3600, 0);
     GameServer& server = *m.server;
-    ASSERT_EQ(server.state().phase, MatchPhase::k_warmup);
+    ASSERT_EQ(server.match().phase, MatchPhase::k_warmup);
     PlayerState const* red = liveAgent(server, m.red);
     ASSERT_NE(red, nullptr);
     ASSERT_LT(red->live.arm.items_ready, armCapacity(k_carry_suit, ArmItem::k_grenade));
@@ -4404,7 +4404,7 @@ TEST(GameServerPouchTest, ABoundaryRefillIsTrimmedByTheOwnersLivePlacedMines) {
     ASSERT_NE(server.addDeployable(farAwayOwnedMine(a, 90'000.0)), 0u);
 
     ASSERT_TRUE(tickUntilKilled(server, a, b, 400));
-    ASSERT_EQ(server.state().phase, MatchPhase::k_intermission);
+    ASSERT_EQ(server.match().phase, MatchPhase::k_intermission);
     int live_mines = 0;
     for (DeployableState const& d : server.state().deployables) {
         if (d.spawn.owner == a) ++live_mines;
@@ -4435,7 +4435,7 @@ TEST(GameServerPouchTest, ACtfMatchEndIsNoBoundaryButItsIntermissionToWarmupIs) 
     server.resetAgent(m.red, mine_red);
     ASSERT_TRUE(server.removeDeployable(m1));
     ASSERT_TRUE(server.removeDeployable(m2));
-    ASSERT_EQ(server.state().phase, MatchPhase::k_live);
+    ASSERT_EQ(server.match().phase, MatchPhase::k_live);
 
     ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_intermission, 200));
     PlayerState const* red = liveAgent(server, m.red);

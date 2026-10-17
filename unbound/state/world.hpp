@@ -5,7 +5,6 @@
 
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
-#include "unbound/game/match_phase.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/explosion.hpp"
@@ -34,12 +33,6 @@ inline constexpr std::uint64_t k_ego_agent_id = 0;
 struct WorldState {
     TickPoint tick = tickFromNanos(0);
     SessionRules rules;
-    /// Match phase GameServer announces (mode/phase clock + scoring live beside
-    /// GameServer::stats(), not here). Deliberately NOT serialized, same
-    /// precedent and pitfall as SessionRules::constraint: the server announces it via
-    /// k_sim_rules and GameClient re-applies it after every applySnapshot via
-    /// setMatchOverride. The default (always live) reproduces normal play.
-    MatchPhase phase = MatchPhase::k_live;
     std::vector<PlayerState> agents;
     std::vector<ProjectileState> projectiles;
     std::vector<Explosion> explosions;

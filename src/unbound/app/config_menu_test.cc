@@ -250,7 +250,7 @@ TEST(ConfigMenuFieldAppliesLiveTest, RespawnDelayIsLiveDespiteServerSection) {
     FAIL() << "respawn_delay_s missing from the descriptor table";
 }
 
-// spawn_reservation_distance_m is read live at confirm time the same way (server/spawn_select.hpp
+// spawn_reservation_distance_m is read live at confirm time the same way (rules/spawn_select.hpp
 // via app/main.cpp's session_reservation_distance_mm), so it is the `server` domain's other live
 // exception.
 TEST(ConfigMenuFieldAppliesLiveTest, SpawnReservationDistanceIsLiveDespiteServerSection) {

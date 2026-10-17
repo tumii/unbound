@@ -85,7 +85,6 @@ WorldState worldA() {
                      projectile(8, pointMm(100, 0, 100), speedMm(10, 0, 0))};
     w.flags = {flag(FlagPhase::k_carried, pointMm(10, 0, 10)),
                flag(FlagPhase::k_home, pointMm(0, 0, 0))};
-    w.phase = MatchPhase::k_live;
     return w;
 }
 
@@ -105,7 +104,6 @@ WorldState worldB() {
                      projectile(9, pointMm(900, 0, 900), speedMm(0, 0, 0))};
     w.flags = {flag(FlagPhase::k_carried, pointMm(2000, 0, 2000)),
                flag(FlagPhase::k_home, pointMm(200, 0, 400))};
-    w.phase = MatchPhase::k_warmup;
     return w;
 }
 
@@ -252,7 +250,6 @@ TEST(InterpolateWorldTest, DiscreteFieldsAreAs) {
     EXPECT_EQ(one->live.vitals.armor, 50);
     EXPECT_EQ(one->live.slots.current, 1);
     EXPECT_EQ(one->spawn.team_id, 1);
-    EXPECT_EQ(mid.phase, a.phase);
     expectPoint(agentOf(a, 1)->live.body.prev_position, one->live.body.prev_position);
 }
 

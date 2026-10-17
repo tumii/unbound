@@ -59,7 +59,7 @@ struct JoinPrompt {
 
 /// \brief What the picker says when it REFUSES a spawn pick: the map declares
 ///   zones for this player's team and the point clicked is not in one, so no pick
-///   is placed at all (server/spawn_select.hpp's spawnPickAllowed is the rule).
+///   is placed at all (rules/spawn_select.hpp's spawnPickAllowed is the rule).
 /// \detail Worded once, here, because it is the prompt surface the funnel already
 ///   owns.
 inline constexpr char const* k_spawn_zone_refusal_text =
@@ -67,12 +67,12 @@ inline constexpr char const* k_spawn_zone_refusal_text =
 
 /// \brief What the picker says when it refuses a spawn pick for lying within
 ///   `spawn_reservation_distance_m` of a same-team reservation
-///   (server/spawn_select.hpp's reservationBlocks).
+///   (rules/spawn_select.hpp's reservationBlocks).
 inline constexpr char const* k_spawn_reserved_refusal_text =
     "too close to a teammate's chosen spawn point";
 
 /// \brief What the picker says when it refuses a spawn pick for lying outside
-///   `effectivePlayBounds` (server/spawn_select.hpp's spawnPickRefusal, checked first).
+///   `effectivePlayBounds` (rules/spawn_select.hpp's spawnPickRefusal, checked first).
 inline constexpr char const* k_spawn_bounds_refusal_text =
     "Pick a point inside the yellow boundary.";
 

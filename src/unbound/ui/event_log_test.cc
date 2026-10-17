@@ -7,9 +7,9 @@
 #include <string>
 
 #include "src/unbound/render/speed_unit.hpp"
-#include "src/unbound/world/game_mode.hpp"
-#include "src/unbound/world/match_event.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/game/game_mode.hpp"
+#include "unbound/game/match_event.hpp"
 
 // event_log.hpp's own Doxygen: eventLogLineFor's exact texts/tones per MatchEventKind and viewer
 // relation (own team / enemy / teamless), killWeaponName's melee/environment/projectile mapping,

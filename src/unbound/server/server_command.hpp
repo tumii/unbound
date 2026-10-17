@@ -6,8 +6,8 @@
 #include <variant>
 
 #include "src/unbound/replay/replay_format.hpp"
-#include "src/unbound/world/game_mode.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/game_mode.hpp"
 
 namespace unbound {
 
