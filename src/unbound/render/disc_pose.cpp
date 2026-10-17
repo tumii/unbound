@@ -2,7 +2,7 @@
 
 #include <cmath>
 
-#include "src/unbound/physics/weapon_pose.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/weapon/round_size.hpp"
 
 namespace unbound::render {

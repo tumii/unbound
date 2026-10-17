@@ -9,14 +9,13 @@
 #include <utility>
 #include <vector>
 
-#include "src/unbound/physics/agent_action.hpp"
-#include "src/unbound/physics/agent_input.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/replay/reader.hpp"
 #include "src/unbound/replay/recorder.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/replay/ring.hpp"
 #include "src/unbound/replay/stream_memory.hpp"
+#include "unbound/state/controls.hpp"
 
 namespace unbound::replay {
 

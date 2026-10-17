@@ -4,7 +4,7 @@
 #include <optional>
 
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/state.hpp"
+#include "unbound/state/agent.hpp"
 
 namespace unbound::render {
 

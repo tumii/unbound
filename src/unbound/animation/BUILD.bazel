@@ -2,8 +2,8 @@ load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 # Animation: how drawn things move between the positions the simulation and `//unbound/modelling`
 # define (poses, keyframes, blends, inverse kinematics). No simulation code reads it. Depends on
-# physics:types, core, //unbound/common, //unbound/game and //unbound/modelling; render and app
-# depend on it; physics must never.
+# //unbound/state, //unbound/kinematics, core, //unbound/common, //unbound/game and
+# //unbound/modelling, never on physics; render and app depend on it; physics must never.
 
 # The chain kernels (slerpUnit, solveChain FABRIK, solveTwoBone) -- core only.
 cc_library(
@@ -29,13 +29,14 @@ cc_library(
         ":body_motion",
         ":skeleton_frame",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -53,11 +54,12 @@ cc_library(
         ":body_motion",
         ":skeleton_frame",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -76,7 +78,6 @@ cc_library(
         ":rail_arm",
         ":skeleton_frame",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/common:fundamental_types",
         "//unbound/common:weapon",
@@ -84,6 +85,8 @@ cc_library(
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -98,13 +101,14 @@ cc_library(
         ":body_motion",
         ":skeleton_frame",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "//unbound/common:enum",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -118,11 +122,12 @@ cc_library(
     deps = [
         ":body_frame",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -137,10 +142,11 @@ cc_library(
         ":arm_chain",
         ":skeleton_frame",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/kinematics:look_rig",
+        "//unbound/state:agent",
     ],
 )
 
@@ -154,8 +160,11 @@ cc_library(
     deps = [
         ":body_motion",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:suit",
+        "//unbound/kinematics:look_rig",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -167,8 +176,9 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/modelling:frame_offset",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -182,9 +192,10 @@ cc_library(
         ":skeleton_frame",
         ":body_motion",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/modelling:suit",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -199,9 +210,10 @@ cc_library(
         ":skeleton",
         ":body_motion",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/modelling:suit",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -214,12 +226,13 @@ cc_library(
         ":skeleton",
         ":body_motion",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:body_solid",
         "//unbound/common:fundamental_types",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -233,10 +246,10 @@ cc_library(
         ":body",
         ":skeleton_frame",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/modelling:body_solid",
         "//unbound/modelling:suit",
+        "//unbound/state:agent",
     ],
 )
 
@@ -270,35 +283,36 @@ cc_library(
         ":joint_angles",
         ":skeleton_frame",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/kinematics:look_rig",
+        "//unbound/state:agent",
     ],
 )
 
 # The table generator library (envelope field, movement bound, tree builder).
-# Linked by :joint_limit_gen and tests only.
+# Linked by :joint_limit_gen and tests only (app's joint_limits_scenarios_test steps the world).
 cc_library(
     name = "joint_limit_build",
     srcs = ["joint_limit_build.cpp"],
     hdrs = ["joint_limit_build.hpp"],
-    visibility = ["//visibility:private"],
+    visibility = ["//src/unbound/app:__pkg__"],
     deps = [
         ":body_motion",
         ":joint_angles",
         ":joint_limits",
         ":skeleton_frame",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",
         "//unbound/modelling:body_solid",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/state:agent",
     ],
 )
 
@@ -356,10 +370,10 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
+        "//unbound/state:agent",
     ],
 )
 
@@ -391,18 +405,20 @@ cc_library(
         ":body_motion",
         ":skeleton_frame",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/kinematics:wrist_laser",
+        "//unbound/state:agent",
     ],
 )
 
 # How a weapon is drawn: posed parts, barrel and crossbow spin,
-# idle and switch-blended boxes, the melee blade. Built on physics' envelope and muzzle poses.
+# idle and switch-blended boxes, the melee blade. Built on kinematics' envelope and muzzle poses.
 cc_library(
     name = "weapon",
     hdrs = ["weapon_motion.hpp"],
@@ -419,10 +435,12 @@ cc_library(
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
+        "//unbound/common:suit",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -443,13 +461,14 @@ cc_library(
         ":weapon_progress",
         ":body_motion",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -472,7 +491,6 @@ cc_library(
         ":skeleton_frame",
         ":weapon",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:fundamental_types",
@@ -482,6 +500,8 @@ cc_library(
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -504,7 +524,6 @@ cc_library(
         ":skeleton",
         ":weapon",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",
@@ -513,6 +532,11 @@ cc_library(
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
+        "//unbound/kinematics:look_rig",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/kinematics:wrist_laser",
+        "//unbound/state:agent",
     ],
 )
 
@@ -538,7 +562,6 @@ cc_library(
         ":skeleton_frame",
         ":weapon",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",
@@ -546,6 +569,8 @@ cc_library(
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -568,7 +593,6 @@ cc_library(
         ":weapon_progress",
         ":body_motion",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/common:extension",
         "//unbound/common:suit",
@@ -577,6 +601,14 @@ cc_library(
         "//unbound/game:arm_item",
         "//unbound/game:deployable",
         "//unbound/game:flag",
+        "//unbound/kinematics:deployable",
+        "//unbound/kinematics:flag",
+        "//unbound/kinematics:flag_standing_pose",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:deployable",
+        "//unbound/state:flag",
     ],
 )
 
@@ -667,13 +699,14 @@ cc_library(
         ":thruster_mount",
         ":weapon_parts",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -688,13 +721,15 @@ cc_test(
         ":thruster_layout_check",
         ":thruster_mount",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/modelling:body_solid",
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        ":skeleton_frame",
+        ":thruster_clearance",
+        "//unbound/kinematics:weapon_pose",
     ],
 )
 
@@ -713,7 +748,6 @@ cc_library(
         ":body_motion",
         ":skeleton_frame",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:weapon",
         "//unbound/game:arm_item",
         "//unbound/game:flag",
@@ -722,35 +756,8 @@ cc_library(
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "//unbound/common:enum",
-    ],
-)
-
-# gripperCurl, gripperPose, utilityGripperPose, carrierGripperPoses and the
-# stepWorld smoke per suit.
-cc_test(
-    name = "gripper_pose_test",
-    size = "medium",
-    srcs = ["gripper_pose_test.cc"],
-    deps = [
-        ":carrier_arm",
-        ":gripper",
-        ":pose",
-        ":rail_arm",
-        ":weapon",
-        "//src/unbound/core",
-        "//src/unbound/physics:sim",
-        "//src/unbound/physics:types",
-        "//src/unbound/testing:map_fixtures",
-        "//src/unbound/testing:quantity_matchers",
-        "//unbound/common:suit",
-        "//unbound/common:weapon",
-        "//unbound/game:arm",
-        "//unbound/game:arm_item",
-        "//unbound/game:loadout",
-        "//unbound/modelling:suit",
-        "//unbound/modelling:weapon",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -778,13 +785,15 @@ cc_test(
         ":arm_rig",
         ":body_frame",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -804,7 +813,6 @@ cc_test(
         ":arm_ready",
         ":pose",
         ":rail_arm",
-        "//src/unbound/physics:types",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:extension",
         "//unbound/common:suit",
@@ -815,6 +823,13 @@ cc_test(
         "@googletest//:gtest",
         "@googletest//:gtest_main",
         "//unbound/modelling:body_solid",
+        ":arm_rig",
+        "//unbound/kinematics:deployable",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:deployable",
     ],
 )
 
@@ -838,7 +853,6 @@ cc_test(
         ":pose",
         ":weapon",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/game:arm_item",
@@ -846,63 +860,8 @@ cc_test(
         "@googletest//:gtest",
         "@googletest//:gtest_main",
         "//unbound/modelling:body_solid",
-    ],
-)
-
-# human_arm_pose.hpp (grip, steady, melee hand, humanArmPoses),
-# posedBodyPartPoses, the right hand's reach, the heavy large-carrier stepWorld smoke, and
-# the spine grip and impaler fold smoke.
-cc_test(
-    name = "human_arm_pose_test",
-    srcs = ["human_arm_pose_test.cc"],
-    deps = [
-        ":body",
-        ":skeleton",
-        ":body_motion",
-        ":body_motion_drive",
-        ":handover",
-        ":human_arm",
-        ":weapon",
-        ":weapon_parts",
-        ":weapon_progress",
-        "//src/unbound/core",
-        "//src/unbound/physics:sim",
-        "//src/unbound/physics:types",
-        "//src/unbound/testing:map_fixtures",
-        "//src/unbound/testing:quantity_matchers",
-        "//src/unbound/world",
-        "//unbound/common:suit",
-        "//unbound/common:weapon",
-        "//unbound/game:arm_item",
-        "//unbound/game:loadout",
-        "//unbound/modelling:suit",
-        "//unbound/modelling:weapon",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# bodyPartPoses, plus the stepWorld smoke scenario.
-cc_test(
-    name = "body_pose_test",
-    srcs = ["body_pose_test.cc"],
-    deps = [
-        ":body",
-        ":body_frame",
-        ":body_motion",
-        ":skeleton_frame",
-        "//unbound/modelling:body_solid",
-        ":weapon_parts",
-        "//src/unbound/core",
-        "//src/unbound/physics:sim",
-        "//src/unbound/physics:types",
-        "//src/unbound/testing:map_fixtures",
-        "//src/unbound/testing:quantity_matchers",
-        "//unbound/common:suit",
-        "//src/unbound/world",
-        "//unbound/modelling:suit",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -915,12 +874,13 @@ cc_test(
         ":body_overlap",
         ":skeleton_frame",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -936,7 +896,6 @@ cc_test(
         ":body_overlap",
         ":held_arm_model",
         ":skeleton",
-        "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:weapon",
@@ -944,6 +903,7 @@ cc_test(
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/state:agent",
     ],
 )
 
@@ -955,7 +915,6 @@ cc_test(
         ":body_frame",
         ":skeleton_frame",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:enum",
         "//unbound/common:suit",
@@ -963,6 +922,8 @@ cc_test(
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -975,7 +936,6 @@ cc_test(
         ":body_motion_drive",
         ":skeleton_frame",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:enum",
         "//unbound/common:suit",
@@ -985,6 +945,9 @@ cc_test(
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -998,13 +961,15 @@ cc_test(
         ":body_motion_drive",
         ":skeleton_frame",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -1016,7 +981,6 @@ cc_test(
         ":body_motion",
         ":skeleton_frame",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:enum",
         "//unbound/common:suit",
@@ -1024,102 +988,7 @@ cc_test(
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
-    ],
-)
-
-# The motion relations of the changed pose functions, and the stepWorld smoke of
-# a switch and a throw under the zero and a non-zero motion.
-cc_test(
-    name = "motion_relations_test",
-    size = "medium",
-    srcs = ["motion_relations_test.cc"],
-    deps = [
-        ":arm_chain",
-        ":arm_rig",
-        ":gripper",
-        ":body",
-        ":body_motion",
-        ":carrier_arm",
-        ":handover",
-        ":human_arm",
-        ":pose",
-        ":skeleton",
-        ":skeleton_frame",
-        ":weapon",
-        ":weapon_progress",
-        "//src/unbound/core",
-        "//src/unbound/physics:sim",
-        "//src/unbound/physics:types",
-        "//src/unbound/testing:map_fixtures",
-        "//src/unbound/testing:quantity_matchers",
-        "//src/unbound/world",
-        "//unbound/common:enum",
-        "//unbound/common:suit",
-        "//unbound/common:weapon",
-        "//unbound/game:arm",
-        "//unbound/game:arm_item",
-        "//unbound/game:loadout",
-        "//unbound/modelling:suit",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# bonePoint, restSkeletonPose, posedSkeleton, bodyPartPosesOn, plus the
-# stepWorld smoke of a weapon switch and one shot per suit.
-cc_test(
-    name = "skeleton_pose_test",
-    srcs = ["skeleton_pose_test.cc"],
-    deps = [
-        ":body",
-        ":body_frame",
-        ":body_motion",
-        ":body_motion_drive",
-        ":human_arm",
-        ":skeleton",
-        ":weapon_progress",
-        "//src/unbound/core",
-        "//src/unbound/physics:sim",
-        "//src/unbound/physics:types",
-        "//src/unbound/testing:map_fixtures",
-        "//src/unbound/testing:quantity_matchers",
-        "//unbound/common:suit",
-        "//unbound/common:weapon",
-        "//unbound/game:arm_item",
-        "//unbound/game:loadout",
-        "//unbound/modelling:frame_offset",
-        "//unbound/modelling:suit",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# hand_pose.hpp, the hand relations of human_arm_pose.hpp and
-# weapon_motion.hpp, and a stepWorld smoke.
-cc_test(
-    name = "hand_pose_test",
-    srcs = ["hand_pose_test.cc"],
-    deps = [
-        ":hand",
-        ":handover",
-        ":human_arm",
-        ":skeleton",
-        ":weapon",
-        ":weapon_progress",
-        "//src/unbound/core",
-        "//src/unbound/physics:sim",
-        "//src/unbound/physics:types",
-        "//src/unbound/testing:map_fixtures",
-        "//src/unbound/testing:quantity_matchers",
-        "//unbound/common:enum",
-        "//unbound/common:suit",
-        "//unbound/common:weapon",
-        "//unbound/game:arm_item",
-        "//unbound/game:loadout",
-        "//unbound/modelling:suit",
-        "//unbound/modelling:weapon",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
+        "//unbound/state:agent",
     ],
 )
 
@@ -1130,12 +999,14 @@ cc_test(
     deps = [
         ":pose",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
         "//unbound/game:arm",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:flag",
     ],
 )
 
@@ -1147,10 +1018,11 @@ cc_test(
     deps = [
         ":pose",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
     ],
 )
 
@@ -1172,7 +1044,6 @@ cc_test(
         ":weapon",
         ":skeleton_frame",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
         "//unbound/common:weapon",
@@ -1180,6 +1051,11 @@ cc_test(
         "//unbound/game:loadout",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/common:enum",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -1191,7 +1067,6 @@ cc_test(
         ":body_frame",
         ":handover",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
         "//unbound/common:weapon",
@@ -1201,6 +1076,8 @@ cc_test(
         "//unbound/modelling:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -1254,52 +1131,13 @@ cc_test(
         ":joint_limits",
         ":weapon_progress",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
-    ],
-)
-
-cc_test(
-    name = "carrier_arm_pose_test",
-    size = "medium",
-    srcs = ["carrier_arm_pose_test.cc"],
-    deps = [
-        "//unbound/common:enum",
-        ":skeleton_frame",
-        ":arm_chain",
-        ":arm_ready",
-        ":arm_rig",
-        ":body",
-        ":body_frame",
-        ":handover",
-        ":human_arm",
-        ":pose",
-        ":carrier_arm",
-        ":rail_arm",
-        ":weapon",
-        ":weapon_progress",
-        "//src/unbound/core",
-        "//src/unbound/physics:sim",
-        "//src/unbound/physics:types",
-        "//src/unbound/testing:map_fixtures",
-        "//src/unbound/testing:quantity_matchers",
-        "//src/unbound/world",
-        "//unbound/common:suit",
-        "//unbound/common:weapon",
-        "//unbound/game:arm",
-        "//unbound/game:arm_item",
-        "//unbound/game:loadout",
-        "//unbound/modelling:frame_offset",
-        "//unbound/modelling:suit",
-        "//unbound/modelling:weapon",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-        "//unbound/modelling:body_solid",
+        "//unbound/state:agent",
     ],
 )
 
@@ -1313,7 +1151,6 @@ cc_test(
         ":body",
         ":weapon",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
@@ -1322,6 +1159,8 @@ cc_test(
         "@googletest//:gtest",
         "@googletest//:gtest_main",
         "//unbound/modelling:body_solid",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -1333,7 +1172,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/core",
-        "//src/unbound/physics:types",
+        "//unbound/state:agent",
     ],
 )
 
@@ -1345,12 +1184,15 @@ cc_test(
         ":sub_tick",
         ":weapon_progress",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
         "//unbound/game:loadout",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/game:arm",
+        "//unbound/game:arm_item",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
     ],
 )
 
@@ -1365,7 +1207,6 @@ cc_test(
         ":weapon_parts",
         ":weapon_progress",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
         "//unbound/common:weapon",
@@ -1374,6 +1215,8 @@ cc_test(
         "//unbound/modelling:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -1388,7 +1231,6 @@ cc_test(
         ":rail_arm",
         ":skeleton_frame",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:enum",
         "//unbound/common:suit",
@@ -1398,6 +1240,8 @@ cc_test(
         "//unbound/modelling:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -1411,7 +1255,6 @@ cc_test(
         ":skeleton",
         ":skeleton_frame",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:enum",
         "//unbound/common:suit",
@@ -1419,6 +1262,8 @@ cc_test(
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -1434,12 +1279,13 @@ cc_test(
         ":joint_limits",
         ":skeleton_frame",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -1459,12 +1305,12 @@ cc_test(
         ":joint_limits",
         ":skeleton_frame",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/state:agent",
     ],
 )
 
@@ -1484,45 +1330,12 @@ cc_test(
         ":joint_limits",
         ":skeleton_frame",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
-    ],
-)
-
-# Checks on the baked tables, the measured report and the stepWorld smoke.
-cc_test(
-    name = "joint_limits_scenarios_test",
-    # About 81 s alone on 16 cores (the light table rebake) and 277-300 s in the full uncached
-    # parallel run, where it has timed out at the medium 300 s.
-    size = "large",
-    srcs = ["joint_limits_scenarios_test.cc"],
-    data = [":joint_limit_tables"],
-    deps = [
-        ":body",
-        ":body_motion",
-        ":body_motion_drive",
-        ":joint_angles",
-        ":joint_limit_build",
-        ":joint_limits",
-        ":skeleton",
-        ":skeleton_frame",
-        "//src/unbound/core",
-        "//src/unbound/physics:sim",
-        "//src/unbound/physics:types",
-        "//src/unbound/testing:map_fixtures",
-        "//src/unbound/world",
-        "//unbound/common:enum",
-        "//unbound/common:suit",
-        "//unbound/common:weapon",
-        "//unbound/game:loadout",
-        "//unbound/modelling:frame_offset",
-        "//unbound/modelling:suit",
-        "//unbound/modelling:weapon",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -1546,7 +1359,6 @@ cc_test(
         ":thruster_layout_check",
         ":weapon",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:weapon",
@@ -1557,65 +1369,10 @@ cc_test(
         "//src/unbound/testing:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
-    ],
-)
-
-# Per suit, draw the arm gun (and the heavy's large slot), sweep the
-# pitch and stow through stepWorld; finite poses, exact lengths, claws on the reach midpoint.
-cc_test(
-    name = "arm_layout_smoke_test",
-    size = "medium",
-    srcs = ["arm_layout_smoke_test.cc"],
-    deps = [
-        ":arm_rig",
-        ":carrier_arm",
-        ":pose",
-        ":rail_arm",
-        ":weapon",
-        ":weapon_progress",
-        "//src/unbound/core",
-        "//src/unbound/physics:sim",
-        "//src/unbound/physics:types",
-        "//src/unbound/testing:map_fixtures",
-        "//unbound/common:suit",
-        "//unbound/common:weapon",
         "//unbound/game:arm",
-        "//unbound/game:loadout",
-        "//unbound/modelling:suit",
-        "//unbound/modelling:weapon",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# Per suit, with bodyMotionTarget: draw the arm gun (and the heavy's large slot), look -60 -> +60,
-# stow, look to -89 and +89 through stepWorld; finite poses, exact lengths, in-band body clearance,
-# no gun in the helmet or jaw and a clear view ray at every frame.
-cc_test(
-    name = "arm_base_smoke_test",
-    size = "large",
-    srcs = ["arm_base_smoke_test.cc"],
-    deps = [
-        ":arm_layout",
-        ":body",
-        ":body_motion",
-        ":body_motion_drive",
-        ":carrier_arm",
-        ":pose",
-        ":weapon",
-        ":weapon_progress",
-        "//src/unbound/core",
-        "//src/unbound/physics:sim",
-        "//src/unbound/physics:types",
-        "//src/unbound/testing:map_fixtures",
-        "//unbound/common:suit",
-        "//unbound/common:weapon",
-        "//unbound/game:arm",
-        "//unbound/game:loadout",
-        "//unbound/modelling:suit",
-        "//unbound/modelling:weapon",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:body_solid",
+        "//unbound/state:agent",
     ],
 )
 
@@ -1636,7 +1393,6 @@ cc_test(
         ":rail_arm",
         ":skeleton_frame",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:weapon",
@@ -1647,6 +1403,8 @@ cc_test(
         "//unbound/modelling:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -1663,7 +1421,6 @@ cc_test(
         ":rail_arm",
         ":skeleton_frame",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/game:arm",
@@ -1672,34 +1429,8 @@ cc_test(
         "//unbound/modelling:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
-    ],
-)
-
-# Per suit, draw the arm gun at -89, 0 and +89 (the heavy also its
-# large slot and a direct large <-> arm switch) through stepWorld; finite poses, exact lengths,
-# claws on the rail, an even draw.
-cc_test(
-    name = "arm_ready_smoke_test",
-    size = "medium",
-    srcs = ["arm_ready_smoke_test.cc"],
-    deps = [
-        ":arm_rig",
-        ":carrier_arm",
-        ":pose",
-        ":weapon",
-        ":weapon_progress",
-        "//src/unbound/core",
-        "//src/unbound/physics:sim",
-        "//src/unbound/physics:types",
-        "//src/unbound/testing:map_fixtures",
-        "//unbound/common:suit",
-        "//unbound/common:weapon",
-        "//unbound/game:arm",
-        "//unbound/game:loadout",
-        "//unbound/modelling:suit",
-        "//unbound/modelling:weapon",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -1717,39 +1448,15 @@ cc_test(
         ":joint_limits",
         ":skeleton_frame",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
-    ],
-)
-
-# A pistol holder looking 89 degrees down, through stepWorld and the
-# first-person camera entry point.
-cc_test(
-    name = "look_pitch_smoke_test",
-    srcs = ["look_pitch_smoke_test.cc"],
-    deps = [
-        ":body",
-        ":body_motion",
-        ":body_motion_drive",
-        ":skeleton_frame",
-        ":weapon",
-        "//src/unbound/core",
-        "//src/unbound/physics:sim",
-        "//src/unbound/render:view_cameras",
-        "//src/unbound/testing:map_fixtures",
-        "//src/unbound/testing:quantity_matchers",
-        "//unbound/common:suit",
-        "//unbound/common:weapon",
-        "//unbound/game:arm",
-        "//unbound/modelling:suit",
-        "//unbound/modelling:weapon",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
+        "//unbound/kinematics:look_rig",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -1771,7 +1478,6 @@ cc_test(
         ":joint_limits",
         ":weapon_progress",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:weapon",
@@ -1779,6 +1485,8 @@ cc_test(
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -1798,7 +1506,6 @@ cc_test(
         ":human_arm",
         ":joint_limits",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:weapon",
@@ -1806,30 +1513,8 @@ cc_test(
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
-# The held-arm smoke scenario through stepWorld (pitch sweeps standing and walking).
-cc_test(
-    name = "held_arm_smoke_test",
-    size = "medium",
-    srcs = ["held_arm_smoke_test.cc"],
-    deps = [
-        ":body_motion",
-        ":body_motion_drive",
-        ":held_arm_model",
-        ":human_arm",
-        ":weapon_progress",
-        "//src/unbound/core",
-        "//src/unbound/physics:sim",
-        "//src/unbound/physics:types",
-        "//src/unbound/testing:map_fixtures",
-        "//unbound/common:suit",
-        "//unbound/common:weapon",
-        "//unbound/game:arm",
-        "//unbound/game:loadout",
-        "//unbound/modelling:suit",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)

@@ -13,11 +13,11 @@
 #include "src/unbound/animation/flag_grip.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/flag_standing_pose.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/kinematics/flag_standing_pose.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/flag.hpp"
 
 // The geometry both renderers draw a flag from -- pure, header-only, untyped Vec3<double> (mm
 // magnitudes) like the rest of the render-facing pose layer, so neither renderer needs the typed

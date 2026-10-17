@@ -24,6 +24,12 @@ cc_library(
         "//unbound/common:extension",
         "//unbound/common:suit",
         "//unbound/common:weapon",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:rules",
     ],
 )
 
@@ -40,6 +46,12 @@ cc_test(
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:rules",
     ],
 )
 
@@ -57,6 +69,8 @@ cc_test(
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/kinematics:suit",
+        "//unbound/state:agent",
     ],
 )
 
@@ -79,5 +93,9 @@ cc_test(
         "//unbound/game:flag",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:deployable",
     ],
 )

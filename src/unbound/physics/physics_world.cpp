@@ -27,6 +27,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
+#include "unbound/kinematics/agent_queries.hpp"
 #include "unbound/kinematics/jet_ground_effect.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/volume.hpp"

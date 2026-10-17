@@ -14,8 +14,6 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/flag_step.hpp"
-#include "src/unbound/physics/grapple_state.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
@@ -25,6 +23,9 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
 
 // physics/grapple_step.hpp's kernel (grappleMaxLength, tetherImpulse), the
 // per-tick pass applyGrappleTethers, and the end-to-end stepWorld scenarios. Never pins the

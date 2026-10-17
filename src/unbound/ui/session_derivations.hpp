@@ -6,11 +6,11 @@
 #include <unordered_map>
 #include <vector>
 
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
 
 // The session/render seam's own pure derivations -- the scoreboard join, the

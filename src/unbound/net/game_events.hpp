@@ -8,8 +8,8 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/net/messages.hpp"
-#include "src/unbound/physics/events.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/state/events.hpp"
 
 namespace unbound {
 

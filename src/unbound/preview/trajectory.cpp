@@ -7,9 +7,9 @@
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/physics/physics_world.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {
 namespace {

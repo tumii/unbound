@@ -14,8 +14,6 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/server/game_server.hpp"
@@ -31,7 +29,10 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/weapon.hpp"
+#include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/controls.hpp"
 
 // End-to-end netcode over the transport seam: a headless GameServer and
 // GameClient exchanging *serialized* snapshots and inputs across a LoopbackLink

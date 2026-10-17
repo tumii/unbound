@@ -24,6 +24,13 @@ cc_library(
         "//src/unbound/world:match_event",
         "//unbound/game:bot_name",
         "//unbound/game:match_phase",
+        "//src/unbound/physics:types",
+        "//unbound/kinematics:deployable",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:deployable",
+        "//unbound/state:events",
     ],
 )
 
@@ -78,6 +85,7 @@ cc_library(
         "//src/unbound/physics:types",
         "//src/unbound/world",
         "//unbound/common:weapon",
+        "//unbound/state:deployable",
     ],
 )
 
@@ -95,6 +103,8 @@ cc_test(
         "//src/unbound/world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/state:agent",
+        "//unbound/state:deployable",
     ],
 )
 
@@ -210,6 +220,9 @@ cc_library(
         "//src/unbound/world:game_mode",
         "//src/unbound/world:match_event",
         "//src/unbound/world:score_rules",
+        "//src/unbound/sync:serialization",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
     ],
 )
 
@@ -234,6 +247,7 @@ cc_test(
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/state:agent",
     ],
 )
 
@@ -258,6 +272,12 @@ cc_test(
         "//unbound/game:match_phase",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
     ],
 )
 
@@ -275,6 +295,11 @@ cc_test(
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
     ],
 )
 
@@ -303,6 +328,11 @@ cc_test(
         "//unbound/game:bot_name",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//src/unbound/physics:types",
+        "//unbound/kinematics:weapon",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:rules",
     ],
 )
 
@@ -326,6 +356,7 @@ cc_test(
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/state:controls",
     ],
 )
 
@@ -347,6 +378,10 @@ cc_test(
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:events",
+        "//unbound/state:rules",
     ],
 )
 

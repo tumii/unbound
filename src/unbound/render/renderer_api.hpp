@@ -7,13 +7,6 @@
 #include <vector>
 
 #include "src/unbound/core/types.hpp"
-#include "src/unbound/physics/deployable.hpp"
-#include "src/unbound/physics/explosion.hpp"
-#include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/player_debug.hpp"
-#include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/render/ended_round.hpp"
 #include "src/unbound/render/screenshot.hpp"
@@ -22,12 +15,19 @@
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/debug.hpp"
+#include "unbound/state/deployable.hpp"
+#include "unbound/state/explosion.hpp"
+#include "unbound/state/flag.hpp"
+#include "unbound/state/projectile.hpp"
 
 // The behavioural rendering seam: an abstract Renderer the app shell drives,
 // with the concrete 2D (SDL_Renderer) and 3D (SDL_GPU) backends chosen at build
 // time (see //src/unbound/render:backend). Everything here is SDL-free -- the
 // shell hands the renderer plain view/scene data (this header + view_state.hpp
-// + physics:types + world) and gets back an aim point / spawn pick; no SDL,
+// + state + world) and gets back an aim point / spawn pick; no SDL,
 // ImGui or GPU type ever crosses this boundary.
 
 namespace unbound {

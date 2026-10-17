@@ -3,7 +3,7 @@
 #include <gtest/gtest.h>
 
 #include "src/unbound/core/types.hpp"
-#include "src/unbound/physics/movement_constraint.hpp"
+#include "unbound/state/rules.hpp"
 
 namespace unbound {
 namespace {

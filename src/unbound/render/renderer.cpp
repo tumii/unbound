@@ -17,11 +17,6 @@
 #include "src/unbound/animation/gripper_pose.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
-#include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
-#include "src/unbound/physics/suit.hpp"
-#include "src/unbound/physics/weapon.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/render/bounds_grid_tuning.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/hover_mine_pose.hpp"
@@ -44,7 +39,16 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
+#include "unbound/kinematics/agent_queries.hpp"
+#include "unbound/kinematics/explosion.hpp"
+#include "unbound/kinematics/projectile.hpp"
+#include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/kinematics/volume.hpp"
+#include "unbound/kinematics/weapon.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/weapon/round_size.hpp"
+#include "unbound/state/projectile.hpp"
 
 namespace unbound {
 

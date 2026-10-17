@@ -10,11 +10,11 @@
 #include <vector>
 
 #include "src/unbound/config/game_config.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/render/suit_model.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/suit.hpp"
+#include "unbound/state/controls.hpp"
 
 namespace {
 

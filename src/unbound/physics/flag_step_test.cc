@@ -14,7 +14,6 @@
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
-#include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/flag_hit_volume.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -32,10 +31,12 @@
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/shock.hpp"
+#include "unbound/kinematics/agent_queries.hpp"
 #include "unbound/kinematics/deployable.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/state/events.hpp"
 
 // physics/flag_step.hpp's per-tick algorithm -- advanceFlags,
 // resolveFlagTouches, launchFlag -- plus the stepWorld integration cases. A free flag flies as a

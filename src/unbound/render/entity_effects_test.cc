@@ -20,9 +20,6 @@
 #include "src/unbound/animation/thruster_clearance.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/deployable.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/visuals.hpp"
@@ -30,9 +27,13 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/deployable.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/deployable.hpp"
 
 namespace unbound::render {
 namespace {

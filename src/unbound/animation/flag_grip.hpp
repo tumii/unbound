@@ -2,8 +2,8 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/flag_standing_pose.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/kinematics/flag_standing_pose.hpp"
 
 // Where the utility arm grips a flag's pole: a data-and-one-formula leaf
 // shared by the arm pose (reach and pull-in, animation/arm_pose.hpp) and the held flag

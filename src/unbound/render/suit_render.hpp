@@ -6,10 +6,10 @@
 
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/render/entity_renderer.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/state/agent.hpp"
 
 // The 3D entity-pass boundary: runtime suit::SuitType -> that suit's own capsule
 // shape, converted to the plain floats the untyped render3d layer speaks, plus

@@ -11,12 +11,12 @@
 #include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/explosion.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/explosion.hpp"
 
 // Death debris: a suit that leaves the drawn set falls into its body parts, which keep the body's
 // velocity, are thrown by a nearby explosion, fall against the static map, fade and are gone.

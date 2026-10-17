@@ -1,8 +1,9 @@
 #include "src/unbound/sync/latched_input_buffer.hpp"
 
 #include "gtest/gtest.h"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon.hpp"
+#include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/weapon.hpp"
+#include "unbound/state/controls.hpp"
 
 // The render->sim input hand-off must never lose a button press: a click
 // shorter than one sim tick (published and overwritten between two consumes)

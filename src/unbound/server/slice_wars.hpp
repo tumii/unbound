@@ -6,9 +6,9 @@
 #include <string>
 #include <vector>
 
-#include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/state/deployable.hpp"
 
 namespace unbound {
 

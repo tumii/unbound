@@ -6,8 +6,8 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/deployable.hpp"
 #include "unbound/game/deployable.hpp"
+#include "unbound/state/deployable.hpp"
 
 // A rising-edge detector over mine deployables: turns a mine's own
 // authoritative `mine_armed`/`mine_alert` flags into the two sound cues session.cpp's producers

@@ -18,12 +18,6 @@
 #include "src/unbound/animation/weapon_progress.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/deployable.hpp"
-#include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/flag_standing_pose.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -36,7 +30,15 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/kinematics/deployable.hpp"
+#include "unbound/kinematics/flag.hpp"
+#include "unbound/kinematics/flag_standing_pose.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/deployable.hpp"
+#include "unbound/state/flag.hpp"
 
 // The utility arm: a phase/progress readout from PlayerState alone
 // (armMotion) and the world-space pose that phase implies (armPose), posed from the named

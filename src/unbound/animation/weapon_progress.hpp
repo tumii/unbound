@@ -6,11 +6,11 @@
 #include <optional>
 
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/state/agent.hpp"
 
 // How far the slot swap and the melee swing have run, for the drawn weapon and the posed arms
 // (split out of weapon_motion.hpp so the arm pose reads them without

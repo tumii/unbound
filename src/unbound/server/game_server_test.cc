@@ -14,9 +14,6 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/impact_damage.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -30,6 +27,10 @@
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
 
 // The headless GameServer must (a) run the same deterministic kernel -- two
 // servers fed identical inputs produce byte-identical snapshots every tick;

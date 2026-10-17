@@ -14,16 +14,10 @@
 #include <variant>
 
 #include "src/unbound/core/angle.hpp"
-#include "src/unbound/physics/agent_action.hpp"
 #include "src/unbound/physics/constants.hpp"
-#include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/grapple_state.hpp"
 #include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/projectile_motion.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/marker.hpp"
@@ -32,6 +26,11 @@
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/weapon.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/deployable.hpp"
+#include "unbound/state/projectile.hpp"
 
 namespace unbound {
 

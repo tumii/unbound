@@ -13,14 +13,16 @@
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/movement.hpp"
-#include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/ski_field.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/rules.hpp"
 
 // step()'s "Ski field and movement" contract (physics_world.hpp), public state only, every suit.
 // Seeds come from constants.hpp and suit numbers from suit::describe/thrustAccel; no seed value is

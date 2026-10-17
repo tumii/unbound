@@ -9,9 +9,9 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/overview/overview.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/kinematics/suit.hpp"
 
 // The pure fit/projection/symbol-size math behind the `minimap` HUD element: fitOverviewView's
 // whole-map-vs-range modes, overviewToScreen's affine mapping, overviewSymbolScale's clamp and

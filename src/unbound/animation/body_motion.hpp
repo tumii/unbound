@@ -10,12 +10,12 @@
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/look_rig.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "unbound/common/enum.hpp"
+#include "unbound/kinematics/look_rig.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/state/agent.hpp"
 
 // How the drawn body moves out of its upright rest pose: a lean of the whole
 // body about the shoulder point, a bend of the torso and a pitch of the head, and the torso

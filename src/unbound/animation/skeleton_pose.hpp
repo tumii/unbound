@@ -8,10 +8,10 @@
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "unbound/common/enum.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
+#include "unbound/state/agent.hpp"
 
 // A suit's skeleton (//unbound/modelling:suit `suitSkeleton`) in world space with the arms posed by
 // `humanArmPoses` (the frame data and the rest pose are skeleton_frame.hpp). Presentation only; no

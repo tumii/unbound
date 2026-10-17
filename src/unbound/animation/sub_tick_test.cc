@@ -8,12 +8,12 @@
 #include "src/unbound/animation/arm_pose.hpp"
 #include "src/unbound/animation/weapon_progress.hpp"
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/agent.hpp"
 
 namespace unbound {
 namespace {

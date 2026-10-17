@@ -2,8 +2,8 @@
 
 #include <vector>
 
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/state/agent.hpp"
 
 // The fading trail of slabs a melee swing leaves behind, pure and SDL-free: a function of state
 // alone (like animation/weapon_motion.hpp's meleeBladeReachPose it draws from), so a joined client

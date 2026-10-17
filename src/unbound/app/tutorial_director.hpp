@@ -10,12 +10,12 @@
 
 #include "src/unbound/app/tutorial_boss.hpp"
 #include "src/unbound/app/tutorial_channels.hpp"
-#include "src/unbound/physics/events.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/tutorial_course.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/events.hpp"
 
 // The tutorial course's phase machine, run by the local physics
 // thread between ticks -- the only place the course's own scripted world changes (spawns, weapon

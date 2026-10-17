@@ -7,9 +7,9 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/projectile.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/modelling/weapon/round_size.hpp"
+#include "unbound/state/projectile.hpp"
 
 // discPose's own \detail (Design "Disc axis"): the drawn disc's centre/axis/radius/thickness, a
 // pure function of ProjectileState alone.

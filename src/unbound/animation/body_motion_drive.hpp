@@ -10,12 +10,11 @@
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/constants.hpp"
-#include "src/unbound/physics/look_rig.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/kinematics/look_rig.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/state/agent.hpp"
 
 // What drives a suit's `BodyMotion`: the target motion an agent's state calls
 // for (head and torso following the look, the lean into the flight, the ski crouch), its smoothing

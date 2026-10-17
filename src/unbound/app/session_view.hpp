@@ -11,12 +11,9 @@
 #include "src/unbound/app/round_ledger.hpp"
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/player_debug.hpp"
 #include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/ended_round.hpp"
 #include "src/unbound/render/session_types.hpp"
@@ -24,7 +21,10 @@
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
+#include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/debug.hpp"
+#include "unbound/state/deployable.hpp"
 
 // Everything the render thread may know about the game this tick, as one
 // published value. The

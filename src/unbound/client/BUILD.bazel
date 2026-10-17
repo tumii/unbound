@@ -13,6 +13,11 @@ cc_library(
         "//src/unbound/physics:sim",
         "//src/unbound/world",
         "//unbound/game:match_phase",
+        "//src/unbound/physics:types",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:rules",
     ],
 )
 
@@ -29,6 +34,12 @@ cc_test(
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/world:game_mode",
+        "//unbound/kinematics:suit",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
     ],
 )
 
@@ -48,6 +59,11 @@ cc_test(
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
     ],
 )
 
@@ -63,6 +79,11 @@ cc_library(
         "//src/unbound/net:game_events",
         "//src/unbound/physics:sim",
         "//src/unbound/world",
+        "//src/unbound/physics:types",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:deployable",
+        "//unbound/state:rules",
     ],
 )
 
@@ -84,6 +105,9 @@ cc_test(
         "//src/unbound/testing:quantity_matchers",
         "//src/unbound/world",
         "@googletest//:gtest_main",
+        "//src/unbound/physics:types",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:rules",
     ],
 )
 
@@ -108,6 +132,9 @@ cc_test(
         "//src/unbound/world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:rules",
     ],
 )
 
@@ -133,5 +160,7 @@ cc_test(
         "//src/unbound/core",
         "//src/unbound/net:game_events",
         "@googletest//:gtest_main",
+        "//src/unbound/physics:types",
+        "//unbound/kinematics:tuning",
     ],
 )

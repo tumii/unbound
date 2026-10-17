@@ -1,7 +1,8 @@
 #pragma once
 
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/projectile.hpp"
+#include "unbound/common/weapon/projectile_type.hpp"
+#include "unbound/state/projectile.hpp"
 
 // The drawn bolt's world pose: pure, a function of the projectile's own state alone, like
 // kinematics/weapon_pose.hpp's poses and render/disc_pose.hpp's DiscPose -- both the sim and the 3D

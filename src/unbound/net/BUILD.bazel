@@ -110,6 +110,10 @@ cc_library(
         "//unbound/common:suit",
         "//unbound/game:match_phase",
         "//unbound/state:agent_identity",
+        "//src/unbound/core",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
     ],
 )
 
@@ -130,6 +134,11 @@ cc_test(
         "//src/unbound/world:overview_terrain",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//src/unbound/core",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:weapon",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
     ],
 )
 
@@ -163,6 +172,7 @@ cc_library(
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:weapon",
+        "//unbound/state:events",
     ],
 )
 
@@ -201,6 +211,10 @@ cc_test(
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//src/unbound/core",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
     ],
 )
 
@@ -212,10 +226,10 @@ cc_test(
         "//unbound/game:loadout",
         ":messages",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/state:controls",
     ],
 )
 
@@ -276,6 +290,10 @@ cc_test(
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//src/unbound/core",
+        "//unbound/kinematics:weapon",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
     ],
 )
 
@@ -312,6 +330,10 @@ cc_test(
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
     ],
 )
 
@@ -334,5 +356,9 @@ cc_test(
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
     ],
 )

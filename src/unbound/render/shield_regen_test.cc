@@ -5,8 +5,8 @@
 #include <optional>
 
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "unbound/game/shield.hpp"
+#include "unbound/state/agent.hpp"
 
 // shieldRegenerating: per the header's \detail, true exactly when the no-damage gate is open
 // (`last_damage` unset, or at least `k_shield_regen_delay` has elapsed since it) AND the shield is

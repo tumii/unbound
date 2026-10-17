@@ -5,7 +5,10 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/projectile.hpp"
+#include "unbound/common/enum.hpp"
+#include "unbound/common/weapon/projectile_properties.hpp"
+#include "unbound/common/weapon/projectile_type.hpp"
+#include "unbound/state/projectile.hpp"
 
 // boltPose's own \detail: the drawn bolt's centre/axis/radius/half-length, a pure function of
 // ProjectileState alone -- the same shape as render/disc_pose.hpp's discPose.

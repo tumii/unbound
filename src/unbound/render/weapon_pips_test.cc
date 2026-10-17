@@ -7,9 +7,9 @@
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/state/agent.hpp"
 
 // weaponRowPipFills' own doc contract: the pistol is the magazine exemplar
 // (magazineRounds(k_pistol) == k_weapon_row_max_pips exactly, so its whole magazine always draws as

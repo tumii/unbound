@@ -6,12 +6,12 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/agent_action.hpp"
-#include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/events.hpp"
 
 // The flag's own per-tick algorithm: holding, launching,
 // planting, timed return, unearthing and the grab/return/capture touches. A free flag flies as a
@@ -164,7 +164,7 @@ void launchFlag(WorldState* next, PlayerState& agent, LaunchBasis const& basis,
 void unearthPlantedFlags(WorldState* next, std::vector<ExplosionEvent> const& explosions);
 
 /// \brief Forces the flag out of every carrier named by a `damage_events` entry with `flag_drop
-///   != k_none` (see `FlagDropKind`, physics/events.hpp): the carrier's arm is released (as a
+///   != k_none` (see `FlagDropKind`, state/events.hpp): the carrier's arm is released (as a
 ///   capture/throw/death does) and its flag is launched through `launchFlagProjectile` at pole
 ///   base `carrier.live.body.position`, owner the carrier, the return timer reset, with velocity
 ///   `normalize(event.velocity) * k_flag_conc_speed_mm_s + carrier.live.body.velocity` for `k_conc`
