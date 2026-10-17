@@ -1083,6 +1083,7 @@ cc_test(
     deps = [
         ":frame_inputs",
         ":keys",
+        ":routing",
         ":session_datums",
         ":shell",
         "//src/unbound/config",
@@ -1096,6 +1097,46 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/game:loadout",
         "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# stepShell and makeShellState against shell.hpp's contract: routing, panel actions, requests,
+# renderer ops.
+cc_test(
+    name = "shell_test",
+    srcs = ["shell_test.cc"],
+    deps = [
+        ":frame_inputs",
+        ":keys",
+        ":routing",
+        ":session_datums",
+        ":shell",
+        ":time_scale",
+        "//src/unbound/config",
+        "//src/unbound/input:bindings",
+        "//src/unbound/overview:overview_structures",
+        "//src/unbound/render:api",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "spawn_hold_test",
+    srcs = ["spawn_hold_test.cc"],
+    deps = [
+        ":spawn_hold",
+        "//unbound/common:units",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

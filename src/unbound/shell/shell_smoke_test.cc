@@ -3,6 +3,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "src/unbound/config/game_config.hpp"
@@ -11,6 +12,7 @@
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
 #include "src/unbound/shell/keys.hpp"
+#include "src/unbound/shell/routing.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/shell/shell.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -140,6 +142,12 @@ TEST_F(ShellSmokeTest, JoinSpawnDieAndRelease) {
     held->local.spawn_release_ready = true;
     ShellOutputs const release_frame = frame(held, {keyDown(k_key_w)});
     EXPECT_TRUE(release_frame.requests.spawn_release.has_value());
+    ASSERT_EQ(release_frame.routes.size(), 1U);
+    bool spawn_now = false;
+    for (ShellCommand const& command : release_frame.routes[0].commands) {
+        spawn_now = spawn_now || std::holds_alternative<SpawnNow>(command);
+    }
+    EXPECT_TRUE(spawn_now);
 }
 
 }  // namespace
