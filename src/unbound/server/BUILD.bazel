@@ -9,8 +9,7 @@ cc_library(
     hdrs = ["game_server.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/rules:overtime",
-        "//src/unbound/rules:slice_wars",
+        "//src/unbound/rules:match",
         "//src/unbound/rules:stats",
         "//src/unbound/net:messages",
         "//src/unbound/physics:sim",
@@ -35,6 +34,7 @@ cc_library(
         "//unbound/state:controls",
         "//unbound/state:deployable",
         "//unbound/state:events",
+        "//unbound/state:match",
         "//unbound/state:stats",
     ],
 )
@@ -330,6 +330,23 @@ cc_test(
         "//unbound/common:suit",
         "//unbound/state:agent_identity",
         "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Smoke test: a duel run to its score limit through GameServer, the match module's whole loop.
+cc_test(
+    name = "match_smoke_test",
+    srcs = ["match_smoke_test.cc"],
+    deps = [
+        ":game_server",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_event",
+        "//unbound/game:match_phase",
+        "//unbound/state:agent",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
