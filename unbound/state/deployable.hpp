@@ -39,6 +39,7 @@ struct DeployableSpawn {
     /// Selects, in both renderers, the two-spinning-disc figure (`render/hover_mine_pose.hpp`'s
     /// `hoverMinePose`) instead of the single flat disc a ground mine keeps.
     bool mine_hovers = false;
+    [[nodiscard]] bool operator==(DeployableSpawn const&) const = default;
 };
 
 /// \brief What the step advances for a deployable every tick: hitpoints, shield and the per-kind
@@ -95,6 +96,7 @@ struct DeployableLive {
     /// when no hostile agent is a candidate -- k_marker_turret only (empty for every other kind);
     /// drives whether the marker's beam is drawn.
     std::optional<std::uint64_t> tracked_agent;
+    [[nodiscard]] bool operator==(DeployableLive const&) const = default;
 };
 
 /// \brief One placed, static, destructible object: the element type of WorldState::deployables --
@@ -118,6 +120,7 @@ struct DeployableLive {
 struct DeployableState {
     DeployableSpawn spawn;
     DeployableLive live;
+    [[nodiscard]] bool operator==(DeployableState const&) const = default;
 };
 
 }  // namespace unbound

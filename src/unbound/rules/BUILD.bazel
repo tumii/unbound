@@ -110,3 +110,28 @@ cc_library(
         "//unbound/state:stats",
     ],
 )
+
+# The match rules over the MatchState datum: stepMatch after every world step, applyMatchAction
+# for every between-tick change, both returning the world edits the server applies.
+cc_library(
+    name = "match",
+    srcs = ["match.cpp"],
+    hdrs = ["match.hpp"],
+    deps = [
+        ":overtime",
+        ":slice_wars",
+        "//src/unbound/world",
+        "//unbound/common:units",
+        "//unbound/game:flag",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_event",
+        "//unbound/game:match_phase",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:deployable",
+        "//unbound/state:events",
+        "//unbound/state:flag",
+        "//unbound/state:match",
+        "//unbound/state:world",
+    ],
+)

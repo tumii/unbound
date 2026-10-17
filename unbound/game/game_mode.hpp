@@ -137,6 +137,7 @@ struct ModeRules {
     /// (neither sudden death nor the deciding-flag extension), N > 0 minutes of sudden death.
     /// Presets: 5 for k_ctf, 0 for every other mode.
     std::int32_t overtime_min = 0;
+    [[nodiscard]] bool operator==(ModeRules const&) const = default;
 };
 
 /// \brief Named preset per mode.
