@@ -1,6 +1,6 @@
 # PLAN-shell-orchestrator: main.cpp as a minimal orchestration loop over SDL-free shell modules, each a state datum with an update function
 
-Status: in-progress (phases 0-4 on main)
+Status: in-progress (phases 0-5 on main)
 High pair: no
 Backlog source: none (the developer, 2026-10-15: "a lot of logic is in the main which should be really just a minimal orchestrating loop"; "input mapping shall use the world+ego state and player keys to generate the player controls"). Folds in docs/backlog/NEXT--1--investigate-architectural-debt.md ("dependency cutter keymapper check (state in (context aware), keys in, context-aware commands out)").
 Concept sources: none (architecture only). GUIDELINES.md "Architecture": "the main loop shall be only minimal orchestration, everything that can be made into separate modules shall move there".
@@ -483,7 +483,7 @@ Each phase is one merge with several commits that each build and pass `tools/run
 2. **Hot reload**: on main.
 3. **Routing**: on main.
 4. **Controls**: on main.
-5. **Cameras** (with `CameraRequest` still produced by main's death code).
+5. **Cameras**: on main (several entry points; the single `updateCameras` is owed, issue 26-10-17-13).
 6. **Death** (now producing `CameraRequest`).
 7. **Funnel** (with `ScreenState`).
 8. **HUD and scene.**

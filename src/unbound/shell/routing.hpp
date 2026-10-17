@@ -382,7 +382,7 @@ void beginRouteFrame(RoutingState& state);
 ///   - k_loadout_screen: the loadout key down outside a replay and the tutorial, no walkthrough
 ///   open,
 ///     settings closed:
-///     ToggleLoadoutScreen (repeats included).
+///     ToggleLoadoutScreen; a repeat gives nothing.
 ///   - k_loadout_rows: keys 1-9 down on the open loadout screen, no walkthrough open, settings
 ///     closed: SelectLoadoutRow.
 ///   - k_screenshot: the screenshot key down: Screenshot.
@@ -396,21 +396,23 @@ void beginRouteFrame(RoutingState& state);
 ///     non-repeat down: PlaybackKey per matching playback binding, in binding order.
 ///   - k_window_mode: F11 or Alt+Enter down, not a repeat: CycleWindowMode.
 ///   - k_pixel_size: a pixel-size event differing from the window size: WindowResized.
-///   - k_tutorial_respawn: the respawn key down in the tutorial, no walkthrough, settings closed
-///     (repeats included): SuicideKey.
+///   - k_tutorial_respawn: the respawn key down in the tutorial, no walkthrough, settings closed,
+///     not a repeat: SuicideKey.
 ///   - k_respawn: the respawn key down, not a repeat, outside a replay and the tutorial, no panel
 ///     open, not connecting: RespawnKey.
 ///   - k_map: the map key down, not a repeat, outside a replay and the tutorial, no panel open:
 ///     MapKey in play, SpawnScreenExit{k_map} on the spawn screen, nothing while connecting.
-///   - k_fly: F5 down in play, no panel open, a mouselook backend, not spectating: ToggleFly.
+///   - k_fly: F5 down, not a repeat, in play, no panel open, a mouselook backend, not spectating:
+///     ToggleFly.
 ///   - k_spectator_keys: a non-repeat down while spectating in play on a mouselook backend, no
 ///     panel or chat field open: SpectatorKey per matching spec binding (Shift recorded), in
 ///     binding order.
-///   - k_view_keys: a key down with no panel open and view_keys_allowed: ToggleView for the
-///     toggle-view key, SelectView{0..3} for the direct view keys, in that order.
-///   - k_side_view: the side-view key down with no panel open and slice_toggle_allowed: SideView.
-///   - k_debug_overlay: F3 down in play with no panel open: ToggleDebugOverlay.
-///   - k_funnel_keys: a key down outside a replay and the tutorial, no panel open, not
+///   - k_view_keys: a non-repeat key down with no panel open and view_keys_allowed: ToggleView for
+///     the toggle-view key, SelectView{0..3} for the direct view keys, in that order.
+///   - k_side_view: the side-view key down, not a repeat, with no panel open and
+///     slice_toggle_allowed: SideView.
+///   - k_debug_overlay: F3 down, not a repeat, in play with no panel open: ToggleDebugOverlay.
+///   - k_funnel_keys: a non-repeat key down outside a replay and the tutorial, no panel open, not
 ///     connecting, with funnel_input_live: ChooseLoadout for keys 1-9; PickTeam{0} for F1 when
 ///     team_count is 0, else PickTeam{1..4} for F1..F4 and AutoTeam for F5; Spectate for F8.
 ///   - k_keypad_loadout: a non-repeat down outside a replay, the tutorial and any playback, not
@@ -423,7 +425,12 @@ void beginRouteFrame(RoutingState& state);
 ///     spectating in play on a mouselook backend without ImGui wanting the mouse; HudPress for a
 ///     left press while spectating or in a replay, in play, without ImGui wanting the mouse and
 ///     with the mouse not relative; then MapPanStart for a right press on the spawn screen, or
-///     MapPress (with the event's world_pick) for a left press there with can_request_spawn.
+///     MapPress (with the event's world_pick) for a left press there with can_request_spawn; both
+///     only without ImGui wanting the mouse, so a press on a panel over the map starts no pan
+///     and no pick. The releases and the pan motion below do not read want_capture_mouse: a
+///     yielded press sets neither have_live_pick nor map_pan_active (so MapRelease and MapPan
+///     stay silent and MapPanEnd ends no pan), and a pick or pan started off a panel still ends
+///     when its release lands on one, so none is left half-started.
 ///   - k_spawn_drag_release: a left release with no panel open while have_live_pick: MapRelease.
 ///   - k_right_release: any right release: MapPanEnd.
 ///   - k_left_release: any left release: ScrubRelease.
