@@ -1,6 +1,6 @@
 # PLAN-shell-orchestrator: main.cpp as a minimal orchestration loop over SDL-free shell modules, each a state datum with an update function
 
-Status: in-progress (phases 0-7 on main)
+Status: in-progress (phases 0-8 on main)
 High pair: no
 Backlog source: none (the developer, 2026-10-15: "a lot of logic is in the main which should be really just a minimal orchestrating loop"; "input mapping shall use the world+ego state and player keys to generate the player controls"). Folds in docs/backlog/NEXT--1--investigate-architectural-debt.md ("dependency cutter keymapper check (state in (context aware), keys in, context-aware commands out)").
 Concept sources: none (architecture only). GUIDELINES.md "Architecture": "the main loop shall be only minimal orchestration, everything that can be made into separate modules shall move there".
@@ -486,7 +486,7 @@ Each phase is one merge with several commits that each build and pass `tools/run
 5. **Cameras**: on main (several entry points; the single `updateCameras` is owed, issue 26-10-17-13).
 6. **Death**: on main (interim hand-offs to main tracked in issue 26-10-17-15).
 7. **Funnel**: on main (interim shape tracked in issue 26-10-17-16).
-8. **HUD and scene.**
+8. **HUD and scene**: on main (interim shape tracked in issue 26-10-17-18).
 9. **Aggregate**: `ShellState`, `stepShell`, `makeShellState`; main reduced to the order above; smoke test.
 
 Not parallel with any plan that edits `main.cpp`: PLAN-hold-aim-fire and PLAN-review-cameras edit main.cpp's controls and camera code. They land before phase 4/5 or are rebased onto the moved modules, and the orchestrator orders them with the developer.
