@@ -127,6 +127,12 @@ TEST(ToShellEventTest, WheelCarriesVerticalNotchesAndCursorPosition) {
     EXPECT_FLOAT_EQ(wheel->y, 8.0F);
 }
 
+TEST(ToShellEventTest, FractionalWheelYGivesFractionalNotches) {
+    shell::ShellEvent const out = toShellEvent(wheelEvent(0.25F, SDL_MOUSEWHEEL_NORMAL), noPick);
+    ASSERT_TRUE(std::holds_alternative<shell::MouseWheelEvent>(out));
+    EXPECT_FLOAT_EQ(std::get<shell::MouseWheelEvent>(out).notches, 0.25F);
+}
+
 TEST(ToShellEventTest, FlippedWheelDirectionIsNegated) {
     shell::ShellEvent const normal = toShellEvent(wheelEvent(2.0F, SDL_MOUSEWHEEL_NORMAL), noPick);
     shell::ShellEvent const flipped =
