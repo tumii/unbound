@@ -1,0 +1,322 @@
+#include "src/unbound/shell/hot_reload.hpp"
+
+#include <gtest/gtest.h>
+
+#include <chrono>
+#include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <string>
+
+#include "src/unbound/config/config_section.hpp"
+#include "src/unbound/config/game_config.hpp"
+#include "src/unbound/render/hud_layout.hpp"
+#include "src/unbound/shell/hud_state.hpp"
+
+namespace unbound::shell {
+namespace {
+
+namespace fs = std::filesystem;
+
+constexpr std::int64_t k_t0 = 5'000'000'000;
+constexpr char const* k_extra_text = "type=text name=extra anchor=center offset=0,0 text=hi";
+
+// A fresh, empty config directory under TEST_TMPDIR, unique per test.
+std::string freshDir() {
+    char const* tmp = std::getenv("TEST_TMPDIR");
+    fs::path base = tmp != nullptr ? fs::path(tmp) : fs::temp_directory_path();
+    auto const* info = ::testing::UnitTest::GetInstance()->current_test_info();
+    fs::path dir = base / "hot_reload" / info->name();
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    return dir.string();
+}
+
+// Writes `text` to `path` and moves its stamp `bump_s` seconds into the future, so successive
+// writes always carry distinct stamps regardless of the filesystem's timestamp resolution.
+void writeFile(std::string const& path, std::string const& text, int bump_s) {
+    {
+        std::ofstream out(path, std::ios::binary | std::ios::trunc);
+        out << text;
+    }
+    fs::last_write_time(path, fs::file_time_type::clock::now() + std::chrono::seconds(bump_s));
+}
+
+void writeHudDomain(std::string const& path, GameConfig const& cfg, int bump_s) {
+    writeFile(path, serializeGameConfigDomain(ConfigSection::k_hud, cfg), bump_s);
+}
+
+std::string defaultHudPath(std::string const& dir) {
+    return (fs::path(dir) / domainFileName("default", ConfigSection::k_hud)).string();
+}
+
+// --- activeHudFilePath ---
+
+TEST(ActiveHudFilePath, NoActiveSelectionResolvesToDefault) {
+    std::string const dir = freshDir();
+    EXPECT_EQ(fs::path(activeHudFilePath(dir)), fs::path(defaultHudPath(dir)));
+}
+
+TEST(ActiveHudFilePath, FollowsTheActiveHudEntry) {
+    std::string const dir = freshDir();
+    std::map<ConfigSection, std::string> sel;
+    for (ConfigSection s : allConfigSections()) sel[s] = "default";
+    sel[ConfigSection::k_hud] = "alt";
+    writeActiveSelection(dir, sel);
+    EXPECT_EQ(fs::path(activeHudFilePath(dir)),
+              fs::path(dir) / domainFileName("alt", ConfigSection::k_hud));
+}
+
+// --- copyHudDomainFields ---
+
+TEST(CopyHudDomainFields, CopiesHudFieldsAndLeavesOthers) {
+    GameConfig src;
+    src.hud_element_19 = k_extra_text;
+    src.window_width = 1234;
+    GameConfig dst;
+    dst.window_width = 999;
+    copyHudDomainFields(src, &dst);
+    EXPECT_EQ(dst.hud_element_19, k_extra_text);
+    EXPECT_EQ(dst.window_width, 999);
+}
+
+// --- makeHotReloadState ---
+
+TEST(MakeHotReloadState, ParsesBothLayoutsFromConfig) {
+    std::string const dir = freshDir();
+    GameConfig cfg;
+    HotReloadState s = makeHotReloadState(cfg, dir, k_t0);
+    render::HudLayout const want = render::parseHudLayout(app::hudLinesFromConfig(cfg));
+    render::HudLayout const want_spec =
+        render::parseHudLayout(app::spectatorHudLinesFromConfig(cfg));
+    EXPECT_EQ(s.hud_layout.elements.size(), want.elements.size());
+    EXPECT_EQ(s.spectator_hud_layout.elements.size(), want_spec.elements.size());
+    EXPECT_EQ(s.last_hud_poll_ns, k_t0);
+    EXPECT_EQ(fs::path(s.hud_file_path), fs::path(activeHudFilePath(dir)));
+}
+
+TEST(MakeHotReloadState, MissingCrosshairFileLeavesTheSetEmpty) {
+    std::string const dir = freshDir();
+    HotReloadState s = makeHotReloadState(GameConfig{}, dir, k_t0);
+    EXPECT_TRUE(s.crosshair_set.elements.empty());
+}
+
+// --- updateHotReload: poll interval and hud file stamps ---
+
+TEST(UpdateHotReload, TouchedHudFileBeforeTheIntervalGivesNoDomain) {
+    std::string const dir = freshDir();
+    GameConfig cfg;
+    writeHudDomain(defaultHudPath(dir), cfg, 0);
+    HotReloadState s = makeHotReloadState(cfg, dir, k_t0);
+    GameConfig edited;
+    edited.hud_element_19 = k_extra_text;
+    writeHudDomain(defaultHudPath(dir), edited, 10);
+
+    HotReloadOutput out = updateHotReload(s, k_t0 + k_hud_poll_interval_ns - 1, cfg, dir);
+    EXPECT_FALSE(out.hud_domain.has_value());
+    EXPECT_EQ(s.last_hud_poll_ns, k_t0);
+}
+
+TEST(UpdateHotReload, TouchedHudFileAfterTheIntervalGivesTheDomain) {
+    std::string const dir = freshDir();
+    GameConfig cfg;
+    writeHudDomain(defaultHudPath(dir), cfg, 0);
+    HotReloadState s = makeHotReloadState(cfg, dir, k_t0);
+    GameConfig edited;
+    edited.hud_element_19 = k_extra_text;
+    writeHudDomain(defaultHudPath(dir), edited, 10);
+
+    std::int64_t const t1 = k_t0 + k_hud_poll_interval_ns;
+    HotReloadOutput out = updateHotReload(s, t1, cfg, dir);
+    ASSERT_TRUE(out.hud_domain.has_value());
+    EXPECT_EQ(out.hud_domain->hud_element_19, k_extra_text);
+    EXPECT_EQ(s.last_hud_poll_ns, t1);
+}
+
+TEST(UpdateHotReload, UntouchedHudFileAfterTheIntervalGivesNoDomain) {
+    std::string const dir = freshDir();
+    GameConfig cfg;
+    writeHudDomain(defaultHudPath(dir), cfg, 0);
+    HotReloadState s = makeHotReloadState(cfg, dir, k_t0);
+
+    HotReloadOutput out = updateHotReload(s, k_t0 + k_hud_poll_interval_ns, cfg, dir);
+    EXPECT_FALSE(out.hud_domain.has_value());
+}
+
+TEST(UpdateHotReload, ReadStampIsRecordedSoTheNextPollGivesNoDomain) {
+    std::string const dir = freshDir();
+    GameConfig cfg;
+    writeHudDomain(defaultHudPath(dir), cfg, 0);
+    HotReloadState s = makeHotReloadState(cfg, dir, k_t0);
+    GameConfig edited;
+    edited.hud_element_19 = k_extra_text;
+    writeHudDomain(defaultHudPath(dir), edited, 10);
+
+    ASSERT_TRUE(updateHotReload(s, k_t0 + k_hud_poll_interval_ns, cfg, dir).hud_domain);
+    EXPECT_FALSE(updateHotReload(s, k_t0 + 2 * k_hud_poll_interval_ns, cfg, dir).hud_domain);
+}
+
+TEST(UpdateHotReload, MissingHudFileGivesNoDomain) {
+    std::string const dir = freshDir();
+    HotReloadState s = makeHotReloadState(GameConfig{}, dir, k_t0);
+    HotReloadOutput out = updateHotReload(s, k_t0 + k_hud_poll_interval_ns, GameConfig{}, dir);
+    EXPECT_FALSE(out.hud_domain.has_value());
+}
+
+TEST(UpdateHotReload, DiskEditShowsInTheLayoutInTheSameCall) {
+    std::string const dir = freshDir();
+    GameConfig cfg;
+    writeHudDomain(defaultHudPath(dir), cfg, 0);
+    HotReloadState s = makeHotReloadState(cfg, dir, k_t0);
+    std::size_t const before = s.hud_layout.elements.size();
+    GameConfig edited;
+    edited.hud_element_19 = k_extra_text;
+    writeHudDomain(defaultHudPath(dir), edited, 10);
+
+    // The app's config has not been updated yet; the layout reflects the disk regardless.
+    (void)updateHotReload(s, k_t0 + k_hud_poll_interval_ns, cfg, dir);
+    EXPECT_EQ(s.hud_layout.elements.size(), before + 1);
+}
+
+TEST(UpdateHotReload, ChangedActiveFileReTargetsTheWatch) {
+    std::string const dir = freshDir();
+    GameConfig cfg;
+    writeHudDomain(defaultHudPath(dir), cfg, 0);
+    HotReloadState s = makeHotReloadState(cfg, dir, k_t0);
+
+    std::string const alt_path =
+        (fs::path(dir) / domainFileName("alt", ConfigSection::k_hud)).string();
+    GameConfig alt;
+    alt.hud_element_19 = k_extra_text;
+    // An older stamp than the default file's: re-targeting re-reads it anyway.
+    writeHudDomain(alt_path, alt, -100);
+    std::map<ConfigSection, std::string> sel;
+    for (ConfigSection sec : allConfigSections()) sel[sec] = "default";
+    sel[ConfigSection::k_hud] = "alt";
+    writeActiveSelection(dir, sel);
+
+    HotReloadOutput out = updateHotReload(s, k_t0 + k_hud_poll_interval_ns, cfg, dir);
+    EXPECT_EQ(fs::path(s.hud_file_path), fs::path(alt_path));
+    ASSERT_TRUE(out.hud_domain.has_value());
+    EXPECT_EQ(out.hud_domain->hud_element_19, k_extra_text);
+}
+
+// --- updateHotReload: config lines ---
+
+TEST(UpdateHotReload, ChangedConfigLinesReParseWithoutWaitingForThePoll) {
+    std::string const dir = freshDir();
+    GameConfig cfg;
+    HotReloadState s = makeHotReloadState(cfg, dir, k_t0);
+    std::size_t const before = s.hud_layout.elements.size();
+    cfg.hud_element_19 = k_extra_text;
+    (void)updateHotReload(s, k_t0, cfg, dir);
+    EXPECT_EQ(s.hud_layout.elements.size(), before + 1);
+    cfg.hud_element_19.clear();
+    (void)updateHotReload(s, k_t0 + 1, cfg, dir);
+    EXPECT_EQ(s.hud_layout.elements.size(), before);
+}
+
+TEST(UpdateHotReload, BrokenLineKeepsItsErrorInTheLayout) {
+    std::string const dir = freshDir();
+    GameConfig cfg;
+    HotReloadState s = makeHotReloadState(cfg, dir, k_t0);
+    cfg.hud_element_19 = "type=nonsense anchor=center offset=0,0";
+    (void)updateHotReload(s, k_t0, cfg, dir);
+    ASSERT_FALSE(s.hud_layout.errors.empty());
+    bool found = false;
+    for (auto const& e : s.hud_layout.errors) found = found || e.line_index == 18;
+    EXPECT_TRUE(found);
+    // Unchanged lines on the next call leave the error in place.
+    (void)updateHotReload(s, k_t0 + 1, cfg, dir);
+    EXPECT_FALSE(s.hud_layout.errors.empty());
+}
+
+TEST(UpdateHotReload, ChangedSpectatorLinesSetTheFlagOnce) {
+    std::string const dir = freshDir();
+    GameConfig cfg;
+    HotReloadState s = makeHotReloadState(cfg, dir, k_t0);
+    EXPECT_FALSE(updateHotReload(s, k_t0, cfg, dir).spectator_layout_changed);
+
+    std::size_t const before = s.spectator_hud_layout.elements.size();
+    cfg.spectator_element_1.clear();
+    EXPECT_TRUE(updateHotReload(s, k_t0 + 1, cfg, dir).spectator_layout_changed);
+    EXPECT_EQ(s.spectator_hud_layout.elements.size() + 1, before);
+    EXPECT_FALSE(updateHotReload(s, k_t0 + 2, cfg, dir).spectator_layout_changed);
+}
+
+TEST(UpdateHotReload, PlayerLineChangeDoesNotSetTheSpectatorFlag) {
+    std::string const dir = freshDir();
+    GameConfig cfg;
+    HotReloadState s = makeHotReloadState(cfg, dir, k_t0);
+    cfg.hud_element_19 = k_extra_text;
+    EXPECT_FALSE(updateHotReload(s, k_t0, cfg, dir).spectator_layout_changed);
+}
+
+TEST(UpdateHotReload, BrokenSpectatorLineKeepsItsError) {
+    std::string const dir = freshDir();
+    GameConfig cfg;
+    HotReloadState s = makeHotReloadState(cfg, dir, k_t0);
+    cfg.spectator_element_1 = "type=nonsense anchor=center offset=0,0";
+    (void)updateHotReload(s, k_t0, cfg, dir);
+    EXPECT_FALSE(s.spectator_hud_layout.errors.empty());
+}
+
+// --- updateHotReload: crosshair set ---
+
+constexpr char const* k_one_line_crosshair =
+    "type=line anchor=center offset=0,0 group=default from=-3,0 to=3,0 thickness=1\n";
+constexpr char const* k_two_line_crosshair =
+    "type=line anchor=center offset=0,0 group=default from=-3,0 to=3,0 thickness=1\n"
+    "type=line anchor=center offset=0,0 group=default from=0,-3 to=0,3 thickness=1\n";
+
+TEST(UpdateHotReload, LayoutNamingAnotherCrosshairLoadsThatSet) {
+    std::string const dir = freshDir();
+    GameConfig cfg;
+    HotReloadState s = makeHotReloadState(cfg, dir, k_t0);
+    std::string const path = (fs::path(dir) / crosshairFileName("other")).string();
+    writeFile(path, k_two_line_crosshair, 0);
+
+    // hud_element_1 is the first line, so this is the first enabled crosshair element.
+    cfg.hud_element_1 = "type=crosshair anchor=center offset=0,0 file=other";
+    (void)updateHotReload(s, k_t0, cfg, dir);
+    EXPECT_EQ(s.crosshair_name, "other");
+    EXPECT_EQ(fs::path(s.crosshair_path), fs::path(path));
+    EXPECT_EQ(s.crosshair_set.elements.size(),
+              render::parseCrosshairFile(k_two_line_crosshair).elements.size());
+}
+
+TEST(UpdateHotReload, EditedCrosshairFileReloadsOnThePoll) {
+    std::string const dir = freshDir();
+    GameConfig cfg;
+    cfg.hud_element_1 = "type=crosshair anchor=center offset=0,0 file=other";
+    std::string const path = (fs::path(dir) / crosshairFileName("other")).string();
+    writeFile(path, k_one_line_crosshair, 0);
+    HotReloadState s = makeHotReloadState(cfg, dir, k_t0);
+    ASSERT_EQ(s.crosshair_set.elements.size(), 1u);
+
+    writeFile(path, k_two_line_crosshair, 10);
+    (void)updateHotReload(s, k_t0 + k_hud_poll_interval_ns - 1, cfg, dir);
+    EXPECT_EQ(s.crosshair_set.elements.size(), 1u);
+    (void)updateHotReload(s, k_t0 + k_hud_poll_interval_ns, cfg, dir);
+    EXPECT_EQ(s.crosshair_set.elements.size(), 2u);
+}
+
+TEST(UpdateHotReload, MissingNamedCrosshairFileLeavesTheSetEmpty) {
+    std::string const dir = freshDir();
+    GameConfig cfg;
+    cfg.hud_element_1 = "type=crosshair anchor=center offset=0,0 file=other";
+    std::string const path = (fs::path(dir) / crosshairFileName("other")).string();
+    writeFile(path, k_one_line_crosshair, 0);
+    HotReloadState s = makeHotReloadState(cfg, dir, k_t0);
+    ASSERT_FALSE(s.crosshair_set.elements.empty());
+
+    cfg.hud_element_1 = "type=crosshair anchor=center offset=0,0 file=absent";
+    (void)updateHotReload(s, k_t0, cfg, dir);
+    EXPECT_EQ(s.crosshair_name, "absent");
+    EXPECT_TRUE(s.crosshair_set.elements.empty());
+}
+
+}  // namespace
+}  // namespace unbound::shell

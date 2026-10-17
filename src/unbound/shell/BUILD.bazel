@@ -218,3 +218,16 @@ cc_library(
         "//src/unbound/render:hud_layout",
     ],
 )
+
+cc_test(
+    name = "hot_reload_test",
+    srcs = ["hot_reload_test.cc"],
+    deps = [
+        ":hot_reload",
+        ":hud_state",
+        "//src/unbound/config",
+        "//src/unbound/render:hud_layout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
