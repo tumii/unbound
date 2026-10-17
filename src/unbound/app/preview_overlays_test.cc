@@ -12,13 +12,9 @@
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/laser_ray.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
-#include "src/unbound/physics/wrist_laser.hpp"
 #include "src/unbound/preview/grapple_aim.hpp"
 #include "src/unbound/preview/marker_laser.hpp"
 #include "src/unbound/preview/trajectory.hpp"
@@ -32,6 +28,12 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/deployable.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/kinematics/wrist_laser.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/deployable.hpp"
 
 namespace unbound::app {
 namespace {

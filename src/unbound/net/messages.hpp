@@ -7,9 +7,6 @@
 #include <vector>
 
 #include "src/unbound/overview/overview.hpp"
-#include "src/unbound/physics/agent_action.hpp"
-#include "src/unbound/physics/events.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/world/chat.hpp"
@@ -18,7 +15,10 @@
 #include "src/unbound/world/overview_terrain.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/events.hpp"
 
 namespace unbound {
 

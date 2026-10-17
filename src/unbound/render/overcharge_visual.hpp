@@ -4,14 +4,14 @@
 #include "unbound/common/color.hpp"
 #include "unbound/common/weapon/projectile_palette.hpp"
 
-// The overcharge indicator: a suit hit by a shock payload or that just dashed (physics/state.hpp's
-// isOvercharged) blinks cyan (shock/ overcharge always reads as k_shock_hue), reusing the
-// shield-regen blink's own clock (render/visuals.hpp's k_shield_blink_half_period_ns) but the
-// OPPOSITE half-period, so a suit whose HUD shield bar is regen-pulsing (render/hud.cpp's
-// drawShieldRegenPulse) and is also overcharged alternates blue/cyan there instead of the two
-// indicators ever lighting the same frame. :visuals (for the shared blink-period constant) plus
-// core and //unbound/common only, so both renderer backends and the HUD can depend on it without
-// pulling in the 3D mesh/GPU leaves suit_render carries.
+// The overcharge indicator: a suit hit by a shock payload or that just dashed
+// (kinematics/agent_queries.hpp's isOvercharged) blinks cyan (shock/ overcharge always reads as
+// k_shock_hue), reusing the shield-regen blink's own clock (render/visuals.hpp's
+// k_shield_blink_half_period_ns) but the OPPOSITE half-period, so a suit whose HUD shield bar is
+// regen-pulsing (render/hud.cpp's drawShieldRegenPulse) and is also overcharged alternates
+// blue/cyan there instead of the two indicators ever lighting the same frame. :visuals (for the
+// shared blink-period constant) plus core and //unbound/common only, so both renderer backends and
+// the HUD can depend on it without pulling in the 3D mesh/GPU leaves suit_render carries.
 namespace unbound::render {
 
 /// \brief The overcharge indicator colour (suit blink, HUD pulse, HUD overcharge ring): exactly

@@ -5,8 +5,8 @@
 #include <vector>
 
 #include "src/unbound/core/types.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/camera_pose.hpp"
+#include "unbound/state/agent.hpp"
 
 // The spectator's camera controller: a graceful free fly, a bounded
 // fly-to glide, and the mode machine that live spectators, replays and (through FreeFly alone) the

@@ -3,7 +3,7 @@
 #include <algorithm>
 
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/state.hpp"
+#include "unbound/state/agent.hpp"
 
 // The drawn state between two sim ticks: an agent's
 // animation timers advanced by the elapsed part of the current tick. Presentation only.

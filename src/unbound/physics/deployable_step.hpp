@@ -7,11 +7,11 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/kinematics/deployable.hpp"
+#include "unbound/state/agent.hpp"
 
 namespace unbound {
 

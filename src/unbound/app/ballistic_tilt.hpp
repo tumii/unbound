@@ -7,11 +7,11 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/ballistic_aim.hpp"
-#include "src/unbound/physics/movement_constraint.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/rules.hpp"
 
 // The drawn tilt of a heavy's large gravity weapon onto its ballistic launch: which agents tilt,
 // a per-tick cache of the solve that reuses

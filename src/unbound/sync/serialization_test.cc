@@ -16,13 +16,9 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/constants.hpp"  // k_attach_normal_scale
-#include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/grapple_state.hpp"
 #include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/world/game_mode.hpp"
@@ -36,6 +32,10 @@
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/weapon.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/deployable.hpp"
 
 // Round-trip: serialize -> deserialize must reproduce every authoritative
 // field exactly. A deliberately

@@ -16,11 +16,11 @@
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "tools/scene_viewer/scene_runner.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 
 namespace {
 

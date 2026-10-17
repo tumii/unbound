@@ -8,10 +8,10 @@
 #include <variant>
 #include <vector>
 
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/suit_model.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/state/controls.hpp"
 
 // A scripted scene for tools/scene_viewer: what to render (map, suit,
 // loadout, camera, window size) and what to do to one agent, and when

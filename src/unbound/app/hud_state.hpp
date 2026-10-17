@@ -10,10 +10,11 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/input/keymap.hpp"
 #include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/player_debug.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/debug.hpp"
 
 // The HUD half of a frame's render input (render/view_state.hpp's HudState), factored out of
 // main.cpp's render loop next to app/frame_scene.hpp so tools/scene_viewer builds the same
@@ -199,9 +200,9 @@ struct ShellHudInputs {
 ///   own doc); `timing = view.timing`; `projectile_count = view.projectiles->size()`; `ping =
 ///   view.ping`; `flags = view.flags.get()`; `local_team = view.local.server_team`;
 ///   `live_owned_placed` is `livePlacedCountForArm(*view.deployables, shown.agent_id,
-///   shown.arm.item, shown.spawn.arm_weapon)` (physics/deployable.hpp: live mines for a mine arm,
-///   live marker turrets for a marker arm, else 0) for whichever agent the HUD is about to show --
-///   `shown` = `*shell.followed` when spectating one, else `view.local.state` -- mirroring
+///   shown.arm.item, shown.spawn.arm_weapon)` (kinematics/deployable.hpp: live mines for a mine
+///   arm, live marker turrets for a marker arm, else 0) for whichever agent the HUD is about to
+///   show -- `shown` = `*shell.followed` when spectating one, else `view.local.state` -- mirroring
 ///   `buildHudState`'s own followed-wins snapshot swap, so the arm row's crossed-out pips always
 ///   match whichever agent's bars are on screen. `hide_melee_slot`/`hide_arm_slot` are
 ///   `view.tutorial.has_value() && view.tutorial->hide_melee`/ `hide_arm` (false outside the

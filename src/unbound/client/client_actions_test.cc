@@ -6,10 +6,6 @@
 
 #include "src/unbound/client/game_client.hpp"
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/agent_action.hpp"
-#include "src/unbound/physics/agent_input.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/sync/serialization.hpp"
@@ -18,6 +14,9 @@
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
 
 // GameClient's authored-action side -- predict's stamped controls and seqs,
 // remotes that never act, applyVerdicts, the apply-mode replay rule of applySnapshot, and

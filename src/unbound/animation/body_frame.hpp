@@ -2,9 +2,9 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/frame_offset.hpp"
+#include "unbound/state/agent.hpp"
 
 // The body frame's one mapping to world space: an integer body-frame offset of //unbound/modelling
 // placed at a player's feet along the horizontal heading. Shared by the weapon, arm, thruster and

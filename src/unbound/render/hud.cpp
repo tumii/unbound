@@ -20,9 +20,6 @@
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/overview/overview.hpp"
-#include "src/unbound/physics/constants.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/compass_layout.hpp"
 #include "src/unbound/render/hud_bar_values.hpp"
 #include "src/unbound/render/hud_layout.hpp"
@@ -47,6 +44,9 @@
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/kinematics/agent_queries.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/agent.hpp"
 
 namespace unbound {
 

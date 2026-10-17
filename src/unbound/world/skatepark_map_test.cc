@@ -12,7 +12,6 @@
 #include <vector>
 
 #include "gtest/gtest.h"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -22,6 +21,8 @@
 #include "src/unbound/world/structure_primitive.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
 
 namespace unbound {
 namespace {

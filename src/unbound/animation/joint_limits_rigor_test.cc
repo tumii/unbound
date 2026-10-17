@@ -28,11 +28,11 @@
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "unbound/common/enum.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
+#include "unbound/state/agent.hpp"
 
 namespace unbound {
 namespace {

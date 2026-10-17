@@ -15,12 +15,12 @@
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/udp_channel.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "tests/stress/stress_client.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/state/agent.hpp"
 
 #ifdef __linux__
 #include <sys/types.h>

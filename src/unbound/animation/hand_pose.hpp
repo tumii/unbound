@@ -11,11 +11,11 @@
 #include "src/unbound/animation/skeleton_pose.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "unbound/common/enum.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/hand.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/state/agent.hpp"
 
 // A suit's human hands in world space: the palm box and the two boxes of each digit group
 // (//unbound/modelling:suit `suitHand`), placed on the hand bone of the posed skeleton and closed

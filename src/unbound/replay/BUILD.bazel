@@ -46,6 +46,8 @@ cc_library(
         "//src/unbound/physics:types",
         "//src/unbound/sync:byte_delta",
         "//src/unbound/sync:serialization",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:controls",
     ],
 )
 
@@ -93,6 +95,8 @@ cc_library(
         ":recorder",
         ":ring",
         "//src/unbound/physics:types",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:controls",
     ],
 )
 
@@ -137,6 +141,8 @@ cc_test(
         "//unbound/common:units",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:controls",
     ],
 )
 
@@ -169,6 +175,8 @@ cc_test(
         "//unbound/common:units",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:controls",
     ],
 )
 
@@ -187,6 +195,7 @@ cc_test(
         "//unbound/common:units",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/kinematics:tuning",
     ],
 )
 

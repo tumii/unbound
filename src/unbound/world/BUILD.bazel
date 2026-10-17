@@ -534,6 +534,9 @@ cc_test(
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//src/unbound/physics:types",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
     ],
 )
 
@@ -549,6 +552,9 @@ cc_test(
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//src/unbound/physics:types",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
     ],
 )
 

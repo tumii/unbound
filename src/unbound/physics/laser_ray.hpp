@@ -6,8 +6,8 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/state/agent.hpp"
 
 namespace unbound {
 

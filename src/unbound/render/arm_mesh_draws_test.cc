@@ -17,14 +17,14 @@
 #include "src/unbound/animation/carrier_arm_pose.hpp"
 #include "src/unbound/animation/gripper_pose.hpp"
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/render/arm_mesh.hpp"
 #include "src/unbound/render/entity_effects.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/state/agent.hpp"
 
 // ArmMeshDraws' draw order, matching and frames against a SuitMeshTable built from armMeshSet with
 // made-up indices (no GPU), the fallback path, and A3: over the static pose set no element falls

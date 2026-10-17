@@ -5,7 +5,7 @@
 
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/physics/action_gate.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 
 namespace unbound::app {
 

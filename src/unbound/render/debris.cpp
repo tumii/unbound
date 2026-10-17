@@ -8,10 +8,11 @@
 #include <cstdlib>
 #include <numbers>
 
-#include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/kinematics/explosion.hpp"
+#include "unbound/kinematics/tuning.hpp"
 
 namespace unbound::render {
 

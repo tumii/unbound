@@ -6,10 +6,10 @@
 #include <optional>
 
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/player_debug.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/debug.hpp"
 
 // The 3D path's ImGui-foreground-draw-list HUD overlays: the perspective-anchored
 // nameplate/health bar, the attach-indicator arrow, the corner debug force widget + at-ego ground

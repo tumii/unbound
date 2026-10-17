@@ -8,8 +8,10 @@ cc_library(
     deps = [
         "//unbound/game:arm_item",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//unbound/common:suit",
+        "//unbound/kinematics:weapon",
+        "//unbound/state:controls",
+        "//unbound/game:loadout",
     ],
 )
 
@@ -20,10 +22,13 @@ cc_test(
         "//unbound/game:arm_item",
         ":keymap",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//src/unbound/testing:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:weapon",
+        "//unbound/state:controls",
+        "//unbound/game:loadout",
     ],
 )
 

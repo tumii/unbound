@@ -9,14 +9,16 @@
 #include <vector>
 
 #include "src/unbound/physics/constants.hpp"
-#include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/rules.hpp"
 
 // The volume doctrine's contact rules, pinned on the geometric fundamentals
 // (testing/map_fixtures.hpp) rather than on coordinates of a shipped map.

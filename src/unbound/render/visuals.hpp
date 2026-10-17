@@ -9,8 +9,6 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/deployable.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/render/ended_round.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/game_mode.hpp"
@@ -21,7 +19,9 @@
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/modelling/weapon/round_size.hpp"
+#include "unbound/state/deployable.hpp"
 
 // Visual DATA shared by the 2D renderer (renderer.cpp/hud.cpp) and the 3D
 // entity/HUD-overlay code in app/main.cpp.
@@ -408,7 +408,7 @@ inline constexpr float k_spawn_zone_outline_lift = 0.45f;
 
 // --- Shield visuals --------------------------------------------------------
 // k_shield_max_hitpoints/k_shield_regen_delay (the sim's own shield
-// thresholds/timing) stay in physics/constants.hpp -- those are simulation
+// thresholds/timing) stay in unbound/game/shield.hpp -- those are simulation
 // data, referenced directly by both render paths, not restated here.
 
 // Blue capsule border / shell. On a SUIT this is invisible except for up to 600ms after the shield

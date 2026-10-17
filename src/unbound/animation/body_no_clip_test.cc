@@ -23,12 +23,12 @@
 #include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/held_arm_model.hpp"
 #include "src/unbound/animation/skeleton_pose.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/state/agent.hpp"
 
 namespace unbound {
 namespace {

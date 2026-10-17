@@ -4,9 +4,9 @@
 
 #include <vector>
 
-#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/state/flag.hpp"
 
 // flagHighlights' own Doxygen: the three rules (capture an off-stand enemy flag, return an
 // off-stand own flag, capture-at-stand while already carrying), the teamless/spectator fallback

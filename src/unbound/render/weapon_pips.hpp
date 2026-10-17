@@ -4,13 +4,13 @@
 #include <optional>
 #include <vector>
 
-#include "src/unbound/physics/state.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/state/agent.hpp"
 
 // A weapon row with a discrete round count (a magazine weapon, or the shotgun's fixed two-shell
 // chamber) draws one pip per round instead of gluing a "<rounds>/<capacity>" string to the row name
 // -- the same "reload bar as pips" language the arm row's grenade pouch already uses
-// (render/hud.hpp's grenadePipFills). Pure leaf, no ImGui: deps physics:types only, so it is
+// (render/hud.hpp's grenadePipFills). Pure leaf, no ImGui: deps state only, so it is
 // testable without a GPU. hud.cpp is the one caller.
 //
 // A reloading magazine row's pips show the magazine's currently loaded rounds, unchanged by the

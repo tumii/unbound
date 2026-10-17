@@ -8,11 +8,6 @@
 #include <deque>
 #include <optional>
 
-#include "src/unbound/physics/constants.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
-#include "src/unbound/physics/suit.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
@@ -22,6 +17,11 @@
 #include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/deployable.hpp"
 
 namespace unbound {
 namespace {

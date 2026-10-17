@@ -5,7 +5,7 @@
 #include <vector>
 
 #include "src/unbound/audio/sound_types.hpp"
-#include "src/unbound/physics/state.hpp"
+#include "unbound/state/agent.hpp"
 
 // The spectator camera's pure state + target selection: which agent a bodiless
 // spectator watches, and which state the per-player HUD panels must read. A

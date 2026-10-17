@@ -38,6 +38,8 @@ cc_library(
         "//src/unbound/physics:types",
         "//src/unbound/world",
         "//unbound/common:suit",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
     ],
 )
 

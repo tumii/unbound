@@ -57,8 +57,9 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/audio:sound_types",
-        "//src/unbound/physics:types",
         "//src/unbound/world:game_mode",
+        "//src/unbound/core",
+        "//unbound/state:agent",
     ],
 )
 
@@ -287,6 +288,8 @@ cc_library(
         "//src/unbound/render:speed_unit",
         "//src/unbound/world:game_mode",
         "//src/unbound/world:match_event",
+        "//unbound/common:enum",
+        "//unbound/common:weapon",
     ],
 )
 
@@ -319,13 +322,13 @@ cc_library(
         ":event_log",
         ":flag_announcement",
         ":scoreboard_layout",
-        "//src/unbound/physics:types",
         "//src/unbound/render:api",
         "//src/unbound/render:speed_unit",
         "//unbound/common:projectile_palette",
         "//src/unbound/world:team_palette",
         "//unbound/common:suit",
         "//unbound/game:bot_name",
+        "//unbound/state:agent",
     ],
 )
 
@@ -344,7 +347,6 @@ cc_test(
         ":event_log",
         ":flag_announcement",
         ":session_derivations",
-        "//src/unbound/physics:types",
         "//src/unbound/render:api",
         "//src/unbound/render:speed_unit",
         "//src/unbound/world:chat",
@@ -355,6 +357,8 @@ cc_test(
         "//unbound/game:bot_name",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/kinematics:suit",
+        "//unbound/state:agent",
     ],
 )
 
@@ -378,8 +382,9 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//unbound/game:flag",
-        "//src/unbound/physics:types",
         "//src/unbound/world:game_mode",
+        "//unbound/kinematics:flag",
+        "//unbound/state:flag",
     ],
 )
 
@@ -389,10 +394,10 @@ cc_test(
     deps = [
         "//unbound/game:flag",
         ":flag_highlight",
-        "//src/unbound/physics:types",
         "//src/unbound/world:game_mode",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/state:flag",
     ],
 )
 
@@ -406,9 +411,10 @@ cc_library(
     deps = [
         ":spectate",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//src/unbound/render:api",
         "//unbound/common:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
     ],
 )
 
@@ -434,7 +440,6 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//unbound/state:agent_identity",
-        "//src/unbound/physics:types",
         "//src/unbound/render:api",
         "//src/unbound/render:spectator_row",
         "//src/unbound/world:game_mode",
@@ -442,6 +447,9 @@ cc_library(
         "//unbound/common:weapon",
         "//unbound/game:bot_name",
         "//unbound/game:shield",
+        "//unbound/state:agent",
+        "//unbound/state:flag",
+        "//unbound/kinematics:agent_queries",
     ],
 )
 
@@ -452,7 +460,6 @@ cc_test(
         "//unbound/state:agent_identity",
         ":spectator_rows",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//src/unbound/render:api",
         "//src/unbound/render:spectator_hud_geometry",
         "//src/unbound/world:game_mode",
@@ -462,6 +469,9 @@ cc_test(
         "//unbound/game:shield",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/kinematics:agent_queries",
+        "//unbound/state:agent",
+        "//unbound/state:flag",
     ],
 )
 

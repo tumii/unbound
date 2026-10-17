@@ -29,6 +29,7 @@
 #include "unbound/game/damage.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
+#include "unbound/kinematics/agent_queries.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 

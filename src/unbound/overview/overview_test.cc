@@ -12,11 +12,11 @@
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/state/agent.hpp"
 
 // buildOverviewFrame's own contract (both overloads): order preserved, caps enforced by
 // truncation keeping the first entries, is_viewer set on exactly the matching id, heading zeroed

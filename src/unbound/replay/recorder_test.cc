@@ -11,9 +11,6 @@
 #include <vector>
 
 #include "src/unbound/net/messages.hpp"
-#include "src/unbound/physics/agent_action.hpp"
-#include "src/unbound/physics/agent_input.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
@@ -23,6 +20,8 @@
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/controls.hpp"
 
 // stream_memory.hpp (the per-role message whitelist and StreamMemory) and recorder.hpp (Recorder's
 // clock, cadence, chains, keyframe groups and message filtering).

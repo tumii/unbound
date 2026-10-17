@@ -13,8 +13,6 @@
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/render/spectator_hud_geometry.hpp"
 #include "src/unbound/world/game_mode.hpp"
@@ -22,7 +20,10 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/shield.hpp"
+#include "unbound/kinematics/agent_queries.hpp"
+#include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/flag.hpp"
 
 // spectator_rows.hpp's own Doxygen: buildSpectatorRows's candidate set, order, per-row
 // resolution (fractions against the suit table, weapon, speed, flag status, dead rows, name

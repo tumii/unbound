@@ -4,12 +4,12 @@
 #include <cmath>
 #include <cstdio>
 
-#include "src/unbound/physics/constants.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
+#include "unbound/kinematics/tuning.hpp"
 
 namespace unbound::render {
 

@@ -11,13 +11,6 @@
 #include "src/unbound/animation/flag_pose.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/overview/overview_structures.hpp"
-#include "src/unbound/physics/deployable.hpp"
-#include "src/unbound/physics/explosion.hpp"
-#include "src/unbound/physics/player_debug.hpp"
-#include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/render/map_view.hpp"
 #include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
@@ -28,6 +21,13 @@
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/kinematics/weapon.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/debug.hpp"
+#include "unbound/state/deployable.hpp"
+#include "unbound/state/explosion.hpp"
+#include "unbound/state/projectile.hpp"
 
 namespace unbound {
 
@@ -275,7 +275,7 @@ void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState cons
 ///   `render::hoverMinePose(now_ns, p.spawn.id)`'s `vertical_yaw_rad`). `now_ns` is the sim tick's
 ///   own raw nanoseconds (`core/units.hpp`'s `toNanos`, never wall-clock) that pose derives from.
 ///   The body's (and the spin cue's) alpha is multiplied by `outOfMapFade(p,
-///   tickFromNanos(now_ns))` (physics/projectile.hpp), so a round that left the map fades out.
+///   tickFromNanos(now_ns))` (kinematics/projectile.hpp), so a round that left the map fades out.
 void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                      std::vector<ProjectileState> const& projectiles, std::int64_t now_ns);
 

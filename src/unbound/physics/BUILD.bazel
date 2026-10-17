@@ -11,73 +11,41 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 cc_library(
     name = "types",
     hdrs = [
-        "agent_action.hpp",
-        "agent_input.hpp",
         "collision.hpp",
         "constants.hpp",
-        "deployable.hpp",
         "entity.hpp",
-        "events.hpp",
         "explosion.hpp",
         "flag.hpp",
-        "flag_standing_pose.hpp",
         "grapple_state.hpp",
         "impact_damage.hpp",
-        "jet_ground_effect.hpp",
-        "look_rig.hpp",
         "midair.hpp",
         "movement.hpp",
-        "movement_constraint.hpp",
         "physics_world.hpp",
-        "player_debug.hpp",
         "projectile.hpp",
-        "projectile_motion.hpp",
-        "sim_constants.hpp",
-        "state.hpp",
-        "suit.hpp",
         "surface_contact.hpp",
-        "volume.hpp",
         "volume_contact.hpp",
-        "weapon.hpp",
-        "weapon_pose.hpp",
         "world_state.hpp",
-        "wrist_laser.hpp",
     ],
     visibility = ["//visibility:public"],
     deps = [
         "//unbound/game:damage",
-        "//unbound/game:deployable",
         "//unbound/game:flag",
-        "//unbound/game:loadout",
-        "//unbound/game:shield",
-        "//unbound/game:arm",
-        "//unbound/game:arm_item",
         "//src/unbound/core",
         "//src/unbound/world",
         "//unbound/common:extension",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/game:match_phase",
-        "//unbound/kinematics:agent_queries",
         "//unbound/kinematics:constraint",
         "//unbound/kinematics:debug",
         "//unbound/kinematics:deployable",
         "//unbound/kinematics:explosion",
         "//unbound/kinematics:flag",
-        "//unbound/kinematics:flag_standing_pose",
-        "//unbound/kinematics:jet_ground_effect",
-        "//unbound/kinematics:look_rig",
         "//unbound/kinematics:projectile",
-        "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
         "//unbound/kinematics:volume",
-        "//unbound/kinematics:weapon",
-        "//unbound/kinematics:weapon_pose",
-        "//unbound/kinematics:wrist_laser",
         "//unbound/state:agent",
         "//unbound/state:controls",
-        "//unbound/state:debug",
-        "//unbound/state:deployable",
         "//unbound/state:events",
         "//unbound/state:explosion",
         "//unbound/state:flag",
@@ -140,6 +108,21 @@ cc_library(
         "//unbound/common:extension",
         "//unbound/common:suit",
         "//unbound/common:weapon",
+        "//src/unbound/core",
+        "//src/unbound/world",
+        "//unbound/kinematics:flag_standing_pose",
+        "//unbound/kinematics:jet_ground_effect",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:volume",
+        "//unbound/kinematics:weapon",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/kinematics:wrist_laser",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:rules",
+        "//unbound/kinematics:agent_queries",
     ],
 )
 
@@ -201,6 +184,7 @@ cc_test(
         "//src/unbound/core",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/state:rules",
     ],
 )
 
@@ -221,6 +205,9 @@ cc_test(
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//src/unbound/core",
+        ":types",
+        "//unbound/kinematics:agent_queries",
     ],
 )
 
@@ -232,6 +219,12 @@ cc_test(
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        ":types",
+        "//unbound/kinematics:jet_ground_effect",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
     ],
 )
 
@@ -255,6 +248,14 @@ cc_test(
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//src/unbound/core",
+        ":types",
+        "//src/unbound/world",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:rules",
     ],
 )
 
@@ -298,6 +299,12 @@ cc_test(
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        ":types",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:rules",
     ],
 )
 
@@ -312,6 +319,12 @@ cc_test(
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//src/unbound/core",
+        ":types",
+        "//src/unbound/world",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
     ],
 )
 
@@ -326,6 +339,13 @@ cc_test(
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//src/unbound/core",
+        ":types",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:rules",
     ],
 )
 
@@ -337,6 +357,12 @@ cc_test(
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        ":types",
+        "//src/unbound/world",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
     ],
 )
 
@@ -360,6 +386,11 @@ cc_test(
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//src/unbound/core",
+        ":types",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
     ],
 )
 
@@ -374,6 +405,12 @@ cc_test(
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        ":types",
+        "//unbound/common:extension",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
     ],
 )
 
@@ -388,6 +425,9 @@ cc_test(
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:controls",
+        "//unbound/state:events",
     ],
 )
 
@@ -403,6 +443,13 @@ cc_test(
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        ":types",
+        "//unbound/common:extension",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
     ],
 )
 
@@ -420,6 +467,9 @@ cc_test(
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        ":types",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:events",
     ],
 )
 
@@ -450,6 +500,12 @@ cc_test(
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//src/unbound/core",
+        ":types",
+        "//unbound/kinematics:agent_queries",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )
 
@@ -468,6 +524,14 @@ cc_test(
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//src/unbound/core",
+        ":types",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
     ],
 )
 
@@ -482,6 +546,13 @@ cc_test(
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//src/unbound/core",
+        ":types",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:rules",
     ],
 )
 
@@ -498,6 +569,14 @@ cc_test(
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//src/unbound/core",
+        ":types",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
     ],
 )
 
@@ -515,6 +594,13 @@ cc_test(
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//src/unbound/core",
+        ":types",
+        "//unbound/game:arm_item",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
     ],
 )
 
@@ -570,6 +656,10 @@ cc_test(
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        ":types",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
     ],
 )
 
@@ -585,6 +675,13 @@ cc_test(
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        ":types",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:rules",
     ],
 )
 
@@ -596,6 +693,7 @@ cc_test(
     srcs = ["flag_test.cc"],
     deps = [
         "//unbound/game:flag",
+        "//unbound/kinematics:suit",
         ":types",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
@@ -626,6 +724,14 @@ cc_test(
         "//src/unbound/testing:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//src/unbound/core",
+        ":types",
+        "//src/unbound/world",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:events",
+        "//unbound/kinematics:agent_queries",
     ],
 )
 
@@ -655,6 +761,13 @@ cc_test(
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        ":types",
+        "//src/unbound/world",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:rules",
     ],
 )
 
@@ -669,6 +782,11 @@ cc_test(
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//src/unbound/core",
+        ":types",
+        "//src/unbound/world",
+        "//unbound/kinematics:suit",
+        "//unbound/state:agent",
     ],
 )
 
@@ -685,6 +803,13 @@ cc_test(
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//src/unbound/core",
+        ":types",
+        "//src/unbound/world",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
     ],
 )
 
@@ -699,6 +824,12 @@ cc_test(
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//src/unbound/core",
+        ":types",
+        "//src/unbound/world",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
     ],
 )
 
@@ -729,6 +860,9 @@ cc_test(
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
     ],
 )
 
@@ -751,6 +885,17 @@ cc_test(
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//src/unbound/core",
+        ":types",
+        "//src/unbound/world",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/kinematics:wrist_laser",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:rules",
     ],
 )
 
@@ -769,6 +914,10 @@ cc_test(
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        ":types",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
     ],
 )
 
@@ -783,6 +932,13 @@ cc_test(
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        ":types",
+        "//src/unbound/world",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:rules",
     ],
 )
 
@@ -801,6 +957,11 @@ cc_test(
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        ":types",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
     ],
 )
 
@@ -820,6 +981,9 @@ cc_test(
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        ":types",
+        "//unbound/kinematics:suit",
+        "//unbound/state:rules",
     ],
 )
 
@@ -835,6 +999,9 @@ cc_test(
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        ":types",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:events",
     ],
 )
 
@@ -864,6 +1031,13 @@ cc_test(
         "//unbound/game:loadout",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/kinematics:wrist_laser",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:rules",
     ],
 )
 
@@ -872,13 +1046,13 @@ cc_test(
     srcs = ["laser_ray_test.cc"],
     deps = [
         ":sim",
-        ":types",
         "//src/unbound/core",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/state:agent",
     ],
 )
 
@@ -895,6 +1069,8 @@ cc_test(
         "//unbound/game:loadout",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        ":types",
+        "//unbound/kinematics:tuning",
     ],
 )
 
@@ -911,6 +1087,13 @@ cc_test(
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//src/unbound/core",
+        ":types",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:rules",
     ],
 )
 
@@ -918,7 +1101,6 @@ cc_test(
     name = "look_rig_test",
     srcs = ["look_rig_test.cc"],
     deps = [
-        ":types",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
         "//unbound/modelling:frame_offset",
@@ -926,5 +1108,10 @@ cc_test(
         "//unbound/modelling:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/kinematics:look_rig",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
     ],
 )

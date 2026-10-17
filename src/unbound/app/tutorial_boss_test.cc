@@ -8,13 +8,13 @@
 #include <vector>
 
 #include "src/unbound/physics/constants.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/tutorial_course.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/kinematics/tuning.hpp"
 
 // app/tutorial_boss.hpp's bossInput: the launch -> fall -> volley -> launch state machine, its
 // shot timing/order and target-behind alternation, aim (including that aim_target itself is set,
