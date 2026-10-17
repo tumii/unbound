@@ -118,7 +118,7 @@ class GameServer {
     ///   suicides respawns from zero aged by the time dead, not with the pouch from before the
     ///   grab. `removeAgent` erases the id's record, and `resetWorld` and every round
     ///   boundary erase all of them: a round-based round's end (live -> intermission, so the
-    ///   intermission respawn starts full), `beginRound` (warmup or intermission -> live), a slice
+    ///   intermission respawn starts full), a round start (warmup or intermission -> live), a slice
     ///   wars round-end reset (elimination or capture), and a finished match's intermission ->
     ///   warmup. A continuous match's end (live -> intermission, e.g. CTF) is not a boundary;
     ///   its intermission -> warmup is. So a first spawn, a rejoin after removal, every agent after
@@ -316,7 +316,8 @@ class GameServer {
     ///   live zone owners from `map().zones` (authored owners); for `k_slice_wars` on a map with
     ///   `sliceWarsLayoutError(map()) == std::nullopt` they are
     ///   `sliceWarsZoneOwners(n, sliceWarsInitialFront(n))` instead and the slice-wars round hooks
-    ///   (beginRound's protector, the live capture check, endRoundIfDecided's front move) engage;
+    ///   (the round start's protector, the live capture check, the round end's front move, see
+    ///   rules/match.hpp stepMatch) engage;
     ///   on any other map `k_slice_wars` runs exactly like `k_duel` over the authored owners.
     /// \pre Call between ticks only, same discipline as setConstraint.
     void setModeRules(ModeRules const& rules);
@@ -635,7 +636,8 @@ class GameServer {
     /// \brief The rules' context over this server's map and world as they are now.
     [[nodiscard]] MatchContext matchContext() const { return MatchContext{m_map, m_world}; }
     /// \brief Applies `action` with applyMatchAction: adopts its next match and applies its edits
-    ///   (applyEdits); a refused action changes nothing. Returns the step for its answer fields.
+    ///   (applyEdits); a refused action changes nothing. Returns the step for its answer fields
+    ///   (`accepted`, `team_id`); its `next` is moved out.
     MatchStep actOnMatch(MatchAction const& action);
     /// \brief Applies the rules' world edits in order: RemoveBody -> removeBody, SetBodyTeam -> the
     ///   body's `spawn.team_id`, RefillPouches -> refillPouchesForNewRound, ResetFlags ->

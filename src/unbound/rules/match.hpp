@@ -45,7 +45,6 @@ struct ClearDeployables {
 /// \brief World edit: add `state` to the world under GameServer::addDeployable's contract.
 struct AddDeployable {
     DeployableState state;
-    [[nodiscard]] bool operator==(AddDeployable const&) const = default;
 };
 /// \brief World edit: the session rules the sim reads from the match (`SessionRules`'s
 ///   friendly_fire and flag_return_ns).
@@ -117,7 +116,6 @@ struct MatchStep {
                                          ///< applyMatchAction (its go to next.pending_events)
     bool accepted = true;                ///< AssignTeam: false = refused, nothing changed
     std::uint8_t team_id = 0;            ///< AssignAutoTeam/ChooseAutoTeam: the team chosen
-    [[nodiscard]] bool operator==(MatchStep const&) const = default;
 };
 
 /// \brief Advances the match by the step that produced `ctx.world` (now = ctx.world.tick).
@@ -143,7 +141,7 @@ struct MatchStep {
 ///   4. k_roam: phase live, phase_start_tick = now, return (nothing scores, no clock).
 ///   5. Scoring: ScoringKind::k_kills banks every non-self kill into teamOf(killer) (team 0 for
 ///      a teamless mode); k_captures banks every k_captured into the event's agent_team; no other
-///      scoring kind banks anything.
+///      scoring kind banks anything. Both bank in every phase, warmup and intermission included.
 ///   6. Round-based and live (prev.phase): every victim on the ladder not yet eliminated is
 ///      eliminated, with a k_elimination event (subject victim, other killer).
 ///   7. The phase clock, phase_ticks = (now - phase_start_tick) in physics ticks, seconds of
@@ -174,18 +172,21 @@ struct MatchStep {
 ///        kind). Ending the match: intermission, round index + 1, overtime none.
 ///      - intermission, after intermission_s: round-based and not over -> promote; with at least
 ///        team_count entrants the next round starts once every duelist has a body (else it
-///        waits); with fewer the match is abandoned (match_winner 0). Otherwise: warmup, scores
-///        zeroed; round-based also rotates the ladder (the beaten duelists to the back in order,
-///        the winner stays), clears match over/winner and round index; slice wars resets the
-///        owners to the initial front with ResetFlags and ClearDeployables; then RefillPouches.
+///        waits); with fewer the match is abandoned (match_winner 0) and the same transition as
+///        a finished match follows. That transition (a finished or abandoned round-based match,
+///        or any continuous one): warmup, scores zeroed; round-based also rotates the ladder (the
+///        duelists other than match_winner move to the back in ladder order; an abandoned match's
+///        winner 0 rotates every duelist), clears match over/winner and the round index; slice
+///        wars resets the owners to the initial front with ResetFlags and ClearDeployables; then
+///        RefillPouches.
 ///      Round start: phase live, phase_start_tick = round_start_tick = now, overtime cleared
 ///      (incl. spent flag), eliminations cleared, RefillPouches; round-based also announces
 ///      k_round_start (subject/other = the first two duelists or 0); on slice wars with a
 ///      defending team at the front an AddDeployable of sliceWarsProtector.
 ///      Every phase change stamps phase_start_tick = now.
-///   Slice-wars reset at front f: RemoveBody for each duelist, ResetFlags, ClearDeployables,
-///   owners = sliceWarsZoneOwners(zones, f), RefillPouches, in that order.
-///   Deterministic: equal inputs give equal MatchSteps.
+///   Slice-wars reset at front f: RemoveBody for each duelist in ladder order, ResetFlags,
+///   ClearDeployables, owners = sliceWarsZoneOwners(zones, f), RefillPouches, in that order.
+///   Deterministic: equal inputs give MatchSteps with equal fields.
 [[nodiscard]] MatchStep stepMatch(MatchState const& prev, WorldStepEvents const& events,
                                   MatchContext const& ctx);
 

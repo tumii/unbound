@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <concepts>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -18,6 +19,8 @@
 namespace unbound {
 
 namespace {
+
+static_assert(std::equality_comparable<MatchState>);
 
 constexpr std::int64_t k_ticks_per_second = 1'000'000'000LL / k_physics_tick_ns;
 

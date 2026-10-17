@@ -3056,8 +3056,8 @@ TEST(GameHostTest, DuelLoserRespawnsOnceAndTheRoundDoesNotLoop) {
     EXPECT_EQ(eliminations_of_b, 1)
         << "the loser was eliminated again with no further kill -- the spawn/despawn loop";
     EXPECT_EQ(round_ends, 1) << "the round drew/ended again with no further kill";
-    // round_index only advances when a round CONCLUDES (endRoundIfDecided),
-    // never when one begins (beginRound) -- with no second kill, the second
+    // round_index only advances when a round CONCLUDES (the round end),
+    // never when one begins (the round start) -- with no second kill, the second
     // round must still be running, not already scored as a second result.
     EXPECT_EQ(host.matchState().round_index, round_index_after_first_kill)
         << "the round index advanced again with no further kill -- the round drew a second time";
