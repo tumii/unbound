@@ -42,6 +42,7 @@
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 
 namespace unbound {
 namespace {
@@ -495,7 +496,6 @@ std::vector<std::pair<std::string, WeaponBoxPose>> stowSolids(suit::SuitType sui
             if (carrierClass(suit, h.weapons, h.slot) != carrier) continue;
             PlayerState state = holding(suit, h, 0.0, 0.0);
             state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-            state.live.slots.previous = state.live.slots.current;
             Vec3<double> const view = aimDirFromYawPitch(0.0, 0.0);
             WeaponAim const aim = weaponAim(state, eyePoint(state) + view * (10'000.0 * mm), view);
             std::string const name = std::string(weapon::name(type)) + " on the " +
@@ -705,7 +705,6 @@ PlayerState posed(suit::SuitType suit, Held const& h, double yaw_deg, double pit
                   Stance stance, double ahead = 0.0, double right = 0.0) {
     double const yaw = yaw_deg * std::numbers::pi / 180.0;
     PlayerState state = holding(suit, h, yaw, pitch_deg * std::numbers::pi / 180.0);
-    state.live.slots.previous = state.live.slots.current;
     state.live.body.grounded = stance != Stance::k_airborne;
     state.live.body.skiing = stance == Stance::k_skiing;
     detail::HeadingBasis const heading = detail::headingBasis(aimDirFromYawPitch(yaw, 0.0));
@@ -865,8 +864,8 @@ TEST(BodyMotionPromisesTest, AirborneNoGunEntersTheBodyAndTheRightHandReachesThe
 
 // --- the attached state and walking ---
 
-// A, B and D with `structure_supported` set and any horizontal `ski_normal`, on the same
-// 5-degree grid plus the ends as the promises without it. A ski lock is exempt.
+// A, B and D with `presentation.structure_supported` set and any horizontal `ski_normal`, on the
+// same 5-degree grid plus the ends as the promises without it. A ski lock is exempt.
 void measureAttachedPromises(Tally& tally, Stance stance, int pitch_limit_deg) {
     std::array<Vec3<double>, 4> const normals = {
         Vec3<double>{1.0, 0.0, 0.0}, Vec3<double>{-1.0, 0.0, 0.0}, Vec3<double>{0.0, 1.0, 0.0},
@@ -877,14 +876,16 @@ void measureAttachedPromises(Tally& tally, Stance stance, int pitch_limit_deg) {
                 for (int const pitch_deg : pitchesDeg(pitch_limit_deg)) {
                     for (std::size_t n = 0; n < normals.size(); ++n) {
                         PlayerState state = posed(suit, h, yaw_deg, pitch_deg, stance);
-                        state.live.body.structure_supported = true;
+                        AgentPresentation attached;
+                        attached.structure_supported = true;
                         state.live.body.ski_normal = normals[n];
                         WeaponAim const aim = viewAim(state, yaw_deg, pitch_deg);
                         std::ostringstream where;
                         where << weapon::name(h.weapon) << " carrier "
                               << static_cast<int>(h.carrier) << " yaw " << yaw_deg << " pitch "
                               << pitch_deg << " normal " << n;
-                        measure(tally, state, aim, h, bodyMotionTarget(state, aim), where.str());
+                        measure(tally, state, aim, h, bodyMotionTarget(state, aim, attached),
+                                where.str());
                     }
                 }
             }

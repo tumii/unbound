@@ -14,6 +14,7 @@
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/replay/ring.hpp"
 #include "src/unbound/replay/stream_memory.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/world.hpp"
 
@@ -105,16 +106,19 @@ class RecordingSession {
     std::string saveRing(std::int64_t now_unix_s);
 
     /// \brief Server role: the memory observes every datagram of `messages`, then
-    ///   Recorder::recordServerTick on each recorder.
+    ///   Recorder::recordServerTick on each recorder (with `presentation`, the world's folded
+    ///   presentation; empty by default).
     void serverTick(WorldState const& world, WorldInput const* applied_input,
-                    std::span<std::vector<std::byte> const> messages);
+                    std::span<std::vector<std::byte> const> messages,
+                    WorldPresentation const& presentation = {});
     /// \brief Server role: the viewer written after each world key (the listen host's ego);
     ///   nullopt clears it.
     void setServerViewer(std::optional<std::uint64_t> agent_id);
     /// \brief Client role: Recorder::beginClientTick on each recorder.
     void clientTick();
-    /// \brief Client role: Recorder::recordPresentedWorld on each recorder.
-    void clientWorld(WorldState const& world);
+    /// \brief Client role: Recorder::recordPresentedWorld on each recorder (with `presentation`,
+    ///   the presented world's folded presentation; empty by default).
+    void clientWorld(WorldState const& world, WorldPresentation const& presentation = {});
     /// \brief Client role: the memory observes it, then Recorder::recordReceivedMessage. Valid
     ///   before any clientTick (a file or ring opened by then has already begun its first tick;
     ///   the records carry recording time 0 until the first clientTick).

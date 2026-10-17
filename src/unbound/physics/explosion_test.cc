@@ -16,6 +16,7 @@
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
 #include "unbound/kinematics/suit.hpp"
+#include "unbound/state/events.hpp"
 
 namespace unbound {
 namespace {
@@ -51,6 +52,20 @@ void applyExplosionForceToEgo(Explosion const& explosion, MomentumF64 peak_impul
     applyExplosionForce(explosion, peak_impulse, explosive_damage, /*source_owner=*/0,
                         /*source_team=*/0, &agents, &projectiles);
     ego = agents[0];
+}
+
+// As applyExplosionForceToEgo, returning the damage events the blast emits.
+std::vector<DamageEvent> applyExplosionForceToEgoWithEvents(Explosion const& explosion,
+                                                            MomentumF64 peak_impulse,
+                                                            double explosive_damage,
+                                                            PlayerState& ego) {
+    std::vector<PlayerState> agents = {ego};
+    std::vector<ProjectileState> projectiles;
+    std::vector<DamageEvent> damage;
+    applyExplosionForce(explosion, peak_impulse, explosive_damage, /*source_owner=*/0,
+                        /*source_team=*/0, &agents, &projectiles, &damage);
+    ego = agents[0];
+    return damage;
 }
 
 }  // namespace
@@ -195,9 +210,9 @@ TEST(ApplyExplosionForceTest, EgoDamageHitsShieldBeforeArmor) {
     EXPECT_EQ(ego.live.vitals.last_damage, explosion.spawn_timestamp);
 }
 
-// A landing blast records last_damage_yaw toward the blast centre -- here the
+// A landing blast reports the source yaw toward the blast centre -- here the
 // blast sits west (-x) of the victim.
-TEST(ApplyExplosionForceTest, LandedBlastRecordsLastDamageYawTowardTheBlastCentre) {
+TEST(ApplyExplosionForceTest, LandedBlastReportsTheSourceYawTowardTheBlastCentre) {
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.source_weapon = weapon::WeaponType::k_mortar;
@@ -206,20 +221,23 @@ TEST(ApplyExplosionForceTest, LandedBlastRecordsLastDamageYawTowardTheBlastCentr
     PlayerState ego = freshAgent();
     ego.live.body.position =
         Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm};  // east of the blast
-    std::vector<ProjectileState> projectiles;
 
-    applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, 200.0, ego, projectiles);
+    std::vector<DamageEvent> const damage =
+        applyExplosionForceToEgoWithEvents(explosion, 0.0 * kg * mm / s, 200.0, ego);
 
     ASSERT_TRUE(ego.live.vitals.last_damage.has_value());
-    int const diff = static_cast<int>(ego.live.vitals.last_damage_yaw) -
-                     static_cast<int>(yawToQuantum(std::numbers::pi));
+    ASSERT_EQ(damage.size(), 1u);
+    ASSERT_TRUE(damage[0].source_yaw.has_value());
+    int const diff =
+        static_cast<int>(*damage[0].source_yaw) - static_cast<int>(yawToQuantum(std::numbers::pi));
     EXPECT_LE(std::abs(diff), 1);
+    EXPECT_TRUE(damage[0].shield_blocked);
 }
 
 // A blast landing exactly at the victim's own position (a self-splash at the
-// feet) has zero horizontal offset -- last_damage is still set, but last_damage_yaw is left at
-// its previous value rather than snapping to an arbitrary bearing.
-TEST(ApplyExplosionForceTest, SelfSplashAtTheFeetLeavesLastDamageYawUnchanged) {
+// feet) has zero horizontal offset -- last_damage is still set, but the event reports no source
+// yaw rather than an arbitrary bearing.
+TEST(ApplyExplosionForceTest, SelfSplashAtTheFeetReportsNoSourceYaw) {
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.source_weapon = weapon::WeaponType::k_mortar;
@@ -228,13 +246,13 @@ TEST(ApplyExplosionForceTest, SelfSplashAtTheFeetLeavesLastDamageYawUnchanged) {
     PlayerState ego = freshAgent();
     ego.live.body.position =
         Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // exactly under the blast
-    ego.live.vitals.last_damage_yaw = yawToQuantum(1.23);
-    std::vector<ProjectileState> projectiles;
 
-    applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, 200.0, ego, projectiles);
+    std::vector<DamageEvent> const damage =
+        applyExplosionForceToEgoWithEvents(explosion, 0.0 * kg * mm / s, 200.0, ego);
 
     ASSERT_TRUE(ego.live.vitals.last_damage.has_value());
-    EXPECT_EQ(ego.live.vitals.last_damage_yaw, yawToQuantum(1.23));
+    ASSERT_EQ(damage.size(), 1u);
+    EXPECT_FALSE(damage[0].source_yaw.has_value());
 }
 
 // The push at the centre is peak_impulse / mass whatever the payload: the per-payload push lives
@@ -334,13 +352,12 @@ TEST(ApplyExplosionForceTest, ShockBlastOverchargesEvenAZeroEnergyTargetWithZero
     EXPECT_EQ(ego.live.vitals.overcharge_remaining_ns, k_overcharge_ns);
 }
 
-// recordDamageDirection may only be called after an applyDamage that returned
-// > 0 (its own \pre) -- a zero-energy target's shock hit removes 0 hitpoints (applyDamage's own
+// A zero-energy target's shock hit removes 0 hitpoints (applyDamage's own
 // no-op-below-a-positive-request rule), so despite landing well off-centre (a real bearing, not
-// the zero-offset guard) neither last_damage nor last_damage_yaw is touched, even though the same
-// hit still raises overcharge_remaining_ns.
+// the zero-offset guard) last_damage is not touched and no damage event (with its source yaw) is
+// emitted, even though the same hit still raises overcharge_remaining_ns.
 TEST(ApplyExplosionForceTest,
-     ZeroEnergyShockBlastLeavesLastDamageAndYawUntouchedButStillOvercharges) {
+     ZeroEnergyShockBlastLeavesLastDamageUntouchedEmitsNoEventButStillOvercharges) {
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.source_weapon = weapon::WeaponType::k_grenade_bouncy_shock;
@@ -349,12 +366,11 @@ TEST(ApplyExplosionForceTest,
     ego.live.vitals.energy = 0;
     ego.live.body.position =
         Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm};  // off-centre, a real bearing
-    ego.live.vitals.last_damage_yaw = yawToQuantum(1.23);
-    std::vector<ProjectileState> projectiles;
-    applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, 100.0, ego, projectiles);
+    std::vector<DamageEvent> const damage =
+        applyExplosionForceToEgoWithEvents(explosion, 0.0 * kg * mm / s, 100.0, ego);
 
     EXPECT_FALSE(ego.live.vitals.last_damage.has_value());
-    EXPECT_EQ(ego.live.vitals.last_damage_yaw, yawToQuantum(1.23));
+    EXPECT_TRUE(damage.empty());
     EXPECT_EQ(ego.live.vitals.overcharge_remaining_ns, k_overcharge_ns);
 }
 
@@ -895,6 +911,40 @@ TEST(ApplyExplosionForceTest, AFreeProjectileAtHalfTheRadiusGetsTheFullPush) {
     ASSERT_GT(near_centre, 0.0);
     EXPECT_NEAR(pushed_at(0.5 * r), near_centre, 1.0);
     EXPECT_LT(pushed_at(0.75 * r), near_centre);
+}
+
+// DamageEvent::shield_blocked: a blast on a target whose shield is already 0 lands on armor only
+// and is not a block.
+TEST(ApplyExplosionForceTest, ABlastOnAnEmptyShieldIsNotABlock) {
+    Explosion explosion;
+    explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    explosion.source_weapon = weapon::WeaponType::k_mortar;
+    explosion.spawn_timestamp = tickFromNanos(1'000'000'000);
+    PlayerState ego = freshAgent();
+    ego.live.body.position = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm};
+    ego.live.vitals.shield = 0;
+    std::vector<DamageEvent> const damage =
+        applyExplosionForceToEgoWithEvents(explosion, 0.0 * kg * mm / s, 200.0, ego);
+    ASSERT_EQ(damage.size(), 1u);
+    EXPECT_FALSE(damage[0].shield_blocked);
+}
+
+// DamageEvent::shield_blocked: a spawn-held target takes no damage, so a blast reports no block
+// and no source yaw for it.
+TEST(ApplyExplosionForceTest, ASpawnHeldTargetReportsNoBlockAndNoYaw) {
+    Explosion explosion;
+    explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    explosion.source_weapon = weapon::WeaponType::k_mortar;
+    explosion.spawn_timestamp = tickFromNanos(1'000'000'000);
+    PlayerState ego = freshAgent();
+    ego.live.body.position = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm};
+    ego.live.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
+    std::vector<DamageEvent> const damage =
+        applyExplosionForceToEgoWithEvents(explosion, 0.0 * kg * mm / s, 200.0, ego);
+    for (DamageEvent const& d : damage) {
+        EXPECT_FALSE(d.shield_blocked);
+        EXPECT_FALSE(d.source_yaw.has_value());
+    }
 }
 
 }  // namespace unbound

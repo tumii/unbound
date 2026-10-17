@@ -189,13 +189,18 @@ void RecordingSession::countTick() {
 }
 
 void RecordingSession::serverTick(WorldState const& world, WorldInput const* applied_input,
-                                  std::span<std::vector<std::byte> const> messages) {
+                                  std::span<std::vector<std::byte> const> messages,
+                                  WorldPresentation const& presentation) {
     for (std::vector<std::byte> const& datagram : messages) m_memory.observeMessage(datagram);
-    if (m_file) m_file->recorder.recordServerTick(world, applied_input, messages, m_memory);
-    if (m_ring_recorder)
-        m_ring_recorder->recordServerTick(world, applied_input, messages, m_memory);
-    if (m_live_recorder)
-        m_live_recorder->recordServerTick(world, applied_input, messages, m_memory);
+    if (m_file) {
+        m_file->recorder.recordServerTick(world, applied_input, messages, m_memory, presentation);
+    }
+    if (m_ring_recorder) {
+        m_ring_recorder->recordServerTick(world, applied_input, messages, m_memory, presentation);
+    }
+    if (m_live_recorder) {
+        m_live_recorder->recordServerTick(world, applied_input, messages, m_memory, presentation);
+    }
     countTick();
     drainRecorders();
 }
@@ -212,10 +217,10 @@ void RecordingSession::clientTick() {
     drainRecorders();
 }
 
-void RecordingSession::clientWorld(WorldState const& world) {
-    if (m_file) m_file->recorder.recordPresentedWorld(world, m_memory);
-    if (m_ring_recorder) m_ring_recorder->recordPresentedWorld(world, m_memory);
-    if (m_live_recorder) m_live_recorder->recordPresentedWorld(world, m_memory);
+void RecordingSession::clientWorld(WorldState const& world, WorldPresentation const& presentation) {
+    if (m_file) m_file->recorder.recordPresentedWorld(world, m_memory, presentation);
+    if (m_ring_recorder) m_ring_recorder->recordPresentedWorld(world, m_memory, presentation);
+    if (m_live_recorder) m_live_recorder->recordPresentedWorld(world, m_memory, presentation);
     drainRecorders();
 }
 

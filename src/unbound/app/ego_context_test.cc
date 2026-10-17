@@ -22,7 +22,6 @@ TEST(EgoContextFromTest, NoBodyEverythingIsDefaultAndNormalIsIgnored) {
     // ignored -- the contract says "no ego to derive context from" makes
     // every field the default, nearest_face_normal included.
     view.local.state.live.body.grounded = true;
-    view.local.state.live.body.structure_supported = true;
     view.local.state.live.body.jetting = true;
     view.local.state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
@@ -52,21 +51,9 @@ TEST(EgoContextFromTest, SkiLockedIsAttached) {
     EXPECT_TRUE(ego.attached);
 }
 
-TEST(EgoContextFromTest, WalkingSupportAloneIsNotAttached) {
-    SessionView view;
-    view.local.has_body = true;
-    view.local.state.live.body.structure_supported = true;
-    view.local.state.live.body.ski_locked = false;
-
-    EgoContext const ego = egoContextFrom(view, std::nullopt);
-
-    EXPECT_FALSE(ego.attached);
-}
-
 TEST(EgoContextFromTest, NeitherLatchIsNotAttached) {
     SessionView view;
     view.local.has_body = true;
-    view.local.state.live.body.structure_supported = false;
 
     EgoContext const ego = egoContextFrom(view, std::nullopt);
 

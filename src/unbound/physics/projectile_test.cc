@@ -971,8 +971,9 @@ TEST(ResolveProjectileCollisionsTest, DirectHitRecordsLastDamageYawTowardWhereTh
     resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
 
     ASSERT_TRUE(agents[0].live.vitals.last_damage.has_value());
-    int const diff = static_cast<int>(agents[0].live.vitals.last_damage_yaw) -
-                     static_cast<int>(yawToQuantum(0.0));
+    ASSERT_EQ(damage.size(), 1u);
+    ASSERT_TRUE(damage[0].source_yaw.has_value());
+    int const diff = static_cast<int>(*damage[0].source_yaw) - static_cast<int>(yawToQuantum(0.0));
     EXPECT_LE(std::abs(diff), 1);
 }
 
@@ -1239,8 +1240,8 @@ TEST(ResolveProjectileCollisionsTest, FriendlyHitWithFriendlyFireOffNeverSetsFla
 
 // A friendly-fire-suppressed hit never calls applyDamage at all (the
 // whole block, per resolveProjectileCollisions' own \detail, sits inside the damageLands gate) --
-// so it must leave last_shield_block untouched exactly like it leaves shield untouched above.
-TEST(ResolveProjectileCollisionsTest, FriendlyHitWithFriendlyFireOffNeverSetsLastShieldBlock) {
+// so it reports no shield block (no event at all) exactly like it leaves shield untouched above.
+TEST(ResolveProjectileCollisionsTest, FriendlyHitWithFriendlyFireOffReportsNoShieldBlock) {
     std::vector<ProjectileState> rounds = {
         grenadeOverlappingSuit(weapon::PayloadType::k_impulse, 7)};
 
@@ -1249,7 +1250,6 @@ TEST(ResolveProjectileCollisionsTest, FriendlyHitWithFriendlyFireOffNeverSetsLas
     agents[0].spawn.team_id = 3;
     agents[0].live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     agents[0].live.body.prev_position = agents[0].live.body.position;
-    agents[0].live.vitals.last_shield_block = std::nullopt;
     agents[1].spawn.agent_id = 7;  // the round's own firer, far away, on the same team
     agents[1].spawn.team_id = 3;
     agents[1].live.body.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};
@@ -1259,7 +1259,7 @@ TEST(ResolveProjectileCollisionsTest, FriendlyHitWithFriendlyFireOffNeverSetsLas
     resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage,
                                 /*friendly_fire=*/false);
 
-    EXPECT_FALSE(agents[0].live.vitals.last_shield_block.has_value());
+    for (DamageEvent const& d : damage) EXPECT_FALSE(d.shield_blocked);
 }
 
 // The direct-hit path consults the same friendly-fire rule the splash does:
@@ -3575,6 +3575,51 @@ TEST(ResolveProjectileCollisionsTest,
     EXPECT_EQ(damage[0].target_agent, 2u);
     EXPECT_GT(damage[0].amount, 0);
     EXPECT_LT(agents[0].live.vitals.shield, k_shield_max_hitpoints);
+}
+
+/// A light chaingun round 10 mm inside a light suit at rest at the origin, flying -x, against agent
+/// 2 with `shield` and `spawn_hold`; returns the events.
+std::vector<DamageEvent> directHitEvents(int shield, NanosecondI64 spawn_hold) {
+    suit::SuitType const suit = suit::SuitType::k_light;
+    ChaingunRound const round;
+    std::vector<ProjectileState> rounds(1);
+    rounds[0].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
+    rounds[0].spawn.owner = 7;
+    rounds[0].live.position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(
+            asMm(suit::describe(suit).radius + round.collisionVolume().radius_mm) - 10.0) *
+            mm,
+        0 * mm, static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0) * mm};
+    rounds[0].live.prev_position = rounds[0].live.position;
+    rounds[0].live.velocity = Vec3<ExactSpeed>{-50000 * mm / s, 0 * mm / s, 0 * mm / s};
+    std::vector<PlayerState> agents(1, freshAgent());
+    agents[0].spawn.agent_id = 2;
+    agents[0].live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].live.body.prev_position = agents[0].live.body.position;
+    agents[0].live.vitals.shield = shield;
+    agents[0].live.vitals.spawn_hold_remaining_ns = spawn_hold;
+    std::vector<DamageEvent> damage;
+    resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
+    return damage;
+}
+
+TEST(ResolveProjectileCollisionsTest, ADirectHitOnAShieldIsABlock) {
+    std::vector<DamageEvent> const damage = directHitEvents(k_shield_max_hitpoints, 0 * ns);
+    ASSERT_EQ(damage.size(), 1u);
+    EXPECT_TRUE(damage[0].shield_blocked);
+}
+
+TEST(ResolveProjectileCollisionsTest, ADirectHitOnAnEmptyShieldIsNotABlock) {
+    std::vector<DamageEvent> const damage = directHitEvents(0, 0 * ns);
+    ASSERT_EQ(damage.size(), 1u);
+    EXPECT_FALSE(damage[0].shield_blocked);
+}
+
+TEST(ResolveProjectileCollisionsTest, ADirectHitOnASpawnHeldTargetReportsNoBlockAndNoYaw) {
+    for (DamageEvent const& d : directHitEvents(k_shield_max_hitpoints, 1'000'000'000 * ns)) {
+        EXPECT_FALSE(d.shield_blocked);
+        EXPECT_FALSE(d.source_yaw.has_value());
+    }
 }
 
 }  // namespace

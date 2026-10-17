@@ -37,6 +37,7 @@
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/flag.hpp"
 
@@ -233,16 +234,19 @@ struct FlagReach {
 }
 
 /// \brief The arm slot's ready progress at `now`:
-///   `slotSwitchProgress(state, now)` while the arm slot is current; `1 - slotStowProgress(state,
-///   now)` while it is the just-left previous slot (`slots.previous == k_arm`, `previous !=
-///   current`) with `slotStowProgress(state, now) < 1`; 0 otherwise. Pure.
+///   `slotSwitchProgress(state, now)` while the arm slot is current; `1 -
+///   slotStowProgress(state, presentation, now)` while it is the just-left previous slot
+///   (`presentation.previous_slot == k_arm`, `previous_slot != current`) with that stow progress
+///   `< 1`; 0 otherwise. Pure.
 /// \pre `now >= *state.live.slots.switched_at` when set.
-[[nodiscard]] inline double armSlotReadyProgress(PlayerState const& state, TickPoint now) {
+[[nodiscard]] inline double armSlotReadyProgress(PlayerState const& state,
+                                                 AgentPresentation const& presentation,
+                                                 TickPoint now) {
     auto const arm_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
     if (state.live.slots.current == arm_slot) return slotSwitchProgress(state, now);
-    double const stow_progress = slotStowProgress(state, now);
-    bool const leaving = state.live.slots.previous == arm_slot &&
-                         state.live.slots.previous != state.live.slots.current &&
+    double const stow_progress = slotStowProgress(state, presentation, now);
+    bool const leaving = presentation.previous_slot == arm_slot &&
+                         presentation.previous_slot != state.live.slots.current &&
                          stow_progress < 1.0;
     return leaving ? 1.0 - stow_progress : 0.0;
 }
@@ -252,7 +256,8 @@ struct FlagReach {
 /// \brief Where the arm holds `flag` while pulling it in after a grab, or `nullopt` when it is not
 ///   pulling it in. Engaged iff `flag.live.phase == k_carried`, `flag.live.holder ==
 ///   state.spawn.agent_id`, `state.live.arm.item == k_flag`, `armMotion(state).phase == k_idle`,
-///   `flag.live.grabbed_at` is set and `now - grabbed_at < k_flag_pull_in_ns` (a `now` before
+///   `flag_presentation.grabbed_at` is set and `now - grabbed_at < k_flag_pull_in_ns` (a `now`
+///   before
 ///   `grabbed_at` counts as the start, so a frame drawn just before the grab tick shows the flag
 ///   where it stood). With `s = clamp((now - grabbed_at) / k_flag_pull_in_ns, 0, 1)`, `G0 =
 ///   flagGripPoint(flagPoseAt(grabbed_from))` (the grip of the flag standing or lying where it was
@@ -262,7 +267,8 @@ struct FlagReach {
 ///   motion; with the zero motion exactly the upright carry hand, `armForward` from
 ///   `detail::bodyPoint(state, h, arm.root)` on the chest of `restSkeletonPose(state, aim.frame)`,
 ///   which that point equals within 1e-6 mm), the result is the point at arc-length fraction `s` of
-///   the polyline `G0 -> W1 -> W2 -> G1` (constant speed along its length): the flag swings around
+///   the polyline `G0 -> W1 -> W2 -> G1` (constant speed along its length), `grabbed_from` being
+///   `flag_presentation.grabbed_from`: the flag swings around
 ///   a side of the body instead of through it. So `s = 0` gives `G0` and `s = 1` gives `G1`, where
 ///   the carry pose of `armPose` takes over. Pure.
 /// \pre `aim.frame` unit; every field of `motion` finite.
@@ -281,8 +287,8 @@ struct FlagReach {
 ///   Continuity: every waypoint is a continuous function of `feet` and `aim.frame`
 ///   and the arc-length parametrisation is continuous (a zero-length leg contributes nothing), so
 ///   the grip moves continuously however the puller moves or turns during the pull-in; the side
-///   never jumps. What it cannot do: `PlayerState` and `FlagState` hold no heading or position of
-///   the grab, so the side follows the flag's current bearing; a flag that crosses the blend band
+///   never jumps. What it cannot do: `PlayerState` and `FlagState` hold no heading of the grab, so
+///   the side follows the flag's current bearing; a flag that crosses the blend band
 ///   during the pull-in (running past it, turning) makes the waypoints slide across the front or
 ///   back of the body continuously instead of switching sides.
 ///   Clearance: with `|σ| = 1` the leg `W1 -> W2` runs at exactly `R_c` to the side, `100 mm`
@@ -298,16 +304,15 @@ struct FlagReach {
 ///   the moved carry hand and hands over to `armPose` without a step. With the zero motion `G1` is
 ///   the upright carry hand and every statement above holds as written.
 /// \todo ISSUE 26-09-30-10 Movable body rig: measure from posed body, tests
-[[nodiscard]] inline std::optional<Vec3<Length>> flagPullInGrip(PlayerState const& state,
-                                                                WeaponAim const& aim, TickPoint now,
-                                                                FlagState const& flag,
-                                                                BodyMotion const& motion = {}) {
+[[nodiscard]] inline std::optional<Vec3<Length>> flagPullInGrip(
+    PlayerState const& state, WeaponAim const& aim, TickPoint now, FlagState const& flag,
+    FlagPresentation const& flag_presentation, BodyMotion const& motion = {}) {
     if (flag.live.phase != FlagPhase::k_carried || flag.live.holder != state.spawn.agent_id)
         return std::nullopt;
-    if (state.live.arm.item != ArmItem::k_flag || !flag.live.grabbed_at.has_value())
+    if (state.live.arm.item != ArmItem::k_flag || !flag_presentation.grabbed_at.has_value())
         return std::nullopt;
     if (armMotion(state).phase != ArmPhase::k_idle) return std::nullopt;
-    NanosecondI64 const elapsed = now - *flag.live.grabbed_at;
+    NanosecondI64 const elapsed = now - *flag_presentation.grabbed_at;
     if (!(elapsed < k_flag_pull_in_ns)) return std::nullopt;
     double const share = std::clamp(
         static_cast<double>(toNanos(elapsed)) / static_cast<double>(toNanos(k_flag_pull_in_ns)),
@@ -328,7 +333,7 @@ struct FlagReach {
         carry_hand = carry_hand_from(
             restPointOn(state.spawn.suit_type, torso, Bone::k_chest, arm_root), torso);
     }
-    Vec3<Length> const start = detail::standingFlagGrip(flag.live.grabbed_from);
+    Vec3<Length> const start = detail::standingFlagGrip(flag_presentation.grabbed_from);
     Vec3<Length> const feet = toLength(state.live.body.position);
     Vec3<Length> const from_feet = start - feet;
     double const clear_mm =
@@ -393,7 +398,8 @@ struct FlagReach {
 
 /// \brief The arm-held weapon box: `armReadyPose(state, aim, +1, w, tau, motion).gun`
 ///   (arm_ready_pose.hpp), the arm driving the gun along the ready path.
-///   `k_weapon`: `w` the arm-slot weapon and `tau = detail::armSlotReadyProgress(state, now)`
+///   `k_weapon`: `w` the arm-slot weapon and `tau = detail::armSlotReadyProgress(state,
+///   presentation, now)`
 ///   (`slotSwitchProgress` while the arm slot is current, `1 - slotStowProgress` while it is the
 ///   just-left previous slot with `slotStowProgress < 1`, 0 otherwise; both over
 ///   `k_robot_arm_draw_duration`, so the stow is the ready played backwards). `k_grapple`:
@@ -415,8 +421,12 @@ struct FlagReach {
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. The hanging box and the via ride on the chest; the held box is
 ///   world-referenced.
+///   `presentation`: the agent's presentation (kinematics/presentation_fold.hpp); only its
+///   `previous_slot` (the outgoing slot of a swap) is read, through the swap rules above. The
+///   default is the presentation of an agent that never switched (`previous_slot` 0).
 [[nodiscard]] inline WeaponBoxPose armWeaponBoxPose(PlayerState const& state, WeaponAim const& aim,
-                                                    TickPoint now, BodyMotion const& motion = {}) {
+                                                    TickPoint now, BodyMotion const& motion = {},
+                                                    AgentPresentation const& presentation = {}) {
     if (state.live.arm.item == ArmItem::k_grapple) {
         return armReadyPose(state, aim, 1.0, weapon::WeaponType::k_grapple,
                             grappleReadyWeight(state), motion)
@@ -424,7 +434,7 @@ struct FlagReach {
     }
     return armReadyPose(state, aim, 1.0,
                         state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
-                        detail::armSlotReadyProgress(state, now), motion)
+                        detail::armSlotReadyProgress(state, presentation, now), motion)
         .gun;
 }
 
@@ -446,7 +456,8 @@ struct FlagReach {
 ///   `state.live.arm.item == k_weapon` (arm slot occupied, weapon `w`) or `k_grapple` (`w =
 ///   k_grapple`): `segment_count 2`, the joints of `armReadyPose(state, aim, +1, w, tau,
 ///   motion).joint` (arm_ready_pose.hpp), `tau` as on `armWeaponBoxPose`
-///   (`detail::armSlotReadyProgress(state, now)`, or `grappleReadyWeight(state)` for the
+///   (`detail::armSlotReadyProgress(state, presentation, now)`, or `grappleReadyWeight(state)` for
+///   the
 ///   grapple), so the arm and `armWeaponBoxPose`'s gun are one ready pose. At `tau == 0` the arm is
 ///   exactly the hang's forward kinematics `armForward(R, Q, armKeyframeDirections(k_weapon_idle,
 ///   suit, +1), {l, l}, 2)` (its effector the hanging gun's claw anchor), at `tau == 1` the drawn
@@ -463,7 +474,8 @@ struct FlagReach {
 ///   (segments 1 and 2 in line; the hand on `G` within 1e-6 mm whenever `|G - R| <= l1 + l2 + l3`,
 ///   else straight toward it):
 ///   - `k_idle`, item `k_flag`: for the first flag of `flags` the agent carries (`phase ==
-///     k_carried`, `holder == state.spawn.agent_id`), while `flagPullInGrip(state, aim, now, flag)`
+///     k_carried`, `holder == state.spawn.agent_id`), while `flagPullInGrip(state, aim, now, flag,
+///     its presentation)`
 ///     is set: `reach(that grip, up)` (the hand on the travelling flag when it is within reach,
 ///     straight toward it otherwise; at the end of the pull-in the grip is `FK(k_flag_carry)`'s
 ///     hand and the reach pose is `FK(k_flag_carry)` within 1e-6 mm with the zero motion);
@@ -528,14 +540,20 @@ struct FlagReach {
 ///   frame onto the posed one; at `k_return` progress 0 of a throw the hand is on `throwOrigin`
 ///   (unchanged by `motion`) for every `motion` whose root is within reach (`|throwOrigin - R| <=
 ///   l1 + l2 + l3`). `throwOrigin` and the follow-through direction are world-referenced; the flag
-///   pull-in grip is `flagPullInGrip(state, aim, now, flag, motion)` (its path world-referenced,
-///   its end on the moved carry hand).
+///   pull-in grip is `flagPullInGrip(state, aim, now, flag, its presentation, motion)` (its path
+///   world-referenced, its end on the moved carry hand).
+///   Presentation. `presentation` is the agent's (its `previous_slot` feeds
+///   `detail::armSlotReadyProgress`); `flag_presentation` is parallel to `flags` (entry `i` for
+///   `flags[i]`; a flag past its end reads a default `FlagPresentation`, never pulled in). The
+///   defaults are an agent that never switched and flags never grabbed.
 /// \todo ISSUE 26-09-07-11 armPose/updateTrails comment blocks and missing \brief on angle helpers
 /// \todo ISSUE 26-09-15-06 Idle arm and hang pose interpenetrate stowed guns
 /// \todo ISSUE 26-10-06-04 Utility arm and body proportion measured residuals
 [[nodiscard]] inline ArmPose armPose(PlayerState const& state, WeaponAim const& aim, TickPoint now,
                                      std::span<FlagState const> flags,
-                                     BodyMotion const& motion = {}) {
+                                     BodyMotion const& motion = {},
+                                     AgentPresentation const& presentation = {},
+                                     std::span<FlagPresentation const> flag_presentation = {}) {
     detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
     SuitGeometry const& geometry = suitGeometry(state.spawn.suit_type);
     Length const segment_radius = MilliMeterF64{geometry.arm.segment_radius};
@@ -549,7 +567,7 @@ struct FlagReach {
                 : armReadyPose(
                       state, aim, 1.0,
                       state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
-                      detail::armSlotReadyProgress(state, now), motion);
+                      detail::armSlotReadyProgress(state, presentation, now), motion);
         return ArmPose{.joint = {ready.joint[0], ready.joint[1], ready.joint[2], Vec3<Length>{}},
                        .segment_count = 2,
                        .segment_radius = segment_radius};
@@ -602,8 +620,12 @@ struct FlagReach {
                 joints = forward_pose(ArmKeyframe::k_flag_carry);
                 FlagState const* const carried = detail::carriedFlag(state, flags);
                 if (carried == nullptr) break;
+                auto const carried_index = static_cast<std::size_t>(carried - flags.data());
+                FlagPresentation const carried_presentation =
+                    carried_index < flag_presentation.size() ? flag_presentation[carried_index]
+                                                             : FlagPresentation{};
                 std::optional<Vec3<Length>> const grip =
-                    flagPullInGrip(state, aim, now, *carried, motion);
+                    flagPullInGrip(state, aim, now, *carried, carried_presentation, motion);
                 if (grip.has_value()) {
                     joints = detail::armReachJoints(root, *grip, lengths, chest.up);
                 }

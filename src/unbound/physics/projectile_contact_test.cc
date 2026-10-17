@@ -799,9 +799,11 @@ void expectCrossingRoundAttaches(WeaponType w) {
     world = stepWorld(world, WorldInput{}, map, nullptr, &events);
 
     std::size_t hits = 0;
+    std::optional<std::uint16_t> source_yaw;
     for (DamageEvent const& d : events.damage) {
         if (d.target_agent != k_target || d.source != DamageSource::k_projectile) continue;
         ++hits;
+        source_yaw = d.source_yaw;
         // stepProjectile zeroed the stored velocity when it stuck; the hit uses the segment
         // velocity instead: along +x, no faster than the launch (the segment ends at the wall).
         EXPECT_GT(d.velocity.x, 0 * mm / s) << static_cast<int>(w);
@@ -816,8 +818,8 @@ void expectCrossingRoundAttaches(WeaponType w) {
     ASSERT_TRUE(hurt->live.vitals.last_damage.has_value());
     // Hurt direction points back where the round flew in from (-x, a half turn), which needs a
     // non-zero impact velocity.
-    EXPECT_NEAR(static_cast<double>(hurt->live.vitals.last_damage_yaw), 32768.0, 200.0)
-        << static_cast<int>(w);
+    ASSERT_TRUE(source_yaw.has_value()) << static_cast<int>(w);
+    EXPECT_NEAR(static_cast<double>(*source_yaw), 32768.0, 200.0) << static_cast<int>(w);
     ASSERT_EQ(events.attaches.size(), 1u) << static_cast<int>(w);
     EXPECT_EQ(events.attaches[0].agent_id, k_target);
     ProjectileState const* p = roundById(world, 555);

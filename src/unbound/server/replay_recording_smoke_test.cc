@@ -37,7 +37,7 @@ namespace fs = std::filesystem;
 
 constexpr std::int64_t k_now = 1'700'000'000;
 constexpr SnapshotSections k_world_sections =
-    SnapshotSections::k_full | SnapshotSections::k_loadouts;
+    SnapshotSections::k_full | SnapshotSections::k_loadouts | SnapshotSections::k_presentation;
 
 struct Outcome {
     std::vector<std::byte> file;
@@ -95,10 +95,11 @@ Outcome runSession(replay::Fidelity fidelity, fs::path const& dir) {
         host.poll();
         host.tick();
         std::vector<std::vector<std::byte>> const feed = host.takeRecordFeed();
-        session.serverTick(host.state(), host.lastAppliedInput(), feed);
+        session.serverTick(host.state(), host.lastAppliedInput(), feed, host.presentation());
         out.host_had_events |= !toNetEvents(host.events()).empty();
         if (n % period == 0)
-            out.expected_last_world = serializeWorldState(host.state(), k_world_sections);
+            out.expected_last_world =
+                serializeWorldState(host.state(), k_world_sections, &host.presentation());
 
         link.advance();
         std::vector<std::vector<std::byte>> inner;
@@ -190,7 +191,7 @@ TEST(ReplayRecordingSmokeTest, ARecordingStartedLateHasAllSixConvergentTypesInIt
         host.poll();
         host.tick();
         std::vector<std::vector<std::byte>> const feed = host.takeRecordFeed();
-        session.serverTick(host.state(), host.lastAppliedInput(), feed);
+        session.serverTick(host.state(), host.lastAppliedInput(), feed, host.presentation());
     };
     // Well past one re-broadcast window, ending off the cadence.
     for (std::uint64_t n = 0; n < (3 * k_roster_rebroadcast_ticks) + 37; ++n) step();

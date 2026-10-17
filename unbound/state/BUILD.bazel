@@ -24,6 +24,12 @@ cc_library(
 )
 
 cc_library(
+    name = "agent_presentation",
+    hdrs = ["agent_presentation.hpp"],
+    deps = ["//src/unbound/core"],
+)
+
+cc_library(
     name = "agent_identity",
     hdrs = ["agent_identity.hpp"],
     deps = ["//unbound/common:color"],
@@ -55,6 +61,7 @@ cc_library(
     name = "events",
     hdrs = ["events.hpp"],
     deps = [
+        ":agent_presentation",
         ":controls",
         "//src/unbound/core",
         "//unbound/common:weapon",

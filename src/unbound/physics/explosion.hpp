@@ -37,9 +37,10 @@ namespace unbound {
 ///     shockHitpoints(agent.live.vitals.energy, f))` (unbound/game/shock.hpp), and raises
 ///     `agent.live.vitals.overcharge_remaining_ns` to `k_overcharge_ns` (never lowered) for every
 ///     agent it reaches (f > 0) and damages per `damageLands`, even when the hitpoints round to 0.
-///   Whenever `applyDamage` removes hitpoints, `recordDamageDirection` gets the horizontal vector
-///   from the agent toward the centre, and `damage_out` (optional) receives a `k_explosion`
-///   DamageEvent credited to `source_owner` with `explosion.source_weapon`.
+///   Whenever `applyDamage` removes hitpoints, `damage_out` (optional) receives a `k_explosion`
+///   DamageEvent credited to `source_owner` with `explosion.source_weapon`, `shield_blocked` =
+///   the agent's shield dropped, and `source_yaw = damageYawToward(` the horizontal vector from
+///   the agent toward the centre`)`.
 /// \detail Free projectiles: only `k_free` rounds without a running countdown
 ///   (`armed_remaining_ns == 0`) are pushed, by `f·peak_impulse / body mass` (the body's
 ///   `weapon::describe` mass) along the same outward direction measured at the round's position. A

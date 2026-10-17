@@ -3,6 +3,7 @@
 #include "src/unbound/core/angle.hpp"
 #include "unbound/kinematics/debug.hpp"
 #include "unbound/kinematics/deployable.hpp"
+#include "unbound/kinematics/presentation_fold.hpp"
 
 namespace unbound::app {
 
@@ -92,6 +93,10 @@ HudState buildHudState(HudStateInput const& input) {
     HudState hud_state;
     hud_state.has_player_state = !input.spectating || input.followed != nullptr;
     hud_state.snapshot = input.followed != nullptr ? *input.followed : input.snapshot;
+    hud_state.snapshot_presentation =
+        input.presentation != nullptr
+            ? presentationOf(*input.presentation, hud_state.snapshot.spawn.agent_id)
+            : AgentPresentation{};
     hud_state.snapshot_debug = agentDebugOf(input.agent_debug, hud_state.snapshot.spawn.agent_id);
     hud_state.now = input.world_tick;
     hud_state.app_mode = input.app_mode;
@@ -140,6 +145,7 @@ HudStateInput hudStateInputFrom(SessionView const& view, ShellHudInputs const& s
     input.world_tick = view.local.world_tick;
     input.spectating = shell.spectating;
     input.followed = shell.followed;
+    input.presentation = view.presentation.get();
     input.app_mode = shell.app_mode;
     input.pending_suit_type = shell.pending_suit_type;
     input.fps = shell.fps;

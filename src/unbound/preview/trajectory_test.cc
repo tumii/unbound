@@ -282,17 +282,13 @@ TEST(InferHeldControlsTest, SkiingMapsToSkiHeldAlone) {
     EXPECT_FALSE(c.attach_held);
 }
 
-TEST(InferHeldControlsTest, SkiLockMapsToAttachHeldAndWalkingSupportDoesNot) {
+TEST(InferHeldControlsTest, SkiLockMapsToAttachHeld) {
     PlayerState locked;
     locked.live.body.ski_locked = true;
     PlayerControls const c = inferHeldControls(locked, freeHeading());
     EXPECT_TRUE(c.attach_held);
     EXPECT_FALSE(c.jet_held);
     EXPECT_FALSE(c.ski_held);
-
-    PlayerState standing;
-    standing.live.body.structure_supported = true;
-    EXPECT_FALSE(inferHeldControls(standing, freeHeading()).attach_held);
 }
 
 TEST(InferHeldControlsTest, NoFlagsMeansNothingHeld) {

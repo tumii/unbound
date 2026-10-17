@@ -77,7 +77,6 @@ PlayerState agentOf(suit::SuitType suit) {
         state.live.slots.magazine_rounds[s] = magazineRounds(state.spawn.loadout.weapons[s]);
     }
     state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-    state.live.slots.previous = state.live.slots.current;
     return state;
 }
 

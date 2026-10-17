@@ -4,6 +4,7 @@
 
 #include "src/unbound/core/units.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 
 // The shield flash: a suit's shield shell is invisible until it blocks a shot, then flashes and
 // fades over 600 ms -- feedback for "that hit went into shield" without permanently advertising a
@@ -24,18 +25,21 @@ inline constexpr double k_shield_flash_tau_ns = 600'000'000.0;
 /// Alpha at the instant of the block (age 0); also this flash's upper bound for every other age.
 inline constexpr float k_shield_flash_peak_alpha = 1.0f;
 
-/// \brief Opacity in `[0, k_shield_flash_peak_alpha]` of `state`'s shield shell at tick `now`.
-/// \detail 0 when `last_shield_block` is unset, when `armor <= 0` (dead), or when
-///   `age = now - *last_shield_block >= k_shield_flash_duration_ns`. Otherwise
+/// \brief Opacity in `[0, k_shield_flash_peak_alpha]` of `state`'s shield shell at tick `now`,
+///   with `presentation` the agent's (kinematics/presentation_fold.hpp).
+/// \detail 0 when `presentation.last_shield_block` is unset, when `state.live.vitals.armor <= 0`
+///   (dead), or when `age = now - *last_shield_block >= k_shield_flash_duration_ns`. Otherwise
 ///   `k_shield_flash_peak_alpha * exp(-age / k_shield_flash_tau_ns)`, strictly decreasing in age.
 ///   A block stamped later than `now` (client ahead of a snapshot) counts as age 0, i.e.
 ///   peak. A new block simply overwrites `last_shield_block`, so the next call after one restarts
 ///   the flash at peak -- sustained fire keeps the shell lit and re-peaking rather than fading to
 ///   0 between hits.
-[[nodiscard]] inline float shieldFlashAlpha(unbound::PlayerState const& state, TickPoint now) {
-    if (!state.live.vitals.last_shield_block.has_value()) return 0.0f;
+[[nodiscard]] inline float shieldFlashAlpha(unbound::PlayerState const& state,
+                                            unbound::AgentPresentation const& presentation,
+                                            TickPoint now) {
+    if (!presentation.last_shield_block.has_value()) return 0.0f;
     if (state.live.vitals.armor <= 0) return 0.0f;
-    NanosecondI64 age = now - *state.live.vitals.last_shield_block;
+    NanosecondI64 age = now - *presentation.last_shield_block;
     if (age < 0 * ns) age = 0 * ns;
     if (age >= k_shield_flash_duration_ns) return 0.0f;
     double const decay = std::exp(-static_cast<double>(toNanos(age)) / k_shield_flash_tau_ns);

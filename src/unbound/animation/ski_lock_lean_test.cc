@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <numbers>
 #include <optional>
+#include <utility>
 
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_motion_drive.hpp"
@@ -25,6 +26,7 @@
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 
 namespace unbound {
 namespace {
@@ -403,8 +405,9 @@ TEST(BodyMotionTargetPreparingTest, PreparingHasNoFlightLeanAndCrouches) {
         BodyMotion const flying = bodyMotionTarget(state, aimAt(0.0, 0.0));
         EXPECT_NE(flying.root_roll, 0.0) << suit::name(suit);
         EXPECT_QUANTITY_EQ(flying.drop, 0.0 * mm);
-        state.live.body.ski_preparing = true;
-        BodyMotion const preparing = bodyMotionTarget(state, aimAt(0.0, 0.0));
+        AgentPresentation presentation;
+        presentation.ski_preparing = true;
+        BodyMotion const preparing = bodyMotionTarget(state, aimAt(0.0, 0.0), presentation);
         EXPECT_EQ(preparing.root_pitch, 0.0) << suit::name(suit);
         EXPECT_EQ(preparing.root_roll, 0.0) << suit::name(suit);
         EXPECT_QUANTITY_EQ(preparing.drop, crouchDrop(suit));
@@ -423,11 +426,14 @@ TEST(BodyMotionTargetPreparingTest, NotLockedTheFeetAndBoardAreLevel) {
         skiing.live.body.grounded = true;
         skiing.live.body.ski_normal = Vec3<double>{-1.0, 0.0, 0.0};  // riding a face, not locked
         PlayerState supported = bodyOf(suit);
-        supported.live.body.structure_supported = true;
         supported.live.body.ski_normal = Vec3<double>{0.0, 1.0, 0.0};
-        for (PlayerState const& state : {flying, skiing, supported}) {
+        AgentPresentation on_structure;
+        on_structure.structure_supported = true;
+        for (auto const& [state, presentation] :
+             {std::pair{flying, AgentPresentation{}}, std::pair{skiing, AgentPresentation{}},
+              std::pair{supported, on_structure}}) {
             for (double const pitch : {-45.0, 0.0, 45.0}) {
-                BodyMotion const m = bodyMotionTarget(state, aimAt(30.0, pitch));
+                BodyMotion const m = bodyMotionTarget(state, aimAt(30.0, pitch), presentation);
                 EXPECT_EQ(m.foot_pitch, 0.0) << suit::name(suit);
                 EXPECT_EQ(m.foot_roll, 0.0) << suit::name(suit);
                 EXPECT_EQ(m.board_roll, 0.0) << suit::name(suit);
@@ -691,14 +697,17 @@ TEST(BodyMotionTargetFootLiftTest, IsAlwaysZero) {
         skiing.live.body.skiing = true;
         skiing.live.body.grounded = true;
         skiing.live.body.ski_normal = k_world_up;
-        PlayerState preparing = bodyOf(suit);
-        preparing.live.body.ski_preparing = true;
+        AgentPresentation preparing;
+        preparing.ski_preparing = true;
         PlayerState flying = bodyOf(suit);
         flying.live.body.velocity = Vec3<ExactSpeed>{9'000 * mm / s, 0 * mm / s, -4'000 * mm / s};
-        for (PlayerState const& state :
-             {bodyOf(suit), skiing, preparing, flying, lockedOn(suit, k_axis_normals[0])}) {
+        for (auto const& [state, presentation] :
+             {std::pair{bodyOf(suit), AgentPresentation{}}, std::pair{skiing, AgentPresentation{}},
+              std::pair{bodyOf(suit), preparing}, std::pair{flying, AgentPresentation{}},
+              std::pair{lockedOn(suit, k_axis_normals[0]), AgentPresentation{}}}) {
             for (double const pitch : {-45.0, 0.0, 45.0}) {
-                EXPECT_QUANTITY_EQ(bodyMotionTarget(state, aimAt(30.0, pitch)).foot_lift, 0.0 * mm)
+                EXPECT_QUANTITY_EQ(
+                    bodyMotionTarget(state, aimAt(30.0, pitch), presentation).foot_lift, 0.0 * mm)
                     << suit::name(suit);
             }
         }

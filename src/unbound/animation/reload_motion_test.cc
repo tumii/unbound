@@ -32,6 +32,7 @@
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 
 namespace unbound {
 namespace {
@@ -79,7 +80,6 @@ PlayerState holding(suit::SuitType suit, WeaponType held) {
     state.spawn.loadout.weapons = defaultLoadout(suit).weapons;
     state.spawn.loadout.weapons[k_index] = held;
     state.live.slots.current = static_cast<std::uint8_t>(k_slot);
-    state.live.slots.previous = state.live.slots.current;
     return state;
 }
 
@@ -178,7 +178,6 @@ TEST(ReloadMotionTest, AnyOtherWeaponWithATimerRunningHasNoMotion) {
 TEST(ReloadMotionTest, NoMotionWhileASwitchIsInProgressAndItPlaysOnceTheSwitchIsDone) {
     for (PlayerState state : {pistolReloadAt(suit::SuitType::k_medium, 0.5),
                               shotgunBreakAt(suit::SuitType::k_medium, 0.5)}) {
-        state.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
         state.live.slots.switched_at = k_now;
         ASSERT_LT(slotSwitchProgress(state, k_now), 1.0);
         EXPECT_FALSE(reloadMotion(state, k_now).has_value());
@@ -194,7 +193,6 @@ TEST(ReloadMotionTest, ANonCurrentSlotNeverAnimates) {
         state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
             WeaponType::k_disc_launcher_s;
         state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-        state.live.slots.previous = state.live.slots.current;
         EXPECT_FALSE(reloadMotion(state, k_now).has_value());
     }
 }
@@ -228,7 +226,6 @@ TEST(ShotgunBreakRadTest, IsZeroForAnotherSlotAnotherWeaponOrASwitch) {
     EXPECT_EQ(shotgunBreakRad(breaking, InventorySlot::k_weapon_2, k_now), 0.0);
     EXPECT_EQ(shotgunBreakRad(pistolReloadAt(suit::SuitType::k_heavy, 0.5), k_slot, k_now), 0.0);
     PlayerState switching = breaking;
-    switching.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     switching.live.slots.switched_at = k_now;
     EXPECT_EQ(shotgunBreakRad(switching, k_slot, k_now), 0.0);
 }
@@ -383,9 +380,11 @@ TEST(PistolMagazinePoseTest, IsAbsentOutsideARunningPistolReloadAndOnceSeated) {
     PlayerState const shotgun = shotgunBreakAt(suit::SuitType::k_light, 0.5);
     EXPECT_FALSE(pistolMagazinePose(shotgun, levelAim(shotgun, 0.0), k_now).has_value());
     PlayerState switching = pistolReloadAt(suit::SuitType::k_light, 0.5);
-    switching.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    AgentPresentation switched_from;
+    switched_from.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     switching.live.slots.switched_at = k_now;
-    EXPECT_FALSE(pistolMagazinePose(switching, levelAim(switching, 0.0), k_now).has_value());
+    EXPECT_FALSE(pistolMagazinePose(switching, levelAim(switching, 0.0), k_now, {}, switched_from)
+                     .has_value());
 }
 
 // From 0.2 to 0.8 the magazine rides just ahead of the closed left
@@ -520,9 +519,11 @@ TEST(HumanArmPosesReloadTest, TheLeftHandHoldsKReloadExactlyWhileAReloadPlays) {
             EXPECT_NE(humanArmPoses(idle, levelAim(idle, 0.0), k_now).left.hold, HandHold::k_reload)
                 << weapon::name(type);
             PlayerState switching = reloadAt(type, suit, 0.5);
-            switching.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+            AgentPresentation switched_from;
+            switched_from.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
             switching.live.slots.switched_at = k_now;
-            EXPECT_NE(humanArmPoses(switching, levelAim(switching, 0.0), k_now).left.hold,
+            EXPECT_NE(humanArmPoses(switching, levelAim(switching, 0.0), k_now, {}, switched_from)
+                          .left.hold,
                       HandHold::k_reload)
                 << weapon::name(type) << " during a switch";
         }

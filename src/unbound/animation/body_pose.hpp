@@ -17,6 +17,7 @@
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 
 // A suit's static body (//unbound/modelling:suit `suitBody`) placed in world space through the
 // frames of its skeleton (skeleton_pose.hpp): at rest at a player's feet along the horizontal
@@ -222,8 +223,9 @@ namespace detail {
 ///   `head_pitch` moves only the parts on the head bone.
 [[nodiscard]] inline BodyPartPoses posedBodyPartPoses(PlayerState const& state,
                                                       WeaponAim const& aim, TickPoint now,
-                                                      BodyMotion const& motion = {}) {
-    return bodyPartPosesOn(state, posedSkeleton(state, aim, now, motion));
+                                                      BodyMotion const& motion = {},
+                                                      AgentPresentation const& presentation = {}) {
+    return bodyPartPosesOn(state, posedSkeleton(state, aim, now, motion, presentation));
 }
 
 /// \brief One posed eye orb: its world centre and radius.

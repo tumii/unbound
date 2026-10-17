@@ -38,6 +38,7 @@
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/rules.hpp"
 
@@ -151,8 +152,9 @@ TEST(MannequinStepWorldSmokeTest, ThreeSuitsWalkSkiAndLookUpAndDownWithoutClippi
                 }
             }
 
-            std::vector<render::SuitMeshDraw> const draws = render::suitMeshDraws(
-                state, aim, world.tick, motion, meshes, render::SuitMeshScope::k_whole, true);
+            std::vector<render::SuitMeshDraw> const draws =
+                render::suitMeshDraws(state, AgentPresentation{}, aim, world.tick, motion, meshes,
+                                      render::SuitMeshScope::k_whole, true);
             EXPECT_EQ(draws.size(),
                       (k_body_part_max - 2) + armour_meshes + (2 * k_hand_part_count));
             for (render::SuitMeshDraw const& draw : draws) {
@@ -263,8 +265,9 @@ TEST(MannequinStepWorldSmokeTest, AStandingHeavyAndLightKeepTheHipBallHiddenAndT
             BodyMotion const motion = bodyMotionTarget(state, aim);
 
             auto const s_index = static_cast<std::size_t>(t);
-            std::vector<render::SuitMeshDraw> const draws = render::suitMeshDraws(
-                state, aim, world.tick, motion, meshes, render::SuitMeshScope::k_whole, false);
+            std::vector<render::SuitMeshDraw> const draws =
+                render::suitMeshDraws(state, AgentPresentation{}, aim, world.tick, motion, meshes,
+                                      render::SuitMeshScope::k_whole, false);
             BodyPartPoses const drawn = posedBodyPartPoses(state, aim, world.tick, motion);
             ASSERT_EQ(drawn.count, k_body_part_max);
             for (std::size_t p = 0; p < drawn.count; ++p) {

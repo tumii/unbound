@@ -21,6 +21,7 @@
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/rules.hpp"
 
@@ -176,11 +177,15 @@ struct Stepper {
     GameMap const& map;
     MovementConstraint constraint = freeHeading();
     int tick = 0;
+    /// The presentation sample of the latest step (`AgentStep::presentation`).
+    PresentationSample sample;
     AgentStep once(PlayerState const& s, PlayerInputState in) {
         ++tick;
         TickPoint const now = tickFromNanos(static_cast<std::int64_t>(tick) * k_physics_tick_ns);
         in.controls.tick = now;
-        return step(s, in, now, map, constraint, map.structures);
+        AgentStep stepped = step(s, in, now, map, constraint, map.structures);
+        sample = stepped.presentation;
+        return stepped;
     }
     PlayerState run(PlayerState s, int ticks, PlayerInputState const& in,
                     std::function<void(int, PlayerState const&)> const& each = {}) {
@@ -791,19 +796,19 @@ TEST(SkiPreparingTest, AFallOntoAFloorWithSkiHeldPreparesFromTheRangeUntilTouchd
                 double const d = floorDistanceMm(s, map);
                 if (s.live.body.skiing) {
                     skied = true;
-                    EXPECT_FALSE(s.live.body.ski_preparing) << suit::name(suit) << " tick " << t;
+                    EXPECT_FALSE(stepper.sample.ski_preparing) << suit::name(suit) << " tick " << t;
                     return;
                 }
                 if (d > range_mm) {
-                    EXPECT_FALSE(s.live.body.ski_preparing) << suit::name(suit) << " tick " << t;
+                    EXPECT_FALSE(stepper.sample.ski_preparing) << suit::name(suit) << " tick " << t;
                 } else {
-                    EXPECT_TRUE(s.live.body.ski_preparing)
+                    EXPECT_TRUE(stepper.sample.ski_preparing)
                         << suit::name(suit) << " tick " << t << " distance " << d;
                 }
-                prepared = prepared || s.live.body.ski_preparing;
-                if (!skied && s.live.body.ski_preparing) prepared_before_skiing = true;
+                prepared = prepared || stepper.sample.ski_preparing;
+                if (!skied && stepper.sample.ski_preparing) prepared_before_skiing = true;
                 if (skied) {
-                    EXPECT_FALSE(s.live.body.ski_preparing) << suit::name(suit) << " tick " << t;
+                    EXPECT_FALSE(stepper.sample.ski_preparing) << suit::name(suit) << " tick " << t;
                 }
             });
         EXPECT_TRUE(prepared_before_skiing) << suit::name(suit);
@@ -818,7 +823,7 @@ TEST(SkiPreparingTest, TheFlagIsExactlyRuleFourteenOnEveryTickOfTheFall) {
         Stepper stepper{map};
         stepper.run(bodyAt(suit, 0.0, 0.0, 3.0 * range_mm, 0.0, 0.0, -2.0), k_one_second, ski(),
                     [&](int t, PlayerState const& s) {
-                        EXPECT_EQ(s.live.body.ski_preparing,
+                        EXPECT_EQ(stepper.sample.ski_preparing,
                                   !s.live.body.skiing && approachesWithinPrepareRange(s, map))
                             << suit::name(suit) << " tick " << t;
                     });
@@ -832,7 +837,7 @@ TEST(SkiPreparingTest, TheSameFallWithoutSkiNeverPrepares) {
         Stepper stepper{map};
         stepper.run(bodyAt(suit, 0.0, 0.0, 3.0 * range_mm, 0.0, 0.0, -2.0), k_one_second,
                     PlayerInputState{}, [&](int t, PlayerState const& s) {
-                        EXPECT_FALSE(s.live.body.ski_preparing)
+                        EXPECT_FALSE(stepper.sample.ski_preparing)
                             << suit::name(suit) << " tick " << t;
                     });
     }
@@ -847,7 +852,7 @@ TEST(SkiPreparingTest, RisingWithinRangeWithSkiHeldDoesNotPrepare) {
         PlayerState const s = stepper.once(bodyAt(suit, 0.0, 0.0, z, 0.0, 0.0, 3.0), ski()).state;
         ASSERT_GT(velocityMms(s).z, 0.0);
         ASSERT_LE(floorDistanceMm(s, map), Length{k_ski_prepare_range}.numerical_value_in(mm));
-        EXPECT_FALSE(s.live.body.ski_preparing) << suit::name(suit);
+        EXPECT_FALSE(stepper.sample.ski_preparing) << suit::name(suit);
     }
 }
 
@@ -864,7 +869,7 @@ TEST(SkiPreparingTest, FlyingAlongAFaceWithinRangeDoesNotPrepare) {
                                                  skiUp(s), k_ski_prepare_range);
         ASSERT_TRUE(face.found) << suit::name(suit);
         ASSERT_EQ(face.kind, SkiSurfaceKind::k_structure);
-        EXPECT_FALSE(s.live.body.ski_preparing) << suit::name(suit);
+        EXPECT_FALSE(stepper.sample.ski_preparing) << suit::name(suit);
     }
 }
 
@@ -877,7 +882,7 @@ TEST(SkiPreparingTest, FlyingTowardAFaceWithinRangePrepares) {
         start.live.body.velocity.x = 2000 * mm / s;
         PlayerState const s = stepper.once(start, ski(k_yaw_py)).state;
         ASSERT_FALSE(s.live.body.skiing) << suit::name(suit);
-        EXPECT_TRUE(s.live.body.ski_preparing) << suit::name(suit);
+        EXPECT_TRUE(stepper.sample.ski_preparing) << suit::name(suit);
     }
 }
 
@@ -892,9 +897,9 @@ TEST(SkiLockAssistingTest, TrueOnHeldTicksOfALockWithEnergy) {
             ASSERT_TRUE(s.live.body.ski_locked) << suit::name(suit) << " tick " << t;
             ASSERT_GT(s.live.vitals.energy, 0);
             if (t >= 1) {  // tick 0 forms the lock, so it was not locked at its start
-                EXPECT_TRUE(s.live.body.ski_lock_assisting) << suit::name(suit) << " tick " << t;
+                EXPECT_TRUE(stepper.sample.ski_lock_assisting) << suit::name(suit) << " tick " << t;
             }
-            assisted += s.live.body.ski_lock_assisting ? 1 : 0;
+            assisted += stepper.sample.ski_lock_assisting ? 1 : 0;
         });
         EXPECT_GT(assisted, 0) << suit::name(suit);
     }
@@ -910,7 +915,8 @@ TEST(SkiLockAssistingTest, FalseWhileJetsAreHeldInTheLock) {
         jets.controls.jet_held = true;
         stepper.run(s, 20, jets, [&](int t, PlayerState const& now) {
             if (now.live.body.jetting) {
-                EXPECT_FALSE(now.live.body.ski_lock_assisting) << suit::name(suit) << " tick " << t;
+                EXPECT_FALSE(stepper.sample.ski_lock_assisting)
+                    << suit::name(suit) << " tick " << t;
             }
         });
     }
@@ -925,7 +931,7 @@ TEST(SkiLockAssistingTest, FalseWithAnEmptyPool) {
         s.live.vitals.energy = 0;
         stepper.run(s, k_one_second / 2, skiAttach(k_yaw_py), [&](int t, PlayerState const& now) {
             ASSERT_EQ(now.live.vitals.energy, 0);
-            EXPECT_FALSE(now.live.body.ski_lock_assisting) << suit::name(suit) << " tick " << t;
+            EXPECT_FALSE(stepper.sample.ski_lock_assisting) << suit::name(suit) << " tick " << t;
         });
     }
 }
@@ -933,15 +939,18 @@ TEST(SkiLockAssistingTest, FalseWithAnEmptyPool) {
 TEST(SkiLockAssistingTest, FalseWheneverNotLocked) {
     GameMap const map = flatWithWall();
     for (suit::SuitType suit : k_suits) {
-        auto const check = [&](int t, PlayerState const& s) {
-            if (!s.live.body.ski_locked) {
-                EXPECT_FALSE(s.live.body.ski_lock_assisting) << suit::name(suit) << " tick " << t;
-            }
+        auto const check = [&](Stepper const& stepper) {
+            return [&](int t, PlayerState const& s) {
+                if (!s.live.body.ski_locked) {
+                    EXPECT_FALSE(stepper.sample.ski_lock_assisting)
+                        << suit::name(suit) << " tick " << t;
+                }
+            };
         };
         Stepper a{map};
-        a.run(besideWall(suit, layerMm()), 50, ski(k_yaw_py), check);
+        a.run(besideWall(suit, layerMm()), 50, ski(k_yaw_py), check(a));
         Stepper b{map};
-        b.run(bodyAt(suit, 0.0, 0.0, 2000.0), 100, skiAttach(k_yaw_py), check);
+        b.run(bodyAt(suit, 0.0, 0.0, 2000.0), 100, skiAttach(k_yaw_py), check(b));
     }
 }
 
@@ -953,13 +962,13 @@ TEST(SkiLockAssistingTest, TrueOnTheJumpTickThatEndsALockWithEnergy) {
         PlayerState const locked =
             stepper.run(besideWall(suit, layerMm()), 20, skiAttach(k_yaw_py));
         ASSERT_TRUE(locked.live.body.ski_locked) << suit::name(suit);
-        ASSERT_TRUE(locked.live.body.ski_lock_assisting) << suit::name(suit);
+        ASSERT_TRUE(stepper.sample.ski_lock_assisting) << suit::name(suit);
         PlayerInputState jump = skiAttach(k_yaw_py);
         jump.intents.jump_pressed = true;
         PlayerState const jumped = stepper.once(locked, jump).state;
         ASSERT_FALSE(jumped.live.body.ski_locked) << suit::name(suit);
         ASSERT_GT(jumped.live.vitals.energy, 0);
-        EXPECT_TRUE(jumped.live.body.ski_lock_assisting) << suit::name(suit);
+        EXPECT_TRUE(stepper.sample.ski_lock_assisting) << suit::name(suit);
     }
 }
 
@@ -967,15 +976,13 @@ TEST(SkiPresentationFlagsTest, AHeldBodyClearsBoth) {
     GameMap const map = flatWithWall();
     for (suit::SuitType suit : k_suits) {
         PlayerState start = besideWall(suit, layerMm());
-        start.live.body.ski_preparing = true;
-        start.live.body.ski_lock_assisting = true;
         start.live.body.ski_locked = true;
         start.live.body.ski_normal = Vec3<double>{-1.0, 0.0, 0.0};
         start.live.vitals.spawn_hold_remaining_ns = 10 * k_physics_tick_ns * ns;
         Stepper stepper{map};
         PlayerState const s = stepper.once(start, skiAttach(k_yaw_py)).state;
-        EXPECT_FALSE(s.live.body.ski_preparing) << suit::name(suit);
-        EXPECT_FALSE(s.live.body.ski_lock_assisting) << suit::name(suit);
+        EXPECT_FALSE(stepper.sample.ski_preparing) << suit::name(suit);
+        EXPECT_FALSE(stepper.sample.ski_lock_assisting) << suit::name(suit);
     }
 }
 

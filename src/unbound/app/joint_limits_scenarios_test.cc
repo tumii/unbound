@@ -462,7 +462,6 @@ TEST(JointLimitsSmokeTest, WalkingSkiingAndLookingWithAGunCheckAndClampEveryFram
         agent.live.body.prev_position = agent.live.body.position;
         agent.spawn.loadout.weapons = defaultLoadout(suit).weapons;
         agent.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-        agent.live.slots.previous = agent.live.slots.current;
         agent.live.vitals.energy = suit::describe(suit).energy;
         agent.live.vitals.armor = suit::describe(suit).armor;
         WorldState world;

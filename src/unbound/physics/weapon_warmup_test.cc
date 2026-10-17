@@ -1,7 +1,8 @@
-// The chaingun spin-up (AgentSlots::spin_ns/spin_rising, FireGateInputs::
-// spun_up) and the wrist-laser warm-up (kinematics/wrist_laser.hpp, AgentLook::laser_warmup_ns),
-// from the pure helpers up to step(). Every expectation is a relation to weaponSpinup(w),
-// k_laser_warmup_ns, slotSwitchDuration and k_physics_tick_ns, never a tuning literal.
+// The chaingun spin-up (AgentSlots::spin_ns, the folded AgentPresentation::spin_rising,
+// FireGateInputs:: spun_up) and the wrist-laser warm-up (kinematics/wrist_laser.hpp,
+// AgentLook::laser_warmup_ns), from the pure helpers up to step(). Every expectation is a relation
+// to weaponSpinup(w), k_laser_warmup_ns, slotSwitchDuration and k_physics_tick_ns, never a tuning
+// literal.
 
 #include <gtest/gtest.h>
 
@@ -13,8 +14,10 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/wrist_laser.hpp"
+#include "unbound/state/agent_presentation.hpp"
 
 namespace unbound {
 namespace {
@@ -59,7 +62,6 @@ PlayerState chaingunner(WeaponType w) {
     PlayerState p = agentOf(suit::SuitType::k_light);
     p.spawn.loadout.weapons[k_w2] = w;
     p.live.slots.current = static_cast<std::uint8_t>(k_w2);
-    p.live.slots.previous = p.live.slots.current;
     return p;
 }
 
@@ -70,7 +72,6 @@ PlayerState heavyWithMortar() {
     p.live.slots.magazine_rounds[k_w1] = magazineRounds(WeaponType::k_pistol);
     p.spawn.loadout.weapons[k_w4] = WeaponType::k_mortar;
     p.live.slots.current = static_cast<std::uint8_t>(k_w1);
-    p.live.slots.previous = p.live.slots.current;
     return p;
 }
 
@@ -88,6 +89,15 @@ AgentStep stepOnce(PlayerState const& state, PlayerInputState const& in, TickPoi
                    GameMap const& map) {
     now = now + k_tick;
     return step(state, in, now, map);
+}
+
+// stepOnce, with the step folded into `presentation` (kinematics/presentation_fold.hpp): the
+// presentation's `spin_rising` is the barrels' turning direction.
+AgentStep stepFolded(PlayerState const& state, PlayerInputState const& in, TickPoint& now,
+                     GameMap const& map, AgentPresentation& presentation) {
+    AgentStep s = stepOnce(state, in, now, map);
+    presentation = foldPresentation(presentation, state, s.state, &s.presentation, now);
+    return s;
 }
 
 // --- fireGate ---
@@ -109,12 +119,13 @@ TEST(StepSpinTest, FromRestFireHeldGrowsByATickCappedAndFiresFirstOnTheSpunUpTic
         std::int64_t const n = ticksOf(weaponSpinup(w));
         ASSERT_GT(n, 1) << weapon::name(w);
         TickPoint now = tickFromNanos(0);
+        AgentPresentation presentation;
         for (std::int64_t i = 1; i <= n + 3; ++i) {
-            AgentStep const s = stepOnce(state, holding(state, true), now, map);
+            AgentStep const s = stepFolded(state, holding(state, true), now, map, presentation);
             state = s.state;
             EXPECT_EQ(state.live.slots.spin_ns, std::min(i, n) * k_tick)
                 << weapon::name(w) << " " << i;
-            EXPECT_TRUE(state.live.slots.spin_rising) << weapon::name(w) << " " << i;
+            EXPECT_TRUE(presentation.spin_rising) << weapon::name(w) << " " << i;
             if (i < n) EXPECT_FALSE(s.output.fire_requested) << weapon::name(w) << " tick " << i;
             if (i == n) EXPECT_TRUE(s.output.fire_requested) << weapon::name(w) << " spun-up tick";
         }
@@ -126,7 +137,6 @@ TEST(StepSpinTest, FeatheringResumesFireAfterAsManyHeldTicksAsItWasReleased) {
     WeaponType const w = WeaponType::k_chaingun_s;
     PlayerState state = chaingunner(w);
     state.live.slots.spin_ns = weaponSpinup(w);
-    state.live.slots.spin_rising = true;
     std::int64_t const released = ticksOf(weaponSpinup(w)) / 2;
     ASSERT_GT(released, ticksOf(weapon::describe(w).cooldown))
         << "test setup: the release must outlast the fire cooldown";
@@ -153,11 +163,13 @@ TEST(StepSpinTest, ReleasedMidSpinDecaysByATickToZeroAndNeverBelow) {
         state = stepOnce(state, holding(state, true), now, map).state;
     ASSERT_EQ(state.live.slots.spin_ns, held * k_tick);
 
+    AgentPresentation presentation;
+    presentation.spin_rising = true;
     for (std::int64_t i = 1; i <= held + 5; ++i) {
-        AgentStep const s = stepOnce(state, holding(state, false), now, map);
+        AgentStep const s = stepFolded(state, holding(state, false), now, map, presentation);
         state = s.state;
         EXPECT_EQ(state.live.slots.spin_ns, std::max<std::int64_t>(held - i, 0) * k_tick) << i;
-        EXPECT_FALSE(state.live.slots.spin_rising) << i;
+        EXPECT_FALSE(presentation.spin_rising) << i;
         EXPECT_FALSE(s.output.fire_requested) << i;
     }
 }
@@ -167,15 +179,16 @@ TEST(StepSpinTest, ASlotSwitchWithFireHeldRestartsTheSpinFromZero) {
     PlayerState state = chaingunner(WeaponType::k_chaingun_s);
     state.spawn.loadout.weapons[k_w3] = WeaponType::k_chaingun_m;
     state.live.slots.spin_ns = weaponSpinup(WeaponType::k_chaingun_s);
-    state.live.slots.spin_rising = true;
+    AgentPresentation presentation;
+    presentation.spin_rising = true;
 
     PlayerInputState in = holding(state, true);
     in.intents.select_slot = static_cast<std::uint8_t>(k_w3);
     TickPoint now = tickFromNanos(0);
-    AgentStep const s = stepOnce(state, in, now, map);
+    AgentStep const s = stepFolded(state, in, now, map, presentation);
     ASSERT_EQ(s.state.live.slots.current, static_cast<std::uint8_t>(k_w3));
     EXPECT_EQ(s.state.live.slots.spin_ns, k_tick) << "from 0, plus this held tick";
-    EXPECT_TRUE(s.state.live.slots.spin_rising);
+    EXPECT_TRUE(presentation.spin_rising);
     EXPECT_FALSE(s.output.fire_requested);
 }
 
@@ -190,12 +203,13 @@ TEST(StepSpinTest, ANonSpinupWeaponNeverSpinsAndFiresOnItsFirstPress) {
     PlayerInputState pressed = holding(state, true);
     pressed.intents.fire_pressed = true;
     TickPoint now = tickFromNanos(0);
-    AgentStep s = stepOnce(state, pressed, now, map);
+    AgentPresentation presentation;
+    AgentStep s = stepFolded(state, pressed, now, map, presentation);
     EXPECT_TRUE(s.output.fire_requested) << "no spin-up: the first press fires at once";
     for (int i = 0; i < 20; ++i) {
         EXPECT_EQ(s.state.live.slots.spin_ns, 0 * ns) << i;
-        EXPECT_FALSE(s.state.live.slots.spin_rising) << i;
-        s = stepOnce(s.state, holding(s.state, true), now, map);
+        EXPECT_FALSE(presentation.spin_rising) << i;
+        s = stepFolded(s.state, holding(s.state, true), now, map, presentation);
     }
 }
 
@@ -205,12 +219,13 @@ TEST(StepSpinTest, ASpawnHeldBodyDoesNotSpinWithFireHeld) {
     state.live.vitals.spawn_hold_remaining_ns = 3 * k_tick;
     state.spawn.hold_until_release = true;
     TickPoint now = tickFromNanos(0);
+    AgentPresentation presentation;
     for (int i = 0; i < 10; ++i) {
-        AgentStep const s = stepOnce(state, holding(state, true), now, map);
+        AgentStep const s = stepFolded(state, holding(state, true), now, map, presentation);
         state = s.state;
         ASSERT_GT(state.live.vitals.spawn_hold_remaining_ns, 0 * ns) << "test setup: still held";
         EXPECT_EQ(state.live.slots.spin_ns, 0 * ns) << i;
-        EXPECT_FALSE(state.live.slots.spin_rising) << i;
+        EXPECT_FALSE(presentation.spin_rising) << i;
         EXPECT_FALSE(s.output.fire_requested) << i;
     }
 }

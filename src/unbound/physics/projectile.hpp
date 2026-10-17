@@ -536,11 +536,12 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   hit on a carrier drops the flag in place and carries no energy floor). `friendly_fire` is the
 ///   session rule (SessionRules::friendly_fire): with it off, a round still despawns/bounces on a
 ///   teammate but deals no damage AND drops no flag (the whole block, including `flag_drop`, is
-///   inside the `damageLands` gate); the firer's team is read off `agents` by owner id. A landing
-///   hit (`removed > 0`) also calls `recordDamageDirection` (physics_world.hpp) on the target with
-///   the round's OWN velocity negated -- where it flew in from, not where it struck the capsule, so
-///   a ricochet still points back at the wall it bounced off, not at the agent's own capsule
-///   surface.
+///   inside the `damageLands` gate); the firer's team is read off `agents` by owner id. The hit's
+///   `DamageEvent` has `shield_blocked` = the target's shield dropped and, for a landing hit
+///   (`removed > 0`), `source_yaw = damageYawToward(` the round's OWN velocity negated`)`
+///   (physics_world.hpp) -- where it flew in from, not where it struck the capsule, so a ricochet
+///   still points back at the wall it bounced off, not at the agent's own capsule surface; empty
+///   otherwise.
 /// \detail Sticky rounds (`contactRule(p, now).sticks`): a `k_free` one with
 ///   `armed_remaining_ns == 0` that hits an agent deals the penetrating hit above (push; damage,
 ///   shock overcharge, forced flag drop, `DamageEvent`, all under the same `damageLands` gate) and

@@ -109,6 +109,7 @@ cc_library(
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
     ],
 )
 
@@ -165,6 +166,7 @@ cc_library(
         "//unbound/kinematics:tuning",
         "//unbound/kinematics:weapon_pose",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
     ],
 )
 
@@ -196,6 +198,7 @@ cc_library(
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:suit",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
     ],
 )
 
@@ -214,6 +217,7 @@ cc_library(
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:suit",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
     ],
 )
 
@@ -233,6 +237,7 @@ cc_library(
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
     ],
 )
 
@@ -374,6 +379,7 @@ cc_library(
         "//unbound/common:weapon",
         "//unbound/game:loadout",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
     ],
 )
 
@@ -414,6 +420,7 @@ cc_library(
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
     ],
 )
 
@@ -441,6 +448,7 @@ cc_library(
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
     ],
 )
 
@@ -469,6 +477,7 @@ cc_library(
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
     ],
 )
 
@@ -607,6 +616,7 @@ cc_library(
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:suit",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
         "//unbound/state:deployable",
         "//unbound/state:flag",
     ],
@@ -758,6 +768,7 @@ cc_library(
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
     ],
 )
 
@@ -827,6 +838,7 @@ cc_test(
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
         "//unbound/state:deployable",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -860,6 +872,7 @@ cc_test(
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -946,6 +959,7 @@ cc_test(
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -968,6 +982,7 @@ cc_test(
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:suit",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1004,6 +1019,7 @@ cc_test(
         "//unbound/game:arm",
         "//unbound/kinematics:tuning",
         "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent_presentation",
         "//unbound/state:flag",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -1021,6 +1037,7 @@ cc_test(
         "//unbound/common:weapon",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1054,6 +1071,7 @@ cc_test(
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1076,6 +1094,7 @@ cc_test(
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1136,6 +1155,7 @@ cc_test(
         "//unbound/game:loadout",
         "//unbound/modelling:suit",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1215,6 +1235,7 @@ cc_test(
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1403,6 +1424,7 @@ cc_test(
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

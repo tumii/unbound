@@ -192,7 +192,8 @@ std::vector<DebrisPiece> spawnDebris(DebrisSuit const& suit, std::span<Explosion
                           suit.body_color.a};
     SDL_FColor const effect{suit.effect_color.r, suit.effect_color.g, suit.effect_color.b,
                             suit.effect_color.a};
-    BodyPartPoses const poses = posedBodyPartPoses(suit.state, suit.aim, now, suit.motion);
+    BodyPartPoses const poses =
+        posedBodyPartPoses(suit.state, suit.aim, now, suit.motion, suit.presentation);
     std::vector<DebrisPiece> pieces;
     pieces.reserve(poses.count);
     SDL_FColor const armor{suit.armor_color.r, suit.armor_color.g, suit.armor_color.b,

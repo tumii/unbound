@@ -131,7 +131,6 @@ TEST(ContactShadowTest, OnlyPositionAndSuitMatter) {
     PlayerState busy = plain;
     busy.live.body.grounded = true;
     busy.live.body.skiing = true;
-    busy.live.body.ski_axis = Vec3<double>{1.0, 0.0, 0.0};
     busy.live.vitals.energy = suit::describe(suit::SuitType::k_heavy).energy;
     busy.live.vitals.armor = suit::describe(suit::SuitType::k_heavy).armor;
     std::optional<ContactShadow> const a = contactShadow(plain, map);

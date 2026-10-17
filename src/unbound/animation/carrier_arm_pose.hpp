@@ -16,6 +16,7 @@
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 
 // The robotic carrier arms that hold every carried weapon: the small and medium pairs of thin
 // flat-linked arms on the backpack's side edges, which hold their guns stowed flat across the back
@@ -126,11 +127,13 @@ struct CarrierArmPoses {
 ///   medium left, medium right, large; absent carriers (`segment_count == 0` in
 ///   `suitGeometry(state.spawn.suit_type).carriers`) skipped.
 /// \pre `aim.frame` unit; `state.spawn.suit_type` valid; `state.live.slots.current`,
-///   `state.live.slots.previous` < `k_inventory_slot_count`; every field of `motion` finite.
+///   `presentation.previous_slot` < `k_inventory_slot_count`; every field of `motion` finite.
 /// \detail With `Sk = torsoSkeletonPose(state, aim.frame, motion)` and `Q` its chest bone (with
 ///   the zero motion exactly the heading basis `detail::headingBasis(aim.frame)` and world up),
 ///   `P = restPointOn(suit, Sk, k_chest, .)`, `t = slotSwitchProgress(state, now)`, `t_out =
-///   slotStowProgress(state, now)` and `boxes = weaponBoxPoses(state, aim, now, motion)`. Every
+///   slotStowProgress(state, presentation, now)` and `boxes = weaponBoxPoses(state, aim, now,
+///   motion, presentation)`; the just-left previous slot is `presentation.previous_slot` (default:
+///   an agent that never switched). Every
 ///   rule below for `s` as the current slot (equip) reads `t`; every rule for `s` as the
 ///   just-left previous slot (unequip) reads `t_out` in place of `t`, its window being `t_out < 1`
 ///   (the two are equal unless the current slot is the side-arm carrier's or the arm slot). A
@@ -211,6 +214,7 @@ struct CarrierArmPoses {
 /// \todo ISSUE 26-10-05-01 Thruster/pack/carrier measured residuals
 /// \todo ISSUE 26-10-06-04 Utility arm and body proportion measured residuals
 [[nodiscard]] CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim,
-                                              TickPoint now, BodyMotion const& motion = {});
+                                              TickPoint now, BodyMotion const& motion = {},
+                                              AgentPresentation const& presentation = {});
 
 }  // namespace unbound

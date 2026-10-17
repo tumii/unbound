@@ -120,9 +120,10 @@ class SpoolPublisher {
     ///      "[replay] <file_name>: cannot decode the world at <p> ns: <what>" once each time
     ///      decoding starts failing.
     ///   2. `setWorld(world, k_unspawned_agent_id, {0,0,0}, BodilessKind::k_watching,
-    ///      k_spectator_team)`; chat, roster, stats and spawn markers set empty and the session
-    ///      set to `SessionInfo{}` with team_count 0, then every `convergentAt(p)` datagram
-    ///      through applyViewMessage stamped `now_ns`, then every
+    ///      k_spectator_team)` and `setPresentation(reader.presentationAt(p))` (the recorded
+    ///      presentation; an empty one when the world failed to decode); chat, roster, stats and
+    ///      spawn markers set empty and the session set to `SessionInfo{}` with team_count 0, then
+    ///      every `convergentAt(p)` datagram through applyViewMessage stamped `now_ns`, then every
     ///      `oneShotsBetween(p - k_one_shot_window_ns, p)` datagram stamped
     ///      `now_ns - (p - its time)`; then `setMatch(makeMatchView(latest match state (default
     ///      when none), world.tick, k_unspawned_agent_id, k_spectator_team, the rebuilt

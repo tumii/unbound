@@ -124,14 +124,16 @@ Vec3 toVec3(unbound::Vec3<double> const& v) { return Vec3{v.x, v.y, v.z}; }
 /// \brief An agent's own translucent shield shell colour at `state`'s own timestamp, or
 ///   `std::nullopt` while it has nothing to show.
 /// \detail `render::k_shield_shell_color`'s rgb and alpha, the shell's existing 3D-only
-///   translucency, scaled by `render::shieldFlashAlpha(state) / render::k_shield_flash_peak_alpha`
+///   translucency, scaled by `render::shieldFlashAlpha(state, presentation) /
+///   render::k_shield_flash_peak_alpha`
 ///   -- 0 (nullopt) when the shield hasn't blocked anything in the last
 ///   `render::k_shield_flash_duration_ns`, at the shell's ordinary alpha the instant it does,
 ///   fading in between. `std::nullopt` (never `alpha == 0`'s SDL_FColor) so a caller's `if` skips
 ///   the draw call outright rather than submitting an invisible one.
-[[nodiscard]] std::optional<SDL_FColor> agentShieldShellColor(unbound::PlayerState const& state,
-                                                              unbound::TickPoint now) {
-    float const flash_alpha = render::shieldFlashAlpha(state, now);
+[[nodiscard]] std::optional<SDL_FColor> agentShieldShellColor(
+    unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
+    unbound::TickPoint now) {
+    float const flash_alpha = render::shieldFlashAlpha(state, presentation, now);
     if (flash_alpha <= 0.0f) return std::nullopt;
     SDL_FColor color = render::k_shield_shell_color;
     color.a *= flash_alpha / render::k_shield_flash_peak_alpha;
@@ -542,6 +544,8 @@ class Renderer3d final : public Renderer {
             for (ui::FlagHighlight const& highlight :
                  ui::flagHighlights(s.flags, flag_viewer_agent_id, flag_viewer_team)) {
                 FlagState const& flag = s.flags[highlight.flag_index];
+                FlagPresentation const flag_presentation =
+                    sceneFlagPresentationOf(s, highlight.flag_index);
                 FlagPose pose;
                 if (highlight.at_stand) {
                     pose = flagPoseAt(unbound::Vec3<double>{
@@ -551,8 +555,9 @@ class Renderer3d final : public Renderer {
                 } else if (flag.live.phase == FlagPhase::k_carried) {
                     PlayerState const* holder = findHolder(s, flag.live.holder);
                     if (holder == nullptr) continue;
-                    pose = heldFlagPose(*holder, flag, agentAim(s, *holder).frame,
-                                        tickFromNanos(s.pose_ns), agentMotion(s, *holder));
+                    pose =
+                        heldFlagPose(*holder, flag, flag_presentation, agentAim(s, *holder).frame,
+                                     tickFromNanos(s.pose_ns), agentMotion(s, *holder));
                 } else {
                     pose = flagPoseAt(unbound::Vec3<double>{
                         static_cast<double>(toMillimeters(flag.live.position.x)),
@@ -595,12 +600,12 @@ class Renderer3d final : public Renderer {
         m_ski_dish_draws.clear();
         unbound::TickPoint const dish_tick = unbound::tickFromNanos(s.pose_ns);
         if (s.ego_has_body) {
-            m_ski_dish_draws[s.ego.spawn.agent_id] =
-                render::resolveSkiDish(m_ski_dish_hold, s.ego, *m_map, dish_tick);
+            m_ski_dish_draws[s.ego.spawn.agent_id] = render::resolveSkiDish(
+                m_ski_dish_hold, s.ego, *m_map, dish_tick, s.ego_presentation);
         }
         for (RenderAgent const& agent : s.agents) {
-            m_ski_dish_draws[agent.state.spawn.agent_id] =
-                render::resolveSkiDish(m_ski_dish_hold, agent.state, *m_map, dish_tick);
+            m_ski_dish_draws[agent.state.spawn.agent_id] = render::resolveSkiDish(
+                m_ski_dish_hold, agent.state, *m_map, dish_tick, agent.presentation);
         }
         if (!s.body_motion) {
             for (auto& [agent_id, draw] : m_ski_dish_draws) {
@@ -612,11 +617,13 @@ class Renderer3d final : public Renderer {
             return;
         }
         if (s.ego_has_body) {
-            static_cast<void>(resolveBodyMotion(m_body_motion_hold, s.ego, egoAim(s), s.pose_ns));
+            static_cast<void>(resolveBodyMotion(m_body_motion_hold, s.ego, egoAim(s), s.pose_ns,
+                                                s.ego_presentation));
         }
         for (RenderAgent const& agent : s.agents) {
             static_cast<void>(resolveBodyMotion(m_body_motion_hold, agent.state,
-                                                agentAim(s, agent.state), s.pose_ns));
+                                                agentAim(s, agent.state), s.pose_ns,
+                                                agent.presentation));
         }
     }
 
@@ -639,6 +646,7 @@ class Renderer3d final : public Renderer {
         suits.reserve(s.agents.size() + 1);
         if (s.ego_has_body) {
             suits.push_back(render::DebrisSuit{.state = s.ego,
+                                               .presentation = s.ego_presentation,
                                                .aim = ego_aim,
                                                .motion = motionOf(s.ego.spawn.agent_id),
                                                .body_color = to_render(ego_color),
@@ -648,6 +656,7 @@ class Renderer3d final : public Renderer {
         for (RenderAgent const& agent : s.agents) {
             suits.push_back(render::DebrisSuit{
                 .state = agent.state,
+                .presentation = agent.presentation,
                 .aim = withBallisticTilt(s, agent.state, weaponAimOf(agent.state)),
                 .motion = motionOf(agent.state.spawn.agent_id),
                 .body_color =
@@ -1301,12 +1310,14 @@ class Renderer3d final : public Renderer {
             // carried one draws at its holder's held pose (heldFlagPose), ego included -- in first
             // person the patch is what the player sees. A holder not found among the drawn agents
             // (a stale snapshot mid-transition) skips that one flag.
-            for (FlagState const& flag : s.flags) {
+            for (std::size_t flag_index = 0; flag_index < s.flags.size(); ++flag_index) {
+                FlagState const& flag = s.flags[flag_index];
                 FlagPose pose;
                 if (flag.live.phase == FlagPhase::k_carried) {
                     PlayerState const* holder = findHolder(s, flag.live.holder);
                     if (holder == nullptr) continue;
-                    pose = heldFlagPose(*holder, flag, agentAim(s, *holder).frame, frame_tick,
+                    pose = heldFlagPose(*holder, flag, sceneFlagPresentationOf(s, flag_index),
+                                        agentAim(s, *holder).frame, frame_tick,
                                         agentMotion(s, *holder));
                 } else {
                     pose = flagPoseAt(unbound::Vec3<double>{
@@ -1371,12 +1382,13 @@ class Renderer3d final : public Renderer {
                     withBallisticTilt(s, agent.state, weaponAimOf(agent.state));
                 BodyMotion const motion = motionOf(agent.state.spawn.agent_id);
                 beginSuitLighting(s.suit_model);
-                render::addSuitBody(*m_entity, agent.state, remote_aim, frame_tick, s.suit_model,
-                                    m_suit_meshes, color, armor, effect, motion, s.mesh_armor);
+                render::addSuitBody(*m_entity, agent.state, agent.presentation, remote_aim,
+                                    frame_tick, s.suit_model, m_suit_meshes, color, armor, effect,
+                                    motion, s.mesh_armor);
                 endSuitLighting();
                 addContactShadow(agent.state, s.suit_model);
                 if (std::optional<SDL_FColor> const shell_color =
-                        agentShieldShellColor(agent.state, frame_tick)) {
+                        agentShieldShellColor(agent.state, agent.presentation, frame_tick)) {
                     m_entity->addTranslucentCapsule(
                         render::suitMeshIndex(agent.state.spawn.suit_type),
                         toRenderVec3(agent.state.live.body.position),
@@ -1392,28 +1404,30 @@ class Renderer3d final : public Renderer {
                 }
                 render::addSkiDish(*m_entity, skiDishDrawOf(agent.state.spawn.agent_id), *m_map,
                                    effect, skiDiscLeanOf(s, agent.state, remote_aim, motion));
-                render::addThrusters(*m_entity, *m_map, agent.state,
+                render::addThrusters(*m_entity, *m_map, agent.state, agent.presentation,
                                      agentDebugOf(s.agent_debug, agent.state.spawn.agent_id),
                                      frame_tick, remote_aim, color, armor, effect, motion,
                                      s.suit_model, m_suit_meshes);
                 render::addMeleeSwing(*m_entity, agent.state, effect);
                 beginSuitLighting(s.suit_model);
-                render::addWeaponBoxes(*m_entity, agent.state, remote_aim, frame_tick, weaponColor,
-                                       motion);
-                render::addArmWeaponBox(*m_entity, agent.state, remote_aim, frame_tick, weaponColor,
-                                        motion);
-                render::addArm(*m_entity, agent.state, remote_aim, frame_tick, s.flags, color,
-                               effect, motion, s.suit_model, m_suit_meshes, armor);
+                render::addWeaponBoxes(*m_entity, agent.state, agent.presentation, remote_aim,
+                                       frame_tick, weaponColor, motion);
+                render::addArmWeaponBox(*m_entity, agent.state, agent.presentation, remote_aim,
+                                        frame_tick, weaponColor, motion);
+                render::addArm(*m_entity, agent.state, agent.presentation, remote_aim, frame_tick,
+                               s.flags, s.flag_presentation, color, effect, motion, s.suit_model,
+                               m_suit_meshes, armor);
                 endSuitLighting();
                 render::addHeldPlaceable(*m_entity, agent.state, remote_aim, frame_tick, motion);
                 render::addHeldThrowable(*m_entity, agent.state, remote_aim, frame_tick,
                                          colorForProjectile, motion);
                 beginSuitLighting(s.suit_model);
-                render::addCarrierArms(*m_entity, agent.state, remote_aim, frame_tick, color,
-                                       motion, s.suit_model, m_suit_meshes, armor, effect);
+                render::addCarrierArms(*m_entity, agent.state, agent.presentation, remote_aim,
+                                       frame_tick, color, motion, s.suit_model, m_suit_meshes,
+                                       armor, effect);
                 endSuitLighting();
-                render::addGrappleLine(*m_entity, agent.state, remote_aim, cam.position,
-                                       grapple_line_viewport_px_per_radian);
+                render::addGrappleLine(*m_entity, agent.state, agent.presentation, remote_aim,
+                                       cam.position, grapple_line_viewport_px_per_radian);
                 // Materialising peer: the shell + translucent capsule overlay draw regardless of
                 // view mode (a peer's own first-person view is irrelevant here).
                 if (toNanos(agent.state.live.vitals.spawn_hold_remaining_ns) > 0) {
@@ -1430,13 +1444,13 @@ class Renderer3d final : public Renderer {
             if (s.view_mode != ViewMode::k_first && s.ego_has_body) {
                 beginSuitLighting(s.suit_model);
                 // ISSUE 26-07-20-00 Tilt capsule to half the attachment angle when wall-attached
-                render::addSuitBody(*m_entity, s.ego, ego_aim, frame_tick, s.suit_model,
-                                    m_suit_meshes, player_color, player_armor_color,
+                render::addSuitBody(*m_entity, s.ego, s.ego_presentation, ego_aim, frame_tick,
+                                    s.suit_model, m_suit_meshes, player_color, player_armor_color,
                                     player_effect_color, ego_motion, s.mesh_armor);
                 endSuitLighting();
                 addContactShadow(s.ego, s.suit_model);
                 if (std::optional<SDL_FColor> const shell_color =
-                        agentShieldShellColor(s.ego, frame_tick)) {
+                        agentShieldShellColor(s.ego, s.ego_presentation, frame_tick)) {
                     m_entity->addTranslucentCapsule(render::suitMeshIndex(s.ego.spawn.suit_type),
                                                     ego_pos, render::k_shield_shell_inflate_scale,
                                                     *shell_color, shieldFlashGlow(),
@@ -1452,7 +1466,7 @@ class Renderer3d final : public Renderer {
                                    player_effect_color,
                                    skiDiscLeanOf(s, s.ego, ego_aim, ego_motion));
                 // ISSUE 26-09-28-02 Ego thrusters use look_heading_yaw instead of the aim frame
-                render::addThrusters(*m_entity, *m_map, s.ego,
+                render::addThrusters(*m_entity, *m_map, s.ego, s.ego_presentation,
                                      agentDebugOf(s.agent_debug, s.ego.spawn.agent_id), frame_tick,
                                      ego_aim, player_color, player_armor_color, player_effect_color,
                                      ego_motion, s.suit_model, m_suit_meshes);
@@ -1472,34 +1486,35 @@ class Renderer3d final : public Renderer {
             if (s.ego_has_body) {
                 beginSuitLighting(s.suit_model);
                 // ISSUE 26-09-28-01 Chaingun L and shoulder weapons block first-person view
-                render::addWeaponBoxes(*m_entity, s.ego, ego_aim, frame_tick, weaponColor,
-                                       ego_motion);
+                render::addWeaponBoxes(*m_entity, s.ego, s.ego_presentation, ego_aim, frame_tick,
+                                       weaponColor, ego_motion);
                 if (s.view_mode == ViewMode::k_first &&
                     s.suit_model != render::SuitModel::k_capsule) {
                     // ISSUE 26-09-07-00 Polish ego first-person beam, ports and arms
-                    render::addFirstPersonArms(*m_entity, s.ego, ego_aim, frame_tick, s.suit_model,
-                                               m_suit_meshes, player_color, player_armor_color,
+                    render::addFirstPersonArms(*m_entity, s.ego, s.ego_presentation, ego_aim,
+                                               frame_tick, s.suit_model, m_suit_meshes,
+                                               player_color, player_armor_color,
                                                player_effect_color, ego_motion, s.mesh_armor);
                 }
                 // ISSUE 26-10-03-04 Arm-slot pose and HUD art defects
-                render::addArmWeaponBox(*m_entity, s.ego, ego_aim, frame_tick, weaponColor,
-                                        ego_motion);
+                render::addArmWeaponBox(*m_entity, s.ego, s.ego_presentation, ego_aim, frame_tick,
+                                        weaponColor, ego_motion);
                 // ISSUE 26-09-19-01 Fix held weapon and pose art defects
-                render::addArm(*m_entity, s.ego, ego_aim, frame_tick, s.flags, player_color,
-                               player_effect_color, ego_motion, s.suit_model, m_suit_meshes,
-                               player_armor_color);
+                render::addArm(*m_entity, s.ego, s.ego_presentation, ego_aim, frame_tick, s.flags,
+                               s.flag_presentation, player_color, player_effect_color, ego_motion,
+                               s.suit_model, m_suit_meshes, player_armor_color);
                 endSuitLighting();
                 render::addHeldPlaceable(*m_entity, s.ego, ego_aim, frame_tick, ego_motion);
                 // ISSUE 26-09-20-01 Throw-swing animation plays while overcharge suppresses throw
                 render::addHeldThrowable(*m_entity, s.ego, ego_aim, frame_tick, colorForProjectile,
                                          ego_motion);
                 beginSuitLighting(s.suit_model);
-                render::addCarrierArms(*m_entity, s.ego, ego_aim, frame_tick, player_color,
-                                       ego_motion, s.suit_model, m_suit_meshes, player_armor_color,
-                                       player_effect_color);
+                render::addCarrierArms(*m_entity, s.ego, s.ego_presentation, ego_aim, frame_tick,
+                                       player_color, ego_motion, s.suit_model, m_suit_meshes,
+                                       player_armor_color, player_effect_color);
                 endSuitLighting();
                 // ISSUE 26-09-13-01 Fix grapple cord visibility, origin and colour
-                render::addGrappleLine(*m_entity, s.ego, ego_aim, cam.position,
+                render::addGrappleLine(*m_entity, s.ego, s.ego_presentation, ego_aim, cam.position,
                                        grapple_line_viewport_px_per_radian);
                 // In first person the own capsule (and its translucent overlay) stays hidden as
                 // today, but the shell still draws -- the cull-none pipeline handles the eye

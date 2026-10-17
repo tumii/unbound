@@ -98,7 +98,8 @@ void ReplayReader::indexRecord(std::size_t index) {
     }
 }
 
-std::shared_ptr<std::vector<WorldState> const> ReplayReader::segmentWorlds(std::size_t segment) {
+std::shared_ptr<std::vector<ReplayReader::DecodedWorld> const> ReplayReader::segmentWorlds(
+    std::size_t segment) {
     auto const cached =
         std::find_if(m_cache.begin(), m_cache.end(),
                      [segment](CachedSegment const& c) { return c.segment == segment; });
@@ -109,26 +110,42 @@ std::shared_ptr<std::vector<WorldState> const> ReplayReader::segmentWorlds(std::
         for (std::size_t i = hit.worlds->size(); i < records.size(); ++i) {
             std::optional<std::vector<std::byte>> const full =
                 hit.chains.feed(m_replay.records[records[i]]);
-            hit.worlds->push_back(deserializeWorldState(*full));
+            DecodedWorld decoded;
+            decoded.world = deserializeWorldState(*full, nullptr, &decoded.presentation);
+            hit.worlds->push_back(std::move(decoded));
         }
         m_cache.push_back(std::move(hit));
         return m_cache.back().worlds;
     }
-    CachedSegment decoded{segment, ChainDecoder{}, std::make_shared<std::vector<WorldState>>()};
+    CachedSegment decoded{segment, ChainDecoder{}, std::make_shared<std::vector<DecodedWorld>>()};
     decoded.worlds->reserve(records.size());
     for (std::size_t const record_index : records) {
         std::optional<std::vector<std::byte>> const full =
             decoded.chains.feed(m_replay.records[record_index]);
-        decoded.worlds->push_back(deserializeWorldState(*full));
+        DecodedWorld world;
+        world.world = deserializeWorldState(*full, nullptr, &world.presentation);
+        decoded.worlds->push_back(std::move(world));
     }
     if (m_cache.size() >= k_cached_segments) m_cache.erase(m_cache.begin());
     m_cache.push_back(std::move(decoded));
     return m_cache.back().worlds;
 }
 
-WorldState ReplayReader::worldOf(std::size_t index) {
+ReplayReader::DecodedWorld ReplayReader::decodedOf(std::size_t index) {
     WorldEntry const& entry = m_worlds[index];
     return (*segmentWorlds(entry.segment))[entry.index_in_segment];
+}
+
+WorldState ReplayReader::worldOf(std::size_t index) { return decodedOf(index).world; }
+
+std::size_t ReplayReader::recordBefore(NanosecondI64 t) const {
+    NanosecondI64 const clamped = std::clamp(t, start(), end());
+    auto const after = afterTime(m_worlds, clamped);
+    return static_cast<std::size_t>(after - m_worlds.begin()) - 1;
+}
+
+WorldPresentation ReplayReader::presentationAt(NanosecondI64 t) {
+    return decodedOf(recordBefore(t)).presentation;
 }
 
 WorldState ReplayReader::worldAt(NanosecondI64 t) {

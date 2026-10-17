@@ -37,7 +37,6 @@ PlayerState standing(std::uint64_t id, double x_mm) {
     p.live.body.grounded = true;
     p.spawn.loadout.weapons[k_w2] = WeaponType::k_disc_launcher_s;
     p.live.slots.current = k_w2;
-    p.live.slots.previous = k_w2;
     return p;
 }
 

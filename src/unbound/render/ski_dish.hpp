@@ -9,6 +9,7 @@
 #include "src/unbound/render/ski_dish_tuning.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 
 // The ski dish, a lens: the translucent disc of two mirrored spherical caps drawn under a skiing
 // agent, spanning the ski cushion, round while skiing omnidirectionally and a long ellipse along
@@ -39,7 +40,8 @@ struct SkiDishPose {
 ///     sample's height is within k_ski_dish_ground_tolerance_mm of the feet z (absolute distance,
 ///     above or below, inclusive) and the
 ///     normal is non-zero. Otherwise (0, 0, 1).
-///   - Directional (ski_axis minus its component along `up` has length > 1e-6): long_axis = that
+///   - Directional (`presentation.ski_axis` minus its component along `up` has length > 1e-6):
+///     long_axis = that
 ///     projection normalized, long_radius = k_ski_dish_long_radius_scale · r, short_radius =
 ///     k_ski_dish_short_radius_scale · r.
 ///   - Omnidirectional (otherwise, including a zero ski_axis or one parallel to `up`): long =
@@ -51,9 +53,11 @@ struct SkiDishPose {
 ///   - bottom_mm = feet - up * height_mm, so the top (`bottom_mm + up * height_mm`) is exactly the
 ///     feet (1e-9 mm) and the lens hangs below them along `-up`.
 ///   - There is no terrain lift: on concave terrain the lens may cut the surface.
-///   Pure.
+///   `presentation` is the agent's (kinematics/presentation_fold.hpp); only its `ski_axis` is
+///   read, and the default (a zero axis) gives the omnidirectional lens. Pure.
 /// \todo ISSUE 26-10-03-01 Fix ski dish and lens art defects
-[[nodiscard]] std::optional<SkiDishPose> skiDishPose(PlayerState const& state, GameMap const& map);
+[[nodiscard]] std::optional<SkiDishPose> skiDishPose(PlayerState const& state, GameMap const& map,
+                                                     AgentPresentation const& presentation = {});
 
 /// \brief The blendable part of a dish: its long axis (unit, in the dish plane) and radii.
 struct SkiDishShape {
@@ -87,17 +91,18 @@ struct SkiDishShape {
                                                 SkiDishShape const& target, Vec3d const& up,
                                                 std::int64_t elapsed_ns);
 
-/// \brief As skiDishPose(state, map), with the long axis and radii taken from `shape` instead of
-///   the ski axis: long_axis = shape.long_axis projected into the plane perpendicular to the
-///   computed `up` and normalized (when that projection is shorter than 1e-6, the two-argument
-///   form's axis rule for the state's ski axis); long and short radius = shape's; `up`, bottom
-///   and height as the two-argument form, then raised along world z by `shape.lift_mm` (the top
-///   is the feet plus `(0, 0, shape.lift_mm)`; exactly the feet for the default 0). nullopt when
-///   `state.live.body.skiing` is false. skiDishPose(state, map) equals this with the shape it
-///   computes itself. Pure.
+/// \brief As skiDishPose(state, map, presentation), with the long axis and radii taken from
+///   `shape` instead of the ski axis: long_axis = shape.long_axis projected into the plane
+///   perpendicular to the computed `up` and normalized (when that projection is shorter than 1e-6,
+///   the other form's axis rule for `presentation.ski_axis`); long and short radius = shape's;
+///   `up`, bottom and height as the other form, then raised along world z by `shape.lift_mm` (the
+///   top is the feet plus `(0, 0, shape.lift_mm)`; exactly the feet for the default 0). nullopt
+///   when `state.live.body.skiing` is false. skiDishPose(state, map, presentation) equals this
+///   with the shape it computes itself. Pure.
 /// \pre shape radii positive.
 [[nodiscard]] std::optional<SkiDishPose> skiDishPose(PlayerState const& state, GameMap const& map,
-                                                     SkiDishShape const& shape);
+                                                     SkiDishShape const& shape,
+                                                     AgentPresentation const& presentation = {});
 
 /// \brief The dish's cut through a 2D slice: half-width along the slice, height, and axis.
 struct SkiDishProfile {
@@ -230,18 +235,20 @@ struct SkiDishDraw {
 /// \brief The dish to draw under `state` at `now`, with visual hysteresis over `hold`.
 /// \detail By case, for `state.spawn.agent_id`'s entry:
 ///   - `state.live.body.skiing` true: the entry is created if absent; its last_skiing = now,
-///     ski_axis = state.live.body.ski_axis, and it is marked seen (`shown` and `last_resolved` are
-///     kept). The target is skiDishPose(state, map); the drawn pose is the blended one below, at
-///     alpha k_ski_dish_alpha -- a dish appears, at its target shape, on the first skiing frame.
+///     ski_axis = presentation.ski_axis, and it is marked seen (`shown` and `last_resolved` are
+///     kept). The target is skiDishPose(state, map, presentation); the drawn pose is the blended
+///     one below, at alpha k_ski_dish_alpha -- a dish appears, at its target shape, on the first
+///     skiing frame.
 ///   - Not skiing, no entry: the entry stays absent; nullopt.
 ///   - Not skiing, entry with now earlier than its last_skiing (a clock reset): the entry is
 ///     erased; nullopt.
 ///   - Not skiing, otherwise: a = skiDishHoldAlpha(now - last_skiing). When a is 0 the entry is
 ///     erased; nullopt. Otherwise the entry is marked seen (time and
 ///     axis unchanged) and the target is recomputed at the agent's current
-///     position, as skiDishPose of a copy of `state` with body.skiing = true and body.ski_axis =
-///     the entry's recorded axis (so it follows the body and the ground, shaped as when last
-///     skiing); the drawn pose is the blended one below, at alpha k_ski_dish_alpha · a.
+///     position, as skiDishPose of a copy of `state` with body.skiing = true and a copy of
+///     `presentation` with ski_axis = the entry's recorded axis (so it follows the body and the
+///     ground, shaped as when last skiing); the drawn pose is the blended one below, at alpha
+///     k_ski_dish_alpha · a.
 ///   The drawn shape blends: with the entry's `shown` set and now >= last_resolved, the pose is
 ///   skiDishPose(..., approachSkiDishShape(shown, target, target.up, now - last_resolved)), where
 ///   `target` is the shape of the pose the case above computes -- when that state is not
@@ -258,9 +265,11 @@ struct SkiDishDraw {
 ///   returned `lift_mm` is the drawn shape's. Over a continuous run of frames toward a fixed
 ///   target, the remaining radius difference after T ns is the start difference times exp(-T /
 ///   k_ski_dish_shape_time_constant_ns) (about e^-20 at k_ski_dish_shape_snap_ns). So a released
-///   ski key shows a dish for at most k_ski_dish_hold_ns + k_ski_dish_fade_ns more.
+///   ski key shows a dish for at most k_ski_dish_hold_ns + k_ski_dish_fade_ns more. `presentation`
+///   is the agent's (default: a zero ski axis).
 [[nodiscard]] std::optional<SkiDishDraw> resolveSkiDish(SkiDishHold& hold, PlayerState const& state,
-                                                        GameMap const& map, TickPoint now);
+                                                        GameMap const& map, TickPoint now,
+                                                        AgentPresentation const& presentation = {});
 
 /// \brief Drops every entry of `hold` not resolved since the previous call (agents that are
 ///   gone or no longer drawn) and clears the seen mark on the rest. Call once per frame after all

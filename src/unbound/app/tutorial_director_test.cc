@@ -19,6 +19,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/presentation_fold.hpp"
 
 // TutorialDirector driven against the real baked maps/tutorial.fpsmap and its course zones
 // through the same beforeTick/server.tick()/afterTick sequence app/session.hpp's runPhysicsThread
@@ -180,7 +181,18 @@ void completeActivePhase(Harness& h) {
             h.tick();
             return;
         }
-        if (phase == Phase::k_p_dash) body.live.body.last_dash_at = h.server.state().tick;
+        if (phase == Phase::k_p_dash) {
+            // A real dash (the server folds its flash into its presentation), then the body back
+            // in the zone while the flash still shows.
+            h.server.resetAgent(k_ego_agent_id, body);
+            PlayerInputState dash;
+            dash.intents.dash_pressed = true;
+            dash.controls.move_forward = true;
+            h.tick(dash);
+            h.server.resetAgent(k_ego_agent_id, body);
+            h.tickWithoutPhysics();
+            return;
+        }
         if (phase == Phase::k_p_grind) body.live.body.ski_locked = true;
         if (phase == Phase::k_p_speed) {
             auto const gate_mm_s = std::llround(tutorial::k_speed_gate_min_mm_s);

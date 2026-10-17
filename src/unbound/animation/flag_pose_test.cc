@@ -19,6 +19,7 @@
 #include "unbound/game/arm.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/flag.hpp"
 
 // animation/flag_pose.hpp's carried-flag geometry (heldFlagPose) and the
@@ -44,6 +45,7 @@ double magnitude3(Vec3<double> const& v) { return std::sqrt(v.x * v.x + v.y * v.
 struct Carrier {
     PlayerState holder;
     FlagState flag;
+    FlagPresentation presentation;
 };
 
 Carrier makeCarrier(suit::SuitType suit) {
@@ -63,7 +65,8 @@ TEST(HeldFlagPoseTest, GripIsTheArmsEffector) {
     Carrier const carrier = makeCarrier(suit::SuitType::k_medium);
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
-    FlagPose const pose = heldFlagPose(carrier.holder, carrier.flag, aim_dir, k_now);
+    FlagPose const pose =
+        heldFlagPose(carrier.holder, carrier.flag, carrier.presentation, aim_dir, k_now);
     ArmPose const arm = armPose(carrier.holder, along(carrier.holder, aim_dir), k_now,
                                 std::span<FlagState const>(&carrier.flag, 1));
     Vec3<Length> const hand = arm.joint[arm.segment_count];
@@ -77,7 +80,8 @@ TEST(HeldFlagPoseTest, GripIsTheArmsEffector) {
 TEST(HeldFlagPoseTest, PoleIsVerticalAndSpansExactlyThePoleHeight) {
     Carrier const carrier = makeCarrier(suit::SuitType::k_light);
     Vec3<double> const aim_dir{0.0, 1.0, 0.0};
-    FlagPose const pose = heldFlagPose(carrier.holder, carrier.flag, aim_dir, k_now);
+    FlagPose const pose =
+        heldFlagPose(carrier.holder, carrier.flag, carrier.presentation, aim_dir, k_now);
 
     EXPECT_NEAR(pose.pole_top.x, pose.pole_bottom.x, 1e-9);
     EXPECT_NEAR(pose.pole_top.y, pose.pole_bottom.y, 1e-9);
@@ -88,7 +92,8 @@ TEST(HeldFlagPoseTest, PoleIsVerticalAndSpansExactlyThePoleHeight) {
 TEST(HeldFlagPoseTest, TbarAxisIsTheHeadingsHorizontalRight) {
     Carrier const carrier = makeCarrier(suit::SuitType::k_heavy);
     Vec3<double> const aim_dir = normalized(Vec3<double>{1.0, 0.5, 0.3});
-    FlagPose const pose = heldFlagPose(carrier.holder, carrier.flag, aim_dir, k_now);
+    FlagPose const pose =
+        heldFlagPose(carrier.holder, carrier.flag, carrier.presentation, aim_dir, k_now);
     Vec3<double> const right = detail::headingBasis(aim_dir).right;
 
     EXPECT_NEAR(magnitude3(pose.tbar_axis), 1.0, 1e-9);
@@ -102,7 +107,8 @@ TEST(HeldFlagPoseTest, TbarAxisIsTheHeadingsHorizontalRight) {
 TEST(HeldFlagPoseTest, PatchCenterIsCenteredOnThePoleTop) {
     Carrier const carrier = makeCarrier(suit::SuitType::k_medium);
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
-    FlagPose const pose = heldFlagPose(carrier.holder, carrier.flag, aim_dir, k_now);
+    FlagPose const pose =
+        heldFlagPose(carrier.holder, carrier.flag, carrier.presentation, aim_dir, k_now);
 
     Vec3<double> const pole_to_patch{pose.patch_center.x - pose.pole_top.x,
                                      pose.patch_center.y - pose.pole_top.y,
@@ -126,13 +132,13 @@ void expectSameFlagPose(FlagPose const& expected, FlagPose const& actual, double
 
 Carrier pullingIn(suit::SuitType suit, std::int64_t grabbed_ns_ago) {
     Carrier carrier = makeCarrier(suit);
-    carrier.flag.live.grabbed_at = k_now - grabbed_ns_ago * ns;
-    carrier.flag.live.grabbed_from = Vec3Point<ExactLength>{1500 * mm, 300 * mm, 0 * mm};
+    carrier.presentation.grabbed_at = k_now - grabbed_ns_ago * ns;
+    carrier.presentation.grabbed_from = Vec3Point<ExactLength>{1500 * mm, 300 * mm, 0 * mm};
     return carrier;
 }
 
-Vec3<double> grabbedFromMm(FlagState const& flag) {
-    Vec3<Length> const p = toLength(flag.live.grabbed_from);
+Vec3<double> grabbedFromMm(FlagPresentation const& flag) {
+    Vec3<Length> const p = toLength(flag.grabbed_from);
     return Vec3<double>{p.x.numerical_value_in(mm), p.y.numerical_value_in(mm),
                         p.z.numerical_value_in(mm)};
 }
@@ -144,9 +150,11 @@ TEST(HeldFlagPoseTest, DuringThePullInTheGripIsThePullInGrip) {
         Carrier const carrier = pullingIn(suit, toNanos(k_flag_pull_in_ns) / 3);
         Vec3<double> const aim_dir = normalized(Vec3<double>{0.4, -1.0, 0.2});
 
-        FlagPose const pose = heldFlagPose(carrier.holder, carrier.flag, aim_dir, k_now);
+        FlagPose const pose =
+            heldFlagPose(carrier.holder, carrier.flag, carrier.presentation, aim_dir, k_now);
         std::optional<Vec3<Length>> const expected =
-            flagPullInGrip(carrier.holder, along(carrier.holder, aim_dir), k_now, carrier.flag);
+            flagPullInGrip(carrier.holder, along(carrier.holder, aim_dir), k_now, carrier.flag,
+                           carrier.presentation);
         ASSERT_TRUE(expected.has_value());
         Vec3<double> const grip = flagGripPoint(pose);
         EXPECT_NEAR(grip.x, expected->x.numerical_value_in(mm), 1e-9);
@@ -165,8 +173,10 @@ TEST(HeldFlagPoseTest, AtAndBeforeTheGrabThePoseIsTheStandingPoseAtGrabbedFrom) 
             Carrier const carrier = pullingIn(suit, ago);
             Vec3<double> const aim_dir = normalized(Vec3<double>{-0.3, 1.0, -0.1});
             SCOPED_TRACE(ago);
-            expectSameFlagPose(flagPoseAt(grabbedFromMm(carrier.flag)),
-                               heldFlagPose(carrier.holder, carrier.flag, aim_dir, k_now), 1e-9);
+            expectSameFlagPose(
+                flagPoseAt(grabbedFromMm(carrier.presentation)),
+                heldFlagPose(carrier.holder, carrier.flag, carrier.presentation, aim_dir, k_now),
+                1e-9);
         }
     }
 }
@@ -180,19 +190,25 @@ TEST(HeldFlagPoseTest, ThePullInEndsInTheCarryPoseWithoutAJump) {
         Vec3<double> const aim_dir{0.0, -1.0, 0.0};
         std::int64_t const end = toNanos(k_flag_pull_in_ns);
         Carrier const at_end = pullingIn(suit, end);
-        FlagPose const carry = heldFlagPose(at_end.holder, at_end.flag, aim_dir, k_now);
+        FlagPose const carry =
+            heldFlagPose(at_end.holder, at_end.flag, at_end.presentation, aim_dir, k_now);
         Carrier const plain = makeCarrier(suit);
-        expectSameFlagPose(heldFlagPose(plain.holder, plain.flag, aim_dir, k_now), carry, 1e-6);
-        Carrier const just_before = pullingIn(suit, end - 1);
         expectSameFlagPose(
-            carry, heldFlagPose(just_before.holder, just_before.flag, aim_dir, k_now), 0.01);
+            heldFlagPose(plain.holder, plain.flag, plain.presentation, aim_dir, k_now), carry,
+            1e-6);
+        Carrier const just_before = pullingIn(suit, end - 1);
+        expectSameFlagPose(carry,
+                           heldFlagPose(just_before.holder, just_before.flag,
+                                        just_before.presentation, aim_dir, k_now),
+                           0.01);
 
-        Vec3<double> const start = flagGripPoint(flagPoseAt(grabbedFromMm(at_end.flag)));
+        Vec3<double> const start = flagGripPoint(flagPoseAt(grabbedFromMm(at_end.presentation)));
         Vec3<double> previous = start;
         std::vector<double> steps;
         for (int i = 1; i <= 50; ++i) {
             Carrier const c = pullingIn(suit, end * i / 50);
-            Vec3<double> const grip = flagGripPoint(heldFlagPose(c.holder, c.flag, aim_dir, k_now));
+            Vec3<double> const grip =
+                flagGripPoint(heldFlagPose(c.holder, c.flag, c.presentation, aim_dir, k_now));
             steps.push_back(magnitude3(grip - previous));
             previous = grip;
         }
@@ -269,7 +285,7 @@ TEST(ProjectedPatchFractionTest, TheCarriedIdleFlagIsOutOfTheFirstPersonFrame) {
                                   eye_length.z.numerical_value_in(mm)};
         for (double pitch_deg = -45.0; pitch_deg <= 45.0; pitch_deg += 15.0) {
             double const pitch_rad = pitch_deg * std::numbers::pi_v<double> / 180.0;
-            FlagPose const pose = heldFlagPose(carrier.holder, carrier.flag,
+            FlagPose const pose = heldFlagPose(carrier.holder, carrier.flag, carrier.presentation,
                                                aimDirFromYawPitch(0.0, pitch_rad), k_now);
             EXPECT_EQ(projectedPatchFraction(pose, eye_mm, 0.0, pitch_rad, 90.0, 16.0 / 9.0), 0.0)
                 << static_cast<int>(suit) << " pitch " << pitch_deg;

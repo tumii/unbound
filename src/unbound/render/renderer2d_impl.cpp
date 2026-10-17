@@ -205,8 +205,9 @@ class Renderer2d final : public Renderer {
                                 k_structure_slice_fill, k_structure_slice_outline);
             drawDeployableSlices(m_renderer, m_camera, s.deployables, s.slice,
                                  tickFromNanos(s.pose_ns));
-            drawFlagSlices(m_renderer, m_camera, s.flag_stands, s.flags, s.slice, s.ego_has_body,
-                           s.ego, ego_aim, s.agents, tickFromNanos(s.pose_ns));
+            drawFlagSlices(m_renderer, m_camera, s.flag_stands, s.flags, s.flag_presentation,
+                           s.slice, s.ego_has_body, s.ego, ego_aim, s.agents,
+                           tickFromNanos(s.pose_ns));
             drawCourseMarkerSlices(m_renderer, m_camera, s.course_markers, s.slice);
             if (s.ego_has_body) {
                 drawTrail(m_renderer, m_camera, s.slice, m_trail, s.snapshot_ns,
@@ -217,9 +218,9 @@ class Renderer2d final : public Renderer {
             // (AgentLive::look, kinematics/weapon_pose.hpp's weaponAimOf) -- the same source the 3D
             // backend uses for a remote's weapon boxes.
             for (RenderAgent const& agent : s.agents) {
-                drawPlayer(m_renderer, m_camera, s.slice, *m_map, agent.state,
+                drawPlayer(m_renderer, m_camera, s.slice, *m_map, agent.state, agent.presentation,
                            weaponAimOf(agent.state), tickFromNanos(s.pose_ns), s.flags,
-                           m_ski_dish_hold,
+                           s.flag_presentation, m_ski_dish_hold,
                            teamTinted(toFColor(agent.body_color), agent.state.spawn.team_id),
                            agent.name.c_str(), toFColor(agent.effect_color));
             }
@@ -229,9 +230,9 @@ class Renderer2d final : public Renderer {
             // trailing the movement heading.
             if (s.ego_has_body) {
                 // ISSUE 26-07-20-00 Tilt capsule to half the attachment angle when wall-attached
-                drawPlayer(m_renderer, m_camera, s.slice, *m_map, snapshot, ego_aim,
-                           tickFromNanos(s.pose_ns), s.flags, m_ski_dish_hold, player_color,
-                           s.ego_name.c_str(), player_effect_color);
+                drawPlayer(m_renderer, m_camera, s.slice, *m_map, snapshot, s.ego_presentation,
+                           ego_aim, tickFromNanos(s.pose_ns), s.flags, s.flag_presentation,
+                           m_ski_dish_hold, player_color, s.ego_name.c_str(), player_effect_color);
             }
             render::pruneSkiDishHold(m_ski_dish_hold);
             for (auto const& [id, entries] : m_projectile_trails) {

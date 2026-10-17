@@ -99,6 +99,7 @@ cc_library(
         "//unbound/kinematics:tuning",
         "//unbound/kinematics:weapon",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
         "//unbound/state:controls",
         "//unbound/state:deployable",
         "//unbound/state:explosion",

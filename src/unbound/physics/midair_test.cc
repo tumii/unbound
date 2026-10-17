@@ -105,16 +105,13 @@ TEST(IsAirborneTest, EachSupportFlagAloneAndAllTogetherAreNotAirborne) {
     EXPECT_FALSE(isAirborne(all));
 }
 
-TEST(IsAirborneTest, JettingVelocityAndStructureSupportedAloneDoNotMatter) {
+TEST(IsAirborneTest, JettingAndVelocityAloneDoNotMatter) {
     AgentBody jetting;
     jetting.jetting = true;
     AgentBody moving;
     moving.velocity = Vec3<ExactSpeed>{1000 * mm / s, -2000 * mm / s, 3000 * mm / s};
-    AgentBody supported;
-    supported.structure_supported = true;
     EXPECT_TRUE(isAirborne(jetting));
     EXPECT_TRUE(isAirborne(moving));
-    EXPECT_TRUE(isAirborne(supported));
 }
 
 // --- isMidairHit ---

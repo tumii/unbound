@@ -82,6 +82,10 @@ void SessionViewBuilder::setWorld(WorldState const& world, std::uint64_t local_a
     m_view.flags = std::make_shared<std::vector<FlagState> const>(world.flags);
 }
 
+void SessionViewBuilder::setPresentation(WorldPresentation presentation) {
+    m_view.presentation = std::make_shared<WorldPresentation const>(std::move(presentation));
+}
+
 void SessionViewBuilder::setRoster(std::vector<AgentIdentity> roster) {
     m_view.roster = std::make_shared<std::vector<AgentIdentity> const>(std::move(roster));
 }

@@ -24,6 +24,7 @@
 #include "unbound/kinematics/weapon.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/debug.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/explosion.hpp"
@@ -167,10 +168,12 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
 ///   k_spawn_zone_unbound_color)`. A stand or flag whose footprint the slice line misses is
 ///   skipped entirely, same as a map structure. Call after drawDeployableSlices, before agents.
 ///   `now` is the published world tick a carried flag's hand pose reads.
+/// \detail `flag_presentation` is parallel to `flags` (FrameScene::flag_presentation).
 void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
                     std::vector<MapObjective> const& flag_stands,
-                    std::vector<FlagState> const& flags, Slice const& slice, bool ego_has_body,
-                    PlayerState const& ego, WeaponAim const& ego_aim,
+                    std::vector<FlagState> const& flags,
+                    std::vector<FlagPresentation> const& flag_presentation, Slice const& slice,
+                    bool ego_has_body, PlayerState const& ego, WeaponAim const& ego_aim,
                     std::vector<RenderAgent> const& agents, TickPoint now);
 
 /// \brief Draws each `CourseMarker`'s box cross-section via drawStructureSlices, filled at alpha
@@ -191,9 +194,13 @@ void drawCourseMarkerSlices(SDL_Renderer* renderer, Camera const& camera,
 ///   function in this file shares).
 /// \pre `aim.frame` is a unit vector.
 ///   `now` is the published world tick the swap animation reads.
+/// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
+///   call that reads it.
+/// \detail `flag_presentation` is parallel to `flags` (FrameScene::flag_presentation).
 void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-             PlayerState const& state, WeaponAim const& aim, TickPoint now,
-             std::span<FlagState const> flags, SDL_FColor const& body_color,
+             PlayerState const& state, AgentPresentation const& presentation, WeaponAim const& aim,
+             TickPoint now, std::span<FlagState const> flags,
+             std::span<FlagPresentation const> flag_presentation, SDL_FColor const& body_color,
              SDL_FColor const& effect_color);
 
 /// \brief Draws `state`'s suit on the slice as its collision capsule (the 2D view is a capsule
@@ -218,16 +225,22 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 ///   which also reads the world's `flags` for its reach and pull-in, and `heldPlaceablePose` drawn
 ///   like the arm-held box in `deployableColor(1.0)`); the melee-swing trail (`drawMeleeSwing`)
 ///   does not use it, since `meleeBladeReachPose`, which it draws from, is a function of `state`
-///   alone. The shield border itself only appears while `render::shieldFlashAlpha(state)`
+///   alone. The shield border itself only appears while `render::shieldFlashAlpha(state,
+///   presentation)`
 ///   (render/shield_flash.hpp) is > 0 -- i.e. for up to 600 ms after the shield last blocked
 ///   damage, at that alpha; an undamaged or merely-regenerating shield draws nothing. Also draws a
 ///   second, independent border in `render::k_overcharge_color` while
 ///   `render::overchargeBlinkOn(isOvercharged(state), now)` (overcharge_visual.hpp) --
 ///   unconditionally, regardless of whether the shield border above is currently drawing. `now` is
 ///   the published world tick those sim-timed cues read.
+/// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
+///   call that reads it.
+/// \detail `flag_presentation` is parallel to `flags` (FrameScene::flag_presentation).
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                GameMap const& map, PlayerState const& state, WeaponAim const& aim, TickPoint now,
-                std::span<FlagState const> flags, render::SkiDishHold& ski_dish_hold,
+                GameMap const& map, PlayerState const& state, AgentPresentation const& presentation,
+                WeaponAim const& aim, TickPoint now, std::span<FlagState const> flags,
+                std::span<FlagPresentation const> flag_presentation,
+                render::SkiDishHold& ski_dish_hold,
                 SDL_FColor const& color = SDL_FColor{0.3f, 0.8f, 0.5f, 1.0f},
                 char const* name = nullptr, SDL_FColor const& effect_color = k_ego_trail_color);
 

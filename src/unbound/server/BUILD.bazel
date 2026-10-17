@@ -26,8 +26,10 @@ cc_library(
         "//unbound/game:loadout",
         "//unbound/game:match_phase",
         "//unbound/kinematics:deployable",
+        "//unbound/kinematics:presentation_fold",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
         "//unbound/state:controls",
         "//unbound/state:deployable",
         "//unbound/state:events",
@@ -224,6 +226,7 @@ cc_library(
         "//src/unbound/world:score_rules",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
+        "//unbound/state:agent_presentation",
         "//unbound/state:controls",
     ],
 )

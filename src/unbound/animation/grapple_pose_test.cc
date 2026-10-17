@@ -9,6 +9,7 @@
 #include "unbound/common/weapon/grapple.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 
 // The test contract for grappleRopeGeometry: the polyline/alpha
 // grappleRopeGeometry's own \detail promises for each of the cord's presentation states. Every
@@ -33,6 +34,7 @@ void expectVec3dNear(Vec3<double> const& actual, Vec3<double> const& expected, d
 // (a) Attached, two bends: [hand, bends[0], bends[1], anchor], in that order, alpha 1.
 TEST(GrappleRopeGeometryTest, AttachedWithTwoBendsYieldsFourPointsInOrderAtAlphaOne) {
     PlayerState s;
+    AgentPresentation presentation;
     s.live.grapple.target = GrappleTargetKind::k_world;
     s.live.grapple.bend_count = 2;
     s.live.grapple.bends[0] = pointAt(1000.0, 2000.0, 3000.0);
@@ -40,7 +42,7 @@ TEST(GrappleRopeGeometryTest, AttachedWithTwoBendsYieldsFourPointsInOrderAtAlpha
     s.live.grapple.anchor = pointAt(7000.0, 8000.0, 9000.0);
     Vec3<double> const hand{100.0, 200.0, 300.0};
 
-    GrappleRope const rope = grappleRopeGeometry(s, hand);
+    GrappleRope const rope = grappleRopeGeometry(s, presentation, hand);
 
     ASSERT_EQ(rope.points_mm.size(), 4u);
     expectVec3dNear(rope.points_mm[0], hand);
@@ -53,11 +55,12 @@ TEST(GrappleRopeGeometryTest, AttachedWithTwoBendsYieldsFourPointsInOrderAtAlpha
 // Attached with zero bends: just [hand, anchor] -- the bend loop contributes nothing.
 TEST(GrappleRopeGeometryTest, AttachedWithNoBendsYieldsJustHandAndAnchor) {
     PlayerState s;
+    AgentPresentation presentation;
     s.live.grapple.target = GrappleTargetKind::k_agent;
     s.live.grapple.anchor = pointAt(5000.0, 0.0, 0.0);
     Vec3<double> const hand{0.0, 0.0, 900.0};
 
-    GrappleRope const rope = grappleRopeGeometry(s, hand);
+    GrappleRope const rope = grappleRopeGeometry(s, presentation, hand);
 
     ASSERT_EQ(rope.points_mm.size(), 2u);
     expectVec3dNear(rope.points_mm[0], hand);
@@ -69,14 +72,15 @@ TEST(GrappleRopeGeometryTest, AttachedWithNoBendsYieldsJustHandAndAnchor) {
 // the exact midpoint -- alpha stays 1.
 TEST(GrappleRopeGeometryTest, RetractingAtHalfRemainingPutsTheHookAtTheMidpoint) {
     PlayerState s;
+    AgentPresentation presentation;
     s.live.grapple.target = GrappleTargetKind::k_none;
-    s.live.grapple.miss = GrappleMissKind::k_retracting;
+    presentation.grapple_miss = GrappleMissKind::k_retracting;
     s.live.grapple.remaining_ns =
         extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->retract / 2;
     s.live.grapple.anchor = pointAt(2000.0, 4000.0, 0.0);
     Vec3<double> const hand{0.0, 0.0, 900.0};
 
-    GrappleRope const rope = grappleRopeGeometry(s, hand);
+    GrappleRope const rope = grappleRopeGeometry(s, presentation, hand);
 
     ASSERT_EQ(rope.points_mm.size(), 2u);
     expectVec3dNear(rope.points_mm[0], hand);
@@ -89,14 +93,15 @@ TEST(GrappleRopeGeometryTest, RetractingAtHalfRemainingPutsTheHookAtTheMidpoint)
 // moved at all).
 TEST(GrappleRopeGeometryTest, RetractingAtFullRemainingPutsTheHookAtTheAnchor) {
     PlayerState s;
+    AgentPresentation presentation;
     s.live.grapple.target = GrappleTargetKind::k_none;
-    s.live.grapple.miss = GrappleMissKind::k_retracting;
+    presentation.grapple_miss = GrappleMissKind::k_retracting;
     s.live.grapple.remaining_ns =
         extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->retract;
     s.live.grapple.anchor = pointAt(2000.0, 4000.0, 0.0);
     Vec3<double> const hand{0.0, 0.0, 900.0};
 
-    GrappleRope const rope = grappleRopeGeometry(s, hand);
+    GrappleRope const rope = grappleRopeGeometry(s, presentation, hand);
 
     ASSERT_EQ(rope.points_mm.size(), 2u);
     expectVec3dNear(rope.points_mm[1], Vec3<double>{2000.0, 4000.0, 0.0});
@@ -108,14 +113,15 @@ TEST(GrappleRopeGeometryTest, RetractingAtFullRemainingPutsTheHookAtTheAnchor) {
 // alpha 1.
 TEST(GrappleRopeGeometryTest, FlyingOffAtTZeroIsTheUnshiftedCastLineAtAlphaOne) {
     PlayerState s;
+    AgentPresentation presentation;
     s.live.grapple.target = GrappleTargetKind::k_none;
-    s.live.grapple.miss = GrappleMissKind::k_flying_off;
+    presentation.grapple_miss = GrappleMissKind::k_flying_off;
     s.live.grapple.remaining_ns = weapon::describe(weapon::WeaponType::k_grapple).lifetime;
-    s.live.grapple.cast_origin = pointAt(0.0, 0.0, 900.0);
+    presentation.grapple_cast_origin = pointAt(0.0, 0.0, 900.0);
     s.live.grapple.anchor = pointAt(40000.0, 0.0, 900.0);
     Vec3<double> const hand{0.0, 0.0, 900.0};
 
-    GrappleRope const rope = grappleRopeGeometry(s, hand);
+    GrappleRope const rope = grappleRopeGeometry(s, presentation, hand);
 
     ASSERT_EQ(rope.points_mm.size(), 2u);
     expectVec3dNear(rope.points_mm[0], Vec3<double>{0.0, 0.0, 900.0});
@@ -126,14 +132,15 @@ TEST(GrappleRopeGeometryTest, FlyingOffAtTZeroIsTheUnshiftedCastLineAtAlphaOne) 
 // (c) Flying off at t=1 (remaining = 0): both endpoints shifted by dir * speed * duration, alpha 0.
 TEST(GrappleRopeGeometryTest, FlyingOffAtTOneIsShiftedBySpeedTimesDurationAtAlphaZero) {
     PlayerState s;
+    AgentPresentation presentation;
     s.live.grapple.target = GrappleTargetKind::k_none;
-    s.live.grapple.miss = GrappleMissKind::k_flying_off;
+    presentation.grapple_miss = GrappleMissKind::k_flying_off;
     s.live.grapple.remaining_ns = 0 * ns;
-    s.live.grapple.cast_origin = pointAt(0.0, 0.0, 900.0);
+    presentation.grapple_cast_origin = pointAt(0.0, 0.0, 900.0);
     s.live.grapple.anchor = pointAt(40000.0, 0.0, 900.0);  // straight +x from cast_origin
     Vec3<double> const hand{0.0, 0.0, 900.0};
 
-    GrappleRope const rope = grappleRopeGeometry(s, hand);
+    GrappleRope const rope = grappleRopeGeometry(s, presentation, hand);
 
     ASSERT_EQ(rope.points_mm.size(), 2u);
     double const duration_s =
@@ -148,15 +155,16 @@ TEST(GrappleRopeGeometryTest, FlyingOffAtTOneIsShiftedBySpeedTimesDurationAtAlph
     EXPECT_DOUBLE_EQ(rope.alpha, 0.0);
 }
 
-// (d) Not attached and grapple.miss == k_none: draw nothing, regardless of a stale anchor.
+// (d) Not attached and grapple_miss == k_none: draw nothing, regardless of a stale anchor.
 TEST(GrappleRopeGeometryTest, NotAttachedAndNoMissIsEmpty) {
     PlayerState s;
+    AgentPresentation presentation;
     s.live.grapple.target = GrappleTargetKind::k_none;
-    s.live.grapple.miss = GrappleMissKind::k_none;
+    presentation.grapple_miss = GrappleMissKind::k_none;
     s.live.grapple.anchor = pointAt(5000.0, 0.0, 0.0);  // stale -- must be ignored
     Vec3<double> const hand{0.0, 0.0, 900.0};
 
-    GrappleRope const rope = grappleRopeGeometry(s, hand);
+    GrappleRope const rope = grappleRopeGeometry(s, presentation, hand);
 
     EXPECT_TRUE(rope.points_mm.empty());
 }
