@@ -20,6 +20,7 @@
 namespace unbound::shell {
 
 /// \brief The funnel at the top of a frame, after the session view is read.
+/// \todo ISSUE 26-10-17-16 The funnel module's interim shape
 /// \detail In a tutorial (`session.tutorial_active`) app_mode becomes k_playing. The server's
 /// announced respawn delay and
 ///   reservation distance are copied from the view's session info. A changed
