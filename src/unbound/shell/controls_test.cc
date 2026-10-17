@@ -1,0 +1,379 @@
+#include "src/unbound/shell/controls.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+
+#include "src/unbound/config/game_config.hpp"
+#include "src/unbound/input/keymap.hpp"
+#include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/view_state.hpp"
+#include "src/unbound/shell/frame_inputs.hpp"
+#include "src/unbound/shell/session_datums.hpp"
+#include "src/unbound/ui/tutorial_view.hpp"
+
+namespace unbound::shell {
+namespace {
+
+constexpr std::int64_t k_frame_ns = 16'000'000;
+
+bool level(ActionLevels const& levels, InputAction action) {
+    return levels[static_cast<std::size_t>(action)];
+}
+
+class ControlsTest : public ::testing::Test {
+   protected:
+    ControlsTest() {
+        m_in.config = &m_config;
+        m_in.bindings = &m_bindings;
+        m_in.input_bindings = &m_input_bindings;
+        m_in.session = &m_session;
+        setBody(false);
+        m_state = makeControlsState(m_config);
+    }
+
+    void setBody(bool has_body) {
+        auto view = std::make_shared<SessionView>();
+        view->local.has_body = has_body;
+        view->tutorial = m_tutorial;
+        m_in.view = view;
+    }
+
+    void setTutorial(std::optional<ui::TutorialView> tutorial) {
+        m_tutorial = std::move(tutorial);
+        setBody(m_in.view->local.has_body);
+    }
+
+    void hold(InputAction action, bool down = true) {
+        m_in.levels[static_cast<std::size_t>(action)] = down;
+    }
+
+    ControlsOutput frame() {
+        ControlsOutput out = updateControls(m_state, m_in, m_context);
+        m_in.now_ns += k_frame_ns;
+        return out;
+    }
+
+    GameConfig m_config;
+    ShellBindings m_bindings;
+    InputBindings m_input_bindings;
+    ShellSession m_session;
+    std::optional<ui::TutorialView> m_tutorial;
+    FrameInputs m_in;
+    ControlsContext m_context;
+    ControlsState m_state;
+};
+
+// --- input_live and the modal gate ---
+
+TEST_F(ControlsTest, PlayingWithoutModalIsLiveAndPassesLevels) {
+    hold(InputAction::k_move_left);
+    ControlsOutput const out = frame();
+    EXPECT_TRUE(out.input_live);
+    EXPECT_TRUE(level(out.levels, InputAction::k_move_left));
+    EXPECT_TRUE(out.input.controls.move_left);
+}
+
+TEST_F(ControlsTest, EveryModalAndNonPlayingScreenKillsInput) {
+    auto const expect_dead = [this](char const* what) {
+        ControlsState fresh = makeControlsState(m_config);
+        ControlsOutput const out = updateControls(fresh, m_in, m_context);
+        EXPECT_FALSE(out.input_live) << what;
+        EXPECT_EQ(out.levels, ActionLevels{}) << what;
+        EXPECT_FALSE(out.input.controls.move_left) << what;
+        EXPECT_FALSE(out.input.controls.fire_held) << what;
+        EXPECT_FALSE(out.input.intents.fire_pressed) << what;
+        EXPECT_FALSE(out.input.controls.laser_held) << what;
+    };
+    hold(InputAction::k_move_left);
+    hold(InputAction::k_fire);
+    hold(InputAction::k_marker_laser);
+
+    ControlsContext const base = m_context;
+    m_context.panels.settings_open = true;
+    expect_dead("settings");
+    m_context = base;
+    m_context.chat_input_open = true;
+    expect_dead("chat");
+    m_context = base;
+    m_context.panels.loadout_screen_open = true;
+    expect_dead("loadout screen");
+    m_context = base;
+    m_context.panels.key_walkthrough_open = true;
+    expect_dead("key walkthrough");
+    m_context = base;
+    m_context.panels.tutorial_dialog_open = true;
+    expect_dead("tutorial dialog");
+    m_context = base;
+    m_context.app_mode = AppMode::k_connecting;
+    expect_dead("connecting");
+    m_context = base;
+    m_context.app_mode = AppMode::k_birds_eye_select_spawn;
+    expect_dead("spawn select");
+}
+
+TEST_F(ControlsTest, DeadInputHidesThePreviewKey) {
+    hold(InputAction::k_trajectory_preview);
+    m_context.chat_input_open = true;
+    EXPECT_FALSE(frame().trajectory_preview_on);
+}
+
+// --- weapon-select masking ---
+
+TEST_F(ControlsTest, WatchingFunnelDropsWeaponSelectButKeepsMovement) {
+    m_context.funnel_watching = true;
+    InputAction const selects[] = {
+        InputAction::k_weapon_slot_1,     InputAction::k_weapon_slot_2,
+        InputAction::k_weapon_slot_3,     InputAction::k_weapon_slot_4,
+        InputAction::k_weapon_slot_melee, InputAction::k_weapon_slot_arm,
+        InputAction::k_weapon_next,       InputAction::k_weapon_prev,
+        InputAction::k_weapon_last,
+    };
+    for (InputAction action : selects) hold(action);
+    hold(InputAction::k_move_right);
+
+    ControlsOutput const out = frame();
+    EXPECT_TRUE(out.input_live);
+    for (InputAction action : selects) {
+        EXPECT_FALSE(level(out.levels, action)) << static_cast<int>(action);
+    }
+    EXPECT_FALSE(out.input.intents.select_slot.has_value());
+    EXPECT_TRUE(level(out.levels, InputAction::k_move_right));
+}
+
+TEST_F(ControlsTest, PlayingWithoutWatchingKeepsWeaponSelect) {
+    hold(InputAction::k_weapon_slot_melee);
+    ControlsOutput const out = frame();
+    EXPECT_TRUE(level(out.levels, InputAction::k_weapon_slot_melee));
+    ASSERT_TRUE(out.input.intents.select_slot.has_value());
+}
+
+// --- the body edge resets the key mapper ---
+
+TEST_F(ControlsTest, JetDoubleTapWithinWindowDashesWithoutBodyChange) {
+    hold(InputAction::k_move_left);
+    hold(InputAction::k_jet);
+    (void)frame();
+    hold(InputAction::k_jet, false);
+    (void)frame();
+    hold(InputAction::k_jet);
+    EXPECT_TRUE(frame().input.intents.dash_pressed);
+}
+
+TEST_F(ControlsTest, BodyChangeBetweenTapsForgetsTheFirstTap) {
+    hold(InputAction::k_move_left);
+    hold(InputAction::k_jet);
+    (void)frame();
+    hold(InputAction::k_jet, false);
+    (void)frame();
+    setBody(true);
+    hold(InputAction::k_jet);
+    EXPECT_FALSE(frame().input.intents.dash_pressed);
+}
+
+TEST_F(ControlsTest, HeldFireAcrossBodyChangeDoesNotFireAgain) {
+    hold(InputAction::k_fire);
+    EXPECT_TRUE(frame().input.intents.fire_pressed);
+    setBody(true);
+    EXPECT_FALSE(frame().input.intents.fire_pressed);
+    hold(InputAction::k_fire, false);
+    (void)frame();
+    hold(InputAction::k_fire);
+    EXPECT_TRUE(frame().input.intents.fire_pressed);
+}
+
+// --- hold or toggle: C and V ---
+
+TEST_F(ControlsTest, TrajectoryPreviewHoldModeFollowsTheKey) {
+    m_config.trajectory_preview_toggle = false;
+    hold(InputAction::k_trajectory_preview);
+    EXPECT_TRUE(frame().trajectory_preview_on);
+    EXPECT_TRUE(frame().trajectory_preview_on);
+    hold(InputAction::k_trajectory_preview, false);
+    EXPECT_FALSE(frame().trajectory_preview_on);
+}
+
+TEST_F(ControlsTest, TrajectoryPreviewToggleModeFlipsOnEachPress) {
+    m_config.trajectory_preview_toggle = true;
+    hold(InputAction::k_trajectory_preview);
+    EXPECT_TRUE(frame().trajectory_preview_on);
+    EXPECT_TRUE(frame().trajectory_preview_on);  // held: no second flip
+    hold(InputAction::k_trajectory_preview, false);
+    EXPECT_TRUE(frame().trajectory_preview_on);
+    hold(InputAction::k_trajectory_preview);
+    EXPECT_FALSE(frame().trajectory_preview_on);
+}
+
+TEST_F(ControlsTest, MarkerLaserHoldModeDrivesLaserHeld) {
+    m_config.marker_laser_toggle = false;
+    hold(InputAction::k_marker_laser);
+    EXPECT_TRUE(frame().input.controls.laser_held);
+    hold(InputAction::k_marker_laser, false);
+    EXPECT_FALSE(frame().input.controls.laser_held);
+}
+
+TEST_F(ControlsTest, MarkerLaserToggleModeLatchesAcrossRelease) {
+    m_config.marker_laser_toggle = true;
+    hold(InputAction::k_marker_laser);
+    EXPECT_TRUE(frame().input.controls.laser_held);
+    hold(InputAction::k_marker_laser, false);
+    EXPECT_TRUE(frame().input.controls.laser_held);
+    hold(InputAction::k_marker_laser);
+    EXPECT_FALSE(frame().input.controls.laser_held);
+}
+
+// --- FOV ---
+
+TEST_F(ControlsTest, FreshStateTargetsTheConfiguredRest) {
+    ControlsOutput const out = frame();
+    EXPECT_DOUBLE_EQ(out.fov_target_deg, static_cast<double>(m_config.fov_deg));
+}
+
+TEST_F(ControlsTest, StepInNarrowsAndStepOutWidens) {
+    double const rest = frame().fov_target_deg;
+    hold(InputAction::k_fov_step_in);
+    double const in = frame().fov_target_deg;
+    EXPECT_LT(in, rest);
+    hold(InputAction::k_fov_step_in, false);
+    EXPECT_DOUBLE_EQ(frame().fov_target_deg, in);  // the step persists
+    hold(InputAction::k_fov_step_out);
+    EXPECT_DOUBLE_EQ(frame().fov_target_deg, rest);
+}
+
+TEST_F(ControlsTest, HeldStepKeyStepsOnce) {
+    hold(InputAction::k_fov_step_out);
+    double const once = frame().fov_target_deg;
+    EXPECT_DOUBLE_EQ(frame().fov_target_deg, once);
+}
+
+TEST_F(ControlsTest, WheelStepsMoveTheFov) {
+    double const rest = frame().fov_target_deg;
+    m_context.wheel_fov_step_in = true;
+    double const in = frame().fov_target_deg;
+    EXPECT_LT(in, rest);
+    m_context.wheel_fov_step_in = false;
+    m_context.wheel_fov_step_out = true;
+    EXPECT_DOUBLE_EQ(frame().fov_target_deg, rest);
+}
+
+TEST_F(ControlsTest, HoldZoomNarrowsAndReleaseReturnsToBase) {
+    double const rest = frame().fov_target_deg;
+    hold(InputAction::k_fov_hold_in);
+    EXPECT_LT(frame().fov_target_deg, rest);
+    hold(InputAction::k_fov_hold_in, false);
+    EXPECT_DOUBLE_EQ(frame().fov_target_deg, rest);
+    hold(InputAction::k_fov_hold_out);
+    EXPECT_GT(frame().fov_target_deg, rest);
+}
+
+TEST_F(ControlsTest, ChangedConfiguredRestReseedsTheBase) {
+    hold(InputAction::k_fov_step_in);
+    (void)frame();
+    hold(InputAction::k_fov_step_in, false);
+    m_config.fov_deg = 100;
+    EXPECT_DOUBLE_EQ(frame().fov_target_deg, 100.0);
+}
+
+TEST_F(ControlsTest, DeadInputIgnoresFovKeys) {
+    double const rest = frame().fov_target_deg;
+    m_context.panels.settings_open = true;
+    hold(InputAction::k_fov_step_in);
+    hold(InputAction::k_fov_hold_in);
+    EXPECT_DOUBLE_EQ(frame().fov_target_deg, rest);
+}
+
+// --- tutorial gates ---
+
+TEST_F(ControlsTest, TutorialClosedGateMasksTheAction) {
+    m_session.tutorial_active = true;
+    ui::TutorialView tutorial;
+    tutorial.active = true;
+    tutorial.gates.move = false;
+    tutorial.gates.jet = true;
+    setTutorial(tutorial);
+    hold(InputAction::k_move_left);
+    hold(InputAction::k_jet);
+    ControlsOutput const out = frame();
+    EXPECT_FALSE(level(out.levels, InputAction::k_move_left));
+    EXPECT_FALSE(out.input.controls.move_left);
+    EXPECT_TRUE(level(out.levels, InputAction::k_jet));
+}
+
+TEST_F(ControlsTest, TutorialSessionWithoutTutorialViewClosesEveryGate) {
+    m_session.tutorial_active = true;
+    setTutorial(std::nullopt);
+    hold(InputAction::k_move_left);
+    hold(InputAction::k_fire);
+    ControlsOutput const out = frame();
+    EXPECT_FALSE(level(out.levels, InputAction::k_move_left));
+    EXPECT_FALSE(level(out.levels, InputAction::k_fire));
+}
+
+TEST_F(ControlsTest, CompletedTutorialPassesEverything) {
+    m_session.tutorial_active = true;
+    ui::TutorialView tutorial;
+    tutorial.completed = true;
+    setTutorial(tutorial);
+    hold(InputAction::k_move_left);
+    hold(InputAction::k_reload);
+    ControlsOutput const out = frame();
+    EXPECT_TRUE(level(out.levels, InputAction::k_move_left));
+    EXPECT_TRUE(level(out.levels, InputAction::k_reload));
+}
+
+TEST_F(ControlsTest, NonTutorialSessionIgnoresTheViewsGates) {
+    m_session.tutorial_active = false;
+    ui::TutorialView tutorial;  // every gate closed
+    setTutorial(tutorial);
+    hold(InputAction::k_move_left);
+    EXPECT_TRUE(level(frame().levels, InputAction::k_move_left));
+}
+
+// --- view angles and aim ---
+
+TEST_F(ControlsTest, MouselookViewTakesLookYawAndPitch) {
+    m_context.view_mode = ViewMode::k_first;
+    m_context.look = {.yaw_radians = 1.0, .pitch_radians = 0.4};
+    m_context.side_view_yaw = 0.0;
+    ControlsOutput const out = frame();
+    EXPECT_NE(out.input.controls.view_yaw, 0);
+    EXPECT_GT(out.input.controls.view_pitch, 0);
+}
+
+TEST_F(ControlsTest, SideViewTakesSliceYawAndZeroPitch) {
+    m_context.view_mode = ViewMode::k_first;
+    m_context.look = {.yaw_radians = 1.0, .pitch_radians = 0.4};
+    std::uint16_t const mouselook_yaw = frame().input.controls.view_yaw;
+
+    m_context.view_mode = ViewMode::k_side;
+    m_context.look = {.yaw_radians = 2.5, .pitch_radians = 0.4};
+    m_context.side_view_yaw = 1.0;
+    ControlsOutput const out = frame();
+    EXPECT_EQ(out.input.controls.view_yaw, mouselook_yaw);
+    EXPECT_EQ(out.input.controls.view_pitch, 0);
+}
+
+TEST_F(ControlsTest, AimPointIsAlwaysPresentAndFollowsTheBackend) {
+    ControlsOutput const unset = frame();
+    ASSERT_TRUE(unset.input.controls.aim_target.has_value());
+    m_in.aim_world = Vec3d{1000.0, 0.0, 500.0};
+    ControlsOutput const set = frame();
+    ASSERT_TRUE(set.input.controls.aim_target.has_value());
+    EXPECT_NE(set.input.controls.aim_target->x, unset.input.controls.aim_target->x);
+}
+
+// --- ego context ---
+
+TEST_F(ControlsTest, BodilessEgoTurnsUpJumpJetIntoJetUp) {
+    setBody(false);
+    hold(InputAction::k_up_jump_jet);
+    ControlsOutput const out = frame();
+    EXPECT_TRUE(out.input.controls.jet_held);
+    EXPECT_EQ(out.input.controls.thrust_z, 1);
+    EXPECT_FALSE(out.input.intents.jump_pressed);
+}
+
+}  // namespace
+}  // namespace unbound::shell
