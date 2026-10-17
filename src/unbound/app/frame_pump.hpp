@@ -21,6 +21,8 @@ using WorldPicker = std::function<std::optional<Vec3d>(float x, float y)>;
 
 /// \brief One frame's polled events: `raw` as SDL sent them and `inputs.events` the same events as
 ///   shell values, index-aligned (`inputs.events[i]` is `raw[i]` converted by toShellEvent).
+/// \detail The string pointers inside `raw` (`text.text`, `edit.text`, `drop.data`) are SDL's and
+///   valid only until the next pumpFrame polls again.
 struct FramePump {
     std::vector<SDL_Event> raw;
     shell::FrameInputs inputs;
@@ -29,9 +31,11 @@ struct FramePump {
 /// \brief `event` as a shell value: key down/up -> KeyEvent (scancode, repeat, modifiers); mouse
 ///   button down/up -> MouseButtonEvent (button, position, clicks, and `world_pick` =
 ///   `pick_world(x, y)`); motion -> MouseMotionEvent (position, relative motion); wheel ->
-///   MouseWheelEvent (vertical notches, negated when SDL reports the flipped direction, and the
-///   cursor position); text input -> TextInputEvent; window pixel size change -> PixelSizeEvent;
-///   quit -> QuitEvent; any other event -> OtherEvent.
+///   MouseWheelEvent (`notches` is SDL's float `wheel.y`, fractional on smooth-scrolling wheels,
+///   negated when SDL reports the flipped direction; the cursor position from `wheel.mouse_x`/
+///   `wheel.mouse_y`); text input -> TextInputEvent; window pixel size change -> PixelSizeEvent
+///   (`width`/`height` from `window.data1`/ `window.data2`); quit -> QuitEvent; any other event ->
+///   OtherEvent.
 /// \pre `pick_world` is callable.
 [[nodiscard]] shell::ShellEvent toShellEvent(SDL_Event const& event, WorldPicker const& pick_world);
 

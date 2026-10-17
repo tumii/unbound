@@ -43,11 +43,6 @@ namespace unbound::app {
 void resolveAction(unbound::GameConfig::Binding const& binding,
                    unbound::InputBindings::Action* out);
 
-/// \brief True when this key code matches either key slot of a resolved InputBindings::Action.
-/// \detail A 0 (SDL_SCANCODE_UNKNOWN) \p pressed never matches, even against an unbound (also 0)
-///   slot.
-[[nodiscard]] bool matchesBinding(std::uint32_t pressed, std::uint32_t const (&slots)[2]);
-
 }  // namespace unbound::app
 
 #endif  // UNBOUND_APP_BINDING_RESOLVE_HPP
