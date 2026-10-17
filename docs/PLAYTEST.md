@@ -467,6 +467,13 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - In a slowed kill-cam press a speed key: the speed changes by one step and stays (no curve pulling it back); pause and jump work as before; the skip gate (P-REP-10) is unchanged.
 - P-REP-13 Kill-cam slow motion as a joiner (`--connect` to a host, killed by the host's disc): same slowdown as P-REP-12, with the slowest moment at the host's shot (Wrong: the whole kill-cam at 25 %, or no slowdown at all: the fatal round was missed, see issue 26-10-11-05).
 - P-REP-14 Replay presentation: `/record start high`, do the P-NET-11 actions against a bot, stop, `./play --replay replays/<file>`: the same dash flash, shield shell, damage ring direction, swap motion, spin direction and miss cord as live; scrub back over a dash: the flash shows again (Wrong: effects missing in playback, or stuck on after the scrub). A format 1 recording is rejected with an error, not played.
+## SHELL Frame shell (key routing, screens, cameras)
+
+- P-SHELL-01 Local play, 3D: `./play`. Pick team, loadout and spawn by drag; play; Z cycles views, X returns to side; F5 fly; F3 overlay; N opens the loadout screen and Escape closes it; Escape opens and closes settings; T chat opens without the T in the field; K suicide gives the death zoom-out and a respawn at the remembered spot; M opens the map screen alive and M again closes it without a respawn. Correct: identical to before. Wrong: a key acting twice, a key leaking into the chat field, a respawn without a pick, a camera not restored.
+- P-SHELL-02 Host plus client with `kill_cam = true`: get killed by the other player. The kill-cam shows the killer in first person; a camera key interacts; after the skip delay any key skips; SPAWN NOW releases. The camera after the kill-cam is the one before it (Wrong: a key ignored, the kill-cam stuck, a different camera afterwards).
+- P-SHELL-03 2D backend: `./play` with the 2D renderer. Z swaps to 3D on the way into mouselook; the map screen pick works; the HUD layout file edited on disk reloads within a second (Wrong: a pick landing off the cursor, no reload).
+- P-SHELL-04 Replay: `./play --replay FILE`. The viewer is followed in first person; the time-scale and seek keys work; the spectator keys cut cameras (Wrong: a key ignored or acting twice).
+
 ## CFG Config and front end
 - P-CFG-01 In-game menu (Escape): live rebinds, sensitivity, identity apply and feel right.
 - P-CFG-02 Advanced options: Esc hides glow %, third-person distance/height/side, FOV step/transition, spectator speeds, `tutorial_completed`, raw hud/loadout lines; hud section keeps "Edit in browser", loadouts "Open loadout screen"; a section with only advanced fields says "(advanced fields hidden)".
