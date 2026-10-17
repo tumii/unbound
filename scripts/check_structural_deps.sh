@@ -52,8 +52,8 @@ if [ -n "$out" ]; then
 fi
 
 # 5. only physics's own targets (and the packages scripts/dependency_rules.txt already allows, e.g.
-# server/client/net/app/testing) may depend on the simulation kernel -- audio, render and ui only
-# ever need physics:types.
+# server/client/net/app/testing) may depend on the simulation kernel -- audio, render and ui never
+# (assertion 11 keeps them off physics altogether).
 out=$(bazel query 'rdeps(//src/..., //src/unbound/physics:sim)' 2>/dev/null | grep -v '^//src/unbound/physics' | grep -E '^//src/unbound/(audio|render|ui)[:/]' || true)
 if [ -n "$out" ]; then
     fail "rdeps(//src/..., //src/unbound/physics:sim) outside physics/ has no audio/render/ui member" "$out"
@@ -142,6 +142,26 @@ if ! out=$(bazel query "deps(kind(cc_library, //unbound/kinematics/...)) interse
 fi
 if [ -n "$out" ]; then
     fail "the //unbound/kinematics libraries reach only state, modelling, common, game, core and world" "$out"
+fi
+
+# 11. presentation reads the datums, never the simulation: no target under render, ui, audio or
+# animation depends, directly or transitively, on anything in //src/unbound/physics (they read
+# //unbound/state and //unbound/kinematics instead). Fails (never passes vacuously) when the query
+# errors or the four packages match no target.
+presentation='//src/unbound/render/... + //src/unbound/ui/... + //src/unbound/audio/... + //src/unbound/animation/...'
+if ! targets=$(bazel query "$presentation" 2>&1); then
+    fail "bazel query '$presentation' succeeds" "$targets"
+fi
+for package in render ui audio animation; do
+    if [ -z "$(printf '%s\n' "$targets" | grep "^//src/unbound/$package:" || true)" ]; then
+        fail "//src/unbound/$package/... matches at least one target" "$targets"
+    fi
+done
+if ! out=$(bazel query "deps($presentation) intersect //src/unbound/physics/..." 2>/dev/null); then
+    fail "bazel query 'deps(render + ui + audio + animation) intersect //src/unbound/physics/...' succeeds" "$out"
+fi
+if [ -n "$out" ]; then
+    fail "deps(render + ui + audio + animation) contains no //src/unbound/physics label" "$out"
 fi
 
 echo "check_structural_deps.sh: all structural assertions pass"
