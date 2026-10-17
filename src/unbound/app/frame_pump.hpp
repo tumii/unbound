@@ -1,0 +1,50 @@
+#pragma once
+
+#include <SDL3/SDL.h>
+
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <vector>
+
+#include "src/unbound/shell/frame_inputs.hpp"
+#include "unbound/common/vec3.hpp"
+
+// The SDL edge of a frame: polls the window's events and turns each into the SDL-free
+// shell::ShellEvent the frame logic reads, keeping the raw events for the SDL- and ImGui-bound
+// consumers.
+namespace unbound::app {
+
+/// \brief The spawn-map point under a window pixel, as the renderer picks it (nullopt when nothing
+///   is under it).
+using WorldPicker = std::function<std::optional<Vec3d>(float x, float y)>;
+
+/// \brief One frame's polled events: `raw` as SDL sent them and `inputs.events` the same events as
+///   shell values, index-aligned (`inputs.events[i]` is `raw[i]` converted by toShellEvent).
+struct FramePump {
+    std::vector<SDL_Event> raw;
+    shell::FrameInputs inputs;
+};
+
+/// \brief `event` as a shell value: key down/up -> KeyEvent (scancode, repeat, modifiers); mouse
+///   button down/up -> MouseButtonEvent (button, position, clicks, `world_pick = pick_world(x,
+///   y)`); motion -> MouseMotionEvent (position, relative motion); wheel -> MouseWheelEvent
+///   (vertical notches, negated when SDL reports the flipped direction, and the cursor position);
+///   text input
+///   -> TextInputEvent; window pixel size change -> PixelSizeEvent; quit -> QuitEvent; any other
+///   event -> OtherEvent.
+/// \pre `pick_world` is callable.
+[[nodiscard]] shell::ShellEvent toShellEvent(SDL_Event const& event, WorldPicker const& pick_world);
+
+/// \brief Polls every pending SDL event into a FramePump and fills, besides the events, the
+///   pump-time fields of `inputs`: `now_ns`, `held_keys` (SDL's keyboard state, indexed by
+///   scancode), the ImGui display size and capture flags as ImGui left them at the end of the last
+///   frame, `panels`, `backend_3d` and `supports_mouselook`.
+/// \detail Does not feed ImGui. `levels`, `aim_world`, `view` and the app-owned pointers are left
+///   default for the caller.
+/// \pre Called on the thread that pumps SDL, between ImGui frames.
+[[nodiscard]] FramePump pumpFrame(std::int64_t now_ns, shell::PanelFlags const& panels,
+                                  bool backend_3d, bool supports_mouselook,
+                                  WorldPicker const& pick_world);
+
+}  // namespace unbound::app

@@ -1311,6 +1311,20 @@ cc_library(
     ],
 )
 
+# The SDL edge of a frame: polls the window's events into the shell's SDL-free FrameInputs.
+cc_library(
+    name = "frame_pump",
+    srcs = ["frame_pump.cpp"],
+    hdrs = ["frame_pump.hpp"],
+    deps = [
+        "//src/unbound/shell:frame_inputs",
+        "//src/unbound/shell:keys",
+        "//third_party/sdl3",
+        "//unbound/common:vec3",
+        "@imgui",
+    ],
+)
+
 cc_test(
     name = "binding_resolve_test",
     srcs = ["binding_resolve_test.cc"],
@@ -1555,6 +1569,7 @@ cc_binary(
         ":ego_context",
         ":follow_camera_pose",
         ":fov_input",
+        ":frame_pump",
         ":frame_scene",
         ":hold_or_toggle",
         ":hud_state",
@@ -1617,6 +1632,7 @@ cc_binary(
         "//src/unbound/serve:first_start",
         "//src/unbound/server:slice_wars",
         "//src/unbound/server:spawn_select",
+        "//src/unbound/shell:frame_inputs",
         "//src/unbound/shell:keys",
         "//src/unbound/sync",
         "//src/unbound/ui:death_zoom",

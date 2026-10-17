@@ -4,44 +4,6 @@
 
 namespace unbound::app {
 
-namespace {
-
-namespace sh = unbound::shell;
-static_assert(sh::k_key_1 == SDL_SCANCODE_1 && sh::k_key_2 == SDL_SCANCODE_2 &&
-              sh::k_key_3 == SDL_SCANCODE_3 && sh::k_key_4 == SDL_SCANCODE_4 &&
-              sh::k_key_5 == SDL_SCANCODE_5 && sh::k_key_6 == SDL_SCANCODE_6 &&
-              sh::k_key_7 == SDL_SCANCODE_7 && sh::k_key_8 == SDL_SCANCODE_8 &&
-              sh::k_key_9 == SDL_SCANCODE_9);
-static_assert(sh::k_key_unknown == SDL_SCANCODE_UNKNOWN &&
-              sh::k_key_return == SDL_SCANCODE_RETURN && sh::k_key_escape == SDL_SCANCODE_ESCAPE &&
-              sh::k_key_tab == SDL_SCANCODE_TAB);
-static_assert(sh::k_key_f1 == SDL_SCANCODE_F1 && sh::k_key_f2 == SDL_SCANCODE_F2 &&
-              sh::k_key_f3 == SDL_SCANCODE_F3 && sh::k_key_f4 == SDL_SCANCODE_F4 &&
-              sh::k_key_f5 == SDL_SCANCODE_F5 && sh::k_key_f8 == SDL_SCANCODE_F8 &&
-              sh::k_key_f9 == SDL_SCANCODE_F9 && sh::k_key_f10 == SDL_SCANCODE_F10 &&
-              sh::k_key_f11 == SDL_SCANCODE_F11);
-static_assert(sh::k_key_home == SDL_SCANCODE_HOME && sh::k_key_end == SDL_SCANCODE_END &&
-              sh::k_key_right == SDL_SCANCODE_RIGHT && sh::k_key_left == SDL_SCANCODE_LEFT);
-static_assert(sh::k_key_kp_enter == SDL_SCANCODE_KP_ENTER && sh::k_key_kp_1 == SDL_SCANCODE_KP_1 &&
-              sh::k_key_kp_2 == SDL_SCANCODE_KP_2 && sh::k_key_kp_3 == SDL_SCANCODE_KP_3 &&
-              sh::k_key_kp_4 == SDL_SCANCODE_KP_4 && sh::k_key_kp_5 == SDL_SCANCODE_KP_5 &&
-              sh::k_key_kp_6 == SDL_SCANCODE_KP_6 && sh::k_key_kp_7 == SDL_SCANCODE_KP_7 &&
-              sh::k_key_kp_8 == SDL_SCANCODE_KP_8 && sh::k_key_kp_9 == SDL_SCANCODE_KP_9);
-static_assert(sh::k_key_lshift == SDL_SCANCODE_LSHIFT && sh::k_key_lalt == SDL_SCANCODE_LALT &&
-              sh::k_key_rshift == SDL_SCANCODE_RSHIFT && sh::k_key_ralt == SDL_SCANCODE_RALT);
-static_assert(sh::k_mod_shift == SDL_KMOD_SHIFT && sh::k_mod_ctrl == SDL_KMOD_CTRL &&
-              sh::k_mod_alt == SDL_KMOD_ALT && sh::k_mod_gui == SDL_KMOD_GUI);
-static_assert(sh::k_button_left == SDL_BUTTON_LEFT && sh::k_button_middle == SDL_BUTTON_MIDDLE &&
-              sh::k_button_right == SDL_BUTTON_RIGHT && sh::k_button_x1 == SDL_BUTTON_X1 &&
-              sh::k_button_x2 == SDL_BUTTON_X2);
-static_assert(sh::buttonMask(sh::k_button_left) == SDL_BUTTON_LMASK &&
-              sh::buttonMask(sh::k_button_middle) == SDL_BUTTON_MMASK &&
-              sh::buttonMask(sh::k_button_right) == SDL_BUTTON_RMASK &&
-              sh::buttonMask(sh::k_button_x1) == SDL_BUTTON_X1MASK &&
-              sh::buttonMask(sh::k_button_x2) == SDL_BUTTON_X2MASK);
-
-}  // namespace
-
 SDL_Scancode resolveScancode(std::string const& name) {
     if (name.empty()) return SDL_SCANCODE_UNKNOWN;
     SDL_Scancode const code = SDL_GetScancodeFromName(name.c_str());
