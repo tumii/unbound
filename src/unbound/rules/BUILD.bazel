@@ -97,3 +97,16 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The per-agent session stats fold over one step's events and the stepped agents.
+cc_library(
+    name = "stats",
+    srcs = ["stats.cpp"],
+    hdrs = ["stats.hpp"],
+    deps = [
+        "//unbound/common:units",
+        "//unbound/state:agent",
+        "//unbound/state:events",
+        "//unbound/state:stats",
+    ],
+)

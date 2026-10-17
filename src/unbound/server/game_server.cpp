@@ -170,17 +170,6 @@ bool GameServer::isPresent(std::uint64_t agent_id) const {
     return m_departed.find(agent_id) == m_departed.end();
 }
 
-void foldStats(PlayerStats& into, PlayerStats const& from) {
-    into.kills += from.kills;
-    into.deaths += from.deaths;
-    into.damage_dealt += from.damage_dealt;
-    into.damage_taken += from.damage_taken;
-    into.captures += from.captures;
-    into.returns += from.returns;
-    into.midairs += from.midairs;
-    into.top_speed_mm_s = std::max(into.top_speed_mm_s, from.top_speed_mm_s);
-}
-
 void GameServer::setAgentUid(std::uint64_t agent_id, std::uint64_t uid) {
     if (uid == 0) return;  // no stable identity announced -- keyed by agent_id, as before
     auto const owner_it = m_uid_owner.find(uid);
@@ -830,45 +819,7 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
         ++m_actions_rejected;
     }
 
-    // Authoritative stats from the tick's events + a top-speed sample. Keyed by
-    // stable id (persists across respawn); m_stats[...] lazily creates entries.
-    for (DamageEvent const& d : events.damage) {
-        m_stats[d.target_agent].damage_taken += d.amount;
-        if (d.source_owner != d.target_agent) m_stats[d.source_owner].damage_dealt += d.amount;
-    }
-    for (DamageEvent const& d : events.damage) {
-        if (!d.midair) continue;
-        if (d.source == DamageSource::k_projectile) {
-            m_stats[d.source_owner].midairs += 1;
-        } else if (d.source == DamageSource::k_explosion &&
-                   std::ranges::none_of(events.damage, [&d](DamageEvent const& other) {
-                       return other.midair && other.source == DamageSource::k_projectile &&
-                              other.source_owner == d.source_owner &&
-                              other.target_agent == d.target_agent;
-                   })) {
-            m_stats[d.source_owner].midairs += 1;
-        }
-    }
-    for (DeathEvent const& e : events.deaths) {
-        m_stats[e.victim].deaths += 1;
-        if (e.killer != e.victim) m_stats[e.killer].kills += 1;
-    }
-    for (FlagEvent const& e : events.flags) {
-        if (e.kind == FlagEventKind::k_captured) {
-            m_stats[e.agent].captures += 1;
-        } else if (e.kind == FlagEventKind::k_returned && e.agent != 0) {
-            m_stats[e.agent].returns += 1;
-        }
-    }
-    for (PlayerState const& agent : m_world.agents) {
-        std::int64_t const vx = agent.live.body.velocity.x.numerical_value_in(mm / s);
-        std::int64_t const vy = agent.live.body.velocity.y.numerical_value_in(mm / s);
-        std::int64_t const vz = agent.live.body.velocity.z.numerical_value_in(mm / s);
-        auto const speed = static_cast<std::int32_t>(
-            std::llround(std::sqrt(static_cast<double>(vx * vx + vy * vy + vz * vz))));
-        PlayerStats& stats = m_stats[agent.spawn.agent_id];
-        stats.top_speed_mm_s = std::max(stats.top_speed_mm_s, speed);
-    }
+    foldStepStats(m_stats, events, m_world.agents);
     // stepWorld prunes dead agents directly (bypassing removeAgent), so sweep
     // their buffered inputs and any still-pending slot grant whenever the
     // roster shrank -- otherwise the maps grow one dead entry per kill.

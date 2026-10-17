@@ -16,6 +16,7 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/rules/overtime.hpp"
+#include "src/unbound/rules/stats.hpp"
 #include "src/unbound/sync/state_history.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -30,34 +31,9 @@
 #include "unbound/state/controls.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/stats.hpp"
 
 namespace unbound {
-
-/// \brief Per-agent session stats, accumulated AUTHORITATIVELY (server-only) from stepWorld's
-///   event stream plus top-speed sampling.
-/// \detail Keyed by the stable agent id, so they persist across death/respawn (resetAgent keeps
-///   the id). NOT part of WorldState / snapshots -- broadcast separately for the client
-///   scoreboard. `captures`/`returns` come from the flag event stream: a `FlagEvent::k_captured`
-///   credits its `agent` with a capture; a `FlagEvent::k_returned` with `agent != 0` credits its
-///   `agent` with a return; a timed return (`agent == 0`) credits nobody. `midairs` counts midair
-///   contacts, credited to source_owner: +1 per DamageEvent of the tick with `midair` and source
-///   k_projectile, and +1 per one with `midair` and source k_explosion for which the tick holds no
-///   `midair` k_projectile DamageEvent with the same source_owner and target_agent (a contact
-///   blast carries the hit alone only when the direct contact dealt nothing).
-struct PlayerStats {
-    std::int64_t kills = 0;
-    std::int64_t deaths = 0;
-    std::int64_t damage_dealt = 0;  // to OTHER agents (self-damage excluded)
-    std::int64_t damage_taken = 0;
-    std::int32_t top_speed_mm_s = 0;
-    std::int64_t captures = 0;
-    std::int64_t returns = 0;
-    std::int64_t midairs = 0;
-};
-
-/// \brief Adds `from` into `into`: kills, deaths, damage_dealt, damage_taken, captures, returns
-///   and midairs add; top_speed_mm_s becomes the larger of the two. Pure.
-void foldStats(PlayerStats& into, PlayerStats const& from);
 
 /// \brief The authoritative, headless game server: owns the canonical WorldState and advances it
 ///   one fixed tick at a time via stepWorld -- the exact same deterministic kernel the client
@@ -560,12 +536,13 @@ class GameServer {
     /// Accumulated per-agent stats (agent_id -> stats), keyed the same way regardless of uid: a
     ///   reconnect's uid-continuity (see setAgentUid) works by folding the departed row's totals
     ///   into the NEW agent_id's entry here (and erasing the old one), never by changing this
-    ///   map's key. A row is created by the first tick() or event that
+    ///   map's key. Every tick() folds its step into it with foldStepStats (rules/stats.hpp). A
+    ///   row is created by the first tick() or event that
     ///   names an agent id, and is kept even after an agent leaves (until a
     ///   fold erases its row), so departed players keep their final numbers on a scoreboard (see
     ///   ISSUE 26-09-21-13).
     /// \todo ISSUE 26-09-23-02 Server/session doc and test nits
-    std::unordered_map<std::uint64_t, PlayerStats> const& stats() const { return m_stats; }
+    StatsTable const& stats() const { return m_stats; }
 
     /// Serialized authoritative snapshot of the current state -- the snapshot channel's payload.
     std::vector<std::byte> snapshot() const;
@@ -610,7 +587,7 @@ class GameServer {
     std::vector<AgentLoadoutEntryData> m_loadout_changes;
     // Queues `loadout` as `agent_id`'s latest change for the next loadoutChanges() list.
     void recordLoadoutChange(std::uint64_t agent_id, AgentLoadout const& loadout);
-    std::unordered_map<std::uint64_t, PlayerStats> m_stats;
+    StatsTable m_stats;
     // agent_id -> scoreboard display name: seeded by addAgent (botDisplayName of the added
     // suit) and overridden by setAgentName. Survives removeAgent (see nameOf); resetWorld drops
     // a departed id's entry, keeps a present id's.
