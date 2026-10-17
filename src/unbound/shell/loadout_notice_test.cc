@@ -1,4 +1,4 @@
-#include "src/unbound/app/loadout_notice.hpp"
+#include "src/unbound/shell/loadout_notice.hpp"
 
 #include <gtest/gtest.h>
 

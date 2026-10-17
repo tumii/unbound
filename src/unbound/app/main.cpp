@@ -42,7 +42,6 @@
 #include "src/unbound/app/key_picker.hpp"
 #include "src/unbound/app/launch.hpp"
 #include "src/unbound/app/loadout_config.hpp"
-#include "src/unbound/app/loadout_notice.hpp"
 #include "src/unbound/app/loadout_screen.hpp"
 #include "src/unbound/app/mouse_mode.hpp"
 #include "src/unbound/app/mouse_sensitivity.hpp"
@@ -100,6 +99,7 @@
 #include "src/unbound/shell/hud_state.hpp"
 #include "src/unbound/shell/keys.hpp"
 #include "src/unbound/shell/killcam.hpp"
+#include "src/unbound/shell/loadout_notice.hpp"
 #include "src/unbound/shell/requests.hpp"
 #include "src/unbound/shell/routing.hpp"
 #include "src/unbound/shell/screen_state.hpp"
@@ -266,7 +266,7 @@ void drawReplayLabel(std::string const& label, ImU32 color) {
     ImGui::GetForegroundDrawList()->AddText(position, color, label.c_str());
 }
 
-/// \brief Draws the saved-loadout pick notice (app/loadout_notice.hpp) on ImGui's foreground draw
+/// \brief Draws the saved-loadout pick notice (shell/loadout_notice.hpp) on ImGui's foreground draw
 ///   list, horizontally centred on the main viewport, two ImGui text lines
 ///   (`GetTextLineHeightWithSpacing`) below the time-scale label's top edge (the row under the
 ///   replay label, so it overlaps neither), in the time-scale amber with its alpha channel scaled
