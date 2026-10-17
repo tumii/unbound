@@ -277,6 +277,7 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                 }
                 break;
             }
+            // ISSUE 26-10-17-09 Decide: held toggle keys repeat
             case RouteStage::k_loadout_screen: {
                 stage = RouteStage::k_loadout_rows;
                 if (!session.replay_mode && !walkthrough_open && !session.tutorial_active &&
@@ -567,6 +568,7 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                         !in.imgui.want_capture_mouse && !context.relative_mouse) {
                         commands.emplace_back(HudPress{button_event->x, button_event->y});
                     }
+                    // ISSUE 26-10-17-10 Decide: spawn-map clicks pass through ImGui panels
                     if (button_event->button == k_button_right && on_spawn_screen) {
                         commands.emplace_back(MapPanStart{});
                     } else if (left && on_spawn_screen && context.can_request_spawn) {
@@ -619,6 +621,7 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
     return fired(RouteConsumer::k_shell, {}, std::nullopt);
 }
 
+// ISSUE 26-10-17-11 routeEvents freezes the context main rebuilds per handler
 std::vector<EventRoute> routeEvents(RoutingState& state, FrameInputs const& in,
                                     RouteContext const& context) {
     beginRouteFrame(state);
