@@ -6,7 +6,6 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/agent_action.hpp"
-#include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/flag.hpp"
@@ -18,6 +17,7 @@
 #include "unbound/game/match_phase.hpp"
 #include "unbound/kinematics/constraint.hpp"
 #include "unbound/kinematics/debug.hpp"
+#include "unbound/kinematics/deployable.hpp"
 #include "unbound/state/world.hpp"
 
 namespace unbound {
