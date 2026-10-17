@@ -59,4 +59,9 @@ bool matchesBinding(SDL_Scancode pressed, SDL_Scancode const (&slots)[2]) {
     return pressed == slots[0] || pressed == slots[1];
 }
 
+bool matchesBinding(std::uint32_t pressed, std::uint32_t const (&slots)[2]) {
+    if (pressed == SDL_SCANCODE_UNKNOWN) return false;
+    return pressed == slots[0] || pressed == slots[1];
+}
+
 }  // namespace unbound::app
