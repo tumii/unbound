@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "src/unbound/config/config_section.hpp"
-#include "src/unbound/world/game_mode.hpp"
+#include "unbound/game/game_mode.hpp"
 
 namespace unbound {
 
@@ -227,7 +227,7 @@ struct GameConfig {
     // A rule of the match, announced to joiners like respawn_delay_s so a
     // joiner's picker refuses against the SAME value the server enforces.
     double spawn_reservation_distance_m = 5.0;
-    // Match mode (world/game_mode.hpp's ModeKind, by name) + ModeRules
+    // Match mode (game/game_mode.hpp's ModeKind, by name) + ModeRules
     // overrides, applied on top of rulesFor(game_mode) at server start.
     // "roam" (today's free play: 0 teams, no scoring, no round) is the
     // default and the only mode with server logic behind it yet -- the rest

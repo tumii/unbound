@@ -9,10 +9,10 @@
 
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/render/view_state.hpp"
-#include "src/unbound/world/game_mode.hpp"
-#include "src/unbound/world/match_event.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/game_mode.hpp"
+#include "unbound/game/match_event.hpp"
 
 // Pure text for the right-hand event log element (render/hud_layout.hpp's k_eventlog): kills,
 // knock-outs, flag grabs/returns/captures with speed, connects, disconnects and team joins,

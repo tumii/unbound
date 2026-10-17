@@ -7,8 +7,8 @@
 #include <string>
 #include <vector>
 
-#include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/region.hpp"
+#include "unbound/game/game_mode.hpp"
 
 namespace unbound {
 
@@ -17,7 +17,7 @@ namespace unbound {
 // server-side functions that select over them (server/spawn_select.hpp).
 //
 // A `team_id` of 0 is UNBOUND: no team owns it, so every team may use it.
-// Otherwise it is a real team id in [1, k_max_teams] (world/game_mode.hpp),
+// Otherwise it is a real team id in [1, k_max_teams] (game/game_mode.hpp),
 // which the bake validates -- k_spectator_team is never a valid binding.
 
 /// \brief What a zone is for: `k_capture` is an area a mode can hand to a team (JSON "capture");

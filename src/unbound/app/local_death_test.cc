@@ -7,8 +7,8 @@
 
 #include "src/unbound/app/death_cause.hpp"
 #include "src/unbound/app/killcam.hpp"
-#include "src/unbound/world/match_event.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/game/match_event.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
 // local_death.hpp: the session threads' death count and cause,

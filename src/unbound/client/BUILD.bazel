@@ -38,7 +38,7 @@ cc_test(
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world",
-        "//src/unbound/world:game_mode",
+        "//unbound/game:game_mode",
         "//unbound/common:angle",
         "//unbound/common:suit",
         "//unbound/common:types",

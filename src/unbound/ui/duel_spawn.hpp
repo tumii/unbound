@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-#include "src/unbound/world/game_mode.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
 
 // Spawn-on-promotion, the client half of a round-based ladder: the server puts

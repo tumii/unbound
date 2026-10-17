@@ -13,8 +13,8 @@
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/server/slice_wars.hpp"
-#include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/game/game_mode.hpp"
 
 // `unbound-server`: the dedicated authoritative server as its own executable --
 // the same runDedicatedServer the client's --serve mode runs, with no SDL,

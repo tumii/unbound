@@ -63,7 +63,7 @@ enum class HudElementType : std::uint8_t {
     k_speed_dial,   ///< replay speed minus / percent / plus (HudState::playback)
 };
 
-/// \brief The highest team a `player_list`'s `team=` accepts; equal to world/game_mode.hpp's
+/// \brief The highest team a `player_list`'s `team=` accepts; equal to game/game_mode.hpp's
 ///   `k_max_teams` (render/hud.cpp static_asserts it; this leaf may not depend on `world`).
 inline constexpr std::uint8_t k_hud_max_team = 4;
 

@@ -14,9 +14,9 @@
 #include "src/unbound/audio/sound_cues.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
-#include "src/unbound/world/game_mode.hpp"
 #include "unbound/common/playback_speed.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/game/game_mode.hpp"
 
 namespace unbound {
 

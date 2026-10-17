@@ -9,9 +9,9 @@
 #include "gtest/gtest.h"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
-#include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/types.hpp"
+#include "unbound/game/game_mode.hpp"
 
 namespace unbound {
 namespace {

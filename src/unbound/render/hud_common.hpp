@@ -10,7 +10,7 @@
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
-#include "src/unbound/world/game_mode.hpp"
+#include "unbound/game/game_mode.hpp"
 
 // The backend-agnostic ImGui-foreground HUD overlays: the hit-confirmation
 // marker, the screen-space spawn-selection ring, and the Tab scoreboard. No

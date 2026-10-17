@@ -16,7 +16,6 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
-#include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/types.hpp"
@@ -25,6 +24,7 @@
 #include "unbound/game/arm.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/kinematics/deployable.hpp"
 #include "unbound/kinematics/flag.hpp"
@@ -3008,7 +3008,7 @@ TEST(GameServerTest, ThrowingTheFlagFiresAFlagDroppedMatchEventWithDetailOne) {
 // A shock-payload grenade's direct hit on a live carrier forces the flag
 // loose (physics/flag_step.hpp's applyForcedFlagDrops) even though the hit is zero-energy
 // (projectile and carrier both at rest) and so never kills the carrier --
-// world/match_event.hpp's own doc names this as one of the three causes a k_flag_dropped event
+// game/match_event.hpp's own doc names this as one of the three causes a k_flag_dropped event
 // fires for ("death, forced drop or throw"). physics/flag_step_test.cc already covers
 // applyForcedFlagDrops itself from hand-built events; this drives it end to end through a real
 // hit so a FORCED drop (as opposed to the death drop and the throw already covered above) is
@@ -3075,7 +3075,7 @@ TEST(GameServerTest, ShockForcedFlagDropFiresAFlagDroppedMatchEventWhileTheCarri
         << "test setup: the physics layer (WorldStepEvents::flags, physics/flag_step.hpp's "
            "applyForcedFlagDrops) must fire exactly one FlagEventKind::k_dropped for this hit";
 
-    // world/match_event.hpp's own MatchEventData doc: k_flag_dropped's subject is "the agent the
+    // game/match_event.hpp's own MatchEventData doc: k_flag_dropped's subject is "the agent the
     // flag left (death, forced drop OR THROW)" -- the physics-level FlagEventKind::k_dropped
     // above is confirmed to fire; GameServer must surface the SAME event as a k_flag_dropped
     // match event exactly like it already does for a death drop (CarrierDeathDropsTheFlag...

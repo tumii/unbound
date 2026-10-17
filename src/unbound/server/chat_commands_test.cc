@@ -14,8 +14,8 @@
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/chat_command.hpp"
-#include "src/unbound/world/game_mode.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/game_mode.hpp"
 
 // server/chat_commands.hpp's own contract: runChatCommand's four reply shapes (list, unique
 // match, several matches, no/unknown match) and handleChatOrCommand's routing between a command
