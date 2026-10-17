@@ -104,6 +104,7 @@
 #include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
 #include "src/unbound/shell/keys.hpp"
+#include "src/unbound/shell/requests.hpp"
 #include "src/unbound/shell/time_scale.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/ui/death_zoom.hpp"
@@ -1162,19 +1163,37 @@ int main(int argc, char** argv) {
     // keyboard it releases mouselook and swallows every key exactly as the
     // settings menu does, so nothing typed leaks into gameplay input.
     bool chat_input_open = false;
-    // The development time scale: owned here, session-only, published to
-    // the local session thread whenever it changes. It never leaves its default outside local play.
+    // The request id counters, and this frame's cross-thread requests: every handler issues into
+    // frame_requests, which is published to the session channels once at the end of the frame and
+    // then cleared.
+    unbound::shell::RequestState request_ids;
+    unbound::shell::ShellRequests frame_requests;
+    auto const publish_frame_requests = [&] {
+        if (frame_requests.respawn) respawn_buffer.publish(*frame_requests.respawn);
+        if (frame_requests.team) team_buffer.publish(*frame_requests.team);
+        if (frame_requests.suicide) suicide_buffer.publish(*frame_requests.suicide);
+        if (frame_requests.identity) identity_buffer.publish(*frame_requests.identity);
+        if (frame_requests.chat) chat_buffer.publish(*frame_requests.chat);
+        if (frame_requests.replay) replay_buffer.publish(*frame_requests.replay);
+        if (frame_requests.playback) playback_command_buffer.publish(*frame_requests.playback);
+        if (frame_requests.spawn_release) {
+            spawn_release_buffer.publish(*frame_requests.spawn_release);
+        }
+        if (frame_requests.killcam) killcam_request_buffer.publish(*frame_requests.killcam);
+        if (frame_requests.constraint) constraint_buffer.publish(*frame_requests.constraint);
+        if (frame_requests.time_scale) time_scale_buffer.publish(*frame_requests.time_scale);
+        frame_requests = unbound::shell::ShellRequests{};
+    };
+    // The development time scale: owned here, session-only, published to the local session thread
+    // (at frame end) whenever it changes. It never leaves its default outside local play.
     unbound::app::TimeScale time_scale;
     auto const set_time_scale = [&](unbound::app::TimeScale const next) {
         if (next == time_scale) return;
         time_scale = next;
-        time_scale_buffer.publish(time_scale);
+        frame_requests.time_scale = time_scale;
     };
     unbound::ChatScope chat_scope = unbound::ChatScope::k_all;
     std::array<char, unbound::k_max_chat_text_bytes + 1> chat_draft{};
-    std::uint64_t next_chat_request_id = 1;
-    std::uint64_t next_replay_request_id = 1;
-    std::uint64_t next_playback_request_id = 1;
     // Whether the replay's first frame with a followable viewer has put the camera on it yet.
     bool replay_follow_started = false;
     // The replay label's SAVED phase: the last Status::saves seen and until when SAVED shows.
@@ -1236,10 +1255,6 @@ int main(int argc, char** argv) {
     // reservation. Stale (from a prior life) while bodiless, which is harmless: a fresh join has
     // no reservation of its own yet to collide with.
     std::uint64_t local_agent_id = unbound::k_ego_agent_id;
-    std::uint64_t next_respawn_request_id = 1;
-    std::uint64_t next_team_request_id = 1;
-    std::uint64_t next_suicide_request_id = 1;
-    std::uint64_t next_identity_request_id = 1;
     // The map-select screen was opened via bind_map (default M) while alive:
     // confirming there re-picks the NEXT spawn/loadout non-destructively (no
     // RespawnRequest, no countdown), leaving the current ego untouched. False
@@ -1325,8 +1340,6 @@ int main(int argc, char** argv) {
     std::optional<std::uint64_t> last_follow_target;
     // SessionView::killcam.ends as last seen: a rise is a kill-cam that ended on its own.
     std::uint32_t seen_killcam_ends = 0;
-    std::uint64_t next_spawn_release_request_id = 1;
-    std::uint64_t next_killcam_request_id = 1;
     // Whether this session can show a kill-cam at all: a hosted or joined session with the rewind
     // buffer and the kill-cam setting on (the session threads read both once at start). Without
     // one (or with a kill-cam lead of 0, see the death edge), a death lands at once
@@ -1457,7 +1470,6 @@ int main(int argc, char** argv) {
     unbound::app::PreviewOverlayCache preview_cache;
     unbound::app::BallisticTiltCache ballistic_tilt_cache;
     std::uint64_t ballistic_tilt_epoch = 0;
-    std::uint64_t next_constraint_request_id = 1;
     // Which camera is actually on screen: a following spectator's IS the
     // third/first-person one, whatever the (bodiless) ego's view_mode says.
     auto const active_view_mode = [&] {
@@ -1504,8 +1516,8 @@ int main(int argc, char** argv) {
         // whole served session (announced to its joiner). A pure client never
         // publishes -- the server owns the session clamp there.
         if (!local_play && net.mode != NetMode::k_host) return;
-        constraint_buffer.publish(
-            unbound::ConstraintRequest{next_constraint_request_id++, constraint});
+        unbound::shell::issue(request_ids, frame_requests,
+                              unbound::ConstraintRequest{0, constraint});
     };
     // Every transition into the map/spawn screen resets its zoom/pan to the whole-map fit --
     // opening the screen always starts fully zoomed out, never wherever a previous visit left it.
@@ -1574,11 +1586,13 @@ int main(int argc, char** argv) {
     // a switch away from the current team drops the body on both sides.
     auto const request_team = [&](std::uint8_t team) {
         if (!unbound::ui::pickTeam(&join_funnel, team)) return;
-        team_buffer.publish(unbound::TeamRequest{next_team_request_id++, team, /*spectate=*/false});
+        unbound::shell::issue(request_ids, frame_requests,
+                              unbound::TeamRequest{0, team, /*spectate=*/false});
     };
     auto const request_spectate = [&] {
         unbound::ui::pickWatch(&join_funnel);
-        team_buffer.publish(unbound::TeamRequest{next_team_request_id++, 0, /*spectate=*/true});
+        unbound::shell::issue(request_ids, frame_requests,
+                              unbound::TeamRequest{0, 0, /*spectate=*/true});
     };
     // F5 / the "Auto (F5)" button: asks the server to pick the team that needs
     // a player. The funnel parks at the team step (auto_pending) until the
@@ -1586,8 +1600,8 @@ int main(int argc, char** argv) {
     // polled every frame below.
     auto const request_auto_team = [&] {
         unbound::ui::requestAutoTeam(&join_funnel);
-        team_buffer.publish(unbound::TeamRequest{next_team_request_id++, 0, /*spectate=*/false,
-                                                 /*auto_pick=*/true});
+        unbound::shell::issue(request_ids, frame_requests,
+                              unbound::TeamRequest{0, 0, /*spectate=*/false, /*auto_pick=*/true});
     };
     // The loadout step's confirmation: choosing a loadout IS the confirmation, so
     // the funnel advances on the same press/click that picks one (ignored
@@ -1663,8 +1677,8 @@ int main(int argc, char** argv) {
     auto const send_chat_line = [&] {
         std::string_view const text(chat_draft.data(), std::strlen(chat_draft.data()));
         if (!text.empty()) {
-            chat_buffer.publish(
-                unbound::ChatRequest{next_chat_request_id++, chat_scope, std::string(text)});
+            unbound::shell::issue(request_ids, frame_requests,
+                                  unbound::ChatRequest{0, chat_scope, std::string(text)});
         }
         close_chat_input();
     };
@@ -1696,8 +1710,8 @@ int main(int argc, char** argv) {
 
     // Publishes a spawn at `point` facing `direction`: shared by every confirm (the click/drag
     // bird's-eye pick, the no-click "reuse the remembered spawn" confirm) and the held re-spawn a
-    // death or K publishes. Remembers the spawn and publishes the RespawnRequest
-    // immediately -- there is no countdown to arm, the spawn hold is sim-side
+    // death or K publishes. Remembers the spawn and issues the RespawnRequest
+    // this frame -- there is no countdown to arm, the spawn hold is sim-side
     // (AgentLive::vitals.spawn_hold_remaining_ns); after a real spawn it holds until SPAWN NOW
     // (hold_until_release). In map-edit mode (bind_map, alive) the request is reserve_only: the
     // reservation/marker updates, the body is untouched, and the app returns to play. Returns
@@ -1715,7 +1729,6 @@ int main(int argc, char** argv) {
         remembered_spawn = unbound::Slice{point, direction};
 
         unbound::RespawnRequest respawn;
-        respawn.request_id = next_respawn_request_id++;
         respawn.direction = direction;
         respawn.initial_state =
             unbound::makeSpawnState(map, point.x, point.y, pending_loadout,
@@ -1725,7 +1738,7 @@ int main(int argc, char** argv) {
         if (map_edit_mode) {
             // Non-destructive: update NEXT spawn/loadout only, ego untouched.
             respawn.reserve_only = true;
-            respawn_buffer.publish(respawn);
+            unbound::shell::issue(request_ids, frame_requests, respawn);
             map_edit_mode = false;
             app_mode = unbound::AppMode::k_playing;
             return false;
@@ -1742,7 +1755,7 @@ int main(int argc, char** argv) {
         }
         renderer->onSliceChanged(active_slice);
         respawn.slice = active_slice;
-        respawn_buffer.publish(respawn);
+        unbound::shell::issue(request_ids, frame_requests, respawn);
         // Suppress the death re-trigger until this respawn's fresh (alive)
         // snapshot actually arrives -- see awaiting_respawn's declaration.
         awaiting_respawn = true;
@@ -1810,8 +1823,8 @@ int main(int argc, char** argv) {
     // (possibly still published) view as active. A crater's zoom-out waiting for it is dropped
     // (only a replay that ends on its own hands over to the zoom).
     auto const dismiss_killcam = [&](std::int64_t death_ns) {
-        killcam_request_buffer.publish(unbound::KillCamRequest{
-            next_killcam_request_id++, unbound::KillCamRequestKind::k_skip});
+        unbound::shell::issue(request_ids, frame_requests,
+                              unbound::KillCamRequest{0, unbound::KillCamRequestKind::k_skip});
         dismissed_killcam_death_ns = death_ns;
         pending_crater_zoom.reset();
     };
@@ -1824,7 +1837,7 @@ int main(int argc, char** argv) {
     // SPAWN NOW: releases the held body through the session thread and returns to play at once,
     // leaving a kill-cam (`killcam_death_ns`), the death zoom-out or the spawn screen.
     auto const release_spawn = [&](std::optional<std::int64_t> killcam_death_ns) {
-        spawn_release_buffer.publish(unbound::SpawnReleaseRequest{next_spawn_release_request_id++});
+        unbound::shell::issue(request_ids, frame_requests, unbound::SpawnReleaseRequest{});
         if (killcam_death_ns.has_value()) dismissed_killcam_death_ns = killcam_death_ns;
         death_zoom.reset();
         pending_crater_zoom.reset();
@@ -1848,8 +1861,8 @@ int main(int argc, char** argv) {
     // Tells the session thread the running kill-cam was interacted with (a camera key, the look
     // button or a HUD click it cannot see as a playback command).
     auto const interact_killcam = [&] {
-        killcam_request_buffer.publish(unbound::KillCamRequest{
-            next_killcam_request_id++, unbound::KillCamRequestKind::k_interact});
+        unbound::shell::issue(request_ids, frame_requests,
+                              unbound::KillCamRequest{0, unbound::KillCamRequestKind::k_interact});
     };
     // Starts the death zoom-out from `start` at wall time
     // `now_ns`; the spectator camera flies free under it (no follow target, no follow HUD).
@@ -2699,12 +2712,14 @@ int main(int argc, char** argv) {
             if (!replay_mode && !unbound::app::keyPickerOpen(key_picker) &&
                 !ImGui::GetIO().WantTextInput && key_down && !key_event->repeat) {
                 if (unbound::shell::matches(shell_bindings.replay_record, key_event->key)) {
-                    replay_buffer.publish(unbound::ReplayRequest{
-                        next_replay_request_id++, unbound::ReplayRequestKind::k_toggle_recording});
+                    unbound::shell::issue(
+                        request_ids, frame_requests,
+                        unbound::ReplayRequest{0, unbound::ReplayRequestKind::k_toggle_recording});
                 }
                 if (unbound::shell::matches(shell_bindings.replay_save_ring, key_event->key)) {
-                    replay_buffer.publish(unbound::ReplayRequest{
-                        next_replay_request_id++, unbound::ReplayRequestKind::k_save_ring});
+                    unbound::shell::issue(
+                        request_ids, frame_requests,
+                        unbound::ReplayRequest{0, unbound::ReplayRequestKind::k_save_ring});
                 }
             }
             if (net.mode == NetMode::k_local && !unbound::app::keyPickerOpen(key_picker) &&
@@ -2738,8 +2753,8 @@ int main(int argc, char** argv) {
                 !key_event->repeat) {
                 auto const send_playback = [&](unbound::PlaybackCommandKind kind,
                                                std::int64_t command_ns) {
-                    playback_command_buffer.publish(
-                        unbound::PlaybackCommand{next_playback_request_id++, kind, command_ns});
+                    unbound::shell::issue(request_ids, frame_requests,
+                                          unbound::PlaybackCommand{0, kind, command_ns});
                 };
                 std::int64_t const jump_ns = (key_event->mods & unbound::shell::k_mod_shift) != 0
                                                  ? unbound::k_jump_long_ns
@@ -2800,7 +2815,7 @@ int main(int argc, char** argv) {
             // suicide-only: the director owns respawning at the active phase's section start.
             if (!unbound::app::keyPickerOpen(key_picker) && tutorial_active && !config_menu.open &&
                 key_down && unbound::shell::matches(shell_bindings.respawn, key_event->key)) {
-                suicide_buffer.publish(unbound::SuicideRequest{next_suicide_request_id++});
+                unbound::shell::issue(request_ids, frame_requests, unbound::SuicideRequest{});
             }
             // Elsewhere K means respawn while a re-spawn waits (held in the capsule or on its way):
             // it asks for the release, at once when ready and latched until then, and leaves the
@@ -2827,7 +2842,7 @@ int main(int argc, char** argv) {
                         }
                     }
                 } else if (join_funnel.has_body && !on_spawn_screen) {
-                    suicide_buffer.publish(unbound::SuicideRequest{next_suicide_request_id++});
+                    unbound::shell::issue(request_ids, frame_requests, unbound::SuicideRequest{});
                 } else if (unbound::ui::canRequestSpawn(join_funnel) && remembered_spawn) {
                     confirm_respawn(remembered_spawn->origin, remembered_spawn->direction);
                 }
@@ -3418,14 +3433,13 @@ int main(int argc, char** argv) {
             int const hud_h = std::max(1, static_cast<int>(display_size.y));
             auto const send_hud_playback = [&](unbound::PlaybackCommandKind kind,
                                                std::int64_t command_ns) {
-                playback_command_buffer.publish(
-                    unbound::PlaybackCommand{next_playback_request_id++, kind, command_ns});
+                unbound::shell::issue(request_ids, frame_requests,
+                                      unbound::PlaybackCommand{0, kind, command_ns});
             };
             auto const send_hud_speed = [&](int percent) {
-                unbound::PlaybackCommand command{next_playback_request_id++,
-                                                 unbound::PlaybackCommandKind::k_set_speed, 0};
+                unbound::PlaybackCommand command{0, unbound::PlaybackCommandKind::k_set_speed, 0};
                 command.percent = percent;
-                playback_command_buffer.publish(command);
+                unbound::shell::issue(request_ids, frame_requests, command);
             };
             if (spectator_hud_press.has_value() && spectator_hud_active) {
                 std::optional<unbound::render::SpectatorHudAction> const action =
@@ -4267,8 +4281,8 @@ int main(int argc, char** argv) {
                 rgbColor(config.player_color_r, config.player_color_g, config.player_color_b);
             player_effect_color =
                 rgbColor(config.effect_color_r, config.effect_color_g, config.effect_color_b);
-            identity_buffer.publish(
-                unbound::IdentityRequest{next_identity_request_id++, local_identity});
+            unbound::shell::issue(request_ids, frame_requests,
+                                  unbound::IdentityRequest{0, local_identity});
         }
 
         // Live master volume: a menu edit (or a `graphics` domain load)
@@ -4906,6 +4920,7 @@ int main(int argc, char** argv) {
                                 ready, hue, key_name);
             }
         }
+        publish_frame_requests();
         renderer->drawFrame(scene, hud_state);
 
         if (auto shot = renderer->takeScreenshot()) {
