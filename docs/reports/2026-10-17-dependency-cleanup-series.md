@@ -1,6 +1,6 @@
 # 2026-10-17 dependency cleanup series
 
-Next: D12, O3
+Next: D13, O3
 
 Scope: PLAN-state-datums (phases 1-4, one coder run and merge per phase), then PLAN-unbound-self-contained, then PLAN-shell-orchestrator and PLAN-rules-module in parallel.
 
@@ -17,6 +17,7 @@ Scope: PLAN-state-datums (phases 1-4, one coder run and merge per phase), then P
 - D9: state-datums phase 4: a joined client derives other agents' dash, shield block and grapple miss from snapshot-to-snapshot changes and its reconcile replay; a hit it never simulated gets an approximate damage yaw (from the velocity loss) instead of a yaw on the wire, which the plan rules out.
 - D10: GUIDELINES' two `core/units.hpp` mentions were repointed to `unbound/common/units.hpp` by the orchestrator at merge, as PLAN-unbound-self-contained assigned (path only, no rule change); issue nit-26-09-27-03 item (c) closed with it.
 - D11: on the developer's instruction (host needed for other work) every agent and the orchestrator's own gate runs cap bazel at half the host: `--jobs=8 --local_resources=cpu=8 --local_resources=memory=15000 --local_test_jobs=8` (16 cores, 30 GB), passed through `tools/run_tests.sh`'s arguments; `.bazelrc` unchanged.
+- D12: shell phase 4 keeps the trajectory-preview and ballistic-tilt caches in app (their helpers depend on `physics:sim`, which assertion 14 keeps out of shell); they move once that physics edge is gone or with the scene phase.
 
 ## Open points (for the developer)
 
@@ -74,3 +75,8 @@ Update: STATUS touched (HUD bullet); issues touched (filed low-26-10-17-08, link
 `shell::routeEventStep` classifies each event into `ShellCommand`s and main performs them, handler by handler with the context rebuilt from live state, so key behaviour is unchanged (ImGui, walkthrough and binding capture now sit behind the first route); `killcam` moved to shell. One fix round (an unused-deps failure in the new test, plus gate and field Doxygen); its diff was documentation and one include, verified by the orchestrator instead of a second review, and the tester then covered the cases the reviewer listed. The plan's "repeats never toggle" and "ImGui blocks map presses" misdescribed today's code: today's behaviour was kept and both went to the developer as `Decide:` issues.
 MERGED e5a3ab4, 393 tests + smoke green.
 Update: STATUS touched (main.cpp bullet); issues touched (filed low-26-10-17-09 and -10 as Decide, -11 routeEvents frozen context for phase 9, links in shell/routing.cpp); PLAYTEST unchanged (P-SHELL-01..04 repeat, P-SHELL-01/02 most at risk); KEYS unchanged; MAP touched (shell `routing`, `killcam`; removed from app); plan trimmed (phases 0-3 on main); worktree and branch removed; no journals.
+
+### PLAN-shell-orchestrator phase 4 (controls)
+`shell::updateControls` turns action levels and the ego context into the player's input (modal gate, FOV, hold/toggle keys, tutorial gates), with five helpers moved from app; camera and funnel values arrive in a `ControlsContext` until their modules exist, and the preview caches stay in app (D12). No fix round; the reviewer found behaviour identical to the old block and only clean-ups (filed).
+MERGED 89c034d, 394 tests + smoke green.
+Update: STATUS unchanged (no behaviour change; the main.cpp bullet already names the shell); issues touched (filed nit-26-10-17-12, link in shell/controls.hpp; repointed 26-09-02-06); PLAYTEST unchanged (P-SHELL-01 covers FOV and C/V); KEYS unchanged; MAP touched (shell `controls` and helpers; removed from app); plan trimmed (phases 0-4 on main); worktree and branch removed; no journals.
