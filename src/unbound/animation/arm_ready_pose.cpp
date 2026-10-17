@@ -118,7 +118,7 @@ std::array<P, 3> readyAxes(BoneFrame const& chest, WeaponBoxPose const& hang_box
 InventorySlot largeCarrierSlot(PlayerState const& state) {
     for (InventorySlot const slot : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
                                      InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
-        if (carrierClass(state.suit_type, state.loadout.weapons, slot) ==
+        if (carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot) ==
             weapon::WeaponCategoryType::k_large) {
             return slot;
         }
@@ -189,20 +189,21 @@ Vec3<Length> armReadyVia(PlayerState const& state, WeaponAim const& aim, double 
                          BodyMotion const& motion) {
     double const elevation_deg =
         std::asin(std::clamp(aim.frame.z, -1.0, 1.0)) * 180.0 / std::numbers::pi;
-    return restPointOn(
-        state.suit_type, torsoSkeletonPose(state, aim.frame, motion), Bone::k_chest,
-        detail::armReadyViaOffset(suitGeometry(state.suit_type).arm.ready, elevation_deg, side));
+    return restPointOn(state.spawn.suit_type, torsoSkeletonPose(state, aim.frame, motion),
+                       Bone::k_chest,
+                       detail::armReadyViaOffset(suitGeometry(state.spawn.suit_type).arm.ready,
+                                                 elevation_deg, side));
 }
 
 ArmReadyPose armReadyPose(PlayerState const& state, WeaponAim const& aim, double side,
                           weapon::WeaponType type, double tau, BodyMotion const& motion) {
     SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, motion);
     BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
-    SuitGeometry const& geometry = suitGeometry(state.suit_type);
-    std::array<Length, 2> const lengths = detail::weaponArmSegmentLengths(state.suit_type);
+    SuitGeometry const& geometry = suitGeometry(state.spawn.suit_type);
+    std::array<Length, 2> const lengths = detail::weaponArmSegmentLengths(state.spawn.suit_type);
     Vec3<Length> const root = detail::weaponArmRootOn(state, torso, side);
     std::array<Vec3<Length>, 4> const forward = armForward(
-        root, chest, armKeyframeDirections(ArmKeyframe::k_weapon_idle, state.suit_type, side),
+        root, chest, armKeyframeDirections(ArmKeyframe::k_weapon_idle, state.spawn.suit_type, side),
         lengths, 2);
     std::array<Vec3<Length>, 3> const hang_joints{forward[0], forward[1], forward[2]};
     bool const grapple = type == weapon::WeaponType::k_grapple;

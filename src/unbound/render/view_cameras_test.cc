@@ -506,7 +506,7 @@ TEST(FirstPersonEyeOffsetMmTest, IsTheSimulationsEyePointForTheSameLookRelativeT
     using namespace mp_units::si::unit_symbols;
     for (suit::SuitType const suit : k_eye_suits) {
         PlayerState state;
-        state.suit_type = suit;
+        state.spawn.suit_type = suit;
         for (double const yaw : {0.0, 1.1, -2.9}) {
             for (double pitch_deg = -89.0; pitch_deg <= 89.0; pitch_deg += 8.9) {
                 double const pitch = pitch_deg * std::numbers::pi / 180.0;

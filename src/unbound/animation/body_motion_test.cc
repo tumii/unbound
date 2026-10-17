@@ -111,15 +111,16 @@ bool sameAxes(BoneFrame const& a, BoneFrame const& b) {
 }
 
 Vec3<Length> feetOf(PlayerState const& state) {
-    return Vec3<Length>{state.body.position.x, state.body.position.y, state.body.position.z};
+    return Vec3<Length>{state.live.body.position.x, state.live.body.position.y,
+                        state.live.body.position.z};
 }
 
 PlayerState standing(suit::SuitType suit,
                      Vec3Point<ExactLength> const& feet = {1200 * mm, -700 * mm, 300 * mm}) {
     PlayerState state;
-    state.suit_type = suit;
-    state.body.position = feet;
-    state.body.prev_position = state.body.position;
+    state.spawn.suit_type = suit;
+    state.live.body.position = feet;
+    state.live.body.prev_position = state.live.body.position;
     return state;
 }
 

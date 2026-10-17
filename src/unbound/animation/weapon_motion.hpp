@@ -216,7 +216,7 @@ struct WeaponPartPoses {
 ///   *state.slots.switched_at` when set.
 [[nodiscard]] inline double shotgunBreakRad(PlayerState const& state, InventorySlot slot,
                                             TickPoint now) {
-    if (static_cast<std::size_t>(slot) != state.slots.current) return 0.0;
+    if (static_cast<std::size_t>(slot) != state.live.slots.current) return 0.0;
     std::optional<ReloadMotion> const motion = reloadMotion(state, now);
     if (!motion.has_value() || motion->kind != ReloadKind::k_shotgun_break) return 0.0;
     return detail::shotgunBreakShare(motion->progress) * detail::shotgunBreakMaxRad();
@@ -263,12 +263,12 @@ struct WeaponPartPoses {
     if (p >= k_pistol_magazine_seated_from) return std::nullopt;
     WeaponBoxPose const held = heldWeaponPose(state, aim);
     HumanArmPose const left = humanArmPoses(state, aim, now, motion).left;
-    HandGeometry const& hand = suitHand(state.suit_type);
+    HandGeometry const& hand = suitHand(state.spawn.suit_type);
     Vec3<Length> const half_extents = weaponFrameVec(k_pistol_magazine_half_extents);
     Length const half_diagonal = magnitude(half_extents);
     Vec3<Length> center{};
     if (p < k_reload_hand_in) {
-        BodyProportions const& body = suitGeometry(state.suit_type).body_proportions;
+        BodyProportions const& body = suitGeometry(state.spawn.suit_type).body_proportions;
         Length const reach = MilliMeterF64{body.upper_arm_length + body.forearm_length};
         Vec3<Length> const out = *detail::pistolMagazineCenter(held, k_reload_hand_in);
         if (magnitude(out - left.shoulder) > reach) return std::nullopt;
@@ -280,7 +280,8 @@ struct WeaponPartPoses {
     } else {
         Length const ahead = MilliMeterF64{
             hand.palm_half.forward + hand.digits[toUnderlying(Digit::k_index)].half_thickness};
-        center = palmCenter(state.suit_type, left) + left.hand_forward * (ahead + half_diagonal);
+        center =
+            palmCenter(state.spawn.suit_type, left) + left.hand_forward * (ahead + half_diagonal);
     }
     return WeaponBoxPose{center, held.forward, held.right, held.up, half_extents};
 }
@@ -300,18 +301,18 @@ struct WeaponPartPoses {
 /// \pre `slot < k_inventory_slot_count`.
 [[nodiscard]] inline double chaingunSpinAngle(PlayerState const& state, InventorySlot slot,
                                               TickPoint now) {
-    weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
+    weapon::WeaponType const weapon = state.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
     int const barrels = chaingunBarrelCount(weapon);
     if (barrels <= 0) return 0.0;
-    if (state.slots.current != static_cast<std::uint8_t>(slot)) return 0.0;
-    if (state.slots.spin_ns <= 0 * ns) return 0.0;
+    if (state.live.slots.current != static_cast<std::uint8_t>(slot)) return 0.0;
+    if (state.live.slots.spin_ns <= 0 * ns) return 0.0;
 
     std::int64_t const period_ns = barrels * toNanos(weapon::describe(weapon).cooldown);
     if (period_ns <= 0) return 0.0;
     double constexpr k_full_turn = 2.0 * std::numbers::pi_v<double>;
     std::int64_t const spinup_ns = toNanos(weaponSpinup(weapon));
-    std::int64_t const spin_ns = toNanos(state.slots.spin_ns);
-    if (state.slots.spin_rising && spin_ns >= spinup_ns) {
+    std::int64_t const spin_ns = toNanos(state.live.slots.spin_ns);
+    if (state.live.slots.spin_rising && spin_ns >= spinup_ns) {
         std::int64_t const t_ns = toNanos(now);
         std::int64_t const wrapped = ((t_ns % period_ns) + period_ns) % period_ns;
         return k_full_turn * (static_cast<double>(wrapped) / static_cast<double>(period_ns));
@@ -319,7 +320,7 @@ struct WeaponPartPoses {
     double const omega = k_full_turn / static_cast<double>(period_ns);
     double const s = static_cast<double>(spin_ns);
     double const travelled = omega * s * s / (2.0 * static_cast<double>(spinup_ns));
-    double const signed_angle = state.slots.spin_rising ? travelled : -travelled;
+    double const signed_angle = state.live.slots.spin_rising ? travelled : -travelled;
     double const reduced = std::fmod(signed_angle, k_full_turn);
     double const angle = reduced < 0.0 ? reduced + k_full_turn : reduced;
     return angle >= k_full_turn ? 0.0 : angle;
@@ -341,22 +342,22 @@ struct WeaponPartPoses {
 /// \todo ISSUE 26-09-16-03 Impaler model reads poorly (limb spin, silhouette)
 [[nodiscard]] inline double crossbowSpinAngle(PlayerState const& state, InventorySlot slot) {
     std::size_t const i = static_cast<std::size_t>(slot);
-    weapon::WeaponType const weapon = state.loadout.weapons[i];
+    weapon::WeaponType const weapon = state.spawn.loadout.weapons[i];
     int const limbs = crossbowLimbCount(weapon);
     if (limbs <= 0) return 0.0;
 
     weapon::WeaponDescription const& spec = weapon::describe(weapon);
     double const step = 2.0 * std::numbers::pi_v<double> / static_cast<double>(limbs);
     std::uint8_t const fired =
-        static_cast<std::uint8_t>(magazineRounds(spec.type) - state.slots.magazine_rounds[i]);
+        static_cast<std::uint8_t>(magazineRounds(spec.type) - state.live.slots.magazine_rounds[i]);
     if (fired == 0) return 0.0;
 
     double angle;
-    if (state.slots.magazine_reload_remaining[i] > 0 * ns) {
+    if (state.live.slots.magazine_reload_remaining[i] > 0 * ns) {
         angle = step * static_cast<double>(fired);
     } else {
         std::int64_t const cooldown_ns = toNanos(spec.cooldown);
-        std::int64_t const remaining_ns = toNanos(state.slots.cooldown_remaining[i]);
+        std::int64_t const remaining_ns = toNanos(state.live.slots.cooldown_remaining[i]);
         double const progress = cooldown_ns > 0
                                     ? std::clamp(1.0 - static_cast<double>(remaining_ns) /
                                                            static_cast<double>(cooldown_ns),
@@ -389,13 +390,13 @@ struct WeaponPartPoses {
     double const t = slotSwitchProgress(state, now);
     double const t_out = slotStowProgress(state, now);
     weapon::WeaponCategoryType const carrier =
-        carrierClass(state.suit_type, state.loadout.weapons, slot);
+        carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot);
     bool const pair_carried = carrier == weapon::WeaponCategoryType::k_small ||
                               carrier == weapon::WeaponCategoryType::k_medium;
-    if (i == state.slots.current) {
+    if (i == state.live.slots.current) {
         double reload_open = 1.0;
-        std::int64_t const total_ns = toNanos(magazineReload(state.loadout.weapons[i]));
-        std::int64_t const remaining_ns = toNanos(state.slots.magazine_reload_remaining[i]);
+        std::int64_t const total_ns = toNanos(magazineReload(state.spawn.loadout.weapons[i]));
+        std::int64_t const remaining_ns = toNanos(state.live.slots.magazine_reload_remaining[i]);
         if (remaining_ns > 0 && total_ns > 0) {
             double const total = static_cast<double>(total_ns);
             double const elapsed = total - static_cast<double>(remaining_ns);
@@ -412,7 +413,8 @@ struct WeaponPartPoses {
         if (!pair_carried) return t * reload_open;
         return t <= 0.5 ? 0.0 : (2.0 * t - 1.0) * reload_open;
     }
-    if (state.slots.previous != state.slots.current && i == state.slots.previous && t_out < 1.0) {
+    if (state.live.slots.previous != state.live.slots.current && i == state.live.slots.previous &&
+        t_out < 1.0) {
         if (!pair_carried) return 1.0 - t_out;
         return t_out < 0.5 ? 1.0 - 2.0 * t_out : 0.0;
     }
@@ -530,12 +532,12 @@ namespace detail {
                                                   TickPoint now, InventorySlot slot,
                                                   BodyMotion const& motion = {}) {
     using Category = weapon::WeaponCategoryType;
-    weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
+    weapon::WeaponType const weapon = state.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
     Vec3<Length> const half_extents = weaponFrameVec(weaponFoldedHalfExtents(weapon));
     detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
     Vec3<double> const world_up{0.0, 0.0, 1.0};
-    SuitGeometry const& geometry = suitGeometry(state.suit_type);
-    Category const carrier = carrierClass(state.suit_type, state.loadout.weapons, slot);
+    SuitGeometry const& geometry = suitGeometry(state.spawn.suit_type);
+    Category const carrier = carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot);
 
     switch (carrier) {
         case Category::k_side_arm:
@@ -574,10 +576,10 @@ namespace detail {
 ///   progress.
 [[nodiscard]] inline WeaponBoxPose meleeBladeReachPose(PlayerState const& state, double progress) {
     weapon::WeaponType const melee_weapon =
-        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+        state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
     weapon::Melee const& spec = meleeOf(melee_weapon);
-    double const swing_yaw = yawFromQuantum(state.melee.swing_yaw);
-    double const swing_pitch = pitchFromQuantum(state.melee.swing_pitch);
+    double const swing_yaw = yawFromQuantum(state.live.melee.swing_yaw);
+    double const swing_pitch = pitchFromQuantum(state.live.melee.swing_pitch);
     double const half_angle = std::acos(std::clamp(spec.half_angle_cos, -1.0, 1.0));
     double const sweep = half_angle - 2.0 * half_angle * progress;
 
@@ -687,7 +689,7 @@ weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now,
     std::optional<double> const swing = meleeSwingProgress(state);
 
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        if (state.loadout.weapons[i] == weapon::WeaponType::k_none) continue;
+        if (state.spawn.loadout.weapons[i] == weapon::WeaponType::k_none) continue;
         auto const slot = static_cast<InventorySlot>(i);
         if (slot == InventorySlot::k_arm) continue;
 
@@ -699,21 +701,22 @@ weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now,
         }
 
         weapon::WeaponCategoryType const carrier =
-            carrierClass(state.suit_type, state.loadout.weapons, slot);
+            carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot);
         bool const pair_carried = carrier == weapon::WeaponCategoryType::k_small ||
                                   carrier == weapon::WeaponCategoryType::k_medium;
 
-        bool const leaving = state.slots.previous != state.slots.current &&
-                             i == state.slots.previous && stow_progress < 1.0;
+        bool const leaving = state.live.slots.previous != state.live.slots.current &&
+                             i == state.live.slots.previous && stow_progress < 1.0;
         if (carrier == weapon::WeaponCategoryType::k_large) {
-            double const tau = i == state.slots.current ? progress
-                               : leaving                ? 1.0 - stow_progress
-                                                        : 0.0;
-            result[i] = armReadyPose(state, aim, -1.0, state.loadout.weapons[i], tau, motion).gun;
+            double const tau = i == state.live.slots.current ? progress
+                               : leaving                     ? 1.0 - stow_progress
+                                                             : 0.0;
+            result[i] =
+                armReadyPose(state, aim, -1.0, state.spawn.loadout.weapons[i], tau, motion).gun;
             continue;
         }
 
-        if (i == state.slots.current) {
+        if (i == state.live.slots.current) {
             WeaponBoxPose const idle = idleWeaponPose(state, aim, now, slot, motion);
             WeaponBoxPose const held = heldWeaponPose(state, aim);
             if (progress >= 1.0) {

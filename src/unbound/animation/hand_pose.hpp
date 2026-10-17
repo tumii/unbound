@@ -179,8 +179,9 @@ namespace detail {
                          .up = arm.hand_up};
     };
     return HumanHandPoses{
-        .left = handPose(state.suit_type, BodySide::k_left, bone(arms.left), arms.left.grip),
-        .right = handPose(state.suit_type, BodySide::k_right, bone(arms.right), arms.right.grip)};
+        .left = handPose(state.spawn.suit_type, BodySide::k_left, bone(arms.left), arms.left.grip),
+        .right =
+            handPose(state.spawn.suit_type, BodySide::k_right, bone(arms.right), arms.right.grip)};
 }
 
 }  // namespace unbound

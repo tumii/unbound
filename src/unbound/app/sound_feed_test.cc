@@ -52,9 +52,9 @@ SoundVec3 const k_zero{};
 PlayerState agentWith(std::uint64_t id, WeaponType current_weapon,
                       suit::SuitType suit = suit::SuitType::k_light) {
     PlayerState p = makeAgent(1000.0 * static_cast<double>(id), 2000.0, id, suit);
-    p.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = current_weapon;
-    p.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    p.body.velocity = speedMm(100 + static_cast<std::int64_t>(id), -200, 300);
+    p.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = current_weapon;
+    p.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    p.live.body.velocity = speedMm(100 + static_cast<std::int64_t>(id), -200, 300);
     return p;
 }
 
@@ -73,10 +73,10 @@ TEST(CollectSoundSceneTest, CarriesTheTapeAndStamp) {
 TEST(CollectSoundSceneTest, AnAgentsLoopsComeInKindOrderWithItsKinematics) {
     WorldState world;
     PlayerState a = agentWith(4, WeaponType::k_chaingun_m);
-    a.body.jetting = true;
-    a.body.ski_locked = true;
-    a.body.skiing = true;
-    a.vitals.overcharge_remaining_ns = 1'000'000 * ns;
+    a.live.body.jetting = true;
+    a.live.body.ski_locked = true;
+    a.live.body.skiing = true;
+    a.live.vitals.overcharge_remaining_ns = 1'000'000 * ns;
     world.agents.push_back(a);
     std::map<std::uint64_t, Vec3d> prev;
     SoundScene const scene = collectSoundScene(world, TapeState{}, 0, &prev);
@@ -88,8 +88,8 @@ TEST(CollectSoundSceneTest, AnAgentsLoopsComeInKindOrderWithItsKinematics) {
         EXPECT_EQ(l.kind, expected[i]) << i;
         EXPECT_EQ(l.source_id, 4U);
         EXPECT_EQ(l.owner, 4U);
-        expectVecEq(l.position, toSoundVec3(a.body.position));
-        expectVecEq(l.velocity, toSoundVelocity(a.body.velocity));
+        expectVecEq(l.position, toSoundVec3(a.live.body.position));
+        expectVecEq(l.velocity, toSoundVelocity(a.live.body.velocity));
     }
     EXPECT_EQ(scene.loops[4].weapon, WeaponType::k_chaingun_m);
     std::array<double, 2> const levels = chaingunSpinLevels(a, InventorySlot::k_weapon_2);
@@ -116,7 +116,7 @@ TEST(CollectSoundSceneTest, AnIdleChaingunStillHasASpinSource) {
 TEST(CollectSoundSceneTest, AttachCarveWorkUsesAndReplacesThePreviousVelocities) {
     WorldState world;
     PlayerState a = agentWith(2, WeaponType::k_disc_launcher_m);
-    a.body.ski_locked = true;
+    a.live.body.ski_locked = true;
     world.agents.push_back(a);
     std::map<std::uint64_t, Vec3d> prev{{99, Vec3d{1.0, 2.0, 3.0}}};
 
@@ -126,8 +126,8 @@ TEST(CollectSoundSceneTest, AttachCarveWorkUsesAndReplacesThePreviousVelocities)
     ASSERT_EQ(prev.size(), 1U);
     ASSERT_EQ(prev.count(2), 1U);
     Vec3d const current = prev.at(2);
-    EXPECT_DOUBLE_EQ(current.x, toSoundVelocity(a.body.velocity).x);
-    EXPECT_DOUBLE_EQ(current.z, toSoundVelocity(a.body.velocity).z);
+    EXPECT_DOUBLE_EQ(current.x, toSoundVelocity(a.live.body.velocity).x);
+    EXPECT_DOUBLE_EQ(current.z, toSoundVelocity(a.live.body.velocity).z);
 
     Vec3d const earlier{30'000.0, 0.0, 0.0};
     prev[2] = earlier;
@@ -138,20 +138,20 @@ TEST(CollectSoundSceneTest, AttachCarveWorkUsesAndReplacesThePreviousVelocities)
 ProjectileState round(std::uint64_t id, std::uint64_t owner, WeaponType w,
                       ProjectileMotion motion = ProjectileMotion::k_free) {
     ProjectileState p;
-    p.id = id;
-    p.owner = owner;
-    p.weapon = w;
-    p.motion = motion;
-    p.position = pointMm(static_cast<std::int64_t>(id) * 10, 20, 30);
-    p.prev_position = p.position;
-    p.velocity = speedMm(1000, 2000, -3000 - static_cast<std::int64_t>(id));
+    p.spawn.id = id;
+    p.spawn.owner = owner;
+    p.spawn.weapon = w;
+    p.live.motion = motion;
+    p.live.position = pointMm(static_cast<std::int64_t>(id) * 10, 20, 30);
+    p.live.prev_position = p.live.position;
+    p.live.velocity = speedMm(1000, 2000, -3000 - static_cast<std::int64_t>(id));
     return p;
 }
 
 TEST(CollectSoundSceneTest, FlybysAreFreeRoundsOfFlybyWeaponsAfterTheAgents) {
     WorldState world;
     PlayerState a = agentWith(1, WeaponType::k_disc_launcher_m);
-    a.body.jetting = true;
+    a.live.body.jetting = true;
     world.agents.push_back(a);
     ASSERT_TRUE(hasFlyby(WeaponType::k_disc_launcher_m));
     ASSERT_FALSE(hasFlyby(WeaponType::k_railgun));
@@ -168,11 +168,11 @@ TEST(CollectSoundSceneTest, FlybysAreFreeRoundsOfFlybyWeaponsAfterTheAgents) {
         ProjectileState const& p = world.projectiles[i == 1 ? 0 : 3];
         LoopSource const& l = scene.loops[i];
         EXPECT_EQ(l.kind, LoopKind::k_flyby);
-        EXPECT_EQ(l.source_id, p.id);
-        EXPECT_EQ(l.owner, p.owner);
-        EXPECT_EQ(l.weapon, p.weapon);
-        expectVecEq(l.position, toSoundVec3(p.position));
-        expectVecEq(l.velocity, toSoundVelocity(p.velocity));
+        EXPECT_EQ(l.source_id, p.spawn.id);
+        EXPECT_EQ(l.owner, p.spawn.owner);
+        EXPECT_EQ(l.weapon, p.spawn.weapon);
+        expectVecEq(l.position, toSoundVec3(p.live.position));
+        expectVecEq(l.velocity, toSoundVelocity(p.live.velocity));
     }
 }
 
@@ -181,7 +181,7 @@ TEST(CollectSoundSceneTest, FlybysAreFreeRoundsOfFlybyWeaponsAfterTheAgents) {
 TEST(OwnerVelocityTest, PresentIsTheBodyVelocityAbsentIsZero) {
     std::vector<PlayerState> const agents{agentWith(1, WeaponType::k_none),
                                           agentWith(2, WeaponType::k_none)};
-    expectVecEq(ownerVelocity(agents, 2), toSoundVelocity(agents[1].body.velocity));
+    expectVecEq(ownerVelocity(agents, 2), toSoundVelocity(agents[1].live.body.velocity));
     expectVecEq(ownerVelocity(agents, 9), k_zero);
 }
 
@@ -627,7 +627,7 @@ TEST(ChaingunSpinLevelsTest, NotAChaingunOrNotTheCurrentSlotIsZero) {
         spinUp(spun, ticksOf(WeaponType::k_chaingun_l) + 5);
     ASSERT_EQ(levels.back(), (std::array<double, 2>{1.0, 1.0}));
     PlayerState other = spun;
-    other.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+    other.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         WeaponType::k_chaingun_l;
     EXPECT_EQ(chaingunSpinLevels(other, InventorySlot::k_weapon_1), (std::array<double, 2>{0, 0}));
 }
@@ -670,15 +670,15 @@ TEST(SoundFeedSmokeTest, ABusyWorldRendersBoundedAudioWithinEveryCap) {
     world.agents.push_back(agentWith(1, WeaponType::k_chaingun_l, suit::SuitType::k_heavy));
     for (std::uint64_t i = 0; i < 10; ++i) {
         ProjectileState p = round(100 + i, 9, WeaponType::k_disc_launcher_m);
-        p.position = pointMm(static_cast<std::int64_t>(i) * 2000 - 10'000, 3000, 20'000);
-        p.prev_position = p.position;
-        p.velocity = speedMm(20'000, 0, 0);
+        p.live.position = pointMm(static_cast<std::int64_t>(i) * 2000 - 10'000, 3000, 20'000);
+        p.live.prev_position = p.live.position;
+        p.live.velocity = speedMm(20'000, 0, 0);
         world.projectiles.push_back(p);
     }
     ProjectileState grenade = round(200, 9, WeaponType::k_grenade_bouncy_explosive);
-    grenade.position = pointMm(3000, 1000, 1500);
-    grenade.prev_position = grenade.position;
-    grenade.velocity = speedMm(1000, 0, -6000);
+    grenade.live.position = pointMm(3000, 1000, 1500);
+    grenade.live.prev_position = grenade.live.position;
+    grenade.live.velocity = speedMm(1000, 0, -6000);
     world.projectiles.push_back(grenade);
 
     constexpr int k_rate = 48'000;
@@ -698,8 +698,8 @@ TEST(SoundFeedSmokeTest, ABusyWorldRendersBoundedAudioWithinEveryCap) {
         input.agent_inputs.push_back(holdFire());
         WorldStepEvents events;
         world = stepWorld(world, input, map, nullptr, &events);
-        mixer.setListener(
-            ListenerPose{.position = toSoundVec3(world.agents.at(0).body.position), .agent_id = 1});
+        mixer.setListener(ListenerPose{
+            .position = toSoundVec3(world.agents.at(0).live.body.position), .agent_id = 1});
         mixer.setScene(collectSoundScene(world, TapeState{}, now, &prev));
         for (SoundEvent const& e :
              authoritativeEventSounds(events, world.agents, now, 0, &scheduled)) {

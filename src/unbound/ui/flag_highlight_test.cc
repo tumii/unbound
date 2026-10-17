@@ -20,11 +20,11 @@ constexpr std::uint8_t k_viewer_team = 1;
 
 std::vector<FlagState> makeFlags() {
     FlagState team1;
-    team1.team_id = 1;
-    team1.phase = FlagPhase::k_home;
+    team1.spawn.team_id = 1;
+    team1.live.phase = FlagPhase::k_home;
     FlagState team2;
-    team2.team_id = 2;
-    team2.phase = FlagPhase::k_home;
+    team2.spawn.team_id = 2;
+    team2.live.phase = FlagPhase::k_home;
     return {team1, team2};
 }
 
@@ -35,7 +35,7 @@ TEST(FlagHighlightsTest, BothFlagsHomeYieldsNoMarkers) {
 
 TEST(FlagHighlightsTest, EnemyFlagOffStandGetsACaptureMarkerOnTheFlagItself) {
     std::vector<FlagState> flags = makeFlags();
-    flags[1].phase = FlagPhase::k_dropped;
+    flags[1].live.phase = FlagPhase::k_dropped;
 
     std::vector<FlagHighlight> const highlights = flagHighlights(flags, k_viewer, k_viewer_team);
     ASSERT_EQ(highlights.size(), 1u);
@@ -46,7 +46,7 @@ TEST(FlagHighlightsTest, EnemyFlagOffStandGetsACaptureMarkerOnTheFlagItself) {
 
 TEST(FlagHighlightsTest, OwnFlagOffStandGetsAReturnMarkerOnTheFlagItself) {
     std::vector<FlagState> flags = makeFlags();
-    flags[0].phase = FlagPhase::k_dropped;
+    flags[0].live.phase = FlagPhase::k_dropped;
 
     std::vector<FlagHighlight> const highlights = flagHighlights(flags, k_viewer, k_viewer_team);
     ASSERT_EQ(highlights.size(), 1u);
@@ -60,8 +60,8 @@ TEST(FlagHighlightsTest, OwnFlagOffStandGetsAReturnMarkerOnTheFlagItself) {
 // is the one holding it.
 TEST(FlagHighlightsTest, CarryingTheEnemyFlagMarksOwnHomeStandForCaptureInstead) {
     std::vector<FlagState> flags = makeFlags();
-    flags[1].phase = FlagPhase::k_carried;
-    flags[1].holder = k_viewer;
+    flags[1].live.phase = FlagPhase::k_carried;
+    flags[1].live.holder = k_viewer;
 
     std::vector<FlagHighlight> const highlights = flagHighlights(flags, k_viewer, k_viewer_team);
     ASSERT_EQ(highlights.size(), 1u);
@@ -72,8 +72,8 @@ TEST(FlagHighlightsTest, CarryingTheEnemyFlagMarksOwnHomeStandForCaptureInstead)
 
 TEST(FlagHighlightsTest, EnemyFlagCarriedBySomeoneElseStillGetsACaptureMarker) {
     std::vector<FlagState> flags = makeFlags();
-    flags[1].phase = FlagPhase::k_carried;
-    flags[1].holder = k_other;
+    flags[1].live.phase = FlagPhase::k_carried;
+    flags[1].live.holder = k_other;
 
     std::vector<FlagHighlight> const highlights = flagHighlights(flags, k_viewer, k_viewer_team);
     ASSERT_EQ(highlights.size(), 1u);
@@ -86,9 +86,9 @@ TEST(FlagHighlightsTest, EnemyFlagCarriedBySomeoneElseStillGetsACaptureMarker) {
 // return marker shows -- no stand marker, because rule (c) requires the own flag to BE k_home.
 TEST(FlagHighlightsTest, CarryingTheEnemyFlagWhileOwnFlagIsAlsoOffStandSkipsTheStandMarker) {
     std::vector<FlagState> flags = makeFlags();
-    flags[0].phase = FlagPhase::k_dropped;
-    flags[1].phase = FlagPhase::k_carried;
-    flags[1].holder = k_viewer;
+    flags[0].live.phase = FlagPhase::k_dropped;
+    flags[1].live.phase = FlagPhase::k_carried;
+    flags[1].live.holder = k_viewer;
 
     std::vector<FlagHighlight> const highlights = flagHighlights(flags, k_viewer, k_viewer_team);
     ASSERT_EQ(highlights.size(), 1u);
@@ -99,8 +99,8 @@ TEST(FlagHighlightsTest, CarryingTheEnemyFlagWhileOwnFlagIsAlsoOffStandSkipsTheS
 
 TEST(FlagHighlightsTest, TeamlessViewerGetsACaptureMarkerForEveryOffStandFlagInIndexOrder) {
     std::vector<FlagState> flags = makeFlags();
-    flags[0].phase = FlagPhase::k_dropped;
-    flags[1].phase = FlagPhase::k_dropped;
+    flags[0].live.phase = FlagPhase::k_dropped;
+    flags[1].live.phase = FlagPhase::k_dropped;
 
     std::vector<FlagHighlight> const highlights = flagHighlights(flags, k_viewer, 0);
     ASSERT_EQ(highlights.size(), 2u);
@@ -112,8 +112,8 @@ TEST(FlagHighlightsTest, TeamlessViewerGetsACaptureMarkerForEveryOffStandFlagInI
 
 TEST(FlagHighlightsTest, SpectatorSentinelViewerBehavesLikeATeamlessViewer) {
     std::vector<FlagState> flags = makeFlags();
-    flags[0].phase = FlagPhase::k_dropped;
-    flags[1].phase = FlagPhase::k_dropped;
+    flags[0].live.phase = FlagPhase::k_dropped;
+    flags[1].live.phase = FlagPhase::k_dropped;
 
     std::vector<FlagHighlight> const spectator = flagHighlights(flags, k_viewer, k_spectator_team);
     std::vector<FlagHighlight> const teamless = flagHighlights(flags, k_viewer, 0);

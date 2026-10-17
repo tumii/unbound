@@ -31,8 +31,8 @@ inline constexpr std::uint8_t k_dash_flash_ticks = 15;
 ///   `k_dash_flash_ticks` ticks later on).
 /// \pre `now >= *state.body.last_dash_at` when it is set.
 [[nodiscard]] inline bool dashFlashActive(PlayerState const& state, TickPoint now) {
-    if (!state.body.last_dash_at.has_value()) return false;
-    return now - *state.body.last_dash_at <
+    if (!state.live.body.last_dash_at.has_value()) return false;
+    return now - *state.live.body.last_dash_at <
            static_cast<std::int64_t>(k_dash_flash_ticks) * k_physics_tick_ns * ns;
 }
 

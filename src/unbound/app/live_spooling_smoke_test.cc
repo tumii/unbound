@@ -98,10 +98,10 @@ PlaybackCommand command(PlaybackCommandKind kind, std::int64_t ns_arg = 0) {
 std::vector<std::int64_t> agentPositions(std::vector<PlayerState> const& agents) {
     std::vector<std::int64_t> out;
     for (PlayerState const& a : agents) {
-        out.push_back(static_cast<std::int64_t>(a.agent_id));
-        out.push_back(toMillimeters(a.body.position.x));
-        out.push_back(toMillimeters(a.body.position.y));
-        out.push_back(toMillimeters(a.body.position.z));
+        out.push_back(static_cast<std::int64_t>(a.spawn.agent_id));
+        out.push_back(toMillimeters(a.live.body.position.x));
+        out.push_back(toMillimeters(a.live.body.position.y));
+        out.push_back(toMillimeters(a.live.body.position.z));
     }
     return out;
 }

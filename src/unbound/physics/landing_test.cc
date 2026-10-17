@@ -185,14 +185,14 @@ PlayerState bodyAt(suit::SuitType suit, double x_mm, double z_mm, double vx, dou
         return static_cast<std::int64_t>(std::llround(v * 1000.0)) * mm / s;
     };
     PlayerState p;
-    p.agent_id = k_id;
-    p.suit_type = suit;
-    p.vitals.armor = suit::describe(suit).armor;
-    p.body.position =
+    p.spawn.agent_id = k_id;
+    p.spawn.suit_type = suit;
+    p.live.vitals.armor = suit::describe(suit).armor;
+    p.live.body.position =
         Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), exactLengthFromMm(0),
                                exactLengthFromMm(std::llround(z_mm))};
-    p.body.prev_position = p.body.position;
-    p.body.velocity = Vec3<ExactSpeed>{mms(vx), mms(0.0), mms(vz)};
+    p.live.body.prev_position = p.live.body.position;
+    p.live.body.velocity = Vec3<ExactSpeed>{mms(vx), mms(0.0), mms(vz)};
     return p;
 }
 
@@ -207,9 +207,9 @@ double armorShareLost(PlayerState const& body, int ticks = 10) {
         WorldStepEvents events;
         world = stepWorld(world, input, map, nullptr, &events);
     }
-    std::int32_t const full = suit::describe(body.suit_type).armor;
+    std::int32_t const full = suit::describe(body.spawn.suit_type).armor;
     for (PlayerState const& a : world.agents) {
-        if (a.agent_id == k_id) return static_cast<double>(full - a.vitals.armor) / full;
+        if (a.spawn.agent_id == k_id) return static_cast<double>(full - a.live.vitals.armor) / full;
     }
     return 1.0;
 }

@@ -37,15 +37,16 @@ struct GrappleRope {
 /// \todo ISSUE 26-09-26-03 State grapple/turret invariants and tidy constants
 [[nodiscard]] inline GrappleRope grappleRopeGeometry(PlayerState const& s,
                                                      Vec3<double> const& hand_mm) {
-    Vec3<double> const anchor_mm{static_cast<double>(s.grapple.anchor.x.numerical_value_in(mm)),
-                                 static_cast<double>(s.grapple.anchor.y.numerical_value_in(mm)),
-                                 static_cast<double>(s.grapple.anchor.z.numerical_value_in(mm))};
+    Vec3<double> const anchor_mm{
+        static_cast<double>(s.live.grapple.anchor.x.numerical_value_in(mm)),
+        static_cast<double>(s.live.grapple.anchor.y.numerical_value_in(mm)),
+        static_cast<double>(s.live.grapple.anchor.z.numerical_value_in(mm))};
 
-    if (s.grapple.target != GrappleTargetKind::k_none) {
+    if (s.live.grapple.target != GrappleTargetKind::k_none) {
         std::vector<Vec3<double>> points;
         points.push_back(hand_mm);
-        for (std::uint8_t i = 0; i < s.grapple.bend_count; ++i) {
-            Vec3Point<ExactLength> const& bend = s.grapple.bends[i];
+        for (std::uint8_t i = 0; i < s.live.grapple.bend_count; ++i) {
+            Vec3Point<ExactLength> const& bend = s.live.grapple.bends[i];
             points.push_back(Vec3<double>{static_cast<double>(bend.x.numerical_value_in(mm)),
                                           static_cast<double>(bend.y.numerical_value_in(mm)),
                                           static_cast<double>(bend.z.numerical_value_in(mm))});
@@ -54,8 +55,8 @@ struct GrappleRope {
         return GrappleRope{points, 1.0};
     }
 
-    if (s.grapple.miss == GrappleMissKind::k_retracting) {
-        double const remaining_ns = static_cast<double>(toNanos(s.grapple.remaining_ns));
+    if (s.live.grapple.miss == GrappleMissKind::k_retracting) {
+        double const remaining_ns = static_cast<double>(toNanos(s.live.grapple.remaining_ns));
         double const duration_ns = static_cast<double>(
             toNanos(extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->retract));
         double const t = std::clamp(1.0 - remaining_ns / duration_ns, 0.0, 1.0);
@@ -63,15 +64,15 @@ struct GrappleRope {
         return GrappleRope{{hand_mm, hook}, 1.0};
     }
 
-    if (s.grapple.miss == GrappleMissKind::k_flying_off) {
-        double const remaining_ns = static_cast<double>(toNanos(s.grapple.remaining_ns));
+    if (s.live.grapple.miss == GrappleMissKind::k_flying_off) {
+        double const remaining_ns = static_cast<double>(toNanos(s.live.grapple.remaining_ns));
         double const duration_ns =
             static_cast<double>(toNanos(weapon::describe(weapon::WeaponType::k_grapple).lifetime));
         double const t = std::clamp(1.0 - remaining_ns / duration_ns, 0.0, 1.0);
         Vec3<double> const origin_mm{
-            static_cast<double>(s.grapple.cast_origin.x.numerical_value_in(mm)),
-            static_cast<double>(s.grapple.cast_origin.y.numerical_value_in(mm)),
-            static_cast<double>(s.grapple.cast_origin.z.numerical_value_in(mm))};
+            static_cast<double>(s.live.grapple.cast_origin.x.numerical_value_in(mm)),
+            static_cast<double>(s.live.grapple.cast_origin.y.numerical_value_in(mm)),
+            static_cast<double>(s.live.grapple.cast_origin.z.numerical_value_in(mm))};
         Vec3<double> const dir = normalized(anchor_mm - origin_mm);
         double const duration_s = duration_ns * 1e-9;
         double const flyoff_mm_s =

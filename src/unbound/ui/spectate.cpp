@@ -6,7 +6,7 @@
 namespace unbound::ui {
 
 bool spectatable(unbound::PlayerState const& agent) {
-    return agent.vitals.armor > 0 && agent.team_id != unbound::k_spectator_team;
+    return agent.live.vitals.armor > 0 && agent.spawn.team_id != unbound::k_spectator_team;
 }
 
 std::optional<std::uint64_t> nextSpectateTarget(std::vector<unbound::PlayerState> const& agents,
@@ -15,7 +15,7 @@ std::optional<std::uint64_t> nextSpectateTarget(std::vector<unbound::PlayerState
     std::optional<std::uint64_t> next_above;
     for (unbound::PlayerState const& agent : agents) {
         if (!spectatable(agent)) continue;
-        std::uint64_t const id = agent.agent_id;
+        std::uint64_t const id = agent.spawn.agent_id;
         if (!lowest || id < *lowest) lowest = id;
         if (current && id > *current && (!next_above || id < *next_above)) next_above = id;
     }
@@ -26,7 +26,7 @@ unbound::PlayerState const* followedAgent(std::vector<unbound::PlayerState> cons
                                           SpectateState const& spectate) {
     if (!spectate.following || !spectate.target_id) return nullptr;
     for (unbound::PlayerState const& agent : agents) {
-        if (agent.agent_id == *spectate.target_id && spectatable(agent)) return &agent;
+        if (agent.spawn.agent_id == *spectate.target_id && spectatable(agent)) return &agent;
     }
     return nullptr;
 }
@@ -41,18 +41,19 @@ unbound::ListenerPose listenerPose(std::vector<unbound::PlayerState> const& agen
         return unbound::ListenerPose{
             .position =
                 unbound::SoundVec3{
-                    static_cast<double>(unbound::toMillimeters(followed->body.position.x)),
-                    static_cast<double>(unbound::toMillimeters(followed->body.position.y)),
-                    static_cast<double>(unbound::toMillimeters(followed->body.position.z))},
+                    static_cast<double>(unbound::toMillimeters(followed->live.body.position.x)),
+                    static_cast<double>(unbound::toMillimeters(followed->live.body.position.y)),
+                    static_cast<double>(unbound::toMillimeters(followed->live.body.position.z))},
             .velocity =
-                unbound::SoundVec3{static_cast<double>(followed->body.velocity.x.numerical_value_in(
-                                       unbound::mm / unbound::s)),
-                                   static_cast<double>(followed->body.velocity.y.numerical_value_in(
-                                       unbound::mm / unbound::s)),
-                                   static_cast<double>(followed->body.velocity.z.numerical_value_in(
-                                       unbound::mm / unbound::s))},
+                unbound::SoundVec3{
+                    static_cast<double>(followed->live.body.velocity.x.numerical_value_in(
+                        unbound::mm / unbound::s)),
+                    static_cast<double>(followed->live.body.velocity.y.numerical_value_in(
+                        unbound::mm / unbound::s)),
+                    static_cast<double>(followed->live.body.velocity.z.numerical_value_in(
+                        unbound::mm / unbound::s))},
             .facing_yaw = view_yaw,
-            .agent_id = followed->agent_id};
+            .agent_id = followed->spawn.agent_id};
     }
     return fly_pose;
 }

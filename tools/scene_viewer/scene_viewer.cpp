@@ -146,32 +146,33 @@ constexpr double k_scripted_ping_ms = 25.0;
             stats.push_back(score);
             if (team == 1 && i == per_team - 1) continue;
             unbound::PlayerState agent;
-            agent.agent_id = id;
-            agent.team_id = static_cast<std::uint8_t>(team);
-            agent.suit_type = suits[static_cast<std::size_t>(i) % suits.size()];
+            agent.spawn.agent_id = id;
+            agent.spawn.team_id = static_cast<std::uint8_t>(team);
+            agent.spawn.suit_type = suits[static_cast<std::size_t>(i) % suits.size()];
             unbound::suit::SuitDescription const& suit_desc =
-                unbound::suit::describe(agent.suit_type);
-            agent.vitals.armor = suit_desc.armor * (per_team - i) / per_team;
-            agent.vitals.shield = unbound::k_shield_max_hitpoints * ((i * 3) % per_team) / per_team;
-            agent.vitals.energy =
+                unbound::suit::describe(agent.spawn.suit_type);
+            agent.live.vitals.armor = suit_desc.armor * (per_team - i) / per_team;
+            agent.live.vitals.shield =
+                unbound::k_shield_max_hitpoints * ((i * 3) % per_team) / per_team;
+            agent.live.vitals.energy =
                 suit_desc.energy * ((i * 5 + 2) % (per_team + 1)) / (per_team + 1);
-            agent.loadout.weapons[agent.slots.current] =
+            agent.spawn.loadout.weapons[agent.live.slots.current] =
                 weapons[static_cast<std::size_t>(i + team) % weapons.size()];
             std::int32_t const speed_mm_s = 3'000 * i * i + 1'500 * team;
-            agent.body.velocity =
+            agent.live.body.velocity =
                 unbound::Vec3<unbound::ExactSpeed>{speed_mm_s * mm / s, 0 * mm / s, 500 * mm / s};
             agents.push_back(agent);
             if (team == 2 && i == 0) {
                 unbound::FlagState flag;
-                flag.team_id = 1;
-                flag.phase = unbound::FlagPhase::k_carried;
-                flag.holder = id;
+                flag.spawn.team_id = 1;
+                flag.live.phase = unbound::FlagPhase::k_carried;
+                flag.live.holder = id;
                 flags.push_back(flag);
             }
         }
     }
     std::optional<std::uint64_t> const followed =
-        agents.empty() ? std::nullopt : std::optional<std::uint64_t>(agents.front().agent_id);
+        agents.empty() ? std::nullopt : std::optional<std::uint64_t>(agents.front().spawn.agent_id);
     return unbound::ui::buildSpectatorRows(agents, roster, stats, flags, followed, {});
 }
 
@@ -394,45 +395,45 @@ int main(int argc, char** argv) {
     // query deployPlacement would otherwise run.
     std::vector<unbound::DeployableState> scene_deployables;
     if (script.deployables) {
-        unbound::ExactLength const ground_z = initial_state.body.position.z;
+        unbound::ExactLength const ground_z = initial_state.live.body.position.z;
 
         unbound::DeployableState protector;
-        protector.id = 1;
-        protector.owner = initial_state.agent_id;
-        protector.kind = unbound::DeployableKind::k_protector_turret;
-        protector.half_extents =
+        protector.spawn.id = 1;
+        protector.spawn.owner = initial_state.spawn.agent_id;
+        protector.spawn.kind = unbound::DeployableKind::k_protector_turret;
+        protector.spawn.half_extents =
             unbound::deployableHalfExtents(unbound::DeployableKind::k_protector_turret);
-        protector.center = unbound::Vec3Point<unbound::ExactLength>{
-            initial_state.body.position.x + unbound::exactLengthFromMm(3000),
-            initial_state.body.position.y + unbound::exactLengthFromMm(-1500),
-            ground_z + protector.half_extents.z};
-        protector.hitpoints =
+        protector.spawn.center = unbound::Vec3Point<unbound::ExactLength>{
+            initial_state.live.body.position.x + unbound::exactLengthFromMm(3000),
+            initial_state.live.body.position.y + unbound::exactLengthFromMm(-1500),
+            ground_z + protector.spawn.half_extents.z};
+        protector.live.hitpoints =
             unbound::extension<unbound::weapon::Protector>(unbound::weapon::WeaponType::k_protector)
                 ->hitpoints;
-        protector.hitpoints_max =
+        protector.spawn.hitpoints_max =
             unbound::extension<unbound::weapon::Protector>(unbound::weapon::WeaponType::k_protector)
                 ->hitpoints;
-        protector.shield =
+        protector.live.shield =
             unbound::extension<unbound::weapon::Protector>(unbound::weapon::WeaponType::k_protector)
                 ->shield;
-        protector.shield_max =
+        protector.spawn.shield_max =
             unbound::extension<unbound::weapon::Protector>(unbound::weapon::WeaponType::k_protector)
                 ->shield;
-        protector.aim_yaw = unbound::yawToQuantum(30.0 * std::numbers::pi / 180.0);
-        protector.aim_pitch = unbound::pitchToQuantum(20.0 * std::numbers::pi / 180.0);
+        protector.live.aim_yaw = unbound::yawToQuantum(30.0 * std::numbers::pi / 180.0);
+        protector.live.aim_pitch = unbound::pitchToQuantum(20.0 * std::numbers::pi / 180.0);
         scene_deployables.push_back(protector);
 
         unbound::DeployableState mine;
-        mine.id = 2;
-        mine.owner = initial_state.agent_id;
-        mine.kind = unbound::DeployableKind::k_mine;
-        mine.half_extents = unbound::deployableHalfExtents(unbound::DeployableKind::k_mine);
-        mine.center = unbound::Vec3Point<unbound::ExactLength>{
-            initial_state.body.position.x + unbound::exactLengthFromMm(2000),
-            initial_state.body.position.y + unbound::exactLengthFromMm(1500),
-            ground_z + mine.half_extents.z};
-        mine.hitpoints = unbound::k_mine_hitpoints;
-        mine.hitpoints_max = unbound::k_mine_hitpoints;
+        mine.spawn.id = 2;
+        mine.spawn.owner = initial_state.spawn.agent_id;
+        mine.spawn.kind = unbound::DeployableKind::k_mine;
+        mine.spawn.half_extents = unbound::deployableHalfExtents(unbound::DeployableKind::k_mine);
+        mine.spawn.center = unbound::Vec3Point<unbound::ExactLength>{
+            initial_state.live.body.position.x + unbound::exactLengthFromMm(2000),
+            initial_state.live.body.position.y + unbound::exactLengthFromMm(1500),
+            ground_z + mine.spawn.half_extents.z};
+        mine.live.hitpoints = unbound::k_mine_hitpoints;
+        mine.spawn.hitpoints_max = unbound::k_mine_hitpoints;
         scene_deployables.push_back(mine);
     }
 
@@ -441,13 +442,13 @@ int main(int argc, char** argv) {
     // no real map objectives of its own.
     std::vector<unbound::MapObjective> scene_flag_stands = flagStandObjectives(map);
     for (unbound::FlagState const& f : world.flags) {
-        if (f.phase != unbound::FlagPhase::k_home) continue;
+        if (f.live.phase != unbound::FlagPhase::k_home) continue;
         unbound::MapObjective home_stand;
         home_stand.kind = unbound::ObjectiveKind::k_flag_stand;
-        home_stand.team_id = f.team_id;
-        home_stand.x_mm = static_cast<double>(unbound::toMillimeters(f.stand.x));
-        home_stand.y_mm = static_cast<double>(unbound::toMillimeters(f.stand.y));
-        home_stand.z_mm = static_cast<double>(unbound::toMillimeters(f.stand.z));
+        home_stand.team_id = f.spawn.team_id;
+        home_stand.x_mm = static_cast<double>(unbound::toMillimeters(f.spawn.stand.x));
+        home_stand.y_mm = static_cast<double>(unbound::toMillimeters(f.spawn.stand.y));
+        home_stand.z_mm = static_cast<double>(unbound::toMillimeters(f.spawn.stand.z));
         scene_flag_stands.push_back(home_stand);
     }
 
@@ -468,15 +469,15 @@ int main(int argc, char** argv) {
         }
         for (unbound::FlagState const& f : world.flags) {
             unbound::FlagStatusView status;
-            status.team_id = f.team_id;
-            status.phase = f.phase;
-            if (f.phase == unbound::FlagPhase::k_carried) {
+            status.team_id = f.spawn.team_id;
+            status.phase = f.live.phase;
+            if (f.live.phase == unbound::FlagPhase::k_carried) {
                 status.carrier_name = "guy";
-                status.carrier_team = world.agents.empty() ? 0 : world.agents.front().team_id;
-            } else if (f.phase == unbound::FlagPhase::k_flying ||
-                       f.phase == unbound::FlagPhase::k_dropped) {
+                status.carrier_team = world.agents.empty() ? 0 : world.agents.front().spawn.team_id;
+            } else if (f.live.phase == unbound::FlagPhase::k_flying ||
+                       f.live.phase == unbound::FlagPhase::k_dropped) {
                 status.return_remaining_s =
-                    static_cast<double>(unbound::toNanos(f.return_remaining_ns)) / 1e9;
+                    static_cast<double>(unbound::toNanos(f.live.return_remaining_ns)) / 1e9;
             }
             scripted_match.flags.push_back(status);
         }
@@ -680,7 +681,7 @@ int main(int argc, char** argv) {
         if (!world.agents.empty()) {
             scene_input.ego = world.agents.front();
             if (std::optional<unbound::Vec3Point<unbound::ExactLength>> const aim =
-                    scene_input.ego.look.aim_target) {
+                    scene_input.ego.live.look.aim_target) {
                 scene_input.ego_aim_point =
                     unbound::Vec3d{static_cast<double>(unbound::toMillimeters(aim->x)),
                                    static_cast<double>(unbound::toMillimeters(aim->y)),
@@ -727,12 +728,14 @@ int main(int argc, char** argv) {
         scene.first_person_tilt_percent = script.tilt_percent;
         // --predict draws agents[i]'s path from its scripted controls at this tick ("if these keys
         // stay held from now"); --laser keeps the ego's laser on.
-        bool const ego_charges_grapple = scene_input.ego_has_body &&
-                                         scene_input.ego.arm.item == unbound::ArmItem::k_grapple &&
-                                         scene_input.ego.arm.charge_ns > 0 * unbound::ns;
+        bool const ego_charges_grapple =
+            scene_input.ego_has_body &&
+            scene_input.ego.live.arm.item == unbound::ArmItem::k_grapple &&
+            scene_input.ego.live.arm.charge_ns > 0 * unbound::ns;
         bool const any_marker_turret =
             std::ranges::any_of(world.deployables, [](unbound::DeployableState const& d) {
-                return d.kind == unbound::DeployableKind::k_marker_turret && d.hitpoints > 0;
+                return d.spawn.kind == unbound::DeployableKind::k_marker_turret &&
+                       d.live.hitpoints > 0;
             });
         bool const any_laser_shown = unbound::app::anyLaserShown(world);
         if (script.predict_agent.has_value() || script.laser || ego_charges_grapple ||
@@ -743,14 +746,14 @@ int main(int argc, char** argv) {
             preview_inputs.constraint = unbound::effectiveConstraint(world);
             preview_inputs.ego_has_body = scene_input.ego_has_body;
             preview_inputs.ego = scene_input.ego;
-            preview_inputs.viewer_id = scene_input.ego.agent_id;
-            preview_inputs.viewer_team = scene_input.ego.team_id;
+            preview_inputs.viewer_id = scene_input.ego.spawn.agent_id;
+            preview_inputs.viewer_team = scene_input.ego.spawn.team_id;
             preview_inputs.effect_color = scene_input.ego_effect_color;
             if (!world.agents.empty()) {
                 unbound::WorldInput const scene_inputs =
                     unbound::tools::sceneInputsForTick(script, world, tick);
                 for (std::size_t k = 0; k < world.agents.size(); ++k) {
-                    if (world.agents[k].agent_id == scene_input.ego.agent_id) {
+                    if (world.agents[k].spawn.agent_id == scene_input.ego.spawn.agent_id) {
                         preview_inputs.held = scene_inputs.agent_inputs[k].controls;
                     }
                 }
@@ -759,7 +762,7 @@ int main(int argc, char** argv) {
                 unbound::WorldInput const predict_inputs =
                     unbound::tools::sceneInputsForTick(script, world, tick);
                 for (std::size_t k = 0; k < world.agents.size(); ++k) {
-                    if (world.agents[k].agent_id !=
+                    if (world.agents[k].spawn.agent_id !=
                         static_cast<std::uint64_t>(*script.predict_agent)) {
                         continue;
                     }
@@ -792,9 +795,9 @@ int main(int argc, char** argv) {
         // exercises the one seam main.cpp's HUD input goes through too.
         unbound::SessionViewBuilder session_view_builder;
         std::uint64_t const scripted_local_agent_id =
-            world.agents.empty() ? 0 : world.agents.front().agent_id;
+            world.agents.empty() ? 0 : world.agents.front().spawn.agent_id;
         std::uint8_t const scripted_local_team =
-            world.agents.empty() ? 0 : world.agents.front().team_id;
+            world.agents.empty() ? 0 : world.agents.front().spawn.team_id;
         session_view_builder.setWorld(world, scripted_local_agent_id, unbound::Vec3i{},
                                       unbound::ui::BodilessKind::k_owed, scripted_local_team);
         session_view_builder.setPing(unbound::NetworkPing{/*available=*/true, k_scripted_ping_ms});
@@ -835,7 +838,7 @@ int main(int argc, char** argv) {
         if (hud.present) {
             if (!world.agents.empty()) {
                 overview_frame =
-                    unbound::buildOverviewFrame(world, map, world.agents.front().agent_id);
+                    unbound::buildOverviewFrame(world, map, world.agents.front().spawn.agent_id);
             }
             shell_hud_inputs.layout = &hud.layout;
             shell_hud_inputs.crosshair = &crosshair_set;
@@ -855,14 +858,14 @@ int main(int argc, char** argv) {
                 std::vector<unbound::PlayerScore> stats;
                 for (unbound::PlayerState const& agent : world.agents) {
                     unbound::PlayerScore score;
-                    score.agent_id = agent.agent_id;
-                    score.team_id = agent.team_id;
+                    score.agent_id = agent.spawn.agent_id;
+                    score.team_id = agent.spawn.team_id;
                     stats.push_back(score);
                 }
                 std::optional<std::uint64_t> const followed =
                     world.agents.empty()
                         ? std::nullopt
-                        : std::optional<std::uint64_t>(world.agents.front().agent_id);
+                        : std::optional<std::uint64_t>(world.agents.front().spawn.agent_id);
                 spectator_rows = unbound::ui::buildSpectatorRows(world.agents, {}, stats,
                                                                  world.flags, followed, {});
             }

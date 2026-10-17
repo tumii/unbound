@@ -85,18 +85,18 @@ std::vector<DeployableState> blockerDeployables(std::size_t group, RegionAabbMm 
     for (std::size_t i = 0; i < kinds.size(); ++i) {
         DeployableState state;
         double const center_x_mm = box.min_x_mm + (static_cast<double>(i) + 0.5) * pitch_mm;
-        state.center = Vec3Point<ExactLength>{roundedMm(center_x_mm), roundedMm(center_y_mm),
-                                              roundedMm(center_z_mm)};
-        state.half_extents = Vec3<ExactLength>{roundedMm(k_block_half_thickness_mm),
-                                               roundedMm(half_y_mm), roundedMm(half_z_mm)};
-        state.yaw = 0;
-        state.team_id = 0;
-        state.owner = 0;
+        state.spawn.center = Vec3Point<ExactLength>{roundedMm(center_x_mm), roundedMm(center_y_mm),
+                                                    roundedMm(center_z_mm)};
+        state.spawn.half_extents = Vec3<ExactLength>{roundedMm(k_block_half_thickness_mm),
+                                                     roundedMm(half_y_mm), roundedMm(half_z_mm)};
+        state.spawn.yaw = 0;
+        state.spawn.team_id = 0;
+        state.spawn.owner = 0;
         bool const shielded = kinds[i] == BlockKind::k_shielded;
-        state.hitpoints = shielded ? k_shielded_block_hitpoints : 1;
-        state.hitpoints_max = state.hitpoints;
-        state.shield = shielded ? k_shielded_block_shield : 0;
-        state.shield_max = state.shield;
+        state.live.hitpoints = shielded ? k_shielded_block_hitpoints : 1;
+        state.spawn.hitpoints_max = state.live.hitpoints;
+        state.live.shield = shielded ? k_shielded_block_shield : 0;
+        state.spawn.shield_max = state.live.shield;
         out.push_back(state);
     }
     return out;

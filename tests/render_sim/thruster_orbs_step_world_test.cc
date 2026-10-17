@@ -65,7 +65,8 @@ bool finite(Vec3<double> const& v) {
 }
 
 WeaponAim aimOf(PlayerState const& state, Vec3<double> const& dir) {
-    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
+    Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
+                            state.live.body.position.z};
     return WeaponAim{.frame = dir,
                      .target = feet + Vec3<Length>{dir.x * 10'000.0 * mm, dir.y * 10'000.0 * mm,
                                                    dir.z * 10'000.0 * mm}};
@@ -79,14 +80,14 @@ TEST(ThrusterOrbsStepWorldTest, EveryFrameHasTheSuitsOrbsWithUnitAxesAndNoFlameW
     world.constraint = freeHeading();
     for (std::size_t s = 0; s < k_suits.size(); ++s) {
         PlayerState agent;
-        agent.agent_id = s + 1;
-        agent.suit_type = k_suits[s];
-        agent.vitals.energy = suit::describe(k_suits[s]).energy;
-        agent.vitals.armor = suit::describe(k_suits[s]).armor;
-        agent.body.grounded = true;
-        agent.body.position =
+        agent.spawn.agent_id = s + 1;
+        agent.spawn.suit_type = k_suits[s];
+        agent.live.vitals.energy = suit::describe(k_suits[s]).energy;
+        agent.live.vitals.armor = suit::describe(k_suits[s]).armor;
+        agent.live.body.grounded = true;
+        agent.live.body.position =
             Vec3Point<ExactLength>{static_cast<std::int64_t>(s) * 4000 * mm, 0 * mm, 0 * mm};
-        agent.body.prev_position = agent.body.position;
+        agent.live.body.prev_position = agent.live.body.position;
         world.agents.push_back(agent);
     }
     int lit_frames = 0;
@@ -109,13 +110,14 @@ TEST(ThrusterOrbsStepWorldTest, EveryFrameHasTheSuitsOrbsWithUnitAxesAndNoFlameW
         world = stepWorld(world, input, map, nullptr, nullptr, &samples);
         ASSERT_EQ(world.agents.size(), k_suits.size());
         for (PlayerState const& state : world.agents) {
-            SCOPED_TRACE(::testing::Message() << suit::name(state.suit_type) << " tick " << tick);
-            PlayerDebugInfo const debug = agentDebugOf(samples, state.agent_id);
+            SCOPED_TRACE(::testing::Message()
+                         << suit::name(state.spawn.suit_type) << " tick " << tick);
+            PlayerDebugInfo const debug = agentDebugOf(samples, state.spawn.agent_id);
             WeaponAim const aim = aimOf(state, aimDirFromViewAngles(state));
             BodyMotion const motion = bodyMotionTarget(state, aim);
-            render::ThrusterPodPoses const poses =
-                render::thrusterPodPoses(state, debug, aim, motion, clearanceOf(state.suit_type));
-            ASSERT_EQ(poses.count, suitThrusters(state.suit_type).size());
+            render::ThrusterPodPoses const poses = render::thrusterPodPoses(
+                state, debug, aim, motion, clearanceOf(state.spawn.suit_type));
+            ASSERT_EQ(poses.count, suitThrusters(state.spawn.suit_type).size());
             int firing = 0;
             for (std::size_t i = 0; i < poses.count; ++i) {
                 EXPECT_TRUE(finite(poses.pods[i].center_mm)) << i;
@@ -155,11 +157,11 @@ TEST(ThrusterOrbsStepWorldTest, JettingEveryWayNoFlameCrossesAnOrbAndSomeOrbFire
             WorldState world;
             world.constraint = freeHeading();
             PlayerState agent;
-            agent.agent_id = 1;
-            agent.suit_type = suit;
-            agent.vitals.energy = suit::describe(suit).energy;
-            agent.vitals.armor = suit::describe(suit).armor;
-            agent.body.grounded = true;
+            agent.spawn.agent_id = 1;
+            agent.spawn.suit_type = suit;
+            agent.live.vitals.energy = suit::describe(suit).energy;
+            agent.live.vitals.armor = suit::describe(suit).armor;
+            agent.live.body.grounded = true;
             world.agents.push_back(agent);
             int fired = 0;
             std::vector<AgentDebugSample> samples;
@@ -175,7 +177,7 @@ TEST(ThrusterOrbsStepWorldTest, JettingEveryWayNoFlameCrossesAnOrbAndSomeOrbFire
                 input.agent_inputs.push_back(in);
                 world = stepWorld(world, input, map, nullptr, nullptr, &samples);
                 PlayerState const& state = world.agents.front();
-                PlayerDebugInfo const debug = agentDebugOf(samples, state.agent_id);
+                PlayerDebugInfo const debug = agentDebugOf(samples, state.spawn.agent_id);
                 WeaponAim const aim = aimOf(state, aimDirFromViewAngles(state));
                 BodyMotion const motion = bodyMotionTarget(state, aim);
                 render::ThrusterPodPoses const poses =

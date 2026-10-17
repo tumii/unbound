@@ -539,12 +539,13 @@ SDL_FRect drawHealthShieldBar(SDL_Renderer* renderer, float anchor_x, float inne
 void drawCapsuleStatusBars(SDL_Renderer* renderer, Camera const& camera, double center_s,
                            double capsule_top_z, double radius_mm, PlayerState const& state,
                            char const* name) {
-    double const armor_max = static_cast<double>(suit::describe(state.suit_type).armor);
+    double const armor_max = static_cast<double>(suit::describe(state.spawn.suit_type).armor);
     float const armor_frac =
-        armor_max > 0.0 ? static_cast<float>(std::clamp(state.vitals.armor / armor_max, 0.0, 1.0))
-                        : 0.0f;
-    float const shield_frac = static_cast<float>(
-        std::clamp(static_cast<double>(state.vitals.shield) / k_shield_max_hitpoints, 0.0, 1.0));
+        armor_max > 0.0
+            ? static_cast<float>(std::clamp(state.live.vitals.armor / armor_max, 0.0, 1.0))
+            : 0.0f;
+    float const shield_frac = static_cast<float>(std::clamp(
+        static_cast<double>(state.live.vitals.shield) / k_shield_max_hitpoints, 0.0, 1.0));
 
     SDL_FPoint const top = worldToScreen(camera, center_s, capsule_top_z);
     float const bar_w = std::max(k_status_bar_min_width_px,
@@ -566,7 +567,8 @@ void drawCapsuleStatusBars(SDL_Renderer* renderer, Camera const& camera, double 
         float const text_y = border_rect.y - k_status_bar_gap_px -
                              static_cast<float>(SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE);
         // White, pulled toward the team hue for a teamed agent (visuals.hpp).
-        SDL_FColor const plate = teamTinted(SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f}, state.team_id);
+        SDL_FColor const plate =
+            teamTinted(SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f}, state.spawn.team_id);
         SDL_SetRenderDrawColor(renderer, static_cast<Uint8>(plate.r * 255.0f),
                                static_cast<Uint8>(plate.g * 255.0f),
                                static_cast<Uint8>(plate.b * 255.0f), 255);
@@ -1107,18 +1109,19 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
         if (!span) continue;
 
         double const hitpoint_fraction =
-            d.hitpoints_max > 0
-                ? std::clamp(static_cast<double>(d.hitpoints) / d.hitpoints_max, 0.0, 1.0)
+            d.spawn.hitpoints_max > 0
+                ? std::clamp(static_cast<double>(d.live.hitpoints) / d.spawn.hitpoints_max, 0.0,
+                             1.0)
                 : 0.0;
-        SDL_FColor const fill_color = d.kind == DeployableKind::k_mine
+        SDL_FColor const fill_color = d.spawn.kind == DeployableKind::k_mine
                                           ? mineDisplayColor(d, toNanos(now))
                                           : deployableColor(hitpoint_fraction);
 
         bool const regenerating =
-            render::shieldRegenerating(d.shield, d.shield_max, d.last_damage, now);
+            render::shieldRegenerating(d.live.shield, d.spawn.shield_max, d.live.last_damage, now);
         bool const blink_on = (toNanos(now) / k_shield_blink_half_period_ns) % 2 == 0;
         bool const show_shield_outline =
-            d.shield_max > 0 && (regenerating ? blink_on : d.shield > 0);
+            d.spawn.shield_max > 0 && (regenerating ? blink_on : d.live.shield > 0);
         SDL_FColor const outline_color =
             show_shield_outline ? k_shield_border_color : k_structure_slice_outline;
 
@@ -1133,15 +1136,16 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
         // of its own footprint; a settled hover mine (mine_hovers) shows the vertical disc's own
         // spin cue instead (see hoverMineSpinLineHalfLengthMm's own doc), matching the two-disc
         // figure it shows while still flying (drawProjectiles' own is_hover_mine branch, below).
-        if (d.kind == DeployableKind::k_mine && d.mine_hovers) {
-            render::HoverMinePose const pose = render::hoverMinePose(toNanos(now), d.id);
+        if (d.spawn.kind == DeployableKind::k_mine && d.spawn.mine_hovers) {
+            render::HoverMinePose const pose = render::hoverMinePose(toNanos(now), d.spawn.id);
             drawHoverMineSpinLine(renderer, camera, slice, center_s, solid.center_z_mm,
-                                  solid.half_x_mm, pose.vertical_yaw_rad, mineCoreColor(d.payload));
-        } else if (d.kind == DeployableKind::k_mine) {
+                                  solid.half_x_mm, pose.vertical_yaw_rad,
+                                  mineCoreColor(d.spawn.payload));
+        } else if (d.spawn.kind == DeployableKind::k_mine) {
             StructurePrimitive core_solid = solid;
             core_solid.half_x_mm *= k_mine_core_radius_scale;
             core_solid.half_y_mm *= k_mine_core_radius_scale;
-            SDL_FColor const core_color = mineCoreColor(d.payload);
+            SDL_FColor const core_color = mineCoreColor(d.spawn.payload);
             std::array<StructurePrimitive, 1> const one_core_solid{core_solid};
             drawStructureSlices(renderer, camera, one_core_solid, slice, core_color, core_color);
         }
@@ -1152,12 +1156,14 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
         float const bar_w = static_cast<float>((span->second - span->first) * camera.pixels_per_mm);
         float const inner_top = anchor.y - k_status_bar_border_px - k_status_bar_height_px;
         float const hitpoint_frac = static_cast<float>(hitpoint_fraction);
-        float const shield_frac = d.shield_max > 0
-                                      ? static_cast<float>(std::clamp(
-                                            static_cast<double>(d.shield) / d.shield_max, 0.0, 1.0))
-                                      : 0.0f;
+        float const shield_frac =
+            d.spawn.shield_max > 0
+                ? static_cast<float>(
+                      std::clamp(static_cast<double>(d.live.shield) / d.spawn.shield_max, 0.0, 1.0))
+                : 0.0f;
         drawHealthShieldBar(renderer, anchor.x, inner_top, bar_w, hitpoint_frac,
-                            k_health_fill_color, /*has_shield=*/d.shield_max > 0, shield_frac);
+                            k_health_fill_color, /*has_shield=*/d.spawn.shield_max > 0,
+                            shield_frac);
     }
 }
 
@@ -1171,9 +1177,9 @@ namespace {
 // renderer3d_impl.cpp's own findHolder.
 PlayerState const* findFlagHolder(bool ego_has_body, PlayerState const& ego,
                                   std::vector<RenderAgent> const& agents, std::uint64_t agent_id) {
-    if (ego_has_body && ego.agent_id == agent_id) return &ego;
+    if (ego_has_body && ego.spawn.agent_id == agent_id) return &ego;
     for (RenderAgent const& other : agents) {
-        if (other.state.agent_id == agent_id) return &other.state;
+        if (other.state.spawn.agent_id == agent_id) return &other.state;
     }
     return nullptr;
 }
@@ -1205,17 +1211,17 @@ void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
     }
     for (FlagState const& flag : flags) {
         FlagPose pose;
-        if (flag.phase == FlagPhase::k_carried) {
-            PlayerState const* holder = findFlagHolder(ego_has_body, ego, agents, flag.holder);
+        if (flag.live.phase == FlagPhase::k_carried) {
+            PlayerState const* holder = findFlagHolder(ego_has_body, ego, agents, flag.live.holder);
             if (holder == nullptr) continue;
             Vec3<double> const aim_frame =
                 holder == &ego ? ego_aim.frame : weaponAimOf(*holder).frame;
             pose = heldFlagPose(*holder, flag, aim_frame, now, BodyMotion{});
         } else {
             pose = flagPoseAt(
-                unbound::Vec3<double>{static_cast<double>(toMillimeters(flag.position.x)),
-                                      static_cast<double>(toMillimeters(flag.position.y)),
-                                      static_cast<double>(toMillimeters(flag.position.z))});
+                unbound::Vec3<double>{static_cast<double>(toMillimeters(flag.live.position.x)),
+                                      static_cast<double>(toMillimeters(flag.live.position.y)),
+                                      static_cast<double>(toMillimeters(flag.live.position.z))});
         }
         double const pole_bottom_s = sliceCoordinate(slice, pose.pole_bottom.x, pose.pole_bottom.y);
         double const pole_top_s = sliceCoordinate(slice, pose.pole_top.x, pose.pole_top.y);
@@ -1230,7 +1236,8 @@ void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
         patch.half_x_mm = toMillimetersF64(k_flag_patch_mm) * 0.5;
         patch.half_y_mm = toMillimetersF64(k_flag_patch_half_thickness_mm);
         patch.half_z_mm = toMillimetersF64(k_flag_patch_mm) * 0.5;
-        SDL_FColor const patch_color = teamColor(flag.team_id).value_or(k_spawn_zone_unbound_color);
+        SDL_FColor const patch_color =
+            teamColor(flag.spawn.team_id).value_or(k_spawn_zone_unbound_color);
         std::array<StructurePrimitive, 1> const patch_solid{patch};
         drawStructureSlices(renderer, camera, patch_solid, slice, patch_color,
                             k_structure_slice_outline);
@@ -1404,14 +1411,14 @@ void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& 
         weaponBoxPoses(state, aim, now, BodyMotion{});
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         if (!poses[i].has_value()) continue;
-        weapon::WeaponType const weapon = state.loadout.weapons[i];
+        weapon::WeaponType const weapon = state.spawn.loadout.weapons[i];
         auto const slot = static_cast<InventorySlot>(i);
         double const spin_rad =
             chaingunSpinAngle(state, slot, now) + crossbowSpinAngle(state, slot);
         double const fold = 1.0 - weaponOpenFraction(state, now, slot);
         WeaponPartPoses const parts =
             weaponPartPoses(*poses[i], weapon, spin_rad, fold, shotgunBreakRad(state, slot, now),
-                            carrierClass(state.suit_type, state.loadout.weapons, slot));
+                            carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot));
         SDL_FColor const color = weaponColor(weapon);
         for (std::size_t j = 0; j < parts.count; ++j) {
             drawWeaponPartRect(renderer, camera, slice, parts.parts[j], color);
@@ -1439,7 +1446,7 @@ void drawMeleeSwing(SDL_Renderer* renderer, Camera const& camera, Slice const& s
     if (!progress.has_value()) return;
 
     weapon::WeaponType const melee_weapon =
-        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+        state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
     SDL_FColor const trail_color = melee_weapon == weapon::WeaponType::k_shock_lance
                                        ? weaponColor(melee_weapon)
                                        : effect_color;
@@ -1478,9 +1485,10 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
     double const root_joint_radius_mm = segment_radius_mm * k_arm_root_joint_radius_scale;
     double const joint_radius_mm = segment_radius_mm * k_arm_elbow_joint_radius_scale;
     SDL_FColor const darkened = scaledColor(body_color, render::k_arm_darken_scale);
-    bool const hand_holds_something =
-        state.arm.item == ArmItem::k_weapon || state.arm.item == ArmItem::k_grapple ||
-        state.arm.item == ArmItem::k_flag || armPlaces(state.arm.item, state.arm.weapon);
+    bool const hand_holds_something = state.live.arm.item == ArmItem::k_weapon ||
+                                      state.live.arm.item == ArmItem::k_grapple ||
+                                      state.live.arm.item == ArmItem::k_flag ||
+                                      armPlaces(state.live.arm.item, state.spawn.arm_weapon);
     SDL_FColor const hand_color = hand_holds_something ? body_color : darkened;
     GripperPose const gripper = utilityGripperPose(state, aim, now, flags, BodyMotion{});
 
@@ -1527,7 +1535,7 @@ void drawHeldPlaceable(SDL_Renderer* renderer, Camera const& camera, Slice const
 // colour). Draws nothing for any other arm_item.
 void drawArmWeaponBox(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                       PlayerState const& state, WeaponAim const& aim, TickPoint now) {
-    if (state.arm.item == ArmItem::k_grapple) {
+    if (state.live.arm.item == ArmItem::k_grapple) {
         WeaponBoxPose const pose = armWeaponBoxPose(state, aim, now, BodyMotion{});
         WeaponPartPoses const parts = weaponPartPoses(pose, weapon::WeaponType::k_grapple, 0.0, 0.0,
                                                       0.0, weapon::WeaponCategoryType::k_arm);
@@ -1536,9 +1544,9 @@ void drawArmWeaponBox(SDL_Renderer* renderer, Camera const& camera, Slice const&
         }
         return;
     }
-    if (state.arm.item != ArmItem::k_weapon) return;
+    if (state.live.arm.item != ArmItem::k_weapon) return;
     weapon::WeaponType const weapon =
-        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
+        state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
     if (weapon == weapon::WeaponType::k_none) return;
     WeaponBoxPose const pose = armWeaponBoxPose(state, aim, now, BodyMotion{});
     WeaponPartPoses const parts =
@@ -1584,21 +1592,21 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
                 GameMap const& map, PlayerState const& state, WeaponAim const& aim, TickPoint now,
                 std::span<FlagState const> flags, render::SkiDishHold& ski_dish_hold,
                 SDL_FColor const& color, char const* name, SDL_FColor const& effect_color) {
-    Capsule const capsule = suitCapsule(state.suit_type);
+    Capsule const capsule = suitCapsule(state.spawn.suit_type);
     double const radius_mm = capsule.radiusMm().numerical_value_in(mm);
     double const height_mm = capsule.heightMm().numerical_value_in(mm);
-    double const s =
-        sliceCoordinate(slice, static_cast<double>(state.body.position.x.numerical_value_in(mm)),
-                        static_cast<double>(state.body.position.y.numerical_value_in(mm)));
-    double const base_z = static_cast<double>(state.body.position.z.numerical_value_in(mm));
+    double const s = sliceCoordinate(
+        slice, static_cast<double>(state.live.body.position.x.numerical_value_in(mm)),
+        static_cast<double>(state.live.body.position.y.numerical_value_in(mm)));
+    double const base_z = static_cast<double>(state.live.body.position.z.numerical_value_in(mm));
 
     // Materialising: a filled translucent circle in the effect colour behind the capsule sprite,
     // centered/sized exactly like the 3D backend's ghost shell (render/suit_render.hpp) -- the
     // spawn orb read straight off the state, no separate preview/marker path.
-    if (toNanos(state.vitals.spawn_hold_remaining_ns) > 0) {
-        double const shell_center_z = base_z + render::capsuleCenterUpMm(state.suit_type);
+    if (toNanos(state.live.vitals.spawn_hold_remaining_ns) > 0) {
+        double const shell_center_z = base_z + render::capsuleCenterUpMm(state.spawn.suit_type);
         double const shell_radius_mm = render::spawnGhostShellRadiusMm(
-            state.suit_type, render::k_spawn_ghost_shell_margin_scale);
+            state.spawn.suit_type, render::k_spawn_ghost_shell_margin_scale);
         SDL_FColor ghost_color = effect_color;
         ghost_color.a = render::k_spawn_ghost_sphere_alpha;
         std::vector<SDL_Vertex> ghost_vertices;
@@ -1736,13 +1744,13 @@ void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState cons
                       PlayerDebugInfo const& debug) {
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
 
-    Capsule const capsule = suitCapsule(state.suit_type);
+    Capsule const capsule = suitCapsule(state.spawn.suit_type);
     double const height_mm = capsule.heightMm().numerical_value_in(mm);
-    double const center_s =
-        sliceCoordinate(slice, static_cast<double>(state.body.position.x.numerical_value_in(mm)),
-                        static_cast<double>(state.body.position.y.numerical_value_in(mm)));
+    double const center_s = sliceCoordinate(
+        slice, static_cast<double>(state.live.body.position.x.numerical_value_in(mm)),
+        static_cast<double>(state.live.body.position.y.numerical_value_in(mm)));
     double const center_z =
-        static_cast<double>(state.body.position.z.numerical_value_in(mm)) + height_mm * 0.5;
+        static_cast<double>(state.live.body.position.z.numerical_value_in(mm)) + height_mm * 0.5;
     SDL_FPoint const origin_sdl = worldToScreen(camera, center_s, center_z);
     ImVec2 const origin(origin_sdl.x, origin_sdl.y);
 
@@ -1776,7 +1784,7 @@ void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState cons
         drawArrow(draw_list, origin, accel_point(debug.air_drag_accel),
                   im_color(k_debug_air_drag_style.color), k_debug_air_drag_style.label);
     }
-    if (state.body.jetting) {
+    if (state.live.body.jetting) {
         drawArrow(draw_list, origin, accel_point(debug.thrust_accel),
                   im_color(k_debug_thrust_style.color), k_debug_thrust_style.label);
     }
@@ -1784,7 +1792,8 @@ void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState cons
               k_debug_net_style.label);
 
     double const height_above_ground_mm =
-        static_cast<double>(state.body.position.z.numerical_value_in(mm)) - debug.ground_height_mm;
+        static_cast<double>(state.live.body.position.z.numerical_value_in(mm)) -
+        debug.ground_height_mm;
     if (height_above_ground_mm < k_ground_normal_show_distance_mm) {
         double const line_length_mm = height_mm + k_ground_normal_extension_above_ego_mm;
         double const normal_horizontal =
@@ -1811,12 +1820,12 @@ void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& 
         // current), not just a circle at the current position -- a fast
         // ball can otherwise visibly "jump" between ticks instead of
         // reading as continuous motion.
-        double const prev_s =
-            sliceCoordinate(slice, static_cast<double>(p.prev_position.x.numerical_value_in(mm)),
-                            static_cast<double>(p.prev_position.y.numerical_value_in(mm)));
+        double const prev_s = sliceCoordinate(
+            slice, static_cast<double>(p.live.prev_position.x.numerical_value_in(mm)),
+            static_cast<double>(p.live.prev_position.y.numerical_value_in(mm)));
         double const s =
-            sliceCoordinate(slice, static_cast<double>(p.position.x.numerical_value_in(mm)),
-                            static_cast<double>(p.position.y.numerical_value_in(mm)));
+            sliceCoordinate(slice, static_cast<double>(p.live.position.x.numerical_value_in(mm)),
+                            static_cast<double>(p.live.position.y.numerical_value_in(mm)));
         // A thrown k_mine-chassis grenade reads as the SAME object it becomes once it settles --
         // its payload-coloured body plus the vertical disc's own spin cue, drawn at
         // k_mine_radius_mm rather than this kind's own head radius so nothing jumps in size the
@@ -1827,18 +1836,18 @@ void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& 
                 ? toMillimetersF64(k_mine_radius_mm)
                 : sliceProjectileDrawRadiusMm(
                       isDiscLikeProjectile(projectileBody(p))
-                          ? MilliMeterF64{discDrawRadius(p.weapon)}.numerical_value_in(mm)
+                          ? MilliMeterF64{discDrawRadius(p.spawn.weapon)}.numerical_value_in(mm)
                           : projectileHeadRenderRadiusMm(projectileBody(p)).numerical_value_in(mm),
                       camera.pixels_per_mm);
         float const fade = static_cast<float>(outOfMapFade(p, tickFromNanos(now_ns)));
-        SDL_FColor body_color = colorForProjectile(p.weapon);
+        SDL_FColor body_color = colorForProjectile(p.spawn.weapon);
         body_color.a *= fade;
-        double const position_z_mm = static_cast<double>(p.position.z.numerical_value_in(mm));
+        double const position_z_mm = static_cast<double>(p.live.position.z.numerical_value_in(mm));
         drawSweptCapsule(renderer, camera, prev_s,
-                         static_cast<double>(p.prev_position.z.numerical_value_in(mm)), s,
+                         static_cast<double>(p.live.prev_position.z.numerical_value_in(mm)), s,
                          position_z_mm, radius_mm, body_color);
         if (is_hover_mine) {
-            render::HoverMinePose const pose = render::hoverMinePose(now_ns, p.id);
+            render::HoverMinePose const pose = render::hoverMinePose(now_ns, p.spawn.id);
             SDL_FColor spin_color = mineCoreColor(projectilePayload(p));
             spin_color.a *= fade;
             drawHoverMineSpinLine(renderer, camera, slice, s, position_z_mm, radius_mm,

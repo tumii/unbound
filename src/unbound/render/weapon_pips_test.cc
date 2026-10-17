@@ -22,7 +22,7 @@ namespace {
 TEST(WeaponRowPipFillsTest, NonMagazineNonShotgunWeaponIsEmpty) {
     PlayerState state;
     std::size_t const slot_index = static_cast<std::size_t>(InventorySlot::k_weapon_1);
-    state.loadout.weapons[slot_index] = weapon::WeaponType::k_chaingun_s;
+    state.spawn.loadout.weapons[slot_index] = weapon::WeaponType::k_chaingun_s;
     ASSERT_FALSE(hasMagazine(weapon::WeaponType::k_chaingun_s)) << "test setup";
 
     EXPECT_TRUE(weaponRowPipFills(state, InventorySlot::k_weapon_1).empty());
@@ -37,9 +37,9 @@ TEST(WeaponRowPipFillsTest, FullMagazineNotReloadingHasEveryPipFilled) {
     PlayerState state;
     std::size_t const slot_index = static_cast<std::size_t>(InventorySlot::k_weapon_1);
     weapon::WeaponDescription const& spec = weapon::describe(weapon::WeaponType::k_pistol);
-    state.loadout.weapons[slot_index] = weapon::WeaponType::k_pistol;
-    state.slots.magazine_rounds[slot_index] = magazineRounds(spec.type);
-    state.slots.magazine_reload_remaining[slot_index] = 0 * ns;
+    state.spawn.loadout.weapons[slot_index] = weapon::WeaponType::k_pistol;
+    state.live.slots.magazine_rounds[slot_index] = magazineRounds(spec.type);
+    state.live.slots.magazine_reload_remaining[slot_index] = 0 * ns;
 
     std::vector<float> const fills = weaponRowPipFills(state, InventorySlot::k_weapon_1);
 
@@ -55,9 +55,9 @@ TEST(WeaponRowPipFillsTest, PartlySpentMagazineNotReloadingFillsExactlyTheRounds
     ASSERT_GT(rounds, 0) << "test setup: needs at least one loaded round";
     ASSERT_LT(rounds, magazineRounds(spec.type))
         << "test setup: needs a genuinely partial magazine";
-    state.loadout.weapons[slot_index] = weapon::WeaponType::k_pistol;
-    state.slots.magazine_rounds[slot_index] = rounds;
-    state.slots.magazine_reload_remaining[slot_index] = 0 * ns;
+    state.spawn.loadout.weapons[slot_index] = weapon::WeaponType::k_pistol;
+    state.live.slots.magazine_rounds[slot_index] = rounds;
+    state.live.slots.magazine_reload_remaining[slot_index] = 0 * ns;
 
     std::vector<float> const fills = weaponRowPipFills(state, InventorySlot::k_weapon_1);
 
@@ -75,9 +75,9 @@ TEST(WeaponRowPipFillsTest, EmptyMagazineNotYetReloadingHasEveryPipEmpty) {
     PlayerState state;
     std::size_t const slot_index = static_cast<std::size_t>(InventorySlot::k_weapon_1);
     weapon::WeaponDescription const& spec = weapon::describe(weapon::WeaponType::k_pistol);
-    state.loadout.weapons[slot_index] = weapon::WeaponType::k_pistol;
-    state.slots.magazine_rounds[slot_index] = 0;
-    state.slots.magazine_reload_remaining[slot_index] = 0 * ns;
+    state.spawn.loadout.weapons[slot_index] = weapon::WeaponType::k_pistol;
+    state.live.slots.magazine_rounds[slot_index] = 0;
+    state.live.slots.magazine_reload_remaining[slot_index] = 0 * ns;
 
     std::vector<float> const fills = weaponRowPipFills(state, InventorySlot::k_weapon_1);
 
@@ -93,12 +93,12 @@ TEST(WeaponRowPipFillsTest, ReloadingWithNoRoundsLoadedMatchesNotReloading) {
     PlayerState state;
     std::size_t const slot_index = static_cast<std::size_t>(InventorySlot::k_weapon_1);
     weapon::WeaponDescription const& spec = weapon::describe(weapon::WeaponType::k_pistol);
-    state.loadout.weapons[slot_index] = weapon::WeaponType::k_pistol;
-    state.slots.magazine_rounds[slot_index] = 0;
-    state.slots.magazine_reload_remaining[slot_index] = magazineReload(spec.type) / 2;
+    state.spawn.loadout.weapons[slot_index] = weapon::WeaponType::k_pistol;
+    state.live.slots.magazine_rounds[slot_index] = 0;
+    state.live.slots.magazine_reload_remaining[slot_index] = magazineReload(spec.type) / 2;
 
     PlayerState not_reloading = state;
-    not_reloading.slots.magazine_reload_remaining[slot_index] = 0 * ns;
+    not_reloading.live.slots.magazine_reload_remaining[slot_index] = 0 * ns;
 
     EXPECT_EQ(weaponRowPipFills(state, InventorySlot::k_weapon_1),
               weaponRowPipFills(not_reloading, InventorySlot::k_weapon_1));
@@ -108,12 +108,12 @@ TEST(WeaponRowPipFillsTest, ReloadingWithFullMagazineMatchesNotReloading) {
     PlayerState state;
     std::size_t const slot_index = static_cast<std::size_t>(InventorySlot::k_weapon_1);
     weapon::WeaponDescription const& spec = weapon::describe(weapon::WeaponType::k_pistol);
-    state.loadout.weapons[slot_index] = weapon::WeaponType::k_pistol;
-    state.slots.magazine_rounds[slot_index] = magazineRounds(spec.type);
-    state.slots.magazine_reload_remaining[slot_index] = magazineReload(spec.type) / 2;
+    state.spawn.loadout.weapons[slot_index] = weapon::WeaponType::k_pistol;
+    state.live.slots.magazine_rounds[slot_index] = magazineRounds(spec.type);
+    state.live.slots.magazine_reload_remaining[slot_index] = magazineReload(spec.type) / 2;
 
     PlayerState not_reloading = state;
-    not_reloading.slots.magazine_reload_remaining[slot_index] = 0 * ns;
+    not_reloading.live.slots.magazine_reload_remaining[slot_index] = 0 * ns;
 
     EXPECT_EQ(weaponRowPipFills(state, InventorySlot::k_weapon_1),
               weaponRowPipFills(not_reloading, InventorySlot::k_weapon_1));
@@ -127,12 +127,12 @@ TEST(WeaponRowPipFillsTest, ReloadingWithPartialMagazineMatchesNotReloading) {
     ASSERT_GT(rounds, 0) << "test setup: needs at least one loaded round";
     ASSERT_LT(rounds, magazineRounds(spec.type))
         << "test setup: needs a genuinely partial magazine";
-    state.loadout.weapons[slot_index] = weapon::WeaponType::k_pistol;
-    state.slots.magazine_rounds[slot_index] = rounds;
-    state.slots.magazine_reload_remaining[slot_index] = magazineReload(spec.type) / 2;
+    state.spawn.loadout.weapons[slot_index] = weapon::WeaponType::k_pistol;
+    state.live.slots.magazine_rounds[slot_index] = rounds;
+    state.live.slots.magazine_reload_remaining[slot_index] = magazineReload(spec.type) / 2;
 
     PlayerState not_reloading = state;
-    not_reloading.slots.magazine_reload_remaining[slot_index] = 0 * ns;
+    not_reloading.live.slots.magazine_reload_remaining[slot_index] = 0 * ns;
 
     EXPECT_EQ(weaponRowPipFills(state, InventorySlot::k_weapon_1),
               weaponRowPipFills(not_reloading, InventorySlot::k_weapon_1));
@@ -141,8 +141,8 @@ TEST(WeaponRowPipFillsTest, ReloadingWithPartialMagazineMatchesNotReloading) {
 TEST(WeaponRowPipFillsTest, ShotgunReadyIsTwoFullPips) {
     PlayerState state;
     std::size_t const slot_index = static_cast<std::size_t>(InventorySlot::k_weapon_1);
-    state.loadout.weapons[slot_index] = weapon::WeaponType::k_shotgun;
-    state.slots.cooldown_remaining[slot_index] = 0 * ns;
+    state.spawn.loadout.weapons[slot_index] = weapon::WeaponType::k_shotgun;
+    state.live.slots.cooldown_remaining[slot_index] = 0 * ns;
 
     std::vector<float> const fills = weaponRowPipFills(state, InventorySlot::k_weapon_1);
 
@@ -155,8 +155,8 @@ TEST(WeaponRowPipFillsTest, ShotgunMidCooldownIsTwoEqualPipsStrictlyBetweenZeroA
     PlayerState state;
     std::size_t const slot_index = static_cast<std::size_t>(InventorySlot::k_weapon_1);
     weapon::WeaponDescription const& spec = weapon::describe(weapon::WeaponType::k_shotgun);
-    state.loadout.weapons[slot_index] = weapon::WeaponType::k_shotgun;
-    state.slots.cooldown_remaining[slot_index] = spec.cooldown / 2;
+    state.spawn.loadout.weapons[slot_index] = weapon::WeaponType::k_shotgun;
+    state.live.slots.cooldown_remaining[slot_index] = spec.cooldown / 2;
 
     std::vector<float> const fills = weaponRowPipFills(state, InventorySlot::k_weapon_1);
 
@@ -170,8 +170,9 @@ TEST(WeaponRowPipFillsTest, ShotgunJustFiredIsNearlyEmpty) {
     PlayerState state;
     std::size_t const slot_index = static_cast<std::size_t>(InventorySlot::k_weapon_1);
     weapon::WeaponDescription const& spec = weapon::describe(weapon::WeaponType::k_shotgun);
-    state.loadout.weapons[slot_index] = weapon::WeaponType::k_shotgun;
-    state.slots.cooldown_remaining[slot_index] = spec.cooldown;  // the full cooldown, just fired
+    state.spawn.loadout.weapons[slot_index] = weapon::WeaponType::k_shotgun;
+    state.live.slots.cooldown_remaining[slot_index] =
+        spec.cooldown;  // the full cooldown, just fired
 
     std::vector<float> const fills = weaponRowPipFills(state, InventorySlot::k_weapon_1);
 
@@ -191,9 +192,9 @@ TEST(WeaponRowReloadOverlayTest, MagazineAtTheStartOfItsReloadOverlayIsZero) {
     PlayerState state;
     std::size_t const slot_index = static_cast<std::size_t>(InventorySlot::k_weapon_1);
     weapon::WeaponDescription const& spec = weapon::describe(weapon::WeaponType::k_pistol);
-    state.loadout.weapons[slot_index] = weapon::WeaponType::k_pistol;
-    state.slots.magazine_rounds[slot_index] = 0;
-    state.slots.magazine_reload_remaining[slot_index] = magazineReload(spec.type);
+    state.spawn.loadout.weapons[slot_index] = weapon::WeaponType::k_pistol;
+    state.live.slots.magazine_rounds[slot_index] = 0;
+    state.live.slots.magazine_reload_remaining[slot_index] = magazineReload(spec.type);
 
     std::optional<float> const overlay = weaponRowReloadOverlay(state, InventorySlot::k_weapon_1);
 
@@ -205,9 +206,9 @@ TEST(WeaponRowReloadOverlayTest, MagazineHalfwayThroughItsReloadOverlayIsHalf) {
     PlayerState state;
     std::size_t const slot_index = static_cast<std::size_t>(InventorySlot::k_weapon_1);
     weapon::WeaponDescription const& spec = weapon::describe(weapon::WeaponType::k_pistol);
-    state.loadout.weapons[slot_index] = weapon::WeaponType::k_pistol;
-    state.slots.magazine_rounds[slot_index] = 0;
-    state.slots.magazine_reload_remaining[slot_index] = magazineReload(spec.type) / 2;
+    state.spawn.loadout.weapons[slot_index] = weapon::WeaponType::k_pistol;
+    state.live.slots.magazine_rounds[slot_index] = 0;
+    state.live.slots.magazine_reload_remaining[slot_index] = magazineReload(spec.type) / 2;
 
     std::optional<float> const overlay = weaponRowReloadOverlay(state, InventorySlot::k_weapon_1);
 
@@ -219,10 +220,10 @@ TEST(WeaponRowReloadOverlayTest, MagazineJustBeforeItsReloadFinishesOverlayIsBel
     PlayerState state;
     std::size_t const slot_index = static_cast<std::size_t>(InventorySlot::k_weapon_1);
     weapon::WeaponDescription const& spec = weapon::describe(weapon::WeaponType::k_pistol);
-    state.loadout.weapons[slot_index] = weapon::WeaponType::k_pistol;
-    state.slots.magazine_rounds[slot_index] = 0;
-    state.slots.magazine_reload_remaining[slot_index] = magazineReload(spec.type) / 100;
-    ASSERT_GT(state.slots.magazine_reload_remaining[slot_index], 0 * ns) << "test setup";
+    state.spawn.loadout.weapons[slot_index] = weapon::WeaponType::k_pistol;
+    state.live.slots.magazine_rounds[slot_index] = 0;
+    state.live.slots.magazine_reload_remaining[slot_index] = magazineReload(spec.type) / 100;
+    ASSERT_GT(state.live.slots.magazine_reload_remaining[slot_index], 0 * ns) << "test setup";
 
     std::optional<float> const overlay = weaponRowReloadOverlay(state, InventorySlot::k_weapon_1);
 
@@ -237,9 +238,9 @@ TEST(WeaponRowReloadOverlayTest, MagazineNotReloadingOverlayIsNullopt) {
     PlayerState state;
     std::size_t const slot_index = static_cast<std::size_t>(InventorySlot::k_weapon_1);
     weapon::WeaponDescription const& spec = weapon::describe(weapon::WeaponType::k_pistol);
-    state.loadout.weapons[slot_index] = weapon::WeaponType::k_pistol;
-    state.slots.magazine_rounds[slot_index] = magazineRounds(spec.type);
-    state.slots.magazine_reload_remaining[slot_index] = 0 * ns;
+    state.spawn.loadout.weapons[slot_index] = weapon::WeaponType::k_pistol;
+    state.live.slots.magazine_rounds[slot_index] = magazineRounds(spec.type);
+    state.live.slots.magazine_reload_remaining[slot_index] = 0 * ns;
 
     EXPECT_FALSE(weaponRowReloadOverlay(state, InventorySlot::k_weapon_1).has_value());
 }
@@ -249,8 +250,8 @@ TEST(WeaponRowReloadOverlayTest, ShotgunMidCooldownOverlayIsNullopt) {
     PlayerState state;
     std::size_t const slot_index = static_cast<std::size_t>(InventorySlot::k_weapon_1);
     weapon::WeaponDescription const& spec = weapon::describe(weapon::WeaponType::k_shotgun);
-    state.loadout.weapons[slot_index] = weapon::WeaponType::k_shotgun;
-    state.slots.cooldown_remaining[slot_index] = spec.cooldown / 2;
+    state.spawn.loadout.weapons[slot_index] = weapon::WeaponType::k_shotgun;
+    state.live.slots.cooldown_remaining[slot_index] = spec.cooldown / 2;
 
     EXPECT_FALSE(weaponRowReloadOverlay(state, InventorySlot::k_weapon_1).has_value());
 }
@@ -261,8 +262,8 @@ TEST(WeaponRowReloadOverlayTest, NonMagazineWeaponMidCooldownOverlayIsNullopt) {
     std::size_t const slot_index = static_cast<std::size_t>(InventorySlot::k_weapon_1);
     weapon::WeaponDescription const& spec = weapon::describe(weapon::WeaponType::k_chaingun_s);
     ASSERT_FALSE(hasMagazine(weapon::WeaponType::k_chaingun_s)) << "test setup";
-    state.loadout.weapons[slot_index] = weapon::WeaponType::k_chaingun_s;
-    state.slots.cooldown_remaining[slot_index] = spec.cooldown / 2;
+    state.spawn.loadout.weapons[slot_index] = weapon::WeaponType::k_chaingun_s;
+    state.live.slots.cooldown_remaining[slot_index] = spec.cooldown / 2;
 
     EXPECT_FALSE(weaponRowReloadOverlay(state, InventorySlot::k_weapon_1).has_value());
 }
@@ -273,7 +274,7 @@ TEST(WeaponRowReloadOverlayTest, NonMagazineWeaponMidCooldownOverlayIsNullopt) {
 TEST(WeaponRowReloadOverlayTest, EmptySlotOverlayIsNullopt) {
     PlayerState state;
     std::size_t const slot_index = static_cast<std::size_t>(InventorySlot::k_weapon_1);
-    state.loadout.weapons[slot_index] = weapon::WeaponType::k_none;
+    state.spawn.loadout.weapons[slot_index] = weapon::WeaponType::k_none;
 
     EXPECT_FALSE(weaponRowReloadOverlay(state, InventorySlot::k_weapon_1).has_value());
 }
@@ -287,10 +288,10 @@ TEST(WeaponRowPipsAndReloadOverlayTest, ReloadInProgressThenCompleteMatchesPipsA
     PlayerState state;
     std::size_t const slot_index = static_cast<std::size_t>(InventorySlot::k_weapon_1);
     weapon::WeaponDescription const& spec = weapon::describe(weapon::WeaponType::k_pistol);
-    state.loadout.weapons[slot_index] = weapon::WeaponType::k_pistol;
+    state.spawn.loadout.weapons[slot_index] = weapon::WeaponType::k_pistol;
 
-    state.slots.magazine_rounds[slot_index] = 0;
-    state.slots.magazine_reload_remaining[slot_index] = magazineReload(spec.type) / 2;
+    state.live.slots.magazine_rounds[slot_index] = 0;
+    state.live.slots.magazine_reload_remaining[slot_index] = magazineReload(spec.type) / 2;
 
     std::vector<float> const reloading_fills = weaponRowPipFills(state, InventorySlot::k_weapon_1);
     ASSERT_EQ(reloading_fills.size(), static_cast<std::size_t>(magazineRounds(spec.type)));
@@ -303,8 +304,8 @@ TEST(WeaponRowPipsAndReloadOverlayTest, ReloadInProgressThenCompleteMatchesPipsA
 
     // The reload finishes: the sim refills the magazine and zeroes the remaining-time field
     // (mirrored here rather than driven through stepWorld -- this leaf takes PlayerState as data).
-    state.slots.magazine_reload_remaining[slot_index] = 0 * ns;
-    state.slots.magazine_rounds[slot_index] = magazineRounds(spec.type);
+    state.live.slots.magazine_reload_remaining[slot_index] = 0 * ns;
+    state.live.slots.magazine_rounds[slot_index] = magazineRounds(spec.type);
 
     std::vector<float> const done_fills = weaponRowPipFills(state, InventorySlot::k_weapon_1);
     ASSERT_EQ(done_fills.size(), static_cast<std::size_t>(magazineRounds(spec.type)));

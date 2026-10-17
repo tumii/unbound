@@ -46,8 +46,8 @@ TEST(ScoreRowsFromTest, RosterNameWinsOverBotNamingEvenWhenTheAgentIsAlsoInOther
     std::vector<PlayerScore> const stats = {PlayerScore{.agent_id = 1, .score = 10}};
     std::vector<PlayerTag> const roster = {PlayerTag{.agent_id = 1, .name = "Alice"}};
     PlayerState bot_shaped;
-    bot_shaped.agent_id = 1;
-    bot_shaped.suit_type = suit::SuitType::k_medium;
+    bot_shaped.spawn.agent_id = 1;
+    bot_shaped.spawn.suit_type = suit::SuitType::k_medium;
     std::vector<PlayerState> const others = {bot_shaped};
 
     std::vector<ScoreRow> const rows = scoreRowsFrom(stats, roster, others, {});
@@ -65,8 +65,8 @@ TEST(ScoreRowsFromTest, BotNamingFallsBackFromOthersToMemoryToAgentId) {
         PlayerScore{.agent_id = 4, .score = 1},
     };
     PlayerState live_bot;
-    live_bot.agent_id = 2;
-    live_bot.suit_type = suit::SuitType::k_medium;
+    live_bot.spawn.agent_id = 2;
+    live_bot.spawn.suit_type = suit::SuitType::k_medium;
     std::vector<PlayerState> const others = {live_bot};
     std::unordered_map<std::uint64_t, suit::SuitType> const memory = {{3, suit::SuitType::k_heavy}};
 

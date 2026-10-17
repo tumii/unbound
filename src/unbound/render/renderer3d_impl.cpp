@@ -215,9 +215,9 @@ struct SuitMeshUpload {
 // The PlayerState carrying `agent_id`, or nullptr: the ego (if it has a body) or one of the other
 // drawn agents -- the only two places a flag's holder can be found in a FrameScene.
 PlayerState const* findHolder(FrameScene const& s, std::uint64_t agent_id) {
-    if (s.ego_has_body && s.ego.agent_id == agent_id) return &s.ego;
+    if (s.ego_has_body && s.ego.spawn.agent_id == agent_id) return &s.ego;
     for (RenderAgent const& other : s.agents) {
-        if (other.state.agent_id == agent_id) return &other.state;
+        if (other.state.spawn.agent_id == agent_id) return &other.state;
     }
     return nullptr;
 }
@@ -378,21 +378,21 @@ class Renderer3d final : public Renderer {
         m_map_camera = render::applyMapView(m_map_camera_fit, m_map_view);
         PlayerState const& snapshot = s.ego;
         bool const playing = sceneShowsWorldState(s);
-        Vec3 const ego_pos = toRenderVec3(snapshot.body.position);
+        Vec3 const ego_pos = toRenderVec3(snapshot.live.body.position);
         // Identity color from the roster, pulled toward the team hue when the
         // agent is on one (render/visuals.hpp owns the palette and the blend).
-        SDL_FColor const player_color = teamTinted(toFColor(s.ego_body_color), s.ego.team_id);
+        SDL_FColor const player_color = teamTinted(toFColor(s.ego_body_color), s.ego.spawn.team_id);
         SDL_FColor const player_effect_color = toFColor(s.ego_effect_color);
         SDL_FColor const player_armor_color =
-            render::suitArmorColor(s.ego.team_id, toFColor(s.ego_body_color));
+            render::suitArmorColor(s.ego.spawn.team_id, toFColor(s.ego_body_color));
 
         // --- Cameras this frame ---
         // A spectator following an agent anchors the mouselook cameras on that
         // agent instead of its own (absent) body; everything else is unchanged.
         Vec3 const anchor_pos =
-            s.follow_active ? toRenderVec3(s.follow_state.body.position) : ego_pos;
+            s.follow_active ? toRenderVec3(s.follow_state.live.body.position) : ego_pos;
         suit::SuitType const anchor_suit =
-            s.follow_active ? s.follow_state.suit_type : snapshot.suit_type;
+            s.follow_active ? s.follow_state.spawn.suit_type : snapshot.spawn.suit_type;
         render::updateChaseCamera(&m_chase, ego_pos, s.slice, m_chase_distance, *m_map);
         double const third_person_yaw = s.third_person_camera_yaw.value_or(s.look_heading_yaw);
         double const third_person_position_pitch = s.third_person_camera_pitch.value_or(0.0);
@@ -448,7 +448,7 @@ class Renderer3d final : public Renderer {
         updateTrails(s);
         resolveBodyMotions(s);
         m_first.roll = render::firstPersonTiltRad(
-            heldBodyMotion(m_body_motion_hold, s.ego.agent_id).board_roll,
+            heldBodyMotion(m_body_motion_hold, s.ego.spawn.agent_id).board_roll,
             s.first_person_tilt_percent);
         bool const ego_first_person = !map_select && !s.camera_override.has_value() &&
                                       !s.follow_active && s.view_mode == ViewMode::k_first;
@@ -518,7 +518,8 @@ class Renderer3d final : public Renderer {
         // conditions (HudState::modal_open's own doc).
         if (!hud.modal_open && playing && s.ego_has_body && s.debug_overlay) {
             render::drawDebugVectors3d(cam, m_width, m_height, snapshot,
-                                       agentDebugOf(s.agent_debug, snapshot.agent_id), hud.layout);
+                                       agentDebugOf(s.agent_debug, snapshot.spawn.agent_id),
+                                       hud.layout);
         }
         if (!hud.modal_open && playing) {
             for (RenderAgent const& agent : s.agents) {
@@ -531,30 +532,31 @@ class Renderer3d final : public Renderer {
             // World-anchored CAPTURE/RETURN markers, gated like the nameplates above. A bodiless
             // spectator reads as agent 0 on k_spectator_team (flagHighlights' own rule (a): every
             // off-stand flag gets a marker, never a return one).
-            std::uint64_t const flag_viewer_agent_id = s.ego_has_body ? s.ego.agent_id : 0;
-            std::uint8_t const flag_viewer_team = s.ego_has_body ? s.ego.team_id : k_spectator_team;
+            std::uint64_t const flag_viewer_agent_id = s.ego_has_body ? s.ego.spawn.agent_id : 0;
+            std::uint8_t const flag_viewer_team =
+                s.ego_has_body ? s.ego.spawn.team_id : k_spectator_team;
             for (ui::FlagHighlight const& highlight :
                  ui::flagHighlights(s.flags, flag_viewer_agent_id, flag_viewer_team)) {
                 FlagState const& flag = s.flags[highlight.flag_index];
                 FlagPose pose;
                 if (highlight.at_stand) {
-                    pose = flagPoseAt(
-                        unbound::Vec3<double>{static_cast<double>(toMillimeters(flag.stand.x)),
-                                              static_cast<double>(toMillimeters(flag.stand.y)),
-                                              static_cast<double>(toMillimeters(flag.stand.z))});
-                } else if (flag.phase == FlagPhase::k_carried) {
-                    PlayerState const* holder = findHolder(s, flag.holder);
+                    pose = flagPoseAt(unbound::Vec3<double>{
+                        static_cast<double>(toMillimeters(flag.spawn.stand.x)),
+                        static_cast<double>(toMillimeters(flag.spawn.stand.y)),
+                        static_cast<double>(toMillimeters(flag.spawn.stand.z))});
+                } else if (flag.live.phase == FlagPhase::k_carried) {
+                    PlayerState const* holder = findHolder(s, flag.live.holder);
                     if (holder == nullptr) continue;
                     pose = heldFlagPose(*holder, flag, agentAim(s, *holder).frame,
                                         tickFromNanos(s.pose_ns), agentMotion(s, *holder));
                 } else {
-                    pose = flagPoseAt(
-                        unbound::Vec3<double>{static_cast<double>(toMillimeters(flag.position.x)),
-                                              static_cast<double>(toMillimeters(flag.position.y)),
-                                              static_cast<double>(toMillimeters(flag.position.z))});
+                    pose = flagPoseAt(unbound::Vec3<double>{
+                        static_cast<double>(toMillimeters(flag.live.position.x)),
+                        static_cast<double>(toMillimeters(flag.live.position.y)),
+                        static_cast<double>(toMillimeters(flag.live.position.z))});
                 }
                 SDL_FColor const marker_color =
-                    teamColor(flag.team_id).value_or(k_spawn_zone_unbound_color);
+                    teamColor(flag.spawn.team_id).value_or(k_spawn_zone_unbound_color);
                 char const* label =
                     highlight.word == ui::FlagHighlightWord::k_capture ? "CAPTURE" : "RETURN";
                 render::drawFlagMarker3d(cam, m_width, m_height, toVec3(pose.pole_bottom),
@@ -589,11 +591,11 @@ class Renderer3d final : public Renderer {
         m_ski_dish_draws.clear();
         unbound::TickPoint const dish_tick = unbound::tickFromNanos(s.pose_ns);
         if (s.ego_has_body) {
-            m_ski_dish_draws[s.ego.agent_id] =
+            m_ski_dish_draws[s.ego.spawn.agent_id] =
                 render::resolveSkiDish(m_ski_dish_hold, s.ego, *m_map, dish_tick);
         }
         for (RenderAgent const& agent : s.agents) {
-            m_ski_dish_draws[agent.state.agent_id] =
+            m_ski_dish_draws[agent.state.spawn.agent_id] =
                 render::resolveSkiDish(m_ski_dish_hold, agent.state, *m_map, dish_tick);
         }
         if (!s.body_motion) {
@@ -634,7 +636,7 @@ class Renderer3d final : public Renderer {
         if (s.ego_has_body) {
             suits.push_back(render::DebrisSuit{.state = s.ego,
                                                .aim = ego_aim,
-                                               .motion = motionOf(s.ego.agent_id),
+                                               .motion = motionOf(s.ego.spawn.agent_id),
                                                .body_color = to_render(ego_color),
                                                .armor_color = to_render(ego_armor_color),
                                                .effect_color = to_render(ego_effect_color)});
@@ -643,11 +645,11 @@ class Renderer3d final : public Renderer {
             suits.push_back(render::DebrisSuit{
                 .state = agent.state,
                 .aim = withBallisticTilt(s, agent.state, weaponAimOf(agent.state)),
-                .motion = motionOf(agent.state.agent_id),
+                .motion = motionOf(agent.state.spawn.agent_id),
                 .body_color =
-                    to_render(teamTinted(toFColor(agent.body_color), agent.state.team_id)),
+                    to_render(teamTinted(toFColor(agent.body_color), agent.state.spawn.team_id)),
                 .armor_color = to_render(
-                    render::suitArmorColor(agent.state.team_id, toFColor(agent.body_color))),
+                    render::suitArmorColor(agent.state.spawn.team_id, toFColor(agent.body_color))),
                 .effect_color = agent.effect_color});
         }
         render::updateDebrisField(m_debris, suits, s.explosions, *m_map, s.pose_ns, s.round_epoch);
@@ -674,7 +676,7 @@ class Renderer3d final : public Renderer {
     ///   s.look_view_pitch)` (the frame's own pitch, unsmoothed, so the first-person arms and guns
     ///   never lag the camera; third person and every remote agent keep the smoothed motion).
     [[nodiscard]] BodyMotion egoMotion(FrameScene const& s) const {
-        BodyMotion const motion = motionOf(s.ego.agent_id);
+        BodyMotion const motion = motionOf(s.ego.spawn.agent_id);
         if (!s.body_motion || s.view_mode != ViewMode::k_first) return motion;
         return applyLookPose(motion, s.look_view_pitch);
     }
@@ -692,7 +694,7 @@ class Renderer3d final : public Renderer {
     [[nodiscard]] static std::optional<render::SkiDiscLean> skiDiscLeanOf(
         FrameScene const& s, PlayerState const& state, WeaponAim const& aim,
         BodyMotion const& motion) {
-        if (!s.body_motion || !state.body.ski_locked) return std::nullopt;
+        if (!s.body_motion || !state.live.body.ski_locked) return std::nullopt;
         BoneFrame const sole = bodySoleFrame(state, aim.frame, motion);
         return render::SkiDiscLean{.sole_mm = Vec3d{sole.origin.x.numerical_value_in(mm),
                                                     sole.origin.y.numerical_value_in(mm),
@@ -729,8 +731,8 @@ class Renderer3d final : public Renderer {
     [[nodiscard]] static WeaponAim withBallisticTilt(FrameScene const& s, PlayerState const& agent,
                                                      WeaponAim aim) {
         for (BallisticTilt const& tilt : s.ballistic_tilts) {
-            if (tilt.agent_id != agent.agent_id) continue;
-            unbound::Vec3<Length> const feet = toLength(agent.body.position);
+            if (tilt.agent_id != agent.spawn.agent_id) continue;
+            unbound::Vec3<Length> const feet = toLength(agent.live.body.position);
             aim.target = roundedAimPoint(Vec3d{
                 tilt.aim_point_mm.x + feet.x.numerical_value_in(mm) - tilt.agent_position_mm.x,
                 tilt.aim_point_mm.y + feet.y.numerical_value_in(mm) - tilt.agent_position_mm.y,
@@ -759,15 +761,15 @@ class Renderer3d final : public Renderer {
     ///   first person the ego's look fields are the frame's own, as for every ego draw),
     ///   `motionOf(agent.agent_id)` for every other agent. Pairs with `agentAim`.
     [[nodiscard]] BodyMotion agentMotion(FrameScene const& s, PlayerState const& agent) const {
-        if (s.ego_has_body && agent.agent_id == s.ego.agent_id) return egoMotion(s);
-        return motionOf(agent.agent_id);
+        if (s.ego_has_body && agent.spawn.agent_id == s.ego.spawn.agent_id) return egoMotion(s);
+        return motionOf(agent.spawn.agent_id);
     }
 
     /// \brief The aim `agent` is drawn with: `egoAim(s)` when it is the ego with a body,
     ///   `weaponAimOf(agent)` (its replicated look) for every other agent, tilted by
     ///   `withBallisticTilt`.
     [[nodiscard]] WeaponAim agentAim(FrameScene const& s, PlayerState const& agent) const {
-        if (s.ego_has_body && agent.agent_id == s.ego.agent_id) return egoAim(s);
+        if (s.ego_has_body && agent.spawn.agent_id == s.ego.spawn.agent_id) return egoAim(s);
         return withBallisticTilt(s, agent, weaponAimOf(agent));
     }
 
@@ -775,7 +777,7 @@ class Renderer3d final : public Renderer {
     // first person, exactly as the ego's own capsule is skipped there.
     [[nodiscard]] static bool insideFollowCamera(FrameScene const& s, PlayerState const& agent) {
         return s.follow_active && s.follow_first_person &&
-               agent.agent_id == s.follow_state.agent_id;
+               agent.spawn.agent_id == s.follow_state.spawn.agent_id;
     }
 
     [[nodiscard]] Vec3d clampToMap(Vec3d p) const {
@@ -818,10 +820,10 @@ class Renderer3d final : public Renderer {
                     updateBeamTrail(s, p);
                     continue;
                 }
-                auto& trail = m_projectile_trails[p.id];
+                auto& trail = m_projectile_trails[p.spawn.id];
                 if (trail.empty()) seedTrail(p, s.snapshot_ns);
                 trail.push_back(
-                    TrailEntry{s.snapshot_ns, toTrailVec3i(p.position), p.weapon,
+                    TrailEntry{s.snapshot_ns, toTrailVec3i(p.live.position), p.spawn.weapon,
                                static_cast<float>(outOfMapFade(p, tickFromNanos(s.snapshot_ns)))});
             }
             for (EndedRound const& r : s.ended_rounds) {
@@ -885,16 +887,17 @@ class Renderer3d final : public Renderer {
     ///   own full lifetime) only grows `end` further along that same fixed direction; the muzzle,
     ///   once set, never moves again.
     void updateBeamTrail(FrameScene const& s, ProjectileState const& p) {
-        auto [it, inserted] = m_beam_trails.try_emplace(p.id);
+        auto [it, inserted] = m_beam_trails.try_emplace(p.spawn.id);
         BeamCache& cache = it->second;
         if (inserted) {
-            std::int64_t const age_ns = s.snapshot_ns - toNanos(p.spawn_timestamp);
-            cache.muzzle = beamMuzzleFromFlight(toPhysicsVec3(p.prev_position), p.velocity, age_ns);
-            cache.spawn_ns = toNanos(p.spawn_timestamp);
+            std::int64_t const age_ns = s.snapshot_ns - toNanos(p.spawn.spawn_timestamp);
+            cache.muzzle =
+                beamMuzzleFromFlight(toPhysicsVec3(p.live.prev_position), p.live.velocity, age_ns);
+            cache.spawn_ns = toNanos(p.spawn.spawn_timestamp);
             cache.kind = projectileBody(p);
         }
         BeamSegment const segment =
-            beamSegment(cache.muzzle, toPhysicsVec3(p.position), p.velocity);
+            beamSegment(cache.muzzle, toPhysicsVec3(p.live.position), p.live.velocity);
         cache.start =
             Vec3{segment.start.x.numerical_value_in(mm), segment.start.y.numerical_value_in(mm),
                  segment.start.z.numerical_value_in(mm)};
@@ -933,18 +936,18 @@ class Renderer3d final : public Renderer {
     ///   trailWindowNsForProjectile, so the streak's fade-in still reads as continuous instead of
     ///   snapping in from `prev_position`.
     void seedTrail(ProjectileState const& p, std::int64_t now_ns) {
-        std::int64_t const age_ns = now_ns - toNanos(p.spawn_timestamp);
+        std::int64_t const age_ns = now_ns - toNanos(p.spawn.spawn_timestamp);
         std::int64_t const window_ns = trailWindowNsForProjectile(projectileBody(p));
         int const seed_ticks =
             std::clamp(static_cast<int>(std::min(age_ns, window_ns) / k_physics_tick_ns), 0, 50);
 
-        Vec3i const prev = toTrailVec3i(p.prev_position);
-        double const vx = static_cast<double>(p.velocity.x.numerical_value_in(mm / s));
-        double const vy = static_cast<double>(p.velocity.y.numerical_value_in(mm / s));
-        double const vz = static_cast<double>(p.velocity.z.numerical_value_in(mm / s));
+        Vec3i const prev = toTrailVec3i(p.live.prev_position);
+        double const vx = static_cast<double>(p.live.velocity.x.numerical_value_in(mm / s));
+        double const vy = static_cast<double>(p.live.velocity.y.numerical_value_in(mm / s));
+        double const vz = static_cast<double>(p.live.velocity.z.numerical_value_in(mm / s));
         double const tick_s = static_cast<double>(k_physics_tick_ns) / 1e9;
 
-        auto& trail = m_projectile_trails[p.id];
+        auto& trail = m_projectile_trails[p.spawn.id];
         for (int i = seed_ticks; i >= 1; --i) {
             double const back_s = static_cast<double>(i) * tick_s;
             trail.push_back(
@@ -952,9 +955,9 @@ class Renderer3d final : public Renderer {
                            Vec3i{prev.x - static_cast<Millimeters>(std::llround(vx * back_s)),
                                  prev.y - static_cast<Millimeters>(std::llround(vy * back_s)),
                                  prev.z - static_cast<Millimeters>(std::llround(vz * back_s))},
-                           p.weapon});
+                           p.spawn.weapon});
         }
-        trail.push_back(TrailEntry{now_ns - k_physics_tick_ns, prev, p.weapon});
+        trail.push_back(TrailEntry{now_ns - k_physics_tick_ns, prev, p.spawn.weapon});
     }
 
     [[nodiscard]] Vec3 groundLift(Vec3d const& p) const {
@@ -1220,9 +1223,10 @@ class Renderer3d final : public Renderer {
         float const cam_z = static_cast<float>(cam.position.z);
         // The boundary grid's fade centre: the ego when it has a body, else the followed agent
         // (today's spectator rule), else the camera itself.
-        Vec3 const bounds_focus = s.ego_has_body    ? ego_pos
-                                  : s.follow_active ? toRenderVec3(s.follow_state.body.position)
-                                                    : cam.position;
+        Vec3 const bounds_focus = s.ego_has_body ? ego_pos
+                                  : s.follow_active
+                                      ? toRenderVec3(s.follow_state.live.body.position)
+                                      : cam.position;
         float const bounds_focus_x = static_cast<float>(bounds_focus.x);
         float const bounds_focus_y = static_cast<float>(bounds_focus.y);
         float const bounds_focus_z = static_cast<float>(bounds_focus.z);
@@ -1231,26 +1235,27 @@ class Renderer3d final : public Renderer {
         if (playing) {
             TickPoint const deployable_now = tickFromNanos(s.pose_ns);
             for (DeployableState const& deployable : s.deployables) {
-                double const yaw_rad = yawFromQuantum(deployable.yaw);
-                render3d::Vec3 const center = toRenderVec3(deployable.center);
+                double const yaw_rad = yawFromQuantum(deployable.spawn.yaw);
+                render3d::Vec3 const center = toRenderVec3(deployable.spawn.center);
                 WeaponBoxPose const frame{
-                    unbound::Vec3<Length>{deployable.center.x, deployable.center.y,
-                                          deployable.center.z},
+                    unbound::Vec3<Length>{deployable.spawn.center.x, deployable.spawn.center.y,
+                                          deployable.spawn.center.z},
                     unbound::Vec3<double>{std::cos(yaw_rad), std::sin(yaw_rad), 0.0},
                     unbound::Vec3<double>{-std::sin(yaw_rad), std::cos(yaw_rad), 0.0},
                     unbound::Vec3<double>{0.0, 0.0, 1.0},
-                    unbound::Vec3<Length>{deployable.half_extents.x, deployable.half_extents.y,
-                                          deployable.half_extents.z}};
+                    unbound::Vec3<Length>{deployable.spawn.half_extents.x,
+                                          deployable.spawn.half_extents.y,
+                                          deployable.spawn.half_extents.z}};
                 render::addDeployableModel(*m_entity, deployable, frame, s.pose_ns);
                 render3d::Vec3 const forward{std::cos(yaw_rad), std::sin(yaw_rad), 0.0};
                 render3d::Vec3 const right{-std::sin(yaw_rad), std::cos(yaw_rad), 0.0};
                 render3d::Vec3 const up{0.0, 0.0, 1.0};
-                if (deployable.shield > 0 &&
-                    render::shieldDrawBorder(deployable.shield, deployable.shield_max,
-                                             deployable.last_damage, deployable_now)) {
+                if (deployable.live.shield > 0 &&
+                    render::shieldDrawBorder(deployable.live.shield, deployable.spawn.shield_max,
+                                             deployable.live.last_damage, deployable_now)) {
                     SDL_FColor shell_color = k_shield_border_color;
                     shell_color.a = k_deployable_shield_shell_alpha;
-                    if (deployable.kind == DeployableKind::k_protector_turret) {
+                    if (deployable.spawn.kind == DeployableKind::k_protector_turret) {
                         // Reuses the suit's drawer: a cylinder + full-sphere pair would double-draw
                         // the dome's lower hemisphere, showing as a visible orb bulge at the
                         // tower/dome seam. The medium suit's capsule mesh (see the static_assert
@@ -1294,16 +1299,16 @@ class Renderer3d final : public Renderer {
             // (a stale snapshot mid-transition) skips that one flag.
             for (FlagState const& flag : s.flags) {
                 FlagPose pose;
-                if (flag.phase == FlagPhase::k_carried) {
-                    PlayerState const* holder = findHolder(s, flag.holder);
+                if (flag.live.phase == FlagPhase::k_carried) {
+                    PlayerState const* holder = findHolder(s, flag.live.holder);
                     if (holder == nullptr) continue;
                     pose = heldFlagPose(*holder, flag, agentAim(s, *holder).frame, frame_tick,
                                         agentMotion(s, *holder));
                 } else {
-                    pose = flagPoseAt(
-                        unbound::Vec3<double>{static_cast<double>(toMillimeters(flag.position.x)),
-                                              static_cast<double>(toMillimeters(flag.position.y)),
-                                              static_cast<double>(toMillimeters(flag.position.z))});
+                    pose = flagPoseAt(unbound::Vec3<double>{
+                        static_cast<double>(toMillimeters(flag.live.position.x)),
+                        static_cast<double>(toMillimeters(flag.live.position.y)),
+                        static_cast<double>(toMillimeters(flag.live.position.z))});
                 }
                 Vec3 const pole_bottom = toVec3(pose.pole_bottom);
                 Vec3 const pole_top = toVec3(pose.pole_top);
@@ -1320,7 +1325,7 @@ class Renderer3d final : public Renderer {
                     pole_top, tbar_axis, toMillimetersF64(k_flag_pole_radius_mm),
                     toMillimetersF64(k_flag_tbar_width_mm) * 0.5, k_flag_stand_color);
                 SDL_FColor const patch_color =
-                    teamColor(flag.team_id).value_or(k_spawn_zone_unbound_color);
+                    teamColor(flag.spawn.team_id).value_or(k_spawn_zone_unbound_color);
                 // addOrientedBox pairs half_extents_mm with (right, up, forward) -- the patch is a
                 // vertical square hanging from the T-bar, so `forward` (tbar_axis) and `up` each
                 // get the full half-width and only `right` (patch_normal, the thin axis) gets the
@@ -1354,13 +1359,13 @@ class Renderer3d final : public Renderer {
             for (RenderAgent const& agent : s.agents) {
                 if (insideFollowCamera(s, agent.state)) continue;
                 SDL_FColor const color =
-                    teamTinted(toFColor(agent.body_color), agent.state.team_id);
+                    teamTinted(toFColor(agent.body_color), agent.state.spawn.team_id);
                 SDL_FColor const effect = toFColor(agent.effect_color);
                 SDL_FColor const armor =
-                    render::suitArmorColor(agent.state.team_id, toFColor(agent.body_color));
+                    render::suitArmorColor(agent.state.spawn.team_id, toFColor(agent.body_color));
                 WeaponAim const remote_aim =
                     withBallisticTilt(s, agent.state, weaponAimOf(agent.state));
-                BodyMotion const motion = motionOf(agent.state.agent_id);
+                BodyMotion const motion = motionOf(agent.state.spawn.agent_id);
                 beginSuitLighting(s.suit_model);
                 render::addSuitBody(*m_entity, agent.state, remote_aim, frame_tick, s.suit_model,
                                     m_suit_meshes, color, armor, effect, motion, s.mesh_armor);
@@ -1368,25 +1373,25 @@ class Renderer3d final : public Renderer {
                 addContactShadow(agent.state, s.suit_model);
                 if (std::optional<SDL_FColor> const shell_color =
                         agentShieldShellColor(agent.state, frame_tick)) {
-                    m_entity->addTranslucentCapsule(render::suitMeshIndex(agent.state.suit_type),
-                                                    toRenderVec3(agent.state.body.position),
-                                                    render::k_shield_shell_inflate_scale,
-                                                    *shell_color, shieldFlashGlow(),
-                                                    render::k_glow_rim_exponent);
+                    m_entity->addTranslucentCapsule(
+                        render::suitMeshIndex(agent.state.spawn.suit_type),
+                        toRenderVec3(agent.state.live.body.position),
+                        render::k_shield_shell_inflate_scale, *shell_color, shieldFlashGlow(),
+                        render::k_glow_rim_exponent);
                 }
                 if (render::overchargeBlinkOn(isOvercharged(agent.state), frame_tick)) {
-                    m_entity->addOutlineCapsule(render::suitMeshIndex(agent.state.suit_type),
-                                                toRenderVec3(agent.state.body.position),
+                    m_entity->addOutlineCapsule(render::suitMeshIndex(agent.state.spawn.suit_type),
+                                                toRenderVec3(agent.state.live.body.position),
                                                 render::k_shield_shell_inflate_scale,
                                                 render::k_overcharge_shell_color,
                                                 overchargeRimGlow(), render::k_glow_rim_exponent);
                 }
-                render::addSkiDish(*m_entity, skiDishDrawOf(agent.state.agent_id), *m_map, effect,
-                                   skiDiscLeanOf(s, agent.state, remote_aim, motion));
+                render::addSkiDish(*m_entity, skiDishDrawOf(agent.state.spawn.agent_id), *m_map,
+                                   effect, skiDiscLeanOf(s, agent.state, remote_aim, motion));
                 render::addThrusters(*m_entity, *m_map, agent.state,
-                                     agentDebugOf(s.agent_debug, agent.state.agent_id), frame_tick,
-                                     remote_aim, color, armor, effect, motion, s.suit_model,
-                                     m_suit_meshes);
+                                     agentDebugOf(s.agent_debug, agent.state.spawn.agent_id),
+                                     frame_tick, remote_aim, color, armor, effect, motion,
+                                     s.suit_model, m_suit_meshes);
                 render::addMeleeSwing(*m_entity, agent.state, effect);
                 beginSuitLighting(s.suit_model);
                 render::addWeaponBoxes(*m_entity, agent.state, remote_aim, frame_tick, weaponColor,
@@ -1407,9 +1412,9 @@ class Renderer3d final : public Renderer {
                                        grapple_line_viewport_px_per_radian);
                 // Materialising peer: the shell + translucent capsule overlay draw regardless of
                 // view mode (a peer's own first-person view is irrelevant here).
-                if (toNanos(agent.state.vitals.spawn_hold_remaining_ns) > 0) {
-                    addSpawnHoldShell(agent.state.suit_type,
-                                      toRenderVec3(agent.state.body.position), color, effect,
+                if (toNanos(agent.state.live.vitals.spawn_hold_remaining_ns) > 0) {
+                    addSpawnHoldShell(agent.state.spawn.suit_type,
+                                      toRenderVec3(agent.state.live.body.position), color, effect,
                                       /*draw_capsule=*/true);
                 }
             }
@@ -1428,28 +1433,29 @@ class Renderer3d final : public Renderer {
                 addContactShadow(s.ego, s.suit_model);
                 if (std::optional<SDL_FColor> const shell_color =
                         agentShieldShellColor(s.ego, frame_tick)) {
-                    m_entity->addTranslucentCapsule(render::suitMeshIndex(s.ego.suit_type), ego_pos,
-                                                    render::k_shield_shell_inflate_scale,
+                    m_entity->addTranslucentCapsule(render::suitMeshIndex(s.ego.spawn.suit_type),
+                                                    ego_pos, render::k_shield_shell_inflate_scale,
                                                     *shell_color, shieldFlashGlow(),
                                                     render::k_glow_rim_exponent);
                 }
                 if (render::overchargeBlinkOn(isOvercharged(s.ego), frame_tick)) {
-                    m_entity->addOutlineCapsule(render::suitMeshIndex(s.ego.suit_type), ego_pos,
-                                                render::k_shield_shell_inflate_scale,
+                    m_entity->addOutlineCapsule(render::suitMeshIndex(s.ego.spawn.suit_type),
+                                                ego_pos, render::k_shield_shell_inflate_scale,
                                                 render::k_overcharge_shell_color,
                                                 overchargeRimGlow(), render::k_glow_rim_exponent);
                 }
-                render::addSkiDish(*m_entity, skiDishDrawOf(s.ego.agent_id), *m_map,
+                render::addSkiDish(*m_entity, skiDishDrawOf(s.ego.spawn.agent_id), *m_map,
                                    player_effect_color,
                                    skiDiscLeanOf(s, s.ego, ego_aim, ego_motion));
                 // ISSUE 26-09-28-02 Ego thrusters use look_heading_yaw instead of the aim frame
                 render::addThrusters(*m_entity, *m_map, s.ego,
-                                     agentDebugOf(s.agent_debug, s.ego.agent_id), frame_tick,
+                                     agentDebugOf(s.agent_debug, s.ego.spawn.agent_id), frame_tick,
                                      ego_aim, player_color, player_armor_color, player_effect_color,
                                      ego_motion, s.suit_model, m_suit_meshes);
                 render::addMeleeSwing(*m_entity, s.ego, player_effect_color);
-                if (toNanos(s.ego.vitals.spawn_hold_remaining_ns) > 0) {
-                    addSpawnHoldShell(s.ego.suit_type, ego_pos, player_color, player_effect_color,
+                if (toNanos(s.ego.live.vitals.spawn_hold_remaining_ns) > 0) {
+                    addSpawnHoldShell(s.ego.spawn.suit_type, ego_pos, player_color,
+                                      player_effect_color,
                                       /*draw_capsule=*/true);
                 }
             }
@@ -1495,8 +1501,9 @@ class Renderer3d final : public Renderer {
                 // today, but the shell still draws -- the cull-none pipeline handles the eye
                 // sitting inside it.
                 if (s.view_mode == ViewMode::k_first &&
-                    toNanos(s.ego.vitals.spawn_hold_remaining_ns) > 0) {
-                    addSpawnHoldShell(s.ego.suit_type, ego_pos, player_color, player_effect_color,
+                    toNanos(s.ego.live.vitals.spawn_hold_remaining_ns) > 0) {
+                    addSpawnHoldShell(s.ego.spawn.suit_type, ego_pos, player_color,
+                                      player_effect_color,
                                       /*draw_capsule=*/false);
                 }
             }
@@ -1653,9 +1660,9 @@ class Renderer3d final : public Renderer {
         live_ids.reserve(s.projectiles.size());
         for (ProjectileState const& p : s.projectiles) {
             if (projectileBody(p) == weapon::ProjectileType::k_flag) continue;
-            live_ids.insert(p.id);
+            live_ids.insert(p.spawn.id);
             if (isBeamTrailProjectile(projectileBody(p))) {
-                if (auto const it = m_beam_trails.find(p.id); it != m_beam_trails.end()) {
+                if (auto const it = m_beam_trails.find(p.spawn.id); it != m_beam_trails.end()) {
                     drawBeamTrail(it->second, sim_now_ns);
                 }
                 continue;
@@ -1664,17 +1671,18 @@ class Renderer3d final : public Renderer {
             // ISSUE 26-09-19-00 Fix hover mine readability and animation
             bool const is_hover_mine = projectileBehavior(p) == weapon::ImpactBehavior::k_hover;
             double const radius_mm =
-                is_disc ? MilliMeterF64{discDrawRadius(p.weapon)}.numerical_value_in(mm)
+                is_disc ? MilliMeterF64{discDrawRadius(p.spawn.weapon)}.numerical_value_in(mm)
                         : projectileHeadRenderRadiusMm(projectileBody(p)).numerical_value_in(mm);
             float const fade = static_cast<float>(outOfMapFade(p, tickFromNanos(s.snapshot_ns)));
             bool const faded = fade < 1.0f;
-            SDL_FColor color = colorForProjectile(p.weapon);
-            Vec3 const head =
-                ui::lerpVec3(toRenderVec3(p.prev_position), toRenderVec3(p.position), frac);
+            SDL_FColor color = colorForProjectile(p.spawn.weapon);
+            Vec3 const head = ui::lerpVec3(toRenderVec3(p.live.prev_position),
+                                           toRenderVec3(p.live.position), frac);
 
             std::vector<ui::TracerPathPoint> path;
             path.push_back({head, sim_now_ns});
-            if (auto const it = m_projectile_trails.find(p.id); it != m_projectile_trails.end()) {
+            if (auto const it = m_projectile_trails.find(p.spawn.id);
+                it != m_projectile_trails.end()) {
                 std::deque<TrailEntry> const& entries = it->second;
                 for (std::size_t n = entries.size(); n > 1; --n) {
                     path.push_back(
@@ -1727,7 +1735,7 @@ class Renderer3d final : public Renderer {
                 // own head radius above -- so nothing jumps in size the instant it settles) at the
                 // same payload colour as the settled mine (no blink state in flight). The tracer
                 // streak above is unaffected ("Its trail stays as is").
-                render::HoverMinePose const pose = render::hoverMinePose(sim_now_ns, p.id);
+                render::HoverMinePose const pose = render::hoverMinePose(sim_now_ns, p.spawn.id);
                 render::HoverMineDiscAxes const axes = render::hoverMineDiscAxes(pose);
                 double const mine_radius_mm = toMillimetersF64(k_mine_radius_mm);
                 double const mine_half_thickness_mm = toMillimetersF64(k_mine_half_thickness_mm);

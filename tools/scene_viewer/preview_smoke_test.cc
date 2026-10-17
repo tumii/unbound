@@ -56,7 +56,7 @@ TEST(TrajectoryPreviewSmokeTest, LaseredJettingAgentStaysInsideItsPredictedTube)
         world = unbound::tools::stepScene(script, world, setup.map, tick).world;
     }
     ASSERT_EQ(world.agents.size(), 2u);
-    ASSERT_TRUE(world.agents[1].body.jetting);
+    ASSERT_TRUE(world.agents[1].live.body.jetting);
 
     // Aim the ego's view at agent 1's capsule centre.
     unbound::PlayerState ego = world.agents[0];
@@ -65,8 +65,8 @@ TEST(TrajectoryPreviewSmokeTest, LaseredJettingAgentStaysInsideItsPredictedTube)
                              unbound::eyePoint(ego).z.numerical_value_in(mm)};
     unbound::Vec3d const target = toMm(unbound::tools::agentCapsuleCentre(world.agents[1]));
     unbound::Vec3d const d = target - eye;
-    ego.look.view_yaw = unbound::yawToQuantum(std::atan2(d.y, d.x));
-    ego.look.view_pitch = unbound::pitchToQuantum(std::atan2(d.z, std::hypot(d.x, d.y)));
+    ego.live.look.view_yaw = unbound::yawToQuantum(std::atan2(d.y, d.x));
+    ego.live.look.view_pitch = unbound::pitchToQuantum(std::atan2(d.z, std::hypot(d.x, d.y)));
 
     unbound::app::PreviewOverlayInputs in;
     in.world = &world;
@@ -78,7 +78,7 @@ TEST(TrajectoryPreviewSmokeTest, LaseredJettingAgentStaysInsideItsPredictedTube)
 
     ASSERT_TRUE(out.beam.has_value());
     ASSERT_TRUE(out.lasered_agent.has_value());
-    EXPECT_EQ(*out.lasered_agent, world.agents[1].agent_id);
+    EXPECT_EQ(*out.lasered_agent, world.agents[1].spawn.agent_id);
     ASSERT_EQ(out.tubes.size(), 1u);
     unbound::TrajectoryTube const& tube = out.tubes[0];
     ASSERT_GE(tube.centers_mm.size(), 2u);

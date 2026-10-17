@@ -89,20 +89,20 @@ GameMap rampIntoWall() {
 
 PlayerState lightAt(double x_mm, double z_mm) {
     PlayerState body;
-    body.agent_id = k_id;
-    body.suit_type = suit::SuitType::k_light;
-    body.vitals.armor = suit::describe(body.suit_type).armor;
-    body.vitals.energy = suit::describe(body.suit_type).energy;
-    body.body.position =
+    body.spawn.agent_id = k_id;
+    body.spawn.suit_type = suit::SuitType::k_light;
+    body.live.vitals.armor = suit::describe(body.spawn.suit_type).armor;
+    body.live.vitals.energy = suit::describe(body.spawn.suit_type).energy;
+    body.live.body.position =
         Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), exactLengthFromMm(0),
                                exactLengthFromMm(std::llround(z_mm))};
-    body.body.prev_position = body.body.position;
+    body.live.body.prev_position = body.live.body.position;
     return body;
 }
 
 PlayerState const* findAgent(WorldState const& w) {
     for (PlayerState const& a : w.agents) {
-        if (a.agent_id == k_id) return &a;
+        if (a.spawn.agent_id == k_id) return &a;
     }
     return nullptr;
 }
@@ -114,9 +114,9 @@ ActionLevels with(std::initializer_list<InputAction> actions) {
 }
 
 Vec3d feetMm(PlayerState const& s) {
-    return Vec3d{static_cast<double>(s.body.position.x.numerical_value_in(mm)),
-                 static_cast<double>(s.body.position.y.numerical_value_in(mm)),
-                 static_cast<double>(s.body.position.z.numerical_value_in(mm))};
+    return Vec3d{static_cast<double>(s.live.body.position.x.numerical_value_in(mm)),
+                 static_cast<double>(s.live.body.position.y.numerical_value_in(mm)),
+                 static_cast<double>(s.live.body.position.z.numerical_value_in(mm))};
 }
 
 Vec3d mmOf(Vec3<Length> const& p) {
@@ -157,12 +157,12 @@ TEST(SkiBoardSmokeTest, PrepareLandSkiThenLockWithALeanedBoardAndSteadyingJets) 
             world = stepWorld(world, input, map);
             PlayerState const* me = findAgent(world);
             ASSERT_NE(me, nullptr);
-            if (me->body.ski_preparing) {
+            if (me->live.body.ski_preparing) {
                 prepared_first = true;
                 EXPECT_QUANTITY_EQ(bodyMotionTarget(*me, aim).drop,
                                    crouchDrop(suit::SuitType::k_light));
             }
-            if (me->body.skiing) {
+            if (me->live.body.skiing) {
                 skied = true;
                 std::optional<render::SkiDishPose> const lens = render::skiDishPose(*me, map);
                 ASSERT_TRUE(lens.has_value());
@@ -195,7 +195,7 @@ TEST(SkiBoardSmokeTest, PrepareLandSkiThenLockWithALeanedBoardAndSteadyingJets) 
         if (face) face_d = Vec3d{face->x, face->y, face->z};
         EgoContext const ego = app::egoContextFrom(sv, face_d);
         ActionLevels levels = with({InputAction::k_ski});
-        if (!me->body.ski_locked && face.has_value() && face->y < -0.9 && !pressed) {
+        if (!me->live.body.ski_locked && face.has_value() && face->y < -0.9 && !pressed) {
             levels = with({InputAction::k_ski, InputAction::k_move_right});
             pressed = true;
         }
@@ -207,12 +207,12 @@ TEST(SkiBoardSmokeTest, PrepareLandSkiThenLockWithALeanedBoardAndSteadyingJets) 
         world = stepWorld(world, input, map);
         PlayerState const* next = findAgent(world);
         ASSERT_NE(next, nullptr);
-        if (next->body.ski_locked && next->body.ski_lock_assisting) assisted = *next;
+        if (next->live.body.ski_locked && next->live.body.ski_lock_assisting) assisted = *next;
     }
     ASSERT_TRUE(pressed) << "never came within reach of the wall";
     ASSERT_TRUE(assisted.has_value()) << "never locked with the steadying jets on";
     PlayerState const& s = *assisted;
-    ASSERT_LT(s.body.ski_normal.y, -0.99);  // the wall's face, outward -y
+    ASSERT_LT(s.live.body.ski_normal.y, -0.99);  // the wall's face, outward -y
 
     BodyMotion const target = bodyMotionTarget(s, aim);
     BoneFrame const sole = bodySoleFrame(s, aim.frame, target);

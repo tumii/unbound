@@ -75,10 +75,10 @@ std::optional<SegmentHit> searchSegment(Vec3<Length> const& seg_start, Vec3<Leng
     }
 
     for (PlayerState const& agent : agents) {
-        if (agent.agent_id == self) continue;
-        Capsule const volume = suitCapsule(agent.suit_type);
+        if (agent.spawn.agent_id == self) continue;
+        Capsule const volume = suitCapsule(agent.spawn.suit_type);
         Vec3<Length> const center_offset{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
-        Vec3<Length> const center = toLengthVec(agent.body.position) + center_offset;
+        Vec3<Length> const center = toLengthVec(agent.live.body.position) + center_offset;
         Vec3<Length> bottom{};
         Vec3<Length> top{};
         capsuleAxisEndpoints(center, volume, bottom, top);
@@ -90,14 +90,15 @@ std::optional<SegmentHit> searchSegment(Vec3<Length> const& seg_start, Vec3<Leng
             sweptSphereCapsuleOverlap(seg_start, seg_end, k_hook_radius_mm, bottom, bottom, top,
                                       top, volume.radius_mm, &hit_t, &normal, &penetration);
         if (hit && (!best.has_value() || hit_t < best->hit_t)) {
-            best = SegmentHit{hit_t, GrappleTargetKind::k_agent, agent.agent_id, center};
+            best = SegmentHit{hit_t, GrappleTargetKind::k_agent, agent.spawn.agent_id, center};
         }
     }
 
     for (std::size_t i = 0; i < flags.size(); ++i) {
         FlagState const& flag = flags[i];
-        if (flag.phase != FlagPhase::k_dropped && flag.phase != FlagPhase::k_flying) continue;
-        Vec3<Length> const bottom = toLengthVec(flag.position);
+        if (flag.live.phase != FlagPhase::k_dropped && flag.live.phase != FlagPhase::k_flying)
+            continue;
+        Vec3<Length> const bottom = toLengthVec(flag.live.position);
         Vec3<Length> const top = bottom + Vec3<Length>{0.0 * mm, 0.0 * mm, k_flag_pole_height_mm};
         Vec3<Length> const center =
             bottom + Vec3<Length>{0.0 * mm, 0.0 * mm, k_flag_pole_height_mm * 0.5};

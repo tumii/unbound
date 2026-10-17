@@ -325,7 +325,7 @@ std::array<PitchScene, 3> const& scenesOf(suit::SuitType suit) {
 ///   `key_layout`.
 WeaponBoxPose gunBoxAt(PitchScene const& scene, CarrierPairId pair, weapon::WeaponType w,
                        SwingKey key, HandoverKey key_layout) {
-    BodyProportions const& p = suitGeometry(scene.state.suit_type).body_proportions;
+    BodyProportions const& p = suitGeometry(scene.state.spawn.suit_type).body_proportions;
     return detail::swingKeyframeAt(scene.state, scene.torso, w, carrierOf(pair), key,
                                    derivedHandover(p, key_layout));
 }
@@ -334,7 +334,7 @@ WeaponBoxPose gunBoxAt(PitchScene const& scene, CarrierPairId pair, weapon::Weap
 std::array<CarrierArmPose, 2> posePair(CarrierLayout const& layout, PitchScene const& scene,
                                        CarrierPairId pair, weapon::WeaponType w, SwingKey key,
                                        bool holding) {
-    suit::SuitType const suit = scene.state.suit_type;
+    suit::SuitType const suit = scene.state.spawn.suit_type;
     CarrierPairLayout const& pair_layout = pairLayoutOf(layout, pair);
     CarrierArmGeometry const geometry =
         derivedCarrierPair(suitGeometry(suit).body_proportions, 1, pair_layout, linkOf(pair));
@@ -430,7 +430,7 @@ HumanArms holdingArms(PitchScene const& scene, WeaponBoxPose const& box, weapon:
                       BodySide side) {
     HumanArms arms = readyArms(scene);
     BoneFrame const& chest = chestOf(scene.torso);
-    suit::SuitType const suit = scene.state.suit_type;
+    suit::SuitType const suit = scene.state.spawn.suit_type;
     detail::HandTarget const target = detail::gripTarget(box, w, suit, side);
     HumanArmPose& arm = side == BodySide::k_right ? arms.arms.right : arms.arms.left;
     arm = detail::solvedArmPose(scene.state, arm, target, detail::keyElbowHint(chest),
@@ -458,7 +458,7 @@ HumanParts humanPartsOf(PitchScene const& scene, HumanArms const& arms) {
 ///   carrier, the largest side arm on the right forearm; plus `guns`.
 HumanScene humanVariant(PitchScene const& scene, HumanArms const& arms, std::vector<Box> guns,
                         bool side_arm_drawn) {
-    suit::SuitType const suit = scene.state.suit_type;
+    suit::SuitType const suit = scene.state.spawn.suit_type;
     BodyProportions const& p = suitGeometry(suit).body_proportions;
     detail::HeadingBasis const heading = detail::headingBasis(scene.aim.frame);
     auto const rest = [&](weapon::WeaponType w, bool right_arm, Category carrier) {
@@ -476,7 +476,7 @@ HumanScene humanVariant(PitchScene const& scene, HumanArms const& arms, std::vec
 }
 
 void addHolds(PitchScene& scene) {
-    suit::SuitType const suit = scene.state.suit_type;
+    suit::SuitType const suit = scene.state.spawn.suit_type;
     scene.holds.push_back(humanVariant(scene, readyArms(scene), {}, false));
     suit::WeaponCapacity const& capacity = suit::describe(suit).capacity;
     for (Category const c : {Category::k_side_arm, Category::k_small, Category::k_medium}) {
@@ -489,9 +489,9 @@ void addHolds(PitchScene& scene) {
             if (w == weapon::WeaponType::k_ball_launcher || weapon::category(w) != c) continue;
             auto const [weapons, slot] = placedOn(suit, w, c);
             PlayerState state = scene.state;
-            state.loadout.weapons = weapons;
-            state.slots.current = static_cast<std::uint8_t>(slot);
-            state.slots.previous = state.slots.current;
+            state.spawn.loadout.weapons = weapons;
+            state.live.slots.current = static_cast<std::uint8_t>(slot);
+            state.live.slots.previous = state.live.slots.current;
             WeaponBoxPose const held = firingWeaponPose(state, scene.aim, slot);
             HumanArms const arms{.arms = settledHoldArms(state, scene.aim, held, scene.motion),
                                  .holding = std::nullopt};
@@ -514,7 +514,7 @@ std::vector<MemberSamples> otherPairSamples(CarrierLayout const& layout, PitchSc
     };
     add(posePair(layout, scene, other, weapon::WeaponType::k_none, SwingKey::k_stow, false));
     if (family == CarrierStateFamily::k_folded) return samples;
-    for (weapon::WeaponType const w : carrierReachSet(scene.state.suit_type, other)) {
+    for (weapon::WeaponType const w : carrierReachSet(scene.state.spawn.suit_type, other)) {
         add(posePair(layout, scene, other, w, SwingKey::k_stow, true));
     }
     return samples;
@@ -811,7 +811,7 @@ std::vector<Vec3<Length>> gridOf(WeaponPartPose const& part) {
 void keyCaseViolations(JointLimitTable const& table, PitchScene const& scene, CarrierPairId pair,
                        weapon::WeaponType w, SwingKey key, HandoverKey key_layout,
                        std::vector<CarrierViolation>& out) {
-    suit::SuitType const suit = scene.state.suit_type;
+    suit::SuitType const suit = scene.state.spawn.suit_type;
     auto const add = [&](CarrierViolationKind kind, std::size_t obstacle) {
         out.push_back(CarrierViolation{.pair = pair,
                                        .weapon = w,

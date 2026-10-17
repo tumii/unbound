@@ -30,10 +30,9 @@ enum class ProjectileMotion : std::uint8_t {
 ///   rejects any raw byte at/past this.
 inline constexpr std::size_t k_projectile_motion_count = 4;
 
-/// \brief One live projectile in flight -- the element type of WorldState::projectiles, which can
-///   hold a live mix of every weapon::ProjectileType at once.
-/// \detail Field-by-field semantics are documented per field below.
-struct ProjectileState {
+/// \brief What a projectile is from the tick it spawned: identity, owner, spawn tick and firing
+///   weapon; never changed by a step.
+struct ProjectileSpawn {
     // Stable, deterministic identity: (owner << 32) | the firer's own
     // per-agent spawn counter, minted by stepWorld -- unique across owners and
     // reproducible from the input stream (used e.g. for per-ball trail
@@ -55,6 +54,19 @@ struct ProjectileState {
     // team / FFA) for an owner with no team.
     std::uint8_t owner_team = 0;
     TickPoint spawn_timestamp = tickFromNanos(0);
+    // The firing weapon's own catalogue row (weapon_table.hpp's weapon::WeaponType), set once at
+    // spawn by spawnFiredProjectile/spawnThrownProjectile/the protector -- the projectile's
+    // identity: its body, impact behavior and payload are the weapon's (projectileBody,
+    // projectileBehavior, projectilePayload), and resolveProjectileCollisions reads
+    // weapon::describe(weapon).firing.hit_impulse for a direct hit's push and damage. Never k_none
+    // on a live projectile; defaults to the ball launcher (a k_ball body). The vector this element
+    // lives in can hold a live mix of every weapon at once (fire a chaingun burst, then throw a
+    // grenade -- both coexist).
+    weapon::WeaponType weapon = weapon::WeaponType::k_ball_launcher;
+};
+
+/// \brief What the step advances for a projectile in flight every tick.
+struct ProjectileLive {
     Vec3Point<ExactLength> position;  // mm, the ball's *center*, after this tick
     Vec3Point<ExactLength>
         prev_position;          // mm, its center before this tick -- the other end of this
@@ -66,15 +78,6 @@ struct ProjectileState {
     // grenade's hard fuse); read by the tick loop to both erase this entry AND, if
     // yieldPropertiesForWeapon(weapon).has_explosion, spawn an Explosion at its last position.
     bool should_despawn = false;
-    // The firing weapon's own catalogue row (weapon_table.hpp's weapon::WeaponType), set once at
-    // spawn by spawnFiredProjectile/spawnThrownProjectile/the protector -- the projectile's
-    // identity: its body, impact behavior and payload are the weapon's (projectileBody,
-    // projectileBehavior, projectilePayload), and resolveProjectileCollisions reads
-    // weapon::describe(weapon).firing.hit_impulse for a direct hit's push and damage. Never k_none
-    // on a live projectile; defaults to the ball launcher (a k_ball body). The vector this element
-    // lives in can hold a live mix of every weapon at once (fire a chaingun burst, then throw a
-    // grenade -- both coexist).
-    weapon::WeaponType weapon = weapon::WeaponType::k_ball_launcher;
     // The projectile's current motion regime -- k_free for every round but a sticky one that has
     // stuck to a surface (k_stuck) or to an agent (k_attached), or a mine that has settled
     // (k_hover); see ProjectileMotion's own comment. Drives stepProjectile's per-motion rules.
@@ -89,6 +92,20 @@ struct ProjectileState {
     /// A k_attached round's offset from its agent's `position` in world axes (exact mm); zero
     /// otherwise.
     Vec3<ExactLength> attach_offset{};
+    /// The tick of the step that carried this round out of the map rectangle (inside is
+    /// `|x| <= width/2`, `|y| <= depth/2`; a stored whole-mm centre exactly on the edge is still
+    /// inside), empty while it never has. A step with no contact stamps it when its free motion
+    /// leaves the rectangle. A step that hit something stamps it only when the round still
+    /// reached the boundary crossing (within `k_ground_epsilon_mm`) with its velocity pointing
+    /// outward. Set once by stepProjectile and never cleared by it; cleared only by
+    /// resolveProjectileCollisions when the round hits an agent on the tick it was stamped (see
+    /// there). Rides the wire.
+    std::optional<TickPoint> left_map_at;
+};
+
+/// \brief Step-local values of a projectile: never serialized, cleared by the step that
+///   writes them.
+struct ProjectileScratch {
     // Transient, never serialized, reset to -1 by every stepProjectile call before it decides
     // this tick's contacts: the index, into the `solids` span that tick's kernel calls shared
     // (physics/deployable_step.hpp's worldSolids -- map structures first, then one entry per
@@ -124,15 +141,15 @@ struct ProjectileState {
     /// other non-bouncing, non-sticking direct hit. Read by stepWorld's blast pass
     /// (HitDelivery::k_own_contact_blast). Optional because the local ego's agent id is 0.
     std::optional<std::uint64_t> struck_agent;
-    /// The tick of the step that carried this round out of the map rectangle (inside is
-    /// `|x| <= width/2`, `|y| <= depth/2`; a stored whole-mm centre exactly on the edge is still
-    /// inside), empty while it never has. A step with no contact stamps it when its free motion
-    /// leaves the rectangle. A step that hit something stamps it only when the round still
-    /// reached the boundary crossing (within `k_ground_epsilon_mm`) with its velocity pointing
-    /// outward. Set once by stepProjectile and never cleared by it; cleared only by
-    /// resolveProjectileCollisions when the round hits an agent on the tick it was stamped (see
-    /// there). Rides the wire.
-    std::optional<TickPoint> left_map_at;
+};
+
+/// \brief One live projectile in flight -- the element type of WorldState::projectiles, which can
+///   hold a live mix of every weapon::ProjectileType at once.
+/// \detail Field-by-field semantics are documented per field below.
+struct ProjectileState {
+    ProjectileSpawn spawn;
+    ProjectileLive live;
+    ProjectileScratch scratch;
 };
 
 }  // namespace unbound

@@ -70,18 +70,18 @@ WeaponAim aimAt(PlayerState const& state, double pitch_deg) {
 /// \brief The grounded, resting state of the driven set at `pitch_deg`.
 PlayerState baseState(suit::SuitType suit, double pitch_deg) {
     PlayerState state;
-    state.suit_type = suit;
-    state.body.position = Vec3Point<ExactLength>{1200 * mm, -700 * mm, 300 * mm};
-    state.body.prev_position = state.body.position;
-    state.body.grounded = true;
-    state.look.view_yaw = yawToQuantum(0.0);
-    state.look.view_pitch = pitchToQuantum(pitch_deg * k_deg);
+    state.spawn.suit_type = suit;
+    state.live.body.position = Vec3Point<ExactLength>{1200 * mm, -700 * mm, 300 * mm};
+    state.live.body.prev_position = state.live.body.position;
+    state.live.body.grounded = true;
+    state.live.look.view_yaw = yawToQuantum(0.0);
+    state.live.look.view_pitch = pitchToQuantum(pitch_deg * k_deg);
     return state;
 }
 
 /// \brief Sets a horizontal velocity of `speed_mm_s` toward `direction_rad`, rounded to whole mm/s.
 void setVelocity(PlayerState& state, double speed_mm_s, double direction_rad) {
-    state.body.velocity = Vec3<ExactSpeed>{
+    state.live.body.velocity = Vec3<ExactSpeed>{
         static_cast<std::int32_t>(std::lround(speed_mm_s * std::cos(direction_rad))) * mm / s,
         static_cast<std::int32_t>(std::lround(speed_mm_s * std::sin(direction_rad))) * mm / s,
         0 * mm / s};
@@ -127,8 +127,8 @@ bool handHeld(Category c) {
 /// \brief `held` with the laser shown (`laserShown`) or with both laser fields at their defaults.
 PlayerState withLaser(PlayerState state, bool laser) {
     if (laser) {
-        state.look.laser_on = true;
-        state.look.laser_warmup_ns = k_laser_warmup_ns;
+        state.live.look.laser_on = true;
+        state.live.look.laser_warmup_ns = k_laser_warmup_ns;
     }
     return state;
 }
@@ -153,8 +153,8 @@ std::vector<DrivenMotion> standingSet(suit::SuitType suit, SlotWeapons const& we
     std::vector<DrivenMotion> set;
     for (I32 const pitch : k_arm_layout_pitches) {
         PlayerState state = baseState(suit, pitch);
-        state.loadout.weapons = weapons;
-        state.slots.current = static_cast<std::uint8_t>(slot);
+        state.spawn.loadout.weapons = weapons;
+        state.live.slots.current = static_cast<std::uint8_t>(slot);
         set.push_back(driven(HeldMotionFamily::k_standing, state, pitch, ""));
     }
     return set;
@@ -310,7 +310,7 @@ CaseFinding poseFinding(JointLimitTable const& table, PlayerState const& state,
                         WeaponAim const& aim, BodyMotion const& motion, WeaponBoxPose const& held,
                         weapon::WeaponType weapon, Category carrier, HumanArmPoses const& arms,
                         detail::HoldTargets const* targets, std::int16_t grip_top_deg) {
-    suit::SuitType const suit = state.suit_type;
+    suit::SuitType const suit = state.spawn.suit_type;
     BodyProportions const& p = suitGeometry(suit).body_proportions;
     SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, motion);
     SkeletonPose const pose = detail::skeletonWithArms(state, aim, arms, motion);
@@ -406,10 +406,11 @@ CaseFinding evaluate(JointLimitTable const& table, HeldArmCase const& c, Mounts 
     PlayerState const& state = c.driven.state;
     WeaponAim const& aim = c.driven.aim;
     BodyMotion const& motion = c.driven.motion;
-    suit::SuitType const suit = state.suit_type;
+    suit::SuitType const suit = state.spawn.suit_type;
     BodyProportions const& p = suitGeometry(suit).body_proportions;
     bool const side_arm = c.carrier == Category::k_side_arm;
-    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
+    Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
+                            state.live.body.position.z};
     Vec3<Length> const point = detail::mountPoint(
         feet, aim.frame, side_arm ? mounts.sidearm : mounts.hand, eyeHeightMm(suit),
         MilliMeterF64{p.shoulder_up}, side_arm ? mounts.sidearm_steep : mounts.hand_steep);
@@ -435,8 +436,8 @@ std::vector<DrivenMotion> drivenMotionSet(suit::SuitType suit, SlotWeapons const
                                           InventorySlot slot) {
     auto const make = [&](double pitch_deg) {
         PlayerState state = baseState(suit, pitch_deg);
-        state.loadout.weapons = weapons;
-        state.slots.current = static_cast<std::uint8_t>(slot);
+        state.spawn.loadout.weapons = weapons;
+        state.live.slots.current = static_cast<std::uint8_t>(slot);
         return state;
     };
     std::vector<DrivenMotion> set;
@@ -469,9 +470,9 @@ std::vector<DrivenMotion> drivenMotionSet(suit::SuitType suit, SlotWeapons const
             for (std::size_t n = 0; n < normals.size(); ++n) {
                 for (bool const lifted : {false, true}) {
                     PlayerState state = make(pitch);
-                    state.body.skiing = true;
-                    state.body.ski_locked = locked;
-                    state.body.ski_normal = normals[n];
+                    state.live.body.skiing = true;
+                    state.live.body.ski_locked = locked;
+                    state.live.body.ski_normal = normals[n];
                     std::ostringstream rest;
                     rest << (locked ? " locked" : "") << " normal " << n
                          << (lifted ? " foot lift max" : "");
@@ -486,7 +487,7 @@ std::vector<DrivenMotion> drivenMotionSet(suit::SuitType suit, SlotWeapons const
         for (int dir = 0; dir < 8; ++dir) {
             for (double const pitch : {-45.0, 0.0, 45.0}) {
                 PlayerState state = make(pitch);
-                state.body.grounded = false;
+                state.live.body.grounded = false;
                 setVelocity(state, speed_mm_s, dir * std::numbers::pi / 4.0);
                 std::ostringstream rest;
                 rest << " speed " << speed_mm_s << " mm/s dir " << dir * 45;
@@ -498,7 +499,7 @@ std::vector<DrivenMotion> drivenMotionSet(suit::SuitType suit, SlotWeapons const
         MilliMeterF64{suit::describe(suit).height} * (k_crouch_drop_cap_percent / 100.0);
     for (double const pitch : {-45.0, 0.0, 45.0}) {
         PlayerState state = make(pitch);
-        state.body.skiing = true;
+        state.live.body.skiing = true;
         DrivenMotion d = driven(HeldMotionFamily::k_crouch, state, pitch, " drop at the cap");
         d.motion.drop = cap;
         set.push_back(d);
@@ -569,8 +570,8 @@ std::vector<HeldArmCase> heldCases(suit::SuitType suit, HeldCaseSet set,
                  {interval.min_deg + k_band_sample_deg, interval.max_deg - k_band_sample_deg}) {
                 if (pitch < -89.0 || pitch > 89.0) continue;
                 PlayerState state = baseState(suit, pitch);
-                state.loadout.weapons = weapons;
-                state.slots.current = static_cast<std::uint8_t>(slot);
+                state.spawn.loadout.weapons = weapons;
+                state.live.slots.current = static_cast<std::uint8_t>(slot);
                 band.push_back(driven(HeldMotionFamily::k_standing, state, pitch, ""));
             }
             appendCases(cases, band, carrier, w);
@@ -586,8 +587,8 @@ std::vector<HeldArmCase> heldCases(suit::SuitType suit, HeldCaseSet set,
             if (pitch > 89.0) continue;
             auto const [weapons, slot] = placedOn(suit, w, carrier);
             PlayerState state = baseState(suit, pitch);
-            state.loadout.weapons = weapons;
-            state.slots.current = static_cast<std::uint8_t>(slot);
+            state.spawn.loadout.weapons = weapons;
+            state.live.slots.current = static_cast<std::uint8_t>(slot);
             appendCases(cases, {driven(HeldMotionFamily::k_standing, state, pitch, "")}, carrier,
                         w);
         }

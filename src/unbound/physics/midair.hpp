@@ -42,9 +42,10 @@ enum class HitDelivery : std::uint8_t {
 [[nodiscard]] constexpr bool isMidairHit(HitDelivery delivery, weapon::WeaponType weapon,
                                          std::uint64_t source_agent, std::uint8_t source_team,
                                          PlayerState const& target) {
-    bool const hostile = source_team == 0 || target.team_id == 0 || source_team != target.team_id;
+    bool const hostile =
+        source_team == 0 || target.spawn.team_id == 0 || source_team != target.spawn.team_id;
     return delivery != HitDelivery::k_other && weapon::countsMidair(weapon) &&
-           source_agent != target.agent_id && hostile && isAirborne(target.body);
+           source_agent != target.spawn.agent_id && hostile && isAirborne(target.live.body);
 }
 
 }  // namespace unbound

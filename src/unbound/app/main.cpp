@@ -173,9 +173,9 @@ constexpr bool k_can_hot_swap = false;
 }
 
 [[nodiscard]] unbound::Vec3d feetMm(unbound::PlayerState const& state) {
-    return unbound::Vec3d{static_cast<double>(unbound::toMillimeters(state.body.position.x)),
-                          static_cast<double>(unbound::toMillimeters(state.body.position.y)),
-                          static_cast<double>(unbound::toMillimeters(state.body.position.z))};
+    return unbound::Vec3d{static_cast<double>(unbound::toMillimeters(state.live.body.position.x)),
+                          static_cast<double>(unbound::toMillimeters(state.live.body.position.y)),
+                          static_cast<double>(unbound::toMillimeters(state.live.body.position.z))};
 }
 
 // Roster lookup by agent id (names/colors for real players; nullptr => a bot).
@@ -1673,8 +1673,8 @@ int main(int argc, char** argv) {
     // body whatever the flag says, exactly as the sim treats it).
     // ISSUE 26-09-30-03 Spawn-hold latch in menus and kill-cam test gaps
     auto const held_for_release = [&] {
-        return view->local.has_body && view->local.state.vitals.hold_until_release &&
-               view->local.state.vitals.spawn_hold_remaining_ns > 0 * unbound::ns;
+        return view->local.has_body && view->local.state.spawn.hold_until_release &&
+               view->local.state.live.vitals.spawn_hold_remaining_ns > 0 * unbound::ns;
     };
     // Set by a loadout pick while the body waits for SPAWN NOW: the frame re-spawns it held with
     // the new loadout (a new loadout on the spawn screen restarts the hold).
@@ -1800,7 +1800,7 @@ int main(int argc, char** argv) {
         }
         respawn.hold_until_release =
             had_real_spawn && !tutorial_active &&
-            respawn.initial_state.vitals.spawn_hold_remaining_ns > 0 * unbound::ns;
+            respawn.initial_state.live.vitals.spawn_hold_remaining_ns > 0 * unbound::ns;
 
         // Local play: the slice is player-chosen. Networked: keep the shared
         // fixed slice (the host owns the world slice; the client inherits it
@@ -3352,7 +3352,7 @@ int main(int argc, char** argv) {
         unbound::PlayerState const& snapshot = local_view.state;
         if (local_view.has_body != prev_ego_has_body) key_mapper.reset();
         prev_ego_has_body = local_view.has_body;
-        if (local_view.has_body) local_agent_id = snapshot.agent_id;
+        if (local_view.has_body) local_agent_id = snapshot.spawn.agent_id;
 
         bool const input_live = unbound::app::simInputLive(
             app_mode, config_menu.open, chat_input_open, loadout_screen.open,
@@ -3428,7 +3428,8 @@ int main(int argc, char** argv) {
         std::vector<unbound::PlayerState> const& bots = *view->others;
         // Refreshed every frame from the live snapshot -- see bot_suit_memory's
         // declaration for why this outlives a bot's death.
-        for (unbound::PlayerState const& b : bots) bot_suit_memory[b.agent_id] = b.suit_type;
+        for (unbound::PlayerState const& b : bots)
+            bot_suit_memory[b.spawn.agent_id] = b.spawn.suit_type;
         std::vector<unbound::ProjectileState> const& projectiles = *view->projectiles;
         std::vector<unbound::Explosion> const& explosions = *view->explosions;
         std::vector<unbound::DeployableState> const& deployables = *view->deployables;
@@ -3804,7 +3805,7 @@ int main(int argc, char** argv) {
             }
         }
         if (local_view.has_body) had_real_spawn = true;
-        if (local_view.has_body && snapshot.vitals.armor > 0) {
+        if (local_view.has_body && snapshot.live.vitals.armor > 0) {
             awaiting_respawn = false;
             automatic_respawn_in_flight = false;
             // A body can also arrive without a pick of our own -- a duel
@@ -3889,8 +3890,8 @@ int main(int argc, char** argv) {
                     unbound::SoundVec3{last_ego_pos_mm.x, last_ego_pos_mm.y, last_ego_pos_mm.z},
                 .facing_yaw = facing_yaw};
             if (local_view.has_body) {
-                ego_pose.velocity = unbound::toSoundVelocity(snapshot.body.velocity);
-                ego_pose.agent_id = snapshot.agent_id;
+                ego_pose.velocity = unbound::toSoundVelocity(snapshot.live.body.velocity);
+                ego_pose.agent_id = snapshot.spawn.agent_id;
             }
             unbound::CameraPose const free_pose = spectating ? spectator_camera.pose() : fly_pose;
             unbound::ListenerPose const fly_listener{
@@ -4050,7 +4051,7 @@ int main(int argc, char** argv) {
             // chatVisibleTo): a spectating viewer unlocks every team's chat.
             std::uint8_t const own_team = spectating && !killcam_on && !death_zoom.has_value()
                                               ? unbound::k_spectator_team
-                                              : snapshot.team_id;
+                                              : snapshot.spawn.team_id;
             // Ages on the session's own steady_clock epoch (session.cpp's
             // nowNs(), the convention `received_at_ns` is stamped in), never
             // `now_ns` -- that one is relative to this loop's own start_time,
@@ -4255,7 +4256,8 @@ int main(int argc, char** argv) {
         // refuse -- automatic_respawn_in_flight). Centered near the bottom, where the confirm
         // button sat.
         if (!config_menu.open) {
-            std::int64_t const hold_ns = unbound::toNanos(snapshot.vitals.spawn_hold_remaining_ns);
+            std::int64_t const hold_ns =
+                unbound::toNanos(snapshot.live.vitals.spawn_hold_remaining_ns);
             bool const holding = local_view.has_body && hold_ns > 0 && !spawn_button_shown;
             bool const in_flight =
                 awaiting_respawn && !automatic_respawn_in_flight && !local_view.has_body;
@@ -4417,7 +4419,8 @@ int main(int argc, char** argv) {
                 return tag->name;
             }
             for (unbound::PlayerState const& b : bots) {
-                if (b.agent_id == id) return std::string(unbound::botDisplayName(b.suit_type));
+                if (b.spawn.agent_id == id)
+                    return std::string(unbound::botDisplayName(b.spawn.suit_type));
             }
             // Not currently alive: a pruned dead bot has no row in `bots` this frame, so fall
             // back to its remembered suit rather than the anonymous "agent <id>" -- see
@@ -4527,25 +4530,25 @@ int main(int argc, char** argv) {
             // agents (ego + bots); 0 when the holder is not currently in view.
             for (unbound::FlagState const& flag : flags) {
                 unbound::FlagStatusView status;
-                status.team_id = flag.team_id;
-                status.phase = flag.phase;
-                if (flag.phase == unbound::FlagPhase::k_carried) {
-                    status.carrier_name = name_for(flag.holder);
+                status.team_id = flag.spawn.team_id;
+                status.phase = flag.live.phase;
+                if (flag.live.phase == unbound::FlagPhase::k_carried) {
+                    status.carrier_name = name_for(flag.live.holder);
                     status.carrier_team = 0;
-                    if (local_view.has_body && snapshot.agent_id == flag.holder) {
-                        status.carrier_team = snapshot.team_id;
+                    if (local_view.has_body && snapshot.spawn.agent_id == flag.live.holder) {
+                        status.carrier_team = snapshot.spawn.team_id;
                     } else {
                         for (unbound::PlayerState const& b : bots) {
-                            if (b.agent_id == flag.holder) {
-                                status.carrier_team = b.team_id;
+                            if (b.spawn.agent_id == flag.live.holder) {
+                                status.carrier_team = b.spawn.team_id;
                                 break;
                             }
                         }
                     }
-                } else if (flag.phase == unbound::FlagPhase::k_flying ||
-                           flag.phase == unbound::FlagPhase::k_dropped) {
+                } else if (flag.live.phase == unbound::FlagPhase::k_flying ||
+                           flag.live.phase == unbound::FlagPhase::k_dropped) {
                     status.return_remaining_s =
-                        static_cast<double>(unbound::toNanos(flag.return_remaining_ns)) / 1e9;
+                        static_cast<double>(unbound::toNanos(flag.live.return_remaining_ns)) / 1e9;
                 }
                 hud_match_view.flags.push_back(status);
             }
@@ -4571,7 +4574,7 @@ int main(int argc, char** argv) {
             row_agents.insert(row_agents.end(), bots.begin(), bots.end());
             spectator_rows = unbound::ui::buildSpectatorRows(
                 row_agents, roster, *view->stats, flags,
-                followed != nullptr ? std::optional<std::uint64_t>(followed->agent_id)
+                followed != nullptr ? std::optional<std::uint64_t>(followed->spawn.agent_id)
                                     : std::nullopt,
                 spectator_rows);
             shell_hud_inputs.spectator_rows = &spectator_rows;
@@ -4607,8 +4610,9 @@ int main(int argc, char** argv) {
         overview_agents.insert(overview_agents.end(), bots.begin(), bots.end());
         std::optional<std::uint64_t> const overview_viewer_agent_id =
             followed != nullptr
-                ? std::optional<std::uint64_t>(followed->agent_id)
-                : (ego_in_world ? std::optional<std::uint64_t>(snapshot.agent_id) : std::nullopt);
+                ? std::optional<std::uint64_t>(followed->spawn.agent_id)
+                : (ego_in_world ? std::optional<std::uint64_t>(snapshot.spawn.agent_id)
+                                : std::nullopt);
         unbound::OverviewFrame const overview_frame = unbound::buildOverviewFrame(
             unbound::OverviewSource{overview_agents, projectiles, explosions, flags,
                                     unbound::tickFromNanos(snapshot_ns), overview_viewer_agent_id},

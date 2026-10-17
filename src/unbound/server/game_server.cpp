@@ -55,12 +55,12 @@ GameServer::GameServer(GameMap map, WorldState initial, std::size_t history_capa
     : m_map(std::move(map)), m_world(std::move(initial)), m_history(history_capacity) {
     // Continue future id assignment past the highest id already in the world.
     for (PlayerState const& agent : m_world.agents) {
-        m_next_agent_id = std::max(m_next_agent_id, agent.agent_id + 1);
-        if (agent.team_id != 0) m_teams[agent.agent_id] = agent.team_id;
-        m_names[agent.agent_id] = std::string(botDisplayName(agent.suit_type));
+        m_next_agent_id = std::max(m_next_agent_id, agent.spawn.agent_id + 1);
+        if (agent.spawn.team_id != 0) m_teams[agent.spawn.agent_id] = agent.spawn.team_id;
+        m_names[agent.spawn.agent_id] = std::string(botDisplayName(agent.spawn.suit_type));
     }
     for (DeployableState const& deployable : m_world.deployables) {
-        m_world.next_deployable_id = std::max(m_world.next_deployable_id, deployable.id + 1);
+        m_world.next_deployable_id = std::max(m_world.next_deployable_id, deployable.spawn.id + 1);
     }
     // A pre-composed world (the listen-server/host flow) already carries its own flags when given
     // (e.g. a rehydrated snapshot); only a genuinely empty vector is seeded from the map, so a
@@ -86,11 +86,11 @@ void GameServer::resetWorld(GameMap map, WorldState initial) {
 
     m_pending_loadout_changes.clear();
     for (PlayerState const& agent : m_world.agents) {
-        recordLoadoutChange(agent.agent_id, agent.loadout);
-        if (agent.team_id != 0) {
-            m_teams[agent.agent_id] = agent.team_id;
+        recordLoadoutChange(agent.spawn.agent_id, agent.spawn.loadout);
+        if (agent.spawn.team_id != 0) {
+            m_teams[agent.spawn.agent_id] = agent.spawn.team_id;
         } else {
-            m_teams.erase(agent.agent_id);
+            m_teams.erase(agent.spawn.agent_id);
         }
     }
     m_late_controls_dropped = 0;
@@ -111,22 +111,22 @@ void GameServer::resetWorld(GameMap map, WorldState initial) {
 }
 
 std::uint64_t GameServer::addDeployable(DeployableState state) {
-    if (state.half_extents.x <= 0 * mm || state.half_extents.y <= 0 * mm ||
-        state.half_extents.z <= 0 * mm) {
+    if (state.spawn.half_extents.x <= 0 * mm || state.spawn.half_extents.y <= 0 * mm ||
+        state.spawn.half_extents.z <= 0 * mm) {
         return 0;
     }
-    if (state.hitpoints < 1 || state.hitpoints > state.hitpoints_max) return 0;
-    if (state.shield_max < 0) return 0;
-    if (state.shield < 0 || state.shield > state.shield_max) return 0;
-    if (state.team_id != 0 && state.team_id > k_max_teams) return 0;
-    if (static_cast<std::size_t>(state.kind) >= k_deployable_kind_count) return 0;
+    if (state.live.hitpoints < 1 || state.live.hitpoints > state.spawn.hitpoints_max) return 0;
+    if (state.spawn.shield_max < 0) return 0;
+    if (state.live.shield < 0 || state.live.shield > state.spawn.shield_max) return 0;
+    if (state.spawn.team_id != 0 && state.spawn.team_id > k_max_teams) return 0;
+    if (static_cast<std::size_t>(state.spawn.kind) >= k_deployable_kind_count) return 0;
 
-    std::uint64_t const id = state.id != 0 ? state.id : m_world.next_deployable_id;
-    state.id = id;
+    std::uint64_t const id = state.spawn.id != 0 ? state.spawn.id : m_world.next_deployable_id;
+    state.spawn.id = id;
     m_world.next_deployable_id = std::max(m_world.next_deployable_id, id + 1);
 
     for (DeployableState& existing : m_world.deployables) {
-        if (existing.id == id) {
+        if (existing.spawn.id == id) {
             existing = state;
             return id;
         }
@@ -137,17 +137,17 @@ std::uint64_t GameServer::addDeployable(DeployableState state) {
 
 bool GameServer::removeDeployable(std::uint64_t id) {
     return std::erase_if(m_world.deployables,
-                         [id](DeployableState const& d) { return d.id == id; }) > 0;
+                         [id](DeployableState const& d) { return d.spawn.id == id; }) > 0;
 }
 
 std::uint64_t GameServer::addAgent(PlayerState initial, std::uint64_t uid) {
     std::uint64_t const id = m_next_agent_id++;
-    initial.agent_id = id;
+    initial.spawn.agent_id = id;
     // Its first collision sweep must not start from wherever the default prev_position points.
-    initial.body.prev_position = initial.body.position;
+    initial.live.body.prev_position = initial.live.body.position;
     applyTeam(initial);
-    m_names[id] = std::string(botDisplayName(initial.suit_type));
-    recordLoadoutChange(id, initial.loadout);
+    m_names[id] = std::string(botDisplayName(initial.spawn.suit_type));
+    recordLoadoutChange(id, initial.spawn.loadout);
     m_world.agents.push_back(std::move(initial));
     setAgentUid(id, uid);
     return id;
@@ -206,8 +206,8 @@ void GameServer::setAgentUid(std::uint64_t agent_id, std::uint64_t uid) {
 }
 
 void GameServer::applyTeam(PlayerState& state) const {
-    auto const it = m_teams.find(state.agent_id);
-    state.team_id = it != m_teams.end() ? it->second : 0;
+    auto const it = m_teams.find(state.spawn.agent_id);
+    state.spawn.team_id = it != m_teams.end() ? it->second : 0;
 }
 
 bool GameServer::assignTeam(std::uint64_t agent_id, std::uint8_t team_id) {
@@ -230,7 +230,7 @@ bool GameServer::assignTeam(std::uint64_t agent_id, std::uint8_t team_id) {
         return true;
     }
     for (PlayerState& agent : m_world.agents) {
-        if (agent.agent_id == agent_id) agent.team_id = team_id;
+        if (agent.spawn.agent_id == agent_id) agent.spawn.team_id = team_id;
     }
     return true;
 }
@@ -252,7 +252,7 @@ std::uint8_t GameServer::teamOf(std::uint64_t agent_id) const {
 std::size_t GameServer::teamPopulation(std::uint8_t team_id) const {
     std::size_t population = 0;
     for (PlayerState const& agent : m_world.agents) {
-        if (agent.team_id == team_id) ++population;
+        if (agent.spawn.team_id == team_id) ++population;
     }
     for (std::uint64_t const id : m_queue) {
         if (teamOf(id) == team_id && !hasBody(id)) ++population;
@@ -325,7 +325,7 @@ bool GameServer::isEliminated(std::uint64_t agent_id) const {
 
 bool GameServer::hasBody(std::uint64_t agent_id) const {
     return std::any_of(m_world.agents.begin(), m_world.agents.end(),
-                       [&](PlayerState const& a) { return a.agent_id == agent_id; });
+                       [&](PlayerState const& a) { return a.spawn.agent_id == agent_id; });
 }
 
 std::vector<std::uint64_t> GameServer::duelists() const {
@@ -369,8 +369,8 @@ void GameServer::rotateQueue(std::uint64_t winner) {
 std::vector<CarriedFlag> GameServer::carriedFlags() const {
     std::vector<CarriedFlag> carried;
     for (FlagState const& flag : m_world.flags) {
-        if (flag.phase != FlagPhase::k_carried) continue;
-        carried.push_back(CarriedFlag{flag.team_id, teamOf(flag.holder)});
+        if (flag.live.phase != FlagPhase::k_carried) continue;
+        carried.push_back(CarriedFlag{flag.spawn.team_id, teamOf(flag.live.holder)});
     }
     return carried;
 }
@@ -438,10 +438,10 @@ std::uint8_t GameServer::freeArmSlots(std::uint64_t agent_id, suit::SuitType sui
 void GameServer::refillPouchesForNewRound() {
     m_pouches.clear();
     for (PlayerState& agent : m_world.agents) {
-        if (agent.vitals.armor <= 0 || agent.arm.item == ArmItem::k_flag) continue;
-        agent.arm.items_ready =
-            freeArmSlots(agent.agent_id, agent.suit_type, agent.arm.item, agent.arm.weapon);
-        agent.arm.refill_remaining_ns = 0 * ns;
+        if (agent.live.vitals.armor <= 0 || agent.live.arm.item == ArmItem::k_flag) continue;
+        agent.live.arm.items_ready = freeArmSlots(agent.spawn.agent_id, agent.spawn.suit_type,
+                                                  agent.live.arm.item, agent.spawn.arm_weapon);
+        agent.live.arm.refill_remaining_ns = 0 * ns;
     }
 }
 
@@ -539,7 +539,8 @@ std::optional<ArmPouch> GameServer::carriedPouchFor(std::uint64_t agent_id, suit
 }
 
 void GameServer::removeBody(std::uint64_t agent_id) {
-    std::erase_if(m_world.agents, [&](PlayerState const& a) { return a.agent_id == agent_id; });
+    std::erase_if(m_world.agents,
+                  [&](PlayerState const& a) { return a.spawn.agent_id == agent_id; });
     m_inputs.erase(agent_id);
     dropAuthoredQueues(agent_id);
 }
@@ -576,32 +577,34 @@ void GameServer::rejectAll(std::uint64_t agent_id, std::vector<AgentAction> cons
 void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
     if (teamOf(agent_id) == k_spectator_team) return;  // a spectator is never spawned
     if (isEliminated(agent_id)) return;                // out for the rest of the round
-    if (!armCarriesMines(state.arm.item, state.arm.weapon)) {
+    if (!armCarriesMines(state.live.arm.item, state.spawn.arm_weapon)) {
         for (DeployableState& d : m_world.deployables) {
-            if (d.kind == DeployableKind::k_mine && d.owner == agent_id && d.hitpoints > 0) {
-                d.hitpoints = 0;
+            if (d.spawn.kind == DeployableKind::k_mine && d.spawn.owner == agent_id &&
+                d.live.hitpoints > 0) {
+                d.live.hitpoints = 0;
             }
         }
     }
-    std::uint8_t pouch_items = armCapacity(state.suit_type, state.arm.item);
+    std::uint8_t pouch_items = armCapacity(state.spawn.suit_type, state.live.arm.item);
     if (std::optional<ArmPouch> const carried =
-            carriedPouchFor(agent_id, state.suit_type, state.arm.item)) {
+            carriedPouchFor(agent_id, state.spawn.suit_type, state.live.arm.item)) {
         pouch_items = carried->items_ready;
-        state.arm.refill_remaining_ns = carried->refill_remaining;
+        state.live.arm.refill_remaining_ns = carried->refill_remaining;
     }
-    state.arm.items_ready = std::min(
-        pouch_items, freeArmSlots(agent_id, state.suit_type, state.arm.item, state.arm.weapon));
-    state.agent_id = agent_id;
-    state.body.prev_position = state.body.position;
+    state.live.arm.items_ready = std::min(
+        pouch_items,
+        freeArmSlots(agent_id, state.spawn.suit_type, state.live.arm.item, state.spawn.arm_weapon));
+    state.spawn.agent_id = agent_id;
+    state.live.body.prev_position = state.live.body.position;
     applyTeam(state);  // the team outlives the body, like the id
     // The old life's inputs must not drive the fresh spawn (a stale held-fire
     // would make it shoot by itself until the next real input arrives).
     m_inputs.erase(agent_id);
     dropAuthoredQueues(agent_id);
 
-    recordLoadoutChange(agent_id, state.loadout);
+    recordLoadoutChange(agent_id, state.spawn.loadout);
     for (PlayerState& agent : m_world.agents) {
-        if (agent.agent_id == agent_id) {
+        if (agent.spawn.agent_id == agent_id) {
             agent = std::move(state);
             return;
         }
@@ -613,20 +616,20 @@ bool GameServer::setAgentWeapons(
     std::uint64_t agent_id, std::array<weapon::WeaponType, k_inventory_slot_count> const& weapons,
     std::uint8_t current_slot) {
     for (PlayerState& agent : m_world.agents) {
-        if (agent.agent_id != agent_id) continue;
+        if (agent.spawn.agent_id != agent_id) continue;
         if (current_slot >= k_inventory_slot_count) return false;
         if (weapons[current_slot] == weapon::WeaponType::k_none) return false;
-        if (!validateLoadout(Loadout{agent.suit_type, weapons})) return false;
-        agent.loadout.weapons = weapons;
-        agent.slots.current = current_slot;
-        agent.slots.cooldown_remaining.fill(0 * ns);
+        if (!validateLoadout(Loadout{agent.spawn.suit_type, weapons})) return false;
+        agent.spawn.loadout.weapons = weapons;
+        agent.live.slots.current = current_slot;
+        agent.live.slots.cooldown_remaining.fill(0 * ns);
         for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-            agent.slots.magazine_rounds[i] = magazineRounds(weapons[i]);
+            agent.live.slots.magazine_rounds[i] = magazineRounds(weapons[i]);
         }
-        agent.slots.magazine_reload_remaining.fill(0 * ns);
-        agent.slots.spin_ns = 0 * ns;
-        agent.slots.spin_rising = false;
-        recordLoadoutChange(agent_id, agent.loadout);
+        agent.live.slots.magazine_reload_remaining.fill(0 * ns);
+        agent.live.slots.spin_ns = 0 * ns;
+        agent.live.slots.spin_rising = false;
+        recordLoadoutChange(agent_id, agent.spawn.loadout);
         return true;
     }
     return false;
@@ -634,13 +637,13 @@ bool GameServer::setAgentWeapons(
 
 bool GameServer::killAgent(std::uint64_t agent_id) {
     for (PlayerState& agent : m_world.agents) {
-        if (agent.agent_id != agent_id) continue;
-        if (agent.vitals.armor <= 0) return false;  // already dying this tick
+        if (agent.spawn.agent_id != agent_id) continue;
+        if (agent.live.vitals.armor <= 0) return false;  // already dying this tick
         // Drain the armor and let the ordinary tick do the rest: stepWorld
         // prunes the body and emits the DeathEvent (killer == victim, no damage
         // event to attribute), which is what feeds stats, the ladder and the
         // announcements. No side channel around the death path.
-        agent.vitals.armor = 0;
+        agent.live.vitals.armor = 0;
         return true;
     }
     return false;
@@ -648,9 +651,9 @@ bool GameServer::killAgent(std::uint64_t agent_id) {
 
 bool GameServer::releaseSpawnHold(std::uint64_t agent_id) {
     for (PlayerState& agent : m_world.agents) {
-        if (agent.agent_id != agent_id) continue;
-        if (!agent.vitals.hold_until_release) return false;
-        agent.vitals.hold_until_release = false;
+        if (agent.spawn.agent_id != agent_id) continue;
+        if (!agent.spawn.hold_until_release) return false;
+        agent.spawn.hold_until_release = false;
         return true;
     }
     return false;
@@ -707,7 +710,7 @@ void GameServer::queueActions(std::uint64_t agent_id, std::vector<AgentAction> a
     }
     std::size_t author_index = before->state.agents.size();
     for (std::size_t i = 0; i < before->state.agents.size(); ++i) {
-        if (before->state.agents[i].agent_id == agent_id) author_index = i;
+        if (before->state.agents[i].spawn.agent_id == agent_id) author_index = i;
     }
     if (author_index == before->state.agents.size()) {
         rejectAll(agent_id, actions, ActionRejectReason::k_no_body);
@@ -798,11 +801,11 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
     for (PlayerState const& agent : m_world.agents) {
         // An authored agent's controls tagged for exactly the tick being produced win and become
         // its coasting controls; a non-authored agent coasts on its latest setInput.
-        if (m_authored.contains(agent.agent_id)) {
-            input.agent_inputs.push_back(authoredInput(agent.agent_id, produced_ns));
+        if (m_authored.contains(agent.spawn.agent_id)) {
+            input.agent_inputs.push_back(authoredInput(agent.spawn.agent_id, produced_ns));
             continue;
         }
-        auto const it = m_inputs.find(agent.agent_id);
+        auto const it = m_inputs.find(agent.spawn.agent_id);
         // No input on record yet (a brand-new agent's very first tick, or the tick right after
         // resetAgent -- which deliberately erases the old life's input so a stale held-fire can't
         // drive the fresh spawn) falls back to a neutral PlayerInputState: its select_slot is an
@@ -853,12 +856,12 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
         }
     }
     for (PlayerState const& agent : m_world.agents) {
-        std::int64_t const vx = agent.body.velocity.x.numerical_value_in(mm / s);
-        std::int64_t const vy = agent.body.velocity.y.numerical_value_in(mm / s);
-        std::int64_t const vz = agent.body.velocity.z.numerical_value_in(mm / s);
+        std::int64_t const vx = agent.live.body.velocity.x.numerical_value_in(mm / s);
+        std::int64_t const vy = agent.live.body.velocity.y.numerical_value_in(mm / s);
+        std::int64_t const vz = agent.live.body.velocity.z.numerical_value_in(mm / s);
         auto const speed = static_cast<std::int32_t>(
             std::llround(std::sqrt(static_cast<double>(vx * vx + vy * vy + vz * vz))));
-        PlayerStats& stats = m_stats[agent.agent_id];
+        PlayerStats& stats = m_stats[agent.spawn.agent_id];
         stats.top_speed_mm_s = std::max(stats.top_speed_mm_s, speed);
     }
     // stepWorld prunes dead agents directly (bypassing removeAgent), so sweep
@@ -868,7 +871,7 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
     if (m_world.agents.size() < agents_before) {
         auto const is_present = [&](std::uint64_t id) {
             for (PlayerState const& agent : m_world.agents) {
-                if (agent.agent_id == id) return true;
+                if (agent.spawn.agent_id == id) return true;
             }
             return false;
         };
@@ -899,11 +902,12 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
         }
     }
     for (PlayerState const& agent : m_world.agents) {
-        if (agent.vitals.armor <= 0) continue;
-        ArmPouch const pouch = agent.arm.item == ArmItem::k_flag
-                                   ? ArmPouch{0, 0 * ns}
-                                   : ArmPouch{agent.arm.items_ready, agent.arm.refill_remaining_ns};
-        m_pouches[agent.agent_id] = PouchRecord{pouch, m_world.tick};
+        if (agent.live.vitals.armor <= 0) continue;
+        ArmPouch const pouch =
+            agent.live.arm.item == ArmItem::k_flag
+                ? ArmPouch{0, 0 * ns}
+                : ArmPouch{agent.live.arm.items_ready, agent.live.arm.refill_remaining_ns};
+        m_pouches[agent.spawn.agent_id] = PouchRecord{pouch, m_world.tick};
     }
     advanceMatchPhase(events);
     // Retain the tick's events for consumers (sound) after stats folded them in.
@@ -1058,10 +1062,10 @@ void GameServer::advanceMatchPhase(WorldStepEvents const& events) {
             // value = the grabber's speed at the event tick, mm/s -- 0 if it can't be found
             // (should not happen: the grabber has a body the same tick it grabs).
             for (PlayerState const& agent : m_world.agents) {
-                if (agent.agent_id != e.agent) continue;
-                std::int64_t const vx = agent.body.velocity.x.numerical_value_in(mm / s);
-                std::int64_t const vy = agent.body.velocity.y.numerical_value_in(mm / s);
-                std::int64_t const vz = agent.body.velocity.z.numerical_value_in(mm / s);
+                if (agent.spawn.agent_id != e.agent) continue;
+                std::int64_t const vx = agent.live.body.velocity.x.numerical_value_in(mm / s);
+                std::int64_t const vy = agent.live.body.velocity.y.numerical_value_in(mm / s);
+                std::int64_t const vz = agent.live.body.velocity.z.numerical_value_in(mm / s);
                 event.value = static_cast<std::int32_t>(
                     std::llround(std::sqrt(static_cast<double>(vx * vx + vy * vy + vz * vz))));
                 break;

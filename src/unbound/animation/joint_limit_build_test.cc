@@ -321,10 +321,10 @@ TEST(LimbLengthSlackTest, TheArmSlackIsTheProportionsDifferenceAndTheLegHasNone)
 
 PlayerState stateOf(suit::SuitType suit) {
     PlayerState state;
-    state.suit_type = suit;
-    state.body.position = Vec3Point<ExactLength>{-300 * mm, 250 * mm, 40 * mm};
-    state.body.prev_position = state.body.position;
-    state.body.grounded = true;
+    state.spawn.suit_type = suit;
+    state.live.body.position = Vec3Point<ExactLength>{-300 * mm, 250 * mm, 40 * mm};
+    state.live.body.prev_position = state.live.body.position;
+    state.live.body.grounded = true;
     return state;
 }
 

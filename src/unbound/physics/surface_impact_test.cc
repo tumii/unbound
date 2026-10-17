@@ -49,12 +49,12 @@ Vec3<ExactSpeed> velocityMs(double x, double y, double z) {
 
 PlayerState bodyAt(suit::SuitType suit, double x_mm, double y_mm, double z_mm, Vec3<ExactSpeed> v) {
     PlayerState p;
-    p.agent_id = k_id;
-    p.suit_type = suit;
-    p.vitals.armor = suit::describe(suit).armor;
-    p.body.position = pointAt(x_mm, y_mm, z_mm);
-    p.body.prev_position = p.body.position;
-    p.body.velocity = v;
+    p.spawn.agent_id = k_id;
+    p.spawn.suit_type = suit;
+    p.live.vitals.armor = suit::describe(suit).armor;
+    p.live.body.position = pointAt(x_mm, y_mm, z_mm);
+    p.live.body.prev_position = p.live.body.position;
+    p.live.body.velocity = v;
     return p;
 }
 
@@ -102,7 +102,7 @@ GameMap slopeDownX() {
 
 PlayerState const* findAgent(WorldState const& w, std::uint64_t id) {
     for (PlayerState const& a : w.agents) {
-        if (a.agent_id == id) return &a;
+        if (a.spawn.agent_id == id) return &a;
     }
     return nullptr;
 }
@@ -163,7 +163,7 @@ WorldState worldWith(PlayerState body) {
 
 double fractionLost(suit::SuitType suit, ImpactRun const& run) {
     PlayerState const* a = findAgent(run.world, k_id);
-    std::int32_t const armor = a != nullptr ? a->vitals.armor : 0;
+    std::int32_t const armor = a != nullptr ? a->live.vitals.armor : 0;
     return static_cast<double>(suit::describe(suit).armor - armor) / suit::describe(suit).armor;
 }
 
@@ -179,7 +179,7 @@ void expectEnvironmentEventsMatch(suit::SuitType suit, ImpactRun const& run) {
         total += e.amount;
     }
     PlayerState const* a = findAgent(run.world, k_id);
-    std::int32_t const armor = a != nullptr ? a->vitals.armor : 0;
+    std::int32_t const armor = a != nullptr ? a->live.vitals.armor : 0;
     EXPECT_EQ(total, suit::describe(suit).armor - armor);
 }
 
@@ -195,8 +195,8 @@ TEST(SurfaceImpactTest, StraightDropAtJumpSpeedCostsNoArmorOrShield) {
         ImpactRun const run = runIdle(worldWith(body), flatFloor(), 40);
         PlayerState const* a = findAgent(run.world, k_id);
         ASSERT_NE(a, nullptr);
-        EXPECT_EQ(a->vitals.armor, body.vitals.armor);
-        EXPECT_EQ(a->vitals.shield, body.vitals.shield);
+        EXPECT_EQ(a->live.vitals.armor, body.live.vitals.armor);
+        EXPECT_EQ(a->live.vitals.shield, body.live.vitals.shield);
         EXPECT_TRUE(run.damage.empty());
     }
 }
@@ -232,8 +232,8 @@ TEST(SurfaceImpactTest, StraightDownCostsAtLeastAsMuchAsFortyFiveDegrees) {
         for (ImpactRun const* run : {&straight, &angled}) {
             PlayerState const* a = findAgent(run->world, k_id);
             ASSERT_NE(a, nullptr);
-            EXPECT_EQ(a->vitals.shield,
-                      PlayerState{}.vitals.shield);  // shield never reduced
+            EXPECT_EQ(a->live.vitals.shield,
+                      PlayerState{}.live.vitals.shield);  // shield never reduced
             expectEnvironmentEventsMatch(suit, *run);
         }
     }
@@ -253,10 +253,10 @@ TEST(SurfaceImpactTest, ArrivingTangentToASlopeCostsNothing) {
         });
         PlayerState const* a = findAgent(run.world, k_id);
         ASSERT_NE(a, nullptr);
-        EXPECT_EQ(a->vitals.armor, body.vitals.armor);
+        EXPECT_EQ(a->live.vitals.armor, body.live.vitals.armor);
         EXPECT_TRUE(run.damage.empty());
         // It really did travel down the slope at speed.
-        EXPECT_GT(a->body.position.x, pointAt(x0 + 2000.0, 0, 0).x);
+        EXPECT_GT(a->live.body.position.x, pointAt(x0 + 2000.0, 0, 0).x);
     }
 }
 
@@ -291,17 +291,17 @@ TEST(SurfaceImpactTest, TenSecondsOfEverydayMovementCostNoArmorOnFlatGroundAndAS
         ImpactRun const wall = runTicks(worldWith(body), floorWithWall(), 1000, intoTheWall);
         PlayerState const* on_flat = findAgent(flat.world, k_id);
         ASSERT_NE(on_flat, nullptr);
-        EXPECT_EQ(on_flat->vitals.armor, body.vitals.armor) << static_cast<int>(suit);
-        EXPECT_EQ(on_flat->vitals.shield, body.vitals.shield);
+        EXPECT_EQ(on_flat->live.vitals.armor, body.live.vitals.armor) << static_cast<int>(suit);
+        EXPECT_EQ(on_flat->live.vitals.shield, body.live.vitals.shield);
         EXPECT_TRUE(flat.damage.empty());
         PlayerState const* a = findAgent(wall.world, k_id);
         ASSERT_NE(a, nullptr);
         EXPECT_LE(fractionLost(suit, wall), 0.01) << static_cast<int>(suit);
-        EXPECT_EQ(a->vitals.shield, body.vitals.shield);
+        EXPECT_EQ(a->live.vitals.shield, body.live.vitals.shield);
         expectEnvironmentEventsMatch(suit, wall);
         // The wall run did reach the wall.
         PlayerState const* at_wall = findAgent(wall.world, k_id);
-        EXPECT_GT(at_wall->body.position.x, pointAt(k_wall_face_x_mm - 2000.0, 0, 0).x);
+        EXPECT_GT(at_wall->live.body.position.x, pointAt(k_wall_face_x_mm - 2000.0, 0, 0).x);
     }
 }
 
@@ -327,9 +327,9 @@ TEST(SurfaceImpactTest, HeadOnSkiIntoAWallAtThirtyCostsPartOfTheArmor) {
         ImpactRun const run = runTicks(freeWorldWith(body), floorWithWall(), 20, skiing);
         PlayerState const* a = findAgent(run.world, k_id);
         ASSERT_NE(a, nullptr);
-        EXPECT_LT(a->vitals.armor, body.vitals.armor);
-        EXPECT_GT(a->vitals.armor, 0);
-        EXPECT_EQ(a->vitals.shield, body.vitals.shield);
+        EXPECT_LT(a->live.vitals.armor, body.live.vitals.armor);
+        EXPECT_GT(a->live.vitals.armor, 0);
+        EXPECT_EQ(a->live.vitals.shield, body.live.vitals.shield);
         ASSERT_GE(run.first_event_tick, 0);
         EXPECT_GE(run.demand_on_first_event_tick, 1);
         expectEnvironmentEventsMatch(suit, run);
@@ -344,10 +344,10 @@ TEST(SurfaceImpactTest, SkiIntoAWallAtTwentyDegreesCostsNothing) {
         ImpactRun const run = runTicks(freeWorldWith(body), floorWithWall(), 20, skiing);
         PlayerState const* a = findAgent(run.world, k_id);
         ASSERT_NE(a, nullptr);
-        EXPECT_EQ(a->vitals.armor, body.vitals.armor);
+        EXPECT_EQ(a->live.vitals.armor, body.live.vitals.armor);
         EXPECT_TRUE(run.damage.empty());
         // It did reach the wall rather than slide short of it.
-        EXPECT_GT(a->body.position.x, pointAt(k_wall_face_x_mm - 1000.0, 0, 0).x);
+        EXPECT_GT(a->live.body.position.x, pointAt(k_wall_face_x_mm - 1000.0, 0, 0).x);
     }
 }
 
@@ -356,11 +356,11 @@ TEST(SurfaceImpactTest, SkiIntoAWallAtTwentyDegreesCostsNothing) {
 TEST(SurfaceImpactTest, SpawnHeldBodyTakesNoImpactDamage) {
     for (suit::SuitType suit : k_suits) {
         PlayerState body = bodyAt(suit, 0, 0, 300, velocityMs(0, 0, -fatalDropMs()));
-        body.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
+        body.live.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
         ImpactRun const run = runIdle(worldWith(body), flatFloor(), 5);
         PlayerState const* a = findAgent(run.world, k_id);
         ASSERT_NE(a, nullptr);
-        EXPECT_EQ(a->vitals.armor, body.vitals.armor);
+        EXPECT_EQ(a->live.vitals.armor, body.live.vitals.armor);
         EXPECT_EQ(step(body, PlayerInputState{}, k_step_now, flatFloor()).output.impact_hitpoints,
                   0);
         EXPECT_EQ(step(*a, PlayerInputState{}, k_step_now, flatFloor()).output.impact_hitpoints, 0);

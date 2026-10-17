@@ -286,7 +286,7 @@ TEST(GameHostCommandsTest, ForceSpectateMovesAJoinerToSpectatorsAndTellsIt) {
 TEST(GameHostCommandsTest, AddBotReturnsAFreshIdWithABody) {
     Rig rig(egoAndBotWorld());
     std::vector<std::uint64_t> before;
-    for (PlayerState const& p : rig.host.state().agents) before.push_back(p.agent_id);
+    for (PlayerState const& p : rig.host.state().agents) before.push_back(p.spawn.agent_id);
 
     std::uint64_t const id =
         rig.host.addBot(makeAgent(3000.0, 5000.0, 0, suit::SuitType::k_medium));
@@ -301,7 +301,7 @@ TEST(GameHostCommandsTest, AddBotTakesTheBotsOwnTeam) {
     Rig rig(egoWorld());
     rig.host.setModeRules(rulesFor(ModeKind::k_tdm));
     PlayerState bot = makeAgent(3000.0, 5000.0, 0, suit::SuitType::k_light);
-    bot.team_id = 2;
+    bot.spawn.team_id = 2;
     std::uint64_t const id = rig.host.addBot(bot);
     EXPECT_EQ(rig.player(id)->team, 2);
 }
@@ -426,7 +426,7 @@ TEST(GameHostCommandsTest, SmokeBotSpawnTeamMoveRestartAndKick) {
     auto const spawn_bot = [&](std::uint8_t team, suit::SuitType suit) {
         PlayerState bot =
             makeAgent(1000.0 * static_cast<double>(roster.size() + 2), 5000.0, 0, suit);
-        bot.team_id = team;
+        bot.spawn.team_id = team;
         std::uint64_t const id = rig.host.addBot(bot);
         roster.push_back(BotEntry{id, team, suit});
     };
@@ -462,8 +462,8 @@ TEST(GameHostCommandsTest, SmokeBotSpawnTeamMoveRestartAndKick) {
     for (BotEntry const& entry : roster) {
         ASSERT_TRUE(hasAgent(rig.host.state(), entry.agent_id));
         for (PlayerState const& p : rig.host.state().agents) {
-            if (p.agent_id == entry.agent_id && p.suit_type == suit::SuitType::k_medium &&
-                p.team_id == 1) {
+            if (p.spawn.agent_id == entry.agent_id &&
+                p.spawn.suit_type == suit::SuitType::k_medium && p.spawn.team_id == 1) {
                 ++medium_on_one;
             }
         }
@@ -509,7 +509,7 @@ TEST(GameHostCommandsTest, SmokeBotSpawnTeamMoveRestartAndKick) {
     for (BotEntry const& entry : roster) {
         PlayerState bot = makeAgent(1000.0 * static_cast<double>(entry.agent_id % 8 + 2), 5000.0,
                                     entry.agent_id, entry.suit);
-        bot.team_id = entry.team;
+        bot.spawn.team_id = entry.team;
         rebuilt.agents.push_back(bot);
     }
     rig.host.changeMap("flat", makeFlatMap(), rebuilt);

@@ -65,24 +65,24 @@ Vec3<Speed> fromRawMetersPerSecond(Vec3d const& v) {
 }
 
 Vec3<Length> agentCenter(PlayerState const& agent) {
-    return toLengthVec(agent.body.position) +
-           Vec3<Length>{0.0 * mm, 0.0 * mm, suit::describe(agent.suit_type).height * 0.5};
+    return toLengthVec(agent.live.body.position) +
+           Vec3<Length>{0.0 * mm, 0.0 * mm, suit::describe(agent.spawn.suit_type).height * 0.5};
 }
 
 PlayerState* findAgentById(std::vector<PlayerState>& agents, std::uint64_t agent_id) {
     for (PlayerState& agent : agents) {
-        if (agent.agent_id == agent_id) return &agent;
+        if (agent.spawn.agent_id == agent_id) return &agent;
     }
     return nullptr;
 }
 
 void detach(PlayerState& owner) {
-    owner.grapple.target = GrappleTargetKind::k_none;
-    owner.grapple.target_id = 0;
-    owner.grapple.rest_length_mm = 0;
-    owner.grapple.remaining_ns = 0 * ns;
-    owner.grapple.bends = {};
-    owner.grapple.bend_count = 0;
+    owner.live.grapple.target = GrappleTargetKind::k_none;
+    owner.live.grapple.target_id = 0;
+    owner.live.grapple.rest_length_mm = 0;
+    owner.live.grapple.remaining_ns = 0 * ns;
+    owner.live.grapple.bends = {};
+    owner.live.grapple.bend_count = 0;
 }
 
 // queryStructureContacts/capsuleStructureOverlap only ever report a contact for STRICT
@@ -141,10 +141,10 @@ bool sweepIsClear(std::span<StructurePrimitive const> solids, Vec3<Length> const
 ///   projectile is missing.
 ProjectileState const* flagProjectileOf(WorldState const& world, std::size_t flag_index) {
     FlagState const& flag = world.flags[flag_index];
-    if (flag.phase != FlagPhase::k_flying) return nullptr;
-    std::uint64_t const id = flagProjectileId(flag_index, flag.launches);
-    auto const it = std::ranges::find_if(world.projectiles,
-                                         [id](ProjectileState const& p) { return p.id == id; });
+    if (flag.live.phase != FlagPhase::k_flying) return nullptr;
+    std::uint64_t const id = flagProjectileId(flag_index, flag.live.launches);
+    auto const it = std::ranges::find_if(
+        world.projectiles, [id](ProjectileState const& p) { return p.spawn.id == id; });
     return it != world.projectiles.end() ? &*it : nullptr;
 }
 
@@ -204,18 +204,21 @@ TetherImpulse tetherImpulse(TetherEnd const& a, TetherEnd const& b, Length rest,
 
 bool updateGrappleBends(PlayerState* owner, Vec3<Length> const& owner_end,
                         Vec3<Length> const& far_end, std::span<StructurePrimitive const> solids) {
-    if (owner->grapple.bend_count > 0) {
-        Vec3<Length> const beyond_bend0 =
-            owner->grapple.bend_count > 1 ? toLengthVec(owner->grapple.bends[1]) : far_end;
+    if (owner->live.grapple.bend_count > 0) {
+        Vec3<Length> const beyond_bend0 = owner->live.grapple.bend_count > 1
+                                              ? toLengthVec(owner->live.grapple.bends[1])
+                                              : far_end;
         if (sweepIsClear(solids, beyond_bend0, owner_end)) {
-            if (owner->grapple.bend_count == 2) owner->grapple.bends[0] = owner->grapple.bends[1];
-            owner->grapple.bends[owner->grapple.bend_count - 1] = Vec3Point<ExactLength>{};
-            owner->grapple.bend_count -= 1;
+            if (owner->live.grapple.bend_count == 2)
+                owner->live.grapple.bends[0] = owner->live.grapple.bends[1];
+            owner->live.grapple.bends[owner->live.grapple.bend_count - 1] =
+                Vec3Point<ExactLength>{};
+            owner->live.grapple.bend_count -= 1;
         }
     }
 
     Vec3<Length> const wrap_from =
-        owner->grapple.bend_count > 0 ? toLengthVec(owner->grapple.bends[0]) : far_end;
+        owner->live.grapple.bend_count > 0 ? toLengthVec(owner->live.grapple.bends[0]) : far_end;
     std::vector<StructurePrimitive> const wrap_solids = solidsNotTouching(solids, wrap_from);
     double hit_t = 0.0;
     std::vector<SurfaceContact> const contacts = sweptStructureContacts(
@@ -228,11 +231,12 @@ bool updateGrappleBends(PlayerState* owner, Vec3<Length> const& owner_end,
 
     SurfaceContact const& contact = contacts.front();
     Vec3<Length> const bend_point = contact.point + contact.normal * k_hook_radius_mm;
-    if (owner->grapple.bend_count >= k_grapple_max_bends) return true;
+    if (owner->live.grapple.bend_count >= k_grapple_max_bends) return true;
 
-    if (owner->grapple.bend_count == 1) owner->grapple.bends[1] = owner->grapple.bends[0];
-    owner->grapple.bends[0] = toExactLengthPoint(bend_point);
-    owner->grapple.bend_count += 1;
+    if (owner->live.grapple.bend_count == 1)
+        owner->live.grapple.bends[1] = owner->live.grapple.bends[0];
+    owner->live.grapple.bends[0] = toExactLengthPoint(bend_point);
+    owner->live.grapple.bend_count += 1;
     return false;
 }
 
@@ -240,10 +244,10 @@ bool updateGrappleBends(PlayerState* owner, Vec3<Length> const& owner_end,
 // applyGrappleTethers's own tail length, subtracted from the owner segment's rest/max. Requires
 // owner.grapple.bend_count > 0.
 Length bendTailLength(PlayerState const& owner, Vec3<Length> const& far_end) {
-    Vec3<Length> prev = toLengthVec(owner.grapple.bends[0]);
+    Vec3<Length> prev = toLengthVec(owner.live.grapple.bends[0]);
     Length total = 0.0 * mm;
-    for (std::uint8_t i = 1; i < owner.grapple.bend_count; ++i) {
-        Vec3<Length> const next_point = toLengthVec(owner.grapple.bends[i]);
+    for (std::uint8_t i = 1; i < owner.live.grapple.bend_count; ++i) {
+        Vec3<Length> const next_point = toLengthVec(owner.live.grapple.bends[i]);
         total = total + magnitude(next_point - prev);
         prev = next_point;
     }
@@ -253,42 +257,42 @@ Length bendTailLength(PlayerState const& owner, Vec3<Length> const& far_end) {
 void applyGrappleTethers(WorldState* next, SecondF64 dt,
                          std::span<StructurePrimitive const> solids) {
     for (PlayerState& owner : next->agents) {
-        if (owner.grapple.target == GrappleTargetKind::k_none) continue;
+        if (owner.live.grapple.target == GrappleTargetKind::k_none) continue;
 
         Vec3<Length> far_center{};
         std::optional<KilogramF64> far_mass;
         Vec3<Speed> far_velocity{};
 
-        if (owner.grapple.target == GrappleTargetKind::k_world) {
-            far_center = toLengthVec(owner.grapple.anchor);
-        } else if (owner.grapple.target == GrappleTargetKind::k_agent) {
-            PlayerState* target = findAgentById(next->agents, owner.grapple.target_id);
-            if (target == nullptr || target->vitals.spawn_hold_remaining_ns > 0 * ns ||
-                target->vitals.armor <= 0) {
+        if (owner.live.grapple.target == GrappleTargetKind::k_world) {
+            far_center = toLengthVec(owner.live.grapple.anchor);
+        } else if (owner.live.grapple.target == GrappleTargetKind::k_agent) {
+            PlayerState* target = findAgentById(next->agents, owner.live.grapple.target_id);
+            if (target == nullptr || target->live.vitals.spawn_hold_remaining_ns > 0 * ns ||
+                target->live.vitals.armor <= 0) {
                 detach(owner);
                 continue;
             }
             far_center = agentCenter(*target);
-            far_velocity = Vec3<Speed>{target->body.velocity};
-            far_mass = suit::describe(target->suit_type).mass;
+            far_velocity = Vec3<Speed>{target->live.body.velocity};
+            far_mass = suit::describe(target->spawn.suit_type).mass;
         } else {
-            std::size_t const flag_index = static_cast<std::size_t>(owner.grapple.target_id);
+            std::size_t const flag_index = static_cast<std::size_t>(owner.live.grapple.target_id);
             if (flag_index >= next->flags.size()) {
                 detach(owner);
                 continue;
             }
             FlagState& flag = next->flags[flag_index];
-            if (flag.phase != FlagPhase::k_dropped && flag.phase != FlagPhase::k_flying) {
+            if (flag.live.phase != FlagPhase::k_dropped && flag.live.phase != FlagPhase::k_flying) {
                 detach(owner);
                 continue;
             }
-            Vec3<Length> pole_base = toLengthVec(flag.position);
-            far_velocity = Vec3<Speed>{flag.velocity};
+            Vec3<Length> pole_base = toLengthVec(flag.live.position);
+            far_velocity = Vec3<Speed>{flag.live.velocity};
             if (ProjectileState const* const flying = flagProjectileOf(*next, flag_index)) {
-                pole_base = toLengthVec(flying->position) -
+                pole_base = toLengthVec(flying->live.position) -
                             Vec3<Length>{0.0 * mm, 0.0 * mm,
                                          weapon::describe(weapon::ProjectileType::k_flag).radius};
-                far_velocity = Vec3<Speed>{flying->velocity};
+                far_velocity = Vec3<Speed>{flying->live.velocity};
             }
             far_center = pole_base + Vec3<Length>{0.0 * mm, 0.0 * mm, k_flag_pole_height_mm * 0.5};
             far_mass = weapon::describe(weapon::ProjectileType::k_flag).mass;
@@ -297,61 +301,65 @@ void applyGrappleTethers(WorldState* next, SecondF64 dt,
         Vec3<Length> const owner_center = agentCenter(owner);
         if (updateGrappleBends(&owner, owner_center, far_center, solids)) {
             detach(owner);
-            owner.arm.charge_ns = 0 * ns;
-            owner.arm.cooldown_remaining =
-                std::max<NanosecondI64>(owner.arm.cooldown_remaining,
+            owner.live.arm.charge_ns = 0 * ns;
+            owner.live.arm.cooldown_remaining =
+                std::max<NanosecondI64>(owner.live.arm.cooldown_remaining,
                                         weapon::describe(weapon::WeaponType::k_grapple).cooldown);
             continue;
         }
 
-        double const rest_total_mm = static_cast<double>(owner.grapple.rest_length_mm);
+        double const rest_total_mm = static_cast<double>(owner.live.grapple.rest_length_mm);
         double const max_total_mm = grappleMaxLength(rest_total_mm * mm).numerical_value_in(mm);
 
         double owner_rest_mm = rest_total_mm;
         double owner_max_mm = max_total_mm;
         TetherEnd far_end{far_center, far_velocity, far_mass};
-        if (owner.grapple.bend_count > 0) {
+        if (owner.live.grapple.bend_count > 0) {
             double const tail_mm = bendTailLength(owner, far_center).numerical_value_in(mm);
             owner_rest_mm =
                 static_cast<double>(std::llround(std::max(0.0, rest_total_mm - tail_mm)));
             owner_max_mm = std::max(max_total_mm - tail_mm, owner_rest_mm + 1.0);
-            far_end = TetherEnd{toLengthVec(owner.grapple.bends[0]), Vec3<Speed>{}, std::nullopt};
+            far_end =
+                TetherEnd{toLengthVec(owner.live.grapple.bends[0]), Vec3<Speed>{}, std::nullopt};
         }
 
-        TetherEnd const owner_end{owner_center, Vec3<Speed>{owner.body.velocity},
-                                  suit::describe(owner.suit_type).mass};
+        TetherEnd const owner_end{owner_center, Vec3<Speed>{owner.live.body.velocity},
+                                  suit::describe(owner.spawn.suit_type).mass};
         TetherImpulse const impulse =
             tetherImpulse(owner_end, far_end, owner_rest_mm * mm, owner_max_mm * mm, dt);
 
-        owner.body.velocity = toExactSpeedVec(Vec3<Speed>{owner.body.velocity} + impulse.delta_a);
+        owner.live.body.velocity =
+            toExactSpeedVec(Vec3<Speed>{owner.live.body.velocity} + impulse.delta_a);
 
-        if (owner.grapple.bend_count == 0) {
-            if (owner.grapple.target == GrappleTargetKind::k_agent) {
-                PlayerState* target = findAgentById(next->agents, owner.grapple.target_id);
-                target->body.velocity =
-                    toExactSpeedVec(Vec3<Speed>{target->body.velocity} + impulse.delta_b);
-            } else if (owner.grapple.target == GrappleTargetKind::k_flag) {
-                std::size_t const flag_index = static_cast<std::size_t>(owner.grapple.target_id);
+        if (owner.live.grapple.bend_count == 0) {
+            if (owner.live.grapple.target == GrappleTargetKind::k_agent) {
+                PlayerState* target = findAgentById(next->agents, owner.live.grapple.target_id);
+                target->live.body.velocity =
+                    toExactSpeedVec(Vec3<Speed>{target->live.body.velocity} + impulse.delta_b);
+            } else if (owner.live.grapple.target == GrappleTargetKind::k_flag) {
+                std::size_t const flag_index =
+                    static_cast<std::size_t>(owner.live.grapple.target_id);
                 FlagState& flag = next->flags[flag_index];
                 Vec3<ExactSpeed> const new_velocity =
                     toExactSpeedVec(far_velocity + impulse.delta_b);
                 bool const pulled = magnitude(impulse.delta_b) > 0.0 * (m / s);
-                if (flag.phase == FlagPhase::k_dropped) {
+                if (flag.live.phase == FlagPhase::k_dropped) {
                     if (pulled) {
-                        launchFlagProjectile(next, flag_index, flag.position, new_velocity,
-                                             owner.agent_id, /*keep_return_timer=*/true);
+                        launchFlagProjectile(next, flag_index, flag.live.position, new_velocity,
+                                             owner.spawn.agent_id, /*keep_return_timer=*/true);
                     }
                 } else {
-                    flag.velocity = new_velocity;
+                    flag.live.velocity = new_velocity;
                     auto const flying = std::ranges::find_if(
-                        next->projectiles, [id = flagProjectileId(flag_index, flag.launches)](
-                                               ProjectileState const& p) { return p.id == id; });
-                    if (flying != next->projectiles.end()) flying->velocity = new_velocity;
+                        next->projectiles,
+                        [id = flagProjectileId(flag_index, flag.live.launches)](
+                            ProjectileState const& p) { return p.spawn.id == id; });
+                    if (flying != next->projectiles.end()) flying->live.velocity = new_velocity;
                 }
             }
         }
 
-        owner.grapple.anchor = toExactLengthPoint(far_center);
+        owner.live.grapple.anchor = toExactLengthPoint(far_center);
     }
 }
 

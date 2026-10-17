@@ -91,7 +91,7 @@ HudState buildHudState(HudStateInput const& input) {
     HudState hud_state;
     hud_state.has_player_state = !input.spectating || input.followed != nullptr;
     hud_state.snapshot = input.followed != nullptr ? *input.followed : input.snapshot;
-    hud_state.snapshot_debug = agentDebugOf(input.agent_debug, hud_state.snapshot.agent_id);
+    hud_state.snapshot_debug = agentDebugOf(input.agent_debug, hud_state.snapshot.spawn.agent_id);
     hud_state.now = input.world_tick;
     hud_state.app_mode = input.app_mode;
     hud_state.pending_suit_type = input.pending_suit_type;
@@ -121,7 +121,7 @@ HudState buildHudState(HudStateInput const& input) {
     hud_state.fov_deg = input.fov_deg;
     hud_state.compass_yaw_rad =
         hud_state.has_player_state
-            ? std::optional<double>(yawFromQuantum(hud_state.snapshot.look.view_yaw))
+            ? std::optional<double>(yawFromQuantum(hud_state.snapshot.live.look.view_yaw))
             : std::nullopt;
     hud_state.announcements = input.announcements;
     hud_state.event_log = input.event_log;
@@ -161,8 +161,8 @@ HudStateInput hudStateInputFrom(SessionView const& view, ShellHudInputs const& s
     input.speed_unit = shell.speed_unit;
     input.bar_stat_visible = shell.bar_stat_visible;
     PlayerState const& shown = shell.followed != nullptr ? *shell.followed : view.local.state;
-    input.live_owned_placed =
-        livePlacedCountForArm(*view.deployables, shown.agent_id, shown.arm.item, shown.arm.weapon);
+    input.live_owned_placed = livePlacedCountForArm(*view.deployables, shown.spawn.agent_id,
+                                                    shown.live.arm.item, shown.spawn.arm_weapon);
     input.match = shell.match;
     input.local_team = view.local.server_team;
     input.flags = view.flags.get();

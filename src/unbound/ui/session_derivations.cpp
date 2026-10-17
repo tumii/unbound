@@ -29,7 +29,7 @@ std::string nameFor(std::uint64_t agent_id, std::vector<PlayerTag> const& roster
                     std::unordered_map<std::uint64_t, suit::SuitType> const& bot_suit_memory) {
     if (PlayerTag const* tag = findTag(roster, agent_id); tag != nullptr) return tag->name;
     for (PlayerState const& b : others) {
-        if (b.agent_id == agent_id) return std::string(botDisplayName(b.suit_type));
+        if (b.spawn.agent_id == agent_id) return std::string(botDisplayName(b.spawn.suit_type));
     }
     if (auto const it = bot_suit_memory.find(agent_id); it != bot_suit_memory.end()) {
         return std::string(botDisplayName(it->second));
@@ -64,8 +64,8 @@ std::optional<SegmentColor> segmentColorFor(std::uint64_t agent_id,
                             static_cast<std::uint8_t>(tag->color_b)};
     }
     for (PlayerState const& b : others) {
-        if (b.agent_id != agent_id) continue;
-        TeamHue const hue = teamHue(b.team_id).value_or(TeamHue{1.0f, 1.0f, 1.0f});
+        if (b.spawn.agent_id != agent_id) continue;
+        TeamHue const hue = teamHue(b.spawn.team_id).value_or(TeamHue{1.0f, 1.0f, 1.0f});
         return toSegmentColor(hue.r, hue.g, hue.b);
     }
     return SegmentColor{255, 255, 255};

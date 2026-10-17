@@ -231,41 +231,42 @@ WorldState makeInitialWorld(GameMap const& map) {
 
         PlayerState p = makeAgent(static_cast<double>(setup.x_mm), 1000.0,
                                   static_cast<std::uint64_t>(i), setup.suit);
-        p.team_id = setup.team;
-        p.loadout.weapons = loadout.weapons;
-        p.arm.weapon = armWeapon(loadout);
-        p.arm.item = armItemForWeapon(p.arm.weapon);
-        p.arm.items_ready = armCapacity(setup.suit, p.arm.item);
-        p.slots.current = defaultSpawnSlot(loadout.weapons);
-        p.slots.previous = p.slots.current;
+        p.spawn.team_id = setup.team;
+        p.spawn.loadout.weapons = loadout.weapons;
+        p.spawn.arm_weapon = armWeapon(loadout);
+        p.live.arm.item = armItemForWeapon(p.spawn.arm_weapon);
+        p.live.arm.items_ready = armCapacity(setup.suit, p.live.arm.item);
+        p.live.slots.current = defaultSpawnSlot(loadout.weapons);
+        p.live.slots.previous = p.live.slots.current;
         w.agents.push_back(p);
     }
     w.flags = initialFlags(map);
     w.flag_return_ns = k_flag_return_ns;
     DeployableState box;
-    box.id = w.next_deployable_id++;
-    EXPECT_EQ(box.id, k_box_id);
-    box.kind = DeployableKind::k_box;
-    box.center = Vec3Point<ExactLength>{exactLengthFromMm(1500), 0 * mm, exactLengthFromMm(500)};
-    box.half_extents =
+    box.spawn.id = w.next_deployable_id++;
+    EXPECT_EQ(box.spawn.id, k_box_id);
+    box.spawn.kind = DeployableKind::k_box;
+    box.spawn.center =
+        Vec3Point<ExactLength>{exactLengthFromMm(1500), 0 * mm, exactLengthFromMm(500)};
+    box.spawn.half_extents =
         Vec3<ExactLength>{exactLengthFromMm(500), exactLengthFromMm(500), exactLengthFromMm(500)};
-    box.hitpoints = 400;
-    box.hitpoints_max = 400;
+    box.live.hitpoints = 400;
+    box.spawn.hitpoints_max = 400;
     w.deployables.push_back(box);
     DeployableState mine =
         placedDeployable(DeployableKind::k_mine, w.agents[3], 0,
                          Vec3Point<ExactLength>{exactLengthFromMm(k_seeded_mine_x_mm), 0 * mm,
                                                 exactLengthFromMm(50)},
                          w.next_deployable_id++);
-    EXPECT_EQ(mine.id, k_seeded_mine_id);
-    mine.mine_arm_remaining_ns = k_seeded_mine_arm_ns;
+    EXPECT_EQ(mine.spawn.id, k_seeded_mine_id);
+    mine.live.mine_arm_remaining_ns = k_seeded_mine_arm_ns;
     w.deployables.push_back(mine);
     DeployableState const marker = placedDeployable(
         DeployableKind::k_marker_turret, w.agents[0], 0,
         Vec3Point<ExactLength>{exactLengthFromMm(k_seeded_marker_x_mm), 0 * mm,
                                deployableHalfExtents(DeployableKind::k_marker_turret).z},
         w.next_deployable_id++);
-    EXPECT_EQ(marker.id, k_seeded_marker_id);
+    EXPECT_EQ(marker.spawn.id, k_seeded_marker_id);
     w.deployables.push_back(marker);
     return w;
 }
@@ -370,11 +371,11 @@ RunResult run() {
         WorldInput input;
         for (PlayerState const& agent : world.agents) {
             input.agent_inputs.emplace_back(
-                scriptedInput(t, static_cast<std::size_t>(agent.agent_id)));
+                scriptedInput(t, static_cast<std::size_t>(agent.spawn.agent_id)));
         }
         std::vector<std::uint64_t> mines_before;
         for (DeployableState const& d : world.deployables) {
-            if (d.kind == DeployableKind::k_mine) mines_before.push_back(d.id);
+            if (d.spawn.kind == DeployableKind::k_mine) mines_before.push_back(d.spawn.id);
         }
         WorldStepEvents events;
         world = stepWorld(world, input, map, nullptr, &events);
@@ -390,7 +391,7 @@ RunResult run() {
         }
         for (std::uint64_t const id : mines_before) {
             bool still = false;
-            for (DeployableState const& d : world.deployables) still = still || d.id == id;
+            for (DeployableState const& d : world.deployables) still = still || d.spawn.id == id;
             if (!still) result.mine_gone = true;
         }
         result.hash = foldFnv1a(
@@ -398,40 +399,42 @@ RunResult run() {
             serializeWorldState(world, SnapshotSections::k_full | SnapshotSections::k_loadouts));
         for (ProjectileState const& p : world.projectiles) {
             for (std::size_t k = 0; k < k_fired_kinds.size(); ++k) {
-                if (k_fired_kinds[k](p.weapon)) result.fired[k] = true;
+                if (k_fired_kinds[k](p.spawn.weapon)) result.fired[k] = true;
             }
-            if (weapon::isArmThrowable(p.weapon)) result.thrown_grenade = true;
+            if (weapon::isArmThrowable(p.spawn.weapon)) result.thrown_grenade = true;
         }
         for (PlayerState const& agent : world.agents) {
-            if (toNanos(agent.grapple.remaining_ns) > 0 ||
-                agent.grapple.target != GrappleTargetKind::k_none) {
+            if (toNanos(agent.live.grapple.remaining_ns) > 0 ||
+                agent.live.grapple.target != GrappleTargetKind::k_none) {
                 result.grapple_cast = true;
             }
-            if (agent.body.last_dash_at.has_value()) result.dashed = true;
-            if (toNanos(agent.melee.swing_remaining_ns) > 0) result.melee_swung = true;
-            if (agent.vitals.last_damage.has_value() ||
-                agent.vitals.last_shield_block.has_value()) {
+            if (agent.live.body.last_dash_at.has_value()) result.dashed = true;
+            if (toNanos(agent.live.melee.swing_remaining_ns) > 0) result.melee_swung = true;
+            if (agent.live.vitals.last_damage.has_value() ||
+                agent.live.vitals.last_shield_block.has_value()) {
                 result.agent_damaged = true;
             }
         }
         for (DeployableState const& d : world.deployables) {
-            if (d.kind == DeployableKind::k_protector_turret) result.protector_placed = true;
-            if (d.id == k_seeded_marker_id && d.aim_yaw_rate != 0) result.marker_turned = true;
-            if (d.id == k_seeded_marker_id && d.marked_agent.has_value()) {
+            if (d.spawn.kind == DeployableKind::k_protector_turret) result.protector_placed = true;
+            if (d.spawn.id == k_seeded_marker_id && d.live.aim_yaw_rate != 0)
+                result.marker_turned = true;
+            if (d.spawn.id == k_seeded_marker_id && d.live.marked_agent.has_value()) {
                 result.marker_marked = true;
             }
-            if (d.kind == DeployableKind::k_mine && d.id != k_seeded_mine_id) {
+            if (d.spawn.kind == DeployableKind::k_mine && d.spawn.id != k_seeded_mine_id) {
                 result.mine_placed = true;
             }
-            if (d.kind == DeployableKind::k_mine && d.mine_armed) result.mine_armed = true;
-            if (d.kind == DeployableKind::k_box && d.hitpoints < d.hitpoints_max) {
+            if (d.spawn.kind == DeployableKind::k_mine && d.live.mine_armed)
+                result.mine_armed = true;
+            if (d.spawn.kind == DeployableKind::k_box && d.live.hitpoints < d.spawn.hitpoints_max) {
                 result.box_damaged = true;
             }
         }
         for (FlagState const& flag : world.flags) {
-            if (flag.phase != FlagPhase::k_home) result.flag_left_home = true;
-            if (flag.phase == FlagPhase::k_flying) result.flag_flying = true;
-            if (flag.phase == FlagPhase::k_dropped) result.flag_dropped = true;
+            if (flag.live.phase != FlagPhase::k_home) result.flag_left_home = true;
+            if (flag.live.phase == FlagPhase::k_flying) result.flag_flying = true;
+            if (flag.live.phase == FlagPhase::k_dropped) result.flag_dropped = true;
         }
     }
     return result;

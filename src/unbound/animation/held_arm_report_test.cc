@@ -136,9 +136,9 @@ TEST(DrivenMotionSetTest, HasTheDocumentedSizeFamilyOrderAndUniqueLabels) {
             if (i > 0) {
                 EXPECT_LE(toUnderlying(set[i - 1].family), toUnderlying(d.family)) << d.label;
             }
-            EXPECT_EQ(d.state.suit_type, suit);
-            EXPECT_EQ(d.state.slots.current, static_cast<std::uint8_t>(slot));
-            EXPECT_EQ(d.state.loadout.weapons, weapons);
+            EXPECT_EQ(d.state.spawn.suit_type, suit);
+            EXPECT_EQ(d.state.live.slots.current, static_cast<std::uint8_t>(slot));
+            EXPECT_EQ(d.state.spawn.loadout.weapons, weapons);
             char const* const prefix[] = {"standing ", "walking ", "skiing ", "airborne ",
                                           "crouch "};
             EXPECT_EQ(d.label.rfind(prefix[toUnderlying(d.family)], 0), 0U) << d.label;
@@ -226,11 +226,11 @@ TEST(HeldCasesTest, SearchCasesAreSettledStandingAtAscendingLayoutPitchesLaserOf
                 EXPECT_EQ(
                     c.driven.label,
                     "standing pitch " + std::to_string(k_arm_layout_pitches[k % k_pitch_count]));
-                EXPECT_FALSE(c.driven.state.slots.switched_at.has_value()) << caseName(c);
-                EXPECT_EQ(c.driven.state.look.laser_on, c.laser) << caseName(c);
+                EXPECT_FALSE(c.driven.state.live.slots.switched_at.has_value()) << caseName(c);
+                EXPECT_EQ(c.driven.state.live.look.laser_on, c.laser) << caseName(c);
                 auto const [weapons, slot] = placedOn(suit, c.weapon, c.carrier);
-                EXPECT_EQ(c.driven.state.loadout.weapons, weapons);
-                EXPECT_EQ(c.driven.state.slots.current, static_cast<std::uint8_t>(slot));
+                EXPECT_EQ(c.driven.state.spawn.loadout.weapons, weapons);
+                EXPECT_EQ(c.driven.state.live.slots.current, static_cast<std::uint8_t>(slot));
                 EXPECT_EQ(carrierClass(suit, weapons, slot), c.carrier);
             }
         }
@@ -373,14 +373,15 @@ TEST(HeldArmPoseViolationsTest, NoArmEntersTheHeldGunOnAOneDegreePitchSweep) {
                 auto const [weapons, slot] = placedOn(suit, w, c);
                 for (int pitch = -89; pitch <= 89; ++pitch) {
                     PlayerState state;
-                    state.suit_type = suit;
-                    state.body.position = Vec3Point<ExactLength>{1200 * mm, -700 * mm, 300 * mm};
-                    state.body.prev_position = state.body.position;
-                    state.body.grounded = true;
-                    state.look.view_yaw = yawToQuantum(0.0);
-                    state.look.view_pitch = pitchToQuantum(pitch * k_deg);
-                    state.loadout.weapons = weapons;
-                    state.slots.current = static_cast<std::uint8_t>(slot);
+                    state.spawn.suit_type = suit;
+                    state.live.body.position =
+                        Vec3Point<ExactLength>{1200 * mm, -700 * mm, 300 * mm};
+                    state.live.body.prev_position = state.live.body.position;
+                    state.live.body.grounded = true;
+                    state.live.look.view_yaw = yawToQuantum(0.0);
+                    state.live.look.view_pitch = pitchToQuantum(pitch * k_deg);
+                    state.spawn.loadout.weapons = weapons;
+                    state.live.slots.current = static_cast<std::uint8_t>(slot);
                     Vec3<double> const view = aimDirFromYawPitch(0.0, pitch * k_deg);
                     WeaponAim const aim =
                         weaponAim(state, eyePoint(state) + view * (10'000.0 * mm), view);

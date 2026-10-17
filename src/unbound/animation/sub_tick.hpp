@@ -23,11 +23,12 @@ namespace unbound {
     auto const shrink = [ahead](NanosecondI64 remaining) {
         return std::max<NanosecondI64>(remaining - ahead, 0 * ns);
     };
-    if (state.arm.charge_ns > 0 * ns) state.arm.charge_ns += ahead;
-    state.arm.cooldown_remaining = shrink(state.arm.cooldown_remaining);
-    state.melee.cooldown_remaining = shrink(state.melee.cooldown_remaining);
-    for (NanosecondI64& remaining : state.slots.cooldown_remaining) remaining = shrink(remaining);
-    for (NanosecondI64& remaining : state.slots.magazine_reload_remaining) {
+    if (state.live.arm.charge_ns > 0 * ns) state.live.arm.charge_ns += ahead;
+    state.live.arm.cooldown_remaining = shrink(state.live.arm.cooldown_remaining);
+    state.live.melee.cooldown_remaining = shrink(state.live.melee.cooldown_remaining);
+    for (NanosecondI64& remaining : state.live.slots.cooldown_remaining)
+        remaining = shrink(remaining);
+    for (NanosecondI64& remaining : state.live.slots.magazine_reload_remaining) {
         remaining = shrink(remaining);
     }
     return state;

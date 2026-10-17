@@ -9,9 +9,9 @@ namespace {
 
 unbound::PlayerState makeAgent(std::uint64_t agent_id, std::int32_t armor, std::uint8_t team_id) {
     unbound::PlayerState agent;
-    agent.agent_id = agent_id;
-    agent.vitals.armor = armor;
-    agent.team_id = team_id;
+    agent.spawn.agent_id = agent_id;
+    agent.live.vitals.armor = armor;
+    agent.spawn.team_id = team_id;
     return agent;
 }
 
@@ -56,8 +56,8 @@ TEST(SpectateTest, HudSourceIsTheFollowedAgentWhileFollowing) {
     spectate.target_id = 2U;
     unbound::PlayerState const* const followed = unbound::ui::followedAgent(agents, spectate);
     ASSERT_NE(followed, nullptr);
-    EXPECT_EQ(followed->agent_id, 2U);
-    EXPECT_EQ(followed->vitals.armor, 250);
+    EXPECT_EQ(followed->spawn.agent_id, 2U);
+    EXPECT_EQ(followed->live.vitals.armor, 250);
 }
 
 TEST(SpectateTest, HudSourceIsNothingWhileFreeFlyingOrTargetless) {
@@ -83,7 +83,7 @@ TEST(SpectateTest, HudSourceDropsATargetThatDied) {
 
 TEST(SpectateTest, ListenerFollowsTheFollowedAgentAtTheSpectatorsViewYaw) {
     unbound::PlayerState agent = makeAgent(2, 250, 1);
-    agent.body.position = unbound::Vec3Point<unbound::ExactLength>{
+    agent.live.body.position = unbound::Vec3Point<unbound::ExactLength>{
         unbound::exactLengthFromMm(1'000), unbound::exactLengthFromMm(2'000),
         unbound::exactLengthFromMm(300)};
     std::vector<unbound::PlayerState> const agents{agent};
@@ -109,7 +109,7 @@ TEST(SpectateTest, ListenerFollowingCarriesTheAgentsVelocityAndId) {
     using unbound::mm;
     using unbound::s;
     unbound::PlayerState agent = makeAgent(2, 250, 1);
-    agent.body.velocity =
+    agent.live.body.velocity =
         unbound::Vec3<unbound::ExactSpeed>{4'000 * mm / s, -5'000 * mm / s, 600 * mm / s};
     std::vector<unbound::PlayerState> const agents{agent};
     unbound::ui::SpectateState spectate;

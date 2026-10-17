@@ -168,18 +168,18 @@ Vec3<double> ballisticLaunchDirection(Vec3<Length> const& origin, Vec3<Length> c
 
 bool ballisticAimApplies(PlayerState const& author, std::uint8_t slot,
                          MovementConstraint const& constraint) {
-    if (author.look.large_laser_off) return false;
-    if (author.look.laser_warmup_ns < k_laser_warmup_ns) return false;
+    if (author.live.look.large_laser_off) return false;
+    if (author.live.look.laser_warmup_ns < k_laser_warmup_ns) return false;
     if (constraint.clamped()) return false;
     auto const inventory_slot = static_cast<InventorySlot>(slot);
     if (inventory_slot < InventorySlot::k_weapon_1 || inventory_slot > InventorySlot::k_weapon_4) {
         return false;
     }
-    if (carrierClass(author.suit_type, author.loadout.weapons, inventory_slot) !=
+    if (carrierClass(author.spawn.suit_type, author.spawn.loadout.weapons, inventory_slot) !=
         weapon::WeaponCategoryType::k_large) {
         return false;
     }
-    weapon::WeaponType const weapon = author.loadout.weapons[slot];
+    weapon::WeaponType const weapon = author.spawn.loadout.weapons[slot];
     if (launchSpeedMmPerSecond(weapon) <= 0.0) return false;
     return weapon::describe(weapon::projectile(weapon)).affected_by_gravity;
 }
@@ -189,11 +189,11 @@ std::optional<Vec3Point<ExactLength>> ballisticMark(std::span<PlayerState const>
                                                     MovementConstraint const& constraint,
                                                     PlayerState const& author, std::uint8_t slot) {
     if (!ballisticAimApplies(author, slot, constraint)) return std::nullopt;
-    LaserRayHit const hit =
-        castLaserRay(agents, map, author.agent_id, eyePoint(author), aimDirFromViewAngles(author),
-                     k_marker_laser_range_mm, k_marker_laser_solid_step_mm);
+    LaserRayHit const hit = castLaserRay(agents, map, author.spawn.agent_id, eyePoint(author),
+                                         aimDirFromViewAngles(author), k_marker_laser_range_mm,
+                                         k_marker_laser_solid_step_mm);
     if (!hit.agent_id.has_value() && !hit.solid) return std::nullopt;
-    weapon::ProjectileType const body = weapon::projectile(author.loadout.weapons[slot]);
+    weapon::ProjectileType const body = weapon::projectile(author.spawn.loadout.weapons[slot]);
     Length const lift = hit.solid ? Length{weapon::describe(body).radius} : Length{0.0 * mm};
     return roundedPoint(toMm(hit.end + Vec3<Length>{0.0 * mm, 0.0 * mm, lift}));
 }
@@ -207,10 +207,10 @@ std::optional<BallisticLaunch> ballisticLaunch(std::span<PlayerState const> agen
         ballisticMark(agents, map, constraint, author, slot);
     if (!found.has_value()) return std::nullopt;
     Vec3Point<ExactLength> const mark = *found;
-    weapon::WeaponType const weapon = author.loadout.weapons[slot];
+    weapon::WeaponType const weapon = author.spawn.loadout.weapons[slot];
     weapon::ProjectileType const body = weapon::projectile(weapon);
     Vec3<Length> const mark_length = toLength(mark);
-    Vec3<Speed> const shooter_velocity{author.body.velocity};
+    Vec3<Speed> const shooter_velocity{author.live.body.velocity};
     Speed const launch_speed = launchSpeedMmPerSecond(weapon) * mm / s;
 
     Vec3<Length> const first_origin =

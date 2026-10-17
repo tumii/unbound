@@ -21,11 +21,17 @@ namespace unbound::app {
 namespace {
 
 /// \brief `s`'s own world x, millimetres.
-double xMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.body.position.x)); }
+double xMm(PlayerState const& s) {
+    return static_cast<double>(toMillimeters(s.live.body.position.x));
+}
 /// \brief `s`'s own world y, millimetres.
-double yMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.body.position.y)); }
+double yMm(PlayerState const& s) {
+    return static_cast<double>(toMillimeters(s.live.body.position.y));
+}
 /// \brief `s`'s own world z, millimetres.
-double zMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.body.position.z)); }
+double zMm(PlayerState const& s) {
+    return static_cast<double>(toMillimeters(s.live.body.position.z));
+}
 
 /// \brief Simulation ticks per second the respawn delay is converted with.
 constexpr double k_ticks_per_second = 100.0;
@@ -292,12 +298,12 @@ void TutorialDirector::beforeTick(GameServer& server, TutorialAppState const& ap
         PlayerState const* boss = nullptr;
         PlayerState const* ego = nullptr;
         for (PlayerState const& a : state.agents) {
-            if (a.agent_id == tutorial::k_boss_agent_id) boss = &a;
-            if (a.agent_id == 0) ego = &a;
+            if (a.spawn.agent_id == tutorial::k_boss_agent_id) boss = &a;
+            if (a.spawn.agent_id == 0) ego = &a;
         }
         if (boss != nullptr) {
             std::optional<Vec3Point<ExactLength>> target;
-            if (ego != nullptr) target = ego->body.position;
+            if (ego != nullptr) target = ego->live.body.position;
             server.setInput(tutorial::k_boss_agent_id,
                             bossInput(*boss, target, state.tick, &m_boss_script));
         }
@@ -312,7 +318,7 @@ bool TutorialDirector::phaseComplete(std::optional<PlayerState> const& ego) cons
         if (m_phase == Phase::k_p_dash) return m_dashed_this_phase;
         if (m_phase == Phase::k_p_grind) return m_wall_ridden_this_phase;
         if (m_phase == Phase::k_p_speed) {
-            double const speed_mm_s = magnitude(ego->body.velocity).numerical_value_in(mm / s);
+            double const speed_mm_s = magnitude(ego->live.body.velocity).numerical_value_in(mm / s);
             return speed_mm_s >= tutorial::k_speed_gate_min_mm_s;
         }
         return true;
@@ -376,7 +382,7 @@ void TutorialDirector::afterTick(GameServer const& server, WorldStepEvents const
     WorldState const& state = server.state();
     std::optional<PlayerState> ego;
     for (PlayerState const& a : state.agents) {
-        if (a.agent_id == 0) {
+        if (a.spawn.agent_id == 0) {
             ego = a;
             break;
         }
@@ -396,19 +402,19 @@ void TutorialDirector::afterTick(GameServer const& server, WorldStepEvents const
     if (ego.has_value()) m_ego_dead = false;
 
     if (ego.has_value()) {
-        if (m_prev_ego.has_value() && m_prev_ego->body.grounded && !ego->body.grounded) {
-            double const vz = ego->body.velocity.z.numerical_value_in(mm / s);
+        if (m_prev_ego.has_value() && m_prev_ego->live.body.grounded && !ego->live.body.grounded) {
+            double const vz = ego->live.body.velocity.z.numerical_value_in(mm / s);
             if (vz >= 3000.0) m_jumped = true;
         }
-        if (ego->body.skiing) ++m_ski_ticks;
+        if (ego->live.body.skiing) ++m_ski_ticks;
         if (m_phase == Phase::k_p_dash && dashFlashActive(*ego, state.tick)) {
             m_dashed_this_phase = true;
         }
-        if (m_phase == Phase::k_p_grind && ego->body.ski_locked) {
+        if (m_phase == Phase::k_p_grind && ego->live.body.ski_locked) {
             m_wall_ridden_this_phase = true;
         }
         if (m_phase == Phase::k_gap) {
-            if (ego->body.grounded && egoInZone(*ego, m_course.valley_zone)) {
+            if (ego->live.body.grounded && egoInZone(*ego, m_course.valley_zone)) {
                 ++m_valley_grounded_ticks;
                 if (m_valley_grounded_ticks >= tutorial::k_valley_stuck_ticks) {
                     m_valley_hint_shown = true;

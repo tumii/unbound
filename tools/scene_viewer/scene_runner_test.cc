@@ -93,10 +93,10 @@ TEST(BuildSceneSetupTest, AgentsGetSequentialIdsAndTheirOwnTeams) {
     SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
     ASSERT_EQ(setup.world.agents.size(), 3u);
     for (std::uint64_t i = 0; i < 3; ++i) {
-        EXPECT_EQ(setup.world.agents[i].agent_id, i);
+        EXPECT_EQ(setup.world.agents[i].spawn.agent_id, i);
     }
-    EXPECT_EQ(setup.world.agents[1].team_id, 2);
-    EXPECT_EQ(setup.world.agents[2].team_id, 3);
+    EXPECT_EQ(setup.world.agents[1].spawn.team_id, 2);
+    EXPECT_EQ(setup.world.agents[2].spawn.team_id, 3);
 }
 
 TEST(BuildSceneSetupTest, YawDegBecomesTheSameQuantumAngleHppWouldProduce) {
@@ -105,7 +105,7 @@ TEST(BuildSceneSetupTest, YawDegBecomesTheSameQuantumAngleHppWouldProduce) {
     script.agents[1].yaw_deg = 90.0;
 
     SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
-    EXPECT_EQ(setup.world.agents[1].look.view_yaw, yawToQuantum(std::numbers::pi / 2.0));
+    EXPECT_EQ(setup.world.agents[1].live.look.view_yaw, yawToQuantum(std::numbers::pi / 2.0));
 }
 
 TEST(BuildSceneSetupTest, NoZGivenRestsOnTheFlatFloorsSurface) {
@@ -116,7 +116,7 @@ TEST(BuildSceneSetupTest, NoZGivenRestsOnTheFlatFloorsSurface) {
 
     SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
     // flatFloor()'s ground is 0 mm everywhere.
-    EXPECT_EQ(toMillimeters(setup.world.agents[1].body.position.z), 0);
+    EXPECT_EQ(toMillimeters(setup.world.agents[1].live.body.position.z), 0);
 }
 
 TEST(BuildSceneSetupTest, ExplicitZOverridesTheSurface) {
@@ -125,7 +125,7 @@ TEST(BuildSceneSetupTest, ExplicitZOverridesTheSurface) {
     script.agents[1].z_mm = 4000.0;
 
     SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
-    EXPECT_EQ(toMillimeters(setup.world.agents[1].body.position.z), 4000);
+    EXPECT_EQ(toMillimeters(setup.world.agents[1].live.body.position.z), 4000);
 }
 
 // --flag-ahead seeds exactly one team-2 home flag that many mm along +x from the ego's spawn, at
@@ -139,13 +139,13 @@ TEST(BuildSceneSetupTest, FlagAheadSeedsOneTeamTwoHomeFlagStraightAheadOfTheEgo)
     ASSERT_EQ(setup.world.flags.size(), 1u);
     FlagState const& flag = setup.world.flags[0];
     PlayerState const& ego = setup.world.agents[0];
-    EXPECT_EQ(flag.team_id, 2);
-    EXPECT_EQ(flag.phase, FlagPhase::k_home);
-    EXPECT_EQ(toMillimeters(flag.stand.x) - toMillimeters(ego.body.position.x), 1800);
-    EXPECT_EQ(toMillimeters(flag.stand.y), toMillimeters(ego.body.position.y));
-    EXPECT_EQ(toMillimeters(flag.stand.z), toMillimeters(ego.body.position.z));
-    EXPECT_EQ(toMillimeters(flag.position.x), toMillimeters(flag.stand.x));
-    EXPECT_NE(ego.arm.item, ArmItem::k_flag);
+    EXPECT_EQ(flag.spawn.team_id, 2);
+    EXPECT_EQ(flag.live.phase, FlagPhase::k_home);
+    EXPECT_EQ(toMillimeters(flag.spawn.stand.x) - toMillimeters(ego.live.body.position.x), 1800);
+    EXPECT_EQ(toMillimeters(flag.spawn.stand.y), toMillimeters(ego.live.body.position.y));
+    EXPECT_EQ(toMillimeters(flag.spawn.stand.z), toMillimeters(ego.live.body.position.z));
+    EXPECT_EQ(toMillimeters(flag.live.position.x), toMillimeters(flag.spawn.stand.x));
+    EXPECT_NE(ego.live.arm.item, ArmItem::k_flag);
 }
 
 TEST(BuildSceneSetupTest, WithoutFlagAheadOrFlagsNoFlagIsSeeded) {
@@ -162,14 +162,14 @@ TEST(BuildSceneSetupTest, FlagTeamSeedsACarriedFlagHeldByThatAgent) {
 
     SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
     ASSERT_EQ(setup.world.agents.size(), 2u);
-    EXPECT_EQ(setup.world.agents[1].arm.item, ArmItem::k_flag);
+    EXPECT_EQ(setup.world.agents[1].live.arm.item, ArmItem::k_flag);
 
     bool found = false;
     for (FlagState const& flag : setup.world.flags) {
-        if (flag.phase != FlagPhase::k_carried) continue;
-        if (flag.holder != setup.world.agents[1].agent_id) continue;
+        if (flag.live.phase != FlagPhase::k_carried) continue;
+        if (flag.live.holder != setup.world.agents[1].spawn.agent_id) continue;
         found = true;
-        EXPECT_EQ(flag.team_id, 2);
+        EXPECT_EQ(flag.spawn.team_id, 2);
     }
     EXPECT_TRUE(found);
 }
@@ -186,12 +186,12 @@ TEST(BuildSceneSetupTest, InvalidWeaponsListIsSanitizedIntoAValidLoadout) {
 
     SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
     PlayerState const& agent = setup.world.agents[1];
-    Loadout loadout{agent.suit_type, agent.loadout.weapons};
-    setArmChoices(loadout, agent.arm.item, unbound::weapon::behavior(agent.arm.weapon),
-                  unbound::weapon::payload(agent.arm.weapon),
-                  agent.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)]);
+    Loadout loadout{agent.spawn.suit_type, agent.spawn.loadout.weapons};
+    setArmChoices(loadout, agent.live.arm.item, unbound::weapon::behavior(agent.spawn.arm_weapon),
+                  unbound::weapon::payload(agent.spawn.arm_weapon),
+                  agent.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)]);
     EXPECT_TRUE(validateLoadout(loadout));
-    EXPECT_NE(agent.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)],
+    EXPECT_NE(agent.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)],
               WeaponType::k_mortar);
 }
 
@@ -199,8 +199,8 @@ TEST(BuildSceneSetupTest, InvalidWeaponsListIsSanitizedIntoAValidLoadout) {
 
 TEST(AimTargetForTest, PointsKAimDistanceMmOutAlongTheLookRayFromTheEye) {
     PlayerState agent;
-    agent.suit_type = unbound::suit::SuitType::k_light;
-    agent.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agent.spawn.suit_type = unbound::suit::SuitType::k_light;
+    agent.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
 
     Vec3Point<ExactLength> const target = aimTargetFor(agent, yawToQuantum(0.0), 0);
     Vec3<unbound::Length> const offset =
@@ -211,8 +211,8 @@ TEST(AimTargetForTest, PointsKAimDistanceMmOutAlongTheLookRayFromTheEye) {
 
 TEST(AimTargetForTest, LiesOnTheEyeRayWhenLookingLevelUpAndDown) {
     PlayerState agent;
-    agent.suit_type = unbound::suit::SuitType::k_medium;
-    agent.body.position = Vec3Point<ExactLength>{1000 * mm, -2000 * mm, 300 * mm};
+    agent.spawn.suit_type = unbound::suit::SuitType::k_medium;
+    agent.live.body.position = Vec3Point<ExactLength>{1000 * mm, -2000 * mm, 300 * mm};
     for (double const pitch : {0.0, std::numbers::pi / 4.0, -std::numbers::pi / 4.0}) {
         std::uint16_t const yaw = yawToQuantum(0.7);
         std::int16_t const pitch_q = unbound::pitchToQuantum(pitch);
@@ -282,41 +282,42 @@ TEST(AppendTraceTest, EmitsExactlyTheDocumentedLinesInOrder) {
     world.tick = tickFromNanos(250'000'000);
 
     PlayerState agent;
-    agent.agent_id = 7;
-    agent.team_id = 1;
-    agent.body.position = Vec3Point<ExactLength>{1000 * mm, 2000 * mm, 3000 * mm};
-    agent.body.velocity = Vec3<ExactSpeed>{10 * (mm / s), 20 * (mm / s), 30 * (mm / s)};
-    agent.vitals.armor = 400;
-    agent.vitals.shield = 500;
-    agent.vitals.energy = 900;
-    agent.slots.current = 2;
-    agent.loadout.weapons[2] = WeaponType::k_chaingun_s;
-    agent.arm.items_ready = 3;
-    agent.arm.item = ArmItem::k_grenade;
+    agent.spawn.agent_id = 7;
+    agent.spawn.team_id = 1;
+    agent.live.body.position = Vec3Point<ExactLength>{1000 * mm, 2000 * mm, 3000 * mm};
+    agent.live.body.velocity = Vec3<ExactSpeed>{10 * (mm / s), 20 * (mm / s), 30 * (mm / s)};
+    agent.live.vitals.armor = 400;
+    agent.live.vitals.shield = 500;
+    agent.live.vitals.energy = 900;
+    agent.live.slots.current = 2;
+    agent.spawn.loadout.weapons[2] = WeaponType::k_chaingun_s;
+    agent.live.arm.items_ready = 3;
+    agent.live.arm.item = ArmItem::k_grenade;
     world.agents.push_back(agent);
 
     ProjectileState projectile;
-    projectile.id = 42;
-    projectile.owner = 7;
-    projectile.weapon = unbound::referenceWeapon(unbound::weapon::ProjectileType::k_bullet_light);
-    projectile.position = Vec3Point<ExactLength>{4000 * mm, 5000 * mm, 6000 * mm};
-    projectile.velocity = Vec3<ExactSpeed>{1 * (mm / s), 2 * (mm / s), 3 * (mm / s)};
+    projectile.spawn.id = 42;
+    projectile.spawn.owner = 7;
+    projectile.spawn.weapon =
+        unbound::referenceWeapon(unbound::weapon::ProjectileType::k_bullet_light);
+    projectile.live.position = Vec3Point<ExactLength>{4000 * mm, 5000 * mm, 6000 * mm};
+    projectile.live.velocity = Vec3<ExactSpeed>{1 * (mm / s), 2 * (mm / s), 3 * (mm / s)};
     world.projectiles.push_back(projectile);
 
     DeployableState mine;
-    mine.id = 1;
-    mine.owner = 7;
-    mine.kind = DeployableKind::k_mine;
-    mine.center = Vec3Point<ExactLength>{7000 * mm, 8000 * mm, 9000 * mm};
-    mine.hitpoints = 1;
-    mine.mine_armed = true;
+    mine.spawn.id = 1;
+    mine.spawn.owner = 7;
+    mine.spawn.kind = DeployableKind::k_mine;
+    mine.spawn.center = Vec3Point<ExactLength>{7000 * mm, 8000 * mm, 9000 * mm};
+    mine.live.hitpoints = 1;
+    mine.live.mine_armed = true;
     world.deployables.push_back(mine);
 
     FlagState flag;
-    flag.team_id = 2;
-    flag.phase = FlagPhase::k_carried;
-    flag.holder = 7;
-    flag.position = Vec3Point<ExactLength>{100 * mm, 200 * mm, 300 * mm};
+    flag.spawn.team_id = 2;
+    flag.live.phase = FlagPhase::k_carried;
+    flag.live.holder = 7;
+    flag.live.position = Vec3Point<ExactLength>{100 * mm, 200 * mm, 300 * mm};
     world.flags.push_back(flag);
 
     WorldStepEvents events;
@@ -404,16 +405,16 @@ TEST(AppendTraceTest, TheSkiColumnsAreTheFlagsAndTheAxisInThousandths) {
         return std::vector<std::string>(tokens.end() - 7, tokens.end());
     };
     PlayerState a;
-    a.agent_id = 3;
-    a.body.skiing = true;
-    a.body.ski_lock_assisting = true;
-    a.body.ski_axis = Vec3<double>{0.6, -0.8, 0.0016};
+    a.spawn.agent_id = 3;
+    a.live.body.skiing = true;
+    a.live.body.ski_lock_assisting = true;
+    a.live.body.ski_axis = Vec3<double>{0.6, -0.8, 0.0016};
     EXPECT_EQ(ski_columns(a), (std::vector<std::string>{"1", "0", "1", "0", "600", "-800", "2"}));
     PlayerState b;
-    b.agent_id = 4;
-    b.body.ski_locked = true;
-    b.body.ski_preparing = true;
-    b.body.ski_axis = Vec3<double>{-0.0004, 0.0, -0.9996};
+    b.spawn.agent_id = 4;
+    b.live.body.ski_locked = true;
+    b.live.body.ski_preparing = true;
+    b.live.body.ski_axis = Vec3<double>{-0.0004, 0.0, -0.9996};
     EXPECT_EQ(ski_columns(b), (std::vector<std::string>{"0", "1", "0", "1", "0", "0", "-1000"}));
 }
 

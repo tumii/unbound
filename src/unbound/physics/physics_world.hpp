@@ -552,9 +552,9 @@ void recordDamageDirection(PlayerState& state, Vec3<double> const& toward_origin
 [[nodiscard]] constexpr bool damageLands(std::uint64_t source_agent, std::uint8_t source_team,
                                          PlayerState const& target, bool friendly_fire) {
     if (friendly_fire) return true;
-    if (source_agent == target.agent_id) return true;
-    if (source_team == 0 || target.team_id == 0) return true;
-    return source_team != target.team_id;
+    if (source_agent == target.spawn.agent_id) return true;
+    if (source_team == 0 || target.spawn.team_id == 0) return true;
+    return source_team != target.spawn.team_id;
 }
 
 /// \brief The friendly-fire rule for a target that is not an agent (a deployable): team-only, with
@@ -575,7 +575,7 @@ void recordDamageDirection(PlayerState& state, Vec3<double> const& toward_origin
 [[nodiscard]] inline std::uint8_t teamOfAgent(std::vector<PlayerState> const& agents,
                                               std::uint64_t agent_id) {
     for (PlayerState const& agent : agents) {
-        if (agent.agent_id == agent_id) return agent.team_id;
+        if (agent.spawn.agent_id == agent_id) return agent.spawn.team_id;
     }
     return 0;
 }

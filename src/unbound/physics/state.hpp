@@ -25,14 +25,15 @@ namespace unbound {
 /// \brief The weapon currently equipped by `s`: `s.weapons[s.slots.current]`.
 /// \pre `s.slots.current < k_inventory_slot_count`.
 [[nodiscard]] inline weapon::WeaponType currentWeapon(PlayerState const& s) {
-    return s.loadout.weapons[s.slots.current];
+    return s.spawn.loadout.weapons[s.live.slots.current];
 }
 
 /// \brief Whether either renderer draws `s`'s grapple cord this tick: attached
 ///   (`s.grapple.target != k_none`) or the post-miss line still showing (`s.grapple.remaining_ns
 ///   > 0`). The cord runs from the arm's hand to `s.grapple.anchor` in both cases. Pure.
 [[nodiscard]] inline bool grappleCordVisible(PlayerState const& s) {
-    return s.grapple.target != GrappleTargetKind::k_none || s.grapple.remaining_ns > 0 * ns;
+    return s.live.grapple.target != GrappleTargetKind::k_none ||
+           s.live.grapple.remaining_ns > 0 * ns;
 }
 
 /// \brief Whether `state` is overcharged: `overcharge_remaining_ns > 0`. `step()`'s own arm gates
@@ -60,7 +61,7 @@ namespace unbound {
 ///   gates. Pure.
 /// \todo ISSUE 26-09-07-18 Developer decisions: sidearm slots, grenade refill, own mines, throw
 [[nodiscard]] constexpr bool isOvercharged(PlayerState const& state) {
-    return state.vitals.overcharge_remaining_ns > 0 * ns;
+    return state.live.vitals.overcharge_remaining_ns > 0 * ns;
 }
 
 }  // namespace unbound

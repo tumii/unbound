@@ -134,8 +134,8 @@ struct GripperAxes {
     PlayerState const& state, weapon::WeaponCategoryType carrier) {
     for (std::size_t i = static_cast<std::size_t>(InventorySlot::k_weapon_1);
          i <= static_cast<std::size_t>(InventorySlot::k_weapon_4); ++i) {
-        if (carrierClass(state.suit_type, state.loadout.weapons, static_cast<InventorySlot>(i)) ==
-            carrier) {
+        if (carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons,
+                         static_cast<InventorySlot>(i)) == carrier) {
             return i;
         }
     }
@@ -264,7 +264,7 @@ struct GripperAxes {
                                                     TickPoint now, std::span<FlagState const> flags,
                                                     BodyMotion const& motion = {}) {
     ArmPose const arm = armPose(state, aim, now, flags, motion);
-    if (state.arm.item == ArmItem::k_weapon || state.arm.item == ArmItem::k_grapple) {
+    if (state.live.arm.item == ArmItem::k_weapon || state.live.arm.item == ArmItem::k_grapple) {
         return railClawPose(detail::railArmClaw(), arm.joint[2],
                             armWeaponBoxPose(state, aim, now, motion));
     }
@@ -272,7 +272,7 @@ struct GripperAxes {
     GripperGrip grip = GripperGrip::k_cradle;
     std::optional<Vec3<double>> axis;
     FlagState const* const flag = detail::carriedFlag(state, flags);
-    if (flag != nullptr && state.arm.item == ArmItem::k_flag) {
+    if (flag != nullptr && state.live.arm.item == ArmItem::k_flag) {
         FlagPose const pole = heldFlagPose(state, *flag, aim.frame, now, motion);
         grip = GripperGrip::k_closed;
         axis = normalized(pole.pole_top - pole.pole_bottom);
@@ -290,7 +290,8 @@ struct GripperAxes {
     BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
     detail::GripperAxes const axes =
         detail::gripperAxes(arm.joint[n - 1], arm.joint[n], axis, chest.right, chest.up);
-    return gripperPose(utilityGripper(state.suit_type), arm.joint[n], axes.forward, axes.up, grip);
+    return gripperPose(utilityGripper(state.spawn.suit_type), arm.joint[n], axes.forward, axes.up,
+                       grip);
 }
 
 /// \brief The grippers of `carrierArmPoses(state, aim, now, motion)`, same order and count.
@@ -353,8 +354,9 @@ struct CarrierGripperPoses {
         }
         detail::GripperAxes const axes =
             detail::gripperAxes(arm.joint[n - 1], arm.joint[n], axis, chest.right, chest.up);
-        result.grippers[result.count++] = gripperPose(carrierGripper(state.suit_type, arm.carrier),
-                                                      arm.joint[n], axes.forward, axes.up, grip);
+        result.grippers[result.count++] =
+            gripperPose(carrierGripper(state.spawn.suit_type, arm.carrier), arm.joint[n],
+                        axes.forward, axes.up, grip);
     }
     return result;
 }

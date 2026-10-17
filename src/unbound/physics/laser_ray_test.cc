@@ -26,9 +26,9 @@ Vec3<double> const k_down{0.0, 0.0, -1.0};
 
 PlayerState agentAt(std::uint64_t id, std::int64_t x_mm) {
     PlayerState agent;
-    agent.agent_id = id;
-    agent.suit_type = suit::SuitType::k_light;
-    agent.body.position = Vec3Point<ExactLength>{x_mm * mm, 0 * mm, 0 * mm};
+    agent.spawn.agent_id = id;
+    agent.spawn.suit_type = suit::SuitType::k_light;
+    agent.live.body.position = Vec3Point<ExactLength>{x_mm * mm, 0 * mm, 0 * mm};
     return agent;
 }
 

@@ -82,10 +82,10 @@ TEST(CollisionPerformanceTest, BallVsBallResolutionFitsTickBudgetAt1024Projectil
 
     std::vector<ProjectileState> projectiles(k_projectile_count);
     for (int i = 0; i < k_projectile_count; ++i) {
-        projectiles[i].id = static_cast<std::uint64_t>(i);
-        projectiles[i].weapon = referenceWeapon(weapon::ProjectileType::k_ball);
-        projectiles[i].prev_position = toPoint(starts[i]);
-        projectiles[i].position = toPoint(ends[i]);
+        projectiles[i].spawn.id = static_cast<std::uint64_t>(i);
+        projectiles[i].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_ball);
+        projectiles[i].live.prev_position = toPoint(starts[i]);
+        projectiles[i].live.position = toPoint(ends[i]);
     }
     // No agents: isolate the ball-vs-ball path (the O(n^2) the broad phase
     // targets). This exercises the *real* resolveProjectileCollisions -- broad

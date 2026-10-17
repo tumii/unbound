@@ -47,8 +47,9 @@ namespace unbound {
 /// \brief The marker turret's laser emitter: the centre of its emitter ball, `center + (0, 0,
 ///   half_extents.z + k_marker_emitter_radius_mm)` (the ball rests on the top face). Pure.
 [[nodiscard]] inline Vec3<Length> markerEmitterPoint(DeployableState const& turret) {
-    return Vec3<Length>{turret.center.x, turret.center.y,
-                        turret.center.z + turret.half_extents.z + k_marker_emitter_radius_mm};
+    return Vec3<Length>{
+        turret.spawn.center.x, turret.spawn.center.y,
+        turret.spawn.center.z + turret.spawn.half_extents.z + k_marker_emitter_radius_mm};
 }
 
 /// \brief The unit direction of the turret's barrel: `(cos p cos y, cos p sin y, sin p)` with
@@ -56,8 +57,8 @@ namespace unbound {
 ///   is up). Pure.
 /// \todo ISSUE 26-09-20-13 Deployable/mine physics doc, include and test nits
 [[nodiscard]] inline Vec3<double> markerAimDirection(DeployableState const& turret) {
-    double const yaw_rad = yawFromQuantum(turret.aim_yaw);
-    double const pitch_rad = pitchFromQuantum(turret.aim_pitch);
+    double const yaw_rad = yawFromQuantum(turret.live.aim_yaw);
+    double const pitch_rad = pitchFromQuantum(turret.live.aim_pitch);
     double const cos_pitch = std::cos(pitch_rad);
     return Vec3<double>{cos_pitch * std::cos(yaw_rad), cos_pitch * std::sin(yaw_rad),
                         std::sin(pitch_rad)};
@@ -70,13 +71,13 @@ namespace unbound {
 [[nodiscard]] inline StructurePrimitive deployableSolid(DeployableState const& deployable) {
     StructurePrimitive solid;
     solid.kind = StructureKind::k_box;
-    solid.center_x_mm = static_cast<double>(toMillimeters(deployable.center.x));
-    solid.center_y_mm = static_cast<double>(toMillimeters(deployable.center.y));
-    solid.center_z_mm = static_cast<double>(toMillimeters(deployable.center.z));
-    solid.yaw_rad = yawFromQuantum(deployable.yaw);
-    solid.half_x_mm = static_cast<double>(toMillimeters(deployable.half_extents.x));
-    solid.half_y_mm = static_cast<double>(toMillimeters(deployable.half_extents.y));
-    solid.half_z_mm = static_cast<double>(toMillimeters(deployable.half_extents.z));
+    solid.center_x_mm = static_cast<double>(toMillimeters(deployable.spawn.center.x));
+    solid.center_y_mm = static_cast<double>(toMillimeters(deployable.spawn.center.y));
+    solid.center_z_mm = static_cast<double>(toMillimeters(deployable.spawn.center.z));
+    solid.yaw_rad = yawFromQuantum(deployable.spawn.yaw);
+    solid.half_x_mm = static_cast<double>(toMillimeters(deployable.spawn.half_extents.x));
+    solid.half_y_mm = static_cast<double>(toMillimeters(deployable.spawn.half_extents.y));
+    solid.half_z_mm = static_cast<double>(toMillimeters(deployable.spawn.half_extents.z));
     return solid;
 }
 
@@ -90,7 +91,7 @@ namespace unbound {
     std::span<DeployableState const> deployables, std::uint64_t owner, DeployableKind kind) {
     std::size_t count = 0;
     for (DeployableState const& d : deployables) {
-        if (d.kind == kind && d.owner == owner && d.hitpoints > 0) ++count;
+        if (d.spawn.kind == kind && d.spawn.owner == owner && d.live.hitpoints > 0) ++count;
     }
     return static_cast<std::uint8_t>(std::min<std::size_t>(count, 255));
 }

@@ -159,8 +159,8 @@ namespace detail {
 [[nodiscard]] constexpr bool hostileToDeployableByOwnerTeam(std::uint64_t owner,
                                                             std::uint8_t team_id,
                                                             DeployableState const& d) {
-    if (team_id != 0 && d.team_id != 0) return team_id != d.team_id;
-    return owner != d.owner;
+    if (team_id != 0 && d.spawn.team_id != 0) return team_id != d.spawn.team_id;
+    return owner != d.spawn.owner;
 }
 
 }  // namespace detail
@@ -169,7 +169,7 @@ namespace detail {
 ///   different team; otherwise (FFA / world-owned) a different owner.
 [[nodiscard]] constexpr bool hostileToDeployable(ProjectileState const& p,
                                                  DeployableState const& d) {
-    return detail::hostileToDeployableByOwnerTeam(p.owner, p.owner_team, d);
+    return detail::hostileToDeployableByOwnerTeam(p.spawn.owner, p.spawn.owner_team, d);
 }
 
 /// \brief Whether agent `agent` is hostile to deployable `d` -- the same owner/team rule as the
@@ -179,7 +179,7 @@ namespace detail {
 ///   rules, and kept for any other deployable that wants an owner/team check.
 [[nodiscard]] constexpr bool hostileToDeployable(PlayerState const& agent,
                                                  DeployableState const& d) {
-    return detail::hostileToDeployableByOwnerTeam(agent.agent_id, agent.team_id, d);
+    return detail::hostileToDeployableByOwnerTeam(agent.spawn.agent_id, agent.spawn.team_id, d);
 }
 
 /// \brief The linear-extrapolation lead: the unit direction from `origin` that meets a target at

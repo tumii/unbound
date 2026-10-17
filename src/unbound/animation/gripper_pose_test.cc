@@ -271,9 +271,9 @@ TEST(GripperAxesTest, AnAxisAlongTheSegmentFallsBackToFiniteOrthonormalAxes) {
 
 PlayerState stateOf(suit::SuitType suit) {
     PlayerState state;
-    state.suit_type = suit;
-    state.agent_id = 4;
-    state.body.position = Vec3Point<ExactLength>{500 * mm, -250 * mm, 0 * mm};
+    state.spawn.suit_type = suit;
+    state.spawn.agent_id = 4;
+    state.live.body.position = Vec3Point<ExactLength>{500 * mm, -250 * mm, 0 * mm};
     return state;
 }
 
@@ -287,8 +287,8 @@ NanosecondI64 const k_reload = weapon::describe(weapon::k_default_arm_throw).coo
 std::optional<Vec3<double>> documentedUtilityAxis(PlayerState const& state, WeaponAim const& aim,
                                                   std::span<FlagState const> flags) {
     for (FlagState const& f : flags) {
-        if (f.phase == FlagPhase::k_carried && f.holder == state.agent_id &&
-            state.arm.item == ArmItem::k_flag) {
+        if (f.live.phase == FlagPhase::k_carried && f.live.holder == state.spawn.agent_id &&
+            state.live.arm.item == ArmItem::k_flag) {
             FlagPose const pole = heldFlagPose(state, f, aim.frame, k_now);
             return normalized(pole.pole_top - pole.pole_bottom);
         }
@@ -322,38 +322,38 @@ TEST(UtilityGripperPoseTest, EachRowOfTheGripTableGivesItsGripOnTheArmsEffector)
             PlayerState const base = stateOf(suit);
 
             PlayerState grapple = base;
-            grapple.arm.item = ArmItem::k_grapple;
+            grapple.live.arm.item = ArmItem::k_grapple;
 
             PlayerState arm_gun = base;
-            arm_gun.arm.item = ArmItem::k_weapon;
-            arm_gun.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+            arm_gun.live.arm.item = ArmItem::k_weapon;
+            arm_gun.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
                 weapon::WeaponType::k_railgun;
 
             PlayerState flag_carrier = base;
-            flag_carrier.arm.item = ArmItem::k_flag;
+            flag_carrier.live.arm.item = ArmItem::k_flag;
             FlagState flag;
-            flag.phase = FlagPhase::k_carried;
-            flag.holder = base.agent_id;
-            flag.position = base.body.position;
+            flag.live.phase = FlagPhase::k_carried;
+            flag.live.holder = base.spawn.agent_id;
+            flag.live.position = base.live.body.position;
 
             PlayerState placing = base;
-            placing.arm.item = ArmItem::k_protector_turret;
-            placing.arm.weapon = weapon::WeaponType::k_protector;
-            placing.arm.charge_ns = toNanos(k_arm_spinup_ns) / 2 * ns;
+            placing.live.arm.item = ArmItem::k_protector_turret;
+            placing.spawn.arm_weapon = weapon::WeaponType::k_protector;
+            placing.live.arm.charge_ns = toNanos(k_arm_spinup_ns) / 2 * ns;
 
             PlayerState throwing = base;
-            throwing.arm.item = ArmItem::k_grenade;
-            throwing.arm.weapon = weapon::k_default_arm_throw;
-            throwing.arm.charge_ns = toNanos(k_arm_spinup_ns) / 2 * ns;
+            throwing.live.arm.item = ArmItem::k_grenade;
+            throwing.spawn.arm_weapon = weapon::k_default_arm_throw;
+            throwing.live.arm.charge_ns = toNanos(k_arm_spinup_ns) / 2 * ns;
 
             PlayerState returning = base;
-            returning.arm.item = ArmItem::k_grenade;
-            returning.arm.weapon = weapon::k_default_arm_throw;
-            returning.arm.cooldown_remaining = k_reload - k_arm_throw_swing_ns;
+            returning.live.arm.item = ArmItem::k_grenade;
+            returning.spawn.arm_weapon = weapon::k_default_arm_throw;
+            returning.live.arm.cooldown_remaining = k_reload - k_arm_throw_swing_ns;
 
             PlayerState idle = base;
-            idle.arm.item = ArmItem::k_grenade;
-            idle.arm.weapon = weapon::k_default_arm_throw;
+            idle.live.arm.item = ArmItem::k_grenade;
+            idle.spawn.arm_weapon = weapon::k_default_arm_throw;
 
             struct Case {
                 char const* name;
@@ -388,8 +388,8 @@ TEST(UtilityGripperPoseTest, EachRowOfTheGripTableGivesItsGripOnTheArmsEffector)
                 }
                 GripperPose const g = utilityGripperPose(c.state, aim, k_now, flags);
                 EXPECT_EQ(g.grip, c.grip);
-                if (c.state.arm.item == ArmItem::k_weapon ||
-                    c.state.arm.item == ArmItem::k_grapple) {
+                if (c.state.live.arm.item == ArmItem::k_weapon ||
+                    c.state.live.arm.item == ArmItem::k_grapple) {
                     ArmPose const arm = armPose(c.state, aim, k_now, flags);
                     WeaponBoxPose const box = armWeaponBoxPose(c.state, aim, k_now);
                     EXPECT_EQ(g.count, 5u);
@@ -416,9 +416,9 @@ TEST(UtilityGripperPoseTest, EachRowOfTheGripTableGivesItsGripOnTheArmsEffector)
 
 PlayerState loadoutState(suit::SuitType suit, InventorySlot current) {
     PlayerState state = stateOf(suit);
-    state.loadout.weapons = defaultLoadout(suit).weapons;
-    state.slots.current = static_cast<std::uint8_t>(current);
-    state.slots.previous = state.slots.current;
+    state.spawn.loadout.weapons = defaultLoadout(suit).weapons;
+    state.live.slots.current = static_cast<std::uint8_t>(current);
+    state.live.slots.previous = state.live.slots.current;
     return state;
 }
 
@@ -427,8 +427,8 @@ std::optional<WeaponBoxPose> carriedBox(PlayerState const& state, WeaponAim cons
     auto const boxes = weaponBoxPoses(state, aim, k_now);
     for (auto s = static_cast<std::size_t>(InventorySlot::k_weapon_1);
          s <= static_cast<std::size_t>(InventorySlot::k_weapon_4); ++s) {
-        if (carrierClass(state.suit_type, state.loadout.weapons, static_cast<InventorySlot>(s)) ==
-            carrier) {
+        if (carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons,
+                         static_cast<InventorySlot>(s)) == carrier) {
             return boxes[s];
         }
     }
@@ -441,9 +441,9 @@ bool clampsARail(PlayerState const& state, Category carrier) {
     if (carrier != Category::k_large) return false;
     for (auto s = static_cast<std::size_t>(InventorySlot::k_weapon_1);
          s <= static_cast<std::size_t>(InventorySlot::k_weapon_4); ++s) {
-        if (carrierClass(state.suit_type, state.loadout.weapons, static_cast<InventorySlot>(s)) ==
-            carrier) {
-            return state.loadout.weapons[s] != weapon::WeaponType::k_none;
+        if (carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons,
+                         static_cast<InventorySlot>(s)) == carrier) {
+            return state.spawn.loadout.weapons[s] != weapon::WeaponType::k_none;
         }
     }
     return false;
@@ -457,7 +457,7 @@ void expectDocumentedCarrierGrippers(PlayerState const& state, WeaponAim const& 
         SCOPED_TRACE("arm " + std::to_string(i));
         CarrierArmPose const& arm = arms.arms[i];
         GripperPose const& g = grippers.grippers[i];
-        GripperGeometry const geometry = carrierGripper(state.suit_type, arm.carrier);
+        GripperGeometry const geometry = carrierGripper(state.spawn.suit_type, arm.carrier);
         bool const large = arm.carrier == Category::k_large;
         std::size_t const n = arm.segment_count;
         if (clampsARail(state, arm.carrier)) {
@@ -499,19 +499,19 @@ TEST(CarrierGripperPosesTest, OneGripperPerArmWithTheTablesGripAndAxis) {
                 SCOPED_TRACE(std::string(suit::name(suit)) + " slot " +
                              std::to_string(static_cast<int>(slot)) + " t " + std::to_string(t));
                 PlayerState state = loadoutState(suit, slot);
-                state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
-                state.slots.switched_at =
+                state.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
+                state.live.slots.switched_at =
                     k_now - static_cast<std::int64_t>(static_cast<double>(duration) * t) * ns;
                 expectDocumentedCarrierGrippers(state, aimOf(state, Vec3<double>{1.0, 0.0, 0.0}));
             }
         }
         // Empty carriers: nothing held.
         PlayerState bare = stateOf(suit);
-        bare.loadout.weapons.fill(weapon::WeaponType::k_none);
-        bare.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+        bare.spawn.loadout.weapons.fill(weapon::WeaponType::k_none);
+        bare.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
             weapon::WeaponType::k_melee;
-        bare.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-        bare.slots.previous = bare.slots.current;
+        bare.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+        bare.live.slots.previous = bare.live.slots.current;
         expectDocumentedCarrierGrippers(bare, aimOf(bare, Vec3<double>{0.0, 1.0, 0.0}));
     }
 }
@@ -692,8 +692,8 @@ TEST(RailClawPoseTest, MovesRigidlyWithTheBox) {
 std::optional<std::size_t> largeCarrierSlot(PlayerState const& state) {
     for (auto s = static_cast<std::size_t>(InventorySlot::k_weapon_1);
          s <= static_cast<std::size_t>(InventorySlot::k_weapon_4); ++s) {
-        if (carrierClass(state.suit_type, state.loadout.weapons, static_cast<InventorySlot>(s)) ==
-            Category::k_large) {
+        if (carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons,
+                         static_cast<InventorySlot>(s)) == Category::k_large) {
             return s;
         }
     }
@@ -722,14 +722,14 @@ TEST(CarrierGripperPosesTest, TheHeavysLargeArmEndsInTheClawsThroughoutTheDraw) 
     ASSERT_TRUE(slot.has_value());
     for (weapon::WeaponType const w : largeWeapons()) {
         SCOPED_TRACE(std::string(weapon::name(w)));
-        base.loadout.weapons[*slot] = w;
+        base.spawn.loadout.weapons[*slot] = w;
         ASSERT_EQ(largeCarrierSlot(base), slot);
         std::vector<PlayerState> states{base};
         for (double const t : {0.25, 0.5, 0.75, 1.0}) {
             PlayerState s = base;
-            s.slots.current = static_cast<std::uint8_t>(*slot);
-            s.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
-            s.slots.switched_at =
+            s.live.slots.current = static_cast<std::uint8_t>(*slot);
+            s.live.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
+            s.live.slots.switched_at =
                 k_now - static_cast<std::int64_t>(static_cast<double>(duration) * t) * ns;
             states.push_back(s);
         }
@@ -748,20 +748,21 @@ TEST(CarrierGripperPosesTest, TheHeavysLargeArmEndsInTheClawsThroughoutTheDraw) 
 TEST(CarrierGripperPosesTest, AMediumGunOnTheLargeCarrierRidesTheClaws) {
     suit::SuitType const suit = suit::SuitType::k_heavy;
     PlayerState s = loadoutState(suit, InventorySlot::k_melee);
-    s.loadout.weapons.fill(weapon::WeaponType::k_none);
-    s.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+    s.spawn.loadout.weapons.fill(weapon::WeaponType::k_none);
+    s.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
         weapon::WeaponType::k_melee;
-    s.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+    s.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
         weapon::WeaponType::k_chaingun_m;
-    s.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
+    s.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
         weapon::WeaponType::k_disc_launcher_m;
-    ASSERT_EQ(carrierClass(suit, s.loadout.weapons, InventorySlot::k_weapon_4), Category::k_large);
+    ASSERT_EQ(carrierClass(suit, s.spawn.loadout.weapons, InventorySlot::k_weapon_4),
+              Category::k_large);
     ASSERT_EQ(largeCarrierSlot(s), static_cast<std::size_t>(InventorySlot::k_weapon_4));
     for (InventorySlot const current : {InventorySlot::k_melee, InventorySlot::k_weapon_4}) {
         SCOPED_TRACE("current slot " + std::to_string(static_cast<int>(current)));
         PlayerState state = s;
-        state.slots.current = static_cast<std::uint8_t>(current);
-        state.slots.previous = state.slots.current;
+        state.live.slots.current = static_cast<std::uint8_t>(current);
+        state.live.slots.previous = state.live.slots.current;
         WeaponAim const aim = aimOf(state, Vec3<double>{1.0, 0.0, 0.0});
         auto const got = largeGripper(state, aim);
         ASSERT_TRUE(got.has_value());
@@ -778,26 +779,26 @@ constexpr std::uint64_t k_agent = 5;
 
 PlayerState const* agentIn(WorldState const& world) {
     for (PlayerState const& a : world.agents) {
-        if (a.agent_id == k_agent) return &a;
+        if (a.spawn.agent_id == k_agent) return &a;
     }
     return nullptr;
 }
 
 WorldState worldOf(suit::SuitType suit) {
     PlayerState agent;
-    agent.agent_id = k_agent;
-    agent.suit_type = suit;
-    agent.vitals.energy = suit::describe(suit).energy;
-    agent.vitals.armor = suit::describe(suit).armor;
-    agent.body.grounded = true;
-    agent.arm.item = ArmItem::k_grenade;
-    agent.arm.items_ready = armCapacity(suit, ArmItem::k_grenade);
-    agent.loadout.weapons = defaultLoadout(suit).weapons;
+    agent.spawn.agent_id = k_agent;
+    agent.spawn.suit_type = suit;
+    agent.live.vitals.energy = suit::describe(suit).energy;
+    agent.live.vitals.armor = suit::describe(suit).armor;
+    agent.live.body.grounded = true;
+    agent.live.arm.item = ArmItem::k_grenade;
+    agent.live.arm.items_ready = armCapacity(suit, ArmItem::k_grenade);
+    agent.spawn.loadout.weapons = defaultLoadout(suit).weapons;
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        agent.slots.magazine_rounds[i] = magazineRounds(agent.loadout.weapons[i]);
+        agent.live.slots.magazine_rounds[i] = magazineRounds(agent.spawn.loadout.weapons[i]);
     }
-    agent.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-    agent.slots.previous = agent.slots.current;
+    agent.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    agent.live.slots.previous = agent.live.slots.current;
     WorldState world;
     world.agents.push_back(agent);
     return world;
@@ -814,7 +815,7 @@ void checkTick(WorldState const& world, SmokeCounts* counts) {
     ASSERT_NE(agent, nullptr);
     WeaponAim const aim = weaponAimOf(*agent);
     GripperPose const utility = utilityGripperPose(*agent, aim, world.tick, world.flags);
-    GripperGeometry const hand = utilityGripper(agent->suit_type);
+    GripperGeometry const hand = utilityGripper(agent->spawn.suit_type);
     EXPECT_EQ(utility.count, std::size_t{hand.digit_count} * hand.segment_count);
     expectEveryBoxOrthonormal(utility);
     if (heldThrowableCenter(*agent, aim, world.tick).has_value()) {
@@ -828,7 +829,7 @@ void checkTick(WorldState const& world, SmokeCounts* counts) {
     CarrierGripperPoses const grippers = carrierGripperPoses(*agent, aim, world.tick);
     ASSERT_EQ(grippers.count, arms.count);
     for (std::size_t i = 0; i < grippers.count; ++i) {
-        GripperGeometry const g = carrierGripper(agent->suit_type, arms.arms[i].carrier);
+        GripperGeometry const g = carrierGripper(agent->spawn.suit_type, arms.arms[i].carrier);
         std::size_t const expected_count = clampsARail(*agent, arms.arms[i].carrier)
                                                ? 5u
                                                : std::size_t{g.digit_count} * g.segment_count;
@@ -876,7 +877,7 @@ TEST(GripperSmokeTest, EverySuitThrowsAGrenadeThenSwitchesWeaponsWithDocumentedG
         }
         PlayerState const* agent = agentIn(world);
         ASSERT_NE(agent, nullptr);
-        EXPECT_EQ(agent->slots.current, static_cast<std::uint8_t>(InventorySlot::k_weapon_1));
+        EXPECT_EQ(agent->live.slots.current, static_cast<std::uint8_t>(InventorySlot::k_weapon_1));
         EXPECT_GT(counts.pair_ticks, 0);
     }
 }
@@ -891,17 +892,17 @@ TEST(GripperSmokeTest, AHeavyDrawsTheArmSlotGunOnItsRailBesideTheHangingMortar) 
     suit::SuitType const suit = suit::SuitType::k_heavy;
     WorldState world = worldOf(suit);
     PlayerState& start = world.agents.front();
-    start.arm.item = ArmItem::k_weapon;
-    start.arm.items_ready = 0;
+    start.live.arm.item = ArmItem::k_weapon;
+    start.live.arm.items_ready = 0;
     Loadout loadout = defaultLoadout(suit);
     ASSERT_TRUE(weaponFitsLoadout(loadout, InventorySlot::k_arm, weapon::WeaponType::k_chaingun_s));
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
         weapon::WeaponType::k_chaingun_s;
-    start.loadout.weapons = loadout.weapons;
+    start.spawn.loadout.weapons = loadout.weapons;
     std::optional<std::size_t> mortar_slot;
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        start.slots.magazine_rounds[i] = magazineRounds(start.loadout.weapons[i]);
-        if (start.loadout.weapons[i] == weapon::WeaponType::k_mortar) mortar_slot = i;
+        start.live.slots.magazine_rounds[i] = magazineRounds(start.spawn.loadout.weapons[i]);
+        if (start.spawn.loadout.weapons[i] == weapon::WeaponType::k_mortar) mortar_slot = i;
     }
     ASSERT_TRUE(mortar_slot.has_value());
     std::array<Length, 2> const lengths = detail::weaponArmSegmentLengths(suit);
@@ -922,11 +923,11 @@ TEST(GripperSmokeTest, AHeavyDrawsTheArmSlotGunOnItsRailBesideTheHangingMortar) 
         ASSERT_NE(agent, nullptr);
         WeaponAim const aim = weaponAimOf(*agent);
         double const progress = slotSwitchProgress(*agent, world.tick);
-        if (agent->slots.current == static_cast<std::uint8_t>(InventorySlot::k_arm) &&
+        if (agent->live.slots.current == static_cast<std::uint8_t>(InventorySlot::k_arm) &&
             progress > 0.0 && progress < 1.0) {
             ++mid_draw;
         }
-        drawn = agent->slots.current == static_cast<std::uint8_t>(InventorySlot::k_arm) &&
+        drawn = agent->live.slots.current == static_cast<std::uint8_t>(InventorySlot::k_arm) &&
                 progress >= 1.0;
 
         ArmPose const arm = armPose(*agent, aim, world.tick, world.flags);
@@ -953,15 +954,15 @@ TEST(GripperSmokeTest, AHeavyDrawsTheArmSlotGunOnItsRailBesideTheHangingMortar) 
         CarrierArmPoses const carriers = carrierArmPoses(*agent, aim, world.tick);
         CarrierArmPose const& large = carriers.arms[carriers.count - 1];
         ASSERT_EQ(large.carrier, Category::k_large);
-        EXPECT_LT(
-            lengthMm(magnitude(
-                large.joint[2] -
-                railClawAnchor(*mortar, mortar_rail,
-                               railHangSlide(mortar_rail,
-                                             weaponFrameVec(weaponFoldedHalfExtents(
-                                                 weapon::WeaponType::k_mortar)),
-                                             suitGeometry(agent->suit_type).arm.hang.rear_drop)))),
-            1e-6);
+        EXPECT_LT(lengthMm(magnitude(
+                      large.joint[2] -
+                      railClawAnchor(
+                          *mortar, mortar_rail,
+                          railHangSlide(
+                              mortar_rail,
+                              weaponFrameVec(weaponFoldedHalfExtents(weapon::WeaponType::k_mortar)),
+                              suitGeometry(agent->spawn.suit_type).arm.hang.rear_drop)))),
+                  1e-6);
         if (HasFatalFailure()) return;
     }
     EXPECT_TRUE(drawn);

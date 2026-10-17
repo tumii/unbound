@@ -162,8 +162,8 @@ inline AimBasis aimBasis(Vec3<double> const& aim_dir, Vec3<double> const& headin
 /// pitchFromQuantum(state.look.view_pitch))`
 ///   -- a remote agent's authoritative aim for every presentation pose.
 [[nodiscard]] inline Vec3<double> aimDirFromViewAngles(PlayerState const& state) {
-    return aimDirFromYawPitch(yawFromQuantum(state.look.view_yaw),
-                              pitchFromQuantum(state.look.view_pitch));
+    return aimDirFromYawPitch(yawFromQuantum(state.live.look.view_yaw),
+                              pitchFromQuantum(state.live.look.view_pitch));
 }
 
 /// \brief Unit direction of the melee swing at sweep angle \p sweep_rad (0 = centre of the arc,
@@ -202,8 +202,9 @@ inline AimBasis aimBasis(Vec3<double> const& aim_dir, Vec3<double> const& headin
 ///   translates the result; changing `yaw` turns it about the vertical through the feet. Pure.
 [[nodiscard]] inline Vec3<Length> eyePointForLook(PlayerState const& state, double yaw,
                                                   double pitch) {
-    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
-    LookOffset const offset = lookEyeOffset(state.suit_type, pitch);
+    Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
+                            state.live.body.position.z};
+    LookOffset const offset = lookEyeOffset(state.spawn.suit_type, pitch);
     return feet +
            Vec3<Length>{offset.forward * std::cos(yaw), offset.forward * std::sin(yaw), offset.up};
 }
@@ -212,8 +213,8 @@ inline AimBasis aimBasis(Vec3<double> const& aim_dir, Vec3<double> const& headin
 ///   yawFromQuantum(state.look.view_yaw), pitchFromQuantum(state.look.view_pitch))`.
 /// \pre `state.suit_type` valid.
 [[nodiscard]] inline Vec3<Length> eyePoint(PlayerState const& state) {
-    return eyePointForLook(state, yawFromQuantum(state.look.view_yaw),
-                           pitchFromQuantum(state.look.view_pitch));
+    return eyePointForLook(state, yawFromQuantum(state.live.look.view_yaw),
+                           pitchFromQuantum(state.live.look.view_pitch));
 }
 
 /// \brief Below this distance an aim point is too close to the point it is measured from to
@@ -328,14 +329,14 @@ namespace detail {
     if (std::abs(elevation) <= k_aim_frame_blend_start) {
         return WeaponAim{normalized(eye_to_target), target};
     }
-    return WeaponAim{detail::steepAimFrame(d, elevation, yawFromQuantum(state.look.view_yaw)),
+    return WeaponAim{detail::steepAimFrame(d, elevation, yawFromQuantum(state.live.look.view_yaw)),
                      target};
 }
 
 /// \brief `weaponAim(state, toLength(effectiveAimTarget(state, state.look.aim_target)),
 ///   aimDirFromViewAngles(state))` -- the aim every viewer poses a remote agent with.
 [[nodiscard]] inline WeaponAim weaponAimOf(PlayerState const& state) {
-    return weaponAim(state, toLength(effectiveAimTarget(state, state.look.aim_target)),
+    return weaponAim(state, toLength(effectiveAimTarget(state, state.live.look.aim_target)),
                      aimDirFromViewAngles(state));
 }
 
@@ -364,8 +365,8 @@ namespace detail {
 /// \todo ISSUE 26-09-29-07 Renderer aim wiring has no unit seam; weaponAimForLook placement
 [[nodiscard]] inline WeaponAim weaponAimForLook(PlayerState state, Vec3<Length> const& target,
                                                 double heading_yaw_rad, double view_pitch_rad) {
-    state.look.view_yaw = yawToQuantum(heading_yaw_rad);
-    state.look.view_pitch = pitchToQuantum(view_pitch_rad);
+    state.live.look.view_yaw = yawToQuantum(heading_yaw_rad);
+    state.live.look.view_pitch = pitchToQuantum(view_pitch_rad);
     return weaponAim(state, target, aimDirFromYawPitch(heading_yaw_rad, view_pitch_rad));
 }
 
@@ -507,18 +508,19 @@ namespace detail {
 /// \todo ISSUE 26-09-16-11 Round spawn point and aim offset
 [[nodiscard]] inline Vec3<Length> firingPoint(PlayerState const& state, Vec3<double> const& aim_dir,
                                               FiringMount mount) {
-    FrameOffsetMm const offset = firingOffset(state.suit_type, mount);
+    FrameOffsetMm const offset = firingOffset(state.spawn.suit_type, mount);
     if (mount == FiringMount::k_throw) {
         detail::AimBasis const basis =
             detail::aimBasis(aim_dir, detail::headingBasis(aim_dir).horizontal);
         return eyePoint(state) + basis.right * MilliMeterF64{offset.right} +
                basis.up * MilliMeterF64{offset.up} + basis.forward * MilliMeterF64{offset.forward};
     }
-    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
+    Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
+                            state.live.body.position.z};
     return detail::mountPoint(
-        feet, aim_dir, offset, eyeHeightMm(state.suit_type),
-        MilliMeterF64{suitGeometry(state.suit_type).body_proportions.shoulder_up},
-        lookSteepStandoff(state.suit_type, mount));
+        feet, aim_dir, offset, eyeHeightMm(state.spawn.suit_type),
+        MilliMeterF64{suitGeometry(state.spawn.suit_type).body_proportions.shoulder_up},
+        lookSteepStandoff(state.spawn.suit_type, mount));
 }
 
 /// \brief The box of the weapon in `slot` held at its firing position for `aim`.
@@ -587,9 +589,10 @@ namespace detail {
 /// \todo ISSUE 26-10-01-11 Body motion promises fail in specific cases
 [[nodiscard]] inline WeaponBoxPose firingWeaponPose(PlayerState const& state, WeaponAim const& aim,
                                                     InventorySlot slot) {
-    weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
-    Vec3<Length> const firing = firingPoint(
-        state, aim.frame, firingMountForSlot(state.suit_type, slot, state.loadout.weapons));
+    weapon::WeaponType const weapon = state.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
+    Vec3<Length> const firing =
+        firingPoint(state, aim.frame,
+                    firingMountForSlot(state.spawn.suit_type, slot, state.spawn.loadout.weapons));
     return detail::weaponPoseAt(firing, aim, weapon);
 }
 
@@ -599,7 +602,7 @@ namespace detail {
 /// \todo ISSUE 26-09-16-02 Fix stowed/drawn weapon placement and trigger boxes
 /// \todo ISSUE 26-09-19-04 Decide: idle railgun tip sits above the capsule top
 [[nodiscard]] inline WeaponBoxPose heldWeaponPose(PlayerState const& state, WeaponAim const& aim) {
-    return firingWeaponPose(state, aim, static_cast<InventorySlot>(state.slots.current));
+    return firingWeaponPose(state, aim, static_cast<InventorySlot>(state.live.slots.current));
 }
 
 /// \brief Where the current weapon's shot with spawn count `spawned_before` leaves: with `b =
@@ -614,10 +617,11 @@ namespace detail {
 /// \pre as `heldWeaponPose`; the current weapon fires rounds (not melee, not `k_none`).
 [[nodiscard]] inline Vec3<Length> muzzlePoint(PlayerState const& state, WeaponAim const& aim,
                                               std::uint64_t spawned_before) {
-    auto const slot = static_cast<InventorySlot>(state.slots.current);
-    weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
-    Vec3<Length> const firing = firingPoint(
-        state, aim.frame, firingMountForSlot(state.suit_type, slot, state.loadout.weapons));
+    auto const slot = static_cast<InventorySlot>(state.live.slots.current);
+    weapon::WeaponType const weapon = state.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
+    Vec3<Length> const firing =
+        firingPoint(state, aim.frame,
+                    firingMountForSlot(state.spawn.suit_type, slot, state.spawn.loadout.weapons));
     detail::AimBasis const basis =
         detail::aimBasis(roundDirection(firing, aim), detail::headingBasis(aim.frame).horizontal);
     FrameOffsetMm const muzzle = weaponMuzzles(weapon)[muzzleIndexForShot(weapon, spawned_before)];

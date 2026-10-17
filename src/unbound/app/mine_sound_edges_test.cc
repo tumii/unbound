@@ -17,9 +17,9 @@ namespace {
 
 DeployableState makeMineDeployable(std::uint64_t id, double x_mm) {
     DeployableState d;
-    d.id = id;
-    d.kind = DeployableKind::k_mine;
-    d.center = Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm, 0 * mm, 0 * mm};
+    d.spawn.id = id;
+    d.spawn.kind = DeployableKind::k_mine;
+    d.spawn.center = Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm, 0 * mm, 0 * mm};
     return d;
 }
 
@@ -35,27 +35,27 @@ TEST(MineSoundEdgesTest, ArmedRiseYieldsOneArmedCueNamingTheMinesIdAndPosition) 
     DeployableState mine = makeMineDeployable(5, 1000.0);
     (void)edges.update({mine}, tickFromNanos(0));  // first sight, unarmed: establishes the baseline
 
-    mine.mine_armed = true;
-    mine.mine_armed_at = tickFromNanos(3'000'000'000);
+    mine.live.mine_armed = true;
+    mine.live.mine_armed_at = tickFromNanos(3'000'000'000);
     std::vector<MineSoundCueOut> const cues = edges.update({mine}, tickFromNanos(3'000'000'000));
 
     ASSERT_EQ(cues.size(), 1u);
     EXPECT_EQ(cues[0].id, 5u);
     EXPECT_EQ(cues[0].cue, MineSoundCue::k_armed);
-    EXPECT_QUANTITY_EQ(mine.center.x, cues[0].position.x);
-    EXPECT_QUANTITY_EQ(mine.center.y, cues[0].position.y);
-    EXPECT_QUANTITY_EQ(mine.center.z, cues[0].position.z);
+    EXPECT_QUANTITY_EQ(mine.spawn.center.x, cues[0].position.x);
+    EXPECT_QUANTITY_EQ(mine.spawn.center.y, cues[0].position.y);
+    EXPECT_QUANTITY_EQ(mine.spawn.center.z, cues[0].position.z);
 }
 
 TEST(MineSoundEdgesTest, AlertRiseYieldsOneAlertCue) {
     MineSoundEdges edges;
     DeployableState mine = makeMineDeployable(5, 0.0);
-    mine.mine_armed = true;
-    mine.mine_armed_at = tickFromNanos(0);
+    mine.live.mine_armed = true;
+    mine.live.mine_armed_at = tickFromNanos(0);
     (void)edges.update({mine}, tickFromNanos(0));  // first sight, already armed at `now`:
                                                    // consumes the arm cue, not under test here
 
-    mine.mine_alert = true;
+    mine.live.mine_alert = true;
     std::vector<MineSoundCueOut> const cues = edges.update({mine}, tickFromNanos(500'000'000));
 
     ASSERT_EQ(cues.size(), 1u);
@@ -68,9 +68,9 @@ TEST(MineSoundEdgesTest, AlertRiseYieldsOneAlertCue) {
 TEST(MineSoundEdgesTest, HeldStateAcrossCallsYieldsNothing) {
     MineSoundEdges edges;
     DeployableState mine = makeMineDeployable(5, 0.0);
-    mine.mine_armed = true;
-    mine.mine_armed_at = tickFromNanos(1'000'000'000);  // long before the first `now` below
-    mine.mine_alert = true;
+    mine.live.mine_armed = true;
+    mine.live.mine_armed_at = tickFromNanos(1'000'000'000);  // long before the first `now` below
+    mine.live.mine_alert = true;
     (void)edges.update({mine},
                        tickFromNanos(2'000'000'000));  // first sight: armed_at != now (no armed
                                                        // cue); alert cue fires here, ignored
@@ -85,8 +85,8 @@ TEST(MineSoundEdgesTest, HeldStateAcrossCallsYieldsNothing) {
 TEST(MineSoundEdgesTest, FirstSightAlreadyArmedLongAgoYieldsNoArmedCue) {
     MineSoundEdges edges;
     DeployableState mine = makeMineDeployable(9, 0.0);
-    mine.mine_armed = true;
-    mine.mine_armed_at = tickFromNanos(1'000'000'000);
+    mine.live.mine_armed = true;
+    mine.live.mine_armed_at = tickFromNanos(1'000'000'000);
     std::vector<MineSoundCueOut> const cues = edges.update({mine}, tickFromNanos(9'000'000'000));
     EXPECT_TRUE(cues.empty());
 }
@@ -96,8 +96,8 @@ TEST(MineSoundEdgesTest, FirstSightAlreadyArmedLongAgoYieldsNoArmedCue) {
 TEST(MineSoundEdgesTest, FirstSightArmedExactlyAtNowYieldsOneArmedCue) {
     MineSoundEdges edges;
     DeployableState mine = makeMineDeployable(9, 0.0);
-    mine.mine_armed = true;
-    mine.mine_armed_at = tickFromNanos(4'000'000'000);
+    mine.live.mine_armed = true;
+    mine.live.mine_armed_at = tickFromNanos(4'000'000'000);
     std::vector<MineSoundCueOut> const cues = edges.update({mine}, tickFromNanos(4'000'000'000));
     ASSERT_EQ(cues.size(), 1u);
     EXPECT_EQ(cues[0].cue, MineSoundCue::k_armed);
@@ -109,9 +109,9 @@ TEST(MineSoundEdgesTest, FirstSightArmedExactlyAtNowYieldsOneArmedCue) {
 TEST(MineSoundEdgesTest, FirstSightAlertYieldsOneAlertCueUnconditionally) {
     MineSoundEdges edges;
     DeployableState mine = makeMineDeployable(9, 0.0);
-    mine.mine_armed = true;
-    mine.mine_armed_at = tickFromNanos(1'000'000'000);  // long ago: no armed cue
-    mine.mine_alert = true;
+    mine.live.mine_armed = true;
+    mine.live.mine_armed_at = tickFromNanos(1'000'000'000);  // long ago: no armed cue
+    mine.live.mine_alert = true;
     std::vector<MineSoundCueOut> const cues = edges.update({mine}, tickFromNanos(9'000'000'000));
     ASSERT_EQ(cues.size(), 1u);
     EXPECT_EQ(cues[0].cue, MineSoundCue::k_alert);
@@ -122,9 +122,9 @@ TEST(MineSoundEdgesTest, FirstSightAlertYieldsOneAlertCueUnconditionally) {
 TEST(MineSoundEdgesTest, DisappearanceThenReappearanceIsTreatedAsFirstSightNotHeldState) {
     MineSoundEdges edges;
     DeployableState mine = makeMineDeployable(3, 0.0);
-    mine.mine_armed = true;
-    mine.mine_armed_at = tickFromNanos(1'000'000'000);
-    mine.mine_alert = true;
+    mine.live.mine_armed = true;
+    mine.live.mine_armed_at = tickFromNanos(1'000'000'000);
+    mine.live.mine_alert = true;
     (void)edges.update({mine},
                        tickFromNanos(5'000'000'000));  // establishes "seen" (armed_at != now, so
                                                        // no armed cue; the alert cue here is
@@ -142,11 +142,11 @@ TEST(MineSoundEdgesTest, DisappearanceThenReappearanceIsTreatedAsFirstSightNotHe
 TEST(MineSoundEdgesTest, NonMineDeployablesAreIgnoredEvenWithBothFlagsSet) {
     MineSoundEdges edges;
     DeployableState box;
-    box.id = 1;
-    box.kind = DeployableKind::k_box;
-    box.mine_armed = true;
-    box.mine_armed_at = tickFromNanos(0);
-    box.mine_alert = true;
+    box.spawn.id = 1;
+    box.spawn.kind = DeployableKind::k_box;
+    box.live.mine_armed = true;
+    box.live.mine_armed_at = tickFromNanos(0);
+    box.live.mine_alert = true;
     std::vector<MineSoundCueOut> const cues = edges.update({box}, tickFromNanos(0));
     EXPECT_TRUE(cues.empty());
 }
@@ -157,8 +157,8 @@ TEST(MineSoundEdgesTest, TwoMinesAreTrackedIndependently) {
     DeployableState mine_b = makeMineDeployable(2, 1000.0);
     (void)edges.update({mine_a, mine_b}, tickFromNanos(0));  // both first sight, unarmed
 
-    mine_a.mine_armed = true;
-    mine_a.mine_armed_at = tickFromNanos(1'000'000'000);
+    mine_a.live.mine_armed = true;
+    mine_a.live.mine_armed_at = tickFromNanos(1'000'000'000);
     // mine_b stays unarmed.
     std::vector<MineSoundCueOut> const cues =
         edges.update({mine_a, mine_b}, tickFromNanos(1'000'000'000));
@@ -170,9 +170,9 @@ TEST(MineSoundEdgesTest, TwoMinesAreTrackedIndependently) {
 TEST(MineSoundEdgesTest, ResetForgetsTrackedMinesSoTheNextUpdateIsFirstSightAgain) {
     MineSoundEdges edges;
     DeployableState mine = makeMineDeployable(2, 0.0);
-    mine.mine_armed = true;
-    mine.mine_armed_at = tickFromNanos(1'000'000'000);
-    mine.mine_alert = true;
+    mine.live.mine_armed = true;
+    mine.live.mine_armed_at = tickFromNanos(1'000'000'000);
+    mine.live.mine_alert = true;
     (void)edges.update({mine}, tickFromNanos(5'000'000'000));  // establishes "seen"
 
     edges.reset();

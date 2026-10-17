@@ -92,9 +92,9 @@ inline constexpr std::uint8_t k_boss_sidearm_slot =
     input.controls.tick = now;
 
     Vec3Point<ExactLength> const aim_target = target.value_or(
-        boss.body.position +
+        boss.live.body.position +
         Vec3<ExactLength>{exactLengthFromMm(-100000), exactLengthFromMm(0), exactLengthFromMm(0)});
-    Vec3<ExactLength> const delta = aim_target - boss.body.position;
+    Vec3<ExactLength> const delta = aim_target - boss.live.body.position;
     double const dx = static_cast<double>(toMillimeters(delta.x));
     double const dy = static_cast<double>(toMillimeters(delta.y));
     input.controls.view_yaw = yawToQuantum(std::atan2(dy, dx));
@@ -121,7 +121,7 @@ inline constexpr std::uint8_t k_boss_sidearm_slot =
         return input;
     }
     if (script->stage == BossStage::k_fall) {
-        if (!boss.body.grounded) return input;
+        if (!boss.live.body.grounded) return input;
         script->stage = BossStage::k_volley;
         script->stage_ticks = 0;
         script->shot = 0;
@@ -141,7 +141,7 @@ inline constexpr std::uint8_t k_boss_sidearm_slot =
     } else {
         input.intents.fire_pressed = true;
         input.controls.fire_held = true;
-        weapon::WeaponType const weapon = boss.loadout.weapons[*input.intents.select_slot];
+        weapon::WeaponType const weapon = boss.spawn.loadout.weapons[*input.intents.select_slot];
         action_cooldown = weapon::describe(weapon).cooldown;
     }
     auto const cooldown_ticks =

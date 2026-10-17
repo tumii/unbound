@@ -81,10 +81,10 @@ LaserRayHit castLaserRay(std::span<PlayerState const> agents, GameMap const& map
     std::optional<double> agent_t;
     std::optional<std::uint64_t> agent_id;
     for (PlayerState const& agent : agents) {
-        if (excluded_agent.has_value() && agent.agent_id == *excluded_agent) continue;
-        Capsule const volume = suitCapsule(agent.suit_type);
-        Vec3<Length> const feet{agent.body.position.x, agent.body.position.y,
-                                agent.body.position.z};
+        if (excluded_agent.has_value() && agent.spawn.agent_id == *excluded_agent) continue;
+        Capsule const volume = suitCapsule(agent.spawn.suit_type);
+        Vec3<Length> const feet{agent.live.body.position.x, agent.live.body.position.y,
+                                agent.live.body.position.z};
         Vec3<Length> bottom;
         Vec3<Length> top;
         capsuleAxisEndpoints(feet + Vec3<Length>{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5},
@@ -94,7 +94,7 @@ LaserRayHit castLaserRay(std::span<PlayerState const> agents, GameMap const& map
         if (!t.has_value() || *t > range_mm) continue;
         if (!agent_t.has_value() || *t < *agent_t) {
             agent_t = t;
-            agent_id = agent.agent_id;
+            agent_id = agent.spawn.agent_id;
         }
     }
     ClearanceHit const solid =

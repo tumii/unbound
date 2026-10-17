@@ -20,8 +20,8 @@ constexpr std::int64_t k_delay_ns = toNanos(k_shield_regen_delay);
 TEST(ShieldRegeneratingTest, NoDamageYetWithShieldBelowMaxRegens) {
     TickPoint now = tickFromNanos(0);
     PlayerState state;
-    state.vitals.last_damage = std::nullopt;
-    state.vitals.shield = k_shield_max_hitpoints - 1;
+    state.live.vitals.last_damage = std::nullopt;
+    state.live.vitals.shield = k_shield_max_hitpoints - 1;
     EXPECT_TRUE(shieldRegenerating(state, now));
 }
 
@@ -29,8 +29,8 @@ TEST(ShieldRegeneratingTest, DamageWithinTheRegenDelayBlocksRegen) {
     TickPoint now = tickFromNanos(0);
     PlayerState state;
     now = tickFromNanos(k_delay_ns * 2);
-    state.vitals.last_damage = tickFromNanos(toNanos(now) - (k_delay_ns - 1));
-    state.vitals.shield = k_shield_max_hitpoints - 1;
+    state.live.vitals.last_damage = tickFromNanos(toNanos(now) - (k_delay_ns - 1));
+    state.live.vitals.shield = k_shield_max_hitpoints - 1;
     EXPECT_FALSE(shieldRegenerating(state, now));
 }
 
@@ -38,16 +38,16 @@ TEST(ShieldRegeneratingTest, DamagePastTheDelayWithShieldBelowMaxRegens) {
     TickPoint now = tickFromNanos(0);
     PlayerState state;
     now = tickFromNanos(k_delay_ns * 2);
-    state.vitals.last_damage = tickFromNanos(toNanos(now) - (k_delay_ns + 1));
-    state.vitals.shield = k_shield_max_hitpoints - 1;
+    state.live.vitals.last_damage = tickFromNanos(toNanos(now) - (k_delay_ns + 1));
+    state.live.vitals.shield = k_shield_max_hitpoints - 1;
     EXPECT_TRUE(shieldRegenerating(state, now));
 }
 
 TEST(ShieldRegeneratingTest, ShieldAtMaxDoesNotRegenerateEvenWithTheGateFullyOpen) {
     TickPoint now = tickFromNanos(0);
     PlayerState state;
-    state.vitals.last_damage = std::nullopt;
-    state.vitals.shield = k_shield_max_hitpoints;
+    state.live.vitals.last_damage = std::nullopt;
+    state.live.vitals.shield = k_shield_max_hitpoints;
     EXPECT_FALSE(shieldRegenerating(state, now));
 }
 
@@ -57,8 +57,8 @@ TEST(ShieldRegeneratingTest, ElapsedExactlyEqualToTheDelayRegens) {
     TickPoint now = tickFromNanos(0);
     PlayerState state;
     now = tickFromNanos(k_delay_ns * 2);
-    state.vitals.last_damage = tickFromNanos(toNanos(now) - k_delay_ns);
-    state.vitals.shield = k_shield_max_hitpoints - 1;
+    state.live.vitals.last_damage = tickFromNanos(toNanos(now) - k_delay_ns);
+    state.live.vitals.shield = k_shield_max_hitpoints - 1;
     EXPECT_TRUE(shieldRegenerating(state, now));
 }
 

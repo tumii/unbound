@@ -17,8 +17,8 @@ inline constexpr NanosecondI64 k_laser_warmup_ns = 100'000'000 * ns;
 ///   loadout only a heavy's large weapon slot). Pure.
 /// \pre `state.slots.current < k_inventory_slot_count`.
 [[nodiscard]] inline bool largeCarrierCurrent(PlayerState const& state) {
-    auto const current = static_cast<InventorySlot>(state.slots.current);
-    return carrierClass(state.suit_type, state.loadout.weapons, current) ==
+    auto const current = static_cast<InventorySlot>(state.live.slots.current);
+    return carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, current) ==
            weapon::WeaponCategoryType::k_large;
 }
 
@@ -30,12 +30,12 @@ inline constexpr NanosecondI64 k_laser_warmup_ns = 100'000'000 * ns;
 ///   `large_laser_off` and `switched_at` are ignored there. Pure.
 /// \pre `state.slots.current < k_inventory_slot_count`; `state.suit_type` valid.
 [[nodiscard]] inline bool laserWanted(PlayerState const& state, TickPoint now) {
-    if (!largeCarrierCurrent(state)) return state.look.laser_on;
-    if (state.look.large_laser_off) return false;
-    if (!state.slots.switched_at.has_value()) return true;
-    NanosecondI64 const since_switch = now - *state.slots.switched_at;
-    return since_switch >= slotSwitchDuration(state.suit_type, state.loadout.weapons,
-                                              static_cast<InventorySlot>(state.slots.current));
+    if (!largeCarrierCurrent(state)) return state.live.look.laser_on;
+    if (state.live.look.large_laser_off) return false;
+    if (!state.live.slots.switched_at.has_value()) return true;
+    NanosecondI64 const since_switch = now - *state.live.slots.switched_at;
+    return since_switch >= slotSwitchDuration(state.spawn.suit_type, state.spawn.loadout.weapons,
+                                              static_cast<InventorySlot>(state.live.slots.current));
 }
 
 /// \brief The warm-up `step()` stores for `stepped` (this tick's state with every other field
@@ -49,7 +49,7 @@ inline constexpr NanosecondI64 k_laser_warmup_ns = 100'000'000 * ns;
 [[nodiscard]] inline NanosecondI64 nextLaserWarmup(PlayerState const& stepped, TickPoint now,
                                                    NanosecondI64 dt) {
     if (!laserWanted(stepped, now)) return 0 * ns;
-    return std::min<NanosecondI64>(stepped.look.laser_warmup_ns + dt, k_laser_warmup_ns);
+    return std::min<NanosecondI64>(stepped.live.look.laser_warmup_ns + dt, k_laser_warmup_ns);
 }
 
 /// \brief Whether `state`'s wrist laser is on (beam drawn for every viewer, left arm pointing):
@@ -60,9 +60,9 @@ inline constexpr NanosecondI64 k_laser_warmup_ns = 100'000'000 * ns;
 ///   the look flags say. Pure.
 /// \pre `state.slots.current < k_inventory_slot_count`.
 [[nodiscard]] inline bool laserShown(PlayerState const& state) {
-    if (state.look.laser_warmup_ns < k_laser_warmup_ns) return false;
-    if (largeCarrierCurrent(state)) return !state.look.large_laser_off;
-    return state.look.laser_on;
+    if (state.live.look.laser_warmup_ns < k_laser_warmup_ns) return false;
+    if (largeCarrierCurrent(state)) return !state.live.look.large_laser_off;
+    return state.live.look.laser_on;
 }
 
 }  // namespace unbound

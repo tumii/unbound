@@ -22,17 +22,17 @@ double distanceMm(Vec3d const& a, Vec3d const& b) {
 
 PlayerState makeAgent(std::uint64_t id, std::uint8_t team, std::int32_t armor = 500) {
     PlayerState agent;
-    agent.agent_id = id;
-    agent.team_id = team;
-    agent.vitals.armor = armor;
+    agent.spawn.agent_id = id;
+    agent.spawn.team_id = team;
+    agent.live.vitals.armor = armor;
     return agent;
 }
 
 PlayerState agentAt(std::uint64_t id, std::int64_t x, std::int64_t y, std::int64_t z) {
     PlayerState agent = makeAgent(id, 1);
-    agent.body.position =
+    agent.live.body.position =
         Vec3Point<ExactLength>{exactLengthFromMm(x), exactLengthFromMm(y), exactLengthFromMm(z)};
-    agent.body.prev_position = agent.body.position;
+    agent.live.body.prev_position = agent.live.body.position;
     return agent;
 }
 
@@ -506,28 +506,28 @@ TEST(SpectatorCameraTest, CycleNextWithNobodySpectatableChangesNothing) {
 
 TEST(SpectatorCameraTest, FirstPersonFrameCarriesTheAgentsOwnLook) {
     PlayerState agent = makeAgent(7, 1);
-    agent.look.view_yaw = 16384;
-    agent.look.view_pitch = 3000;
+    agent.live.look.view_yaw = 16384;
+    agent.live.look.view_pitch = 3000;
     SpectatorCamera cam(k_start);
     cam.followInstant(7, FollowView::k_first);
     SpectatorFrame const frame = stepCam(cam, {agent});
     EXPECT_FALSE(frame.camera_override.has_value());
     EXPECT_EQ(frame.follow_id, 7U);
     EXPECT_EQ(frame.view, FollowView::k_first);
-    EXPECT_DOUBLE_EQ(frame.look_yaw_rad, yawFromQuantum(agent.look.view_yaw));
-    EXPECT_DOUBLE_EQ(frame.look_pitch_rad, pitchFromQuantum(agent.look.view_pitch));
+    EXPECT_DOUBLE_EQ(frame.look_yaw_rad, yawFromQuantum(agent.live.look.view_yaw));
+    EXPECT_DOUBLE_EQ(frame.look_pitch_rad, pitchFromQuantum(agent.live.look.view_pitch));
 }
 
 TEST(SpectatorCameraTest, ThirdPersonFrameCarriesTheAgentsLookWithOrbitPitchClamp) {
     PlayerState agent = makeAgent(7, 1);
-    agent.look.view_yaw = 8192;
-    agent.look.view_pitch = 16000;  // ~88 degrees, past the orbit bound
+    agent.live.look.view_yaw = 8192;
+    agent.live.look.view_pitch = 16000;  // ~88 degrees, past the orbit bound
     SpectatorCamera cam(k_start);
     cam.followInstant(7, FollowView::k_third);
     SpectatorFrame const frame = stepCam(cam, {agent});
     EXPECT_EQ(frame.follow_id, 7U);
     EXPECT_EQ(frame.view, FollowView::k_third);
-    EXPECT_DOUBLE_EQ(frame.look_yaw_rad, yawFromQuantum(agent.look.view_yaw));
+    EXPECT_DOUBLE_EQ(frame.look_yaw_rad, yawFromQuantum(agent.live.look.view_yaw));
     EXPECT_DOUBLE_EQ(frame.look_pitch_rad, k_orbit_pitch_limit_rad);
     FollowLook const look = cam.followLook(agent);
     EXPECT_DOUBLE_EQ(look.pitch_rad, k_orbit_pitch_limit_rad);
@@ -535,14 +535,14 @@ TEST(SpectatorCameraTest, ThirdPersonFrameCarriesTheAgentsLookWithOrbitPitchClam
 
 TEST(SpectatorCameraTest, FreelookSeedsFromTheThirdPersonLookThenTurnsByTheDeltas) {
     PlayerState agent = makeAgent(7, 1);
-    agent.look.view_yaw = 8192;
-    agent.look.view_pitch = 1000;
+    agent.live.look.view_yaw = 8192;
+    agent.live.look.view_pitch = 1000;
     SpectatorCamera cam(k_start);
     cam.followInstant(7, FollowView::k_freelook);
     SpectatorFrame const seeded = stepCam(cam, {agent});
     EXPECT_EQ(seeded.view, FollowView::k_freelook);
-    EXPECT_DOUBLE_EQ(seeded.look_yaw_rad, yawFromQuantum(agent.look.view_yaw));
-    EXPECT_DOUBLE_EQ(seeded.look_pitch_rad, pitchFromQuantum(agent.look.view_pitch));
+    EXPECT_DOUBLE_EQ(seeded.look_yaw_rad, yawFromQuantum(agent.live.look.view_yaw));
+    EXPECT_DOUBLE_EQ(seeded.look_pitch_rad, pitchFromQuantum(agent.live.look.view_pitch));
 
     FlyInput input;
     input.look_yaw_rad = 0.2;
@@ -551,7 +551,7 @@ TEST(SpectatorCameraTest, FreelookSeedsFromTheThirdPersonLookThenTurnsByTheDelta
     EXPECT_NEAR(turned.look_yaw_rad, seeded.look_yaw_rad + 0.2, k_eps);
     EXPECT_NEAR(turned.look_pitch_rad, seeded.look_pitch_rad + 0.1, k_eps);
 
-    agent.look.view_yaw = 0;  // the agent's own look does not drive the orbit
+    agent.live.look.view_yaw = 0;  // the agent's own look does not drive the orbit
     input.look_yaw_rad = 0.0;
     input.look_pitch_rad = 10.0;
     SpectatorFrame const clamped = stepCam(cam, {agent}, input);
@@ -683,8 +683,8 @@ TEST(SpectatorCameraTest, SetFollowViewWhileAwaitingIsIgnored) {
 // A seeded, turned freelook orbit on agent 7; returns the agent.
 PlayerState turnedFreelook(SpectatorCamera& cam) {
     PlayerState agent = makeAgent(7, 1);
-    agent.look.view_yaw = 8192;
-    agent.look.view_pitch = 1000;
+    agent.live.look.view_yaw = 8192;
+    agent.live.look.view_pitch = 1000;
     cam.followInstant(7, FollowView::k_freelook);
     (void)stepCam(cam, {agent});
     FlyInput input;
@@ -694,18 +694,18 @@ PlayerState turnedFreelook(SpectatorCamera& cam) {
 }
 
 void expectThirdLook(FollowLook const& look, PlayerState const& agent) {
-    EXPECT_DOUBLE_EQ(look.yaw_rad, yawFromQuantum(agent.look.view_yaw));
-    EXPECT_DOUBLE_EQ(look.pitch_rad, pitchFromQuantum(agent.look.view_pitch));
+    EXPECT_DOUBLE_EQ(look.yaw_rad, yawFromQuantum(agent.live.look.view_yaw));
+    EXPECT_DOUBLE_EQ(look.pitch_rad, pitchFromQuantum(agent.live.look.view_pitch));
 }
 
 TEST(SpectatorCameraTest, FollowInstantUnseedsTheOrbit) {
     SpectatorCamera cam(k_start);
     PlayerState const agent = turnedFreelook(cam);
-    ASSERT_NE(cam.followLook(agent).yaw_rad, yawFromQuantum(agent.look.view_yaw));
+    ASSERT_NE(cam.followLook(agent).yaw_rad, yawFromQuantum(agent.live.look.view_yaw));
     cam.followInstant(7, FollowView::k_freelook);
     expectThirdLook(cam.followLook(agent), agent);
     SpectatorFrame const frame = stepCam(cam, {agent});
-    EXPECT_DOUBLE_EQ(frame.look_yaw_rad, yawFromQuantum(agent.look.view_yaw));
+    EXPECT_DOUBLE_EQ(frame.look_yaw_rad, yawFromQuantum(agent.live.look.view_yaw));
 }
 
 TEST(SpectatorCameraTest, SetFollowViewUnseedsTheOrbit) {
@@ -840,7 +840,7 @@ TEST(PickAgentAlongRayTest, OutsideTheRadiusIsNullopt) {
 
 TEST(PickAgentAlongRayTest, DeadAgentsAreIgnored) {
     PlayerState dead = agentAt(2, 0, 0, 20'000);
-    dead.vitals.armor = 0;
+    dead.live.vitals.armor = 0;
     std::vector<PlayerState> const agents{agentAt(1, 0, 0, 0), dead};
     EXPECT_EQ(pickAgentAlongRay(k_down, agents, 2'000.0), 1U);
 }

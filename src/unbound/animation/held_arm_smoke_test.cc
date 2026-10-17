@@ -50,33 +50,34 @@ constexpr int k_draw_ticks = 40;
 
 PlayerState const* findAgent(WorldState const& w) {
     for (PlayerState const& a : w.agents) {
-        if (a.agent_id == k_id) return &a;
+        if (a.spawn.agent_id == k_id) return &a;
     }
     return nullptr;
 }
 
 PlayerState agentOf(suit::SuitType suit) {
     PlayerState state;
-    state.agent_id = k_id;
-    state.suit_type = suit;
-    state.vitals.energy = suit::describe(suit).energy;
-    state.vitals.armor = suit::describe(suit).armor;
-    state.body.grounded = true;
-    state.arm.items_ready = armCapacity(suit, state.arm.item);
-    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_melee;
-    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+    state.spawn.agent_id = k_id;
+    state.spawn.suit_type = suit;
+    state.live.vitals.energy = suit::describe(suit).energy;
+    state.live.vitals.armor = suit::describe(suit).armor;
+    state.live.body.grounded = true;
+    state.live.arm.items_ready = armCapacity(suit, state.live.arm.item);
+    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+        WeaponType::k_melee;
+    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         WeaponType::k_pistol;
-    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         WeaponType::k_chaingun_s;
     if (suit::describe(suit).capacity.medium > 0) {
-        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+        state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
             WeaponType::k_chaingun_m;
     }
-    for (std::size_t s = 0; s < state.loadout.weapons.size(); ++s) {
-        state.slots.magazine_rounds[s] = magazineRounds(state.loadout.weapons[s]);
+    for (std::size_t s = 0; s < state.spawn.loadout.weapons.size(); ++s) {
+        state.live.slots.magazine_rounds[s] = magazineRounds(state.spawn.loadout.weapons[s]);
     }
-    state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-    state.slots.previous = state.slots.current;
+    state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    state.live.slots.previous = state.live.slots.current;
     return state;
 }
 
@@ -139,7 +140,7 @@ TEST(HeldArmSmokeTest, SweepingThePitchHoldsTheGripAndEasesTheSteadyingHand) {
                         EXPECT_TRUE(finite(arm->shoulder) && finite(arm->elbow) &&
                                     finite(arm->wrist));
                     }
-                    auto const slot = static_cast<InventorySlot>(agent->slots.current);
+                    auto const slot = static_cast<InventorySlot>(agent->live.slots.current);
                     bool const settled = tick >= k_draw_ticks &&
                                          slotSwitchProgress(*agent, now) >= 1.0 &&
                                          !reloadMotion(*agent, now).has_value() &&
@@ -155,8 +156,8 @@ TEST(HeldArmSmokeTest, SweepingThePitchHoldsTheGripAndEasesTheSteadyingHand) {
                     SkeletonPose const torso = torsoSkeletonPose(*agent, aim.frame, motion);
                     detail::HoldTargets const targets = detail::settledHoldTargets(
                         *agent, aim, gun, torso,
-                        steadyPitchInterval(suit, agent->loadout.weapons[g + 1]),
-                        gripPitchTop(suit, agent->loadout.weapons[g + 1]));
+                        steadyPitchInterval(suit, agent->spawn.loadout.weapons[g + 1]),
+                        gripPitchTop(suit, agent->spawn.loadout.weapons[g + 1]));
                     Vec3<Length> const wrist_target =
                         targets.right.palm - arms.right.hand_forward * detail::wristToPalm(suit);
                     EXPECT_LT(magnitude(arms.right.wrist - wrist_target).numerical_value_in(mm),
@@ -165,10 +166,10 @@ TEST(HeldArmSmokeTest, SweepingThePitchHoldsTheGripAndEasesTheSteadyingHand) {
                     EXPECT_LE(magnitude(wrist_target - arms.right.shoulder),
                               reach * k_hold_reach_fraction + 1e-6 * mm)
                         << "pitch " << view_pitch;
-                    if (view_pitch <= gripPitchTop(suit, agent->loadout.weapons[g + 1])) {
-                        detail::HandTarget const grip =
-                            detail::gripTarget(targets.grip_box, agent->loadout.weapons[g + 1],
-                                               suit, BodySide::k_right);
+                    if (view_pitch <= gripPitchTop(suit, agent->spawn.loadout.weapons[g + 1])) {
+                        detail::HandTarget const grip = detail::gripTarget(
+                            targets.grip_box, agent->spawn.loadout.weapons[g + 1], suit,
+                            BodySide::k_right);
                         EXPECT_EQ(arms.right.hold, HandHold::k_grip) << "pitch " << view_pitch;
                         EXPECT_LT(magnitude(targets.right.palm - grip.palm).numerical_value_in(mm),
                                   1e-6)

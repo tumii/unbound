@@ -29,24 +29,25 @@ namespace {
 PlayerState makePlayer(std::uint64_t id, std::int64_t x_mm, std::int64_t y_mm,
                        suit::SuitType suit = suit::SuitType::k_light, std::uint8_t team_id = 0) {
     PlayerState p;
-    p.agent_id = id;
-    p.body.position =
+    p.spawn.agent_id = id;
+    p.live.body.position =
         Vec3Point<ExactLength>{exactLengthFromMm(x_mm), exactLengthFromMm(y_mm), 0 * mm};
-    p.suit_type = suit;
-    p.team_id = team_id;
+    p.spawn.suit_type = suit;
+    p.spawn.team_id = team_id;
     return p;
 }
 
 PlayerState withVelocity(PlayerState p, std::int64_t vx_mm_s, std::int64_t vy_mm_s) {
-    p.body.velocity = Vec3<ExactSpeed>{vx_mm_s * (mm / s), vy_mm_s * (mm / s), 0 * (mm / s)};
+    p.live.body.velocity = Vec3<ExactSpeed>{vx_mm_s * (mm / s), vy_mm_s * (mm / s), 0 * (mm / s)};
     return p;
 }
 
 ProjectileState makeShot(std::int64_t x_mm, std::int64_t y_mm,
                          weapon::ProjectileType kind = weapon::ProjectileType::k_ball) {
     ProjectileState p;
-    p.position = Vec3Point<ExactLength>{exactLengthFromMm(x_mm), exactLengthFromMm(y_mm), 0 * mm};
-    p.weapon = referenceWeapon(kind);
+    p.live.position =
+        Vec3Point<ExactLength>{exactLengthFromMm(x_mm), exactLengthFromMm(y_mm), 0 * mm};
+    p.spawn.weapon = referenceWeapon(kind);
     return p;
 }
 
@@ -258,21 +259,22 @@ TEST(BuildOverviewFrameTest, BlastsOverTheCapAreTruncatedKeepingTheFirstEntries)
 
 FlagState makeFlagHome(std::uint8_t team_id, std::int64_t x_mm, std::int64_t y_mm) {
     FlagState flag;
-    flag.team_id = team_id;
-    flag.phase = FlagPhase::k_home;
-    flag.stand = Vec3Point<ExactLength>{exactLengthFromMm(x_mm), exactLengthFromMm(y_mm), 0 * mm};
-    flag.position = flag.stand;
+    flag.spawn.team_id = team_id;
+    flag.live.phase = FlagPhase::k_home;
+    flag.spawn.stand =
+        Vec3Point<ExactLength>{exactLengthFromMm(x_mm), exactLengthFromMm(y_mm), 0 * mm};
+    flag.live.position = flag.spawn.stand;
     return flag;
 }
 
 FlagState makeFlagCarried(std::uint8_t team_id, std::int64_t stand_x_mm, std::int64_t stand_y_mm,
                           std::int64_t pos_x_mm, std::int64_t pos_y_mm) {
     FlagState flag;
-    flag.team_id = team_id;
-    flag.phase = FlagPhase::k_carried;
-    flag.stand = Vec3Point<ExactLength>{exactLengthFromMm(stand_x_mm),
-                                        exactLengthFromMm(stand_y_mm), 0 * mm};
-    flag.position =
+    flag.spawn.team_id = team_id;
+    flag.live.phase = FlagPhase::k_carried;
+    flag.spawn.stand = Vec3Point<ExactLength>{exactLengthFromMm(stand_x_mm),
+                                              exactLengthFromMm(stand_y_mm), 0 * mm};
+    flag.live.position =
         Vec3Point<ExactLength>{exactLengthFromMm(pos_x_mm), exactLengthFromMm(pos_y_mm), 0 * mm};
     return flag;
 }

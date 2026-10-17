@@ -198,11 +198,6 @@ struct AgentVitals {
     /// applyDamage). Set by the spawn factory from the session's respawn delay, counted down by
     /// step(), 0 for a live body.
     NanosecondI64 spawn_hold_remaining_ns = 0 * ns;
-    /// While true, the spawn hold never counts below one tick: a body whose hold is > 0 stays held
-    /// until `GameServer::releaseSpawnHold` clears this (see physics_world.hpp step's held-body
-    /// rule). Carried unchanged by step(); inert on a body whose hold is already 0.
-    /// Stamped by the server's player-requested respawn paths, never by first spawns or bots.
-    bool hold_until_release = false;
 };
 
 /// \brief The inventory slots: which one is equipped, the swap animation's stamp, and each slot's
@@ -262,17 +257,9 @@ struct AgentSlots {
 ///   timing runs on and the pouch (physics_world.hpp's stepArm and step()'s refill rule).
 struct AgentArm {
     /// What the arm currently holds and would throw; see arm_item.hpp. Set at spawn to
-    /// `armItemForWeapon(weapon)`; only a flag grab changes it (to `k_flag`), and a flag release
-    /// restores `armItemForWeapon(weapon)` (physics/flag_step.hpp).
+    /// `armItemForWeapon(AgentSpawn::arm_weapon)`; only a flag grab changes it (to `k_flag`), and
+    /// a flag release restores `armItemForWeapon(AgentSpawn::arm_weapon)` (physics/flag_step.hpp).
     ArmItem item = ArmItem::k_grenade;
-    /// The arm's weapon from the loadout (`armWeapon(loadout)`): the throwable, the grapple, the
-    /// protector or the weapon the arm fires. Set once at spawn, never changed by `step()`; what
-    /// `spawnThrownProjectile` throws, what a placed ground mine carries, and what a flag release
-    /// restores `item` from (`armItemForWeapon(weapon)`). Legal (what the wire decoder accepts):
-    /// `fitsArmSlot(weapon)` (unbound/game/loadout.hpp) and `item` is either `k_flag` or
-    /// `armItemForWeapon(weapon)` -- so an arm that throws (`k_grenade`) always holds an arm
-    /// throwable, whose body is never `k_none`.
-    weapon::WeaponType weapon = weapon::k_default_arm_throw;
     /// Time since a throw was committed, 0 = arm idle -- see physics_world.hpp's stepArm, which
     /// step() applies to advance this every tick independently of the slots (the hand weapon
     /// keeps firing while the arm charges).
@@ -359,32 +346,47 @@ struct AgentMelee {
 /// \brief The per-life inventory the loadout screen chose: the weapon in each inventory slot.
 /// \detail `suit_type` plus `weapons` together ARE the player's loadout (see loadout.hpp's
 ///   Loadout); `k_none` marks an empty slot. Fixed for a life except for a server grant
-///   (`GameServer::setAgentWeapons`); never mutated by step(). The arm's own weapon lives in
-///   `AgentArm::weapon` (it rides every snapshot, addendum G4).
+///   (`GameServer::setAgentWeapons`); never mutated by step(). The arm's own weapon is
+///   `AgentSpawn::arm_weapon` (it rides every snapshot).
 struct AgentLoadout {
     std::array<weapon::WeaponType, k_inventory_slot_count> weapons = k_all_melee_weapons;
 };
 
-/// \brief Everything the sim tracks for one agent (player or bot) across ticks, grouped by role --
-///   the state WorldState::agents stores and stepWorld() advances for each agent every 100 Hz
-///   tick.
-/// \detail Every member rides the wire (serialization.cpp): the per-tick outputs of step() are not
-///   state (`AgentStepOutput`), and neither is its debug breakdown (`PlayerDebugInfo`).
-///   `agent_id` is the stable identity of this agent within the world (ego = 0); unlike a
-///   position in the agents vector it survives add/remove, so ProjectileState::owner references
-///   it. `projectiles_spawned` counts every projectile this agent ever spawned -- the low half of
-///   each spawned round's deterministic id `(agent_id << 32) | projectiles_spawned`, bumped by
-///   stepWorld on a spawn. `suit_type` picks the suit's tunables (suit::describe) and capsule
-///   (suitCapsule). `team_id`: 0 = no team (FFA, and every mode with team_count == 0), a
-///   numbered team in [1, k_max_teams], or the k_spectator_team sentinel (world/game_mode.hpp);
-///   server-owned, and the damage path consults it.
-struct PlayerState {
+/// \brief What an agent is for one life: fixed at spawn; only a server action between steps (a
+///   team change, a loadout grant, a spawn release) changes it, never stepWorld.
+/// \detail `agent_id` is the stable identity of this agent within the world (ego = 0); unlike a
+///   position in the agents vector it survives add/remove, so ProjectileSpawn::owner references
+///   it. `team_id`: 0 = no team (FFA, and every mode with team_count == 0), a numbered team in
+///   [1, k_max_teams], or the k_spectator_team sentinel (world/game_mode.hpp); server-owned, and
+///   the damage path consults it. `suit_type` picks the suit's tunables (suit::describe) and
+///   capsule (suitCapsule). `loadout` holds the weapon in each inventory slot.
+///   `arm_weapon` is the arm's weapon from the loadout (`armWeapon(loadout)`): the throwable, the
+///   grapple, the protector or the weapon the arm fires; what `spawnThrownProjectile` throws, what
+///   a placed ground mine carries, and what a flag release restores `AgentArm::item` from
+///   (`armItemForWeapon(arm_weapon)`). Legal (what the wire decoder accepts):
+///   `fitsArmSlot(arm_weapon)` (unbound/game/loadout.hpp) and `AgentArm::item` is either `k_flag`
+///   or `armItemForWeapon(arm_weapon)` -- so an arm that throws (`k_grenade`) always holds an arm
+///   throwable, whose body is never `k_none`. `hold_until_release`: while true, the spawn hold
+///   never counts below one tick: a body whose hold is > 0 stays held until
+///   `GameServer::releaseSpawnHold` clears this (see physics_world.hpp step's held-body rule);
+///   inert on a body whose hold is already 0. Stamped by the server's player-requested respawn
+///   paths, never by first spawns or bots.
+struct AgentSpawn {
     std::uint64_t agent_id = 0;
     std::uint8_t team_id = 0;
     suit::SuitType suit_type = suit::SuitType::k_light;
-    std::uint64_t projectiles_spawned = 0;
-
     AgentLoadout loadout;
+    weapon::WeaponType arm_weapon = weapon::k_default_arm_throw;
+    bool hold_until_release = false;
+};
+
+/// \brief What stepWorld advances every tick for an agent: body, vitals, slots, arm, grapple,
+///   melee and look.
+/// \detail `projectiles_spawned` counts every projectile this agent ever spawned -- the low half
+///   of each spawned round's deterministic id `(agent_id << 32) | projectiles_spawned`, bumped by
+///   stepWorld on a spawn.
+struct AgentLive {
+    std::uint64_t projectiles_spawned = 0;
     AgentBody body;
     AgentVitals vitals;
     AgentSlots slots;
@@ -392,6 +394,15 @@ struct PlayerState {
     AgentGrapple grapple;
     AgentMelee melee;
     AgentLook look;
+};
+
+/// \brief One agent (player or bot): its spawn part and its live part -- the element
+///   WorldState::agents stores and stepWorld() advances every 100 Hz tick.
+/// \detail Every member rides the wire (serialization.cpp): the per-tick outputs of step() are not
+///   state (`AgentStepOutput`), and neither is its debug breakdown (`PlayerDebugInfo`).
+struct PlayerState {
+    AgentSpawn spawn;
+    AgentLive live;
 };
 
 }  // namespace unbound

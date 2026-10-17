@@ -47,8 +47,8 @@ TEST(WsSessionTest, JoinerHandshakesAndConvergesOverWebSocket) {
         map, initial, &*host_link,
         [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);  // id assigned server-side
-            p.suit_type = loadout.suit;
-            p.loadout.weapons = loadout.weapons;
+            p.spawn.suit_type = loadout.suit;
+            p.spawn.loadout.weapons = loadout.weapons;
             return p;
         },
         512, 5);
@@ -141,8 +141,8 @@ TEST(WsSessionTest, ReliableSubStreamCarriesJoinMessagesOverWebSocket) {
         map, initial, &*host_link,
         [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
-            p.suit_type = loadout.suit;
-            p.loadout.weapons = loadout.weapons;
+            p.spawn.suit_type = loadout.suit;
+            p.spawn.loadout.weapons = loadout.weapons;
             return p;
         },
         512, 5);
@@ -223,8 +223,8 @@ TEST(WsSessionTest, ThreeClientsOverWebSocketsGetDistinctIdsAndOwnStreams) {
         map, initial, &*host_link,
         [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
-            p.suit_type = loadout.suit;
-            p.loadout.weapons = loadout.weapons;
+            p.spawn.suit_type = loadout.suit;
+            p.spawn.loadout.weapons = loadout.weapons;
             return p;
         },
         512, 5);

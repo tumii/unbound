@@ -48,12 +48,12 @@ std::vector<Vec3<double>> aimClasses() {
 
 PlayerState stateAt(suit::SuitType suit, Length x, Length y, Length z) {
     PlayerState state;
-    state.suit_type = suit;
-    state.body.position = Vec3Point<ExactLength>{
+    state.spawn.suit_type = suit;
+    state.live.body.position = Vec3Point<ExactLength>{
         static_cast<std::int64_t>(std::llround(x.numerical_value_in(mm))) * mm,
         static_cast<std::int64_t>(std::llround(y.numerical_value_in(mm))) * mm,
         static_cast<std::int64_t>(std::llround(z.numerical_value_in(mm))) * mm};
-    state.body.prev_position = state.body.position;
+    state.live.body.prev_position = state.live.body.position;
     return state;
 }
 
@@ -76,7 +76,8 @@ void expectDirNear(Vec3<double> const& expected, Vec3<double> const& actual) {
 }
 
 Vec3<Length> feetOf(PlayerState const& state) {
-    return Vec3<Length>{state.body.position.x, state.body.position.y, state.body.position.z};
+    return Vec3<Length>{state.live.body.position.x, state.live.body.position.y,
+                        state.live.body.position.z};
 }
 
 TEST(BodyPartPosesTest, HasOnePoseForEveryBodyPart) {
@@ -314,11 +315,11 @@ TEST(BodyPartPosesSmokeTest, BodyFollowsARunningAgentSteppedByStepWorld) {
         WorldState world;
         world.constraint = freeHeading();
         PlayerState agent;
-        agent.suit_type = suit;
-        agent.vitals.energy = suit::describe(suit).energy;
-        agent.vitals.armor = suit::describe(suit).armor;
-        agent.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-        agent.body.prev_position = agent.body.position;
+        agent.spawn.suit_type = suit;
+        agent.live.vitals.energy = suit::describe(suit).energy;
+        agent.live.vitals.armor = suit::describe(suit).armor;
+        agent.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        agent.live.body.prev_position = agent.live.body.position;
         world.agents.push_back(agent);
 
         PlayerInputState run;
@@ -335,8 +336,8 @@ TEST(BodyPartPosesSmokeTest, BodyFollowsARunningAgentSteppedByStepWorld) {
         EXPECT_GT(moved, Length{100.0 * mm}) << suit::name(suit);
 
         Vec3<double> const aim = aimDirFromViewAngles(stepped);
-        detail::HeadingBasis const heading =
-            detail::headingBasis(aimDirFromYawPitch(yawFromQuantum(stepped.look.view_yaw), 0.0));
+        detail::HeadingBasis const heading = detail::headingBasis(
+            aimDirFromYawPitch(yawFromQuantum(stepped.live.look.view_yaw), 0.0));
         BodyPartPoses const poses = bodyPartPoses(stepped, aim);
         std::span<BodyPart const> const body = suitBody(suit);
         ASSERT_EQ(poses.count, body.size());
@@ -353,7 +354,7 @@ TEST(BodyPartPosesSmokeTest, BodyFollowsARunningAgentSteppedByStepWorld) {
                     << suit::name(suit);
             }
         }
-        EXPECT_TRUE(stepped.body.grounded) << suit::name(suit);
+        EXPECT_TRUE(stepped.live.body.grounded) << suit::name(suit);
     }
 }
 

@@ -182,12 +182,13 @@ TEST(SliceWarsTest, CapturerFindsAHolderStandingInsideItsOwnOpenSpawnZone) {
     GameMap const map = sliceWarsValidMap();
     WorldState world;
     world.flags = initialFlags(map);
-    world.flags[0].phase = FlagPhase::k_carried;
-    world.flags[0].holder = 42;
+    world.flags[0].live.phase = FlagPhase::k_carried;
+    world.flags[0].live.holder = 42;
     PlayerState holder;
-    holder.agent_id = 42;
-    holder.team_id = 2;
-    holder.body.position = Vec3Point<ExactLength>{1500 * mm, -6000 * mm, 0 * mm};  // spawn_zones[1]
+    holder.spawn.agent_id = 42;
+    holder.spawn.team_id = 2;
+    holder.live.body.position =
+        Vec3Point<ExactLength>{1500 * mm, -6000 * mm, 0 * mm};  // spawn_zones[1]
     world.agents = {holder};
     std::vector<std::uint8_t> const owners = sliceWarsZoneOwners(3, 0);
 
@@ -200,12 +201,12 @@ TEST(SliceWarsTest, CapturerIsNulloptStandingInTheWrongTeamsZone) {
     GameMap const map = sliceWarsValidMap();
     WorldState world;
     world.flags = initialFlags(map);
-    world.flags[0].phase = FlagPhase::k_carried;
-    world.flags[0].holder = 42;
+    world.flags[0].live.phase = FlagPhase::k_carried;
+    world.flags[0].live.holder = 42;
     PlayerState holder;
-    holder.agent_id = 42;
-    holder.team_id = 2;
-    holder.body.position =
+    holder.spawn.agent_id = 42;
+    holder.spawn.team_id = 2;
+    holder.live.body.position =
         Vec3Point<ExactLength>{-1500 * mm, -6000 * mm, 0 * mm};  // team 1's own zone
     world.agents = {holder};
     std::vector<std::uint8_t> const owners = sliceWarsZoneOwners(3, 0);
@@ -217,12 +218,12 @@ TEST(SliceWarsTest, CapturerIsNulloptWhileTheFlagIsDropped) {
     GameMap const map = sliceWarsValidMap();
     WorldState world;
     world.flags = initialFlags(map);
-    world.flags[0].phase = FlagPhase::k_dropped;
-    world.flags[0].holder = 42;
+    world.flags[0].live.phase = FlagPhase::k_dropped;
+    world.flags[0].live.holder = 42;
     PlayerState holder;
-    holder.agent_id = 42;
-    holder.team_id = 2;
-    holder.body.position = Vec3Point<ExactLength>{1500 * mm, -6000 * mm, 0 * mm};
+    holder.spawn.agent_id = 42;
+    holder.spawn.team_id = 2;
+    holder.live.body.position = Vec3Point<ExactLength>{1500 * mm, -6000 * mm, 0 * mm};
     world.agents = {holder};
     std::vector<std::uint8_t> const owners = sliceWarsZoneOwners(3, 0);
 
@@ -233,8 +234,8 @@ TEST(SliceWarsTest, CapturerIsNulloptWhenTheHolderHasNoBody) {
     GameMap const map = sliceWarsValidMap();
     WorldState world;
     world.flags = initialFlags(map);
-    world.flags[0].phase = FlagPhase::k_carried;
-    world.flags[0].holder = 42;  // no matching entry in world.agents
+    world.flags[0].live.phase = FlagPhase::k_carried;
+    world.flags[0].live.holder = 42;  // no matching entry in world.agents
     std::vector<std::uint8_t> const owners = sliceWarsZoneOwners(3, 0);
 
     EXPECT_FALSE(sliceWarsCapturer(map, owners, world).has_value());
@@ -244,12 +245,12 @@ TEST(SliceWarsTest, CapturerIsNulloptWhenTheHolderIsOnTheFlagsOwnTeam) {
     GameMap const map = sliceWarsValidMap();
     WorldState world;
     world.flags = initialFlags(map);
-    world.flags[0].phase = FlagPhase::k_carried;
-    world.flags[0].holder = 42;
+    world.flags[0].live.phase = FlagPhase::k_carried;
+    world.flags[0].live.holder = 42;
     PlayerState holder;
-    holder.agent_id = 42;
-    holder.team_id = 1;  // same team as the flag it "carries"
-    holder.body.position = Vec3Point<ExactLength>{1500 * mm, -6000 * mm, 0 * mm};
+    holder.spawn.agent_id = 42;
+    holder.spawn.team_id = 1;  // same team as the flag it "carries"
+    holder.live.body.position = Vec3Point<ExactLength>{1500 * mm, -6000 * mm, 0 * mm};
     world.agents = {holder};
     std::vector<std::uint8_t> const owners = sliceWarsZoneOwners(3, 0);
 
@@ -260,12 +261,12 @@ TEST(SliceWarsTest, CapturerIsNulloptWhenTheOwnersCloseTheHoldersZone) {
     GameMap const map = sliceWarsValidMap();
     WorldState world;
     world.flags = initialFlags(map);
-    world.flags[0].phase = FlagPhase::k_carried;
-    world.flags[0].holder = 42;
+    world.flags[0].live.phase = FlagPhase::k_carried;
+    world.flags[0].live.holder = 42;
     PlayerState holder;
-    holder.agent_id = 42;
-    holder.team_id = 2;
-    holder.body.position = Vec3Point<ExactLength>{1500 * mm, -6000 * mm, 0 * mm};
+    holder.spawn.agent_id = 42;
+    holder.spawn.team_id = 2;
+    holder.live.body.position = Vec3Point<ExactLength>{1500 * mm, -6000 * mm, 0 * mm};
     world.agents = {holder};
     std::vector<std::uint8_t> const owners_open_elsewhere = sliceWarsZoneOwners(3, 1);  // not 0
 
@@ -278,12 +279,12 @@ TEST(SliceWarsTest, CapturerUsesTheAuthoredOwnerWhenLiveOwnersAreEmpty) {
     GameMap const map = sliceWarsValidMap();
     WorldState world;
     world.flags = initialFlags(map);
-    world.flags[0].phase = FlagPhase::k_carried;
-    world.flags[0].holder = 42;
+    world.flags[0].live.phase = FlagPhase::k_carried;
+    world.flags[0].live.holder = 42;
     PlayerState holder;
-    holder.agent_id = 42;
-    holder.team_id = 2;
-    holder.body.position = Vec3Point<ExactLength>{1500 * mm, -6000 * mm, 0 * mm};
+    holder.spawn.agent_id = 42;
+    holder.spawn.team_id = 2;
+    holder.live.body.position = Vec3Point<ExactLength>{1500 * mm, -6000 * mm, 0 * mm};
     world.agents = {holder};
 
     std::optional<std::uint64_t> const capturer =
@@ -298,27 +299,28 @@ TEST(SliceWarsTest, ProtectorAtTheFirstSliceDefendsTeamOneAndFacesTheAttackersAn
     GameMap const map = sliceWarsValidMap();
     DeployableState const turret = sliceWarsProtector(map, 0);
 
-    EXPECT_EQ(turret.team_id, 1);
-    EXPECT_EQ(turret.owner, 0u);
-    EXPECT_EQ(turret.kind, DeployableKind::k_protector_turret);
-    EXPECT_EQ(turret.id, 0u);
+    EXPECT_EQ(turret.spawn.team_id, 1);
+    EXPECT_EQ(turret.spawn.owner, 0u);
+    EXPECT_EQ(turret.spawn.kind, DeployableKind::k_protector_turret);
+    EXPECT_EQ(turret.spawn.id, 0u);
 
     // team 1's stand sits at (0, -6000, 0); the attacking team 2's spawn-zone anchor of
     // zones[0] (spawn_zones[1]) sits at (1500, -6000) -- straight +x from the stand.
     double const dx_mm =
-        static_cast<double>(toMillimeters(turret.center.x)) - map.objectives[0].x_mm;
+        static_cast<double>(toMillimeters(turret.spawn.center.x)) - map.objectives[0].x_mm;
     double const dy_mm =
-        static_cast<double>(toMillimeters(turret.center.y)) - map.objectives[0].y_mm;
+        static_cast<double>(toMillimeters(turret.spawn.center.y)) - map.objectives[0].y_mm;
     EXPECT_NEAR(std::sqrt(dx_mm * dx_mm + dy_mm * dy_mm), k_slice_wars_turret_offset_mm, 1.0);
     EXPECT_GT(dx_mm, 0.0) << "must point toward the attacker's anchor, +x here";
-    EXPECT_EQ(toMillimeters(turret.center.z), static_cast<std::int64_t>(map.objectives[0].z_mm) +
-                                                  toMillimeters(turret.half_extents.z));
+    EXPECT_EQ(toMillimeters(turret.spawn.center.z),
+              static_cast<std::int64_t>(map.objectives[0].z_mm) +
+                  toMillimeters(turret.spawn.half_extents.z));
 }
 
 TEST(SliceWarsTest, ProtectorAtTheLastSliceDefendsTeamTwo) {
     GameMap const map = sliceWarsValidMap();
     DeployableState const turret = sliceWarsProtector(map, 2);
-    EXPECT_EQ(turret.team_id, 2);
+    EXPECT_EQ(turret.spawn.team_id, 2);
 }
 
 // -- The baked map -------------------------------------------------------------
