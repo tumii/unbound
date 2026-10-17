@@ -1,6 +1,6 @@
 # PLAN-shell-orchestrator: main.cpp as a minimal orchestration loop over SDL-free shell modules, each a state datum with an update function
 
-Status: ready
+Status: in-progress (phases 0-1 on main)
 High pair: no
 Backlog source: none (the developer, 2026-10-15: "a lot of logic is in the main which should be really just a minimal orchestrating loop"; "input mapping shall use the world+ego state and player keys to generate the player controls"). Folds in docs/backlog/NEXT--1--investigate-architectural-debt.md ("dependency cutter keymapper check (state in (context aware), keys in, context-aware commands out)").
 Concept sources: none (architecture only). GUIDELINES.md "Architecture": "the main loop shall be only minimal orchestration, everything that can be made into separate modules shall move there".
@@ -478,13 +478,8 @@ Each phase's merge repeats these (the orchestrator adds them once as P-SHELL-NN)
 ## Sequencing
 
 Each phase is one merge with several commits that each build and pass `tools/run_tests.sh`. Phases run strictly in order.
-0. **Frame.**
-   - (a) `input:bindings` without SDL.
-   - (b) Package, `keys.hpp` with `ShellBindings`, built by `binding_resolve` in app; main matches shell keys through it.
-   - (c) `shell:session_datums` split.
-   - (d) `frame_inputs.hpp` and `app/frame_pump`; the event loop iterates `FrameInputs::events` with each handler reading `ShellEvent` fields (mechanical). ImGui is still fed by main's event loop from the raw `SDL_Event` at today's place, not in the pump: feeding it at pump time leaks the chat key's letter into the chat field (P-SHELL-01). Phase 3 moves it behind the routes.
-   - (e) Assertion 14.
-1. **Requests**: `RequestState`/`ShellRequests`/`issue`; every publish site in main issues into one per-frame `ShellRequests` published at frame end.
+0. **Frame**: on main.
+1. **Requests**: on main.
 2. **Hot reload.**
 3. **Routing**: `routeEvents`, `ShellCommand`, `EventRoute`. The handlers in main switch on commands; ImGui, key walkthrough capture and binding capture move behind the routes.
 4. **Controls.**
