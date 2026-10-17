@@ -156,14 +156,14 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
 ///   both centred on the objective's own point) and every flag (a pole box `k_flag_pole_radius_mm
 ///   *2` square by `k_flag_pole_height_mm` tall, a patch box `k_flag_patch_mm` square by
 ///   `k_flag_patch_half_thickness_mm*2` thick at yaw 0) via `drawStructureSlices`, at
-///   `flagPoseAt(flag.position)` for a home/dropped/flying flag or `heldFlagPose(holder, flag,
+///   `flagPoseAt(flag.live.position)` for a home/dropped/flying flag or `heldFlagPose(holder, flag,
 ///   aim frame, now)` for a `k_carried` one -- `holder` is `ego` (when `ego_has_body` and its id
 ///   matches), aimed with `ego_aim.frame` (the aim its held weapons and arm are drawn with), or the
 ///   matching entry of `agents`, aimed with `weaponAimOf(holder).frame`; a carried flag whose
 ///   holder is in neither is skipped. The held pose takes the zero body motion (`BodyMotion{}`):
 ///   the 2D view resolves no body motion.
 /// \detail The stand/socket/pole draw in the deployable grey at full hitpoints
-///   (`deployableColor(1.0)`); the patch draws in `teamColor(flag.team_id).value_or(
+///   (`deployableColor(1.0)`); the patch draws in `teamColor(flag.spawn.team_id).value_or(
 ///   k_spawn_zone_unbound_color)`. A stand or flag whose footprint the slice line misses is
 ///   skipped entirely, same as a map structure. Call after drawDeployableSlices, before agents.
 ///   `now` is the published world tick a carried flag's hand pose reads.
@@ -272,10 +272,10 @@ void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState cons
 ///   -- today only `weapon::ImpactBehavior::k_hover`) is the one exception: it draws at the settled
 ///   hover mine deployable's own size, matching the deployable it becomes, plus a payload-hued spin
 ///   cue through its centre (renderer.cpp's own `hoverMineSpinLineHalfLengthMm`, driven by
-///   `render::hoverMinePose(now_ns, p.id)`'s `vertical_yaw_rad`). `now_ns` is the sim tick's own
-///   raw nanoseconds (`core/units.hpp`'s `toNanos`, never wall-clock) that pose derives from. The
-///   body's (and the spin cue's) alpha is multiplied by `outOfMapFade(p, tickFromNanos(now_ns))`
-///   (physics/projectile.hpp), so a round that left the map fades out.
+///   `render::hoverMinePose(now_ns, p.spawn.id)`'s `vertical_yaw_rad`). `now_ns` is the sim tick's
+///   own raw nanoseconds (`core/units.hpp`'s `toNanos`, never wall-clock) that pose derives from.
+///   The body's (and the spin cue's) alpha is multiplied by `outOfMapFade(p,
+///   tickFromNanos(now_ns))` (physics/projectile.hpp), so a round that left the map fades out.
 void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                      std::vector<ProjectileState> const& projectiles, std::int64_t now_ns);
 

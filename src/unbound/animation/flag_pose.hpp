@@ -39,9 +39,9 @@ namespace unbound {
 ///   stood), and it then travels to the carry pose, which it reaches without a jump; outside the
 ///   pull-in the pole follows the arm through the carry and a throw's windup, swing and return.
 ///   Pure.
-/// \pre `aim_dir` unit; `flag.phase == k_carried && flag.holder == holder.spawn.agent_id` and
-///   `holder.live.arm.item == ArmItem::k_flag` for the carried pose (any other pair still gives a
-///   finite pose hanging from the holder's current arm); every field of `motion` finite.
+/// \pre `aim_dir` unit; `flag.live.phase == k_carried && flag.live.holder == holder.spawn.agent_id`
+///   and `holder.live.arm.item == ArmItem::k_flag` for the carried pose (any other pair still gives
+///   a finite pose hanging from the holder's current arm); every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(holder, aim_dir, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. With the zero motion the result is the unmoved pose;

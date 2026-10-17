@@ -111,7 +111,7 @@ TEST(DiscPoseTest, RadiusMatchesDiscRenderRadiusByLaunchingWeapon) {
 }
 
 // discPose's own kind is never checked (the caller only ever asks for isDiscLikeProjectile kinds)
-// -- the shuriken projectile's drawn radius comes off discDrawRadius(p.weapon) exactly like a
+// -- the shuriken projectile's drawn radius comes off discDrawRadius(p.spawn.weapon) exactly like a
 // disc's, never a re-pinned literal.
 TEST(DiscPoseTest, RadiusForAShurikenMatchesDiscRenderRadiusByLaunchingWeapon) {
     ProjectileState p;

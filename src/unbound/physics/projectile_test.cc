@@ -123,7 +123,7 @@ void resolveEgoCollisions(PlayerState& ego, TickPoint now,
 }  // namespace
 
 // --- stepProjectile ---
-// Most of these exercise k_ball (the default ProjectileState::kind),
+// Most of these exercise k_ball (the default ProjectileSpawn::weapon body),
 // whose behavior doesn't depend on now at all, so 0 is used throughout
 // unless a test is specifically about time-gated weapon behavior below.
 
@@ -173,7 +173,7 @@ TEST(StepProjectileTest, PreservesOwnerAcrossTicks) {
 }
 
 // Regression: owner_team (stamped once at spawn from the firer's AgentSpawn::team_id -- see
-// ProjectileState::owner_team's own comment) must likewise survive stepping unchanged --
+// ProjectileSpawn::owner_team's own comment) must likewise survive stepping unchanged --
 // applyExplosionForce reads it directly off the projectile rather than looking the firer's team up
 // live, precisely so a dead firer's splash still resolves the right friendly-fire team.
 TEST(StepProjectileTest, PreservesOwnerTeamAcrossTicks) {
@@ -3149,7 +3149,7 @@ TEST(ResolveProjectileCollisionsChassisTest, ImpactChassisOwnerGraceLiftsAfterTh
 
 // ---------------------------------------------------------------------------
 // Direct-hit damage comes from weapon::WeaponDescription::Firing::hit_impulse (see
-// ProjectileState::weapon's own doc comment).
+// ProjectileSpawn::weapon's own doc comment).
 // ---------------------------------------------------------------------------
 
 // These two do not pin a literal (not
@@ -3252,7 +3252,7 @@ TEST(DirectHitFlatDamageTest, ShurikenLauncherLDirectHitDealsPenetratingHitpoint
 
 // ---------------------------------------------------------------------------
 // spawnFiredProjectile/spawnThrownProjectile set the
-// projectile's weapon -- per ProjectileState::weapon's own doc and
+// projectile's weapon -- per ProjectileSpawn::weapon's own doc and
 // AgentSpawn::arm_weapon's own doc ("what spawnThrownProjectile throws").
 // ---------------------------------------------------------------------------
 

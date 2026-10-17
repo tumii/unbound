@@ -51,7 +51,7 @@ inline constexpr double k_radians_per_unit = k_two_pi / k_angle_units_per_turn;
 
 /// \brief Converts a signed angular rate in radians/second to the same quantized-angle-units
 /// convention `yawToQuantum` uses for a position, so a fixed-point wire-carried turn rate (e.g.
-/// `DeployableState::aim_yaw_rate`) stays in the one unit family every quantized angle here does.
+/// `DeployableLive::aim_yaw_rate`) stays in the one unit family every quantized angle here does.
 [[nodiscard]] constexpr double angleUnitsPerSecondFromRadians(double radians_per_second) {
     return radians_per_second * detail::k_units_per_radian;
 }

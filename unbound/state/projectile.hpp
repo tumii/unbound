@@ -13,11 +13,11 @@ namespace unbound {
 
 /// \brief The motion regime of a projectile: `k_free` is ordinary flight (gravity/drag/bounce);
 ///   `k_stuck` is a sticky round after it has stuck to a surface (no motion, no gravity, counting
-///   down `ProjectileState::armed_remaining_ns` to detonation); `k_hover` is a mine the tick it
+///   down `ProjectileLive::armed_remaining_ns` to detonation); `k_hover` is a mine the tick it
 ///   settles (no motion, no gravity) -- transient: `stepWorld` converts any such projectile into a
 ///   `k_mine` deployable before the tick ends (physics/deployable_step.hpp's `mineFromProjectile`),
 ///   so no `k_hover` projectile ever survives a `stepWorld` call or rides the wire; `k_attached`
-///   is a sticky round stuck to an agent (`ProjectileState::attached_agent`), moved with it by
+///   is a sticky round stuck to an agent (`ProjectileLive::attached_agent`), moved with it by
 ///   `carryAttachedProjectiles` and counting down `armed_remaining_ns` like `k_stuck`.
 enum class ProjectileMotion : std::uint8_t {
     k_free,
@@ -33,59 +33,60 @@ inline constexpr std::size_t k_projectile_motion_count = 4;
 /// \brief What a projectile is from the tick it spawned: identity, owner, spawn tick and firing
 ///   weapon; never changed by a step.
 struct ProjectileSpawn {
-    // Stable, deterministic identity: (owner << 32) | the firer's own
-    // per-agent spawn counter, minted by stepWorld -- unique across owners and
-    // reproducible from the input stream (used e.g. for per-ball trail
-    // rendering and, later, network reference).
+    /// Stable, deterministic identity: (owner << 32) | the firer's own
+    /// per-agent spawn counter, minted by stepWorld -- unique across owners and
+    /// reproducible from the input stream (used e.g. for per-ball trail
+    /// rendering and, later, network reference).
     std::uint64_t id = 0;
-    // The stable agent id (AgentSpawn::agent_id, NOT a vector index) of the
-    // agent that fired this projectile (ego = 0; bots and networked players
-    // get their own). Scopes the self-collision grace to *its* firer only -- a
-    // shot passes through the agent that fired it for the first few ticks but
-    // hits any OTHER agent immediately (see resolveProjectileCollisions /
-    // k_owner_collision_grace). Being a stable id (not an index), it stays
-    // correct even as agents are added/removed mid-round.
+    /// The stable agent id (AgentSpawn::agent_id, NOT a vector index) of the
+    /// agent that fired this projectile (ego = 0; bots and networked players
+    /// get their own). Scopes the self-collision grace to *its* firer only -- a
+    /// shot passes through the agent that fired it for the first few ticks but
+    /// hits any OTHER agent immediately (see resolveProjectileCollisions /
+    /// k_owner_collision_grace). Being a stable id (not an index), it stays
+    /// correct even as agents are added/removed mid-round.
     std::uint64_t owner = 0;
-    // The firer's AgentSpawn::team_id, stamped once at spawn (world_step.cpp) and carried forward
-    // unchanged by every stepProjectile call after -- unlike `owner` (looked up live against
-    // `agents` by resolveProjectileCollisions to attribute a direct hit), applyExplosionForce reads
-    // this field directly so a splash still resolves the correct friendly-fire team even once its
-    // firer has been pruned from the agent list. 0 (no
-    // team / FFA) for an owner with no team.
+    /// The firer's AgentSpawn::team_id, stamped once at spawn (world_step.cpp) and carried forward
+    /// unchanged by every stepProjectile call after -- unlike `owner` (looked up live against
+    /// `agents` by resolveProjectileCollisions to attribute a direct hit), applyExplosionForce
+    /// reads this field directly so a splash still resolves the correct friendly-fire team even
+    /// once its firer has been pruned from the agent list. 0 (no team / FFA) for an owner with no
+    /// team.
     std::uint8_t owner_team = 0;
     TickPoint spawn_timestamp = tickFromNanos(0);
-    // The firing weapon's own catalogue row (weapon_table.hpp's weapon::WeaponType), set once at
-    // spawn by spawnFiredProjectile/spawnThrownProjectile/the protector -- the projectile's
-    // identity: its body, impact behavior and payload are the weapon's (projectileBody,
-    // projectileBehavior, projectilePayload), and resolveProjectileCollisions reads
-    // weapon::describe(weapon).firing.hit_impulse for a direct hit's push and damage. Never k_none
-    // on a live projectile; defaults to the ball launcher (a k_ball body). The vector this element
-    // lives in can hold a live mix of every weapon at once (fire a chaingun burst, then throw a
-    // grenade -- both coexist).
+    /// The firing weapon's own catalogue row (weapon_table.hpp's weapon::WeaponType), set once at
+    /// spawn by spawnFiredProjectile/spawnThrownProjectile/the protector -- the projectile's
+    /// identity: its body, impact behavior and payload are the weapon's (projectileBody,
+    /// projectileBehavior, projectilePayload), and resolveProjectileCollisions reads
+    /// weapon::describe(weapon).firing.hit_impulse for a direct hit's push and damage. Never k_none
+    /// on a live projectile; defaults to the ball launcher (a k_ball body). The vector this element
+    /// lives in can hold a live mix of every weapon at once (fire a chaingun burst, then throw a
+    /// grenade -- both coexist).
     weapon::WeaponType weapon = weapon::WeaponType::k_ball_launcher;
 };
 
 /// \brief What the step advances for a projectile in flight every tick.
 struct ProjectileLive {
-    Vec3Point<ExactLength> position;  // mm, the ball's *center*, after this tick
-    Vec3Point<ExactLength>
-        prev_position;          // mm, its center before this tick -- the other end of this
-                                // tick's swept path, for both collision (sweptSphere*Overlap)
-                                // and rendering (a continuous capsule between the two, since a
-                                // fast ball's position can visibly "jump" tick to tick otherwise)
-    Vec3<ExactSpeed> velocity;  // mm/s (typed authoritative state)
-    // Set by stepProjectile/resolveProjectileCollisions on a despawn-triggering impact (or a
-    // grenade's hard fuse); read by the tick loop to both erase this entry AND, if
-    // yieldPropertiesForWeapon(weapon).has_explosion, spawn an Explosion at its last position.
+    /// Mm, the ball's *center*, after this tick.
+    Vec3Point<ExactLength> position;
+    /// mm, its center before this tick -- the other end of this tick's swept path, for both
+    /// collision (sweptSphere*Overlap) and rendering (a continuous capsule between the two, since a
+    /// fast ball's position can visibly "jump" tick to tick otherwise).
+    Vec3Point<ExactLength> prev_position;
+    /// Mm/s (typed authoritative state).
+    Vec3<ExactSpeed> velocity;
+    /// Set by stepProjectile/resolveProjectileCollisions on a despawn-triggering impact (or a
+    /// grenade's hard fuse); read by the tick loop to both erase this entry AND, if
+    /// yieldPropertiesForWeapon(weapon).has_explosion, spawn an Explosion at its last position.
     bool should_despawn = false;
-    // The projectile's current motion regime -- k_free for every round but a sticky one that has
-    // stuck to a surface (k_stuck) or to an agent (k_attached), or a mine that has settled
-    // (k_hover); see ProjectileMotion's own comment. Drives stepProjectile's per-motion rules.
+    /// The projectile's current motion regime -- k_free for every round but a sticky one that has
+    /// stuck to a surface (k_stuck) or to an agent (k_attached), or a mine that has settled
+    /// (k_hover); see ProjectileMotion's own comment. Drives stepProjectile's per-motion rules.
     ProjectileMotion motion = ProjectileMotion::k_free;
-    // Countdown to detonation once armed (a sticky round after it has stuck or attached):
-    // decremented by stepProjectile each tick while it is > 0 (stuck, attached, or flying again
-    // after coming loose), 0 meaning "not armed", and reaching 0 detonates it. Stays 0 for every
-    // non-sticky weapon.
+    /// Countdown to detonation once armed (a sticky round after it has stuck or attached):
+    /// decremented by stepProjectile each tick while it is > 0 (stuck, attached, or flying again
+    /// after coming loose), 0 meaning "not armed", and reaching 0 detonates it. Stays 0 for every
+    /// non-sticky weapon.
     NanosecondI64 armed_remaining_ns = 0 * ns;
     /// The agent a k_attached round rides on (`AgentSpawn::agent_id`); 0 and unread otherwise.
     std::uint64_t attached_agent = 0;
@@ -106,14 +107,14 @@ struct ProjectileLive {
 /// \brief Step-local values of a projectile: never serialized, cleared by the step that
 ///   writes them.
 struct ProjectileScratch {
-    // Transient, never serialized, reset to -1 by every stepProjectile call before it decides
-    // this tick's contacts: the index, into the `solids` span that tick's kernel calls shared
-    // (physics/deployable_step.hpp's worldSolids -- map structures first, then one entry per
-    // WorldState::deployables element, in order), of the structure/deployable this round
-    // impacted this tick, or -1 on a tick with no structure/deployable impact at all. An index
-    // `>= map.structures.size()` names deployables[index - map.structures.size()] -- how
-    // stepWorld (world_step.cpp) attributes a round's direct-hit damage to a deployable without
-    // stepProjectile itself needing to know about DeployableState.
+    /// Transient, never serialized, reset to -1 by every stepProjectile call before it decides
+    /// this tick's contacts: the index, into the `solids` span that tick's kernel calls shared
+    /// (physics/deployable_step.hpp's worldSolids -- map structures first, then one entry per
+    /// WorldState::deployables element, in order), of the structure/deployable this round
+    /// impacted this tick, or -1 on a tick with no structure/deployable impact at all. An index
+    /// `>= map.structures.size()` names deployables[index - map.structures.size()] -- how
+    /// stepWorld (world_step.cpp) attributes a round's direct-hit damage to a deployable without
+    /// stepProjectile itself needing to know about DeployableState.
     std::int32_t impact_solid = -1;
     /// Transient, never serialized: true iff the stepProjectile call that produced this state
     /// turned a `k_free` round without a running countdown into `k_stuck` (it stuck on this
@@ -145,7 +146,8 @@ struct ProjectileScratch {
 
 /// \brief One live projectile in flight -- the element type of WorldState::projectiles, which can
 ///   hold a live mix of every weapon::ProjectileType at once.
-/// \detail Field-by-field semantics are documented per field below.
+/// \detail Field-by-field semantics are documented on ProjectileSpawn, ProjectileLive and
+///   ProjectileScratch.
 struct ProjectileState {
     ProjectileSpawn spawn;
     ProjectileLive live;

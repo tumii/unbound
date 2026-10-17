@@ -188,17 +188,16 @@ namespace detail {
 }
 
 /// \brief The box of `slot`'s gun at `key`, for its carrier `c =
-/// carrierClass(state.spawn.suit_type,
-///   state.spawn.loadout.weapons, slot)` (`k_small` or `k_medium`). Half extents `(x, y, z) =
-///   weaponFrameVec(weaponFoldedHalfExtents(weapon))` (also the result's). With `T =
-///   torsoSkeletonPose(state, aim.frame, motion)` and `b` the key's bone (`k_pelvis` for
-///   `k_hand_over` and `k_hand_back`, `k_chest` for `k_stow`): `R`, `F`, `U` the `right`,
-///   `forward`, `up` of `T.bones[b]`, `P(o) = restPointOn(suit, T, b, o)`; with the zero motion
-///   that is `R = h.right`, `F = h.horizontal`, `U = (0, 0, 1)` exactly and `P(o)` the point
+///   carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot)` (`k_small` or
+///   `k_medium`). Half extents `(x, y, z) = weaponFrameVec(weaponFoldedHalfExtents(weapon))` (also
+///   the result's). With `T = torsoSkeletonPose(state, aim.frame, motion)` and `b` the key's bone
+///   (`k_pelvis` for `k_hand_over` and `k_hand_back`, `k_chest` for `k_stow`): `R`, `F`, `U` the
+///   `right`, `forward`, `up` of `T.bones[b]`, `P(o) = restPointOn(suit, T, b, o)`; with the zero
+///   motion that is `R = h.right`, `F = h.horizontal`, `U = (0, 0, 1)` exactly and `P(o)` the point
 ///   `detail::bodyPoint` places at `h` for `o`, within 1e-6 mm (`h =
 ///   detail::headingBasis(aim.frame)`). With `L = bodyLandmarks(suit)`, `G = suitGeometry(suit)`,
-///   `A = G.handover`, `g = weaponGripHalfExtents(weapon)` (`g.forward` its half length, `g.up`
-///   its half height) and a box written `{forward, up, right; center}`, the keys are:
+///   `A = G.handover`, `g = weaponGripHalfExtents(weapon)` (`g.forward` its half length, `g.up` its
+///   half height) and a box written `{forward, up, right; center}`, the keys are:
 ///   - `k_stow`, small carrier: `{-R, F, -U; P(0, L.stow_seat - k_stow_gap, G.stow_floor_up
 ///     + s) - F*y + U*x}` with `s = G.carriers.small_pair.segment_radius + k_stow_gap`: lying
 ///     across the lower pack pointing left, rolled so its top face lies on the plane `k_stow_gap`

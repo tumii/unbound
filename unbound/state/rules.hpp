@@ -30,18 +30,21 @@ namespace unbound {
 ///   compiling unchanged.
 /// \todo ISSUE 26-09-30-08 Slice and circle clamp edge cases
 struct MovementConstraint {
-    // Present => clamped to this plane; absent => unclamped / free heading.
+    /// Present: clamped to this plane; absent: unclamped (free heading).
     std::optional<Slice> plane = Slice{};
 
+    /// \brief Clamped to the origin/+x slice, `Slice{}`'s own default.
     constexpr MovementConstraint() = default;
-    // NOLINTNEXTLINE(google-explicit-constructor) -- deliberate: "clamped to
-    // this plane" reads naturally at call sites, and keeps existing
-    // step(..., slice) callers source-compatible.
+    /// \brief Clamped to `clamp_plane`; implicit so a call site that passes a slice reads as
+    ///   "clamped to this plane".
+    // NOLINTNEXTLINE(google-explicit-constructor)
     constexpr MovementConstraint(Slice const& clamp_plane) : plane(clamp_plane) {}
-    // NOLINTNEXTLINE(google-explicit-constructor) -- freeHeading() spelled as
-    // MovementConstraint{std::nullopt}.
+    /// \brief Unclamped (free heading); implicit so `freeHeading()` is
+    ///   `MovementConstraint{std::nullopt}`.
+    // NOLINTNEXTLINE(google-explicit-constructor)
     constexpr MovementConstraint(std::nullopt_t) : plane(std::nullopt) {}
 
+    /// \brief Whether a plane is present (the agent is clamped to it).
     [[nodiscard]] constexpr bool clamped() const noexcept { return plane.has_value(); }
     /// \brief The plane the agent is confined to.
     /// \pre `clamped()`.

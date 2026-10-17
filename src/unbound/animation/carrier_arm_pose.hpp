@@ -126,8 +126,7 @@ struct CarrierArmPoses {
 ///   medium left, medium right, large; absent carriers (`segment_count == 0` in
 ///   `suitGeometry(state.spawn.suit_type).carriers`) skipped.
 /// \pre `aim.frame` unit; `state.spawn.suit_type` valid; `state.live.slots.current`,
-/// `state.live.slots.previous`
-///   < `k_inventory_slot_count`; every field of `motion` finite.
+///   `state.live.slots.previous` < `k_inventory_slot_count`; every field of `motion` finite.
 /// \detail With `Sk = torsoSkeletonPose(state, aim.frame, motion)` and `Q` its chest bone (with
 ///   the zero motion exactly the heading basis `detail::headingBasis(aim.frame)` and world up),
 ///   `P = restPointOn(suit, Sk, k_chest, .)`, `t = slotSwitchProgress(state, now)`, `t_out =

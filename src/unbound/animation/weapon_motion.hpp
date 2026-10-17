@@ -213,8 +213,7 @@ struct WeaponPartPoses {
 ///   quarter, stay open, close over the last); 0 otherwise (another slot, another weapon, no break
 ///   running, a switch in progress). In `[0, k_shotgun_break_deg]`; 0 at `p = 0` and `p = 1`. Pure.
 /// \pre `slot < k_inventory_slot_count`; `state.live.slots.current < k_inventory_slot_count`; `now
-/// >=
-///   *state.live.slots.switched_at` when set.
+///   >= *state.live.slots.switched_at` when set.
 [[nodiscard]] inline double shotgunBreakRad(PlayerState const& state, InventorySlot slot,
                                             TickPoint now) {
     if (static_cast<std::size_t>(slot) != state.live.slots.current) return 0.0;

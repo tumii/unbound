@@ -75,7 +75,7 @@ class GameServer {
     /// \brief Pre-composed world -- the listen-server/host flow, where the world already holds
     ///   the host's ego (conventionally k_ego_agent_id) plus any bots.
     /// \detail Future addAgent ids continue past the highest id already present; likewise future
-    ///   addDeployable ids continue past the highest DeployableState::id already in
+    ///   addDeployable ids continue past the highest DeployableSpawn::id already in
     ///   `initial.deployables`. `initial.flags` is kept as given when non-empty; an empty vector is
     ///   seeded from `map`'s own `k_flag_stand` objectives (`initialFlags`), same as the other
     ///   constructor. Every agent already in `initial.agents` gets the same default `nameOf` as

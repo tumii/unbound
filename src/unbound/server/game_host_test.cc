@@ -456,7 +456,6 @@ TEST(GameHostTest, RosterListsHostFirstThenIdentifiedJoiner) {
         host.poll();
         host.tick();
     }
-    // Set the host's identity after the joiner's: ordering must not follow arrival.
     host.setLocalIdentity(AgentIdentity{.name = "hosty"});
     std::vector<AgentIdentity> const roster = host.roster();
     ASSERT_EQ(roster.size(), 2u);

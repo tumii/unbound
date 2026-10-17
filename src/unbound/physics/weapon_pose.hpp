@@ -159,8 +159,8 @@ inline AimBasis aimBasis(Vec3<double> const& aim_dir, Vec3<double> const& headin
 }
 
 /// \brief `aimDirFromYawPitch(yawFromQuantum(state.live.look.view_yaw),
-/// pitchFromQuantum(state.live.look.view_pitch))`
-///   -- a remote agent's authoritative aim for every presentation pose.
+///   pitchFromQuantum(state.live.look.view_pitch))` -- a remote agent's authoritative aim for every
+///   presentation pose.
 [[nodiscard]] inline Vec3<double> aimDirFromViewAngles(PlayerState const& state) {
     return aimDirFromYawPitch(yawFromQuantum(state.live.look.view_yaw),
                               pitchFromQuantum(state.live.look.view_pitch));
@@ -525,8 +525,7 @@ namespace detail {
 
 /// \brief The box of the weapon in `slot` held at its firing position for `aim`.
 /// \pre `aim.frame` unit; `slot < k_inventory_slot_count`; `state.spawn.loadout.weapons[slot]` is
-/// not
-///   `k_none` (for `k_none` the result is finite with zero half extents).
+///   not `k_none` (for `k_none` the result is finite with zero half extents).
 /// \detail With `w` the weapon, `F = firingPoint(state, aim.frame,
 ///   firingMountForSlot(state.spawn.suit_type, slot, state.spawn.loadout.weapons))`, `a =
 ///   weaponMuzzleAnchor(w)`:

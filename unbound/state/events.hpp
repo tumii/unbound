@@ -44,7 +44,7 @@ enum class DamageSource : std::uint8_t {
 ///   the carrier's feet, no extra impulse), `k_none` otherwise (every non-grenade kind, an
 ///   explosive-payload grenade, a splash hit, a self-hit, or a FIRED kinetic round -- the thumper,
 ///   any grenade launcher -- even though it carries the same `k_impulse` payload). "Thrown" means
-///   `weapon::isArmThrowable(ProjectileState::weapon)`; every `k_shock` grenade is
+///   `weapon::isArmThrowable(ProjectileSpawn::weapon)`; every `k_shock` grenade is
 ///   thrown (no fired weapon spawns one), so only the kinetic branch is actually gated by this. Set
 ///   only by `resolveProjectileCollisions` on `DamageEvent`; consumed by `physics/flag_step.hpp`'s
 ///   `applyForcedFlagDrops`.
@@ -74,7 +74,7 @@ struct DamageEvent {
     ///   `k_melee`, stepWorld's surface-impact damage sets `k_environment` and
     ///   resolveAgentCollisions sets `k_collision`.
     DamageSource source = DamageSource::k_projectile;
-    /// \brief The weapon that fired the impacting projectile (`ProjectileState::weapon`, whose
+    /// \brief The weapon that fired the impacting projectile (`ProjectileSpawn::weapon`, whose
     ///   body is `weapon::projectile(weapon)`), whose blast this is, or that swung the melee hit --
     ///   what a kill line names; `k_none` for environment and collision damage.
     weapon::WeaponType weapon = weapon::WeaponType::k_none;
@@ -85,7 +85,7 @@ struct DamageEvent {
     FlagDropKind flag_drop = FlagDropKind::k_none;
     /// \brief Whether this hit is (part of) a midair. Set by resolveProjectileCollisions on a
     ///   direct hit to `amount > 0 && isMidairHit(k_direct, weapon, source_owner, the round's
-    ///   stored ProjectileState::owner_team, the target as stepped this tick)`, and by stepWorld's
+    ///   stored ProjectileSpawn::owner_team, the target as stepped this tick)`, and by stepWorld's
     ///   blast pass on a round's k_explosion event whose target is the round's `struck_agent` to
     ///   `amount > 0 && isMidairHit(k_own_contact_blast, weapon, source_owner, the round's
     ///   owner_team, that target)` (physics/midair.hpp); that contact blast lands in the same
@@ -128,12 +128,14 @@ struct FireEvent {
     TickPoint tick = tickFromNanos(0);
     std::uint64_t owner = 0;
     std::uint64_t projectile_id = 0;
-    /// \brief The weapon that fired the round (`ProjectileState::weapon`; its body is
+    /// \brief The weapon that fired the round (`ProjectileSpawn::weapon`; its body is
     ///   `weapon::projectile(weapon)`) -- what tells a disc from a shuriken or a bolt from an
     ///   ex-tip bolt (color, lifetime, explosion).
     weapon::WeaponType weapon = weapon::WeaponType::k_none;
-    Vec3Point<ExactLength> position;  // muzzle, mm
-    Vec3<ExactSpeed> velocity;        // launch velocity, mm/s
+    /// Muzzle, mm.
+    Vec3Point<ExactLength> position;
+    /// Launch velocity, mm/s.
+    Vec3<ExactSpeed> velocity;
 };
 
 /// \brief A projectile or a mine detonated this tick: `weapon` is the weapon whose blast it is (so
@@ -148,10 +150,11 @@ struct ExplosionEvent {
     /// \brief The weapon whose table row the blast reads (`Explosion::source_weapon`): for a
     ///   round, the weapon that fired it -- what tells a disc from a shuriken or a bolt from an
     ///   ex-tip bolt; for a mine, the hover mine of the mine's payload (see
-    ///   `DeployableState::payload`), for a placed ground mine too. Its radius, push and payload
+    ///   `DeployableSpawn::payload`), for a placed ground mine too. Its radius, push and payload
     ///   are that weapon's (`weapon::Explosion`, `weapon::payload`).
     weapon::WeaponType weapon = weapon::WeaponType::k_none;
-    Vec3Point<ExactLength> position;  // blast center, mm
+    /// Blast center, mm.
+    Vec3Point<ExactLength> position;
 };
 
 /// \brief Authoritative round-end signal for remote reconstruction: emitted for EVERY despawn
@@ -162,14 +165,15 @@ struct DespawnEvent {
     TickPoint tick = tickFromNanos(0);
     std::uint64_t owner = 0;
     std::uint64_t projectile_id = 0;
-    /// \brief The weapon that fired the round (`ProjectileState::weapon`) -- what tells a disc
+    /// \brief The weapon that fired the round (`ProjectileSpawn::weapon`) -- what tells a disc
     ///   from a shuriken or a bolt from an ex-tip bolt (color, lifetime, explosion).
     weapon::WeaponType weapon = weapon::WeaponType::k_none;
-    Vec3Point<ExactLength> position;  // impact/despawn point, mm
+    /// Impact/despawn point, mm.
+    Vec3Point<ExactLength> position;
 };
 
 /// \brief A free round reflected off a surface this tick hard enough to be heard
-///   (`ProjectileState::bounced_this_tick`): `velocity` is its velocity after the reflection,
+///   (`ProjectileScratch::bounced_this_tick`): `velocity` is its velocity after the reflection,
 ///   `position` where the tick left it.
 /// \detail One per round per tick at most; never for a round that despawns, sticks, lands or
 ///   settles at that contact. `owner`, `projectile_id` and `weapon` name the round as in

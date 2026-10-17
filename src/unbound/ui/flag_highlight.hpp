@@ -21,7 +21,7 @@ namespace unbound::ui {
 enum class FlagHighlightWord : std::uint8_t { k_capture, k_return };
 
 /// \brief One marker: `flag_index` into the input vector; `at_stand` true = mark the stand
-///   (`FlagState::stand`), false = mark the flag itself (`position`, or the holder for k_carried).
+///   (`FlagSpawn::stand`), false = mark the flag itself (`position`, or the holder for k_carried).
 struct FlagHighlight {
     std::size_t flag_index = 0;
     bool at_stand = false;

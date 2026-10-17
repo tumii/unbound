@@ -9,7 +9,7 @@ namespace unbound {
 
 /// \brief One carried flag, reduced to what the overtime rules read.
 struct CarriedFlag {
-    std::uint8_t flag_team = 0;     ///< FlagState::team_id
+    std::uint8_t flag_team = 0;     ///< FlagSpawn::team_id
     std::uint8_t carrier_team = 0;  ///< the holder's team id
 };
 

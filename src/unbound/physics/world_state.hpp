@@ -24,8 +24,7 @@ namespace unbound {
 /// \brief The movement constraint stepWorld threads into every agent's step() for `world`:
 ///   `clampedTo(world.rules.slice)` when `world.rules.constraint.clamped()`, else `freeHeading()`.
 /// \detail `world.rules.slice` is the single source of truth for the clamped plane; a plane stored
-/// in
-///   `world.rules.constraint` itself is ignored.
+///   in `world.rules.constraint` itself is ignored.
 [[nodiscard]] constexpr MovementConstraint effectiveConstraint(WorldState const& world) {
     return world.rules.constraint.clamped() ? clampedTo(world.rules.slice) : freeHeading();
 }
@@ -47,7 +46,7 @@ struct WorldStepTiming {
 /// \brief Advances the whole world by one 100Hz tick: steps every agent by its own input (each
 ///   dispatched to its suit, against a solids span built from `map.structures` plus every alive
 ///   deployable), spawns any fired projectiles (each stamped with its firer's own
-///   `AgentSpawn::team_id` as `ProjectileState::owner_team`, see spawnFiredProjectile/
+///   `AgentSpawn::team_id` as `ProjectileSpawn::owner_team`, see spawnFiredProjectile/
 ///   spawnThrownProjectile), steps the projectiles against the same solids span
 ///   (a structure/deployable impact deals direct-hit damage to the deployable it hit, except for a
 ///   `k_landing` round -- the flag -- which deals none), resolves
@@ -115,13 +114,13 @@ struct WorldStepTiming {
 ///   `resolveProjectileCollisions`), `explosions`, `despawns`, `melee_swings` and `flags`.
 /// \detail A mine driven to `hitpoints <= 0` this tick (direct damage, its own `stepMine`
 ///   detonation, or another mine's blast in this same chain-reaction sweep) explodes through
-///   `applyExplosionForce` (physics/explosion.hpp) with `source_owner = mine.owner` (so the kill
-///   is credited to whoever placed/threw it, and their own self-hit is exempted the same way a
-///   live agent's self-splash is) and `source_team = mine.team_id`, which
-///   `placedDeployable`/`mineFromProjectile` always stamp `0` (a mine
-///   is team-less) -- so the blast lands on every agent it reaches, including the placer's own
-///   teammates, regardless of `SessionRules::friendly_fire` (see `applyExplosionForce`'s own doc
-///   for the `damageLands` rule this follows from).
+///   `applyExplosionForce` (physics/explosion.hpp) with `source_owner = mine.spawn.owner` (so the
+///   kill is credited to whoever placed/threw it, and their own self-hit is exempted the same way a
+///   live agent's self-splash is) and `source_team = mine.spawn.team_id`, which
+///   `placedDeployable`/`mineFromProjectile` always stamp `0` (a mine is team-less) -- so the blast
+///   lands on every agent it reaches, including the placer's own teammates, regardless of
+///   `SessionRules::friendly_fire` (see `applyExplosionForce`'s own doc for the `damageLands` rule
+///   this follows from).
 /// \detail Decide path: an agent whose `AgentInput` holds `PlayerIntents` decides its actions in
 ///   its own step() (`AgentStepOutput::actions`). Every spawn goes through a `LaunchBasis` stored
 ///   in its action, aimed at `effectiveAimTarget(post-step agent, controls.aim_target)`: a

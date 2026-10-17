@@ -91,7 +91,7 @@ namespace detail {
 ///   - capsule: `b = bonePoint(E, part.b - j[bones.end_bone])`, which is `E.origin`
 ///     for every part whose segment ends on its end bone's joint.
 ///   - sphere, ellipsoid or box: `b` is the feet, `state.live.body.position` (unchanged legacy
-///   field).
+///     field).
 ///   - box or ellipsoid: `box.center = a`, `box.right = F.right`, `box.forward = F.forward`,
 ///     `box.up = F.up`, `box.half_extents = weaponFrameVec(part.half_extents)`; a box also copies
 ///     `taper_bottom_half_right`, `rounding` and `taper_bottom_half_forward`. Every other shape

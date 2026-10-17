@@ -183,19 +183,18 @@ struct LimbFrames {
 /// \brief `state`'s skeleton at rest, facing the horizontal heading of `aim_dir`.
 /// \pre `aim_dir` unit; `state.spawn.suit_type` valid.
 /// \detail With `h = detail::headingBasis(aim_dir)` and `j =
-/// suitSkeleton(state.spawn.suit_type).joint`,
-///   every bone `b` has `origin = detail::bodyPoint(state, h, j[b])` (that is `feet + h.right *
-///   j[b].right + h.horizontal * j[b].forward + (0, 0, 1) * j[b].up` with `feet =
-///   state.live.body.position`), `right = h.right`, `forward = h.horizontal`, `up = (0, 0, 1)`. For
-///   `aim_dir == (1, 0, 0)`: `right = (0, -1, 0)`, `forward = (1, 0, 0)` and `origin = feet +
-///   (j[b].forward, -j[b].right, j[b].up)`. Pitch-invariant: only the heading of `aim_dir`
-///   matters, and a near-vertical `aim_dir` takes `headingBasis`'s fallback and stays finite.
-///   Two unit `aim_dir`s of the same heading and different pitch give the same pose up to the
-///   rounding of normalizing their horizontal part (origins within 1e-9 mm, axes within 1e-12).
-///   Translating `state.live.body.position` translates every origin and leaves every axis
-///   unchanged. Turning the heading of `aim_dir` by an angle about world up rotates every origin
-///   about the vertical line through the feet by that angle and every axis by that angle (`up`
-///   stays `(0, 0, 1)`).
+///   suitSkeleton(state.spawn.suit_type).joint`, every bone `b` has `origin =
+///   detail::bodyPoint(state, h, j[b])` (that is `feet + h.right * j[b].right + h.horizontal *
+///   j[b].forward + (0, 0, 1) * j[b].up` with `feet = state.live.body.position`), `right =
+///   h.right`, `forward = h.horizontal`, `up = (0, 0, 1)`. For `aim_dir == (1, 0, 0)`: `right = (0,
+///   -1, 0)`, `forward = (1, 0, 0)` and `origin = feet + (j[b].forward, -j[b].right, j[b].up)`.
+///   Pitch-invariant: only the heading of `aim_dir` matters, and a near-vertical `aim_dir` takes
+///   `headingBasis`'s fallback and stays finite. Two unit `aim_dir`s of the same heading and
+///   different pitch give the same pose up to the rounding of normalizing their horizontal part
+///   (origins within 1e-9 mm, axes within 1e-12). Translating `state.live.body.position` translates
+///   every origin and leaves every axis unchanged. Turning the heading of `aim_dir` by an angle
+///   about world up rotates every origin about the vertical line through the feet by that angle and
+///   every axis by that angle (`up` stays `(0, 0, 1)`).
 [[nodiscard]] inline SkeletonPose restSkeletonPose(PlayerState const& state,
                                                    Vec3<double> const& aim_dir) {
     detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
