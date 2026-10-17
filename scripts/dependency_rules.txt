@@ -41,11 +41,13 @@ state -> common
 state -> game
 
 # //unbound/kinematics: the shared pure geometry and game tuning over the datums. Reaches nothing
-# in //src but core (scripts/check_structural_deps.sh assertion 10).
+# in //src but core and world (scripts/check_structural_deps.sh assertion 10); world only for
+# deployableSolid's StructurePrimitive type, never the map.
 kinematics -> common
 kinematics -> game
 kinematics -> modelling
 kinematics -> state
+kinematics -> world
 
 physics -> modelling
 animation -> modelling

@@ -404,4 +404,9 @@ struct PlayerState {
     AgentLive live;
 };
 
+/// \brief Quantization step for the stored ski normal and ski heading: fixed-point units per unit
+///   length before it enters authoritative state / the wire (int16 per axis), so a
+///   locally-simulated agent and one reconstructed from a snapshot agree.
+inline constexpr double k_attach_normal_scale = 10000.0;
+
 }  // namespace unbound

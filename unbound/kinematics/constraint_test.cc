@@ -11,7 +11,7 @@ TEST(EffectiveConstraintTest, ClampedRulesClampToTheRulesSlice) {
     world.rules.slice.direction = Vec3d{0.0, 1.0, 0.0};
     Slice other;
     other.origin = Vec3d{-9.0, 9.0, 0.0};
-    world.rules.constraint = clampedTo(other);  // ignored: the rules slice wins
+    world.rules.constraint = clampedTo(other);
     MovementConstraint const c = effectiveConstraint(world);
     ASSERT_TRUE(c.clamped());
     EXPECT_EQ(c.slice().origin.x, world.rules.slice.origin.x);

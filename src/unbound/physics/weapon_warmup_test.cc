@@ -9,11 +9,11 @@
 
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/physics_world.hpp"
-#include "src/unbound/physics/wrist_laser.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/wrist_laser.hpp"
 
 namespace unbound {
 namespace {
