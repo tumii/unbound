@@ -1835,7 +1835,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         // lines "(spec)" -- the scoreboard itself drops spectators on draw.
         if (tutorial.director != nullptr) {
             scores.push_back(
-                // ISSUE 26-09-06-04 Tutor PlayerScore init and BOSS_2D PlayerTag test
+                // ISSUE 26-09-06-04 Tutor PlayerScore init and BOSS_2D AgentIdentity test
                 PlayerScore{tutorial::k_tutor_agent_id, 0, 0, 0, 0, 0, k_spectator_team});
         }
         session_view.setStats(scores);

@@ -530,6 +530,7 @@ double shieldRegenRateHpPerSecond(double seconds_since_gate_opened);
 ///   attribution stats. 0 for a non-positive or fully-wasted hit.
 std::int32_t applyDamage(PlayerState& state, std::int32_t damage, TickPoint now);
 
+/// \todo ISSUE 26-10-17-01 Doxygen orphan lines from clang-format reflow
 /// \brief Removes `damage` hitpoints from armor only (melee ignores shield), floored at 0;
 /// updates
 ///   `last_damage` to `now` whenever `damage > 0` (the same no-op-below-zero, always-touch-the-

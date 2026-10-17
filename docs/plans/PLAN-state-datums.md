@@ -1,6 +1,6 @@
 # PLAN-state-datums: the game state as pure data in //unbound/state, shared geometry in //unbound/kinematics, presentation cut off from physics, and the presentation-only fields out of the sim
 
-Status: ready
+Status: in-progress (phase 1 on main; phases 2-4 remain, one coder run and merge each)
 High pair: no
 Backlog source: none (the developer, 2026-10-15, in the planning conversation: "the software architecture is too complicated, leading to too large contexts and too involved modules ... separate the state of each actor/entity (dynamic and static) into pure data structs ... everything that renders (3d, 2d, hud, sound) shall only depend on the datums ... physics shall get the data + player control + external state updates by server and step it forward ... a well-defined interface data representation to decouple modules and to get a clearer picture of what is currently in the game state, minimize local contexts and which may incidentally help also later to optimize netcode"). Also folds in docs/backlog/NEXT--1--investigate-architectural-debt.md ("no bleed from physics defines outwards, suit and weapon constants are not physics but game specific!").
 Concept sources: none (architecture only; no gameplay row changes).
@@ -39,6 +39,9 @@ The world state lives in physics headers that also carry the algorithms. So ever
 - The datums live in `//unbound/state`, which may reach `src/unbound/core`.
 
 ## Current state
+
+After phase 1 (on main): the datums live in `//unbound/state` (`agent`, `projectile`, `deployable`, `flag`, `explosion`, `controls`, `events`, `rules`, `world`, `debug`, `agent_identity`), composed as designed; the physics headers listed below keep their functions and include the datums (forwarding until phase 3, with their old include lists). Deviations from the sketch, accepted: `AgentSpawn::loadout` is the weapons-only `AgentLoadout`; `AgentIdentity::uid` is `std::uint64_t` and its colours `Color` with alpha 255; `SessionRules` is in `rules.hpp`; `GrappleCastOutcome` stays in `physics/grapple_state.hpp`. The rename script `tools/refactor/compose_entities.py` is reusable for phases 2-3 and deleted at the end. Rules already granted: `physics/net/server/render:api/ui/tools/scene_viewer -> state` (ui only for `agent_identity` so far). Line numbers below predate phase 1.
+
 
 - State headers in `src/unbound/physics/`: `state.hpp` (`PlayerState` l.358-372 with `AgentBody` l.55, `AgentVitals` l.133, `AgentSlots` l.187, `AgentArm` l.240, `AgentGrapple` l.274, `AgentMelee` l.329, `AgentLook` l.30; 64 leaf fields), `world_state.hpp` (`WorldState` l.38-85; `WorldInput` l.98), `projectile.hpp` (`ProjectileState` l.73-173), `deployable.hpp` (`DeployableState` l.64-141), `flag.hpp` (`FlagState` l.36-54), `explosion.hpp` (`Explosion` l.24-32), `events.hpp` (`WorldStepEvents` l.242 and the event structs), `agent_input.hpp` (`PlayerControls` l.37, `PlayerIntents` l.74, `PlayerInputState` l.86), `agent_action.hpp` (`AgentAction` l.63, `AgentInput` l.108), `grapple_state.hpp`, `movement_constraint.hpp`, `entity.hpp`, `player_debug.hpp`. These headers mix data with algorithms (`projectile.hpp` 26 includes incl. world/map, structure primitives; `explosion.hpp` includes state, projectile, deployable).
 - Use outside physics (includes in animation, render, ui, audio, app, preview): `state.hpp` 132, `weapon_pose.hpp` 81, `world_state.hpp` 39, `sim_constants.hpp` 38, `constants.hpp` 22, `suit.hpp` 21, `flag.hpp` 20, `projectile.hpp` 17, `deployable.hpp` 17, `agent_input.hpp` 15, `events.hpp` 12, `movement_constraint.hpp` 11, `wrist_laser.hpp` 9, `player_debug.hpp` 9, `explosion.hpp` 9, `physics_world.hpp` 8, `agent_action.hpp` 8, `look_rig.hpp` 6, `weapon.hpp` 5, `tutorial_course.hpp` 5, `laser_ray.hpp` 5, `grapple_state.hpp` 4, `deployable_step.hpp` 4, `ski_field.hpp` 3, `flag_standing_pose.hpp` 3, `action_gate.hpp` 3, `jet_ground_effect.hpp` 2, `ballistic_aim.hpp` 2, `projectile_motion.hpp` 1, `grapple.hpp` 1. `weapon_pose.hpp` includes `look_rig`, `sim_constants`, `state`, `suit` only (plus core); `look_rig` includes `sim_constants`, `suit`; `suit` includes `sim_constants`, `volume`.
@@ -260,7 +263,7 @@ struct AgentIdentity {
 ## Sequencing
 
 Phases merge one by one; each phase is several commits and leaves a green tree.
-1. Phase 1, datums: create `//unbound/state`; move the data structs there (physics headers temporarily include them); compose `PlayerState` and the other entities by the rename script; group `SessionRules`; `AgentIdentity` (PlayerTag and the wire payload built from it). No behaviour change, same hash and format.
+1. Phase 1, datums: on main.
 2. Phase 2, kinematics: classify every physics header used outside physics (table in the commit message); move the shared geometry and tuning to `//unbound/kinematics`; physics includes them from there.
 3. Phase 3, cut: render, ui, audio, animation switch their includes and deps to state/kinematics; callers of sim-only functions get datum values or move to app/preview; remove the forwarding headers; add the structural assertions.
 4. Phase 4, presentation: `PresentationSample` output, `foldPresentation`, publishing in `SessionView`/`FrameScene`, snapshot 62, replay 2 with `k_presentation`, kernel re-pin.
