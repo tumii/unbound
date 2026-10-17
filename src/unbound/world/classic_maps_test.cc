@@ -27,7 +27,7 @@
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/structure_contains.hpp"
-#include "src/unbound/world/structure_primitive.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound {
 namespace {

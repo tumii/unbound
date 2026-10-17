@@ -1,6 +1,6 @@
 #pragma once
 
-#include "src/unbound/world/layer_style.hpp"
+#include "unbound/structure/layer_style.hpp"
 
 namespace unbound {
 

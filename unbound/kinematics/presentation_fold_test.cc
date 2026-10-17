@@ -4,13 +4,13 @@
 
 #include <cstdint>
 
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/core/vec3.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/events.hpp"
 #include "unbound/state/world.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {

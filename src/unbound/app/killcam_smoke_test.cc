@@ -21,7 +21,6 @@
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/world/match_event.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -31,6 +30,7 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/world.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 // Kill-cam smoke: a GameHost (the host's ego, one bot, one joiner) feeds a client-role
 // RecordingSession with a live buffer, as in live_spooling_smoke_test. The joiner is the local

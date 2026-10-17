@@ -5,9 +5,9 @@
 #include <cmath>
 #include <limits>
 
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/render/view_cameras.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "unbound/common/units.hpp"
 
 namespace unbound::app {
 namespace {

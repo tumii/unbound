@@ -17,8 +17,6 @@
 #include "src/unbound/client/game_client.hpp"
 #include "src/unbound/client/remote_explosion_feed.hpp"
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
-#include "src/unbound/core/types.hpp"
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/net/channel.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/loopback_link.hpp"
@@ -30,12 +28,13 @@
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/sync/serialization.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
@@ -49,6 +48,7 @@
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 // The look-ahead sound lead's one pure part: step a copy of the authoritative
 // world forward, collect the explosions it predicts, dedup by projectile id.

@@ -7,16 +7,16 @@
 #include <span>
 #include <vector>
 
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/world/map_data.hpp"
-#include "src/unbound/world/structure_primitive.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/rules.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 /// \file
 /// \brief The gates step() judges each action kind by, the LaunchBasis derivations every spawn

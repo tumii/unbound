@@ -2,10 +2,10 @@
 
 #include <gtest/gtest.h>
 
-#include "src/unbound/core/types.hpp"
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/core/vec3.hpp"
 #include "unbound/common/enum.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
 #include "unbound/state/projectile.hpp"

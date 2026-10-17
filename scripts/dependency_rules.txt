@@ -3,15 +3,15 @@
 # One allowed edge per line, `lhs -> rhs`; `#` starts a comment; blank lines ignored. `lhs -> *` is
 # a shorthand for "any out-edge from lhs" and is reserved for `app`, the shell (nothing may depend
 # on app, so app's own out-edges don't need enumerating one by one). `* -> rhs` is the mirror image,
-# "any in-edge of rhs", and is reserved for `core`.
+# "any in-edge of rhs", and is reserved for `common`.
 #
 # `render` is kept at *target* granularity (`render:api`, `render:backend_2d`, `render:backend_3d`,
 # plus every individual :common/:backend_3d member) -- everywhere else is package-level.
 
 app -> *
-# core is the leaf of units, ticks and math every package may read. //unbound/common, game and
-# modelling still reach nothing in //src: scripts/check_structural_deps.sh assertions 6-8.
-* -> core
+# common is the leaf of units, ticks, math and the game tables every package may read. It, game
+# and modelling reach nothing in //src: scripts/check_structural_deps.sh assertions 6-8.
+* -> common
 # app:frame_scene advances the drawn agents' animation timers with animation:sub_tick. animation
 # never reaches app or render.
 app -> animation
@@ -27,27 +27,16 @@ client -> world
 
 config -> world
 
-# //unbound/game: the game rules over the //unbound/common tables. Reaches nothing in //src
-# (scripts/check_structural_deps.sh assertion 7).
-game -> common
-
-# //unbound/modelling: the geometric facts of suits and weapons as integer data. Reaches nothing in
-# //src or //unbound/game (scripts/check_structural_deps.sh assertion 8).
-modelling -> common
-
-# //unbound/state: the game state as pure data. Reaches nothing in //src but core
+# //unbound/state: the game state as pure data. Reaches nothing in //src
 # (scripts/check_structural_deps.sh assertion 9).
-state -> common
 state -> game
 
 # //unbound/kinematics: the shared pure geometry and game tuning over the datums. Reaches nothing
-# in //src but core and world (scripts/check_structural_deps.sh assertion 10); world only for
-# deployableSolid's StructurePrimitive type, never the map.
-kinematics -> common
+# in //src (scripts/check_structural_deps.sh assertion 10).
 kinematics -> game
 kinematics -> modelling
 kinematics -> state
-kinematics -> world
+kinematics -> structure
 
 physics -> modelling
 animation -> modelling
@@ -61,7 +50,6 @@ render:backend_3d -> modelling
 # The deployable model (addDeployableModel) lives in entity_effects, with the protector's numbers
 # (weapon::Protector) and the hover mine's disc pose it reads; the held grenade reads the same disc
 # pose.
-render:entity_effects -> common
 render:entity_effects -> render:hover_mine_pose
 
 net -> game
@@ -86,7 +74,6 @@ physics -> state
 physics -> world
 
 # The headless path and marker-laser previews over step().
-preview -> common
 preview -> physics
 preview -> world
 preview -> kinematics
@@ -179,7 +166,6 @@ render:bounds_grid_renderer -> world
 render:camera_arm -> render:camera3d
 render:camera_arm -> world
 
-render:disc_pose -> common
 render:disc_pose -> kinematics
 render:disc_pose -> state
 
@@ -255,10 +241,6 @@ render:hud_bar_values -> render:speed_unit
 # A pure leaf over PlayerState/WeaponSpec, no ImGui, mirroring render:hud_bar_values' own edge.
 render:weapon_pips -> state
 
-# The crosshair selector grammar names WeaponType/ProjectileKind token helpers (weaponFamilyToken,
-# projectileKindToken, ...). They come from //unbound/common:weapon's weapon_table.hpp, not from
-# physics.
-render:hud_layout -> common
 render:hud_layout -> render:hud_row_geometry
 
 render:minimap_layout -> overview
@@ -289,8 +271,6 @@ render:hud_overlays_3d -> render:visuals
 render:hud_overlays_3d -> ui
 render:hud_overlays_3d -> world
 
-# The melee trail reads meleeOf/melee rows from //unbound/common:weapon's melee_table.hpp.
-render:melee_trail -> common
 render:melee_trail -> kinematics
 render:melee_trail -> state
 render:melee_trail -> render:entity_visual_tuning
@@ -371,7 +351,6 @@ render:visuals -> kinematics
 render:visuals -> state
 render:visuals -> world
 # EndedRound, the data leaf both :api (FrameScene) and :visuals (mergeEndedRound) name
-render:ended_round -> common
 render:api -> render:ended_round
 render:visuals -> render:ended_round
 
@@ -396,48 +375,8 @@ server -> world
 sync -> physics
 sync -> world
 
-# common (//unbound/common, one Bazel package; weapon/ is a directory
-# inside it): the leaf of pure types and definitions. It has NO out-edge to
-# anything in //src (its third-party deps, e.g. @mp-units, are not graph
-# nodes); check_structural_deps.sh asserts the same
-# with a raw deps() query. Every in-edge below is allowed:
-# core:core re-exports common's unit types (core/units.hpp)
-core -> common
-# physics:types uses the weapon definitions
-physics -> common
-# world uses common's suit definitions
-world -> common
-# The targets that name weapon::ProjectileType (or read the projectile table) depend on
-# //unbound/common:weapon directly instead of through physics:types' re-export
-audio -> common
-net -> common
-overview -> common
-render:hud -> common
-render:visuals -> common
-tools/scene_viewer -> common
-# The remote projectile reconstructor reads a sticky weapon's weapon::Fuse (fuse_after_impact) when
-# a k_attach event arrives
-client -> common
 client -> kinematics
 client -> state
-# The protector's numbers (weapon::Protector) are read by the 3D turret draw, the slice-wars turret
-# spawn and the deployable decode guard
-render:backend_3d -> common
-server -> common
-sync -> common
-# The targets that name suit::SuitType (or read the suit table) depend on //unbound/common:suit
-# directly instead of through physics:types
-input -> common
-render:api -> common
-render:backend_2d -> common
-render:hud_bar_values -> common
-render:hud_overlays_3d -> common
-render:minimap_layout -> common
-render:suit_render -> common
-render:view_cameras -> common
-serve -> common
-testing -> common
-ui -> common
 ui -> state
 
 testing -> world
@@ -466,7 +405,7 @@ tools/scene_viewer -> testing
 tools/scene_viewer -> ui
 tools/scene_viewer -> world
 
-# ui -> audio is a known exception to the rule that ui depends on core, world, state, kinematics,
+# ui -> audio is a known exception to the rule that ui depends on common, world, state, kinematics,
 # render:api only: ui:spectate includes audio/sound_types.hpp (data only) for ListenerPose.
 ui -> audio
 
@@ -483,7 +422,6 @@ ui -> render:api
 # speedUnitCaption -- a dependency-free leaf, not a deviation.
 ui -> render:speed_unit
 ui -> world
-
 
 # Arm items, arm rules, shock and shield constants live in //unbound/game; these modules read them
 # from there.
@@ -515,9 +453,8 @@ tools/scene_viewer -> kinematics
 render:backend_3d -> game
 
 # The arm, held-flag and grapple-rope presentation poses live in //src/unbound/animation; animation
-# reads state, kinematics, core, //unbound/common and //unbound/game, and these render targets read the
+# reads state, kinematics, //unbound/common and //unbound/game, and these render targets read the
 # poses from there.
-animation -> common
 animation -> game
 animation -> kinematics
 animation -> state
@@ -536,24 +473,20 @@ render:melee_trail -> animation
 render:backend_2d -> render:ski_dish
 render:entity_effects -> render:ski_dish
 render:entity_renderer -> render:ski_dish_tuning
-render:ski_dish -> common
 render:ski_dish -> kinematics
 render:ski_dish -> state
 render:ski_dish -> render:ski_dish_tuning
 render:ski_dish -> world
 
-# The contact shadow under a mesh suit (render -> core, state, world, common:suit), drawn by
+# The contact shadow under a mesh suit (render -> common, state, world), drawn by
 # the 3D backend.
 render:backend_3d -> render:contact_shadow
-render:contact_shadow -> common
-render:contact_shadow -> core
 render:contact_shadow -> state
 render:contact_shadow -> world
 
 # //src/unbound/replay, the replay file format, recorder and recording session. replay reads common,
 # state, kinematics, sync and net; server names replay::Fidelity (replay:format) in GameHost and
 # RecordCommand. replay never reaches server, client, app or render.
-replay -> common
 replay -> sync
 replay -> net
 replay -> kinematics
@@ -563,7 +496,6 @@ server -> kinematics
 
 # The spectator player-list row is a render data leaf (HudState points at the rows ui:spectator_rows
 # builds); the shared draw/hit geometry is render:spectator_hud_geometry.
-render:spectator_row -> common
 render:api -> render:spectator_row
 # spectatorHudHit reads HudState (render:api).
 render:spectator_hud_geometry -> render:api
@@ -581,13 +513,9 @@ render:hud -> render:overcharge_visual
 render:backend_2d -> render:overcharge_visual
 render:entity_visual_tuning -> render:overcharge_visual
 render:overcharge_visual -> render:visuals
-render:overcharge_visual -> common
-render:hud_overlay_tuning -> common
-render:entity_visual_tuning -> common
 
 # Death debris: a vanished suit's parts as loose pieces against the static map. :debris reads
 # state and kinematics only, never physics (check_structural_deps.sh assertion 11).
-render:debris -> common
 render:debris -> kinematics
 render:debris -> state
 render:debris -> world
@@ -599,7 +527,6 @@ render:backend_2d -> render:debris
 render:backend_3d -> render:debris
 # The generated suit meshes (loft and faceted builders over the modelling body), built once by the
 # 3D backend and uploaded through the entity vertex.
-render:suit_mesh -> common
 render:suit_mesh -> modelling
 render:suit_mesh -> render:entity_vertex
 # The shin scale mail's keep-outs read k_thruster_idle_axis (animation:thruster_firing).
@@ -609,7 +536,6 @@ render:backend_3d -> render:suit_mesh
 render:entity_effects -> render:suit_mesh
 # The mid-detail mannequin's part meshes (surface nets of the modelling part solid), built once by
 # the 3D backend; mesh mode draws its stand-in kinds with them.
-render:mannequin_mesh -> common
 render:mannequin_mesh -> modelling
 render:mannequin_mesh -> render:entity_vertex
 render:mannequin_mesh -> render:surface_nets
@@ -619,7 +545,6 @@ render:surface_nets -> render:entity_vertex
 # The high-detail suit's anatomy undersuit meshes (surface nets of the modelling undersuit solid);
 # buildSuitMeshes builds its bases with them.
 render:anatomy_mesh -> animation
-render:anatomy_mesh -> common
 render:anatomy_mesh -> modelling
 render:anatomy_mesh -> render:entity_vertex
 render:anatomy_mesh -> render:mannequin_mesh
@@ -629,7 +554,6 @@ render:backend_3d -> render:anatomy_mesh
 # The mesh-mode utility arm and large arm (segments, balls, chamfered blocks) from the arm and
 # gripper geometry; entity_effects draws them, the 3D backend uploads them.
 render:arm_mesh -> animation
-render:arm_mesh -> common
 render:arm_mesh -> modelling
 render:arm_mesh -> render:entity_vertex
 render:arm_mesh -> render:suit_mesh
@@ -644,7 +568,6 @@ render:arm_mesh -> render:plate_mesh
 # The armour fit (cast solids, keep-outs, plate placement) reads the suit's modelling data and the
 # thruster mounts; the suit meshes lay their armour with it.
 render:armor_fit -> animation
-render:armor_fit -> common
 render:armor_fit -> modelling
 render:armor_fit -> render:entity_vertex
 render:armor_fit -> render:plate_mesh
@@ -652,7 +575,6 @@ render:suit_mesh -> render:armor_fit
 # The mount meshes from animation's mount solids; the suit meshes and the effects (yoke draws) use
 # them.
 render:mount_mesh -> animation
-render:mount_mesh -> common
 render:mount_mesh -> modelling
 render:mount_mesh -> render:entity_vertex
 render:mount_mesh -> render:loft_mesh
@@ -667,5 +589,15 @@ render:entity_effects -> render:arm_mesh
 # (modelling, common), the layout model and the strict-field check (animation). Never linked into a
 # shipped binary.
 tools/arm_layout -> animation
-tools/arm_layout -> common
 tools/arm_layout -> modelling
+
+# structure (//unbound/structure): the structure primitives and their render styles as pure data,
+# a leaf (scripts/check_structural_deps.sh assertion 12). Every target that names one of its types
+# depends on it directly.
+overview -> structure
+physics -> structure
+render:backend_2d -> structure
+render:hud -> structure
+render:structure_mesh -> structure
+tools/scene_viewer -> structure
+world -> structure

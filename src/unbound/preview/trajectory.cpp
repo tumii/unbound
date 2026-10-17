@@ -4,10 +4,10 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "src/unbound/core/angle.hpp"
-#include "src/unbound/core/types.hpp"
 #include "src/unbound/physics/physics_world.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/types.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 

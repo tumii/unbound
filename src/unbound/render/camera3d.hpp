@@ -18,7 +18,7 @@
 //   here stays double so hand-checked tests and ray round-trips are exact.
 //
 // * World: right-handed, z-up. x/y are horizontal (the game plane), z is
-//   height. This matches core/vec3.hpp world coordinates.
+//   height. This matches common/vec3.hpp world coordinates.
 //
 // * Camera orientation from (yaw, pitch):
 //     forward = (cos(pitch)cos(yaw), cos(pitch)sin(yaw), sin(pitch))

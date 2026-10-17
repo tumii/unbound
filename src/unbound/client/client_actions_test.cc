@@ -5,13 +5,13 @@
 #include <vector>
 
 #include "src/unbound/client/game_client.hpp"
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/tuning.hpp"

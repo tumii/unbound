@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <optional>
 
-#include "src/unbound/core/types.hpp"
+#include "unbound/common/types.hpp"
 
 // Pure screen-space geometry for the spawn-selection marker's ring, plus the pure geometry of
 // the click/drag-to-face pick itself. Kept apart from the drawing code

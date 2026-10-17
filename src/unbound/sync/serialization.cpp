@@ -13,8 +13,8 @@
 #include <utility>
 #include <variant>
 
-#include "src/unbound/core/angle.hpp"
 #include "src/unbound/world/game_mode.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/marker.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
@@ -290,8 +290,8 @@ GrappleMissKind checkedGrappleMissKind(Reader& r) {
 }
 
 // Shared by AgentLive::look.view_pitch and AgentLive::melee.swing_pitch, both of which mirror
-// PlayerInputState::view_pitch's own CLAMPED convention (core/angle.hpp) -- a forged/corrupt value
-// outside the clamp bound is rejected here, same spirit as the checked* enum readers above.
+// PlayerInputState::view_pitch's own CLAMPED convention (common/angle.hpp) -- a forged/corrupt
+// value outside the clamp bound is rejected here, same spirit as the checked* enum readers above.
 // `field_name` names the offending field in the thrown message so a decode failure points at the
 // field that actually failed rather than always blaming view_pitch.
 std::int16_t checkedViewPitch(Reader& r, std::string_view field_name) {

@@ -74,9 +74,6 @@
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/config/player_set.hpp"
 #include "src/unbound/config/window_mode.hpp"
-#include "src/unbound/core/angle.hpp"
-#include "src/unbound/core/interp.hpp"
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/input/input_sampler.hpp"
 #include "src/unbound/input/keymap.hpp"
 #include "src/unbound/net/udp_channel.hpp"
@@ -125,8 +122,11 @@
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/team_palette.hpp"
+#include "unbound/common/angle.hpp"
+#include "unbound/common/interp.hpp"
 #include "unbound/common/playback_speed.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -3551,7 +3551,7 @@ int main(int argc, char** argv) {
         }
         // Unwrapped once for the render/interp bookkeeping below, which is
         // kept in raw int64 nanoseconds (render-side timing is out of the
-        // physics-units migration's scope -- see core/units.hpp).
+        // physics-units migration's scope -- see common/units.hpp).
         std::int64_t const snapshot_ns = unbound::toNanos(local_view.world_tick);
 
         // Dead or bodiless -- "triggers the respawn screen": reuses the

@@ -2,8 +2,8 @@
 
 #include <optional>
 
-#include "src/unbound/core/types.hpp"
-#include "src/unbound/core/units.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/game/flag.hpp"
 
 // The rules a session runs under, as pure data.

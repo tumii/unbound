@@ -12,11 +12,11 @@
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 // resolveLandingVelocity / resolveLandingWallVelocity against their
 // Doxygen, and step()'s landing relations through stepWorld on flatFloor.

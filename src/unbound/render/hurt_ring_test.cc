@@ -5,7 +5,7 @@
 #include <numbers>
 #include <optional>
 
-#include "src/unbound/core/units.hpp"
+#include "unbound/common/units.hpp"
 
 namespace unbound::render {
 namespace {

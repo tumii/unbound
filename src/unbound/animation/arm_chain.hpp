@@ -5,12 +5,13 @@
 #include <cstdint>
 #include <span>
 
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/core/vec3.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 
 // Chain kernels for the presentation arms: the unit-vector slerp the keyframe rig blends with,
 // an unconstrained N-segment FABRIK solve (the carrier pairs) and the analytic two-bone limb (the
-// human arms, the two-segment weapon arm). Deps: core only, no state, no map, no render types.
+// human arms, the two-segment weapon arm). Deps: //unbound/common only, no state, no map, no render
+// types.
 namespace unbound {
 
 /// \brief `solveChain`'s convergence radius: iteration stops once the effector is this close to

@@ -11,10 +11,9 @@
 #include "src/unbound/animation/arm_chain.hpp"
 #include "src/unbound/animation/body_frame.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/core/vec3.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
@@ -22,6 +21,7 @@
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 // The keyframe rig of arm_rig.hpp: keyframe directions, forward
 // kinematics, the per-segment slerp blend and the two-segment weapon-arm helpers. Relations only;

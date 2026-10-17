@@ -2,7 +2,7 @@
 
 #include <gtest/gtest.h>
 
-#include "src/unbound/core/types.hpp"
+#include "unbound/common/types.hpp"
 #include "unbound/kinematics/constraint.hpp"
 #include "unbound/state/rules.hpp"
 

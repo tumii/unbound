@@ -7,10 +7,10 @@
 #include <optional>
 #include <vector>
 
-#include "src/unbound/core/types.hpp"
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/kinematics/explosion.hpp"

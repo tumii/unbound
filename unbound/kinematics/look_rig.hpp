@@ -9,11 +9,11 @@
 #include <numbers>
 #include <utility>
 
-#include "src/unbound/core/units.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/fundamental_types.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"

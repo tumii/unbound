@@ -21,7 +21,7 @@ Usage: scripts/dependency-graph.sh [--check] [--out <dir>] [--targets] [--simple
             Exit 0 when clean.
 rules file: one line per allowed edge `pkg -> pkg` or `render:target ->
             pkg|render:target`; `#` comments; `app -> *` shorthand allowed
-            for the shell only; `* -> core` allows every in-edge of `core`.
+            for the shell only; `* -> common` allows every in-edge of `common`.
 naming    `//src/unbound/<pkg>[/...]:<t>` -> `<pkg>` (`render:<t>` in render);
           `//unbound/<path>:<t>` -> `<path>`, the full package path below
           //unbound (`//unbound/common:x` -> `common`, a future
@@ -67,7 +67,8 @@ r"""\brief The query selecting the graph: every cc_library/cc_binary under //src
 \detail `deps($s) intersect $s` keeps only edges whose both ends are selected targets, so
   external (`@repo//...`) deps, tests and non-cc rules never appear. A plain pattern query
   under `--output=graph` is not used because it silently drops real direct edges (e.g.
-  `//src/unbound/core:core -> //unbound/common:units`).
+  `//src/unbound/animation:arm_chain -> //unbound/common:units`, also reached through
+  `//unbound/common:vec3`).
 """
 
 QUERY_ARGV = ("bazel", "query", "--output=graph", "--notool_deps", QUERY_EXPRESSION)
@@ -285,7 +286,7 @@ def check(edges: list[tuple[str, str]] | set[tuple[str, str]], rules: Rules) -> 
     \detail Three violation classes, always all three even if one already fired for the same
       edge: (1) every cycle, package or (inside `render`) target level, as `cycle: a -> b -> a`;
       (2) every edge absent from `rules` (an `app -> *`-style wildcard on the source covers any
-      of that source's out-edges, a `* -> core`-style pair any in-edge of that target), as `disallowed edge: a -> b`; (3) `world` reaching `stb`
+      of that source's out-edges, a `* -> common`-style pair any in-edge of that target), as `disallowed edge: a -> b`; (3) `world` reaching `stb`
       transitively, regardless of the rules file, as `world reaches stb`. An empty `edges` always
       passes (no cycle, no disallowed edge, no reachability).
     """

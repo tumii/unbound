@@ -57,6 +57,67 @@ cc_library(
 )
 
 cc_library(
+    name = "types",
+    hdrs = ["types.hpp"],
+)
+
+cc_library(
+    name = "vec3",
+    hdrs = ["vec3.hpp"],
+    deps = [
+        ":types",
+        ":units",
+        "@mp-units",
+    ],
+)
+
+cc_test(
+    name = "vec3_test",
+    srcs = ["vec3_test.cc"],
+    deps = [
+        ":types",
+        ":units",
+        ":vec3",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "angle",
+    hdrs = ["angle.hpp"],
+)
+
+cc_test(
+    name = "angle_test",
+    srcs = ["angle_test.cc"],
+    deps = [
+        ":angle",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "interp",
+    hdrs = ["interp.hpp"],
+    deps = [
+        ":units",
+        ":vec3",
+    ],
+)
+
+cc_test(
+    name = "interp_test",
+    srcs = ["interp_test.cc"],
+    deps = [
+        ":interp",
+        ":units",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "suit",
     hdrs = [
         "suit/suit_description.hpp",

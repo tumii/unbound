@@ -8,13 +8,12 @@
 #include <span>
 #include <vector>
 
-#include "src/unbound/core/types.hpp"
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/entity.hpp"
 #include "src/unbound/world/map_data.hpp"
-#include "src/unbound/world/structure_primitive.hpp"
 #include "unbound/common/extension.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/fuse.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
@@ -25,6 +24,7 @@
 #include "unbound/state/events.hpp"
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/rules.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound {
 

@@ -14,7 +14,6 @@
 #include <string>
 #include <vector>
 
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/render/hud.hpp"
 #include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/render/renderer.hpp"
@@ -22,6 +21,7 @@
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/kinematics/debug.hpp"
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/tuning.hpp"

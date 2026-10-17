@@ -1,6 +1,6 @@
 #pragma once
 
-#include "src/unbound/core/vec3.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
 #include "unbound/state/projectile.hpp"
 

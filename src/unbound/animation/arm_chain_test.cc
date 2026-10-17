@@ -12,8 +12,8 @@
 #include <utility>
 #include <vector>
 
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/core/vec3.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 
 // The chain kernels of arm_chain.hpp: slerpUnit, solveChain and solveTwoBone.
 namespace unbound {

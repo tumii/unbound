@@ -19,7 +19,6 @@
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
-#include "src/unbound/world/structure_primitive.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/kinematics/weapon.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
@@ -29,6 +28,7 @@
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/explosion.hpp"
 #include "unbound/state/projectile.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound {
 
@@ -47,7 +47,7 @@ inline constexpr double k_max_pixels_per_mm = 0.15;
 /// \brief A default camera centered on the window with the closest-zoom scale.
 Camera makeDefaultCamera(int window_width, int window_height);
 
-// Slice (the playable 2D cut through the map) is defined in core/types.hpp
+// Slice (the playable 2D cut through the map) is defined in common/types.hpp
 // and shared with physics, which uses it to *constrain* the player to
 // the line, not just orient controls -- see step()'s doc comment for why.
 
@@ -286,7 +286,7 @@ void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState cons
 ///   hover mine deployable's own size, matching the deployable it becomes, plus a payload-hued spin
 ///   cue through its centre (renderer.cpp's own `hoverMineSpinLineHalfLengthMm`, driven by
 ///   `render::hoverMinePose(now_ns, p.spawn.id)`'s `vertical_yaw_rad`). `now_ns` is the sim tick's
-///   own raw nanoseconds (`core/units.hpp`'s `toNanos`, never wall-clock) that pose derives from.
+///   own raw nanoseconds (`common/units.hpp`'s `toNanos`, never wall-clock) that pose derives from.
 ///   The body's (and the spin cue's) alpha is multiplied by `outOfMapFade(p,
 ///   tickFromNanos(now_ns))` (kinematics/projectile.hpp), so a round that left the map fades out.
 void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,

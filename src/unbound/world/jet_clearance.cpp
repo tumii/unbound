@@ -3,9 +3,9 @@
 #include <cmath>
 #include <vector>
 
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/world/structure_contains.hpp"
 #include "src/unbound/world/volume_sample.hpp"
+#include "unbound/common/units.hpp"
 
 namespace unbound {
 

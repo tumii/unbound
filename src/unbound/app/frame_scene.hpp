@@ -6,8 +6,8 @@
 #include <vector>
 
 #include "src/unbound/app/session.hpp"
-#include "src/unbound/core/types.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "unbound/common/types.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"

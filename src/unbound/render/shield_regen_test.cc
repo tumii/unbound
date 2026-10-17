@@ -4,7 +4,7 @@
 
 #include <optional>
 
-#include "src/unbound/core/units.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/state/agent.hpp"
 

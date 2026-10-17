@@ -9,14 +9,14 @@
 #include <optional>
 #include <vector>
 
-#include "src/unbound/core/angle.hpp"
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/ballistic_aim.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/tuning.hpp"

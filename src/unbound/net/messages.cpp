@@ -5,8 +5,8 @@
 #include <stdexcept>
 #include <utility>
 
-#include "src/unbound/core/angle.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
 namespace unbound {

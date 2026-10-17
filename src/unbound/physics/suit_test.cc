@@ -8,10 +8,10 @@
 
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/entity.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {

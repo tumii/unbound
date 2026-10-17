@@ -6,18 +6,18 @@
 #include <cstdint>
 #include <vector>
 
-#include "src/unbound/core/types.hpp"
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
-#include "src/unbound/world/structure_primitive.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/grapple.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 // grappleCast's own \detail: a sphere of
 // weapon::describe(weapon::ProjectileType::k_grapple_hook).radius swept from origin along dir for

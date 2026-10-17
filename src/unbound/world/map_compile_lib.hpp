@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "src/unbound/world/map_data.hpp"
-#include "src/unbound/world/structure_primitive.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 // Bakes an authored map -- a JSON manifest plus one 16-bit grayscale PNG per
 // heightmap layer -- into the binary GameMap the game already loads. This is a

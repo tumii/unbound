@@ -11,12 +11,12 @@
 #include "src/unbound/app/playback_command.hpp"
 #include "src/unbound/app/session_view.hpp"
 #include "src/unbound/audio/sound_queue.hpp"
-#include "src/unbound/core/vec3.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/replay/playback_clock.hpp"
 #include "src/unbound/replay/reader.hpp"
 #include "src/unbound/world/chat.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/world.hpp"
 

@@ -8,8 +8,8 @@
 #include <variant>
 #include <vector>
 
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/core/vec3.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 
 // What an agent asks for and does in one tick, as pure data.
 namespace unbound {
@@ -26,9 +26,9 @@ namespace unbound {
 ///   resolves is (move_x, move_f, thrust_z) in the ego frame. `ski_held` engages the ski field
 ///   (physics/ski_field.hpp); `attach_held` wants the ski field to lock onto a face steeper than 60
 ///   degrees (the wall-run, physics_world.hpp's step()). `view_yaw`: uint16 turns (1/65536 of a
-///   circle, core/angle.hpp convention; every bit pattern valid, wraps). `view_pitch`: int16 turns,
-///   same unit, CLAMPED to [-16384, +16384] (+/- a quarter turn). `laser_held`: the laser key's
-///   state this tick. `step()` copies it into `AgentLook::laser_on` (so every viewer draws a
+///   circle, common/angle.hpp convention; every bit pattern valid, wraps). `view_pitch`: int16
+///   turns, same unit, CLAMPED to [-16384, +16384] (+/- a quarter turn). `laser_held`: the laser
+///   key's state this tick. `step()` copies it into `AgentLook::laser_on` (so every viewer draws a
 ///   smaller weapon's laser once it has been held for the warm-up, `AgentLook::laser_warmup_ns`),
 ///   and a press -- `laser_held` true while the previous tick's `laser_on` is false -- made with
 ///   the large carrier current flips the dumb-fire latch `AgentLook::large_laser_off`

@@ -10,12 +10,12 @@
 #include <vector>
 
 #include "src/unbound/config/game_config.hpp"
-#include "src/unbound/core/types.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "tools/scene_viewer/scene_runner.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/types.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/loadout.hpp"

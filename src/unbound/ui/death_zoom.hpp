@@ -5,8 +5,8 @@
 #include <cstdint>
 #include <numbers>
 
-#include "src/unbound/core/types.hpp"
 #include "src/unbound/render/camera_pose.hpp"
+#include "unbound/common/types.hpp"
 
 // The death zoom-out -- after a suicide or a crater the camera
 // starts behind and above the death place and glides to the spectator top view

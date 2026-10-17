@@ -5,9 +5,9 @@
 #include <cmath>
 #include <numbers>
 
-#include "src/unbound/core/angle.hpp"
 #include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/world/game_mode.hpp"
+#include "unbound/common/angle.hpp"
 
 namespace unbound::ui {
 namespace {

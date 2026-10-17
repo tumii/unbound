@@ -4,8 +4,8 @@
 #include <optional>
 #include <span>
 
-#include "src/unbound/core/types.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/types.hpp"
 
 namespace unbound {
 

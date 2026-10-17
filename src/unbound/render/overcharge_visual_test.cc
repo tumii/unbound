@@ -2,9 +2,9 @@
 
 #include <gtest/gtest.h>
 
-#include "src/unbound/core/units.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "unbound/common/color.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/projectile_palette.hpp"
 
 // overchargeBlinkOn: the caller's overcharged flag gated to the odd half-period of the shield-regen

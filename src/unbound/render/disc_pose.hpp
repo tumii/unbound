@@ -1,6 +1,6 @@
 #pragma once
 
-#include "src/unbound/core/vec3.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/state/projectile.hpp"
 
 // The drawn disc's world pose: pure, a function of the projectile's own state alone (like

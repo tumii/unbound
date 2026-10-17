@@ -13,9 +13,6 @@
 #include "src/unbound/app/time_scale.hpp"
 #include "src/unbound/app/tutorial_channels.hpp"
 #include "src/unbound/audio/sound_queue.hpp"
-#include "src/unbound/core/types.hpp"
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/core/vec3.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/render/session_types.hpp"  // PlayerScore/ChatLineTag/... (SDL-free)
 #include "src/unbound/render/view_state.hpp"     // PhysicsTickTiming (SDL-free view contract)
@@ -29,6 +26,9 @@
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/match_event.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
@@ -252,7 +252,7 @@ struct IdentityRequest {
 };
 
 // toRenderVec3i (the render/trail boundary crossing helper) lives in
-// core/vec3.hpp, alongside core/units.hpp's other typed->untyped crossings --
+// common/vec3.hpp, alongside common/units.hpp's other typed->untyped crossings --
 // render/suit_render.cpp needs it too, and render must never depend on app.
 
 /// \brief What a serving session advertises to server browsers (the Play tab's query;
