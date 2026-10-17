@@ -1045,64 +1045,6 @@ cc_test(
     ],
 )
 
-# The HUD half of a frame's render input (render/view_state.hpp's HudState), factored out of
-# main.cpp's render loop so tools/scene_viewer builds the same HudState the game does from plain
-# values.
-cc_library(
-    name = "hud_state",
-    srcs = ["hud_state.cpp"],
-    hdrs = ["hud_state.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        ":session",
-        "//src/unbound/config",
-        "//src/unbound/input:keymap",
-        "//src/unbound/overview:overview_structures",
-        "//src/unbound/render:api",
-        "//unbound/common:angle",
-        "//unbound/common:suit",
-        "//unbound/kinematics:debug",
-        "//unbound/kinematics:deployable",
-        "//unbound/kinematics:presentation_fold",
-        "//unbound/state:agent",
-        "//unbound/state:agent_presentation",
-        "//unbound/state:controls",
-        "//unbound/state:debug",
-        "//unbound/state:flag",
-    ],
-)
-
-cc_test(
-    name = "hud_state_test",
-    srcs = ["hud_state_test.cc"],
-    deps = [
-        ":hud_state",
-        ":session",
-        "//src/unbound/config",
-        "//src/unbound/input:keymap",
-        "//src/unbound/render:api",
-        "//src/unbound/render:hud_layout",
-        "//src/unbound/render:speed_unit",
-        "//src/unbound/ui:tutorial_view",
-        "//unbound/common:angle",
-        "//unbound/common:suit",
-        "//unbound/common:units",
-        "//unbound/common:vec3",
-        "//unbound/common:weapon",
-        "//unbound/game:arm_item",
-        "//unbound/game:deployable",
-        "//unbound/kinematics:deployable",
-        "//unbound/kinematics:suit",
-        "//unbound/state:agent",
-        "//unbound/state:controls",
-        "//unbound/state:deployable",
-        "//unbound/state:flag",
-        "//unbound/state:projectile",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
 # The shell's own ImGui windows that are neither a HUD layout element nor a menu module of their
 # own: the modal dim backdrop, the connecting box, the map-select funnel panel and the spawn
 # confirm button. Split out of main.cpp so
@@ -1562,7 +1504,8 @@ cc_binary(
         ":frame_pump",
         ":frame_scene",
         ":hold_or_toggle",
-        ":hud_state",
+        "//src/unbound/shell:hot_reload",
+        "//src/unbound/shell:hud_state",
         ":hud_weapon_keys",
         ":key_picker",
         ":killcam",

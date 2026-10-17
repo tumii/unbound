@@ -41,7 +41,6 @@
 #include "src/unbound/app/frame_pump.hpp"
 #include "src/unbound/app/frame_scene.hpp"
 #include "src/unbound/app/hold_or_toggle.hpp"
-#include "src/unbound/app/hud_state.hpp"
 #include "src/unbound/app/hud_weapon_keys.hpp"
 #include "src/unbound/app/key_picker.hpp"
 #include "src/unbound/app/killcam.hpp"
@@ -103,6 +102,8 @@
 #include "src/unbound/serve/config_server.hpp"
 #include "src/unbound/serve/first_start.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
+#include "src/unbound/shell/hot_reload.hpp"
+#include "src/unbound/shell/hud_state.hpp"
 #include "src/unbound/shell/keys.hpp"
 #include "src/unbound/shell/requests.hpp"
 #include "src/unbound/shell/time_scale.hpp"
@@ -192,50 +193,6 @@ constexpr bool k_can_hot_swap = false;
         if (tag.agent_id == agent_id) return &tag;
     }
     return nullptr;
-}
-
-// Prints one line per HudParseError to the log (main.cpp's usual [config]-style note) -- a broken
-// hud_element_N line never blanks the HUD (the caller keeps the last good HudLayout), it just
-// stays reported here.
-void logHudLayoutErrors(std::vector<unbound::render::HudParseError> const& errors) {
-    for (unbound::render::HudParseError const& error : errors) {
-        std::printf("[hud] line %zu: %s\n", error.line_index + 1, error.message.c_str());
-    }
-}
-
-// Prints one line per crosshair HudParseError to the log, same shape as logHudLayoutErrors.
-void logCrosshairErrors(std::vector<unbound::render::HudParseError> const& errors) {
-    for (unbound::render::HudParseError const& error : errors) {
-        std::printf("[crosshair] line %zu: %s\n", error.line_index + 1, error.message.c_str());
-    }
-}
-
-// Reads and parses a crosshair file, logging every rejected line; an unreadable file logs once and
-// returns an empty set (drawCrosshairElement then draws nothing for it).
-unbound::render::CrosshairSet loadCrosshairSet(std::string const& path) {
-    std::ifstream file(path);
-    if (!file) {
-        std::printf("[crosshair] cannot read %s\n", path.c_str());
-        return {};
-    }
-    std::ostringstream text;
-    text << file.rdbuf();
-    unbound::render::CrosshairSet set = unbound::render::parseCrosshairFile(text.str());
-    logCrosshairErrors(set.errors);
-    return set;
-}
-
-// Copies just the hud domain's fields (hud_element_1..64) from `src` onto `dst`, same spirit as
-// config_menu.cpp's own copyDomainFields -- used by the live re-read below to fold an externally
-// (browser-panel-)edited hud file back into the running `config` without touching any other
-// domain's fields.
-void copyHudDomainFields(unbound::GameConfig const& src, unbound::GameConfig* dst) {
-    for (unbound::FieldDescriptor const& field : unbound::fieldDescriptors()) {
-        if (field.section != unbound::ConfigSection::k_hud) continue;
-        if (auto const* string_field = std::get_if<unbound::StringField>(&field.spec)) {
-            dst->*string_field->member = src.*string_field->member;
-        }
-    }
 }
 
 /// \brief The tutorial's spawn hold in seconds: fixed, independent of
@@ -524,19 +481,10 @@ int main(int argc, char** argv) {
         std::printf("[config] %s\n", warning.c_str());
     }
     std::printf("[config] playing as '%s'\n", config.player_name.c_str());
-    // The active HUD layout (render/hud_layout.hpp), parsed once here and kept up to date by the
-    // live file-poll below (main loop) and by the in-game HUD tab's edits; a broken line is
-    // reported and the LAST GOOD layout stays in place rather than blanking the HUD.
-    std::array<std::string, 64> last_hud_lines = hudLinesFromConfig(config);
-    unbound::render::HudLayout hud_layout = unbound::render::parseHudLayout(last_hud_lines);
-    logHudLayoutErrors(hud_layout.errors);
-    // The spectator layout (spectator_element_*), parsed and re-read like the
-    // player layout; drawn while watching or in a replay.
-    std::array<std::string, 64> last_spectator_hud_lines =
-        unbound::app::spectatorHudLinesFromConfig(config);
-    unbound::render::HudLayout spectator_hud_layout =
-        unbound::render::parseHudLayout(last_spectator_hud_lines);
-    logHudLayoutErrors(spectator_hud_layout.errors);
+    // The live HUD layouts and crosshair set (shell/hot_reload.hpp): parsed once here, kept up
+    // to date each frame from `config` and from the hud and crosshair files on disk.
+    unbound::shell::HotReloadState hot_reload =
+        unbound::shell::makeHotReloadState(config, config_dir, 0);
     // The spectator player-list rows last built (the HUD's clicks hit what was drawn) and whether
     // a timeline scrub is in progress (the element index it drags on, the last time sent).
     std::vector<unbound::render::SpectatorRow> spectator_rows;
@@ -546,36 +494,6 @@ int main(int argc, char** argv) {
     // sent), the speed counterpart of the timeline scrub.
     std::optional<std::size_t> scrub_speed_index;
     int scrub_last_percent = 0;
-    // The crosshair file the layout's `crosshair` element names (render/hud_layout.hpp's
-    // CrosshairSet), loaded next to the HUD layout and kept up to date the same way: a once-a-
-    // second mtime poll below, plus a recompute whenever the layout's own crosshair `file=` name
-    // changes (a `hud` domain load/edit picking a different file).
-    std::string crosshair_name = unbound::app::crosshairNameFromLayout(hud_layout);
-    std::string crosshair_path = config_dir + "/" + unbound::crosshairFileName(crosshair_name);
-    unbound::render::CrosshairSet crosshair_set = loadCrosshairSet(crosshair_path);
-    std::filesystem::file_time_type crosshair_file_last_write{};
-    {
-        std::error_code ec;
-        crosshair_file_last_write = std::filesystem::last_write_time(crosshair_path, ec);
-    }
-    // The on-disk file the live poll below watches: the hud domain's active file, re-resolved
-    // from active.cfg at every poll. A
-    // config-menu domain LOAD (drawDomainBar) instead applies live straight into `config`'s
-    // hud_element_* fields (like every other domain), which the per-frame recompute below already
-    // picks up -- this path is only for an external edit (the browser panel) landing on disk.
-    auto const active_hud_file_path = [&config_dir] {
-        std::map<unbound::ConfigSection, std::string> const active =
-            unbound::readActiveSelection(config_dir);
-        auto const it = active.find(unbound::ConfigSection::k_hud);
-        std::string const name = it != active.end() ? it->second : std::string("default");
-        return config_dir + "/" + unbound::domainFileName(name, unbound::ConfigSection::k_hud);
-    };
-    std::string hud_file_path = active_hud_file_path();
-    std::filesystem::file_time_type hud_file_last_write{};
-    {
-        std::error_code ec;
-        hud_file_last_write = std::filesystem::last_write_time(hud_file_path, ec);
-    }
     // The running game's own executable, for the HUD tab's "Edit in browser" button (spawns an
     // independent --configure launcher child -- see the top-level --configure branch above; a
     // second ConfigServer on its own OS-picked port, so it never contends with this process).
@@ -1122,7 +1040,6 @@ int main(int argc, char** argv) {
     double fps = 0.0;
     auto fps_window_start = std::chrono::steady_clock::now();
     auto const start_time = std::chrono::steady_clock::now();
-    auto last_hud_poll_time = start_time;
 
     // Sub-tick interpolation seam handed to the backend each frame: when the
     // currently-displayed snapshot's tick first arrived (steady, via now_ns)
@@ -2530,7 +2447,7 @@ int main(int argc, char** argv) {
                         view->replay_playback.active ? &view->replay_playback : nullptr;
                     ImVec2 const display_size = ImGui::GetIO().DisplaySize;
                     over_hud_action = unbound::render::spectatorHudHit(
-                                          spectator_hud_layout, hit_state,
+                                          hot_reload.spectator_hud_layout, hit_state,
                                           std::max(1, static_cast<int>(display_size.x)),
                                           std::max(1, static_cast<int>(display_size.y)),
                                           button_event->x, button_event->y)
@@ -3424,7 +3341,7 @@ int main(int argc, char** argv) {
             unbound::ui::usesSpectatorCameras(view->local.has_body, view->local.bodiless_kind) ||
             replay_mode || killcam_on || death_zoom.has_value();
         unbound::render::HudLayout const& active_hud_layout =
-            spectator_hud_active ? spectator_hud_layout : hud_layout;
+            spectator_hud_active ? hot_reload.spectator_hud_layout : hot_reload.hud_layout;
         {
             unbound::HudState hit_state;
             hit_state.spectator_rows = spectator_hud_active ? &spectator_rows : nullptr;
@@ -3924,7 +3841,7 @@ int main(int argc, char** argv) {
         bool open_hud_browser = false;
         bool open_loadout_screen_from_menu = false;
         unbound::app::TimeScale menu_time_scale = time_scale;
-        if (unbound::app::drawConfigMenu(&config_menu, &config, hud_layout.errors,
+        if (unbound::app::drawConfigMenu(&config_menu, &config, hot_reload.hud_layout.errors,
                                          &open_hud_browser, &open_loadout_screen_from_menu,
                                          &menu_time_scale, net.mode == NetMode::k_local)) {
             apply_bindings();
@@ -3949,65 +3866,15 @@ int main(int argc, char** argv) {
                 std::printf("[hud] failed to launch the browser editor\n");
             }
         }
-        // The hud domain's live re-read: about once a second, re-resolve the active hud file from
-        // active.cfg (a save-as may have switched it), poll it and fold an external (browser-panel)
-        // edit into `config`. Every frame (cheap: 64 short-string compares), recompute the lines
-        // off `config` and reparse the layout if they changed -- this also covers the in-game HUD
-        // tab's own edits (StringField typing, the colour picker) applying live, no separate
-        // signal needed.
-        if (frame_start - last_hud_poll_time >= std::chrono::seconds(1)) {
-            last_hud_poll_time = frame_start;
-            std::error_code ec;
-            std::string const current_hud_file_path = active_hud_file_path();
-            if (current_hud_file_path != hud_file_path) {
-                hud_file_path = current_hud_file_path;
-                hud_file_last_write = {};
-            }
-            std::filesystem::file_time_type const write_time =
-                std::filesystem::last_write_time(hud_file_path, ec);
-            if (!ec && write_time != hud_file_last_write) {
-                hud_file_last_write = write_time;
-                std::ifstream file(hud_file_path);
-                std::ostringstream text;
-                if (file) text << file.rdbuf();
-                unbound::DomainParseResult const result = unbound::parseGameConfigDomain(
-                    unbound::ConfigSection::k_hud, text.str(), unbound::GameConfig{});
-                copyHudDomainFields(result.config, &config);
-            }
-            std::filesystem::file_time_type const crosshair_write_time =
-                std::filesystem::last_write_time(crosshair_path, ec);
-            if (!ec && crosshair_write_time != crosshair_file_last_write) {
-                crosshair_file_last_write = crosshair_write_time;
-                crosshair_set = loadCrosshairSet(crosshair_path);
-            }
-        }
         {
-            std::array<std::string, 64> const current_spectator_hud_lines =
-                unbound::app::spectatorHudLinesFromConfig(config);
-            if (current_spectator_hud_lines != last_spectator_hud_lines) {
-                last_spectator_hud_lines = current_spectator_hud_lines;
-                unbound::render::HudLayout parsed =
-                    unbound::render::parseHudLayout(last_spectator_hud_lines);
-                logHudLayoutErrors(parsed.errors);
-                spectator_hud_layout = std::move(parsed);
+            unbound::shell::HotReloadOutput const reload =
+                unbound::shell::updateHotReload(hot_reload, now_ns, config, config_dir);
+            if (reload.hud_domain.has_value()) {
+                unbound::shell::copyHudDomainFields(*reload.hud_domain, &config);
+            }
+            if (reload.spectator_layout_changed) {
                 scrub_timeline_index.reset();
                 scrub_speed_index.reset();
-            }
-            std::array<std::string, 64> const current_hud_lines = hudLinesFromConfig(config);
-            if (current_hud_lines != last_hud_lines) {
-                last_hud_lines = current_hud_lines;
-                hud_layout = unbound::render::parseHudLayout(last_hud_lines);
-                logHudLayoutErrors(hud_layout.errors);
-                std::string const current_crosshair_name =
-                    unbound::app::crosshairNameFromLayout(hud_layout);
-                if (current_crosshair_name != crosshair_name) {
-                    crosshair_name = current_crosshair_name;
-                    crosshair_path = config_dir + "/" + unbound::crosshairFileName(crosshair_name);
-                    crosshair_set = loadCrosshairSet(crosshair_path);
-                    std::error_code crosshair_ec;
-                    crosshair_file_last_write =
-                        std::filesystem::last_write_time(crosshair_path, crosshair_ec);
-                }
             }
         }
 
@@ -4562,7 +4429,7 @@ int main(int argc, char** argv) {
         } else {
             spectator_rows.clear();
         }
-        shell_hud_inputs.crosshair = &crosshair_set;
+        shell_hud_inputs.crosshair = &hot_reload.crosshair_set;
         shell_hud_inputs.keys = hudKeyLevelsFromActionLevels(levels);
         shell_hud_inputs.weapon_keys = weapon_key_labels;
         shell_hud_inputs.key_labels = key_labels;
