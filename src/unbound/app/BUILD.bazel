@@ -69,8 +69,6 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
-        ":connect_progress",
-        ":death_cause",
         ":host_port_mapping",
         ":killcam",
         ":local_death",
@@ -95,10 +93,10 @@ cc_library(
         "//src/unbound/platform:paths",
         "//src/unbound/platform:socket",
         "//src/unbound/render:api",
-        "//src/unbound/render:ended_round",
         "//src/unbound/replay:format",
         "//src/unbound/replay:playback",
         "//src/unbound/replay:recording_session",
+        "//src/unbound/replay:status",
         "//src/unbound/server:bot_roster",
         "//src/unbound/server:chat_commands",
         "//src/unbound/server:game_host",
@@ -106,6 +104,8 @@ cc_library(
         "//src/unbound/server:server_command",
         "//src/unbound/server:slice_wars",
         "//src/unbound/server:spawn_select",
+        "//src/unbound/shell:connect_progress",
+        "//src/unbound/shell:session_datums",
         "//src/unbound/sync",
         "//src/unbound/sync:byte_delta",
         "//src/unbound/sync:latched_input_buffer",
@@ -136,11 +136,7 @@ cc_library(
         "//unbound/state:agent_presentation",
         "//unbound/state:controls",
         "//unbound/state:debug",
-        "//unbound/state:deployable",
         "//unbound/state:events",
-        "//unbound/state:explosion",
-        "//unbound/state:flag",
-        "//unbound/state:projectile",
         "//unbound/state:rules",
         "//unbound/state:world",
     ],
@@ -310,18 +306,11 @@ cc_library(
     hdrs = ["killcam.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":death_cause",
+        "//src/unbound/shell:death_cause",
         "//src/unbound/world:match_event",
         "//unbound/common:playback_speed",
         "//unbound/common:units",
     ],
-)
-
-# Why the local player died (data leaf).
-cc_library(
-    name = "death_cause",
-    hdrs = ["death_cause.hpp"],
-    visibility = ["//visibility:public"],
 )
 
 # The session threads' local-death rules (the death count and
@@ -332,8 +321,9 @@ cc_library(
     hdrs = ["local_death.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":death_cause",
         ":killcam",
+        "//src/unbound/shell:death_cause",
+        "//src/unbound/shell:session_datums",
         "//src/unbound/world:match_event",
         "//unbound/common:units",
     ],
@@ -343,9 +333,9 @@ cc_test(
     name = "local_death_test",
     srcs = ["local_death_test.cc"],
     deps = [
-        ":death_cause",
         ":killcam",
         ":local_death",
+        "//src/unbound/shell:death_cause",
         "//src/unbound/world:match_event",
         "//unbound/common:units",
         "//unbound/test_support:quantity_matchers",
@@ -999,25 +989,6 @@ cc_test(
     ],
 )
 
-# The joining client's own handshake progress and the connecting box's wording, split out so the
-# text is unit-testable without ImGui or a socket.
-cc_library(
-    name = "connect_progress",
-    srcs = ["connect_progress.cpp"],
-    hdrs = ["connect_progress.hpp"],
-    visibility = ["//visibility:public"],
-)
-
-cc_test(
-    name = "connect_progress_test",
-    srcs = ["connect_progress_test.cc"],
-    deps = [
-        ":connect_progress",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
 # Net-role argv parsing. Dependency-free and shared by BOTH binaries, so the
 # dedicated server reads its port and config selection off the same parse the
 # client does.
@@ -1167,12 +1138,12 @@ cc_library(
     hdrs = ["shell_panels.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":connect_progress",
         ":key_picker",
         ":loadout_config",
         ":tutorial_shell",
         "//src/unbound/config",
         "//src/unbound/render:view_tuning",
+        "//src/unbound/shell:connect_progress",
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:join_prompt",
         "//src/unbound/ui:tutorial_view",
