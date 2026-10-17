@@ -452,3 +452,61 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Shared third/first-person mouselook pitch clamp (data/algorithm leaf: main.cpp
+# must not name a concrete renderer's internals like view_cameras, see the
+# `main` cc_binary comment below).
+cc_library(
+    name = "mouselook_pitch",
+    hdrs = ["mouselook_pitch.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/render:api",
+        "//src/unbound/render:view_tuning",
+    ],
+)
+
+cc_test(
+    name = "mouselook_pitch_test",
+    srcs = ["mouselook_pitch_test.cc"],
+    deps = [
+        ":mouselook_pitch",
+        "//src/unbound/render:api",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The mouselook view cycle: first person and the three third-person ports.
+cc_library(
+    name = "view_cycle",
+    hdrs = ["view_cycle.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "view_cycle_test",
+    srcs = ["view_cycle_test.cc"],
+    deps = [
+        ":view_cycle",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The server's view policy: header-only pure predicates for main.cpp.
+cc_library(
+    name = "view_policy",
+    hdrs = ["view_policy.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "view_policy_test",
+    srcs = ["view_policy_test.cc"],
+    deps = [
+        ":view_policy",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

@@ -46,7 +46,6 @@
 #include "src/unbound/app/loadout_screen.hpp"
 #include "src/unbound/app/mouse_mode.hpp"
 #include "src/unbound/app/mouse_sensitivity.hpp"
-#include "src/unbound/app/mouselook_pitch.hpp"
 #include "src/unbound/app/preview_overlays.hpp"
 #include "src/unbound/app/replay_label.hpp"
 #include "src/unbound/app/replay_thread.hpp"
@@ -58,8 +57,6 @@
 #include "src/unbound/app/sound_feed.hpp"
 #include "src/unbound/app/tutorial_director.hpp"
 #include "src/unbound/app/tutorial_shell.hpp"
-#include "src/unbound/app/view_cycle.hpp"
-#include "src/unbound/app/view_policy.hpp"
 #include "src/unbound/app/window_mode_apply.hpp"
 #include "src/unbound/audio/sound_player.hpp"
 #include "src/unbound/audio/sound_queue.hpp"
@@ -101,9 +98,12 @@
 #include "src/unbound/shell/hud_state.hpp"
 #include "src/unbound/shell/keys.hpp"
 #include "src/unbound/shell/killcam.hpp"
+#include "src/unbound/shell/mouselook_pitch.hpp"
 #include "src/unbound/shell/requests.hpp"
 #include "src/unbound/shell/routing.hpp"
 #include "src/unbound/shell/time_scale.hpp"
+#include "src/unbound/shell/view_cycle.hpp"
+#include "src/unbound/shell/view_policy.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/ui/death_zoom.hpp"
 #include "src/unbound/ui/event_log.hpp"
@@ -1303,7 +1303,7 @@ int main(int argc, char** argv) {
     bool const local_play = net.mode == NetMode::k_local;
     // Presentation view state. `k_side` is the slice chase view (or the 2D
     // backend); `k_third` and `k_first` are the mouselook views (free heading,
-    // relative mouse). A mouselook view is an int (app/view_cycle.hpp): 0 = first
+    // relative mouse). A mouselook view is an int (shell/view_cycle.hpp): 0 = first
     // person, 1..3 = third-person port. Z cycles first -> enabled ports -> first
     // and enters the last-used mouselook view from side; X flips side <-> that
     // last-used view. Every mouselook view shares the heading/pitch below, so
@@ -2466,7 +2466,7 @@ int main(int argc, char** argv) {
                         spectator_commands.push_back(c.command);
                     } else if constexpr (std::is_same_v<T, sh::ToggleView>) {
                         // Cycles first person -> the enabled third-person ports -> first person
-                        // (app/view_cycle.hpp); from side it enters the last-used mouselook view.
+                        // (shell/view_cycle.hpp); from side it enters the last-used mouselook view.
                         int const current_view =
                             spectate.following
                                 ? (spectator_camera.followView() == unbound::ui::FollowView::k_first
