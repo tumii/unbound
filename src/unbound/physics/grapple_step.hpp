@@ -6,8 +6,8 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/world_state.hpp"
-#include "src/unbound/world/structure_primitive.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 // The grapple cord's per-tick pull: a rubber band below its rest length is
 // slack, between rest and its hard stop it is a linear spring, at the hard stop it is an

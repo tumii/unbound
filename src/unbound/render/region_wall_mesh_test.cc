@@ -14,8 +14,8 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/region.hpp"
-#include "src/unbound/world/structure_style.hpp"
 #include "src/unbound/world/volume_sample.hpp"
+#include "unbound/structure/structure_style.hpp"
 
 namespace unbound::render3d {
 namespace {

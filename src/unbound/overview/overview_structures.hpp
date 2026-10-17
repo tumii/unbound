@@ -5,7 +5,7 @@
 
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_footprint.hpp"
-#include "src/unbound/world/structure_style.hpp"
+#include "unbound/structure/structure_style.hpp"
 
 // The map's structures as the flat overviews (HUD minimap, 2D bird's-eye) draw them: their
 // top-down footprint quad and colours, built once per map -- like world/overview_terrain.hpp, but

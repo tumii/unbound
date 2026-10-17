@@ -41,13 +41,12 @@ state -> common
 state -> game
 
 # //unbound/kinematics: the shared pure geometry and game tuning over the datums. Reaches nothing
-# in //src but core and world (scripts/check_structural_deps.sh assertion 10); world only for
-# deployableSolid's StructurePrimitive type, never the map.
+# in //src but core (scripts/check_structural_deps.sh assertion 10).
 kinematics -> common
 kinematics -> game
 kinematics -> modelling
 kinematics -> state
-kinematics -> world
+kinematics -> structure
 
 physics -> modelling
 animation -> modelling
@@ -669,3 +668,14 @@ render:entity_effects -> render:arm_mesh
 tools/arm_layout -> animation
 tools/arm_layout -> common
 tools/arm_layout -> modelling
+
+# structure (//unbound/structure): the structure primitives and their render styles as pure data,
+# a leaf (scripts/check_structural_deps.sh assertion 12). Every target that names one of its types
+# depends on it directly.
+overview -> structure
+physics -> structure
+render:backend_2d -> structure
+render:hud -> structure
+render:structure_mesh -> structure
+tools/scene_viewer -> structure
+world -> structure

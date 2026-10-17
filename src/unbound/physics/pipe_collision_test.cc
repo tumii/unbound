@@ -13,7 +13,7 @@
 #include "src/unbound/physics/surface_contact.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/pipe_bend.hpp"
-#include "src/unbound/world/structure_primitive.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 // capsuleArcOverlap on a sloped arc and capsuleBendOverlap, as relations to the level arc's
 // in-plane solve (collision.hpp): the sloped normal/penetration formulas, the bend's meridian

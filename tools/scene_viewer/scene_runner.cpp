@@ -12,7 +12,6 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
-#include "src/unbound/world/structure_primitive.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
@@ -23,6 +22,7 @@
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/flag.hpp"
 #include "unbound/state/rules.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound::tools {
 

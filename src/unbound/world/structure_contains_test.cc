@@ -6,7 +6,7 @@
 #include <numbers>
 #include <utility>
 
-#include "src/unbound/world/structure_primitive.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 // structureContainsPoint's contract: per kind, the centre is
 // inside, a point just outside each face is outside, and a point exactly on a face is inside

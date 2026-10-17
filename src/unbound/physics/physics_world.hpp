@@ -6,13 +6,13 @@
 #include <vector>
 
 #include "src/unbound/world/map_data.hpp"
-#include "src/unbound/world/structure_primitive.hpp"
 #include "unbound/kinematics/debug.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
 #include "unbound/state/rules.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound {
 

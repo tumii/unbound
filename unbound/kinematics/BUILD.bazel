@@ -2,8 +2,8 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 # The shared pure geometry and game tuning the sim and presentation both read: pure functions of
 # the //unbound/state datums and the game tables. Its libraries reach //unbound/{state,modelling,
-# common,game}, //src/unbound/core and //src/unbound/world (for the StructurePrimitive type) only
-# (scripts/check_structural_deps.sh assertion 10).
+# common,game,structure} and //src/unbound/core only (scripts/check_structural_deps.sh
+# assertion 10).
 package(default_visibility = [
     "//src:__subpackages__",
     "//tests:__subpackages__",
@@ -41,13 +41,12 @@ cc_library(
     hdrs = ["deployable.hpp"],
     deps = [
         "//src/unbound/core",
-        # ISSUE 26-10-17-02 Kinematics reaches the whole world target for one type
-        "//src/unbound/world",
         "//unbound/common:weapon",
         "//unbound/game:arm",
         "//unbound/game:arm_item",
         "//unbound/game:deployable",
         "//unbound/state:deployable",
+        "//unbound/structure:structure_primitive",
     ],
 )
 

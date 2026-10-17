@@ -9,11 +9,11 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/testing/map_fixtures.hpp"
-#include "src/unbound/world/layer_style.hpp"
 #include "src/unbound/world/region.hpp"
-#include "src/unbound/world/structure_primitive.hpp"
-#include "src/unbound/world/structure_style.hpp"
 #include "src/unbound/world/terrain_square.hpp"
+#include "unbound/structure/layer_style.hpp"
+#include "unbound/structure/structure_primitive.hpp"
+#include "unbound/structure/structure_style.hpp"
 
 namespace unbound {
 namespace {

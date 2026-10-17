@@ -13,7 +13,7 @@
 #include "src/unbound/render/structure_mesh.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_contains.hpp"
-#include "src/unbound/world/structure_primitive.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 // buildStructureMesh for bends and joined pipe ends (structure_mesh.hpp): bend vertices on the
 // solid's surface, face normals out of it, no end ring and no rim crease at a joined end, and the

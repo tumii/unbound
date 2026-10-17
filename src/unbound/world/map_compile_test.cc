@@ -18,8 +18,8 @@
 #include "src/unbound/world/map_compile_lib.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_contains.hpp"
-#include "src/unbound/world/structure_primitive.hpp"
-#include "src/unbound/world/structure_style.hpp"
+#include "unbound/structure/structure_primitive.hpp"
+#include "unbound/structure/structure_style.hpp"
 
 namespace unbound {
 namespace {

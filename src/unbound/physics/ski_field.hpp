@@ -7,9 +7,9 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/world/map_data.hpp"
-#include "src/unbound/world/structure_primitive.hpp"
 #include "unbound/kinematics/volume.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound {
 

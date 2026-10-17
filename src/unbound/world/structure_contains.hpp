@@ -1,7 +1,7 @@
 #pragma once
 
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/world/structure_primitive.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound {
 

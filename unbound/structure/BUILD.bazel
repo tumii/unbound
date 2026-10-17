@@ -1,0 +1,27 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+# The structure primitives a map is built from and their render styles, as pure data. Depends on
+# nothing outside this package (scripts/check_structural_deps.sh assertion 12).
+package(default_visibility = [
+    "//src:__subpackages__",
+    "//tests:__subpackages__",
+    "//tools:__subpackages__",
+    "//unbound:__subpackages__",
+])
+
+cc_library(
+    name = "layer_style",
+    hdrs = ["layer_style.hpp"],
+)
+
+cc_library(
+    name = "structure_style",
+    hdrs = ["structure_style.hpp"],
+    deps = [":layer_style"],
+)
+
+cc_library(
+    name = "structure_primitive",
+    hdrs = ["structure_primitive.hpp"],
+    deps = [":structure_style"],
+)
