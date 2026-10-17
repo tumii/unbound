@@ -1,6 +1,6 @@
 # 2026-10-17 dependency cleanup series
 
-Next: D9, O2
+Next: D10, O3
 
 Scope: PLAN-state-datums (phases 1-4, one coder run and merge per phase), then PLAN-unbound-self-contained, then PLAN-shell-orchestrator and PLAN-rules-module in parallel.
 
@@ -14,10 +14,12 @@ Scope: PLAN-state-datums (phases 1-4, one coder run and merge per phase), then P
 - D6: structural assertions for `//unbound/kinematics` constrain its libraries only; its tests may use `//src/unbound/testing` like tests elsewhere.
 - D7: `deployableSolid` moves to `//unbound/kinematics` with a type-only `kinematics -> world` edge (allowed by the plan), so render keeps calling one box geometry instead of re-deriving it in phase 3; `initialFlags` stays in physics.
 - D8: `k_action_late_window_ticks` (a netcode lateness window nothing presentational reads) stays in `//unbound/state/controls.hpp`, and `k_attach_normal_scale` (a state/wire quantum) goes to `//unbound/state`; `k_max_actions_per_message` goes to `net/messages.hpp`.
+- D9: state-datums phase 4: a joined client derives other agents' dash, shield block and grapple miss from snapshot-to-snapshot changes and its reconcile replay; a hit it never simulated gets an approximate damage yaw (from the velocity loss) instead of a yaw on the wire, which the plan rules out.
 
 ## Open points (for the developer)
 
 - O1: no `docs/reports/` file records a debt-critic run; one is offered (say the word and it runs alongside the series).
+- O2: for the planner: state-datums phase 4 stamps a late authored dash at the step's tick, not the action tick (the plan's fold sketch says so, but it shifts a lagged joiner's dash flash on the host by the lateness), and keeps the sketch's raw `PresentationSample const*` against GUIDELINES' "references and optional over raw pointers"; the exact damage yaw for unsimulated hits on a joined client would need a wire field (D9).
 
 ## Plans
 
@@ -35,3 +37,8 @@ Update: STATUS touched (state bullet, wrist laser, aim, look rig paths; at the 4
 Render, ui, audio, animation and overview no longer reach physics (assertion 11); all physics forwarders are deleted and about 80 datum-only callers in app, net, sync, replay and preview include state/kinematics directly; 14 tests that step the world moved to app. Two fix rounds, both include/BUILD-only.
 MERGED 9dd7fbe, 383 tests + smoke green.
 Update: STATUS touched (state bullet, layering constraint); issues touched (13 issue files repointed from deleted physics headers); PLAYTEST unchanged (no behaviour change); KEYS unchanged; MAP touched (dependency diagram, state/kinematics users, overview, replay, input, animation, physics `:types`, tests); plan trimmed; worktree and branch removed; no journals.
+
+### PLAN-state-datums phase 4 (presentation)
+Presentation (`AgentPresentation`/`FlagPresentation`) left the state and the network snapshot: `stepWorld` emits samples that every viewer folds, a joined client derives other agents' dash, shield block and grapple miss from snapshot-to-snapshot changes (D9), and replays record the folded presentation; snapshot format 62, replay format 2, kernel hash re-pinned. All 55 scene-viewer shots are byte-identical to main; the art critic found nothing introduced. Round 1 fixed the joined-client gap and restored the shield-block contract; round 2 was header wording plus one contract test (contract pinning only).
+MERGED ac92a62, 385 tests + smoke green.
+Update: STATUS touched (snapshot/replay format, kernel hash, state bullet, shield block, chaingun spin; trimmed to the cap); issues touched (filed low-26-10-17-03 remote spin flicker, low-26-10-17-04 remote dash flash at high lead, links in game_client.cpp; art critic's pre-existing items all match open issues); PLAYTEST touched (P-NET-11, P-REP-14); KEYS unchanged (no bindings); MAP touched (`agent_presentation.hpp`, `presentation_fold.hpp`); plan deleted (all phases on main); worktree and branch removed; no journals.
