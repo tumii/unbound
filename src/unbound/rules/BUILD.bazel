@@ -6,7 +6,7 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 package(default_visibility = ["//visibility:public"])
 
 # CTF overtime rules: pure verdicts over a score table and the carried flags;
-# GameServer carries the resulting OvertimeKind across ticks.
+# MatchState carries the resulting OvertimeKind across ticks (rules/match.hpp).
 cc_library(
     name = "overtime",
     srcs = ["overtime.cpp"],

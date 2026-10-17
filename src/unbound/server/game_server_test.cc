@@ -1231,7 +1231,7 @@ TEST(GameServerTest, SpectatingRemovesTheBodyAndLeavingItRestoresOne) {
 
 // teamPopulation is the raw ingredient chooseAutoTeam ranks teams by: bodies
 // present, a dead-but-queued human still counted, a disconnected id (whose
-// stale m_teams entry never gets erased) not counted, and a spectator on
+// stale team record never gets erased) not counted, and a spectator on
 // neither team.
 TEST(GameServerTest, TeamPopulationCountsPresentBodiesAndQueuedHumansOnly) {
     GameServer server(makeFlatMap(), Slice{}, 64);
@@ -1258,7 +1258,7 @@ TEST(GameServerTest, TeamPopulationCountsPresentBodiesAndQueuedHumansOnly) {
     EXPECT_EQ(server.teamPopulation(1), 2u) << "dead but still on the ladder";
 
     // Disconnected (dropped from the ladder AND removed): absent, even though
-    // m_teams still remembers its team.
+    // the match still remembers its team.
     server.leaveQueue(a);
     server.removeAgent(a);
     EXPECT_EQ(server.teamPopulation(1), 1u);

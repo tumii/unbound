@@ -109,7 +109,7 @@ void GameServer::recordWorldTeams() {
 MatchStep GameServer::actOnMatch(MatchAction const& action) {
     MatchStep step = applyMatchAction(m_match, action, matchContext());
     if (!step.accepted) return step;
-    m_match = step.next;
+    m_match = std::move(step.next);
     applyEdits(step.edits);
     return step;
 }

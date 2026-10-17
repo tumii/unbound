@@ -111,7 +111,7 @@ class SpoolPublisher {
     ///   `view`.
     /// \detail In order:
     ///   1. The world is `reader.worldAt(p)`, with `constraint` from the latest k_session_info and
-    ///      `phase`/`friendly_fire` from the latest k_sim_rules among `reader.convergentAt(p)`
+    ///      `friendly_fire` from the latest k_sim_rules among `reader.convergentAt(p)`
     ///      (neither rides a world record). Every agent and projectile that was in the previously
     ///      published world under the same id gets `prev_position` = its previously published
     ///      position, unless `jumped` (or nothing was published since construction or `reset`);
