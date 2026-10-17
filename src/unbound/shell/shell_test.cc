@@ -86,6 +86,7 @@ class StepShellTest : public ::testing::Test {
         m_bindings.screenshot.keys[0] = k_screenshot_key;
         m_bindings.time_faster.keys[0] = k_faster_key;
         m_bindings.replay_record.keys[0] = k_record_key;
+        m_bindings.loadout[0].keys[0] = k_key_1;
         m_state = makeShellState(m_session, m_config);
     }
 
@@ -135,6 +136,7 @@ class StepShellTest : public ::testing::Test {
     ShellOutputs pickAndSpawn() {
         frame(view(false), {keyDown(k_key_f1)});
         frame(view(false), {keyDown(k_key_1)});
+        EXPECT_EQ(m_state.funnel.pending_loadout_index, std::optional<int>(1));
         MouseButtonEvent press{k_button_left, true, 600.0F, 300.0F, 1, k_pick, std::nullopt};
         MouseButtonEvent release{k_button_left, false, 600.0F, 300.0F, 1, k_pick, std::nullopt};
         return frame(view(false), {press, release});

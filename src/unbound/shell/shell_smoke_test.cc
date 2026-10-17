@@ -57,6 +57,7 @@ class ShellSmokeTest : public ::testing::Test {
         m_session.local_play = true;
         m_session.config_dir = ::testing::TempDir();
         m_config.respawn_delay_s = 3.0;
+        m_bindings.loadout[0].keys[0] = k_key_1;
         m_state = makeShellState(m_session, m_config);
     }
 
@@ -119,6 +120,8 @@ TEST_F(ShellSmokeTest, JoinSpawnDieAndRelease) {
 
     ShellOutputs const loadout = frame(view(false), {keyDown(k_key_1)});
     EXPECT_FALSE(loadout.requests.respawn.has_value());
+    ASSERT_TRUE(m_state.funnel.pending_loadout_index.has_value());
+    EXPECT_EQ(*m_state.funnel.pending_loadout_index, 1);
 
     MouseButtonEvent press{k_button_left, true, 600.0F, 300.0F, 1, k_pick, std::nullopt};
     MouseButtonEvent release{k_button_left, false, 600.0F, 300.0F, 1, k_pick, std::nullopt};
