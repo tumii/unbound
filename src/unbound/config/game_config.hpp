@@ -223,7 +223,7 @@ struct GameConfig {
     double respawn_delay_s = 3.0;
     // How far apart (metres, plan-view) a same-team spawn reservation must
     // stay from another: a pick within this of a teammate's own chosen point
-    // is refused and relocated (server/spawn_select.hpp's reservationBlocks).
+    // is refused and relocated (rules/spawn_select.hpp's reservationBlocks).
     // A rule of the match, announced to joiners like respawn_delay_s so a
     // joiner's picker refuses against the SAME value the server enforces.
     double spawn_reservation_distance_m = 5.0;

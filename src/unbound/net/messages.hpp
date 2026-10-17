@@ -175,7 +175,7 @@ struct AgentLoadoutEntryData {
 
 /// One k_spawn_markers row: `marker` for `agent_id`, held by `team_id` (0 = no team) -- what a
 ///   receiving client compares against its own picking team to decide whether to draw an
-///   exclusion ring around it (server/spawn_select.hpp's sameSide).
+///   exclusion ring around it (rules/spawn_select.hpp's sameSide).
 struct SpawnMarkerEntryData {
     std::uint64_t agent_id = 0;
     std::uint8_t team_id = 0;
@@ -336,7 +336,7 @@ std::vector<std::byte> encodeStats(std::vector<ScoreEntryData> const& scores);
 ///   the shared countdown every client must use (a match rule, not a
 ///   per-client preference); `spawn_reservation_distance_m` is
 ///   GameConfig::spawn_reservation_distance_m, the shared minimum a same-team
-///   spawn pick must clear (server/spawn_select.hpp) -- a joiner refuses with
+///   spawn pick must clear (rules/spawn_select.hpp) -- a joiner refuses with
 ///   THIS announced value, never its own local config.
 struct SessionInfoData {
     MovementConstraint constraint;

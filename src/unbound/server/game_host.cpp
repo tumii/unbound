@@ -10,8 +10,8 @@
 #include <vector>
 
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/server/chat_commands.hpp"
-#include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/world/score_rules.hpp"

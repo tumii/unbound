@@ -25,8 +25,8 @@
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/replay/recording_session.hpp"
+#include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/server/game_host.hpp"
-#include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -547,7 +547,7 @@ TEST(SpawnBotsTest, AllBotsTakeTheGivenTeamId) {
 }
 
 // makeFlatMap's own extent plus one circular spawn zone bound to team 1, mirroring
-// server/spawn_select_test.cc's twoTeamZoneMap fixture shape.
+// rules/spawn_select_test.cc's twoTeamZoneMap fixture shape.
 GameMap makeFlatMapWithTeamZone(std::uint8_t team_id, double radius_mm) {
     GameMap map = makeFlatMap();
     SpawnZone zone;
@@ -560,7 +560,7 @@ GameMap makeFlatMapWithTeamZone(std::uint8_t team_id, double radius_mm) {
     return map;
 }
 
-// spawnBots' own doc contract: placement is fed to server/spawn_select.hpp's selectSpawn, "which
+// spawnBots' own doc contract: placement is fed to rules/spawn_select.hpp's selectSpawn, "which
 // pulls it inside the team's spawn zone ... when the map declares one" -- every bot placed for a
 // team with a declared zone must land inside that zone's own footprint.
 TEST(SpawnBotsTest, EveryBotLandsInsideItsTeamsSpawnZoneOnAZonedMap) {
@@ -635,7 +635,7 @@ TEST(SpawnBotsTest, BotsInOneBatchClearMinBodyOverlapFromEachOther) {
 }
 
 // spawnBots' own doc contract: `constraint` is forwarded to selectSpawn as its clamp plane
-// (server/spawn_select.hpp), which -- when present -- walks a colliding bot's relocation only
+// (rules/spawn_select.hpp), which -- when present -- walks a colliding bot's relocation only
 // along that plane's own direction. A diagonal slice (never axis-aligned) so a bot that
 // happened to land on an axis wouldn't hide a real off-slice escape, and enough bots (20, on a
 // map this size) that some of them are certain to need relocating to clear each other's

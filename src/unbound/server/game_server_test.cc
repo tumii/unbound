@@ -3088,7 +3088,7 @@ TEST(GameServerTest, ShockForcedFlagDropFiresAFlagDroppedMatchEventWhileTheCarri
     EXPECT_EQ(dropped_events[0].detail, 0);
 }
 
-// -- The round hooks (server/slice_wars.hpp) ---------------
+// -- The round hooks (rules/slice_wars.hpp) ---------------
 // A minimal 3-slice slice-wars-legal map, built on flatFloor() (9x9 cells, 2000mm apart, so x/y
 // each span [-8000, 8000] mm): zones[0]/[1]/[2] are 2500mm-radius circles centered at
 // y = -6000/0/6000 mm (x = 0) -- team 1's end, the front, team 2's end -- team 1's flag stand sits
@@ -3096,7 +3096,7 @@ TEST(GameServerTest, ShockForcedFlagDropFiresAFlagDroppedMatchEventWhileTheCarri
 // team: 400mm-radius circles at x = -5000 (team 1) / +5000 (team 2) mm, same y as their own zone
 // -- well clear of k_flag_grab_radius_mm (1500mm) from either stand, so an ordinary respawn at an
 // end slice never auto-grabs a flag, and clear of the protector turret's own footprint (3000mm
-// from the stand toward that same spawn point). Matches server/slice_wars_test.cc's own fixture
+// from the stand toward that same spawn point). Matches rules/slice_wars_test.cc's own fixture
 // (kept independent per-file, see BUILD).
 
 GameMap sliceWarsValidMap() {
