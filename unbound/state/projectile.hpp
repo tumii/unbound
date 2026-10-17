@@ -67,13 +67,13 @@ struct ProjectileSpawn {
 
 /// \brief What the step advances for a projectile in flight every tick.
 struct ProjectileLive {
-    /// Mm, the ball's *center*, after this tick.
+    /// mm, the ball's *center*, after this tick.
     Vec3Point<ExactLength> position;
     /// mm, its center before this tick -- the other end of this tick's swept path, for both
     /// collision (sweptSphere*Overlap) and rendering (a continuous capsule between the two, since a
     /// fast ball's position can visibly "jump" tick to tick otherwise).
     Vec3Point<ExactLength> prev_position;
-    /// Mm/s (typed authoritative state).
+    /// mm/s (typed authoritative state).
     Vec3<ExactSpeed> velocity;
     /// Set by stepProjectile/resolveProjectileCollisions on a despawn-triggering impact (or a
     /// grenade's hard fuse); read by the tick loop to both erase this entry AND, if

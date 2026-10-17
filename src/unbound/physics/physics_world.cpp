@@ -814,8 +814,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     bool const dash_triggered = !dashes.empty();
 
     // Overcharge gate: read once, from `prev`, so this whole tick is
-    // wholly overcharged or not (see PlayerState::isOvercharged). Used below to freeze regen,
-    // deaden the arm, and refuse arm-slot weapon fire.
+    // wholly overcharged or not (see isOvercharged in physics/state.hpp). Used below to freeze
+    // regen, deaden the arm, and refuse arm-slot weapon fire.
     bool const overcharged = isOvercharged(prev);
 
     Vec3<Acceleration> const gravity_accel{0.0 * (mm / (s * s)), 0.0 * (mm / (s * s)), -k_gravity};

@@ -213,7 +213,7 @@ struct GameConfig {
     std::string server_clamp = "none";
     // Seconds a fresh spawn spends held (materialising) before it can move,
     // fire or take damage: confirming a pick publishes the RespawnRequest
-    // immediately, stamped with this delay as PlayerState::
+    // immediately, stamped with this delay as AgentVitals::
     // spawn_hold_remaining_ns (physics/physics_world.hpp), and the on-screen
     // countdown reads that authoritative hold back down to 0. A rule of the
     // match, not a client preference -- announced to joiners (net/

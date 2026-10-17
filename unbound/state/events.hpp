@@ -11,14 +11,12 @@
 // Everything one world step reports beside the next state, as pure data.
 namespace unbound {
 
-// Game events emitted by one stepWorld() call -- a deterministic side-channel
-// (like WorldStepTiming, never part of WorldState and never affecting the next
-// step) surfacing WHO did WHAT to WHOM (damage/deaths) and WHAT HAPPENED WHERE
-// (fires/explosions). The server turns damage/deaths into player stats; sounds
-// and remote shot reconstruction consume fires/explosions. Depends only on
-// neutral DATA headers (core + unbound/common/weapon, never the physics *algorithm*
-// headers), so the deep physics functions that know the events can emit into it
-// without an include cycle -- projectile.hpp includes this, not the reverse.
+// Game events emitted by one stepWorld() call -- a deterministic side-channel (never part of
+// WorldState and never affecting the next step) surfacing WHO did WHAT to WHOM (damage/deaths) and
+// WHAT HAPPENED WHERE (fires/explosions), plus the performed and refused actions. The server turns
+// damage/deaths into player stats; sounds and remote shot reconstruction consume
+// fires/explosions. Pure data: depends on core, unbound/common/weapon and the action datums of
+// unbound/state/controls.hpp only.
 
 /// \brief What kind of contact delivered a hit -- named separately from the weapon so a melee
 ///   swing or an environmental death (no projectile at all) can still say what happened.

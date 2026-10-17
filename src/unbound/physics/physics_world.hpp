@@ -283,8 +283,8 @@ struct AgentStep {
 ///   `laserWanted(out, now)` holds and is 0 on any other, so `laserShown` is first true on the 10th
 ///   consecutive wanted tick. Ski field and movement, with `up = skiUp(prev)`, `n = s0.normal`, `D`
 ///   = "a direction key held" (this tick's walk direction from move_x/move_f through the
-///   heading/slice rule is nonzero) and `tick` = k_physics_tick: 1. Surface: while
-///   `controls.ski_held`, `s0 = skiSurface(map, solids, prev feet,
+///   heading/slice rule is nonzero) and `tick` = k_physics_tick:
+///   1. Surface: while `controls.ski_held`, `s0 = skiSurface(map, solids, prev feet,
 ///      suitCapsule(prev.spawn.suit_type), up)`; without ski held there is no surface.
 ///   2. Engaged: `effective_skiing = s0.found && !(D && |v_t| < k_ski_min_speed && !lock_wanted)`
 ///      with `v_t` = prev velocity minus its `n` component and `lock_wanted = !clamped &&
@@ -636,8 +636,8 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 ///   `physics/weapon_pose.hpp` also draws from: `f = aimDirFromYawPitch(yaw, pitch)` (the latched
 ///   aim direction) and `n = meleeSwingNormal(yaw, pitch)` (the swing plane's unit normal). For
 ///   every OTHER agent `t` in `*agents` (vector order, `t != a`), with `v` the displacement from
-///   `a`'s capsule centre to `t`'s, tests in order: 1. Reach: `|v| <= spec.range_mm + t`'s capsule
-///   radius (a full 3D distance, not merely
+///   `a`'s capsule centre to `t`'s, tests in order:
+///   1. Reach: `|v| <= spec.range_mm + t`'s capsule radius (a full 3D distance, not merely
 ///      horizontal).
 ///   2. Arc: with `v_p = v - dot(n, v) * n` (`v` projected into the swing plane), `v_p` shorter
 ///      than 1 mm counts as inside the arc (directly along the swing's own normal, where the

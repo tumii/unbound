@@ -248,8 +248,8 @@ struct WeaponPartPoses {
 ///   Axes `G`'s `forward`/`right`/`up`, `half_extents =
 ///   weaponFrameVec(k_pistol_magazine_half_extents)`. Pure.
 /// \pre `aim.frame` unit; `state.live.slots.current < k_inventory_slot_count`;
-/// `state.spawn.suit_type` valid;
-///   `now >= *state.live.slots.switched_at` when set; every field of `motion` finite.
+///   `state.spawn.suit_type` valid; `now >= *state.live.slots.switched_at` when set; every field
+///   of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
