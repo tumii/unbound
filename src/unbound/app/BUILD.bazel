@@ -69,8 +69,6 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
-        ":connect_progress",
-        ":death_cause",
         ":host_port_mapping",
         ":killcam",
         ":local_death",
@@ -95,10 +93,10 @@ cc_library(
         "//src/unbound/platform:paths",
         "//src/unbound/platform:socket",
         "//src/unbound/render:api",
-        "//src/unbound/render:ended_round",
         "//src/unbound/replay:format",
         "//src/unbound/replay:playback",
         "//src/unbound/replay:recording_session",
+        "//src/unbound/replay:status",
         "//src/unbound/server:bot_roster",
         "//src/unbound/server:chat_commands",
         "//src/unbound/server:game_host",
@@ -106,6 +104,8 @@ cc_library(
         "//src/unbound/server:server_command",
         "//src/unbound/server:slice_wars",
         "//src/unbound/server:spawn_select",
+        "//src/unbound/shell:connect_progress",
+        "//src/unbound/shell:session_datums",
         "//src/unbound/sync",
         "//src/unbound/sync:byte_delta",
         "//src/unbound/sync:latched_input_buffer",
@@ -136,11 +136,7 @@ cc_library(
         "//unbound/state:agent_presentation",
         "//unbound/state:controls",
         "//unbound/state:debug",
-        "//unbound/state:deployable",
         "//unbound/state:events",
-        "//unbound/state:explosion",
-        "//unbound/state:flag",
-        "//unbound/state:projectile",
         "//unbound/state:rules",
         "//unbound/state:world",
     ],
@@ -310,18 +306,11 @@ cc_library(
     hdrs = ["killcam.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":death_cause",
+        "//src/unbound/shell:death_cause",
         "//src/unbound/world:match_event",
         "//unbound/common:playback_speed",
         "//unbound/common:units",
     ],
-)
-
-# Why the local player died (data leaf).
-cc_library(
-    name = "death_cause",
-    hdrs = ["death_cause.hpp"],
-    visibility = ["//visibility:public"],
 )
 
 # The session threads' local-death rules (the death count and
@@ -332,8 +321,9 @@ cc_library(
     hdrs = ["local_death.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":death_cause",
         ":killcam",
+        "//src/unbound/shell:death_cause",
+        "//src/unbound/shell:session_datums",
         "//src/unbound/world:match_event",
         "//unbound/common:units",
     ],
@@ -343,9 +333,9 @@ cc_test(
     name = "local_death_test",
     srcs = ["local_death_test.cc"],
     deps = [
-        ":death_cause",
         ":killcam",
         ":local_death",
+        "//src/unbound/shell:death_cause",
         "//src/unbound/world:match_event",
         "//unbound/common:units",
         "//unbound/test_support:quantity_matchers",
@@ -999,25 +989,6 @@ cc_test(
     ],
 )
 
-# The joining client's own handshake progress and the connecting box's wording, split out so the
-# text is unit-testable without ImGui or a socket.
-cc_library(
-    name = "connect_progress",
-    srcs = ["connect_progress.cpp"],
-    hdrs = ["connect_progress.hpp"],
-    visibility = ["//visibility:public"],
-)
-
-cc_test(
-    name = "connect_progress_test",
-    srcs = ["connect_progress_test.cc"],
-    deps = [
-        ":connect_progress",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
 # Net-role argv parsing. Dependency-free and shared by BOTH binaries, so the
 # dedicated server reads its port and config selection off the same parse the
 # client does.
@@ -1167,12 +1138,12 @@ cc_library(
     hdrs = ["shell_panels.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":connect_progress",
         ":key_picker",
         ":loadout_config",
         ":tutorial_shell",
         "//src/unbound/config",
         "//src/unbound/render:view_tuning",
+        "//src/unbound/shell:connect_progress",
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:join_prompt",
         "//src/unbound/ui:tutorial_view",
@@ -1334,8 +1305,23 @@ cc_library(
     hdrs = ["binding_resolve.hpp"],
     deps = [
         "//src/unbound/config",
-        "//src/unbound/input",
+        "//src/unbound/input:bindings",
+        "//src/unbound/shell:keys",
         "//third_party/sdl3",
+    ],
+)
+
+# The SDL edge of a frame: polls the window's events into the shell's SDL-free FrameInputs.
+cc_library(
+    name = "frame_pump",
+    srcs = ["frame_pump.cpp"],
+    hdrs = ["frame_pump.hpp"],
+    deps = [
+        "//src/unbound/shell:frame_inputs",
+        "//src/unbound/shell:keys",
+        "//third_party/sdl3",
+        "//unbound/common:vec3",
+        "@imgui",
     ],
 )
 
@@ -1345,8 +1331,9 @@ cc_test(
     deps = [
         ":binding_resolve",
         "//src/unbound/config",
-        "//src/unbound/input",
+        "//src/unbound/input:bindings",
         "//src/unbound/input:keymap",
+        "//src/unbound/shell:keys",
         "//third_party/sdl3",
         "//unbound/common:suit",
         "//unbound/common:types",
@@ -1354,6 +1341,20 @@ cc_test(
         "//unbound/game:loadout",
         "//unbound/kinematics:suit",
         "//unbound/state:controls",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "frame_pump_test",
+    srcs = ["frame_pump_test.cc"],
+    deps = [
+        ":frame_pump",
+        "//src/unbound/shell:frame_inputs",
+        "//src/unbound/shell:keys",
+        "//third_party/sdl3",
+        "//unbound/common:vec3",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1583,6 +1584,7 @@ cc_binary(
         ":ego_context",
         ":follow_camera_pose",
         ":fov_input",
+        ":frame_pump",
         ":frame_scene",
         ":hold_or_toggle",
         ":hud_state",
@@ -1645,6 +1647,8 @@ cc_binary(
         "//src/unbound/serve:first_start",
         "//src/unbound/server:slice_wars",
         "//src/unbound/server:spawn_select",
+        "//src/unbound/shell:frame_inputs",
+        "//src/unbound/shell:keys",
         "//src/unbound/sync",
         "//src/unbound/ui:death_zoom",
         "//src/unbound/ui:event_log",

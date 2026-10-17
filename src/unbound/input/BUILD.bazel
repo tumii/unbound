@@ -36,22 +36,31 @@ cc_test(
 )
 
 cc_library(
+    name = "bindings",
+    srcs = ["bindings.cpp"],
+    hdrs = ["bindings.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":keymap"],
+)
+
+cc_test(
+    name = "bindings_test",
+    srcs = ["bindings_test.cc"],
+    deps = [
+        ":bindings",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "input",
     srcs = ["input_sampler.cpp"],
     hdrs = ["input_sampler.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":bindings",
         ":keymap",
         "//third_party/sdl3",
-    ],
-)
-
-cc_test(
-    name = "input_sampler_test",
-    srcs = ["input_sampler_test.cc"],
-    deps = [
-        ":input",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
     ],
 )
