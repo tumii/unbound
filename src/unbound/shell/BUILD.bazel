@@ -561,3 +561,34 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The screen the shell shows: written by the death and funnel logic, read by the rest.
+cc_library(
+    name = "screen_state",
+    hdrs = ["screen_state.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/unbound/render:api"],
+)
+
+# The local player's death: the death edge and held re-spawn, the kill-cam, the death zoom-out,
+# the start grace and the release latch.
+cc_library(
+    name = "death",
+    srcs = ["death.cpp"],
+    hdrs = ["death.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":cameras",
+        ":death_cause",
+        ":frame_inputs",
+        ":killcam",
+        ":requests",
+        ":routing",
+        ":screen_state",
+        ":session_datums",
+        "//src/unbound/render:api",
+        "//src/unbound/ui:death_zoom",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+    ],
+)
