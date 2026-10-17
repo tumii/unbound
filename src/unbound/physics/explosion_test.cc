@@ -913,4 +913,38 @@ TEST(ApplyExplosionForceTest, AFreeProjectileAtHalfTheRadiusGetsTheFullPush) {
     EXPECT_LT(pushed_at(0.75 * r), near_centre);
 }
 
+// DamageEvent::shield_blocked: a blast on a target whose shield is already 0 lands on armor only
+// and is not a block.
+TEST(ApplyExplosionForceTest, ABlastOnAnEmptyShieldIsNotABlock) {
+    Explosion explosion;
+    explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    explosion.source_weapon = weapon::WeaponType::k_mortar;
+    explosion.spawn_timestamp = tickFromNanos(1'000'000'000);
+    PlayerState ego = freshAgent();
+    ego.live.body.position = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm};
+    ego.live.vitals.shield = 0;
+    std::vector<DamageEvent> const damage =
+        applyExplosionForceToEgoWithEvents(explosion, 0.0 * kg * mm / s, 200.0, ego);
+    ASSERT_EQ(damage.size(), 1u);
+    EXPECT_FALSE(damage[0].shield_blocked);
+}
+
+// DamageEvent::shield_blocked: a spawn-held target takes no damage, so a blast reports no block
+// and no source yaw for it.
+TEST(ApplyExplosionForceTest, ASpawnHeldTargetReportsNoBlockAndNoYaw) {
+    Explosion explosion;
+    explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    explosion.source_weapon = weapon::WeaponType::k_mortar;
+    explosion.spawn_timestamp = tickFromNanos(1'000'000'000);
+    PlayerState ego = freshAgent();
+    ego.live.body.position = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm};
+    ego.live.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
+    std::vector<DamageEvent> const damage =
+        applyExplosionForceToEgoWithEvents(explosion, 0.0 * kg * mm / s, 200.0, ego);
+    for (DamageEvent const& d : damage) {
+        EXPECT_FALSE(d.shield_blocked);
+        EXPECT_FALSE(d.source_yaw.has_value());
+    }
+}
+
 }  // namespace unbound

@@ -154,6 +154,26 @@ TEST(FoldPresentationTest, ShieldBlockClearsWhenTheLifeHasNoDamage) {
                      .last_shield_block.has_value());
 }
 
+TEST(FoldPresentationTest, ASpawnHoldClearsTheDashStampEvenOnADashSample) {
+    PlayerState const before = agent();
+    PlayerState after = agent();
+    after.live.vitals.spawn_hold_remaining_ns = 500'000'000 * ns;
+    EXPECT_FALSE(
+        foldPresentation(filled(), before, after, nullptr, tickAt(10)).last_dash_at.has_value());
+    PresentationSample sample = sampleOf();
+    sample.dashed = true;
+    EXPECT_FALSE(
+        foldPresentation(filled(), before, after, &sample, tickAt(10)).last_dash_at.has_value());
+}
+
+TEST(FoldPresentationTest, ABodyWithoutASpawnHoldKeepsTheDashStamp) {
+    PlayerState const before = agent();
+    PlayerState after = agent();
+    after.live.body.position = pointMm(50'000, 0, 0);  // moved, not respawned
+    EXPECT_EQ(foldPresentation(filled(), before, after, nullptr, tickAt(10)).last_dash_at,
+              filled().last_dash_at);
+}
+
 TEST(FoldPresentationTest, SlotChangeSetsPreviousSlotToTheBeforeSlot) {
     PlayerState const before = agent();
     PlayerState after = agent();
