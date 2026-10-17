@@ -216,14 +216,6 @@ struct RejectedAction {
     ActionRejectReason reason = ActionRejectReason::k_gate_closed;
 };
 
-/// \brief How many ticks late an authored action may still be applied: the lateness (produced
-///   tick minus the action's tick, when it arrives) must stay below this. Equals the client's
-///   prediction lead cap.
-inline constexpr int k_action_late_window_ticks = 20;
-
-/// \brief The most actions one k_actions message (one predicted tick) carries.
-inline constexpr std::size_t k_max_actions_per_message = 16;
-
 /// \brief The actions-received marker meaning "every action the author sent was received" -- a
 ///   snapshot that does not concern an author (see GameClient::applySnapshot).
 inline constexpr std::uint64_t k_every_action_received = ~std::uint64_t{0};

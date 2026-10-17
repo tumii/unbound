@@ -12,13 +12,13 @@
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {
 namespace {

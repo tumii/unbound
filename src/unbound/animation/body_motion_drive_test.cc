@@ -153,7 +153,7 @@ TEST(BodyMotionTargetTest, TheHeadsWorldPitchIsTheLooksPitchWhereTheNeckDoesNotC
             }
         }
         PlayerState const standing = grounded(suit);
-        // lookPose's follow range [-(D + B), F] (physics/look_rig.hpp), whole degrees inside it.
+        // lookPose's follow range [-(D + B), F] (kinematics/look_rig.hpp), whole degrees inside it.
         double const lean_rate =
             k_look_lean_back_max / (k_aim_frame_max_elevation - k_look_bend_knee);
         double const low_deg = -(k_look_neck_down_limit + k_look_bend_down_max) / k_deg;

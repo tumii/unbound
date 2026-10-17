@@ -21,17 +21,17 @@
 #include "src/unbound/physics/laser_ray.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/physics_world.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
-#include "src/unbound/physics/wrist_laser.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/kinematics/wrist_laser.hpp"
 
 // The pure elevation solve (ballisticFlight, ballisticLaunchDirection),
 // the rule that picks which shots get it (ballisticAimApplies), the lifted aim point

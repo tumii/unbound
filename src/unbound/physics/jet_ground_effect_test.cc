@@ -1,4 +1,4 @@
-#include "src/unbound/physics/jet_ground_effect.hpp"
+#include "unbound/kinematics/jet_ground_effect.hpp"
 
 #include <gtest/gtest.h>
 
@@ -7,10 +7,10 @@
 
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/kinematics/suit.hpp"
 
 // The step()-level contract: the thrust-vectoring branch's thrust is
 // scaled by jetGroundEffectGain(debug.jet_clearance_mm); hover, the energy drain and every other

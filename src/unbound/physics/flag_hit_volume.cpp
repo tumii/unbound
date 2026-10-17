@@ -4,9 +4,9 @@
 #include <cmath>
 
 #include "src/unbound/physics/collision.hpp"
-#include "src/unbound/physics/flag_standing_pose.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/kinematics/flag_standing_pose.hpp"
 
 namespace unbound {
 

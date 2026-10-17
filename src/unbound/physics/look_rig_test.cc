@@ -1,4 +1,4 @@
-#include "src/unbound/physics/look_rig.hpp"
+#include "unbound/kinematics/look_rig.hpp"
 
 #include <gtest/gtest.h>
 
@@ -9,10 +9,10 @@
 #include <vector>
 
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"

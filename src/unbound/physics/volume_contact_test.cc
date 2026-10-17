@@ -13,10 +13,10 @@
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/kinematics/suit.hpp"
 
 // The volume doctrine's contact rules, pinned on the geometric fundamentals
 // (testing/map_fixtures.hpp) rather than on coordinates of a shipped map.

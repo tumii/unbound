@@ -50,7 +50,7 @@ void updateThirdPersonCamera(unbound::render3d::Camera3D* camera,
 
 /// \brief The first-person eye's offset from the ego's feet (mm) for `suit_type` looking along
 ///   (`heading_yaw`, `view_pitch`): `(f cos heading_yaw, f sin heading_yaw, u)` with `(f, u) =
-///   lookEyeOffset(suit_type, view_pitch)` (physics/look_rig.hpp) in mm. The same point the
+///   lookEyeOffset(suit_type, view_pitch)` (kinematics/look_rig.hpp) in mm. The same point the
 ///   simulation's `eyePointForLook` gives for that look, relative to the feet.
 /// \pre `suit_type < suit::SuitType::k_count`; angles finite.
 /// \detail At `view_pitch == 0`: `(e.forward cos heading_yaw, e.forward sin heading_yaw,

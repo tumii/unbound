@@ -15,7 +15,7 @@ namespace unbound {
 ///   `ground_height_mm` is the ground height sampled at the tick's final position;
 ///   `jet_clearance_mm` is the distance `clearanceAlong` found along a thrust-vectoring jet's
 ///   exhaust this tick, -1.0 when that branch did not run or nothing was hit within
-///   `k_jet_ground_effect_range_mm` (physics/jet_ground_effect.hpp).
+///   `k_jet_ground_effect_range_mm` (kinematics/jet_ground_effect.hpp).
 struct PlayerDebugInfo {
     Vec3d gravity_accel;
     Vec3d movement_accel;

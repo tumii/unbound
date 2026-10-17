@@ -1,4 +1,4 @@
-// The aim model of physics/weapon_pose.hpp (effectiveAimTarget, weaponAim, weaponAimOf,
+// The aim model of kinematics/weapon_pose.hpp (effectiveAimTarget, weaponAim, weaponAimOf,
 // roundDirection, the firing pose built on them, muzzlePoint for two-muzzle
 // weapons) and the launch bases of physics/action_gate.hpp that place spawns on it
 //.
@@ -19,15 +19,15 @@
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/agent_input.hpp"
 #include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"

@@ -10,7 +10,7 @@
 
 // shieldRegenerating: per the header's \detail, true exactly when the no-damage gate is open
 // (`last_damage` unset, or at least `k_shield_regen_delay` has elapsed since it) AND the shield is
-// below `k_shield_max_hitpoints`. Both named constants come from physics/sim_constants.hpp, never a
+// below `k_shield_max_hitpoints`. Both named constants come from unbound/game/shield.hpp, never a
 // literal.
 namespace unbound::render {
 namespace {

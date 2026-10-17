@@ -1,4 +1,4 @@
-#include "src/unbound/physics/suit.hpp"
+#include "unbound/kinematics/suit.hpp"
 
 #include <gtest/gtest.h>
 

@@ -8,10 +8,10 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
-#include "src/unbound/physics/volume.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 #include "src/unbound/world/volume_sample.hpp"
+#include "unbound/kinematics/volume.hpp"
 
 namespace unbound {
 

@@ -7,13 +7,13 @@
 
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/laser_ray.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
-#include "src/unbound/physics/wrist_laser.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/kinematics/wrist_laser.hpp"
 
 namespace unbound {
 namespace {

@@ -8,10 +8,10 @@
 #include <numbers>
 
 #include "src/unbound/physics/collision.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/damage.hpp"
+#include "unbound/kinematics/suit.hpp"
 
 // The crash relations for impact_damage.hpp. k_impact_safe_speed and the blunt constant appear only
 // through the header's own definitions; no hitpoint amount is pinned.

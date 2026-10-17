@@ -40,6 +40,13 @@ modelling -> common
 state -> common
 state -> game
 
+# //unbound/kinematics: the shared pure geometry and game tuning over the datums. Reaches nothing
+# in //src but core (scripts/check_structural_deps.sh assertion 10).
+kinematics -> common
+kinematics -> game
+kinematics -> modelling
+kinematics -> state
+
 physics -> modelling
 animation -> modelling
 render:entity_effects -> modelling
@@ -73,6 +80,7 @@ overview -> physics
 overview -> world
 
 physics -> game
+physics -> kinematics
 physics -> state
 physics -> world
 

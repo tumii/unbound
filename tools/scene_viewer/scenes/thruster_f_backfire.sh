@@ -6,9 +6,9 @@
 # sphere draws). Timing (kinematics estimate only, no air drag -- pick whichever --at frame reads
 # closest to 1 m at the feet):
 #   heavy suit thrustAccel = 8 * 975 N / 700 kg = 11142.857 mm/s^2; jetGroundEffectGain
-#   (physics/jet_ground_effect.hpp) is 2 at the ground and 1 + (1 - 1000/3000)^2 = 1.444 at 1 m up;
-#   averaging those two endpoints gives ~9378 mm/s^2 net upward accel over the first metre, so z =
-#   0.5*a*t^2 puts the agent ~1 m up ~460 ms after the jet starts. Three candidate frames
+#   (kinematics/jet_ground_effect.hpp) is 2 at the ground and 1 + (1 - 1000/3000)^2 = 1.444 at 1 m
+#   up; averaging those two endpoints gives ~9378 mm/s^2 net upward accel over the first metre, so z
+#   = 0.5*a*t^2 puts the agent ~1 m up ~460 ms after the jet starts. Three candidate frames
 #   (300/400/500 ms) are captured around that estimate.
 # --distance is 7000 mm so both the feet and the slab stay in frame across the jet.
 # Run `bazel build //tools/scene_viewer` first.
