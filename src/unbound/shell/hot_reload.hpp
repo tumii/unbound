@@ -15,6 +15,7 @@ namespace unbound::shell {
 inline constexpr std::int64_t k_hud_poll_interval_ns = 1'000'000'000;
 
 /// \brief The live HUD layouts and crosshair set, and the file watches that keep them current.
+/// \todo ISSUE 26-10-17-08 Hot reload's failure cases are undocumented
 struct HotReloadState {
     /// The player layout's 64 config lines `hud_layout` was last parsed from.
     std::array<std::string, 64> last_hud_lines{};
