@@ -227,4 +227,9 @@ struct WorldInput {
     std::vector<AgentInput> agent_inputs;
 };
 
+/// \brief How many ticks late an authored action may still be applied: the lateness (produced
+///   tick minus the action's tick, when it arrives) must stay below this. Equals the client's
+///   prediction lead cap.
+inline constexpr int k_action_late_window_ticks = 20;
+
 }  // namespace unbound

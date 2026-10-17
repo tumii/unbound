@@ -7,10 +7,10 @@
 #include "src/unbound/physics/agent_action.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
-#include "src/unbound/physics/player_debug.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
+#include "unbound/kinematics/debug.hpp"
 
 namespace unbound {
 
@@ -238,7 +238,11 @@ struct AgentStep {
 ///   even on the one tick a PRE-overcharge commit would otherwise have released its throw (the
 ///   pouch/ mine-slot decrement already happened at that earlier commit tick and is never refunded;
 ///   the cooldown keeps counting down on its own schedule regardless, so the reload still completes
-///   on time, but no projectile/deployable/flag-throw ever spawns for that missed release). A
+///   on time, but no projectile/deployable/flag-throw ever spawns for that missed release). Flag
+///   grab/return/capture (physics/flag_step.hpp's `resolveFlagTouches`) and the forced drop of a
+///   carried flag (`dropFlagsOfOverchargedCarriers`) are not gated here: stepWorld runs them after
+///   every agent's step() and reads `isOvercharged` on that post-step state, so they act from the
+///   very tick an agent becomes overcharged, one tick sooner than these prev-based gates. A
 ///   triggered dash (`dash_triggered`, from `input.dash_pressed`, a held direction and
 ///   `prev.live.vitals.energy >= suit::describe(prev.spawn.suit_type).dash_energy_cost`) deducts
 ///   exactly that `dash_energy_cost` from this tick's energy. The dash tick itself still

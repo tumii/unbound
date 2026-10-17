@@ -58,13 +58,13 @@ TEST(DeployableHalfExtentsTest, SolidKindsHavePositiveExtentsAndBoxHasNone) {
 TEST(DeployableHalfExtentsTest, ShapesMatchTheirDescription) {
     Vec3<ExactLength> const mine = deployableHalfExtents(DeployableKind::k_mine);
     EXPECT_QUANTITY_EQ(mine.x, mine.y);
-    EXPECT_LT(mine.z, mine.x);  // a flat disc
+    EXPECT_LT(mine.z, mine.x);
     Vec3<ExactLength> const protector = deployableHalfExtents(DeployableKind::k_protector_turret);
     EXPECT_QUANTITY_EQ(protector.x, protector.y);
-    EXPECT_QUANTITY_EQ(protector.x, protector.z);  // a cube
+    EXPECT_QUANTITY_EQ(protector.x, protector.z);
     Vec3<ExactLength> const marker = deployableHalfExtents(DeployableKind::k_marker_turret);
     EXPECT_QUANTITY_EQ(marker.x, marker.y);
-    EXPECT_LT(marker.z, marker.x);  // a flat box
+    EXPECT_LT(marker.z, marker.x);
     EXPECT_LT(marker.x, protector.x);
 }
 
@@ -104,9 +104,8 @@ TEST(MarkerAimDirectionTest, IsUnitLengthAndPositivePitchPointsUp) {
 TEST(LiveDeployableCountTest, CountsOnlyLiveDeployablesOfKindAndOwner) {
     std::vector<DeployableState> const ds{
         deployable(DeployableKind::k_mine, 1, 5),          deployable(DeployableKind::k_mine, 1, 1),
-        deployable(DeployableKind::k_mine, 1, 0),           // dead
-        deployable(DeployableKind::k_mine, 2, 5),           // other owner
-        deployable(DeployableKind::k_marker_turret, 1, 5),  // other kind
+        deployable(DeployableKind::k_mine, 1, 0),          deployable(DeployableKind::k_mine, 2, 5),
+        deployable(DeployableKind::k_marker_turret, 1, 5),
     };
     EXPECT_EQ(liveDeployableCountForOwner(ds, 1, DeployableKind::k_mine), 2);
     EXPECT_EQ(liveDeployableCountForOwner(ds, 1, DeployableKind::k_marker_turret), 1);

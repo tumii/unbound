@@ -15,15 +15,9 @@
 #include "src/unbound/physics/entity.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/impact_damage.hpp"
-#include "src/unbound/physics/jet_ground_effect.hpp"
 #include "src/unbound/physics/movement.hpp"
 #include "src/unbound/physics/ski_field.hpp"
-#include "src/unbound/physics/suit.hpp"
-#include "src/unbound/physics/volume.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
-#include "src/unbound/physics/weapon.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
-#include "src/unbound/physics/wrist_laser.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -33,6 +27,12 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
+#include "unbound/kinematics/jet_ground_effect.hpp"
+#include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/volume.hpp"
+#include "unbound/kinematics/weapon.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/kinematics/wrist_laser.hpp"
 
 namespace unbound {
 

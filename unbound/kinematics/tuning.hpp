@@ -8,10 +8,10 @@
 namespace unbound {
 
 // The game tuning the simulation and presentation both read: the fixed tick and gravity, the
-// aim-frame elevations, and the game constants of movement, the arm's reach and the authored
-// action window. The physics-private engineering knobs (impact restitution, the ski layer's
-// spring, edge friction, stiction, the placement probe) live in physics/constants.hpp, which
-// includes this header. The shield pool is a game rule and lives in unbound/game/shield.hpp.
+// aim-frame elevations, and the game constants of movement and the arm's reach. The physics-private
+// engineering knobs (impact restitution, the ski layer's spring, edge friction, stiction, the
+// placement probe) live in physics/constants.hpp, which includes this header. The shield pool is a
+// game rule and lives in unbound/game/shield.hpp.
 
 /// \brief The world's fixed simulation tick: 100 Hz, 10 ms per step.
 inline constexpr SecondF64 k_physics_tick = 0.01 * s;
@@ -41,15 +41,11 @@ inline constexpr double k_aim_frame_blend_end = 85.0 * std::numbers::pi / 180.0;
 inline constexpr double k_aim_frame_max_elevation = 89.0 * std::numbers::pi / 180.0;
 
 /// \brief Walking support cutoff: a face supports only if its outward normal
-///   is within this cosine of +z (a walkable-slope cutoff; 1.0 = flat only, 0.0 = up to vertical).
+///   is within this cosine of +z (a walkable-slope cutoff; 1.0 = flat only, 0.0 = up to vertical;
+///   0.5 keeps faces up to 60 degrees off flat walkable).
 /// \detail A steeper face is a wall you slide off.
 /// \todo ISSUE 26-09-02-01 Check the 60 degree walk-support boundary on ramps and spheres
-inline constexpr double k_walk_support_cos = 0.5;  // ~60 deg off flat still walkable
-
-/// \brief Quantization step for the stored ski normal and ski heading: fixed-point units per unit
-///   length before it enters authoritative state / the wire (int16 per axis), so a
-///   locally-simulated agent and one reconstructed from a snapshot agree.
-inline constexpr double k_attach_normal_scale = 10000.0;
+inline constexpr double k_walk_support_cos = 0.5;
 
 /// \brief The distance (capsule surface to surface, as `skiSurfaceWithin`) within which a falling
 ///   skier takes its ski pose ahead of landing (`AgentBody::ski_preparing`).
@@ -77,15 +73,10 @@ inline constexpr double k_jet_initiate_ms = 200.0;
 
 /// \brief The arm's maximum placement reach (draft): a placed deployable's centre is never
 ///   farther than this from the placer's capsule centre.
-inline constexpr MilliMeterF64 k_deploy_reach_max_mm = 2000.0 * mm;  // 2m
+inline constexpr MilliMeterF64 k_deploy_reach_max_mm = 2000.0 * mm;
 
 /// \brief Clearance the arm keeps between a placed deployable's edge and the placer's own body
 ///   (engineering choice, `deployPlacement`'s reach-floor term).
 inline constexpr MilliMeterF64 k_deploy_clearance_mm = 100.0 * mm;
-
-/// \brief How many ticks late an authored action may still be applied: the lateness (produced
-///   tick minus the action's tick, when it arrives) must stay below this. Equals the client's
-///   prediction lead cap.
-inline constexpr int k_action_late_window_ticks = 20;
 
 }  // namespace unbound
