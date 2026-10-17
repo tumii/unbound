@@ -265,6 +265,54 @@ TEST(MessagesTest, PlayerInfoAndRosterRoundTrip) {
     EXPECT_THROW(decodePlayerInfo(truncated), std::runtime_error);
 }
 
+TEST(MessagesTest, PlayerInfoDropsAgentIdAndAlpha) {
+    AgentIdentity const sent{.agent_id = 77,
+                             .name = "pilot",
+                             .body_color = {10, 20, 30, 40},
+                             .effect_color = {50, 60, 70, 0},
+                             .uid = 9};
+    AgentIdentity const got = decodePlayerInfo(encodePlayerInfo(sent));
+    EXPECT_EQ(got.agent_id, 0u);
+    EXPECT_EQ(got.body_color.r, 10);
+    EXPECT_EQ(got.body_color.g, 20);
+    EXPECT_EQ(got.body_color.b, 30);
+    EXPECT_EQ(got.body_color.a, 255);
+    EXPECT_EQ(got.effect_color.r, 50);
+    EXPECT_EQ(got.effect_color.g, 60);
+    EXPECT_EQ(got.effect_color.b, 70);
+    EXPECT_EQ(got.effect_color.a, 255);
+    EXPECT_EQ(got.uid, 9u);
+}
+
+TEST(MessagesTest, RosterKeepsAgentIdsAndOrderButNotAlpha) {
+    std::vector<AgentIdentity> const sent = {
+        AgentIdentity{.agent_id = 5, .name = "b", .body_color = {1, 2, 3, 4}},
+        AgentIdentity{.agent_id = 3, .name = "a", .effect_color = {7, 8, 9, 10}},
+        AgentIdentity{.agent_id = 9, .name = ""}};
+    std::vector<AgentIdentity> const got = decodeRoster(encodeRoster(sent));
+    ASSERT_EQ(got.size(), sent.size());
+    for (std::size_t i = 0; i < sent.size(); ++i) {
+        EXPECT_EQ(got[i].agent_id, sent[i].agent_id) << i;
+        EXPECT_EQ(got[i].name, sent[i].name) << i;
+        EXPECT_EQ(got[i].body_color.r, sent[i].body_color.r) << i;
+        EXPECT_EQ(got[i].effect_color.b, sent[i].effect_color.b) << i;
+        EXPECT_EQ(got[i].body_color.a, 255) << i;
+        EXPECT_EQ(got[i].effect_color.a, 255) << i;
+    }
+    EXPECT_TRUE(decodeRoster(encodeRoster({})).empty());
+}
+
+TEST(MessagesTest, PlayerInfoDecodeRejectsOverlongName) {
+    // Documented layout: type, 3 body bytes, 3 effect bytes, u8 name length, name, u64 uid.
+    std::vector<std::byte> msg =
+        encodePlayerInfo(AgentIdentity{.name = std::string(k_max_player_name_bytes, 'n')});
+    constexpr std::size_t k_length_at = 1 + 3 + 3;
+    ASSERT_EQ(static_cast<std::size_t>(msg[k_length_at]), k_max_player_name_bytes);
+    msg[k_length_at] = static_cast<std::byte>(k_max_player_name_bytes + 1);
+    msg.insert(msg.begin() + static_cast<std::ptrdiff_t>(k_length_at + 1), std::byte{'n'});
+    EXPECT_THROW(decodePlayerInfo(msg), std::runtime_error);
+}
+
 TEST(MessagesTest, StatsRoundTrip) {
     std::vector<ScoreEntryData> const scores = {ScoreEntryData{7, 3, 1, 450, 120, 42000},
                                                 ScoreEntryData{2, 0, 2, 10, 500, 8500}};

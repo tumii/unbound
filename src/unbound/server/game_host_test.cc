@@ -411,6 +411,60 @@ TEST(GameHostTest, BroadcastsRosterWithHostAndJoinerIdentity) {
     EXPECT_TRUE(roster_seen) << "no roster with both identities arrived";
 }
 
+TEST(GameHostTest, SetLocalIdentityIgnoresAgentIdAndKeysTheEgo) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    host.setLocalIdentity(AgentIdentity{.agent_id = k_ego_agent_id + 1234, .name = "hosty"});
+    std::vector<AgentIdentity> const roster = host.roster();
+    ASSERT_EQ(roster.size(), 1u);
+    EXPECT_EQ(roster[0].agent_id, k_ego_agent_id);
+    EXPECT_EQ(roster[0].name, "hosty");
+}
+
+TEST(GameHostTest, RosterOmitsHostWithEmptyName) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    EXPECT_TRUE(host.roster().empty());
+    host.setLocalIdentity(AgentIdentity{.name = ""});
+    EXPECT_TRUE(host.roster().empty());
+}
+
+TEST(GameHostTest, RosterListsHostFirstThenIdentifiedJoiner) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    std::uint64_t const joiner_id = handshake(host, link);
+    ASSERT_NE(joiner_id, k_unspawned_agent_id);
+    link.client().send(encodePlayerInfo(AgentIdentity{.agent_id = 999, .name = "joiny"}));
+    for (int t = 0; t < 5; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+    }
+    // Set the host's identity after the joiner's: ordering must not follow arrival.
+    host.setLocalIdentity(AgentIdentity{.name = "hosty"});
+    std::vector<AgentIdentity> const roster = host.roster();
+    ASSERT_EQ(roster.size(), 2u);
+    EXPECT_EQ(roster[0].agent_id, k_ego_agent_id);
+    EXPECT_EQ(roster[0].name, "hosty");
+    EXPECT_EQ(roster[1].agent_id, joiner_id);
+    EXPECT_EQ(roster[1].name, "joiny");
+}
+
 // Spawn markers mirror the roster: the host persists its own reservation
 // (respawnLocal) and the joiner's (its own k_spawn_request IS the
 // reservation announcement), then broadcasts the set as
