@@ -27,6 +27,7 @@
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/state/match.hpp"
 
 namespace unbound {
 
@@ -286,6 +287,8 @@ class GameHost {
               std::vector<AgentDebugSample>* debug_out = nullptr);
 
     WorldState const& state() const { return m_server.state(); }
+    /// \brief The match the host's server runs (GameServer::match()).
+    [[nodiscard]] MatchState const& match() const { return m_server.match(); }
 
     /// \brief The presentation of `state()` (`GameServer::presentation`).
     [[nodiscard]] WorldPresentation const& presentation() const { return m_server.presentation(); }
@@ -359,8 +362,8 @@ class GameHost {
     /// Match state (mode/phase/scores/round) from the underlying GameServer -- what the
     ///   k_match_state broadcast carries.
     MatchStateData matchState() const;
-    /// The announced sim rules (phase + friendly_fire) -- what k_sim_rules carries, and what the
-    ///   client feeds to GameClient::setMatchOverride.
+    /// The announced sim rules (match().phase + the world's friendly_fire) -- what k_sim_rules
+    ///   carries; the client feeds its friendly_fire to GameClient::setMatchOverride.
     SimRulesData simRules() const;
 
     /// \brief Turns the record feed on or off (off at construction); a call that does not change

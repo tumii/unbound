@@ -130,15 +130,14 @@ void GameClient::applyConstraintOverride() {
     if (m_constraint_override->clamped()) m_world.rules.slice = m_constraint_override->slice();
 }
 
-void GameClient::setMatchOverride(MatchPhase phase, bool friendly_fire) {
-    m_match_override = MatchOverride{phase, friendly_fire};
+void GameClient::setMatchOverride(bool friendly_fire) {
+    m_match_override = MatchOverride{friendly_fire};
     // Takes effect immediately, same reasoning as setConstraintOverride.
     applyMatchOverride();
 }
 
 void GameClient::applyMatchOverride() {
     if (!m_match_override.has_value()) return;
-    m_world.phase = m_match_override->phase;
     m_world.rules.friendly_fire = m_match_override->friendly_fire;
 }
 

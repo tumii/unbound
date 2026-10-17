@@ -233,7 +233,7 @@ struct MatchStateData {
 };
 
 /// \brief The announced, non-serialized sim state a client must consult to
-///   predict correctly (see WorldState::phase/friendly_fire): sent on the
+///   predict correctly (the match phase and SessionRules::friendly_fire): sent on the
 ///   roster cadence like k_match_state, but ALSO immediately on change -- a
 ///   late phase flip is a mispredicted tick.
 struct SimRulesData {
@@ -389,7 +389,7 @@ DamageTakenData decodeDamageTaken(std::vector<std::byte> const& datagram);
 std::vector<std::byte> encodeMatchState(MatchStateData const& state);
 /// \brief The announced sim rules; the client feeds this to
 ///   GameClient::setMatchOverride (a snapshot never carries
-///   phase/friendly_fire).
+///   friendly_fire).
 std::vector<std::byte> encodeSimRules(SimRulesData const& rules);
 /// \brief A client's team pick; send it through net/reliable_stream (see
 ///   TeamRequestData).

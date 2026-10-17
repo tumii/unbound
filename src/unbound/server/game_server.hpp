@@ -311,8 +311,8 @@ class GameServer {
 
     /// \brief Configures the match rules (mode preset + config overrides).
     /// \detail Resets the phase clock: k_roam pins phase live with no clock; every other mode
-    ///   restarts at warmup. Also (re)seeds m_world.phase/friendly_fire/flag_return_ns (the latter
-    ///   from `rules.flag_return_s`), the announced sim state -- see WorldState::phase. Seeds the
+    ///   restarts at warmup (match().phase). Also (re)seeds the world's friendly_fire and
+    ///   flag_return_ns (the latter from `rules.flag_return_s`), the announced sim state. Seeds the
     ///   live zone owners from `map().zones` (authored owners); for `k_slice_wars` on a map with
     ///   `sliceWarsLayoutError(map()) == std::nullopt` they are
     ///   `sliceWarsZoneOwners(n, sliceWarsInitialFront(n))` instead and the slice-wars round hooks

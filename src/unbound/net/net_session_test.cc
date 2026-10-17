@@ -686,8 +686,8 @@ TEST(NetSessionTest, UnclampedSessionCorrectionsAreNoOpsAndStayUnclamped) {
 }
 
 // The k_sim_rules precedent/pitfall, mirroring the constraint test above:
-// WorldState::phase/friendly_fire are NOT serialized, so a deserialized
-// snapshot always reads the defaults (live, no friendly fire) -- without
+// SessionRules::friendly_fire is NOT serialized, so a deserialized
+// snapshot always reads the default (no friendly fire) -- without
 // GameClient re-applying the sticky override inside applySnapshot, a
 // predicted client would silently drop back to those defaults on every
 // reconcile.
@@ -700,19 +700,16 @@ TEST(NetSessionTest, ClientReappliesAnnouncedMatchStateAfterEverySnapshot) {
     // The server announces a warmup match with friendly fire on -- exactly
     // what GameHost::simRules() would build and encodeSimRules would ship.
     SimRulesData const announced{MatchPhase::k_warmup, true};
-    client.setMatchOverride(announced.phase, announced.friendly_fire);
-    EXPECT_EQ(client.state().phase, MatchPhase::k_warmup);
+    client.setMatchOverride(announced.friendly_fire);
     EXPECT_TRUE(client.state().rules.friendly_fire);
 
     server.tick();
     WorldState const snapshot = deserializeWorldState(server.snapshot());
-    ASSERT_EQ(snapshot.phase, MatchPhase::k_live);  // the un-announced default
     ASSERT_FALSE(snapshot.rules.friendly_fire);
 
     client.applySnapshot(snapshot);
-    EXPECT_EQ(client.state().phase, MatchPhase::k_warmup)
+    EXPECT_TRUE(client.state().rules.friendly_fire)
         << "applySnapshot must re-apply the sticky match override";
-    EXPECT_TRUE(client.state().rules.friendly_fire);
 
     // The wire round-trip a real host/client pair would use.
     SimRulesData const decoded = decodeSimRules(encodeSimRules(announced));

@@ -119,11 +119,11 @@ class GameClient {
     ///   the same plane, so the two stay consistent.
     void setConstraintOverride(MovementConstraint const& constraint);
 
-    /// \brief Sticky match-state override, mirroring setConstraintOverride exactly:
-    ///   WorldState::phase/friendly_fire are not serialized, so every deserialized snapshot reads
-    ///   the defaults (live, no friendly fire) -- the override must be re-applied before replay.
+    /// \brief Sticky match-rules override, mirroring setConstraintOverride exactly:
+    ///   SessionRules::friendly_fire is not serialized, so every deserialized snapshot reads the
+    ///   default (no friendly fire) -- the override must be re-applied before replay.
     /// \detail Applied immediately on set and again at the top of every applySnapshot.
-    void setMatchOverride(MatchPhase phase, bool friendly_fire);
+    void setMatchOverride(bool friendly_fire);
 
     WorldState const& state() const { return m_world; }
 
@@ -204,7 +204,6 @@ class GameClient {
     // i.e. today's always-clamped default). See setConstraintOverride.
     std::optional<MovementConstraint> m_constraint_override;
     struct MatchOverride {
-        MatchPhase phase = MatchPhase::k_live;
         bool friendly_fire = false;
     };
     // Sticky match state (nullopt = never overridden: snapshot defaults rule).

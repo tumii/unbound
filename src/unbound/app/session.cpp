@@ -2409,14 +2409,14 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         reload_map_for(info.map_name);
     };
     // The announced sim rules (phase + friendly_fire): a snapshot never
-    // carries them (see WorldState::phase), so this sticky value re-applies
+    // carries friendly_fire (see SessionRules), so this sticky value re-applies
     // to the predicted client after every (re)build and reconcile -- same
     // precedent/pitfall as announced_constraint above.
     std::optional<SimRulesData> announced_sim_rules;
     auto const adopt_sim_rules = [&](std::vector<std::byte> const& datagram) {
         SimRulesData const r = decodeSimRules(datagram);
         announced_sim_rules = r;
-        if (client) client->setMatchOverride(r.phase, r.friendly_fire);
+        if (client) client->setMatchOverride(r.friendly_fire);
     };
     // What the connecting box shows: seconds_waiting is
     // measured from the FIRST Hello this attempt sends, not from thread start.
@@ -2437,8 +2437,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     event_generation = decodeWelcomeMapGeneration(datagram);
                     if (announced_constraint) client->setConstraintOverride(*announced_constraint);
                     if (announced_sim_rules) {
-                        client->setMatchOverride(announced_sim_rules->phase,
-                                                 announced_sim_rules->friendly_fire);
+                        client->setMatchOverride(announced_sim_rules->friendly_fire);
                     }
                     connect_progress.connected = true;
                     session_view.setConnectProgress(connect_progress);
@@ -2729,8 +2728,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // Same re-arm for the sticky match override (the fresh
                         // world defaults to live/no-friendly-fire otherwise).
                         if (announced_sim_rules) {
-                            client->setMatchOverride(announced_sim_rules->phase,
-                                                     announced_sim_rules->friendly_fire);
+                            client->setMatchOverride(announced_sim_rules->friendly_fire);
                         }
                         last_applied_snapshot_ns = -1;
                         // Remote-entity state (the reliable stream's
