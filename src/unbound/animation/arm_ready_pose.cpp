@@ -13,18 +13,18 @@
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/fundamental_types.hpp"
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
+#include "unbound/state/agent.hpp"
 
 namespace unbound {
 namespace {

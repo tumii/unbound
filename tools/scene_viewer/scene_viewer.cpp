@@ -35,7 +35,6 @@
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/overview/overview_structures.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
-#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/ski_field.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/paths.hpp"
@@ -58,7 +57,9 @@
 #include "unbound/common/weapon/projectile_type.hpp"
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/kinematics/constraint.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/flag.hpp"
 
 // tools/scene_viewer: boots the 3D renderer on a scripted scene (one suit on
 // a plane or a real map, a chosen camera), steps stepWorld through the

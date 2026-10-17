@@ -21,7 +21,6 @@
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/replay/playback_clock.hpp"
 #include "src/unbound/replay/reader.hpp"
 #include "src/unbound/replay/recording_session.hpp"
@@ -33,7 +32,9 @@
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/world.hpp"
 
 // Replay-playback smoke: a low server file recorded from a GameHost with two bots, played by
 // runReplayThread under commands. Wall-time assertions are loose: order and direction only.

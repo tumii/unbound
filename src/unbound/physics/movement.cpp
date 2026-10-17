@@ -6,6 +6,7 @@
 #include "src/unbound/physics/constants.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {
 

@@ -7,12 +7,12 @@
 #include "gtest/gtest.h"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/kinematics/weapon.hpp"
+#include "unbound/state/controls.hpp"
 
 // StateHistory is the rollback/rewind substrate: it must (a) bound its memory
 // to `capacity`, and (b) let a rewind to any retained tick re-simulate forward

@@ -64,8 +64,6 @@ render:backend_3d -> modelling
 render:entity_effects -> common
 render:entity_effects -> render:hover_mine_pose
 
-input -> physics
-
 net -> game
 net -> overview
 net -> physics
@@ -78,7 +76,8 @@ net -> world
 # minimap, a spawn map or a browser watch view draws -- its own package
 # rather than part of physics, on
 # the forward path to a standalone map-editor deliverable.
-overview -> physics
+overview -> kinematics
+overview -> state
 overview -> world
 
 physics -> game
@@ -90,6 +89,8 @@ physics -> world
 preview -> common
 preview -> physics
 preview -> world
+preview -> kinematics
+preview -> state
 
 render:api -> game
 render:api -> state
@@ -97,11 +98,12 @@ render:api -> overview
 render:api -> render:hud_layout
 render:api -> render:speed_unit
 render:api -> render:suit_model
-render:api -> physics
+render:api -> kinematics
 render:api -> world
 
 render:backend_2d -> overview
-render:backend_2d -> physics
+render:backend_2d -> kinematics
+render:backend_2d -> state
 render:backend_2d -> render:api
 render:backend_2d -> render:bounds_grid_tuning
 render:backend_2d -> render:map_view
@@ -126,7 +128,8 @@ render:backend_2d -> world
 
 # render:backend_3d -> ui is a known exception to the rule that the backends reach ui only through
 # render:api: it needs ui:projectile_tracer.
-render:backend_3d -> physics
+render:backend_3d -> kinematics
+render:backend_3d -> state
 render:backend_3d -> render:api
 render:backend_3d -> render:bounds_grid_renderer
 render:backend_3d -> render:camera3d
@@ -176,12 +179,15 @@ render:bounds_grid_renderer -> world
 render:camera_arm -> render:camera3d
 render:camera_arm -> world
 
-render:disc_pose -> physics
+render:disc_pose -> common
+render:disc_pose -> kinematics
+render:disc_pose -> state
 
 # addTrajectoryTube/addMarkerBeam draw render:api's TrajectoryTube and MarkerBeam (render:api is
 # below every 3D member; it depends on none of them).
 render:entity_effects -> render:api
-render:entity_effects -> physics
+render:entity_effects -> kinematics
+render:entity_effects -> state
 render:entity_effects -> render:camera3d
 render:entity_effects -> render:entity_renderer
 render:entity_effects -> render:entity_visual_tuning
@@ -225,7 +231,8 @@ render:heightfield_pick -> render:camera3d
 render:heightfield_pick -> world
 
 render:hud -> overview
-render:hud -> physics
+render:hud -> kinematics
+render:hud -> state
 render:hud -> render:api
 render:hud -> render:compass_layout
 render:hud -> render:hud_bar_values
@@ -240,12 +247,13 @@ render:hud -> render:visuals
 render:hud -> render:weapon_pips
 render:hud -> world
 
-render:hud_bar_values -> physics
+render:hud_bar_values -> kinematics
+render:hud_bar_values -> state
 render:hud_bar_values -> render:hud_layout
 render:hud_bar_values -> render:speed_unit
 
 # A pure leaf over PlayerState/WeaponSpec, no ImGui, mirroring render:hud_bar_values' own edge.
-render:weapon_pips -> physics
+render:weapon_pips -> state
 
 # The crosshair selector grammar names WeaponType/ProjectileKind token helpers (weaponFamilyToken,
 # projectileKindToken, ...). They come from //unbound/common:weapon's weapon_table.hpp, not from
@@ -267,9 +275,10 @@ render:hud_common -> render:visuals
 render:hud_common -> ui
 render:hud_common -> world
 
-render:hud_overlay_tuning -> physics
+render:hud_overlay_tuning -> kinematics
 
-render:hud_overlays_3d -> physics
+render:hud_overlays_3d -> render:camera3d
+render:hud_overlays_3d -> state
 render:hud_overlays_3d -> render:entity_renderer
 render:hud_overlays_3d -> render:entity_visual_tuning
 render:hud_overlays_3d -> render:hud_common
@@ -282,7 +291,8 @@ render:hud_overlays_3d -> world
 
 # The melee trail reads meleeOf/melee rows from //unbound/common:weapon's melee_table.hpp.
 render:melee_trail -> common
-render:melee_trail -> physics
+render:melee_trail -> kinematics
+render:melee_trail -> state
 render:melee_trail -> render:entity_visual_tuning
 
 render:primitives -> render:terrain_mesh
@@ -297,9 +307,9 @@ render:styled_region_wall_mesh -> render:region_wall_faces
 render:styled_region_wall_mesh -> render:structure_mesh
 render:styled_region_wall_mesh -> world
 
-render:shield_flash -> physics
+render:shield_flash -> state
 
-render:shield_regen -> physics
+render:shield_regen -> state
 
 render:spawn_zone_mesh -> render:terrain_mesh
 render:spawn_zone_mesh -> world
@@ -334,7 +344,8 @@ render:structure_renderer -> world
 
 # render:suit_render -> render:camera3d/render:entity_renderer: fine, both live in this same
 # package.
-render:suit_render -> physics
+render:suit_render -> kinematics
+render:suit_render -> state
 render:suit_render -> render:camera3d
 render:suit_render -> render:entity_renderer
 render:suit_render -> render:shield_regen
@@ -348,7 +359,7 @@ render:terrain_renderer -> render:terrain_mesh
 render:terrain_renderer -> render:terrain_vert
 render:terrain_renderer -> world
 
-render:view_cameras -> physics
+render:view_cameras -> kinematics
 render:view_cameras -> render:camera3d
 render:view_cameras -> render:camera_arm
 render:view_cameras -> render:heightfield_pick
@@ -356,7 +367,8 @@ render:view_cameras -> render:map_view
 render:view_cameras -> render:view_tuning
 render:view_cameras -> world
 
-render:visuals -> physics
+render:visuals -> kinematics
+render:visuals -> state
 render:visuals -> world
 # EndedRound, the data leaf both :api (FrameScene) and :visuals (mergeEndedRound) name
 render:ended_round -> common
@@ -406,6 +418,8 @@ tools/scene_viewer -> common
 # The remote projectile reconstructor reads a sticky weapon's weapon::Fuse (fuse_after_impact) when
 # a k_attach event arrives
 client -> common
+client -> kinematics
+client -> state
 # The protector's numbers (weapon::Protector) are read by the 3D turret draw, the slice-wars turret
 # spawn and the deployable decode guard
 render:backend_3d -> common
@@ -426,7 +440,6 @@ testing -> common
 ui -> common
 ui -> state
 
-testing -> physics
 testing -> world
 
 # tools/scene_viewer: the agent-facing dev tool that boots the 3D renderer on a scripted scene.
@@ -453,7 +466,7 @@ tools/scene_viewer -> testing
 tools/scene_viewer -> ui
 tools/scene_viewer -> world
 
-# ui -> audio is a known exception to the rule that ui depends on core, world, physics:types,
+# ui -> audio is a known exception to the rule that ui depends on core, world, state, kinematics,
 # render:api only: ui:spectate includes audio/sound_types.hpp (data only) for ListenerPose.
 ui -> audio
 
@@ -464,7 +477,7 @@ ui -> audio
 ui -> render:camera3d
 
 ui -> game
-ui -> physics
+ui -> kinematics
 ui -> render:api
 # ui:event_log formats a flag grab's speed through render:speed_unit's SpeedUnit/speedInUnit/
 # speedUnitCaption -- a dependency-free leaf, not a deviation.
@@ -475,6 +488,8 @@ ui -> world
 # Arm items, arm rules, shock and shield constants live in //unbound/game; these modules read them
 # from there.
 input -> game
+input -> kinematics
+input -> state
 render:backend_2d -> game
 render:hud -> game
 render:hud_bar_values -> game
@@ -482,7 +497,10 @@ render:shield_regen -> game
 render:suit_render -> game
 serve -> game
 sync -> game
+sync -> kinematics
+sync -> state
 testing -> game
+testing -> state
 
 # The loadout rules (InventorySlot, k_inventory_slot_count, Loadout) live in //unbound/game:loadout;
 # these modules read them from there.
@@ -490,17 +508,19 @@ render:entity_effects -> game
 render:melee_trail -> game
 render:weapon_pips -> game
 tools/scene_viewer -> game
+tools/scene_viewer -> kinematics
 
 # Flag and deployable definitions (FlagPhase, DeployableKind, the flag and mine constants) live in
 # //unbound/game:flag and //unbound/game:deployable; these modules read them from there.
 render:backend_3d -> game
 
 # The arm, held-flag and grapple-rope presentation poses live in //src/unbound/animation; animation
-# reads physics:types, core, //unbound/common and //unbound/game, and these render targets read the
+# reads state, kinematics, core, //unbound/common and //unbound/game, and these render targets read the
 # poses from there.
 animation -> common
 animation -> game
-animation -> physics
+animation -> kinematics
+animation -> state
 render:backend_2d -> animation
 render:backend_3d -> animation
 render:entity_effects -> animation
@@ -511,32 +531,35 @@ render:ski_dish -> animation
 # meleeSwingProgress/meleeBladePose (animation/weapon_motion.hpp).
 render:melee_trail -> animation
 
-# The ski dish pose leaf (render -> physics:types, world, common:suit) and its tuning data leaf,
+# The ski dish pose leaf (render -> state, kinematics, world, common:suit) and its tuning data leaf,
 # used by both backends' entity drawing.
 render:backend_2d -> render:ski_dish
 render:entity_effects -> render:ski_dish
 render:entity_renderer -> render:ski_dish_tuning
 render:ski_dish -> common
-render:ski_dish -> physics
+render:ski_dish -> kinematics
+render:ski_dish -> state
 render:ski_dish -> render:ski_dish_tuning
 render:ski_dish -> world
 
-# The contact shadow under a mesh suit (render -> core, physics:types, world, common:suit), drawn by
+# The contact shadow under a mesh suit (render -> core, state, world, common:suit), drawn by
 # the 3D backend.
 render:backend_3d -> render:contact_shadow
 render:contact_shadow -> common
 render:contact_shadow -> core
-render:contact_shadow -> physics
+render:contact_shadow -> state
 render:contact_shadow -> world
 
 # //src/unbound/replay, the replay file format, recorder and recording session. replay reads common,
-# physics:types, sync and net; server names replay::Fidelity (replay:format) in GameHost and
+# state, kinematics, sync and net; server names replay::Fidelity (replay:format) in GameHost and
 # RecordCommand. replay never reaches server, client, app or render.
 replay -> common
 replay -> sync
 replay -> net
-replay -> physics
+replay -> kinematics
+replay -> state
 server -> replay
+server -> kinematics
 
 # The spectator player-list row is a render data leaf (HudState points at the rows ui:spectator_rows
 # builds); the shared draw/hit geometry is render:spectator_hud_geometry.
@@ -563,9 +586,10 @@ render:hud_overlay_tuning -> common
 render:entity_visual_tuning -> common
 
 # Death debris: a vanished suit's parts as loose pieces against the static map. :debris reads
-# physics:types only, never physics:sim (check_structural_deps.sh assertion 5).
+# state and kinematics only, never physics (check_structural_deps.sh assertion 11).
 render:debris -> common
-render:debris -> physics
+render:debris -> kinematics
+render:debris -> state
 render:debris -> world
 render:debris -> animation
 render:debris -> render:entity_visual_tuning

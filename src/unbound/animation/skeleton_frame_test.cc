@@ -17,13 +17,13 @@
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
+#include "unbound/state/agent.hpp"
 
 namespace unbound {
 namespace {

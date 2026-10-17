@@ -6,10 +6,10 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/movement_constraint.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/rules.hpp"
 
 namespace unbound {
 

@@ -17,11 +17,6 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/net/messages.hpp"
-#include "src/unbound/physics/explosion.hpp"
-#include "src/unbound/physics/movement_constraint.hpp"
-#include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/session_types.hpp"  // PlayerScore/ChatLineTag/... (SDL-free)
 #include "src/unbound/render/view_state.hpp"     // PhysicsTickTiming (SDL-free view contract)
 #include "src/unbound/replay/recording_session.hpp"
@@ -35,7 +30,12 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/match_event.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/events.hpp"
+#include "unbound/state/rules.hpp"
+#include "unbound/state/world.hpp"
 
 namespace unbound {
 
@@ -346,7 +346,7 @@ inline constexpr double k_spawn_height_above_ground_mm = 10000.0;
 ///   start in worlds where the agent owns nothing, so the full pouch stands. Used by the local
 ///   respawn flow (main thread), the session threads' world composition, and the host's server-side
 ///   spawn factory. Delegates to `makeSpawnStateOnSurface` below, so it carries the same guarantee:
-///   `last_damage` and `last_shield_block` (physics/state.hpp) start unset on every fresh spawn,
+///   `last_damage` and `last_shield_block` (state/agent.hpp) start unset on every fresh spawn,
 ///   never inherited from a previous life.
 /// \pre `spawn_hold >= 0 ns`; a negative value is a programming error (assert). `loadout.suit` is
 ///   a valid suit (`< suit::SuitType::k_count`, see suit::describe).
@@ -362,7 +362,7 @@ PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
 ///   spawnSurfaceHeight(map, x, y)` -- callers that already know the exact walkable surface pass
 ///   it directly instead. Builds the returned `PlayerState` by default-
 ///   constructing then filling only the fields this doc names -- so every field it does NOT name,
-///   including `last_damage` and `last_shield_block` (physics/state.hpp), starts at its
+///   including `last_damage` and `last_shield_block` (state/agent.hpp), starts at its
 ///   default-constructed `nullopt`: a respawned body never carries a shield-regen gate or a
 ///   shield-flash timestamp over from whatever its previous life last held.
 /// \pre `spawn_hold >= 0 ns` (assert); `loadout.suit` is a valid suit (`<

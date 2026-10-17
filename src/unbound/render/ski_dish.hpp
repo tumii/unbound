@@ -6,9 +6,9 @@
 
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/ski_dish_tuning.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/state/agent.hpp"
 
 // The ski dish, a lens: the translucent disc of two mirrored spherical caps drawn under a skiing
 // agent, spanning the ski cushion, round while skiing omnidirectionally and a long ellipse along

@@ -22,10 +22,8 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
-#include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -41,6 +39,9 @@
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/deployable.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/events.hpp"
 
 namespace unbound {
 namespace {

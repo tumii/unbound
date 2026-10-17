@@ -15,10 +15,6 @@
 
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/net/messages.hpp"
-#include "src/unbound/physics/agent_action.hpp"
-#include "src/unbound/physics/deployable.hpp"
-#include "src/unbound/physics/events.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/overtime.hpp"
 #include "src/unbound/sync/state_history.hpp"
@@ -29,6 +25,10 @@
 #include "unbound/game/arm.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/deployable.hpp"
+#include "unbound/state/events.hpp"
 
 namespace unbound {
 

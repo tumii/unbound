@@ -15,13 +15,8 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/action_gate.hpp"
-#include "src/unbound/physics/agent_action.hpp"
-#include "src/unbound/physics/agent_input.hpp"
-#include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/laser_ray.hpp"
-#include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/physics_world.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
@@ -32,6 +27,10 @@
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/kinematics/wrist_laser.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/events.hpp"
+#include "unbound/state/rules.hpp"
 
 // The pure elevation solve (ballisticFlight, ballisticLaunchDirection),
 // the rule that picks which shots get it (ballisticAimApplies), the lifted aim point

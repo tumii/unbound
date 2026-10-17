@@ -14,7 +14,6 @@
 #include "src/unbound/physics/flag_hit_volume.hpp"
 #include "src/unbound/physics/midair.hpp"
 #include "src/unbound/physics/physics_world.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -22,8 +21,11 @@
 #include "unbound/game/flag.hpp"
 #include "unbound/game/shock.hpp"
 #include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
 
 namespace unbound {
 

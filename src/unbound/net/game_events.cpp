@@ -9,7 +9,8 @@
 
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/net/messages.hpp"
-#include "src/unbound/physics/projectile.hpp"
+#include "unbound/state/events.hpp"
+#include "unbound/state/projectile.hpp"
 
 namespace unbound {
 

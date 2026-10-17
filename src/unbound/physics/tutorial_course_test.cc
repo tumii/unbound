@@ -12,14 +12,17 @@
 #include <vector>
 
 #include "src/unbound/physics/physics_world.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
 
 // physics/tutorial_course.hpp's own contract: the phase table's data (loadouts, slot selection,
 // checklist groups, the boss loadout) plus physics checks driven against the real baked

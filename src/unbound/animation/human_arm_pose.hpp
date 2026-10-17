@@ -16,19 +16,19 @@
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
-#include "src/unbound/physics/wrist_laser.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/kinematics/wrist_laser.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/hand.hpp"
 #include "unbound/modelling/suit/steady_pitch.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
+#include "unbound/state/agent.hpp"
 
 // The suit's own two human arms, posed to hold what the current carrier holds: the right hand on
 // a held weapon's grip, the left hand steadying it, the left arm stretched along the aim (the

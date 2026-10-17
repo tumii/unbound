@@ -3,9 +3,9 @@
 #include <algorithm>
 
 #include "src/unbound/physics/deployable_step.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/weapon/fuse.hpp"
+#include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {
 

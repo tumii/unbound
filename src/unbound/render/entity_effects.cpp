@@ -21,8 +21,6 @@
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
-#include "src/unbound/physics/jet_ground_effect.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/render/arm_mesh.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/glow.hpp"
@@ -39,6 +37,8 @@
 #include "unbound/game/arm.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/jet_ground_effect.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 

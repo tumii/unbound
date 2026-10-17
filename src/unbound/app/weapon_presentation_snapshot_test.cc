@@ -8,15 +8,16 @@
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/melee_trail.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/kinematics/weapon.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/world.hpp"
 
 // Lives here rather than in net/: net/ tests should not
 // depend on render/, and reaching render:melee_trail from net/ also meant the test pulled in

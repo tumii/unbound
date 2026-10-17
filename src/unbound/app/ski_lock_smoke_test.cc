@@ -13,14 +13,16 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/input/keymap.hpp"
 #include "src/unbound/physics/constants.hpp"
-#include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/ski_field.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/rules.hpp"
 
 // Smoke test: a light skis down a ramp off its lip beside a plumb
 // wall, presses the side key toward the wall through KeyMapper in k_side mode (its EgoContext

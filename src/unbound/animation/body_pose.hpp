@@ -8,15 +8,15 @@
 #include "src/unbound/animation/skeleton_pose.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/fundamental_types.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/state/agent.hpp"
 
 // A suit's static body (//unbound/modelling:suit `suitBody`) placed in world space through the
 // frames of its skeleton (skeleton_pose.hpp): at rest at a player's feet along the horizontal

@@ -7,10 +7,11 @@
 
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/weapon.hpp"
+#include "unbound/state/controls.hpp"
 
 namespace unbound {
 

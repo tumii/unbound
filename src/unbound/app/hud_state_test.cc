@@ -17,11 +17,6 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/input/keymap.hpp"
-#include "src/unbound/physics/deployable.hpp"
-#include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/speed_unit.hpp"
@@ -31,6 +26,13 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/deployable.hpp"
+#include "unbound/kinematics/deployable.hpp"
+#include "unbound/kinematics/suit.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/deployable.hpp"
+#include "unbound/state/flag.hpp"
+#include "unbound/state/projectile.hpp"
 
 // hud_state.hpp's own doc contract: hudLinesFromConfig's index mapping, hudKeyLevelsFrom*'s
 // field-by-field rules, and buildHudState's spectate/follow rule plus its field-copy promise.

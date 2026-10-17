@@ -3,21 +3,10 @@
 #include <cstdint>
 #include <vector>
 
-#include "src/unbound/core/types.hpp"
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/agent_action.hpp"
-#include "src/unbound/physics/events.hpp"
-#include "src/unbound/physics/explosion.hpp"
-#include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/movement_constraint.hpp"
-#include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/world/map_data.hpp"
-#include "unbound/game/flag.hpp"
-#include "unbound/game/match_phase.hpp"
-#include "unbound/kinematics/constraint.hpp"
-#include "unbound/kinematics/debug.hpp"
-#include "unbound/kinematics/deployable.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/debug.hpp"
+#include "unbound/state/events.hpp"
 #include "unbound/state/world.hpp"
 
 namespace unbound {

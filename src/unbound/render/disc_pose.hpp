@@ -1,7 +1,7 @@
 #pragma once
 
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/projectile.hpp"
+#include "unbound/state/projectile.hpp"
 
 // The drawn disc's world pose: pure, a function of the projectile's own state alone (like
 // kinematics/weapon_pose.hpp's poses), so both the sim (radius) and the 3D renderer (radius, axis,

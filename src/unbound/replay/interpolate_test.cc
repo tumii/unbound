@@ -5,11 +5,14 @@
 #include <cstdint>
 #include <vector>
 
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/flag.hpp"
+#include "unbound/state/projectile.hpp"
+#include "unbound/state/world.hpp"
 
 // interpolate.hpp: interpolateWorld between two recorded worlds.
 namespace unbound::replay {

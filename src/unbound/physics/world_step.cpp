@@ -25,6 +25,8 @@
 #include "unbound/common/weapon/grapple.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/kinematics/constraint.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 
 namespace unbound {

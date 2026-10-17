@@ -8,14 +8,15 @@
 #include <vector>
 
 #include "src/unbound/physics/constants.hpp"
-#include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/impact_damage.hpp"
 #include "src/unbound/physics/physics_world.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/events.hpp"
 
 // resolveLandingVelocity / resolveLandingWallVelocity against their
 // Doxygen, and step()'s landing relations through stepWorld on flatFloor.

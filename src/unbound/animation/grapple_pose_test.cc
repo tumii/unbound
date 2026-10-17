@@ -6,10 +6,9 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/constants.hpp"
-#include "src/unbound/physics/grapple_state.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "unbound/common/weapon/grapple.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/agent.hpp"
 
 // The test contract for grappleRopeGeometry: the polyline/alpha
 // grappleRopeGeometry's own \detail promises for each of the cord's presentation states. Every

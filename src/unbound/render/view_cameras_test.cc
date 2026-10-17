@@ -12,15 +12,15 @@
 #include <utility>
 
 #include "src/unbound/config/game_config.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/render/map_view.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/state/agent.hpp"
 
 namespace unbound::render {
 

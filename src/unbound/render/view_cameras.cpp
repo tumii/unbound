@@ -5,12 +5,12 @@
 #include <limits>
 
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/look_rig.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/render/camera_arm.hpp"
 #include "src/unbound/render/heightfield_pick.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/kinematics/look_rig.hpp"
+#include "unbound/kinematics/tuning.hpp"
 
 namespace unbound::render {
 

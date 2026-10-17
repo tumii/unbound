@@ -43,7 +43,7 @@ struct WorldState {
     std::vector<PlayerState> agents;
     std::vector<ProjectileState> projectiles;
     std::vector<Explosion> explosions;
-    /// Placed, static, destructible boxes (see physics/deployable.hpp): every alive one is a
+    /// Placed, static, destructible boxes (see kinematics/deployable.hpp): every alive one is a
     /// solid the kernel treats exactly like a map structure (agents pushed out/stood on, rounds
     /// impact it) -- see physics/deployable_step.hpp's worldSolids, which is what stitches
     /// map.structures and this vector into the one span every kernel call of a tick shares.

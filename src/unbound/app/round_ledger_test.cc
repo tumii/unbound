@@ -6,15 +6,17 @@
 #include <cstdint>
 #include <vector>
 
-#include "src/unbound/physics/constants.hpp"
-#include "src/unbound/physics/events.hpp"
-#include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/kinematics/projectile.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/events.hpp"
+#include "unbound/state/projectile.hpp"
 
 namespace unbound {
 namespace {

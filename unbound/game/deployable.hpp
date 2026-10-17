@@ -6,8 +6,8 @@
 #include "unbound/common/units.hpp"
 
 // What a deployable is: its kinds, the mine's numbers and the deployable projectile id space --
-// the game definitions the sim, the server, the renderers and the serializer share. The runtime
-// state (DeployableState) and the queries over it stay in physics/deployable.hpp.
+// the game definitions the sim, the server, the renderers and the serializer share. Its state
+// (DeployableState) is in state/deployable.hpp, the queries over it in kinematics/deployable.hpp.
 
 namespace unbound {
 inline namespace game {

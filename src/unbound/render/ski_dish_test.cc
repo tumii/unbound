@@ -14,12 +14,12 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/constants.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/ski_dish_tuning.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/agent.hpp"
 
 // skiDishPose / skiDishSliceProfile (render/ski_dish.hpp \detail): every class of the pose's
 // \detail, stated as relations to the suit radius and the owning tuning constants.

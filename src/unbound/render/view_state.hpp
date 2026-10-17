@@ -8,14 +8,14 @@
 
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/overview/overview_structures.hpp"
-#include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/player_debug.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/spectator_row.hpp"
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/debug.hpp"
+#include "unbound/state/flag.hpp"
 
 // The data contract between the simulation/session layer and whichever
 // renderer draws it. These are plain, SDL-free value types: the session

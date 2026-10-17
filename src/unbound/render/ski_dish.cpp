@@ -7,8 +7,8 @@
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/constants.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/kinematics/tuning.hpp"
 
 namespace unbound::render {
 

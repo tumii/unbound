@@ -4,6 +4,9 @@
 #include <cmath>
 #include <utility>
 
+#include "unbound/kinematics/explosion.hpp"
+#include "unbound/kinematics/projectile.hpp"
+
 namespace unbound {
 
 namespace {

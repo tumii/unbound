@@ -2,8 +2,6 @@
 
 #include <cstdint>
 
-#include "unbound/state/agent.hpp"
-
 namespace unbound {
 
 /// \brief How a `grappleCast` ended: `k_attached` -- a structure, deployable,

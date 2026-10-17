@@ -12,9 +12,6 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/entity.hpp"
-#include "src/unbound/physics/events.hpp"
-#include "src/unbound/physics/movement_constraint.hpp"
-#include "src/unbound/physics/projectile_motion.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 #include "unbound/common/extension.hpp"
@@ -25,7 +22,9 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/volume.hpp"
+#include "unbound/state/events.hpp"
 #include "unbound/state/projectile.hpp"
+#include "unbound/state/rules.hpp"
 
 namespace unbound {
 

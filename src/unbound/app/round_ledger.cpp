@@ -3,7 +3,8 @@
 #include <algorithm>
 #include <set>
 
-#include "src/unbound/physics/projectile.hpp"
+#include "unbound/kinematics/projectile.hpp"
+#include "unbound/state/projectile.hpp"
 
 namespace unbound {
 

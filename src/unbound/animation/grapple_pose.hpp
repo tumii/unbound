@@ -6,11 +6,10 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/constants.hpp"
-#include "src/unbound/physics/grapple_state.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "unbound/common/weapon/grapple.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/agent.hpp"
 
 // The grapple cord's own render-facing geometry: pure, header-only, untyped
 // Vec3<double> (mm magnitudes) like the rest of the render-facing pose layer (flag_pose.hpp,

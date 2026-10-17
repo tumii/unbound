@@ -1,6 +1,6 @@
 #pragma once
 
-#include "src/unbound/physics/world_state.hpp"
+#include "unbound/state/world.hpp"
 
 namespace unbound::replay {
 

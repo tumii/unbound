@@ -4,8 +4,9 @@
 #include <utility>
 
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
 #include "unbound/common/playback_speed.hpp"
+#include "unbound/kinematics/constraint.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent_identity.hpp"
 
 namespace unbound {

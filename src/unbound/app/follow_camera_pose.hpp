@@ -1,10 +1,10 @@
 #pragma once
 
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/ui/spectator_camera.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/state/agent.hpp"
 
 // The spectator camera's destination poses: the exact pose the 3D
 // backend's follow camera takes on an agent, and the map's terrain top for the top view. A leaf so

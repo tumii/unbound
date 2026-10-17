@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "src/unbound/core/angle.hpp"
+#include "unbound/game/loadout.hpp"
 
 namespace unbound {
 

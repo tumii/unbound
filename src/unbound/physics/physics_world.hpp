@@ -4,13 +4,13 @@
 #include <span>
 #include <vector>
 
-#include "src/unbound/physics/agent_action.hpp"
-#include "src/unbound/physics/events.hpp"
-#include "src/unbound/physics/movement_constraint.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 #include "unbound/kinematics/debug.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/events.hpp"
+#include "unbound/state/rules.hpp"
 
 namespace unbound {
 

@@ -9,9 +9,9 @@
 
 #include "src/unbound/animation/joint_angles.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
-#include "src/unbound/physics/look_rig.hpp"
 #include "unbound/common/fundamental_types.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/kinematics/look_rig.hpp"
 
 // The joint-limit table of a suit: the trunk ranges and limb anatomy domains it
 // is built for, one tree per limb kind over the limb's segment directions, its binary file format,

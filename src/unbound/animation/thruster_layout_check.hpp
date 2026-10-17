@@ -12,13 +12,13 @@
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "unbound/common/fundamental_types.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
+#include "unbound/state/agent.hpp"
 
 // The checks of a thruster layout:
 // whether each orb stays in the hit capsule, whether the stows fit, which exhausts meet a stowed

@@ -4,7 +4,9 @@
 #include <cstdint>
 #include <vector>
 
-#include "src/unbound/physics/world_state.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/rules.hpp"
+#include "unbound/state/world.hpp"
 
 namespace unbound {
 

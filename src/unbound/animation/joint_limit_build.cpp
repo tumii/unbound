@@ -17,12 +17,12 @@
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/joint_angles.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/state/agent.hpp"
 
 namespace unbound {
 
