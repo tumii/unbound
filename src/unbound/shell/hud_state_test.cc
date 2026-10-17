@@ -1,4 +1,4 @@
-#include "src/unbound/app/hud_state.hpp"
+#include "src/unbound/shell/hud_state.hpp"
 
 #include <gtest/gtest.h>
 
@@ -11,13 +11,13 @@
 #include <utility>
 #include <vector>
 
-#include "src/unbound/app/session_view.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/input/keymap.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/render/view_state.hpp"
+#include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suit_type.hpp"

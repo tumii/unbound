@@ -6,10 +6,10 @@
 #include <string>
 #include <vector>
 
-#include "src/unbound/app/session_view.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/input/keymap.hpp"
 #include "src/unbound/render/view_state.hpp"
+#include "src/unbound/shell/session_datums.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
