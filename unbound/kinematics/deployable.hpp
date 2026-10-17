@@ -10,12 +10,12 @@
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/world/structure_primitive.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/state/deployable.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 // Pure geometry and counts over the deployable datum that the sim and presentation both read,
 // including the solid a deployable presents to the structure queries (a world StructurePrimitive).

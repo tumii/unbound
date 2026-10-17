@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <numbers>
 
-#include "src/unbound/world/structure_primitive.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 // structureFootprint's contract: box/wedge corners are the yawed rectangle
 // about the centre with top_z = centre_z + half_z; the arc's conservative footprint is R_out x

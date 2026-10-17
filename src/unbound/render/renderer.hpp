@@ -19,7 +19,6 @@
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
-#include "src/unbound/world/structure_primitive.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/kinematics/weapon.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
@@ -29,6 +28,7 @@
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/explosion.hpp"
 #include "unbound/state/projectile.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound {
 

@@ -6,7 +6,7 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/explosion.hpp"
-#include "src/unbound/world/structure_primitive.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 // The volume projectiles hit on a free or planted flag: the drawn
 // pole as a capsule plus the drawn patch as a box, the swept-sphere test against it, the pole base

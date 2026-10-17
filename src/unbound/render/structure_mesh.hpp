@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "src/unbound/world/map_data.hpp"
-#include "src/unbound/world/structure_style.hpp"
+#include "unbound/structure/structure_style.hpp"
 
 // Pure structure mesh builder for the 3D render path.
 //

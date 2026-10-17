@@ -126,22 +126,21 @@ if [ -n "$out" ]; then
 fi
 
 # 10. //unbound/kinematics holds the shared pure geometry and game tuning over the datums: its
-# libraries depend on //unbound/{state,modelling,common,game}, //src/unbound/core and
-# //src/unbound/world (deployableSolid's StructurePrimitive) only; its tests may also use
-# //src/unbound/testing. Fails (never passes vacuously) when the query errors or
-# //unbound/kinematics/... matches no library.
+# libraries depend on //unbound/{state,modelling,common,game,structure} and //src/unbound/core
+# only. Fails (never passes vacuously) when the query errors or //unbound/kinematics/... matches no
+# library.
 if ! targets=$(bazel query 'kind(cc_library, //unbound/kinematics/...)' 2>&1); then
     fail "bazel query 'kind(cc_library, //unbound/kinematics/...)' succeeds" "$targets"
 fi
 if [ -z "$(printf '%s\n' "$targets" | grep '^//unbound/kinematics' || true)" ]; then
     fail "//unbound/kinematics/... matches at least one cc_library" "$targets"
 fi
-kinematics_allowed='//unbound/kinematics/... + //unbound/state/... + //unbound/modelling/... + //unbound/common/... + //unbound/game/... + //src/unbound/core/... + //src/unbound/world/...'
+kinematics_allowed='//unbound/kinematics/... + //unbound/state/... + //unbound/modelling/... + //unbound/common/... + //unbound/game/... + //unbound/structure/... + //src/unbound/core/...'
 if ! out=$(bazel query "deps(kind(cc_library, //unbound/kinematics/...)) intersect (//src/... + //unbound/...) except ($kinematics_allowed)" 2>/dev/null); then
     fail "bazel query 'deps(kind(cc_library, //unbound/kinematics/...)) intersect (//src/... + //unbound/...) except (allowed)' succeeds" "$out"
 fi
 if [ -n "$out" ]; then
-    fail "the //unbound/kinematics libraries reach only state, modelling, common, game, core and world" "$out"
+    fail "the //unbound/kinematics libraries reach only state, modelling, common, game, structure and core" "$out"
 fi
 
 # 11. presentation reads the datums, never the simulation: no target under render, ui, audio or
@@ -162,6 +161,22 @@ if ! out=$(bazel query "deps($presentation) intersect //src/unbound/physics/..."
 fi
 if [ -n "$out" ]; then
     fail "deps(render + ui + audio + animation) contains no //src/unbound/physics label" "$out"
+fi
+
+# 12. //unbound/structure holds the structure primitives and their styles as pure data: it depends
+# on nothing outside itself. Fails (never passes vacuously) when the query errors or
+# //unbound/structure/... matches no target.
+if ! targets=$(bazel query '//unbound/structure/...' 2>&1); then
+    fail "bazel query //unbound/structure/... succeeds" "$targets"
+fi
+if [ -z "$(printf '%s\n' "$targets" | grep '^//unbound/structure' || true)" ]; then
+    fail "//unbound/structure/... matches at least one target" "$targets"
+fi
+if ! out=$(bazel query 'deps(//unbound/structure/...) intersect (//src/... + //unbound/...) except //unbound/structure/...' 2>/dev/null); then
+    fail "bazel query 'deps(//unbound/structure/...) intersect (//src/... + //unbound/...) except //unbound/structure/...' succeeds" "$out"
+fi
+if [ -n "$out" ]; then
+    fail "deps(//unbound/structure/...) contains no label outside //unbound/structure" "$out"
 fi
 
 echo "check_structural_deps.sh: all structural assertions pass"

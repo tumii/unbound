@@ -10,7 +10,6 @@
 
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/game_mode.hpp"
-#include "src/unbound/world/structure_primitive.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/color.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -22,6 +21,7 @@
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/deployable.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound {
 namespace {

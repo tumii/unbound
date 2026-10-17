@@ -9,7 +9,6 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/map_data.hpp"
-#include "src/unbound/world/structure_primitive.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/game/loadout.hpp"
@@ -20,6 +19,7 @@
 #include "unbound/state/events.hpp"
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/rules.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 // render/visuals.hpp's beamSegment against a real stepWorld tick, moved verbatim from
 // render/visuals_test.cc. It lives outside //src so that no render target depends on the

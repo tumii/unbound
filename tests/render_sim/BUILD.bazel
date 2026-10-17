@@ -47,6 +47,7 @@ cc_test(
         "//unbound/common:weapon",
         "//unbound/game:loadout",
         "//unbound/state:events",
+        "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

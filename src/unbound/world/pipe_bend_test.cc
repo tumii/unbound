@@ -17,8 +17,8 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_contains.hpp"
 #include "src/unbound/world/structure_footprint.hpp"
-#include "src/unbound/world/structure_primitive.hpp"
 #include "src/unbound/world/structure_reflect.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 // The sloped arc and the k_bend (corner and bowl) through their public contracts: pipe_bend.hpp's
 // meridian helpers, structureContainsPoint, the mirror helpers, bowlEndsFor, markJoinedPipeEnds,

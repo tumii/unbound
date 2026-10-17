@@ -6,11 +6,11 @@
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/world/layer_style.hpp"
 #include "src/unbound/world/play_bounds.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
-#include "src/unbound/world/structure_primitive.hpp"
+#include "unbound/structure/layer_style.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound {
 

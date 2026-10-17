@@ -2,7 +2,7 @@
 
 #include <array>
 
-#include "src/unbound/world/structure_primitive.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound {
 

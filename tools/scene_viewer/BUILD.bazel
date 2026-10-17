@@ -69,6 +69,7 @@ cc_library(
         "//unbound/state:flag",
         "//unbound/state:rules",
         "//unbound/state:world",
+        "//unbound/structure:structure_primitive",
     ],
 )
 
