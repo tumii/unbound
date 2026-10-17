@@ -1,4 +1,4 @@
-#include "src/unbound/app/frame_scene.hpp"
+#include "src/unbound/shell/frame_scene.hpp"
 
 #include <gtest/gtest.h>
 
@@ -7,7 +7,6 @@
 #include <string>
 
 #include "src/unbound/animation/sub_tick.hpp"
-#include "src/unbound/app/session.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/interp.hpp"

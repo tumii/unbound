@@ -5,8 +5,8 @@
 #include <string>
 
 #include "src/unbound/render/view_state.hpp"
-#include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_format.hpp"
+#include "src/unbound/replay/status.hpp"
 
 namespace unbound::app {
 
