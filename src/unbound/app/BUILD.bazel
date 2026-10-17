@@ -1280,6 +1280,8 @@ cc_binary(
         ":config_menu",
         "//src/unbound/shell:cameras",
         "//src/unbound/shell:death",
+        "//src/unbound/shell:funnel",
+        "//src/unbound/shell:funnel_state",
         "//src/unbound/shell:controls",
         ":follow_camera_pose",
         ":frame_pump",

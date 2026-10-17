@@ -12,12 +12,19 @@
 #include "src/unbound/shell/cameras.hpp"
 #include "src/unbound/shell/death_cause.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
+#include "src/unbound/shell/funnel_state.hpp"
 #include "src/unbound/shell/killcam.hpp"
 #include "src/unbound/shell/requests.hpp"
 #include "src/unbound/shell/routing.hpp"
 #include "src/unbound/shell/screen_state.hpp"
 #include "src/unbound/shell/session_datums.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
+#include "unbound/game/loadout.hpp"
+#include "unbound/state/agent.hpp"
 
 namespace unbound::shell {
 namespace {
@@ -26,6 +33,17 @@ constexpr std::int64_t k_frame_ns = 16'000'000;
 constexpr std::int64_t k_second_ns = 1'000'000'000;
 
 using Kind = CameraRequest::Kind;
+
+int g_bodies_made = 0;
+
+// The spawn factory the app supplies, counted: one body per published spawn.
+PlayerState countingBody(GameMap const& /*map*/, double /*x_mm*/, double /*y_mm*/,
+                         Loadout const& /*loadout*/, NanosecondI64 spawn_hold) {
+    ++g_bodies_made;
+    PlayerState body;
+    body.live.vitals.spawn_hold_remaining_ns = spawn_hold;
+    return body;
+}
 
 class DeathTest : public ::testing::Test {
    protected:
@@ -38,11 +56,12 @@ class DeathTest : public ::testing::Test {
         m_in.backend_3d = true;
         m_in.supports_mouselook = true;
         m_in.now_ns = k_second_ns;
-        m_context.has_remembered_spawn = true;
-        m_publish = [this] {
-            ++m_publish_calls;
-            return m_publish_result;
-        };
+        g_bodies_made = 0;
+        m_context.map = &m_map;
+        m_context.make_body = &countingBody;
+        m_funnel.join_funnel.team = 0;
+        m_funnel.join_funnel.loadout_confirmed = true;
+        m_funnel.remembered_spawn = Slice{Vec3d{0.0, 0.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};
         setLiveBody();
     }
 
@@ -74,17 +93,21 @@ class DeathTest : public ::testing::Test {
     }
 
     // One whole death frame as the app runs it: begin, then the death update.
-    DeathOutput frame() {
+    CameraRequest frame() {
         beginDeathFrame(m_state, m_screen, *m_in.view, m_in.now_ns, m_context.respawn_hold, m_ids,
                         m_requests);
-        DeathOutput const out =
-            updateDeath(m_state, m_screen, m_in, m_context, m_publish, m_ids, m_requests);
+        CameraRequest const out = update();
         m_in.now_ns += k_frame_ns;
         return out;
     }
 
+    CameraRequest update() {
+        return updateDeath(m_state, m_screen, m_funnel, m_in, m_cameras, m_context, m_ids,
+                           m_requests);
+    }
+
     // A frame with a live body (a real spawn), then the body gone with the death count risen.
-    DeathOutput die(app::DeathCause cause = app::DeathCause::k_killed) {
+    CameraRequest die(app::DeathCause cause = app::DeathCause::k_killed) {
         setLiveBody();
         (void)frame();
         m_requests = {};
@@ -111,8 +134,8 @@ class DeathTest : public ::testing::Test {
         m_in.view = view;
     }
 
-    DeathEffects command(ShellCommand const& cmd) {
-        return applyDeathCommand(m_state, m_screen, cmd, *m_in.view, m_ids, m_requests);
+    void command(ShellCommand const& cmd) {
+        applyDeathCommand(m_state, m_screen, m_funnel, cmd, *m_in.view, m_ids, m_requests);
     }
 
     GameConfig m_config;
@@ -120,16 +143,16 @@ class DeathTest : public ::testing::Test {
     InputBindings m_input_bindings;
     ShellSession m_session;
     FrameInputs m_in;
-    DeathContext m_context;
+    GameMap m_map = flatFloor();
+    FunnelContext m_context;
+    FunnelState m_funnel;
+    CameraState m_cameras;
     DeathState m_state;
     ScreenState m_screen;
     RequestState m_ids;
     ShellRequests m_requests;
     LocalDeathView m_death_view;
     KillCamView m_killcam;
-    HeldRespawnPublisher m_publish;
-    int m_publish_calls = 0;
-    bool m_publish_result = true;
 };
 
 // --- heldForRelease ---
@@ -156,9 +179,9 @@ TEST_F(DeathTest, HeldForReleaseNeedsABodyTheFlagAndAHoldLeft) {
 
 TEST_F(DeathTest, NoDeathEdgeIssuesNothing) {
     (void)frame();
-    DeathOutput const out = frame();
-    EXPECT_EQ(m_publish_calls, 0);
-    EXPECT_EQ(out.camera.kind, Kind::k_none);
+    CameraRequest const out = frame();
+    EXPECT_EQ(g_bodies_made, 0);
+    EXPECT_EQ(out.kind, Kind::k_none);
     EXPECT_FALSE(m_requests.respawn.has_value());
     EXPECT_FALSE(m_requests.spawn_release.has_value());
     EXPECT_FALSE(m_requests.killcam.has_value());
@@ -166,21 +189,24 @@ TEST_F(DeathTest, NoDeathEdgeIssuesNothing) {
 }
 
 TEST_F(DeathTest, DeathEdgeAfterARealSpawnPublishesTheHeldRespawnOnce) {
-    DeathOutput const out = die();
-    EXPECT_EQ(m_publish_calls, 1);
-    EXPECT_TRUE(out.effects.leave_map_edit);
+    m_funnel.map_edit_mode = true;
+    (void)die();
+    EXPECT_EQ(g_bodies_made, 1);
+    ASSERT_TRUE(m_requests.respawn.has_value());
+    EXPECT_FALSE(m_requests.respawn->reserve_only);
+    EXPECT_FALSE(m_funnel.map_edit_mode);
     EXPECT_TRUE(m_state.awaiting_respawn);
     EXPECT_TRUE(m_state.automatic_respawn_in_flight);
     EXPECT_TRUE(m_state.death_respawn_published);
 
     (void)frame();  // still no body: not a second edge
-    EXPECT_EQ(m_publish_calls, 1);
+    EXPECT_EQ(g_bodies_made, 1);
 }
 
 TEST_F(DeathTest, DeathEdgeWithoutARememberedSpotDoesNotPublish) {
-    m_context.has_remembered_spawn = false;
+    m_funnel.remembered_spawn.reset();
     (void)die();
-    EXPECT_EQ(m_publish_calls, 0);
+    EXPECT_EQ(g_bodies_made, 0);
     EXPECT_FALSE(m_state.death_respawn_published);
 }
 
@@ -189,36 +215,43 @@ TEST_F(DeathTest, DeathEdgeWithoutARealSpawnDoesNotPublish) {
     m_state.had_real_spawn = false;  // the funnel restarted while the body lived
     setNoBody();
     (void)frame();
-    EXPECT_EQ(m_publish_calls, 0);
+    EXPECT_EQ(g_bodies_made, 0);
 }
 
 TEST_F(DeathTest, DeathEdgeWhileWatchingDoesNotPublish) {
-    m_context.funnel_watching = true;
+    m_funnel.join_funnel.watching = true;
     (void)die();
-    EXPECT_EQ(m_publish_calls, 0);
+    EXPECT_EQ(g_bodies_made, 0);
 }
 
-TEST_F(DeathTest, RespawnTheAppDidNotPublishIsNotNoted) {
-    m_publish_result = false;
+TEST_F(DeathTest, RespawnTheFunnelRefusesIsNotNoted) {
+    m_funnel.join_funnel.loadout_confirmed = false;
     (void)die();
-    EXPECT_EQ(m_publish_calls, 1);
+    EXPECT_FALSE(m_requests.respawn.has_value());
     EXPECT_FALSE(m_state.awaiting_respawn);
     EXPECT_FALSE(m_state.death_respawn_published);
 }
 
 TEST_F(DeathTest, DeathWithAHeldRespawnAndNoKillCamLandsInPlay) {
-    DeathOutput const out = die();
+    setLiveBody();
+    (void)frame();
+    m_funnel.have_live_pick = true;
+    m_requests = {};
+    ++m_death_view.count;
+    setNoBody();
+    (void)frame();
     EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
-    EXPECT_TRUE(out.effects.leave_picks);
+    EXPECT_FALSE(m_funnel.have_live_pick);
     EXPECT_FALSE(m_state.killcam_grace_until_ns.has_value());
 }
 
 TEST_F(DeathTest, DeathWithNoHeldRespawnOpensTheSpawnScreen) {
-    m_context.has_remembered_spawn = false;
-    DeathOutput const out = die();
+    m_funnel.remembered_spawn.reset();
+    m_funnel.spawn_exit_refused_at_ns = 0;
+    (void)die();
     EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
-    EXPECT_TRUE(out.effects.spawn_screen_opened);
-    EXPECT_TRUE(out.effects.leave_picks);
+    EXPECT_TRUE(m_funnel.map_view_reset_pending);
+    EXPECT_FALSE(m_funnel.spawn_exit_refused_at_ns.has_value());
 }
 
 // --- the start grace ---
@@ -259,19 +292,20 @@ TEST_F(DeathTest, KillCamStartEntersWithTheKillerThenAsksNothingMore) {
     EXPECT_EQ(enter.kind, Kind::k_enter_killcam);
     EXPECT_EQ(enter.killcam_viewer, 7U);
 
-    DeathOutput const out =
-        updateDeath(m_state, m_screen, m_in, m_context, m_publish, m_ids, m_requests);
+    m_funnel.have_live_pick = true;
+    CameraRequest const out = update();
+    static_cast<void>(out);
     EXPECT_EQ(m_state.shown_killcam_death_ns, std::optional<std::int64_t>{123});
     EXPECT_FALSE(m_state.killcam_grace_until_ns.has_value());
     EXPECT_TRUE(m_state.killcam_shown_at_ns.has_value());
-    EXPECT_TRUE(out.effects.leave_picks);
+    EXPECT_FALSE(m_funnel.have_live_pick);
     EXPECT_EQ(killcamCameraRequest(m_state, *m_in.view).kind, Kind::k_none);
 }
 
 TEST_F(DeathTest, KillCamEndingOnItsOwnLeavesAndLands) {
     m_session.killcam_possible = true;
     m_context.respawn_hold = 5 * k_second_ns * ns;
-    m_context.has_remembered_spawn = false;  // nothing held: the death lands on the spawn screen
+    m_funnel.remembered_spawn.reset();  // nothing held: the death lands on the spawn screen
     (void)die();
     killcamOn(7, 123);
     (void)frame();
@@ -281,7 +315,7 @@ TEST_F(DeathTest, KillCamEndingOnItsOwnLeavesAndLands) {
                     m_requests);
     EXPECT_FALSE(m_state.killcam_on);
     EXPECT_EQ(killcamCameraRequest(m_state, *m_in.view).kind, Kind::k_leave_killcam);
-    (void)updateDeath(m_state, m_screen, m_in, m_context, m_publish, m_ids, m_requests);
+    (void)update();
     EXPECT_FALSE(m_state.shown_killcam_death_ns.has_value());
     EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
 }
@@ -346,13 +380,13 @@ TEST_F(DeathTest, KillCamSkipDismissesAndLandsOnTheSpawnScreenWithNothingHeld) {
     setNoBody();
     killcamOn(7, 123);
     m_state.killcam_on = true;
-    DeathEffects const effects = command(KillCamSkip{});
+    command(KillCamSkip{});
     ASSERT_TRUE(m_requests.killcam.has_value());
     EXPECT_EQ(m_requests.killcam->kind, KillCamRequestKind::k_skip);
     EXPECT_EQ(m_state.dismissed_killcam_death_ns, std::optional<std::int64_t>{123});
     EXPECT_FALSE(m_state.killcam_on);
     EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
-    EXPECT_TRUE(effects.spawn_screen_opened);
+    EXPECT_TRUE(m_funnel.map_view_reset_pending);
 }
 
 TEST_F(DeathTest, KillCamSkipLandsInPlayWithAHeldRespawn) {
@@ -360,31 +394,33 @@ TEST_F(DeathTest, KillCamSkipLandsInPlayWithAHeldRespawn) {
     killcamOn(7, 123);
     m_state.killcam_on = true;
     m_state.death_respawn_published = true;
-    DeathEffects const effects = command(KillCamSkip{});
+    m_funnel.have_live_pick = true;
+    command(KillCamSkip{});
     EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
-    EXPECT_TRUE(effects.leave_picks);
-    EXPECT_FALSE(effects.spawn_screen_opened);
+    EXPECT_FALSE(m_funnel.have_live_pick);
+    EXPECT_FALSE(m_funnel.map_view_reset_pending);
 }
 
 TEST_F(DeathTest, KillCamMapKeyDismissesAndOpensTheSpawnScreenByMap) {
     setNoBody();
     killcamOn(7, 123);
     m_state.killcam_on = true;
-    DeathEffects const effects = command(KillCamMapKey{});
+    command(KillCamMapKey{});
     EXPECT_FALSE(m_state.killcam_on);
     EXPECT_EQ(m_state.dismissed_killcam_death_ns, std::optional<std::int64_t>{123});
     EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
     EXPECT_TRUE(m_screen.spawn_screen_by_map_key);
-    EXPECT_TRUE(effects.spawn_screen_opened);
+    EXPECT_TRUE(m_funnel.map_view_reset_pending);
 }
 
 TEST_F(DeathTest, SpawnNowIssuesAReleaseAndGoesToPlay) {
     m_screen.app_mode = AppMode::k_birds_eye_select_spawn;
     m_state.killcam_grace_until_ns = m_in.now_ns + k_second_ns;
-    DeathEffects const effects = command(SpawnNow{});
+    m_funnel.have_live_pick = true;
+    command(SpawnNow{});
     EXPECT_TRUE(m_requests.spawn_release.has_value());
     EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
-    EXPECT_TRUE(effects.leave_picks);
+    EXPECT_FALSE(m_funnel.have_live_pick);
     EXPECT_FALSE(m_state.killcam_grace_until_ns.has_value());
 }
 
@@ -392,7 +428,7 @@ TEST_F(DeathTest, KillCamSpawnNowReleasesAndDismissesTheKillCam) {
     setHeldBody(true);
     killcamOn(7, 123);
     m_state.killcam_on = true;
-    (void)command(KillCamSpawnNow{});
+    command(KillCamSpawnNow{});
     EXPECT_TRUE(m_requests.spawn_release.has_value());
     EXPECT_FALSE(m_state.killcam_on);
     EXPECT_EQ(m_state.dismissed_killcam_death_ns, std::optional<std::int64_t>{123});
@@ -403,7 +439,7 @@ TEST_F(DeathTest, KillCamSkipAndReleaseReleasesAReadyBody) {
     setHeldBody(true);
     killcamOn(7, 123);
     m_state.killcam_on = true;
-    (void)command(KillCamSkipAndRelease{});
+    command(KillCamSkipAndRelease{});
     EXPECT_TRUE(m_requests.spawn_release.has_value());
     EXPECT_FALSE(m_state.killcam_on);
     EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
@@ -413,26 +449,29 @@ TEST_F(DeathTest, KillCamSkipAndReleaseLatchesForABodyNotYetReady) {
     setHeldBody(false);
     killcamOn(7, 123);
     m_state.killcam_on = true;
-    DeathEffects const effects = command(KillCamSkipAndRelease{});
+    m_funnel.have_live_pick = true;
+    command(KillCamSkipAndRelease{});
     EXPECT_FALSE(m_requests.spawn_release.has_value());
     EXPECT_TRUE(m_state.spawn_release_latched);
     EXPECT_FALSE(m_state.killcam_on);
     EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
-    EXPECT_TRUE(effects.leave_picks);
+    EXPECT_FALSE(m_funnel.have_live_pick);
 }
 
 TEST_F(DeathTest, KillCamInteractAsksTheKillCamToStay) {
-    (void)command(KillCamInteract{});
+    command(KillCamInteract{});
     ASSERT_TRUE(m_requests.killcam.has_value());
     EXPECT_EQ(m_requests.killcam->kind, KillCamRequestKind::k_interact);
 }
 
 TEST_F(DeathTest, OtherCommandsAreIgnored) {
     DeathState const before = m_state;
-    DeathEffects const effects = command(Screenshot{});
-    EXPECT_FALSE(effects.leave_picks);
-    EXPECT_FALSE(effects.leave_map_edit);
-    EXPECT_FALSE(effects.spawn_screen_opened);
+    m_funnel.have_live_pick = true;
+    m_funnel.map_edit_mode = true;
+    command(Screenshot{});
+    EXPECT_TRUE(m_funnel.have_live_pick);
+    EXPECT_TRUE(m_funnel.map_edit_mode);
+    EXPECT_FALSE(m_funnel.map_view_reset_pending);
     EXPECT_FALSE(m_requests.killcam.has_value());
     EXPECT_FALSE(m_requests.spawn_release.has_value());
     EXPECT_EQ(m_state.spawn_release_latched, before.spawn_release_latched);
@@ -443,7 +482,7 @@ TEST_F(DeathTest, OtherCommandsAreIgnored) {
 
 TEST_F(DeathTest, LatchedReleaseFiresWhenTheHeldBodyIsReady) {
     setHeldBody(false);
-    (void)command(LatchSpawnRelease{});
+    command(LatchSpawnRelease{});
     EXPECT_TRUE(m_state.spawn_release_latched);
     EXPECT_FALSE(m_requests.spawn_release.has_value());
 
@@ -457,7 +496,7 @@ TEST_F(DeathTest, LatchedReleaseFiresWhenTheHeldBodyIsReady) {
 }
 
 TEST_F(DeathTest, LatchedReleaseLapsesWhenNothingWaits) {
-    (void)command(LatchSpawnRelease{});
+    command(LatchSpawnRelease{});
     (void)frame();  // a live body, nothing held or in flight
     EXPECT_FALSE(m_state.spawn_release_latched);
     EXPECT_FALSE(m_requests.spawn_release.has_value());
@@ -470,7 +509,7 @@ TEST_F(DeathTest, LoadoutRepickOnTheSpawnScreenRepublishesTheHeldBody) {
     m_screen.app_mode = AppMode::k_birds_eye_select_spawn;
     m_state.loadout_repick_pending = true;
     (void)frame();
-    EXPECT_EQ(m_publish_calls, 1);
+    EXPECT_EQ(g_bodies_made, 1);
     EXPECT_FALSE(m_state.loadout_repick_pending);
 }
 
@@ -478,17 +517,17 @@ TEST_F(DeathTest, LoadoutRepickWithoutAHeldBodyOnlyClears) {
     m_screen.app_mode = AppMode::k_birds_eye_select_spawn;
     m_state.loadout_repick_pending = true;
     (void)frame();
-    EXPECT_EQ(m_publish_calls, 0);
+    EXPECT_EQ(g_bodies_made, 0);
     EXPECT_FALSE(m_state.loadout_repick_pending);
 }
 
 TEST_F(DeathTest, LoadoutRepickInMapEditDoesNotPublish) {
     setHeldBody(false);
     m_screen.app_mode = AppMode::k_birds_eye_select_spawn;
-    m_context.map_edit_mode = true;
+    m_funnel.map_edit_mode = true;
     m_state.loadout_repick_pending = true;
     (void)frame();
-    EXPECT_EQ(m_publish_calls, 0);
+    EXPECT_EQ(g_bodies_made, 0);
     EXPECT_FALSE(m_state.loadout_repick_pending);
 }
 
@@ -515,41 +554,41 @@ TEST_F(DeathTest, HeldBodyStaysOnTheSpawnScreen) {
 // --- the death zoom-out ---
 
 TEST_F(DeathTest, SuicideStartsTheZoomAtOnce) {
-    DeathOutput const out = die(app::DeathCause::k_suicide);
-    EXPECT_EQ(out.camera.kind, Kind::k_start_death_zoom);
+    CameraRequest const out = die(app::DeathCause::k_suicide);
+    EXPECT_EQ(out.kind, Kind::k_start_death_zoom);
     EXPECT_TRUE(m_state.death_zoom.has_value());
 }
 
 TEST_F(DeathTest, KilledByAnotherStartsNoZoom) {
-    DeathOutput const out = die(app::DeathCause::k_killed);
-    EXPECT_EQ(out.camera.kind, Kind::k_none);
+    CameraRequest const out = die(app::DeathCause::k_killed);
+    EXPECT_EQ(out.kind, Kind::k_none);
     EXPECT_FALSE(m_state.death_zoom.has_value());
 }
 
 TEST_F(DeathTest, SuicideWithKillCamOffStartsNoZoom) {
     m_config.kill_cam = false;
-    DeathOutput const out = die(app::DeathCause::k_suicide);
-    EXPECT_EQ(out.camera.kind, Kind::k_none);
+    CameraRequest const out = die(app::DeathCause::k_suicide);
+    EXPECT_EQ(out.kind, Kind::k_none);
 }
 
 TEST_F(DeathTest, SuicideOnABackendWithoutMouselookStartsNoZoom) {
     m_in.backend_3d = false;
     m_in.supports_mouselook = false;
-    DeathOutput const out = die(app::DeathCause::k_suicide);
-    EXPECT_EQ(out.camera.kind, Kind::k_none);
+    CameraRequest const out = die(app::DeathCause::k_suicide);
+    EXPECT_EQ(out.kind, Kind::k_none);
 }
 
 TEST_F(DeathTest, CraterZoomWaitsForTheGrace) {
     m_session.killcam_possible = true;
     m_context.respawn_hold = 5 * k_second_ns * ns;
-    DeathOutput const first = die(app::DeathCause::k_crater);
+    CameraRequest const first = die(app::DeathCause::k_crater);
     ASSERT_TRUE(m_state.killcam_grace_until_ns.has_value());
-    EXPECT_EQ(first.camera.kind, Kind::k_none);
+    EXPECT_EQ(first.kind, Kind::k_none);
     EXPECT_TRUE(m_state.pending_crater_zoom.has_value());
 
     m_in.now_ns = *m_state.killcam_grace_until_ns + k_frame_ns;
-    DeathOutput const later = frame();
-    EXPECT_EQ(later.camera.kind, Kind::k_start_death_zoom);
+    CameraRequest const later = frame();
+    EXPECT_EQ(later.kind, Kind::k_start_death_zoom);
     EXPECT_FALSE(m_state.pending_crater_zoom.has_value());
 }
 
@@ -566,20 +605,21 @@ TEST_F(DeathTest, OpenSpawnScreenEndsGraceAndZoom) {
     m_state.killcam_grace_until_ns = m_in.now_ns;
     m_state.death_zoom = DeathZoom{};
     m_state.pending_crater_zoom = CameraPose{};
-    DeathEffects const effects = openSpawnScreen(m_state, m_screen);
+    m_funnel.have_live_pick = true;
+    openSpawnScreen(m_state, m_screen, m_funnel);
     EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
-    EXPECT_TRUE(effects.leave_picks);
-    EXPECT_TRUE(effects.spawn_screen_opened);
+    EXPECT_FALSE(m_funnel.have_live_pick);
+    EXPECT_TRUE(m_funnel.map_view_reset_pending);
     EXPECT_FALSE(m_state.killcam_grace_until_ns.has_value());
     EXPECT_FALSE(m_state.death_zoom.has_value());
     EXPECT_FALSE(m_state.pending_crater_zoom.has_value());
 }
 
 TEST_F(DeathTest, ReleaseSpawnConsumesOneIdPerRelease) {
-    (void)releaseSpawn(m_state, m_screen, std::nullopt, m_ids, m_requests);
+    releaseSpawn(m_state, m_screen, m_funnel, std::nullopt, m_ids, m_requests);
     ASSERT_TRUE(m_requests.spawn_release.has_value());
     std::uint64_t const first = m_requests.spawn_release->request_id;
-    (void)releaseSpawn(m_state, m_screen, std::nullopt, m_ids, m_requests);
+    releaseSpawn(m_state, m_screen, m_funnel, std::nullopt, m_ids, m_requests);
     EXPECT_GT(m_requests.spawn_release->request_id, first);
     EXPECT_FALSE(m_state.dismissed_killcam_death_ns.has_value());
 }

@@ -4,8 +4,8 @@
 #include <string>
 #include <string_view>
 
-// The on-screen confirmation of a saved-loadout pick: its
-// text and its fade. main.cpp owns when it starts and where it draws.
+// The on-screen confirmation of a saved-loadout pick: its text and its fade. The funnel
+// (shell/funnel.hpp) starts it; the app draws it.
 
 namespace unbound::app {
 

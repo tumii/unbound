@@ -27,6 +27,7 @@
 #include <system_error>
 #include <thread>
 #include <unordered_map>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -95,6 +96,8 @@
 #include "src/unbound/shell/controls.hpp"
 #include "src/unbound/shell/death.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
+#include "src/unbound/shell/funnel.hpp"
+#include "src/unbound/shell/funnel_state.hpp"
 #include "src/unbound/shell/hot_reload.hpp"
 #include "src/unbound/shell/hud_state.hpp"
 #include "src/unbound/shell/keys.hpp"
@@ -1084,65 +1087,6 @@ int main(int argc, char** argv) {
     // The replay label's SAVED phase: the last Status::saves seen and until when SAVED shows.
     std::uint32_t seen_replay_saves = 0;
     std::chrono::steady_clock::time_point replay_saved_until{};
-    // The mouse-down anchor of a live drag on the map screen (ui/spawn_marker.hpp's click/drag
-    // gesture); meaningful only while have_live_pick is true.
-    unbound::Vec3d pending_spawn_point{0.0, 0.0, 0.0};
-    // The screen-pixel coordinates the drag started at, for spawnDirectionFromDrag's moved_px.
-    float drag_anchor_px_x = 0.0f;
-    float drag_anchor_px_y = 0.0f;
-    bool have_live_pick = false;
-    // A right-button drag is in progress on the map/spawn screen (panning the map view); set on
-    // a right-button-down in k_birds_eye_select_spawn that ImGui does not want, cleared on any
-    // right-button-up.
-    bool map_pan_active = false;
-    // The last CONFIRMED spawn point + facing (client intent, not sim state --
-    // the sim only ever sees the RespawnRequest a confirm publishes). Persists
-    // across deaths/respawns for the whole session: the map screen shows it as
-    // a marker and a confirm with no click reuses it, so a click is only
-    // needed to pick a genuinely NEW spot. Unset until the first respawn ever
-    // confirms one.
-    std::optional<unbound::Slice> remembered_spawn;
-    // Persists across respawns (only changed by pressing 1-9, the map-screen
-    // panel, or the loadout screen's Select), not reset every time the
-    // bird's-eye flow is entered. choose_loadout sets it to whichever
-    // unbound/game/loadout.hpp Loadout the caller resolved (a saved config entry
-    // via loadoutFromConfig, or the loadout screen's own working copy).
-    unbound::Loadout pending_loadout = unbound::defaultLoadout(unbound::suit::SuitType::k_light);
-    // The saved loadout row (1..9) `pending_loadout` last came from, if any -- unset for a
-    // loadout chosen through the in-game editor (app/loadout_screen.hpp), which has no row of its
-    // own. Drives the funnel panel's highlight (app/shell_panels.hpp's drawFunnelPanel), so two
-    // identical saved loadouts never both light up.
-    std::optional<int> pending_loadout_index;
-    // The join funnel (ui/join_flow.hpp): which of team -> loadout -> spawn is
-    // still owed before anything may ask for a body. Its `team_count` follows
-    // the server's broadcast and its `has_body` the authoritative snapshot, so
-    // the only local part is the ordering itself. A team pick is intent -- the
-    // server validates it and the truth arrives as AgentSpawn::team_id.
-    unbound::ui::JoinFunnel join_funnel;
-    // A replay watcher is bodiless by choice from the start: the spectator cameras, never the
-    // map/spawn screen.
-    if (replay_mode) unbound::ui::pickWatch(&join_funnel);
-    std::uint32_t seen_forced_team_moves = 0;
-    std::uint32_t seen_mode_changes = 0;
-    // The team the server has this player on, refreshed from every snapshot --
-    // what picking_team falls back to for a mid-life re-pick, when the funnel
-    // holds no pick of its own.
-    std::uint8_t server_team = 0;
-    // Latched by a refused mouse-down (outside the team's zone, or too close to a same-team
-    // reservation): no pick is placed and the join prompt says why (ui/join_prompt.hpp). Cleared
-    // by the next accepted pick or by re-opening the picker.
-    unbound::SpawnPickRefusal spawn_pick_refused = unbound::SpawnPickRefusal::k_none;
-    // The server-assigned id of this client's OWN agent, refreshed from every embodied snapshot
-    // -- what accept_spawn_pick excludes from SessionView::spawn_markers before checking
-    // reservationBlocks, so a re-pick (M) is never refused by the player's own existing
-    // reservation. Stale (from a prior life) while bodiless, which is harmless: a fresh join has
-    // no reservation of its own yet to collide with.
-    std::uint64_t local_agent_id = unbound::k_ego_agent_id;
-    // The map-select screen was opened via bind_map (default M) while alive:
-    // confirming there re-picks the NEXT spawn/loadout non-destructively (no
-    // RespawnRequest, no countdown), leaving the current ego untouched. False
-    // for the death/bind_respawn path, which respawns.
-    bool map_edit_mode = false;
     // The local player's death (shell/death.hpp): the death edge and its held re-spawn, the
     // kill-cam, the death zoom-out, the start grace and the release latch.
     unbound::shell::DeathState death;
@@ -1185,6 +1129,7 @@ int main(int argc, char** argv) {
     unbound::shell::ShellSession shell_session;
     shell_session.local_play = local_play;
     shell_session.listen_host = net.mode == NetMode::k_host;
+    shell_session.joined_client = net.mode == NetMode::k_client;
     shell_session.replay_mode = replay_mode;
     shell_session.tutorial_active = tutorial_active;
     shell_session.killcam_possible = killcam_possible;
@@ -1192,6 +1137,9 @@ int main(int argc, char** argv) {
     shell_session.replay_start_ns = replay_start_ns;
     shell_session.replay_end_ns = replay_end_ns;
     shell_session.free_camera_start_pose = k_free_camera_start_pose;
+    // The join funnel (shell/funnel.hpp): the team, loadout and spawn picks, the map screen's
+    // gesture, the remembered spot and the server's team and announced spawn values.
+    unbound::shell::FunnelState funnel = unbound::shell::makeFunnelState(shell_session, config);
 
     // Every camera (shell/cameras.hpp): the view mode and mouselook look, the spectator cameras,
     // the F5 free fly, the F3 overlay and the listener. Mouselook views need a mouselook-capable
@@ -1221,95 +1169,43 @@ int main(int argc, char** argv) {
             cameras, target, camera_context(), shell_session, request_ids, frame_requests));
     };
 
-    // The respawn countdown this session actually uses: local play and a
-    // listen-host own their config value directly (GameConfig::respawn_delay_s
-    // is a k_server field, live-editable here the same way as before its
-    // move); a joining CLIENT must use the server's announcement instead --
-    // its own local config value is never authoritative for the match.
-    double client_respawn_delay_s = config.respawn_delay_s;  // updated each frame from the buffer
+    // The respawn delay and the spawn-reservation separation this session uses: a joining client
+    // the server's announcement, local play and a listen host their own config.
     auto const session_respawn_delay_s = [&] {
-        if (net.mode == NetMode::k_client) return client_respawn_delay_s;
-        return config.respawn_delay_s;
+        return unbound::shell::sessionRespawnDelayS(funnel, shell_session, config);
     };
-    // Same split as session_respawn_delay_s, for the spawn-reservation separation the picker
-    // refuses against: a joining client must use the server's announced value, never its own
-    // local config (a mismatched joiner would refuse/accept picks the host disagrees with).
-    double client_reservation_distance_m = config.spawn_reservation_distance_m;
     auto const session_reservation_distance_mm = [&] {
-        double const metres = net.mode == NetMode::k_client ? client_reservation_distance_m
-                                                            : config.spawn_reservation_distance_m;
-        return metres * 1000.0;
+        return unbound::shell::sessionReservationDistanceMm(funnel, shell_session, config);
     };
-
-    // Every transition into the map/spawn screen resets its zoom/pan to the whole-map fit --
-    // opening the screen always starts fully zoomed out, never wherever a previous visit left it.
-    auto const reset_map_view = [&] { renderer->resetMapView(); };
-    // Publishes a team pick to the session (which routes it to the
-    // authoritative server -- see TeamRequest). The funnel refuses a team this
-    // mode has not got, so nothing the server would reject is ever published;
-    // a switch away from the current team drops the body on both sides.
-    auto const request_team = [&](std::uint8_t team) {
-        if (!unbound::ui::pickTeam(&join_funnel, team)) return;
-        unbound::shell::issue(request_ids, frame_requests,
-                              unbound::TeamRequest{0, team, /*spectate=*/false});
-    };
-    auto const request_spectate = [&] {
-        unbound::ui::pickWatch(&join_funnel);
-        unbound::shell::issue(request_ids, frame_requests,
-                              unbound::TeamRequest{0, 0, /*spectate=*/true});
-    };
-    // F5 / the "Auto (F5)" button: asks the server to pick the team that needs
-    // a player. The funnel parks at the team step (auto_pending) until the
-    // answer arrives on LocalPlayerView::server_team -- see adoptServerTeam,
-    // polled every frame below.
-    auto const request_auto_team = [&] {
-        unbound::ui::requestAutoTeam(&join_funnel);
-        unbound::shell::issue(request_ids, frame_requests,
-                              unbound::TeamRequest{0, 0, /*spectate=*/false, /*auto_pick=*/true});
-    };
-    // The loadout step's confirmation: choosing a loadout IS the confirmation, so
-    // the funnel advances on the same press/click that picks one (ignored
-    // before a team is picked -- the order only runs one way). `loadout` is
-    // whatever the caller already resolved (the saved config for the funnel/
-    // map-panel path, or the loadout screen's own possibly-unsaved working
-    // copy for its Select button/keys).
-    // `index` is the 1..9 saved-loadout row `loadout` came from, or nullopt for a loadout with no
-    // row of its own (the in-game editor's possibly-unsaved working copy reaches here with its
-    // own row index instead, via drawLoadoutScreen's Select callback below) -- carried into
-    // `pending_loadout_index` so the funnel panel highlights exactly the chosen row (two
-    // identical saved loadouts must not both light up).
     // Whether the published local body waits for SPAWN NOW (shell::heldForRelease).
     auto const held_for_release = [&] { return unbound::shell::heldForRelease(view->local); };
-    // Returns false (and changes nothing) when the team's suit rules refuse the loadout.
-    auto const choose_loadout = [&](std::optional<int> index,
-                                    unbound::Loadout const& loadout) -> bool {
-        if (!unbound::ui::suitAllowedForTeam(loadout.suit, join_funnel.team.value_or(0))) {
-            return false;
+    // What a published spawn is built against (shell/funnel_state.hpp): the map, the active
+    // slice, the session's heading and spawn hold, and the spawn factory.
+    auto const funnel_context = [&] {
+        unbound::shell::FunnelContext context;
+        context.map = &map;
+        context.active_slice = active_slice;
+        context.free_heading = session_free_heading();
+        context.respawn_hold = unbound::spawnHoldFromDelay(session_respawn_delay_s());
+        context.make_body = &unbound::makeSpawnState;
+        return context;
+    };
+    // What the funnel and death calls leave for the app: a published spawn re-points the slice
+    // (local play: the spawn's own), drops the trails and re-seeds the look; an opened spawn
+    // screen starts from the whole-map fit.
+    auto const apply_funnel_effects = [&] {
+        unbound::shell::FunnelAppEffects const effects =
+            unbound::shell::takeFunnelAppEffects(funnel);
+        if (effects.published_spawn.has_value()) {
+            if (local_play) active_slice = *effects.published_spawn;
+            renderer->onSliceChanged(active_slice);
+            renderer->clearTrails();
+            unbound::shell::reseedLook(cameras, effects.published_spawn->direction);
         }
-        pending_loadout = loadout;
-        pending_loadout_index = index;
-        unbound::ui::confirmLoadout(&join_funnel);
-        if (held_for_release()) death.loadout_repick_pending = true;
-        return true;
+        if (effects.reset_map_view) renderer->resetMapView();
     };
-    // The amber "Loadout <name> selected" notice of the
-    // last accepted saved-row pick, drawn and faded below the time-scale row.
-    struct LoadoutNotice {
-        std::string text;
-        std::chrono::steady_clock::time_point shown_at;
-    };
-    std::optional<LoadoutNotice> loadout_notice;
-    // Keys 1-9 / Keypad 1-9 / the map-screen panel: the i-th (1-based) SAVED config loadout. The
-    // notice shows only when the pick took effect for the next spawn: the suit is allowed, a team
-    // is picked and the player is not watching (confirmLoadout is a no-op otherwise).
-    auto const choose_loadout_by_index = [&](int i) {
-        if (choose_loadout(i, unbound::app::loadoutFromConfig(config, i)) &&
-            join_funnel.team.has_value() && !join_funnel.watching) {
-            loadout_notice = LoadoutNotice{
-                unbound::app::loadoutSelectedText(unbound::app::loadoutName(config, i)),
-                std::chrono::steady_clock::now()};
-        }
-    };
+    // The panels' clicks of this frame's draw, performed by the shell next frame.
+    unbound::shell::PanelActions next_panel_actions;
 
     // Chat input capture. The router opens the field (the draft emptied); closing
     // always restores the mouse the same way the settings menu's close does.
@@ -1328,150 +1224,6 @@ int main(int argc, char** argv) {
         close_chat_input();
     };
 
-    // Whose zones the picker paints and validates against: the team the funnel
-    // has picked, else the one the server already has us on. ONE answer for the
-    // colour on screen and the rule a click is judged by.
-    auto const picking_team = [&] { return join_funnel.team.value_or(server_team); };
-
-    // The client's own half of the spawn-refusal rule: a point outside every zone this team may
-    // use, or within session_reservation_distance_mm() of a same-side reservation (the local
-    // player's own excluded), is REFUSED here (no pick placed, no request sent) and latches the
-    // prompt that says why. The server still relocates a stale or malformed request (selectSpawn)
-    // -- that safety net is untouched; this is only the picker declining to send a pick it knows
-    // is wrong.
-    auto const accept_spawn_pick = [&](unbound::Vec3d const& point) {
-        std::vector<unbound::SpawnPoint> reservations;
-        reservations.reserve(view->spawn_markers->size());
-        for (unbound::SpawnMarkerTag const& m : *view->spawn_markers) {
-            if (m.agent_id == local_agent_id) continue;
-            reservations.push_back(unbound::SpawnPoint{m.origin.x, m.origin.y, m.team_id});
-        }
-        std::vector<std::uint8_t> const zone_owners = view->match.zone_owners;
-        spawn_pick_refused =
-            unbound::spawnPickRefusal(map, picking_team(), zone_owners, point.x, point.y,
-                                      reservations, session_reservation_distance_mm());
-        return spawn_pick_refused == unbound::SpawnPickRefusal::k_none;
-    };
-
-    // Publishes a spawn at `point` facing `direction`: shared by every confirm (the click/drag
-    // bird's-eye pick, the no-click "reuse the remembered spawn" confirm) and the held re-spawn a
-    // death or K publishes. Remembers the spawn and issues the RespawnRequest
-    // this frame -- there is no countdown to arm, the spawn hold is sim-side
-    // (AgentLive::vitals.spawn_hold_remaining_ns); after a real spawn it holds until SPAWN NOW
-    // (hold_until_release). In map-edit mode (bind_map, alive) the request is reserve_only: the
-    // reservation/marker updates, the body is untouched, and the app returns to play. Returns
-    // whether a (non-reserve) respawn was published; the caller decides the screen.
-    auto const publish_respawn = [&](unbound::Vec3d const& point,
-                                     unbound::Vec3d const& direction) -> bool {
-        // The join funnel gates the body: a team and a loadout come first, and
-        // a watcher asked for none at all. The server refuses such a spawn
-        // anyway -- this is what keeps the screen honest about why.
-        if (!unbound::ui::canRequestSpawn(join_funnel)) return false;
-        // Also covers the no-click confirms (Enter, "Spawn Here" reusing the
-        // remembered spawn), whose point can have gone stale since -- a team
-        // switch, or a teammate reserving nearby, is enough.
-        if (!accept_spawn_pick(point)) return false;
-        remembered_spawn = unbound::Slice{point, direction};
-
-        unbound::RespawnRequest respawn;
-        respawn.direction = direction;
-        respawn.initial_state =
-            unbound::makeSpawnState(map, point.x, point.y, pending_loadout,
-                                    unbound::spawnHoldFromDelay(session_respawn_delay_s()));
-        respawn.loadout = pending_loadout;
-
-        if (map_edit_mode) {
-            // Non-destructive: update NEXT spawn/loadout only, ego untouched.
-            respawn.reserve_only = true;
-            unbound::shell::issue(request_ids, frame_requests, respawn);
-            map_edit_mode = false;
-            screen.app_mode = unbound::AppMode::k_playing;
-            return false;
-        }
-        respawn.hold_until_release =
-            death.had_real_spawn && !tutorial_active &&
-            respawn.initial_state.live.vitals.spawn_hold_remaining_ns > 0 * unbound::ns;
-
-        // Local play: the slice is player-chosen. Networked: keep the shared
-        // fixed slice (the host owns the world slice; the client inherits it
-        // from snapshots).
-        if (net.mode == NetMode::k_local) {
-            active_slice = unbound::Slice{point, direction};
-        }
-        renderer->onSliceChanged(active_slice);
-        respawn.slice = active_slice;
-        unbound::shell::issue(request_ids, frame_requests, respawn);
-
-        renderer->clearTrails();
-        unbound::shell::reseedLook(cameras, direction);
-        return true;
-    };
-    // Confirms a spawn at `point` facing `direction` (publish_respawn), noting it with the death
-    // module (shell::noteRespawnPublished), and returns to play.
-    auto const confirm_respawn = [&](unbound::Vec3d const& point, unbound::Vec3d const& direction) {
-        if (publish_respawn(point, direction)) {
-            unbound::shell::noteRespawnPublished(death);
-            screen.app_mode = unbound::AppMode::k_playing;
-        }
-    };
-
-    // What a death change asks of the funnel's pick state (shell::DeathEffects).
-    auto const apply_death_effects = [&](unbound::shell::DeathEffects const& effects) {
-        if (effects.leave_map_edit || effects.leave_picks) map_edit_mode = false;
-        if (effects.leave_picks) {
-            have_live_pick = false;
-            map_pan_active = false;
-        }
-        if (effects.spawn_screen_opened) {
-            routing.spawn_exit_refused_at_ns.reset();
-            reset_map_view();
-        }
-    };
-    // Opens the spawn screen (no body kept by an edit, no live pick) -- for a bodiless funnel
-    // step or by M while dead (shell::openSpawnScreen).
-    auto const open_spawn_screen = [&] {
-        apply_death_effects(unbound::shell::openSpawnScreen(death, screen));
-    };
-    // bind_map (M) from play: the only way to the spawn screen once a spot is locked in
-    //. A live body that is not held stays as it is
-    // (map_edit_mode, ui/join_flow.hpp's mapKeyReopen: a confirm there only re-picks the next spawn
-    // and loadout); every other state -- dead, held in the capsule, a re-spawn in flight,
-    // watching -- opens the screen as open_spawn_screen does.
-    auto const open_map_screen = [&] {
-        bool const alive = join_funnel.has_body && !held_for_release();
-        open_spawn_screen();
-        map_edit_mode = unbound::ui::mapKeyReopen(alive).preserve_body;
-        screen.spawn_screen_by_map_key = true;
-    };
-    // SPAWN NOW: releases the held body and returns to play at once (shell::releaseSpawn).
-    auto const release_spawn = [&] {
-        apply_death_effects(
-            unbound::shell::releaseSpawn(death, screen, std::nullopt, request_ids, frame_requests));
-    };
-    // M or Escape on the spawn screen (`key`), at wall time `now_ns`: ui::spawnScreenExit decides
-    // -- back to play (dead: the capsule, its hold untouched; alive: the body; watching: watch),
-    // confirm the remembered spot, or refuse and nag.
-    auto const exit_spawn_screen = [&](unbound::ui::SpawnScreenExitKey key, std::int64_t now_ns) {
-        unbound::ui::SpawnScreenExitInputs const inputs{
-            join_funnel.watching, unbound::ui::canRequestSpawn(join_funnel),
-            remembered_spawn.has_value(), join_funnel.has_body && !held_for_release(),
-            held_for_release() || death.automatic_respawn_in_flight};
-        switch (unbound::ui::spawnScreenExit(inputs, key)) {
-            case unbound::ui::SpawnScreenExit::k_return:
-                routing.spawn_exit_refused_at_ns.reset();
-                have_live_pick = false;
-                map_pan_active = false;
-                map_edit_mode = false;
-                screen.app_mode = unbound::AppMode::k_playing;
-                break;
-            case unbound::ui::SpawnScreenExit::k_confirm:
-                confirm_respawn(remembered_spawn->origin, remembered_spawn->direction);
-                break;
-            case unbound::ui::SpawnScreenExit::k_refuse:
-                routing.spawn_exit_refused_at_ns = now_ns;
-                break;
-        }
-    };
     // Opens the settings menu, seeded from disk (bind_open_menu's opening half; also the funnel
     // panel's Settings button).
     auto const open_settings_menu = [&] {
@@ -1527,9 +1279,9 @@ int main(int argc, char** argv) {
         // asks for the release then latches it until the body is ready.
         bool const body_waiting = spawn_button_shown || death.automatic_respawn_in_flight;
 
-        // Tutorial mode owns the whole shell: no map screen, no join funnel, no spawn
-        // dialogs -- the ego is always "playing".
-        if (tutorial_active) screen.app_mode = unbound::AppMode::k_playing;
+        // The funnel at the top of the frame (tutorial mode owns the whole shell and is always
+        // "playing"; the server's announced spawn values; a mode change back to the team step).
+        unbound::shell::beginFunnelFrame(funnel, screen, death, *view, shell_session);
 
         // Render-backend hot swap (requested last frame by X/Z). Runs HERE, at
         // the top of the frame before beginFrame -- destroying the old backend
@@ -1644,13 +1396,10 @@ int main(int argc, char** argv) {
                         window_height);
         }
 
-        // Latest server-announced session info (networked client): the view
-        // gate reads the clamp below (a clamped session keeps the toggles
-        // blocked), and confirm_respawn reads the shared countdown.
+        // Latest server-announced session info: a map change reloads the map, and the funnel
+        // follows the session's map onto the spawn screen.
         {
             unbound::SessionInfo const& announced = view->session;
-            client_respawn_delay_s = announced.respawn_delay_s;
-            client_reservation_distance_m = announced.spawn_reservation_distance_m;
             // Local play and a listen-host publish this too (a /map), not just
             // a joining client -- the reload/picker-drop below is generic across all three roles.
             bool map_changed = false;
@@ -1680,34 +1429,14 @@ int main(int argc, char** argv) {
                                 announced.map_name.c_str(), e.what());
                 }
             }
-            if (screen.app_mode == unbound::AppMode::k_connecting && !announced.map_name.empty()) {
-                screen.app_mode = unbound::AppMode::k_birds_eye_select_spawn;
-                map_pan_active = false;
-                reset_map_view();
-            } else if (map_changed && screen.app_mode == unbound::AppMode::k_playing) {
-                // A server-administered map change: every body is gone (GameServer::resetWorld /
-                // GameHost::changeMap), so the player lands back on the spawn picker exactly like
-                // a fresh join, on the new map.
-                screen.app_mode = unbound::AppMode::k_birds_eye_select_spawn;
-                map_pan_active = false;
-                reset_map_view();
-            }
+            unbound::shell::followSessionMap(funnel, screen, *view, map_changed);
+            apply_funnel_effects();
         }
 
         // The announced session's clamp, and a networked, unclamped session whose server forbids
         // the slice view keeping the player in a mouselook view.
         apply_camera_effects(unbound::shell::beginCameraFrame(
             cameras, *view, shell_session, camera_context(), request_ids, frame_requests));
-
-        // The picker shapes itself to the SERVER's team count (k_match_state,
-        // SessionView::team_count), never to local config: a pick the
-        // mode turns out not to have sends the player back to the team step.
-        if (view->local.mode_changes != seen_mode_changes) {
-            seen_mode_changes = view->local.mode_changes;
-            unbound::ui::resetFunnelForMode(&join_funnel, view->team_count);
-            death.had_real_spawn = false;
-        }
-        unbound::ui::syncTeamCount(&join_funnel, view->team_count);
 
         // Spectator clicks, consumed once this frame's agent snapshot has been read (the target
         // list is what they act on).
@@ -1891,6 +1620,11 @@ int main(int argc, char** argv) {
         frame.input_bindings = &bindings;
         frame.session = &shell_session;
         unbound::shell::beginRouteFrame(routing);
+        // Last frame's panel clicks, performed before this frame's events.
+        frame.panel_actions = std::exchange(next_panel_actions, unbound::shell::PanelActions{});
+        unbound::shell::applyFunnelPanelActions(funnel, screen, death, frame, funnel_context(),
+                                                request_ids, frame_requests);
+        apply_funnel_effects();
         // What the router reads of the shell's live state, as of the event it routes (handlers
         // fired earlier this frame have already changed it).
         auto const routing_context = [&](unbound::shell::ShellEvent const& routed) {
@@ -1920,12 +1654,12 @@ int main(int argc, char** argv) {
                 unbound::app::sliceToggleAllowed(unbound::app::ViewPolicyInputs{
                     !local_play, !session_free_heading(), view->session.slice_view_allowed});
             context.funnel_input_live = unbound::ui::funnelInputLive(
-                join_funnel, screen.app_mode != unbound::AppMode::k_playing);
-            context.can_request_spawn = unbound::ui::canRequestSpawn(join_funnel);
-            context.has_remembered_spawn = remembered_spawn.has_value();
-            context.have_live_pick = have_live_pick;
-            context.map_pan_active = map_pan_active;
-            context.team_count = join_funnel.team_count;
+                funnel.join_funnel, screen.app_mode != unbound::AppMode::k_playing);
+            context.can_request_spawn = unbound::ui::canRequestSpawn(funnel.join_funnel);
+            context.has_remembered_spawn = funnel.remembered_spawn.has_value();
+            context.have_live_pick = funnel.have_live_pick;
+            context.map_pan_active = funnel.map_pan_active;
+            context.team_count = funnel.join_funnel.team_count;
             context.window_width = window_width;
             context.window_height = window_height;
             context.killcam_bindings = &killcam_bindings;
@@ -1950,11 +1684,14 @@ int main(int argc, char** argv) {
             return context;
         };
         // Performs one routed shell command (the death commands go to the death module first,
-        // the camera commands to the cameras, below).
+        // then the funnel commands to the funnel, the camera commands to the cameras, below).
         auto const perform = [&](unbound::shell::ShellCommand const& command) {
             namespace sh = unbound::shell;
-            apply_death_effects(
-                sh::applyDeathCommand(death, screen, command, *view, request_ids, frame_requests));
+            sh::applyDeathCommand(death, screen, funnel, command, *view, request_ids,
+                                  frame_requests);
+            sh::applyFunnelCommand(funnel, screen, death, command, frame, funnel_context(),
+                                   request_ids, frame_requests);
+            apply_funnel_effects();
             std::visit(
                 [&](auto const& c) {
                     using T = std::decay_t<decltype(c)>;
@@ -1964,8 +1701,6 @@ int main(int argc, char** argv) {
                         chat_draft.fill('\0');
                     } else if constexpr (std::is_same_v<T, sh::CloseLoadoutScreen>) {
                         loadout_screen.open = false;
-                    } else if constexpr (std::is_same_v<T, sh::SpawnScreenExit>) {
-                        exit_spawn_screen(c.key, now_ns);
                     } else if constexpr (std::is_same_v<T, sh::OpenSettings>) {
                         open_settings_menu();
                     } else if constexpr (std::is_same_v<T, sh::CloseSettings>) {
@@ -1977,9 +1712,9 @@ int main(int argc, char** argv) {
                         }
                     } else if constexpr (std::is_same_v<T, sh::SelectLoadoutRow>) {
                         loadout_screen.selected_row = c.row;
-                        choose_loadout(
-                            c.row,
-                            loadout_screen.rows[static_cast<std::size_t>(c.row - 1)].loadout);
+                        static_cast<void>(sh::chooseLoadout(
+                            funnel, death, *view, c.row,
+                            loadout_screen.rows[static_cast<std::size_t>(c.row - 1)].loadout));
                     } else if constexpr (std::is_same_v<T, sh::Screenshot>) {
                         renderer->requestScreenshot();
                     } else if constexpr (std::is_same_v<T, sh::ReplayKey>) {
@@ -2035,43 +1770,10 @@ int main(int argc, char** argv) {
                         pending_window_mode_apply = true;
                     } else if constexpr (std::is_same_v<T, sh::SuicideKey>) {
                         sh::issue(request_ids, frame_requests, unbound::SuicideRequest{});
-                    } else if constexpr (std::is_same_v<T, sh::RespawnKey>) {
-                        // While a re-spawn waits (held in the capsule or on its way) K asks for the
-                        // release, at once when ready and latched until then, and leaves the spawn
-                        // screen for play (in play the release rule already took it). While alive
-                        // in play it is suicide only. Dead with nothing waiting, or alive on the
-                        // spawn screen (a map_edit_mode re-pick), it confirms the remembered spot.
-                        bool const on_spawn_screen =
-                            screen.app_mode == unbound::AppMode::k_birds_eye_select_spawn;
-                        if (held_for_release() || death.automatic_respawn_in_flight) {
-                            if (on_spawn_screen || !spawn_button_shown) {
-                                have_live_pick = false;
-                                map_pan_active = false;
-                                map_edit_mode = false;
-                                screen.app_mode = unbound::AppMode::k_playing;
-                                if (view->local.spawn_release_ready) {
-                                    release_spawn();
-                                } else {
-                                    death.spawn_release_latched = true;
-                                }
-                            }
-                        } else if (join_funnel.has_body && !on_spawn_screen) {
-                            sh::issue(request_ids, frame_requests, unbound::SuicideRequest{});
-                        } else if (unbound::ui::canRequestSpawn(join_funnel) && remembered_spawn) {
-                            confirm_respawn(remembered_spawn->origin, remembered_spawn->direction);
-                        }
-                    } else if constexpr (std::is_same_v<T, sh::MapKey>) {
-                        open_map_screen();
                     } else if constexpr (std::is_same_v<T, sh::ChooseLoadout>) {
-                        choose_loadout_by_index(c.index);
-                    } else if constexpr (std::is_same_v<T, sh::PickTeam>) {
-                        request_team(c.team);
-                    } else if constexpr (std::is_same_v<T, sh::AutoTeam>) {
-                        request_auto_team();
-                    } else if constexpr (std::is_same_v<T, sh::Spectate>) {
-                        request_spectate();
-                    } else if constexpr (std::is_same_v<T, sh::ConfirmRememberedSpawn>) {
-                        confirm_respawn(remembered_spawn->origin, remembered_spawn->direction);
+                        sh::chooseSavedLoadout(funnel, death, *view, c.index,
+                                               unbound::app::loadoutFromConfig(config, c.index),
+                                               unbound::app::loadoutName(config, c.index), now_ns);
                     } else if constexpr (std::is_same_v<T, sh::MapWheel>) {
                         // The map/spawn screen's own zoom: a separate camera from the gameplay one.
                         renderer->onMapWheel(c.notches);
@@ -2079,34 +1781,6 @@ int main(int argc, char** argv) {
                         spectator_click = std::pair<float, float>{c.x, c.y};
                     } else if constexpr (std::is_same_v<T, sh::HudPress>) {
                         spectator_hud_press = std::pair<float, float>{c.x, c.y};
-                    } else if constexpr (std::is_same_v<T, sh::MapPanStart>) {
-                        map_pan_active = true;
-                    } else if constexpr (std::is_same_v<T, sh::MapPanEnd>) {
-                        map_pan_active = false;
-                    } else if constexpr (std::is_same_v<T, sh::MapPress>) {
-                        // Mouse-down places the point (the backend's pick, already clamped).
-                        if (c.pick && accept_spawn_pick(*c.pick)) {
-                            pending_spawn_point = *c.pick;
-                            // A clamped networked session shares one fixed y=0 slice, so snap the
-                            // pick onto it; an unclamped session (and local play) keeps it.
-                            if (net.mode != NetMode::k_local && !session_free_heading()) {
-                                pending_spawn_point.y = 0.0;
-                            }
-                            drag_anchor_px_x = c.x;
-                            drag_anchor_px_y = c.y;
-                            have_live_pick = true;
-                        }
-                    } else if constexpr (std::is_same_v<T, sh::MapRelease>) {
-                        // Mouse-up confirms the drag: below the threshold (or an unresolved
-                        // release) faces the map centre, past it faces anchor->release
-                        // (ui/spawn_marker.hpp's spawnDirectionFromDrag).
-                        have_live_pick = false;
-                        float const moved_px =
-                            std::sqrt((c.x - drag_anchor_px_x) * (c.x - drag_anchor_px_x) +
-                                      (c.y - drag_anchor_px_y) * (c.y - drag_anchor_px_y));
-                        unbound::Vec3d const direction = unbound::ui::spawnDirectionFromDrag(
-                            pending_spawn_point, c.pick, moved_px);
-                        confirm_respawn(pending_spawn_point, direction);
                     } else if constexpr (std::is_same_v<T, sh::ScrubRelease>) {
                         scrub_timeline_index.reset();
                         scrub_speed_index.reset();
@@ -2229,14 +1903,13 @@ int main(int argc, char** argv) {
 
         unbound::LocalPlayerView const& local_view = view->local;
         unbound::PlayerState const& snapshot = local_view.state;
-        if (local_view.has_body) local_agent_id = snapshot.spawn.agent_id;
 
         frame.levels = unbound::sampleActions(bindings, wheel_notches);
         wheel_notches = unbound::WheelNotches{};
         frame.aim_world = aim_world_position;
         unbound::shell::ControlsContext controls_context;
         controls_context.app_mode = screen.app_mode;
-        controls_context.funnel_watching = join_funnel.watching;
+        controls_context.funnel_watching = funnel.join_funnel.watching;
         controls_context.chat_input_open = routing.chat_input_open;
         controls_context.panels.settings_open = config_menu.open;
         controls_context.panels.loadout_screen_open = loadout_screen.open;
@@ -2388,26 +2061,10 @@ int main(int argc, char** argv) {
         // physics-units migration's scope -- see common/units.hpp).
         std::int64_t const snapshot_ns = unbound::toNanos(local_view.world_tick);
 
-        // The server has two bodiless spectators: the one who ASKED to watch
-        // (F8) and the one who simply has not finished the join funnel yet.
-        // Only the first gets the spectator cameras; the second belongs in the
-        // map overview, where the funnel's remaining steps live.
-        join_funnel.has_body = local_view.has_body;
-        // The spectator sentinel never overwrites the last playable team: an
-        // id-less joiner's server_team starts at the sentinel too, and a
-        // watcher's is the sentinel by design -- neither should erase what
-        // picking_team()/the spawn-zone rule fall back to.
-        if (unbound::ui::teamPlayable(local_view.server_team, join_funnel.team_count)) {
-            server_team = local_view.server_team;
-        }
-        // Adopts the server's answer to a pending auto-join (F5 / Auto
-        // button): once it is a playable team, the funnel advances exactly
-        // like a manual pick just landed.
-        (void)unbound::ui::adoptServerTeam(&join_funnel, local_view.server_team);
-        if (local_view.forced_team_moves != seen_forced_team_moves) {
-            seen_forced_team_moves = local_view.forced_team_moves;
-            (void)unbound::ui::adoptForcedTeam(&join_funnel, local_view.server_team);
-        }
+        // The funnel follows the published local player: its agent id, its body (the server has
+        // two bodiless spectators: the one who asked to watch and the one who has not finished
+        // the funnel yet), its team and the server's team moves.
+        unbound::shell::syncFunnelFromView(funnel, *view);
         // The spectator cameras (shell/cameras.hpp): the watching edge (keyed on the local pick
         // plus "no body", and on the session's authoritative bodiless_kind), a kill-cam watched
         // with the spectator cameras (the camera as it was kept on entry and restored when it
@@ -2417,7 +2074,7 @@ int main(int argc, char** argv) {
             unbound::shell::WatchContext watch_context;
             watch_context.killcam_on = death.killcam_on;
             watch_context.death_zoom_active = death.death_zoom.has_value();
-            watch_context.funnel_watching = join_funnel.watching;
+            watch_context.funnel_watching = funnel.join_funnel.watching;
             watch_context.supports_mouselook = renderer->supportsMouselook();
             if (spectator_click.has_value()) {
                 watch_context.click_ray =
@@ -2425,35 +2082,19 @@ int main(int argc, char** argv) {
             }
             unbound::shell::WatchOutput const watch_out = unbound::shell::updateWatching(
                 cameras, frame, unbound::shell::killcamCameraRequest(death, *view), watch_context);
-            if (watch_out.watch_started) {
-                map_edit_mode = false;
-                screen.app_mode = unbound::AppMode::k_playing;
-            }
+            if (watch_out.watch_started) unbound::shell::startWatching(funnel, screen);
         }
         // The death frame (shell/death.hpp): the kill-cam's enter and leave, the death edge and
         // its held re-spawn at the remembered spot, the zoom-out, the latches, the body's
         // arrival, the grace and the after-death clock.
-        unbound::shell::DeathContext death_context;
-        death_context.respawn_hold = unbound::spawnHoldFromDelay(session_respawn_delay_s());
-        death_context.funnel_watching = join_funnel.watching;
-        death_context.has_remembered_spawn = remembered_spawn.has_value();
-        death_context.map_edit_mode = map_edit_mode;
-        death_context.death_point_mm = cameras.last_ego_pos_mm;
-        death_context.death_yaw_rad = cameras.last_body_yaw;
-        unbound::shell::DeathOutput const death_out = unbound::shell::updateDeath(
-            death, screen, frame, death_context,
-            [&] {
-                map_edit_mode = false;
-                return remembered_spawn.has_value() &&
-                       publish_respawn(remembered_spawn->origin, remembered_spawn->direction);
-            },
-            request_ids, frame_requests);
-        apply_death_effects(death_out.effects);
+        unbound::shell::CameraRequest const death_camera = unbound::shell::updateDeath(
+            death, screen, funnel, frame, cameras, funnel_context(), request_ids, frame_requests);
+        apply_funnel_effects();
         // The ego's last live position (the re-clamp anchor when leaving a mouselook view, and
         // where a death zoom-out starts from) and the listener pose for the sound thread's 3D
         // placement: the ego, or what the spectator watches.
         listener_buffer.publish(
-            unbound::shell::updateListener(cameras, frame, death_out.camera, active_slice,
+            unbound::shell::updateListener(cameras, frame, death_camera, active_slice,
                                            unbound::toSoundVelocity(snapshot.live.body.velocity)));
 
         // Stamp when this snapshot's tick first showed up (steady now_ns), so
@@ -2476,7 +2117,7 @@ int main(int argc, char** argv) {
         bool const connecting = screen.app_mode == unbound::AppMode::k_connecting;
         // The refusal belongs to one visit to the picker: back in play, it is
         // spent -- reopening the map must not greet the player with it.
-        if (playing) spawn_pick_refused = unbound::SpawnPickRefusal::k_none;
+        unbound::shell::endFunnelFrame(funnel, screen);
 
         // ImGui frame: the backend starts it, the shell submits its own
         // windows (settings menu / loadout / respawn), then drawFrame draws the
@@ -2535,13 +2176,15 @@ int main(int argc, char** argv) {
         }
 
         // The modal loadout screen, same dim-backdrop-then-window pattern as the settings menu
-        // above. Select applies the row's own (possibly unsaved) Loadout through the same
-        // choose_loadout the funnel keys/panel use; closing it restores mouselook capture through
-        // next frame's wantsRelativeMouse reconciliation.
+        // above. Select hands the row's own (possibly unsaved) Loadout to the funnel next frame
+        // (shell::chooseLoadout, as the loadout keys); closing it restores mouselook capture
+        // through next frame's wantsRelativeMouse reconciliation.
         if (loadout_screen.open) unbound::app::drawModalDim();
         unbound::app::drawLoadoutScreen(
-            &loadout_screen, &config, config_dir,
-            [&](int index, unbound::Loadout const& loadout) { choose_loadout(index, loadout); });
+            &loadout_screen, &config, config_dir, [&](int index, unbound::Loadout const& loadout) {
+                next_panel_actions.loadout_screen_select =
+                    unbound::shell::PanelLoadoutPick{index, loadout, {}};
+            });
 
         // Chat overlay (top-left, stacked under the fps/ping readout so it
         // never competes with the bottom-left status bars): the recent lines
@@ -2641,32 +2284,36 @@ int main(int argc, char** argv) {
         }
 
         // Map-select loadout picker: a clickable alternative to the 1-9
-        // keys (both stay live -- the key handler above sets the same
-        // pending_loadout this does, reading the same saved config via
-        // loadoutFromConfig). Names/suits come from the loadouts config
-        // domain (app/loadout_config.hpp), not a duplicated string literal.
-        // Anchored by its top-right corner to the viewport's
-        // top-right (pivot (1,0)) at the funnel dialog column's FIXED width
-        // (k_funnel_dialog_width_px -- the join prompt below shares both the
-        // edge and the width, see joinPromptAnchorY); play mode's own top-right
-        // HUD widget never shows at the same time as this (map_select only),
-        // so there's no collision. `loadout_panel_shown`/`loadout_panel_height_px`
-        // feed the join prompt's own stacking decision below.
-        // A refused M/Escape on the spawn screen nags for
-        // ui::k_spawn_exit_nag_ns -- the join prompt names what is owed, the own zones blink.
+        // keys (both stay live -- a click reaches the funnel next frame as the same saved-row
+        // pick the keys make, reading the same saved config via loadoutFromConfig). Names/suits
+        // come from the loadouts config domain (app/loadout_config.hpp), not a duplicated string
+        // literal. Anchored by its top-right corner to the viewport's top-right (pivot (1,0)) at
+        // the funnel dialog column's FIXED width (k_funnel_dialog_width_px -- the join prompt below
+        // shares both the edge and the width, see joinPromptAnchorY); play mode's own top-right HUD
+        // widget never shows at the same time as this (map_select only), so there's no collision.
+        // `loadout_panel_shown`/`loadout_panel_height_px` feed the join prompt's own stacking
+        // decision below. A refused M/Escape on the spawn screen nags for ui::k_spawn_exit_nag_ns
+        // -- the join prompt names what is owed, the own zones blink.
         bool const spawn_exit_nagging =
-            routing.spawn_exit_refused_at_ns.has_value() &&
-            now_ns - *routing.spawn_exit_refused_at_ns < unbound::ui::k_spawn_exit_nag_ns;
+            funnel.spawn_exit_refused_at_ns.has_value() &&
+            now_ns - *funnel.spawn_exit_refused_at_ns < unbound::ui::k_spawn_exit_nag_ns;
         bool const loadout_panel_shown =
             !config_menu.open && !loadout_screen.open && !playing && !connecting;
         float loadout_panel_height_px = 0.0f;
         if (loadout_panel_shown) {
             unbound::app::FunnelPanelActions const funnel_panel_actions{
-                request_team, request_auto_team, request_spectate,
-                [&](int index, unbound::Loadout const&) { choose_loadout_by_index(index); },
+                [&](std::uint8_t team) { next_panel_actions.pick_team = team; },
+                [&] { next_panel_actions.auto_team = true; },
+                [&] { next_panel_actions.spectate = true; },
+                [&](int index, unbound::Loadout const&) {
+                    next_panel_actions.funnel_loadout = unbound::shell::PanelLoadoutPick{
+                        index, unbound::app::loadoutFromConfig(config, index),
+                        unbound::app::loadoutName(config, index)};
+                },
                 open_settings_menu};
             loadout_panel_height_px = unbound::app::drawFunnelPanel(
-                join_funnel, config, pending_loadout_index, window_width, funnel_panel_actions);
+                funnel.join_funnel, config, funnel.pending_loadout_index, window_width,
+                funnel_panel_actions);
         }
 
         // The join funnel's prompt: a fixed top-right window stacked directly
@@ -2687,19 +2334,19 @@ int main(int argc, char** argv) {
             // own mouse-up, so there is nothing else the button could mean mid-drag). Disabled
             // with nothing to confirm (fresh install, never spawned yet, and nothing picked).
             unbound::render::SpawnConfirmSpec const confirm_spec{
-                true, remembered_spawn.has_value() && unbound::ui::canRequestSpawn(join_funnel),
-                map_edit_mode ? "Set Spawn" : "Spawn Here", [&] {
-                    if (remembered_spawn) {
-                        confirm_respawn(remembered_spawn->origin, remembered_spawn->direction);
-                    }
-                }};
+                true,
+                funnel.remembered_spawn.has_value() &&
+                    unbound::ui::canRequestSpawn(funnel.join_funnel),
+                funnel.map_edit_mode ? "Set Spawn" : "Spawn Here",
+                [&] { next_panel_actions.confirm_remembered_spawn = true; }};
             unbound::render::drawJoinPrompt(
                 spawn_exit_nagging
-                    ? unbound::ui::spawnExitRefusedPrompt(unbound::ui::joinStage(join_funnel),
-                                                          join_funnel.team_count > 0)
-                    : unbound::ui::spawnPickPromptFor(unbound::ui::joinStage(join_funnel),
-                                                      join_funnel.team_count > 0,
-                                                      spawn_pick_refused),
+                    ? unbound::ui::spawnExitRefusedPrompt(
+                          unbound::ui::joinStage(funnel.join_funnel),
+                          funnel.join_funnel.team_count > 0)
+                    : unbound::ui::spawnPickPromptFor(unbound::ui::joinStage(funnel.join_funnel),
+                                                      funnel.join_funnel.team_count > 0,
+                                                      funnel.spawn_pick_refused),
                 window_width, window_height, join_prompt_anchor_y, confirm_spec);
         }
 
@@ -3038,7 +2685,7 @@ int main(int argc, char** argv) {
         shell_hud_inputs.show_debug_panel = cameras.debug_overlay_visible;
         shell_hud_inputs.followed = followed;
         shell_hud_inputs.app_mode = screen.app_mode;
-        shell_hud_inputs.pending_suit_type = pending_loadout.suit;
+        shell_hud_inputs.pending_suit_type = funnel.pending_loadout.suit;
         shell_hud_inputs.fps = fps;
         shell_hud_inputs.max_fps = config.max_render_fps;
         shell_hud_inputs.layout = &active_hud_layout;
@@ -3213,18 +2860,18 @@ int main(int argc, char** argv) {
 
         // Live in-progress drag: the anchor the backend previews the direction line from (and, on
         // the way to confirm, faces).
-        scene.have_live_pick = have_live_pick;
-        scene.live_pick_point = pending_spawn_point;
+        scene.have_live_pick = funnel.have_live_pick;
+        scene.live_pick_point = funnel.pending_spawn_point;
 
         // Spawn zones, on the picker screen only: the team the funnel has
         // picked is what decides which of them are the player's own (the
         // server's selectSpawn answers to that same team), falling back to the
         // authoritative snapshot's team for a mid-life re-pick.
         scene.show_spawn_zones = !playing && !connecting && !map.spawn_zones.empty();
-        scene.spawn_zone_team = picking_team();
+        scene.spawn_zone_team = unbound::shell::pickingTeam(funnel);
         scene.spawn_zone_own_dimmed =
-            routing.spawn_exit_refused_at_ns.has_value() &&
-            !unbound::ui::spawnZoneBlinkOn(now_ns - *routing.spawn_exit_refused_at_ns);
+            funnel.spawn_exit_refused_at_ns.has_value() &&
+            !unbound::ui::spawnZoneBlinkOn(now_ns - *funnel.spawn_exit_refused_at_ns);
         if (scene.show_spawn_zones) {
             scene.spawn_zone_effective_teams.reserve(map.spawn_zones.size());
             for (std::size_t i = 0; i < map.spawn_zones.size(); ++i) {
@@ -3254,15 +2901,15 @@ int main(int argc, char** argv) {
                     marker.ring = rgbColor(230, 230, 230);
                     marker.name = "player";
                 }
-                if (unbound::sameSide(m.team_id, picking_team())) {
+                if (unbound::sameSide(m.team_id, unbound::shell::pickingTeam(funnel))) {
                     marker.exclusion_radius_mm = session_reservation_distance_mm();
                 }
                 scene.spawn_markers.push_back(std::move(marker));
             }
-            if (net.mode == NetMode::k_local && !playing && remembered_spawn) {
+            if (net.mode == NetMode::k_local && !playing && funnel.remembered_spawn) {
                 unbound::SpawnMarker marker;
-                marker.origin = remembered_spawn->origin;
-                marker.direction = remembered_spawn->direction;
+                marker.origin = funnel.remembered_spawn->origin;
+                marker.direction = funnel.remembered_spawn->direction;
                 marker.fill =
                     rgbColor(config.player_color_r, config.player_color_g, config.player_color_b);
                 marker.ring =
@@ -3307,7 +2954,7 @@ int main(int argc, char** argv) {
             preview_frame.held = input.controls;
             preview_frame.show_path = trajectory_preview_on;
             preview_frame.effect_color = player_effect_color;
-            preview_frame.viewer_id = local_agent_id;
+            preview_frame.viewer_id = funnel.local_agent_id;
             preview_frame.viewer_team = local_view.server_team;
             unbound::app::PreviewOverlays const& previews = preview_cache.update(preview_frame);
             scene.trajectory_tubes = previews.tubes;
@@ -3386,14 +3033,14 @@ int main(int argc, char** argv) {
                                 show_saved ? k_time_scale_label_color : k_replay_rec_label_color);
             }
         }
-        if (loadout_notice.has_value()) {
+        if (funnel.loadout_notice.has_value()) {
             double const age_s = std::max(
-                0.0, std::chrono::duration<double>(frame_start - loadout_notice->shown_at).count());
+                0.0, static_cast<double>(now_ns - funnel.loadout_notice->shown_at_ns) / 1e9);
             float const alpha = unbound::app::loadoutNoticeAlpha(age_s);
             if (alpha > 0.0f) {
-                drawLoadoutNotice(loadout_notice->text, alpha);
+                drawLoadoutNotice(funnel.loadout_notice->text, alpha);
             } else {
-                loadout_notice.reset();
+                funnel.loadout_notice.reset();
             }
         }
         // The KILLCAM label while one runs (the viewer's name: the killer, or the
