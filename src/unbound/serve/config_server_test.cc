@@ -20,7 +20,6 @@
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/config/window_mode.hpp"
 #include "src/unbound/overview/overview.hpp"
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/socket.hpp"
 #include "src/unbound/platform/socket_types.hpp"
 #include "src/unbound/replay/reader.hpp"
@@ -43,6 +42,7 @@
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/loadout_stats.hpp"
+#include "unbound/state/world.hpp"
 
 // The browser config panel, driven by a raw HTTP client: GET the config text,
 // POST an edit (typos reported, file written), POST /start ends serving --

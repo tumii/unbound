@@ -23,10 +23,6 @@
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
@@ -36,10 +32,16 @@
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/gripper.hpp"
 #include "unbound/modelling/suit/rail_claw.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/flag.hpp"
+#include "unbound/state/world.hpp"
 
 namespace unbound {
 namespace {

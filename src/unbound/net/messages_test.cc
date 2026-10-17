@@ -10,15 +10,18 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/overview/overview.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
-#include "src/unbound/physics/weapon.hpp"
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/weapon.hpp"
+#include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/events.hpp"
+#include "unbound/state/rules.hpp"
+#include "unbound/state/world.hpp"
 
 namespace unbound {
 namespace {

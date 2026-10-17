@@ -12,13 +12,13 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/net/game_events.hpp"
-#include "src/unbound/physics/events.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/replay/reader.hpp"
 #include "src/unbound/world/match_event.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/events.hpp"
+#include "unbound/state/world.hpp"
 
 namespace unbound {
 

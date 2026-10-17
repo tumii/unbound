@@ -7,14 +7,14 @@
 
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/core/types.hpp"
-#include "src/unbound/physics/explosion.hpp"
-#include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/player_debug.hpp"
-#include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/debug.hpp"
+#include "unbound/state/explosion.hpp"
+#include "unbound/state/flag.hpp"
+#include "unbound/state/projectile.hpp"
 
 // The world-facing half of a FrameScene's assembly, factored out of
 // main.cpp's render loop so a caller with no ImGui/roster/match state of its

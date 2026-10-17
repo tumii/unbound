@@ -5,14 +5,15 @@
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/movement_constraint.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/contact_shadow.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/rules.hpp"
 
 // An agent stepped through stepWorld jets up beyond the shadow range and
 // lands; the contact shadow is on the ground, fades and widens with height, vanishes beyond the

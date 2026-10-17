@@ -911,7 +911,7 @@ TEST(StepMineTest, ArmedNeverDetonatesWhileAnAgentKeepsClosingAndSetsAlertOnceIn
         << "well inside the capture radius by the end of the approach";
 }
 
-// DeployableSpawn::mine_hovers's own \detail (physics/deployable.hpp): "A pure render hint:
+// DeployableSpawn::mine_hovers's own \detail (state/deployable.hpp): "A pure render hint:
 // stepMine and every other sim rule ignore it." Two otherwise- identical armed mines, one a settled
 // hover mine and one a placed ground mine, in contact with the same agent must arm/alert/detonate
 // identically.

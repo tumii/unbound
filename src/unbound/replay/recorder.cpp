@@ -5,9 +5,9 @@
 #include <utility>
 
 #include "src/unbound/net/messages.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "unbound/kinematics/tuning.hpp"
 
 namespace unbound::replay {
 

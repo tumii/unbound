@@ -8,10 +8,6 @@
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/agent_action.hpp"
-#include "src/unbound/physics/agent_input.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -20,6 +16,9 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
 
 // GameServer's authored agents -- queueActions' in-time and late paths, its verdicts and
 // counters, the weapon grant under authored controls -- and loadoutChanges.

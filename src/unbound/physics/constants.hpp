@@ -4,10 +4,6 @@
 #include <numbers>
 
 #include "src/unbound/core/units.hpp"
-// The game tuning (tick, gravity, the shared movement and arm constants) lives in
-// kinematics/tuning.hpp and is re-exported here, so a .cpp that includes only this
-// physics-private header still sees it. Headers outside physics include tuning.hpp
-// directly, so retuning the knobs below never rebuilds them.
 #include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {

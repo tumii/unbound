@@ -5,12 +5,12 @@
 #include <string>
 #include <vector>
 
-#include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/render/spectator_row.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/flag.hpp"
 
 // The spectator HUD's player-list rows and the weapon text badge, pure.
 namespace unbound::ui {

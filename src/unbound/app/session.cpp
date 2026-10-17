@@ -37,7 +37,6 @@
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/overview/overview.hpp"
-#include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/tutorial_course.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/paths.hpp"
@@ -59,6 +58,8 @@
 #include "src/unbound/world/score_rules.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/kinematics/projectile.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent_identity.hpp"
 
 namespace unbound {

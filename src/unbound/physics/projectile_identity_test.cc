@@ -8,7 +8,6 @@
 #include <vector>
 
 #include "src/unbound/physics/explosion.hpp"
-#include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/extension.hpp"
@@ -20,6 +19,7 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/suit.hpp"
+#include "unbound/state/rules.hpp"
 
 namespace unbound {
 namespace {

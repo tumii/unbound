@@ -7,11 +7,12 @@
 
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
-#include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/weapon.hpp"
+#include "unbound/state/controls.hpp"
 
 namespace unbound {
 namespace {
@@ -46,7 +47,7 @@ PlayerInputState mapAt(KeyMapper& mapper, ActionLevels const& levels, EgoContext
 
 // thrust_z is a pure function of up/down (the header's own \detail: "+1 for
 // up-only, -1 for down-only, 0 for neither or both") -- it does not require
-// k_jet to also be held; only the sim's own "jetting" gate (physics/state.hpp
+// k_jet to also be held; only the sim's own "jetting" gate (state/controls.hpp
 // PlayerInputState::thrust_z) decides whether it is ever acted on.
 TEST(KeyMapperCompositesTest, SkiDownAloneSkisAttachesAndThrustsDownward) {
     KeyMapper mapper;

@@ -7,13 +7,14 @@
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/explosion.hpp"
+#include "unbound/state/flag.hpp"
+#include "unbound/state/projectile.hpp"
+#include "unbound/state/world.hpp"
 
 // The renderer-free, wire-friendly top-down read of a world: what a HUD
 // minimap, a future spawn map or a browser watch view draws. No SDL, no

@@ -18,8 +18,6 @@
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
@@ -27,11 +25,13 @@
 #include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/hand.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
+#include "unbound/state/agent.hpp"
 
 // How a weapon is drawn, never read by the simulation: the posed parts of a weapon box, barrel
 // and crossbow spin, the resting box of every slot on its carrier (//unbound/modelling:suit
@@ -336,7 +336,7 @@ struct WeaponPartPoses {
 ///   (the crossbow rearms in place); otherwise it is `step * (fired - 1 + progress)` with `progress
 ///   = spec.cooldown > 0 ? clamp(1 - state.live.slots.cooldown_remaining[slot] / spec.cooldown, 0,
 ///   1) : 1` -- one step advances smoothly over each burst interval. `progress` is clamped because
-///   a weapon switch may leave the slot's cooldown above `spec.cooldown` (physics/state.hpp
+///   a weapon switch may leave the slot's cooldown above `spec.cooldown` (state/agent.hpp
 ///   `AgentSlots::cooldown_remaining`), so the angle never runs backward. Wrapped to [0, 2*pi).
 ///   Positive is counter-clockwise looking along `forward` (right-hand rotation about `forward`),
 ///   matching `weaponPartPoses`' own `roll` convention. Pure.

@@ -4,15 +4,15 @@
 
 #include <vector>
 
-#include "src/unbound/physics/constants.hpp"
-#include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/flag.hpp"
 
 // grenadePipFills and hudElementSceneGateOk -- drawHudLayout/drawPlayerDebugPanel are ImGui drawers
 // exercised by playtest instead.

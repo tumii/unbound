@@ -9,10 +9,6 @@
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/events.hpp"
-#include "src/unbound/physics/movement_constraint.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/debris.hpp"
 #include "src/unbound/render/renderer_api.hpp"
@@ -20,7 +16,12 @@
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/events.hpp"
+#include "unbound/state/rules.hpp"
 
 // A DebrisField fed every tick of a real stepWorld in which one agent
 // kills the other with an explosive round. Lives outside //src so no render target depends on the

@@ -8,9 +8,9 @@
 #include <vector>
 
 #include "src/unbound/net/messages.hpp"
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
+#include "unbound/state/world.hpp"
 
 namespace unbound::replay {
 

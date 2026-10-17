@@ -6,10 +6,10 @@
 #include <string_view>
 #include <vector>
 
-#include "src/unbound/physics/events.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
+#include "unbound/state/events.hpp"
 
 // The tutorial's cross-thread channel types, split out of app/
 // tutorial_director.hpp so app/session.hpp can name them without creating an

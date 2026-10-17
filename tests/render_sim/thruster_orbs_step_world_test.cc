@@ -25,10 +25,6 @@
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/movement_constraint.hpp"
-#include "src/unbound/physics/player_debug.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/entity_effects.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
@@ -36,9 +32,15 @@
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/kinematics/debug.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_field.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/debug.hpp"
+#include "unbound/state/rules.hpp"
 
 // The stepWorld smoke of thrusterPodPoses (one jetting agent per suit with changing directions, and
 // one per suit and jet direction); the strict and stow field, rest coverage, capsule and stow fit

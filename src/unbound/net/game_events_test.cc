@@ -12,8 +12,9 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/net/messages.hpp"
-#include "src/unbound/physics/projectile.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/state/events.hpp"
+#include "unbound/state/projectile.hpp"
 
 // The k_game_events codec -- round trips of every kind with every
 // payload, and each rejection decodeGameEvents documents, poking its documented byte layout.

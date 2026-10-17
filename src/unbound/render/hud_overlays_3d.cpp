@@ -265,7 +265,7 @@ void drawDebugForceWidget3d(unbound::render3d::Camera3D const& camera, HudRect c
     ImVec2 const center((box_min.x + box_max.x) * 0.5f, (box_min.y + box_max.y) * 0.5f);
 
     // accel is debug.*_accel in mm/s^2 (physics' native scale, see
-    // physics/state.hpp); /1000 converts to m/s^2 to match
+    // state/debug.hpp); /1000 converts to m/s^2 to match
     // k_widget_px_per_m_per_s2 before rotating into the view and scaling.
     auto const accel_to_px = [&](unbound::Vec3d const& accel) {
         unbound::render3d::Vec3 const accel_mm{accel.x, accel.y, accel.z};

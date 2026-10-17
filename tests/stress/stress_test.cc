@@ -11,13 +11,13 @@
 #include "gtest/gtest.h"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/udp_channel.hpp"
-#include "src/unbound/physics/constants.hpp"
-#include "src/unbound/physics/movement_constraint.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "tests/stress/stress_client.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/rules.hpp"
 
 namespace unbound {
 namespace {

@@ -9,9 +9,9 @@
 #include "src/unbound/audio/sound_cues.hpp"
 #include "src/unbound/audio/spatial.hpp"
 #include "src/unbound/net/messages.hpp"
-#include "src/unbound/physics/projectile_motion.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/state/projectile.hpp"
 
 namespace unbound {
 

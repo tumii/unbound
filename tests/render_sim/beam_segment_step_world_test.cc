@@ -6,11 +6,6 @@
 
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/events.hpp"
-#include "src/unbound/physics/movement_constraint.hpp"
-#include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -18,6 +13,13 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/projectile.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/events.hpp"
+#include "unbound/state/projectile.hpp"
+#include "unbound/state/rules.hpp"
 
 // render/visuals.hpp's beamSegment against a real stepWorld tick, moved verbatim from
 // render/visuals_test.cc. It lives outside //src so that no render target depends on the

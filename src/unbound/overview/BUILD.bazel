@@ -3,7 +3,7 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 # The renderer-free, wire-friendly top-down read of a world -- what a HUD
 # minimap, a future spawn map or a browser watch view draws. A read of
 # WorldState, not an algorithm that advances it, so it depends only on
-# physics:types and world (never physics:sim) -- net/serve/render can all
+# state, kinematics and world (never physics) -- net/serve/render can all
 # reach it without pulling in the simulation kernel. Its own package, apart
 # from physics, on the forward path to a standalone map-editor deliverable
 # that needs the map/minimap model without the simulation.
@@ -13,11 +13,17 @@ cc_library(
     hdrs = ["overview.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/core",
+        "//src/unbound/world",
         "//unbound/common:suit",
         "//unbound/common:weapon",
-        "//src/unbound/core",
-        "//src/unbound/physics:types",
-        "//src/unbound/world",
+        "//unbound/kinematics:explosion",
+        "//unbound/kinematics:projectile",
+        "//unbound/state:agent",
+        "//unbound/state:explosion",
+        "//unbound/state:flag",
+        "//unbound/state:projectile",
+        "//unbound/state:world",
     ],
 )
 
@@ -25,12 +31,18 @@ cc_test(
     name = "overview_test",
     srcs = ["overview_test.cc"],
     deps = [
-        "//unbound/game:flag",
         ":overview",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//src/unbound/testing:net_test_util",
         "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:flag",
+        "//unbound/kinematics:explosion",
+        "//unbound/state:agent",
+        "//unbound/state:explosion",
+        "//unbound/state:flag",
+        "//unbound/state:projectile",
+        "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

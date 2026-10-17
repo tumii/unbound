@@ -8,10 +8,10 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/state/agent.hpp"
 
 // contactShadow (render/contact_shadow.hpp \detail): relations to the suit radius, the terrain or
 // structure top below the feet and the owning constants; no step multiples.

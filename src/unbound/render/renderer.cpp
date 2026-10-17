@@ -17,11 +17,6 @@
 #include "src/unbound/animation/gripper_pose.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
-#include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
-#include "src/unbound/physics/suit.hpp"
-#include "src/unbound/physics/weapon.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/render/bounds_grid_tuning.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/hover_mine_pose.hpp"
@@ -44,7 +39,17 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
+#include "unbound/kinematics/agent_queries.hpp"
+#include "unbound/kinematics/deployable.hpp"
+#include "unbound/kinematics/explosion.hpp"
+#include "unbound/kinematics/projectile.hpp"
+#include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/kinematics/volume.hpp"
+#include "unbound/kinematics/weapon.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/weapon/round_size.hpp"
+#include "unbound/state/projectile.hpp"
 
 namespace unbound {
 
@@ -1557,13 +1562,13 @@ void drawArmWeaponBox(SDL_Renderer* renderer, Camera const& camera, Slice const&
     }
 }
 
-// The grapple cord (2D, polyline/fade): draws physics/grapple_pose.hpp's grappleRopeGeometry(state,
-// grappleMuzzlePoint(state, aim.frame)) -- the rope's player end is the launcher's own muzzle, the
-// same point the sim casts from -- as a chain of line segments, each pair of consecutive points
-// projected the same way drawArm's segments are (sliceCoordinate for the horizontal axis, z as-is),
-// in k_grapple_line_color with the rope's own alpha applied -- the same geometry the 3D backend's
-// addGrappleLine draws (as cylinders instead of lines); a rope's anchor leg follows a hooked
-// agent/flag every tick, so it stays attached to it, not a fixed cast point.
+// The grapple cord (2D, polyline/fade): draws animation/grapple_pose.hpp's
+// grappleRopeGeometry(state, grappleMuzzlePoint(state, aim.frame)) -- the rope's player end is the
+// launcher's own muzzle, the same point the sim casts from -- as a chain of line segments, each
+// pair of consecutive points projected the same way drawArm's segments are (sliceCoordinate for the
+// horizontal axis, z as-is), in k_grapple_line_color with the rope's own alpha applied -- the same
+// geometry the 3D backend's addGrappleLine draws (as cylinders instead of lines); a rope's anchor
+// leg follows a hooked agent/flag every tick, so it stays attached to it, not a fixed cast point.
 // ISSUE 26-09-16-04 Grapple grip reach and cord anchor
 void drawGrappleLine(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                      PlayerState const& state, WeaponAim const& aim) {

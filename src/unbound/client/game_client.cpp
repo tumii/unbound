@@ -5,7 +5,8 @@
 
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/action_gate.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
+#include "src/unbound/physics/world_state.hpp"
+#include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {
 

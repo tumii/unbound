@@ -17,11 +17,6 @@
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/thruster_clearance.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/deployable.hpp"
-#include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/player_debug.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/render/debris.hpp"
 #include "src/unbound/render/entity_renderer.hpp"
 #include "src/unbound/render/hover_mine_pose.hpp"
@@ -31,8 +26,13 @@
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/protector.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/debug.hpp"
+#include "unbound/state/deployable.hpp"
+#include "unbound/state/flag.hpp"
 
 namespace unbound {
 struct GameMap;
@@ -518,7 +518,7 @@ void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
                     SDL_FColor armor_color, SDL_FColor effect_color);
 
 /// \brief The grapple cord (a polyline with a screen-space width bound and fade): draws
-///   `physics/grapple_pose.hpp`'s `grappleRopeGeometry(state, grappleMuzzlePoint(state,
+///   `animation/grapple_pose.hpp`'s `grappleRopeGeometry(state, grappleMuzzlePoint(state,
 ///   aim.frame))` (the player end is the launcher's own muzzle -- the same point the sim casts
 ///   from) as a chain of cylinders (one per consecutive point pair) in `k_grapple_line_color` with
 ///   its own alpha applied. Draws nothing when `grappleRopeGeometry` returns fewer than two points

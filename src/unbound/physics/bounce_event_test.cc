@@ -7,14 +7,14 @@
 #include <cstdint>
 #include <vector>
 
-#include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/events.hpp"
 
 namespace unbound {
 namespace {

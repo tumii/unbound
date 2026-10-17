@@ -9,9 +9,6 @@
 #include <vector>
 
 #include "src/unbound/net/messages.hpp"
-#include "src/unbound/physics/agent_input.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/replay/recorder.hpp"
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
@@ -20,6 +17,9 @@
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/world.hpp"
 
 // summary.hpp: summarize's tallies (they add up to the file) and formatSummary's line format.
 namespace unbound::replay {

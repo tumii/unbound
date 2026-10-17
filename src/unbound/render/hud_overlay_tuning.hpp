@@ -6,8 +6,8 @@
 #include <cstdint>
 
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
 #include "unbound/common/color.hpp"
+#include "unbound/kinematics/tuning.hpp"
 
 // Tuning for the 3D path's ImGui-foreground-draw-list HUD overlays: the
 // hit-confirmation marker, the 3D nameplate/health bar, the corner debug

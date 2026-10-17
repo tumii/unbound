@@ -6,6 +6,7 @@
 
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
+#include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {
 

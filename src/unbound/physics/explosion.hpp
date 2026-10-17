@@ -6,14 +6,14 @@
 #include <vector>
 
 #include "src/unbound/core/types.hpp"
-#include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/state.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/kinematics/deployable.hpp"
 #include "unbound/kinematics/explosion.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/events.hpp"
 #include "unbound/state/explosion.hpp"
 
 namespace unbound {

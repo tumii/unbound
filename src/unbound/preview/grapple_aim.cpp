@@ -5,9 +5,9 @@
 
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/weapon/grapple.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 
 namespace unbound {
 

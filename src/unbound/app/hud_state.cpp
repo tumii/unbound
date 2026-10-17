@@ -1,7 +1,8 @@
 #include "src/unbound/app/hud_state.hpp"
 
 #include "src/unbound/core/angle.hpp"
-#include "src/unbound/physics/deployable.hpp"
+#include "unbound/kinematics/debug.hpp"
+#include "unbound/kinematics/deployable.hpp"
 
 namespace unbound::app {
 

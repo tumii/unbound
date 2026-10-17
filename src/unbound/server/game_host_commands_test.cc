@@ -10,8 +10,6 @@
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/bot_roster.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/server/server_command.hpp"
@@ -20,7 +18,9 @@
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/match_event.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/world.hpp"
 
 // GameHost's command entry points over the loopback link -- the pending
 // command queue a joiner's chat fills, and kickAgent / forceTeam / forceSpectate / addBot /

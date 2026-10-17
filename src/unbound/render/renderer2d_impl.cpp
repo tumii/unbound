@@ -15,9 +15,6 @@
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/render/hud.hpp"
 #include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/render/renderer.hpp"
@@ -25,6 +22,11 @@
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
+#include "unbound/kinematics/debug.hpp"
+#include "unbound/kinematics/projectile.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/state/projectile.hpp"
 
 // The 2D (SDL_Renderer) backend behind the render:api Renderer seam: the slice
 // side view + birds-eye map-select, owning the SDL_Renderer, the ImGui
