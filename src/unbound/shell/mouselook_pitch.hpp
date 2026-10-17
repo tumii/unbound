@@ -5,10 +5,9 @@
 #include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 
-// The shared third/first-person mouselook pitch clamp: pure data/algorithm
-// leaf so the shell (main.cpp, which must not name a concrete renderer's
-// internals -- see the `main` cc_binary comment) and any test can use it
-// without pulling in view_cameras or a render backend.
+// The shared third/first-person mouselook pitch clamp: a pure data/algorithm leaf on render:api
+// only, so the cameras module and any test can use it without pulling in view_cameras or a
+// render backend.
 namespace unbound::app {
 
 /// \brief Pitch bound for `view_mode`: third-person clamps to the camera-tilt limit
