@@ -883,6 +883,7 @@ cc_test(
         "//src/unbound/render:spectator_row",
         "//src/unbound/replay:status",
         "//src/unbound/testing:map_fixtures",
+        "//src/unbound/ui:death_zoom",
         "//src/unbound/world",
         "//unbound/common:interp",
         "//unbound/common:suit",

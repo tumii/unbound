@@ -29,6 +29,7 @@
 #include "src/unbound/shell/screen_state.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/ui/death_zoom.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/interp.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -179,12 +180,14 @@ TEST_F(FrameAssemblyTest, FpsIsTheFrameCountOverTheWindowOnceASecondHasPassed) {
 }
 
 TEST_F(FrameAssemblyTest, FpsDividesByTheElapsedSecondsNotByOne) {
-    for (int i = 1; i <= 4; ++i) {
-        m_in.now_ns = k_second_ns + i * (k_second_ns / 2);
-        begin();
-    }
-    // The window closed at 1.5 s elapsed after 3 frames.
-    EXPECT_NEAR(m_state.fps, 3.0 / 1.5, 1e-9);
+    // From a window start at 1 s: a frame at 1.5 s (0.5 s elapsed, open), then one at 2.5 s
+    // closes the window at 1.5 s elapsed with 2 frames: 2 / 1.5, not 2 / 1.
+    m_in.now_ns = k_second_ns + k_second_ns / 2;
+    begin();
+    m_in.now_ns = 2 * k_second_ns + k_second_ns / 2;
+    begin();
+    EXPECT_NEAR(m_state.fps, 2.0 / 1.5, 1e-9);
+    EXPECT_EQ(m_state.fps_window_start_ns, 2 * k_second_ns + k_second_ns / 2);
 }
 
 TEST_F(FrameAssemblyTest, ANewWorldTickStampsTheArrivalAndTheSameTickDoesNot) {
@@ -198,6 +201,15 @@ TEST_F(FrameAssemblyTest, ANewWorldTickStampsTheArrivalAndTheSameTickDoesNot) {
     setWorldTick(2);
     begin();
     EXPECT_EQ(m_state.snapshot_arrival_ns, 3 * k_second_ns + 5'000'000);
+}
+
+TEST_F(FrameAssemblyTest, LastSnapshotFollowsTheLocalWorldTick) {
+    setWorldTick(3);
+    begin();
+    EXPECT_EQ(m_state.last_snapshot_ns, toNanos(m_view->local.world_tick));
+    setWorldTick(4);
+    begin();
+    EXPECT_EQ(m_state.last_snapshot_ns, toNanos(m_view->local.world_tick));
 }
 
 TEST_F(FrameAssemblyTest, EveryOtherAgentIsRememberedWithItsLatestSuitAndNeverForgotten) {
@@ -295,6 +307,33 @@ TEST_F(FrameAssemblyTest, PressOnPlayPauseIssuesTogglePause) {
     EXPECT_FALSE(out.follow_agent.has_value());
     ASSERT_TRUE(m_requests.playback.has_value());
     EXPECT_EQ(m_requests.playback->kind, PlaybackCommandKind::k_toggle_pause);
+}
+
+TEST_F(FrameAssemblyTest, PressOnAJumpButtonIssuesJumpByItsDelta) {
+    replayOn();
+    auto const buttons = render::transportButtons(rect(2));
+    for (std::size_t i : {std::size_t{0}, std::size_t{1}, std::size_t{3}, std::size_t{4}}) {
+        m_requests = {};
+        EXPECT_TRUE(
+            press(buttons[i].x + buttons[i].w / 2.0F, buttons[i].y + buttons[i].h / 2.0F).hit);
+        ASSERT_TRUE(m_requests.playback.has_value()) << i;
+        EXPECT_EQ(m_requests.playback->kind, PlaybackCommandKind::k_jump_by) << i;
+        EXPECT_EQ(m_requests.playback->ns, render::k_transport_jump_ns[i]) << i;
+    }
+}
+
+TEST_F(FrameAssemblyTest, SpeedDialButtonsIssueSlowerResetAndFaster) {
+    replayOn();
+    render::SpeedDialLayout const l = render::speedDialLayout(rect(3));
+    PlaybackCommandKind const want[3] = {
+        PlaybackCommandKind::k_slower, PlaybackCommandKind::k_reset, PlaybackCommandKind::k_faster};
+    for (std::size_t i = 0; i < 3; ++i) {
+        m_requests = {};
+        render::HudRect const b = l.buttons[i];
+        EXPECT_TRUE(press(b.x + b.w / 2.0F, b.y + b.h / 2.0F).hit) << i;
+        ASSERT_TRUE(m_requests.playback.has_value()) << i;
+        EXPECT_EQ(m_requests.playback->kind, want[i]) << i;
+    }
 }
 
 TEST_F(FrameAssemblyTest, PressOnTheTimelineJumpsAndDraggingKeepsSeekingUntilTheDragEnds) {
@@ -500,21 +539,45 @@ TEST_F(FrameAssemblyTest, MatchViewIsCopiedFromTheContext) {
     EXPECT_EQ(buildAssembledScene(a).match.phase_name, "live");
 }
 
-TEST_F(FrameAssemblyTest, DeathZoomOverridesTheCameraTowardTheTopView) {
+TEST_F(FrameAssemblyTest, DeathZoomOverridesTheCameraWithTheZoomPoseOfItsAge) {
     m_view->local.has_body = false;
     begin();
     EXPECT_FALSE(assemble().scene.camera_override.has_value());
 
+    CameraPose const start{Vec3d{0.0, 0.0, 2000.0}, 0.0, 0.0};
     CameraPose const top{Vec3d{1000.0, 2000.0, 90000.0}, 0.5, -1.2};
     m_context.top_view_pose = top;
-    m_death.death_zoom = DeathZoom{top, m_in.now_ns, false};
+    std::int64_t const age = 300'000'000;
+    m_death.death_zoom = DeathZoom{start, m_in.now_ns - age, false};
     begin();
     FrameAssembly const a = assemble();
+    EXPECT_TRUE(a.scene.fly_active);
     ASSERT_TRUE(a.scene.camera_override.has_value());
-    // With the zoom starting at the top view, every point of it is that pose.
-    EXPECT_DOUBLE_EQ(a.scene.camera_override->position_mm.x, top.position_mm.x);
-    EXPECT_DOUBLE_EQ(a.scene.camera_override->position_mm.y, top.position_mm.y);
-    EXPECT_DOUBLE_EQ(a.scene.camera_override->position_mm.z, top.position_mm.z);
+    CameraPose const want = ui::deathZoomPose(start, top, age);
+    EXPECT_DOUBLE_EQ(a.scene.camera_override->position_mm.x, want.position_mm.x);
+    EXPECT_DOUBLE_EQ(a.scene.camera_override->position_mm.y, want.position_mm.y);
+    EXPECT_DOUBLE_EQ(a.scene.camera_override->position_mm.z, want.position_mm.z);
+    EXPECT_DOUBLE_EQ(a.scene.camera_override->yaw_rad, want.yaw_rad);
+    EXPECT_DOUBLE_EQ(a.scene.camera_override->pitch_rad, want.pitch_rad);
+}
+
+TEST_F(FrameAssemblyTest, TimingIsCopiedIntoTheSceneAndTheHud) {
+    m_view->local.has_body = true;
+    setWorldTick(5);
+    m_in.now_ns = 4 * k_second_ns;
+    begin();
+    m_in.now_ns += 3'000'000;
+    m_state.fps = 59.5;
+    m_context.tick_wall_ns = 20'000'000;
+    m_context.sub_tick_frac = 0.25;
+    FrameAssembly const a = assemble();
+    EXPECT_EQ(a.hud.fps, 59.5);
+    EXPECT_EQ(a.scene.now_ns, m_in.now_ns);
+    EXPECT_EQ(a.scene.snapshot_ns, toNanos(m_view->local.world_tick));
+    EXPECT_EQ(a.scene.snapshot_arrival_ns, 4 * k_second_ns);
+    EXPECT_EQ(a.scene.tick_wall_ns, 20'000'000);
+    EXPECT_DOUBLE_EQ(a.scene.agent_frac, 0.25);
+    EXPECT_DOUBLE_EQ(a.scene.pose_frac, 0.25);
 }
 
 TEST_F(FrameAssemblyTest, SpectatorRowsAreBuiltOnlyWhileTheSpectatorHudIsOn) {
