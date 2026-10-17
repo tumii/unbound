@@ -6,7 +6,7 @@ Usage: python3 tools/refactor/compose_entities.py MAPPING [--max-rounds N]
   MAPPING   `entities` (PlayerState, ProjectileState, DeployableState, FlagState into spawn/live
             parts) or `rules` (WorldState's session rules into WorldState::rules).
 
-Each round runs `bazel build //... --keep_going` with no clang error limit, reads every
+Each round runs `bazel build //... <manual targets> --keep_going` with no clang error limit, reads every
 `no member named 'M' in 'unbound::T'` error and inserts the group prefix in front of `M` at the
 reported column when (T, M) is in the mapping. Two moved leaves are rewritten whole:
 `live.arm.weapon` -> `spawn.arm_weapon` and `live.vitals.hold_until_release` ->
@@ -74,10 +74,18 @@ ERROR = re.compile(
     r"in '(?:const )?(?:unbound::)?(?P<type>\w+)'")
 
 
+def manualTargets() -> list[str]:
+    r"""\brief Every `manual`-tagged rule (the smoke probes), which `//...` does not build."""
+    result = subprocess.run(["bazel", "query", 'attr(tags, "manual", kind(rule, //...))'],
+                            capture_output=True, text=True, check=False)
+    return [line for line in result.stdout.splitlines() if line.startswith("//")]
+
+
 def runBuild() -> str:
-    r"""\brief Runs the keep-going build of the whole tree and returns its combined output."""
+    r"""\brief Runs the keep-going build of the whole tree and of the manual targets and returns
+      its combined output."""
     result = subprocess.run(
-        ["bazel", "build", "//...", "--keep_going", "--copt=-ferror-limit=0"],
+        ["bazel", "build", "//...", *manualTargets(), "--keep_going", "--copt=-ferror-limit=0"],
         capture_output=True, text=True, check=False)
     return result.stdout + result.stderr
 
