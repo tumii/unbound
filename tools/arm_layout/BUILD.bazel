@@ -152,3 +152,25 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Test contract: the hold rules over the shipped hold table (every suit, class, gun and check
+# pitch), the muzzle's continuity, and one bounded refinement.
+cc_test(
+    name = "hold_search_test",
+    size = "large",
+    srcs = ["hold_search_test.cc"],
+    data = ["//src/unbound/animation:joint_limit_tables"],
+    tags = ["exclusive"],
+    deps = [
+        ":hold_search",
+        "//src/unbound/animation:joint_limits",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:hold_table",
+        "//unbound/modelling:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
