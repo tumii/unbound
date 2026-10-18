@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <optional>
 
 #include "src/unbound/world/color_palette.hpp"
 
@@ -130,6 +131,25 @@ TEST(SceneAgentColorsTest, WithoutAViewerIdABodilessEgoIdIsNotTheEgo) {
     unbound::ColorPalette const palette;
     EXPECT_TRUE(sameRoles(unbound::sceneAgentColors(scene, palette, 5, 1),
                           unbound::renderAgentColorsOf(unbound::paletteTeam(palette, 1))));
+}
+
+TEST(SceneAgentColorsTest, AListedAgentWithTheViewersIdKeepsItsOwnColours) {
+    unbound::FrameScene scene = sceneWithEgoAndOneAgent();
+    scene.ego_has_body = false;
+    unbound::ColorPalette const palette =
+        unbound::buildColorPalette(unbound::ColorSettings{}, unbound::ColorViewer{6, 2});
+    EXPECT_TRUE(
+        sameRoles(unbound::sceneAgentColors(scene, palette, 6, 2), scene.agents.front().colors));
+}
+
+TEST(SceneAgentColorsTest, ANulloptViewerIdNeverClaimsAbsentIdZero) {
+    unbound::FrameScene scene = sceneWithEgoAndOneAgent();
+    scene.ego_has_body = false;
+    scene.ego.spawn.agent_id = 0;
+    unbound::ColorPalette const palette =
+        unbound::buildColorPalette(unbound::ColorSettings{}, unbound::ColorViewer{std::nullopt, 1});
+    EXPECT_TRUE(sameRoles(unbound::sceneAgentColors(scene, palette, 0, 2),
+                          unbound::renderAgentColorsOf(unbound::paletteTeam(palette, 2))));
 }
 
 }  // namespace
