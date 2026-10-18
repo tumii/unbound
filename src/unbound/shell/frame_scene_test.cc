@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -648,6 +649,31 @@ TEST(FrameSceneColorSmokeTest, ADeadLocalPlayersOwnDeployableDrawsInItsEgoColour
     FrameScene const scene = buildFrameScene(input, palette);
     EXPECT_TRUE(sameRoles(sceneAgentColors(scene, palette, k_ego_id, 1), scene.ego_colors));
     EXPECT_TRUE(sameRender(scene.ego_colors.player, k_ego_player));
+}
+
+TEST(BuildFrameSceneTest, WithABodyTheBodysTeamWinsOverTheViewersTeam) {
+    FrameSceneInput const input = threeAgentInput();  // the body is on team 1
+    ColorPalette const palette =
+        buildColorPalette(schemeOnly(ColorScheme::k_canonical), ColorViewer{k_ego_id, 2});
+    FrameScene const scene = buildFrameScene(input, palette);
+    EXPECT_TRUE(sameRoles(scene.ego_colors,
+                          renderAgentColorsOf(paletteAgent(
+                              palette, {k_ego_id, 1, input.ego_player, input.ego_effect}))));
+    EXPECT_FALSE(sameRoles(scene.ego_colors,
+                           renderAgentColorsOf(paletteAgent(
+                               palette, {k_ego_id, 2, input.ego_player, input.ego_effect}))));
+}
+
+TEST(BuildFrameSceneTest, BodilessWithoutAViewerIdResolvesTheEgoSpawnIdOnTheViewersTeam) {
+    FrameSceneInput input = threeAgentInput();
+    input.ego_has_body = false;
+    input.ego.spawn.team_id = 1;
+    ColorPalette const palette =
+        buildColorPalette(schemeOnly(ColorScheme::k_canonical), ColorViewer{std::nullopt, 2});
+    FrameScene const scene = buildFrameScene(input, palette);
+    EXPECT_TRUE(sameRoles(scene.ego_colors,
+                          renderAgentColorsOf(paletteAgent(
+                              palette, {k_ego_id, 2, input.ego_player, input.ego_effect}))));
 }
 
 }  // namespace
