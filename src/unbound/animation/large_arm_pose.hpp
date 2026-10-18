@@ -66,6 +66,7 @@ struct LargeArmPose {
 /// \todo ISSUE 26-10-05-01 Thruster/pack/carrier measured residuals
 /// \todo ISSUE 26-10-06-04 Utility arm and body proportion measured residuals
 /// \todo ISSUE 26-10-18-10 Large-carrier guns: upper-left view block, hidden claws
+/// \todo ISSUE 26-09-29-11 Large draw clearance and rail grip precision
 [[nodiscard]] std::optional<LargeArmPose> largeArmPose(PlayerState const& state,
                                                        WeaponAim const& aim, TickPoint now,
                                                        BodyMotion const& motion = {},

@@ -427,7 +427,6 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
         auto const slot = static_cast<unbound::InventorySlot>(i);
         double const spin_rad = unbound::chaingunSpinAngle(state, presentation, slot, now) +
                                 unbound::crossbowSpinAngle(state, slot);
-        // ISSUE 26-09-28-10 Weapon switch blend and hand-over clearance
         double const fold = 1.0 - unbound::weaponOpenFraction(state, presentation, now, slot);
         unbound::WeaponPartPoses const parts = unbound::weaponPartPoses(
             *poses[i], weapon, spin_rad, fold, unbound::shotgunBreakRad(state, slot, now),

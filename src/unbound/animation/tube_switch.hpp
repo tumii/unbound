@@ -165,6 +165,7 @@ inline constexpr double k_switch_lift_blend = 0.2;
 ///   tends to its stow box as `p_out -> 1`. The anchor is continuous in `p_in` and `p_out`. A
 ///   switch that interrupts another starts the outgoing gun from its held pose, not from where the
 ///   interrupted path left it (the presentation keeps no earlier switch). Pure.
+/// \todo ISSUE 26-10-19-00 Interrupted switch restarts the guns' poses
 [[nodiscard]] TubeSwitchPoses tubeSwitchPosesAt(PlayerState const& state, WeaponAim const& aim,
                                                 double p_in, double p_out,
                                                 BodyMotion const& motion = {},
@@ -251,6 +252,7 @@ struct TubeCurve {
 ///   `base_flatten` are the tube's (`tubeArm`). Every control point is finite. The tube's length is
 ///   the curve's; no length bound is enforced (the tube may stretch, see `tools/arm_layout
 ///   --tubes`'s report). Pure.
+/// \todo ISSUE 26-10-19-01 Outgoing left tube end moves up to 54 mm per ms
 [[nodiscard]] std::vector<TubeCurve> tubeCurves(PlayerState const& state, WeaponAim const& aim,
                                                 TickPoint now, BodyMotion const& motion = {},
                                                 AgentPresentation const& presentation = {});

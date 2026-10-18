@@ -61,6 +61,7 @@ struct GunKey {
 ///   `hand_over` beside the right hip where the right hand takes it, `take_over` in front of the
 ///   upper chest at about shoulder height where the left hand takes it over, `hand_back` beside the
 ///   left hip where the left tube takes it, `swing_back` swung out to the left.
+/// \todo ISSUE 26-10-19-04 Tube switch motion reads
 struct TubeSwitchKeys {
     GunKey stow;
     GunKey swing;
@@ -118,6 +119,8 @@ inline constexpr MilliMeterI32 k_tube_front_attach_setback = 30 * mm;
 ///   carrier's hanging gun by 11 mm at its end, because the stowed small gun's barrel top, where
 ///   the tube holds, lies 7 mm from that gun's box; the tubes' own clearance per path is in the
 ///   report.
+/// \todo ISSUE 26-10-19-02 Tube clearance residuals
+/// \todo ISSUE 26-10-10-01 Stow heights no longer follow the stow floor
 inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
     {.slots = {{TubeSlotRow{
                     .stow = {.anchor = {.right = 0 * mm, .forward = -160 * mm, .up = 1125 * mm},
