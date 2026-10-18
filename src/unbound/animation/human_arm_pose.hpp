@@ -1287,10 +1287,10 @@ namespace detail {
 ///   default is the presentation of an agent that never switched (`previous_slot` 0).
 /// \todo ISSUE 26-09-30-10 Movable body rig: measure from posed body, tests
 /// \todo ISSUE 26-09-20-11 Melee blade art and hand/latch issues
-/// \todo ISSUE 26-09-30-11 Steep-aim and heavy first-person art oddities
+/// \todo ISSUE 26-09-30-11 Laser arm pops in first person
 /// \todo ISSUE 26-09-30-12 Heavy's right elbow sweeps ~70 degrees while unequipping disc launcher M
 /// \todo ISSUE 26-09-30-13 Promises with thin margins (reach, proportions, body motion)
-/// \todo ISSUE 26-10-12-08 Arm release motion: pair-switch snap and brisk releases
+/// \todo ISSUE 26-10-12-08 Left-hand steady release is brisk
 [[nodiscard]] inline HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim,
                                                  TickPoint now, BodyMotion const& motion = {},
                                                  AgentPresentation const& presentation = {}) {

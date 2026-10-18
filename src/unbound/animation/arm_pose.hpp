@@ -550,6 +550,7 @@ struct FlagReach {
 /// \todo ISSUE 26-09-07-11 armPose/updateTrails comment blocks and missing \brief on angle helpers
 /// \todo ISSUE 26-09-15-06 Idle arm and hang pose interpenetrate stowed guns
 /// \todo ISSUE 26-10-06-04 Utility arm and body proportion measured residuals
+/// \todo ISSUE 26-10-18-09 Arm-slot gun on the helmet crown; arm-slot HUD art
 [[nodiscard]] inline ArmPose armPose(PlayerState const& state, WeaponAim const& aim, TickPoint now,
                                      std::span<FlagState const> flags,
                                      BodyMotion const& motion = {},

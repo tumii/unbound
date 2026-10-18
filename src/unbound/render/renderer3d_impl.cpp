@@ -1603,6 +1603,7 @@ class Renderer3d final : public Renderer {
             render::glowForAlpha(render::k_glow_beam_trail, 1.0f));
     }
 
+    // ISSUE 26-10-18-11 Own tracers barely visible in first person
     /// \brief Draws `kind`'s own tracer along `path_head_first` (newest first, `render::visuals`'
     ///   `TrailEntry`/`ui::TracerPathPoint` head-first convention) at `sim_now_ns`, `radius_mm` the
     ///   kind's own head/streak radius (already resolved by the caller -- `discDrawRadius` for

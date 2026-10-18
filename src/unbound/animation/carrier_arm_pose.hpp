@@ -210,9 +210,10 @@ struct CarrierArmPoses {
 ///   `k_arm_chain_target_tolerance_mm` whenever it was at zero motion and the shifted target is
 ///   still within reach of the waypoint.
 /// \todo ISSUE 26-09-15-09 Carrier, gripper and utility arm rig nits
-/// \todo ISSUE 26-09-28-16 Heavy impaler holds
+/// \todo ISSUE 26-09-28-16 Impaler holds and first-person view
 /// \todo ISSUE 26-10-05-01 Thruster/pack/carrier measured residuals
 /// \todo ISSUE 26-10-06-04 Utility arm and body proportion measured residuals
+/// \todo ISSUE 26-10-18-10 Large-carrier guns: upper-left view block, hidden claws
 [[nodiscard]] CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim,
                                               TickPoint now, BodyMotion const& motion = {},
                                               AgentPresentation const& presentation = {});

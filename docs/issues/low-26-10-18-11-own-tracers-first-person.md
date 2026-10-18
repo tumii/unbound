@@ -1,0 +1,6 @@
+# Own tracers barely visible in first person
+
+Area: render-3d
+Where: `src/unbound/render/renderer3d_impl.cpp` own tracer draw
+
+Seen in scene-viewer shots (heavy chaingun L, `fire_hold`, 1280x720), probably pre-existing. In first person the player's own tracer stream shows only as a small tick near the crosshair and nothing from the barrels at level and +60 aim; at -60 no tracer shows at all. From the side the tracers start at the drawn muzzle. Done when a player sees their own fire leave the gun in first person.
