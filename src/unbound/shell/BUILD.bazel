@@ -360,6 +360,19 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "debug_spectate_test",
+    srcs = ["debug_spectate_test.cc"],
+    deps = [
+        ":debug_spectate",
+        "//src/unbound/ui:spectator_camera",
+        "//unbound/state:controls",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Whether the sim should receive this frame's live device input at all: one rule for the modal
 # gate. Unit-tested.
 cc_library(

@@ -2108,6 +2108,17 @@ cc_library(
 )
 
 cc_test(
+    name = "look_at_test",
+    srcs = ["look_at_test.cc"],
+    deps = [
+        ":api",
+        "//unbound/common:types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "camera3d_test",
     srcs = ["camera3d_test.cc"],
     deps = [
