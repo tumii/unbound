@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# A heavy with its default loadout, seen from behind at 200ms. Correct: chaingun S upright behind
-# the backpack just right of the mirror plane, disc launcher M upright just left of it, their top
-# faces turned toward each other and almost touching, each held by a pair of thin 5-segment arms
-# from the pack's sides (the small pair lower; the left member at the gun's bottom, the right member
-# at its muzzle end), the mortar hanging down and back from the short two-segment arm on the pack's
-# top left, the utility arm on the pack's top right with its forearm hanging back, the shotgun
-# strapped along the right forearm, the sword along the left forearm. Wrong: weapons floating with
-# no arm touching them, boxes inside each other or inside the body. Run `bazel build
-# //tools/scene_viewer` first; this only runs the already-built binary.
+# A heavy with its default loadout, seen from behind at 200ms. Correct: chaingun S pointing straight
+# back from the lower pack, disc launcher M pointing straight back from the upper pack, both with the
+# grip to the right, each held by two tubes from the pack's sides (the right tube at the gun's rear,
+# the left tube on the barrel behind the muzzle), the mortar hanging down and back from the short
+# two-segment arm on the pack's top left, the utility arm on the pack's top right with its forearm
+# hanging back, the shotgun strapped along the right forearm, the sword along the left forearm.
+# Wrong: weapons floating with no tube touching them, boxes inside each other or inside the body.
+# Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

@@ -13,6 +13,7 @@
 #include "src/unbound/animation/handover_pose.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
+#include "src/unbound/animation/tube_switch.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
 #include "src/unbound/animation/weapon_progress.hpp"
 #include "unbound/common/angle.hpp"
@@ -378,15 +379,14 @@ struct WeaponPartPoses {
 
 /// \brief How open the weapon in `slot` is drawn at `now`, in [0, 1] (0 folded, 1 open).
 /// \detail With `t = slotSwitchProgress(state, now)`, `t_out = slotStowProgress(state,
-///   presentation, now)` and
-///   "pair-carried" meaning `carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons,
-///   slot)` is `k_small` or `k_medium` (the gun is handed over at the `k_hand_over` swing key,
-///   still folded): the current slot `t * reloadOpen`, or for a pair-carried slot 0 while `t <=
-///   1/2` and
-///   `(2t - 1) * reloadOpen` after; the just-left previous slot (`presentation.previous_slot`,
-///   when it differs from `current`, `t_out <
-///   1`) `1 - t_out`, or for a pair-carried slot `1 - 2 t_out` while `t_out < 1/2` and 0 after; any
-///   other slot 0. `reloadOpen` is 1 unless
+///   presentation, now)` and "tube-stowed" meaning `tubeSlotOf(state, slot)` is engaged (a small-
+///   or medium-carrier gun, animation/tube_switch.hpp; it travels folded on its tube legs and opens
+///   on the right hand's way to the aim): the current slot `t * reloadOpen`, or for a tube-stowed
+///   slot 0 while `t < k_tube_in_end` and `((t - k_tube_in_end) / (1 - k_tube_in_end)) *
+///   reloadOpen` after; the just-left previous slot (`presentation.previous_slot`, when it differs
+///   from `current`, `t_out < 1`) `1 - t_out`, or for a tube-stowed slot `1 - t_out /
+///   k_take_over_end` while `t_out < k_take_over_end` (it folds as the right hand passes it to the
+///   left) and 0 after; any other slot 0. `reloadOpen` is 1 unless
 ///   `magazine_reload_remaining[slot] > 0` and `R = magazineReload(weapon) > 0`; then with `e = R -
 ///   remaining` and `k = k_fold_reload_fraction`: `1 - e/(kR)` for `e < kR`, 0 for `kR <= e <=
 ///   (1-k)R`, `(e - (1-k)R)/(kR)` above, clamped to [0, 1]. So a reloading slot that is not current
@@ -399,10 +399,7 @@ struct WeaponPartPoses {
     auto const i = static_cast<std::size_t>(slot);
     double const t = slotSwitchProgress(state, now);
     double const t_out = slotStowProgress(state, presentation, now);
-    weapon::WeaponCategoryType const carrier =
-        carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot);
-    bool const pair_carried = carrier == weapon::WeaponCategoryType::k_small ||
-                              carrier == weapon::WeaponCategoryType::k_medium;
+    bool const tube_stowed = tubeSlotOf(state, slot).has_value();
     if (i == state.live.slots.current) {
         double reload_open = 1.0;
         std::int64_t const total_ns = toNanos(magazineReload(state.spawn.loadout.weapons[i]));
@@ -420,13 +417,14 @@ struct WeaponPartPoses {
             }
             reload_open = std::clamp(reload_open, 0.0, 1.0);
         }
-        if (!pair_carried) return t * reload_open;
-        return t <= 0.5 ? 0.0 : (2.0 * t - 1.0) * reload_open;
+        if (!tube_stowed) return t * reload_open;
+        return t < k_tube_in_end ? 0.0
+                                 : ((t - k_tube_in_end) / (1.0 - k_tube_in_end)) * reload_open;
     }
     if (presentation.previous_slot != state.live.slots.current && i == presentation.previous_slot &&
         t_out < 1.0) {
-        if (!pair_carried) return 1.0 - t_out;
-        return t_out < 0.5 ? 1.0 - 2.0 * t_out : 0.0;
+        if (!tube_stowed) return 1.0 - t_out;
+        return t_out < k_take_over_end ? 1.0 - (t_out / k_take_over_end) : 0.0;
     }
     return 0.0;
 }
@@ -480,15 +478,15 @@ namespace detail {
 /// \brief The resting box of the weapon in `slot`, by the carrier that holds it (`c =
 ///   carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot)`): `k_side_arm` along
 ///   the outside of the right forearm of `humanArmPoses(state, aim, now, motion)`, `k_melee` along
-///   the outside of the left forearm, `k_small`/`k_medium` stowed flat across the back
-///   (`swingKeyframe(state, aim, slot, SwingKey::k_stow, motion)`: the small gun across the lower
-///   pack pointing left, grip back; the medium gun across the upper pack pointing right, grip
-///   toward the pack; they overlap when together taller than the pack less `k_medium_stow_drop`,
-///   see `swingKeyframe`), `k_large` hanging muzzle up from the large arm's claws
+///   the outside of the left forearm, `k_small`/`k_medium` on their tube stow
+///   (`tubeStowPose(state, aim, slot, motion)`, animation/tube_switch.hpp: pointing straight back
+///   from the pack, grip to the right, the small gun on the lower pack, the medium gun on the upper
+///   pack), `k_large` hanging muzzle up from the large arm's claws
 ///   (`armReadyPose(state, aim, -1, weapon, 0, motion).gun`, the ready path's hang end: exactly
 ///   `hangingWeaponPose(state, aim.frame, -1, weapon, motion)`, the claw anchor on the hanging
-///   arm's effector, `carrierArmPoses`; the slot's weapon, medium guns included). Any other class
-///   (`k_arm`, `k_none`, `k_count`: only on a loadout `capacityHolds` rejects) rests as `k_small`.
+///   arm's effector; the slot's weapon, medium guns included). Any other class
+///   (`k_arm`, `k_none`, `k_count`: only on a loadout `capacityHolds` rejects) rests on the small
+///   slot's stow key (`tubeKeyPose` of `tubeSwitchKeys(suit, k_small)->stow`).
 ///   `half_extents` are `weaponFoldedHalfExtents` of the slot's weapon (the folded impaler, the 200
 ///   mm strapped melee weapon, every other weapon its `weaponBoxHalfExtents`), and every placement
 ///   below reads them.
@@ -497,8 +495,7 @@ namespace detail {
 ///   k_inventory_slot_count`; every field of `motion` finite.
 /// \detail With `h = detail::headingBasis(aim.frame)` (world-referenced: the forearm rests'
 ///   outward rule reads the heading, not the chest) and `(x, y, z)` the weapon's half extents:
-///   a `k_arm`, `k_none` or `k_count` class stows as the small carrier's `k_stow` key with these
-///   half extents. Forearm (sidearm: right arm, `s = +1`; melee: left arm, `s = -1`) with shoulder
+///   Forearm (sidearm: right arm, `s = +1`; melee: left arm, `s = -1`) with shoulder
 ///   `S`, elbow `E`, wrist `W` of that arm of `humanArmPoses(state, aim, now, motion)`, forearm
 ///   axis `a = unit(W - E)` and upper-arm axis `u = unit(S - E)`: with `m` = `s*h.right` minus
 ///   its `a` component, normalised, and `d = max(0, -m.z)` (how far `m` points down; 0 when `m`
@@ -548,7 +545,6 @@ namespace detail {
     weapon::WeaponType const weapon = state.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
     Vec3<Length> const half_extents = weaponFrameVec(weaponFoldedHalfExtents(weapon));
     detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
-    Vec3<double> const world_up{0.0, 0.0, 1.0};
     SuitGeometry const& geometry = suitGeometry(state.spawn.suit_type);
     Category const carrier = carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot);
 
@@ -569,9 +565,11 @@ namespace detail {
         case Category::k_count:
             break;
     }
-    return detail::swingKeyframeFor(
-        state, torsoSkeletonPose(state, aim.frame, motion), weapon,
-        carrier == Category::k_medium ? Category::k_medium : Category::k_small, SwingKey::k_stow);
+    if (carrier == Category::k_small || carrier == Category::k_medium) {
+        return tubeStowPose(state, aim, slot, motion);
+    }
+    return tubeKeyPose(state, aim, slot,
+                       tubeSwitchKeys(state.spawn.suit_type, StowSlot::k_small)->stow, motion);
 }
 
 /// \brief The sword at swing `progress` in [0, 1] at full length: from the left hand to the
@@ -660,25 +658,16 @@ namespace detail {
 ///   with `tau = t` as the current slot (exactly `heldWeaponPose(state, aim)` from `t = 1`), `tau
 ///   = 1 - t_out` as the just-left previous slot (`t_out < 1`) and `tau = 0` (its idle pose, the
 ///   hang) otherwise; the path's clearance is promised as `armReadyViolationAsserted` states; see
-///   `armReadyViolations` of animation/arm_layout.hpp. A pair-carried slot (`carrierClass`
-///   `k_small` or `k_medium`; the same rule for both) swings past the right hip instead, with
-///   `K(key) = swingKeyframe(state, aim, slot, key, motion)` (`S` = `k_stow`, its idle pose; `H` =
-///   `k_hand_over`, muzzle down beside the right hip; `K` the unequip's return key: `k_hand_back`,
-///   `H`'s mirror image beside the left hip, or `H` itself when `returnsBesideOwnFlank(state,
-///   presentation, slot)`, an incoming large or arm-slot gun needing the left hand) and `blend =
-///   blendWeaponPose`: current (equip, `G = heldWeaponPose(state, aim)`) -> `blend(S, H, 2t)` for
-///   `t <= 1/2`, `blend(H, G, 2t - 1)` for `1/2 < t < 1`, exactly `G` from `t = 1`; previous
-///   (unequip, `t < 1`, `G' = firingWeaponPose(state, aim, slot)`) -> `blend(G', K, 2t)` for `t <=
-///   1/2`, `blend(K, S, 2t - 1)` after. So the equip box is `H` and the unequip box `K` at `t =
-///   1/2`, each up to floating-point rounding of the blend (1e-9); at `t = 0` the equip box is `S`
-///   and the unequip box `G'`. For a switch to
-///   the side-arm carrier the same backwards path runs compressed, reaching `H` at the side-arm
-///   draw's share of the stow (`unequipSwingPose`). Every `t` of the unequip
-///   (previous) path in this paragraph is `t_out`: the unequip box is `unequipSwingPose(state,
-///   presentation, aim, slot, t_out, motion)` in both cases, so it reaches its stow `S` exactly at
-///   `t_out = 1` whatever the current slot's draw. When the two durations are equal (every switch
-///   except one to the side-arm carrier, from a hand-held slot to a robot-carried one, or from the
-///   large slot to a hand-held one) `t == t_out`. Colour is the caller's
+///   `armReadyViolations` of animation/arm_layout.hpp. A tube-stowed slot (`tubeSlotOf(state,
+///   slot)` engaged: a `k_small` or `k_medium` carrier; the same rule for both) runs its tube
+///   switch path instead (`tubeSwitchPoses(state, aim, now, motion, presentation)`,
+///   animation/tube_switch.hpp): as the current slot its `incoming` box while that is engaged (`t <
+///   1`), exactly `heldWeaponPose(state, aim)` from `t = 1`; as the just-left previous slot its
+///   `outgoing` box while that is engaged (its put-away share `tubeOutgoingProgress < 1`, the
+///   suit's `slot_switch_duration`), its idle pose (the stow) after. When the two durations are
+///   equal (every switch except one to the side-arm carrier, from a hand-held slot to a
+///   robot-carried one, or from the large slot to a hand-held one) `t == t_out`. Colour is the
+///   caller's
 ///   (`weaponColor(state.spawn.loadout.weapons[i])`). Pure; both renderers draw exactly this set
 ///   (plus their own separate `armWeaponBoxPose` draw).
 /// \pre `aim.frame` is a unit vector; `state.live.slots.current`, `presentation.previous_slot` <
@@ -692,7 +681,7 @@ namespace detail {
 ///   `presentation`: the agent's presentation (kinematics/presentation_fold.hpp); only its
 ///   `previous_slot` (the outgoing slot of a swap) is read, through the swap rules above. The
 ///   default is the presentation of an agent that never switched (`previous_slot` 0).
-///   For a settled state (no switch in progress) the box of every pair-carried or large-carried
+///   For a settled state (no switch in progress) the box of every tube-stowed or large-carried
 ///   slot that is not the current slot is `C` of its zero-motion box (centre and axes), `C` the
 ///   rigid map that takes the rest chest frame onto the posed one; the current slot's settled box
 ///   (a numbered slot, `t >= 1`) is `heldWeaponPose(state, aim)` exactly and so independent of
@@ -705,6 +694,7 @@ weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now,
     double const stow_progress = slotStowProgress(state, presentation, now);
     std::optional<double> const swing = meleeSwingProgress(state);
 
+    TubeSwitchPoses const tube = tubeSwitchPoses(state, aim, now, motion, presentation);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         if (state.spawn.loadout.weapons[i] == weapon::WeaponType::k_none) continue;
         auto const slot = static_cast<InventorySlot>(i);
@@ -719,8 +709,18 @@ weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now,
 
         weapon::WeaponCategoryType const carrier =
             carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot);
-        bool const pair_carried = carrier == weapon::WeaponCategoryType::k_small ||
-                                  carrier == weapon::WeaponCategoryType::k_medium;
+        if (tubeSlotOf(state, slot).has_value()) {
+            if (tube.incoming.has_value() && tube.incoming->slot == slot) {
+                result[i] = tube.incoming->box;
+            } else if (tube.outgoing.has_value() && tube.outgoing->slot == slot) {
+                result[i] = tube.outgoing->box;
+            } else if (i == state.live.slots.current) {
+                result[i] = heldWeaponPose(state, aim);
+            } else {
+                result[i] = idleWeaponPose(state, aim, now, slot, motion, presentation);
+            }
+            continue;
+        }
 
         bool const leaving = presentation.previous_slot != state.live.slots.current &&
                              i == presentation.previous_slot && stow_progress < 1.0;
@@ -736,30 +736,14 @@ weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now,
         if (i == state.live.slots.current) {
             WeaponBoxPose const idle = idleWeaponPose(state, aim, now, slot, motion, presentation);
             WeaponBoxPose const held = heldWeaponPose(state, aim);
-            if (progress >= 1.0) {
-                result[i] = held;
-            } else if (!pair_carried) {
-                result[i] = blendWeaponPose(idle, held, progress);
-            } else {
-                WeaponBoxPose const hand_over =
-                    swingKeyframe(state, aim, slot, SwingKey::k_hand_over, motion);
-                if (progress <= 0.5) {
-                    result[i] = blendWeaponPose(idle, hand_over, 2.0 * progress);
-                } else {
-                    result[i] = blendWeaponPose(hand_over, held, 2.0 * progress - 1.0);
-                }
-            }
+            result[i] = progress >= 1.0 ? held : blendWeaponPose(idle, held, progress);
             continue;
         }
 
         if (leaving) {
             WeaponBoxPose const held_as_if_current = firingWeaponPose(state, aim, slot);
             WeaponBoxPose const idle = idleWeaponPose(state, aim, now, slot, motion, presentation);
-            if (!pair_carried) {
-                result[i] = blendWeaponPose(held_as_if_current, idle, stow_progress);
-            } else {
-                result[i] = unequipSwingPose(state, presentation, aim, slot, stow_progress, motion);
-            }
+            result[i] = blendWeaponPose(held_as_if_current, idle, stow_progress);
             continue;
         }
 

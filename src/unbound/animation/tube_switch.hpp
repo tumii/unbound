@@ -74,6 +74,12 @@ inline constexpr double k_switch_lift_blend = 0.2;
                                         InventorySlot slot, GunKey const& key,
                                         BodyMotion const& motion = {});
 
+/// \brief `tubeKeyPose` for `weapon` on the torso pose `torso` of a `suit` body (the chest bone of
+///   `torso` in place of `torsoSkeletonPose`'s): the same box, read from the pose given. Pure.
+/// \pre `torso` a pose of a `suit` body; `key`'s directions not parallel.
+[[nodiscard]] WeaponBoxPose tubeKeyPoseOn(suit::SuitType suit, SkeletonPose const& torso,
+                                          weapon::WeaponType weapon, GunKey const& key);
+
 /// \brief The stowed box of the tube-stowed gun in `slot`: `tubeKeyPose` of its slot's `stow`
 ///   key (`tubeSwitchKeys(suit, *tubeSlotOf(state, slot))->stow`): pointing straight back from
 ///   the pack with the grip to the right. Pure.
@@ -95,6 +101,24 @@ inline constexpr double k_switch_lift_blend = 0.2;
 ///   whenever the previous slot is tube-stowed. Pure.
 /// \pre `now >= *state.live.slots.switched_at` when set.
 [[nodiscard]] double tubeOutgoingProgress(PlayerState const& state, TickPoint now);
+
+/// \brief The incoming gun of `slot` at switch progress `p` on the path of `keys`: the incoming
+///   rule of `tubeSwitchPosesAt` with `keys` in place of the table's (the tube search tries
+///   candidate keys through it); `p < k_tube_in_end` the right tube's leg, else the right hand's,
+///   `p >= 1` the end of the hand leg (the firing box).
+/// \pre `aim.frame` unit; `slot` occupied; every field of `motion` finite; `keys`' directions unit
+///   within 1/1000 and each key's `forward` not parallel to its `up`.
+[[nodiscard]] SwitchGunPose tubeIncomingPoseOn(PlayerState const& state, WeaponAim const& aim,
+                                               InventorySlot slot, TubeSwitchKeys const& keys,
+                                               double p, BodyMotion const& motion = {});
+
+/// \brief The outgoing gun of `slot` at switch progress `p` on the path of `keys`: the outgoing
+///   rule of `tubeSwitchPosesAt` with `keys` in place of the table's; `p >= 1` the end of the tube
+///   leg (the stow box of `keys.stow`).
+/// \pre as `tubeIncomingPoseOn`.
+[[nodiscard]] SwitchGunPose tubeOutgoingPoseOn(PlayerState const& state, WeaponAim const& aim,
+                                               InventorySlot slot, TubeSwitchKeys const& keys,
+                                               double p, BodyMotion const& motion = {});
 
 /// \brief The tube-switch poses at incoming progress `p_in` and outgoing progress `p_out` (see
 ///   `tubeSwitchPoses`, which passes `tubeIncomingProgress` and `tubeOutgoingProgress`).
@@ -119,8 +143,11 @@ inline constexpr double k_switch_lift_blend = 0.2;
 ///   axes follow the shortest-arc slerp of their orthonormal frames by the segment's spline
 ///   parameter. Within each leg the anchor moves at uniform speed along the leg's arc length
 ///   (measured on 32 samples per spline segment, linear between them). The box's half extents are
-///   the folded envelope (`weaponFoldedHalfExtents`) on the tube legs and the held envelope
-///   (`heldGunHalfExtents`) on the hand legs; its centre is `anchor + forward * half_extents.z`.
+///   the folded envelope (`weaponFoldedHalfExtents`) blended linearly toward the held envelope
+///   (`heldGunHalfExtents`) by the gun's open fraction: 0 on the tube legs and the left hand's
+///   leg, the leg share on the incoming hand leg (opening on its way to the aim), one minus the
+///   leg share on the outgoing right-hand leg (folding as the right hand hands it over); they
+///   differ only for the impalers. Its centre is `anchor + forward * half_extents.z`.
 ///   So: at `p_in = 0` the incoming box is its stow box, at `p_in = k_tube_in_end` its anchor is on
 ///   the right hand-over key and as `p_in -> 1` the box tends to `firingWeaponPose` exactly; at
 ///   `p_out = 0` the outgoing box is `firingWeaponPose` of the previous slot, at `p_out =

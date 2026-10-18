@@ -21,6 +21,7 @@
 #include "src/unbound/animation/handover_pose.hpp"
 #include "src/unbound/animation/rail_arm.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
+#include "src/unbound/animation/tube_switch.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/enum.hpp"
@@ -33,6 +34,7 @@
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/suit/tube_arms.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 #include "unbound/state/agent.hpp"
@@ -561,7 +563,7 @@ std::vector<ArmLayoutStow> stowsOn(suit::SuitType suit, PlayerState const& state
             Category const c = weapon::category(w);
             if (std::find(classes.begin(), classes.end(), c) == classes.end()) continue;
             WeaponBoxPose const box =
-                detail::swingKeyframeFor(state, torso, w, carrier, SwingKey::k_stow);
+                tubeKeyPoseOn(suit, torso, w, tubeSwitchKeys(suit, *tubeStowSlot(carrier))->stow);
             ArmLayoutStow stow{
                 .weapon = w, .carrier = carrier, .solids = {box, box}, .solid_count = 1};
             if (std::optional<WeaponPart> const trigger = weaponTriggerBox(w, carrier)) {

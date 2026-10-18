@@ -105,7 +105,7 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                     .stow = {.anchor = {.right = 0 * mm, .forward = -160 * mm, .up = 1125 * mm},
                              .forward = {0, -1000, 0},
                              .up = {-1000, 0, 0}},
-                    .swing = {.anchor = {.right = 230 * mm, .forward = -190 * mm, .up = 1110 * mm},
+                    .swing = {.anchor = {.right = 240 * mm, .forward = -150 * mm, .up = 1130 * mm},
                               .forward = {0, -1000, 0},
                               .up = {0, 0, -1000}},
                     .right_tube =
@@ -115,17 +115,17 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                          .base_flatten = 2,
                          .rest_end = {.right = 190 * mm, .forward = -230 * mm, .up = 1020 * mm}}},
                 std::nullopt}},
-     .hand_over = {.anchor = {.right = 290 * mm, .forward = 60 * mm, .up = 1130 * mm},
+     .hand_over = {.anchor = {.right = 330 * mm, .forward = 90 * mm, .up = 1140 * mm},
                    .forward = {0, 0, -1000},
                    .up = {0, 1000, 0}},
-     .take_over = {.anchor = {.right = 170 * mm, .forward = 300 * mm, .up = 1180 * mm},
+     .take_over = {.anchor = {.right = 90 * mm, .forward = 300 * mm, .up = 1210 * mm},
                    .forward = {-1000, 0, 0},
                    .up = {0, 0, 1000}}},
     {.slots = {{TubeSlotRow{
                     .stow = {.anchor = {.right = 0 * mm, .forward = -190 * mm, .up = 1245 * mm},
                              .forward = {0, -1000, 0},
                              .up = {-1000, 0, 0}},
-                    .swing = {.anchor = {.right = 260 * mm, .forward = -220 * mm, .up = 1220 * mm},
+                    .swing = {.anchor = {.right = 360 * mm, .forward = -160 * mm, .up = 1250 * mm},
                               .forward = {0, -1000, 0},
                               .up = {0, 0, -1000}},
                     .right_tube =
@@ -138,7 +138,7 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                     .stow = {.anchor = {.right = 0 * mm, .forward = -190 * mm, .up = 1420 * mm},
                              .forward = {0, -1000, 0},
                              .up = {-1000, 0, 0}},
-                    .swing = {.anchor = {.right = 260 * mm, .forward = -220 * mm, .up = 1340 * mm},
+                    .swing = {.anchor = {.right = 390 * mm, .forward = -170 * mm, .up = 1350 * mm},
                               .forward = {0, -1000, 0},
                               .up = {0, 0, -1000}},
                     .right_tube =
@@ -147,17 +147,17 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                          .radius = 16 * mm,
                          .base_flatten = 2,
                          .rest_end = {.right = 220 * mm, .forward = -260 * mm, .up = 1320 * mm}}}}},
-     .hand_over = {.anchor = {.right = 340 * mm, .forward = 80 * mm, .up = 1230 * mm},
+     .hand_over = {.anchor = {.right = 410 * mm, .forward = 140 * mm, .up = 1250 * mm},
                    .forward = {0, 0, -1000},
                    .up = {0, 1000, 0}},
-     .take_over = {.anchor = {.right = 200 * mm, .forward = 360 * mm, .up = 1300 * mm},
+     .take_over = {.anchor = {.right = 160 * mm, .forward = 360 * mm, .up = 1280 * mm},
                    .forward = {-1000, 0, 0},
                    .up = {0, 0, 1000}}},
     {.slots = {{TubeSlotRow{
-                    .stow = {.anchor = {.right = 0 * mm, .forward = -235 * mm, .up = 1325 * mm},
+                    .stow = {.anchor = {.right = 0 * mm, .forward = -240 * mm, .up = 1325 * mm},
                              .forward = {0, -1000, 0},
                              .up = {-1000, 0, 0}},
-                    .swing = {.anchor = {.right = 410 * mm, .forward = -260 * mm, .up = 1280 * mm},
+                    .swing = {.anchor = {.right = 460 * mm, .forward = -230 * mm, .up = 1330 * mm},
                               .forward = {0, -1000, 0},
                               .up = {0, 0, -1000}},
                     .right_tube =
@@ -167,10 +167,10 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                          .base_flatten = 2,
                          .rest_end = {.right = 240 * mm, .forward = -300 * mm, .up = 1230 * mm}}},
                 TubeSlotRow{
-                    .stow = {.anchor = {.right = 0 * mm, .forward = -235 * mm, .up = 1560 * mm},
+                    .stow = {.anchor = {.right = 0 * mm, .forward = -240 * mm, .up = 1560 * mm},
                              .forward = {0, -1000, 0},
                              .up = {-1000, 0, 0}},
-                    .swing = {.anchor = {.right = 410 * mm, .forward = -260 * mm, .up = 1280 * mm},
+                    .swing = {.anchor = {.right = 440 * mm, .forward = -230 * mm, .up = 1360 * mm},
                               .forward = {0, -1000, 0},
                               .up = {0, 0, -1000}},
                     .right_tube =
@@ -179,10 +179,10 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                          .radius = 18 * mm,
                          .base_flatten = 2,
                          .rest_end = {.right = 270 * mm, .forward = -300 * mm, .up = 1460 * mm}}}}},
-     .hand_over = {.anchor = {.right = 430 * mm, .forward = 100 * mm, .up = 1340 * mm},
+     .hand_over = {.anchor = {.right = 490 * mm, .forward = 120 * mm, .up = 1330 * mm},
                    .forward = {0, 0, -1000},
                    .up = {0, 1000, 0}},
-     .take_over = {.anchor = {.right = 230 * mm, .forward = 420 * mm, .up = 1450 * mm},
+     .take_over = {.anchor = {.right = 180 * mm, .forward = 430 * mm, .up = 1460 * mm},
                    .forward = {-1000, 0, 0},
                    .up = {0, 0, 1000}}},
 }};
@@ -238,28 +238,41 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
     return tube;
 }
 
-/// \brief The keys of `suit`'s `slot`; nullopt when the suit has no such stow slot (the light's
-///   medium slot).
-/// \detail `stow` and `swing` are the slot's own; `hand_over` and `take_over` are the suit's, so
-///   both slots of a suit share them. `hand_back` mirrors `hand_over` across the body's mid-plane
-///   (`mirroredKey`) with `forward` then reversed (the barrel up instead of down, the grip still
-///   back); `swing_back` is `mirroredKey(swing)`. So on every row: `stow.forward` points straight
-///   back (`(0, -1000, 0)`) and `stow.up` is `(-1000, 0, 0)` (the grip, along `-up`, to the
-///   right); `hand_over.forward` points down (`(0, 0, -1000)`) and `hand_back.forward` up.
+/// \brief The keys `row` gives its `slot`: `stow` and `swing` are the slot's own; `hand_over` and
+///   `take_over` are the suit's, so both slots of a suit share them. `hand_back` is
+///   `mirroredKey(hand_over)` with `forward` then reversed (the barrel up instead of down, the grip
+///   still back); `swing_back` is `mirroredKey(swing)` with `up` then reversed (the grip down
+///   instead of up), so the left path turns through the same quarter turns as the right one: tilt
+///   from `hand_back` to `swing_back` about the right axis, then roll about the barrel to the stow.
+/// \pre `row.slots[slot]` engaged.
+[[nodiscard]] constexpr TubeSwitchKeys tubeSwitchKeysOf(TubeSuitRow const& row, StowSlot slot) {
+    TubeSlotRow const& own = *row.slots[static_cast<std::size_t>(slot)];
+    GunKey hand_back = mirroredKey(row.hand_over);
+    hand_back.forward = reversedDirection(hand_back.forward);
+    GunKey swing_back = mirroredKey(own.swing);
+    swing_back.up = reversedDirection(swing_back.up);
+    return TubeSwitchKeys{.stow = own.stow,
+                          .swing = own.swing,
+                          .hand_over = row.hand_over,
+                          .take_over = row.take_over,
+                          .hand_back = hand_back,
+                          .swing_back = swing_back};
+}
+
+/// \brief The keys of `suit`'s `slot`, `tubeSwitchKeysOf(k_tube_rows[suit], slot)`; nullopt when
+///   the suit has no such stow slot (the light's medium slot).
+/// \detail On every row: `stow.forward` points straight back (`(0, -1000, 0)`) and `stow.up` is
+///   `(-1000, 0, 0)` (the grip, along `-up`, to the right); `swing.forward` points back and
+///   `swing.up` down (`(0, 0, -1000)`, the grip up); `hand_over.forward` points down (`(0, 0,
+///   -1000)`) with `hand_over.up` forward (`(0, 1000, 0)`, the grip back), and so
+///   `hand_back.forward` points up; `take_over.forward` points left (`(-1000, 0, 0)`) with
+///   `take_over.up` up (the grip down).
 /// \pre `suit` valid (`< suit::SuitType::k_count`).
 [[nodiscard]] constexpr std::optional<TubeSwitchKeys> tubeSwitchKeys(suit::SuitType suit,
                                                                      StowSlot slot) {
-    TubeSuitRow const& suit_row = k_tube_rows[static_cast<std::size_t>(suit)];
-    std::optional<TubeSlotRow> const& row = suit_row.slots[static_cast<std::size_t>(slot)];
-    if (!row.has_value()) return std::nullopt;
-    GunKey hand_back = mirroredKey(suit_row.hand_over);
-    hand_back.forward = reversedDirection(hand_back.forward);
-    return TubeSwitchKeys{.stow = row->stow,
-                          .swing = row->swing,
-                          .hand_over = suit_row.hand_over,
-                          .take_over = suit_row.take_over,
-                          .hand_back = hand_back,
-                          .swing_back = mirroredKey(row->swing)};
+    TubeSuitRow const& row = k_tube_rows[static_cast<std::size_t>(suit)];
+    if (!row.slots[static_cast<std::size_t>(slot)].has_value()) return std::nullopt;
+    return tubeSwitchKeysOf(row, slot);
 }
 
 /// \brief Where the right tube holds `type`: the centre of its rear face, in the weapon frame

@@ -11,6 +11,7 @@
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/handover_pose.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
+#include "src/unbound/animation/tube_switch.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
 #include "src/unbound/animation/weapon_progress.hpp"
 #include "unbound/common/angle.hpp"
@@ -150,13 +151,6 @@ struct HumanArmPoses {
     HumanArmPose left;
     HumanArmPose right;
 };
-
-/// \brief The switch progress at which the right hand passes an outgoing pair-carried gun to the
-///   left hand (`humanArmPoses`). Engineering (measured): the right hand reaches the outgoing gun's
-///   grip for every progress up to 0.08 and the
-///   left hand from 0.08 on, on every suit at pitches -45..+45 (on the heavy the left hand cannot
-///   reach a gun still in the firing pose).
-inline constexpr double k_outgoing_hand_pass = 1.0 / 12.0;
 
 /// \brief Fraction of the arm's reach inside which the left hand may steady a weapon.
 inline constexpr double k_steady_reach_fraction = 19.0 / 20.0;
@@ -391,7 +385,7 @@ struct HandTarget {
 }  // namespace detail
 
 /// \brief The centre of `type`'s trigger box on `box` (a pose of `type`'s envelope, e.g.
-///   `firingWeaponPose`, a `swingKeyframe` or a blend of them), the gun carried in hand on its own
+///   `firingWeaponPose`, a tube switch box or a blend of them), the gun carried in hand on its own
 ///   category's carrier: `box.center + box.right * o.x + box.up * o.y + box.forward * o.z` with `o
 ///   = weaponFrameVec(g + a + (0, E.forward, 0))`, `g = weaponGripPoint(type,
 ///   weapon::describe(type).category)` (the grip the simulation holds the gun by), `a =
@@ -661,16 +655,10 @@ struct HoldTargets {
     return normalized(chest.right * s - chest.up);
 }
 
-/// \brief The elbow hint of an arm holding a gun at a swing key (`k_hand_over`, `k_hand_back`) on
-///   the chest `chest`, both sides: `-chest.forward` (elbow straight back).
-/// \detail Measured, not hand-set: over the hint directions on a 15-degree grid of polar angle
-///   (from `chest.up`) and azimuth (from `chest.forward`, outward positive, mirrored for the left
-///   arm), the holding arm of animation/carrier_layout.hpp's `keyViolations` at the key `{50, 0}`
-///   (every gun of the largest reach set, both keys, the three torso pitches, every suit) has no
-///   `k_limits`, `k_limb` or `k_arm_gun` finding with `-chest.forward` and with each of its eight
-///   grid neighbours, while the default hint `defaultElbowHint` (elbow out and down) is outside
-///   the joint-limit table in every one of those cases (its roll about 105 degrees off the table's
-///   rest roll).
+/// \brief The elbow hint of the right arm taking a tube-stowed gun at the right hand-over key
+///   (muzzle down beside the right hip, grip back) on the chest `chest`: `-chest.forward` (elbow
+///   straight back). The default hint `defaultElbowHint` (elbow out and down) twists the forearm
+///   about 105 degrees off the joint-limit table's rest roll for a gun held muzzle down there.
 [[nodiscard]] inline Vec3<double> keyElbowHint(BoneFrame const& chest) {
     return chest.forward * -1.0;
 }
@@ -699,6 +687,22 @@ struct HoldTargets {
                       .forward = box.forward,
                       .up = left_side ? -box.right : box.right,
                       .grip = left_side ? HandGrip::k_fist : HandGrip::k_trigger};
+}
+
+/// \brief The left hand's target on `type` posed as `box` while it carries a tube-stowed gun
+///   between the take-over and the left hand-over key: the hand on the gun's front attach
+///   (`tubeAttachPoint(box, type, k_left)`, the barrel's top behind the muzzle), palm down on it:
+///   `palm = attach + box.up * suitHand(suit).palm_half.up` (the palm's inner face on the top
+///   face), `forward = box.forward`, `up = box.up` (the back of the hand up), grip `k_fist`. Moves
+///   with `box` under translation and rotation. Pure.
+/// \pre `box`'s axes unit and orthogonal.
+[[nodiscard]] inline HandTarget frontAttachTarget(WeaponBoxPose const& box, weapon::WeaponType type,
+                                                  suit::SuitType suit) {
+    return HandTarget{.palm = tubeAttachPoint(box, type, TubeSide::k_left) +
+                              box.up * MilliMeterF64{suitHand(suit).palm_half.up},
+                      .forward = box.forward,
+                      .up = box.up,
+                      .grip = HandGrip::k_fist};
 }
 
 /// \brief How deep below the held grip box's bottom face the steadying wrist sits (`humanArmPoses`'
@@ -1138,69 +1142,43 @@ namespace detail {
 ///   bit for bit. The switch, reload and melee rules below start from its targets, so a switch's
 ///   incoming left target `T` is `settledHoldArms`' left target.
 ///
-///   Switch. With `t = slotSwitchProgress(state, now) < 1`, a `k_grip`/`k_steady`/`k_laser` target
-///   `T` becomes `blend(ready_T, T, t)` -- except for a pair-carried current slot (`c_class` is
-///   `k_small` or `k_medium`), whose carrier pair swings the gun to the right hand at the hand-over
-///   key `H = swingKeyframe(state, aim, current, k_hand_over)` beside the right hip; with `C =
-///   blendWeaponPose(H, B, 2t - 1)` the gun carried from `H` to the firing pose, the same rule for
-///   both classes (medium guns follow the small-carrier switch rules;
-///   there is no left-hand catch): the right target (`k_grip` through the whole switch) is
-///   `blend(ready_T, grip(H, weapon, right), 2t)` while `t <= 1/2` (its wrist target on `grip(H)`
-///   at `t = 1/2`; whether the wrist reaches it is measured, not promised) and `grip(C, weapon,
-///   right)` after; a left target `T` that is not the ready pose (`k_steady`, `k_laser`, or an
-///   easing steady whose hold is `k_ready`) is the ready target while `t <= 1/2` (an easing steady
-///   is then the ready pose itself) and `blend(ready_T, T, 2t - 1)` after, keeping its hold (a
-///   `k_laser` arm rests at the ready pose's target for the first half of the switch, then swings
-///   up to point). For the side-arm carrier and every other non-pair carrier the same left target
-///   blends as `blend(ready_T, T, t)`. The outgoing gun (a human hand holds it for every `t < 1/2`;
-///   after that its pair's member takes it where it reaches, see below): every `t` in this rule and
-///   its sub-rules is `t_out = slotStowProgress(state, presentation, now)` (the put-away over the
-///   suit's `slot_switch_duration`, equal to `t` unless the current slot is the side-arm carrier's
-///   or the arm slot); the incoming targets `T` it blends toward are those of the rules above at
-///   the current slot's `t`. When `presentation.previous_slot` differs from `slots.current`, `t_out
-///   < 1` and the previous slot is pair-carried (`k_small` or `k_medium` carrier), with `O(v) =
-///   unequipSwingPose(state, presentation, aim, previous, v)`, `g(v, side) = grip(O(v), previous
-///   weapon, side)` and the targets `T_right`, `T_left` and holds of the rules above (the incoming
-///   slot's):
-///   - The gun is handed back at `t = 1/2` at its return key `K` (`unequipSwingPose`: `O(1/2) =
-///     K`): `k_hand_over` beside the right hip when `returnsBesideOwnFlank` (the incoming slot
-///     needs the left hand), else `k_hand_back` beside the left hip; the same for a small and a
-///     medium gun. The hand on `K`'s side holds it until `t = 1/2`, so at `t = 1/2` its target is
-///     `grip(K, previous weapon, side)`; the incoming slot never needs that hand before `1/2`.
-///   - Right hand holding (`K = k_hand_over`): `k_grip` on `g(t, right)` for `t < 1/2`.
-///   - Left hand holding (`K = k_hand_back`): the left hand cannot reach a gun still
-///     in the firing pose on every suit, so the right hand holds it first: right `k_grip` on `g(t,
-///     right)` for `t < k_outgoing_hand_pass` (1/12); left `k_grip` on `blend(T_left, g(t, left), t
-///     / k_outgoing_hand_pass)` for `t < k_outgoing_hand_pass` and on `g(t, left)` for
-///     `k_outgoing_hand_pass <= t < 1/2`.
-///   - After its release time `r` (1/2, or `k_outgoing_hand_pass` for a right hand that passes
-///     the gun on), a holding hand moves from `g(r, side)` to its incoming target: `blend(g(r,
-///     side), T, clamp((t - r) / (e - r), 0, 1))` with `T` its incoming target at `t` and the
-///     arrival `e` 1/2 for the right hand toward an incoming small or medium gun's hand-over key, 1
-///     otherwise; it holds its incoming hold, or `k_grip` while that is `k_ready`.
-///   Elbow at the keys: every arm is solved with its default hint (`detail::defaultElbowHint`,
-///   elbow out and down; for the right arm holding a hand-held gun on its settled hold, and in the
-///   switch rules below, the settled hold's pole hint `poleBendHint(right shoulder,
-///   holdElbowPole(state, aim.frame, holdClassForSlot(...)), K.right - K.up)` stands in for the
-///   right default) except an arm holding a gun at or toward a swing key, whose hint turns to
-///   the key hint (`detail::keyElbowHint`, elbow straight back) and back (`detail::blendedHint`):
-///   the right arm of a pair-carried equip, from the default at `t = 0` to the key hint at `t =
-///   1/2` (by `2t`) and back to the default at `t = 1` (by `2t - 1`); the right arm holding an
-///   outgoing gun beside its own flank, to the key hint by `2t` for `t < 1/2`, then back over its
-///   release blend `s`; the left arm holding an outgoing gun beside the left flank, to the key hint
-///   by `2t` for `t < 1/2`, then back by `2t - 1` (a melee swing drops it). So at both keys the
-///   holding arm is solved with the key hint, and no settled hold changes.
-///   From `t = 1/2` the gun's pair member on `K`'s side targets it (`carrierArmPoses`); it is on
-///   the gun only where the gun's end lies within its reach, which is measured, not promised
-///   (`carrierPairViolations`' `k_unreached`, the residual stated on `k_suit_geometries`), so a
-///   frame after `1/2` may leave the gun without a holder.
-///   Side-arm draw (the side-arm hand lets go of the weapon
-///   immediately): when `c_class` is `k_side_arm`, none of the outgoing-gun rules apply at any
-///   `t_out`: no human hand holds the outgoing gun (its pair's right member reaches for it from
-///   `t_out = 0` and holds it where it reaches, `carrierArmPoses`), and both hands follow the
-///   incoming slot's rules (the right `k_grip` on the
-///   side arm blending in over `t`, the left `k_ready` or `k_laser`).
-///
+///   Switch. With `t = slotSwitchProgress(state, now)`, `t_out = tubeOutgoingProgress(state,
+///   now)` and `P = tubeSwitchPoses(state, aim, now, motion, presentation)` (animation/
+///   tube_switch.hpp; a small- or medium-carrier gun runs its tube path, `k_tube_in_end` 1/3,
+///   `k_take_over_end` 2/15, `k_hand_back_end` 2/3 of the switch), and `share(x, a, b) =
+///   clamp((x - a) / (b - a), 0, 1)`:
+///   - Incoming tube gun (`P.incoming` engaged): the right hand `k_grip`; for `t < k_tube_in_end`
+///     its target is `blend(ready_T, grip(H, weapon, right), t / k_tube_in_end)` with `H` the
+///     incoming box at the right hand-over key (`tubeSwitchPosesAt` at `p_in = k_tube_in_end`), so
+///     the hand arrives on the grip exactly when the right tube brings the gun there; from
+///     `k_tube_in_end` on `grip(P.incoming.box, weapon, right)`. A left target `T` that is not the
+///     ready pose (`k_steady`, `k_laser`, or an easing steady whose hold is `k_ready`) is the ready
+///     target while `t < k_tube_in_end` (an easing steady is then the ready pose itself) and
+///     `blend(ready_T, T, share(t, k_tube_in_end, 1))` after, keeping its hold.
+///   - Any other switch in progress (`t < 1`, the current slot not tube-stowed): such a left target
+///     blends as `blend(ready_T, T, t)`, a non-ready right target as `blend(ready_T, T, t)`.
+///   - Outgoing tube gun (`P.outgoing` engaged, box `O`, its weapon `w'`; it overrides the rules
+///     above for the hand it needs): the right hand `k_grip` on `grip(O, w', right)` for `t_out <
+///     k_take_over_end`; then it moves from `grip(O(k_take_over_end), w', right)` to its target
+///     `T_right` of the rules above, `blend(that, T_right, share(t_out, k_take_over_end,
+///     k_tube_in_end))`, holding `k_grip` while its own hold is `k_ready` (so with an incoming tube
+///     gun it is on the right hand-over grip at `k_tube_in_end`). The left hand (`k_grip`) moves
+///     from its target `T_left` of the rules above onto the gun's front attach,
+///     `blend(T_left, F(O), t_out / k_take_over_end)` for `t_out < k_take_over_end` with `F =
+///     detail::frontAttachTarget(., w', suit)`, holds `F(O)` until `k_hand_back_end`, then returns:
+///     `blend(F(O(k_hand_back_end)), T_left, share(t_out, k_hand_back_end, 1))` (`k_grip` while
+///     its own hold is `k_ready`). `O(p)` is the outgoing box at `p_out = p`
+///     (`tubeSwitchPosesAt`). This applies whatever the incoming slot (the side arm, a large or an
+///     arm-slot gun included).
+///   Elbow: every arm is solved with its default hint (`detail::defaultElbowHint`, elbow out and
+///   down; for the right arm holding a hand-held gun on its settled hold the settled hold's pole
+///   hint `poleBendHint(right shoulder, holdElbowPole(state, aim.frame, holdClassForSlot(...)),
+///   K.right - K.up)` stands in for the right default), except the right arm of an incoming tube
+///   gun, whose hint turns from the default to `detail::keyElbowHint` (elbow straight back) by `t /
+///   k_tube_in_end` and back to the default by `share(t, k_tube_in_end, 1)`
+///   (`detail::blendedHint`). Whether a wrist reaches its target on a switch leg is measured, not
+///   promised (animation/tube_layout.hpp's reach at the keys).
+
 ///   Reload. While `reloadMotion(state, now)` is engaged with progress `p` (only after a complete
 ///   switch), the left arm holds `k_reload` with target `blend(N, K(p), p / 0.2)` for `p < 0.2`,
 ///   `K(p)` for `0.2 <= p < 0.8` and `blend(K(p), N, (p - 0.8) / 0.2)` for `p >= 0.8`, where `N`
@@ -1263,9 +1241,8 @@ namespace detail {
 ///   an easing steady (`0 < w < 1/2`), solved toward its blend; every
 ///   `grip` palm target on `B` or on a blend toward it is unchanged by `motion`; the steady margin
 ///   and weight, the point `leftSteadyPoint` picks on the steadying edge, the reload clamp and the
-///   laser wrist target `W` are measured from `T`'s left shoulder and so follow it; the hand-over
-///   key and the unequip poses the hands grip are `swingKeyframe` and `unequipSwingPose` with
-///   `motion`.
+///   laser wrist target `W` are measured from `T`'s left shoulder and so follow it; the switch
+///   boxes the hands grip are `tubeSwitchPoses` with `motion`.
 ///
 ///   Steady. The left hand steadies a gun only inside the gun's steady interval
 ///   (`steadyPitchInterval(suit, weapon)`, the compile-time `k_steady_pitch_intervals` that
@@ -1332,7 +1309,6 @@ namespace detail {
                       holdClassForSlot(suit, current, state.spawn.loadout.weapons)));
     Vec3<double> const right_default =
         targets.right_hint.value_or(detail::defaultElbowHint(chest, BodySide::k_right));
-    WeaponBoxPose const& grip_box = targets.grip_box;
     HandHold& left_hold = targets.left_hold;
     HandHold& right_hold = targets.right_hold;
     HandTarget& left = targets.left;
@@ -1340,26 +1316,32 @@ namespace detail {
     bool const left_off_ready = left_hold != HandHold::k_ready || targets.left_eased;
 
     double const switch_progress = slotSwitchProgress(state, now);
-    bool const pair_carried = carrier == Category::k_small || carrier == Category::k_medium;
-    if (switch_progress < 1.0 && pair_carried) {
-        WeaponBoxPose const hand_over =
-            swingKeyframe(state, aim, current, SwingKey::k_hand_over, motion);
-        WeaponBoxPose const carried =
-            blendWeaponPose(hand_over, grip_box, 2.0 * switch_progress - 1.0);
+    double const outgoing_progress = tubeOutgoingProgress(state, now);
+    TubeSwitchPoses const tube = tubeSwitchPoses(state, aim, now, motion, presentation);
+    auto const share_of = [](double p, double from, double to) {
+        return std::clamp((p - from) / (to - from), 0.0, 1.0);
+    };
+    if (tube.incoming.has_value()) {
         right_hold = HandHold::k_grip;
         Vec3<double> const key_hint = detail::keyElbowHint(chest);
         targets.right_hint =
-            switch_progress <= 0.5
-                ? detail::blendedHint(right_default, key_hint, 2.0 * switch_progress)
-                : detail::blendedHint(key_hint, right_default, 2.0 * switch_progress - 1.0);
-        if (switch_progress <= 0.5) {
+            switch_progress < k_tube_in_end
+                ? detail::blendedHint(right_default, key_hint, switch_progress / k_tube_in_end)
+                : detail::blendedHint(key_hint, right_default,
+                                      share_of(switch_progress, k_tube_in_end, 1.0));
+        if (switch_progress < k_tube_in_end) {
+            WeaponBoxPose const hand_over =
+                tubeSwitchPosesAt(state, aim, k_tube_in_end, 1.0, motion, presentation)
+                    .incoming->box;
             right = blend(ready_right_hand, grip_on(hand_over, held_weapon, BodySide::k_right),
-                          2.0 * switch_progress);
+                          switch_progress / k_tube_in_end);
             if (left_off_ready) left = ready_left_hand;
             if (left_hold == HandHold::k_ready) targets.left_eased = false;
         } else {
-            right = grip_on(carried, held_weapon, BodySide::k_right);
-            if (left_off_ready) left = blend(ready_left_hand, left, 2.0 * switch_progress - 1.0);
+            right = grip_on(tube.incoming->box, held_weapon, BodySide::k_right);
+            if (left_off_ready) {
+                left = blend(ready_left_hand, left, share_of(switch_progress, k_tube_in_end, 1.0));
+            }
         }
     } else if (switch_progress < 1.0) {
         if (left_off_ready) left = blend(ready_left_hand, left, switch_progress);
@@ -1367,57 +1349,36 @@ namespace detail {
             right = blend(ready_right_hand, right, switch_progress);
         }
     }
-    auto const previous = static_cast<InventorySlot>(presentation.previous_slot);
-    Category const outgoing = carrierClass(suit, state.spawn.loadout.weapons, previous);
-    bool const outgoing_pair = outgoing == Category::k_small || outgoing == Category::k_medium;
-    double const stow_progress = slotStowProgress(state, presentation, now);
-    if (presentation.previous_slot != state.live.slots.current && stow_progress < 1.0 &&
-        outgoing_pair && carrier != Category::k_side_arm) {
+    if (tube.outgoing.has_value()) {
+        auto const previous = static_cast<InventorySlot>(presentation.previous_slot);
         weapon::WeaponType const outgoing_weapon =
             state.spawn.loadout.weapons[static_cast<std::size_t>(previous)];
-        auto const grip_at = [&](double v, BodySide side) {
-            return grip_on(unequipSwingPose(state, presentation, aim, previous, v, motion),
-                           outgoing_weapon, side);
+        auto const outgoing_at = [&](double p) {
+            return tubeSwitchPosesAt(state, aim, 1.0, p, motion, presentation).outgoing->box;
         };
-        bool const reverse = returnsBesideOwnFlank(state, presentation, previous);
-        bool const left_holds = !reverse;
-        double const right_release = left_holds ? k_outgoing_hand_pass : 0.5;
-        Vec3<double> const key_hint = detail::keyElbowHint(chest);
-        if (stow_progress < right_release) {
+        WeaponBoxPose const& box = tube.outgoing->box;
+        if (outgoing_progress < k_take_over_end) {
             right_hold = HandHold::k_grip;
-            right = grip_at(stow_progress, BodySide::k_right);
-            if (reverse) {
-                targets.right_hint =
-                    detail::blendedHint(right_default, key_hint, 2.0 * stow_progress);
-            }
-        } else {
-            double const arrival = pair_carried ? 0.5 : 1.0;
-            double const s =
-                std::clamp((stow_progress - right_release) / (arrival - right_release), 0.0, 1.0);
-            right = blend(grip_at(right_release, BodySide::k_right), right, s);
+            right = grip_on(box, outgoing_weapon, BodySide::k_right);
+        } else if (outgoing_progress < k_tube_in_end) {
+            right = blend(grip_on(outgoing_at(k_take_over_end), outgoing_weapon, BodySide::k_right),
+                          right, share_of(outgoing_progress, k_take_over_end, k_tube_in_end));
             if (right_hold == HandHold::k_ready) right_hold = HandHold::k_grip;
-            if (reverse) {
-                targets.right_hint = detail::blendedHint(key_hint, right_default, s);
-            }
         }
-        if (left_holds) {
-            Vec3<double> const left_default = detail::defaultElbowHint(chest, BodySide::k_left);
-            targets.left_hint =
-                stow_progress < 0.5
-                    ? detail::blendedHint(left_default, key_hint, 2.0 * stow_progress)
-                    : detail::blendedHint(key_hint, left_default, 2.0 * stow_progress - 1.0);
-            if (stow_progress < k_outgoing_hand_pass) {
-                left = blend(left, grip_at(stow_progress, BodySide::k_left),
-                             stow_progress / k_outgoing_hand_pass);
-                left_hold = HandHold::k_grip;
-            } else if (stow_progress < 0.5) {
-                left = grip_at(stow_progress, BodySide::k_left);
-                left_hold = HandHold::k_grip;
-            } else {
-                left = blend(grip_at(0.5, BodySide::k_left), left, 2.0 * stow_progress - 1.0);
-                if (left_hold == HandHold::k_ready) left_hold = HandHold::k_grip;
-            }
+        if (outgoing_progress < k_take_over_end) {
+            left = blend(left, detail::frontAttachTarget(box, outgoing_weapon, suit),
+                         outgoing_progress / k_take_over_end);
+            left_hold = HandHold::k_grip;
+        } else if (outgoing_progress < k_hand_back_end) {
+            left = detail::frontAttachTarget(box, outgoing_weapon, suit);
+            left_hold = HandHold::k_grip;
+        } else {
+            left = blend(
+                detail::frontAttachTarget(outgoing_at(k_hand_back_end), outgoing_weapon, suit),
+                left, share_of(outgoing_progress, k_hand_back_end, 1.0));
+            if (left_hold == HandHold::k_ready) left_hold = HandHold::k_grip;
         }
+        targets.left_hint.reset();
     }
     std::optional<ReloadMotion> const reload = reloadMotion(state, now);
     Vec3<double> left_hint = -chest.right - chest.up;

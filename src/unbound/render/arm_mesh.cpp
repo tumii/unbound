@@ -202,8 +202,7 @@ std::vector<double> armSegmentDrawnLengthsMm(suit::SuitType suit) {
     std::vector<double> offsets{0.0, mmOf(utilityGripper(suit).grasp_offset)};
     if (hasLargeArm(suit)) {
         lengths.push_back(mmOf(g.carriers.large_arm.segment_length));
-        offsets.push_back(
-            mmOf(carrierGripper(suit, weapon::WeaponCategoryType::k_large).grasp_offset));
+        offsets.push_back(mmOf(largeCarrierGripper(suit).grasp_offset));
     }
     std::vector<double> candidates;
     for (double const length : lengths) {
@@ -231,7 +230,7 @@ ArmMeshSet armMeshSet(suit::SuitType suit) {
     std::vector<double> radii{r * k_arm_elbow_joint_radius_scale,
                               mmOf(utilityGripper(suit).hub_radius), mmOf(claw.hub_radius)};
     if (large) {
-        radii.push_back(mmOf(carrierGripper(suit, weapon::WeaponCategoryType::k_large).hub_radius));
+        radii.push_back(mmOf(largeCarrierGripper(suit).hub_radius));
     }
     for (double const radius : radii) {
         bool const seen = std::ranges::any_of(set.balls, [&](ArmBallMesh const& b) {
@@ -241,7 +240,7 @@ ArmMeshSet armMeshSet(suit::SuitType suit) {
     }
     std::vector<std::array<double, 3>> halves{fingerBlock(utilityGripper(suit))};
     if (large) {
-        halves.push_back(fingerBlock(carrierGripper(suit, weapon::WeaponCategoryType::k_large)));
+        halves.push_back(fingerBlock(largeCarrierGripper(suit)));
     }
     halves.push_back(boxOrder(claw.saddle_half));
     halves.push_back(boxOrder(claw.jaw_half));

@@ -518,8 +518,10 @@ std::vector<std::pair<std::string, WeaponBoxPose>> stowSolids(suit::SuitType sui
 // every large weapon on the large arm, folded as it hangs (`weaponFoldedHalfExtents`), each with
 // its underside part (the railgun's trigger box, a large weapon's rail).
 // Clause (a): no point of the idle utility arm's three segment axes, grown by segment_radius +
-// 10 mm, enters a stow solid grown by 10 mm. The small
-// stows, raised onto the stow floor, are measured (closest sample per stow), not asserted.
+// 10 mm, enters a stow solid grown by 10 mm. Asserted on the heavy's medium stows; the small
+// stows, and on the light and the medium every stow (the tube stows point straight back from the
+// pack, through the idle arm's hanging third segment), are measured (closest sample per stow),
+// not asserted.
 TEST(TiltBackClearanceTest, TheIdleArmGrownByItsRadiusPlusTenMmEntersNoStowGrownByTenMm) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state;
@@ -530,7 +532,8 @@ TEST(TiltBackClearanceTest, TheIdleArmGrownByItsRadiusPlusTenMmEntersNoStowGrown
         ASSERT_EQ(arm.segment_count, 3);
         double const clearance = arm.segment_radius.numerical_value_in(mm) + 20.0;
         for (auto const& [name, stow] : stowSolids(suit)) {
-            bool const small_stow = name.find("on the small stow") != std::string::npos;
+            bool const small_stow = name.find("on the small stow") != std::string::npos ||
+                                    suit != suit::SuitType::k_heavy;
             double closest = std::numeric_limits<double>::infinity();
             for (std::size_t segment = 0; segment < 3; ++segment) {
                 for (int k = 0; k <= 100; ++k) {

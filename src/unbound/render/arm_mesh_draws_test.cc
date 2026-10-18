@@ -14,8 +14,8 @@
 #include "src/unbound/animation/arm_layout.hpp"
 #include "src/unbound/animation/arm_pose.hpp"
 #include "src/unbound/animation/body_motion.hpp"
-#include "src/unbound/animation/carrier_arm_pose.hpp"
 #include "src/unbound/animation/gripper_pose.hpp"
+#include "src/unbound/animation/large_arm_pose.hpp"
 #include "src/unbound/render/arm_mesh.hpp"
 #include "src/unbound/render/entity_effects.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -142,17 +142,13 @@ std::optional<ArmAndGripper> posed(PlayerState const& state, WeaponAim const& ai
         out.gripper = utilityGripperPose(state, aim, now, flags, BodyMotion{});
         return out;
     }
-    CarrierArmPoses const arms = carrierArmPoses(state, aim, now, BodyMotion{});
-    CarrierGripperPoses const grippers = carrierGripperPoses(state, aim, now, BodyMotion{});
-    for (std::size_t i = 0; i < arms.count; ++i) {
-        if (arms.arms[i].carrier != Category::k_large) continue;
-        out.joint = arms.arms[i].joint;
-        out.n = arms.arms[i].segment_count;
-        out.radius_mm = lengthMm(arms.arms[i].segment_radius);
-        out.gripper = grippers.grippers[i];
-        return out;
-    }
-    return std::nullopt;
+    std::optional<LargeArmPose> const large = largeArmPose(state, aim, now, BodyMotion{});
+    if (!large.has_value()) return std::nullopt;
+    for (std::size_t i = 0; i < large->joint.size(); ++i) out.joint[i] = large->joint[i];
+    out.n = large->joint.size() - 1;
+    out.radius_mm = lengthMm(large->segment_radius);
+    out.gripper = *largeGripperPose(state, aim, now, BodyMotion{});
+    return out;
 }
 
 // The first table entry within the match distance, as the header documents.

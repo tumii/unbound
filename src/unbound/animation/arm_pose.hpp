@@ -15,6 +15,7 @@
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/flag_grip.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
+#include "src/unbound/animation/tube_switch.hpp"
 #include "src/unbound/animation/weapon_progress.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/extension.hpp"
@@ -481,9 +482,15 @@ struct FlagReach {
 ///     straight toward it otherwise; at the end of the pull-in the grip is `FK(k_flag_carry)`'s
 ///     hand and the reach pose is `FK(k_flag_carry)` within 1e-6 mm with the zero motion);
 ///     otherwise exactly `FK(k_flag_carry)`.
-///   - `k_idle`, `armCanHandleFlag(item)` with reach weight `w > 0` (below): `blend(FK(k_idle),
-///     reach(G, up), w)` with `G = flagGripPoint(flagPoseAt(f.live.position))` of the reached
-///     flag `f` (exactly the reach pose at `w == 1`). Every other idle case: exactly `FK(k_idle)`.
+///   - `k_idle`, any other item: the idle pose `I = blend(FK(k_idle), FK(k_switch_lift), L)` with
+///     `L = tubeLiftWeight(state, now, presentation)` (animation/tube_switch.hpp: 0 unless a
+///     tube-stowed gun is on its switch path, then up over the first 20 % of the switch and down
+///     over the last 20 %; exactly `FK(k_idle)` at `L == 0` and `FK(k_switch_lift)` at `L == 1`).
+///     `armCanHandleFlag(item)` with reach weight `w > 0` (below): `blend(I, reach(G, up), w)` with
+///     `G = flagGripPoint(flagPoseAt(f.live.position))` of the reached flag `f` (exactly the reach
+///     pose at `w == 1`). Every other idle case: exactly `I`. A windup, throw or return in progress
+///     never lifts (those phases ignore `L`), nor does a carried flag or the arm-slot gun's or the
+///     grapple's ready pose.
 ///   - `k_windup`: `start` = `FK(k_flag_carry)` for `k_flag`, `FK(k_idle)` otherwise; throwing
 ///     -> `blend(start, FK(k_fling_ready), p)`; placing -> `via(start, FK(k_hold_in_view), p)`.
 ///   - `k_throw` (the swing; the sim launches the projectile on the tick it ends, which is the
@@ -634,6 +641,8 @@ struct FlagReach {
                 break;
             }
             joints = forward_pose(ArmKeyframe::k_idle);
+            double const lift = tubeLiftWeight(state, now, presentation);
+            if (lift > 0.0) joints = blend(joints, forward_pose(ArmKeyframe::k_switch_lift), lift);
             if (!armCanHandleFlag(state.live.arm.item)) break;
             std::optional<detail::FlagReach> const reach = detail::flagReach(state, flags);
             if (!reach.has_value() || !(reach->weight > 0.0)) break;

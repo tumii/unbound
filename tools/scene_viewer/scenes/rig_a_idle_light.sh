@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # A light (default loadout, back and side views at 100ms).
 # Correct: the utility arm rises from the pack top, runs back and hangs its long segment down and
-# back behind the guns; the guns stand upright and central behind the pack (the light's one gun
-# centred); short 5-segment pairs hug the pack's sides. Wrong: any arm or gun through another gun
-# or the body; pair joints wider than the pack by more than a joint. Over-corrected: the arm's tail
-# sticking out a metre behind the suit.
+# back behind the gun; the light's one stowed gun points straight back from the lower pack, held by
+# its two tubes from the pack's sides. Wrong: any arm or gun through another gun or the body; a tube
+# through the pack or the gun. Over-corrected: the arm's tail sticking out a metre behind the suit.
 # Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
