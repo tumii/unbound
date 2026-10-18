@@ -1,6 +1,7 @@
 #include "tools/scene_viewer/scene_script.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <numbers>
 #include <optional>
@@ -71,6 +72,13 @@ std::variant<std::optional<std::array<float, 4>>, std::string> parseBoxStyleColo
     return rgba;
 }
 
+std::optional<int> hexDigit(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return std::nullopt;
+}
+
 std::vector<std::string_view> splitOnChar(std::string_view text, char sep) {
     std::vector<std::string_view> parts;
     std::size_t start = 0;
@@ -84,6 +92,18 @@ std::vector<std::string_view> splitOnChar(std::string_view text, char sep) {
         start = pos + 1;
     }
     return parts;
+}
+
+std::optional<Vec3d> parseTriple(std::string_view text) {
+    std::vector<std::string_view> const parts = splitOnChar(text, ',');
+    if (parts.size() != 3) return std::nullopt;
+    std::array<double, 3> values{};
+    for (std::size_t i = 0; i < 3; ++i) {
+        std::optional<double> const d = parseF64(std::string(parts[i]));
+        if (!d || !std::isfinite(*d)) return std::nullopt;
+        values[i] = *d;
+    }
+    return Vec3d{values[0], values[1], values[2]};
 }
 
 // Parses one `--do` element's action spec (everything before its `@ms`),
@@ -314,6 +334,20 @@ std::variant<SceneAgentSpec, std::string> parseAgentSpec(std::string_view value)
             auto const d = parseF64(std::string(val));
             if (!d) return "--agent: invalid yaw '" + std::string(val) + "'";
             spec.yaw_deg = *d;
+        } else if (key == "pitch") {
+            auto const d = parseF64(std::string(val));
+            if (!d || !(*d >= -89.0 && *d <= 89.0)) {
+                return "invalid --agent pitch '" + std::string(val) + "'";
+            }
+            spec.pitch_deg = *d;
+        } else if (key == "body") {
+            std::optional<SceneColor> const color = parseHexColor(val);
+            if (!color) return "invalid --agent body '" + std::string(val) + "'";
+            spec.body_color = *color;
+        } else if (key == "effect") {
+            std::optional<SceneColor> const color = parseHexColor(val);
+            if (!color) return "invalid --agent effect '" + std::string(val) + "'";
+            spec.effect_color = *color;
         } else if (key == "flag") {
             auto const n = parseI64(std::string(val));
             if (!n || *n < 0 || *n > 4) {
@@ -329,6 +363,19 @@ std::variant<SceneAgentSpec, std::string> parseAgentSpec(std::string_view value)
 
 }  // namespace
 
+std::optional<SceneColor> parseHexColor(std::string_view text) {
+    if (!text.empty() && text.front() == '#') text.remove_prefix(1);
+    if (text.size() != 6) return std::nullopt;
+    std::array<int, 3> channels{};
+    for (std::size_t i = 0; i < 3; ++i) {
+        std::optional<int> const hi = hexDigit(text[i * 2]);
+        std::optional<int> const lo = hexDigit(text[(i * 2) + 1]);
+        if (!hi || !lo) return std::nullopt;
+        channels[i] = (*hi * 16) + *lo;
+    }
+    return SceneColor{channels[0], channels[1], channels[2]};
+}
+
 std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_view> const& args) {
     SceneScript script;
     bool third_port_given = false;
@@ -340,6 +387,7 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
     double ego_x_mm = 0.0;
     double ego_y_mm = 0.0;
     std::vector<SceneAgentSpec> scripted_agents;
+    std::optional<std::string> camera_agent_text;
 
     for (std::size_t i = 0; i < args.size(); ++i) {
         std::string_view const flag = args[i];
@@ -420,9 +468,42 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
                 script.camera = SceneCamera::k_first;
             } else if (value == "third") {
                 script.camera = SceneCamera::k_third;
+            } else if (value == "free") {
+                script.camera = SceneCamera::k_free;
             } else {
                 return "unknown --camera '" + std::string(value) + "'";
             }
+        } else if (flag == "--camera-at") {
+            std::optional<Vec3d> const point = parseTriple(value);
+            if (!point) return "invalid --camera-at '" + std::string(value) + "'";
+            script.camera_at = *point;
+        } else if (flag == "--look-at") {
+            std::optional<Vec3d> const point = parseTriple(value);
+            if (!point) return "invalid --look-at '" + std::string(value) + "'";
+            script.look_at = *point;
+        } else if (flag == "--camera-frame") {
+            if (value == "body") {
+                script.camera_frame = SceneCameraFrame::k_body;
+            } else if (value == "world") {
+                script.camera_frame = SceneCameraFrame::k_world;
+            } else {
+                return "unknown --camera-frame '" + std::string(value) + "'";
+            }
+        } else if (flag == "--camera-agent") {
+            auto const n = parseI64(std::string(value));
+            if (!n || *n < 0 || *n > std::numeric_limits<int>::max()) {
+                return "invalid --camera-agent '" + std::string(value) + "'";
+            }
+            script.camera_agent = static_cast<int>(*n);
+            camera_agent_text = std::string(value);
+        } else if (flag == "--body-color") {
+            std::optional<SceneColor> const color = parseHexColor(value);
+            if (!color) return "invalid --body-color '" + std::string(value) + "'";
+            script.body_color = *color;
+        } else if (flag == "--effect-color") {
+            std::optional<SceneColor> const color = parseHexColor(value);
+            if (!color) return "invalid --effect-color '" + std::string(value) + "'";
+            script.effect_color = *color;
         } else if (flag == "--spawn") {
             if (value == "ground") {
                 script.spawn = SceneSpawn::k_ground;
@@ -659,6 +740,12 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
     if (third_port_given && script.camera != SceneCamera::k_third) {
         return std::string("--third-port needs --camera third");
     }
+    if (script.camera != SceneCamera::k_free) {
+        if (script.camera_at.has_value()) return std::string("--camera-at needs --camera free");
+        if (script.look_at.has_value()) return std::string("--look-at needs --camera free");
+    } else if (!script.camera_at.has_value() || !script.look_at.has_value()) {
+        return std::string("--camera free needs --camera-at and --look-at");
+    }
     if (script.verify_determinism && script.trace_path == "-") {
         return std::string(
             "--verify-determinism together with --trace - would interleave the two runs on "
@@ -673,6 +760,8 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
     ego.x_mm = ego_x_mm;
     ego.y_mm = ego_y_mm;
     ego.team = script.ego_team;
+    ego.body_color = script.body_color;
+    ego.effect_color = script.effect_color;
     script.agents.clear();
     script.agents.push_back(ego);
     for (SceneAgentSpec const& agent : scripted_agents) script.agents.push_back(agent);
@@ -692,6 +781,10 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
         (*script.predict_agent < 0 ||
          static_cast<std::size_t>(*script.predict_agent) >= script.agents.size())) {
         return "--predict: agent " + std::to_string(*script.predict_agent) + " does not exist";
+    }
+
+    if (static_cast<std::size_t>(script.camera_agent) >= script.agents.size()) {
+        return "invalid --camera-agent '" + camera_agent_text.value_or("") + "'";
     }
 
     std::sort(script.shots_ms.begin(), script.shots_ms.end());
